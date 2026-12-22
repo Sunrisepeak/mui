@@ -86,6 +86,7 @@ struct Display::State {
     std::uint32_t root = 0;
     Rect screen;
     std::uint8_t damage_major = 0, damage_event = 0, xtest_major = 0;
+    std::uint8_t saver_major = 0;  // MIT-SCREEN-SAVER's, asked for when first needed
     std::uint32_t wm_pid = 0, cardinal = 6;
     std::uint8_t min_keycode = 8, max_keycode = 255;
 
@@ -554,6 +555,22 @@ std::expected<void, std::string> Display::activate(std::uint32_t window) {
         !sent)
         return sent;
     return sync();
+}
+
+std::expected<std::chrono::milliseconds, std::string> Display::idle() {
+    State& state = *state_;
+    if (state.saver_major == 0) {
+        const auto found = state.extension("MIT-SCREEN-SAVER");
+        if (!found)
+            return std::unexpected(found.error());
+        state.saver_major = found->first;
+    }
+    constexpr std::uint8_t query_info = 1;
+    auto answer = state.ask(Request(state.saver_major, query_info).u32(state.root).done());
+    if (!answer)
+        return std::unexpected(answer.error());
+    // The reply: the saver's window, how long until or since it, then the idle time.
+    return std::chrono::milliseconds{u32_at(*answer, 16)};
 }
 
 std::expected<std::uint32_t, std::string> Display::active_window() {

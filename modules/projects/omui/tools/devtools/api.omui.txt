@@ -293,6 +293,7 @@ namespace omui::devtools::x11 {
     [[nodiscard]] std::expected<std::string, std::string> resources();
     [[nodiscard]] std::expected<std::vector<Monitor>, std::string> monitors();
     [[nodiscard]] std::expected<void, std::string> activate(std::uint32_t window);
+    [[nodiscard]] std::expected<std::chrono::milliseconds, std::string> idle();
     [[nodiscard]] std::expected<std::uint32_t, std::string> active_window();
     [[nodiscard]] std::expected<std::uint32_t, std::string> input_focus();
     [[nodiscard]] std::expected<std::uint8_t, std::string> keycode(std::uint32_t keysym);

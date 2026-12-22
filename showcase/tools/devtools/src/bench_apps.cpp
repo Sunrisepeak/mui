@@ -89,6 +89,7 @@ struct Settings {
     // harness's own server no one has it.
     bool pointer = true;
     milliseconds still{0}, still_limit{30000};
+    milliseconds away{0};  // a desktop's: no input for this long before the pointer is borrowed
     // Draws further apart than this are two presents (half a refresh of the display: 60 Hz here,
     // the monitor's rate on a desktop).
     Clock::duration frame_gap = std::chrono::duration_cast<Clock::duration>(
@@ -141,6 +142,8 @@ struct Launch {
 struct Person {
     Hand hand;
     Stillness stillness;
+    Away away;
+    std::optional<Clock::time_point> sent;  // when the harness last sent input to the display
 };
 
 // Where a desktop's omui window is told to open (OMUI_OPEN_AT): in the monitor, 60 px from its
@@ -1260,6 +1263,19 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
     const bool places_itself = settings.desktop && side.build == "omui";
     if (!settings.desktop)
         (void)display.pointer(settings.park[0], settings.park[1]);
+    const bool agent_scrolls = (settings.scroll_by_agent || !settings.pointer) &&
+                               side.build == "omui" && side.motion == "scroll";
+    // A launch that will borrow the pointer waits for the person to be away before it opens a
+    // window, so that none of its stands on their screen while it waits.
+    if (settings.desktop && settings.pointer && whole &&
+        (side.click || (side.motion == "scroll" && !agent_scrolls)))
+        (void)wait_away(person.hand, person.away, settings.away, [&](milliseconds idle) {
+            std::cout << std::format("    {} {} borrows the pointer: waiting for the person to be "
+                                     "away ({} min without input; {:.1f} min so far)\n",
+                                     side.series, side.app, settings.away.count() / 60000,
+                                     static_cast<double>(idle.count()) / 60000.0)
+                      << std::flush;
+        });
     while (true) {
         auto pending = display.next(milliseconds{0});
         if (!pending || !*pending)
@@ -1277,8 +1293,6 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
     if (places_itself)
         variables.emplace_back("OMUI_OPEN_AT", open_at(settings));
     std::vector<std::string> args = side.args;
-    const bool agent_scrolls = (settings.scroll_by_agent || !settings.pointer) &&
-                               side.build == "omui" && side.motion == "scroll";
     const fs::path agents = settings.agents / std::format("{}-{}", side.series, side.app);
     if (agent_scrolls) {
         std::error_code error;
@@ -1323,13 +1337,22 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
     // A desktop's pointer, looked at while the window is: where it is over the program's window,
     // its person has it there, and what is drawn may be their doing.
     Sight sight;
-    bool borrowing =
-        false;  // the pointer is ours for now: where it is says nothing of its person's
+    // The pointer while it is ours: where it is says nothing of its person's, and any input of
+    // theirs ends the borrowing at once.
+    Borrowed* lent = nullptr;
+    bool interrupted = false;
     if (settings.desktop)
         watch.look_with([&] {
+            if (lent) {
+                if (!interrupted && !lent->untouched()) {
+                    interrupted = true;
+                    lent->give_back();  // a button let go; back where it lay unless they moved it
+                    person.away.back();
+                }
+                return;
+            }
             if (const auto at = person.hand.at()) {
-                if (!borrowing)
-                    person.stillness.look(*at, person.hand.now());
+                person.stillness.look(*at, person.hand.now());
                 sight.look(*at, watch.top());
             }
         });
@@ -1446,21 +1469,27 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
         turn = [&](bool down) { return endpoint->notch(down, area.width / 2, area.height / 2); };
     } else if (by_wheel && !settings.pointer) {
         span = false;
+    } else if (by_wheel && !person.away.look(person.hand, settings.away)) {
+        span = false;
+        out.left_out.push_back("motion: the person was back before the pointer was borrowed");
     } else if (by_wheel) {
         const auto from =
             wait_still(person.hand, person.stillness, own(), settings.still, settings.still_limit);
         const auto where = watch.on_screen();
         if (from && where) {
-            borrowing = true;
             scrolling.emplace(person.hand, *from);
             scrolling_from = Clock::now();
             scrolling->put(where->x + where->width / 2, where->y + where->height / 2);
+            interrupted = false;
+            lent = &*scrolling;
             turn = [&](bool down) -> std::expected<void, std::string> {
                 if (!taken_back && !scrolling->untouched(own()))
                     taken_back = true;  // no notch reaches another's window
                 if (taken_back)
                     return {};
-                return display.wheel(down);
+                auto turned = display.wheel(down);
+                person.sent = Clock::now();
+                return turned;
             };
         } else {
             span = false;
@@ -1493,8 +1522,8 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
         watch.glance();
         if (scrolling) {
             taken_back = taken_back || !scrolling->untouched(own());
+            lent = nullptr;
             scrolling.reset();  // given back, at once
-            borrowing = false;
             ++out.borrows;
             out.borrowed_ms += ms_between(*scrolling_from, Clock::now());
         }
@@ -1603,6 +1632,11 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
     // given back as soon as the change is seen.
     if (side.click && settings.pointer) {
         for (int click = 0; click < settings.clicks; ++click) {
+            if (!person.away.look(person.hand, settings.away)) {
+                out.left_out.push_back(
+                    "click: the person was back before the pointer was borrowed");
+                continue;
+            }
             const auto from = wait_still(person.hand, person.stillness, own(), settings.still,
                                          settings.still_limit);
             if (!from) {
@@ -1619,10 +1653,11 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
             // given back as soon as the click is done.
             const std::uint32_t persons =
                 settings.desktop ? display.active_window().value_or(0) : 0;
-            borrowing = true;
             watch.lend_keyboard(true);
             {
                 Borrowed clicking(person.hand, *from);
+                interrupted = false;
+                lent = &clicking;
                 clicking.put(where->x + (*side.click)[0], where->y + (*side.click)[1]);
                 (void)watch.settle(Clock::now() + std::chrono::seconds{5}, milliseconds{100},
                                    &*program);
@@ -1641,8 +1676,11 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
                     // What the click changes (the count's label), or the whole window where none is
                     // named.
                     const auto held = watch.picture(side.label);
-                    if (!held)
+                    if (!held) {
+                        lent = nullptr;
+                        watch.lend_keyboard(false);
                         break;
+                    }
                     kept = clicking.untouched(own());
                     const auto let_go = Clock::now();
                     clicking.release();
@@ -1653,16 +1691,17 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
                     else
                         changed = false;
                 }
+                lent = nullptr;
             }
+            kept = kept && !interrupted;
             if (persons != 0 && watch.programs(display.active_window().value_or(0)))
                 (void)display.activate(persons);
             watch.lend_keyboard(false);
-            borrowing = false;
             ++out.borrows;
             out.borrowed_ms += ms_between(taken, Clock::now());
             if (!kept)
                 out.left_out.push_back(
-                    "click: the pointer was moved, or the window covered, meanwhile");
+                    "click: the person was back, or the window covered, meanwhile");
             else if (took)
                 out.clicks.push_back(*took);
             else if (!changed)
@@ -2591,12 +2630,13 @@ bool Borrowed::untouched(std::uint32_t window) const {
     const auto at = hand_.at();
     const std::uint32_t ours = pressed_ ? 1u : 0u;
     return at && put_ && at->x == put_->first && at->y == put_->second && (at->held & ~ours) == 0 &&
-           (window == 0 || at->over == window);
+           (window == 0 || at->over == window) && !other_input(hand_);
 }
 
 void Borrowed::give_back() {
     release();
-    if (put_ && untouched())
+    const auto at = put_ ? hand_.at() : std::nullopt;
+    if (at && at->x == put_->first && at->y == put_->second && at->held == 0)
         hand_.move(from_.x, from_.y);
     put_.reset();
 }
@@ -2611,6 +2651,41 @@ std::optional<std::uint32_t> Keyboard::look(std::uint32_t active, bool programs)
         return std::nullopt;
     given_ = true;
     return persons_;
+}
+
+bool other_input(const Hand& hand) {
+    const auto idle = hand.idle ? hand.idle() : std::nullopt;
+    const auto ours = hand.since_sent ? hand.since_sent() : std::nullopt;
+    return idle && ours && *idle + std::chrono::milliseconds{100} < *ours;
+}
+
+bool Away::look(const Hand& hand, std::chrono::milliseconds needed) {
+    if (needed <= std::chrono::milliseconds::zero())
+        return true;
+    const auto idle = hand.idle ? hand.idle() : std::nullopt;
+    if (!idle)
+        return false;
+    if (other_input(hand))
+        away_ = false;
+    if (*idle >= needed)
+        away_ = true;
+    return away_;
+}
+
+bool wait_away(const Hand& hand, Away& away, std::chrono::milliseconds needed,
+               const std::function<void(std::chrono::milliseconds idle)>& say) {
+    std::optional<std::chrono::steady_clock::time_point> said;
+    while (!away.look(hand, needed)) {
+        const auto idle = hand.idle ? hand.idle() : std::nullopt;
+        if (!idle)
+            return false;
+        if (!said || hand.now() - *said >= std::chrono::minutes{10}) {
+            say(*idle);
+            said = hand.now();
+        }
+        hand.pause(std::chrono::seconds{1});
+    }
+    return true;
 }
 
 void Sight::look(const PointerAt& at, std::uint32_t window) {
@@ -2799,6 +2874,7 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
     if (settings.desktop) {
         settings.still = milliseconds{catalogue.value("pointer_still_ms", 3000)};
         settings.still_limit = milliseconds{catalogue.value("pointer_wait_ms", 30000)};
+        settings.away = milliseconds{catalogue.value("away_ms", 600000)};
     }
     // A desktop's display is $DISPLAY's (":1", ":1.0"); the harness's own is 97 unless named.
     std::optional<int> desktop_number;
@@ -2976,37 +3052,60 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
         if (chosen->hertz > 0)
             settings.frame_gap = std::chrono::duration_cast<Clock::duration>(
                 std::chrono::duration<double>(0.5 / chosen->hertz));
-        shown = std::format("{} {}x{} at {:.2f} Hz on this machine's X server :{} (its window "
-                            "manager and compositor){}; omui's sides told where their windows "
-                            "open, the others' "
-                            "moved there once mapped; {}",
-                            chosen->name, chosen->area.width, chosen->area.height, chosen->hertz,
-                            display_number, graphics_here(root),
-                            !settings.pointer
-                                ? std::string("the real pointer not used (no clicks, no wheel)")
-                                : std::format("the real pointer borrowed only for a click{}, once "
-                                              "it had lain still "
-                                              "for {} ms, and given back at once",
-                                              settings.scroll_by_agent
-                                                  ? " (lists scrolled by their agent endpoints)"
-                                                  : " and for the wheel over another's list",
-                                              settings.still.count()));
+        shown =
+            std::format("{} {}x{} at {:.2f} Hz on this machine's X server :{} (its window "
+                        "manager and compositor){}; omui's sides told where their windows "
+                        "open, the others' "
+                        "moved there once mapped; {}",
+                        chosen->name, chosen->area.width, chosen->area.height, chosen->hertz,
+                        display_number, graphics_here(root),
+                        !settings.pointer
+                            ? std::string("the real pointer not used (no clicks, no wheel)")
+                            : std::format("the real pointer borrowed only while the person was "
+                                          "away ({} min without input), for a click{}, once "
+                                          "it had lain still "
+                                          "for {} ms, and given back at once",
+                                          settings.scroll_by_agent
+                                              ? " (lists scrolled by their agent endpoints)"
+                                              : " and for the wheel over another's list",
+                                          settings.away.count() / 60000, settings.still.count()));
     }
-    Person person{.hand = {.at = [&]() -> std::optional<PointerAt> {
-                               const auto where = display->where_pointer();
-                               if (!where)
-                                   return std::nullopt;
-                               return PointerAt{.x = where->x,
-                                                .y = where->y,
-                                                .over = where->over,
-                                                .held = where->held};
-                           },
-                           .move = [&](std::int32_t x,
-                                       std::int32_t y) { (void)display->pointer(x, y); },
-                           .button = [&](bool down) { (void)display->button(down); },
-                           .now = [] { return Clock::now(); },
-                           .pause = [](milliseconds span) { std::this_thread::sleep_for(span); }},
-                  .stillness = {}};
+    Person person;
+    person.hand = {.at = [&]() -> std::optional<PointerAt> {
+                       const auto where = display->where_pointer();
+                       if (!where)
+                           return std::nullopt;
+                       return PointerAt{.x = where->x,
+                                        .y = where->y,
+                                        .over = where->over,
+                                        .held = where->held};
+                   },
+                   .move =
+                       [&](std::int32_t x, std::int32_t y) {
+                           (void)display->pointer(x, y);
+                           person.sent = Clock::now();
+                       },
+                   .button =
+                       [&](bool down) {
+                           (void)display->button(down);
+                           person.sent = Clock::now();
+                       },
+                   .now = [] { return Clock::now(); },
+                   .pause = [](milliseconds span) { std::this_thread::sleep_for(span); },
+                   // The harness's own server has no person: nothing is asked of it.
+                   .idle = [&]() -> std::optional<std::chrono::milliseconds> {
+                       if (!settings.desktop)
+                           return std::nullopt;
+                       const auto idle = display->idle();
+                       if (!idle)
+                           return std::nullopt;
+                       return *idle;
+                   },
+                   .since_sent = [&]() -> std::optional<std::chrono::milliseconds> {
+                       if (!person.sent)
+                           return std::nullopt;
+                       return std::chrono::duration_cast<milliseconds>(Clock::now() - *person.sent);
+                   }};
     const std::string power = power_preference();
     std::vector<double> loads{load_average(root)};
     const fs::path bus = environment.work / "session-bus";

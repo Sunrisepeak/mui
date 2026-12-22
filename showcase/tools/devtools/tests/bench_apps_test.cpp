@@ -52,34 +52,57 @@ constexpr std::string_view pidstat_output =
     "Average:     1000         -      4250      1.00      0.40  |__omui-render\n";
 
 // A pointer and a clock of the test's own: `person` is what its person does as the clock passes.
+// The server's idle counter is reset by any input, the harness's own among them.
 struct Desk {
     bench::PointerAt at{.x = 100, .y = 200};
-    std::chrono::steady_clock::time_point time{};
+    std::chrono::steady_clock::time_point time{}, last_input{};
+    std::optional<std::chrono::steady_clock::time_point> last_sent;
     std::function<void(Desk&, std::chrono::milliseconds)> person;
     std::chrono::milliseconds passed{0};
     std::vector<std::pair<std::int32_t, std::int32_t>> moves;
     std::vector<bool> presses;
+
+    // The person presses a key: input the server counts, nothing on the screen's pointer.
+    void types() {
+        last_input = time;
+    }
+    void passes(std::chrono::milliseconds span) {
+        time += span;
+        passed += span;
+    }
+    void sends() {
+        last_sent = last_input = time;
+    }
 
     bench::Hand hand() {
         return {.at = [this] { return std::optional{at}; },
                 .move =
                     [this](std::int32_t x, std::int32_t y) {
                         at.x = x, at.y = y;
+                        sends();
                         moves.emplace_back(x, y);
                     },
                 .button =
                     [this](bool down) {
                         at.held = down ? at.held | 1u : at.held & ~1u;
+                        sends();
                         presses.push_back(down);
                     },
                 .now = [this] { return time; },
                 .pause =
                     [this](std::chrono::milliseconds span) {
-                        time += span;
-                        passed += span;
+                        passes(span);
                         if (person)
                             person(*this, passed);
-                    }};
+                    },
+                .idle = [this]() -> std::optional<std::chrono::milliseconds> {
+                    return std::chrono::duration_cast<std::chrono::milliseconds>(time - last_input);
+                },
+                .since_sent = [this]() -> std::optional<std::chrono::milliseconds> {
+                    if (!last_sent)
+                        return std::nullopt;
+                    return std::chrono::duration_cast<std::chrono::milliseconds>(time - *last_sent);
+                }};
     }
 };
 
@@ -225,6 +248,73 @@ static UTest cases{
             { bench::Borrowed borrowed(third, never.at); }
             expect(never.moves.empty()) << "never moved: nothing to give back";
         };
+
+        "a borrowing needs the person away: no input for long enough, our own input not counted as theirs"_test =
+            [] {
+                using namespace std::chrono_literals;
+                Desk desk;
+                const auto hand = desk.hand();
+                bench::Away away;
+                desk.passes(5min);
+                expect(!away.look(hand, 10min)) << "five minutes are not ten";
+                desk.passes(5min);
+                expect(away.look(hand, 10min));
+                desk.sends();  // the harness clicks: the server's counter starts again
+                desk.passes(2s);
+                expect(away.look(hand, 10min)) << "our own input is not the person's";
+                desk.types();
+                desk.passes(1s);
+                expect(!away.look(hand, 10min)) << "a key they pressed, the pointer where it was";
+                desk.passes(10min);
+                expect(away.look(hand, 10min)) << "gone again";
+                away.back();
+                desk.sends();
+                expect(!away.look(hand, 10min)) << "seen back: ten minutes again";
+                expect(away.look(hand, 0ms)) << "the harness's own server has no person";
+            };
+
+        "… waited for, saying how long it has been, and never taken where the server cannot say"_test =
+            [] {
+                using namespace std::chrono_literals;
+                Desk desk;
+                desk.person = [](Desk& on, std::chrono::milliseconds passed) {
+                    if (passed <= 3min)
+                        on.types();
+                };
+                const auto hand = desk.hand();
+                bench::Away away;
+                std::vector<std::chrono::milliseconds> said;
+                expect(bench::wait_away(hand, away, 10min, [&](std::chrono::milliseconds idle) {
+                    said.push_back(idle);
+                }));
+                expect(desk.passed >= 13min && desk.passed < 13min + 5s) << desk.passed.count();
+                expect(said.size() == 2) << said.size() << "at the first look, and ten minutes on";
+                expect(desk.moves.empty() && desk.presses.empty()) << "waiting sends nothing";
+                bench::Hand silent = desk.hand();
+                silent.idle = [] { return std::optional<std::chrono::milliseconds>{}; };
+                bench::Away unknown;
+                expect(!unknown.look(silent, 10min));
+                expect(!bench::wait_away(silent, unknown, 10min, [](std::chrono::milliseconds) {}));
+            };
+
+        "input we did not send ends a borrowing: the sample is not taken, the pointer goes back where it was"_test =
+            [] {
+                using namespace std::chrono_literals;
+                Desk desk;
+                const auto hand = desk.hand();
+                {
+                    bench::Borrowed borrowed(hand, desk.at);
+                    borrowed.put(400, 109);
+                    desk.passes(500ms);
+                    expect(borrowed.untouched()) << "only time has passed";
+                    desk.types();
+                    desk.passes(20ms);
+                    expect(!borrowed.untouched()) << "a key is input too";
+                    expect(bench::other_input(hand));
+                }
+                expect(desk.moves == Moves{{400, 109}, {100, 200}})
+                    << "they did not move it: it goes back";
+            };
 
         "a span watched says whether the pointer moved or was on the window"_test = [] {
             bench::Sight sight;

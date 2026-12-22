@@ -112,6 +112,9 @@ public:
     // A window made the active one by its window manager (_NET_ACTIVE_WINDOW, asked as a pager
     // asks): it takes the keyboard's focus.
     [[nodiscard]] std::expected<void, std::string> activate(std::uint32_t window);
+    // How long since the server had input from any device, its own XTEST events among them
+    // (MIT-SCREEN-SAVER's ms_since_user_input); why not where the server cannot say.
+    [[nodiscard]] std::expected<std::chrono::milliseconds, std::string> idle();
     // The window the window manager says is active (_NET_ACTIVE_WINDOW on the root), 0 for none or
     // where no window manager says.
     [[nodiscard]] std::expected<std::uint32_t, std::string> active_window();

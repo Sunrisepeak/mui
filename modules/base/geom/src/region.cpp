@@ -174,13 +174,13 @@ int edges::right_of(Vec2d from, const Edge& edge, Vec2d place) noexcept {
         const double begin = slope.at[0].y, end = slope.at[1].y;
         if (begin != end) take(begin / (begin - end));
     } else {
-        const double a = slope.at[0].y - 2 * slope.at[1].y + slope.at[2].y, b = 2 * (slope.at[1].y - slope.at[0].y), c = slope.at[0].y;
-        if (a == 0) {
-            if (b != 0) take(-c / b);
-        } else if (const double inside = b * b - 4 * a * c; inside > 0) {
-            const double half = -0.5 * (b + (b < 0 ? -std::sqrt(inside) : std::sqrt(inside)));
-            take(half / a);
-            if (half != 0) take(c / half);
+        const double square = slope.at[0].y - 2 * slope.at[1].y + slope.at[2].y, linear = 2 * (slope.at[1].y - slope.at[0].y), constant = slope.at[0].y;
+        if (square == 0) {
+            if (linear != 0) take(-constant / linear);
+        } else if (const double inside = linear * linear - 4 * square * constant; inside > 0) {
+            const double half = -0.5 * (linear + (linear < 0 ? -std::sqrt(inside) : std::sqrt(inside)));
+            take(half / square);
+            if (half != 0) take(constant / half);
         }
     }
     std::ranges::sort(cuts.begin(), cuts.begin() + count);
@@ -413,17 +413,17 @@ std::vector<Meeting> meetings(Vec2d from_one, const Edge& one, Vec2d from_other,
     // An end of one on the other: where they touch there, and where what they share ends.
     for (const double t : {0.0, 1.0}) {
         const Vec2d place = point_at(from_one, one, t);
-        if (const auto [u, far] = edges::nearest(from_other, other, place); far <= within) add(t, u, place);
+        if (const auto [onto, far] = edges::nearest(from_other, other, place); far <= within) add(t, onto, place);
     }
-    for (const double u : {0.0, 1.0}) {
-        const Vec2d place = point_at(from_other, other, u);
-        if (const auto [t, far] = edges::nearest(from_one, one, place); far <= within) add(t, u, place);
+    for (const double onto : {0.0, 1.0}) {
+        const Vec2d place = point_at(from_other, other, onto);
+        if (const auto [t, far] = edges::nearest(from_one, one, place); far <= within) add(t, onto, place);
     }
     // A place on the line or the circle of both: on each edge's stretch of it?
     const auto both = [&](Vec2d place) {
         const auto [t, first] = edges::nearest(from_one, one, place);
-        const auto [u, second] = edges::nearest(from_other, other, place);
-        if (first <= within && second <= within) add(t, u, place);
+        const auto [onto, second] = edges::nearest(from_other, other, place);
+        if (first <= within && second <= within) add(t, onto, place);
     };
     const auto line_and_arc = [&](Vec2d from, const Edge& line, Vec2d start, const Edge& bow) {
         const Round arc = round_of(start, bow);
@@ -485,10 +485,10 @@ std::vector<Meeting> meetings(Vec2d from_one, const Edge& one, Vec2d from_other,
             double begin, end;
         };
         int looks = 0;
-        const auto look = [&](this const auto& self, const Piece& a, const Piece& b, int depth) -> void {
-            const edges::Extent mine = edges::extent_of(a.from, a.edge), theirs = edges::extent_of(b.from, b.edge);
-            if (!mine.near(theirs, within) || ++looks > 20000) return;
-            const double wide = std::max(mine.high.x - mine.low.x, mine.high.y - mine.low.y), other_wide = std::max(theirs.high.x - theirs.low.x, theirs.high.y - theirs.low.y);
+        const auto look = [&](this const auto& self, const Piece& mine, const Piece& theirs, int depth) -> void {
+            const edges::Extent box = edges::extent_of(mine.from, mine.edge), other_box = edges::extent_of(theirs.from, theirs.edge);
+            if (!box.near(other_box, within) || ++looks > 20000) return;
+            const double wide = std::max(box.high.x - box.low.x, box.high.y - box.low.y), other_wide = std::max(other_box.high.x - other_box.low.x, other_box.high.y - other_box.low.y);
             const double small = std::max(16 * within, 1e-3 * (apart(first.at[0], first.at[1]) + apart(second.at[0], second.at[1])));
             if (depth < 24 && (wide > small || other_wide > small)) {
                 const auto halves = [](const Piece& piece) {
@@ -497,26 +497,26 @@ std::vector<Meeting> meetings(Vec2d from_one, const Edge& one, Vec2d from_other,
                     return std::array<Piece, 2>{Piece{piece.from, low, piece.begin, middle}, Piece{low.to, high, middle, piece.end}};
                 };
                 if (wide >= other_wide)
-                    for (const Piece& half : halves(a)) self(half, b, depth + 1);
+                    for (const Piece& half : halves(mine)) self(half, theirs, depth + 1);
                 else
-                    for (const Piece& half : halves(b)) self(a, half, depth + 1);
+                    for (const Piece& half : halves(theirs)) self(mine, half, depth + 1);
                 return;
             }
-            double t = (a.begin + a.end) / 2, u = (b.begin + b.end) / 2;
+            double t = (mine.begin + mine.end) / 2, onto = (theirs.begin + theirs.end) / 2;
             for (int round = 0; round < 32; ++round) {
-                const Vec2d off = point_at(from_one, one, t) - point_at(from_other, other, u);
-                const Vec2d way = direction_at(from_one, one, t), other_way = direction_at(from_other, other, u);
+                const Vec2d off = point_at(from_one, one, t) - point_at(from_other, other, onto);
+                const Vec2d way = direction_at(from_one, one, t), other_way = direction_at(from_other, other, onto);
                 const double sine = cross(way, other_way);
                 if (std::abs(sine) > 1e-9 * norm(way) * norm(other_way)) {
                     t = std::clamp(t - cross(off, other_way) / sine, 0.0, 1.0);
-                    u = std::clamp(u - cross(off, way) / sine, 0.0, 1.0);
+                    onto = std::clamp(onto - cross(off, way) / sine, 0.0, 1.0);
                 } else {  // they run alike there: each to the other's nearest place in turn
-                    u = edges::nearest(from_other, other, point_at(from_one, one, t)).first;
-                    t = edges::nearest(from_one, one, point_at(from_other, other, u)).first;
+                    onto = edges::nearest(from_other, other, point_at(from_one, one, t)).first;
+                    t = edges::nearest(from_one, one, point_at(from_other, other, onto)).first;
                 }
             }
             const Vec2d place = point_at(from_one, one, t);
-            if (apart(place, point_at(from_other, other, u)) <= within) add(t, u, place);
+            if (apart(place, point_at(from_other, other, onto)) <= within) add(t, onto, place);
         };
         look({from_one, one, 0, 1}, {from_other, other, 0, 1}, 0);
     }

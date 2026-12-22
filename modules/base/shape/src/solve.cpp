@@ -22,43 +22,43 @@ struct Slope {
     double                value = 0;
     std::array<double, 8> by{};
 };
-Slope operator+(const Slope& a, const Slope& b) noexcept {
-    Slope out{a.value + b.value, {}};
-    for (std::size_t at = 0; at < 8; ++at) out.by[at] = a.by[at] + b.by[at];
+Slope operator+(const Slope& left, const Slope& right) noexcept {
+    Slope out{left.value + right.value, {}};
+    for (std::size_t at = 0; at < 8; ++at) out.by[at] = left.by[at] + right.by[at];
     return out;
 }
-Slope operator-(const Slope& a, const Slope& b) noexcept {
-    Slope out{a.value - b.value, {}};
-    for (std::size_t at = 0; at < 8; ++at) out.by[at] = a.by[at] - b.by[at];
+Slope operator-(const Slope& left, const Slope& right) noexcept {
+    Slope out{left.value - right.value, {}};
+    for (std::size_t at = 0; at < 8; ++at) out.by[at] = left.by[at] - right.by[at];
     return out;
 }
-Slope operator*(const Slope& a, const Slope& b) noexcept {
-    Slope out{a.value * b.value, {}};
-    for (std::size_t at = 0; at < 8; ++at) out.by[at] = a.by[at] * b.value + a.value * b.by[at];
+Slope operator*(const Slope& left, const Slope& right) noexcept {
+    Slope out{left.value * right.value, {}};
+    for (std::size_t at = 0; at < 8; ++at) out.by[at] = left.by[at] * right.value + left.value * right.by[at];
     return out;
 }
-Slope operator/(const Slope& a, const Slope& b) noexcept {
-    const double divisor = std::abs(b.value) > 1e-300 ? b.value : 1e-300;
-    Slope out{a.value / divisor, {}};
-    for (std::size_t at = 0; at < 8; ++at) out.by[at] = (a.by[at] - out.value * b.by[at]) / divisor;
+Slope operator/(const Slope& left, const Slope& right) noexcept {
+    const double divisor = std::abs(right.value) > 1e-300 ? right.value : 1e-300;
+    Slope out{left.value / divisor, {}};
+    for (std::size_t at = 0; at < 8; ++at) out.by[at] = (left.by[at] - out.value * right.by[at]) / divisor;
     return out;
 }
 // The square root, its slope held where the root is nothing (two places at one).
-Slope root(const Slope& a) noexcept {
-    Slope out{std::sqrt(std::max(a.value, 0.0)), {}};
+Slope root(const Slope& square) noexcept {
+    Slope out{std::sqrt(std::max(square.value, 0.0)), {}};
     if (out.value > 0)
-        for (std::size_t at = 0; at < 8; ++at) out.by[at] = a.by[at] / (2 * out.value);
+        for (std::size_t at = 0; at < 8; ++at) out.by[at] = square.by[at] / (2 * out.value);
     else
-        for (std::size_t at = 0; at < 8; ++at) out.by[at] = a.by[at] != 0 ? 1.0 : 0.0;
+        for (std::size_t at = 0; at < 8; ++at) out.by[at] = square.by[at] != 0 ? 1.0 : 0.0;
     return out;
 }
 struct Place {
     Slope x, y;
 };
-Place operator-(const Place& a, const Place& b) noexcept { return {a.x - b.x, a.y - b.y}; }
-Slope dot(const Place& a, const Place& b) noexcept { return a.x * b.x + a.y * b.y; }
-Slope cross(const Place& a, const Place& b) noexcept { return a.x * b.y - a.y * b.x; }
-Slope long_of(const Place& a) noexcept { return root(dot(a, a)); }
+Place operator-(const Place& left, const Place& right) noexcept { return {left.x - right.x, left.y - right.y}; }
+Slope dot(const Place& left, const Place& right) noexcept { return left.x * right.x + left.y * right.y; }
+Slope cross(const Place& left, const Place& right) noexcept { return left.x * right.y - left.y * right.x; }
+Slope long_of(const Place& left) noexcept { return root(dot(left, left)); }
 
 enum class Form : std::uint8_t {
     across, up,          // x, y of one point less another's
@@ -84,7 +84,7 @@ Slope value_of(const Equation& equation, std::span<const double> x, double size)
     std::array<Slope, 8> u{};
     for (std::uint8_t at = 0; at < equation.count; ++at) u[at] = {x[equation.unknown[at]], {}}, u[at].by[at] = 1;
     const auto place = [&](std::size_t at) { return Place{u[at], u[at + 1]}; };
-    const auto constant = [](double v) { return Slope{v, {}}; };
+    const auto constant = [](double number) { return Slope{number, {}}; };
     // A circle's radius is one unknown; an arc's, how far its start is from its middle (four). After it, `after`.
     const auto radius = [&](bool circle, std::size_t at, std::size_t& after) {
         after = at + (circle ? 1 : 4);
@@ -388,8 +388,8 @@ std::expected<Unknowns, Unsolved> unknowns_of(const Sketch& sketch, const Sketch
     };
     const auto drawn_at = [&](Id id) { return sketch.element(id)->at; };
     const auto side_of = [&](const Element& line_of, Vec2d place) {
-        const Vec2d a = drawn_at(line_of.of[0]), b = drawn_at(line_of.of[1]);
-        return (b.x - a.x) * (place.y - a.y) - (b.y - a.y) * (place.x - a.x) < 0 ? -1.0 : 1.0;
+        const Vec2d begin = drawn_at(line_of.of[0]), end = drawn_at(line_of.of[1]);
+        return (end.x - begin.x) * (place.y - begin.y) - (end.y - begin.y) * (place.x - begin.x) < 0 ? -1.0 : 1.0;
     };
     const auto radius_drawn = [&](const Element& element) {
         if (element.kind == Kind::circle) return element.radius;
@@ -473,10 +473,10 @@ std::expected<Unknowns, Unsolved> unknowns_of(const Sketch& sketch, const Sketch
             } else if (is_bow(first) && is_bow(second)) {
                 equation.form = Form::touching_circles;
                 equation.first_circle = first->kind == Kind::circle, equation.second_circle = second->kind == Kind::circle;
-                const Vec2d a = drawn_at(first->of[0]), b = drawn_at(second->of[0]);
-                const double far = std::sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)), r = radius_drawn(*first), s = radius_drawn(*second);
+                const Vec2d first_middle = drawn_at(first->of[0]), second_middle = drawn_at(second->of[0]);
+                const double far = std::sqrt((second_middle.x - first_middle.x) * (second_middle.x - first_middle.x) + (second_middle.y - first_middle.y) * (second_middle.y - first_middle.y)), first_radius = radius_drawn(*first), second_radius = radius_drawn(*second);
                 // Outside one another, or one within the other: whichever was drawn nearer.
-                equation.side = std::abs(far - (r + s)) <= std::abs(far - std::abs(r - s)) ? 0.0 : (r >= s ? 1.0 : -1.0);
+                equation.side = std::abs(far - (first_radius + second_radius)) <= std::abs(far - std::abs(first_radius - second_radius)) ? 0.0 : (first_radius >= second_radius ? 1.0 : -1.0);
                 bow(equation, *first), bow(equation, *second), keep();
             } else {
                 return wrong("a line and a circle or arc, or two circles or arcs");

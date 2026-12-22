@@ -344,14 +344,14 @@ void uncross(const Plate& plate, std::vector<std::vector<double>>& at) {
         const auto left = [&](std::size_t step) { return std::min(place(boundary.steps[step].from).x, place(boundary.steps[step].to).x); };
         const auto right = [&](std::size_t step) { return std::max(place(boundary.steps[step].from).x, place(boundary.steps[step].to).x); };
         std::ranges::sort(order, {}, left);
-        const auto turn_of = [](Vec2d a, Vec2d b, Vec2d c) { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); };
+        const auto turn_of = [](Vec2d begin, Vec2d end, Vec2d other_begin) { return (end.x - begin.x) * (other_begin.y - begin.y) - (end.y - begin.y) * (other_begin.x - begin.x); };
         std::set<std::size_t> crossed;
         for (std::size_t first = 0; first < order.size(); ++first)
             for (std::size_t next = first + 1; next < order.size() && left(order[next]) <= right(order[first]); ++next) {
                 const Boundary::Step &one = boundary.steps[order[first]], &other = boundary.steps[order[next]];
                 if (one.from == other.from || one.from == other.to || one.to == other.from || one.to == other.to) continue;
-                const Vec2d a = place(one.from), b = place(one.to), c = place(other.from), d = place(other.to);
-                if (turn_of(a, b, c) * turn_of(a, b, d) < 0 && turn_of(c, d, a) * turn_of(c, d, b) < 0) crossed.insert(order[first]), crossed.insert(order[next]);
+                const Vec2d begin = place(one.from), end = place(one.to), other_begin = place(other.from), other_end = place(other.to);
+                if (turn_of(begin, end, other_begin) * turn_of(begin, end, other_end) < 0 && turn_of(other_begin, other_end, begin) * turn_of(other_begin, other_end, end) < 0) crossed.insert(order[first]), crossed.insert(order[next]);
             }
         if (crossed.empty()) return;
         std::set<std::size_t> changed;
@@ -395,8 +395,8 @@ ClusteredMesh build(const Plate& plate, const PlateCuts& cuts) {
         if (run) runs.push_back(run), parts.push_back(run_part), run = 0;
     };
     const auto triangle = [&](std::uint32_t one, std::uint32_t two, std::uint32_t three, std::uint32_t part) {
-        const Vec3 a = mesh.positions[one], b = mesh.positions[two], c = mesh.positions[three];
-        if (a == b || b == c || c == a) return;  // no room in it, and its rims cancel
+        const Vec3 at_one = mesh.positions[one], at_two = mesh.positions[two], at_three = mesh.positions[three];
+        if (at_one == at_two || at_two == at_three || at_three == at_one) return;  // no room in it, and its sides cancel
         if (part != run_part || run == most_cluster_triangles) close_run(), run_part = part;
         for (const std::uint32_t index : {one, two, three}) mesh.indices.push_back(index);
         ++run;
@@ -408,9 +408,9 @@ ClusteredMesh build(const Plate& plate, const PlateCuts& cuts) {
         if (inside[which]) order.push_back(which);
     const std::size_t bands = 1 + static_cast<std::size_t>(std::sqrt(static_cast<double>(order.size()) / most_cluster_triangles));
     std::ranges::sort(order, {}, [&](std::size_t which) {
-        const auto& t = found[which].corner;
-        const Vec2d a = places[static_cast<std::size_t>(t[0])], b = places[static_cast<std::size_t>(t[1])], c = places[static_cast<std::size_t>(t[2])];
-        const double x = (a.x + b.x + c.x) / 3, y = (a.y + b.y + c.y) / 3;
+        const auto& corners = found[which].corner;
+        const Vec2d first = places[static_cast<std::size_t>(corners[0])], second = places[static_cast<std::size_t>(corners[1])], third = places[static_cast<std::size_t>(corners[2])];
+        const double x = (first.x + second.x + third.x) / 3, y = (first.y + second.y + third.y) / 3;
         const auto band = static_cast<std::size_t>(std::clamp((y - plate.low.y) / tall * static_cast<double>(bands), 0.0, static_cast<double>(bands - 1)));
         return std::pair{band, band % 2 ? -x : x};
     });
@@ -425,10 +425,10 @@ ClusteredMesh build(const Plate& plate, const PlateCuts& cuts) {
             return known;
         };
         for (const std::size_t which : order) {
-            const auto& t = found[which].corner;
-            const std::uint32_t a = at_face(t[0]), b = at_face(t[1]), c = at_face(t[2]);
-            if (top) triangle(a, b, c, 1);
-            else triangle(a, c, b, 0);
+            const auto& corners = found[which].corner;
+            const std::uint32_t first = at_face(corners[0]), second = at_face(corners[1]), third = at_face(corners[2]);
+            if (top) triangle(first, second, third, 1);
+            else triangle(first, third, second, 0);
         }
         close_run();
     }
@@ -445,39 +445,39 @@ ClusteredMesh build(const Plate& plate, const PlateCuts& cuts) {
             for (std::size_t side = 0; side < 3; ++side) {
                 const std::int32_t across = found[which].across[side];
                 if (across >= 0 && inside[static_cast<std::size_t>(across)]) continue;
-                const std::int32_t a = found[which].corner[(side + 1) % 3], b = found[which].corner[(side + 2) % 3];
-                const auto step = from_step.find({std::min(a, b), std::max(a, b)});
-                if (step != from_step.end()) walls.push_back({step->second, a, b, 0});
+                const std::int32_t tail = found[which].corner[(side + 1) % 3], head = found[which].corner[(side + 2) % 3];
+                const auto step = from_step.find({std::min(tail, head), std::max(tail, head)});
+                if (step != from_step.end()) walls.push_back({step->second, tail, head, 0});
             }
         }
         std::ranges::sort(walls, {}, [&](const Wall& wall) { return std::pair{boundary.steps[wall.step].rim, boundary.steps[wall.step].begin}; });
         for (const Wall& wall : walls) {
             const Boundary::Step& step = boundary.steps[wall.step];
             const Rim& rim = plate.rims[step.rim];
-            const Vec2d a = places[static_cast<std::size_t>(wall.from)], b = places[static_cast<std::size_t>(wall.to)], way = b - a;
+            const Vec2d tail = places[static_cast<std::size_t>(wall.from)], head = places[static_cast<std::size_t>(wall.to)], way = head - tail;
             const double long_ = std::sqrt(way.x * way.x + way.y * way.y);
             const Vec2d out{way.y / long_, -way.x / long_};  // to the right of the way, where matter is not
             // At each end the edge's own way out, turned to the same side as the step's.
             const auto normal = [&](Vec2d place) {
-                Vec2d n = out;
+                Vec2d outward = out;
                 if (rim.edge.kind == Edge::Kind::arc) {
-                    n = (place - rim.edge.first) * (1 / rim.radius);
+                    outward = (place - rim.edge.first) * (1 / rim.radius);
                 } else if (rim.edge.kind != Edge::Kind::line) {
-                    const Vec2d tangent = direction_at(rim.from, rim.edge, place == a ? step.begin : step.end);
+                    const Vec2d tangent = direction_at(rim.from, rim.edge, place == tail ? step.begin : step.end);
                     const double size = std::sqrt(tangent.x * tangent.x + tangent.y * tangent.y);
-                    if (size > 0) n = {tangent.y / size, -tangent.x / size};
+                    if (size > 0) outward = {tangent.y / size, -tangent.x / size};
                 }
-                if (n.x * out.x + n.y * out.y < 0) n = n * -1.0;
-                return Vec3{static_cast<float>(n.x), static_cast<float>(n.y), 0};
+                if (outward.x * out.x + outward.y * out.y < 0) outward = outward * -1.0;
+                return Vec3{static_cast<float>(outward.x), static_cast<float>(outward.y), 0};
             };
-            const Vec3 one = normal(a), other = normal(b);
+            const Vec3 one = normal(tail), other = normal(head);
             const Vec4 tangent{static_cast<float>(way.x / long_), static_cast<float>(way.y / long_), 0, 1};
             const float u0 = static_cast<float>(step.begin), u1 = static_cast<float>(step.end);
             for (std::size_t level = 0; level + 1 < cuts.up.size(); ++level) {
                 const double low = cuts.up[level] * thickness, high = cuts.up[level + 1] * thickness;
                 const float v0 = static_cast<float>(1 - cuts.up[level]), v1 = static_cast<float>(1 - cuts.up[level + 1]);
-                const std::uint32_t first = corner(a, low, one, tangent, {u0, v0}), second = corner(b, low, other, tangent, {u1, v0}),
-                                    third = corner(b, high, other, tangent, {u1, v1}), fourth = corner(a, high, one, tangent, {u0, v1});
+                const std::uint32_t first = corner(tail, low, one, tangent, {u0, v0}), second = corner(head, low, other, tangent, {u1, v0}),
+                                    third = corner(head, high, other, tangent, {u1, v1}), fourth = corner(tail, high, one, tangent, {u0, v1});
                 triangle(first, second, third, rim.part);
                 triangle(first, third, fourth, rim.part);
             }

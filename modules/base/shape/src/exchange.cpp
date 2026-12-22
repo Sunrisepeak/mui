@@ -65,9 +65,9 @@ std::expected<std::vector<std::byte>, std::string> stl(const Evaluated& part, do
     for (std::size_t at = 0; at < 80; ++at) out.push_back(static_cast<std::byte>(at < header.size() ? header[at] : ' '));
     put(out, static_cast<std::uint32_t>(mesh.triangles()), 4);
     for (std::size_t first = 0; first < mesh.indices.size(); first += 3) {
-        const mlibs::math::Vec3 a = mesh.positions[mesh.indices[first]], b = mesh.positions[mesh.indices[first + 1]], c = mesh.positions[mesh.indices[first + 2]];
-        const mlibs::math::Vec3 normal = mlibs::math::normalized(mlibs::math::cross(b - a, c - a));
-        for (const mlibs::math::Vec3& each : {normal, a, b, c}) put(out, each.x), put(out, each.y), put(out, each.z);
+        const mlibs::math::Vec3 first_corner = mesh.positions[mesh.indices[first]], second_corner = mesh.positions[mesh.indices[first + 1]], third_corner = mesh.positions[mesh.indices[first + 2]];
+        const mlibs::math::Vec3 normal = mlibs::math::normalized(mlibs::math::cross(second_corner - first_corner, third_corner - first_corner));
+        for (const mlibs::math::Vec3& each : {normal, first_corner, second_corner, third_corner}) put(out, each.x), put(out, each.y), put(out, each.z);
         put(out, 0, 2);
     }
     return out;

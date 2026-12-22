@@ -131,9 +131,9 @@ std::expected<geom::Between, std::string> distance(const Evaluated& part, std::s
     if (!first) return std::unexpected(first.error());
     if (!second) return std::unexpected(second.error());
     geom::Between out{std::numeric_limits<double>::infinity(), {}, {}};
-    for (const Edged& a : *first)
-        for (const Edged& b : *second)
-            if (const geom::Between found = geom::distance_between(a.from, a.edge, b.from, b.edge); found.length < out.length) out = found;
+    for (const Edged& mine : *first)
+        for (const Edged& theirs : *second)
+            if (const geom::Between found = geom::distance_between(mine.from, mine.edge, theirs.from, theirs.edge); found.length < out.length) out = found;
     return out;
 }
 

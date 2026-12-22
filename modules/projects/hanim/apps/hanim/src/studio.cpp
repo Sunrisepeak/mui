@@ -462,7 +462,7 @@ struct Studio::Data {
     // Seen through its look, or lit by points: drawn in light, and developed (`render`).
     [[nodiscard]] bool developed() const noexcept {
         const LookSpec& look = document.look;
-        return look.bloom_radius > 0 || look.shutter || look.vignette > 0 || look.exposure != 1 || document.edges || (stage && !stage->clouds.empty()) ||
+        return look.bloom_radius > 0 || look.shutter || look.vignette > 0 || look.exposure != 1 || look.contrast != 1 || look.saturation != 1 || look.grain > 0 || look.shadows != Rgba{1, 1, 1, 1} || look.lights != Rgba{1, 1, 1, 1} || document.edges || (stage && !stage->clouds.empty()) ||
                std::ranges::any_of(document.objects, [](const ObjectSpec& object) { return object.glow > 0; });
     }
     std::expected<void, Problems> expose(seconds time, int width, int height, float scale, std::vector<mlibs::math::Vec3>& light, std::optional<mlibs::math::Vec2> aside);
@@ -1384,6 +1384,8 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
                     for (std::size_t pixel = 0; pixel < light.size(); ++pixel) light[pixel] = light[pixel] + spread[pixel] * strength;
             }
         }
+        mrender::mesh::graded(light, {.contrast = static_cast<float>(look.contrast), .saturation = static_cast<float>(look.saturation), .shadows = point_of(linear_of(look.shadows)), .lights = point_of(linear_of(look.lights))});
+        mrender::mesh::grained(light, width, height, static_cast<float>(look.grain), static_cast<std::uint64_t>(std::max(0.0, std::floor(time.count() * look.rate + 0.5))));
         d.glow.show(light, width, height, {}, shown, tone);
         for (int y = 0; y < height; ++y) std::memcpy(surface.row(y), shown.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 4, static_cast<std::size_t>(width) * 4);
         return {};

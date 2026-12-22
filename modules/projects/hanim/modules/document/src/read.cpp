@@ -991,7 +991,7 @@ public:
             problem(where, "a look: {\"bloom\": {\"threshold\": 0.8, \"radius\": 24, \"strength\": 0.6}, \"shutter\": {\"angle\": 180, \"samples\": 8}, \"exposure\": 1, \"vignette\": 0.2, \"air\": {\"haze\": 0.08, \"fade\": 7}, \"rate\": 60}, or one by name: \"night\", \"clean\"");
             return result;
         }
-        keys(value, where, {"like", "bloom", "shutter", "exposure", "vignette", "air", "rate"});
+        keys(value, where, {"like", "bloom", "shutter", "exposure", "vignette", "air", "rate", "grade", "grain"});
         if (value.contains("air")) {
             const Json& air = value["air"];
             if (!air.is_object()) problem(where + "/air", "{\"haze\": 0.08, \"fade\": 7}: how much of a lamp's light the air shows; how far beyond what the camera looks at things are down to a third");
@@ -1030,6 +1030,19 @@ public:
         if (value.contains("exposure")) result.exposure = number(value["exposure"], where + "/exposure", 0.01, 100).value_or(1);
         if (value.contains("vignette")) result.vignette = number(value["vignette"], where + "/vignette", 0, 1).value_or(0);
         if (value.contains("rate")) result.rate = number(value["rate"], where + "/rate", 1, 1000).value_or(60);
+        if (value.contains("grain")) result.grain = number(value["grain"], where + "/grain", 0, 1).value_or(0);
+        if (value.contains("grade")) {
+            const Json& grade = value["grade"];
+            const std::string at = where + "/grade";
+            if (!grade.is_object()) problem(at, "{\"contrast\": 1.1, \"saturation\": 0.9, \"shadows\": \"#9fb4ff\", \"lights\": \"#ffe2c0\"}: a colour the dark leans to, and one the light does");
+            else {
+                keys(grade, at, {"contrast", "saturation", "shadows", "lights"});
+                if (grade.contains("contrast")) result.contrast = number(grade["contrast"], at + "/contrast", 0.1, 4).value_or(1);
+                if (grade.contains("saturation")) result.saturation = number(grade["saturation"], at + "/saturation", 0, 4).value_or(1);
+                if (grade.contains("shadows")) result.shadows = color(grade["shadows"], at + "/shadows").value_or(result.shadows);
+                if (grade.contains("lights")) result.lights = color(grade["lights"], at + "/lights").value_or(result.lights);
+            }
+        }
         return result;
     }
     // A scale: one factor for both axes, or [x, y].

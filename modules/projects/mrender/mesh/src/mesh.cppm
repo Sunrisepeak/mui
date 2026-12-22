@@ -635,6 +635,21 @@ struct Bloom {
 // too. `neutral` (taken where both are said): Khronos' PBR Neutral (2024), what a viewer of products shows by —
 // light up to 0.76 is as it is but for a small lift off black, so a colour is the material's own; above, the
 // brightest part is drawn toward 1 without reaching it and the colour toward white by how much was taken.
+// What a colourist does to a frame's light before it is shown: how far apart light and dark are (about a middle grey of
+// 0.18), how much of the colour is kept, and a colour each for the dark and for the light, by how light a place is — a
+// colour leans, it does not lighten.
+struct Grade {
+    float contrast = 1, saturation = 1;
+    Vec3  shadows{1, 1, 1}, lights{1, 1, 1};
+    // (Written out: GCC 16.1 crashes on a defaulted comparison here once an importer uses it.)
+    friend constexpr bool operator==(const Grade& one, const Grade& other) noexcept { return one.contrast == other.contrast && one.saturation == other.saturation && one.shadows == other.shadows && one.lights == other.lights; }
+};
+// A frame's light graded, in place.
+void graded(std::span<Vec3> light, const Grade& grade);
+// A film's grain, one pattern a frame (`frame` seeds it), most in the middle greys, none in black: `amount` is how far a
+// middle grey goes, as a share of it (0.05: seen when looked for).
+void grained(std::span<Vec3> light, int width, int height, float amount, std::uint64_t frame);
+
 struct Tone {
     float exposure = 1;
     bool  filmic = false;

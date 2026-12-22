@@ -2428,4 +2428,32 @@ static UTest cases{"mrender.mesh", [] {
         (void)glow.show(dim, 4, 4, {}, same, {});
         expect(plain == same);
     };
+
+    "a grade moves light and dark apart about a middle grey and leans their colours; a grain is each frame's own and lightens nothing"_test = [] {
+        std::vector<math::Vec3> light{{0.18f, 0.18f, 0.18f}, {0.02f, 0.02f, 0.02f}, {0.9f, 0.9f, 0.9f}, {0.4f, 0.1f, 0.05f}};
+        const auto as_it_was = light;
+        mesh::graded(light, {});
+        expect(light == as_it_was) << "none asked: none";
+        mesh::graded(light, {.contrast = 1.2f});
+        expect(lt(std::abs(light[0].x - 0.18f), 1e-4f) && lt(light[1].x, 0.02f) && gt(light[2].x, 0.9f));
+        light = as_it_was;
+        mesh::graded(light, {.saturation = 0});
+        expect(light[3].x == light[3].y && lt(std::abs(light[3].x - (0.2126f * 0.4f + 0.7152f * 0.1f + 0.0722f * 0.05f)), 1e-5f)) << "grey, as light as it was";
+        light = as_it_was;
+        mesh::graded(light, {.shadows = {0.5f, 0.6f, 1}, .lights = {1, 0.85f, 0.6f}});
+        expect(gt(light[1].z, light[1].x) && gt(light[2].x, light[2].z)) << "the dark leans to blue, the light to orange";
+        constexpr int wide = 96, high = 64;
+        std::vector<math::Vec3> grey(wide * high, {0.18f, 0.18f, 0.18f}), black(wide * high), next = grey;
+        mesh::grained(grey, wide, high, 0.05f, 7), mesh::grained(black, wide, high, 0.05f, 7), mesh::grained(next, wide, high, 0.05f, 8);
+        double mean = 0, spread = 0;
+        for (const math::Vec3& one : grey) mean += one.x;
+        mean /= wide * high;
+        for (const math::Vec3& one : grey) spread += (one.x - mean) * (one.x - mean);
+        spread = std::sqrt(spread / (wide * high));
+        expect(lt(std::abs(mean - 0.18), 0.001) && gt(spread, 0.004) && lt(spread, 0.02)) << mean << spread;
+        expect(grey != next && std::ranges::all_of(black, [](const math::Vec3& one) { return one.x == 0; }));
+        std::vector<math::Vec3> again(wide * high, {0.18f, 0.18f, 0.18f});
+        mesh::grained(again, wide, high, 0.05f, 7);
+        expect(again == grey) << "the same frame, the same grain";
+    };
 }};

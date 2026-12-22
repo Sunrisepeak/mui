@@ -171,6 +171,10 @@ struct LookSpec {
     bool counted = false;     // the shutter's samples are as many as written; not: as many as what moves needs, from them up
     double rate = 60;
     double vignette = 0;      // how much darker the corners are (0 … 1)
+    // The grade: light from dark, how much of the colour stays, a colour for the dark and one for the light; and the grain.
+    double contrast = 1, saturation = 1;
+    Rgba shadows{1, 1, 1, 1}, lights{1, 1, 1, 1};
+    double grain = 0;
     double haze = 0;          // how much of the lamps' light the air shows (0: clear)
     double fade = 0;          // the world's: how far beyond what the camera looks at things are down to a third (0: never)
 };

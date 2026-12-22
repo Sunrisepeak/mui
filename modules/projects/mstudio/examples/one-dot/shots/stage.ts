@@ -92,7 +92,10 @@ export const each_frame = (seconds: number, step: (from: number, to: number) => 
 export const shot = (seconds: number, eye: { at: Vec3; look: Vec3; fov: number; focus?: string | Vec3; aperture?: number }, nodes: WorldNode[], steps: Step[], light: typeof MOON = MOON): Animation => ({
   size: [1920, 804],
   background: ["#0b1430", "#02040a"],
-  look: { like: "night", bloom: { threshold: 0.7, radius: 30, strength: 0.6 }, air: { haze: 0.035, fade: 60 }, vignette: 0.35, rate: 24 },
+  look: {
+    like: "night", bloom: { threshold: 0.7, radius: 30, strength: 0.6 }, air: { haze: 0.035, fade: 60 }, vignette: 0.35, rate: 24,
+    grade: { contrast: 1.08, saturation: 0.94, shadows: "#8fa6ff", lights: "#fff0dd" }, grain: 0.035,
+  },
   objects: [],
   world: { camera: eye, light, ambient: "#0a1024", shadows: true, nodes },
   program: parallel(wait(seconds), ...steps),

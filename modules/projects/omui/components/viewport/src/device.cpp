@@ -125,7 +125,7 @@ bool SceneViewport::draw_on_device(rhi::Device& device, int width, int height) c
         return false;
     };
     if (!on.pass) {
-        auto made = gpu::Pass::make(device);
+        auto made = gpu::Pass::make(device, false, false, 4);
         if (!made) return fail();
         on.pass.emplace(std::move(*made));
         on.loaded.clear();
@@ -182,6 +182,7 @@ mrender::mesh::Targets SceneViewport::reference() const {
     assets.materials = materials_;
     if (source_) assets.textures = source_->assets.textures;
     mrender::mesh::Options options = options_of_frame();
+    options.samples = device_ && device_->pass ? device_->pass->samples() : 4;
     // As the device keeps a corner's place on the screen, so that the same pixels are covered.
     if (device_ && device_->device) options.subpixel_bits = std::clamp<std::uint32_t>(device_->device->caps().subpixel_bits, 1, 8);
     mrender::mesh::Pass pass;

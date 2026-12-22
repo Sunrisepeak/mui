@@ -362,6 +362,51 @@ static UTest cases{"mrender.mesh", [] {
         expect(gt(moved, std::size_t{0}) && eq(inside, std::size_t{0}));
         expect(eq(four.stats.hidden, std::uint64_t{0})) << "each pixel once at 4 bits too";
     };
+    "four looks at a pixel: an edge is as much as it covers, to an eighth of a level or so of the whole, where one look has it all or none; who, how deep and which way are the middle's"_test = [] {
+        // A white sheet that light does not change, turned eleven degrees, on black: a pixel is the share of it covered.
+        std::vector<mesh::Material> materials{{{1, 1, 1}, {}}};
+        materials.front().unlit = true;
+        scene::Scene world;
+        put(world, 1, sheet, 0, math::rotation(math::Quat::about({0, 0, 1}, 0.19f)) * math::rotation(math::Quat::about({1, 0, 0}, std::numbers::pi_v<float> / 2)) * math::scaling({0.3f, 0.3f, 0.3f}));
+        const Camera camera{};
+        scene::Extracted seen;
+        scene::extract(world, camera.view(), seen);
+        const auto drawn_as = [&](mesh::Options options) {
+            options.background = {0, 0, 0};
+            mesh::Targets out;
+            out.resize(160, 160);
+            mesh::Pass pass;
+            pass.draw(world, seen, camera.view(), {library().meshes, materials, {}}, out, options);
+            return out;
+        };
+        // The truth: 16 × 16 looks spread evenly over the pixel.
+        std::vector<double> covered(160 * 160);
+        for (int down = 0; down < 16; ++down)
+            for (int across = 0; across < 16; ++across) {
+                const mesh::Targets one = drawn_as({.jitter = {(static_cast<float>(across) + 0.5f) / 16 - 0.5f, (static_cast<float>(down) + 0.5f) / 16 - 0.5f}});
+                for (std::size_t pixel = 0; pixel < covered.size(); ++pixel) covered[pixel] += one.colour[pixel * 4] / (255.0 * 256);
+            }
+        const mesh::Targets once = drawn_as({}), four = drawn_as({.samples = 4});
+        double once_off = 0, four_off = 0, worst = 0;
+        std::size_t edge = 0;
+        for (std::size_t pixel = 0; pixel < covered.size(); ++pixel) {
+            const double off = std::abs(four.colour[pixel * 4] / 255.0 - covered[pixel]);
+            worst = std::max(worst, off);
+            if (covered[pixel] <= 0 || covered[pixel] >= 1) continue;
+            ++edge, four_off += off, once_off += std::abs(once.colour[pixel * 4] / 255.0 - covered[pixel]);
+        }
+        expect(gt(edge, std::size_t{200})) << edge;
+        std::println("    {} edge pixels: off the share covered by {:.3f} on average with one look, {:.3f} with four (worst {:.3f})", edge, once_off / static_cast<double>(edge), four_off / static_cast<double>(edge), worst);
+        expect(lt(four_off, 0.45 * once_off) && lt(worst, 0.26)) << "no pixel further than one look's worth";
+        expect(four.depth == once.depth && four.normal == once.normal && std::ranges::equal(four.ids, once.ids, {}, &mesh::Pixel::draw, &mesh::Pixel::draw)) << "the middle's";
+        // A second frame's velocity is as with one look: what is kept for it is the middle's.
+        mesh::Pass pass;
+        mesh::Targets out;
+        out.resize(160, 160);
+        for (int frame = 0; frame < 2; ++frame) pass.draw(world, seen, camera.view(), {library().meshes, materials, {}}, out, {.samples = 4});
+        expect(std::ranges::all_of(out.velocity, [](math::Vec2 moved) { return moved.x == 0 && moved.y == 0; }));
+    };
+
     "a floor that runs under and behind the camera is cut at the view and drawn: below the horizon floor, above it nothing"_test = [] {
         scene::Scene world;
         put(world, 7, floor_mesh, 1, math::translation({0, -1, 0}));

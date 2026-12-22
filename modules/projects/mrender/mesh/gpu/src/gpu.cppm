@@ -101,7 +101,11 @@ public:
     struct Corner;  // a corner as the device takes it
     // The pipeline: the pass's shader, a depth test (`reversed`: the nearest at 1), an rgba8 target. `light`: the
     // target is rgba16_float instead and holds the light before the display's curve — what `Glow` takes.
-    [[nodiscard]] static mlibs::rhi::Result<Pass> make(mlibs::rhi::Device& device, bool reversed_depth = false, bool light = false);
+    // `samples` 4 (the reference's `Options::samples`): each pixel is looked at in four places, on targets the pass
+    // keeps, and their mean goes to the colour given; 1 where the device cannot, or with `light` (`samples()` says which
+    // it is). The depth given is then not written.
+    [[nodiscard]] static mlibs::rhi::Result<Pass> make(mlibs::rhi::Device& device, bool reversed_depth = false, bool light = false, std::uint32_t samples = 1);
+    [[nodiscard]] std::uint32_t samples() const noexcept { return samples_; }
     Pass(Pass&& other) noexcept;
     Pass& operator=(Pass&& other) noexcept;
     ~Pass();
@@ -319,7 +323,13 @@ private:
     bool keep_solids(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, std::uint32_t width, std::uint32_t height, mlibs::math::Vec2 jitter);
     // A draw's base picture where its material cuts the surface out by it: none for a material that is whole.
     [[nodiscard]] const Sheet* cover_of(const Material& material, std::uint32_t mesh) const noexcept;
+    // The targets the pass looks at four places of a pixel on, as large as the colour it is given: made again when that
+    // is another size. False where the device could not make them.
+    bool looks(std::uint32_t width, std::uint32_t height);
     bool                         reversed_ = false, light_ = false;
+    std::uint32_t                samples_ = 1;
+    mlibs::rhi::Texture          many_colour_, many_depth_;
+    std::uint32_t                many_width_ = 0, many_height_ = 0;
     std::vector<Id>              before_ids_;    // the scene's instances a frame ago, in id order
     std::vector<mlibs::math::Mat4> before_world_;
     mlibs::math::Mat4            before_clip_;

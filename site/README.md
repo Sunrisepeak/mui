@@ -56,7 +56,7 @@ Preview. Platforms: the Web (published by Pages) and the desktop window. The pag
 
 ### Known limitations
 
-- **Size before the first frame** (foundation): 1,095,935 B, within its budget of 1,096,000 B and D-247's 1.1 MB; first frame 800 ms (red 148, 2026-12-23).
+- **Size before the first frame** (foundation): 1,095,935 B, within its budget of 1,099,000 B and D-247's 1.1 MB; first frame 800 ms (red 148, 2026-12-23).
 - **The show's sound in a browser** (foundation): up to 40.0 ms from the show against a frame, 16.7 ms (red 181).
 - **Pages' check of the breathing circle** (application): fails on CI's software frames, 27 of 27 pass locally (red 180).
 

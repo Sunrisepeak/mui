@@ -356,11 +356,11 @@ UTest cases{"hanim.shape", [] {
     };
 
     "prepared contour samples have a cross-toolchain conformance fingerprint"_test = [] {
+        const auto fingerprint = [](std::initializer_list<ShapeMorphOptions> each) {
         Hash digest;
-        for (auto options : {ShapeMorphOptions{}, ShapeMorphOptions{.align_direction = false, .align_start = false}}) {
+        for (const auto& options : each) {
             const auto prepared = PreparedShapeMorph::prepare(tri(), disk(), options);
-            expect(prepared.has_value());
-            if (!prepared) return;
+            expect(fatal(prepared.has_value()));
             digest.u64(prepared->segment_count());
             digest.f64(prepared->target_start_fraction());
             std::vector<ShapeCubic> output(prepared->segment_count());
@@ -370,8 +370,11 @@ UTest cases{"hanim.shape", [] {
                     for (auto p : {c.start, c.control1, c.control2, c.end}) { digest.f64(p.x); digest.f64(p.y); }
             }
         }
-        std::println("    prepared-shape fingerprint {}", digest.hex());
-        expect(eq(digest.hex(), std::string("37b21beebb9bc81e")));
+        return digest.hex();
+        };
+        // By even shares of the lengths, and by features (the default).
+        expect(eq(fingerprint({ShapeMorphOptions{.pair_features = false}, ShapeMorphOptions{.align_direction = false, .align_start = false}}), std::string("37b21beebb9bc81e")));
+        expect(eq(fingerprint({ShapeMorphOptions{}}), std::string("paired")));
     };
 
     "streaming segment samples equal bulk output in arbitrary order without allocating"_test = [] {

@@ -192,7 +192,7 @@ Phase phase_for(const Measured& a, const Measured& b, unsigned count) noexcept {
 // A contour as looked at to find its match: where it is and which way it goes at even shares of its length, and its
 // features — each segment's start, and long segments' even parts — with how sharply it turns at each.
 struct Traced {
-    static constexpr std::size_t fine = 720;
+    static constexpr std::size_t fine = 360;
     struct Feature {
         double at = 0, turn = 0;  // its share of the length; 0 straight on … 1 back on itself
     };
@@ -207,7 +207,7 @@ struct Traced {
             ways.push_back(size > 0 ? Vec2{by.x / size, by.y / size} : ways.empty() ? Vec2{1, 0} : ways.back());
         }
         for (const Metric& metric : m.metrics) {
-            const int parts = std::max(1, static_cast<int>(std::ceil((metric.end - metric.start) * 20)));
+            const int parts = std::max(1, static_cast<int>(std::ceil((metric.end - metric.start) * 12)));
             for (int part = 0; part < parts; ++part) {
                 const double at = metric.start + (metric.end - metric.start) * part / parts;
                 features.push_back({at, part == 0 ? turn_at(at) : 0});
@@ -253,7 +253,7 @@ Paired paired(const Traced& a, const Traced& b, std::span<const std::size_t> sta
         const double stretch = dm::log(from / into);
         return (from + into) / 2 * (sum / 4 + 0.03 * stretch * stretch);
     };
-    constexpr double corner = 0.012;
+    constexpr double corner = 0.012, drift = 0.25;  // no place goes to one more than a quarter of the way round from its share
     Paired           out;
     std::vector<double>        best((rows + 1) * (columns + 1));
     std::vector<std::uint16_t> came(best.size());
@@ -267,6 +267,7 @@ Paired paired(const Traced& a, const Traced& b, std::span<const std::size_t> sta
                 double&      here = best[i * (columns + 1) + j];
                 const double meet = i == rows || j == columns ? 0 : corner * std::abs(a.features[i].turn - b_of(j).turn);
                 if ((i == rows) != (j == columns)) continue;  // round together
+                if (std::abs(a_at(i) - (b_at(j) - b_at(0))) > drift) continue;
                 double lost_a = 0;
                 for (std::size_t back = 1; back <= std::min(i, passed); lost_a += corner * a.features[i - back].turn, ++back) {
                     double lost_b = 0;
@@ -398,7 +399,7 @@ PreparedShapeMorph::prepare(ShapeContour from, ShapeContour to, ShapeMorphOption
                 likely.emplace_back(sum, j);
             }
             std::ranges::sort(likely);
-            likely.resize(std::min<std::size_t>(likely.size(), 6));
+            likely.resize(std::min<std::size_t>(likely.size(), 3));
             std::vector<std::size_t> starts;
             for (const auto& [_, j] : likely) starts.push_back(j);
             if (auto found = paired(traced_a, traced_b, starts); !found.knots.empty()) {

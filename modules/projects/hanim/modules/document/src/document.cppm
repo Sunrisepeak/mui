@@ -171,6 +171,10 @@ struct LookSpec {
     bool counted = false;     // the shutter's samples are as many as written; not: as many as what moves needs, from them up
     double rate = 60;
     double vignette = 0;      // how much darker the corners are (0 … 1)
+    // The grade: light from dark, how much of the colour stays, a colour for the dark and one for the light; and the grain.
+    double contrast = 1, saturation = 1;
+    Rgba shadows{1, 1, 1, 1}, lights{1, 1, 1, 1};
+    double grain = 0;
     double haze = 0;          // how much of the lamps' light the air shows (0: clear)
     double fade = 0;          // the world's: how far beyond what the camera looks at things are down to a third (0: never)
 };
@@ -199,7 +203,6 @@ struct FormSpec {
     Vec3 size{1, 1, 1};                   // box: its sides; text: its height in y
     std::string data;                     // surface: y of x and z; text: the words; character: its node
     GraphRange x{-1, 1, 0}, z{-1, 1, 0};  // surface's ranges
-    Vec2 travel{};                        // surface: how far its waves go a second, along x and z
 };
 // A place a camera is at or looks at: one said, or a node's — a joint's of its character — as it is at the moment with
 // `plus` added: in the world's axes, or with `turned` in the node's own (the joint's). With `lag` it comes so many seconds
@@ -343,6 +346,20 @@ struct CharacterSpec {
         std::optional<double> start, until;  // from when, and until when (none: always)
         double fade = 0.4;                   // the seconds it is come to and left in
     };
+    // A hand's fingers curled, 0 (open) to 1 (a fist): thumb, index, middle, ring, pinky.
+    struct Hand {
+        std::string hand;
+        std::array<double, 5> curl{};
+        std::optional<double> start, until;
+        double fade = 0.3;
+    };
+    // Breathing and shifting its weight where it stands (by default when it goes; none otherwise).
+    struct Breath {
+        double amount = 1;
+        std::uint64_t seed = 1;
+    };
+    std::vector<Hand> hands;
+    std::optional<Breath> breath;
     std::vector<std::string> clips;          // other glTF files beside the document whose clips play on this skeleton
     std::vector<Play> plays;
     std::vector<std::string> gaits;          // clips that walk, jog, run (none: the clips so named)
@@ -352,8 +369,15 @@ struct CharacterSpec {
     std::vector<Look> looks;
     std::vector<Reach> reaches;
 };
+// A node held: at a node of the world, or at a joint of its character (the joint's space, turning with it) and `plus`
+// from there; it keeps its own turn and size.
+struct HeldSpec {
+    std::string node, joint;
+    Vec3 plus{};
+};
 struct NodeSpec {
     std::string id;
+    std::optional<HeldSpec> held;
     MeshSpec mesh;
     std::optional<CharacterSpec> character;  // of a glTF with a skeleton
     Rgba color{0.8f, 0.8f, 0.8f, 1};
@@ -476,7 +500,7 @@ struct Extensions {
     // read (nothing: it reads).
     std::function<std::optional<std::string>(std::string_view latex)> formula_reads;
     std::function<std::optional<std::string>(std::string_view function)> function_reads;
-    std::function<std::optional<std::string>(std::string_view function)> surface_reads;
+    std::function<std::optional<std::string>(std::string_view function, bool moves)> surface_reads;  // `moves`: it may name t
     // A text's outlines: a piece whole, or one a letter or a word.
     std::function<std::expected<std::vector<TextPiece>, std::string>(const TextSpec& spec)> text;
     // … and what a character of the world does: `read_character`, of a host that has a 3D scene (a page's player has

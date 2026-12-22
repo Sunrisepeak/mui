@@ -443,6 +443,8 @@ std::expected<std::unique_ptr<agent::Design>, std::string> Documents::version(co
     return std::unique_ptr<agent::Design>(std::move(out));
 }
 
+const std::filesystem::path& Documents::directory() const noexcept { return held_->directory; }
+
 std::expected<std::filesystem::path, std::string> Documents::file_of(std::string_view file) const {
     if (file.empty()) return std::unexpected(std::string("no `file` given"));
     if (held_->directory.empty()) return mcpplibs::os::fs::from_utf8(file);
@@ -626,6 +628,10 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::properties(st
         for (const auto& [key, property] : std::array<std::pair<std::string_view, std::string_view>, 4>{
                  {{"at", "camera/at"}, {"look", "camera/look"}, {"fov", "camera/fov"}, {"light", "light"}}}) {
             const auto value = key == "light" ? node["light"] : node["camera"][std::string(key)];
+            if (value && value.is_object() && key != "light") {  // a camera that follows a node
+                out.push_back({.name = std::string(key), .type = ValueType::json, .value = value.dump(), .write = set_request(address, property)});
+                continue;
+            }
             DesignProperty one = member_property(address, key, property, value);
             one.unit = key == "fov" ? "deg" : "";
             if (!value) one.optional = true, one.type = key == "fov" ? ValueType::number : ValueType::vector;
@@ -639,6 +645,10 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::properties(st
         if (node["mesh"]["gltf"])
             out.push_back({.name = "character", .type = ValueType::json, .value = node["character"] ? node["character"].dump() : std::string("null"), .optional = !node["character"], .write = set_request(address, "character")});
         for (const std::string_view key : {"color", "roughness", "metallic", "at", "scale"}) {
+            if (key == "at" && node[key].is_object()) {
+                out.push_back({.name = "at", .type = ValueType::json, .value = node[key].dump(), .write = set_request(address, "at")});
+                continue;
+            }
             DesignProperty one = member_property(address, key, key, node[key]);
             if (key == "at" || key == "scale") one.unit = "";
             if (key == "roughness" || key == "metallic") one.minimum = 0.0, one.maximum = 1.0;

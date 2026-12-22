@@ -128,4 +128,63 @@ float look(const Skeleton& skeleton, std::span<Transform> pose, const Look& look
     return left;
 }
 
+std::expected<std::vector<Posed>, Error> curled(const Skeleton& skeleton, std::uint32_t hand, const std::array<float, 5>& curls) {
+    if (hand >= skeleton.size()) return std::unexpected(Error{"no such hand"});
+    // Each finger: a child of the hand and the first child of each after it.
+    const auto child_of = [&](std::uint32_t joint) -> std::optional<std::uint32_t> {
+        for (std::uint32_t each = 0; each < skeleton.size(); ++each)
+            if (skeleton.parents()[each] == static_cast<std::int32_t>(joint)) return each;
+        return std::nullopt;
+    };
+    std::vector<std::vector<std::uint32_t>> fingers;
+    for (std::uint32_t each = 0; each < skeleton.size(); ++each) {
+        if (skeleton.parents()[each] != static_cast<std::int32_t>(hand)) continue;
+        std::vector<std::uint32_t> chain{each};
+        while (chain.size() < 8)
+            if (const auto next = child_of(chain.back())) chain.push_back(*next);
+            else break;
+        if (chain.size() > 1) fingers.push_back(std::move(chain));
+    }
+    if (fingers.empty()) return std::unexpected(Error{std::format("`{}` has no fingers: a hand's fingers are chains of joints under it", skeleton.names()[hand])});
+    constexpr std::array<std::string_view, 6> names{"thumb", "index", "middle", "ring", "pinky", "little"};
+    std::array<const std::vector<std::uint32_t>*, 5> named{};
+    for (std::size_t order = 0; order < fingers.size(); ++order) {
+        std::string lower = skeleton.names()[fingers[order].front()];
+        std::ranges::transform(lower, lower.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+        std::size_t which = names.size();
+        for (std::size_t each = 0; each < names.size(); ++each)
+            if (lower.contains(names[each])) which = std::min<std::size_t>(each, 4);
+        if (which == names.size()) which = std::min<std::size_t>(order, 4);
+        if (!named[which]) named[which] = &fingers[order];
+    }
+    std::vector<At> rest(skeleton.size());
+    for (std::uint32_t joint = 0; joint < skeleton.size(); ++joint) rest[joint] = at(skeleton, skeleton.rest(), static_cast<std::int32_t>(joint));
+    const auto place = [&](std::uint32_t joint) { return rest[joint].place(); };
+    // The palm's way: across the knuckles, on the thumb's side.
+    const auto* first = named[1] ? named[1] : &fingers.front();
+    const auto* last = named[4] ? named[4] : &fingers.back();
+    Vec3 palm = mlibs::math::cross(place(first->front()) - place(hand), place(last->front()) - place(hand));
+    if (mlibs::math::length(palm) < 1e-9f) palm = {0, -1, 0};
+    palm = mlibs::math::normalized(palm);
+    if (named[0] && mlibs::math::dot(place((*named[0]).back()) - place(hand), palm) < 0) palm = palm * -1.0f;
+    const Vec3 middle = place(named[2] ? named[2]->front() : first->front());
+    constexpr std::array<float, 3> bends{1.25f, 1.6f, 1.2f}, thumb_bends{0.6f, 0.8f, 0.9f};
+    std::vector<Posed> out;
+    for (std::size_t finger = 0; finger < 5; ++finger) {
+        if (!named[finger]) continue;
+        const std::vector<std::uint32_t>& chain = *named[finger];
+        const float curl = std::clamp(curls[finger], 0.0f, 1.0f);
+        for (std::size_t joint = 0; joint + 1 < chain.size() && joint < 3; ++joint) {
+            const Vec3 way = mlibs::math::normalized(place(chain[joint + 1]) - place(chain[joint]));
+            const Vec3 toward = finger == 0 ? mlibs::math::normalized(mlibs::math::normalized(middle - place(chain[joint])) + palm) : palm;
+            Vec3 axis = mlibs::math::cross(way, toward);
+            if (mlibs::math::length(axis) < 1e-6f) continue;
+            const Vec3 mine = rotate(conjugate(rest[chain[joint]].turned), mlibs::math::normalized(axis));
+            const float angle = curl * (finger == 0 ? thumb_bends : bends)[joint];
+            out.push_back({chain[joint], mlibs::math::normalized(skeleton.rest()[chain[joint]].rotation * Quat::about(mine, angle))});
+        }
+    }
+    return out;
+}
+
 }  // namespace hanim::skeleton

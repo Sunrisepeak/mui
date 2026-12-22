@@ -78,6 +78,26 @@ namespace mrender::asset {
   [[nodiscard]] std::expected<Imported, std::string> gltf(std::span<const std::uint8_t> bytes, const Options& options = {…});
   [[nodiscard]] std::expected<Imported, std::string> gltf_file(const std::filesystem::path& file, Options options = {…});
   [[nodiscard]] mesh::Texture::Packed packed_ktx2(std::span<const std::uint8_t> bytes, mesh::Blocks kind, mesh::Coding coding = mesh::Coding::colour);
+  struct Taken {
+    std::filesystem::path file;
+    std::vector<std::string> clips;
+    std::string author, licence;
+  };
+  struct Packing {
+    Taken body;
+    std::vector<Taken> more;
+    bool textures = false;
+  };
+  struct Packed {
+    std::vector<std::uint8_t> glb;
+    struct Source {
+      std::string file, sha256, author, licence;
+      std::vector<std::string> clips;
+    };
+    std::vector<Source> sources;
+    std::vector<std::string> unmatched;
+  };
+  [[nodiscard]] std::expected<Packed, std::string> packed(const Packing& packing);
   struct Base {
     std::uint32_t mesh = 0, material = 0;
   };

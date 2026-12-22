@@ -1930,4 +1930,44 @@ void morph(const geom::ClusteredMesh& rest, std::span<const float> weights, geom
     geom::refit(out, room);
 }
 
+void graded(std::span<Vec3> light, const Grade& grade) {
+    if (grade == Grade{}) return;
+    // The middle grey stays; a colour's own lightness is taken out of it, so that it leans and does not lighten.
+    constexpr float middle = 0.18f;
+    const auto bright = [](Vec3 of) { return 0.2126f * of.x + 0.7152f * of.y + 0.0722f * of.z; };
+    const auto even = [&](Vec3 of) { return of * (1 / std::max(bright(of), 1e-4f)); };
+    const Vec3 shadows = even(grade.shadows), lights = even(grade.lights);
+    const auto bent = [&](float value) { return value > 0 ? middle * static_cast<float>(mlibs::math::det::pow(static_cast<double>(value / middle), static_cast<double>(grade.contrast))) : 0.0f; };
+    for (Vec3& pixel : light) {
+        Vec3 now = grade.contrast == 1 ? pixel : Vec3{bent(pixel.x), bent(pixel.y), bent(pixel.z)};
+        const float level = bright(now);
+        now = Vec3{level, level, level} + (now - Vec3{level, level, level}) * grade.saturation;
+        const float lit = level / (level + middle);
+        const Vec3 lean = shadows * (1 - lit) + lights * lit;
+        pixel = {std::max(now.x * lean.x, 0.0f), std::max(now.y * lean.y, 0.0f), std::max(now.z * lean.z, 0.0f)};
+    }
+}
+
+void grained(std::span<Vec3> light, int width, int height, float amount, std::uint64_t frame) {
+    if (!(amount > 0)) return;
+    // A number a grain, about 0, for each place of one frame; a pixel sees four, so that a grain is wider than a pixel.
+    const auto grain = [frame](int x, int y) {
+        const std::uint64_t bits = math::finalize((static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32 | static_cast<std::uint32_t>(y)) + frame * math::golden);
+        return static_cast<float>(bits & 0xffff) / 65535.0f + static_cast<float>(bits >> 16 & 0xffff) / 65535.0f - 1;
+    };
+    std::vector<float> above(static_cast<std::size_t>(width) + 1), here(above.size());
+    for (int x = 0; x <= width; ++x) above[static_cast<std::size_t>(x)] = grain(x, 0);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x <= width; ++x) here[static_cast<std::size_t>(x)] = grain(x, y + 1);
+        for (int x = 0; x < width; ++x) {
+            const auto at = static_cast<std::size_t>(x);
+            Vec3& pixel = light[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + at];
+            const float level = 0.2126f * pixel.x + 0.7152f * pixel.y + 0.0722f * pixel.z;
+            const float shown = 4 * 0.18f * level / ((level + 0.18f) * (level + 0.18f));  // 1 at the middle grey, less either way
+            pixel = pixel * std::max(0.0f, 1 + amount * shown * (above[at] + above[at + 1] + here[at] + here[at + 1]));
+        }
+        above.swap(here);
+    }
+}
+
 }  // namespace mrender::mesh

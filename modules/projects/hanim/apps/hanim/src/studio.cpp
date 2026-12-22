@@ -140,6 +140,19 @@ struct WorldScene {
         Character              character;
     };
     std::vector<Placed> characters;
+    // The nodes held at another's place or joint, where their holders are each moment.
+    struct Holding {
+        std::string                    node;
+        mrender::scene::Id             anchor = 0, holder = 0;
+        std::optional<std::size_t>     character;  // the holder's, among `characters`
+        std::optional<std::uint32_t>   joint;
+        mlibs::math::Vec3              plus;
+        mlibs::math::Mat4              own;        // its own turn and size
+        std::vector<std::pair<mrender::scene::Id, mlibs::math::Mat4>> parts;  // a glTF file's instances, each in the node's space
+    };
+    std::vector<Holding> holdings;
+    // Each character posed and each held node put, a holder before what it holds and a character after what it reaches for.
+    std::vector<std::pair<bool, std::size_t>> order;  // {is a character, which}
 };
 // Where a node is written to stand: what one that goes goes from.
 mlibs::math::Mat4 placed_of(const NodeSpec& node) {
@@ -178,7 +191,7 @@ std::expected<Sized, std::string> shape_of(const MeshSpec& spec) {
 std::expected<mlibs::geom::Mesh, std::string> mesh_of(const MeshSpec& spec) {
     switch (spec.kind) {
     case MeshKind::surface: {
-        const auto height = math::function2_of(spec.data);
+        const auto height = math::Field::of(spec.data);
         if (!height) return std::unexpected(height.error().where);
         return mlibs::geom::surface([&](float x, float z) { return static_cast<float>((*height)(x, z)); }, {static_cast<float>(spec.x.from), static_cast<float>(spec.x.to)},
                                     {static_cast<float>(spec.z.from), static_cast<float>(spec.z.to)}, static_cast<std::uint32_t>(spec.cells),
@@ -192,6 +205,7 @@ std::expected<mlibs::geom::Mesh, std::string> mesh_of(const MeshSpec& spec) {
 // a node on), bound to the world object's part of the node's id; problems where they are.
 std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const std::filesystem::path& directory) {
     WorldScene out;
+    std::map<std::string, std::vector<std::pair<mrender::scene::Id, mlibs::math::Mat4>>> parts;  // a held glTF node's
     Problems problems;
     for (std::size_t index = 0; index < world.nodes.size(); ++index) {
         const NodeSpec& node = world.nodes[index];
@@ -252,7 +266,10 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
                     if (auto other = mrender::asset::gltf_file(directory / file, {.optimise = false})) more.emplace_back(file, std::move(*other));
                     else problems.push_back({std::format("/world/nodes/{}/character/clips/{}", index, each), std::format("{}: {}", file, other.error())});
                 }
-                auto made = Character::make(*node.character, std::move(*imported), more, placed_of(node), std::format("/world/nodes/{}", index));
+                std::vector<std::pair<std::string, HeldSpec>> own;
+                for (const NodeSpec& other : world.nodes)
+                    if (other.held && other.held->node == node.id && !other.held->joint.empty()) own.emplace_back(other.id, *other.held);
+                auto made = Character::make(*node.character, std::move(*imported), more, placed_of(node), own, std::format("/world/nodes/{}", index));
                 if (!made) {
                     std::ranges::move(made.error(), std::back_inserter(problems));
                     continue;
@@ -280,6 +297,7 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
                 const std::string part = std::format("{}.{}", node.id, inner);
                 out.bindings.push_back({.part = part, .node = instance.id, .rest = rest});
                 out.node_of[instance.id] = node.id;
+                if (node.held) parts[node.id].emplace_back(instance.id, instances[inner].world);
             }
             continue;
         }
@@ -320,6 +338,56 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
         }
         out.bindings.push_back({.part = node.id, .node = id, .material = material_at});
         out.node_of[id] = node.id;
+    }
+    // The held nodes, and the order everything that moves with another is placed in.
+    const auto index_of = [&](std::string_view name) -> std::optional<std::size_t> {
+        const auto found = std::ranges::find(world.nodes, name, &NodeSpec::id);
+        return found == world.nodes.end() ? std::nullopt : std::optional<std::size_t>(static_cast<std::size_t>(found - world.nodes.begin()));
+    };
+    for (std::size_t index = 0; index < world.nodes.size(); ++index) {
+        const NodeSpec& node = world.nodes[index];
+        if (!node.held) continue;
+        const auto holder = index_of(node.held->node);
+        if (!holder) continue;  // said where it is read
+        WorldScene::Holding held{.node = node.id, .anchor = static_cast<mrender::scene::Id>(index + 1), .holder = static_cast<mrender::scene::Id>(*holder + 1),
+                                 .plus = point_of(node.held->plus),
+                                 .own = mlibs::math::rotation(node.rotation) * mlibs::math::scaling(point_of(node.scale)), .parts = std::move(parts[node.id])};
+        const auto character = std::ranges::find(out.characters, node.held->node, &WorldScene::Placed::node);
+        if (character != out.characters.end()) held.character = static_cast<std::size_t>(character - out.characters.begin());
+        if (!node.held->joint.empty() && held.character) {
+            held.joint = character->character.joint(node.held->joint);
+            if (!held.joint) problems.push_back({std::format("/world/nodes/{}/at/joint", index), std::format("`{}` has no joint `{}`: `document.character` names them", node.held->node, node.held->joint)});
+        }
+        out.holdings.push_back(std::move(held));
+    }
+    {
+        std::vector<std::uint8_t> state(out.characters.size() + out.holdings.size(), 0);  // 1: being placed, 2: placed
+        bool circle = false;
+        const auto place = [&](this const auto& self, bool character, std::size_t which) -> void {
+            std::uint8_t& mine = state[character ? which : out.characters.size() + which];
+            if (mine == 2) return;
+            if (mine == 1) {
+                circle = true;
+                return;
+            }
+            mine = 1;
+            if (character) {
+                for (const CharacterSpec::Goal& goal : out.characters[which].character.goals()) {
+                    const auto found = std::ranges::find(out.holdings, goal.node, &WorldScene::Holding::node);
+                    if (found != out.holdings.end() && !(found->character == which && !found->joint)) self(false, static_cast<std::size_t>(found - out.holdings.begin()));
+                }
+            } else {
+                const WorldScene::Holding& held = out.holdings[which];
+                if (held.character) self(true, *held.character);
+                const auto above = std::ranges::find(out.holdings, held.holder, &WorldScene::Holding::anchor);
+                if (above != out.holdings.end()) self(false, static_cast<std::size_t>(above - out.holdings.begin()));
+            }
+            mine = 2;
+            out.order.emplace_back(character, which);
+        };
+        for (std::size_t which = 0; which < out.characters.size(); ++which) place(true, which);
+        for (std::size_t which = 0; which < out.holdings.size(); ++which) place(false, which);
+        if (circle) problems.push_back({"/world/nodes", "characters reach for what each other holds, round in a circle: let one of them reach for a node that stands, or hold its own"});
     }
     const auto toward = point_of(world.light);
     if (auto added = out.scene.add(mrender::scene::Light{.id = 1, .colour = point_of(linear_of(world.light_color)), .intensity = static_cast<float>(world.light_strength), .toward = toward}); !added) problems.push_back({"/world/light", "the sun was not added"});
@@ -448,7 +516,7 @@ struct Studio::Data {
     // Seen through its look, or lit by points: drawn in light, and developed (`render`).
     [[nodiscard]] bool developed() const noexcept {
         const LookSpec& look = document.look;
-        return look.bloom_radius > 0 || look.shutter || look.vignette > 0 || look.exposure != 1 || document.edges || (stage && !stage->clouds.empty()) ||
+        return look.bloom_radius > 0 || look.shutter || look.vignette > 0 || look.exposure != 1 || look.contrast != 1 || look.saturation != 1 || look.grain > 0 || look.shadows != Rgba{1, 1, 1, 1} || look.lights != Rgba{1, 1, 1, 1} || document.edges || (stage && !stage->clouds.empty()) ||
                std::ranges::any_of(document.objects, [](const ObjectSpec& object) { return object.glow > 0; });
     }
     std::expected<void, Problems> expose(seconds time, int width, int height, float scale, std::vector<mlibs::math::Vec3>& light, std::optional<mlibs::math::Vec2> aside);
@@ -530,20 +598,6 @@ struct Studio::Data {
         applied = std::move(*placed);
         for (const auto& [material, glow] : stage->glowing) stage->materials[material].emissive = stage->materials[material].base * glow;
         go_ways(time.count());
-        // Each lamp where its node is now, in the colour it has now; one scaled down gives as much less as it shows.
-        stage->lamps.clear();
-        for (const WorldScene::Lit& one : stage->lit) {
-            const auto* node = stage->scene.find(one.node);
-            auto lamp = *stage->scene.find_light(one.light());
-            const mlibs::math::Vec3 side = node ? mlibs::math::Vec3{node->world.at(0, 0), node->world.at(0, 1), node->world.at(0, 2)} : mlibs::math::Vec3{};
-            lamp.at = node ? mlibs::math::Vec3{node->world.at(3, 0), node->world.at(3, 1), node->world.at(3, 2)} : lamp.at;
-            lamp.colour = stage->materials[one.material].base;
-            lamp.intensity = one.glow * std::min(1.0f, mlibs::math::dot(side, side));
-            static_cast<void>(stage->scene.set(lamp));
-            // For points and the air, which only add light, a lamp's strength levels off: ten times the glow is not ten times
-            // the light in the picture.
-            stage->lamps.push_back({.at = lamp.at, .colour = lamp.colour * (lamp.intensity / (1 + 0.5f * lamp.intensity)), .reach = one.reach});
-        }
         // Each that goes stands where it has come to, its file's parts with it, before any looks at where another is.
         for (const WorldScene::Placed& one : stage->characters) {
             if (!one.character.goes()) continue;
@@ -551,7 +605,12 @@ struct Studio::Data {
             static_cast<void>(stage->scene.move(one.anchor, now));
             for (const mrender::scene::Instance& instance : one.character.file().instances) static_cast<void>(stage->scene.move(instance.id, now * instance.world));
         }
-        for (WorldScene::Placed& one : stage->characters) {
+        for (const auto [is_character, which] : stage->order) {
+            if (!is_character) {
+                put(stage->holdings[which]);
+                continue;
+            }
+            WorldScene::Placed& one = stage->characters[which];
             const auto* anchor = stage->scene.find(one.anchor);
             const auto into = anchor ? mlibs::math::inverse(anchor->world) : std::nullopt;
             if (!into) continue;  // scaled to nothing: nothing of it is seen
@@ -575,6 +634,20 @@ struct Studio::Data {
                 }
             for (const Character::Carried& held : one.character.carried())
                 static_cast<void>(stage->scene.move(file.instances[held.instance].id, anchor->world * one.character.performer().model()[held.joint] * held.from_joint));
+        }
+        // Each lamp where its node is now, in the colour it has now; one scaled down gives as much less as it shows.
+        stage->lamps.clear();
+        for (const WorldScene::Lit& one : stage->lit) {
+            const auto* node = stage->scene.find(one.node);
+            auto lamp = *stage->scene.find_light(one.light());
+            const mlibs::math::Vec3 side = node ? mlibs::math::Vec3{node->world.at(0, 0), node->world.at(0, 1), node->world.at(0, 2)} : mlibs::math::Vec3{};
+            lamp.at = node ? mlibs::math::Vec3{node->world.at(3, 0), node->world.at(3, 1), node->world.at(3, 2)} : lamp.at;
+            lamp.colour = stage->materials[one.material].base;
+            lamp.intensity = one.glow * std::min(1.0f, mlibs::math::dot(side, side));
+            static_cast<void>(stage->scene.set(lamp));
+            // For points and the air, which only add light, a lamp's strength levels off: ten times the glow is not ten times
+            // the light in the picture.
+            stage->lamps.push_back({.at = lamp.at, .colour = lamp.colour * (lamp.intensity / (1 + 0.5f * lamp.intensity)), .reach = one.reach});
         }
         arranged = time.count();
         return {};
@@ -705,6 +778,17 @@ struct Studio::Data {
         return out;
     }
 
+    // A held node where its holder is: at the joint, or the place, and `plus` from there, turned and as large as it says.
+    void put(const WorldScene::Holding& held) {
+        const auto* holder = stage->scene.find(held.holder);
+        if (!holder) return;
+        const mlibs::math::Mat4 by = held.joint ? holder->world * stage->characters[*held.character].character.performer().model()[*held.joint] : holder->world;
+        const mlibs::math::Vec3 at = mlibs::math::point(by, held.plus);
+        const mlibs::math::Mat4 now = mlibs::math::translation(at) * held.own;
+        static_cast<void>(stage->scene.move(held.anchor, now));
+        for (const auto& [instance, rest] : held.parts) static_cast<void>(stage->scene.move(instance, now * rest));
+    }
+
     explicit Data(Engine made) : engine(std::move(made)) {}
 
     template <class T>
@@ -734,9 +818,11 @@ const Extensions& extensions() {
             const auto read = math::function_of(function);
             return read ? std::nullopt : std::optional(read.error().where);
         },
-        .surface_reads = [](std::string_view function) -> std::optional<std::string> {
-            const auto read = math::function2_of(function);
-            return read ? std::nullopt : std::optional(read.error().where);
+        .surface_reads = [](std::string_view function, bool moves) -> std::optional<std::string> {
+            const auto read = math::Field::of(function);
+            if (!read) return read.error().where;
+            if (read->moves() && !moves) return "a mesh's surface stands still: t, the seconds, is for a cloud's form (`{\"cloud\": {\"form\": {\"surface\": …}}}`)";
+            return std::nullopt;
         },
         .text = [](const TextSpec& spec) { return lettering(spec); },
         .character = read_character,
@@ -1097,6 +1183,18 @@ std::expected<std::vector<Studio::NodePlace>, Problems> Studio::world_nodes(seco
     for (const NodeSpec& node : d.document.world->nodes)
         for (const auto& state : d.applied.nodes)
             if (state.part == node.id) out.push_back({node.id, state.world});
+    // One that goes, or is held, stands where it was put after its track.
+    const auto moved = [&](const std::string& name) {
+        return std::ranges::contains(d.stage->holdings, name, &WorldScene::Holding::node) ||
+               std::ranges::any_of(d.stage->characters, [&](const WorldScene::Placed& one) { return one.node == name && one.character.goes(); });
+    };
+    for (NodePlace& each : out) {
+        if (!moved(each.node)) continue;
+        const auto found = std::ranges::find(d.document.world->nodes, each.node, &NodeSpec::id);
+        const auto id = static_cast<mrender::scene::Id>(found - d.document.world->nodes.begin() + 1);
+        if (const auto* node = d.stage->scene.find(id))
+            if (const auto parts = mlibs::math::decompose(node->world)) each.world = *parts;
+    }
     return out;
 }
 
@@ -1451,6 +1549,8 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
                     for (std::size_t pixel = 0; pixel < light.size(); ++pixel) light[pixel] = light[pixel] + spread[pixel] * strength;
             }
         }
+        mrender::mesh::graded(light, {.contrast = static_cast<float>(look.contrast), .saturation = static_cast<float>(look.saturation), .shadows = point_of(linear_of(look.shadows)), .lights = point_of(linear_of(look.lights))});
+        mrender::mesh::grained(light, width, height, static_cast<float>(look.grain), static_cast<std::uint64_t>(std::max(0.0, std::floor(time.count() * look.rate + 0.5))));
         d.glow.show(light, width, height, {}, shown, tone);
         for (int y = 0; y < height; ++y) std::memcpy(surface.row(y), shown.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 4, static_cast<std::size_t>(width) * 4);
         return {};

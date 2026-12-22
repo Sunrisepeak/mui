@@ -355,6 +355,8 @@ export interface Video {
         recordings?: { [name: string]: string };
         /** Recordings laid under the film (a WAV, or a WebM's Opus): from `from` to `to` in each, heard from `at` on. */
         laid?: { file: string; at?: number; from?: number; to?: number; gain?: number; fade_in?: number; fade_out?: number }[];
+        /** What the sounds are heard through, in order: a room, an echo, a filter. */
+        effects?: { kind: "lowpass" | "highpass" | "bandpass" | "echo" | "reverb" | "chorus"; [setting: string]: number | boolean | string }[];
         /** A sound on a frame's first sample, or at a time (seconds): one of `frame` and `at`. */
         cues?: { sound: string; frame?: number; at?: number; gain?: number; pan?: number; pitch?: number }[];
         /** The sync card's. */

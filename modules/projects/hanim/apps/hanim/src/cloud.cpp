@@ -33,10 +33,22 @@ Placed of(std::uint32_t index, std::uint64_t seed) noexcept {
     return {part(number * spread_a), part(number * spread_b), unit(seed * 2654435761u + index * 2ull), unit(seed * 2654435761u + index * 2ull + 1)};
 }
 Vec3 at(double x, double y, double z) noexcept { return {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)}; }
-// Which way a surface of that height faces, by its slopes.
-Vec3 up(const std::function<double(double, double)>& height, double x, double z) {
-    constexpr double step = 1e-3;
-    return normalized(at((height(x - step, z) - height(x + step, z)) / (2 * step), 1, (height(x, z - step) - height(x, z + step)) / (2 * step)));
+// The points of a surface as it is at `time`: each over its place of the ground, and which way the surface faces there.
+void over(const FormSpec& spec, const math::Field& height, std::uint64_t seed, double time, std::span<Vec3> places, std::span<Vec3> faces) {
+    constexpr std::size_t   run = 1024;
+    std::array<double, run> x, z, high, along_x, along_z;
+    for (std::size_t from = 0; from < places.size(); from += run) {
+        const std::size_t count = std::min(run, places.size() - from);
+        for (std::size_t index = 0; index < count; ++index) {
+            const Placed one = of(static_cast<std::uint32_t>(from + index), seed);
+            x[index] = spec.x.from + (spec.x.to - spec.x.from) * one.a, z[index] = spec.z.from + (spec.z.to - spec.z.from) * one.b;
+        }
+        height.at(std::span(x).first(count), std::span(z).first(count), time, high, along_x, along_z);
+        for (std::size_t index = 0; index < count; ++index) {
+            places[from + index] = at(x[index], high[index], z[index]);
+            faces[from + index] = normalized(at(-along_x[index], 1, -along_z[index]));
+        }
+    }
 }
 std::pair<float, float> heights(std::span<const Vec3> places) noexcept {
     float low = std::numeric_limits<float>::infinity(), high = -low;
@@ -113,11 +125,13 @@ std::expected<Cloud::Form, std::string> Cloud::form_of(const FormSpec& spec, std
         return out;
     }
     case Kind::surface: {
-        auto height = math::function2_of(spec.data);
+        auto height = math::Field::of(spec.data);
         if (!height) return std::unexpected(height.error().where);
         out.height = std::move(*height);
-        if (spec.travel.x != 0 || spec.travel.y != 0) return out;
-        break;
+        if (out.height->moves()) return out;
+        out.still.resize(count), out.out.resize(count);
+        over(spec, *out.height, seed, 0, out.still, out.out);
+        return out;
     }
     case Kind::torus: {
         // Its near side stands before its far one: a surface to say which is seen.
@@ -168,11 +182,7 @@ std::expected<Cloud::Form, std::string> Cloud::form_of(const FormSpec& spec, std
             else place = at(x * spec.size.x, near * spec.size.y, y * spec.size.z), faces = at(0, 2 * near, 0);
             break;
         }
-        default: {
-            const double x = spec.x.from + (spec.x.to - spec.x.from) * one.a, z = spec.z.from + (spec.z.to - spec.z.from) * one.b;
-            place = at(x, out.height(x, z), z);
-            faces = up(out.height, x, z);
-        }
+        default: break;
         }
     }
     return out;
@@ -302,20 +312,16 @@ void Cloud::place(const Form& form, double time, const mlibs::math::Mat4& world,
     }
     const auto faced = [&](Vec3 way) { return normalized(mlibs::math::point(world, way) - mlibs::math::point(world, Vec3{0, 0, 0})); };
     const bool still = !form.still.empty();
+    if (still) {
+        std::ranges::copy(form.still, out.at.begin());
+        if (!form.out.empty()) std::ranges::copy(form.out, out.out.begin());
+    } else {
+        over(form.spec, *form.height, spec_.seed, time, out.at, out.out);
+    }
     for (std::uint32_t index = 0; index < spec_.count; ++index) {
-        Vec3 place, faces;
-        if (still) {
-            place = form.still[index];
-            if (!form.out.empty()) faces = form.out[index];
-        } else {
-            const Placed one = of(index, spec_.seed);
-            const FormSpec& spec = form.spec;
-            const double x = spec.x.from + (spec.x.to - spec.x.from) * one.a, z = spec.z.from + (spec.z.to - spec.z.from) * one.b;
-            place = at(x, form.height(x + spec.travel.x * time, z + spec.travel.y * time), z);
-            faces = up(form.height, x + spec.travel.x * time, z + spec.travel.y * time);
-        }
-        out.at[index] = mlibs::math::point(world, place);
-        if (faces.x != 0 || faces.y != 0 || faces.z != 0) out.out[index] = faced(faces);
+        Vec3& faces = out.out[index];
+        out.at[index] = mlibs::math::point(world, out.at[index]);
+        if (faces.x != 0 || faces.y != 0 || faces.z != 0) faces = faced(faces);
     }
 }
 

@@ -110,6 +110,9 @@ namespace hanim::document {
     bool counted = false;
     double rate = 60;
     double vignette = 0;
+    double contrast = 1, saturation = 1;
+    Rgba shadows{…}, lights{…};
+    double grain = 0;
     double haze = 0;
     double fade = 0;
   };
@@ -121,7 +124,6 @@ namespace hanim::document {
     Vec3 size{…};
     std::string data;
     GraphRange x{…}, z{…};
-    Vec2 travel{…};
   };
   struct CameraPoint {
     Vec3 plus{…};
@@ -243,6 +245,18 @@ namespace hanim::document {
       std::optional<double> start, until;
       double fade = 0.4;
     };
+    struct Hand {
+      std::string hand;
+      std::array<double, 5> curl{…};
+      std::optional<double> start, until;
+      double fade = 0.3;
+    };
+    struct Breath {
+      double amount = 1;
+      std::uint64_t seed = 1;
+    };
+    std::vector<Hand> hands;
+    std::optional<Breath> breath;
     std::vector<std::string> clips;
     std::vector<Play> plays;
     std::vector<std::string> gaits;
@@ -252,8 +266,13 @@ namespace hanim::document {
     std::vector<Look> looks;
     std::vector<Reach> reaches;
   };
+  struct HeldSpec {
+    std::string node, joint;
+    Vec3 plus{…};
+  };
   struct NodeSpec {
     std::string id;
+    std::optional<HeldSpec> held;
     MeshSpec mesh;
     std::optional<CharacterSpec> character;
     Rgba color{…};
@@ -333,7 +352,7 @@ namespace hanim::document {
     std::function<Problems(std::string_view kind, std::string_view json, const std::string& where, CameraWords& words, StepSpec& step, std::vector<std::pair<std::string, std::string>>& nodes)> camera;
     std::function<std::optional<std::string>(std::string_view latex)> formula_reads;
     std::function<std::optional<std::string>(std::string_view function)> function_reads;
-    std::function<std::optional<std::string>(std::string_view function)> surface_reads;
+    std::function<std::optional<std::string>(std::string_view function, bool moves)> surface_reads;
     std::function<std::expected<std::vector<TextPiece>, std::string>(const TextSpec& spec)> text;
     std::function<CharacterReading(std::string_view json, const std::string& where)> character;
     std::function<std::expected<ObjectDescription, std::string>(const ObjectSpec& spec)> formula;

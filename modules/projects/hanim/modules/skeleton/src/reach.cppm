@@ -45,4 +45,13 @@ struct Look {
 // Turned toward `target` (in the model's space) as far of the way as `weight` says; how many radians are left past `most`.
 float look(const Skeleton& skeleton, std::span<Transform> pose, const Look& look, Vec3 target, float weight = 1);
 
+// The fingers of a hand (`hand`'s children's chains: thumb, index, middle, ring, pinky by their names, else in order),
+// each curled from open (at rest, 0) to a fist (1): the joints and their rotations, the way their palm faces found from
+// the hand at rest. Refused: a hand with no fingers.
+struct Posed {
+    std::uint32_t joint = 0;
+    Quat          rotation{};
+};
+[[nodiscard]] std::expected<std::vector<Posed>, Error> curled(const Skeleton& skeleton, std::uint32_t hand, const std::array<float, 5>& curls);
+
 }  // namespace hanim::skeleton

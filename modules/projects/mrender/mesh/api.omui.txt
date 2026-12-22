@@ -281,6 +281,13 @@ namespace mrender::mesh {
     float radius = 0;
     float strength = 0.5f;
   };
+  struct Grade {
+    float contrast = 1, saturation = 1;
+    Vec3 shadows{…}, lights{…};
+    friend constexpr bool operator==(const Grade& one, const Grade& other) noexcept;
+  };
+  void graded(std::span<Vec3> light, const Grade& grade);
+  void grained(std::span<Vec3> light, int width, int height, float amount, std::uint64_t frame);
   struct Tone {
     float exposure = 1;
     bool filmic = false;

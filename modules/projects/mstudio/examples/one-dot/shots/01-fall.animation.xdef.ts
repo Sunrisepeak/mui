@@ -1,11 +1,11 @@
 // Night. A word stands in the water, and something is missing from it. A light falls out of the dark and strikes.
 import { defineAnimation } from "hanim/define";
-import { BAR, BARS, camera, colour, grow, move, parallel, sea, sequence, shot, spark, wait, water, word } from "./stage";
+import { BAR, BARS, camera, colour, grow, move, parallel, ring, sea, sequence, shot, spark, wait, water, word } from "./stage";
 
 const strikes = 2.3;
 export default defineAnimation(
   shot(BARS.fall * BAR, { at: [-9, 1, 13], look: [-3, 3.2, -20], fov: 38 },
-    [...word(), sea("sea"), water, spark([14, 26, -40], 10, 26, 0.12),
+    [...word(), sea("sea", { waves: ring([-6, 2], strikes, { height: 0.8, width: 0.6 }) + ring([-6, 2], strikes + 0.35, { height: 0.4 }) + ring([-6, 2], strikes + 0.8, { height: 0.2 }) }), water, spark([14, 26, -40], 10, 26, 0.12),
       { id: "splash", color: "#000000", at: [-6, 0, 2], mesh: { cloud: { count: 7000, size: 0.02, light: 0.5, color: ["#ff9a4a", "#ff5c8a", "#2b5cff"], form: { sphere: 0.12 } } } }],
     [
       sequence(wait(0.5), move("dot", [-6, 0.08, 2], strikes - 0.5, "in_quad"),

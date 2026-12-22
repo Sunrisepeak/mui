@@ -25,6 +25,25 @@ std::string no_such(std::string_view what, std::string_view name, const Names& n
     return out;
 }
 
+// Its two legs and hips by its ankles' names (`feet`, else foot_l and foot_r): a leg whose end is its root: not found.
+skeleton::Going walking_on(const CharacterSpec& spec, const skeleton::Rig& rig) {
+    skeleton::Going out;
+    const std::array<std::array<std::string_view, 2>, 2> usual{{{"foot_l", "foot_r"}, {"LeftFoot", "RightFoot"}}};
+    std::array<std::string, 2> feet = spec.feet;
+    for (const auto& pair : usual)
+        if (feet[0].empty() && rig.skeleton.find(pair[0])) feet = {std::string(pair[0]), std::string(pair[1])};
+    for (std::size_t side = 0; side < 2; ++side) {
+        const auto foot = feet[side].empty() ? std::nullopt : rig.skeleton.find(feet[side]);
+        const std::int32_t shin = foot ? rig.skeleton.parents()[*foot] : -1;
+        const std::int32_t thigh = shin >= 0 ? rig.skeleton.parents()[static_cast<std::size_t>(shin)] : -1;
+        const std::int32_t hips = thigh >= 0 ? rig.skeleton.parents()[static_cast<std::size_t>(thigh)] : -1;
+        if (hips < 0) continue;
+        out.legs[side] = {.root = static_cast<std::uint32_t>(thigh), .middle = static_cast<std::uint32_t>(shin), .end = *foot, .pole = {0, 0, 1}};
+        out.hips = static_cast<std::uint32_t>(hips);
+    }
+    return out;
+}
+
 // Where it goes and on which gaits, by the file's names.
 skeleton::Going going(const CharacterSpec& spec, const skeleton::Rig& rig, const mlibs::math::Mat4& placed, const std::string& at, Problems& problems) {
     skeleton::Going out;
@@ -49,22 +68,11 @@ skeleton::Going going(const CharacterSpec& spec, const skeleton::Rig& rig, const
             out.standing = rig.clip(play.clip);
             break;
         }
-    const std::array<std::array<std::string_view, 2>, 2> usual{{{"foot_l", "foot_r"}, {"LeftFoot", "RightFoot"}}};
-    std::array<std::string, 2> feet = spec.feet;
-    for (const auto& pair : usual)
-        if (feet[0].empty() && rig.skeleton.find(pair[0])) feet = {std::string(pair[0]), std::string(pair[1])};
-    for (std::size_t side = 0; side < 2; ++side) {
-        const auto foot = feet[side].empty() ? std::nullopt : rig.skeleton.find(feet[side]);
-        const std::int32_t shin = foot ? rig.skeleton.parents()[*foot] : -1;
-        const std::int32_t thigh = shin >= 0 ? rig.skeleton.parents()[static_cast<std::size_t>(shin)] : -1;
-        const std::int32_t hips = thigh >= 0 ? rig.skeleton.parents()[static_cast<std::size_t>(thigh)] : -1;
-        if (hips < 0) {
-            problems.push_back({at + "/feet", feet[side].empty() ? std::string("it walks on two feet: name its ankles in `feet` ([\"foot_l\", \"foot_r\"])") : no_such("joint with a leg above it", feet[side], rig.skeleton.names())});
-            continue;
-        }
-        out.legs[side] = {.root = static_cast<std::uint32_t>(thigh), .middle = static_cast<std::uint32_t>(shin), .end = *foot, .pole = {0, 0, 1}};
-        out.hips = static_cast<std::uint32_t>(hips);
-    }
+    const skeleton::Going legs = walking_on(spec, rig);
+    out.legs = legs.legs, out.hips = legs.hips;
+    for (std::size_t side = 0; side < 2; ++side)
+        if (legs.legs[side].end == legs.legs[side].root)
+            problems.push_back({at + "/feet", spec.feet[side].empty() ? std::string("it walks on two feet: name its ankles in `feet` ([\"foot_l\", \"foot_r\"])") : no_such("joint with a leg above it", spec.feet[side], rig.skeleton.names())});
     const auto back = mlibs::math::inverse(placed);
     if (!back) problems.push_back({at + "/goes", "a node of no size goes nowhere: give it a `scale` above 0"});
     for (std::size_t index = 0; index < spec.goes.size(); ++index) {
@@ -91,7 +99,8 @@ mlibs::math::Mat4 Character::moved(double time) const noexcept {
 }
 
 std::expected<Character, Problems> Character::make(const CharacterSpec& spec, mrender::asset::Imported imported,
-                                                   std::span<const std::pair<std::string, mrender::asset::Imported>> more, const mlibs::math::Mat4& placed, const std::string& where) {
+                                                   std::span<const std::pair<std::string, mrender::asset::Imported>> more, const mlibs::math::Mat4& placed,
+                                                   std::span<const std::pair<std::string, HeldSpec>> own, const std::string& where) {
     Character out;
     Problems problems;
     out.file_ = std::make_unique<mrender::asset::Imported>(std::move(imported));
@@ -154,27 +163,56 @@ std::expected<Character, Problems> Character::make(const CharacterSpec& spec, mr
         if (play.until) played.until = *play.until;
         does.plays.push_back(std::move(played));
     });
-    if (!spec.goes.empty()) does.going = going(spec, *rig, placed, at, problems);
-    each("turns", spec.turns, [&](const CharacterSpec::Turn& turn, const std::string& place) {
-        skeleton::Performance::Turn keyed{.joint = joint(turn.joint, place), .keys = {}};
-        for (const CharacterSpec::Key& key : turn.keys) keyed.keys.push_back({key.time, key.to, key.ease.empty() ? ease::linear : parse_ease(key.ease).value_or(ease::linear)});
-        does.turns.push_back(std::move(keyed));
-    });
     const auto when_of = [](const auto& one) {
         skeleton::Performance::When when{.fade = one.fade};
         if (one.start) when.start = *one.start;
         if (one.until) when.until = *one.until;
         return when;
     };
+    if (!spec.goes.empty()) does.going = going(spec, *rig, placed, at, problems);
+    each("hands", spec.hands, [&](const CharacterSpec::Hand& hand, const std::string& place) {
+        const auto found = rig->skeleton.find(hand.hand);
+        if (!found) return problems.push_back({place + "/hand", no_such("joint", hand.hand, rig->skeleton.names())});
+        std::array<float, 5> curls{};
+        for (std::size_t finger = 0; finger < 5; ++finger) curls[finger] = static_cast<float>(hand.curl[finger]);
+        auto posed = skeleton::curled(rig->skeleton, *found, curls);
+        if (!posed) return problems.push_back({place + "/hand", posed.error().text});
+        does.grips.push_back({.posed = std::move(*posed), .when = when_of(hand)});
+    });
+    // Standing, it breathes: by default one that goes, else one asked to.
+    if (spec.breath || !spec.goes.empty()) {
+        const CharacterSpec::Breath breath = spec.breath.value_or(CharacterSpec::Breath{});
+        skeleton::Performance::Still still{.amount = static_cast<float>(breath.amount), .seed = breath.seed};
+        for (const std::string_view name : {"spine_02", "chest", "spine_03", "upper_chest", "spine"})
+            if ((still.chest = rig->skeleton.find(name))) break;
+        const skeleton::Going legs = does.going ? *does.going : walking_on(spec, *rig);
+        if (legs.hips < rig->skeleton.size() && legs.legs[0].end != legs.legs[0].root) still.hips = legs.hips, still.legs = {legs.legs[0], legs.legs[1]};
+        does.still = std::move(still);
+    }
+    each("turns", spec.turns, [&](const CharacterSpec::Turn& turn, const std::string& place) {
+        skeleton::Performance::Turn keyed{.joint = joint(turn.joint, place), .keys = {}};
+        for (const CharacterSpec::Key& key : turn.keys) keyed.keys.push_back({key.time, key.to, key.ease.empty() ? ease::linear : parse_ease(key.ease).value_or(ease::linear)});
+        does.turns.push_back(std::move(keyed));
+    });
+    // A goal that is a node this character holds is a place of its own; any other is given each moment.
+    const auto held = [&](const CharacterSpec::Goal& goal) -> std::optional<skeleton::Performance::Own> {
+        const auto found = std::ranges::find(own, goal.node, &std::pair<std::string, HeldSpec>::first);
+        if (goal.node.empty() || found == own.end()) return std::nullopt;
+        const auto at_joint = rig->skeleton.find(found->second.joint);
+        if (!at_joint) return std::nullopt;  // said where the node is read
+        return skeleton::Performance::Own{.joint = *at_joint, .plus = vector_of(found->second.plus)};
+    };
     each("looks", spec.looks, [&](const CharacterSpec::Look& look, const std::string& place) {
+        const auto mine = held(look.at);
         does.looks.push_back({.joint = joint(look.joint, place), .shared = static_cast<std::uint32_t>(look.joints), .place = static_cast<std::uint32_t>(out.goals_.size()),
-                              .mix = static_cast<float>(look.mix), .most = static_cast<float>(look.most), .facing = vector_of(look.facing), .when = when_of(look)});
-        out.goals_.push_back(look.at);
+                              .mix = static_cast<float>(look.mix), .most = static_cast<float>(look.most), .facing = vector_of(look.facing), .when = when_of(look), .own = mine});
+        out.goals_.push_back(mine ? CharacterSpec::Goal{} : look.at);
     });
     each("reaches", spec.reaches, [&](const CharacterSpec::Reach& reach, const std::string& place) {
+        const auto mine = held(reach.to);
         does.reaches.push_back({.joint = joint(reach.joint, place), .bends = static_cast<std::uint32_t>(reach.joints), .place = static_cast<std::uint32_t>(out.goals_.size()),
-                                .mix = static_cast<float>(reach.mix), .pole = vector_of(reach.pole), .when = when_of(reach)});
-        out.goals_.push_back(reach.to);
+                                .mix = static_cast<float>(reach.mix), .pole = vector_of(reach.pole), .when = when_of(reach), .own = mine});
+        out.goals_.push_back(mine ? CharacterSpec::Goal{} : reach.to);
     });
     if (!problems.empty()) return std::unexpected(std::move(problems));
     auto performer = skeleton::Performer::make(rig, std::move(does));

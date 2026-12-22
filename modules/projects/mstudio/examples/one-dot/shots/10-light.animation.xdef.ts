@@ -1,12 +1,14 @@
 // It lands. The word is alive, and the whole sea with it.
 import { defineAnimation } from "hanim/define";
-import { BACK_OF_WORD, BAR, BARS, COLOURS, DOT, DOT_RADIUS, LETTERS, STEM, X, camera, colour, grow, move, sea, sequence, shot, spark, wait, water, word } from "./stage";
+import { BACK_OF_WORD, BAR, BARS, COLOURS, DOT, DOT_RADIUS, GLOWS, LETTERS, STEM, X, camera, colour, grow, lamps, move, ring, sea, sequence, shot, spark, wait, water, word } from "./stage";
 
 const seconds = BARS.light * BAR;
+const under: [number, number] = [STEM.x, BACK_OF_WORD + 3];  // the light runs out over the water from the stem
+const waves = ring(under, 0.05, { speed: 17, height: 1.5, width: 1.8 }) + ring(under, 0.5, { speed: 15, height: 0.7, width: 1.4 });
 export default defineAnimation(
   shot(seconds, { at: [STEM.x - 1.5, 7.5, -6], look: [STEM.x, 11.5, -28], fov: 50 },
-    [sea("sea", { count: 230000, light: 0.12, x: [-70, 70], z: [-90, 24] }), sea("dawn", { count: 200000, light: 0.75, size: 0.045, x: [-80, 80], z: [-95, 26], colours: COLOURS, dark: true }), water,
-      ...word(false, "#05060c").map((letter) => ({ ...letter, glow: 0.95 })), spark(DOT, 9, 46, 0.12),
+    [sea("sea", { count: 230000, light: 0.12, x: [-70, 70], z: [-90, 24], waves }), sea("dawn", { count: 200000, light: 0.75, size: 0.045, x: [-80, 80], z: [-95, 26], colours: COLOURS, dark: true, waves }), water,
+      ...word(false, "#05060c").map((letter) => ({ ...letter, glow: GLOWS })), ...lamps(false), spark(DOT, 9, 46, 0.12),
       { id: "ring", color: "#000000", at: DOT, mesh: { cloud: { count: 60000, size: 0.1, light: 0.9, color: ["#ffd9a0", "#ff5c8a", "#4d7bff"], form: { sphere: 0.4 } } } }],
     [
       sequence(grow("dot", [24, 9, 24], 0.07), grow("dot", DOT_RADIUS / 0.12, 0.5, "out_back")),
@@ -14,6 +16,7 @@ export default defineAnimation(
         const reached = 0.1 + 0.17 * Math.abs(index - 3);  // the light runs out from the stem
         return [
           sequence(wait(reached), colour(`letter-${index}`, "#ffffff", 0.07, "out_quad"), colour(`letter-${index}`, COLOURS[index], 0.55, "out_quad")),
+          sequence(wait(reached), colour(`lamp-${index}`, "#ffffff", 0.07, "out_quad"), colour(`lamp-${index}`, COLOURS[index], 0.9, "out_quad")),
           sequence(wait(reached + 0.03), move(`letter-${index}`, [X[index], 1.1, BACK_OF_WORD], 0.2, "out_quad"), move(`letter-${index}`, [X[index], 0, BACK_OF_WORD], 0.55, "out_bounce")),
         ];
       }),

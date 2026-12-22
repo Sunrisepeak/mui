@@ -336,6 +336,19 @@ struct Reader {
         return e;
     }
 
+    std::vector<EffectSpec> effects(const Node& list) {
+        std::vector<EffectSpec> out;
+        if (!list) return out;
+        if (!list.is_array()) {
+            error(list, "a bus's `effects` is a list", "effects: [{ kind: \"reverb\", size: 0.8, wet: 1, dry: 0 }]");
+            return out;
+        }
+        for (const Node& one : list.items())
+            if (one.is_object()) out.push_back(effect(one));
+            else error(one, "an effect is an object", "{ kind: \"reverb\", size: 0.8 }");
+        return out;
+    }
+
     // A name that must be one of `known`.
     void known(const Node& n, std::string_view name, std::span<const std::string> names, std::string_view what, std::string_view where) {
         if (std::ranges::find(names, name) != names.end()) return;
@@ -518,7 +531,7 @@ std::string write_patch(const Patch& p) {
     return out.object();
 }
 
-std::string write_effect(const EffectSpec& e) {
+std::string effect_text(const EffectSpec& e) {
     const EffectSpec d{.kind = e.kind};
     Fields f;
     f.put("kind", json_text(detail::effects[static_cast<std::size_t>(e.kind)]));
@@ -579,6 +592,14 @@ std::span<const Patch> builtin_patches() {
     static const std::vector<Patch> all = make_builtins();
     return all;
 }
+
+std::vector<EffectSpec> read_effects(const mlibs::json::Document& document, const Node& list, std::vector<Problem>& problems) {
+    Reader reader{document, Text{document.text()}, {}};
+    auto   out = reader.effects(list);
+    std::ranges::move(reader.out, std::back_inserter(problems));
+    return out;
+}
+std::string write_effect(const EffectSpec& effect) { return effect_text(effect); }
 
 std::expected<Music, std::vector<Problem>> read_music(std::string_view source, std::string_view file) {
     auto doc = mlibs::json::Document::parse(source, std::string(file));
@@ -683,15 +704,7 @@ std::expected<Music, std::vector<Problem>> read_music(std::string_view source, s
         r.text_of(t, "to", b.to, "a bus's `to`", "to: \"drums\"");
         if (!b.to.empty()) refs.push_back({t["to"], b.to, "one of the piece's buses", std::format("bus `{}` goes to", b.name), 2});
         r.get(t, "gain", b.gain, "a bus's `gain`", 0, 8);
-        if (const Node n = t["effects"]) {
-            if (n.is_array()) {
-                for (const Node& e : n.items())
-                    if (e.is_object()) b.effects.push_back(r.effect(e));
-                    else r.error(e, "an effect is an object", "{ kind: \"reverb\", size: 0.8 }");
-            } else {
-                r.error(n, "a bus's `effects` is a list", "effects: [{ kind: \"reverb\", size: 0.8, wet: 1, dry: 0 }]");
-            }
-        }
+        b.effects = r.effects(t["effects"]);
         if (const Node d = r.object(t, "duck", "a bus's `duck`", "duck: { key: \"kick\", depth: 0.6, release: 0.18 }")) {
             r.only(d, duck_keys, "a `duck`");
             Duck duck;
@@ -877,7 +890,7 @@ std::string write_music(const Music& m) {
         f.add("gain", b.gain, 1.0f);
         if (!b.effects.empty()) {
             std::string list = "[";
-            for (std::size_t i = 0; i < b.effects.size(); ++i) list += (i ? ", " : "") + write_effect(b.effects[i]);
+            for (std::size_t i = 0; i < b.effects.size(); ++i) list += (i ? ", " : "") + effect_text(b.effects[i]);
             f.put("effects", list + "]");
         }
         if (b.duck) {

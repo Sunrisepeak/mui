@@ -140,6 +140,33 @@ struct Options {
 // (`kind` none): the picture goes to a device as its light, as every other picture does.
 [[nodiscard]] mesh::Texture::Packed packed_ktx2(std::span<const std::uint8_t> bytes, mesh::Blocks kind, mesh::Coding coding = mesh::Coding::colour);
 
+// ── a smaller file made of others ──
+// A body and the clips of files with the same skeleton, joint names alike, as one .glb that holds its data: the body's
+// meshes, skins and materials (textures only when asked), the clips named (none named: all), and where each came from
+// written in the file (`asset.copyright`, `asset.extras.sources`: name, SHA-256, author, licence, clips).
+struct Taken {
+    std::filesystem::path    file;   // a .glb that holds its data
+    std::vector<std::string> clips;  // none: all it has
+    std::string              author, licence;
+};
+struct Packing {
+    Taken              body;
+    std::vector<Taken> more;
+    bool               textures = false;
+};
+struct Packed {
+    std::vector<std::uint8_t> glb;
+    struct Source {
+        std::string              file, sha256, author, licence;
+        std::vector<std::string> clips;
+    };
+    std::vector<Source>      sources;    // the body first
+    std::vector<std::string> unmatched;  // joints of the others' clips that the body has not (their channels left out)
+};
+// Refused, with what to give instead: a file that is not such a .glb, a clip none of them has, two nodes of the body of
+// one name that a clip moves.
+[[nodiscard]] std::expected<Packed, std::string> packed(const Packing& packing);
+
 // Where a caller keeps what was brought in: the numbers its first mesh and first material have there.
 struct Base {
     std::uint32_t mesh = 0, material = 0;

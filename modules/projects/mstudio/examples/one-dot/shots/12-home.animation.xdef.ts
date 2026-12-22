@@ -1,11 +1,11 @@
 // The dot stirs, and time turns: the grains come back. Someone sits on the stem beside the light.
 import { defineAnimation } from "hanim/define";
-import { BAR, BARS, COLOURS, DOT, DOT_RADIUS, STEM, camera, figure, flow, sea, sequence, shot, spark, wait, water, word } from "./stage";
+import { BAR, BARS, COLOURS, DOT, DOT_RADIUS, STEM, camera, figure, flow, lamps, sea, sequence, shot, spark, wait, water, word } from "./stage";
 
 const seconds = BARS.home * BAR, front = STEM.front;
 export default defineAnimation(
   shot(seconds, { at: [STEM.x + 1.5, STEM.top + 1, front + 5], look: [STEM.x + 0.35, STEM.top + 0.98, front - 0.6], fov: 25 },
-    [sea("sea", { count: 230000, light: 0.28, size: 0.03, x: [-70, 70], z: [-90, 24], colours: COLOURS }), water, ...word(true),
+    [sea("sea", { count: 230000, light: 0.28, size: 0.03, x: [-70, 70], z: [-90, 24], colours: COLOURS }), water, ...word(true), ...lamps(),
       figure([STEM.x + 0.1, STEM.top - 0.4, front + 0.12], 10, {
         plays: [{ clip: "Sitting_Idle_Loop" }],
         looks: [{ name: "aside", joint: "Head", joints: 3, at: "dot", start: 2.4, fade: 1.2, mix: 0.6 }],

@@ -20,7 +20,10 @@ public:
     // Of a file read, kept here; `more`: the other files its `clips` names, read, each with its name; `placed`: where the
     // node stands (its goals are of the world); `where`: the node's pointer in its document, for what is wrong.
     [[nodiscard]] static std::expected<Character, Problems> make(const CharacterSpec& spec, mrender::asset::Imported imported,
-                                                                 std::span<const std::pair<std::string, mrender::asset::Imported>> more, const mlibs::math::Mat4& placed, const std::string& where);
+                                                                 std::span<const std::pair<std::string, mrender::asset::Imported>> more, const mlibs::math::Mat4& placed,
+                                                                 std::span<const std::pair<std::string, HeldSpec>> own, const std::string& where);
+    // A joint's place in the file's space at this pose, by name (nowhere: the skeleton has none).
+    [[nodiscard]] std::optional<std::uint32_t> joint(std::string_view name) const noexcept { return performer_->rig().skeleton.find(name); }
 
     // What it looks at (its looks, in order) and then reaches for: whose places `pose` is given.
     [[nodiscard]] std::span<const CharacterSpec::Goal> goals() const noexcept { return goals_; }

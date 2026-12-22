@@ -20,7 +20,34 @@ A **profile** is a set of rules over the same model. The **general** rules hold 
 | `general.data-names` | a declared data file is `<name>.<kind>.xdef.<ts|json|jsonl>`; the earlier suffix is `xdef migrate`'s |
 | `general.domains` | a declared domain is a name — lower-case words of letters, digits and `-`, joined by `.` — said once |
 | `general.contributions` | a contribution is filled: a program, or a file that is there |
+| `general.layout` | entries and directories are as the manifest says; code is not among data, nor material among code |
 | `workspace.members` | every member listed has a manifest; every manifest under the root is listed |
+
+## Layout
+
+Any project, whatever it is of — an application, a film, a game, a plugin, a library — keeps one layout. Every source file is one of two: **code**, which runs, or **data**, which is itself what it says.
+
+| Directory | Holds | |
+|---|---|---|
+| `src/` | code | the project's code |
+| `assets/` | data | material, each with its source and licence |
+| `data/` | data | definitions, configuration, tables, texts |
+| `tests/` | code | cases, and beside them what they are held to |
+| `plugins/` | code | its own plugins, each a project with this layout |
+| `out/` | made | made from the rest; not kept in the repository |
+| `.mstudio/` | own | the workbench's |
+
+A directory not used need not be there. A project says what it starts from, and what its other directories hold; one nobody said is listed as another's and not read:
+
+```toml
+[package.metadata.openmui.entries]
+film = "src/film.ts"
+teaser = "src/film.ts#teaser"          # one of what the file exports
+[package.metadata.openmui.directories]
+shots = { holds = "code", doc = "one module a shot" }
+```
+
+`layout()` is the table, `directory_of(package, file)` where a file is, `kind_of(file)` which of the two it is, `entry_of(package, "teaser")` what an entry names.
 
 ## Domains
 

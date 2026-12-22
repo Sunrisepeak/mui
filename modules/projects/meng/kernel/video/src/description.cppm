@@ -19,6 +19,7 @@
 //         sounds: "ui.sound.xdef.ts",
 //         recordings: { voice: "voice.wav" },   // for the sounds' recording layers
 //         cues: [{ sound: "click", frame: 30 }, { sound: "whoosh", at: 1.25, gain: 0.8, pan: -0.5 }],
+//         effects: [{ kind: "reverb", size: 0.9, wet: 0.3 }],     // what the sounds are heard through
 //         beeps: true,               // the sync card's
 //       },
 //     });
@@ -89,6 +90,7 @@ struct Description {
     std::string                        music;
     std::vector<Intensity>             intensity;
     std::string                        sounds;
+    std::vector<audio::EffectSpec>     effects;   // what the sounds are heard through, in order: a room, an echo
     std::map<std::string, std::string> recordings;
     std::vector<SoundCue>              cues;
     std::vector<Laid>                  laid;

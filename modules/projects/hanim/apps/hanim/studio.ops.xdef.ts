@@ -74,6 +74,20 @@ export default defineOps({
       cost: "bounded",
     },
     {
+      name: "character.pack",
+      effect: "reversible",
+      summary: "A body and named clips of glTF files with the same skeleton (joints' names alike) made into one small .glb, each file's name, SHA-256, author and licence written in it (asset.copyright, asset.extras)",
+      params: [
+        { name: "from", type: "json", doc: "a list, the body first: {file, clips (none: all), author, licence}" },
+        { name: "out", type: "path", doc: "the .glb written" },
+        { name: "textures", type: "bool", doc: "keep the body's textures (left out by default)", optional: true },
+      ],
+      result: "json",
+      cost: "heavy",
+      undo: "delete the written file",
+      examples: [{ op: "character.pack", out: "figure.glb", from: [{ file: "body.glb", clips: ["Idle_Loop"], author: "Quaternius", licence: "CC0-1.0" }] }],
+    },
+    {
       name: "document.character",
       effect: "read",
       summary: "A character of a document's world at a moment: each joint's place and turn in the world and how it is turned beyond what plays, the file's clips, how much of each look is left (degrees) and how far each reach ended from its place (metres)",

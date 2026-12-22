@@ -53,12 +53,18 @@ const Library& library() {
     }
 }
 
+// How near the eye may be to what it looks at, and how far: from a hundredth of a thousandth of a unit to ten million.
+constexpr double nearest_away = 1e-5, farthest_away = 1e7;
+
 [[nodiscard]] math::Vec3 unit_axis(std::size_t index) noexcept { return {index == 0 ? 1.0f : 0.0f, index == 1 ? 1.0f : 0.0f, index == 2 ? 1.0f : 0.0f}; }
 
 }  // namespace
 
 void SceneViewport::use(const SceneViewportSource* source) {
     source_ = source;
+    source_bounds_.clear();
+    if (source_)
+        for (const auto* one : source_->assets.meshes) source_bounds_.push_back(geom::bounds(one->mesh));
     rebuild_world();
     changed_picture();
 }
@@ -76,8 +82,11 @@ void SceneViewport::mounted() {
 void SceneViewport::prop_changed(SceneViewportProp p) {
     switch (p) {
         case SceneViewportProp::scene: read(); return;
-        case SceneViewportProp::yaw: case SceneViewportProp::pitch: case SceneViewportProp::distance: case SceneViewportProp::x:
-        case SceneViewportProp::y: case SceneViewportProp::z: case SceneViewportProp::fov: case SceneViewportProp::grid:
+        case SceneViewportProp::x: case SceneViewportProp::y: case SceneViewportProp::z:
+            rebuild_world();  // the picture's middle is another place
+            changed_picture();
+            return;
+        case SceneViewportProp::yaw: case SceneViewportProp::pitch: case SceneViewportProp::distance: case SceneViewportProp::fov: case SceneViewportProp::grid:
             changed_picture();
             return;
         default: changed(); return;
@@ -121,12 +130,14 @@ Size SceneViewport::measure(MeasureContext&, std::optional<float> width, std::op
 
 mrender::scene::View SceneViewport::camera_view(Size size) const {
     const double yaw = radians(props.yaw), pitch = radians(std::clamp(props.pitch, -89.0, 89.0));
-    const double away = std::max(props.distance, 0.05);
-    const math::Vec3 at = target();
-    const math::Vec3 eye = at + math::Vec3{static_cast<float>(math::det::cos(pitch) * math::det::sin(yaw) * away), static_cast<float>(math::det::sin(pitch) * away),
+    const double away = std::clamp(props.distance, nearest_away, farthest_away);
+    const math::Vec3 at{};  // the picture's middle is the place looked at
+    const math::Vec3 eye{static_cast<float>(math::det::cos(pitch) * math::det::sin(yaw) * away), static_cast<float>(math::det::sin(pitch) * away),
                                            static_cast<float>(math::det::cos(pitch) * math::det::cos(yaw) * away)};
     const float aspect = size.height > 0 ? size.width / size.height : 1.0f;
-    return {.view = math::look_at(eye, at, {0, 1, 0}), .projection = math::perspective(static_cast<float>(radians(std::clamp(props.fov, 5.0, 150.0))), aspect, 0.05f, 1000.0f)};
+    // What is nearer the eye than a thousandth of the way is not drawn; nothing is too far. The depth is 1 there and 0
+    // without end: a float's figures are where a perspective wants them, at every distance alike.
+    return {.view = math::look_at(eye, at, {0, 1, 0}), .projection = math::perspective_reversed(static_cast<float>(radians(std::clamp(props.fov, 5.0, 150.0))), aspect, static_cast<float>(away * 1e-3))};
 }
 
 SceneViewport::Camera3 SceneViewport::camera_axes() const {
@@ -134,15 +145,17 @@ SceneViewport::Camera3 SceneViewport::camera_axes() const {
     return {{view.view.at(0, 0), view.view.at(1, 0), view.view.at(2, 0)}, {view.view.at(0, 1), view.view.at(1, 1), view.view.at(2, 1)}};
 }
 
-std::optional<Point> SceneViewport::screen_of(math::Vec3 world) const {
-    const auto at = ov::project(camera_view(drawn_), viewport_px(), world);
+std::optional<Point> SceneViewport::screen_of(math::Vec3d world) const {
+    const auto at = ov::project(camera_view(drawn_), viewport_px(), math::narrowed(world - target()));
     if (!at.ahead) return std::nullopt;
     return Point{at.at.x / scale_, at.at.y / scale_};
 }
 
-void SceneViewport::write_camera(double yaw, double pitch, double distance, math::Vec3 at) {
-    write_yaw(yaw), write_pitch(std::clamp(pitch, -89.0, 89.0)), write_distance(std::max(distance, 0.05));
+void SceneViewport::write_camera(double yaw, double pitch, double distance, math::Vec3d at) {
+    const bool elsewhere = !(at == target());
+    write_yaw(yaw), write_pitch(std::clamp(pitch, -89.0, 89.0)), write_distance(std::clamp(distance, nearest_away, farthest_away));
     write_x(at.x), write_y(at.y), write_z(at.z);
+    if (elsewhere) rebuild_world();  // the picture's middle is another place
     changed_picture();
 }
 
@@ -173,7 +186,7 @@ void SceneViewport::rebuild_world() {
         } else {
             if (object.mesh >= owner_meshes) continue;  // a mesh the owner did not give: nothing to draw
             instance.mesh = static_cast<std::uint32_t>(unit.made.size()) + object.mesh;
-            instance.bounds = geom::bounds(source_->assets.meshes[object.mesh]->mesh);
+            instance.bounds = source_bounds_[object.mesh];
         }
         if (object.material && source_ && *object.material < owner_materials) {
             instance.material = *object.material;
@@ -181,7 +194,7 @@ void SceneViewport::rebuild_world() {
             instance.material = static_cast<std::uint32_t>(materials_.size());
             materials_.push_back({object.colour, {}, 0.85f, 0});
         }
-        instance.world = viewport::matrix_of(object);
+        instance.world = viewport::matrix_of(object, target());
         (void)world_.add(instance);
         ids_[instance.id] = object.id;
     }
@@ -194,7 +207,7 @@ void SceneViewport::rebuild_world() {
         one.colour = given.colour;
         one.intensity = given.intensity;
         one.toward = given.toward;
-        one.at = given.at;
+        one.at = math::narrowed(given.at - target());
         one.range = given.range;
         (void)world_.add(one);
     }
@@ -206,6 +219,7 @@ mrender::mesh::Options SceneViewport::options_of_frame() const {
     options.ambient = {0.30f, 0.30f, 0.34f};
     options.shadows = false;
     if (source_) options = source_->options;
+    options.reversed_depth = true;
     return options;
 }
 
@@ -234,7 +248,7 @@ void SceneViewport::ensure_picture(mlibs::rhi::Device* device) const {
     mrender::mesh::Options options = options_of_frame();
     options.samples = drag_.kind == Drag::Kind::none ? 4 : 1;
     pass_.draw(world_, seen_, view, assets, targets_, options);
-    if (props.grid) ov::paint_grid(targets_.colour, width, height, view, grid_of_frame(), {.width = width, .height = height, .values = targets_.depth});
+    if (props.grid) ov::paint_grid(targets_.colour, width, height, view, grid_of_frame(), {.width = width, .height = height, .values = targets_.depth, .reversed = true});
     pixels_.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
     for (std::size_t index = 0; index < pixels_.size(); ++index)
         pixels_[index] = {targets_.colour[index * 4], targets_.colour[index * 4 + 1], targets_.colour[index * 4 + 2], 255};
@@ -248,17 +262,15 @@ const Object* SceneViewport::chosen() const {
 }
 
 ov::Grid SceneViewport::grid_of_frame() const {
-    ov::Grid grid;
-    grid.origin = {0, 0, 0};
-    grid.half_cells = 20;
+    ov::Grid grid = ov::grid_about(std::clamp(props.distance, nearest_away, farthest_away), target(), target());
     grid.width = scale_;
     return grid;
 }
 
 ov::Manipulator SceneViewport::manipulator_for(const Object& object) const {
     ov::Manipulator out;
-    out.at = math::translation(object.position);
-    if (props.space == "local" || props.tool == "scale") out.at = math::translation(object.position) * math::rotation(object.rotation);
+    out.at = math::translation(math::narrowed(object.position - target()));
+    if (props.space == "local" || props.tool == "scale") out.at = out.at * math::rotation(object.rotation);
     out.tool = props.tool == "rotate" ? ov::Tool::rotate : props.tool == "scale" ? ov::Tool::scale : ov::Tool::translate;
     out.local = props.space == "local" || props.tool == "scale";
     out.size = 96 * scale_;
@@ -362,7 +374,7 @@ void SceneViewport::paint(PaintContext& ctx) const {
     out.push_transform(mlibs::geom::Affine::scale(1.0f / scale_, 1.0f / scale_));
     const mrender::scene::View view = camera_view({rendered_.width, rendered_.height});
     const ov::Viewport px{rendered_.width, rendered_.height};
-    const ov::Depth depth{.width = static_cast<int>(rendered_.width), .height = static_cast<int>(rendered_.height), .values = depth_values()};
+    const ov::Depth depth = depth_of_picture();
     // The grid is in the picture (the pass over it: `mrender.overlay`'s `paint_grid`, on the device `mrender.overlay.gpu`'s),
     // hidden by the depth where it was drawn; its part is here for the references of the node's parts.
     if (props.grid) ctx.part({.role = "grid", .reference = "grid", .allocation = whole}, [] {});
@@ -477,13 +489,14 @@ Object SceneViewport::handled(const Object& start, Handle handle, double by, dou
         }
         return out;
     }
-    const float first = static_cast<float>(along(by, props.snap)), second = static_cast<float>(along(then, props.snap));
+    const double first = along(by, props.snap), second = along(then, props.snap);
+    const auto moved = [&](math::Vec3 one, math::Vec3 other) { return start.position + math::widened(one) * first + math::widened(other) * second; };
     switch (handle) {
-        case Handle::x: case Handle::y: case Handle::z: out.position = start.position + axes[axis_index(handle)] * first; break;
-        case Handle::xy: out.position = start.position + axes[0] * first + axes[1] * second; break;
-        case Handle::yz: out.position = start.position + axes[1] * first + axes[2] * second; break;
-        case Handle::zx: out.position = start.position + axes[2] * first + axes[0] * second; break;
-        case Handle::free: out.position = start.position + camera.right * first + camera.up * second; break;
+        case Handle::x: case Handle::y: case Handle::z: out.position = start.position + math::widened(axes[axis_index(handle)]) * first; break;
+        case Handle::xy: out.position = moved(axes[0], axes[1]); break;
+        case Handle::yz: out.position = moved(axes[1], axes[2]); break;
+        case Handle::zx: out.position = moved(axes[2], axes[0]); break;
+        case Handle::free: out.position = moved(camera.right, camera.up); break;
         case Handle::none: break;
     }
     return out;
@@ -591,7 +604,7 @@ bool SceneViewport::on_event(EventContext& ctx, const InputEvent& e) {
         } else if (drag_.kind == Drag::Kind::pan) {
             const Camera3 camera = camera_axes();
             const double per_pixel = 2.0 * props.distance * std::tan(radians(props.fov) / 2) / std::max(1.0f, drawn_.height);
-            const math::Vec3 shifted = drag_.target - camera.right * static_cast<float>(moved.x * per_pixel) + camera.up * static_cast<float>(moved.y * per_pixel);
+            const math::Vec3d shifted = drag_.target - math::widened(camera.right) * (moved.x * per_pixel) + math::widened(camera.up) * (moved.y * per_pixel);
             write_camera(props.yaw, props.pitch, props.distance, shifted);
         } else {
             const auto ray = ov::pointer_ray(camera_view(drawn_), viewport_px(), {at.x * scale_, at.y * scale_});
@@ -726,9 +739,9 @@ ActResult SceneViewport::act_item(ActContext& ctx, std::string_view key, std::st
         const Object& object = *model_.find(*id);
         if (action == "select") return select(ctx, Value(std::string(key)));
         if (action == "remove") return remove_object(ctx, Value(*id));
-        if (action == "move_to") return put_transform(*id, math::Vec3{static_cast<float>(number("x").value_or(object.position.x)), static_cast<float>(number("y").value_or(object.position.y)), static_cast<float>(number("z").value_or(object.position.z))}, std::nullopt, std::nullopt, "move_object");
+        if (action == "move_to") return put_transform(*id, math::Vec3d{number("x").value_or(object.position.x), number("y").value_or(object.position.y), number("z").value_or(object.position.z)}, std::nullopt, std::nullopt, "move_object");
         if (action == "nudge")
-            return put_transform(*id, object.position + math::Vec3{static_cast<float>(number("dx").value_or(0)), static_cast<float>(number("dy").value_or(0)), static_cast<float>(number("dz").value_or(0))}, std::nullopt, std::nullopt, "move_object");
+            return put_transform(*id, object.position + math::Vec3d{number("dx").value_or(0), number("dy").value_or(0), number("dz").value_or(0)}, std::nullopt, std::nullopt, "move_object");
         return ActResult::fail(std::format("`{}` is no action of an object (select, move_to, nudge, remove)", action));
     }
     if (action != "drag") return ActResult::fail(std::format("`{}` is no action of a handle (drag)", action));

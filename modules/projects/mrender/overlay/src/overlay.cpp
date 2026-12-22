@@ -197,7 +197,7 @@ bool Depth::hides(Point pixel, float z) const noexcept {
     const float slope = std::max(std::max(std::abs(at(x + 1, y) - here), std::abs(at(x - 1, y) - here)),
                                  std::max(std::abs(at(x, y + 1) - here), std::abs(at(x, y - 1) - here)));
     if (!reversed) return z > here + slope + tolerance * (1.0f - here) + 1e-6f;
-    return z < here - slope - tolerance * here - 1e-6f;
+    return z < here - slope - tolerance * here;  // (a share of it: far off, a reversed depth is all but 0)
 }
 
 void line(mrender::DisplayList& list, const View& view, Viewport viewport, Vec3 from, Vec3 to, const LineStyle& style,
@@ -210,6 +210,42 @@ void line(mrender::DisplayList& list, const View& view, Viewport viewport, Vec3 
     });
     stroke(list, seen, style.width, style.round, style.colour);
     if (style.behind > 0) stroke(list, hidden, style.width, style.round, with_alpha(style.colour, style.behind));
+}
+
+namespace {
+
+// What a grid's line is, by its place from the middle: its number in the world says it.
+Color colour_of(const Grid& grid, std::int64_t number, bool second) noexcept {
+    if (number == 0) return second ? grid.axis_second : grid.axis_first;
+    if (grid.major_every <= 0 || number % grid.major_every != 0) return grid.minor;
+    return number % (static_cast<std::int64_t>(grid.major_every) * grid.major_every) == 0 ? grid.strong : grid.major;
+}
+
+}  // namespace
+
+Grid grid_about(double away, mlibs::math::Vec3d about, mlibs::math::Vec3d from) {
+    Grid out;
+    const double scale = mlibs::math::det::log(std::max(away, 1e-12) / 4.0) / mlibs::math::det::log(10.0), decade = std::floor(scale);
+    double tens = 1;
+    for (int count = 0; count < static_cast<int>(std::abs(decade)); ++count) tens *= 10;
+    const double cell = decade < 0 ? 1 / tens : tens;
+    const auto through = static_cast<float>(scale - decade);  // 0 as the decade begins, 1 as the next one does
+    out.spacing = static_cast<float>(cell);
+    out.major_every = 10;
+    out.at = {std::llround(about.x / cell), std::llround(about.z / cell)};
+    out.origin = mlibs::math::narrowed(mlibs::math::Vec3d{static_cast<double>(out.at[0]) * cell, 0, static_cast<double>(out.at[1]) * cell} - from);
+    out.reach = static_cast<float>(12 * away);
+    out.half_cells = static_cast<int>(std::ceil(12 * away / cell));
+    const float fine = out.minor.a, stronger = out.major.a;
+    const auto between = [&](const Color& one, const Color& other, float share) {
+        return Color{one.r + (other.r - one.r) * share, one.g + (other.g - one.g) * share, one.b + (other.b - one.b) * share, one.a + (other.a - one.a) * share};
+    };
+    const Color minor = out.minor, major = out.major;
+    out.minor.a = fine * (1 - through);
+    out.major = between(major, minor, through);
+    out.strong = major;
+    out.strong.a = stronger;
+    return out;
 }
 
 void grid(mrender::DisplayList& list, const View& view, Viewport viewport, const Grid& grid, const Depth& depth) {
@@ -229,9 +265,7 @@ void grid(mrender::DisplayList& list, const View& view, Viewport viewport, const
         for (int index = -grid.half_cells; index <= grid.half_cells; ++index) {
             const Vec3 along = direction == 0 ? first : second, across = direction == 0 ? second : first;
             const Vec3 base = grid.origin + across * (static_cast<float>(index) * grid.spacing);
-            Color colour = grid.minor;
-            if (index == 0) colour = direction == 0 ? grid.axis_first : grid.axis_second;
-            else if (grid.major_every > 0 && index % grid.major_every == 0) colour = grid.major;
+            const Color colour = colour_of(grid, index + grid.at[direction == 0 ? 1 : 0], direction == 1);
             for (int piece = 0; piece < pieces; ++piece) {
                 const float low = -extent + 2 * extent * static_cast<float>(piece) / pieces;
                 const float high = -extent + 2 * extent * static_cast<float>(piece + 1) / pieces;
@@ -324,10 +358,7 @@ void paint_grid(std::span<std::uint8_t> rgba, int width, int height, const View&
         if (std::abs(index) > half || std::abs(other) > half) return out;
         const float pixels = std::abs(place - index) / std::max(step, 1e-9f);
         out.cover = std::clamp(grid.width * 0.5f + 0.5f - pixels, 0.0f, 1.0f);
-        const int line = static_cast<int>(index);
-        out.colour = grid.minor;
-        if (line == 0) out.colour = second_direction ? grid.axis_second : grid.axis_first;
-        else if (grid.major_every > 0 && line % grid.major_every == 0) out.colour = grid.major;
+        out.colour = colour_of(grid, static_cast<std::int64_t>(index) + grid.at[second_direction ? 0 : 1], second_direction);
         return out;
     };
     for (int row = 0; row < height; ++row) {

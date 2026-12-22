@@ -20,7 +20,8 @@ struct Uniforms {
     Row camera[3];
     Row both[4];
     Row eye, origin, first, second, up, size, flags;
-    Row colour[4];
+    Row lines;
+    Row colour[5];
 };
 
 Row row_of(const Mat4& matrix, std::size_t row) noexcept { return {matrix.at(0, row), matrix.at(1, row), matrix.at(2, row), matrix.at(3, row)}; }
@@ -102,7 +103,12 @@ void GridPass::record(rhi::CommandList& list, rhi::Texture colour, rhi::Texture 
     uniforms.up = of(up, reach);
     uniforms.size = {static_cast<float>(width), static_cast<float>(height), grid.width, depth.tolerance};
     uniforms.flags = {depth.reversed ? 1.0f : 0.0f, 0, 0, 0};
-    uniforms.colour[0] = of(grid.minor), uniforms.colour[1] = of(grid.major), uniforms.colour[2] = of(grid.axis_first), uniforms.colour[3] = of(grid.axis_second);
+    // The lines' numbers as a float can count them: from the last of the strong ones, and where the axes are, if near.
+    const auto strong_every = static_cast<std::int64_t>(std::max(grid.major_every, 1)) * std::max(grid.major_every, 1);
+    const auto counted = [&](std::int64_t number) { return static_cast<float>(((number % strong_every) + strong_every) % strong_every); };
+    const auto axis = [&](std::int64_t number) { return std::abs(number) <= grid.half_cells ? static_cast<float>(-number) : 1e9f; };
+    uniforms.lines = {counted(grid.at[0]), counted(grid.at[1]), axis(grid.at[0]), axis(grid.at[1])};
+    uniforms.colour[0] = of(grid.minor), uniforms.colour[1] = of(grid.major), uniforms.colour[2] = of(grid.axis_first), uniforms.colour[3] = of(grid.axis_second), uniforms.colour[4] = of(grid.strong);
     // The picture as it is, for the pass to read what it lays the grid over.
     if (!behind_ || width_ != width || height_ != height) {
         if (behind_) {

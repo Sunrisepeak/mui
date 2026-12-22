@@ -31,7 +31,8 @@ struct Grid {
     float4 up;          // xyz: the plane's normal; w: the reach (the distance from the eye at which the lines are gone)
     float4 size;        // xy: the picture's width and height; z: the line's width in pixels; w: the depth's tolerance
     float4 flags;       // x: over 0.5 — a reversed depth (1 is nearest)
-    float4 colour[4];   // minor, major, the line along the first axis, the line along the second
+    float4 lines;       // xy: the number of the line at the origin along the first axis and the second (from the last strong one); zw: where the axes' own lines are from it
+    float4 colour[5];   // minor, major, the line along the first axis, the line along the second, every major-th of the major ones
 };
 [[vk::binding(0, 3)]] ConstantBuffer<Grid> grid : register(b0, space3);
 [[vk::binding(0, 2)]] Sampler2D deep : register(t0, space2) : register(s0, space2);
@@ -85,9 +86,9 @@ float4 layer(float place, float step, float other, bool second_direction) {
     float4 colour = grid.colour[0];
     // Every `major_every`-th: by a float's arithmetic, not an integer remainder (a remainder of a negative line came out 0 on
     // NVIDIA's compiler where it is −1 — −6 % 5 — and the major colour was laid on every line of a negative index).
-    const float every = grid.second.w;
-    if (index == 0) colour = second_direction ? grid.colour[3] : grid.colour[2];
-    else if (every > 0.5 && abs(index - every * round(index / every)) < 0.25) colour = grid.colour[1];
+    const float every = grid.second.w, number = index + (second_direction ? grid.lines.x : grid.lines.y), axis = second_direction ? grid.lines.z : grid.lines.w;
+    if (index == axis) colour = second_direction ? grid.colour[3] : grid.colour[2];
+    else if (every > 0.5 && abs(number - every * round(number / every)) < 0.25) colour = abs(number - every * every * round(number / (every * every))) < 0.25 ? grid.colour[4] : grid.colour[1];
     return float4(colour.rgb, colour.a * cover);
 }
 
@@ -104,7 +105,7 @@ bool hides(int2 pixel, float z) {
     const float slope = max(max(abs(depth_at(pixel + int2(1, 0)) - here), abs(depth_at(pixel + int2(-1, 0)) - here)),
                             max(abs(depth_at(pixel + int2(0, 1)) - here), abs(depth_at(pixel + int2(0, -1)) - here)));
     if (!reversed) return z > here + slope + grid.size.w * (1.0 - here) + 1e-6;
-    return z < here - slope - grid.size.w * here - 1e-6;
+    return z < here - slope - grid.size.w * here;
 }
 
 [shader("fragment")]

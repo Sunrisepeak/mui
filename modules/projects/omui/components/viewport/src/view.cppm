@@ -69,10 +69,13 @@ public:
     // The scene as it is now, and what its value said was wrong (empty: nothing).
     [[nodiscard]] const viewport::Scene& model() const noexcept { return model_; }
     [[nodiscard]] const std::string& problem() const noexcept { return problem_; }
-    // The camera the picture is seen through (for a picture of `size` logical pixels), and where a world point is in
-    // the node's own coordinates as it was last drawn.
+    // The camera the picture is seen through (for a picture of `size` logical pixels), in the space the picture is drawn
+    // in: the world's, its middle the place looked at (`target`), so that what is near the eye is held by floats to a
+    // small part of a pixel wherever in the world it is. And where a place of the world is in the node's own
+    // coordinates as it was last drawn.
     [[nodiscard]] mrender::scene::View camera_view(Size size) const;
-    [[nodiscard]] std::optional<Point> screen_of(mlibs::math::Vec3 world) const;
+    [[nodiscard]] std::optional<Point> screen_of(mlibs::math::Vec3d world) const;
+    [[nodiscard]] mlibs::math::Vec3d target() const noexcept { return {props.x, props.y, props.z}; }
     // The object whose pixel this is (its id), none for the background.
     [[nodiscard]] std::optional<std::string> object_at(Point local) const;
     // The handle of the chosen object under a point, and where the middle of a handle or object is (`object.<id>`,
@@ -92,7 +95,8 @@ public:
     // the same scene and camera, whichever drew the picture shown.
     [[nodiscard]] std::vector<std::uint8_t> picture_pixels() const;
     [[nodiscard]] mrender::mesh::Targets reference() const;
-    // The depth the overlay was made against (0 … 1 as the projection gives it), and who drew a pixel: its object's id.
+    // The depth the overlay was made against (1 nearest … 0 without end, as the projection gives it), and who drew a
+    // pixel: its object's id.
     [[nodiscard]] std::span<const float> depth_values() const noexcept;
     [[nodiscard]] Size picture_size() const noexcept { return rendered_; }
 
@@ -114,13 +118,15 @@ private:
     // Applies one edit, gives the scene out (the property, `edited`) and answers how it is taken back.
     ActResult edited(std::string what, std::string item, viewport::Scene after, std::string undo_action, Value undo_args);
     ActResult restore_by(std::string what, std::string item, viewport::Scene after);  // undone by set_scene of what was
-    ActResult put_transform(std::string_view id, const std::optional<mlibs::math::Vec3>& position, const std::optional<mlibs::math::Quat>& rotation,
+    ActResult put_transform(std::string_view id, const std::optional<mlibs::math::Vec3d>& position, const std::optional<mlibs::math::Quat>& rotation,
                             const std::optional<mlibs::math::Vec3>& scale, std::string what);
     [[nodiscard]] std::string why_not(const viewport::Object* object) const;
     void choose(std::string item);
     ActResult step(int direction);
-    void write_camera(double yaw, double pitch, double distance, mlibs::math::Vec3 target);
-    [[nodiscard]] mlibs::math::Vec3 target() const noexcept { return {static_cast<float>(props.x), static_cast<float>(props.y), static_cast<float>(props.z)}; }
+    void write_camera(double yaw, double pitch, double distance, mlibs::math::Vec3d target);
+    [[nodiscard]] mrender::overlay::Depth depth_of_picture() const noexcept {
+        return {.width = static_cast<int>(rendered_.width), .height = static_cast<int>(rendered_.height), .values = depth_values(), .reversed = true};
+    }
     [[nodiscard]] mrender::overlay::Grid grid_of_frame() const;  // the ground's grid, as the picture lays it
     [[nodiscard]] mrender::overlay::Manipulator manipulator_for(const viewport::Object& object) const;
     [[nodiscard]] mrender::overlay::Viewport viewport_px() const noexcept { return {drawn_.width * scale_, drawn_.height * scale_}; }
@@ -152,7 +158,7 @@ private:
         double                     by = 0, then = 0;
         bool                       moved = false;
         double                     yaw = 0, pitch = 0;
-        mlibs::math::Vec3          target;
+        mlibs::math::Vec3d         target;
         std::string                what;
     };
 
@@ -161,6 +167,7 @@ private:
     Drag                       drag_;
     mrender::overlay::Handle   hovered_ = mrender::overlay::Handle::none;
     const SceneViewportSource* source_ = nullptr;
+    std::vector<mlibs::geom::Box3> source_bounds_;  // its meshes', each worked out once
     std::uint64_t              number_ = 0;            // the picture's number (Services::add_picture)
     std::uint64_t              revision_ = 1;          // what the picture shows changed
     struct OnDevice;

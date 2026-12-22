@@ -67,7 +67,7 @@ struct SceneViewport::OnDevice {
             return false;
         }
         width = wide, height = high;
-        depths.assign(static_cast<std::size_t>(wide) * high, 1.0f);
+        depths.assign(static_cast<std::size_t>(wide) * high, 0.0f);
         places.assign(static_cast<std::size_t>(wide) * high, 0);
         return true;
     }
@@ -125,7 +125,7 @@ bool SceneViewport::draw_on_device(rhi::Device& device, int width, int height) c
         return false;
     };
     if (!on.pass) {
-        auto made = gpu::Pass::make(device, false, false, 4);
+        auto made = gpu::Pass::make(device, true, false, 4);
         if (!made) return fail();
         on.pass.emplace(std::move(*made));
         on.loaded.clear();
@@ -156,7 +156,7 @@ bool SceneViewport::draw_on_device(rhi::Device& device, int width, int height) c
     on.pass->record(list, world_, seen_, view, materials_, *on.colour, *on.depth, wide, high, options_of_frame());
     on.pass->record_ids(list, world_, seen_, view, *on.ids, *on.depth, wide, high);
     on.pass->record_depth(list, world_, seen_, view, *on.deep, *on.depth, wide, high);
-    if (props.grid) on.ground->record(list, *on.colour, *on.deep, view, grid_of_frame(), wide, high);
+    if (props.grid) on.ground->record(list, *on.colour, *on.deep, view, grid_of_frame(), wide, high, {.reversed = true});
     const auto submitted = device.submit(list);
     if (!submitted) return fail();
     const rhi::Region whole{0, 0, wide, high};
@@ -187,7 +187,7 @@ mrender::mesh::Targets SceneViewport::reference() const {
     if (device_ && device_->device) options.subpixel_bits = std::clamp<std::uint32_t>(device_->device->caps().subpixel_bits, 1, 8);
     mrender::mesh::Pass pass;
     pass.draw(world_, seen, view, assets, out, options);
-    if (props.grid) mrender::overlay::paint_grid(out.colour, width, height, view, grid_of_frame(), {.width = width, .height = height, .values = out.depth});
+    if (props.grid) mrender::overlay::paint_grid(out.colour, width, height, view, grid_of_frame(), {.width = width, .height = height, .values = out.depth, .reversed = true});
     return out;
 }
 

@@ -58,6 +58,19 @@ struct Vec3 {
     return from + (to - from) * share;
 }
 
+// A place kept in doubles: where a thing is in a world so large, or looked at so closely, that a float's 24 bits would
+// not tell it from the place beside it. It is not drawn with: what is drawn is the difference from a place near the eye
+// (`narrowed(place - near)`), which a float holds to as many figures as anything else in the picture.
+struct Vec3d {
+    double x = 0, y = 0, z = 0;
+    friend constexpr bool operator==(const Vec3d& one, const Vec3d& other) noexcept { return one.x == other.x && one.y == other.y && one.z == other.z; }
+    friend constexpr Vec3d operator+(Vec3d one, Vec3d other) noexcept { return {one.x + other.x, one.y + other.y, one.z + other.z}; }
+    friend constexpr Vec3d operator-(Vec3d one, Vec3d other) noexcept { return {one.x - other.x, one.y - other.y, one.z - other.z}; }
+    friend constexpr Vec3d operator*(Vec3d vector, double scale) noexcept { return {vector.x * scale, vector.y * scale, vector.z * scale}; }
+};
+[[nodiscard]] constexpr Vec3d widened(Vec3 vector) noexcept { return {vector.x, vector.y, vector.z}; }
+[[nodiscard]] constexpr Vec3 narrowed(Vec3d vector) noexcept { return {static_cast<float>(vector.x), static_cast<float>(vector.y), static_cast<float>(vector.z)}; }
+
 struct Vec4 {
     float x = 0, y = 0, z = 0, w = 0;
     constexpr Vec4() noexcept = default;

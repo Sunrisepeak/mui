@@ -652,6 +652,39 @@ void paint_shadow(mrender::DisplayList& list, const Rect& box, const CornerRadii
     list.box_shadow(box, radii, shadow.offset, shadow.blur, shadow.spread, shade(shadow.color));
 }
 
+bool operator==(const MarkFigure&, const MarkFigure&) noexcept = default;
+bool operator==(const MarkStyle&, const MarkStyle&) noexcept = default;
+
+std::map<std::string, MarkStyle, std::less<>> default_marks() {
+    // The arrow's tip is at its hot spot; the hand's forefinger, with the knuckles cut into it for the edge to line.
+    const MarkFigure arrow{.path = "M2 1 L2 16 L6 12.4 L8.6 18.4 L11.4 17.2 L8.8 11.3 L14 11.3 Z", .hot = {2, 1}};
+    const MarkFigure hand{.path = "M5.2 3.3 C5.2 2.3 6 1.5 7 1.5 C8 1.5 8.8 2.3 8.8 3.3 L8.8 8.8 C9.3 8 10.2 7.8 10.9 8.2 C11.5 8.5 11.8 9 11.8 9.6 "
+                                  "L11.8 12.2 L12.2 12.2 L12.2 9.4 C12.6 8.9 13.3 8.8 13.8 9.1 C14.3 9.5 14.5 10 14.5 10.6 L14.5 12.9 L14.9 12.9 L14.9 10.5 "
+                                  "C15.3 10.1 15.9 10.1 16.4 10.5 C16.8 10.9 16.9 11.4 16.9 12 L16.9 13.6 C16.9 16.6 14.7 18.8 11.7 18.8 L10.4 18.8 "
+                                  "C8.6 18.8 7.4 18 6.4 16.5 L3.6 12.2 C3 11.3 3.2 10.4 3.9 10 C4.4 9.7 4.9 9.9 5.2 10.4 Z",
+                          .hot = {7, 1.5f}};
+    return {{"pointer", {.stay = 3, .figure = arrow}},
+            {"pointer.hand", {.stay = 3, .figure = hand}},
+            {"selection", {.width = 1.5f, .radius = 4}},
+            {"claim", {.width = 1.5f, .dash = {6, 4}, .radius = 4}},
+            {"focus", {.width = 2, .radius = 6}},
+            {"label", {.radius = 4}}};
+}
+
+const MarkStyle& Theme::mark(std::string_view part, std::string_view participant, std::string_view role) const {
+    const auto at = [this](std::string_view key) -> const MarkStyle* {
+        const auto found = marks.find(key);
+        return found == marks.end() ? nullptr : &found->second;
+    };
+    if (!participant.empty())
+        if (const MarkStyle* own = at(std::format("{}:{}", part, participant))) return *own;
+    if (!role.empty())
+        if (const MarkStyle* of_role = at(std::format("{}@{}", part, role))) return *of_role;
+    if (const MarkStyle* whole = at(part)) return *whole;
+    static const MarkStyle plain;
+    return plain;
+}
+
 Value Theme::describe() const {
     const auto channel = [](float value) { return static_cast<unsigned>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f)); };
     Value colours(Value::Map{}), lengths(Value::Map{}), corners(Value::Map{});
@@ -667,7 +700,7 @@ Value Theme::describe() const {
     Value out(Value::Map{});
     out.set("name", name).set("dark", dark).set("density", static_cast<double>(density)).set("colors", std::move(colours));
     out.set("spacing", std::move(lengths)).set("radius", std::move(corners)).set("text", names(text)).set("shadows", names(shadows));
-    out.set("motion", names(motion)).set("motions", names(motion_library));
+    out.set("motion", names(motion)).set("motions", names(motion_library)).set("marks", names(marks));
     return out;
 }
 

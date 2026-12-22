@@ -77,6 +77,31 @@ std::expected<void, ThemeFailure> layer_onto(const Layer& l, Theme& t, bool over
     if (auto r = set(t.radius, "radius", l.radius, same); !r) return r;
     if (auto r = set(t.shadows, "shadow", l.shadows, same); !r) return r;
     if (auto r = set(t.motion, "motion token", l.motion, same); !r) return r;
+    // A mark's part, or an override for one participant or a role, which starts from its part.
+    for (const auto& [key, patch] : l.marks) {
+        auto it = t.marks.find(key);
+        if (it == t.marks.end()) {
+            const std::string part = key.substr(0, key.find_first_of(":@"));
+            const auto base = t.marks.find(part);
+            if (base == t.marks.end())
+                return std::unexpected(ThemeFailure{ThemeError::unknown_token,
+                                                    std::format("`{}` sets the mark `{}`, whose part `{}` the theme does not have{}", l.name, key, part, closest(part, t.marks)), l.file});
+            it = t.marks.emplace(key, base->second).first;
+        }
+        MarkStyle& style = it->second;
+        if (patch.color) style.color = *patch.color;
+        if (patch.width) style.width = *patch.width;
+        if (patch.radius) style.radius = *patch.radius;
+        if (patch.stay) style.stay = *patch.stay;
+        if (patch.dash) style.dash = *patch.dash;
+        if (patch.hidden) style.hidden = *patch.hidden;
+        if (patch.path) style.figure.path = *patch.path, style.figure.picture.clear();
+        if (patch.picture) style.figure.picture = *patch.picture, style.figure.path.clear();
+        if (patch.box) style.figure.box = *patch.box;
+        if (patch.hot) style.figure.hot = *patch.hot;
+        if (patch.edge) style.figure.edge = *patch.edge;
+        if (patch.edge_color) style.figure.edge_color = *patch.edge_color;
+    }
     return set(t.text, "text style", l.text, [](TextToken& to, const TextPatch& p) {
         if (p.size) to.size = *p.size;
         if (p.weight) to.weight = *p.weight;
@@ -316,6 +341,28 @@ std::string write_style(const Style& st) {
             for (const std::string& family : *p.families) families.emplace_back(family);
             out.set("families", Value(std::move(families)));
         }
+        return out;
+    });
+    section("marks", t.marks, [](const MarkPatch& p) {
+        Value out(Value::Map{});
+        if (p.color) out.set("color", Value(*p.color));
+        if (p.width) out.set("width", number(*p.width));
+        if (p.radius) out.set("radius", number(*p.radius));
+        if (p.stay) out.set("stay", number(*p.stay));
+        if (p.dash) {
+            Value::List dashes;
+            for (const float dash : *p.dash) dashes.push_back(number(dash));
+            out.set("dash", Value(std::move(dashes)));
+        }
+        if (p.hidden) out.set("hidden", Value(*p.hidden));
+        Value figure(Value::Map{});
+        if (p.path) figure.set("path", Value(*p.path));
+        if (p.picture) figure.set("picture", Value(*p.picture));
+        if (p.box) figure.set("box", Value(Value::List{number(p.box->width), number(p.box->height)}));
+        if (p.hot) figure.set("hot", Value(Value::List{number(p.hot->x), number(p.hot->y)}));
+        if (p.edge) figure.set("edge", number(*p.edge));
+        if (p.edge_color) figure.set("edge_color", Value(*p.edge_color));
+        if (!figure.map()->empty()) out.set("figure", std::move(figure));
         return out;
     });
     section("spacing", t.spacing, [](float v) { return number(v); });

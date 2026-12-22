@@ -4,6 +4,7 @@
 module omui.theme;
 
 import std;
+import mlibs.geom;
 import mlibs.json;
 import mlibs.xdef;
 import mlibs.names;
@@ -16,15 +17,17 @@ namespace omui::theme {
 
 namespace {
 
-constexpr std::array<std::string_view, 13> theme_keys{"doc",     "dark",   "extends", "overlay", "density", "colors",
-                                                      "text",    "spacing", "radius", "shadows", "motion", "corner_smoothing", "scheme"};
+constexpr std::array<std::string_view, 14> theme_keys{"doc",     "dark",    "extends", "overlay", "density", "colors",           "text",
+                                                      "spacing", "radius",  "shadows", "motion",  "marks",   "corner_smoothing", "scheme"};
 constexpr std::array<std::string_view, 2> scheme_keys{"doc", "scheme"};
 constexpr std::array<std::string_view, 2> scheme_sides{"light", "dark"};
 constexpr std::array<std::string_view, 5> text_keys{"size", "weight", "line_height", "letter_spacing", "families"};
 constexpr std::array<std::string_view, 7> shadow_keys{"x", "y", "blur", "spread", "color", "ambient", "tint"};
 constexpr std::array<std::string_view, 5> shadow_layer_keys{"x", "y", "blur", "spread", "color"};
-constexpr std::array<std::string_view, 12> style_keys{"doc",    "theme",   "crossfade", "effects", "motions", "colors",
-                                                      "text",   "spacing", "radius",    "shadows", "motion", "corner_smoothing"};
+constexpr std::array<std::string_view, 13> style_keys{"doc",     "theme",  "crossfade", "effects", "motions", "colors",          "text",
+                                                      "spacing", "radius", "shadows",   "motion",  "marks",   "corner_smoothing"};
+constexpr std::array<std::string_view, 7> mark_keys{"color", "width", "dash", "radius", "stay", "hidden", "figure"};
+constexpr std::array<std::string_view, 6> figure_keys{"path", "picture", "box", "hot", "edge", "edge_color"};
 constexpr std::array<std::string_view, 5> effect_control_keys{"effect", "duration", "delay", "ease", "transition"};
 
 using mlibs::names::distance;
@@ -193,6 +196,72 @@ struct Reader {
         return s;
     }
 
+    // Two numbers, `[x, y]`.
+    std::optional<std::array<float, 2>> pair(const At& at, std::string_view what, float min) {
+        if (at.value && at.value->list() && at.value->list()->size() == 2) {
+            const auto x = number(at.item(0), what, min), y = number(at.item(1), what, min);
+            if (x && y) return std::array{*x, *y};
+            return std::nullopt;
+        }
+        error(at, std::format("{} must be two numbers, [x, y]", what));
+        return std::nullopt;
+    }
+
+    // A mark's part, or one participant's or role's (D-419).
+    std::optional<MarkPatch> mark(const At& at, std::string_view name) {
+        if (!at.map()) {
+            error(at, std::format("mark `{}` must be an object {{ color, width, dash, radius, stay, hidden, figure }}", name));
+            return std::nullopt;
+        }
+        only(at, mark_keys, std::format("a mark (`{}`)", name));
+        MarkPatch p;
+        if (auto x = at["color"]) {
+            if (auto s = x.text()) p.color = *s;
+            else error(x, "a mark's colour is a token's name or a colour", "accent, danger, #7c3aed; \"\": the participant's own");
+        }
+        if (auto x = at["width"]) p.width = number(x, "width", 0);
+        if (auto x = at["radius"]) p.radius = number(x, "radius", 0);
+        if (auto x = at["stay"]) p.stay = number(x, "stay (seconds)", 0);
+        if (auto x = at["dash"]) {
+            std::vector<float> dashes;
+            if (const Value::List* list = x.value->list())
+                for (std::size_t index = 0; index < list->size(); ++index)
+                    if (auto v = number(x.item(index), "a dash", 0)) dashes.push_back(*v);
+            if (x.value->list()) p.dash = std::move(dashes);
+            else error(x, "dash is a list of dashes and gaps, logical pixels", "[6, 4]; []: solid");
+        }
+        if (auto x = at["hidden"]) {
+            if (auto v = x.boolean()) p.hidden = *v;
+            else error(x, "hidden is true or false");
+        }
+        const At figure = at["figure"];
+        if (!figure) return p;
+        if (!figure.map()) {
+            error(figure, "figure must be an object { path | picture, box, hot, edge, edge_color }");
+            return p;
+        }
+        only(figure, figure_keys, std::format("a mark's figure (`{}`)", name));
+        if (auto x = figure["path"]) {
+            const auto s = x.text();
+            if (s && mlibs::geom::parse_path_data(*s)) p.path = *s;
+            else error(x, "a figure's path is SVG path data", "M2 1 L2 16 L6 12 Z");
+        }
+        if (auto x = figure["picture"]) {
+            if (auto s = x.text()) p.picture = *s;
+            else error(x, "a figure's picture is its source");
+        }
+        if (auto x = figure["edge_color"]) {
+            if (auto s = x.text()) p.edge_color = *s;
+            else error(x, "edge_color is a token's name or a colour");
+        }
+        if (auto x = figure["box"])
+            if (auto v = pair(x, "box", 1)) p.box = Size{(*v)[0], (*v)[1]};
+        if (auto x = figure["hot"])
+            if (auto v = pair(x, "hot", 0)) p.hot = Point{(*v)[0], (*v)[1]};
+        if (auto x = figure["edge"]) p.edge = number(x, "edge", 0);
+        return p;
+    }
+
     // A motion token: another token's name ("motion.instant"), a tween
     // { duration (ms), easing, delay (ms) }, or a spring { stiffness, damping, mass }.
     std::optional<Transition> motion(const At& at, std::string_view name) {
@@ -262,6 +331,9 @@ struct Reader {
         });
         each("motion", [&](const std::string& name, const At& v) {
             if (auto m = motion(v, name)) l.motion[name] = *m;
+        });
+        each("marks", [&](const std::string& name, const At& v) {
+            if (auto m = mark(v, name)) l.marks[name] = std::move(*m);
         });
     }
 };
@@ -366,7 +438,7 @@ std::expected<Layer, Diagnostics> read_overlay(std::string_view source, std::str
         return std::unexpected(std::move(problems));
     }
     const At root{&*parsed, ""};
-    constexpr std::array<std::string_view, 9> overlay_keys{"doc", "density", "colors", "text", "spacing", "radius", "shadows", "motion", "corner_smoothing"};
+    constexpr std::array<std::string_view, 10> overlay_keys{"doc", "density", "colors", "text", "spacing", "radius", "shadows", "motion", "marks", "corner_smoothing"};
     if (!root.map()) {
         r.error(root, "an overlay is an object of the tokens it changes", R"({ "colors": { "accent": "#7c3aed" }, "radius": { "md": 12 } })");
         return std::unexpected(std::move(problems));

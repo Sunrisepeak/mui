@@ -112,6 +112,9 @@ public:
     // A window made the active one by its window manager (_NET_ACTIVE_WINDOW, asked as a pager
     // asks): it takes the keyboard's focus.
     [[nodiscard]] std::expected<void, std::string> activate(std::uint32_t window);
+    // The window the window manager says is active (_NET_ACTIVE_WINDOW on the root), 0 for none or
+    // where no window manager says.
+    [[nodiscard]] std::expected<std::uint32_t, std::string> active_window();
     // The window with the keyboard's focus (GetInputFocus).
     [[nodiscard]] std::expected<std::uint32_t, std::string> input_focus();
     // The key that types `keysym` on the keyboard's first level (GetKeyboardMapping), 0 for none.

@@ -151,6 +151,26 @@ struct Sight {
     void look(const PointerAt& at, std::uint32_t window);
 };
 
+// --- the person's keyboard on a desktop
+// -----------------------------------------------------------
+//
+// A test window does not ask for the keyboard: omui's sides are started with OMUI_OPEN_AT, which
+// their host honours. Another program's cannot be told so: when its window takes the keyboard, the
+// window that had it is given it back, once.
+class Keyboard {
+public:
+    // `active`: the window the window manager says is active now (0: none); `programs`: whether it
+    // is the program's under test. The window to make active again, the person's, the one time the
+    // program has taken the keyboard from one.
+    [[nodiscard]] std::optional<std::uint32_t> look(std::uint32_t active, bool programs);
+    [[nodiscard]] bool given_back() const {
+        return given_;
+    }
+private:
+    std::uint32_t persons_ = 0;
+    bool given_ = false;
+};
+
 // The controls (compare set `components`): ours from the components' quality lab, Material 3's from @material/web in
 // the same four states, cells and background; both under target/compare-material/{omui,material3}/<control>.png.
 [[nodiscard]] int materials_controls(const std::filesystem::path& root);

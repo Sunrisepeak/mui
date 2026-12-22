@@ -240,6 +240,27 @@ static UTest cases{
             expect(!none.on_window) << "no window yet: not on it";
         };
 
+        "the keyboard goes back to the person's window, the one time the program takes it"_test =
+            [] {
+                bench::Keyboard keyboard;
+                expect(!keyboard.look(0x10, false).has_value()) << "the person's: watched";
+                expect(!keyboard.look(0x11, false).has_value()) << "they moved to another";
+                const auto back = keyboard.look(0x20, true);
+                expect(fatal(back.has_value()));
+                expect(eq(*back, std::uint32_t{0x11})) << "the window that had it last";
+                expect(!keyboard.look(0x20, true).has_value()) << "once";
+                expect(keyboard.given_back());
+                bench::Keyboard nobody;
+                (void)nobody.look(0, false);
+                expect(!nobody.look(0x20, true).has_value() && !nobody.given_back())
+                    << "no window had it: nothing to give it to";
+                bench::Keyboard shell;
+                (void)shell.look(0x10, false);
+                (void)shell.look(0, false);
+                expect(eq(shell.look(0x20, true).value_or(0), std::uint32_t{0x10}))
+                    << "nothing active for a moment does not forget whose it was";
+            };
+
         "a picture's hash ignores the unused byte; a cleared window is uniform, a drawn one is not"_test =
             [] {
                 const std::vector<std::uint32_t> cleared(64, 0x00f8f9fau),

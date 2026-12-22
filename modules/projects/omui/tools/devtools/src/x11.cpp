@@ -556,6 +556,20 @@ std::expected<void, std::string> Display::activate(std::uint32_t window) {
     return sync();
 }
 
+std::expected<std::uint32_t, std::string> Display::active_window() {
+    State& state = *state_;
+    const auto name = state.atom("_NET_ACTIVE_WINDOW");
+    if (!name)
+        return std::unexpected(name.error());
+    auto answer =
+        state.ask(Request(get_property, 0).u32(state.root).u32(*name).u32(0).u32(0).u32(1).done());
+    if (!answer)
+        return std::unexpected(answer.error());
+    if (static_cast<std::uint8_t>((*answer)[1]) != 32 || u32_at(*answer, 16) < 1)
+        return std::uint32_t{0};
+    return u32_at(*answer, 32);
+}
+
 std::expected<std::uint32_t, std::string> Display::input_focus() {
     auto answer = state_->ask(Request(get_input_focus, 0).done());
     if (!answer)

@@ -124,6 +124,11 @@ struct Launch {
     // Samples not taken because the person had the pointer on the window or moved it ("click: …"),
     // one each.
     std::vector<std::string> left_out;
+    // A desktop's active window: before the launch, after the program ended, and each one seen
+    // while its window was watched (whether it was the program's).
+    std::uint32_t active_before = 0, active_after = 0;
+    std::vector<std::pair<std::uint32_t, bool>> active_seen;
+    std::optional<double> keyboard_back_ms;  // the keyboard taken and given back, after the launch
     int borrows = 0;         // times the desktop's pointer was borrowed…
     double borrowed_ms = 0;  // … and for how long in all
     std::string failure;
@@ -135,6 +140,12 @@ struct Person {
     Hand hand;
     Stillness stillness;
 };
+
+// Where a desktop's omui window is told to open (OMUI_OPEN_AT): in the monitor, 60 px from its
+// corner.
+std::string open_at(const Settings& settings) {
+    return std::format("{},{}", settings.monitor.x + 60, settings.monitor.y + 60);
+}
 
 // The environment both sides' programs run in, and the PATH their builds see.
 struct Environment {
@@ -657,16 +668,46 @@ public:
     [[nodiscard]] std::optional<std::array<std::int32_t, 2>> brought_from() const noexcept {
         return brought_;
     }
+    // A desktop's keyboard: looked at while the window is, and given back to the person's window
+    // the one time the program takes it.
+    void keep(Keyboard& keyboard) {
+        keyboard_ = &keyboard;
+    }
+    // The instant of a borrowed click: the keyboard is the click's, given back by its end.
+    void lend_keyboard(bool lent) {
+        lent_ = lent;
+    }
+    [[nodiscard]] const std::vector<std::pair<std::uint32_t, bool>>& active_seen() const noexcept {
+        return active_seen_;
+    }
+    [[nodiscard]] std::optional<Clock::time_point> keyboard_back() const noexcept {
+        return keyboard_back_;
+    }
+    // Whether `window` is one of the program's: its watched window, or one that names its process
+    // (or, where the program is known by its class, says that class).
+    [[nodiscard]] bool programs(std::uint32_t window) {
+        if (window == 0)
+            return false;
+        if (window == main_)
+            return true;
+        if (!class_.empty()) {
+            const auto said = display_.class_of(window);
+            return said && *said == class_;
+        }
+        const auto owner = display_.process_of(window);
+        return owner && process_ && *owner == process_;
+    }
     // Called every 20 ms while the window is watched: a desktop's pointer looked at.
     void look_with(std::function<void()> look) {
         look_ = std::move(look);
     }
     // … and at once.
     void glance() {
-        if (!look_)
-            return;
         glanced_ = Clock::now();
-        look_();
+        if (look_)
+            look_();
+        if (keyboard_ && !lent_)
+            keys();
     }
     // The root's child that holds the window (the window itself, or its window manager's frame):
     // what the pointer is over when it is on the window; 0 with no window.
@@ -787,7 +828,7 @@ public:
                 wait = std::min(wait,
                                 std::max(milliseconds{0}, std::chrono::duration_cast<milliseconds>(
                                                               next_notch - Clock::now())));
-            if (look_)
+            if (look_ || keyboard_)
                 wait = std::min(wait, milliseconds{20});
             auto event = display_.next(wait);
             if (!event)
@@ -1058,8 +1099,21 @@ private:
     }
 
     void glance_when_due() {
-        if (look_ && Clock::now() - glanced_ >= milliseconds{20})
+        if ((look_ || keyboard_) && Clock::now() - glanced_ >= milliseconds{20})
             glance();
+    }
+
+    void keys() {
+        const auto active = display_.active_window();
+        if (!active)
+            return;
+        const std::pair seen{*active, programs(*active)};
+        if (active_seen_.empty() || active_seen_.back() != seen)
+            active_seen_.push_back(seen);
+        if (const auto back = keyboard_->look(seen.first, seen.second)) {
+            (void)display_.activate(*back);
+            keyboard_back_ = Clock::now();
+        }
     }
 
     x11::Display& display_;
@@ -1068,6 +1122,10 @@ private:
     std::optional<x11::Rect> bring_;
     std::optional<std::array<std::int32_t, 2>> brought_;
     std::function<void()> look_;
+    Keyboard* keyboard_ = nullptr;
+    bool lent_ = false;
+    std::vector<std::pair<std::uint32_t, bool>> active_seen_;
+    std::optional<Clock::time_point> keyboard_back_;
     Clock::time_point glanced_{};
     std::uint32_t top_ = 0, topped_ = 0;
     std::uint64_t process_ = 0;
@@ -1214,6 +1272,8 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
     if (side.build == "omui")
         variables.insert(variables.end(), environment.omui.begin(), environment.omui.end());
     variables.insert(variables.end(), side.env.begin(), side.env.end());
+    if (places_itself)
+        variables.emplace_back("OMUI_OPEN_AT", open_at(settings));
     std::vector<std::string> args = side.args;
     const bool agent_scrolls = (settings.scroll_by_agent || !settings.pointer) &&
                                side.build == "omui" && side.motion == "scroll";
@@ -1240,6 +1300,14 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
     options.in = process::stdio::null;
     options.own_unit = true;
     Watch watch(display, settings, side.motion == "live");
+    Keyboard keyboard;
+    if (settings.desktop) {
+        if (const auto active = display.active_window()) {
+            out.active_before = *active;
+            (void)keyboard.look(*active, false);
+        }
+        watch.keep(keyboard);
+    }
     const auto started = Clock::now();
     auto program = process::process::spawn(options);
     if (!program) {
@@ -1285,6 +1353,9 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
         return out;
     }
     watch.glance();
+    out.active_seen = watch.active_seen();
+    if (const auto back = watch.keyboard_back())
+        out.keyboard_back_ms = ms_between(started, *back);
     const auto frames = watch.frames();
     if (!frames) {
         out.failure = frames.error();
@@ -1311,14 +1382,18 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
     }
     if (!whole) {
         end();
+        if (settings.desktop) {
+            std::this_thread::sleep_for(milliseconds{300});
+            out.active_after = display.active_window().value_or(0);
+        }
         return out;
     }
     const std::uint64_t pid = program->id();
     if (!shot.empty())
         (void)watch.save(shot);
-    // On a desktop, on the monitor asked for (a window manager may have opened it on another) and
-    // above its person's windows for the rest of the case (where they overlap the monitor, the
-    // clicks and the wheel would not reach it); gone with it at the end.
+    // On a desktop, on the monitor asked for (a window manager may have opened it on another).
+    // Nothing keeps it above its person's windows: where they cover it, a click raises it for its
+    // own instant, and the wheel over another's list is left out.
     if (settings.desktop) {
         if (const auto where = watch.on_screen();
             where && (where->x < settings.monitor.x || where->y < settings.monitor.y ||
@@ -1328,7 +1403,6 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
             (void)watch.settle(Clock::now() + std::chrono::seconds{5}, settings.quiet, &*program);
             out.moved = true;
         }
-        (void)display.keep_above(watch.window());
     }
     // The same size for everyone (most open at it already), then rest.
     const x11::Rect placed = watch.area();
@@ -1539,12 +1613,23 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
             bool kept = true, changed = true;
             std::optional<double> took;
             const auto taken = Clock::now();
+            // The window that has the keyboard: a click gives it to the program's window, and it is
+            // given back as soon as the click is done.
+            const std::uint32_t persons =
+                settings.desktop ? display.active_window().value_or(0) : 0;
             borrowing = true;
+            watch.lend_keyboard(true);
             {
                 Borrowed clicking(person.hand, *from);
                 clicking.put(where->x + (*side.click)[0], where->y + (*side.click)[1]);
                 (void)watch.settle(Clock::now() + std::chrono::seconds{5}, milliseconds{100},
                                    &*program);
+                // Covered by the person's windows: raised for this click alone.
+                if (settings.desktop && clicking.untouched() && !clicking.untouched(own())) {
+                    (void)display.activate(watch.window());
+                    (void)watch.settle(Clock::now() + std::chrono::seconds{5}, milliseconds{100},
+                                       &*program);
+                }
                 // Pressed only where the program's window is under the pointer, untouched.
                 kept = clicking.untouched(own());
                 if (kept) {
@@ -1567,6 +1652,9 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
                         changed = false;
                 }
             }
+            if (persons != 0 && watch.programs(display.active_window().value_or(0)))
+                (void)display.activate(persons);
+            watch.lend_keyboard(false);
             borrowing = false;
             ++out.borrows;
             out.borrowed_ms += ms_between(taken, Clock::now());
@@ -1585,6 +1673,10 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
     side.mapped = std::move(files);
     side.driver = std::move(driver);
     end();
+    if (settings.desktop) {
+        std::this_thread::sleep_for(milliseconds{300});  // the window manager's next choice
+        out.active_after = display.active_window().value_or(0);
+    }
     return out;
 }
 
@@ -1907,6 +1999,7 @@ SavesRun saves_run(const fs::path& root, x11::Display& display, const WindowSide
     if (side.home.empty()) {
         args.insert(args.end(), {"--position", std::format("{},{}", settings.monitor.x + 60, settings.monitor.y + 60)});
         variables.insert(variables.end(), environment.omui.begin(), environment.omui.end());
+        variables.emplace_back("OMUI_OPEN_AT", open_at(settings));
     }
     process::spawn_options options{.program = side.executable, .args = std::move(args), .cwd = copies->front(), .env = std::move(variables)};
     options.out = process::stdio::null;
@@ -1914,6 +2007,12 @@ SavesRun saves_run(const fs::path& root, x11::Display& display, const WindowSide
     options.in = process::stdio::null;
     options.own_unit = true;
     Watch watch(display, settings, true);
+    Keyboard keyboard;
+    if (const auto active = display.active_window())
+        (void)keyboard.look(*active, false);
+    watch.keep(keyboard);
+    if (!side.home.empty())
+        watch.bring_to(settings.monitor);
     const auto started = Clock::now();
     auto program = process::process::spawn(options);
     if (!program) {
@@ -1989,6 +2088,7 @@ WindowRun window_run(const fs::path& root, x11::Display& display, const WindowSi
         args.insert(args.end(), {"--profile", utf8(trace)});
     auto variables = environment.run;
     variables.insert(variables.end(), environment.omui.begin(), environment.omui.end());
+    variables.emplace_back("OMUI_OPEN_AT", open_at(settings));
     process::spawn_options options{.program = side.executable, .args = std::move(args), .cwd = work / "run", .env = std::move(variables)};
     options.out = process::stdio::null;
     options.err = process::stdio::inherit;
@@ -1996,6 +2096,10 @@ WindowRun window_run(const fs::path& root, x11::Display& display, const WindowSi
     options.own_unit = true;
     fs::create_directories(work / "run", error);
     Watch watch(display, settings, true);
+    Keyboard keyboard;
+    if (const auto active = display.active_window())
+        (void)keyboard.look(*active, false);
+    watch.keep(keyboard);
     const auto started = Clock::now();
     auto program = process::process::spawn(options);
     if (!program) {
@@ -2505,6 +2609,18 @@ void Borrowed::give_back() {
     put_.reset();
 }
 
+std::optional<std::uint32_t> Keyboard::look(std::uint32_t active, bool programs) {
+    if (!programs) {
+        if (active != 0)
+            persons_ = active;
+        return std::nullopt;
+    }
+    if (given_ || persons_ == 0)
+        return std::nullopt;
+    given_ = true;
+    return persons_;
+}
+
 void Sight::look(const PointerAt& at, std::uint32_t window) {
     if (!first)
         first = at;
@@ -2990,7 +3106,7 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
         std::map<std::string, int> left_out;  // why a sample was left out → how many
     };
     std::map<std::pair<std::string, std::string>, Seen> seen;
-    int borrows = 0;
+    int borrows = 0, keyboard_taken = 0;
     double borrowed_ms = 0;
     for (int round = 1; round <= rounds; ++round) {
         std::cout << std::format("round {} of {}\n", round, rounds) << std::flush;
@@ -3019,6 +3135,30 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
                     sample["left_out"] = left_out;
                 for (const std::string& why : left_out)
                     ++mine.left_out[why];
+            }
+            if (settings.desktop) {
+                // The active window around each launch: ids only, the person's or the program's.
+                const auto said = [](const Launch& one) {
+                    std::string during;
+                    for (const auto& [window, programs] : one.active_seen)
+                        during += std::format("{}{:#x} ({})", during.empty() ? "" : ", ", window,
+                                              programs ? "the program's" : "the person's");
+                    return std::format("before {:#x} · while watched {} · after {:#x}{}",
+                                       one.active_before, during.empty() ? "nothing seen" : during,
+                                       one.active_after,
+                                       one.keyboard_back_ms
+                                           ? std::format(" · given back {:.0f} ms after the launch",
+                                                         *one.keyboard_back_ms)
+                                           : std::string{});
+                };
+                std::cout << std::format("    active window, cold: {}\n", said(cold))
+                          << std::format("    active window, warm: {}\n", said(warm));
+                for (const Launch* one : {&cold, &warm})
+                    if (one->keyboard_back_ms) {
+                        ++keyboard_taken;
+                        sample[one == &cold ? "keyboard_back_cold_ms" : "keyboard_back_warm_ms"] =
+                            *one->keyboard_back_ms;
+                    }
             }
             if (cold.borrows != 0) {
                 sample["pointer_borrows"] = cold.borrows;
@@ -3187,6 +3327,11 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
     if (settings.desktop)
         std::cout << std::format("the desktop's pointer: borrowed {} times, {:.1f} s in all\n",
                                  borrows, borrowed_ms / 1000.0);
+    if (settings.desktop)
+        std::cout
+            << std::format("the desktop's keyboard: taken by a side's window and given back {} "
+                           "times\n",
+                           keyboard_taken);
     // Where and under what it ran, on every record: the display, what each side drew with, the
     // machine's state.
     loads.push_back(load_average(root));
@@ -3214,8 +3359,9 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
             left_out += count;
     if (settings.desktop)
         context.conditions +=
-            std::format("; {} samples left out (the person's pointer on the window or moved)",
-                        left_out);
+            std::format("; {} samples left out (the person's pointer on the window or moved); the "
+                        "keyboard taken and given back {} times",
+                        left_out, keyboard_taken);
     std::cout << std::format("conditions: {}\n", context.conditions) << std::flush;
 
     std::vector<std::string> skipped;

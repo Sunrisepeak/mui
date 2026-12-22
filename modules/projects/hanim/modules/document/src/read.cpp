@@ -251,20 +251,27 @@ public:
             problem(where, "a cloud is {\"form\": {\"sphere\": 1}, \"count\": 20000, \"size\": 0.012, \"color\": [\"#4488ff\", \"#ff66aa\"], \"light\": 1}");
             return result;
         }
-        keys(value, where, {"form", "count", "size", "color", "light", "seed"});
+        keys(value, where, {"form", "count", "size", "color", "along", "light", "seed"});
         result.form = form(value["form"], where + "/form");
         if (value.contains("count")) result.count = static_cast<std::uint32_t>(number(value["count"], where + "/count", 1, 1'000'000).value_or(20000));
         if (value.contains("size")) result.size = number(value["size"], where + "/size", 1e-5, 1e3).value_or(0.012);
         if (value.contains("light")) result.light = number(value["light"], where + "/light", 0, 1e3).value_or(1);
         if (value.contains("seed")) result.seed = static_cast<std::uint64_t>(number(value["seed"], where + "/seed", 0, 9e15).value_or(1));
         if (value.contains("color")) {
-            const Json& both = value["color"];
-            if (both.is_array() && both.size() == 2) {
-                result.low = color(both[0], where + "/color/0").value_or(result.low);
-                result.high = color(both[1], where + "/color/1").value_or(result.high);
-            } else if (const auto one = color(both, where + "/color")) {
-                result.low = result.high = *one;
+            const Json& given = value["color"];
+            if (given.is_array() && given.size() >= 2 && given.size() <= 8) {
+                result.colors.clear();
+                for (std::size_t index = 0; index < given.size(); ++index) result.colors.push_back(color(given[index], std::format("{}/color/{}", where, index)).value_or(Rgba{}));
+            } else if (given.is_array()) {
+                problem(where + "/color", "a cloud's colours: one, or two to eight it goes through (`along` a direction, upwards when it says none)");
+            } else if (const auto one = color(given, where + "/color")) {
+                result.colors = {*one, *one};
             }
+        }
+        if (value.contains("along")) {
+            const auto way = triple(value["along"], where + "/along", -1e3, 1e3);
+            if (way && (way->x != 0 || way->y != 0 || way->z != 0)) result.along = *way;
+            else if (way) problem(where + "/along", "a direction: [1, 0, 0] is to the right, [0, 1, 0] up");
         }
         return result;
     }

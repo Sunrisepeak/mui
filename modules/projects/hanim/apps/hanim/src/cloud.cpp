@@ -234,18 +234,24 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
             lit[point] += static_cast<float>(1.5 * swing);  // brighter on its way
         }
     }
+    // How far along its colours' direction each is, from the first to the last.
+    const auto way = at(spec_.along.x, spec_.along.y, spec_.along.z);
+    const auto reach = [&](const Vec3& each) { return each.x * way.x + each.y * way.y + each.z * way.z; };
     float low = std::numeric_limits<float>::infinity(), high = -low;
-    for (const Vec3& each : now_) low = std::min(low, each.y), high = std::max(high, each.y);
+    for (const Vec3& each : now_) low = std::min(low, reach(each)), high = std::max(high, reach(each));
     out_.resize(spec_.count);
-    std::array<Vec3, 33> colours;  // from one to the other through OKLab
+    constexpr std::size_t steps = 128;
+    std::array<Vec3, steps + 1> colours;  // from each to the next through OKLab
     for (std::size_t step = 0; step < colours.size(); ++step) {
-        const Rgba mixed = hanim::lerp(spec_.low, spec_.high, static_cast<double>(step) / 32);
+        const double through = static_cast<double>(step) / steps * static_cast<double>(spec_.colors.size() - 1);
+        const auto from_color = std::min(static_cast<std::size_t>(through), spec_.colors.size() - 2);
+        const Rgba mixed = hanim::lerp(spec_.colors[from_color], spec_.colors[from_color + 1], through - static_cast<double>(from_color));
         colours[step] = at(srgb_to_linear(mixed.r), srgb_to_linear(mixed.g), srgb_to_linear(mixed.b));
     }
     const auto light = static_cast<float>(spec_.light);
     for (std::uint32_t point = 0; point < spec_.count; ++point) {
-        const float height = high > low ? (now_[point].y - low) / (high - low) : 0.5f;
-        const Vec3 colour = colours[static_cast<std::size_t>(std::clamp(height, 0.0f, 1.0f) * 32)];
+        const float along = high > low ? (reach(now_[point]) - low) / (high - low) : 0.5f;
+        const Vec3 colour = colours[static_cast<std::size_t>(std::clamp(along, 0.0f, 1.0f) * steps)];
         const float bright = light * lit[point];
         out_[point] = {.at = now_[point], .size = static_cast<float>(spec_.size), .colour = {colour.x * tint.x * bright, colour.y * tint.y * bright, colour.z * tint.z * bright, 1}, .turn = 0, .id = point};
     }

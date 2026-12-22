@@ -548,9 +548,9 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
         }
         return answer.data(Json{{"ok", true}, {"plan", plan(*opened)}, {"samples", std::move(samples)}, {"operations", operations_of(*opened)}}.dump());
     }
-    if (operation == "document.vary") return vary(answer, file, *text, *document, request, *times, static_cast<int>(frames));
+    if (operation == "document.vary") return vary(answer, file, written->text, *document, request, *times, static_cast<int>(frames));
     if (operation == "document.render") return render(answer, file, *opened, *document, request, *times, static_cast<int>(frames), static_cast<int>(fps), formats);
-    if (operation == "document.export") return export_lottie(answer, file, *opened, *document, request, text->size());
+    if (operation == "document.export") return export_lottie(answer, file, *opened, *document, request, written->text.size());
 }
 
 }  // namespace hanim::studio

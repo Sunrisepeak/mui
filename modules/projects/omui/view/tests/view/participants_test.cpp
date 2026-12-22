@@ -1,6 +1,7 @@
 // Participants (D-419): each one's pointer and focus in a window — and, first, what one participant's input does:
 // captures inside one another, a gesture taken away, focus under overlays that hold it.
 import std;
+import meng.agent;
 import omui.view;
 import mcpplibs.mtest;
 
@@ -264,6 +265,13 @@ Element field(std::string id) {
     return e;
 }
 
+// Counts how often it is drawn.
+struct Watcher {
+    static constexpr std::string_view name = "participants-watcher";
+    mutable int drawn = 0;
+    void paint(PaintContext&) const { ++drawn; }
+};
+
 struct Desk {
     Runtime rt{RuntimeOptions{.size = {400, 200}, .stages = Stages::layout}};
     int     presses = 0;
@@ -449,6 +457,49 @@ static UTest several{"view.participants.several", [] {
                        at(PointerKind::down, centre("main/list/one").x, centre("main/list/one").y)});
         from(rt, bo, click(centre("main/list/two")));
         expect(second == 1 && first == 0);
+    };
+
+    "the window writes each one's pointer and focus into the kernel's presence: the node, the place in it, what they do"_test = [] {
+        Desk w;
+        const Point left = w.centre("main/handles/left"), note = w.centre("main/below/note");
+        const Rect box = w.rt.screen_bounds(w.rt.find("main/handles/left"));
+        from(w.rt, ada, {at(PointerKind::down, note.x, note.y), at(PointerKind::up, note.x, note.y)}, seconds(1));
+        from(w.rt, bo, Desk::grab(left, 30), seconds(2));
+        const meng::agent::Presence* book = w.rt.presence();
+        expect(fatal(book != nullptr));
+        const meng::agent::Participant* one = book->of("agent:ada");
+        const meng::agent::Participant* two = book->of("agent:bo");
+        expect(fatal(one && two));
+        expect(one->focus && one->focus->subject == "ui" && one->focus->at == "main/below/note");
+        expect(two->pointer && two->pointer->target.at == "main/handles/left" && two->pointer->doing == "drag") << two->pointer->doing;
+        expect(two->pointer->place.count == 2 && std::abs(two->pointer->place.at[0] - (left.x + 30 - box.x)) < 0.01) << two->pointer->place.at[0];
+        const std::uint64_t revision = book->revision();
+        (void)w.rt.frame({seconds(3), {}});
+        expect(book->revision() == revision) << "nothing moved, nothing written";
+        (void)w.rt.frame({seconds(100), {}});
+        expect(!book->of("agent:ada") && !book->of("agent:bo")) << "gone with them";
+    };
+
+    "who follows presence is drawn again as another's pointer moves, and only then"_test = [] {
+        Runtime rt{RuntimeOptions{.size = {300, 200}}};
+        Element watcher;
+        watcher.type = &component_type<Watcher>();
+        watcher.id = "watcher";
+        watcher.prop("width", Source(Value(20.0))).prop("height", Source(Value(20.0)));
+        rt.mount("main", column({.id = "page"}, {box({.id = "field", .width = 100, .height = 40}), std::move(watcher)}));
+        (void)rt.frame({seconds(0), {}});
+        const Watcher* seen = rt.component<Watcher>(rt.find("main/watcher"));
+        expect(fatal(seen != nullptr));
+        from(rt, ada, {at(PointerKind::move, 10, 10)});
+        rt.follow_presence(rt.find("main/watcher"), true);
+        (void)rt.frame({});
+        const int before = seen->drawn;
+        (void)rt.frame({});
+        expect(seen->drawn == before) << "nothing moved";
+        from(rt, ada, {at(PointerKind::move, 30, 10)});  // within the same box: no hover changes, the place does
+        expect(seen->drawn > before) << seen->drawn;
+        const meng::agent::Participant* one = rt.presence()->of("agent:ada");
+        expect(one && one->pointer && one->pointer->target.at == "main/field" && one->pointer->place.at[0] == 30);
     };
 
     "a modal overlay is everyone's: another's keys go into it"_test = [] {

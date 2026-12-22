@@ -594,6 +594,7 @@ struct Runtime::Impl {
     };
     [[nodiscard]] bool takes_input(NodeId id) const;
     [[nodiscard]] NodeId control_of(NodeId id) const;
+    [[nodiscard]] bool shown_whole(NodeId id) const;  // it and everything it is in
     // A hold of someone else than `asker` that `target` meets: itself, around it, or (`around`) inside it.
     [[nodiscard]] std::optional<Hold> held_against(NodeId target, const Actor& asker, bool around) const;
     // Whether an event of the dispatching participant's may reach `node` (bubbling stops at another's hold).
@@ -636,6 +637,8 @@ struct Runtime::Impl {
     Signal<Value>                           agent_link_value{Value{}.set("state", "unavailable")};
     std::uint64_t                           agent_link_revision = 0;
     std::vector<NodeId>                     action_followers;  // Services::follow_actions
+    std::vector<NodeId>                     presence_followers;  // Services::follow_presence
+    std::uint64_t                           presence_drawn = 0;  // the book's revision they were last drawn for
     std::string                             pointed_out;       // Services::point_out
     NodeId                                  pointed_by;
 

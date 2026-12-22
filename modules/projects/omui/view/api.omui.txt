@@ -344,6 +344,8 @@ namespace omui {
     [[nodiscard]] virtual std::span<const AgentNote> agent_notes() const noexcept;
     [[nodiscard]] virtual std::vector<meng::agent::Claim> claims() const;
     virtual void follow_actions(NodeId node, bool follow);
+    [[nodiscard]] virtual const meng::agent::Presence* presence() const noexcept;
+    virtual void follow_presence(NodeId node, bool follow);
     virtual void point_out(NodeId by, std::string_view path);
     virtual hanim::Engine& engine() = 0;
     virtual std::uint64_t after(seconds delay, std::function<void()> fn) = 0;
@@ -1185,6 +1187,8 @@ namespace omui {
     void set_renderer(std::string name);
     void set_input_actor(std::optional<Actor> actor, std::shared_ptr<const AgentSession> session = {…}, InputFrom from = InputFrom::virtual_devices);
     [[nodiscard]] std::vector<PointerFocus> pointers_and_focuses() const;
+    [[nodiscard]] const meng::agent::Presence* presence() const noexcept override;
+    void follow_presence(NodeId node, bool follow) override;
     [[nodiscard]] std::vector<InputNotice> take_input_notices(const Actor& participant);
     void set_agent_access(std::shared_ptr<AgentAccess> access);
     [[nodiscard]] AgentAccess& agent_access() noexcept;

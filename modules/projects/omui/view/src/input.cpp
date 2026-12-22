@@ -289,9 +289,17 @@ bool Runtime::Impl::captured(NodeId id) const {
 // and whether it presses or drags; the system's devices' as the person's. Written only while it is read — another
 // participant is here, or an agent's session holds the book —, so that a person alone pays nothing.
 void Runtime::Impl::publish_presence() {
-    if (!kernel_books.presence || (others.empty() && kernel_books.presence.use_count() == 1)) return;
-    publish(system_input);
-    for (const auto& one : others) publish(*one);
+    meng::agent::Presence* const book = kernel_books.presence.get();
+    if (!book) return;
+    if (!others.empty() || kernel_books.presence.use_count() > 1) {
+        publish(system_input);
+        for (const auto& one : others) publish(*one);
+    }
+    // Who draws the marks is drawn again: for what was written here, or by a session (an agent's `point`).
+    if (book->revision() == presence_drawn) return;
+    presence_drawn = book->revision();
+    for (const NodeId follower : presence_followers)
+        if (alive(follower)) self.invalidate_paint(follower), self.invalidate_semantics(follower);
 }
 
 void Runtime::Impl::publish(ParticipantInput& in) {
@@ -344,6 +352,12 @@ bool Runtime::Impl::takes_input(NodeId id) const {
     return std::ranges::any_of(input, [&](std::string_view event) { return has_handler(id, event); });
 }
 
+bool Runtime::Impl::shown_whole(NodeId id) const {
+    for (NodeId c = id; alive(c) && c != root; c = at(c).parent)
+        if (!displayed(c)) return false;
+    return alive(id);
+}
+
 NodeId Runtime::Impl::control_of(NodeId id) const {
     for (NodeId c = id; alive(c) && c != root; c = at(c).parent)
         if (takes_input(c)) return c;
@@ -355,21 +369,23 @@ std::optional<Runtime::Impl::Hold> Runtime::Impl::held_against(NodeId target, co
     const double at_time = clock.now().count();
     const auto meets = [&](ParticipantInput& one) -> std::optional<Hold> {
         if (same_participant(one.actor, asker)) return std::nullopt;
-        const auto against = [&](NodeId node, std::string_view doing, double retry) -> std::optional<Hold> {
+        const auto against = [&](NodeId node, std::string_view doing, double retry, bool wraps) -> std::optional<Hold> {
             const NodeId control = control_of(node);
-            if (!control || !(control == target || contains(control, target) || (around && contains(target, control)))) return std::nullopt;
+            if (!control || !(control == target || contains(control, target) || (wraps && contains(target, control)))) return std::nullopt;
             return Hold{&one, control, doing, retry};
         };
         if (one.held) {
             const NodeId node = alive(one.capture) ? one.capture : one.pressed;
             constexpr float slop = 4;  // logical pixels: further than a click's, a drag
             const float dx = one.pointer.x - one.pressed_at.x, dy = one.pointer.y - one.pressed_at.y;
-            if (auto hold = against(node, dx * dx + dy * dy > slop * slop ? "dragging" : "pressing", 0.5)) return hold;
+            if (auto hold = against(node, dx * dx + dy * dy > slop * slop ? "dragging" : "pressing", 0.5, around)) return hold;
         }
         if (alive(one.locked))
-            if (auto hold = against(one.locked, "looking around", 0.5)) return hold;
+            if (auto hold = against(one.locked, "looking around", 0.5, around)) return hold;
+        // Typing holds what it was typed into for a second; what is around it only while they are still there (a
+        // palette closed after Enter is nobody's).
         if (const double since = at_time - one.typed_at; alive(one.typed) && since < 1.0)
-            if (auto hold = against(one.typed, "typing", 1.0 - since)) return hold;
+            if (auto hold = against(one.typed, "typing", 1.0 - since, around && one.focus == one.typed && shown_whole(one.typed))) return hold;
         return std::nullopt;
     };
     if (auto hold = meets(const_cast<ParticipantInput&>(system_input))) return hold;

@@ -131,6 +131,7 @@ namespace omui::semantic {
 namespace omui::semantic {
   struct TreeOptions {
     bool compact = true;
+    bool scrolled_places = false;
   };
   struct SnapshotOptions {
     std::string root;

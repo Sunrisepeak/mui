@@ -62,6 +62,17 @@ struct Region {
 [[nodiscard]] Region region_of(PathView path, FillRule rule = FillRule::nonzero);
 [[nodiscard]] PathData path_of(const Region& region);                         // floats: arcs as cubics, for drawing in the plane
 
+// A region as text, the form every module above reads and writes: SVG path data (M L A Q C Z, absolute, the shortest
+// digits that read back the same) and, beside it, the name of each edge it draws, in order — a closing line `Z` draws
+// among them. An arc of a whole circle is written as two halves (and one near half a turn as two parts, so that its middle
+// is told well); reading joins the neighbouring arcs of one circle and name again, so a hole is one edge both ways.
+[[nodiscard]] std::string text_of(const Region& region);
+[[nodiscard]] std::vector<std::string> names_of(const Region& region);
+// From path data: relative commands, H, V, S and T too; no names: "edge-<n>". Refused, with the place in the text: what is
+// no path data, an arc of an ellipse that is no circle, a contour left open that no Z closes, more or fewer names than
+// edges, and what `check` refuses. Edges of no length are none.
+[[nodiscard]] std::expected<Region, std::string> region_of(std::string_view path, std::span<const std::string> names = {});
+
 // The two combined, on their exact edges: each edge of the result is a piece of an edge it was (an arc stays an arc), of
 // the part it was of — two parts of one name are one part — and each place two edges cross or touch is one place, bit for
 // bit, the end of the pieces on both. Contours go round with the material on their left: an outline counter-clockwise, a

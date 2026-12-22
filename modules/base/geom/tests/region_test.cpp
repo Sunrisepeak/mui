@@ -35,6 +35,50 @@ Region rounded(Vec2d middle, double wide, double tall, double radius) {
                  line(at(-x, -y + r)), arc(at(-x + r, -y), at(-x + r, -y + r))}});
 }
 
+// How far two arcs of the same ends are from one another at most: a whole circle by its middle and radius; else at the
+// middle of the arc, which lies on the chord's bisector (no sine or cosine, whose last places would be measured instead).
+double arcs_apart(Vec2d from, const Edge& one, const Edge& other) {
+    const auto radius = [&](const Edge& arc) { return std::hypot(from.x - arc.first.x, from.y - arc.first.y); };
+    if (one.to == from) return std::hypot(one.first.x - other.first.x, one.first.y - other.first.y) + std::abs(radius(one) - radius(other));
+    const Vec2d chord = one.to - from, middle = (from + one.to) * 0.5, aside = Vec2d{-chord.y, chord.x} * (1 / std::hypot(chord.x, chord.y));
+    const Vec2d half = geom::point_at(from, one, 0.5) - middle;
+    const double side = half.x * aside.x + half.y * aside.y > 0 ? 1 : -1;
+    const auto apex = [&](const Edge& arc) { return (arc.first.x - middle.x) * aside.x + (arc.first.y - middle.y) * aside.y + side * radius(arc); };
+    return std::abs(apex(one) - apex(other));
+}
+// Written as text, read and written again: the same text; lines and curves bit for bit, an arc's curve within 10⁻¹⁵ of the
+// region's size (the largest of its numbers, arcs' middles among them) (arcs of one circle and name that follow one another are written, and read, as one).
+std::string round_trip(const Region& region) {
+    const std::string text = geom::text_of(region);
+    const std::vector<std::string> names = geom::names_of(region);
+    if (region.contours.empty()) return {};
+    const auto read = geom::region_of(text, names);
+    if (!read) return read.error() + " in " + text;
+    if (geom::text_of(*read) != text || geom::names_of(*read) != names) return "written again it is " + geom::text_of(*read) + " not " + text;
+    if (read->contours.size() != region.contours.size()) return "another number of contours: " + text;
+    double size = 0;
+    for (const geom::Contour& contour : region.contours)
+        for (const Edge& edge : contour.edges)
+            size = std::max({size, std::abs(edge.to.x), std::abs(edge.to.y), edge.kind == Edge::Kind::arc ? std::max(std::abs(edge.first.x), std::abs(edge.first.y)) : 0});
+    for (std::size_t which = 0; which < region.contours.size(); ++which) {
+        const geom::Contour &was = region.contours[which], &is = read->contours[which];
+        if (was.edges.size() != is.edges.size()) continue;  // arcs joined: the text said so twice alike
+        if (!(was.from == is.from)) return "begins elsewhere: " + text;
+        Vec2d from = was.from;
+        for (std::size_t at = 0; at < was.edges.size(); ++at) {
+            const Edge &one = was.edges[at], &other = is.edges[at];
+            if (one.kind != other.kind || !(one.to == other.to) || region.parts[one.part] != read->parts[other.part]) return "another edge: " + text;
+            if (one.kind == Edge::Kind::arc) {
+                if (const double off = arcs_apart(from, one, other); off > 1e-15 * size) return std::format("edge {} of contour {} moved by {} of size {}: {}", at, which, off, size, text);
+            } else if ((one.kind != Edge::Kind::line && !(one.first == other.first)) || (one.kind == Edge::Kind::cubic && !(one.second == other.second))) {
+                return "another curve: " + text;
+            }
+            from = one.to;
+        }
+    }
+    return {};
+}
+
 }  // namespace
 
 static UTest cases{"mlibs.geom region", [] {
@@ -126,6 +170,42 @@ static UTest cases{"mlibs.geom region", [] {
         expect(geom::check(Region{}).has_value());
     };
 
+    "a region as text: path data and a name for each edge; written, read, written, the same"_test = [] {
+        const Region hole = geom::disc({30, 20}, 4, "hole-1");
+        expect(geom::text_of(hole) == "M34 20 A4 4 0 1 1 26 20 A4 4 0 1 1 34 20 Z") << geom::text_of(hole);
+        expect(geom::names_of(hole) == std::vector<std::string>{"hole-1", "hole-1"});
+        const Region plate = geom::rectangle({0, 0}, {120, 80});
+        expect(geom::text_of(plate) == "M0 0 L120 0 L120 80 L0 80 Z") << geom::text_of(plate);
+        expect(geom::names_of(plate) == std::vector<std::string>{"lower", "right", "upper", "left"});
+        const Region bend = one({{0, 0}, {{.kind = Edge::Kind::cubic, .to = {4, 0}, .first = {1, 3}, .second = {3, -3}}, {.kind = Edge::Kind::quadratic, .to = {0, 0}, .first = {2, -4.1}}}});
+        for (const Region& region : {hole, plate, rounded({1000.25, -2000.125}, 40, 20, 5), bend, geom::disc({-7.5e3, 1e-3}, 0.1, "far"),
+                                     one({{5, 0}, {arc({-5, 1e-7}, {0, 5e-8}), line({5, 0})}})}) {
+            const std::string lost = round_trip(region);
+            expect(lost.empty()) << lost;
+        }
+        // Read from the ways others write: relative, H and V, smooth curves, a rotated circle's arc; no names: edge-<n>.
+        const auto read = geom::region_of("m10 10 h20 v10 h-20 z M50 10 c0 -5 10 -5 10 0 s10 5 10 0 q-5 8 -10 8 t-10 -8 Z M90 0 a5 5 30 0 1 10 0 a5 5 30 0 1 -10 0 z");
+        expect(read.has_value()) << (read ? "" : read.error());
+        if (read) {
+            expect(eq(read->contours.size(), std::size_t{3}));
+            expect(eq(read->contours[2].edges.size(), std::size_t{1}) && read->contours[2].edges[0].kind == Edge::Kind::arc) << "two halves of one circle are one edge";
+            expect(read->parts.front() == "edge-1" && read->parts.size() == 4 + 4 + 1);
+            expect(close_to(geom::area(*read), 200 + 25 * pi + geom::area({{read->contours[1]}, read->parts}), 1e-12));
+        }
+        const auto says = [](std::string_view text, std::vector<std::string> names, std::string_view words) {
+            const auto read = geom::region_of(text, names);
+            return !read && read.error().contains(words) && read.error().starts_with("at byte ");
+        };
+        expect(says("M0 0 A5 3 0 0 1 10 0 Z", {}, "is no circle"));
+        expect(says("M0 0 L10 0 L10 10", {}, "left open"));
+        expect(says("M0 0 L10 0 L10 10 M20 0 L30 0 L30 10 Z", {}, "left open"));
+        expect(says("M0 0 L10 0 L10 10 Z", {"a", "b"}, "2 names for 3 edges"));
+        expect(says("M0 0 L10 0 L10 10 Z", {"a", "b", "c", "d"}, "4 names for 3 edges"));
+        expect(says("M0 0 L10", {}, "a lineto takes x y"));
+        expect(says("M0 0 L10 0 L10 10 Z", {"a", "top", "c"}, "the faces of a plate"));
+        expect(geom::region_of("M0 0 L10 0 L10 10 L0 0 Z").value().contours[0].edges.size() == 3) << "a line home before Z: Z draws nothing";
+    };
+
     "a path is a region, and the region a path again"_test = [] {
         geom::PathData path = *geom::parse_path_data("M0 0 H10 V5 H0 Z M2 1 V4 H8 V1 Z");
         const Region drawn = geom::region_of(path.view());
@@ -144,7 +224,7 @@ static UTest cases{"mlibs.geom region", [] {
         expect(eq(bent.contours[0].edges.size(), std::size_t{2}) && bent.contours[0].edges[0].kind == Edge::Kind::quadratic && bent.contours[0].edges[1].kind == Edge::Kind::cubic);
         const Region round = geom::region_of(geom::path_of(geom::disc({3, 4}, 2)).view());
         expect(eq(round.contours[0].edges.size(), std::size_t{4}) && close_to(geom::area(round), 4 * pi, 3e-4)) << geom::area(round);
-        expect(geom::region_of({}).contours.empty());
+        expect(geom::region_of(geom::PathView{}).contours.empty());
     };
 
     "edges as curves: places, ways, pieces and the shortest way between two"_test = [] {

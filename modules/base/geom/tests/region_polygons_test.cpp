@@ -248,8 +248,57 @@ bool crosses(const Region& region, double within) {
     return false;
 }
 
+// How far two arcs of the same ends are from one another at most: a whole circle by its middle and radius; else at the
+// middle of the arc, which lies on the chord's bisector (no sine or cosine, whose last places would be measured instead).
+double arcs_apart(Vec2d from, const Edge& one, const Edge& other) {
+    const auto radius = [&](const Edge& arc) { return std::hypot(from.x - arc.first.x, from.y - arc.first.y); };
+    if (one.to == from) return std::hypot(one.first.x - other.first.x, one.first.y - other.first.y) + std::abs(radius(one) - radius(other));
+    const Vec2d chord = one.to - from, middle = (from + one.to) * 0.5, aside = Vec2d{-chord.y, chord.x} * (1 / std::hypot(chord.x, chord.y));
+    const Vec2d half = geom::point_at(from, one, 0.5) - middle;
+    const double side = half.x * aside.x + half.y * aside.y > 0 ? 1 : -1;
+    const auto apex = [&](const Edge& arc) { return (arc.first.x - middle.x) * aside.x + (arc.first.y - middle.y) * aside.y + side * radius(arc); };
+    return std::abs(apex(one) - apex(other));
+}
+// Written as text, read and written again: the same text; lines and curves bit for bit, an arc's curve within 10⁻¹⁵ of the
+// region's size (the largest of its numbers, arcs' middles among them) (arcs of one circle and name that follow one another are written, and read, as one).
+std::string round_trip(const Region& region) {
+    const std::string text = geom::text_of(region);
+    const std::vector<std::string> names = geom::names_of(region);
+    if (region.contours.empty()) return {};
+    const auto read = geom::region_of(text, names);
+    if (!read) return read.error() + " in " + text;
+    if (const std::string again = geom::text_of(*read); again != text || geom::names_of(*read) != names) {
+        std::size_t at = 0;
+        while (at < text.size() && at < again.size() && text[at] == again[at]) ++at;
+        const std::size_t begin = text.rfind('A', at);
+        return "differs: was " + text.substr(begin > 250 ? begin - 250 : 0, 400) + "\n        now " + again.substr(begin > 250 ? begin - 250 : 0, 400);
+    }
+    if (read->contours.size() != region.contours.size()) return "another number of contours: " + text;
+    double size = 0;
+    for (const geom::Contour& contour : region.contours)
+        for (const Edge& edge : contour.edges)
+            size = std::max({size, std::abs(edge.to.x), std::abs(edge.to.y), edge.kind == Edge::Kind::arc ? std::max(std::abs(edge.first.x), std::abs(edge.first.y)) : 0});
+    for (std::size_t which = 0; which < region.contours.size(); ++which) {
+        const geom::Contour &was = region.contours[which], &is = read->contours[which];
+        if (was.edges.size() != is.edges.size()) continue;  // arcs joined: the text said so twice alike
+        if (!(was.from == is.from)) return "begins elsewhere: " + text;
+        Vec2d from = was.from;
+        for (std::size_t at = 0; at < was.edges.size(); ++at) {
+            const Edge &one = was.edges[at], &other = is.edges[at];
+            if (one.kind != other.kind || !(one.to == other.to) || region.parts[one.part] != read->parts[other.part]) return "another edge: " + text;
+            if (one.kind == Edge::Kind::arc) {
+                if (const double off = arcs_apart(from, one, other); off > 1e-15 * size) return std::format("edge {} of contour {} moved by {} of size {}: {}", at, which, off, size, text);
+            } else if ((one.kind != Edge::Kind::line && !(one.first == other.first)) || (one.kind == Edge::Kind::cubic && !(one.second == other.second))) {
+                return "another curve: " + text;
+            }
+            from = one.to;
+        }
+    }
+    return {};
+}
+
 struct Tally {
-    std::size_t cases = 0, refused = 0, broken = 0, crossed = 0, off = 0, unbalanced = 0;
+    std::size_t cases = 0, refused = 0, broken = 0, crossed = 0, off = 0, unbalanced = 0, lost = 0;
     double      worst = 0;  // of the area's distance from the polygons', as a share of what is left to them
 };
 
@@ -265,13 +314,14 @@ void hold(const Region& one, const Region& other, double scale, Tally& tally, st
         ++tally.cases;
         const auto out = geom::combine(one, other, how);
         const auto report = [&](std::string_view why) {
-            if (tally.refused + tally.broken + tally.crossed + tally.off + tally.unbalanced <= 6) std::println("    {} {} at {:g}: {}", what, geom::name_of(how), scale, why);
+            if (tally.refused + tally.broken + tally.crossed + tally.off + tally.unbalanced + tally.lost <= 6) std::println("    {} {} at {:g}: {}", what, geom::name_of(how), scale, why);
         };
         if (!out) {
             ++tally.refused, all = false, report(out.error());
             continue;
         }
         if (const auto checked = geom::check(*out); !checked) ++tally.broken, report(checked.error());
+        if (const std::string lost = round_trip(*out); !lost.empty()) ++tally.lost, report(lost);
         // (At the fineness `combine` tells places apart: a ten thousand millionth of the size.)
         if (crosses(*out, 1e-10 * size)) ++tally.crossed, report("two edges cross");
         area[static_cast<std::size_t>(how)] = geom::area(*out);
@@ -312,14 +362,16 @@ static UTest cases{"mlibs.geom region and polygons", [] {
             const Vec2d shift = random.below(3) == 0 ? Vec2d{random.between(-20, 20) * scale, random.between(-20, 20) * scale} : Vec2d{};
             const Region first = moved(one, scale, shift), second = moved(other, scale, shift);
             if (!geom::check(first) || !geom::check(second)) continue;
+            for (const Region* given : {&first, &second})
+                if (const std::string lost = round_trip(*given); !lost.empty() && ++tallies[static_cast<std::size_t>(kind)].lost <= 2) std::println("    given: {}", lost);
             hold(first, second, scale, tallies[static_cast<std::size_t>(kind)], std::format("{} #{}", kinds[static_cast<std::size_t>(kind)], round));
         }
         Tally all;
         for (std::size_t kind = 0; kind < 10; ++kind) {
             const Tally& tally = tallies[kind];
-            std::println("    {:<18} {:>5} cases: {} refused, {} open, {} crossing, {} off the polygons, {} not adding up; {:.3f} of what is left to them", kinds[kind], tally.cases, tally.refused, tally.broken, tally.crossed,
-                         tally.off, tally.unbalanced, tally.worst);
-            all.cases += tally.cases, all.refused += tally.refused, all.broken += tally.broken, all.crossed += tally.crossed, all.off += tally.off, all.unbalanced += tally.unbalanced;
+            std::println("    {:<18} {:>5} cases: {} refused, {} open, {} crossing, {} off the polygons, {} not adding up, {} not the same as text; {:.3f} of what is left to them", kinds[kind], tally.cases, tally.refused, tally.broken, tally.crossed,
+                         tally.off, tally.unbalanced, tally.lost, tally.worst);
+            all.cases += tally.cases, all.refused += tally.refused, all.broken += tally.broken, all.crossed += tally.crossed, all.off += tally.off, all.unbalanced += tally.unbalanced, all.lost += tally.lost;
         }
         expect(all.cases >= 20000u) << all.cases;
         expect(eq(all.refused, std::size_t{0}));
@@ -327,5 +379,6 @@ static UTest cases{"mlibs.geom region and polygons", [] {
         expect(eq(all.crossed, std::size_t{0}));
         expect(eq(all.off, std::size_t{0}));
         expect(eq(all.unbalanced, std::size_t{0}));
+        expect(eq(all.lost, std::size_t{0}));
     };
 }};

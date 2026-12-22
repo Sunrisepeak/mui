@@ -16,12 +16,58 @@ constexpr double pi = std::numbers::pi;
 
 bool close_to(double value, double wanted, double share = 1e-9) { return std::abs(value - wanted) <= share * std::max(1.0, std::abs(wanted)); }
 
+// How far two arcs of the same ends are from one another at most: a whole circle by its middle and radius; else at the
+// middle of the arc, which lies on the chord's bisector (no sine or cosine, whose last places would be measured instead).
+double arcs_apart(Vec2d from, const Edge& one, const Edge& other) {
+    const auto radius = [&](const Edge& arc) { return std::hypot(from.x - arc.first.x, from.y - arc.first.y); };
+    if (one.to == from) return std::hypot(one.first.x - other.first.x, one.first.y - other.first.y) + std::abs(radius(one) - radius(other));
+    const Vec2d chord = one.to - from, middle = (from + one.to) * 0.5, aside = Vec2d{-chord.y, chord.x} * (1 / std::hypot(chord.x, chord.y));
+    const Vec2d half = geom::point_at(from, one, 0.5) - middle;
+    const double side = half.x * aside.x + half.y * aside.y > 0 ? 1 : -1;
+    const auto apex = [&](const Edge& arc) { return (arc.first.x - middle.x) * aside.x + (arc.first.y - middle.y) * aside.y + side * radius(arc); };
+    return std::abs(apex(one) - apex(other));
+}
+// Written as text, read and written again: the same text; lines and curves bit for bit, an arc's curve within 10⁻¹⁵ of the
+// region's size (the largest of its numbers, arcs' middles among them) (arcs of one circle and name that follow one another are written, and read, as one).
+std::string round_trip(const Region& region) {
+    const std::string text = geom::text_of(region);
+    const std::vector<std::string> names = geom::names_of(region);
+    if (region.contours.empty()) return {};
+    const auto read = geom::region_of(text, names);
+    if (!read) return read.error() + " in " + text;
+    if (geom::text_of(*read) != text || geom::names_of(*read) != names) return "written again it is " + geom::text_of(*read) + " not " + text;
+    if (read->contours.size() != region.contours.size()) return "another number of contours: " + text;
+    double size = 0;
+    for (const geom::Contour& contour : region.contours)
+        for (const Edge& edge : contour.edges)
+            size = std::max({size, std::abs(edge.to.x), std::abs(edge.to.y), edge.kind == Edge::Kind::arc ? std::max(std::abs(edge.first.x), std::abs(edge.first.y)) : 0});
+    for (std::size_t which = 0; which < region.contours.size(); ++which) {
+        const geom::Contour &was = region.contours[which], &is = read->contours[which];
+        if (was.edges.size() != is.edges.size()) continue;  // arcs joined: the text said so twice alike
+        if (!(was.from == is.from)) return "begins elsewhere: " + text;
+        Vec2d from = was.from;
+        for (std::size_t at = 0; at < was.edges.size(); ++at) {
+            const Edge &one = was.edges[at], &other = is.edges[at];
+            if (one.kind != other.kind || !(one.to == other.to) || region.parts[one.part] != read->parts[other.part]) return "another edge: " + text;
+            if (one.kind == Edge::Kind::arc) {
+                if (const double off = arcs_apart(from, one, other); off > 1e-15 * size) return std::format("edge {} of contour {} moved by {} of size {}: {}", at, which, off, size, text);
+            } else if ((one.kind != Edge::Kind::line && !(one.first == other.first)) || (one.kind == Edge::Kind::cubic && !(one.second == other.second))) {
+                return "another curve: " + text;
+            }
+            from = one.to;
+        }
+    }
+    return {};
+}
+
 Region combined(const Region& one, const Region& other, Combine how) {
     auto out = geom::combine(one, other, how);
     expect(out.has_value()) << (out ? "" : out.error());
     if (!out) return {};
     const auto checked = geom::check(*out);
     expect(checked.has_value()) << (checked ? "" : checked.error());
+    const std::string lost = round_trip(*out);
+    expect(lost.empty()) << lost;
     return std::move(*out);
 }
 std::set<std::string> names(const Region& region) { return {region.parts.begin(), region.parts.end()}; }

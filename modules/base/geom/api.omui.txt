@@ -468,6 +468,9 @@ namespace mlibs::geom {
   [[nodiscard]] Region disc(Vec2d middle, double radius, std::string name = "edge");
   [[nodiscard]] Region region_of(PathView path, FillRule rule = FillRule::nonzero);
   [[nodiscard]] PathData path_of(const Region& region);
+  [[nodiscard]] std::string text_of(const Region& region);
+  [[nodiscard]] std::vector<std::string> names_of(const Region& region);
+  [[nodiscard]] std::expected<Region, std::string> region_of(std::string_view path, std::span<const std::string> names = {…});
   [[nodiscard]] std::expected<Region, std::string> combine(const Region& first, const Region& second, Combine how);
   [[nodiscard]] double length(const Contour& contour, std::size_t edge);
   [[nodiscard]] double area(const Region& region);

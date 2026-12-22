@@ -67,8 +67,18 @@ ActResult SceneViewport::put_transform(std::string_view id, const std::optional<
 ActResult SceneViewport::select(ActContext&, const Value& item) {
     const std::string text(item.as_string());
     if (!text.empty()) {
-        const auto id = viewport::parse_address(text);
-        if (!id || !model_.find(*id)) return ActResult::fail(std::format("`{}` is no object: an object's address is `object.<id>`", text));
+        const auto part = viewport::parse_part(text);
+        const auto id = part ? std::optional(part->first) : viewport::parse_address(text);
+        const Object* object = id ? model_.find(*id) : nullptr;
+        if (!object) return ActResult::fail(std::format("`{}` is no object: an object's address is `object.<id>`, a part's `object.<id>/<part>`", text));
+        if (part) {
+            const std::vector<std::string> parts = parts_of(*object);
+            if (std::ranges::find(parts, part->second) == parts.end()) {
+                std::string has;
+                for (const std::string& name : parts) has += std::format("{}{}", has.empty() ? "" : ", ", name);
+                return ActResult::fail(has.empty() ? std::format("`{}` has no parts with names", object->id) : std::format("`{}` has no part `{}`: it has {}", object->id, part->second, has));
+            }
+        }
     }
     const std::string before = props.selected;
     choose(text);
@@ -161,9 +171,9 @@ ActResult SceneViewport::remove_object(ActContext&, const Value& object) {
 
 ActResult SceneViewport::set_scene(ActContext&, const Value& scene) {
     if (const std::string why = why_not(nullptr); !why.empty()) return ActResult::fail(why);
-    auto read = viewport::read(scene);
+    auto read = viewport::read(scene, &model_);
     if (!read) return ActResult::fail(read.error());
-    if (!props.selected.empty() && !read->find(*viewport::parse_address(props.selected))) write_selected("");
+    if (const auto held = viewport::object_of(props.selected); held && !read->find(*held)) write_selected("");
     return restore_by("set_scene", "", std::move(*read));
 }
 
@@ -193,7 +203,8 @@ ActResult SceneViewport::step(int direction) {
     if (model_.objects.empty()) return ActResult::fail("the scene has no objects");
     std::vector<std::string> order;
     for (const Object& object : model_.objects) order.push_back(viewport::address_of(object.id));
-    const auto at = std::ranges::find(order, props.selected);
+    const auto held = viewport::object_of(props.selected);
+    const auto at = std::ranges::find(order, held ? viewport::address_of(*held) : std::string());
     std::ptrdiff_t next = at == order.end() ? (direction > 0 ? 0 : static_cast<std::ptrdiff_t>(order.size()) - 1) : (at - order.begin()) + direction;
     if (next < 0 || next >= static_cast<std::ptrdiff_t>(order.size())) return ActResult::fail("past the last object");
     const std::string before = props.selected;

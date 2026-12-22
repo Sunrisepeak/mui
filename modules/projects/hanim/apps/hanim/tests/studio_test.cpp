@@ -27,6 +27,24 @@ const studio::ObjectState& find(const std::vector<studio::ObjectState>& states, 
 bool says(const hanim::document::Problems& problems, std::string_view where, std::string_view text) {
     return std::ranges::any_of(problems, [&](const auto& p) { return p.where == where && p.text.find(text) != std::string::npos; });
 }
+// A rounded card 200 × 120 (corner 28) about the middle of a 320 × 200 stage, and a disc of radius 44 that goes
+// across it in one second: what `how` makes of them, and how far a point is outside it, from the shapes themselves.
+std::string live_window(std::string_view how) {
+    return std::format(R"json({{"version": 1, "size": [320, 200], "background": "#000000", "objects": [
+        {{"id": "card", "shape": {{"rect": {{"size": [200, 120], "radius": 28}}}}, "fill": "#ffffff", "at": [160, 100]}},
+        {{"id": "lens", "shape": {{"circle": 44}}, "fill": "#ffffff", "at": [40, 100]}},
+        {{"id": "window", "shape": {{"combine": {{"how": "{}", "of": ["card", "lens"]}}}}, "fill": "#ffffff"}}],
+      "program": {{"do": "move_to", "object": "lens", "to": [280, 100], "duration": 1, "ease": "linear"}}}})json", how);
+}
+double outside(std::string_view how, double time, double x, double y) {
+    const double across = std::abs(x - 160) - (100 - 28), down = std::abs(y - 100) - (60 - 28);
+    const double card = std::hypot(std::max(across, 0.0), std::max(down, 0.0)) + std::min(std::max(across, down), 0.0) - 28;
+    const double lens = std::hypot(x - (40 + 240 * time), y - 100) - 44;
+    if (how == "unite") return std::min(card, lens);
+    if (how == "subtract") return std::max(card, -lens);
+    if (how == "intersect") return std::max(card, lens);
+    return std::max(std::min(card, lens), -std::max(card, lens));
+}
 }  // namespace
 
 UTest cases{"hanim.studio", [] {
@@ -610,5 +628,111 @@ UTest cases{"hanim.studio", [] {
         const auto one = std::as_bytes(halfway.pixels()), other = std::as_bytes(own.pixels());
         for (std::size_t at = 0; at < one.size(); ++at) worst = std::max(worst, std::abs(std::to_integer<int>(one[at]) - std::to_integer<int>(other[at])));
         expect(worst <= 48) << "of 255, at the antialiased edges: " << worst;
+    };
+
+    "a window cut live: each way's picture at five moments is the exact coverage of the shapes, at one pixel a unit and at eight"_test = [] {
+        for (const std::string_view how : {"unite", "subtract", "intersect", "exclude"}) {
+            const auto document = hanim::document::read(live_window(how), studio::extensions());
+            expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+            auto opened = studio::Studio::open(*document);
+            expect(fatal(opened.has_value())) << (opened ? "" : hanim::document::to_text(opened.error()));
+            for (const int scale : {1, 8}) {
+                double worst = 0, total = 0;
+                std::size_t edges = 0;
+                for (const double time : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+                    mrender::raster::Surface surface(320 * scale, 200 * scale);
+                    expect(fatal(opened->render(hanim::seconds(time), surface, {.scale = static_cast<float>(scale)}).has_value()));
+                    for (int y = 0; y < surface.height(); ++y)
+                        for (int x = 0; x < surface.width(); ++x) {
+                            // A pixel away from every edge is all in or all out; the others are looked at 256 times.
+                            const double middle = outside(how, time, (x + 0.5) / scale, (y + 0.5) / scale) * scale;
+                            double cover = middle < 0 ? 1 : 0;
+                            if (std::abs(middle) < 1) {
+                                int in = 0;
+                                for (int down = 0; down < 16; ++down)
+                                    for (int across = 0; across < 16; ++across)
+                                        in += outside(how, time, (x + (across + 0.5) / 16) / scale, (y + (down + 0.5) / 16) / scale) < 0;
+                                cover = in / 256.0;
+                            }
+                            const double apart = std::abs(surface.row(y)[x].r / 255.0 - cover);
+                            worst = std::max(worst, apart);
+                            if (cover > 0 && cover < 1) total += apart, ++edges;
+                        }
+                }
+                std::println("{} at {}x: coverage apart at most {:.3f}, on {} edge pixels {:.4f} a pixel", how, scale, worst, edges, total / static_cast<double>(edges));
+                // A boundary a tenth of a pixel out changes a pixel by a tenth; where two edges cross in one pixel their
+                // coverages are multiplied, not intersected, by any rasteriser that takes them one outline at a time.
+                expect(worst < 0.3 && total / static_cast<double>(edges) < 0.04) << how << " at " << scale << "x";
+            }
+            // The outline itself, exactly: every point of its curves on the shapes' boundary.
+            double farthest = 0;
+            for (const double time : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+                const auto parts = opened->baked(hanim::seconds(time));
+                expect(fatal(parts.has_value() && parts->size() == 1u)) << "the window alone is drawn";
+                const auto& window = parts->front();
+                for (const auto& contour : window.contours) {
+                    hanim::Vec2 from = contour.start;
+                    for (const auto& segment : contour.segments) {
+                        for (int step = 0; step <= 32; ++step) {
+                            const double t = step / 32.0, u = 1 - t;
+                            const double x = u * u * u * from.x + 3 * u * u * t * segment.control1.x + 3 * u * t * t * segment.control2.x + t * t * t * segment.end.x;
+                            const double y = u * u * u * from.y + 3 * u * u * t * segment.control1.y + 3 * u * t * t * segment.control2.y + t * t * t * segment.end.y;
+                            farthest = std::max(farthest, std::abs(outside(how, time, x + window.local.tx, y + window.local.ty)));
+                        }
+                        from = segment.end;
+                    }
+                }
+            }
+            std::println("{}: the outline's curves are at most {:.4f} units from the shapes' edges", how, farthest);
+            expect(farthest < 0.025) << how << ": " << farthest;
+        }
+    };
+
+    "letters knock out of a card, a view zooms on the cut, and the file says which steps govern it, exported and designed"_test = [] {
+        const auto document = hanim::document::read(R"json({"version": 1, "size": [480, 270], "background": "#000000", "objects": [
+            {"id": "card", "shape": {"rect": {"size": [360, 160], "radius": 20}}, "fill": "#ffffff", "at": [240, 135]},
+            {"id": "word", "shape": {"text": {"text": "cut", "size": 120, "weight": 800, "split": "letters"}}, "fill": "#ffffff", "at": [240, 175]},
+            {"id": "knock", "shape": {"combine": {"how": "subtract", "of": ["card", "word"]}}, "fill": "#ffffff"}],
+          "program": {"do": "sequence", "items": [{"do": "wait", "duration": 0.5}, {"do": "move_by", "object": "word", "by": [0, 140], "duration": 1, "each": 0.1},
+                                                  {"do": "view_to", "at": [240, 135], "zoom": 3, "duration": 0.5}]}})json", studio::extensions());
+        expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+        auto opened = studio::Studio::open(*document);
+        expect(fatal(opened.has_value())) << (opened ? "" : hanim::document::to_text(opened.error()));
+        const auto white = [&](double time) {
+            mrender::raster::Surface surface(480, 270);
+            expect(opened->render(hanim::seconds(time), surface).has_value());
+            std::size_t count = 0;
+            for (const auto& pixel : surface.pixels()) count += pixel.r > 127;
+            return count;
+        };
+        const std::size_t cut = white(0), whole = white(opened->duration().count() - 0.5);
+        expect(cut + 4000 < whole) << "the letters are holes, then gone: " << cut << ", " << whole;
+        const auto states = *opened->state(hanim::seconds(0));
+        const auto letter = find(states, "word.0");
+        expect(!letter.drawn && letter.outline && letter.high.x > letter.low.x) << "not drawn itself, its place told";
+        expect(find(states, "knock").drawn && find(states, "knock").high.x - find(states, "knock").low.x > 359);
+        const auto governing = opened->at(hanim::seconds(1), "knock");
+        expect(!governing.empty() && std::ranges::any_of(governing, [](const auto& step) { return step.where.starts_with("/program/items/1"); }))
+            << "a step that moves a letter governs what the card shows";
+        // Its course baked into Lottie: the outline keyed where it changes.
+        const auto directory = std::filesystem::temp_directory_path() / "hanim-combine";
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory);
+        { std::ofstream(directory / "cut.animation.xdef.json", std::ios::binary) << live_window("subtract"); }
+        studio::Documents documents(directory);
+        meng::agent::SubjectSession session({&documents});
+        const auto asked = [&](const std::string& request) {
+            std::string answer;
+            session.request(request, [&](std::string_view record) { answer += record; });
+            return answer;
+        };
+        const auto lottie = asked(std::format(R"({{"op":"document.export","file":"cut.animation.xdef.json","out":{}}})", mlibs::json::quote((directory / "cut.json").string())));
+        expect(lottie.contains(R"("ok":true)") && lottie.contains(R"("layers":2)")) << lottie;
+        const auto props = asked(R"({"op":"props","subject":"document","at":"cut/objects/window"})");
+        expect(props.contains("shape/combine/how") && props.contains("shape/combine/of")) << props;
+        const auto set = asked(R"({"op":"document.set","node":"cut/objects/window","property":"shape/combine/how","value":"exclude"})");
+        expect(set.contains("subtract")) << "changed, the value before told: " << set;
+        const auto ring = asked(R"({"op":"document.set","node":"cut/objects/window","property":"shape/combine/of","value":["card","window"]})");
+        expect(ring.contains("a ring")) << ring;
     };
 }};

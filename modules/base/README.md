@@ -17,6 +17,7 @@ What belongs here: general-purpose libraries with no domain semantics. Small too
 | [simulation](simulation) | `mlibs.simulation`: the stepping substrate — fixed-step clocks, timelines of checkpoints and inputs (seek, replay, rollback), simulation tiers; no solver (D-133) |
 | [statechart](statechart) | `mlibs.statechart` (preview): state machines no domain owns — hierarchical and parallel states, typed inputs and conditions, events, dwells; a run is a function of its input timeline (seek, replay, retention); hanim's animation states build on it (D-358) |
 | [ops](ops) | `mlibs.ops`: an operation catalog (`<product>.ops.xdef.ts`, the kind `ops`) to its C++ table, its tools' listing and its reference; its program is `ops-gen` (stage 0, D-205). The kernel that serves the catalogs is [magent](https://github.com/meng-engine/magent)'s `meng.agent` |
+| [shape](shape) | `mlibs.shape` (experimental): a part drawn flat and given a thickness — a constrained sketch, combined regions, a plate whose faces keep their names; measured, shown through `geom::Shape`, written as STL, SVG and DXF (D-417, D-418) |
 | [geom](geom) | 2D geometry: points, rectangles, colours, affine transforms, pixel snapping |
 | [memory](memory) | Frame arena, generational handles, slot maps, `FunctionRef` |
 | [unicode](unicode) | Line breaking (UAX #14) and segmentation (UAX #29) without ICU |

@@ -105,12 +105,16 @@ inline constexpr std::uint32_t most_cluster_triangles = 124;
     const auto after = std::ranges::upper_bound(mesh.clusters, triangle * 3, {}, &Cluster::first_index);
     return after == mesh.clusters.begin() ? 0 : std::prev(after)->part;
 }
+// Every part its clusters are of, once, in the order of their numbers.
+[[nodiscard]] std::vector<std::uint32_t> parts_of(const ClusteredMesh& mesh);
+// Where a part ends: the sides its triangles have with no other triangle of it, as pairs of positions' numbers.
+[[nodiscard]] std::vector<std::array<std::uint32_t, 2>> border_of(const ClusteredMesh& mesh, std::uint32_t part);
 // The mesh in clusters of at most `triangles` triangles each, in the order its triangles are in. Refused where
 // `check` refuses it, or `triangles` is 0.
 [[nodiscard]] std::expected<ClusteredMesh, std::string> clustered(Mesh mesh, std::uint32_t triangles = most_cluster_triangles);
 // Each cluster's bounds and cone worked out again from where its triangles are now, as `clustered` works them out:
-// after its positions have moved (a skin bent them) and its triangles have not. `corners` is room it reuses.
-void refit(ClusteredMesh& mesh, std::vector<Vec3>& corners);
+// after its positions have moved (a skin bent them) and its triangles have not. `normals` is room it reuses.
+void refit(ClusteredMesh& mesh, std::vector<Vec3>& normals);
 // The mesh in clusters of the sizes given, in the order its triangles are in: `runs[n]` triangles are cluster n.
 // For an optimiser that has put the triangles of a cluster together (meshlets: `mrender.asset`'s `optimised`);
 // the bounds and the cone are worked out here as above, so a cluster is the same thing whoever cut it. Refused

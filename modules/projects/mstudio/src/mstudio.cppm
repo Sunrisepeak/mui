@@ -10,9 +10,10 @@
 //   :host      the plugin host: found, enabled, activated by events, built in, scripted or a program of their own
 //   :workbench the workbench as a subject: its layout, selections, plugins and settings, changed by `workbench.*`
 //   :plugin_design a plugin as a designed subject: its files its sources, edited and kept in a history (`plugin.*`)
+//   :project_history a project as one design: every domain's sources put in together and kept in a history (`project.*`)
 //   :replay_design a replay (replay@1) as a designed subject: its steps cut, put back, reordered, captioned, paced (`replay.*`)
 //   :catalog   the workbench's catalog (workbench.ops.xdef.ts, generated); :plugin_catalog the plugin's (plugin.ops.xdef.ts);
-//              :replay_catalog the replay's (replay.ops.xdef.ts)
+//              :project_catalog the project's (project.ops.xdef.ts); :replay_catalog the replay's (replay.ops.xdef.ts)
 export module mstudio;
 
 export import :plugin;
@@ -24,6 +25,8 @@ export import :scaffold;
 export import :host;
 export import :plugin_design;
 export import :plugin_catalog;
+export import :project_history;
+export import :project_catalog;
 export import :replay_design;
 export import :replay_catalog;
 export import :workbench;

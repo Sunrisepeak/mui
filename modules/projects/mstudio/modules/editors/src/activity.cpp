@@ -150,8 +150,9 @@ omui::Element granting_form(Studio& studio, const std::string& base) {
                                           if (!reply.done) return form->said.set(reply.data.empty() && reply.text.contains("authority.invite") ? words("grants.not_shared") : reply.text);
                                           const auto answer = mlibs::json::Document::parse(reply.data, "answer");
                                           const std::string code = answer ? std::string(answer->root()["code"].text().value_or("")) : std::string();
-                                          form->said.set(std::format("{}\n{}", words("grants.invited", omui::Value{}.set("code", code)),
-                                                                     answer ? answer->root()["invitation"].dump() : reply.data));
+                                          const std::string route = answer ? std::string(answer->root()["route"].text().value_or("")) : std::string();
+                                          form->said.set(std::format("{}\n{}\n{}", words("grants.invited", omui::Value{}.set("code", code)), answer ? answer->root()["invitation"].dump() : reply.data,
+                                                                     words("grants.page_link", omui::Value{}.set("route", route))));
                                       }}),
                     omui::dynamic([form, base] {
                         std::vector<omui::Element> out;
@@ -246,7 +247,8 @@ omui::Element participants(Studio& studio, const Area& area) {
                                           .color = "text_muted"}));
             }
         // Shared with other machines (CO1): where, by which key, and each participant connected with its link's round trip.
-        if (const auto shared = data_of(studio.ask(R"({"op":"authority.who"})"))) {
+        (void)studio.answered.get();
+        if (const auto shared = data_of(studio.look(R"({"op":"authority.who"})"))) {
             const auto root = shared->root();
             const std::string key(root["authority"].text().value_or(""));
             out.push_back(omui::text({.id = base + ".shared", .text = words("shared.at", omui::Value{}.set("at", std::string(root["at"].text().value_or(""))).set("key", key.substr(0, 12))),

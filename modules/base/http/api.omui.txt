@@ -124,6 +124,21 @@ namespace mlibs::http {
     [[nodiscard]] std::optional<Closing> closed() const;
     void shutdown();
   };
+  class Link {
+    [[nodiscard]] static std::expected<Link, std::string> open(std::string_view address, SocketLimits limits = {…});
+    explicit Link(Socket socket);
+    [[nodiscard]] static std::expected<Link, std::string> opening(std::function<std::expected<Socket, std::string>()> make);
+    Link(Link&&) noexcept;
+    Link& operator=(Link&&) noexcept;
+    ~Link();
+    [[nodiscard]] bool opened() const;
+    [[nodiscard]] std::expected<std::optional<Message>, std::string> receive(std::chrono::milliseconds patience);
+    std::expected<void, std::string> send(std::string_view data, bool binary = false);
+    [[nodiscard]] std::size_t queued() const;
+    std::expected<void, std::string> close(std::uint16_t code = 1000, std::string_view reason = {…});
+    [[nodiscard]] std::optional<Closing> closed() const;
+    void shutdown();
+  };
   struct Reply {
     int status = 200;
     std::string body;
@@ -167,4 +182,5 @@ namespace mlibs::http::tls {
     bool verify = true;
   };
   [[nodiscard]] std::expected<std::unique_ptr<Stream>, std::string> connect(mcpplibs::os::ipc::connection connection, std::string_view host, const Trust& trust, std::chrono::milliseconds patience = std::chrono::seconds(10));
+  [[nodiscard]] std::expected<Link, std::string> open(std::string_view address, Trust trust, SocketLimits limits = {…});
 }

@@ -22,6 +22,9 @@ export default defineProject({
             tools: "tools",
             tests: "app",
         },
+        scripts: [
+            { pattern: "modules/base/http/src/js/*.js", kind: "platform-glue", why: "a page's WebSocket: what the browser requires in its own language (mlibs.http's Link)" },
+        ],
         // Results that are identical bits (A-level conformance): no libm transcendental.
         deterministic: [
             "modules/base/math",

@@ -265,6 +265,24 @@ std::vector<Command> commands() {
         .option(Option("headed").help("a window on the display there is (a real GPU's Vulkan), not headless"))
         .arg(Arg("program").required().help("after --: PROGRAM.js and its arguments"))
                        .action([](const cmd::ParsedArgs& given) { return browser_command(given); })});
+    out.push_back({.app = cmd::App("ask-page")
+        .description("A page asked as its agents ask it (window.omui.request), in a headless Chromium whose profile is kept: each request's records, a line each")
+        .option(Option("page").takes_value().value_name("DIR|URL").help("the packed page's directory, or its address (default: OMUI_PAGE)"))
+        .option(Option("profile").takes_value().value_name("DIR").help("the browser's profile, kept between calls: what the page stores is there the next time"))
+        .option(Option("chrome").takes_value().value_name("PATH").help("default: OMUI_CHROME, Playwright's headless shell, or one on PATH"))
+        .arg(Arg("request").help("one JSON object each: '{\"op\":\"subjects\"}'"))
+                       .action([](const cmd::ParsedArgs& given) {
+                           AskPage asked;
+                           asked.page = given.value("page").value_or(mcpplibs::os::env::get("OMUI_PAGE").value_or(""));
+                           if (const auto profile = given.value("profile")) asked.profile = mcpplibs::os::fs::from_utf8(*profile);
+                           if (const auto chrome = given.value("chrome")) asked.chrome = mcpplibs::os::fs::from_utf8(*chrome);
+                           for (std::size_t index = 0; index < given.positional_count(); ++index) asked.requests.push_back(given.positional(index));
+                           if (asked.page.empty() || asked.requests.empty()) {
+                               std::cerr << "omui-devtools ask-page: a page (--page DIR|URL, or OMUI_PAGE) and a request\n";
+                               return 2;
+                           }
+                           return ask_page(asked, std::cout, std::cerr);
+                       })});
     return out;
 }
 

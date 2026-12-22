@@ -27,6 +27,14 @@ kind = "lib"
 [build]
 sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 
+# A client's WebSocket by address (Link): a Socket over TCP on a system, the page's own in a page (its JavaScript linked
+# as an Emscripten library by build.mcpp).
+[target.'cfg(not(os = "emscripten"))'.build]
+sources = ["src/native/system/*.cpp"]
+
+[target.'cfg(os = "emscripten")'.build]
+sources = ["src/native/web/*.cpp"]
+
 # `tls` (D-379): TLS 1.2 and 1.3 under the streams (src/tls, `import mlibs.http.tls;`), by mbedTLS;
 # only what listens to or reaches a browser over https asks for it.
 [features]

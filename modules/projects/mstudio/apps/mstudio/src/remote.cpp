@@ -1,5 +1,6 @@
 // mstudio join | relay, and `open --share` (cli.cppm; the plan 2026-12-21's CO1): the workbench shared with other
-// machines. `open --share` makes the window the workspace's authority (mstudio.editors' `authority_for`); `join` is a
+// machines. `open --share` makes the window the workspace's authority (mstudio.project's `share`), `open --join` one
+// that follows it; `join` is a
 // participant without a window — an invitation and its code, then requests a line each, answered as the authority's
 // subjects answer them, the head of its book checked against the one kept from before; `relay` carries the channel
 // for a participant that cannot reach the authority, ciphertext alone.
@@ -8,6 +9,8 @@ module mstudio.cli;
 import std;
 import mcpplibs.os;
 import mlibs.crypto;
+import mlibs.http;
+import mlibs.http.tls;
 import meng.agent.remote;
 
 namespace mstudio::cli {
@@ -40,14 +43,56 @@ std::expected<mlibs::crypto::SigningKey, std::string> identity_of(const std::opt
     return made;
 }
 
+// A connection to an authority, under TLS where its address says so. Its certificate is not what tells the authority: its
+// key is, checked in the handshake inside (meng.agent.remote).
+std::expected<mlibs::http::Link, std::string> opens(std::string_view address) {
+    return address.starts_with("wss://") ? mlibs::http::tls::open(address, {.authorities = {}, .verify = false}) : mlibs::http::Link::open(address);
+}
+// `--tls`: a certificate's chain and its key in one PEM file, or one made for this run.
+std::expected<mlibs::http::tls::Secure, std::string> under_tls(std::string_view named, const os::net::endpoint& at, std::string_view address) {
+    mlibs::http::tls::Identity identity;
+    if (named == "self-signed") {
+        const auto host = [](std::string_view text) { return std::string(text.substr(0, text.rfind(':'))); };
+        std::vector<std::string> names{"localhost", "127.0.0.1"};
+        if (!address.empty()) names.push_back(host(address));
+        else if (const std::string own = host(at.to_string()); own != "0.0.0.0" && own != "[::]") names.push_back(own);
+        auto made = mlibs::http::tls::self_signed(std::span<const std::string>(names));
+        if (!made) return std::unexpected(made.error());
+        identity = std::move(*made);
+    } else {
+        const auto text = os::fs::read(os::fs::from_utf8(named));
+        if (!text) return std::unexpected(std::format("`--tls {}`: {}", named, text.error().message()));
+        identity = {.certificate = std::string(*text), .key = std::string(*text)};  // each reader takes its own blocks of it
+    }
+    return mlibs::http::tls::server(identity);
+}
+
 }  // namespace
 
-std::expected<std::unique_ptr<remote::Authority>, std::string> share_workbench(editors::Studio& studio, std::string_view listen, std::string_view address, std::ostream& err) {
+std::expected<remote::AuthorityOptions, std::string> sharing(std::string_view listen, std::string_view address, std::string_view tls, std::ostream& err) {
     auto at = os::net::endpoint::parse(listen);
     if (!at) return std::unexpected(std::format("`--share {}` is where it listens, HOST:PORT (0.0.0.0:7700 for other machines)", listen));
     auto identity = identity_of(std::nullopt, "workbench", err);
     if (!identity) return std::unexpected(identity.error());
-    return editors::authority_for(studio, {.identity = std::move(*identity), .owner = {}, .at = *at, .target = "/agent", .address = std::string(address)});
+    remote::AuthorityOptions options{.identity = std::move(*identity), .owner = {}, .at = *at, .target = "/agent", .address = std::string(address)};
+    if (!tls.empty()) {
+        auto secure = under_tls(tls, *at, address);
+        if (!secure) return std::unexpected(secure.error());
+        options.secure = std::move(*secure);
+    }
+    return options;
+}
+
+std::expected<editors::Following::Options, std::string> joining(const meng::agent::Arguments& arguments, std::ostream& err) {
+    const std::string named = arguments.value("join").value_or("");
+    const auto text = os::fs::read(os::fs::from_utf8(named));
+    if (!text) return std::unexpected(std::format("`--join {}`: {}", named, text.error().message()));
+    auto invitation = remote::read_invitation(*text);
+    if (!invitation) return std::unexpected(std::format("`--join {}`: {}", named, invitation.error()));
+    auto identity = identity_of(arguments.value("key"), "participant", err);
+    if (!identity) return std::unexpected(identity.error());
+    return editors::Following::Options{.invitation = std::move(*invitation), .code = arguments.value("code").value_or(""), .identity = std::move(*identity), .kept = {},
+                                       .told = [&err](std::string_view what) { err << std::format("mstudio open: {}\n", what) << std::flush; }, .opens = opens};
 }
 
 int join(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err) {
@@ -67,7 +112,7 @@ int join(const meng::agent::Arguments& arguments, std::ostream& out, std::ostrea
         err << std::format("mstudio join: {}\n", identity.error());
         return 1;
     }
-    auto session = remote::RemoteSession::join(*invitation, *identity, arguments.value("code").value_or(""));
+    auto session = remote::RemoteSession::join(*invitation, *identity, arguments.value("code").value_or(""), std::chrono::milliseconds(5000), opens);
     if (!session) {
         err << std::format("mstudio join: {}\n", session.error());
         return 1;

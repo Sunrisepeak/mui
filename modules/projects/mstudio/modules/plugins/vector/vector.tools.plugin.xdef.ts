@@ -7,6 +7,7 @@ import { definePlugin } from "mstudio/define";
 
 export default definePlugin({
   name: "vector.tools",
+  summary: "The vector tools: shapes, pen paths, anchors and combinations",
   version: "0.1.0",
   role: "view",
   tier: "script",

@@ -8,6 +8,7 @@ import { definePlugin } from "mstudio/define";
 
 export default definePlugin({
   name: "machine.designer",
+  summary: "The state machine designer",
   version: "0.1.0",
   role: "view",
   tier: "script",

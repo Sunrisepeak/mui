@@ -33,6 +33,14 @@ omui-devtools check doors --page DIR [--path /ROUTE/] [--oweb PATH] [--omui PATH
 
 `dist-toy-loading` runs the generated loader in a frame of its own in the page (node's vm context before), against the browser's own fetch, streams and WebAssembly.
 
+## ask-page
+
+A page asked as the agents in it ask it, through `window.omui.request`, from a command line. The page is a packed directory, served on the loopback, or one at an address; it is opened in a headless Chromium, each request is answered with its records, a line each, and the page is given a moment to write what it keeps. With `--profile` the browser's store is kept in a directory, so a later call finds the page as a person's next visit does. An evaluation's agent reaches a page through it (`tools/eval/coldstart/workbench-page`).
+
+```sh
+omui-devtools ask-page --page DIR|URL [--profile DIR] '{"op":"subjects"}' …   # or OMUI_PAGE for --page
+```
+
 ## check, browser, media
 
 The CI steps that were shell scripts (D-206), each a subcommand whose verdict is what the script's was:

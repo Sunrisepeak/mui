@@ -96,8 +96,9 @@ struct HostOptions {
 
 // What a plugin's request of the workbench is answered with (`HostOptions::request`): asked of these subjects in a
 // session as the plugin's author — as a program of its name, when it names none —, its answer waited for a moment where
-// it comes later: `{"data":…}`, or `{"error":{"code","text"}}`.
-[[nodiscard]] std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects);
+// it comes later: `{"data":…}`, or `{"error":{"code","text"}}`. On record in `facts`, the workbench's book (none: in none).
+[[nodiscard]] std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects,
+                                        std::shared_ptr<meng::agent::Facts> facts = {});
 
 class PluginHost {
 public:
@@ -150,9 +151,14 @@ public:
     [[nodiscard]] std::vector<std::string> order() const;
     // What a service plugin's program is started with. Error: it is none, or its program is not there.
     [[nodiscard]] std::expected<ServiceLaunch, std::string> launch_of(std::string_view name) const;
-    // At the owner's safe point: the services' answers read, those whose program ended started again or given up.
-    // Whether something is awaited of one: poll again soon.
+    // At the owner's safe point: the services' answers read, those whose program ended started again or given up; a
+    // script's state that has come to rest kept with the project (`<project>/.mstudio/state/<plugin>.json`: what a
+    // plugin was asked to remember is there when the project is opened again). Whether something is awaited of a
+    // service: poll again soon.
     bool poll();
+    // Every script's state kept now; how many are not (one that could not be written, one that changed a moment ago).
+    void save();
+    [[nodiscard]] std::size_t unsaved() const;
     // The subjects of the active plugins.
     [[nodiscard]] std::vector<meng::agent::Subject*> subjects();
     // One plugin's, while it is active (none otherwise). A built-in plugin's are made again each time it activates

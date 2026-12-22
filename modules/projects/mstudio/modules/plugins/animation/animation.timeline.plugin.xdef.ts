@@ -5,6 +5,7 @@ import { definePlugin } from "mstudio/define";
 
 export default definePlugin({
   name: "animation.timeline",
+  summary: "The timeline designer: clips, keys and curves",
   version: "0.1.0",
   role: "view",
   tier: "script",

@@ -204,6 +204,7 @@ struct Workbench::Impl {
     std::map<std::string, std::vector<std::string>> selections;  // by participant
     std::map<std::string, View> views;                          // by participant: where each looks
     Governance governance;
+    std::function<std::string()> sharing;                       // how the project is shared, once told
     std::optional<Keeping> keeping;                              // how the files are kept, once told
     std::map<std::string, std::string> settings;                 // `<plugin>.<name>` → its value as JSON, once set
     std::vector<std::function<void(std::string_view)>> told;
@@ -310,6 +311,7 @@ void Workbench::govern(Governance governance) {
 const Governance& Workbench::governance() const noexcept { return impl_->governance; }
 
 void Workbench::keep(Keeping keeping) { impl_->keeping = std::move(keeping); }
+void Workbench::sharing(std::function<std::string()> told) { impl_->sharing = std::move(told); }
 std::optional<Unsaved> Workbench::unsaved() const {
     if (!impl_->keeping) return std::nullopt;
     return impl_->keeping->unsaved ? impl_->keeping->unsaved() : Unsaved{};
@@ -811,7 +813,8 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             if (rule.claims)
                 for (const meng::agent::Claim& claim : rule.claims->held(now))
                     if (openas::parse(claim.actor) && openas::short_form(*openas::parse(claim.actor)) == who)
-                        held += std::format("{}{{\"part\":{},\"property\":{}}}", held.size() > 1 ? "," : "", json_text(claim.part), json_text(claim.property));
+                        held += std::format("{}{{\"part\":{},\"property\":{},\"subtree\":{},\"intent\":{}}}", held.size() > 1 ? "," : "", json_text(claim.part), json_text(claim.property),
+                                            claim.subtree, json_text(claim.intent));
             held += "]";
             const std::size_t waiting = rule.approvals ? rule.approvals->list(who, true).size() : 0;
             const bool person = actor->kind == openas::Kind::person;
@@ -898,9 +901,9 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             const Manifest& manifest = entry->manifest;
             std::string editors;
             for (const EditorContribution& editor : manifest.editors) editors += std::format("{}{{\"id\":{},\"opens\":{}}}", editors.empty() ? "" : ",", json_text(editor.id), strings_json(editor.opens));
-            answer.data(std::format(R"({{"name":{},"version":{},"role":{},"tier":{},"base":{},"design":{},"state":{},"author":{},"effects":{},"editors":[{}],"kinds":{},"operations":{},"code":"{:016x}","usage":{},"why":{},"service":{}}})",
-                                    json_text(manifest.name), json_text(version_text(manifest.version)), json_text(role_name(manifest.role)), json_text(tier_name(manifest.tier)),
-                                    json_text(manifest.base), json_text(manifest.design), json_text(state_name(entry->state)), json_text(entry->author()),
+            answer.data(std::format(R"({{"name":{},"summary":{},"version":{},"role":{},"tier":{},"base":{},"design":{},"state":{},"author":{},"effects":{},"editors":[{}],"kinds":{},"operations":{},"code":"{:016x}","usage":{},"why":{},"service":{}}})",
+                                    json_text(manifest.name), json_text(manifest.summary), json_text(version_text(manifest.version)), json_text(role_name(manifest.role)),
+                                    json_text(tier_name(manifest.tier)), json_text(manifest.base), json_text(manifest.design), json_text(state_name(entry->state)), json_text(entry->author()),
                                     strings_json(manifest.effects), editors, strings_json(manifest.kinds), strings_json(manifest.operations), entry->code,
                                     usage_json(entry->usage), entry->why.empty() ? std::string("null") : json_text(entry->why), service_json(entry->service)));
             return answer.result();
@@ -952,6 +955,10 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         answer.data(std::format(R"({{"name":{},"state":{},"undo":{}}})", json_text(name), json_text(state_name(impl.plugins->find(name)->state)), undo));
         answer.result();
         return impl.changed(operation);
+    }
+    if (operation == "workbench.shared") {
+        answer.data(impl.sharing ? impl.sharing() : std::string(R"({"role":"none"})"));
+        return answer.result();
     }
     if (operation == "workbench.saved" || operation == "workbench.save") {
         if (!impl.keeping) return answer.fail(openas::error_code::not_found, "nothing here says how this workbench's files are kept (the program that opened it did not)", openas::exit_code::failed);

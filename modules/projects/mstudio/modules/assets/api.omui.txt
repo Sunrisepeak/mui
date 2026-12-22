@@ -86,7 +86,7 @@ namespace mstudio::assets::catalog {
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_history_commit{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_branch{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_switch{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_asset_history_switch{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_diff{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_tag{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_history_retention{…};

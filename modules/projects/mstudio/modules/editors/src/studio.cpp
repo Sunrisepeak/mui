@@ -82,6 +82,12 @@ struct Studio::Impl {
     std::uint64_t domains_state = 0;  // the domains' states as the last refresh read them
     std::set<std::string, std::less<>> verbs;
     std::shared_ptr<int> alive = std::make_shared<int>(0);  // what the host's listener checks: this studio is still here
+    // Readings asked by views (look): the last answer to each, and whether the view is made again because one came.
+    struct Looked {
+        Reply reply;
+        bool asking = false, fresh = false;
+    };
+    std::map<std::string, std::shared_ptr<Looked>, std::less<>> looks;
     std::optional<Governance> governance;                  // what the person's session shares (share), kept to make it again
     // Each other participant's colour: the order it came in (kept as others come and go).
     std::map<std::string, std::size_t, std::less<>> hues;
@@ -131,10 +137,15 @@ struct Studio::Impl {
         return *session;
     }
 
+    // The first with a structure to edit (the project's history has a design, its sources, and none).
     [[nodiscard]] meng::agent::Subject* designed() const {
+        meng::agent::Subject* first = nullptr;
         for (meng::agent::Subject* subject : domains)
-            if (subject->design()) return subject;
-        return nullptr;
+            if (meng::agent::Design* design = subject->design()) {
+                if (design->facets().structure) return subject;
+                if (!first) first = subject;
+            }
+        return first;
     }
     // Whether an operation changes something (its catalog's effect is not a reading); a design's own requests read.
     [[nodiscard]] bool changes(std::string_view operation) const {
@@ -182,6 +193,12 @@ std::string Studio::person() const { return openas::format(impl_->person); }
 std::vector<meng::agent::Subject*> Studio::subjects() const {
     std::vector<meng::agent::Subject*> out{impl_->workbench};
     std::ranges::copy(impl_->domains, std::back_inserter(out));
+    return out;
+}
+
+std::vector<meng::agent::Subject*> Studio::held() const {
+    std::vector<meng::agent::Subject*> out = subjects();
+    std::ranges::copy(impl_->beside, std::back_inserter(out));
     return out;
 }
 
@@ -538,7 +555,7 @@ void Studio::refresh(std::string_view operation) {
     std::optional<mlibs::trace::Span> stage(std::in_place, "studio.refresh.plugins", "mstudio.editors");
     {
         std::string all;
-        for (const PluginEntry* entry : impl_->workbench->plugins().plugins()) all += std::format("{}:{}:{:016x};", entry->manifest.name, state_name(entry->state), entry->code);
+        for (const PluginEntry* entry : impl_->workbench->plugins().plugins()) all += std::format("{}:{}:{:016x}:{};", entry->manifest.name, state_name(entry->state), entry->code, entry->service ? entry->service->ends : 0);
         plugins.set(mlibs::hash::fnv1a(all));
     }
     // A plugin reloaded: its view read again, in place (its signals keep their values); one that does not read stays
@@ -563,7 +580,8 @@ void Studio::refresh(std::string_view operation) {
         const meng::agent::Subject* subject = impl_->designed();
         designed_state = subject ? subject->state_hash() : 0;
         std::string all;
-        for (const meng::agent::Subject* each : impl_->domains) all += std::format("{:016x}", each->state_hash());
+        for (const auto* list : {&impl_->domains, &impl_->beside})
+            for (const meng::agent::Subject* each : *list) all += std::format("{:016x}", each->state_hash());
         impl_->domains_state = mlibs::hash::fnv1a(all);
     }
     for (auto& [area, shown] : impl_->plugin_views) impl_->fill(area, shown, *this, false);
@@ -659,6 +677,7 @@ Studio::Reply Studio::ask(std::string_view request) {
         if (kind == "error") {
             out.code = root["code"].text().value_or("");
             out.text = root["text"].text().value_or("");
+            if (root["next"]) out.next = root["next"].dump();
         }
         if (kind == "result") out.done = root["exitCode"].integer().value_or(-1) == 0, out.later = false;
     });
@@ -668,6 +687,34 @@ Studio::Reply Studio::ask(std::string_view request) {
     const std::string operation = meng::agent::operation_of(request);
     if (out.done && (operation == "undo" || impl_->changes(operation))) refresh(operation);
     return out;
+}
+
+Studio::Reply Studio::look(std::string_view request) {
+    const auto at = impl_->looks.try_emplace(std::string(request), std::make_shared<Impl::Looked>()).first->second;
+    if (at->asking || std::exchange(at->fresh, false)) return at->reply;
+    const auto now = std::make_shared<Reply>();
+    now->later = true;
+    at->asking = true;
+    const auto returned = std::make_shared<bool>(false);
+    impl_->current().request(request, [now, returned, at, still = std::weak_ptr<int>(impl_->alive), this](std::string_view record) {
+        auto parsed = mlibs::json::Document::parse(record, "record");
+        if (!parsed) return;
+        const auto root = parsed->root();
+        const std::string kind = root["kind"].text().value_or("");
+        if (kind == "data" && now->data.empty()) now->data = root["data"].dump();
+        if (kind == "error") now->code = root["code"].text().value_or(""), now->text = root["text"].text().value_or("");
+        if (kind != "result") return;
+        now->done = root["exitCode"].integer().value_or(-1) == 0;
+        now->later = false;
+        at->reply = *now;
+        at->asking = false;
+        if (!*returned || still.expired()) return;
+        at->fresh = true;
+        answered.set(answered.peek() + 1);
+    });
+    *returned = true;
+    if (at->asking && at->reply.data.empty()) at->reply.later = true;
+    return at->reply;
 }
 
 std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Studio::picture(std::string_view of, double time, double scale,

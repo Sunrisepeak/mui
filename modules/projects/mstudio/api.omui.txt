@@ -8,6 +8,8 @@ export import :scaffold;
 export import :host;
 export import :plugin_design;
 export import :plugin_catalog;
+export import :project_history;
+export import :project_catalog;
 export import :replay_design;
 export import :replay_catalog;
 export import :workbench;
@@ -79,9 +81,10 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_enable{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_disable{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_reload{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_shared{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_save{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_settings_set{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 44> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 45> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{…};
   inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};
@@ -138,7 +141,7 @@ namespace mstudio {
     std::function<void(std::string_view what, const PluginEntry& plugin)> told;
     std::function<openas::Cap(const openas::Actor& author)> author_cap;
   };
-  [[nodiscard]] std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects);
+  [[nodiscard]] std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects, std::shared_ptr<meng::agent::Facts> facts = {…});
   class PluginHost {
     explicit PluginHost(HostOptions options = {…});
     ~PluginHost();
@@ -165,6 +168,8 @@ namespace mstudio {
     [[nodiscard]] std::vector<std::string> order() const;
     [[nodiscard]] std::expected<ServiceLaunch, std::string> launch_of(std::string_view name) const;
     bool poll();
+    void save();
+    [[nodiscard]] std::size_t unsaved() const;
     [[nodiscard]] std::vector<meng::agent::Subject*> subjects();
     [[nodiscard]] std::vector<meng::agent::Subject*> subjects(std::string_view plugin);
     [[nodiscard]] std::vector<std::string> editors() const;
@@ -268,6 +273,7 @@ namespace mstudio {
   };
   struct Manifest {
     std::string name;
+    std::string summary;
     Version version;
     Role role = Role::view;
     Tier tier = Tier::builtin;
@@ -300,7 +306,7 @@ namespace mstudio::plugin_catalog {
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_plugin_history_commit{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history_branch{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history_switch{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_plugin_history_switch{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_plugin_history_revert{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history_diff{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_plugin_history_merge{…};
@@ -349,6 +355,59 @@ namespace mstudio {
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
     [[nodiscard]] const std::string& plugin() const noexcept;
     [[nodiscard]] const std::filesystem::path& history_directory() const noexcept;
+    struct Impl;
+  };
+}
+== mstudio:project_catalog
+namespace mstudio::project_catalog {
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_edit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_history{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_project_history_commit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_history_branch{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_project_history_switch{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_project_history_revert{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_history_diff{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_history_merge{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_project_history_offer{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_history_tag{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_edit{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_commit{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_branch{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_switch{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_revert{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_diff{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_merge{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_offer{…};
+  inline constexpr std::array<std::string_view, 1> examples_project_history_tag{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_project_history_offer{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{…};
+  inline constexpr std::array<std::string_view, 2> steps_try_and_keep{…};
+  inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace mstudio::project_catalog {
+  inline constexpr std::string_view listing{…};
+}
+== mstudio:project_history
+namespace mstudio {
+  class ProjectHistory final : public meng::agent::DesignSubject {
+    ProjectHistory(std::function<std::vector<meng::agent::Subject*>()> served, std::filesystem::path directory);
+    ~ProjectHistory() override;
+    ProjectHistory(const ProjectHistory&) = delete;
+    ProjectHistory& operator=(const ProjectHistory&) = delete;
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] meng::agent::Sources* sources() noexcept override;
+    [[nodiscard]] std::set<std::string, std::less<>> domains() const;
+    [[nodiscard]] const std::filesystem::path& directory() const noexcept;
     struct Impl;
   };
 }
@@ -560,6 +619,7 @@ namespace mstudio {
     void govern(Governance governance);
     [[nodiscard]] const Governance& governance() const noexcept;
     void keep(Keeping keeping);
+    void sharing(std::function<std::string()> told);
     [[nodiscard]] std::optional<Unsaved> unsaved() const;
     [[nodiscard]] Personal personal() const;
     void personalize(const Personal& personal);

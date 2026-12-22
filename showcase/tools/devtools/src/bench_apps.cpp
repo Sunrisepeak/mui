@@ -1095,6 +1095,7 @@ public:
     [[nodiscard]] std::size_t waiting() const noexcept { return sent_.size(); }
     // What its requests' answers said: the time each took to its result (ms), those refused and those failed.
     std::vector<double> answered_ms;
+    std::vector<std::pair<Clock::time_point, Clock::time_point>> answered_at;  // each: sent, answered
     std::size_t refused = 0, failed = 0;
     std::string first_error;  // the first refusal's or failure's code and text
     // What has arrived, read: each request's answer kept (an agent's); a refusal of the person's input said once.
@@ -1120,6 +1121,7 @@ public:
                 }
                 if (kind == "result") {
                     answered_ms.push_back(ms_between(asked->second, Clock::now()));
+                    answered_at.emplace_back(asked->second, Clock::now());
                     sent_.erase(asked);
                 }
             }
@@ -1562,6 +1564,7 @@ struct WindowRun {
     std::vector<double> frame_cpu;                                 // a frame's work: the frame and the host's render of it (ms; not the present: it waits for the display)
     std::vector<double> frame_starts;                              // the trace's frames' beginnings (ms)
     std::vector<double> agent_ms;                                  // the agents' requests, each to its result (ms)
+    std::vector<double> shown_ms;                                  // … each to the first frame presented after its result (ms): what it changed, on the window
     std::size_t agent_sent = 0, agent_refused = 0, agent_failed = 0;
     std::string agent_error;  // the first an agent's requests met (its code and text)
 };
@@ -1859,6 +1862,9 @@ WindowRun window_run(const fs::path& root, x11::Display& display, const WindowSi
     for (Endpoint& stream : streams) {
         stream.drain();
         out.agent_ms.append_range(stream.answered_ms);
+        for (const auto& [sent, answered] : stream.answered_at)
+            if (const auto frame = std::ranges::lower_bound(presented, answered); frame != presented.end())
+                out.shown_ms.push_back(ms_between(sent, *frame));
         out.agent_refused += stream.refused;
         out.agent_failed += stream.failed;
         if (out.agent_error.empty())
@@ -2047,10 +2053,17 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                     if (!run.agent_ms.empty()) {
                         sample["agent_p50_ms"] = percentile(run.agent_ms, 0.5);
                         sample["agent_p99_ms"] = percentile(run.agent_ms, 0.99);
+                        if (!run.shown_ms.empty()) {
+                            sample["agent_shown_p50_ms"] = percentile(run.shown_ms, 0.5);
+                            sample["agent_shown_p99_ms"] = percentile(run.shown_ms, 0.99);
+                        }
                     }
                     std::cout << std::format("  {:<6} {:<14} agents: {} sent, {} answered (p50 {:.2f} ms, p99 {:.2f} ms), {} refused, {} failed\n", side.series, scenario.name,
                                              run.agent_sent, run.agent_ms.size(), percentile(run.agent_ms, 0.5), percentile(run.agent_ms, 0.99), run.agent_refused,
                                              run.agent_failed);
+                    if (!run.shown_ms.empty())
+                        std::cout << std::format("  {:<6} {:<14} agents: sent to presented p50 {:.2f} ms, p99 {:.2f} ms ({} seen from outside)\n", side.series, scenario.name, percentile(run.shown_ms, 0.5),
+                                                 percentile(run.shown_ms, 0.99), run.shown_ms.size());
                     if (!run.agent_error.empty()) {
                         sample["agent_error"] = run.agent_error;
                         std::cout << std::format("  {:<6} {:<14} agents: the first error: {}\n", side.series, scenario.name, run.agent_error);

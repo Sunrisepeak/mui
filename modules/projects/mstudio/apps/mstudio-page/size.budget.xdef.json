@@ -1,5 +1,5 @@
 {
-  "about": "What a page downloads to open Meng Studio's workbench (check size): mstudio.page built for wasm32-emscripten as the measure is (-O2, its functions named; the names section left out). The packed page ships the web profile's -Oz and LTO: 16,515,174 B, 5.7 MB compressed. Bytes.",
+  "about": "What a page downloads to open Meng Studio's workbench (check size): mstudio.page built for wasm32-emscripten as the measure is (-O2, its functions named; the names section left out). The packed page ships the web profile's -Oz and LTO: 17,060,673 B, 5.9 MB compressed. Bytes.",
   "budgets": [
     {
       "metric": "wasm.shipped",

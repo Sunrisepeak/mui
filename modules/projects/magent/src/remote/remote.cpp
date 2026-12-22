@@ -8,6 +8,7 @@ import meng.agent.control;
 import mlibs.http;
 import mlibs.crypto;
 import mlibs.crypto.noise;
+import mlibs.base64;
 import mlibs.hash;
 import mlibs.json;
 import mlibs.log;
@@ -28,6 +29,39 @@ constexpr std::array<std::string_view, 4> owners_operations{"authority.invite", 
 
 std::span<const std::uint8_t> bytes_of(std::string_view text) { return {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()}; }
 std::string_view text_of(std::span<const std::uint8_t> bytes) { return {reinterpret_cast<const char*>(bytes.data()), bytes.size()}; }
+
+// A message of any length over a channel whose own hold 64 KiB: sent in pieces, each beginning with whether more follow
+// (`+`) or it is the last (`.`), sealed and authentic one by one and in order; put together again by who opens them.
+constexpr std::size_t piece_bytes = noise::max_message - 16 - 1, longest_message = std::size_t{64} << 20;
+template <class Channel>
+bool send_sealed(noise::Transport& transport, Channel& channel, std::string_view message) {
+    std::string piece;
+    do {
+        const std::string_view part = message.substr(0, piece_bytes);
+        message.remove_prefix(part.size());
+        piece = message.empty() ? '.' : '+';
+        piece += part;
+        const auto sealed = transport.seal(bytes_of(piece));
+        if (!sealed || !channel.send(text_of(*sealed), true)) return false;
+    } while (!message.empty());
+    return true;
+}
+class Pieces {
+public:
+    // What arrived, opened: the message it ends, or nothing while more follow. Error: not authentic, or too long.
+    std::expected<std::optional<std::string>, std::string> take(noise::Transport& transport, std::string_view arrived) {
+        const auto opened = transport.open(bytes_of(arrived));
+        if (!opened || opened->empty()) return std::unexpected(std::string("a message was not authentic"));
+        const std::string_view piece = text_of(*opened);
+        held_ += piece.substr(1);
+        if (held_.size() > longest_message) return std::unexpected(std::format("a message is longer than {} MiB", longest_message >> 20));
+        if (piece.front() == '+') return std::nullopt;
+        return std::exchange(held_, {});
+    }
+
+private:
+    std::string held_;
+};
 
 // One handshake message received, binary, within `patience`.
 std::expected<std::string, std::string> receive_binary(mlibs::http::Socket& socket, std::chrono::milliseconds patience) {
@@ -297,6 +331,12 @@ struct Connection {
     bool subscribed = false;
     std::uint64_t cursor = 0;
     std::string of, under;
+    // The subject whose texts go with each push ("" none), and the hashes of those the participant was told; how many
+    // pushes may be on their way.
+    std::string texts_of;
+    std::map<std::string, std::string> known;
+    std::size_t ahead = 1;
+    bool owed = false;  // subscribed with texts and not told yet what differs from those it has
 };
 
 class AuthoritySubject final : public Subject {
@@ -332,7 +372,10 @@ struct Authority::State {
     [[nodiscard]] std::chrono::sys_seconds now() const {
         return options.access ? options.access->now() : std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
     }
-    [[nodiscard]] std::string address() const { return options.address.empty() ? server->local().to_string() : options.address; }
+    [[nodiscard]] std::string address() const {
+        std::string at = options.address.empty() ? server->local().to_string() : options.address;
+        return options.secure && !at.contains("://") ? std::format("wss://{}{}", at, options.target) : at;
+    }
     [[nodiscard]] SignedHead signed_head(const mlibs::hash::Head& head) const {
         SignedHead out{.head = head, .authority = options.identity.public_key(), .signature = {}};
         out.signature = options.identity.sign(out.signed_text());
@@ -445,7 +488,7 @@ struct Authority::State {
                 std::scoped_lock lock(mutex);
                 if (moved) went = std::format(R"(,"moved":{})", moved->json());
             }
-            if (auto sealed = transport->seal(bytes_of(std::format(R"({{"kind":"refused","text":{}{}}})", json_text(admitted.error()), went)))) (void)socket.send(text_of(*sealed), true);
+            (void)send_sealed(*transport, socket, std::format(R"({{"kind":"refused","text":{}{}}})", json_text(admitted.error()), went));
             return (void)socket.close(1008, "not admitted");
         }
         auto connection = std::make_shared<Connection>();
@@ -467,8 +510,8 @@ struct Authority::State {
              std::format(R"({{"op":"join","key":{}{}}})", json_text(connection->identity.hex()),
                          connection->invitation.empty() ? std::string() : std::format(R"(,"invitation":{})", json_text(connection->invitation))));
         const std::string welcome = std::format(R"({{"kind":"admitted","actor":{}}})", json_text(actor));
-        auto sealed = transport->seal(bytes_of(welcome));
-        if (!sealed || !socket.send(text_of(*sealed), true)) return;
+        if (!send_sealed(*transport, socket, welcome)) return;
+        Pieces pieces;
         {
             std::scoped_lock lock(mutex);
             connections.push_back(connection);
@@ -476,6 +519,8 @@ struct Authority::State {
         remote_log.info("{} joined", actor);
         // A ping a second: the link's round trip, measured here and told to the participant with the next ping.
         std::uint64_t pings = 0;
+        // How long it waits for a message before it looks whether there is one to send: a moment while the link is in use.
+        auto used = std::chrono::steady_clock::now();
         auto pinged = std::chrono::steady_clock::now() - 1s;
         while (true) {
             if (const auto now = std::chrono::steady_clock::now(); now - pinged >= 1s) {
@@ -485,20 +530,19 @@ struct Authority::State {
                     trip = connection->round_trip;
                 }
                 const std::string ping = std::format(R"({{"kind":"ping","n":{},"rtt":{}}})", ++pings, trip ? std::format("{:.3f}", *trip) : std::string("null"));
-                auto sealed_ping = transport->seal(bytes_of(ping));
-                if (!sealed_ping || !socket.send(text_of(*sealed_ping), true)) break;
+                if (!send_sealed(*transport, socket, ping)) break;
                 pinged = now;
             }
             // What the owner answered and the changes pushed, sealed and sent in order; a revocation said and the
             // connection closed.
             {
                 std::unique_lock lock(connection->mutex);
+                if (!connection->answered.empty()) used = std::chrono::steady_clock::now();
                 while (!connection->answered.empty()) {
                     const std::string record = std::move(connection->answered.front());
                     connection->answered.pop_front();
                     lock.unlock();
-                    auto answer = transport->seal(bytes_of(record));
-                    const bool sent = answer && socket.send(text_of(*answer), true);
+                    const bool sent = send_sealed(*transport, socket, record);
                     lock.lock();
                     if (!sent) {
                         connection->closed = true;
@@ -509,28 +553,30 @@ struct Authority::State {
                     const std::string why = connection->revoked;
                     connection->closed = true;
                     lock.unlock();
-                    if (auto said = transport->seal(bytes_of(std::format(R"({{"kind":"closed","code":"refused","text":{}}})", json_text(why))))) (void)socket.send(text_of(*said), true);
+                    (void)send_sealed(*transport, socket, std::format(R"({{"kind":"closed","code":"refused","text":{}}})", json_text(why)));
                     (void)socket.close(1008, "ended");
                     break;
                 }
                 if (connection->closed) break;
             }
-            auto got = socket.receive(10ms);
+            auto got = socket.receive(std::chrono::steady_clock::now() - used < 1s ? 1ms : 10ms);
             if (!got) break;
             if (!*got) {
                 if (socket.closed()) break;
                 continue;
             }
-            auto opened = transport->open(bytes_of((*got)->data));
-            if (!opened) {
-                (void)socket.close(1008, "a message was not authentic");
+            used = std::chrono::steady_clock::now();
+            const auto whole = pieces.take(*transport, (*got)->data);
+            if (!whole) {
+                (void)socket.close(1008, whole.error());
                 break;
             }
-            const std::string_view message = text_of(*opened);
+            if (!*whole) continue;
+            const std::string& message = **whole;
             std::scoped_lock lock(connection->mutex);
             // A push taken: the next may go (one in flight a link: a slow one gets fewer, later pushes).
             if (message.starts_with(R"({"ack":)")) {
-                connection->pushing = 0;
+                if (connection->pushing > 0) --connection->pushing;
                 continue;
             }
             // The answer to the last ping: its round trip, here and now.
@@ -594,6 +640,11 @@ struct Authority::State {
                 connection.cursor = since && *since >= 0 ? static_cast<std::uint64_t>(*since) : options.changes->last();
                 connection.of = asked->root()["subject"].text().value_or("");
                 connection.under = asked->root()["at"].text().value_or("");
+                connection.texts_of = asked->root()["sources"].text().value_or("");
+                connection.ahead = static_cast<std::size_t>(std::clamp<std::int64_t>(asked->root()["ahead"].integer().value_or(1), 1, 16));
+                connection.known.clear();
+                for (const auto& [path, hash] : asked->root()["known"].members()) connection.known.emplace(path, hash.text().value_or(""));
+                connection.owed = !connection.texts_of.empty();
             }
             answer.data(std::format(R"({{"subscribed":{},"cursor":{},"last":{}}})", connection.subscribed, connection.cursor, options.changes->last()));
             return answer.result();
@@ -636,6 +687,26 @@ struct Authority::State {
         return *connection.session;
     }
 
+    // The texts of the subject it subscribed to that are not those it was told, as a `sources` answer read through its own
+    // session; from now on it was told these. "": none differ, or it may not read them.
+    std::string differing(Connection& connection) {
+        std::string known;
+        for (const auto& [path, hash] : connection.known) known += std::format("{}{}:{}", known.empty() ? "" : ",", json_text(path), json_text(hash));
+        std::string answered;
+        session_of(connection).request(std::format(R"({{"op":"sources","subject":{},"known":{{{}}}}})", json_text(connection.texts_of), known), [&](std::string_view record) {
+            const auto read = mlibs::json::Document::parse(record, "record");
+            if (read && read->root()["kind"].text() == "data") answered = read->root()["data"].dump();
+        });
+        const auto read = mlibs::json::Document::parse(answered.empty() ? std::string("{}") : answered, "sources");
+        if (!read) return {};
+        const auto changed = read_source_changes(read->root()["texts"]);
+        const auto gone = read->root()["gone"].items();
+        if (!changed || (changed->empty() && gone.empty())) return {};
+        for (const auto& [path, text] : *changed) connection.known.insert_or_assign(path, source_hash(text.value_or("")));
+        for (const auto& path : gone) connection.known.erase(path.text().value_or(""));
+        return answered;
+    }
+
     // The changes a subscribed participant has not had, read through its own session (so its places bound them as
     // its `changes` would) and pushed. Only when the participant took the last push: a slow link, or a participant
     // that does not read, gets fewer, later pushes, each property set more than once in one of them as its last value
@@ -643,9 +714,9 @@ struct Authority::State {
     void push(Connection& connection) {
         {
             std::scoped_lock lock(connection.mutex);
-            if (connection.pushing > 0 || connection.closed || !connection.revoked.empty()) return;
+            if (connection.pushing >= connection.ahead || connection.closed || !connection.revoked.empty()) return;
         }
-        if (options.changes->last() <= connection.cursor) return;
+        if (options.changes->last() <= connection.cursor && !connection.owed) return;
         std::string line = std::format(R"({{"op":"changes","since":{},"limit":500)", connection.cursor);
         if (!connection.of.empty()) line += std::format(R"(,"subject":{})", json_text(connection.of));
         if (!connection.under.empty()) line += std::format(R"(,"at":{})", json_text(connection.under));
@@ -663,7 +734,12 @@ struct Authority::State {
         const auto cursor = static_cast<std::uint64_t>(root["cursor"].integer().value_or(static_cast<std::int64_t>(connection.cursor)));
         const auto changes = root["changes"].items();
         connection.cursor = lost ? options.changes->last() : cursor;
-        if (changes.empty() && !lost) return;
+        // Its own changes alone: it has what they made. Another's: the texts that differ from those it was told.
+        const std::string self = openas::short_form(connection.participant.actor);
+        std::string texts;
+        if (!connection.texts_of.empty() && (connection.owed || lost || std::ranges::any_of(changes, [&](const auto& change) { return change["by"].text() != self; }))) texts = differing(connection);
+        connection.owed = false;
+        if (changes.empty() && !lost && texts.empty()) return;
         // A property set again later in this push: its last value alone.
         std::map<std::string, std::size_t, std::less<>> last_set;
         for (std::size_t index = 0; index < changes.size(); ++index)
@@ -683,7 +759,7 @@ struct Authority::State {
             }
             out += (kept++ ? "," : "") + changes[index].dump();
         }
-        out += std::format(R"(],"cursor":{},"lost":{},"coalesced":{}}})", connection.cursor, lost, folded);
+        out += std::format(R"(],"cursor":{},"lost":{},"coalesced":{}{}}})", connection.cursor, lost, folded, texts.empty() ? std::string() : std::format(R"(,"sources":{})", texts));
         std::scoped_lock lock(connection.mutex);
         connection.answered.push_back(std::move(out));
         ++connection.pushing;
@@ -827,8 +903,9 @@ void AuthoritySubject::operate(std::string_view operation, const Request& reques
         const std::string undo = std::format(R"({{"op":"authority.revoke","invitation":{}}})", json_text(invited->invitation.number));
         answer.changed(std::format("invitations/{}", invited->invitation.number), {}, "insert");
         answer.undo(undo);
-        return answer.data(std::format(R"({{"invitation":{}{},"undo":{}}})", invited->invitation.json(),
-                                       invited->code.empty() ? std::string() : std::format(R"(,"code":{})", json_text(invited->code)), undo));
+        return answer.data(std::format(R"({{"invitation":{}{},"route":{},"undo":{}}})", invited->invitation.json(),
+                                       invited->code.empty() ? std::string() : std::format(R"(,"code":{})", json_text(invited->code)),
+                                       json_text(join_route(invited->invitation, invited->code)), undo));
     }
     if (operation == "authority.revoke") {
         std::optional<crypto::PublicKey> key;
@@ -918,7 +995,7 @@ std::expected<std::unique_ptr<Authority>, std::string> Authority::start(std::vec
     if (!state->options.facts) state->options.facts = std::make_shared<Facts>();
     if (!state->options.changes) state->options.changes = std::make_shared<Changes>();
     State* held = state.get();
-    mlibs::http::ServerOptions server{.at = state->options.at, .limits = {}, .socket = {}, .connections = 64, .idle = std::chrono::milliseconds(30000), .secure = {}};
+    mlibs::http::ServerOptions server{.at = state->options.at, .limits = {}, .socket = {}, .connections = 64, .idle = std::chrono::milliseconds(30000), .secure = state->options.secure};
     const std::string target = state->options.target;
     auto started = mlibs::http::Server::start(
         std::move(server),
@@ -963,6 +1040,14 @@ Trust Authority::trust() const {
     return state_->trust;
 }
 
+void Authority::serve(std::vector<Subject*> subjects) {
+    subjects.push_back(state_->subject.get());
+    if (subjects == state_->subjects) return;
+    state_->subjects = std::move(subjects);
+    const std::scoped_lock lock(state_->mutex);
+    for (const auto& connection : state_->connections) connection->session.reset();
+}
+
 std::size_t Authority::poll() {
     std::vector<std::shared_ptr<Connection>> connections;
     std::deque<Fact> noted;
@@ -985,11 +1070,12 @@ std::size_t Authority::poll() {
             asked.swap(connection->asked);
         }
         for (const std::string& message : asked) {
-            std::vector<std::string> records;
-            state_->serve_request(*connection, message, [&](std::string_view record) { records.emplace_back(record); });
+            // An answer may come later (a subject that is a program of its own): the connection's, whenever it does.
+            state_->serve_request(*connection, message, [connection](std::string_view record) {
+                std::scoped_lock lock(connection->mutex);
+                connection->answered.emplace_back(record);
+            });
             ++served;
-            std::scoped_lock lock(connection->mutex);
-            for (std::string& record : records) connection->answered.push_back(std::move(record));
         }
     }
     // What the requests changed, pushed to those subscribed (after the answers, which go first).
@@ -1014,7 +1100,7 @@ void Authority::close() {
 // --- a participant ---
 
 struct RemoteSession::State {
-    std::optional<mlibs::http::Socket> socket;
+    std::optional<mlibs::http::Link> socket;
     std::optional<noise::Transport> transport;
     std::optional<crypto::SigningKey> identity;
     std::vector<std::uint8_t> binding;
@@ -1025,8 +1111,33 @@ struct RemoteSession::State {
     std::uint64_t cursor = 0;
     std::optional<double> round_trip;
     std::uint64_t seq = 0;
-    std::string ended;  // why the authority ended the session, once it has
+    std::string ended;  // why there is no session any more: the authority ended it (`refused`), or the connection was lost
+    std::string_view ended_as = openas::error_code::refused;
     std::chrono::milliseconds wait{5000};
+    Pieces pieces;
+    bool live = false;
+    std::uint64_t number = 0;
+    std::map<std::uint64_t, Reply> waiting;  // live: what was asked and is not answered, by the `re` it was given
+
+    // The session is over: said once, and to everyone who waits.
+    void end(std::string why) {
+        if (ended.empty()) ended = why.empty() ? std::string("the connection to the authority ended") : std::move(why), ended_as = "unavailable";
+        for (const auto& [re, reply] : std::exchange(waiting, {}))
+            if (reply) {
+                reply(std::format(R"({{"kind":"error","code":"{}","text":{}}})", ended_as, json_text(ended)));
+                reply(R"({"kind":"result","exitCode":1})");
+            }
+    }
+    // An answer's record, to who asked.
+    void give(std::string_view record) {
+        const auto read = mlibs::json::Document::parse(record, "record");
+        const auto re = read ? read->root()["re"].integer() : std::nullopt;
+        const auto found = re ? waiting.find(static_cast<std::uint64_t>(*re)) : waiting.end();
+        if (found == waiting.end()) return;
+        const Reply reply = found->second;
+        if (ends_answer(record)) waiting.erase(found);
+        if (reply) reply(record);
+    }
 
     // A record the authority sent on its own: a ping answered, a push kept, an end said. False: an answer's record.
     bool took(std::string_view record) {
@@ -1035,7 +1146,7 @@ struct RemoteSession::State {
             if (!ping) return true;
             if (const auto trip = ping->root()["rtt"].number()) round_trip = *trip;
             const std::string pong = std::format(R"({{"pong":{}}})", ping->root()["n"].integer().value_or(0));
-            if (auto sealed = transport->seal(bytes_of(pong))) (void)socket->send(text_of(*sealed), true);
+            (void)send_sealed(*transport, *socket, pong);
             return true;
         }
         if (record.starts_with(R"({"kind":"changes")")) {
@@ -1045,8 +1156,9 @@ struct RemoteSession::State {
             Pushed one{.changes = {}, .cursor = static_cast<std::uint64_t>(root["cursor"].integer().value_or(0)), .lost = root["lost"].boolean().value_or(false),
                        .coalesced = static_cast<std::size_t>(root["coalesced"].integer().value_or(0))};
             for (const auto& change : root["changes"].items()) one.changes.push_back(change.dump());
+            if (root["sources"]) one.sources = root["sources"].dump();
             const std::string ack = std::format(R"({{"ack":{}}})", one.cursor);
-            if (auto sealed = transport->seal(bytes_of(ack))) (void)socket->send(text_of(*sealed), true);
+            (void)send_sealed(*transport, *socket, ack);
             pushed.push_back(std::move(one));
             return true;
         }
@@ -1061,92 +1173,153 @@ struct RemoteSession::State {
     void drain() {
         while (socket && transport && ended.empty()) {
             auto got = socket->receive(std::chrono::milliseconds(0));
-            if (!got || !*got) break;
-            auto opened = transport->open(bytes_of((*got)->data));
-            if (!opened) break;
-            (void)took(text_of(*opened));
+            if (!got) return end(std::format("the connection to the authority was lost: {}", got.error()));
+            if (!*got) {
+                if (const auto closed = socket->closed()) end(std::format("the authority closed the session: {}", closed->reason.empty() ? std::format("closed ({})", closed->code) : closed->reason));
+                return;
+            }
+            const auto whole = pieces.take(*transport, (*got)->data);
+            if (!whole) return end(whole.error());
+            if (!*whole) continue;
+            const std::string& record = **whole;
+            if (!took(record)) give(record);
+            else if (!ended.empty()) end(ended);
         }
     }
 };
 
 namespace {
 
-// The channel to an authority: the WebSocket, the handshake (the identity's channel key, the authority's checked as
-// soon as it is shown, `shown` carried in the last message), then the authority's admission or refusal.
-std::expected<std::unique_ptr<RemoteSession::State>, std::string> open_channel(mcpplibs::os::net::endpoint at, std::string_view target, const crypto::SigningKey& identity,
-                                                                               const crypto::PublicKey& authority, std::string_view shown, std::chrono::milliseconds patience,
-                                                                               std::optional<Handoff>* moved = nullptr) {
-    const auto expected = noise::channel_key(authority);
-    if (!expected) return std::unexpected(std::format("the authority's key is no identity: {}", expected.error().text()));
-    auto connection = mcpplibs::os::net::connect(at);
-    if (!connection) return std::unexpected(std::format("no authority at {}: {}", at.to_string(), connection.error().message()));
-    auto socket = mlibs::http::Socket::connect(std::move(*connection), target, at.to_string(), patience);
-    if (!socket) return std::unexpected(std::format("the authority at {} did not take a WebSocket: {}", at.to_string(), socket.error()));
-    const noise::StaticKey channel = noise::StaticKey::from_identity(identity);
-    auto handshake = noise::Handshake::initiator(channel);
-    if (!handshake) return std::unexpected(std::string("a handshake could not begin"));
-    while (handshake->next() == noise::Handshake::Next::read || handshake->next() == noise::Handshake::Next::write) {
-        if (handshake->next() == noise::Handshake::Next::write) {
-            // What it shows goes in the last message, encrypted to the authority already checked.
-            auto message = handshake->remote_key() ? handshake->write(bytes_of(shown)) : handshake->write();
-            if (!message || !socket->send(text_of(*message), true)) return std::unexpected(std::string("the handshake could not be sent"));
-        } else {
-            auto message = receive_binary(*socket, patience);
-            if (!message) return std::unexpected(std::format("the handshake ended: {}", message.error()));
-            if (!handshake->read(bytes_of(*message))) return std::unexpected(std::string("the authority's handshake was not authentic"));
-            // The authority's key, as soon as it is shown: another one is not the authority meant.
-            if (const auto key = handshake->remote_key(); key && *key != *expected) {
-                (void)socket->close(1008, "not the authority expected");
-                return std::unexpected(std::string("the peer's key is not the authority's expected: the connection is ended"));
-            }
-        }
-    }
-    auto state = std::make_unique<RemoteSession::State>();
-    state->binding = handshake->hash();
-    auto transport = handshake->split();
-    if (!transport) return std::unexpected(std::string("the channel could not be made"));
-    // The authority's decision, the first message on the channel: admitted as an actor, or refused with why.
-    auto first = receive_binary(*socket, patience);
-    if (!first) return std::unexpected(std::format("the authority did not admit this identity: {}", first.error()));
-    auto opened = transport->open(bytes_of(*first));
-    if (!opened) return std::unexpected(std::string("the authority's admission was not authentic"));
-    auto said = mlibs::json::Document::parse(text_of(*opened), "admission");
-    if (!said) return std::unexpected(std::string("the authority's admission is no JSON"));
-    const auto kind = said->root()["kind"].text().value_or("");
-    if (kind == "refused") {
-        if (moved && said->root()["moved"])
-            if (auto handoff = read_handoff(said->root()["moved"].dump())) *moved = std::move(*handoff);
-        return std::unexpected(std::format("the authority refused this identity: {}", said->root()["text"].text().value_or("")));
-    }
-    if (kind != "admitted") return std::unexpected(std::format("the authority said `{}` where it admits or refuses", kind));
-    const std::string actor = said->root()["actor"].text().value_or("");
-    state->actor = openas::parse(actor).value_or(openas::Actor{openas::Kind::agent, actor, {}});
-    state->authority = authority;
-    auto kept = crypto::SigningKey::from_seed(identity.seed().view());
-    if (!kept) return std::unexpected(kept.error().text());
-    state->identity.emplace(std::move(*kept));
-    state->transport.emplace(std::move(*transport));
-    state->socket.emplace(std::move(*socket));
-    state->wait = patience;
-    return state;
-}
-
+// Where an invitation or a handoff says an authority is: an address as it stands, or `host:port` and the path.
+std::string address_of(std::string_view at, std::string_view target) { return at.contains("://") ? std::string(at) : std::format("ws://{}{}", at, target); }
 std::string shown_identity(const crypto::SigningKey& identity) { return std::format(R"({{"identity":{}}})", json_text(identity.public_key().hex())); }
 
-// The channel, following the authority once to where it handed the workspace: a handoff that verifies and comes
-// from the authority expected.
-std::expected<std::unique_ptr<RemoteSession::State>, std::string> open_following(mcpplibs::os::net::endpoint at, std::string_view target, const crypto::SigningKey& identity,
-                                                                                 const crypto::PublicKey& authority, std::string_view shown, std::chrono::milliseconds patience) {
-    std::optional<Handoff> moved;
-    auto state = open_channel(at, target, identity, authority, shown, patience, &moved);
-    if (state || !moved) return state;
-    if (moved->from != authority) return std::unexpected(std::format("{}; its handoff is another authority's", state.error()));
-    if (auto checked = verify(*moved); !checked) return std::unexpected(std::format("{}; its handoff does not verify: {}", state.error(), checked.error()));
-    const auto there = mcpplibs::os::net::endpoint::parse(moved->at);
-    if (!there) return std::unexpected(std::format("{}; its handoff's address `{}` is no `host:port`", state.error(), moved->at));
-    return open_channel(*there, moved->target, identity, moved->to, shown, patience);
-}
+}  // namespace
 
+// The channel being made: the WebSocket opened, the handshake (the identity's channel key, the authority's checked as soon
+// as it is shown, `shown` carried in the last message), then the authority's admission or refusal; one that handed its
+// workspace on followed once, where the handoff verifies and comes from the authority expected.
+struct Joining::State {
+    std::string address, shown;
+    Opens opens;
+    std::optional<crypto::SigningKey> identity;
+    crypto::PublicKey authority;
+    std::optional<noise::Key> channel_key;  // the authority's, as its channel shows it
+    std::optional<mlibs::http::Link> link;
+    std::optional<noise::Handshake> handshake;
+    std::optional<noise::Transport> transport;
+    std::vector<std::uint8_t> binding;
+    Pieces pieces;
+    bool followed = false, over = false;
+
+    std::expected<void, std::string> begin() {
+        const auto expected = noise::channel_key(authority);
+        if (!expected) return std::unexpected(std::format("the authority's key is no identity: {}", expected.error().text()));
+        channel_key.emplace(*expected);
+        auto opened = opens ? opens(address) : mlibs::http::Link::open(address);
+        if (!opened) return std::unexpected(opened.error());
+        link.emplace(std::move(*opened));
+        auto begun = noise::Handshake::initiator(noise::StaticKey::from_identity(*identity));
+        if (!begun) return std::unexpected(std::string("a handshake could not begin"));
+        handshake.emplace(std::move(*begun));
+        transport.reset();
+        return {};
+    }
+    // The next message, when one is there.
+    std::expected<std::optional<std::string>, std::string> next() {
+        auto got = link->receive(std::chrono::milliseconds(0));
+        if (!got) return std::unexpected(std::format("no authority at {}: {}", address, got.error()));
+        if (*got) return std::optional(std::move((*got)->data));
+        if (const auto closed = link->closed()) return std::unexpected(closed->reason.empty() ? std::format("closed ({})", closed->code) : closed->reason);
+        return std::optional<std::string>();
+    }
+    std::expected<std::unique_ptr<RemoteSession::State>, std::string> step() {
+        while (!transport) {
+            if (handshake->next() == noise::Handshake::Next::write) {
+                // What it shows goes in the last message, encrypted to the authority already checked.
+                auto message = handshake->remote_key() ? handshake->write(bytes_of(shown)) : handshake->write();
+                if (!message || !link->send(text_of(*message), true)) return std::unexpected(std::string("the handshake could not be sent"));
+            } else if (handshake->next() == noise::Handshake::Next::read) {
+                auto message = next();
+                if (!message) return std::unexpected(std::format("the handshake ended: {}", message.error()));
+                if (!*message) return nullptr;
+                if (!handshake->read(bytes_of(**message))) return std::unexpected(std::string("the authority's handshake was not authentic"));
+                // The authority's key, as soon as it is shown: another one is not the authority meant.
+                if (const auto key = handshake->remote_key(); key && *key != *channel_key) {
+                    (void)link->close(1008, "not the authority expected");
+                    return std::unexpected(std::string("the peer's key is not the authority's expected: the connection is ended"));
+                }
+            } else {
+                binding = handshake->hash();
+                auto split = handshake->split();
+                if (!split) return std::unexpected(std::string("the channel could not be made"));
+                transport.emplace(std::move(*split));
+            }
+        }
+        // The authority's decision, the first message on the channel: admitted as an actor, or refused with why.
+        auto first = next();
+        if (!first) return std::unexpected(std::format("the authority did not admit this identity: {}", first.error()));
+        if (!*first) return nullptr;
+        auto opened = pieces.take(*transport, **first);
+        if (!opened) return std::unexpected(std::format("the authority's admission: {}", opened.error()));
+        if (!*opened) return nullptr;
+        auto said = mlibs::json::Document::parse(**opened, "admission");
+        if (!said) return std::unexpected(std::string("the authority's admission is no JSON"));
+        const auto kind = said->root()["kind"].text().value_or("");
+        if (kind == "refused") {
+            const std::string why = std::format("the authority refused this identity: {}", said->root()["text"].text().value_or(""));
+            if (followed || !said->root()["moved"]) return std::unexpected(why);
+            const auto moved = read_handoff(said->root()["moved"].dump());
+            if (!moved) return std::unexpected(why);
+            if (moved->from != authority) return std::unexpected(std::format("{}; its handoff is another authority's", why));
+            if (auto checked = verify(*moved); !checked) return std::unexpected(std::format("{}; its handoff does not verify: {}", why, checked.error()));
+            followed = true;
+            authority = moved->to;
+            address = address_of(moved->at, moved->target);
+            if (auto begun = begin(); !begun) return std::unexpected(std::format("{}; {}", why, begun.error()));
+            return nullptr;
+        }
+        if (kind != "admitted") return std::unexpected(std::format("the authority said `{}` where it admits or refuses", kind));
+        const std::string actor = said->root()["actor"].text().value_or("");
+        auto state = std::make_unique<RemoteSession::State>();
+        state->binding = std::move(binding);
+        state->actor = openas::parse(actor).value_or(openas::Actor{openas::Kind::agent, actor, {}});
+        state->authority = authority;
+        state->identity = std::move(identity);
+        state->transport = std::move(transport);
+        state->socket = std::move(link);
+        return state;
+    }
+};
+
+Joining::Joining(std::unique_ptr<State> state) : state_(std::move(state)) {}
+Joining::Joining(Joining&&) noexcept = default;
+Joining& Joining::operator=(Joining&&) noexcept = default;
+Joining::~Joining() = default;
+
+namespace {
+std::expected<std::unique_ptr<Joining::State>, std::string> joining(std::string address, std::string shown, const crypto::SigningKey& identity, const crypto::PublicKey& authority, Opens opens) {
+    auto kept = crypto::SigningKey::from_seed(identity.seed().view());
+    if (!kept) return std::unexpected(kept.error().text());
+    auto state = std::make_unique<Joining::State>();
+    state->address = std::move(address);
+    state->shown = std::move(shown);
+    state->opens = std::move(opens);
+    state->identity.emplace(std::move(*kept));
+    state->authority = authority;
+    if (auto begun = state->begin(); !begun) return std::unexpected(begun.error());
+    return state;
+}
+// A joining waited for.
+std::expected<std::unique_ptr<RemoteSession>, std::string> waited(std::expected<Joining, std::string> begun, std::chrono::milliseconds patience) {
+    if (!begun) return std::unexpected(begun.error());
+    for (const auto until = std::chrono::steady_clock::now() + patience;;) {
+        auto made = begun->poll();
+        if (!made || *made) return made;
+        if (std::chrono::steady_clock::now() > until) return std::unexpected(std::format("the authority did not answer within {} ms", patience.count()));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+}
 }  // namespace
 
 RemoteSession::RemoteSession(std::unique_ptr<State> state) : state_(std::move(state)) {}
@@ -1157,23 +1330,78 @@ RemoteSession::~RemoteSession() {
     }
 }
 
+namespace {
+// Base64 as an address may hold it (RFC 4648's own for URLs), and back.
+std::string for_address(std::string_view text) {
+    std::string out = mlibs::base64::encode(bytes_of(text));
+    while (out.ends_with('=')) out.pop_back();
+    std::ranges::replace(out, '+', '-');
+    std::ranges::replace(out, '/', '_');
+    return out;
+}
+std::expected<std::string, std::string> from_address(std::string text) {
+    std::ranges::replace(text, '-', '+');
+    std::ranges::replace(text, '_', '/');
+    while (text.size() % 4 != 0) text += '=';
+    const auto bytes = mlibs::base64::decode(text);
+    if (!bytes) return std::unexpected(bytes.error());
+    return std::string(text_of(*bytes));
+}
+}  // namespace
+
+std::string join_route(const Invitation& invitation, std::string_view code) {
+    return std::format("join:{}{}{}", for_address(invitation.json()), code.empty() ? "" : ":", code.empty() ? std::string() : for_address(code));
+}
+std::expected<std::optional<JoinRoute>, std::string> read_join_route(std::string_view route) {
+    constexpr std::string_view begins = "join:";
+    if (!route.starts_with(begins)) return std::nullopt;
+    route.remove_prefix(begins.size());
+    const auto colon = route.find(':');
+    const auto json = from_address(std::string(route.substr(0, colon)));
+    if (!json) return std::unexpected(std::format("the link's invitation does not read: {}", json.error()));
+    auto invitation = read_invitation(*json);
+    if (!invitation) return std::unexpected(std::format("the link's invitation does not read: {}", invitation.error()));
+    JoinRoute out{.invitation = std::move(*invitation), .code = {}};
+    if (colon != std::string_view::npos) {
+        auto code = from_address(std::string(route.substr(colon + 1)));
+        if (!code) return std::unexpected(std::format("the link's code does not read: {}", code.error()));
+        out.code = std::move(*code);
+    }
+    return out;
+}
+
+std::expected<Joining, std::string> Joining::connect(std::string_view address, const crypto::SigningKey& identity, const crypto::PublicKey& authority, Opens opens) {
+    auto state = joining(std::string(address), shown_identity(identity), identity, authority, std::move(opens));
+    if (!state) return std::unexpected(state.error());
+    return Joining(std::move(*state));
+}
+std::expected<Joining, std::string> Joining::join(const Invitation& invitation, const crypto::SigningKey& identity, std::string_view code, Opens opens) {
+    std::string shown = std::format(R"({{"identity":{},"invitation":{})", json_text(identity.public_key().hex()), invitation.json());
+    if (!code.empty()) shown += std::format(R"(,"code":{})", json_text(code));
+    auto state = joining(address_of(invitation.at, invitation.target), shown + "}", identity, invitation.authority, std::move(opens));
+    if (!state) return std::unexpected(std::format("the invitation's address `{}`: {}", invitation.at, state.error()));
+    return Joining(std::move(*state));
+}
+std::expected<std::unique_ptr<RemoteSession>, std::string> Joining::poll() {
+    if (state_->over) return std::unexpected(std::string("this joining is over"));
+    auto made = state_->step();
+    if (!made) {
+        state_->over = true;
+        return std::unexpected(made.error());
+    }
+    if (!*made) return nullptr;
+    state_->over = true;
+    return std::make_unique<RemoteSession>(std::move(*made));
+}
+
 std::expected<std::unique_ptr<RemoteSession>, std::string> RemoteSession::connect(mcpplibs::os::net::endpoint at, std::string_view target, const crypto::SigningKey& identity,
                                                                                   const crypto::PublicKey& authority, std::chrono::milliseconds patience) {
-    auto state = open_following(at, target, identity, authority, shown_identity(identity), patience);
-    if (!state) return std::unexpected(state.error());
-    return std::make_unique<RemoteSession>(std::move(*state));
+    return waited(Joining::connect(address_of(at.to_string(), target), identity, authority), patience);
 }
 
 std::expected<std::unique_ptr<RemoteSession>, std::string> RemoteSession::join(const Invitation& invitation, const crypto::SigningKey& identity, std::string_view code,
-                                                                               std::chrono::milliseconds patience) {
-    const auto at = mcpplibs::os::net::endpoint::parse(invitation.at);
-    if (!at) return std::unexpected(std::format("the invitation's address `{}` is no `host:port`", invitation.at));
-    std::string shown = std::format(R"({{"identity":{},"invitation":{})", json_text(identity.public_key().hex()), invitation.json());
-    if (!code.empty()) shown += std::format(R"(,"code":{})", json_text(code));
-    shown += "}";
-    auto state = open_following(*at, invitation.target, identity, invitation.authority, shown, patience);
-    if (!state) return std::unexpected(state.error());
-    return std::make_unique<RemoteSession>(std::move(*state));
+                                                                               std::chrono::milliseconds patience, Opens opens) {
+    return waited(Joining::join(invitation, identity, code, std::move(opens)), patience);
 }
 
 Sealed RemoteSession::seal(std::string_view line) {
@@ -1182,7 +1410,26 @@ Sealed RemoteSession::seal(std::string_view line) {
     return sealed;
 }
 
-void RemoteSession::request(std::string_view line, const Reply& reply) { send(seal(line), reply); }
+void RemoteSession::request(std::string_view line, const Reply& reply) {
+    if (!state_->live) return send(seal(line), reply);
+    // Numbered by this session, whatever the line's own `re` (its answers go to `reply` alone).
+    const std::uint64_t re = ++state_->number;
+    state_->waiting.emplace(re, reply);
+    auto read = mlibs::json::Document::parse(line, "request");
+    std::string numbered = std::format(R"({{"re":{})", re);
+    if (read && read->root().is_object())
+        for (const auto& [name, value] : read->root().members())
+            if (name != "re") numbered += std::format(",{}:{}", json_text(name), value.dump());
+    const Sealed sealed = seal(numbered + "}");
+    const std::string message = std::format(R"({{"seq":{},"line":{},"signature":{}}})", sealed.seq, json_text(sealed.line), json_text(sealed.signature.hex()));
+    if (!state_->ended.empty()) return state_->end({});
+    if (!send_sealed(*state_->transport, *state_->socket, message)) state_->end("a request could not be sent to the authority");
+}
+void RemoteSession::live() noexcept { state_->live = true; }
+void RemoteSession::poll() {
+    if (state_->live) state_->drain();
+}
+const std::string& RemoteSession::lost() const noexcept { return state_->ended; }
 
 void RemoteSession::send(const Sealed& sealed, const Reply& reply) {
     const auto fail = [&](std::string_view code, std::string_view why) {
@@ -1194,10 +1441,9 @@ void RemoteSession::send(const Sealed& sealed, const Reply& reply) {
     // What the authority said while nothing was asked: pings answered, pushes kept, a session it ended (a
     // revocation) refused as it said.
     state_->drain();
-    if (!state_->ended.empty()) return fail("refused", state_->ended);
+    if (!state_->ended.empty()) return fail(state_->ended_as, state_->ended);
     const std::string message = std::format(R"({{"seq":{},"line":{},"signature":{}}})", sealed.seq, json_text(sealed.line), json_text(sealed.signature.hex()));
-    auto encrypted = state_->transport->seal(bytes_of(message));
-    if (!encrypted || !state_->socket->send(text_of(*encrypted), true)) return fail("unavailable", "the request could not be sent to the authority");
+    if (!send_sealed(*state_->transport, *state_->socket, message)) return fail("unavailable", "the request could not be sent to the authority");
     // The answer's records, until its result: the authority answers when its owner polls.
     const auto deadline = std::chrono::steady_clock::now() + std::max(state_->wait, std::chrono::milliseconds(30000));
     while (std::chrono::steady_clock::now() < deadline) {
@@ -1207,12 +1453,13 @@ void RemoteSession::send(const Sealed& sealed, const Reply& reply) {
             if (const auto closed = state_->socket->closed()) return fail("unavailable", std::format("the authority closed the session: {}", closed->reason));
             continue;
         }
-        auto opened = state_->transport->open(bytes_of((*got)->data));
-        if (!opened) return fail("unavailable", "an answer was not authentic");
-        const std::string_view record = text_of(*opened);
+        const auto whole = state_->pieces.take(*state_->transport, (*got)->data);
+        if (!whole) return fail("unavailable", whole.error());
+        if (!*whole) continue;
+        const std::string& record = **whole;
         // Pings, pushes and an end are the authority's own; an end refuses this request and every one after it.
         if (state_->took(record)) {
-            if (!state_->ended.empty()) return fail("refused", state_->ended);
+            if (!state_->ended.empty()) return fail(state_->ended_as, state_->ended);
             continue;
         }
         if (reply) reply(record);

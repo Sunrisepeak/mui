@@ -23,9 +23,12 @@ inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugi
     {"name", "string", "letters, digits, - _ . /", false},
     {"at", "string", "a branch, a tag, a commit", true},
 }};
-inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history_switch{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_plugin_history_switch{{
     {"to", "string", "a branch, a tag or a commit", false},
     {"force", "bool", "drop changes not committed", true},
+    {"at", "string", "with a branch: the commit to put it at (what the undo of a merge asks)", true},
+    {"texts", "json", "changes not committed to have there besides, path → text (what an undo puts back)", true},
+    {"expects", "json", "path → the hash its text has now, as an answer gave it; refused as a conflict where one is another by now", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_plugin_history_revert{{
     {"to", "string", "a commit: an id, a tag, a branch, or name~n", false},
@@ -91,10 +94,10 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 11> catalog{{
     {{"plugin.history", openas::Effect::read, false}, "The plugin's history: the branch designed on, every branch and tag at its commit, a branch's commits newest first (message, who, when), and whether its files have changes not committed", parameters_plugin_history, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_plugin_history},
     {{"plugin.history.commit", openas::Effect::reversible, false}, "Keeps the plugin's files as they are as a commit on the branch designed on (under .mstudio/history in its directory)", parameters_plugin_history_commit, "json", meng::agent::control::Cost::bounded, "plugin.history.revert to the commit before", false, false, false, examples_plugin_history_commit},
     {{"plugin.history.branch", openas::Effect::reversible, false}, "A new branch at a commit (the one designed on when absent): an agent tries its way there without touching the others'", parameters_plugin_history_branch, "json", meng::agent::control::Cost::instant, "none: a branch is a name for a commit; it changes no file", false, false, false, examples_plugin_history_branch},
-    {{"plugin.history.switch", openas::Effect::reversible, false}, "Designs on another branch — or shows any commit — its files put in and the plugin reloaded, its state kept; changes not committed are refused unless `force` drops them", parameters_plugin_history_switch, "json", meng::agent::control::Cost::bounded, "plugin.history.switch back", false, false, false, examples_plugin_history_switch},
-    {{"plugin.history.revert", openas::Effect::reversible, false}, "The plugin's files back as they were at a commit, the plugin reloaded, kept as a new commit", parameters_plugin_history_revert, "json", meng::agent::control::Cost::bounded, "plugin.history.revert to the commit it made the step from", false, false, false, examples_plugin_history_revert},
+    {{"plugin.history.switch", openas::Effect::reversible, false}, "Designs on another branch — or shows any commit — its files put in and the plugin reloaded, its state kept; changes not committed are refused unless `force` drops them", parameters_plugin_history_switch, "json", meng::agent::control::Cost::bounded, "the answer's `undo`: plugin.history.switch back", false, false, false, examples_plugin_history_switch},
+    {{"plugin.history.revert", openas::Effect::reversible, false}, "The plugin's files back as they were at a commit, the plugin reloaded, kept as a new commit", parameters_plugin_history_revert, "json", meng::agent::control::Cost::bounded, "the answer's `undo`: plugin.history.switch back, the branch at the commit it was at", false, false, false, examples_plugin_history_revert},
     {{"plugin.history.diff", openas::Effect::read, false}, "What changed between two states of the plugin, file by file: the first line that differs, the lines before and after", parameters_plugin_history_diff, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_plugin_history_diff},
-    {{"plugin.history.merge", openas::Effect::reversible, false}, "Another branch's changes brought in line by line from their common commit; both changing the same lines merges nothing and names the files", parameters_plugin_history_merge, "json", meng::agent::control::Cost::bounded, "plugin.history.revert to HEAD~1", false, false, false, examples_plugin_history_merge},
+    {{"plugin.history.merge", openas::Effect::reversible, false}, "Another branch's changes brought in line by line from their common commit; both changing the same lines merges nothing and names the files", parameters_plugin_history_merge, "json", meng::agent::control::Cost::bounded, "the answer's `undo`: plugin.history.switch back, the branch at the commit it was at", false, false, false, examples_plugin_history_merge},
     {{"plugin.history.offer", openas::Effect::reversible, false}, "Offline edits offered back: texts made elsewhere — a participant's edits while it was offline — as a branch of their own (`offline/<actor>/<name>`) at the commit they were made from; HEAD stays, and a merge from that branch takes them in", parameters_plugin_history_offer, "json", meng::agent::control::Cost::bounded, "none: a branch of its own; plugin.history.merge takes it in", false, false, false, examples_plugin_history_offer, "", next_plugin_history_offer},
     {{"plugin.history.tag", openas::Effect::reversible, false}, "A name for a commit (the last on the branch designed on when absent)", parameters_plugin_history_tag, "json", meng::agent::control::Cost::instant, "none: a tag is a name for a commit; it changes no file", false, false, false, examples_plugin_history_tag},
 }};
@@ -112,7 +115,7 @@ inline constexpr meng::agent::control::Guide guide{"A plugin of Meng Studio desi
 // The listing (plugin.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::plugin_catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8926\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9392\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "plugin",
@@ -133,16 +136,16 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8926\0" "" R"lis
     {"name": "plugin.history.branch", "description": "A new branch at a commit (the one designed on when absent): an agent tries its way there without touching the others'", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "none: a branch is a name for a commit; it changes no file", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"plugin.history.branch","name":"helper/try"}],
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "letters, digits, - _ . /"}, "at": {"type": "string", "description": "a branch, a tag, a commit"}}, "required": ["name"]}},
-    {"name": "plugin.history.switch", "description": "Designs on another branch — or shows any commit — its files put in and the plugin reloaded, its state kept; changes not committed are refused unless `force` drops them", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "plugin.history.switch back", "undoable": false, "cancellable": false, "result": "json",
+    {"name": "plugin.history.switch", "description": "Designs on another branch — or shows any commit — its files put in and the plugin reloaded, its state kept; changes not committed are refused unless `force` drops them", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the answer's `undo`: plugin.history.switch back", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"plugin.history.switch","to":"main"}],
-     "inputSchema": {"type": "object", "properties": {"to": {"type": "string", "description": "a branch, a tag or a commit"}, "force": {"type": "boolean", "description": "drop changes not committed"}}, "required": ["to"]}},
-    {"name": "plugin.history.revert", "description": "The plugin's files back as they were at a commit, the plugin reloaded, kept as a new commit", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "plugin.history.revert to the commit it made the step from", "undoable": false, "cancellable": false, "result": "json",
+     "inputSchema": {"type": "object", "properties": {"to": {"type": "string", "description": "a branch, a tag or a commit"}, "force": {"type": "boolean", "description": "drop changes not committed"}, "at": {"type": "string", "description": "with a branch: the commit to put it at (what the undo of a merge asks)"}, "texts": {"description": "changes not committed to have there besides, path → text (what an undo puts back)"}, "expects": {"description": "path → the hash its text has now, as an answer gave it; refused as a conflict where one is another by now"}}, "required": ["to"]}},
+    {"name": "plugin.history.revert", "description": "The plugin's files back as they were at a commit, the plugin reloaded, kept as a new commit", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the answer's `undo`: plugin.history.switch back, the branch at the commit it was at", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"plugin.history.revert","to":"HEAD~1"}],
      "inputSchema": {"type": "object", "properties": {"to": {"type": "string", "description": "a commit: an id, a tag, a branch, or name~n"}}, "required": ["to"]}},
     {"name": "plugin.history.diff", "description": "What changed between two states of the plugin, file by file: the first line that differs, the lines before and after", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"plugin.history.diff"}],
      "inputSchema": {"type": "object", "properties": {"from": {"type": "string", "description": "a commit (HEAD when absent)"}, "to": {"type": "string", "description": "a commit (the files now when absent)"}}, "required": []}},
-    {"name": "plugin.history.merge", "description": "Another branch's changes brought in line by line from their common commit; both changing the same lines merges nothing and names the files", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "plugin.history.revert to HEAD~1", "undoable": false, "cancellable": false, "result": "json",
+    {"name": "plugin.history.merge", "description": "Another branch's changes brought in line by line from their common commit; both changing the same lines merges nothing and names the files", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the answer's `undo`: plugin.history.switch back, the branch at the commit it was at", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"plugin.history.merge","from":"helper/try"}],
      "inputSchema": {"type": "object", "properties": {"from": {"type": "string", "description": "a branch (or a commit)"}}, "required": ["from"]}},
     {"name": "plugin.history.offer", "description": "Offline edits offered back: texts made elsewhere — a participant's edits while it was offline — as a branch of their own (`offline/<actor>/<name>`) at the commit they were made from; HEAD stays, and a merge from that branch takes them in", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none: a branch of its own; plugin.history.merge takes it in", "undoable": false, "cancellable": false, "result": "json",
@@ -165,5 +168,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8926\0" "" R"lis
 }  // namespace mstudio::plugin_catalog::carried
 
 export namespace mstudio::plugin_catalog {
-inline constexpr std::string_view listing{carried::listing + 22, 8926};
+inline constexpr std::string_view listing{carried::listing + 22, 9392};
 }  // namespace mstudio::plugin_catalog

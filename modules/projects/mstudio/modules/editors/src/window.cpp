@@ -102,6 +102,10 @@ omui::Element status_bar(Studio& studio) {
                                   .style = "caption",
                                   .color = "text_muted"}),
                       omui::spacer(),
+                      omui::when([&studio] { return !studio.followed.get().empty(); },
+                                 [&studio] {
+                                     return omui::text({.id = "workbench.followed", .text = omui::derive([&studio] { return studio.followed.get(); }), .style = "caption", .color = "text_muted"});
+                                 }),
                       omui::when([&studio] { return studio.unsaved.get().has_value(); },
                                  [&studio] {
                                      return omui::button({.id = "workbench.save",

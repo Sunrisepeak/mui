@@ -7,6 +7,8 @@ import mcpplibs.os;
 import openas;
 import meng.agent;
 import meng.agent.remote;
+import mlibs.http;
+import mlibs.http.tls;
 import mstudio.cli;
 
 using namespace mcpplibs::mtest;
@@ -92,6 +94,28 @@ static UTest cases{"mstudio.remote", [] {
         second.insert(second.end(), {"--request", R"({"op":"count.add","by":3})"});
         const Ran again = served(**authority, second);
         expect(eq(again.code, 0) && again.out.contains(R"("count":5)")) << again.out << again.err;
+        fs::remove_all(root);
+    };
+
+    "mstudio join over TLS (`wss://`), as a page served over https has to: the authority's key is checked inside it, whatever its certificate"_test = [] {
+        const fs::path root = fs::temp_directory_path() / std::format("mstudio-join-tls-{}", std::random_device{}());
+        fs::remove_all(root);
+        fs::create_directories(root);
+        Count count;
+        const auto identity = mlibs::http::tls::self_signed({"localhost", "127.0.0.1"});
+        expect(fatal(identity.has_value()));
+        auto secure = mlibs::http::tls::server(*identity);
+        expect(fatal(secure.has_value()));
+        auto authority = remote::Authority::start({&count}, {.secure = *secure, .access = std::make_shared<control::Access>(control::policy_of(control::Level::edit, std::vector<std::string>{}))});
+        expect(fatal(authority.has_value())) << (authority ? "" : authority.error());
+        auto invited = (*authority)->invite(*openas::parse_grant("agent:ada=reversible@count.*"));
+        expect(fatal(invited.has_value()));
+        expect(invited->invitation.at.starts_with("wss://127.0.0.1:") && invited->invitation.at.ends_with("/agent")) << invited->invitation.at;
+        (void)mcpplibs::os::fs::write(root / "invitation.json", invited->invitation.json());
+        (void)mcpplibs::os::fs::write(root / "ada.key", "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
+        const Ran joined = served(**authority, {"mstudio", "join", mcpplibs::os::fs::utf8(root / "invitation.json"), "--code", invited->code, "--key", mcpplibs::os::fs::utf8(root / "ada.key"),
+                                                "--request", R"({"op":"count.add","by":2})"});
+        expect(eq(joined.code, 0) && joined.out.contains(R"("count":2)")) << joined.out << joined.err;
         fs::remove_all(root);
     };
 

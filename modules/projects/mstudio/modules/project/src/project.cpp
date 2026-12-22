@@ -27,6 +27,13 @@ struct AnimationDomain final : Plugin {
     std::vector<meng::agent::Subject*> subjects() override { return {&documents, &timelines, &machines, &rigs}; }
 };
 
+// The project's history as a plugin of the workbench: one subject, over the domains' sources.
+struct HistoryService final : Plugin {
+    ProjectHistory* history;
+    explicit HistoryService(ProjectHistory* of) : history(of) {}
+    std::vector<meng::agent::Subject*> subjects() override { return {history}; }
+};
+
 }  // namespace
 
 Manifest domain_manifest(std::string name) {
@@ -70,6 +77,14 @@ struct Project::Impl {
     std::optional<Keeping> store;
     // What was laid over the project, as its file has it, as it was a moment ago, and why it was not written.
     std::string personal, resting, personal_why;
+    std::unique_ptr<ProjectHistory> history;
+    std::unique_ptr<meng::agent::remote::Authority> authority;
+    std::optional<editors::Following::Options> follows;
+    std::unique_ptr<editors::Following> following;
+    std::string link;   // how it follows, as the status bar last said it
+    std::string trust;  // what its file has of the keys the authority decided about, and when it is looked at again
+    double trust_at = 0;
+    omui::Runtime* runtime = nullptr;
     std::shared_ptr<int> alive = std::make_shared<int>(0);  // what the runtime's timer checks
 
     [[nodiscard]] std::filesystem::path personal_file() const { return directory / ".mstudio" / "workbench.json"; }
@@ -95,8 +110,54 @@ struct Project::Impl {
             if (!still.expired()) follow(runtime);
         });
     }
+    // Each frame while the project is shared or follows one: what came over the network is served, or taken in.
+    void beat(omui::Runtime& on) {
+        if (authority) {
+            authority->serve(studio->subjects());
+            (void)authority->poll();
+            if (const double now = on.now().count(); now >= trust_at) keep_trust(), trust_at = now + 1;
+        }
+        if (following) {
+            following->poll();
+            tell_link();
+        }
+        on.ambient_after(omui::seconds(1.0 / 120.0), [this, &on, still = std::weak_ptr<int>(alive)] {
+            if (!still.expired()) beat(on);
+        });
+    }
+    // The keys it bound to codes, those revoked, the invitations withdrawn: kept with the project, so that they hold when it
+    // is shared again.
+    [[nodiscard]] std::filesystem::path trust_file() const { return directory / ".mstudio" / "trust.json"; }
+    void keep_trust() {
+        std::string now = authority->trust().json();
+        if (now == trust) return;
+        std::error_code error;
+        std::filesystem::create_directories(trust_file().parent_path(), error);
+        if (mcpplibs::os::fs::write_atomic(trust_file(), now + "\n")) trust = std::move(now);
+    }
+    // What `workbench.shared` answers.
+    [[nodiscard]] std::string shared() const {
+        using meng::agent::json_text;
+        if (authority)
+            return std::format(R"({{"role":"authority","at":{},"authority":{},"participants":{}}})", json_text(authority->local().to_string()), json_text(authority->public_key().hex()),
+                               authority->connected());
+        if (!following) return R"({"role":"none"})";
+        const auto now = following->link();
+        return std::format(R"({{"role":"participant","state":{},"as":{},"round_trip":{},"waiting":{}{}{}}})", json_text(name_of(now.state)), json_text(now.as),
+                           now.round_trip ? std::format("{:.3f}", *now.round_trip) : std::string("null"), now.waiting,
+                           now.offered.empty() ? std::string() : std::format(R"(,"offered":{})", json_text(now.offered)),
+                           now.why.empty() ? std::string() : std::format(R"(,"why":{})", json_text(now.why)));
+    }
+    void tell_link() {
+        const auto now = following->link();
+        omui::Value args = omui::Value{}.set("as", now.as).set("why", now.why).set("branch", now.offered);
+        std::string key(name_of(now.state));
+        if (now.state == editors::Following::State::here && now.round_trip) key = "here_trip", args.set("trip", std::format("{:.0f}", *now.round_trip));
+        if (now.state == editors::Following::State::here && !now.offered.empty()) key = "offered";
+        if (std::string said = editors::words("window." + key, args); said != link) studio->followed.set(link = std::move(said));
+    }
     [[nodiscard]] Unsaved unsaved() const {
-        Unsaved out{.files = personal_why.empty() ? 0u : 1u, .why = personal_why};
+        Unsaved out{.files = (personal_why.empty() ? 0u : 1u) + plugins->unsaved(), .why = personal_why};
         const auto add = [&out](Unsaved one) {
             out.files += one.files;
             if (out.why.empty()) out.why = std::move(one.why);
@@ -108,6 +169,7 @@ struct Project::Impl {
     }
     void save() {
         keep_personal(true);
+        plugins->save();
         for (const Domain& domain : domains)
             if (const auto active = served.find(domain.manifest.name); active != served.end() && domain.save) domain.save(*active->second);
         if (store && store->save) store->save();
@@ -119,14 +181,16 @@ struct Project::Impl {
         std::vector<meng::agent::Subject*> held;
         if (workbench) held.push_back(workbench.get());
         if (plugins) std::ranges::copy(plugins->subjects(), std::back_inserter(held));
-        return answer_plugin(plugin, request, std::move(held));
+        return answer_plugin(plugin, request, std::move(held), workbench ? workbench->governance().facts : nullptr);
     }
 };
 
 Project::Project(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 Project::~Project() {
     impl_->alive.reset();
-    // The studio names the workbench, and it the plugins.
+    // The studio names the workbench, and it the plugins; what shares or follows them names all three.
+    impl_->following.reset();
+    impl_->authority.reset();
     impl_->studio.reset();
     impl_->workbench.reset();
 }
@@ -166,6 +230,16 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
             return made;
         });
         if (auto enabled = plugins.enable(name); !enabled) return std::unexpected(enabled.error());
+    }
+    // Every domain's sources under one history — the authority's, where this project follows another's.
+    impl.history = std::make_unique<ProjectHistory>([&impl] { return impl.plugins ? impl.plugins->subjects() : std::vector<meng::agent::Subject*>{}; }, dir / ".mstudio" / "history");
+    impl.follows = std::move(opening.follows);
+    if (!impl.follows) {
+        Manifest manifest = domain_manifest("mstudio.history");
+        manifest.role = Role::service;
+        manifest.design.clear();
+        plugins.add_builtin(manifest, [&impl](const Manifest&) { return std::make_unique<HistoryService>(impl.history.get()); });
+        if (auto enabled = plugins.enable("mstudio.history"); !enabled) return std::unexpected(enabled.error());
     }
     // Script plugins: a directory's, each enabled (what activates it, activates it); those installed in the project
     // (`mstudio install`, held to the suite as they were installed), the ones its record says are enabled.
@@ -241,7 +315,9 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     impl.personal = impl.resting = write_personal(impl.workbench->personal());
     impl.store = std::move(opening.store);
     impl.workbench->keep({.where = impl.store ? impl.store->where : std::string("disk"), .unsaved = [&impl] { return impl.unsaved(); }, .save = [&impl] { impl.save(); }});
-    impl.studio = std::make_unique<editors::Studio>(*impl.workbench, std::move(domains));
+    impl.workbench->sharing([&impl] { return impl.shared(); });
+    const openas::Actor person = impl.follows ? impl.follows->invitation.grant.actor : opening.person.value_or(openas::Actor{openas::Kind::person, "you", {}});
+    impl.studio = std::make_unique<editors::Studio>(*impl.workbench, std::move(domains), person);
     for (const Domain& domain : opening.domains) {
         if (!domain.draws) continue;
         // Asked of what serves the domain then: a plugin stopped and started again is another.
@@ -263,10 +339,45 @@ void Project::attach(omui::Runtime& runtime) {
         if (mcpplibs::os::fs::utf8(entry.path().filename()).ends_with(".role.xdef.json"))
             if (const auto text = mcpplibs::os::fs::read(entry.path())) (void)impl_->studio->ask(std::format(R"({{"op":"workbench.role.define","role":{}}})", std::string(*text)));
     impl_->follow(runtime);
+    impl_->runtime = &runtime;
+    if (impl_->follows) {
+        editors::Following::Options options = std::move(*std::exchange(impl_->follows, std::nullopt));
+        if (options.kept.empty()) options.kept = impl_->directory / ".mstudio" / "following.json";
+        impl_->following = std::make_unique<editors::Following>(*impl_->studio, *impl_->history, std::move(options));
+        impl_->beat(runtime);
+    }
 }
+
+std::expected<meng::agent::remote::Authority*, std::string> Project::share(meng::agent::remote::AuthorityOptions options) {
+    if (!impl_->runtime) return std::unexpected(std::string("a project is shared from its window: attach it first"));
+    if (impl_->following) return std::unexpected(std::string("this project follows another's: its authority shares it"));
+    if (impl_->authority) return std::unexpected(std::format("it is shared already, at {}", impl_->authority->local().to_string()));
+    if (const auto listed = impl_->studio->ask(R"({"op":"project.history","limit":1})"); listed.data.contains(R"("log":[])"))
+        (void)impl_->studio->ask(R"({"op":"project.history.commit","message":"as it was shared"})");
+    if (const auto text = mcpplibs::os::fs::read(impl_->trust_file())) {
+        auto kept = meng::agent::remote::read_trust(*text);
+        if (!kept) return std::unexpected(std::format("what was decided about its participants does not read ({}): {}", mcpplibs::os::fs::utf8(impl_->trust_file()), kept.error()));
+        options.trust = std::move(*kept);
+        impl_->trust = options.trust.json();
+    }
+    auto started = editors::authority_for(*impl_->studio, std::move(options));
+    if (!started) return std::unexpected(started.error());
+    impl_->authority = std::move(*started);
+    impl_->beat(*impl_->runtime);
+    return impl_->authority.get();
+}
+editors::Following* Project::following() noexcept { return impl_->following.get(); }
+ProjectHistory& Project::history() noexcept { return *impl_->history; }
 
 void Project::detach(omui::Runtime& runtime) {
     impl_->alive = std::make_shared<int>(0);
+    impl_->following.reset();
+    if (impl_->authority) {
+        impl_->keep_trust();
+        impl_->studio->remove_subject(&impl_->authority->subject());
+        impl_->authority.reset();
+    }
+    impl_->runtime = nullptr;
     impl_->save();
     editors::detach(*impl_->studio, runtime);
 }

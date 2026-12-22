@@ -5,7 +5,6 @@ import std;
 import openas;
 import meng.agent;
 import meng.agent.control;
-import mlibs.base64;
 import mlibs.hash;
 import mlibs.json;
 import mcpplibs.os;
@@ -27,39 +26,6 @@ std::string kind_of(std::string_view path) {
 }
 
 // A path a plugin's file may have: inside its directory, none of its parts hidden or climbing out.
-// Whether a file's bytes are text: UTF-8 with no NUL (a picture, a glTF's buffer: no).
-bool is_text(std::string_view bytes) noexcept {
-    for (std::size_t at = 0; at < bytes.size();) {
-        const auto first = static_cast<unsigned char>(bytes[at]);
-        const std::size_t length = first < 0x80 ? 1 : first >= 0xC2 && first < 0xE0 ? 2 : first >= 0xE0 && first < 0xF0 ? 3 : first >= 0xF0 && first < 0xF5 ? 4 : 0;
-        if (first == 0 || length == 0 || at + length > bytes.size()) return false;
-        char32_t code = length == 1 ? first : first & (0x7Fu >> length);
-        for (std::size_t more = 1; more < length; ++more) {
-            const auto next = static_cast<unsigned char>(bytes[at + more]);
-            if ((next & 0xC0) != 0x80) return false;
-            code = (code << 6) | (next & 0x3F);
-        }
-        if ((length == 3 && code < 0x800) || (length == 4 && (code < 0x10000 || code > 0x10FFFF)) || (code >= 0xD800 && code < 0xE000)) return false;
-        at += length;
-    }
-    return true;
-}
-// A file as a request carries it: its text, or its bytes where they are none.
-std::string carried(std::string_view bytes) {
-    if (is_text(bytes)) return json_text(bytes);
-    return std::format(R"({{"base64":{}}})", json_text(mlibs::base64::encode(std::span(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()))));
-}
-// What a request puts in a file: nothing (null, or left out: the file taken out), its text, its bytes.
-std::expected<std::optional<std::string>, std::string> put_in(const mlibs::json::Node& value) {
-    if (!value || value.is_null()) return std::nullopt;
-    if (const auto text = value.text()) return std::string(*text);
-    const auto coded = value["base64"].text();
-    if (!coded) return std::unexpected(std::string("a file is its text, {\"base64\": …} where its bytes are no text, or null to take it out"));
-    const auto bytes = mlibs::base64::decode(*coded);
-    if (!bytes) return std::unexpected(bytes.error());
-    return std::string(bytes->begin(), bytes->end());
-}
-
 bool inside(std::string_view path) {
     if (path.empty() || path.front() == '/' || path.contains('\\') || path.contains(':')) return false;
     for (const auto part : std::views::split(path, '/')) {
@@ -166,7 +132,7 @@ PluginDesign::PluginDesign(PluginHost& host, std::string name, std::filesystem::
     impl_->history_directory = history.empty() ? impl_->directory() / ".mstudio" / "history" : std::move(history);
     impl_->history = std::make_unique<meng::agent::History>(impl_->history_directory);
     impl_->operations = std::make_unique<meng::agent::HistoryOperations>(
-        *impl_->history, impl_->files, meng::agent::HistoryNames{.list = "plugin.history", .commit = "plugin.history.commit", .edit = "plugin.edit", .merge = "plugin.history.merge"});
+        *impl_->history, impl_->files, meng::agent::HistoryNames{.list = "plugin.history", .commit = "plugin.history.commit", .edit = "plugin.edit", .merge = "plugin.history.merge", .switch_to = "plugin.history.switch"});
     // Who made its last commit, when an agent did: its author still (not what its manifest's file says).
     const auto log = impl_->history->log(impl_->history->head_branch(), 1);
     if (!log.empty())
@@ -231,7 +197,7 @@ std::expected<std::vector<meng::agent::DesignProperty>, std::string> PluginDesig
         return std::unexpected(std::format("`{}` is no file of `{}`: ask plugin.sources", address, impl_->name));
     }
     // What is no text is told by its size: a picture is not edited as words.
-    if (!is_text(found->second)) return std::vector<meng::agent::DesignProperty>{{.name = "bytes", .type = meng::agent::ValueType::integer, .value = std::to_string(found->second.size())}};
+    if (!meng::agent::is_text(found->second)) return std::vector<meng::agent::DesignProperty>{{.name = "bytes", .type = meng::agent::ValueType::integer, .value = std::to_string(found->second.size())}};
     return std::vector<meng::agent::DesignProperty>{
         {.name = "text",
          .type = meng::agent::ValueType::text,
@@ -264,7 +230,7 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
         // together — a catalog and the code that defines it — put in by one reload, one change, one undo.
         std::vector<std::pair<std::string, std::optional<std::string>>> wanted;
         const auto want = [&](const std::string& path, const mlibs::json::Node& value) {
-            auto read = put_in(value);
+            auto read = meng::agent::read_source(value);
             if (!read) answer.fail(openas::error_code::invalid_argument, std::format("`{}`: {}", path, read.error()));
             else wanted.emplace_back(path, std::move(*read));
             return read.has_value();
@@ -286,7 +252,7 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
         std::string befores;
         for (const auto& [path, text] : wanted) {
             const auto found = texts.find(path);
-            befores += std::format("{}{}:{}", befores.empty() ? "" : ",", json_text(path), found == texts.end() ? std::string("null") : carried(found->second));
+            befores += std::format("{}{}:{}", befores.empty() ? "" : ",", json_text(path), found == texts.end() ? std::string("null") : meng::agent::source_json(found->second));
             if (text) texts[path] = *text;
             else if (found != texts.end()) texts.erase(found);
         }
@@ -300,7 +266,7 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
         const std::string undo = std::format(R"({{"op":"plugin.edit","files":{{{}}}}})", befores);
         std::string paths;
         for (const auto& [path, text] : wanted) {
-            answer.changed(path, "text", text ? "set" : "remove", text ? carried(*text) : std::string("null"));
+            answer.changed(path, "text", text ? "set" : "remove", text ? meng::agent::source_json(*text) : std::string("null"));
             paths += std::format("{}{}", paths.empty() ? "" : ",", json_text(path));
         }
         answer.undo(undo);
@@ -310,8 +276,6 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
     const auto named = std::ranges::find(history_operations, operation, &std::pair<std::string_view, std::string_view>::first);
     if (named == history_operations.end()) return answer.fail(openas::error_code::not_found, std::format("`{}` is no operation of `plugin`", operation));
     const std::string actor = openas::format(request.actor);
-    const bool puts_files = named->second == "switch" || named->second == "revert" || named->second == "merge";
-    const auto before = puts_files ? impl.read() : std::map<std::string, std::string>{};
     auto done = impl.operations->run(named->second, request.document->root(), actor);
     if (!done) {
         const std::string_view code = impl.operations->refused_as.empty() ? std::string_view(openas::error_code::failed) : impl.operations->refused_as;
@@ -319,21 +283,11 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
                            impl.operations->refused_next.empty() ? std::format("[{}]", meng::agent::way_out("the history as it is", R"({"op":"plugin.history"})"))
                                                                  : impl.operations->refused_next);
     }
-    // A switch, a revert or a merge puts other files in: who did it is the author of what runs now, and its undo is
-    // the files as they were (each that differs; one that was not there, taken out), the bytes they had.
-    if (puts_files) {
+    // A switch, a revert or a merge puts other files in: who did it is the author of what runs now.
+    if (!impl.operations->undo.empty()) {
         impl.host->edited(impl.name, request.actor);
-        const auto after = impl.read();
-        std::string files;
-        const auto restore = [&](const std::string& path, const std::string* text) {
-            files += std::format("{}{}:{}", files.empty() ? "" : ",", json_text(path), text ? carried(*text) : std::string("null"));
-        };
-        for (const auto& [path, text] : before)
-            if (const auto now = after.find(path); now == after.end() || now->second != text) restore(path, &text);
-        for (const auto& [path, text] : after)
-            if (!before.contains(path)) restore(path, nullptr);
         answer.changed("", "", "set");
-        if (!files.empty()) answer.undo(std::format(R"({{"op":"plugin.edit","files":{{{}}}}})", files));
+        answer.undo(impl.operations->undo);
     }
     answer.data(*done);
     answer.result();

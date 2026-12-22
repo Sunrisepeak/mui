@@ -74,6 +74,8 @@ public:
     std::expected<void, std::string> set_thumbnail(std::string_view commit, const std::filesystem::path& picture);
     // A branch at a commit (HEAD's when none); HEAD stays where it is.
     std::expected<std::string, std::string> branch(std::string_view name, std::optional<std::string_view> at = std::nullopt);
+    // A branch that is there put at another commit: what takes a merge back, so that it can be made again.
+    std::expected<std::string, std::string> move_branch(std::string_view name, std::string_view at);
     // HEAD on another branch; its last commit's id.
     std::expected<std::string, std::string> switch_to(std::string_view branch);
     std::expected<std::string, std::string> tag(std::string_view name, std::optional<std::string_view> at = std::nullopt);
@@ -108,6 +110,25 @@ private:
 // between words; never a commit's id form, `HEAD`, or with `~`.
 [[nodiscard]] bool valid_ref_name(std::string_view name);
 
+// A source's text as a hash (16 hex digits): the same text, the same hash, on every machine — what a reader says it has.
+[[nodiscard]] std::string source_hash(std::string_view text);
+// Sources to put in, by path: each one's whole new text; none: taken out.
+using SourceChanges = std::map<std::string, std::optional<std::string>>;
+[[nodiscard]] SourceChanges changes_between(const std::map<std::string, std::string>& from, const std::map<std::string, std::string>& to);
+[[nodiscard]] std::map<std::string, std::string> with_changes(std::map<std::string, std::string> texts, const SourceChanges& changes);
+// As a request carries them, {path: text} — null for one taken out, {"base64": …} where its bytes are no text (a picture)
+// — and read from one. Error: not an object, or a source given as neither.
+[[nodiscard]] std::string source_json(std::string_view bytes);
+// Whether a source's bytes are text: UTF-8 with no NUL (a picture, a glTF's buffer: no).
+[[nodiscard]] bool is_text(std::string_view bytes) noexcept;
+[[nodiscard]] std::string json_of(const SourceChanges& changes);
+[[nodiscard]] std::expected<SourceChanges, std::string> read_source_changes(mlibs::json::Node given);
+[[nodiscard]] std::expected<std::optional<std::string>, std::string> read_source(mlibs::json::Node value);
+// The hashes the changed sources have in `texts`, {path: hash} (null: not there): what a request that takes the change back
+// `expects`, so it is never put over another's. And the sources that are not as a request expects them.
+[[nodiscard]] std::string expectation(const SourceChanges& changes, const std::map<std::string, std::string>& texts);
+[[nodiscard]] std::vector<std::string> not_as_expected(mlibs::json::Node expects, const std::map<std::string, std::string>& texts);
+
 // Three texts' merge, by whole lines: what changed on one side only taken, the
 // same change on both taken once; overlapping different changes a conflict.
 struct TextMerge {
@@ -135,7 +156,11 @@ struct MergeConflict {
 struct Merged {
     std::map<std::string, std::string> texts;  // ours kept at every conflict
     std::vector<MergeConflict> conflicts;
+    bool by_lines = false;  // no domain merged it: whole lines, a conflict a source's path
 };
+// Three states of texts merged by whole lines, a source at a time: a source one side removed and the other left as it was is
+// removed; one whose lines both changed apart is a conflict at its path, ours kept.
+[[nodiscard]] Merged merge_lines(const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours, const std::map<std::string, std::string>& theirs);
 
 // What is designed, to its history (D-160's L0): a subject's sources as they are now, and a way to make them
 // others. A domain's design adapter is this — an interface's scripts run at once, a project's files a build
@@ -162,6 +187,9 @@ public:
         return std::nullopt;
     }
 };
+// The three merged as the sources' domain merges, by lines where it has no way of its own.
+[[nodiscard]] std::expected<Merged, std::string> merged(Sources& sources, const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours,
+                                                        const std::map<std::string, std::string>& theirs);
 
 // Several domains' sources designed as one (D-160's workspace, D-204's composition): each mounted under a name, its
 // paths under it ("ui/main.ts", "animation/rise.animation.xdef.json"); one history over them all, so a commit holds
@@ -198,10 +226,13 @@ private:
 //   history  {branch?, limit?}  → {head, branches, tags, log, uncommitted}
 //   commit   {message}          → the commit
 //   branch   {name, at?}        → {branch, at}
-//   switch   {to, force?}       → what changed, {branch, at, detached?}; refused with changes not committed
+//   switch   {to, force?}       → what changed, {branch, at, detached?}; refused with changes not committed. As an undo
+//                                 asks it besides: `at` puts the branch at a commit, `texts` the changes not committed
+//                                 there, `expects` refuses it where a source has changed since (`undo`)
 //   revert   {to}               → what changed, {commit}: the texts of `to` put back, as a new commit
 //   diff     {from?, to?}       → {from, to, files: [{path, line, before, after}]} (`to` none: what runs now)
-//   merge    {from, keep?}      → what changed, {commit}: as the sources' domain merges (`Sources::merge`), else by
+//   merge    {from, keep?}      → what changed, {commit}: into what runs now, changes not committed with it (they are in
+//                                 the commit the merge makes), as the sources' domain merges (`Sources::merge`), else by
 //                                 lines per source; a source one side removed and the other left as it was is
 //                                 removed. Places changed apart merge nothing: refused `conflict`, each listed by
 //                                 address with the request that takes theirs (`refused_next`); `keep` [{address,
@@ -214,7 +245,7 @@ private:
 //                                 `merge` from that branch takes them in
 // What the subject calls the operations an answer advises (its catalog's names): "design.history.commit".
 struct HistoryNames {
-    std::string list = "history", commit = "commit", edit = "edit", merge = "merge";
+    std::string list = "history", commit = "commit", edit = "edit", merge = "merge", switch_to = "switch";
 };
 class HistoryOperations {
 public:
@@ -230,6 +261,11 @@ public:
     // The last refusal's ways out, a JSON array of {why, request} (empty: none of its own): a merge's conflicts, each
     // with the request that takes theirs and the merge again keeping ours.
     std::string refused_next;
+    // What the last run changed of the sources (a switch, a revert, a merge), and the request that takes it back (a `switch`
+    // under the domain's name): the branch as it was — at the commit it was at, so what a merge took in can be merged
+    // again — with the changes not committed then, refused where a source has changed since. Empty: nothing changed.
+    SourceChanges changed;
+    std::string undo;
     // The commit shown: one seen (a switch to a commit that is no branch's last), else the branch's last ("" when none).
     [[nodiscard]] std::string shown_now() const;
     std::string shown_commit;
@@ -240,6 +276,7 @@ public:
     [[nodiscard]] std::string said(const Commit& commit) const;
 
 private:
+    std::expected<std::string, std::string> perform(std::string_view operation, mlibs::json::Node parameters, std::string_view actor);
     History& history_;
     Sources& sources_;
     HistoryNames names_;

@@ -19,11 +19,15 @@ namespace mstudio::editors {
       bool done = false;
       bool later = false;
       std::string data, code, text;
+      std::string next;
     };
     Reply ask(std::string_view request);
+    Reply look(std::string_view request);
+    omui::Signal<std::uint64_t> answered = omui::signal<std::uint64_t>(0);
     [[nodiscard]] Workbench& workbench() noexcept;
     [[nodiscard]] meng::agent::SubjectSession& session() noexcept;
     [[nodiscard]] std::vector<meng::agent::Subject*> subjects() const;
+    [[nodiscard]] std::vector<meng::agent::Subject*> held() const;
     void add_subject(meng::agent::Subject* subject);
     void remove_subject(meng::agent::Subject* subject);
     void share(const Governance& governance);
@@ -47,6 +51,7 @@ namespace mstudio::editors {
     omui::Signal<std::uint64_t> domains = omui::signal<std::uint64_t>(0);
     omui::Signal<std::string> policy = omui::signal<std::string>("");
     omui::Signal<std::optional<Unsaved>> unsaved = omui::signal<std::optional<Unsaved>>(std::nullopt);
+    omui::Signal<std::string> followed = omui::signal<std::string>("");
     omui::Signal<std::vector<omui::PresenceMark>> presence = omui::signal<std::vector<omui::PresenceMark>>({…});
     omui::Signal<std::uint64_t> remarks = omui::signal<std::uint64_t>(0);
     omui::Signal<std::uint64_t> governed = omui::signal<std::uint64_t>(0);
@@ -79,6 +84,7 @@ namespace mstudio::editors {
   [[nodiscard]] omui::Element annotations(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element participants(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element activity(Studio& studio, const Area& area);
+  [[nodiscard]] omui::Element plugins(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element assets(Studio& studio, const Area& area);
   [[nodiscard]] Layout first_layout(std::string_view document);
   [[nodiscard]] omui::Element window(Studio& studio);
@@ -97,6 +103,33 @@ namespace mstudio::editors {
   void attach(Studio& studio, omui::Runtime& runtime);
   void detach(Studio& studio, omui::Runtime& runtime);
   [[nodiscard]] std::expected<std::unique_ptr<meng::agent::remote::Authority>, std::string> authority_for(Studio& studio, meng::agent::remote::AuthorityOptions options);
+  class Following {
+    struct Options {
+      meng::agent::remote::Invitation invitation;
+      std::string code;
+      mlibs::crypto::SigningKey identity;
+      std::filesystem::path kept;
+      std::function<void(std::string_view)> told;
+      meng::agent::remote::Opens opens = {…};
+    };
+    Following(Studio& studio, ProjectHistory& project, Options options);
+    ~Following();
+    Following(const Following&) = delete;
+    Following& operator=(const Following&) = delete;
+    void poll();
+    enum class State : std::uint8_t { joining, here, away, refused };
+    struct Link {
+      State state = State::joining;
+      std::string as;
+      std::string why;
+      std::string offered;
+      std::size_t waiting = 0;
+      std::optional<double> round_trip;
+    };
+    [[nodiscard]] Link link() const;
+    struct Impl;
+  };
+  [[nodiscard]] std::string_view name_of(Following::State state) noexcept;
   [[nodiscard]] std::string id_of(std::string_view address);
   [[nodiscard]] std::string words(std::string_view key, const omui::Value& args = {…});
   [[nodiscard]] omui::Source spoken(std::string key, std::vector<omui::TrArg> args = {…});

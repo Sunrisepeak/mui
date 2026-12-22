@@ -85,6 +85,7 @@ std::optional<std::filesystem::path> cases_of(const std::filesystem::path& direc
 // name. Made where it stays (the host's request answers through it).
 struct Desk {
     std::filesystem::path directory;
+    std::filesystem::path home;     // where the plugins beside it are: its directory's parent, or that of the one it is a copy of
     std::filesystem::path project;  // the copy of the plugin's fixtures what it requires is made over (none: nothing)
     std::shared_ptr<control::Levels> levels = std::make_shared<control::Levels>();
     std::unique_ptr<PluginHost> host;
@@ -92,7 +93,8 @@ struct Desk {
     std::vector<std::string> required;  // the provided plugins held beside it, by name
     std::string name, why;              // why it is not held, when it is not
 
-    explicit Desk(std::filesystem::path where, const std::vector<Provided>& provided = {}) : directory(std::move(where)) {
+    explicit Desk(std::filesystem::path where, const std::vector<Provided>& provided = {}, std::filesystem::path neighbours = {})
+        : directory(std::move(where)), home(neighbours.empty() ? directory.parent_path() : std::move(neighbours)) {
         // A service runs in its project: a copy of its fixtures.
         std::error_code error;
         if (std::filesystem::is_directory(directory / "fixtures", error)) project = fixtures();
@@ -124,6 +126,8 @@ struct Desk {
                 }
                 required.push_back(one.manifest.name);
             }
+        // One that is a plugin beside it (its directory's neighbours), and what that requires.
+        if (!beside(host->find(name)->manifest)) return;
         if (auto enabled = host->enable(name); !enabled) {
             why = enabled.error();
             return;
@@ -141,6 +145,23 @@ struct Desk {
         }
         if (const PluginEntry* entry = host->find(name); entry->state != PluginState::active) why = entry->why;
         else if (!entry->service->met) why = std::format("`{}`'s program answered nothing: {}", name, entry->service->last);
+    }
+    bool beside(const Manifest& manifest) {
+        std::error_code error;
+        for (const Requirement& requirement : manifest.requirements) {
+            if (host->find(requirement.name)) continue;
+            for (const auto& folder : std::filesystem::directory_iterator(home, error)) {
+                const auto file = folder.is_directory(error) && !mcpplibs::os::fs::utf8(folder.path().filename()).starts_with('.') ? manifest_in(folder.path()) : std::nullopt;
+                if (!file || !mcpplibs::os::fs::utf8(file->filename()).starts_with(requirement.name + ".plugin.")) continue;
+                if (const auto found = host->discover_plugin(folder.path()); !found || !beside(host->find(*found)->manifest)) continue;
+                if (auto enabled = host->enable(requirement.name); !enabled) {
+                    why = enabled.error();
+                    return false;
+                }
+                break;
+            }
+        }
+        return true;
     }
     ~Desk() {
         workbench.reset();
@@ -246,7 +267,7 @@ public:
                 if (!mcpplibs::os::fs::utf8(entry.path().filename()).starts_with('.'))
                     std::filesystem::copy(entry.path(), held / entry.path().filename(), std::filesystem::copy_options::recursive, error);
         }
-        desk_ = std::make_unique<Desk>(held, provided);
+        desk_ = std::make_unique<Desk>(held, provided, directory.parent_path());
         if (files && desk_->held()) {
             files_ = std::make_unique<PluginDesign>(*desk_->host, desk_->name);
             inner_ = files_.get();

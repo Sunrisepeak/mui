@@ -974,6 +974,12 @@ double SubjectSession::now() const {
 
 std::string SubjectSession::who() const { return openas::format(options_.session ? options_.session->attribute(options_.actor) : options_.actor); }
 
+bool session_request(std::string_view op) noexcept {
+    constexpr std::array<std::string_view, 24> own{"subjects", "help", "describe", "find", "log", "role", "chain", "changes", "undo", "claim", "release", "sit", "leave", "seats",
+                                                   "begin", "commit", "discard", "approvals", "approve", "review", "annotate", "annotations", "resolve", "place"};
+    return design_request(op) || std::ranges::contains(own, op);
+}
+
 void SubjectSession::claim_request(const Request& request, Answer& answer, bool release) {
     if (!options_.claims)
         return answer.fail(openas::error_code::not_found, "claims are not held here: nothing waits for anything", openas::exit_code::failed,

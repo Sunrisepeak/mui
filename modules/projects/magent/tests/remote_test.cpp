@@ -618,6 +618,64 @@ static UTest cases{"agent.remote", loopback_listening, [] {
             expect(!message.contains("tally.add") && !message.contains("\"count\"") && !message.contains("agent:ada")) << "a message in clear";
     };
 
+    "joined and asked without waiting: several requests on their way at once, each answered to its own; a message longer than one of the channel's is whole both ways"_test = [] {
+        World world;
+        auto joining = remote::Joining::connect(std::format("ws://{}/agent", world.authority->local().to_string()), world.ada, world.authority->public_key());
+        expect(fatal(joining.has_value())) << (joining ? "" : joining.error());
+        std::unique_ptr<remote::RemoteSession> session;
+        std::string why;
+        expect(fatal(polled_until(*world.authority, [&] {
+            if (session) return true;
+            auto made = joining->poll();
+            if (!made) why = made.error();
+            else if (*made) session = std::move(*made);
+            return session || !why.empty();
+        }) && why.empty())) << why;
+        expect(!joining->poll().has_value()) << "given once";
+        session->live();
+        std::map<int, Said> answers;
+        for (int index = 0; index < 3; ++index)
+            session->request(R"({"re":"mine","op":"tally.add","by":2})", [&answers, index](std::string_view record) { answers[index].records.emplace_back(record); });
+        expect(answers.empty()) << "nothing waited for";
+        const auto answered = [&](int index) { return answers.contains(index) && !answers[index].records.empty() && answers[index].records.back().contains("\"kind\":\"result\""); };
+        expect(polled_until(*world.authority, [&] {
+            session->poll();
+            return answered(0) && answered(1) && answered(2);
+        }));
+        for (const auto& [index, said] : answers) expect(said.all().contains(std::format("\"count\":{}", 2 * (index + 1)))) << said.all();
+        // 300 KB asked, and in the book's answer.
+        const std::string note(300000, 'n');
+        session->request(std::format(R"({{"op":"tally.note","text":"{}"}})", note), [&](std::string_view record) { answers[3].records.emplace_back(record); });
+        session->request(R"({"op":"log","limit":2})", [&](std::string_view record) { answers[4].records.emplace_back(record); });
+        expect(polled_until(*world.authority, [&] {
+            session->poll();
+            return answered(3) && answered(4);
+        }));
+        expect(answers[4].all().contains(note)) << answers[4].all().size();
+        expect(session->lost().empty());
+        // The authority gone: whoever waits is told, once.
+        session->request(R"({"op":"tally.read"})", [&](std::string_view record) { answers[5].records.emplace_back(record); });
+        world.authority.reset();
+        for (int turn = 0; turn < 2000 && session->lost().empty(); ++turn) {
+            session->poll();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        expect(!session->lost().empty() && answers[5].all().contains("unavailable") && answers[5].records.size() == 2u) << answers[5].all();
+    };
+
+    "an invitation as the link a page is opened by: its route read back whole; another route is none, a broken one is said"_test = [] {
+        World world;
+        auto invited = world.authority->invite(*openas::parse_grant("person:ben=reversible@*"));
+        expect(fatal(invited.has_value()));
+        const std::string route = remote::join_route(invited->invitation, invited->code);
+        expect(std::ranges::all_of(route, [](char letter) { return std::isalnum(static_cast<unsigned char>(letter)) || letter == '-' || letter == '_' || letter == ':'; })) << route;
+        const auto read = remote::read_join_route(route);
+        expect(fatal(read.has_value() && read->has_value()));
+        expect((*read)->invitation.json() == invited->invitation.json() && (*read)->code == invited->code);
+        expect(remote::read_join_route("en/start").has_value() && !remote::read_join_route("en/start")->has_value());
+        expect(!remote::read_join_route("join:nothing").has_value());
+    };
+
     "another key where the authority's was expected ends the connection; a key not admitted is refused with why"_test = [] {
         World world;
         const crypto::SigningKey stranger = crypto::SigningKey::generate();

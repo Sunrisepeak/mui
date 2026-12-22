@@ -27,6 +27,8 @@ sources = ["src/*.cpp"]
 mstudio.project = { path = "../../modules/project", features = ["worlds", "behaviors", "assets", "vector", "designers"] }
 omui.sdk       = { path = "../../../omui/sdk" }
 mcpplibs.os    = "0.4.21"
+meng.agent     = { path = "../../../magent", features = ["remote"] }  # the link of a project it follows
+openlifa.openas = "0.2.8"
 
 # tests/: the packed page in a headless Chromium, on the machine that has one.
 [target.'cfg(os = "emscripten")'.test]
@@ -37,6 +39,9 @@ mcpplibs.mtest = "0.11.7"
 
 [target.'cfg(not(os = "emscripten"))'.dev-dependencies]
 omui.devtools  = { path = "../../../omui/tools/devtools" }
+# join_test: the window whose project the page follows, over TLS.
+omui.host.headless = { path = "../../../omui/host/headless" }
+mlibs.http     = { path = "../../../../base/http", features = ["tls"] }
 nlohmann.json  = "3.12.0"
 
 [build-dependencies]

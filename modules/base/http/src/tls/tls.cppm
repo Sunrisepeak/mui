@@ -50,4 +50,8 @@ struct Trust {
 connect(mcpplibs::os::ipc::connection connection, std::string_view host, const Trust& trust,
         std::chrono::milliseconds patience = std::chrono::seconds(10));
 
+// A client's WebSocket under TLS by address (`wss://HOST:PORT/PATH`, the host as numbers), not waited for.
+[[nodiscard]] std::expected<Link, std::string> open(std::string_view address, Trust trust,
+                                                    SocketLimits limits = {});
+
 }  // namespace mlibs::http::tls

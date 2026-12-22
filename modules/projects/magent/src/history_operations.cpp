@@ -72,6 +72,29 @@ std::string HistoryOperations::shown_now() const {
 }
 
 std::expected<std::string, std::string> HistoryOperations::run(std::string_view operation, mlibs::json::Node parameters, std::string_view actor) {
+    changed.clear();
+    undo.clear();
+    if (operation != "switch" && operation != "revert" && operation != "merge") return perform(operation, parameters, actor);
+    // Where the history and its sources are, for the request that takes this back.
+    const Texts before = sources_.texts();
+    const std::string branch = history_.head_branch(), seen = shown_commit;
+    const auto head = history_.resolve("HEAD");
+    auto done = perform(operation, parameters, actor);
+    if (!done || !head) return done;
+    const Texts after = sources_.texts();
+    changed = changes_between(before, after);
+    const auto now = history_.resolve(branch);
+    const bool moved = now && *now != *head, to_seen = !seen.empty() && !moved;
+    if (changed.empty() && !moved && branch == history_.head_branch() && seen == shown_commit) return done;
+    const auto there = history_.texts_of(to_seen ? seen : *head);
+    const SourceChanges besides = there ? changes_between(*there, before) : SourceChanges{};
+    undo = std::format(R"({{"op":{},"to":{}{},"force":true{},"expects":{}}})", json_text(names_.switch_to), json_text(to_seen ? seen : branch),
+                       moved ? std::format(R"(,"at":{})", json_text(*head)) : std::string(), besides.empty() ? std::string() : std::format(R"(,"texts":{})", json_of(besides)),
+                       expectation(changed, after));
+    return done;
+}
+
+std::expected<std::string, std::string> HistoryOperations::perform(std::string_view operation, mlibs::json::Node parameters, std::string_view actor) {
     refused_next.clear();
     const auto refuse = [this](std::string why, std::string_view as = openas::error_code::invalid_argument) {
         refused_as = as;
@@ -116,24 +139,35 @@ std::expected<std::string, std::string> HistoryOperations::run(std::string_view 
     }
     if (operation == "switch") {
         const std::string to = text_of(parameters, "to");
+        // As an undo asks: where the branch is put, the changes not committed to have there, and what must be as it left it.
+        const auto put_at = parameters["at"].text();
+        const auto besides = parameters["texts"] ? read_source_changes(parameters["texts"]) : std::expected<SourceChanges, std::string>();
+        if (!besides) return refuse(std::format("`texts`: {}", besides.error()));
+        if (const auto others = not_as_expected(parameters["expects"], sources_.texts()); !others.empty()) {
+            std::string listed;
+            for (const std::string& path : others) listed += std::format("{}{}", listed.empty() ? "" : ", ", path);
+            return refuse(std::format("changed since: {}. Nothing is switched", listed), "conflict");
+        }
         // Changes not committed: what runs is not the commit shown (the branch's last, or one seen).
         const auto shown = shown_texts();
         if (shown && *shown != sources_.texts() && !parameters["force"].boolean().value_or(false))
             return refuse(std::format("the design has changes not committed: {} them, or switch with force (they are dropped)", names_.commit), failed);
         const auto branches = history_.branches();
-        auto at = history_.resolve(to);
+        if (put_at && !branches.contains(to)) return refuse(std::format("`at` puts a branch at a commit, and `{}` is no branch", to));
+        auto at = history_.resolve(put_at.value_or(to));
         if (!at) return refuse(std::format("{} ({} lists the branches and tags)", at.error(), names_.list), not_found);
         auto texts = history_.texts_of(*at);
         if (!texts) return refuse(texts.error(), failed);
-        auto applied = sources_.apply(*texts, Sources::Reason::switch_to);
+        auto applied = sources_.apply(with_changes(std::move(*texts), *besides), Sources::Reason::switch_to);
         if (!applied) return refuse(applied.error(), theirs_to_say);
         if (!branches.contains(to)) {  // a commit, seen: the branch stays; a commit keeps it there, a branch made of it is one
             shown_commit = *at;
             return with(std::move(*applied), std::format("\"branch\":{},\"at\":{},\"detached\":true", json_text(history_.head_branch()), json_text(*at)));
         }
         shown_commit.clear();
+        if (put_at) (void)history_.move_branch(to, *at);
         (void)history_.switch_to(to);
-        return with(std::move(*applied), std::format("\"branch\":{},\"at\":{}", json_text(to), json_text(branches.at(to))));
+        return with(std::move(*applied), std::format("\"branch\":{},\"at\":{}", json_text(to), json_text(*at)));
     }
     if (operation == "revert") {
         auto id = history_.resolve(text_of(parameters, "to"));
@@ -179,14 +213,9 @@ std::expected<std::string, std::string> HistoryOperations::run(std::string_view 
     if (operation == "offer") {
         const auto base_id = history_.resolve(text_of(parameters, "base"));
         if (!base_id) return refuse(std::format("{} (`base`: the commit the texts were made from, as {} gives the head)", base_id.error(), names_.list), not_found);
-        const auto given = parameters["texts"];
-        if (!given.is_object()) return refuse("`texts` is an object, each source's path to its text: the state made offline, whole");
-        Texts texts;
-        for (const auto& [path, text] : given.members()) {
-            const auto value = text.text();
-            if (!value) return refuse(std::format("`texts` {}: a source's text is a string", path));
-            texts.emplace(path, *value);
-        }
+        const auto given = read_source_changes(parameters["texts"]);
+        if (!given) return refuse(std::format("`texts`, the state made offline, whole: {}", given.error()));
+        const Texts texts = with_changes({}, *given);
         std::string by(actor.empty() ? std::string_view("someone") : actor);
         std::ranges::replace(by, ':', '-');
         const std::string branch = std::format("offline/{}/{}", by, text_of(parameters, "name", "edits"));
@@ -205,66 +234,47 @@ std::expected<std::string, std::string> HistoryOperations::run(std::string_view 
         if (!theirs_id) return refuse(std::format("{} ({} lists the branches and tags)", theirs_id.error(), names_.list), not_found);
         if (!ours_id) return refuse("nothing committed on this branch to merge into", failed);
         const auto base_id = history_.common_ancestor("HEAD", *theirs_id);
-        auto ours = history_.texts_of(*ours_id), theirs = history_.texts_of(*theirs_id);
+        // Into what runs now: changes not committed are ours too, never dropped (a commit seen is not designed on: the branch's last then).
+        auto ours = shown_commit.empty() ? std::expected<Texts, std::string>(sources_.texts()) : history_.texts_of(*ours_id);
+        auto theirs = history_.texts_of(*theirs_id);
         if (!ours || !theirs) return refuse(!ours ? ours.error() : theirs.error(), failed);
         Texts base;
         if (base_id)
             if (auto texts = history_.texts_of(*base_id)) base = std::move(*texts);
         // As the domain merges, where it does: places changed apart listed by address, each settled by an operation
         // (theirs taken on ours) or kept as ours.
-        if (auto structured = sources_.merge(base, *ours, *theirs)) {
-            if (!*structured) return refuse((*structured).error(), failed);
-            std::vector<std::pair<std::string, std::string>> keep;
-            for (const auto& item : parameters["keep"].items()) keep.emplace_back(item["address"].text().value_or(""), item["property"].text().value_or(""));
-            std::vector<const MergeConflict*> open;
-            for (const MergeConflict& conflict : (*structured)->conflicts)
-                if (!std::ranges::contains(keep, std::pair{conflict.address, conflict.property})) open.push_back(&conflict);
-            if (!open.empty()) {
-                std::string listed, ways = "[", kept;
-                for (const MergeConflict* conflict : open) {
-                    listed += std::format("{}{}{}", listed.empty() ? "" : ", ", conflict->address, conflict->property.empty() ? "" : " " + conflict->property);
-                    if (!conflict->take_theirs.empty())
-                        ways += std::format("{}{}", ways.size() > 1 ? "," : "",
-                                            way_out(std::format("take theirs at {} {} ({} in place of {}), then merge again", conflict->address, conflict->property,
-                                                                conflict->theirs, conflict->ours),
-                                                    conflict->take_theirs));
-                    kept += std::format("{}{{\"address\":{},\"property\":{}}}", kept.empty() ? "" : ",", json_text(conflict->address), json_text(conflict->property));
-                }
-                ways += std::format("{}{}]", ways.size() > 1 ? "," : "",
-                                    way_out("keep ours at every place changed apart", std::format(R"({{"op":"{}","from":{},"keep":[{}]}})", names_.merge, json_text(from), kept)));
-                refused_next = std::move(ways);
-                return refuse(std::format("both branches changed [{}] apart: nothing merged — take theirs at each by its request, or merge again keeping ours", listed),
-                              "conflict");
+        auto result = merged(sources_, base, *ours, *theirs);
+        if (!result) return refuse(result.error(), failed);
+        std::vector<std::pair<std::string, std::string>> keep;
+        for (const auto& item : parameters["keep"].items()) keep.emplace_back(item["address"].text().value_or(""), item["property"].text().value_or(""));
+        std::vector<const MergeConflict*> open;
+        for (const MergeConflict& conflict : result->conflicts)
+            if (!std::ranges::contains(keep, std::pair{conflict.address, conflict.property})) open.push_back(&conflict);
+        if (!open.empty()) {
+            std::string listed, ways = "[", kept;
+            for (const MergeConflict* conflict : open) {
+                listed += std::format("{}{}{}", listed.empty() ? "" : ", ", result->by_lines ? json_text(conflict->address) : conflict->address,
+                                      conflict->property.empty() ? "" : " " + conflict->property);
+                if (!conflict->take_theirs.empty())
+                    ways += std::format("{}{}", ways.size() > 1 ? "," : "",
+                                        way_out(std::format("take theirs at {} {} ({} in place of {}), then merge again", conflict->address, conflict->property, conflict->theirs,
+                                                            conflict->ours),
+                                                conflict->take_theirs));
+                kept += std::format("{}{{\"address\":{},\"property\":{}}}", kept.empty() ? "" : ",", json_text(conflict->address), json_text(conflict->property));
             }
-            auto applied = sources_.apply((*structured)->texts, Sources::Reason::edit);
-            if (!applied) return refuse(applied.error(), theirs_to_say);
-            auto commit = history_.commit(sources_.texts(), std::format("merge {}", from), std::string(actor), sources_.state(), std::vector<std::string>{*ours_id, *theirs_id});
-            shown_commit.clear();
-            const std::string kept_ours = std::format("\"kept\":{}", (*structured)->conflicts.size());
-            return commit ? with(with(std::move(*applied), std::format("\"commit\":{}", said(*commit))), kept_ours) : with(std::move(*applied), kept_ours);
+            ways += std::format("{}{}]", ways.size() > 1 ? "," : "",
+                                way_out("keep ours at every place changed apart", std::format(R"({{"op":"{}","from":{},"keep":[{}]}})", names_.merge, json_text(from), kept)));
+            refused_next = std::move(ways);
+            return refuse(result->by_lines ? std::format("both branches changed the same lines of [{}]: nothing merged — {} one side to agree and merge again, or keep ours", listed, names_.edit)
+                                           : std::format("both branches changed [{}] apart: nothing merged — take theirs at each by its request, or merge again keeping ours", listed),
+                          "conflict");
         }
-        Texts merged;
-        std::string conflicts;
-        std::set<std::string> paths;
-        for (const auto& [path, text] : *ours) paths.insert(path);
-        for (const auto& [path, text] : *theirs) paths.insert(path);
-        for (const auto& path : paths) {
-            const std::string base_text = base.contains(path) ? base.at(path) : std::string();
-            // A source a side has not is one it removed (or never had): its text there is none.
-            const bool in_ours = ours->contains(path), in_theirs = theirs->contains(path);
-            const std::string our_text = in_ours ? ours->at(path) : std::string();
-            const std::string their_text = in_theirs ? theirs->at(path) : std::string();
-            const TextMerge result = merge_text(base_text, our_text, their_text);
-            if (result.conflict) conflicts += (conflicts.empty() ? "" : ",") + json_text(path);
-            if (!result.text.empty() || (in_ours && in_theirs)) merged.emplace(path, result.text);
-        }
-        if (!conflicts.empty())
-            return refuse(std::format("both branches changed the same lines of [{}]: nothing merged — {} one side to agree, commit, and merge again", conflicts, names_.edit), "conflict");
-        auto applied = sources_.apply(merged, Sources::Reason::edit);
+        auto applied = sources_.apply(result->texts, Sources::Reason::edit);
         if (!applied) return refuse(applied.error(), theirs_to_say);
         auto commit = history_.commit(sources_.texts(), std::format("merge {}", from), std::string(actor), sources_.state(), std::vector<std::string>{*ours_id, *theirs_id});
         shown_commit.clear();
-        return commit ? with(std::move(*applied), std::format("\"commit\":{}", said(*commit))) : *applied;
+        const std::string kept_ours = std::format("\"kept\":{}", result->conflicts.size());
+        return commit ? with(with(std::move(*applied), std::format("\"commit\":{}", said(*commit))), kept_ours) : with(std::move(*applied), kept_ours);
     }
     if (operation == "tag") {
         const std::string name = text_of(parameters, "name");

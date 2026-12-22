@@ -194,6 +194,15 @@ static UTest cases{"agent.interface-subject", [] {
         page.rt.kernel_books().facts = std::make_shared<meng::agent::Facts>();
         expect(eq(ask_of(first, R"({"op":"ui.act","node":"main/dark","action":"toggle"})").exit_code(), std::int64_t{0}));
         expect(eq(page.rt.kernel_books().facts->last(), std::uint64_t{1})) << "on the new book";
+        // Every request of the kernel's session reaches it here: refused for what is missing, or answered; never unknown.
+        for (const std::string_view op : {"subjects", "log", "role", "chain", "tree", "props", "time", "at", "space", "diff", "assets", "sources", "seats", "sit", "leave", "approvals", "approve", "review",
+                                          "annotations", "annotate", "resolve", "place", "begin", "discard"}) {
+            const Answered answered = ask_of(first, std::format(R"({{"op":"{}","subject":"ui"}})", op));
+            std::string said;
+            for (const auto& record : answered.records) said += record.root().dump();
+            expect(meng::agent::session_request(op) && !answered.records.empty() && !said.contains("no operation")) << op << ": " << said;
+        }
+        expect(!meng::agent::session_request("act") && !meng::agent::session_request("ui.act"));
     };
 
     "a shape's outline is a `path` property; in Live Design every property of a script's node is written through `design.set` (ED9)"_test = [] {

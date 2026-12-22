@@ -229,7 +229,7 @@ struct Assets::Impl {
 
 Assets::Assets(fs::path project) : impl_(std::make_unique<Impl>(std::move(project))) {
     impl_->operations = std::make_unique<meng::agent::HistoryOperations>(
-        impl_->history, *this, meng::agent::HistoryNames{.list = "asset.history", .commit = "asset.history.commit", .edit = "asset.put", .merge = "asset.history"});
+        impl_->history, *this, meng::agent::HistoryNames{.list = "asset.history", .commit = "asset.history.commit", .edit = "asset.put", .merge = "asset.history", .switch_to = "asset.history.switch"});
 }
 Assets::~Assets() = default;
 
@@ -495,7 +495,6 @@ void Assets::operate(std::string_view operation, const meng::agent::Request& req
     }
     if (const auto named = std::ranges::find(history_operations, operation, &std::pair<std::string_view, std::string_view>::first); named != history_operations.end()) {
         const auto before = list();
-        const std::string branch = impl.history.head_branch();
         std::string retention_before = meng::agent::write_retention(impl.history.retention());
         while (retention_before.ends_with('\n')) retention_before.pop_back();
         auto done = impl.operations->run(named->second, request.document->root(), openas::format(request.actor));
@@ -505,15 +504,15 @@ void Assets::operate(std::string_view operation, const meng::agent::Request& req
                                impl.operations->refused_next.empty() ? std::format("[{}]", meng::agent::way_out("the history as it is", R"({"op":"asset.history"})"))
                                                                      : impl.operations->refused_next);
         }
-        // A switch puts other descriptions in: each asset that differs is a change, undone by switching back.
-        if (named->second == "switch") {
+        // A switch, a revert or a merge puts other descriptions in: each asset that differs is a change.
+        if (!impl.operations->undo.empty()) {
             const auto after = list();
             for (const Description& was : before)
                 if (const auto now = std::ranges::find(after, was.id, &Description::id); now == after.end()) answer.changed(was.id, "", "remove");
                 else if (write_description(*now) != write_description(was)) answer.changed(was.id, "", "set");
             for (const Description& now : after)
                 if (std::ranges::find(before, now.id, &Description::id) == before.end()) answer.changed(now.id, "", "insert");
-            answer.undo(std::format(R"({{"op":"asset.history.switch","to":{}}})", json_text(branch)));
+            answer.undo(impl.operations->undo);
         }
         // A policy written is a change of the assets as a whole (no node's), undone by the policy before.
         if (named->second == "retention" && request["keep"] && !request["keep"].is_null()) {

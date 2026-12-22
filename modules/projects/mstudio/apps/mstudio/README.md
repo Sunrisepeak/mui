@@ -13,6 +13,11 @@ mstudio plugin check [DIR]               Meng Studio's plugin suite (mstudio.plu
                                          when one failed, 2 when there is no plugin
 mstudio plugin dev [DIR] [--seconds S]   the plugin served at mstudio.plugin.<name> while it is written: a change of
                                          its files reloads it, its state kept
+mstudio plugin index [--dir DIR]         the bundles in a directory as its catalogue, catalogue.plugins.xdef.json: each
+                                         one's name, version, summary, role, tier, what it
+                                         requires, its effects, publisher and SHA-256
+mstudio plugin list --from DIR [--q WORDS]
+                                         what a catalogue has; with WORDS, what has each of them
 mstudio design sync [--dir DIR]          Live Design's history carried into git as design/<branch>, the work tree untouched
 mstudio design film [--out F] [--branch B] [--fps N] [--seconds S]
                                          the history as a captioned film: the development player makes the frames,
@@ -25,15 +30,20 @@ mstudio pack [--dir DIR] [--out F] [--key SEEDFILE]
                                          a plugin, or a project's assets, as a bundle signed by its publisher
 mstudio install F [--dir PROJECT] [--publisher HEX] [--replace]
                                          a bundle checked and installed: a plugin held to the suite before it is enabled
-mstudio open --share HOST:PORT [--address A]
-                                         the window is the workspace's authority: participants join over Noise
+mstudio install NAME --from DIR [--dir PROJECT]
+                                         a plugin by its name from a catalogue: its bytes and its publisher as listed
+mstudio open --share HOST:PORT [--as person:NAME] [--address A] [--tls PEM|self-signed]
+                                         the window is the project's authority: participants join over Noise, a page
+                                         served over https too where it listens under TLS
+mstudio open --join INVITATION [--code C] [--key SEEDFILE] [--dir COPY]
+                                         a window that follows another's project: seen here at once, decided there
 mstudio join INVITATION [--code C] [--key SEEDFILE] [--head FILE] [--request R]
                                          a participant without a window: requests a line each, the history checked
 mstudio relay --to HOST:PORT [--listen HOST:PORT]
                                          carries a shared workbench's channel, ciphertext alone
 ```
 
-Every command is an operation of its catalog ([`mstudio.ops.xdef.ts`](mstudio.ops.xdef.ts)), the subject `mstudio` behind the tool kernel: `mstudio describe`, `mstudio find WORDS`, `mstudio <command> --help`. `open` and `mcp` hold the terminal: a person's command line runs them. `mstudio agent` and `mstudio mcp` are omui's own command and server (`omui::cli::agent`, `omui::cli::serve_mcp`) given the designer's catalog (`omui::cli::Verbs`): omui types and lists the verbs a tool above it carries, and knows none itself. `mstudio connect` writes the server where each client reads its servers — Claude Code a project's `.mcp.json` (its person approves a project's server once), Cursor a project's `.cursor/mcp.json` or the user's `~/.cursor/mcp.json`, Codex its own `$CODEX_HOME/config.toml` (`~/.codex` by default; a project's `.codex/config.toml` is read only in a project Codex trusts) — beside the servers it has; the command is the bare `mstudio` when PATH finds this program, else its absolute path; the answer's `undo` takes it out. `mstudio pack` writes a bundle (mlibs.delivery's `bundle@1`: the manifest signed by the publisher's Ed25519 key, then the files): a plugin's directory, named and versioned by its manifest, or a project's assets, each description with the block it names; the key is a file holding its seed or the keyring's (`mstudio`/`publisher`, made there on first use). `mstudio install` checks the signature and every file (and, given `--publisher`, who signed it); a plugin is unpacked into `.mstudio/staging/`, held to Meng Studio's suite there and only when it passes placed in `.mstudio/plugins/<name>` and recorded enabled in `.mstudio/installed.json`, which `mstudio open` enables; assets go into the project's store by their hashes, a description that differs from one there refused unless `--replace`.
+Every command is an operation of its catalog ([`mstudio.ops.xdef.ts`](mstudio.ops.xdef.ts)), the subject `mstudio` behind the tool kernel: `mstudio describe`, `mstudio find WORDS`, `mstudio <command> --help`. `open` and `mcp` hold the terminal: a person's command line runs them. `mstudio agent` and `mstudio mcp` are omui's own command and server (`omui::cli::agent`, `omui::cli::serve_mcp`) given the designer's catalog (`omui::cli::Verbs`): omui types and lists the verbs a tool above it carries, and knows none itself. `mstudio connect` writes the server where each client reads its servers — Claude Code a project's `.mcp.json` (its person approves a project's server once), Cursor a project's `.cursor/mcp.json` or the user's `~/.cursor/mcp.json`, Codex its own `$CODEX_HOME/config.toml` (`~/.codex` by default; a project's `.codex/config.toml` is read only in a project Codex trusts) — beside the servers it has; the command is the bare `mstudio` when PATH finds this program, else its absolute path; the answer's `undo` takes it out. `mstudio pack` writes a bundle (mlibs.delivery's `bundle@1`: the manifest signed by the publisher's Ed25519 key, then the files): a plugin's directory, named and versioned by its manifest, or a project's assets, each description with the block it names; the key is a file holding its seed or the keyring's (`mstudio`/`publisher`, made there on first use). `mstudio install` checks the signature and every file (and, given `--publisher`, who signed it); a plugin is unpacked beside those installed, held to Meng Studio's suite there and only when it passes placed in `.mstudio/plugins/<name>` and recorded enabled in `.mstudio/installed.json`, which `mstudio open` enables; assets go into the project's store by their hashes, a description that differs from one there refused unless `--replace`.
 
 It offers itself to meng (`[package.metadata.meng.contributes] toolkit = { name = "studio", program = "mstudio" }`): `meng studio …` runs it.
 

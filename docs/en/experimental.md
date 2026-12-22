@@ -98,7 +98,7 @@ Packages: `mstudio.page` · [README](../../modules/projects/mstudio/apps/mstudio
 
 - **Target**: the desktop workbench's acceptance cases, in Chromium, Firefox and WebKit.
 - **Gap**: one program with every domain; Firefox and WebKit are looked at by hand, no test runs them.
-- **Limits**: a browser that keeps no files (WebKit's private browsing) opens the project for the visit alone, and the status bar says what is not saved and why; one project a page; sharing (`mstudio open --share`) is a window's, since a page takes no connections; no plugin is installed in a page yet.
+- **Limits**: a browser that keeps no files (WebKit's private browsing) opens the project for the visit alone, and the status bar says what is not saved and why; one project a page; a page takes no connections, so it follows a project and never shares one; no plugin is installed in a page yet.
 - **Graduation**: the page's test in the three engines, an agent without a skill doing a task through its endpoint, and the frame bound of the weaker machines (D-187) held in Chromium.
 
 ## 格斗游戏 — the fighting game

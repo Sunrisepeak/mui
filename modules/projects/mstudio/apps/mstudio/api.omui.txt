@@ -19,14 +19,16 @@ namespace mstudio::cli {
 }
 == mstudio.cli:catalog
 namespace mstudio::cli::ops {
-  inline constexpr std::array<meng::agent::control::Parameter, 13> parameters_mstudio_open{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 18> parameters_mstudio_open{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstudio_plugin_new{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_plugin_check{…};
   inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_mstudio_plugin_dev{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_design_sync{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstudio_design_film{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_mstudio_pack{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_mstudio_install{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstudio_install{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_mstudio_plugin_index{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_mstudio_plugin_list{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_mstudio_connect{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstudio_join{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_mstudio_relay{…};
@@ -38,9 +40,11 @@ namespace mstudio::cli::ops {
   inline constexpr std::array<std::string_view, 1> examples_mstudio_design_sync{…};
   inline constexpr std::array<std::string_view, 1> examples_mstudio_design_film{…};
   inline constexpr std::array<std::string_view, 1> examples_mstudio_pack{…};
-  inline constexpr std::array<std::string_view, 1> examples_mstudio_install{…};
+  inline constexpr std::array<std::string_view, 2> examples_mstudio_install{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_plugin_index{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_plugin_list{…};
   inline constexpr std::array<std::string_view, 2> examples_mstudio_connect{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 12> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 14> catalog{…};
   inline constexpr std::array<std::string_view, 2> steps_keep_the_design{…};
   inline constexpr std::array<std::string_view, 2> steps_make_a_plugin{…};
   inline constexpr std::array<std::string_view, 1> steps_connect_a_client{…};

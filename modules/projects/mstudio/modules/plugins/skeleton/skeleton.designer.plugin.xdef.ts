@@ -7,6 +7,7 @@ import { definePlugin } from "mstudio/define";
 
 export default definePlugin({
   name: "skeleton.designer",
+  summary: "The skeleton designer: bones, weights, constraints and clips",
   version: "0.1.0",
   role: "view",
   tier: "script",

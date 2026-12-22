@@ -79,6 +79,7 @@ struct Setting {
 
 struct Manifest {
     std::string name;
+    std::string summary;  // what it is, a line a person reads
     Version version;
     Role role = Role::view;
     Tier tier = Tier::builtin;

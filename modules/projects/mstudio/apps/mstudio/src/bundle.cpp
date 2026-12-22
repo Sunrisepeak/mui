@@ -8,6 +8,7 @@ module mstudio.cli;
 
 import std;
 import mcpplibs.os;
+import mlibs.hash;
 import mlibs.json;
 import mlibs.crypto;
 import mlibs.delivery;
@@ -127,13 +128,28 @@ int pack(const meng::agent::Arguments& arguments, std::ostream& out, std::ostrea
 }
 
 int install(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err) {
-    const std::string named = arguments.value("file").value_or("");
+    std::string named = arguments.value("file").value_or("");
+    auto publisher = arguments.value("publisher");
+    std::string hash;
+    if (const auto from = arguments.value("from")) {
+        const auto listed = find_in(os::fs::from_utf8(*from), named);
+        if (!listed) {
+            err << std::format("mstudio install: {}\n", listed.error());
+            return 2;
+        }
+        named = os::fs::utf8(listed->bundle);
+        hash = listed->hash;
+        if (!publisher) publisher = listed->publisher;
+    }
     const auto bytes = os::fs::read(os::fs::from_utf8(named));
     if (!bytes) {
         err << std::format("mstudio install: `{}`: {}\n", named, bytes.error().message());
         return 2;
     }
-    const auto publisher = arguments.value("publisher");
+    if (!hash.empty() && mlibs::hash::sha256_hex(*bytes) != hash) {
+        err << std::format("mstudio install: {} is not the bundle its catalogue lists: another's bytes\n", named);
+        return 1;
+    }
     auto bundle = mlibs::delivery::read_bundle(*bytes, publisher ? std::optional<std::string_view>(*publisher) : std::nullopt);
     if (!bundle) {
         err << std::format("mstudio install: {}: {}\n", named, bundle.error());
@@ -183,13 +199,23 @@ int install(const meng::agent::Arguments& arguments, std::ostream& out, std::ost
         err << std::format("mstudio install: `{}` is installed: `--replace` to put this one ({}) in its place\n", bundle->name, bundle->version);
         return 1;
     }
-    const std::filesystem::path staged = project / ".mstudio" / "staging" / std::format("{}-{}", bundle->name, bundle->version);
+    // Beside those installed, which it may require; hidden, it is none of them yet.
+    const std::filesystem::path staged = place.parent_path() / std::format(".{}-{}", bundle->name, bundle->version);
     std::error_code ignored;
     std::filesystem::remove_all(staged, ignored);
     if (auto unpacked = mlibs::delivery::unpack(*bundle, staged); !unpacked) {
         err << std::format("mstudio install: {}\n", unpacked.error());
         return 1;
     }
+    // A service's program is a file to run: a bundle keeps bytes, not whether they run.
+    for (const auto& file : std::filesystem::directory_iterator(staged, ignored))
+        if (const std::string name = os::fs::utf8(file.path().filename()); name.ends_with(".plugin.xdef.ts") || name.ends_with(".plugin.xdef.json"))
+            if (const auto manifest = load_manifest(file.path()); manifest && manifest->tier == Tier::service) {
+                const std::filesystem::path program = os::fs::from_utf8(manifest->entry);
+                for (const auto& each : std::filesystem::recursive_directory_iterator(staged / program.parent_path(), ignored))
+                    if (each.path().filename() == program.filename())
+                        std::filesystem::permissions(each.path(), std::filesystem::perms::owner_exec | std::filesystem::perms::group_exec, std::filesystem::perm_options::add, ignored);
+            }
     mstudio::editors::register_components();
     const mlibs::cts::Tally tally = plugin::cts::check(staged, project_plugins());
     if (!tally.ok()) {

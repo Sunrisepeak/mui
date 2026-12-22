@@ -234,6 +234,10 @@ struct Candidate {
 // The same ranking over candidates given as they are: the same words, weights and order as `find`'s.
 [[nodiscard]] std::vector<Found> rank(std::vector<Candidate> candidates, std::string_view query, std::size_t limit = 5);
 
+// Whether a request is a session's own (`subjects`, `tree`, `undo`, …) and no subject's operation: what a host that speaks
+// a protocol of its own beside this one gives its sessions.
+[[nodiscard]] bool session_request(std::string_view op) noexcept;
+
 // One connection's conversation with a process's subjects.
 class SubjectSession final : public Session {
 public:

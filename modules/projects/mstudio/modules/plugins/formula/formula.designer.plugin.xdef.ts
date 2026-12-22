@@ -8,6 +8,7 @@ import { definePlugin } from "mstudio/define";
 
 export default definePlugin({
   name: "formula.designer",
+  summary: "The formula designer: LaTeX, its terms and its derivations",
   version: "0.1.0",
   role: "view",
   tier: "script",

@@ -201,6 +201,14 @@ namespace omui::devtools::pages {
 == omui.devtools.program
 namespace omui::devtools::program {
   [[nodiscard]] std::vector<mlibs::devtools::program::Command> commands();
+  struct AskPage {
+    std::string page;
+    std::filesystem::path profile;
+    std::vector<std::string> requests;
+    std::filesystem::path chrome;
+    std::chrono::milliseconds wait{…}, settle{…};
+  };
+  int ask_page(const AskPage& asked, std::ostream& out, std::ostream& err);
 }
 == omui.devtools.support
 namespace omui::devtools::support {

@@ -18,6 +18,9 @@ reexports = ["meng.agent"]  # what its interface re-exports (lint module-closure
 kind = "tool"
 agent = "tool"  # the subject `mstudio`, its catalog mstudio.ops.xdef.ts; the designer's verbs are its catalog's (design.ops.xdef.ts)
 
+[package.metadata.openmui.xdef]
+kinds = { plugins = 1 }  # a directory's catalogue of bundles (mstudio plugin index)
+
 # What it offers meng below it (D-313): `meng studio …` runs this program.
 [package.metadata.meng.contributes]
 toolkit = { name = "studio", program = "mstudio" }
@@ -55,6 +58,8 @@ mlibs.json       = { path = "../../../../base/json" }
 # mstudio pack | install (the plan 2026-12-21's WB4): bundles signed by their publisher's key.
 mlibs.delivery   = { path = "../../../../base/delivery", features = ["bundle"] }
 mlibs.crypto     = { path = "../../../../base/crypto" }
+mlibs.http       = { path = "../../../../base/http", features = ["tls"] }  # open --share --tls, and joining one
+mlibs.utils      = { path = "../../../../base/utils" }  # mlibs.hash: a bundle's bytes as its catalogue says (PL4)
 
 [test]
 programs = "directory"  # tests/cli/: one program, each file run and filtered as before
@@ -75,4 +80,3 @@ omui.agent     = { path = "../../../omui/agent" }  # item 14: two agents over th
 omui.ui.manipulate = { path = "../../../omui/components/manipulate" }  # DS5: a stroke over the skeleton designer's brush
 omui.accessibility = { path = "../../../omui/accessibility" }  # ED10: the window as a screen reader reads it
 mlibs.i18n     = { path = "../../../../content/i18n" }  # ED10: the person's language chosen
-mlibs.utils    = { path = "../../../../base/utils" }  # mlibs.hash: a picture's bytes hashed

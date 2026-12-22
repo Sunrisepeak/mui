@@ -35,6 +35,8 @@ auto server = http::Server::start({.at = {mcpplibs::os::net::address::any_v4(), 
     [](http::Socket& socket, const http::Request&) { while (auto message = socket.receive(std::chrono::minutes(5))) { /* … */ } });
 ```
 
+`Link` is a client's WebSocket opened by address and not waited for: `Link::open("ws://127.0.0.1:7700/agent")` returns at once, what is sent before it is open goes out then, and `receive` with no patience gives what has arrived. A connection that takes minutes to fail holds no one up. In a page it is the page's own WebSocket, `wss://` too, whose certificate the browser checks; on a system `mlibs::http::tls::open` opens one under TLS.
+
 The feature `tls` (`import mlibs.http.tls;`, D-379) puts TLS 1.2 and 1.3 under the streams, by mbedTLS (mwrap's collection). `server(identity)` is `ServerOptions::secure`: each accepted connection's handshake, presenting a certificate chain and its key, ALPN http/1.1. `connect(connection, host, trust)` is a client's handshake, checking the certificate and the host name (`verify = false` only for a test). `self_signed(names)` makes an EC P-256 key and a certificate it signs for host names and addresses (development, tests, a local network where the person adds it). A page served over https reaches only wss: this is what lets a browser in. The stream keeps its TLS context and the ciphertext either side of it, so no call into mbedTLS blocks and a Socket's reader and writer share it.
 
 ```cpp
@@ -59,7 +61,7 @@ Preview. Done:
 - TLS (the feature `tls`): https and wss on the loopback with the client verifying the certificate and the name (a 1 MiB wss message echoed), another certificate trusted, a name the certificate lacks and plain HTTP to the TLS listener each refused; a real headless Chromium on an https page of the TLS server, its WebSocket over wss echoed (omui devtools' cdp_test).
 - Users moved onto it: omui's bridge, omui devtools' page servers and DevTools client.
 
-Next: the Web's client (the browser's own WebSocket) where a program runs in a page.
+Next: a host's name looked up for `Link` on a system (an address is numbers now).
 
 ## Users
 

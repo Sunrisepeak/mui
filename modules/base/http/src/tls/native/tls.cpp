@@ -169,10 +169,10 @@ public:
                 continue;
             if (result != ssl_macros::MBEDTLS_ERR_SSL_WANT_READ)
                 return std::unexpected(std::format("TLS: {}", said(result)));
-            const auto left =
-                std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
-            if (left.count() <= 0)
-                return std::optional<std::string>{};
+            // Past the patience, and with none: what has arrived already is still read.
+            const auto left = std::max(
+                std::chrono::milliseconds(0),
+                std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()));
             auto chunk = connection_.read_for(left);
             if (!chunk)
                 return std::unexpected(std::format("the connection: {}", chunk.error().message()));
@@ -419,6 +419,32 @@ connect(mcpplibs::os::ipc::connection connection, std::string_view host, const T
         return std::unexpected(shaken.error());
     }
     return std::unique_ptr<Stream>(std::move(stream));
+}
+
+std::expected<Link, std::string> open(std::string_view address, Trust trust, SocketLimits limits) {
+    constexpr std::string_view scheme = "wss://";
+    if (!address.starts_with(scheme))
+        return std::unexpected(std::format("`{}` is no WebSocket's address under TLS: wss://HOST:PORT/PATH", address));
+    const std::string_view rest = address.substr(scheme.size());
+    const auto slash = rest.find('/');
+    const std::string host(rest.substr(0, slash)),
+        target(slash == std::string_view::npos ? std::string_view("/") : rest.substr(slash));
+    const auto at = mcpplibs::os::net::endpoint::parse(host);
+    if (!at)
+        return std::unexpected(
+            std::format("`{}` is no `HOST:PORT` of numbers ({})", host, at.error().message()));
+    return Link::opening([at = *at, host, target, trust = std::move(trust),
+                          limits]() -> std::expected<Socket, std::string> {
+        auto connection = mcpplibs::os::net::connect(at);
+        if (!connection)
+            return std::unexpected(
+                std::format("no connection to {}: {}", host, connection.error().message()));
+        auto secured = connect(std::move(*connection), host.substr(0, host.rfind(':')), trust);
+        if (!secured) return std::unexpected(secured.error());
+        auto made = Socket::connect(std::move(*secured), target, host, std::chrono::seconds(10), limits);
+        if (!made) return std::unexpected(std::format("no WebSocket at {}{}: {}", host, target, made.error()));
+        return made;
+    });
 }
 
 }  // namespace mlibs::http::tls

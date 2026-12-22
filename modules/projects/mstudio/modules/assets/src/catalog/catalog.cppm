@@ -55,9 +55,12 @@ inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset
     {"name", "string", "letters, digits, - _ . /", false},
     {"at", "string", "a branch, a tag, a commit", true},
 }};
-inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_switch{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_asset_history_switch{{
     {"to", "string", "a branch, a tag or a commit", false},
     {"force", "bool", "drop changes not committed", true},
+    {"at", "string", "with a branch: the commit to put it at (what the undo of a merge asks)", true},
+    {"texts", "json", "changes not committed to have there besides, path → text (what an undo puts back)", true},
+    {"expects", "json", "path → the hash its text has now, as an answer gave it; refused as a conflict where one is another by now", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_diff{{
     {"from", "string", "a commit (the branch's last when absent)", true},
@@ -168,7 +171,7 @@ inline constexpr meng::agent::control::Guide guide{"A project's assets: images, 
 // The listing (asset.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::assets::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13669\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "14036\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "asset",
@@ -214,7 +217,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13669\0" "" R"li
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "letters, digits, - _ . /"}, "at": {"type": "string", "description": "a branch, a tag, a commit"}}, "required": ["name"]}},
     {"name": "asset.history.switch", "description": "Works on another branch — or shows any commit — its descriptions put in; refused when a block they name is no longer in the store (not retained), or with changes not committed unless `force` drops them", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "asset.history.switch back", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"asset.history.switch","to":"main"}],
-     "inputSchema": {"type": "object", "properties": {"to": {"type": "string", "description": "a branch, a tag or a commit"}, "force": {"type": "boolean", "description": "drop changes not committed"}}, "required": ["to"]}},
+     "inputSchema": {"type": "object", "properties": {"to": {"type": "string", "description": "a branch, a tag or a commit"}, "force": {"type": "boolean", "description": "drop changes not committed"}, "at": {"type": "string", "description": "with a branch: the commit to put it at (what the undo of a merge asks)"}, "texts": {"description": "changes not committed to have there besides, path → text (what an undo puts back)"}, "expects": {"description": "path → the hash its text has now, as an answer gave it; refused as a conflict where one is another by now"}}, "required": ["to"]}},
     {"name": "asset.history.diff", "description": "The descriptions that differ between two commits, or between a commit and the project as it is, by lines", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"asset.history.diff"}],
      "inputSchema": {"type": "object", "properties": {"from": {"type": "string", "description": "a commit (the branch's last when absent)"}, "to": {"type": "string", "description": "a commit (none: the project as it is)"}}, "required": []}},
@@ -246,5 +249,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "13669\0" "" R"li
 }  // namespace mstudio::assets::catalog::carried
 
 export namespace mstudio::assets::catalog {
-inline constexpr std::string_view listing{carried::listing + 23, 13669};
+inline constexpr std::string_view listing{carried::listing + 23, 14036};
 }  // namespace mstudio::assets::catalog

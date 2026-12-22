@@ -31,7 +31,7 @@ std::string history_verb(const meng::agent::Subject& subject) {
 
 // The subject an area browses and its history's verb: the one it names (`of`), else the first that keeps one.
 std::pair<std::string, std::string> browsed(Studio& studio, std::string_view of) {
-    for (const meng::agent::Subject* subject : studio.subjects()) {
+    for (const meng::agent::Subject* subject : studio.held()) {
         if (!of.empty() && subject->name() != of) continue;
         if (std::string verb = history_verb(*subject); !verb.empty()) return {std::string(subject->name()), std::move(verb)};
     }
@@ -71,6 +71,8 @@ omui::Element commits(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of, base = "commits." + id_of(area.id);
     // What the last gesture answered when it was refused (a switch with changes not committed), said until the next.
     auto refused = omui::signal<std::string>(std::string());
+    // Its ways out — a merge both changed: theirs taken at a place, or ours kept — each a press.
+    auto ways = omui::signal<std::string>(std::string());
     auto name = omui::signal<std::string>(std::string());
     auto message = omui::signal<std::string>(std::string());
     // The area's state with a member set: the request an agent sends to show the same.
@@ -82,17 +84,19 @@ omui::Element commits(Studio& studio, const Area& area) {
     // follows besides (another's commit shows with the next change of the domain's state or the next gesture here).
     auto acted = omui::signal<std::int64_t>(0);
     // A gesture's request; a refusal said under the toolbar.
-    const auto act = [&studio, refused, acted](const std::string& request) {
+    const auto act = [&studio, refused, ways, acted](const std::string& request) {
         const auto reply = studio.ask(request);
-        refused.set(reply.done ? std::string() : std::format("{}: {}", reply.code, reply.text));
+        refused.set(reply.done || reply.later ? std::string() : std::format("{}: {}", reply.code, reply.text));
+        ways.set(reply.code == "conflict" ? reply.next : std::string());
         acted.set(acted.peek() + 1);
         studio.refresh();
         return reply.done;
     };
     return omui::scroll(
         {.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("commits.label")},
-        {omui::column({.gap = 8}, {omui::dynamic([&studio, area_id, of, base, refused, acted, name, message, show, act] {
+        {omui::column({.gap = 8}, {omui::dynamic([&studio, area_id, of, base, refused, ways, acted, name, message, show, act] {
              (void)studio.state.get();
+             (void)studio.answered.get();
              (void)acted.get();
              (void)studio.domains.get();
              (void)studio.states.get();
@@ -105,7 +109,7 @@ omui::Element commits(Studio& studio, const Area& area) {
              }
              const std::string state = state_of(studio, area_id);
              const std::string chosen = member_of(state, "branch");
-             const auto listed = data_of(studio.ask(std::format(R"({{"op":{},"limit":60{}}})", mlibs::json::quote(verb),
+             const auto listed = data_of(studio.look(std::format(R"({{"op":{},"limit":60{}}})", mlibs::json::quote(verb),
                                                                   chosen.empty() ? std::string() : std::format(R"(,"branch":{})", mlibs::json::quote(chosen)))));
              if (!listed) {
                  out.push_back(said(words("commits.error"), base + ".error", "danger"));
@@ -121,15 +125,31 @@ omui::Element commits(Studio& studio, const Area& area) {
                                                   .text = branch == head ? std::format("● {}", branch) : std::string(branch),
                                                   .variant = branch == shown_branch ? omui::ButtonVariant::primary : omui::ButtonVariant::secondary,
                                                   .on_activated = [show, branch = std::string(branch)] { show("branch", branch); }}));
-             if (shown_branch != head && root["branches"][shown_branch])
+             if (shown_branch != head && root["branches"][shown_branch]) {
                  branches.push_back(omui::button({.id = base + ".switch",
                                                   .text = words("commits.switch", omui::Value{}.set("branch", shown_branch)),
                                                   .variant = omui::ButtonVariant::ghost,
                                                   .on_activated = [act, verb, shown_branch] {
                                                       (void)act(std::format(R"({{"op":"{}.switch","to":{}}})", verb, mlibs::json::quote(shown_branch)));
                                                   }}));
+                 branches.push_back(omui::button({.id = base + ".merge",
+                                                  .text = words("commits.merge", omui::Value{}.set("branch", shown_branch).set("into", head)),
+                                                  .variant = omui::ButtonVariant::ghost,
+                                                  .on_activated = [act, verb, shown_branch] {
+                                                      (void)act(std::format(R"({{"op":"{}.merge","from":{}}})", verb, mlibs::json::quote(shown_branch)));
+                                                  }}));
+             }
              out.push_back(omui::row({.id = base + ".branches", .gap = 6, .align = "center", .wrap = "wrap"}, std::move(branches)));
              if (!refused.peek().empty()) out.push_back(said(refused.peek(), base + ".refused", "danger"));
+             if (auto listed_ways = mlibs::json::Document::parse(ways.get().empty() ? std::string("[]") : ways.peek(), "ways")) {
+                 std::vector<omui::Element> choices;
+                 for (std::size_t index = 0; const auto& way : listed_ways->root().items())
+                     choices.push_back(omui::button({.id = std::format("{}.way.{}", base, index++),
+                                                     .text = way["why"].text().value_or(""),
+                                                     .variant = omui::ButtonVariant::secondary,
+                                                     .on_activated = [act, request = way["request"].dump()] { (void)act(request); }}));
+                 if (!choices.empty()) out.push_back(omui::column({.id = base + ".ways", .gap = 4}, std::move(choices)));
+             }
              // What runs and is not committed: committed here with its words.
              if (root["uncommitted"].boolean().value_or(false))
                  out.push_back(omui::column(
@@ -197,7 +217,7 @@ omui::Element commits(Studio& studio, const Area& area) {
                                 }})})};
              if (first) {
                  changes.push_back(said(words("commits.first", omui::Value{}.set("count", static_cast<std::int64_t>((*selected)["files"].size()))), base + ".diff.first"));
-             } else if (const auto diff = data_of(studio.ask(std::format(R"({{"op":"{}.diff","from":{},"to":{}}})", verb, mlibs::json::quote(id + "~1"), mlibs::json::quote(id))))) {
+             } else if (const auto diff = data_of(studio.look(std::format(R"({{"op":"{}.diff","from":{},"to":{}}})", verb, mlibs::json::quote(id + "~1"), mlibs::json::quote(id))))) {
                  std::size_t index = 0;
                  for (const auto& file : diff->root()["files"].items()) {
                      std::vector<omui::Element> lines{omui::text({.text = words("commits.at", omui::Value{}.set("path", file["path"].text().value_or("")).set("line", file["line"].integer().value_or(0))),

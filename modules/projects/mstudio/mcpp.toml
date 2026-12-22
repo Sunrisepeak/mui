@@ -25,7 +25,14 @@ modules = { "mstudio/define" = ["plugin", "workbench", "cases"] }
 kind = "lib"
 
 [build]
-sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/native/quickjs/*.cpp"]  # native/: the one unit that speaks QuickJS (D-83)
+sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/native/quickjs/*.cpp"]  # native/quickjs: the one unit that speaks QuickJS (D-83)
+
+# A service plugin's program (mstudio:program): a process of a system's; a page runs none.
+[target.'cfg(not(os = "emscripten"))'.build]
+sources = ["src/native/system/*.cpp"]
+
+[target.'cfg(os = "emscripten")'.build]
+sources = ["src/native/web/*.cpp"]
 
 [dependencies]
 meng.agent     = { path = "../magent" }

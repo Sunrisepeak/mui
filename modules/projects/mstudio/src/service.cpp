@@ -8,14 +8,13 @@ import meng.agent;
 import mlibs.json;
 import mlibs.log;
 import mlibs.statechart;
-import mcpplibs.os;
+import :program;
 
 namespace mstudio {
 
 namespace {
 
 namespace chart = mlibs::statechart;
-namespace process = mcpplibs::os::process;
 using Clock = std::chrono::steady_clock;
 
 // Its life. An end is counted before it is told (`left`: how many more within the window it is started again after), so
@@ -48,15 +47,6 @@ const Life& life() {
     return made;
 }
 
-std::string_view limited_name(process::limited how) noexcept {
-    switch (how) {
-        case process::limited::held: return "held";
-        case process::limited::supervised: return "supervised";
-        case process::limited::none: return "none";
-    }
-    return "none";
-}
-
 std::string size_text(std::uint64_t bytes) { return bytes >= (1u << 20) ? std::format("{} MiB", bytes >> 20) : std::format("{} KiB", bytes >> 10); }
 
 }  // namespace
@@ -72,10 +62,7 @@ std::string_view service_state_name(ServiceState state) noexcept {
     return "stopped";
 }
 
-ServiceBounds service_bounds() noexcept {
-    return {.memory = limited_name(process::how_limited(process::limit_kind::memory)), .processor = limited_name(process::how_limited(process::limit_kind::processor)),
-            .network = process::can_hold_off_network() ? "held" : "none"};
-}
+ServiceBounds service_bounds() noexcept { return Program::bounds(); }
 
 struct Service::Impl {
     ServiceLaunch launch;
@@ -84,7 +71,7 @@ struct Service::Impl {
     chart::Run run{life().made};
     Clock::time_point began = Clock::now(), started{};
     ServiceState shown = ServiceState::stopped;
-    std::optional<process::process> program;
+    std::optional<Program> program;
     std::string out, err, last_error, why, cause;  // `cause`: why this side ended it, before its status says so
     std::deque<Clock::time_point> window;          // its ends within the window
     std::size_t ends = 0;
@@ -124,32 +111,16 @@ struct Service::Impl {
     void spawn() {
         out.clear(), err.clear(), last_error.clear(), cause.clear();
         started = Clock::now();
-        process::spawn_options options;
-        options.program = launch.program;
-        options.args = launch.arguments;
-        options.cwd = launch.directory;
-        // What every program needs to run, and what it is given; not what this process happens to hold.
-        options.clear_env = true;
-        for (const std::string_view name : {"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "TEMP", "TMP", "SystemRoot", "SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PATHEXT", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"})
-            if (auto value = mcpplibs::os::env::get(std::string(name))) options.env.emplace_back(name, *value);
-        for (const auto& [name, value] : launch.environment) options.env.emplace_back(name, value);
-        options.in = process::stdio::pipe;
-        options.own_unit = true;
-        options.bound_lifetime = true;
-        if (process::how_limited(process::limit_kind::memory) != process::limited::none && limits.memory_bytes) options.limit.memory = limits.memory_bytes;
-        if (process::how_limited(process::limit_kind::processor) != process::limited::none && limits.processor.count()) options.limit.processor = limits.processor;
-        options.no_network = !launch.network && process::can_hold_off_network();
-        auto made = process::process::spawn(options);
-        if (!made) return end(std::format("it could not be started: {}", made.error().message()));
+        auto made = Program::start(launch, limits);
+        if (!made) return end(std::format("it could not be started: {}", made.error()));
         program.emplace(std::move(*made));
         // Its first answer says it is there.
         hello = ++number;
         write(std::format(R"({{"re":{},"op":"subjects"}})", hello));
     }
-    // A line sent; a program that reads no more has ended, or is ending: its status says why.
     void write(std::string line) {
         line += '\n';
-        if (program) (void)program->write(line);
+        if (program) program->write(line);
     }
     void send(std::uint64_t re, Asked& one) {
         one.sent = Clock::now();
@@ -221,9 +192,9 @@ struct Service::Impl {
     void read() {
         // The records that are there; each whole line one.
         while (program) {
-            auto some = program->read_output_for(std::chrono::milliseconds(0));
-            if (!some || !*some || (*some)->empty()) break;
-            out += **some;
+            const std::string some = program->output();
+            if (some.empty()) break;
+            out += some;
             for (std::size_t line = out.find('\n'); line != std::string::npos && program; line = out.find('\n')) {
                 std::string whole = out.substr(0, line);
                 out.erase(0, line + 1);
@@ -231,9 +202,9 @@ struct Service::Impl {
             }
         }
         while (program) {
-            auto some = program->read_error_for(std::chrono::milliseconds(0));
-            if (!some || !*some || (*some)->empty()) break;
-            err += **some;
+            const std::string some = program->errors();
+            if (some.empty()) break;
+            err += some;
             for (std::size_t line = err.find('\n'); line != std::string::npos; line = err.find('\n')) {
                 std::string whole = err.substr(0, line);
                 err.erase(0, line + 1);
@@ -248,14 +219,13 @@ struct Service::Impl {
         read();
         if (!program) return;
         const auto now_at = Clock::now();
-        if (const auto status = program->try_wait(); status && *status) {
+        if (const auto how = program->ended()) {
             read();  // what it wrote before it ended
-            const process::exit_status how = **status;
             std::string reason = !cause.empty()                                              ? cause
-                                 : how.limit == process::limit_kind::memory ? std::format("it went past the memory it may use ({})", size_text(limits.memory_bytes))
-                                 : how.limit == process::limit_kind::processor ? std::format("it went past the processor time it may use ({} ms)", limits.processor.count())
-                                 : how.by_environment                       ? std::format("the system ended it (condition {})", how.code)
-                                                                            : std::format("it ended with {}", how.code);
+                                 : how->past == Program::End::Bound::memory ? std::format("it went past the memory it may use ({})", size_text(limits.memory_bytes))
+                                 : how->past == Program::End::Bound::processor ? std::format("it went past the processor time it may use ({} ms)", limits.processor.count())
+                                 : how->by_environment                      ? std::format("the system ended it (condition {})", how->code)
+                                                                            : std::format("it ended with {}", how->code);
             if (!last_error.empty()) reason += std::format(": {}", last_error);
             return end(std::move(reason));
         }
@@ -298,9 +268,7 @@ void Service::stop() {
     impl.run.set(life().run, 0);
     impl.enter();
     if (!impl.program) return;
-    // Its input ended is how it is asked to end; what does not, is ended.
-    impl.program->close_input();
-    if (const auto ended = impl.program->wait_for(std::chrono::milliseconds(200)); !ended || !*ended) impl.program->kill();
+    impl.program->stop();
     impl.program.reset();
 }
 ServiceState Service::state() const noexcept { return impl_->state(); }

@@ -58,8 +58,34 @@ std::vector<plugin::cts::Provided> project_plugins() {
 }
 
 int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err) {
-    const std::filesystem::path dir = mcpplibs::os::fs::from_utf8(arguments.value("dir").value_or("."));
+    std::filesystem::path dir = mcpplibs::os::fs::from_utf8(arguments.value("dir").value_or("."));
+    // Another's project (`--join`): this participant's copy of it, kept for the next time.
+    std::optional<editors::Following::Options> follows;
+    if (arguments.value("join")) {
+        auto asked = joining(arguments, err);
+        if (!asked) {
+            err << std::format("mstudio open: {}\n", asked.error());
+            return 2;
+        }
+        follows = std::move(*asked);
+        if (!arguments.value("dir"))
+            dir = mcpplibs::os::dirs::data().value_or(std::filesystem::temp_directory_path()) / "mstudio" / "shared" / follows->invitation.authority.hex().substr(0, 16);
+        std::error_code made;
+        std::filesystem::create_directories(dir, made);
+    }
+    const std::optional<std::string> share = arguments.value("share");
+    std::optional<openas::Actor> person;
+    if (const auto named = arguments.value("as")) {
+        person = openas::parse(*named);
+        if (!person || person->kind != openas::Kind::person) {
+            err << std::format("mstudio open: `--as {}` is a person as openas writes one (person:ana)\n", *named);
+            return 2;
+        }
+    } else if (share) {
+        person = openas::Actor{openas::Kind::person, "owner", {}};
+    }
     Opening opening{.directory = dir, .domains = domains(), .plugins = {}, .installed = installed_plugins(dir), .carried = {}, .document = arguments.value("document").value_or(""),
+                    .follows = std::move(follows), .person = person,
                     .told = [&err](std::string_view what) { err << std::format("mstudio open: {}\n", what); }};
     if (const auto given = arguments.value("plugins")) opening.plugins.push_back(mcpplibs::os::fs::from_utf8(*given));
     // The workbench's own designers, laid once in this user's cache.
@@ -122,32 +148,21 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
     spec.title = "Meng Studio";
     spec.size = {1280, 800};
     spec.view = [&studio] { return editors::window(studio); };
-    // Shared with other machines (`--share HOST:PORT`, CO1): the window is the workspace's authority, what participants
-    // ask served each frame; its address and key said on the output as it starts.
-    std::unique_ptr<meng::agent::remote::Authority> authority;
-    const std::optional<std::string> share = arguments.value("share");
+    // Shared with other machines (`--share HOST:PORT`, CO1): the window is the project's authority; its address and key
+    // said on the output as it starts.
     const std::string address = arguments.value("address").value_or("");
-    spec.setup = [&project, &studio, &authority, share, address, &out, &err](omui::Runtime& runtime) {
+    const std::string tls = arguments.value("tls").value_or("");
+    spec.setup = [&project, share, address, tls, &out, &err](omui::Runtime& runtime) {
         project.attach(runtime);
-        if (share) {
-            auto started = share_workbench(studio, *share, address, err);
-            if (!started) {
-                err << std::format("mstudio open: not shared: {}\n", started.error());
-                return;
-            }
-            authority = std::move(*started);
-            out << std::format(R"({{"shared":{{"at":{},"authority":{}}}}})", mlibs::json::quote(authority->local().to_string()),
-                               mlibs::json::quote(authority->public_key().hex()))
-                << '\n' << std::flush;
-            // What participants asked, served at the window's safe point, about each frame (until it stops sharing).
-            auto tick = std::make_shared<std::function<void()>>();
-            *tick = [&runtime, &authority, weak = std::weak_ptr<std::function<void()>>(tick)] {
-                if (!authority) return;
-                (void)authority->poll();
-                if (const auto next = weak.lock()) runtime.ambient_after(omui::seconds(1.0 / 120.0), [next] { (*next)(); });
-            };
-            (*tick)();
+        if (!share) return;
+        auto options = sharing(*share, address, tls, err);
+        const auto started = options ? project.share(std::move(*options)) : std::expected<meng::agent::remote::Authority*, std::string>(std::unexpected(options.error()));
+        if (!started) {
+            err << std::format("mstudio open: not shared: {}\n", started.error());
+            return;
         }
+        out << std::format(R"({{"shared":{{"at":{},"authority":{}}}}})", mlibs::json::quote((*started)->local().to_string()), mlibs::json::quote((*started)->public_key().hex())) << '\n'
+            << std::flush;
     };
     // The layout's other windows (an area detached) on the desktop beside the first, followed while it runs.
     std::optional<editors::FollowedWindows> followed;
@@ -155,11 +170,7 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
         followed.emplace(studio, editors::WindowsHost{.open = [&windows](std::string_view id, std::string_view title) { return windows.open(id, title); },
                                                       .close = [&windows](std::string_view id) { windows.close(id); }});
     };
-    spec.teardown = [&project, &studio, &followed, &authority](omui::Runtime& runtime) {
-        if (authority) {
-            studio.remove_subject(&authority->subject());
-            authority.reset();
-        }
+    spec.teardown = [&project, &followed](omui::Runtime& runtime) {
         followed.reset();
         project.detach(runtime);
     };

@@ -17,7 +17,7 @@ No picture of its own yet: its course is shown by the system's page in [meng-eng
 | The same workbench in a browser: the editors, the domains, the script plugins with their bounds, over a project the page keeps; what is not saved yet is said, and all that was is there after a reload | experimental | [page_test](apps/mstudio-page/tests/page_test.cpp), [project_test](modules/project/tests/project_test.cpp) |
 | A workbench shared with another machine: an invitation, encrypted sessions, grants by place, time and budget, a signed book of what was done | preview | [remote_test](apps/mstudio/tests/cli/remote_test.cpp), [workbench_test](tests/workbench_test.cpp) |
 | A plugin may be a program of its own, in any language: spoken to by the agent kernel's protocol, held to its memory, processor time and network, started again after an end and given up after three; any editor edits its design | preview | [service_test](tests/service_test.cpp), [tables](examples/tables) |
-| Plugins packed, signed by their publisher and installed only when every byte is what was signed | preview | [bundle_test](apps/mstudio/tests/cli/bundle_test.cpp) |
+| Plugins packed, signed by their publisher and installed only when every byte is what was signed; a catalogue lists what a directory has, searched and installed from by name | preview | [bundle_test](apps/mstudio/tests/cli/bundle_test.cpp), [plugins_test](apps/mstudio/tests/cli/plugins_test.cpp) |
 | A settings page designed live by an agent, checked against the person's expectations | stable | [live_design_test](examples/live-design/tests/live_design_test.cpp) |
 
 ## Start
@@ -64,10 +64,11 @@ The workbench's plugins are made, checked and served from the same command (the 
 | [mstudio.project](modules/project) | preview | A project opened as a workbench: its domains, each by feature, the designers carried with the program, its plugins, its layout as the person left it; what the command and the page both open |
 | [mstudio.designer](modules/designer) | preview | The designer: `design.*` and its catalog, the history, previews and variants, the timeline, the show; it fills omui's designer slot and passes its suite |
 | [mstudio.workspace](modules/workspace) | experimental | Live Design across domains: an interface's and an animation's documents in one workspace under one history |
-| [mstudio.cli](apps/mstudio) | preview | The command `mstudio`: `open`, `plugin new`, `plugin check`, `plugin dev`, `design sync`, `design film`, `agent`, `mcp` |
+| [mstudio.cli](apps/mstudio) | preview | The command `mstudio`: `open`, `plugin new`, `plugin check`, `plugin dev`, `plugin index`, `plugin list`, `pack`, `install`, `design sync`, `design film`, `agent`, `mcp` |
 | [mstudio.page](apps/mstudio-page) | experimental | The workbench in a browser, over a project the page's own store keeps |
 | [mstudio.player](apps/mstudio-player) | preview | The development player: omui's player with the designer linked (`mstudio-player --manifest DIR --dev`) |
 | [mstudio.devhost](apps/mstudio-devhost) | stable | The development host for C++ applications (`mstudio-devhost --project DIR`) |
+| [examples/plugins](examples/plugins) | preview | Four script plugins to begin from, one of each role: `contrast`, `palette`, `align`, `audit`; not packages, directories a workbench opens |
 | [mstudio.example.tables](examples/tables) | preview | A project's CSV tables as a designed subject in a program of its own: the service plugin to begin from |
 | [mstudio.example.live_design](examples/live-design) | stable | A subscription settings page designed live by an agent ([examples](examples/README.md)) |
 

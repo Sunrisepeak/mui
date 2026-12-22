@@ -11,4 +11,15 @@ export namespace omui::devtools::program {
 
 [[nodiscard]] std::vector<mlibs::devtools::program::Command> commands();
 
+// `ask-page` (ask_page.cpp): a page asked as its agents ask it, from a command line.
+struct AskPage {
+    std::string page;                  // the packed page's directory, or its address
+    std::filesystem::path profile;     // the browser's, kept between calls (none: one of the call's own)
+    std::vector<std::string> requests; // each one JSON object
+    std::filesystem::path chrome;
+    std::chrono::milliseconds wait{60000}, settle{800};  // until it answers; what it is given after it does, and before it goes
+};
+// Each request's records, a line each, on `out`; the largest exit code of their results (2: a request, or the page, is none).
+int ask_page(const AskPage& asked, std::ostream& out, std::ostream& err);
+
 }  // namespace omui::devtools::program

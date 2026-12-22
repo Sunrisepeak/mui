@@ -3,6 +3,7 @@ module meng.agent;
 
 import std;
 import mcpplibs.os;
+import mlibs.base64;
 import mlibs.hash;
 import mlibs.json;
 
@@ -359,6 +360,14 @@ std::expected<std::string, std::string> History::branch(std::string_view name, s
     return *commit;
 }
 
+std::expected<std::string, std::string> History::move_branch(std::string_view name, std::string_view at) {
+    if (!ref("heads", name)) return std::unexpected(std::format("no branch `{}`", name));
+    auto commit = resolve(at);
+    if (!commit) return std::unexpected(commit.error());
+    if (auto written = write(directory_ / "refs" / "heads" / path_of(name), *commit + "\n"); !written) return std::unexpected(written.error());
+    return *commit;
+}
+
 std::expected<std::string, std::string> History::switch_to(std::string_view branch_name) {
     const auto last = ref("heads", branch_name);
     if (!last) return std::unexpected(std::format("no branch `{}`", branch_name));
@@ -490,6 +499,110 @@ std::vector<std::string> History::retained(double now) const {
 
 // ── a workspace: domains' sources under one history ──
 
+bool is_text(std::string_view bytes) noexcept {
+    for (std::size_t at = 0; at < bytes.size();) {
+        const auto first = static_cast<unsigned char>(bytes[at]);
+        const std::size_t length = first < 0x80 ? 1 : first >= 0xC2 && first < 0xE0 ? 2 : first >= 0xE0 && first < 0xF0 ? 3 : first >= 0xF0 && first < 0xF5 ? 4 : 0;
+        if (first == 0 || length == 0 || at + length > bytes.size()) return false;
+        char32_t code = length == 1 ? first : first & (0x7Fu >> length);
+        for (std::size_t more = 1; more < length; ++more) {
+            const auto next = static_cast<unsigned char>(bytes[at + more]);
+            if ((next & 0xC0) != 0x80) return false;
+            code = (code << 6) | (next & 0x3F);
+        }
+        if ((length == 3 && code < 0x800) || (length == 4 && (code < 0x10000 || code > 0x10FFFF)) || (code >= 0xD800 && code < 0xE000)) return false;
+        at += length;
+    }
+    return true;
+}
+
+std::string source_hash(std::string_view text) { return std::format("{:016x}", mlibs::hash::fnv1a(text)); }
+
+SourceChanges changes_between(const std::map<std::string, std::string>& from, const std::map<std::string, std::string>& to) {
+    SourceChanges out;
+    for (const auto& [path, text] : to)
+        if (const auto was = from.find(path); was == from.end() || was->second != text) out.emplace(path, text);
+    for (const auto& [path, text] : from)
+        if (!to.contains(path)) out.emplace(path, std::nullopt);
+    return out;
+}
+std::map<std::string, std::string> with_changes(std::map<std::string, std::string> texts, const SourceChanges& changes) {
+    for (const auto& [path, text] : changes) {
+        if (text) texts.insert_or_assign(path, *text);
+        else texts.erase(path);
+    }
+    return texts;
+}
+std::string source_json(std::string_view bytes) {
+    if (is_text(bytes)) return json_text(bytes);
+    return std::format(R"({{"base64":{}}})", json_text(mlibs::base64::encode(std::span(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()))));
+}
+std::string json_of(const SourceChanges& changes) {
+    std::string out;
+    for (const auto& [path, text] : changes) out += std::format("{}{}:{}", out.empty() ? "" : ",", json_text(path), text ? source_json(*text) : std::string("null"));
+    return std::format("{{{}}}", out);
+}
+std::expected<std::optional<std::string>, std::string> read_source(mlibs::json::Node value) {
+    if (!value || value.is_null()) return std::nullopt;
+    if (auto text = value.text()) return std::move(*text);
+    const auto coded = value["base64"].text();
+    if (!coded) return std::unexpected(std::string("a source is its whole text, {\"base64\": …} where its bytes are no text, or null to take it out"));
+    const auto bytes = mlibs::base64::decode(*coded);
+    if (!bytes) return std::unexpected(bytes.error());
+    return std::string(bytes->begin(), bytes->end());
+}
+std::expected<SourceChanges, std::string> read_source_changes(mlibs::json::Node given) {
+    if (!given.is_object()) return std::unexpected(std::string("sources are given as an object, each one's path to its whole text"));
+    SourceChanges out;
+    for (const auto& [path, value] : given.members()) {
+        auto text = read_source(value);
+        if (!text) return std::unexpected(std::format("`{}`: {}", path, text.error()));
+        out.emplace(path, std::move(*text));
+    }
+    return out;
+}
+std::string expectation(const SourceChanges& changes, const std::map<std::string, std::string>& texts) {
+    std::string out;
+    for (const auto& [path, text] : changes) {
+        const auto found = texts.find(path);
+        out += std::format("{}{}:{}", out.empty() ? "" : ",", json_text(path), found == texts.end() ? std::string("null") : std::format("\"{}\"", source_hash(found->second)));
+    }
+    return std::format("{{{}}}", out);
+}
+std::vector<std::string> not_as_expected(mlibs::json::Node expects, const std::map<std::string, std::string>& texts) {
+    std::vector<std::string> out;
+    for (const auto& [path, hash] : expects.members()) {
+        const auto found = texts.find(std::string(path));
+        const bool same = found == texts.end() ? hash.is_null() : hash.text() == source_hash(found->second);
+        if (!same) out.emplace_back(path);
+    }
+    return out;
+}
+
+Merged merge_lines(const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours, const std::map<std::string, std::string>& theirs) {
+    Merged out{.texts = {}, .conflicts = {}, .by_lines = true};
+    std::set<std::string> paths;
+    for (const auto& [path, text] : ours) paths.insert(path);
+    for (const auto& [path, text] : theirs) paths.insert(path);
+    for (const std::string& path : paths) {
+        // A source a side has not is one it removed (or never had): its text there is none.
+        const bool in_ours = ours.contains(path), in_theirs = theirs.contains(path);
+        const TextMerge result = merge_text(base.contains(path) ? base.at(path) : std::string(), in_ours ? ours.at(path) : std::string(), in_theirs ? theirs.at(path) : std::string());
+        if (result.conflict) {
+            out.conflicts.push_back({.address = path, .property = {}, .base = "null", .ours = "null", .theirs = "null", .take_theirs = {}});
+            if (in_ours) out.texts.emplace(path, ours.at(path));
+        } else if (!result.text.empty() || (in_ours && in_theirs)) {
+            out.texts.emplace(path, result.text);
+        }
+    }
+    return out;
+}
+std::expected<Merged, std::string> merged(Sources& sources, const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours,
+                                          const std::map<std::string, std::string>& theirs) {
+    if (auto structured = sources.merge(base, ours, theirs)) return std::move(*structured);
+    return merge_lines(base, ours, theirs);
+}
+
 std::expected<void, std::string> Workspace::mount(std::string name, Sources& sources) {
     const bool named = !name.empty() && std::ranges::all_of(name, [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_'; });
     if (!named) return std::unexpected(std::format("`{}` is no domain's name: letters, digits, '-' and '_'", name));
@@ -556,20 +669,11 @@ std::optional<std::expected<Merged, std::string>> Workspace::merge(const std::ma
             }
             continue;
         }
-        // By lines, a source at a time: a source one side removed and the other left as it was is removed.
-        std::set<std::string> paths;
-        for (const auto& [path, text] : mine) paths.insert(path);
-        for (const auto& [path, text] : yours) paths.insert(path);
-        for (const std::string& path : paths) {
-            const bool in_mine = mine.contains(path), in_yours = yours.contains(path);
-            const TextMerge result = merge_text(was.contains(path) ? was.at(path) : std::string(), in_mine ? mine.at(path) : std::string(),
-                                                in_yours ? yours.at(path) : std::string());
-            if (result.conflict) {
-                out.conflicts.push_back({.address = std::format("{}/{}", name, path), .property = {}, .base = "null", .ours = "null", .theirs = "null", .take_theirs = {}});
-                if (in_mine) out.texts.emplace(std::format("{}/{}", name, path), mine.at(path));
-                continue;
-            }
-            if (!result.text.empty() || (in_mine && in_yours)) out.texts.emplace(std::format("{}/{}", name, path), result.text);
+        Merged lines = merge_lines(was, mine, yours);
+        for (auto& [path, text] : lines.texts) out.texts.emplace(std::format("{}/{}", name, path), std::move(text));
+        for (MergeConflict& conflict : lines.conflicts) {
+            conflict.address = std::format("{}/{}", name, conflict.address);
+            out.conflicts.push_back(std::move(conflict));
         }
     }
     if (!any) return std::nullopt;

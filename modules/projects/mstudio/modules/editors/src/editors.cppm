@@ -55,16 +55,23 @@ public:
         bool done = false;
         bool later = false;  // not answered yet: a service's answer comes when it comes, and what it changed shows then
         std::string data, code, text;
+        std::string next;    // the ways out of a refusal, a JSON array of {why, request}
     };
     // A request as the person sends it: decided and recorded as an agent's. After a change, the signals below are
     // read again.
     Reply ask(std::string_view request);
+    // A reading for a view, asked each time the view is made: as `ask`; where the answer comes later — a subject on another
+    // machine — the last one it gave, and the view, which follows `answered`, is made again with the new one when it comes.
+    Reply look(std::string_view request);
+    omui::Signal<std::uint64_t> answered = omui::signal<std::uint64_t>(0);
 
     [[nodiscard]] Workbench& workbench() noexcept;
     // The session the person's requests go through, and the subjects it holds (the workbench first).
     [[nodiscard]] meng::agent::SubjectSession& session() noexcept;
     // The workbench and the domains: what the application serves agents beside its interface.
     [[nodiscard]] std::vector<meng::agent::Subject*> subjects() const;
+    // Those, and the ones held beside them (add_subject): every subject the person's requests reach.
+    [[nodiscard]] std::vector<meng::agent::Subject*> held() const;
     // A subject the person's session holds beside them, served with them (a workspace's authority when the workbench
     // is shared: its `authority.*`); taken out again.
     void add_subject(meng::agent::Subject* subject);
@@ -124,6 +131,8 @@ public:
     omui::Signal<std::string> policy = omui::signal<std::string>("");
     // What of the project is not saved yet (none: nothing told how its files are kept): the status bar's.
     omui::Signal<std::optional<Unsaved>> unsaved = omui::signal<std::optional<Unsaved>>(std::nullopt);
+    // How this window follows a project shared elsewhere (`Following::link`), as the status bar says it ("" it follows none).
+    omui::Signal<std::string> followed = omui::signal<std::string>("");
     // Who else is where (the design 2026-12-20, O2): every other participant's selection and every claim held, by
     // address, each actor in the colour of the order it came in. What shows an address marks it (presence_at).
     omui::Signal<std::vector<omui::PresenceMark>> presence = omui::signal<std::vector<omui::PresenceMark>>({});
@@ -181,7 +190,8 @@ using EditorView = std::function<omui::Element(Studio& studio, const Area& area)
 // sent as the person's request) and `source` (`sources`: the domain's sources as text, read only); `history` (what
 // differs since a state marked, by address, from the structure and properties of the two states; the book of
 // changes by batch, an agent's marked until a person reviews it; one's own last change taken back),
-// `participants` (who is here, each agent's level, what waits for the person's answer, a stop for all) and
+// `participants` (who is here, each agent's level, what waits for the person's answer, a stop for all), `plugins` (the
+// plugins here, turned on and off; a program asked about first) and
 // `activity` (the book of facts, each with the basis it was decided on).
 void add_editors(Workbench& workbench);
 // The components a plugin's view document may name, registered once: the base set and the editors' own widgets (the
@@ -229,6 +239,10 @@ void register_components();
 [[nodiscard]] omui::Element annotations(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element participants(Studio& studio, const Area& area);
 [[nodiscard]] omui::Element activity(Studio& studio, const Area& area);
+// The plugins (`plugins`, plugins.cpp): each one here with its version, what it is, what it may do and its state; turned
+// on, off and read again by a press. One that is a program, or that an agent wrote, says what it would run and starts
+// at the person's yes alone.
+[[nodiscard]] omui::Element plugins(Studio& studio, const Area& area);
 // The asset browser (`assets`): the project's assets with their thumbnails, kind, licence and where each is used,
 // searched by any of them; an asset not yet reviewed is marked reviewed by a person here (`asset.review`).
 [[nodiscard]] omui::Element assets(Studio& studio, const Area& area);
@@ -276,6 +290,53 @@ void detach(Studio& studio, omui::Runtime& runtime);
 // revocations) is held beside them in the person's session. What participants ask is served when its owner polls
 // (`Authority::poll`: the window's, each frame). Error: the workbench governs no agents yet, or it cannot listen.
 [[nodiscard]] std::expected<std::unique_ptr<meng::agent::remote::Authority>, std::string> authority_for(Studio& studio, meng::agent::remote::AuthorityOptions options);
+
+// The other side of `authority_for`: a workbench that follows the project an authority shares (CO1). What is seen is here
+// — the domains over a copy of the project's texts, drawn at once whatever the link — and what is decided is there: a
+// change asked in this window, by its person, an agent or a plugin, shows at once and is sent on, the same request, to
+// be decided, kept and signed by the authority; refused there, it is taken back here, saying why. What the others change
+// is taken in as the authority tells it, and who is where is shown as in one window. Away from the authority the work
+// goes on here; back, it is merged with what changed there meanwhile as each domain knows its structure, and where both
+// changed one place it is offered as a branch (`offline/<who>/<when>`) for a person to merge.
+//
+//     Following following(studio, project_history, {.invitation = …, .code = …, .identity = …});
+//     following.poll();   // each frame: nothing here waits
+class Following {
+public:
+    struct Options {
+        meng::agent::remote::Invitation invitation;
+        std::string code;                   // the one-time code it came with, where it has one
+        mlibs::crypto::SigningKey identity;  // who joins; the same key again is the same participant
+        std::filesystem::path kept;         // where what was last agreed is kept, so that what is made in a window that closes while away is merged when it opens again
+        std::function<void(std::string_view)> told;
+        meng::agent::remote::Opens opens = {};  // what opens its connection (none: `ws://`, and in a page `wss://`)
+    };
+    // `project`: the domains' sources in this window as one, not served by the studio — there `project` is the authority's.
+    // The studio's person is the one the invitation admits.
+    Following(Studio& studio, ProjectHistory& project, Options options);
+    ~Following();
+    Following(const Following&) = delete;
+    Following& operator=(const Following&) = delete;
+    // At the owner's safe point, each frame.
+    void poll();
+
+    enum class State : std::uint8_t { joining, here, away, refused };
+    struct Link {
+        State state = State::joining;
+        std::string as;                    // who this window is there
+        std::string why;                   // why it is away or refused, or the last change not taken
+        std::string offered;               // the branch what was made while away is offered as ("" none)
+        std::size_t waiting = 0;           // changes asked and not answered
+        std::optional<double> round_trip;  // the link's, in milliseconds
+    };
+    [[nodiscard]] Link link() const;
+
+    struct Impl;
+
+private:
+    std::unique_ptr<Impl> impl_;
+};
+[[nodiscard]] std::string_view name_of(Following::State state) noexcept;
 
 // An address as an element id: each '/' a '.', each other character an id cannot have ('agent:helper') a '_'.
 [[nodiscard]] std::string id_of(std::string_view address);

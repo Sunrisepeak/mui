@@ -10,7 +10,7 @@ import omui.cli;
 import openas;
 import std;
 import mstudio.plugin.cts;
-import mstudio.editors;  // the window made the workspace's authority (share_workbench)
+import mstudio.editors;  // a project another shares, followed (joining)
 export import meng.agent;
 
 export namespace mstudio::cli {
@@ -58,6 +58,16 @@ int run_player(const std::filesystem::path& app, std::vector<std::string> player
 // An agent that runs `plugin new` is the plugin's author, whatever `--author` says (the design 2026-12-20 §13.8).
 int plugin_new(const meng::agent::Arguments& arguments, const openas::Actor& actor, std::ostream& out, std::ostream& err);
 int plugin_check(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+// mstudio plugin index | list (catalogue.cpp): a directory's bundles as a catalogue (plugins@1), and what one has. The
+// text in it is its publishers': it is answered as content (openas §6.8). `find_in` is where `install --from` reads a
+// plugin's bundle: beside the catalogue, the bytes and the publisher it says.
+int plugin_index(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+int plugin_list(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+struct Listed {
+    std::filesystem::path bundle;
+    std::string publisher, hash;  // as hex; `hash`, the file's SHA-256
+};
+[[nodiscard]] std::expected<Listed, std::string> find_in(const std::filesystem::path& catalogue, std::string_view name);
 int plugin_dev(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 // mstudio connect (connect.cpp): an agent client's configuration given `mstudio mcp` as a server, beside its others.
 int connect(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
@@ -70,6 +80,7 @@ std::vector<std::string> installed_plugins(const std::filesystem::path& project)
 // the window made the workspace's authority (listening at `listen`, reached at `address`).
 int join(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 int relay(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
-std::expected<std::unique_ptr<meng::agent::remote::Authority>, std::string> share_workbench(editors::Studio& studio, std::string_view listen, std::string_view address,
-                                                                                         std::ostream& err);
+[[nodiscard]] std::expected<meng::agent::remote::AuthorityOptions, std::string> sharing(std::string_view listen, std::string_view address, std::string_view tls, std::ostream& err);
+// open --join: the invitation in a file, its code and who joins on it.
+[[nodiscard]] std::expected<editors::Following::Options, std::string> joining(const meng::agent::Arguments& arguments, std::ostream& err);
 }  // namespace mstudio::cli

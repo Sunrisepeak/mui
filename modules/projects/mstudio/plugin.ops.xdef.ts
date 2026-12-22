@@ -87,10 +87,13 @@ export default defineOps({
       params: [
         { name: "to", type: "string", doc: "a branch, a tag or a commit" },
         { name: "force", type: "bool", doc: "drop changes not committed", optional: true },
+        { name: "at", type: "string", doc: "with a branch: the commit to put it at (what the undo of a merge asks)", optional: true },
+        { name: "texts", type: "json", doc: "changes not committed to have there besides, path → text (what an undo puts back)", optional: true },
+        { name: "expects", type: "json", doc: "path → the hash its text has now, as an answer gave it; refused as a conflict where one is another by now", optional: true },
       ],
       result: "json",
       cost: "bounded",
-      undo: "plugin.history.switch back",
+      undo: "the answer's `undo`: plugin.history.switch back",
       examples: [{ op: "plugin.history.switch", to: "main" }],
     },
     {
@@ -100,7 +103,7 @@ export default defineOps({
       params: [{ name: "to", type: "string", doc: "a commit: an id, a tag, a branch, or name~n" }],
       result: "json",
       cost: "bounded",
-      undo: "plugin.history.revert to the commit it made the step from",
+      undo: "the answer's `undo`: plugin.history.switch back, the branch at the commit it was at",
       examples: [{ op: "plugin.history.revert", to: "HEAD~1" }],
     },
     {
@@ -122,7 +125,7 @@ export default defineOps({
       params: [{ name: "from", type: "string", doc: "a branch (or a commit)" }],
       result: "json",
       cost: "bounded",
-      undo: "plugin.history.revert to HEAD~1",
+      undo: "the answer's `undo`: plugin.history.switch back, the branch at the commit it was at",
       examples: [{ op: "plugin.history.merge", from: "helper/try" }],
     },
     {

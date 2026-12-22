@@ -325,6 +325,19 @@
           ]
         },
         {
+          "name": "edit",
+          "about": "one agent sets the ball's colour ten times a second, nothing else moving: how long from an edit asked to the window presenting it, seen from outside (the plan 2026-12-21's EV5)",
+          "agents": [
+            {
+              "every_ms": 100,
+              "requests": [
+                { "op": "document.set", "node": "bounce/objects/ball", "property": "fill", "value": "#2266ff" },
+                { "op": "document.set", "node": "bounce/objects/ball", "property": "fill", "value": "#ff6600" }
+              ]
+            }
+          ]
+        },
+        {
           "name": "timeline-designer",
           "about": "the design 2026-12-20 §20 items 6–7 in a real window: the timeline designer (modules/plugins/animation, the plugin an agent wrote) opened below the preview over the examples' reel, one agent moving the reel's last clip every 50 ms (each move a timeline.edit the designer's rows follow), one reading its clips",
           "args": [

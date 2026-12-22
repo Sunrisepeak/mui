@@ -7,6 +7,7 @@ import { definePlugin } from "mstudio/define";
 
 export default definePlugin({
   name: "world.panel",
+  summary: "A world played from the editor: seats, steps and consequences",
   version: "0.1.0",
   role: "view",
   tier: "script",

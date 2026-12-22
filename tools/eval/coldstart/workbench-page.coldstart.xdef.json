@@ -1,0 +1,42 @@
+{
+  "set": "workbench-page",
+  "doc": "Meng Studio's workbench in a page (WB2, acceptance 18): a fresh agent session with no skill and no files, given only a way to send the page a request, finds the project's animation, changes it and arranges the window, and leaves it saved — each request a visit of its own, so what it did has to be kept in the browser. Checked afterwards by the same door. The packed page's directory is OMUI_PAGE.",
+  "package": "omui.devtools",
+  "program": "omui-devtools",
+  "setup": [],
+  "wrapper": {
+    "name": "page",
+    "args": ["ask-page", "--profile", "{dir}/profile"],
+    "words": true
+  },
+  "check_args": ["ask-page", "--profile", "{dir}/profile", "{request}"],
+  "intro": "An editor runs in a browser's page. ./page sends the page a request and prints its answer: ./page '{\"op\":\"subjects\"}'. A request is one JSON object with its \"op\"; the answer is JSON records, a line each, the last its result. Several requests may be given at once, each an argument. Each ./page opens the page anew, as a person coming back to it does.",
+  "max_turns": 40,
+  "timeout": 1200,
+  "tasks": [
+    {
+      "id": "blue-ball",
+      "goal": "The project open in the editor holds one animation. Make its ball blue (#2266ff) and have it end at x 300 instead of where it ends now; leave the rest of the animation as it is. Open the history editor to the right of the preview. When everything you did is saved in the browser, end your last message with SAVED: yes.",
+      "answer": "SAVED: yes",
+      "checks": [
+        {
+          "request": { "op": "props", "subject": "document", "at": "welcome/objects/ball", "names": ["fill"] },
+          "at": "/data/properties/0/value",
+          "equals": "#2266ff"
+        },
+        {
+          "request": { "op": "sources", "subject": "document" },
+          "at": "/data/texts/welcome.animation.xdef.json",
+          "contains": "\"to\": [300, 226]"
+        },
+        {
+          "request": { "op": "sources", "subject": "document" },
+          "at": "/data/texts/welcome.animation.xdef.json",
+          "contains": "\"id\": \"ground\", \"shape\": { \"rect\": [400, 4] }, \"fill\": \"#3a4152\""
+        },
+        { "request": { "op": "workbench.layout.get" }, "at": "/data/workbench/windows/0/root", "contains": "history" },
+        { "request": { "op": "workbench.saved" }, "at": "/data/unsaved", "equals": 0 }
+      ]
+    }
+  ]
+}

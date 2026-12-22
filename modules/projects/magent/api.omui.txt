@@ -78,6 +78,12 @@ namespace meng::agent::remote {
     [[nodiscard]] std::string json() const;
   };
   [[nodiscard]] std::expected<Invitation, std::string> read_invitation(std::string_view json);
+  [[nodiscard]] std::string join_route(const Invitation& invitation, std::string_view code);
+  struct JoinRoute {
+    Invitation invitation;
+    std::string code;
+  };
+  [[nodiscard]] std::expected<std::optional<JoinRoute>, std::string> read_join_route(std::string_view route);
   struct Trust {
     std::map<std::string, mlibs::crypto::PublicKey, std::less<>> bound;
     std::vector<mlibs::crypto::PublicKey> revoked;
@@ -113,6 +119,7 @@ namespace meng::agent::remote {
     mcpplibs::os::net::endpoint at{…};
     std::string target = "/agent";
     std::string address;
+    decltype(mlibs::http::ServerOptions::secure) secure;
     std::function<std::expected<Participant, std::string>(const mlibs::crypto::PublicKey& identity)> admit;
     Trust trust;
     std::optional<Handoff> handoff;
@@ -143,6 +150,7 @@ namespace meng::agent::remote {
     [[nodiscard]] std::expected<Handoff, std::string> hand_off(const mlibs::crypto::PublicKey& to, std::string at, std::optional<mlibs::crypto::Signature> by_owner = std::nullopt);
     [[nodiscard]] std::optional<Handoff> moved() const;
     [[nodiscard]] const std::optional<Handoff>& took_over() const noexcept;
+    void serve(std::vector<Subject*> subjects);
     std::size_t poll();
     [[nodiscard]] std::size_t connected() const;
     void close();
@@ -151,6 +159,7 @@ namespace meng::agent::remote {
   };
   struct Pushed {
     std::vector<std::string> changes;
+    std::string sources;
     std::uint64_t cursor = 0;
     bool lost = false;
     std::size_t coalesced = 0;
@@ -160,11 +169,16 @@ namespace meng::agent::remote {
     std::string line;
     mlibs::crypto::Signature signature;
   };
+  using Opens = std::function<std::expected<mlibs::http::Link, std::string>(std::string_view address)>;
+  class Joining;
   class RemoteSession final : public Session {
     [[nodiscard]] static std::expected<std::unique_ptr<RemoteSession>, std::string> connect(mcpplibs::os::net::endpoint at, std::string_view target, const mlibs::crypto::SigningKey& identity, const mlibs::crypto::PublicKey& authority, std::chrono::milliseconds patience = std::chrono::milliseconds(5000));
-    [[nodiscard]] static std::expected<std::unique_ptr<RemoteSession>, std::string> join(const Invitation& invitation, const mlibs::crypto::SigningKey& identity, std::string_view code = {…}, std::chrono::milliseconds patience = std::chrono::milliseconds(5000));
+    [[nodiscard]] static std::expected<std::unique_ptr<RemoteSession>, std::string> join(const Invitation& invitation, const mlibs::crypto::SigningKey& identity, std::string_view code = {…}, std::chrono::milliseconds patience = std::chrono::milliseconds(5000), Opens opens = {…});
     ~RemoteSession() override;
     void request(std::string_view line, const Reply& reply) override;
+    void live() noexcept;
+    void poll() override;
+    [[nodiscard]] const std::string& lost() const noexcept;
     [[nodiscard]] Sealed seal(std::string_view line);
     void send(const Sealed& sealed, const Reply& reply);
     [[nodiscard]] const std::vector<std::uint8_t>& binding() const noexcept;
@@ -177,6 +191,15 @@ namespace meng::agent::remote {
     [[nodiscard]] std::optional<double> round_trip() const noexcept;
     struct State;
     explicit RemoteSession(std::unique_ptr<State> state);
+  };
+  class Joining {
+    [[nodiscard]] static std::expected<Joining, std::string> connect(std::string_view address, const mlibs::crypto::SigningKey& identity, const mlibs::crypto::PublicKey& authority, Opens opens = {…});
+    [[nodiscard]] static std::expected<Joining, std::string> join(const Invitation& invitation, const mlibs::crypto::SigningKey& identity, std::string_view code = {…}, Opens opens = {…});
+    Joining(Joining&&) noexcept;
+    Joining& operator=(Joining&&) noexcept;
+    ~Joining();
+    [[nodiscard]] std::expected<std::unique_ptr<RemoteSession>, std::string> poll();
+    struct State;
   };
   struct RelayOptions {
     mcpplibs::os::net::endpoint at{…};
@@ -728,6 +751,7 @@ namespace meng::agent {
     [[nodiscard]] std::optional<std::filesystem::path> thumbnail(std::string_view commit) const;
     std::expected<void, std::string> set_thumbnail(std::string_view commit, const std::filesystem::path& picture);
     std::expected<std::string, std::string> branch(std::string_view name, std::optional<std::string_view> at = std::nullopt);
+    std::expected<std::string, std::string> move_branch(std::string_view name, std::string_view at);
     std::expected<std::string, std::string> switch_to(std::string_view branch);
     std::expected<std::string, std::string> tag(std::string_view name, std::optional<std::string_view> at = std::nullopt);
     [[nodiscard]] std::map<std::string, std::string> branches() const;
@@ -739,6 +763,17 @@ namespace meng::agent {
     [[nodiscard]] std::vector<std::string> retained(double now) const;
   };
   [[nodiscard]] bool valid_ref_name(std::string_view name);
+  [[nodiscard]] std::string source_hash(std::string_view text);
+  using SourceChanges = std::map<std::string, std::optional<std::string>>;
+  [[nodiscard]] SourceChanges changes_between(const std::map<std::string, std::string>& from, const std::map<std::string, std::string>& to);
+  [[nodiscard]] std::map<std::string, std::string> with_changes(std::map<std::string, std::string> texts, const SourceChanges& changes);
+  [[nodiscard]] std::string source_json(std::string_view bytes);
+  [[nodiscard]] bool is_text(std::string_view bytes) noexcept;
+  [[nodiscard]] std::string json_of(const SourceChanges& changes);
+  [[nodiscard]] std::expected<SourceChanges, std::string> read_source_changes(mlibs::json::Node given);
+  [[nodiscard]] std::expected<std::optional<std::string>, std::string> read_source(mlibs::json::Node value);
+  [[nodiscard]] std::string expectation(const SourceChanges& changes, const std::map<std::string, std::string>& texts);
+  [[nodiscard]] std::vector<std::string> not_as_expected(mlibs::json::Node expects, const std::map<std::string, std::string>& texts);
   struct TextMerge {
     std::string text;
     bool conflict = false;
@@ -757,7 +792,9 @@ namespace meng::agent {
   struct Merged {
     std::map<std::string, std::string> texts;
     std::vector<MergeConflict> conflicts;
+    bool by_lines = false;
   };
+  [[nodiscard]] Merged merge_lines(const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours, const std::map<std::string, std::string>& theirs);
   class Sources {
     virtual ~Sources() = default;
     [[nodiscard]] virtual std::map<std::string, std::string> texts() = 0;
@@ -766,6 +803,7 @@ namespace meng::agent {
     [[nodiscard]] virtual std::string state() = 0;
     [[nodiscard]] virtual std::optional<std::expected<Merged, std::string>> merge(const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours, const std::map<std::string, std::string>& theirs);
   };
+  [[nodiscard]] std::expected<Merged, std::string> merged(Sources& sources, const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours, const std::map<std::string, std::string>& theirs);
   class Workspace final : public Sources {
     std::expected<void, std::string> mount(std::string name, Sources& sources);
     [[nodiscard]] std::map<std::string, std::string> texts() override;
@@ -775,13 +813,15 @@ namespace meng::agent {
   };
   [[nodiscard]] std::string commit_text(const Commit& commit, const Commit* against = nullptr);
   struct HistoryNames {
-    std::string list = "history", commit = "commit", edit = "edit", merge = "merge";
+    std::string list = "history", commit = "commit", edit = "edit", merge = "merge", switch_to = "switch";
   };
   class HistoryOperations {
     HistoryOperations(History& history, Sources& sources, HistoryNames names = {…}) : history_(history), sources_(sources), names_(std::move(names));
     std::expected<std::string, std::string> run(std::string_view operation, mlibs::json::Node parameters, std::string_view actor);
     std::string_view refused_as;
     std::string refused_next;
+    SourceChanges changed;
+    std::string undo;
     [[nodiscard]] std::string shown_now() const;
     std::string shown_commit;
     bool by_change = false;
@@ -1015,6 +1055,7 @@ namespace meng::agent {
     std::string more;
   };
   [[nodiscard]] std::vector<Found> rank(std::vector<Candidate> candidates, std::string_view query, std::size_t limit = 5);
+  [[nodiscard]] bool session_request(std::string_view op) noexcept;
   class SubjectSession final : public Session {
     SubjectSession(std::vector<Subject*> subjects, SessionOptions options = {…});
     void request(std::string_view line, const Reply& reply) override;

@@ -344,6 +344,8 @@ struct PluginHost::Impl {
         std::unique_ptr<ServiceSubject> served_by_service;  // (its session's: it goes first)
         std::unique_ptr<Stable> stable;           // a script's or a service's subject as served: the same across reloads
         std::optional<std::string> kept;          // a script's state, saved across a reload
+        bool reloading = false;                   // stopped to start again: its state goes over, not to the file
+        std::uint64_t written = 0, resting = 0;   // its state as its file has it, and as the last look found it (hashes)
     };
     HostOptions options;
     std::vector<std::unique_ptr<Held>> held;
@@ -432,19 +434,24 @@ struct PluginHost::Impl {
                                         }()));
         return std::move(*catalog);
     }
-    // A service's program: the file its entry names in its directory (with the system's ending where it has one), or a
-    // name found on PATH.
+    // A service's program: the file its entry names in its directory (with the system's ending where it has one); one
+    // built for this system in a directory of its name beside it (`bin/linux-x64/tables` for `bin/tables`), so that a
+    // plugin carries several; or a name found on PATH.
     static std::expected<std::filesystem::path, std::string> program_of(const Held& one) {
         const Manifest& manifest = one.entry.manifest;
         const std::filesystem::path named = mcpplibs::os::fs::from_utf8(manifest.entry), file = one.entry.directory / named;
         std::error_code error;
-        for (const std::string_view ending : {"", ".exe"}) {
-            const std::filesystem::path at = std::filesystem::path(file) += ending;
-            if (std::filesystem::is_regular_file(at, error)) return std::filesystem::absolute(at, error);
-        }
+        const std::string machine = mcpplibs::os::machine::arch();
+        const std::string system = std::format("{}-{}", mcpplibs::os::is_windows ? "windows" : mcpplibs::os::is_macos ? "macos" : "linux",
+                                               machine == "x86_64" ? std::string("x64") : machine == "aarch64" ? std::string("arm64") : machine);
+        for (const std::filesystem::path& place : {file, file.parent_path() / system / file.filename()})
+            for (const std::string_view ending : {"", ".exe"}) {
+                const std::filesystem::path at = std::filesystem::path(place) += ending;
+                if (std::filesystem::is_regular_file(at, error)) return std::filesystem::absolute(at, error);
+            }
         if (!named.has_parent_path())
             if (auto found = mcpplibs::os::env::find_executable(manifest.entry)) return *found;
-        return std::unexpected(std::format("`{}`'s program {} is not there: build it for this system, or name one on PATH", manifest.name, mcpplibs::os::fs::generic_utf8(file)));
+        return std::unexpected(std::format("`{}`'s program {} is not there, nor one for this system ({}/): build it, or name one on PATH", manifest.name, mcpplibs::os::fs::generic_utf8(file), system));
     }
     std::expected<ServiceLaunch, std::string> launch_of(const Held& one) const {
         const Manifest& manifest = one.entry.manifest;
@@ -548,13 +555,25 @@ struct PluginHost::Impl {
                                         std::source_location::current());
             one.script = std::make_unique<ScriptSubject>(std::move(subject), manifest.name, std::make_unique<OwnedCatalog>(*catalog), std::move(*script), &one.entry.usage,
                                                          std::move(authored));
-            // What it kept before a reload, given back.
+            // What it kept before a reload, given back; else what the project keeps of it.
             if (one.kept && one.script->script().keeps_state()) {
                 if (auto restored = one.script->script().restore(*one.kept); !restored) {
                     one.script.reset();
                     one.kept.reset();
                     return fail(std::format("`{}` could not take its state back after the reload: {}", manifest.name, restored.error()));
                 }
+            } else if (const auto file = state_file(one); one.script->script().keeps_state() && !file.empty()) {
+                if (const auto text = mcpplibs::os::fs::read(file))
+                    if (auto restored = one.script->script().restore(std::string(*text)); !restored) {
+                        // Not its state any more (another version of it wrote it): put aside, nothing of it lost.
+                        std::error_code error;
+                        const auto aside = std::filesystem::path(file).replace_extension(".refused.json");
+                        std::filesystem::rename(file, aside, error);
+                        mlibs::log::log(mlibs::log::Level::warning, std::format("studio.plugin.{}", manifest.name),
+                                        std::format("begins anew: the state kept with the project is not one it reads ({}), put aside as {}", restored.error(), mcpplibs::os::fs::utf8(aside.filename())),
+                                        std::source_location::current());
+                    }
+                one.written = one.resting = one.script->state_hash();
             }
             one.kept.reset();
             one.entry.usage.memory = one.script->memory();
@@ -568,8 +587,23 @@ struct PluginHost::Impl {
         tell("activated", one);
         return {};
     }
+    // Where a script's state is kept with the project (none: no project).
+    [[nodiscard]] std::filesystem::path state_file(const Held& one) const {
+        return options.project.empty() ? std::filesystem::path() : options.project / ".mstudio" / "state" / mcpplibs::os::fs::from_utf8(one.entry.manifest.name + ".json");
+    }
+    // Whether a script's state is another than its file has.
+    [[nodiscard]] bool changed(const Held& one) const { return one.script && one.script->script().keeps_state() && !options.project.empty() && one.script->state_hash() != one.written; }
+    void keep(Held& one) const {
+        if (!changed(one)) return;
+        const std::filesystem::path file = state_file(one);
+        const auto text = one.script->script().save();
+        std::error_code error;
+        std::filesystem::create_directories(file.parent_path(), error);
+        if (text && mcpplibs::os::fs::write_atomic(file, *text)) one.written = one.script->state_hash();
+    }
     void stop(Held& one) {
         if (one.entry.state != PluginState::active) return;
+        if (!one.reloading) keep(one);
         // Those that require it stop first.
         for (auto& other : held)
             if (other->entry.state == PluginState::active &&
@@ -620,9 +654,9 @@ struct PluginHost::Impl {
     }
 };
 
-std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects) {
+std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects, std::shared_ptr<meng::agent::Facts> facts) {
     const auto author = plugin.author.empty() ? std::nullopt : openas::parse(plugin.author);
-    meng::agent::SubjectSession session(std::move(subjects), {.actor = author.value_or(openas::Actor{openas::Kind::program, plugin.name, {}})});
+    meng::agent::SubjectSession session(std::move(subjects), {.actor = author.value_or(openas::Actor{openas::Kind::program, plugin.name, {}}), .facts = std::move(facts)});
     const meng::agent::Answered answered = meng::agent::answer_to(session, request, std::chrono::milliseconds(250));
     std::string data = "null";
     for (const std::string& record : std::views::reverse(answered.records)) {
@@ -638,7 +672,7 @@ std::string answer_plugin(const Manifest& plugin, std::string_view request, std:
 }
 
 PluginHost::PluginHost(HostOptions options) : impl_(std::make_unique<Impl>()) { impl_->options = std::move(options); }
-PluginHost::~PluginHost() = default;
+PluginHost::~PluginHost() { save(); }
 
 void PluginHost::add_builtin(Manifest manifest, Builtin make) {
     auto one = std::make_unique<Impl::Held>();
@@ -654,7 +688,8 @@ std::vector<Problem> PluginHost::discover(const std::filesystem::path& directory
     std::error_code error;
     std::vector<std::filesystem::path> found;
     for (const auto& folder : std::filesystem::directory_iterator(directory, error)) {
-        if (!folder.is_directory()) continue;
+        // (A hidden one is none yet: a plugin being installed.)
+        if (!folder.is_directory() || mcpplibs::os::fs::utf8(folder.path().filename()).starts_with('.')) continue;
         for (const auto& file : std::filesystem::directory_iterator(folder.path(), error)) {
             const std::string name = mcpplibs::os::fs::utf8(file.path().filename());
             if (name.ends_with(std::string(manifest_suffix) + ".ts") || name.ends_with(std::string(manifest_suffix) + ".json")) found.push_back(file.path());
@@ -779,7 +814,9 @@ std::expected<void, std::string> PluginHost::reload(std::string_view name) {
         if (!saved) return std::unexpected(std::format("`{}`'s state could not be kept: {}", name, saved.error()));
         one->kept = std::move(*saved);
     }
+    one->reloading = true;
     impl_->stop(*one);
+    one->reloading = false;
     one->entry.code = Impl::code_of(*one);  // seen, whether it reads or not: a broken edit is said once
     if (!one->manifest_file.empty()) {
         auto manifest = load_manifest(one->manifest_file);
@@ -836,9 +873,21 @@ std::expected<ServiceLaunch, std::string> PluginHost::launch_of(std::string_view
     return impl_->launch_of(*one);
 }
 
+void PluginHost::save() {
+    for (auto& one : impl_->held) impl_->keep(*one);
+}
+std::size_t PluginHost::unsaved() const {
+    return static_cast<std::size_t>(std::ranges::count_if(impl_->held, [&](const auto& one) { return impl_->changed(*one); }));
+}
+
 bool PluginHost::poll() {
     bool awaited = false;
     for (auto& one : impl_->held) {
+        // Kept once two looks find it the same: a gesture is one write, when it ends.
+        if (impl_->changed(*one)) {
+            const std::uint64_t now = one->script->state_hash();
+            if (std::exchange(one->resting, now) == now) impl_->keep(*one);
+        }
         if (!one->service) continue;
         one->served_by_service->poll();
         const ServiceState state = one->service->state();

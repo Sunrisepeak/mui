@@ -4,6 +4,7 @@ import { definePlugin } from "mstudio/define";
 // a line at a time. Any editor over a design edits the tables.
 export default definePlugin({
   name: "tables",
+  summary: "The project's CSV tables, edited row by row",
   version: "0.1.0",
   role: "domain",
   tier: "service",

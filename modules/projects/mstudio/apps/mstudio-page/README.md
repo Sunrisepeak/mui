@@ -17,7 +17,7 @@ mcpp run mstudio-page -p modules/projects/mstudio/apps/mstudio-page    # the sam
 The state of the store is the status bar's and an agent's (`workbench.saved`: how many files are not kept yet, and why
 one was not; `workbench.save` writes now). What a page closed loses is what was not kept yet, each file whole.
 
-**Size.** 16,515,174 B of WebAssembly (5.7 MB compressed) with every domain, the designers and QuickJS. By part, of the
+**Size.** 17,060,673 B of WebAssembly (5.9 MB compressed) with every domain, the designers and QuickJS. By part, of the
 measured build's code: omui 23%, hanim 14%, meng's worlds 12%, mstudio 7%, text 5%, the agent kernel 5%, QuickJS 3%, the
 vector operations less than 1%. A program that names fewer domains carries fewer; the most that saves is the worlds'.
 Held by [size.budget.xdef.json](size.budget.xdef.json).
@@ -32,12 +32,18 @@ run in it; loaded again in the middle of its writes six times, each file whole. 
 WebAssembly under node (CI's lane `workbench`). By hand on Linux (2026-12-22): the same path — opened, edited, saved,
 loaded again — in headless Firefox 159 and WebKit 27.2.
 
+**A project followed.** Opened by the link a window's authority gives (`authority.invite`'s `route`, after the page's
+address and `#/`), the page joins that window's project over `wss://` and keeps a copy of it and its key in this
+browser ([how](../../docs/design.md#a-project-shared-and-followed)). [tests/join_test.cpp](tests/join_test.cpp): a
+headless Chromium joins a window over TLS, each side's edit on the other, loaded again the same participant, what was made
+while the window was gone merged when it is back.
+
 ## Experimental
 
 - **Target**: the desktop workbench's acceptance cases, in Chromium, Firefox and WebKit.
 - **Gap**: one program with every domain; Firefox and WebKit are looked at by hand, no test runs them.
 - **Limits**: a browser that keeps no files (WebKit's private browsing) opens the project for the visit alone, and the
-  status bar says what is not saved and why; one project a page; sharing (`mstudio open --share`) is a window's, since a page takes no connections; no
-  plugin is installed in a page yet.
+  status bar says what is not saved and why; one project a page; a page takes no connections, so it follows a project and never shares one; no plugin is
+  installed in a page yet.
 - **Graduation**: the page's test in the three engines, an agent without a skill doing a task through its endpoint, and
   the frame bound of the weaker machines (D-187) held in Chromium.

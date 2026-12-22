@@ -220,14 +220,13 @@ void ProcessSession::request(std::string_view line, const meng::agent::Reply& re
     if (auto parsed = mlibs::json::Document::parse(line, "request"); parsed && parsed->root().is_object()) {
         const mlibs::json::Node asked = parsed->root();
         const std::string op = asked["op"].text().value_or("");
-        // A design's facets and the books of changes and claims, asked of a subject held beside the interface by
-        // its name: the kernel's (the protocol has `preview`, `changes`, `undo`, `claim`, `release` of its own, for
-        // the interface, which name no such subject).
+        // A session's own requests are the kernel's. Those the protocol has too (`of_both`), for the interface, are the
+        // kernel's where they name a subject held beside it.
         const std::string named = asked["subject"].text().value_or("");
         const bool beside = !named.empty() && std::ranges::any_of(runtime_.subjects(), [&](const meng::agent::Subject* held) { return held->name() == named; });
-        constexpr std::array<std::string_view, 15> facets{"tree", "props", "time", "preview", "at", "changes", "undo", "claim", "release", "begin", "commit", "discard", "approvals", "approve", "review"};
-        kernels = op == "subjects" || op == "help" || op == "log" || op.contains('.') || (op == "describe" && (asked["subject"] || asked["operation"])) ||
-                  (op == "find" && asked["q"].is_string()) || (beside && std::ranges::contains(facets, op));
+        constexpr std::array<std::string_view, 7> of_both{"describe", "find", "preview", "changes", "undo", "claim", "release"};
+        kernels = op.contains('.') || (op == "describe" && (asked["subject"] || asked["operation"])) || (op == "find" && asked["q"].is_string()) ||
+                  (meng::agent::session_request(op) && (beside || !std::ranges::contains(of_both, op)));
     }
     if (!kernels) return protocol_.request(line, reply);
 

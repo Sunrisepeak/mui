@@ -101,6 +101,8 @@ public:
     // How the project's files are kept: what `workbench.saved` and `workbench.save` answer from (until given, they say
     // that nothing told). None: not told.
     void keep(Keeping keeping);
+    // How the project is shared: what `workbench.shared` answers, a JSON object (until given, it says that it is not).
+    void sharing(std::function<std::string()> told);
     [[nodiscard]] std::optional<Unsaved> unsaved() const;
     // What was laid over the project here — its layout as arranged, the settings set — as it stands now; and put back,
     // as a program does that opens the project again.

@@ -28,6 +28,11 @@ The feature `designers` carries the workbench's own script plugins ([modules/plu
 `mstudio::designers(cache)` lays them in a directory once, `Opening::carried` enables them. A plugin of the same name
 found in the project is the person's and is kept instead.
 
+Every domain's sources are one design too: the subject `project` ([the core](../../docs/design.md#the-projects-history)),
+its history in `.mstudio/history`. `Project::share` makes the window the project's authority for other machines;
+`Opening::follows` opens this participant's copy of a project another shares
+([how](../../docs/design.md#a-project-shared-and-followed)).
+
 A program names its domains and carries those alone. A domain of a program's own is a `Domain`: a manifest
 (`domain_manifest`), what serves it over a directory, and how the preview draws a subject of it.
 
@@ -36,3 +41,5 @@ workbench would each repeat this composition.
 
 **Evidence.** [tests/project_test.cpp](tests/project_test.cpp), natively and as WebAssembly: a project opened with its
 documents and drawn, a domain that does not start, a plugin that does not load.
+[tests/shared_test.cpp](tests/shared_test.cpp), natively: two windows on one project over a relay that takes the
+network's time and is cut and put back.

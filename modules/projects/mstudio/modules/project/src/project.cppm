@@ -11,6 +11,8 @@ export module mstudio.project;
 import std;
 export import mstudio;
 export import mstudio.editors;
+import openas;
+import meng.agent.remote;
 import omui.view;
 
 export namespace mstudio {
@@ -41,6 +43,11 @@ struct Opening {
     std::vector<std::string> installed;              // the plugins in .mstudio/plugins enabled, by name
     std::filesystem::path carried;                   // a directory of plugins that come with the program (`designers`), enabled; one of the same name found before is the person's, and kept
     std::string document;                            // what the preview opens on (none: what it showed last, or the first there is)
+    // Another's project followed (`mstudio join --window`, a page's `join`): the directory is this participant's copy of it,
+    // its person the one invited. None: a project of its own, which may be shared (`share`).
+    std::optional<editors::Following::Options> follows;
+    // Who the person at the window is to the others (`person:ana`); none: "you".
+    std::optional<openas::Actor> person;
     std::optional<Keeping> store;                    // what keeps the directory where the file system does not (a page's store); none: the disk
     std::function<void(std::string_view)> told;      // what is wrong and does not stop it: a plugin that does not load
 };
@@ -65,6 +72,16 @@ public:
     // over it again when it is opened.
     void attach(omui::Runtime& runtime);
     void detach(omui::Runtime& runtime);
+
+    // Shared with other machines from now on (after `attach`): this window is the project's authority, what participants
+    // ask served each frame, the plugins' subjects as they come and go. A project with no commit yet gets one, which
+    // offline edits are made from. What it decides about keys — codes used, keys revoked — is kept with the project
+    // (.mstudio/trust.json) and holds when it is shared again. Error: it cannot listen, or it follows another's.
+    [[nodiscard]] std::expected<meng::agent::remote::Authority*, std::string> share(meng::agent::remote::AuthorityOptions options);
+    // The project another shares that this one follows, once attached (none: it follows none).
+    [[nodiscard]] editors::Following* following() noexcept;
+    // Every domain's sources as one, and their history.
+    [[nodiscard]] ProjectHistory& history() noexcept;
 
 private:
     struct Impl;

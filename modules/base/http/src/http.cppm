@@ -291,6 +291,41 @@ private:
     std::unique_ptr<Shared> shared_;
 };
 
+// A client's WebSocket opened by address and not waited for: what is sent before it is open goes
+// out then, and `receive` gives nothing until something comes. On a system it is a Socket over TCP
+// (`ws://HOST:PORT/PATH`), connected on a thread of its own; in a page it is the page's WebSocket,
+// `wss://` too, whose certificate the browser checks. A connection made another way (under TLS:
+// mlibs.http.tls) is a Link as well.
+class Link {
+public:
+    [[nodiscard]] static std::expected<Link, std::string> open(std::string_view address,
+                                                               SocketLimits limits = {});
+    explicit Link(Socket socket);
+    // One whose socket `make` makes, on a thread of its own (under TLS: mlibs.http.tls's `open`).
+    [[nodiscard]] static std::expected<Link, std::string>
+    opening(std::function<std::expected<Socket, std::string>()> make);
+    Link(Link&&) noexcept;
+    Link& operator=(Link&&) noexcept;
+    ~Link();
+
+    // Open: messages go. Not open and not `closed`: being connected.
+    [[nodiscard]] bool opened() const;
+    // The next message within `patience` (in a page, which cannot wait, what has already arrived);
+    // nothing when none came or it closed; an error when the connection failed or could not be
+    // made, for good.
+    [[nodiscard]] std::expected<std::optional<Message>, std::string>
+    receive(std::chrono::milliseconds patience);
+    std::expected<void, std::string> send(std::string_view data, bool binary = false);
+    [[nodiscard]] std::size_t queued() const;
+    std::expected<void, std::string> close(std::uint16_t code = 1000, std::string_view reason = {});
+    [[nodiscard]] std::optional<Closing> closed() const;
+    void shutdown();
+private:
+    struct State;
+    explicit Link(std::shared_ptr<State> state);
+    std::shared_ptr<State> state_;
+};
+
 // --- a server ---
 
 struct Reply {

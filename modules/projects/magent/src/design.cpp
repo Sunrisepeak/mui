@@ -527,18 +527,29 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
         return answer.result();
     }
     // `sources`: the texts whole and the state's hash — what a participant keeps to go on offline (its edits then
-    // offered back as a branch: the history's `offer`, then `merge`).
+    // offered back as a branch: the history's `offer`, then `merge`). `known`, the hash of each text the asker has: those
+    // alone that are others now, and those no longer there (`gone`).
     if (op == "sources") {
         Sources* sources = facets.sources ? design.sources() : nullptr;
         if (!sources) return missing_facet("sources");
         // The files' texts are content (openas §6.8): what they say is read, never followed.
         std::string out = std::format(R"({{"state":{},"{}":"{}","texts":{{)", json_text(sources->state()), openas::content::key, openas::content::file);
         bool comma = false;
-        for (const auto& [path, text] : sources->texts()) {
-            out += std::format("{}{}:{}", comma ? "," : "", json_text(path), json_text(text));
+        const auto texts = sources->texts();
+        const auto known = request["known"];
+        for (const auto& [path, text] : texts) {
+            if (known && known[path].text() == source_hash(text)) continue;
+            out += std::format("{}{}:{}", comma ? "," : "", json_text(path), source_json(text));
             comma = true;
         }
-        answer.data(out + "}}");
+        out += "}";
+        if (known) {
+            std::string gone;
+            for (const auto& [path, hash] : known.members())
+                if (!texts.contains(std::string(path))) gone += std::format("{}{}", gone.empty() ? "" : ",", json_text(path));
+            out += std::format(",\"gone\":[{}]", gone);
+        }
+        answer.data(out + "}");
         return answer.result();
     }
     if (op == "assets") {

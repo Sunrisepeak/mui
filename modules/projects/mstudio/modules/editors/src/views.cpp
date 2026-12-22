@@ -514,6 +514,7 @@ void add_editors(Workbench& workbench) {
     workbench.add_editor({.id = "commits", .opens = {"commits"}, .plugin = {}});
     workbench.add_editor({.id = "annotations", .opens = {"annotations"}, .plugin = {}});
     workbench.add_editor({.id = "participants", .opens = {"participants"}, .plugin = {}});
+    workbench.add_editor({.id = "plugins", .opens = {"plugins"}, .plugin = {}});
     workbench.add_editor({.id = "activity", .opens = {"facts"}, .plugin = {}});
     workbench.add_editor({.id = "assets", .opens = {"asset"}, .plugin = {}});
     workbench.add_editor({.id = "canvas", .opens = {"canvas"}, .plugin = {}});
@@ -536,6 +537,7 @@ EditorView view_of(std::string_view editor) {
     if (editor == "commits") return commits;
     if (editor == "annotations") return annotations;
     if (editor == "participants") return participants;
+    if (editor == "plugins") return plugins;
     if (editor == "activity") return activity;
     // Any other type is a plugin's: its view document, or why there is none.
     return [](Studio& studio, const Area& area) { return studio.plugin_view(area); };

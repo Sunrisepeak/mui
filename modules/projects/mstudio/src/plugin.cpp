@@ -14,7 +14,7 @@ namespace mstudio {
 namespace {
 
 constexpr std::array plugin_fields = std::to_array<std::string_view>(
-    {"name", "version", "role", "tier", "base", "design", "catalogs", "entry", "arguments", "contributes", "activation", "requires", "effects", "services", "author", "budget"});
+    {"name", "summary", "version", "role", "tier", "base", "design", "catalogs", "entry", "arguments", "contributes", "activation", "requires", "effects", "services", "author", "budget"});
 constexpr std::array contribution_fields = std::to_array<std::string_view>({"editors", "panels", "cards", "widgets", "importers", "exporters", "settings"});
 constexpr std::array activation_fields = std::to_array<std::string_view>({"kinds", "operations", "domains"});
 constexpr std::array places = std::to_array<std::string_view>({"left", "right", "bottom", "floating"});
@@ -180,6 +180,8 @@ std::expected<Manifest, std::vector<Problem>> read_manifest(std::string_view sna
     manifest.name = reader.text(plugin["name"], "its name", true);
     if (!manifest.name.empty() && !dotted_name(manifest.name))
         reader.add(plugin["name"], "a name is words of lowercase letters and digits, a '.' between", "\"animation.timeline\"");
+    manifest.summary = reader.text(plugin["summary"], "what it is, in a line", false);
+    if (manifest.summary.contains('\n') || manifest.summary.size() > 200) reader.add(plugin["summary"], "what it is, in one line of at most 200 bytes");
     const std::string version = reader.text(plugin["version"], "its version", true);
     if (!version.empty()) {
         if (const auto parsed = parse_version(version)) manifest.version = *parsed;

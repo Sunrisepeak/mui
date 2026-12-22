@@ -143,7 +143,7 @@ static UTest cases{"mstudio.editors.plugin", [] {
         expect(window.text("notes.title") == "notes notes") << window.text("notes.title");
     };
 
-    "the commits: the plugin's branches and log; a commit pressed shows its lines; its state seen, a branch made there, what runs committed"_test = [] {
+    "the commits: the plugin's branches and log; a commit pressed shows its lines; its state seen, a branch made there, what runs committed; a branch merged, what both changed settled by a press"_test = [] {
         const auto root = temp_dir() / "plugin-commits";
         std::error_code error;
         std::filesystem::remove_all(root, error);
@@ -205,6 +205,27 @@ static UTest cases{"mstudio.editors.plugin", [] {
         const Reply after = ask(helper, R"({"op":"plugin.history"})");
         expect(after.data.contains(R"("message":"a line at the end","actor":"person:you")")) << after.data;
         expect(window.node("commits.log.uncommitted") == omui::NodeId{}) << "nothing left to commit";
+
+        // The other branch retitles the same line its own way, and changes the plugin's cases: merged from here, the line
+        // both changed is said with a way to settle it; ours kept, the rest is taken.
+        expect(ask(helper, R"({"op":"plugin.history.switch","to":"variant"})").done);
+        std::string theirs = first_text;
+        theirs.replace(theirs.find(R"(text: "notes notes")"), 19, R"(text: "Notes, another way")");
+        const auto cases = root / "notes" / "notes.cases.xdef.ts";
+        const std::string more = mcpplibs::os::fs::read(cases).value_or("") + "// tried\n";
+        expect(ask(helper, std::format(R"({{"op":"plugin.edit","files":{{"ui/notes.view.xdef.ts":{},"notes.cases.xdef.ts":{}}}}})", agent::json_text(theirs), agent::json_text(more))).done);
+        expect(ask(helper, R"({"op":"plugin.history.commit","message":"another way"})").done);
+        expect(ask(helper, R"({"op":"plugin.history.switch","to":"main"})").done);
+        window.studio->refresh();
+        window.headless.settle();
+        expect(fatal(window.press("commits.log.branch.variant")));
+        expect(window.text("commits.log.merge") == "Merge variant into main") << window.text("commits.log.merge");
+        expect(fatal(window.press("commits.log.merge")));
+        expect(window.text("commits.log.refused").contains("ui/notes.view.xdef.ts")) << window.text("commits.log.refused");
+        expect(!mcpplibs::os::fs::read(cases).value_or("").contains("// tried")) << "nothing merged yet";
+        expect(fatal(window.press("commits.log.way.0"))) << window.text("commits.log.way.0");
+        expect(window.node("commits.log.refused") == omui::NodeId{} && window.node("commits.log.ways") == omui::NodeId{});
+        expect(mcpplibs::os::fs::read(cases).value_or("").contains("// tried") && mcpplibs::os::fs::read(file).value_or("").contains("Notes, retitled"));
     };
 
     "the view's button sends the plugin's operation as the person's request"_test = [] {

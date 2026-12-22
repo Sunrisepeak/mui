@@ -7,6 +7,7 @@ import { definePlugin } from "mstudio/define";
 
 export default definePlugin({
   name: "scene.designer",
+  summary: "The 3D scene designer",
   version: "0.1.0",
   role: "view",
   tier: "script",

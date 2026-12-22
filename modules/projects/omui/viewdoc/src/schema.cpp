@@ -204,7 +204,7 @@ Value defs(bool with_document_components) {
 
     Value signal_types = object().set("enum", list({"any", "bool", "double", "int", "list", "map", "string"}));
     d.set("signals", typed("object").set("additionalProperties",
-                                         closed(object().set("type", signal_types).set("value", object()).set("doc", typed("string")))));
+                                         closed(object().set("type", signal_types).set("value", object()).set("provided", typed("boolean")).set("doc", typed("string")))));
     d.set("models", typed("object").set("additionalProperties", object().set("anyOf", list({typed("string"), closed(object().set("type", typed("string")))}))));
     Value prop_types = object().set("enum", list({"any", "bool", "color", "enum", "f64", "i32", "i64", "list<string>", "path", "string"}));
     d.set("interface",
@@ -248,7 +248,7 @@ std::span<const std::string_view> order(Kind k) {
                                                            "on", "animate", "children", "then", "else", "body"};
     static constexpr std::array<std::string_view, 5> binding{"expr", "bind", "tr", "args", "value"};
     static constexpr std::array<std::string_view, 6> operation{"set", "verb", "emit", "expr", "value", "args"};
-    static constexpr std::array<std::string_view, 6> declaration{"type", "value", "default", "bindable", "values", "doc"};
+    static constexpr std::array<std::string_view, 7> declaration{"type", "value", "provided", "default", "bindable", "values", "doc"};
     static constexpr std::array<std::string_view, 4> interface{"role", "doc", "props", "events"};
     switch (k) {
         case Kind::document: return document;

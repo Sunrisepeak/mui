@@ -318,6 +318,37 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.studio->policy.peek() == "agents: observe") << desk.studio->policy.peek();
     };
 
+    test("the plugins: each here with its state, turned on and off by a press; one an agent wrote says what it may do and starts at the person's yes") = [] {
+        Desk desk;
+        const auto at = std::filesystem::path(temp_dir()) / "plugins" / "helper.count";
+        std::filesystem::create_directories(at);
+        const auto put = [&](std::string_view name, std::string_view text) { expect(fatal(mcpplibs::os::fs::write_atomic(at / name, text).has_value())); };
+        put("helper.count.plugin.xdef.json", R"({"$format":"plugin@1","plugin":{"name":"helper.count","summary":"Counts what it is asked","version":"0.1.0","role":"service","tier":"script","entry":"main.ts","catalogs":["count.ops.xdef.json"],"effects":["read"],"author":"agent:helper"}})");
+        put("count.ops.xdef.json", R"({"$format":"ops@2","ops":{"product":"count","doc":"Counts","operations":[{"name":"count.up","effect":"read","summary":"One more","result":"json"}]}})");
+        put("main.ts", R"(import { operation } from "mstudio/plugin"; let count = 0; operation("count.up", () => ({ count: ++count }));)");
+        expect(fatal(desk.workbench.plugins().discover(at.parent_path()).empty()));
+        expect(desk.studio->ask(R"({"op":"workbench.area.switch","area":"outline","editor":"plugins"})").done);
+        const auto look = [&] {
+            desk.studio->refresh();
+            desk.headless.settle();
+        };
+        look();
+        auto& runtime = desk.headless.runtime();
+        const std::string row = "plugins.outline.helper.count";
+        expect(fatal(runtime.valid(desk.node(row + ".enable")))) << "it is here, off";
+        expect(runtime.perform(desk.node(row + ".enable"), "activate", {}));
+        look();
+        expect(fatal(runtime.valid(desk.node(row + ".agree")))) << "asked first";
+        expect(desk.workbench.plugins().find("helper.count")->state == mstudio::PluginState::found) << "and not started";
+        expect(runtime.perform(desk.node(row + ".agree"), "activate", {}));
+        look();
+        expect(desk.workbench.plugins().find("helper.count")->state == mstudio::PluginState::active) << desk.workbench.plugins().find("helper.count")->why;
+        expect(runtime.valid(desk.node(row + ".disable")) && !runtime.valid(desk.node(row + ".agree")));
+        expect(runtime.perform(desk.node(row + ".disable"), "activate", {}));
+        look();
+        expect(desk.workbench.plugins().find("helper.count")->state == mstudio::PluginState::found);
+    };
+
     test("shared with other machines (CO1): an invitation joins, a participant edits and is seen here with its link; each takes back its own; through a relay alike") = [] {
         namespace remote = meng::agent::remote;
         namespace crypto = mlibs::crypto;

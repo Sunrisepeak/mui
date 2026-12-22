@@ -217,6 +217,30 @@ static UTest cases{"cli", [] {
         expect(!journal.empty() && journal.back().action == "undo" && journal.back().actor == "agent:omui-cli") << (journal.empty() ? "nothing journalled" : journal.back().action + " by " + journal.back().actor);
     };
 
+    "a verb no catalog carries is run by its name: a designer's design.*, linked from above"_test = [] {
+        auto dir = scratch_dir("cli-verb");
+        HeadlessOptions o;
+        o.level = HeadlessLevel::session;
+        o.size = {200, 80};
+        o.app = "verb-cli";
+        o.endpoint_directory = dir;
+        Headless h(o);
+        (void)h.runtime().verbs().add({"design.sources", "The application's sources", Effect::read, {}, {}},
+                                      [](const Value&) -> VerbResult { return Value{}.set("scripts", "app/main.ts"); });
+        h.mount("main", text({.id = "title", .text = "A page"}));
+        h.step();
+        if (!h.endpoint()) {
+            std::println("    skipped: local endpoints are not supported here");
+            return;
+        }
+        const std::string d = dir.string();
+        const auto r = with_app(h, {{"agent", "design.sources", "verb-cli", "--dir", d}, {"agent", "design.nothing", "verb-cli", "--dir", d}});
+        expect(r.size() == 2);
+        if (r.size() != 2) return;
+        expect(r[0].code == 0 && r[0].out.contains("app/main.ts")) << r[0].out + r[0].err;
+        expect(r[1].code == 1 && r[1].out.contains("not-found")) << r[1].out + r[1].err;
+    };
+
     "omui agent sweep: every action performed, undone as it was; an answer only asked; a dead control fails it"_test = [] {
         auto dir = scratch_dir("cli-sweep");
         HeadlessOptions o;

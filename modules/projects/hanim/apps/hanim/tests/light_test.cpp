@@ -136,7 +136,7 @@ static UTest cases{"hanim.studio.light", [] {
 
     "a body is as bright where it folds from the eye as its edge is: no point of a ring's hole burns through"_test = [] {
         auto film = opened(R"json({"version": 1, "size": [400, 200], "background": "#000000", "objects": [], "world": {"camera": {"at": [0, 1.4, 4], "look": [0, 0, 0], "fov": 40}, "nodes": [
-            {"id": "ring", "color": "#000000", "mesh": {"cloud": {"count": 60000, "size": 0.012, "light": 0.3, "color": ["#ffffff", "#ffffff"], "form": {"torus": [1, 0.32]}}}}]}, "program": {"do": "wait", "duration": 1}})json");
+            {"id": "ring", "mesh": {"cloud": {"count": 60000, "size": 0.012, "light": 0.3, "color": ["#ffffff", "#ffffff"], "form": {"torus": [1, 0.32]}}}}]}, "program": {"do": "wait", "duration": 1}})json");
         const auto picture = at(film, 0, 400, 200);
         // The light of each patch of 8 × 8: its brightest among the outer edge's, and the brightest there is.
         double most = 0, side = 0;

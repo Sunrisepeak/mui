@@ -443,14 +443,14 @@ UTest cases{"hanim.studio", [] {
         expect(answer.contains(R"("animations":[{"file":)") && answer.contains(R"("fps":30,"frames":60,"held":0,"seconds":2.0,"size":[120,60])")) << answer;
         expect(!answer.contains(R"("pixels")") && answer.contains("slide.report.xdef.json")) << answer.size();
         // A part of it: the whole's own frames, under their own numbers, the same bytes.
-        const auto whole = mcpplibs::os::fs::read(directory / "slide-030.png");
+        const std::string whole = mcpplibs::os::fs::read(directory / "slide-030.png").value_or("");
         std::filesystem::remove(directory / "slide-029.png");
         std::filesystem::remove(directory / "slide-030.png");
         std::filesystem::remove(directory / "slide-045.png");
         answer.clear();
         session.request(std::format(R"({{"op":"document.render","file":"slide.animation.xdef.json","out":{},"fps":30,"from":1,"until":1.5}})", mlibs::json::quote((directory / "slide").string())),
                         [&](std::string_view record) { answer += record; });
-        expect(whole && mcpplibs::os::fs::read(directory / "slide-030.png") == whole && std::filesystem::exists(directory / "slide-044.png")) << answer;
+        expect(!whole.empty() && mcpplibs::os::fs::read(directory / "slide-030.png").value_or("") == whole && std::filesystem::exists(directory / "slide-044.png")) << answer;
         expect(!std::filesystem::exists(directory / "slide-029.png") && !std::filesystem::exists(directory / "slide-045.png")) << "those before and after are not drawn";
     };
 

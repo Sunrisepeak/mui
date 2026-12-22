@@ -320,11 +320,11 @@ void Cloud::shade(const Set& set, const Eye& eye, std::vector<float>& out) const
         if (cover) {
             // A figure's outline, whatever parts it is made of; between them, a little of how each is turned.
             const float edge = cover->edge(set.at[point]);
-            out[point] = cover->hides(set.at[point]) ? 0 : 1 - rim + rim * spread * (0.45f + 0.35f * away + 2.2f * edge * edge);
+            out[point] = cover->hides(set.at[point]) ? 0 : spread * (1 - rim + rim * (0.45f + 0.35f * away + 2.2f * edge * edge));
             continue;
         }
         out[point] = 1 - rim + rim * (0.3f + 2.7f * away * away * away);
-        if (set.closed) out[point] = (1 - rim + rim * spread * (0.4f + 2.2f * away * away)) * (0.06f + 0.94f * smooth(-0.15f, 0.2f, facing));
+        if (set.closed) out[point] = spread * (1 - rim + rim * (0.4f + 2.2f * away * away)) * (0.06f + 0.94f * smooth(-0.15f, 0.2f, facing));
     }
 }
 

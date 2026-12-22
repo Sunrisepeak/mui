@@ -20,6 +20,10 @@ A composable, agent-native animation engine: one set of capabilities for UI anim
 | **Particles that are only seen, at any moment**: an emitter (a seed, a cone, a speed, a rate or a burst, a life, gravity and drag, a size and a colour over the life) gives the particles alive at a time from that time alone — a scrub, a seek or a frame at 120 fps between a world's 60 steps costs one sample, in any order the same bits; what carries matter is the simulation's (meng.particles) | preview | [emitter_test](tests/core/emitter_test.cpp) |
 | **Marker tracks, and steps on the beat**: a timeline's markers have a kind (cue, beat, onset, word, chapter) and a strength; `track` and `after`/`before`/`nearest` find them in time, `align` snaps steps to them, makes them follow the markers one for one or holds them for the next; `on_beats` pulses an object on each beat of a track, skipping a beat that falls inside the last cue | preview | [markers_test](tests/timeline/markers_test.cpp), [beats_test](tests/program/beats_test.cpp) |
 | **Played in a page as the studio renders it**: an npm package plays documents, Lottie files and state machines on a canvas, each moment the native picture to the pixel; an agent on the page has the same operations | preview | [player_test](apps/player/tests/player_test.cpp), [package_test](apps/player/tests/native/package_test.cpp) |
+| **Lit by what is in it**: an object that glows lights the type, shapes, meshes, points and air near it; clouds have faces, a near and a far, and a lens's focus; a frame says what lit a pixel | preview | [light_test](apps/hanim/tests/light_test.cpp) |
+| **Shapes that keep their corners**: a morph pairs the two outlines' features by the least work, so a corner goes to a corner; what goes leaves first, what comes arrives last | stable | [shape_pair_test](tests/core/shape_pair_test.cpp) |
+| **Lottie and SVG in and out**: a file becomes objects that can be edited and animated, a document becomes a Lottie file; what is not supported is refused with its place in the file | preview | [lottie_test](modules/visual/tests/visual/lottie_test.cpp), [svg_test](modules/visual/tests/visual/svg_test.cpp) |
+| **Figures in the plane**: bones, weighted meshes, reaches and springs, posed at any time; edited by the same operations a person's drag makes | preview | [rig_tool_test](apps/hanim/tests/rig_tool_test.cpp), [docs/rig.md](docs/rig.md) |
 | **Formulas that change term by term**: a formula's parts are objects; between two formulas only what differs moves, aligned by structure | experimental | [formula_test](modules/math/tests/formula_test.cpp) |
 | **3D on the same timeline**: node transforms, materials and morph weights as channels; a moment draws the same bytes however it is reached, and a pixel names the part that put it there | experimental | [scene_test](modules/scene/tests/scene_test.cpp) |
 
@@ -49,8 +53,9 @@ Stable: the core, the engine, the timeline, the morphs, the recipes. Preview: sk
 
 ### Known limitations
 
-- **Lottie's frame time** (foundation): 0.86× ThorVG's, from mrender's rasteriser; it is solved there.
-- **Skeletons' later stages** (part): blend spaces, IK and motion matching are reserved interfaces.
+- **Lottie's effects** (part): bulge and transform effects are refused by name, and chained mattes are drawn as the specification says, where players differ.
+- **3D breadth** (part): no cloth on a character, no captured faces; a page's player draws no 3D scene.
+- **Runtimes** (use): C++ and WebAssembly; none for iOS, Flutter or a third party's engine.
 
 ## In the system
 

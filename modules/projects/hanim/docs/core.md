@@ -107,6 +107,15 @@ and cyclic start can be aligned; `target_reversed()` and
 not the shape's coordinates. Disable either alignment when traversal is an
 explicit artistic input.
 
+Unlike contours are paired by their features (`pair_features`, the default):
+each segment's start and even parts of long segments, in order, by the least
+work — how far points go, how much the outline turns, how unevenly it is
+stretched, and what sharp corners cost to lose. Corners go to corners, so an H
+that turns into an h keeps an outline that does not cross itself
+(`shape_pair_test`). Two shapes that are nearly one another, or contours of more
+than 96 features, keep even shares of their lengths. About 0.2 ms a pair of
+polygons, optimised.
+
 The first checkpoint accepts **one simple, closed, nonzero-area 2D contour per
 endpoint**. The caller is responsible for simplicity: this API does not certify
 curve self-intersections. Holes, multiple contours, topology splitting/merging,

@@ -161,6 +161,32 @@
       }
     },
     {
+      "name": "script-host",
+      "owner": "mlibs.ts",
+      "use": "mlibs::ts::Host: a context with its module graph, limits and errors; an owner adds its functions and modules",
+      "paths": [
+        "mlibs:modules/base/ts/"
+      ],
+      "allow": [
+        {
+          "path": "omui:modules/lang/js/src/native/quickjs/runtime.cpp",
+          "why": "the application's scripts speak to the engine themselves",
+          "until": "omui.lang.js runs on mlibs.ts's host (D-423)"
+        },
+        {
+          "path": "mstudio:src/native/quickjs/script.cpp",
+          "why": "a plugin's context speaks to the engine itself",
+          "until": "Meng Studio's plugins run on mlibs.ts's host (D-423)"
+        }
+      ],
+      "pattern": "\\bJS_(NewRuntime|NewContext(Raw)?|SetModuleLoaderFunc)\\b",
+      "pattern_doc": "A script engine set up again.",
+      "sample": {
+        "path": "modules/projects/omui/sdk/src/macro.cpp",
+        "text": "JSRuntime* runtime = JS_NewRuntime();"
+      }
+    },
+    {
       "name": "input-model",
       "owner": "mlibs.input",
       "use": "mlibs::input's events, keys, chords, gamepads and bindings: a host fills them, an interface and a game read them",

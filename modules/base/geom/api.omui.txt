@@ -161,6 +161,7 @@ namespace mlibs::geom {
     std::array<std::vector<double>, 3> at;
     Vec3d middle;
     bool even = true;
+    std::uint8_t poles = 1;
     friend bool operator==(const Cuts& one, const Cuts& other) noexcept;
   };
   [[nodiscard]] Cuts cuts_for(Form form, const Asked& asked);
@@ -247,8 +248,11 @@ namespace mlibs::geom {
   [[nodiscard]] inline bool faces_away(const Cluster& cluster, Vec3 eye) noexcept;
   inline constexpr std::uint32_t most_cluster_triangles = 124;
   [[nodiscard]] inline std::uint32_t part_of(const ClusteredMesh& mesh, std::uint32_t triangle) noexcept;
+  [[nodiscard]] std::vector<std::uint32_t> parts_of(const ClusteredMesh& mesh);
+  [[nodiscard]] std::vector<std::uint32_t> places_of(const Mesh& mesh);
+  [[nodiscard]] std::vector<std::vector<std::uint32_t>> rims_of(const Mesh& mesh, std::span<const std::uint32_t> places, std::span<const std::uint8_t> chosen);
   [[nodiscard]] std::expected<ClusteredMesh, std::string> clustered(Mesh mesh, std::uint32_t triangles = most_cluster_triangles);
-  void refit(ClusteredMesh& mesh, std::vector<Vec3>& corners);
+  void refit(ClusteredMesh& mesh, std::vector<Vec3>& normals);
   [[nodiscard]] std::expected<ClusteredMesh, std::string> clustered(Mesh mesh, std::span<const std::uint32_t> runs);
   [[nodiscard]] Mesh box(Vec3 half);
   [[nodiscard]] Mesh sheet(float width, float depth, std::uint32_t across = 1, std::uint32_t along = 1);

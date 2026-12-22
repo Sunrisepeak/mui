@@ -1,5 +1,6 @@
 == mrender.mesh
 export import mrender.scene;
+export import :shapes;
 namespace mrender::mesh {
   using mlibs::math::Mat4;
   using mlibs::math::Vec2;
@@ -182,6 +183,7 @@ namespace mrender::mesh {
     bool cull_clusters = true;
     bool shadows = true;
     Vec2 jitter{…};
+    std::uint32_t samples = 1;
     std::uint32_t subpixel_bits = 8;
     Fog fog;
     std::uint32_t occlusion_rays = 0;
@@ -189,6 +191,8 @@ namespace mrender::mesh {
     std::uint64_t occlusion_seed = 1;
     Environment environment;
   };
+  [[nodiscard]] inline bool mirrors(const Mat4& world) noexcept;
+  inline constexpr std::array<Vec2, 4> looks_of_four{…};
   inline constexpr std::uint32_t none = 0xffffffffu;
   struct Pixel {
     std::uint32_t draw = none, cluster = none, triangle = none;
@@ -300,4 +304,21 @@ namespace mrender::mesh {
     int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
   };
   void shown(const Targets& targets, std::vector<Shown>& out);
+}
+== mrender.mesh:shapes
+namespace mrender::mesh {
+  struct Standing {
+    mrender::scene::Id id = 0;
+    std::shared_ptr<const mlibs::geom::Shape> shape;
+    mlibs::math::Vec3d at;
+    mlibs::math::Quat turn;
+    mlibs::math::Vec3d size{…};
+  };
+  class Shapes {
+    void cut(std::span<const Standing> standing, mrender::scene::Scene& scene, const mrender::scene::View& view, int height, std::uint32_t first = 0);
+    [[nodiscard]] std::span<const mlibs::geom::ClusteredMesh* const> meshes() const noexcept;
+    [[nodiscard]] std::span<const std::shared_ptr<const mlibs::geom::Drawn>> places() const noexcept;
+    [[nodiscard]] std::shared_ptr<const mlibs::geom::Drawn> drawn(mrender::scene::Id id) const noexcept;
+    [[nodiscard]] std::optional<std::uint32_t> part(const mrender::scene::Scene& scene, mrender::scene::Id id, const mlibs::geom::Ray& ray) const;
+  };
 }

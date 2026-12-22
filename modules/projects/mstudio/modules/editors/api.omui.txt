@@ -58,6 +58,7 @@ namespace mstudio::editors {
     [[nodiscard]] std::vector<omui::PresenceMark> presence_at(std::string_view address) const;
     [[nodiscard]] std::vector<omui::PresenceMark> presence_in(std::string_view of) const;
     void refresh(std::string_view operation = {…});
+    void follow_changes(omui::Services& services);
     void serve(omui::Services& services);
     void unserve();
     [[nodiscard]] omui::Element plugin_view(const Area& area);

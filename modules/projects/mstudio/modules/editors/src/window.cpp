@@ -224,6 +224,7 @@ void attach(Studio& studio, omui::Runtime& runtime) {
                                 .changes = books.changes, .annotations = books.annotations, .clock = [&runtime] { return runtime.now().count(); }, .roles = roles};
     studio.workbench().govern(governance);
     studio.share(governance);
+    studio.follow_changes(runtime);
     runtime.ambient_after(omui::seconds(0.25), [&studio, &runtime] { follow(studio, runtime); });
 }
 

@@ -80,6 +80,23 @@ struct Studio::Impl {
     void fill(std::string_view area, PluginShown& shown, Studio& studio, bool again);
     std::map<std::string, PluginShown, std::less<>> plugin_views;
     std::uint64_t domains_state = 0;  // the domains' states as the last refresh read them
+    std::map<const meng::agent::Subject*, std::uint64_t> states;  // each one's
+    // The subjects a change was published of since the last refresh: at the next frame theirs alone are read again.
+    std::set<std::string, std::less<>> changed;
+    bool owed = false;
+    // Whether what a subject says it changed is all its change moved: a domain built in. The project's history moves every
+    // domain, and a script asks the others in its own name.
+    [[nodiscard]] bool moves_itself_alone(std::string_view name) const {
+        for (const Origin& origin : origins)
+            for (meng::agent::Subject* each : origin.given ? std::vector{origin.given} : workbench->plugins().subjects(origin.plugin)) {
+                if (each->name() != name) continue;
+                const PluginEntry* entry = origin.given ? nullptr : workbench->plugins().find(origin.plugin);
+                const meng::agent::Design* design = each->design();
+                return (!entry || entry->builtin) && design && design->facets().structure;
+            }
+        return false;
+    }
+    void read_states(const std::set<std::string, std::less<>>* only);
     std::set<std::string, std::less<>> verbs;
     std::shared_ptr<int> alive = std::make_shared<int>(0);  // what the host's listener checks: this studio is still here
     // Readings asked by views (look): the last answer to each, and whether the view is made again because one came.
@@ -88,6 +105,7 @@ struct Studio::Impl {
         bool asking = false, fresh = false;
     };
     std::map<std::string, std::shared_ptr<Looked>, std::less<>> looks;
+    std::shared_ptr<void> published;  // told when anyone's change is (follow_changes)
     std::optional<Governance> governance;                  // what the person's session shares (share), kept to make it again
     // Each other participant's colour: the order it came in (kept as others come and go).
     std::map<std::string, std::size_t, std::less<>> hues;
@@ -305,6 +323,7 @@ void Studio::Impl::serve_subjects(const std::vector<meng::agent::Subject*>& own)
 }
 
 void Studio::unserve() {
+    impl_->published.reset();
     if (impl_->services) {
         for (meng::agent::Subject* subject : impl_->served) impl_->services->remove_subject(*subject);
         // What was registered on that runtime answers through this studio: taken back with it.
@@ -548,7 +567,23 @@ omui::Element Studio::plugin_element(const Area& area) {
     return omui::column({.id = id, .min_height = 0, .grow = 1}, {shown.view->element()});
 }
 
-void Studio::refresh(std::string_view operation) {
+void Studio::Impl::read_states(const std::set<std::string, std::less<>>* only) {
+    std::map<const meng::agent::Subject*, std::uint64_t> now;
+    mlibs::hash::Fnv1a all;
+    for (const auto* list : {&domains, &beside})
+        for (const meng::agent::Subject* each : *list) {
+            const auto before = states.find(each);
+            const std::uint64_t state = only && before != states.end() && !only->contains(each->name()) ? before->second : each->state_hash();
+            now.emplace(each, state);
+            all.u64(state);
+        }
+    states = std::move(now);
+    domains_state = all.value();
+}
+
+void Studio::refresh(std::string_view operation) { read_again(operation, nullptr); }
+
+void Studio::read_again(std::string_view operation, const std::set<std::string, std::less<>>* only) {
     // The domains' states are read from their sources (a domain's files): not for a change of the workbench alone.
     const bool domains_too = !operation.starts_with("workbench.");
     const mlibs::trace::Span whole("studio.refresh", "mstudio.editors");  // where a window's reading goes
@@ -577,12 +612,9 @@ void Studio::refresh(std::string_view operation) {
     std::uint64_t designed_state = 0;
     if (domains_too) {
         const mlibs::trace::Span hashed("studio.refresh.domains", "mstudio.editors");
+        impl_->read_states(only);
         const meng::agent::Subject* subject = impl_->designed();
-        designed_state = subject ? subject->state_hash() : 0;
-        std::string all;
-        for (const auto* list : {&impl_->domains, &impl_->beside})
-            for (const meng::agent::Subject* each : *list) all += std::format("{:016x}", each->state_hash());
-        impl_->domains_state = mlibs::hash::fnv1a(all);
+        designed_state = subject ? impl_->states[subject] : 0;
     }
     for (auto& [area, shown] : impl_->plugin_views) impl_->fill(area, shown, *this, false);
     // Equal values tell no one: a reading that finds nothing changed costs the views nothing.
@@ -642,6 +674,25 @@ void Studio::refresh(std::string_view operation) {
                                  .subtree = claim.subtree, .hue = impl_->hue_of(who)});
             }
         presence.set(std::move(marks));
+    });
+}
+
+void Studio::follow_changes(omui::Services& services) {
+    const Governance& rule = impl_->workbench->governance();
+    if (!rule.changes) return impl_->published.reset();
+    impl_->published = rule.changes->on_publish([this, &services, still = std::weak_ptr<int>(impl_->alive)](std::span<const meng::agent::Delta> batch) {
+        if (impl_->asking > 0) return;  // the person's own is read as it is answered
+        // (The workbench tells of its own at once: `on_change`.)
+        for (const meng::agent::Delta& delta : batch)
+            if (delta.subject != impl_->workbench->name()) impl_->changed.insert(delta.subject);
+        if (impl_->changed.empty() || std::exchange(impl_->owed, true)) return;
+        (void)services.after(omui::seconds(0), [this, still] {
+            if (still.expired()) return;
+            impl_->owed = false;
+            const auto changed = std::exchange(impl_->changed, {});
+            const bool alone = std::ranges::all_of(changed, [&](const std::string& name) { return impl_->moves_itself_alone(name); });
+            read_again({}, alone ? &changed : nullptr);
+        });
     });
 }
 

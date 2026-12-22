@@ -22,13 +22,19 @@ int ask_page(const AskPage& asked, std::ostream& out, std::ostream& err) {
     std::string address = asked.page;
     std::vector<std::string> flags{"--enable-unsafe-swiftshader"};
     if (!address.starts_with("http://") && !address.starts_with("https://")) {
-        auto started = cdp::Server::start(cdp::pages(mcpplibs::os::fs::from_utf8(asked.page)));
-        if (!started) return fail(started.error());
+        // The same origin at every call on a profile: what the browser keeps is an origin's, its port with it.
+        const std::filesystem::path noted = asked.profile.empty() ? std::filesystem::path() : asked.profile / "page.port";
+        std::uint16_t port = 0;
+        if (const auto text = noted.empty() ? mcpplibs::os::result<std::string>(std::string()) : mcpplibs::os::fs::read(noted)) (void)std::from_chars(text->data(), text->data() + text->size(), port);
+        auto started = cdp::Server::start(cdp::pages(mcpplibs::os::fs::from_utf8(asked.page)), port);
+        if (!started) return fail(port ? std::format("the port of this profile's page, {}, is another program's now: {}", port, started.error()) : started.error());
         server = std::move(*started);
-        // The same origin at every call, whatever port this one has: what the browser keeps is an origin's.
-        address = "http://page.test/";
-        flags.push_back(std::format("--host-resolver-rules=MAP page.test:80 127.0.0.1:{}", server->port()));
-        flags.emplace_back("--unsafely-treat-insecure-origin-as-secure=http://page.test");
+        address = server->url();
+        if (!noted.empty() && port == 0) {
+            std::error_code made;
+            std::filesystem::create_directories(noted.parent_path(), made);
+            (void)mcpplibs::os::fs::write(noted, std::to_string(server->port()));
+        }
     }
     std::error_code error;
     if (!asked.profile.empty()) {

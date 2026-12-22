@@ -48,10 +48,20 @@ std::uint64_t Changes::publish(std::vector<Delta> batch) {
     for (Delta& delta : merged) {
         delta.cursor = ++last_;
         delta.batch = number;
-        kept_.push_back(std::move(delta));
+        kept_.push_back(delta);
         if (kept_.size() > capacity_) kept_.pop_front();
     }
+    std::erase_if(told_, [](const auto& one) { return one.expired(); });
+    // (A copy: one told may let go, or ask to be told.)
+    for (const auto& one : std::vector(told_))
+        if (const auto told = one.lock()) (*told)(merged);
     return number;
+}
+
+std::shared_ptr<void> Changes::on_publish(Told told) {
+    auto held = std::make_shared<Told>(std::move(told));
+    told_.push_back(held);
+    return held;
 }
 
 std::vector<Delta> Changes::read(const Asked& asked) const {

@@ -178,7 +178,7 @@ std::expected<Reply, std::string> ask(const Session& session, std::string_view p
     }
     args.insert(args.end(), session.extra.begin(), session.extra.end());
     if (session.agent == "codex") args.emplace_back(prompt);
-    const auto done = run::program(session.directory, program, std::move(args), {.cwd = session.directory, .merged = true, .timeout = session.timeout});
+    const auto done = run::program(session.directory, program, std::move(args), {.cwd = session.directory, .merged = true, .variables = session.variables, .timeout = session.timeout});
     if (!done) return std::unexpected(done.error());
     Reply reply;
     if (done->timed_out) return std::unexpected(std::format("{} did not finish in {} s", session.agent, session.timeout.count()));

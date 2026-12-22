@@ -124,6 +124,15 @@ cmd::App command() {
                         .option(Option("trials").takes_value().value_name("N").help("each task N times (default: 1)"))
                         .option(Option("keep").help("leave each trial's directory"))
                         .option(Option("dry-run").help("print the records, append none")))
+        .subcommand(cmd::App("film")
+                        .description("The same short animations asked of a fresh agent with each tool (EV1); graded by the frames of the file it leaves")
+                        .arg(Arg("set").required().help("tests/eval/film/SET.filmtask.xdef.json"))
+                        .option(Option("with").takes_value().value_name("TOOL").help("a tool of the set (default: hanim)"))
+                        .option(Option("only").takes_value().value_name("ID,…").help("these tasks"))
+                        .option(Option("agent").takes_value().value_name("NAME").help("default: claude"))
+                        .option(Option("trials").takes_value().value_name("N").help("each task N times (default: 1)"))
+                        .option(Option("keep").help("leave each trial's directory"))
+                        .option(Option("dry-run").help("print the records, append none")))
         .subcommand(
             cmd::App("hot-reload")
                 .description("Save to screen (W2 ≤ 100 ms at p95): a dev-mode application's script "
@@ -281,6 +290,25 @@ int run(const cmd::ParsedArgs& options, const fs::path& root) {
             }
         }
         return cold_start(root, given.positional(0), cold);
+    }
+    if (options.subcommand_name() == "film" && options.subcommand()) {
+        const auto& given = options.subcommand()->get();
+        FilmTask asked;
+        asked.tool = given.value("with").value_or("hanim");
+        if (const auto only = given.value("only"))
+            for (const auto part : std::views::split(std::string_view(*only), ','))
+                if (!part.empty()) asked.only.emplace_back(part.begin(), part.end());
+        asked.agent = given.value("agent").value_or("claude");
+        asked.dry_run = given.is_flag_set("dry-run");
+        asked.keep = given.is_flag_set("keep");
+        if (const auto trials = given.value("trials")) {
+            const auto [end, failed] = std::from_chars(trials->data(), trials->data() + trials->size(), asked.trials);
+            if (failed != std::errc{} || end != trials->data() + trials->size() || asked.trials < 1) {
+                std::cerr << "mstudio-devtools eval film: --trials takes a count of at least 1\n";
+                return 2;
+            }
+        }
+        return film(root, given.positional(0), asked);
     }
     if (options.subcommand_name() == "hot-reload" && options.subcommand()) {
         const auto& given = options.subcommand()->get();

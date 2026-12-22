@@ -122,9 +122,9 @@ struct Server::State {
 
 Server::Server(std::unique_ptr<State> state) : state_(std::move(state)) {}
 
-std::expected<std::unique_ptr<Server>, std::string> Server::start(Handler handler) {
+std::expected<std::unique_ptr<Server>, std::string> Server::start(Handler handler, std::uint16_t port) {
     auto served = mlibs::http::Server::start(
-        {}, [handler = std::move(handler)](const mlibs::http::Request& request) {
+        {.at = {mcpplibs::os::net::address::loopback_v4(), port}}, [handler = std::move(handler)](const mlibs::http::Request& request) {
             const Reply reply = handler(Arrived{request.method, request.path, request.query,
                                                 request.headers, request.body});
             return mlibs::http::Reply{reply.status, reply.body, reply.type, reply.headers};

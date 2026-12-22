@@ -1,0 +1,63 @@
+{
+  "set": "moves",
+  "doc": "The same three short animations asked of a fresh agent with each tool (the plan 2026-12-21's EV1): hanim's command, which teaches itself and gives no skill; Manim Community and Remotion, installed and working, each with its public skill in the agent's directory. The goal is the same words; the file each leaves is graded by its frames alone. What each home holds: HANIM_HOME, `bin/` with `hanim` as it ships (`mcpp build -p sunrisepeak.hanim.studio --profile release`); MANIM_HOME, `bin/` with `manim` and `skill/`; REMOTION_HOME, `project/` its blank project installed and `skills/`.",
+  "tools": {
+    "hanim": {
+      "home": "HANIM_HOME",
+      "path": ["{home}/bin"],
+      "intro": "The command `hanim` is on your PATH. It makes animations from documents without a window; `hanim subjects` says what is there."
+    },
+    "manim": {
+      "home": "MANIM_HOME",
+      "path": ["{home}/bin"],
+      "files": [{ "from": "{home}/skill", "to": ".claude/skills/manim" }],
+      "intro": "Manim Community is installed: `manim` is on your PATH, and its skill is in .claude/skills/manim."
+    },
+    "remotion": {
+      "home": "REMOTION_HOME",
+      "files": [{ "from": "{home}/project", "to": "." }, { "from": "{home}/skills", "to": ".claude/skills" }],
+      "intro": "This directory is a Remotion project, installed and able to render (`npx remotion render`); Remotion's skills are in .claude/skills."
+    }
+  },
+  "ask": "Leave it as one file in this directory named out — out.mp4, out.webm, out.gif or out.png (animated) — 480 by 270 pixels at 30 frames a second. Check it yourself before you finish.",
+  "background": "#ffffff",
+  "max_turns": 60,
+  "timeout": 1200,
+  "tasks": [
+    {
+      "id": "slide-and-fade",
+      "goal": "Make a two-second animation on a white background (#ffffff): one disc of radius 20 pixels, colour #ff6600. Its centre starts at (60, 135) and moves to (420, 135) in the first second, easing in and out; then, staying there, it fades away completely over the second second.",
+      "seconds": 2,
+      "samples": [
+        { "at": 0, "centre": [60, 135], "within": 4, "colour": "#ff6600", "area": 1257 },
+        { "at": 0.5, "centre": [240, 135], "within": 14, "colour": "#ff6600" },
+        { "at": 1.0, "centre": [420, 135], "within": 6, "colour": "#ff6600" },
+        { "at": 1.5, "centre": [420, 135], "within": 4, "shown": [0.05, 0.95] },
+        { "at": 1.97, "shown": [0, 0.1] }
+      ]
+    },
+    {
+      "id": "stagger",
+      "goal": "Make a two-second animation on a white background (#ffffff): five discs of radius 15 pixels, colour #2266ff, their centres at x = 80, 160, 240, 320 and 400, y = 135. None is there at first; they appear one after another from left to right, each growing from nothing to its full size in 0.4 seconds, each starting 0.2 seconds after the one before it, the first at 0. All stay to the end.",
+      "seconds": 2,
+      "samples": [
+        { "at": 0, "count": 0, "at_most": 1 },
+        { "at": 0.45, "count": 2, "at_most": 3 },
+        { "at": 0.65, "count": 3, "at_most": 4 },
+        { "at": 1.5, "count": 5, "colour": "#2266ff", "area": 3534 }
+      ]
+    },
+    {
+      "id": "bounce",
+      "goal": "Make a two-second animation on a white background (#ffffff): one disc of radius 20 pixels, colour #22aa55, at x = 240. Its centre starts at y = 40 and falls as if under gravity to a floor where its centre is at y = 230, reaching it at 0.6 seconds; it bounces up, lower each time, and lies still on the floor by the end. The disc keeps its shape and size.",
+      "seconds": 2,
+      "samples": [
+        { "at": 0, "centre": [240, 40], "within": 5, "colour": "#22aa55" },
+        { "at": 0.3, "centre": [240, 87], "within": 16 },
+        { "at": 0.6, "centre": [240, 230], "within": 9 },
+        { "at": 0.8, "above": 215 },
+        { "at": 1.95, "centre": [240, 230], "within": 4 }
+      ]
+    }
+  ]
+}

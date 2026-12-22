@@ -64,7 +64,7 @@ namespace omui::devtools::cdp {
   using Handler = std::function<Reply(const Arrived&)>;
   [[nodiscard]] Handler pages(std::filesystem::path directory);
   class Server {
-    [[nodiscard]] static std::expected<std::unique_ptr<Server>, std::string> start(Handler handler);
+    [[nodiscard]] static std::expected<std::unique_ptr<Server>, std::string> start(Handler handler, std::uint16_t port = 0);
     ~Server();
     Server(const Server&) = delete;
     Server& operator=(const Server&) = delete;

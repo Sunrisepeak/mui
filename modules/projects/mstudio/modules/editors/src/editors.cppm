@@ -151,6 +151,9 @@ public:
     // where known — a change of the workbench alone (`workbench.*`: its layout, an area's moment, a selection) reads
     // the workbench's signals, not the domains' states, which only a domain's change moves.
     void refresh(std::string_view operation = {});
+    // From now on read again as anyone's change is published in the books shared (`share`), at the runtime's next frame:
+    // many changes before it, one reading. The few readings a second remain, for what no change tells.
+    void follow_changes(omui::Services& services);
 
     // The window's runtime, once it has one (`attach` gives it): what a plugin's view is made in, where the plugin's
     // operations are verbs its buttons invoke, and what serves the workbench, the domains and each active plugin's
@@ -165,6 +168,8 @@ public:
 
 private:
     [[nodiscard]] omui::Element plugin_element(const Area& area);
+    // `only`: the subjects whose states are read again, the others as they were read last (none: every one).
+    void read_again(std::string_view operation, const std::set<std::string, std::less<>>* only);
 
 public:
 

@@ -67,6 +67,11 @@ public:
     // Whether the changes after `since` are all still kept (false: some were dropped; read the tree again).
     [[nodiscard]] bool kept_since(std::uint64_t since) const noexcept;
 
+    // Told of each batch as it is published, while what it answers is held: how a window shows a change when it is made,
+    // whoever made it, instead of looking for one. It publishes nothing itself.
+    using Told = std::function<void(std::span<const Delta> batch)>;
+    [[nodiscard]] std::shared_ptr<void> on_publish(Told told);
+
     // The latest batch of `actor`'s (by its short form) that is not taken back, nor itself a taking back: what
     // `undo` takes back. Empty: none.
     [[nodiscard]] std::vector<Delta> last_of(std::string_view actor) const;
@@ -99,6 +104,7 @@ private:
     std::uint64_t last_ = 0, batches_ = 0;
     std::deque<Delta> kept_;
     std::set<std::uint64_t> reverting_;
+    std::vector<std::weak_ptr<Told>> told_;
     std::vector<std::weak_ptr<Pending>> open_;
     struct UnderWay {
         std::size_t writes = 0;

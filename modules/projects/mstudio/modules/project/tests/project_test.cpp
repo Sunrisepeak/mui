@@ -7,6 +7,7 @@ import mcpplibs.os;
 import mlibs.hash;
 import mlibs.json;
 import meng.agent;
+import openas;
 import omui.host.headless;
 import mstudio.project;
 import mstudio.project.worlds;
@@ -88,6 +89,29 @@ UTest cases{"mstudio.project", [] {
         expect(project.studio().ask(R"({"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#2266ff"})").done);
         headless.settle();
         expect(pixels() != before) << "drawn";
+        // An agent's, at the window at rest: in the next frame, not when the window next looks.
+        const auto& books = project.workbench().governance();
+        meng::agent::SubjectSession helper(project.studio().subjects(), {.actor = {openas::Kind::agent, "helper", {}}, .facts = books.facts, .changes = books.changes, .claims = books.claims, .clock = books.clock});
+        // (The status bar says what is not saved yet: at rest, it says that all is.)
+        const auto rested = [&] {
+            for (int turn = 0; turn < 400; ++turn) {
+                (void)headless.advance(omui::seconds(0.25));
+                if (project.workbench().unsaved()->files == 0) break;
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            (void)headless.advance(omui::seconds(0.25));
+            headless.settle();
+            return pixels();
+        };
+        const auto blue = rested();
+        helper.request(R"({"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#aa00ff"})", [](std::string_view) {});
+        (void)headless.advance(omui::seconds(1.0 / 120));
+        const auto purple = pixels();
+        expect(purple != blue) << "an agent's edit is not in the next frame";
+        helper.request(R"({"op":"undo"})", [](std::string_view) {});
+        (void)headless.advance(omui::seconds(1.0 / 120));
+        expect(pixels() != purple) << "nor what takes it back";
+        expect(rested() == blue) << "taken back whole";
         expect(comes_to(directory / "bounce.animation.xdef.json", [](const std::string& text) { return text.contains("#2266ff"); })) << "and written";
         expect(project.studio().ask(R"({"op":"undo"})").done);
         headless.settle();

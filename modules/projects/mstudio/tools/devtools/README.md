@@ -10,7 +10,8 @@ mstudio-devtools eval tasks run|baseline|summary SET …        # goals in words
 mstudio-devtools eval animate …                               # briefs animated without a GUI, graded by hanim's samples
 mstudio-devtools eval duel [P1] [P2] …                        # two agents play the fighting game by turns; a third analyses the recording
 mstudio-devtools eval cold-start SET …                        # a fresh agent, one program, one task in words (D-186, D-192)
+mstudio-devtools eval film SET --with TOOL …                  # the same short animations with each tool, graded by their frames (EV1)
 mstudio-devtools eval hot-reload --omui … --program … --app-dir …   # save to screen, at p95 (W2)
 ```
 
-The data kinds the evaluations read are this package's (`eval`, `tasks`, `compare`, `coldstart`, `log`, `briefs`; mlibs.xdef's registry, D-209).
+The data kinds the evaluations read are this package's (`eval`, `tasks`, `compare`, `coldstart`, `filmtask`, `log`, `briefs`; mlibs.xdef's registry, D-209).

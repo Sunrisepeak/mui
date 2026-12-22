@@ -76,7 +76,8 @@ using Handler = std::function<Reply(const Arrived&)>;
 // alive between requests, idle ones closed after 30 s.
 class Server {
 public:
-    [[nodiscard]] static std::expected<std::unique_ptr<Server>, std::string> start(Handler handler);
+    // On the loopback, at a port of the system's choice or the one given.
+    [[nodiscard]] static std::expected<std::unique_ptr<Server>, std::string> start(Handler handler, std::uint16_t port = 0);
     ~Server();
     Server(const Server&) = delete;
     Server& operator=(const Server&) = delete;

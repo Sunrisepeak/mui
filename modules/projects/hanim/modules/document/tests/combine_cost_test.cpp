@@ -68,7 +68,7 @@ std::string two_blobs(bool combined) {
 }
 
 document::Player opened(const std::string& text) {
-    const document::Extensions geometry{.formula_reads = {}, .function_reads = {}, .surface_reads = {}, .text = {}, .character = {}, .formula = {}, .graph = {},
+    const document::Extensions geometry{.formula_reads = {}, .function_reads = {}, .surface_reads = {}, .text = {}, .formula = {}, .graph = {},
                                         .formulas = {}, .world = {}, .links = document::links()};
     auto read = document::read(text, geometry);
     expect(fatal(read.has_value())) << (read ? "" : document::to_text(read.error()));

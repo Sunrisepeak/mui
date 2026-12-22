@@ -1041,6 +1041,17 @@
       "status": "planned"
     },
     {
+      "project": "mlibs",
+      "id": "geom.outline.combine.ms",
+      "about": "one closed outline of 200 cubics cut by another that moves, the operation alone, the middle of 120 frames: mlibs.geom's combine of the outlines' regions, in doubles (region_combine_test, release) against Skia's PathOps, in floats (`node pathops.mjs --time`), one after the other on the same machine; the ledger's series not yet run on a quiet one",
+      "better": "lower",
+      "ours": "mlibs.geom",
+      "competitors": [
+        "skia-pathops"
+      ],
+      "status": "planned"
+    },
+    {
       "project": "oweb",
       "id": "site.build.ms",
       "about": "the minimal documents (eight routes) built by each side at its pin (showcase-devtools bench sites): the build's wall time, nothing written before it",

@@ -41,6 +41,9 @@ struct DesktopOptions {
     std::string             app = "openmui-app";  // the application id (the agent endpoint's name)
     bool                    agent = true;         // serve openmui.tree@0.1
     bool                    agent_input = true;   // agents may give input as a person's devices would (decided as their requests)
+    // Input from the system's devices (D-419). Off for a window under test: what they give is dropped, so a real mouse
+    // crossing it moves nothing, and what `input` sends as "system" is the only system input it sees.
+    bool                    devices = true;
     // Serve the semantic tree to the platform's assistive technology (UI
     // Automation, NSAccessibility, AT-SPI): a screen reader reads it and asks
     // for its actions as the person's own input. Served by the service the

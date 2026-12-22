@@ -134,6 +134,7 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
         }
         options.position = std::array<int, 2>{x, y};
     }
+    options.devices = !arguments.flag("no_devices");
     if (const auto name = arguments.value("agent_name")) options.agent_name = *name;
     if (const auto directory = arguments.value("agent_dir")) options.agent_dir = mcpplibs::os::fs::from_utf8(*directory);
     if (const auto frames = arguments.value("frames")) {

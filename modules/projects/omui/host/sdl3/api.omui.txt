@@ -16,6 +16,7 @@ namespace omui {
     std::string app = "openmui-app";
     bool agent = true;
     bool agent_input = true;
+    bool devices = true;
     bool accessibility = true;
     std::filesystem::path agent_directory;
     std::string agent_name;

@@ -5,7 +5,9 @@
 // device's time counts here, a frame it is late with is a missed refresh. Free (no vsync, no
 // demand, a frame as soon as the last is done, each waited for on the device): a step's p99 within the 8.3 ms of D-187 —
 // what the thread does for a frame (the picture's passes, the overlay, the list, the encoding) and then the device's
-// drawing, one after the other: more than a window's frame, which does the two at once.
+// drawing, one after the other: more than a window's frame, which does the two at once. And a zoom (D-415): from forty
+// units to a hundredth of one off a ball's side and back, over and over, by the same two gates: the frames in which a
+// shape is cut again are frames like the others.
 import std;
 import mlibs.stats;
 import mlibs.text.harfbuzz;
@@ -64,7 +66,7 @@ static UTest cases{"host.sdl3.gpu.viewport", [] {
             std::vector<double> steps, intervals;
             bool                gpu = false;
         };
-        const auto run = [&](bool paced) {
+        const auto run = [&](bool paced, bool zoomed = false) {
             Run out;
             DesktopOptions o;
             o.title = "omui viewport (real display)";
@@ -84,15 +86,21 @@ static UTest cases{"host.sdl3.gpu.viewport", [] {
             Desktop d(o);
             auto opened = d.open();
             expect(fatal(opened.has_value())) << (opened ? "" : opened.error().text());
-            Signal<double> yaw{35.0};
-            d.mount("main", scene_viewport({.id = "scene", .pitch = 25, .scene = forty(), .selected = "object.o11", .yaw = Prop<double>(Source{std::nullopt, [yaw] { return Value(yaw.get()); }, {}})}));
+            Signal<double> yaw{35.0}, away{9.0};
+            // The camera a frame on: orbited, or on its way in or out, a doubling of the distance every 24 frames.
+            int frame = 0;
+            const auto go = [&] {
+                if (!zoomed) return yaw.set(yaw.get() + 0.5);
+                const int at = ++frame % 576;
+                away.set(40.0 * std::exp2(-(at < 288 ? at : 576 - at) / 24.0));
+            };
+            d.mount("main", scene_viewport({.id = "scene", .distance = Prop<double>(Source{std::nullopt, [away] { return Value(away.get()); }, {}}), .pitch = 25, .scene = forty(), .selected = "object.o11", .x = zoomed ? -0.8 : 0.0, .y = zoomed ? 1.0 : 0.0, .yaw = Prop<double>(Source{std::nullopt, [yaw] { return Value(yaw.get()); }, {}})}));
             std::optional<FrameDemandLease> asked;
             if (paced) asked = d.main().runtime().demand_frames({.min_hz = 120, .max_hz = 120, .preferred_hz = 120, .reason = "pace"});
             // The device made and taken over, the first frames shown.
             const auto warming = std::chrono::steady_clock::now();
-            double turn = 35;
             while (std::chrono::steady_clock::now() - warming < std::chrono::seconds(12) && !d.main().gpu()) {
-                yaw.set(turn += 0.5);
+                go();
                 (void)d.step(paced);
             }
             expect(d.main().gpu()) << "drawn by the GPU";
@@ -101,7 +109,7 @@ static UTest cases{"host.sdl3.gpu.viewport", [] {
             std::chrono::steady_clock::time_point last{};
             const auto begun = std::chrono::steady_clock::now();
             while (std::chrono::duration<double>(std::chrono::steady_clock::now() - begun).count() < seconds + 0.5) {
-                yaw.set(turn += 0.5);  // the camera orbits: the picture, the overlay and the list are made again every frame
+                go();  // the camera orbits, or zooms: the picture, the overlay and the list are made again every frame
                 const auto before = std::chrono::steady_clock::now();
                 if (!d.step(paced)) break;
                 const auto now = std::chrono::steady_clock::now();
@@ -115,13 +123,15 @@ static UTest cases{"host.sdl3.gpu.viewport", [] {
             }
             return out;
         };
-        const Run paced = run(true);
+        for (const bool zoomed : {false, true}) {
+        const Run paced = run(true, zoomed);
         const mlibs::stats::Pacing shown = mlibs::stats::pacing(paced.intervals, hz);
-        std::println("  viewport, 40 objects, orbited each frame, paced, {}: {}", paced.gpu ? "the GPU" : "the CPU", shown.text());
+        std::println("  viewport, 40 objects, {} each frame, paced, {}: {}", zoomed ? "zoomed" : "orbited", paced.gpu ? "the GPU" : "the CPU", shown.text());
         for (const std::string& wrong : shown.wrong()) expect(false) << wrong;
-        const Run free = run(false);
+        const Run free = run(false, zoomed);
         const mlibs::stats::Summary work = mlibs::stats::summary(free.steps);
-        std::println("  viewport, 40 objects, orbited each frame, free, {}: {} frames, a frame's work p50 {:.2f} p99 {:.2f} max {:.2f} ms", free.gpu ? "the GPU" : "the CPU", work.count, work.p50, work.p99, work.max);
+        std::println("  viewport, 40 objects, {} each frame, free, {}: {} frames, a frame's work p50 {:.2f} p99 {:.2f} max {:.2f} ms", zoomed ? "zoomed" : "orbited", free.gpu ? "the GPU" : "the CPU", work.count, work.p50, work.p99, work.max);
         expect(work.count > 0u && work.p99 <= 8.3) << std::format("a frame's work p99 {:.2f} ms: D-187's 8.3", work.p99);
+        }
     };
 }};

@@ -1,0 +1,94 @@
+// Shapes cut for a view (`mrender.mesh:shapes`): a thousand seen from about as far share a mesh or a few; what does not
+// change is not made again and stays in its place, so a device loads nothing for it; a mesh nothing is drawn by is let go
+// of; what is drawn is a function of the view and not of the way to it.
+import std;
+import mrender.mesh;
+import mrender.scene;
+import mlibs.geom;
+import mlibs.math;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace mesh = mrender::mesh;
+namespace scene = mrender::scene;
+namespace geom = mlibs::geom;
+namespace math = mlibs::math;
+
+namespace {
+
+scene::View looking(math::Vec3 eye, math::Vec3 at) { return {.view = math::look_at(eye, at, {0, 1, 0}), .projection = math::perspective_reversed(0.87f, 1.6f, 1e-3f * math::length(eye - at))}; }
+
+struct World {
+    scene::Scene                scene;
+    std::vector<mesh::Standing> standing;
+    void put(geom::Form form, math::Vec3d at, double size = 1) {
+        const scene::Id id = standing.size() + 1;
+        const auto shape = geom::shape_of(form);
+        expect(scene.add({.id = id, .bounds = shape->bounds()}).has_value());
+        standing.push_back({.id = id, .shape = shape, .at = at, .size = {size, size, size}});
+    }
+};
+std::size_t kept(const mesh::Shapes& shapes) {
+    return static_cast<std::size_t>(std::ranges::count_if(shapes.places(), [](const auto& one) { return one != nullptr; }));
+}
+
+}  // namespace
+
+static UTest cases{"mrender.mesh shapes", [] {
+
+    "a thousand balls: a few meshes for them all, and none made or moved while the view rests"_test = [] {
+        World world;
+        for (int index = 0; index < 1000; ++index) world.put(geom::Form::sphere, {static_cast<double>(index % 40) * 2 - 39, 0, static_cast<double>(index / 40) * -2.0});
+        const scene::View view = looking({0, 12, 30}, {0, 0, -20});
+        mesh::Shapes shapes;
+        shapes.cut(world.standing, world.scene, view, 800);
+        std::println("    {} meshes for 1000 balls", kept(shapes));
+        expect(le(kept(shapes), std::size_t{5}));
+        const std::vector before(shapes.places().begin(), shapes.places().end());
+        shapes.cut(world.standing, world.scene, view, 800);
+        expect(std::ranges::equal(before, shapes.places())) << "the same meshes in the same places";
+    };
+
+    "one looked at closely gets its own mesh, the others' stay where they were; looked away from, it is let go of"_test = [] {
+        World world;
+        world.put(geom::Form::sphere, {0, 0, 0});
+        for (int index = 0; index < 5; ++index) world.put(geom::Form::box, {static_cast<double>(index) * 3 - 6, 0, -40});
+        mesh::Shapes shapes;
+        shapes.cut(world.standing, world.scene, looking({0, 0, 6}, {0, 0, 0}), 800);
+        const auto box = shapes.places()[world.scene.find(2)->mesh];
+        const std::uint32_t place = world.scene.find(2)->mesh;
+        shapes.cut(world.standing, world.scene, looking({0, 0, 0.501f}, {0, 0, 0.5f}), 800);
+        const std::size_t near = shapes.places()[world.scene.find(1)->mesh]->mesh.mesh.triangles();
+        expect(world.scene.find(2)->mesh == place && shapes.places()[place] == box) << "the boxes' mesh is where it was";
+        expect(near < 100'000u) << near;
+        shapes.cut(world.standing, world.scene, looking({0, 0, 300}, {0, 0, 0}), 800);
+        expect(eq(kept(shapes), std::size_t{2}));
+        // Reached another way, the same is drawn.
+        mesh::Shapes straight;
+        scene::Scene again = world.scene;
+        straight.cut(world.standing, again, looking({0, 0, 300}, {0, 0, 0}), 800);
+        for (const scene::Id id : {1, 2, 6}) {
+            const auto& one = shapes.places()[world.scene.find(id)->mesh]->mesh.mesh;
+            const auto& other = straight.places()[again.find(id)->mesh]->mesh.mesh;
+            expect(one.positions == other.positions && one.indices == other.indices && world.scene.find(id)->world.values == again.find(id)->world.values) << id;
+        }
+    };
+
+    "the part a ray meets, and none where it meets nothing or the shape is hidden"_test = [] {
+        World world;
+        world.put(geom::Form::cylinder, {0, 0, 0}, 2);
+        mesh::Shapes shapes;
+        const scene::View view = looking({0, 3, 6}, {0, 0, 0});
+        shapes.cut(world.standing, world.scene, view, 800);
+        const auto name = [&](geom::Ray ray) -> std::string {
+            const auto part = shapes.part(world.scene, 1, ray);
+            return part ? world.standing[0].shape->part_name(*part) : "nothing";
+        };
+        expect(eq(name({{0, 5, 0}, {0, -1, 0}}), std::string("top")) && eq(name({{0, 0, 5}, {0, 0, -1}}), std::string("side")) && eq(name({{3, 0, 5}, {0, 0, -1}}), std::string("nothing")));
+        auto hidden = *world.scene.find(1);
+        hidden.hidden = true;
+        expect(world.scene.set(hidden).has_value());
+        shapes.cut(world.standing, world.scene, view, 800);
+        expect(!shapes.part(world.scene, 1, {{0, 5, 0}, {0, -1, 0}}) && shapes.meshes().empty());
+    };
+}};

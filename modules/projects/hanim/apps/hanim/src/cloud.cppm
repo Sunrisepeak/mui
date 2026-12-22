@@ -25,12 +25,17 @@ class Cover {
 public:
     Cover(const Body& body, const mlibs::math::Mat4& seen);
     [[nodiscard]] bool hides(mlibs::math::Vec3 at) const noexcept;
+    // How near a point is to the edge of the whole figure as the eye has it, 1 at it and 0 well inside: its outline, not
+    // that of each of the parts it is made of.
+    [[nodiscard]] float edge(mlibs::math::Vec3 at) const noexcept;
 
 private:
+    [[nodiscard]] std::optional<std::size_t> pixel(mlibs::math::Vec3 at, float& off) const noexcept;
+
     static constexpr int   side_ = 320;
     mlibs::math::Mat4      seen_;
     float                  left_ = 0, top_ = 0, scale_ = 0, slack_ = 0;
-    std::vector<float>     near_;
+    std::vector<float>     near_, edge_;
 };
 
 // A glowing node that lights what is near it: its light where it is, nothing at its reach — (1 − (d / reach)²)², as

@@ -60,6 +60,19 @@ Transform2D local_of(const Typeset& formula, std::size_t index) {
 
 Rgba faded(Rgba ink) { return {ink.r, ink.g, ink.b, 0}; }
 
+// A term's colour: its own where the LaTeX says (\textcolor, \color), as opaque as the formula's ink; else that ink.
+Rgba ink_of(const Typeset& formula, std::size_t index) {
+    const auto node = formula.tree.nodes[index].id;
+    std::uint32_t own = 0;
+    for (const auto& glyph : formula.layout.glyphs)
+        if (glyph.node == node && glyph.color != 0) own = glyph.color;
+    for (const auto& rule : formula.layout.rules)
+        if (rule.node == node && rule.color != 0) own = rule.color;
+    if (own == 0) return formula.options.ink;
+    const auto part = [&](int shift) { return static_cast<float>(own >> shift & 0xffu) / 255.0f; };
+    return {part(24), part(16), part(8), part(0) * formula.options.ink.a};
+}
+
 // An address's parts, compared by role: numbers as numbers, roles in their order, so that the union of two trees
 // is in an order both agree on, a parent before its children.
 int role_rank(std::string_view role) {
@@ -138,8 +151,8 @@ std::expected<Typeset, FormulaFailure> typeset(std::string_view latex, FormulaFo
         if (!contours) return std::unexpected(contours.error());
         part.contours = std::move(*contours);
         if (!part.contours.empty()) {
-            part.fill = options.ink;
-            if (options.outline > 0) part.stroke = PartStroke{options.ink, options.outline};
+            part.fill = ink_of(out, index);
+            if (options.outline > 0) part.stroke = PartStroke{*part.fill, options.outline};
         }
         out.object.parts.push_back(std::move(part));
     }
@@ -162,11 +175,11 @@ std::vector<std::string> terms(const Typeset& formula) {
 
 std::expected<Program, FormulaFailure> write_terms(ObjectInput object, const Typeset& formula, WriteOptions options) {
     if (!(formula.options.outline > 0)) return std::unexpected(failure(FormulaError::no_stroke));
-    const Rgba ink = formula.options.ink;
     std::vector<Program> tracks;
     std::size_t turn = 0;
     for (const auto& address : terms(formula)) {
         const auto target = part(object, term_part(address, formula.options.root));
+        const Rgba ink = ink_of(formula, static_cast<std::size_t>(formula.tree.find(address) - formula.tree.nodes.data()));
         // Nothing shown until its turn; then drawn along, filled as the outline recedes.
         tracks.push_back(sequence({Program(anim::to(target, ch::trim_end = 0.0, ch::fill = faded(ink)).duration(seconds(0))),
                                    wait(seconds(options.step.count() * static_cast<double>(turn))),
@@ -365,7 +378,7 @@ std::expected<Matched, FormulaFailure> match(const Typeset& from, const Typeset&
     const auto copy_of = [&](const Typeset& formula, std::size_t index, bool shown) {
         PartDescription part = formula.object.parts[index];
         part.stroke.reset();
-        if (!part.contours.empty()) part.fill = shown ? formula.options.ink : faded(formula.options.ink);
+        if (!part.contours.empty() && !shown) part.fill = faded(*part.fill);
         return part;
     };
     Matched out;
@@ -376,8 +389,8 @@ std::expected<Matched, FormulaFailure> match(const Typeset& from, const Typeset&
         if (in_from && in_to) {
             start = copy_of(from, *in_from, true), end = copy_of(to, *in_to, true);
             // A part drawn at one end only: the same contours, transparent, at the other.
-            if (start.contours.empty() && !end.contours.empty()) start.contours = end.contours, start.fill = faded(to.options.ink);
-            if (end.contours.empty() && !start.contours.empty()) end.contours = start.contours, end.fill = faded(from.options.ink);
+            if (start.contours.empty() && !end.contours.empty()) start.contours = end.contours, start.fill = faded(*end.fill);
+            if (end.contours.empty() && !start.contours.empty()) end.contours = start.contours, end.fill = faded(*start.fill);
         } else if (in_from) {
             start = copy_of(from, *in_from, true), end = copy_of(from, *in_from, false);
         } else {

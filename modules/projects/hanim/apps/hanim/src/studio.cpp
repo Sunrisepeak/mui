@@ -395,6 +395,9 @@ struct Studio::Data {
         const int left = std::max(0, static_cast<int>(at.x - reach)), right = std::min(width, static_cast<int>(at.x + reach) + 1);
         const int top = std::max(0, static_cast<int>(at.y - reach)), bottom = std::min(height, static_cast<int>(at.y + reach) + 1);
         const auto shows = static_cast<float>(document.look.haze);
+        // Light that has gone through air is paler than its lamp.
+        const float pale = 0.2126f * colour.x + 0.7152f * colour.y + 0.0722f * colour.z;
+        colour = colour * 0.75f + mlibs::math::Vec3{pale, pale, pale} * 0.25f;
         for (int y = top; y < bottom; ++y)
             for (int x = left; x < right; ++x) {
                 const auto  dx = static_cast<float>(x + 0.5 - at.x), dy = static_cast<float>(y + 0.5 - at.y);
@@ -1034,7 +1037,7 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
                 }
         std::vector<std::uint8_t> shown;
         // What spreads falls away as light in a lens does: near it, about it and far from it, each wider and fainter.
-        const mrender::mesh::Tone tone{.exposure = static_cast<float>(look.exposure), .neutral = d.stage.has_value()};
+        const mrender::mesh::Tone tone{.exposure = static_cast<float>(look.exposure), .neutral = d.stage.has_value(), .dithered = true};
         if (look.bloom_radius > 0) {
             const std::vector<mlibs::math::Vec3> sharp = light;
             for (const auto& [wide, share] : {std::pair{0.35, 0.5}, std::pair{1.0, 0.32}, std::pair{2.8, 0.18}}) {

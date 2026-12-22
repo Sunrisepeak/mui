@@ -37,6 +37,16 @@ struct Performance {
         std::uint32_t    joint = 0;
         std::vector<Key> keys;  // rising
     };
+    // When something is done: from `start`, coming to it over `fade` seconds, until `until`, leaving it over as long.
+    struct When {
+        double start = -std::numeric_limits<double>::infinity(), until = std::numeric_limits<double>::infinity(), fade = 0.4;
+        // How much of it is done at a time, 0 to 1.
+        [[nodiscard]] float share(double time) const noexcept {
+            const auto along = [&](double since) { return fade > 0 ? std::clamp(since / fade, 0.0, 1.0) : since >= 0 ? 1.0 : 0.0; };
+            const double come = std::isfinite(start) ? along(time - start) : 1, gone = std::isfinite(until) ? along(time - until) : 0;
+            return static_cast<float>(ease::smoothstep(come) * (1 - ease::smoothstep(gone)));
+        }
+    };
     // A joint brought to a place by the joints above it: two, a limb; more, a chain.
     struct Reach {
         std::uint32_t joint = 0;
@@ -44,6 +54,7 @@ struct Performance {
         std::uint32_t place = 0;  // which of the places given
         float         mix = 1;    // how much of the way
         Vec3          pole{0, 0, 1};  // the way a straight limb bends, in the model's space
+        When          when;
     };
     // A joint turned to look at a place, the joints above it sharing the turn.
     struct Look {
@@ -53,6 +64,7 @@ struct Performance {
         float         mix = 1;
         float         most = 1.2f;       // radians it may turn from where the clip has it
         Vec3          facing{0, 0, 1};   // which way it looks at rest, in the model's space
+        When          when;
     };
     std::vector<Play>  plays;    // by rising start
     std::vector<Turn>  turns;    // one a joint

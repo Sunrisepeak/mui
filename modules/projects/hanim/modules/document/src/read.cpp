@@ -392,9 +392,13 @@ public:
             if (!made.name.empty() && !constraints.insert(made.name).second) problem(at + "/name", std::format("`{}` twice: what a character looks at and reaches for is told apart by name", made.name));
             if (one.contains("joints")) made.joints = static_cast<int>(number(one["joints"], at + "/joints", 1, 31).value_or(2));
             if (one.contains("mix")) made.mix = number(one["mix"], at + "/mix", 0, 1).value_or(1);
+            if (one.contains("start")) made.start = number(one["start"], at + "/start", 0, 3600);
+            if (one.contains("until")) made.until = number(one["until"], at + "/until", 0, 3600);
+            if (made.until && *made.until <= made.start.value_or(0)) problem(at + "/until", "it is left after it is begun: `until` is later than `start`");
+            if (one.contains("fade")) made.fade = number(one["fade"], at + "/fade", 0, 60).value_or(0.4);
         };
         each(value, "looks", where, "{\"name\": \"watch\", \"joint\": \"head\", \"at\": \"ball\"}", [&](const Json& one, const std::string& at) {
-            keys(one, at, {"name", "joint", "joints", "at", "mix", "most", "facing"});
+            keys(one, at, {"name", "joint", "joints", "at", "mix", "start", "until", "fade", "most", "facing"});
             CharacterSpec::Look look;
             constraint(one, at, "a look", look);
             look.at = goal(one, "at", at);
@@ -403,7 +407,7 @@ public:
             out.looks.push_back(std::move(look));
         });
         each(value, "reaches", where, "{\"name\": \"hold\", \"joint\": \"hand_l\", \"to\": \"ball\"}", [&](const Json& one, const std::string& at) {
-            keys(one, at, {"name", "joint", "joints", "to", "mix", "pole"});
+            keys(one, at, {"name", "joint", "joints", "to", "mix", "start", "until", "fade", "pole"});
             CharacterSpec::Reach reach;
             constraint(one, at, "a reach", reach);
             reach.to = goal(one, "to", at);

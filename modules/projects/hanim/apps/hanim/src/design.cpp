@@ -689,6 +689,7 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::properties(st
             joints.minimum = 1.0, joints.maximum = 31.0;
             DesignProperty& mix = add("mix", ValueType::number);
             mix.minimum = 0.0, mix.maximum = 1.0;
+            for (const std::string_view key : {"start", "until", "fade"}) add(key, ValueType::duration, {}, "s").minimum = 0.0;
         };
         if (located->kind == "play") {
             add("clip", ValueType::choice, names(character->clips), {}, false);

@@ -38,6 +38,11 @@ Vec3 up(const std::function<double(double, double)>& height, double x, double z)
     constexpr double step = 1e-3;
     return normalized(at((height(x - step, z) - height(x + step, z)) / (2 * step), 1, (height(x, z - step) - height(x, z + step)) / (2 * step)));
 }
+std::pair<float, float> heights(std::span<const Vec3> places) noexcept {
+    float low = std::numeric_limits<float>::infinity(), high = -low;
+    for (const Vec3& each : places) low = std::min(low, each.y), high = std::max(high, each.y);
+    return {low, high};
+}
 float smooth(float from, float to, float value) noexcept {
     const float part = std::clamp((value - from) / (to - from), 0.0f, 1.0f);
     return part * part * (3 - 2 * part);
@@ -217,13 +222,38 @@ Cover::Cover(const Body& body, const mlibs::math::Mat4& seen) : seen_(seen), nea
                 near = std::min(near, u * a.z + v * b.z + w * c.z);
             }
     }
+    // How much of what is about each pixel is the figure's, by sums over the rows and columns before it: half at a straight
+    // edge, all well inside.
+    constexpr int      about = 5;
+    std::vector<int>   sums(static_cast<std::size_t>((side_ + 1) * (side_ + 1)));
+    const auto         sum = [&](int x, int y) -> int& { return sums[static_cast<std::size_t>(y * (side_ + 1) + x)]; };
+    for (int y = 0; y < side_; ++y)
+        for (int x = 0; x < side_; ++x) sum(x + 1, y + 1) = sum(x, y + 1) + sum(x + 1, y) - sum(x, y) + std::isfinite(near_[static_cast<std::size_t>(y * side_ + x)]);
+    edge_.resize(near_.size());
+    for (int y = 0; y < side_; ++y)
+        for (int x = 0; x < side_; ++x) {
+            const int left = std::max(0, x - about), right = std::min(side_, x + about + 1), top = std::max(0, y - about), bottom = std::min(side_, y + about + 1);
+            const int filled = sum(right, bottom) - sum(left, bottom) - sum(right, top) + sum(left, top);
+            edge_[static_cast<std::size_t>(y * side_ + x)] = std::clamp(2 * (1 - static_cast<float>(filled) / static_cast<float>((2 * about + 1) * (2 * about + 1))), 0.0f, 1.0f);
+        }
 }
 
+std::optional<std::size_t> Cover::pixel(Vec3 at, float& off) const noexcept {
+    const Vec3 in = mlibs::math::point(seen_, at);
+    off = std::max(-in.z, 1e-3f);
+    const int x = static_cast<int>((in.x / off - left_) * scale_ + 0.5f), y = static_cast<int>((in.y / off - top_) * scale_ + 0.5f);
+    if (x < 0 || y < 0 || x >= side_ || y >= side_) return std::nullopt;
+    return static_cast<std::size_t>(y * side_ + x);
+}
 bool Cover::hides(Vec3 at) const noexcept {
-    const Vec3  in = mlibs::math::point(seen_, at);
-    const float off = std::max(-in.z, 1e-3f);
-    const int   x = static_cast<int>((in.x / off - left_) * scale_ + 0.5f), y = static_cast<int>((in.y / off - top_) * scale_ + 0.5f);
-    return x >= 0 && y >= 0 && x < side_ && y < side_ && off > near_[static_cast<std::size_t>(y * side_ + x)] + slack_;
+    float      off = 0;
+    const auto here = pixel(at, off);
+    return here && off > near_[*here] + slack_;
+}
+float Cover::edge(Vec3 at) const noexcept {
+    float      off = 0;
+    const auto here = pixel(at, off);
+    return here ? edge_[*here] : 1.0f;
 }
 
 void Cloud::place(const Form& form, double time, const mlibs::math::Mat4& world, const Around& around, Set& out) const {
@@ -284,9 +314,14 @@ void Cloud::shade(const Set& set, const Eye& eye, std::vector<float>& out) const
         if (faces.x == 0 && faces.y == 0 && faces.z == 0) continue;
         // Its edge is bright, where the eye looks along it through more of it; a closed form's far side is behind it.
         const float facing = mlibs::math::dot(faces, normalized(eye.at - set.at[point])), away = 1 - std::abs(facing);
+        if (cover) {
+            // A figure's outline, whatever parts it is made of; between them, a little of how each is turned.
+            const float edge = cover->edge(set.at[point]);
+            out[point] = cover->hides(set.at[point]) ? 0 : 1 - rim + rim * (0.3f + 0.35f * away + 1.9f * edge * edge);
+            continue;
+        }
         out[point] = 1 - rim + rim * (0.3f + 2.7f * away * away * away);
         if (set.closed) out[point] *= 0.06f + 0.94f * smooth(-0.15f, 0.2f, facing);
-        if (cover && cover->hides(set.at[point])) out[point] = 0;
     }
 }
 
@@ -298,7 +333,7 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
         if (!flows_[index].first.burst && time >= flows_[index].first.start + flows_[index].first.duration) reached = &flows_[index].second, from = index + 1;
     place(*reached, time, world, around, now_);
     shade(now_, eye, shade_);
-    std::vector<float> lit(spec_.count, 1.0f), hot(spec_.count, 0.0f);
+    std::vector<float> lit(spec_.count, 1.0f), hot(spec_.count, 0.0f), young(spec_.count, 0.0f);
     Vec3 heat;
     const Vec3 middle = mlibs::math::point(world, Vec3{0, 0, 0});
     for (std::size_t index = from; index < flows_.size() && time >= flows_[index].first.start; ++index) {
@@ -324,21 +359,26 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
                 now_.out[point] = Vec3{};
                 const auto left = static_cast<float>((1 - way) * (1 - way));
                 shade_[point] += (1 - shade_[point]) * std::min(1.0f, static_cast<float>(gone * 12));
-                lit[point] *= left * (1 + 0.8f * left * left);
+                // One in three a spark, bright to its end; the rest dust that dies at once.
+                const bool spark = one.u + one.v < 0.82;
+                lit[point] *= spark ? 2.2f * left : left * left * left * left;
                 hot[point] = burst.color ? std::min(1.0f, static_cast<float>(gone * 10)) : 0.0f;
+                young[point] = left * left * left;
             }
             now_.closed = false, now_.body = nullptr;
             continue;
         }
         place(flows_[index].second, time, world, around, next_);
         shade(next_, eye, shade_next_);
-        float low = std::numeric_limits<float>::infinity(), high = -low;
-        for (const Vec3& each : now_.at) low = std::min(low, each.y), high = std::max(high, each.y);
+        const auto [low, high] = heights(now_.at);
+        const auto [floor, top] = heights(next_.at);
         const double through = flow.duration > 0 ? std::clamp((time - flow.start) / flow.duration, 0.0, 1.0) : 1.0;
         for (std::uint32_t point = 0; point < spec_.count; ++point) {
-            // The top sets out first, a little by chance: a form comes apart along its height.
+            // The top sets out first, and what lands lowest before what lands on it, a little by chance: one form comes apart
+            // from above while the next is built from the ground.
             const Placed one = of(point, spec_.seed);
-            const double late = flow.sweep * (0.75 * (high > low ? (high - now_.at[point].y) / (high - low) : 0) + 0.25 * one.v);
+            const double leaves = high > low ? (high - now_.at[point].y) / (high - low) : 0, lands = top > floor ? (next_.at[point].y - floor) / (top - floor) : 0;
+            const double late = flow.sweep * (0.35 * leaves + 0.4 * lands + 0.25 * one.v);
             const double way = std::clamp((through - late) / std::max(1 - flow.sweep, 1e-6), 0.0, 1.0);
             const auto eased = static_cast<float>(flow.ease(way));
             Vec3 now = now_.at[point] + (next_.at[point] - now_.at[point]) * eased;
@@ -378,7 +418,9 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
         const Vec3 here = now_.at[point];
         const float along = high > low ? std::clamp((reach(here) - low) / (high - low), 0.0f, 1.0f) : 0.5f;
         Vec3 colour = colours[static_cast<std::size_t>(along * steps)];
-        colour = colour + (heat - colour) * hot[point];
+        // Struck, it glows nearly white, then the burst's colour, and darkens as it cools.
+        const Vec3 struck = heat + (Vec3{1, 0.92f, 0.8f} - heat) * (0.7f * young[point]);
+        colour = colour + (struck - colour) * hot[point];
         // A few large and bright among many small and faint, as much light in all.
         const auto  chance = static_cast<float>(one.u * one.u);
         const float bright = light * lit[point] * shade_[point] * (1 + vary * (3 * chance - 1));

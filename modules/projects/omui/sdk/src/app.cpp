@@ -49,9 +49,9 @@ std::expected<AgentPolicy, Failure> application_agent_policy(const AppSpec& app,
 namespace {
 
 // The switches without a value, the ones a page's address can give as well as a command line.
-constexpr std::array<std::string_view, 13> flags{"terminal",        "headless",         "serve",       "static-look", "no-agent",
+constexpr std::array<std::string_view, 14> flags{"terminal",        "headless",         "serve",       "static-look", "no-agent",
                                                  "agent-input",     "no-agent-input",   "no-agent-player", "no-accessibility",
-                                                 "dark",            "gpu",              "cpu",         "reduce-transparency"};
+                                                 "dark",            "gpu",              "cpu",         "reduce-transparency", "no-devices"};
 
 // What those switches say, `given` telling each of them.
 RunOptions switched(const auto& given) {
@@ -64,6 +64,7 @@ RunOptions switched(const auto& given) {
     if (given("no-agent-input")) o.agent_input = false;
     o.no_agent_player = given("no-agent-player");
     o.accessibility = !given("no-accessibility");
+    o.devices = !given("no-devices");
     o.dark = given("dark");
     if (given("gpu")) o.gpu = true;
     if (given("cpu")) o.gpu = false;
@@ -95,6 +96,7 @@ void RunOptions::declare(cmdline::App& app) {
         .option(Option("no-agent-input").help("agents may not send input events"))
         .option(Option("no-agent-player").help("no agent joins as a player"))
         .option(Option("no-accessibility").help("no accessibility bridge"))
+        .option(Option("no-devices").help("take no input from the system's devices: a window under test"))
         .option(Option("dark").help("the dark theme"))
         .option(Option("gpu").help("draw on the GPU"))
         .option(Option("cpu").help("draw on the CPU"))

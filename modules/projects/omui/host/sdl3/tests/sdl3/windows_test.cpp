@@ -106,6 +106,23 @@ static UTest cases{"host.sdl3.windows", [] {
         expect(blue.b == 255 && blue.r == 0) << std::format("{} {} {}", blue.r, blue.g, blue.b);
     };
 
+    "a window under test takes nothing from the system's devices: events of the host's own queue leave the pointer where the test put it"_test = [] {
+        DesktopOptions options = offscreen("windows-no-devices");
+        options.devices = false;
+        Desktop d(options);
+        if (!d.open()) return;
+        Signal<int> presses{0};
+        d.mount("main", counter("alpha", presses, "#ff0000"));
+        d.step(false);
+        const PointerEvent put{.kind = PointerKind::move, .position = {3, 3}};
+        (void)d.runtime().frame({.events = {put}});
+        click(d.main(), "main/alpha");
+        d.step(false);
+        const auto here = d.runtime().pointers_and_focuses();
+        expect(presses.peek() == 0) << presses.peek();
+        expect(!here.empty() && here.front().pointer && here.front().pointer->x == 3 && here.front().pointer->y == 3);
+    };
+
     "input goes to the window it is for, and to its runtime alone"_test = [] {
         Desktop d(offscreen("windows-input"));
         if (!d.open()) return;

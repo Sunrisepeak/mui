@@ -30,6 +30,10 @@ struct EndpointService {
     // Serves what arrived, once a frame; the next frame's input from the connections.
     std::size_t (*pump)(Endpoint& endpoint) = nullptr;
     std::optional<AgentInput> (*take_input)(Endpoint& endpoint) = nullptr;
+    // What a host still owes the connections (Endpoint::queued, next_deadline), and what a frame settled of it (answer).
+    std::size_t (*queued)(const Endpoint& endpoint) = nullptr;
+    std::optional<std::chrono::steady_clock::time_point> (*next_deadline)(const Endpoint& endpoint) = nullptr;
+    void (*answer)(Endpoint& endpoint) = nullptr;
     // An application's background jobs (job.*), and their end.
     JobBroker* (*jobs)(Runtime& runtime) = nullptr;
     void (*end_jobs)(JobBroker* jobs) noexcept = nullptr;
@@ -99,6 +103,9 @@ public:
     void stop() { service_->stop(*endpoint_); }
     std::size_t pump() { return service_->pump(*endpoint_); }
     [[nodiscard]] std::optional<AgentInput> take_input() { return service_->take_input(*endpoint_); }
+    [[nodiscard]] std::size_t queued() const { return service_->queued(*endpoint_); }
+    [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> next_deadline() const { return service_->next_deadline(*endpoint_); }
+    void answer() { service_->answer(*endpoint_); }
 
 private:
     const EndpointService* service_ = nullptr;

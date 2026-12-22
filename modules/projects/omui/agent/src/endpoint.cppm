@@ -68,6 +68,14 @@ public:
     // (ProtocolOptions::input), one batch a frame; the host passes it to
     // the frame it runs next.
     [[nodiscard]] std::optional<AgentInput> take_input();
+    // What the connections are owed that only frames move on: input queued or unanswered. A host does not sleep while
+    // there is any, or the request that woke it gets one frame and waits for something else to wake it.
+    [[nodiscard]] std::size_t queued() const;
+    // When the first `wait` watched is up. A wait moves on by a change, which runs a frame, or by its time: a host
+    // asleep wakes for this as for a timer of its own.
+    [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> next_deadline() const;
+    // After a frame: answers what it settled — input whose last part it ran, a wait whose condition holds now.
+    void answer();
     [[nodiscard]] std::size_t connections() const;
 
     struct Impl;

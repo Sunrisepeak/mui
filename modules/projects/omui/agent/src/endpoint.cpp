@@ -69,6 +69,23 @@ const std::string& Endpoint::secret() const noexcept { return impl_->endpoint.se
 std::size_t Endpoint::connections() const { return impl_->endpoint.connections(); }
 std::size_t Endpoint::pump() { return impl_->endpoint.pump(); }
 
+std::size_t Endpoint::queued() const {
+    std::size_t owed = 0;
+    for (const Protocol* protocol : impl_->live) owed += protocol->queued();
+    return owed;
+}
+
+std::optional<std::chrono::steady_clock::time_point> Endpoint::next_deadline() const {
+    std::optional<std::chrono::steady_clock::time_point> first;
+    for (const Protocol* protocol : impl_->live)
+        if (const auto due = protocol->next_deadline(); due && (!first || *due < *first)) first = due;
+    return first;
+}
+
+void Endpoint::answer() {
+    for (Protocol* protocol : impl_->live) protocol->poll();
+}
+
 std::optional<AgentInput> Endpoint::take_input() {
     for (Protocol* protocol : impl_->live)
         if (auto batch = protocol->take_input()) return batch;

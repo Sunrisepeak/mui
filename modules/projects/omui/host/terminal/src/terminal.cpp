@@ -108,6 +108,7 @@ struct Terminal::Impl {
             in.attribution = attribution;
         }
         const FrameOutput out = runtime->frame(in);
+        if (endpoint) endpoint.answer();  // what this frame settled for an agent
         last = at;
         if (input.interrupted()) quitting = true;
         draw();
@@ -289,12 +290,16 @@ int Terminal::run() {
         if (shown)
             if (const auto size = os::terminal::size(stream::out); size && size->columns > 0 && size->rows > 0)
                 resize(static_cast<int>(size->columns), static_cast<int>(size->rows));
-        // Wait for input as long as nothing is due: a frame period while something moves, else until the next
-        // timer, at most a quarter second (the terminal's size, an agent's requests).
+        // Wait for input as long as nothing is due: a frame period while something moves or an agent's input is under
+        // way (it moves a frame at a time), else until the next timer or the next `wait` that is up, at most a quarter
+        // second (the terminal's size, an agent's requests).
         seconds wait = seconds(0.25);
-        if (d.animating) wait = d.options.frame_period;
+        if (d.animating || (d.endpoint && d.endpoint.queued() > 0)) wait = d.options.frame_period;
         else if (d.next_work) wait = std::clamp(*d.next_work - clock(), seconds(0), wait);
-        const auto read = os::stdio::read_input_for(std::chrono::milliseconds(static_cast<std::int64_t>(wait.count() * 1000)));
+        if (d.endpoint)
+            if (const auto due = d.endpoint.next_deadline())
+                wait = std::clamp(seconds(*due - std::chrono::steady_clock::now()), seconds(0), wait);
+        const auto read = os::stdio::read_input_for(std::chrono::ceil<std::chrono::milliseconds>(wait));
         if (!read) {
             warn("the terminal's input: {}", read.error().message());
             code = 1;

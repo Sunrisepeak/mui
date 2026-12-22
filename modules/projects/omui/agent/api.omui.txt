@@ -150,6 +150,9 @@ namespace omui::agent {
     [[nodiscard]] const std::string& secret() const noexcept;
     std::size_t pump();
     [[nodiscard]] std::optional<AgentInput> take_input();
+    [[nodiscard]] std::size_t queued() const;
+    [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> next_deadline() const;
+    void answer();
     [[nodiscard]] std::size_t connections() const;
     struct Impl;
   };
@@ -259,6 +262,8 @@ namespace omui::agent {
     void request(std::string_view line, const Reply& reply);
     void poll();
     [[nodiscard]] std::size_t pending() const noexcept;
+    [[nodiscard]] std::size_t queued() const noexcept;
+    [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> next_deadline() const noexcept;
     [[nodiscard]] std::shared_ptr<const AgentSession> session();
     [[nodiscard]] std::optional<AgentInput> take_input();
   };
@@ -274,6 +279,9 @@ namespace omui::agent {
     void (*stop)(Endpoint& endpoint) = nullptr;
     std::size_t (*pump)(Endpoint& endpoint) = nullptr;
     std::optional<AgentInput> (*take_input)(Endpoint& endpoint) = nullptr;
+    std::size_t (*queued)(const Endpoint& endpoint) = nullptr;
+    std::optional<std::chrono::steady_clock::time_point> (*next_deadline)(const Endpoint& endpoint) = nullptr;
+    void (*answer)(Endpoint& endpoint) = nullptr;
     JobBroker* (*jobs)(Runtime& runtime) = nullptr;
     void (*end_jobs)(JobBroker* jobs) noexcept = nullptr;
     std::string (*tree_hash)(semantic::Tree& tree) = nullptr;
@@ -305,6 +313,9 @@ namespace omui::agent {
     void stop();
     std::size_t pump();
     [[nodiscard]] std::optional<AgentInput> take_input();
+    [[nodiscard]] std::size_t queued() const;
+    [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> next_deadline() const;
+    void answer();
   };
 }
 == omui.agent:subject

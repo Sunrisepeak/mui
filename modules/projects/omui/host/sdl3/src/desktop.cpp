@@ -629,6 +629,10 @@ struct DesktopWindow::Impl final : WindowHost {
         return out;
     }
 
+    // Whether an agent waits on frames of this window: input of its queued or unanswered. (A `wait` watched waits for a
+    // change, which brings its own frame, or for its time: the window rests meanwhile.)
+    [[nodiscard]] bool owes() const { return endpoint && endpoint.queued() > 0; }
+
     // GP5: whether the window may hand its device back once it has rested (DesktopOptions::device_rest says which may).
     [[nodiscard]] bool may_release() {
         return options.device_rest > 0 && cpu_first && gpu && !taking_over && !closed_at && shown != kept_for && window &&
@@ -1428,9 +1432,14 @@ Plan plan_of(DesktopWindow::Impl& d, bool wait) {
     Plan plan;
     plan.display = d.window ? platform::refresh_hz(*d.window) : 0;
     plan.interval = frame_interval(d.demand, plan.display);
-    const double display = plan.display, interval = plan.interval;
+    const double display = plan.display;
     std::optional<std::chrono::milliseconds> timeout;
-    bool sleep = wait && d.idle;
+    // An agent's input is under way: what moves it on is a frame, so frames go on at the display's pace though nothing
+    // in the window moves.
+    const bool owed = d.owes();
+    if (owed) plan.interval = 1.0 / (display > 0 ? display : 60);
+    const double interval = plan.interval;
+    bool sleep = wait && d.idle && !owed;
     if (sleep) {
         if (auto next = d.runtime->next_timer()) {
             const double left = (*next - d.runtime->now()).count();
@@ -1457,6 +1466,13 @@ Plan plan_of(DesktopWindow::Impl& d, bool wait) {
     // A device that was ready while input came waits for the next rest (UI9): a wait for an event alone would not
     // come back to take it, so the loop looks again soon.
     if (sleep && d.taking_over && d.ready_at) timeout = std::min(timeout.value_or(std::chrono::milliseconds(50)), std::chrono::milliseconds(50));
+    // A wait an agent watches is up: a timer like the runtime's.
+    if (sleep && d.endpoint)
+        if (const auto due = d.endpoint.next_deadline()) {
+            const auto left = std::chrono::ceil<std::chrono::milliseconds>(
+                std::max(std::chrono::steady_clock::duration::zero(), *due - std::chrono::steady_clock::now()));
+            timeout = std::min(timeout.value_or(left), left);
+        }
     // A device the window may hand back (GP5): the loop looks again when the rest is long enough.
     if (sleep && d.may_release()) {
         const auto due = d.stirred + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(d.rest));
@@ -1487,19 +1503,23 @@ void turn(DesktopWindow::Impl& d, platform::Polled& polled, bool was_idle, const
     }
     std::optional<agent::AgentInput> given;
     const auto agent_begin = polled.events.size();
+    std::size_t served = 0;  // requests taken this turn: one may have changed what the window shows
     if (d.endpoint) {
-        d.endpoint.pump();
+        served = d.endpoint.pump();
         // An agent's input, a frame's worth, after the person's own.
         given = d.endpoint.take_input();
         if (given) polled.events.insert(polled.events.end(), std::make_move_iterator(given->events.begin()), std::make_move_iterator(given->events.end()));
     }
-    // At rest (GP5): no input, no motion wanted, and no change shown sooner than a quarter second after the one before.
-    if (const auto now = std::chrono::steady_clock::now(); !polled.events.empty() || !d.idle) d.stirred = now;
+    const bool owed = d.owes();  // (after the pump: what just arrived counts)
+    // At rest (GP5): no input, no motion wanted, nothing an agent is owed, and no change shown sooner than a quarter
+    // second after the one before.
+    if (const auto now = std::chrono::steady_clock::now(); !polled.events.empty() || !d.idle || owed) d.stirred = now;
     else if (d.may_release() && now - d.stirred >= std::chrono::duration<double>(d.rest)) d.release_at_rest(display);
     // A window with nothing to do is let alone while others move (an idle window's frame is a frame for nothing); one
     // that is the only window, or stepped by hand, or served to assistive technology, runs one each turn.
     const bool due = d.runtime->next_timer() && *d.runtime->next_timer() <= d.runtime->now();
-    if (!always && !polled.events.size() && !d.closed_at && !d.mirror && !given && !due && d.idle && d.frames_shown > 0 && d.runtime->queue().approximate_size() == 0)
+    if (!always && !polled.events.size() && !d.closed_at && !d.mirror && !given && !owed && !served && !due && d.idle && d.frames_shown > 0 &&
+        d.runtime->queue().approximate_size() == 0)
         return;
     d.finish_endings(false);
     d.reload_effects();
@@ -1574,6 +1594,8 @@ void turn(DesktopWindow::Impl& d, platform::Polled& polled, bool was_idle, const
     platform::text_input(*d.window, d.runtime->text_input_rect());
     platform::cursor(*d.window, d.runtime->cursor());
     d.idle = !out.animating && out.demand.idle() && !d.closed_at;
+    // What this frame settled for an agent is answered now: the loop may sleep next, and nothing else would look.
+    if (d.endpoint) d.endpoint.answer();
     // The device begun off the first frame's path (UI9): once the window needs it (UI10, `needed`: what the CPU's
     // frames cost says so), or once the first frame is shown (`first_frame`). One handed back at rest (GP5) is begun
     // again as `needed` says, and only by motion.

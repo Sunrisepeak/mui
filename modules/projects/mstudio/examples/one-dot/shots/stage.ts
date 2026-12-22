@@ -61,7 +61,7 @@ export const ring = ([x, z]: [number, number], from: number, { speed = 5, height
   const off = `sqrt((x-(${cut(x)}))^2+(z-(${cut(z)}))^2)`;
   return `+${height}*exp(-((${off}-${speed}*(t-${from}))/${width})^2-${cut(0.9 / speed)}*${off})`;
 };
-export const water: WorldNode = { id: "water", mesh: { box: [240, 0.1, 240] }, color: "#05070f", roughness: 0.22, at: [0, -0.1, -40] };
+export const water: WorldNode = { id: "water", mesh: { box: [600, 0.1, 600] }, color: "#05070f", roughness: 0.22, at: [0, -0.1, -40] };
 
 // ── the one who carries it ──
 export const figure = (at: Vec3, turn: number, character: NonNullable<WorldNode["character"]>, hidden = false): WorldNode => ({

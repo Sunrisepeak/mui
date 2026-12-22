@@ -1048,6 +1048,51 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
     return {};
 }
 
+std::expected<double, Problems> Studio::farthest(seconds from, seconds to, int width, int height) {
+    Data& d = *data_;
+    // Where the corners of everything are in the picture: the plane's objects through its view, the world's through the
+    // camera. A corner behind the camera is left out.
+    std::array<std::vector<std::optional<Vec2>>, 3> seen;
+    for (std::size_t step = 0; step < seen.size(); ++step) {
+        const seconds at = from + (to - from) * (static_cast<double>(step) / 2);
+        const auto objects = state(at);
+        if (!objects) return std::unexpected(objects.error());
+        const double across = width / d.document.width;
+        for (std::size_t index = 0; index < objects->size(); ++index) {
+            const ObjectState& object = (*objects)[index];
+            const auto view = d.document.objects[index].pinned ? mlibs::geom::Affine{} : d.on.view(at.count());
+            for (const Vec2 corner : {object.low, Vec2{object.high.x, object.low.y}, object.high, Vec2{object.low.x, object.high.y}})
+                seen[step].push_back(!object.drawn || object.opacity <= 0 ? std::nullopt
+                                                                          : std::optional(Vec2{(view.a * corner.x + view.c * corner.y + view.e) * across, (view.b * corner.x + view.d * corner.y + view.f) * across}));
+        }
+        if (!d.stage) continue;
+        if (auto placed = d.place_world(at); !placed) return std::unexpected(placed.error());
+        const auto view = scene::view_of(camera(at), static_cast<float>(width) / static_cast<float>(height), Data::nearest, Data::farthest);
+        const auto through = view.projection * view.view;
+        for (const auto& node : d.stage->scene.instances())
+            for (int corner = 0; corner < 8; ++corner) {
+                const mlibs::math::Vec3 local{(corner & 1) ? node.bounds.high.x : node.bounds.low.x, (corner & 2) ? node.bounds.high.y : node.bounds.low.y,
+                                              (corner & 4) ? node.bounds.high.z : node.bounds.low.z};
+                const mlibs::math::Vec3 world = mlibs::math::point(node.world, local);
+                const mlibs::math::Vec4 clip = through * mlibs::math::Vec4{world.x, world.y, world.z, 1};
+                seen[step].push_back(node.hidden || !(clip.w > Data::nearest) || node.bounds.high.x < node.bounds.low.x
+                                         ? std::nullopt
+                                         : std::optional(Vec2{(clip.x / clip.w + 1) / 2 * width, (1 - clip.y / clip.w) / 2 * height}));
+            }
+    }
+    // Of what is in the picture at all: beside it, how fast it goes is not seen.
+    const auto inside = [&](const std::optional<Vec2>& at) { return at && at->x > -width && at->x < 2.0 * width && at->y > -height && at->y < 2.0 * height; };
+    double most = 0;
+    const std::size_t count = std::min({seen[0].size(), seen[1].size(), seen[2].size()});
+    for (std::size_t index = 0; index < count; ++index) {
+        double gone = 0;
+        for (std::size_t step = 1; step < seen.size(); ++step)
+            if (inside(seen[step - 1][index]) && inside(seen[step][index])) gone += std::hypot(seen[step][index]->x - seen[step - 1][index]->x, seen[step][index]->y - seen[step - 1][index]->y);
+        most = std::max(most, gone);
+    }
+    return most;
+}
+
 std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing) {
     // Developed: the instants the film is exposed to, added as light; then what of it spreads, and the display's curve.
     if (data_->developed() && !drawing.objects) {
@@ -1056,6 +1101,14 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
         const int width = surface.width(), height = surface.height();
         d.composed_last = false;
         std::vector<Exposure> instants = look.shutter ? exposures(*look.shutter, time, seconds(1 / look.rate)) : std::vector<Exposure>{{time, 1.0}};
+        if (look.shutter && !look.counted && instants.size() > 1) {
+            // So many looks that nothing goes further than a pixel or so between two: fewer are seen one by one.
+            const auto gone = farthest(instants.front().at, instants.back().at, width, height);
+            if (!gone) return std::unexpected(gone.error());
+            Shutter shutter = *look.shutter;
+            shutter.samples = std::clamp(static_cast<std::uint32_t>(std::ceil(std::min(*gone, 1e6) / 1.25)), shutter.samples, 64u);
+            if (shutter.samples > look.shutter->samples) instants = exposures(shutter, time, seconds(1 / look.rate));
+        }
         std::vector<mlibs::math::Vec3> light, instant;
         for (const Exposure& one : instants) {
             if (auto drawn = d.expose(one.at, width, height, drawing.scale, instant); !drawn) return drawn;

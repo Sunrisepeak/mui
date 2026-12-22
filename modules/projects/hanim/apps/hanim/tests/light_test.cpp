@@ -134,6 +134,21 @@ static UTest cases{"hanim.studio.light", [] {
         expect(uneven < 0.2) << "from patch to patch the fall changes by " << uneven << " of a level";
     };
 
+    "a body is as bright where it folds from the eye as its edge is: no point of a ring's hole burns through"_test = [] {
+        auto film = opened(R"json({"version": 1, "size": [400, 200], "background": "#000000", "objects": [], "world": {"camera": {"at": [0, 1.4, 4], "look": [0, 0, 0], "fov": 40}, "nodes": [
+            {"id": "ring", "color": "#000000", "mesh": {"cloud": {"count": 60000, "size": 0.012, "light": 0.3, "color": ["#ffffff", "#ffffff"], "form": {"torus": [1, 0.32]}}}}]}, "program": {"do": "wait", "duration": 1}})json");
+        const auto picture = at(film, 0, 400, 200);
+        // The light of each patch of 8 × 8: its brightest among the outer edge's, and the brightest there is.
+        double most = 0, side = 0;
+        for (int y = 0; y + 8 <= 200; y += 4)
+            for (int x = 0; x + 8 <= 400; x += 4) {
+                const double here = light(picture, x, y, x + 8, y + 8).all();
+                most = std::max(most, here);
+                if (std::abs(x + 4 - 200) > 88) side = std::max(side, here);
+            }
+        expect(side > 0 && most < 1.35 * side) << most / side;
+    };
+
     "a look by its name is one look; the rest changed from it"_test = [] {
         const auto of = [](std::string_view look) {
             return hanim::document::read(std::format(R"({{"version": 1, "objects": [{{"id": "a", "shape": {{"circle": 4}}, "fill": "#fff"}}], "look": {}, "program": {{"do": "wait", "duration": 1}}}})", look), studio::extensions());

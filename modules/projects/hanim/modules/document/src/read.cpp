@@ -906,11 +906,14 @@ public:
         if (value.contains("shutter")) {
             const Json& shutter = value["shutter"];
             Shutter made{.angle = 180, .samples = 8};
-            if (!shutter.is_object()) problem(where + "/shutter", "{\"angle\": 180, \"samples\": 8}: open for half a frame, looked at eight times");
+            if (!shutter.is_object()) problem(where + "/shutter", "{\"angle\": 180}: open for half a frame, looked at as often as what moves needs (or `samples` times)");
             else {
                 keys(shutter, where + "/shutter", {"angle", "samples", "softness", "phase"});
                 if (shutter.contains("angle")) made.angle = number(shutter["angle"], where + "/shutter/angle", 0, 720).value_or(180);
-                if (shutter.contains("samples")) made.samples = static_cast<std::uint32_t>(number(shutter["samples"], where + "/shutter/samples", 1, 64).value_or(8));
+                if (shutter.contains("samples")) {
+                    made.samples = static_cast<std::uint32_t>(number(shutter["samples"], where + "/shutter/samples", 1, 64).value_or(8));
+                    result.counted = true;
+                }
                 if (shutter.contains("softness")) made.softness = number(shutter["softness"], where + "/shutter/softness", 0, 0.5).value_or(0);
                 if (shutter.contains("phase")) made.phase = number(shutter["phase"], where + "/shutter/phase", -720, 720).value_or(0);
             }

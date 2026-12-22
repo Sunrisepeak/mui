@@ -7,22 +7,31 @@ namespace omui::viewport {
   using mlibs::math::Mat4;
   using mlibs::math::Quat;
   using mlibs::math::Vec3;
+  using mlibs::math::Vec3d;
   enum class Builtin : std::uint8_t { box, sphere, cylinder, plane };
   inline constexpr std::size_t builtin_meshes = 4;
+  struct Given {
+    std::string path;
+    std::vector<std::string> parts;
+    double thickness = 0;
+    std::shared_ptr<const mlibs::geom::Shape> shape;
+  };
   struct Object {
     std::string id, name;
     std::optional<Builtin> builtin = Builtin::box;
+    std::optional<Given> given;
     std::uint32_t mesh = 0;
     std::optional<std::uint32_t> material;
     Vec3 colour{…};
-    Vec3 position;
+    Vec3d position;
     Quat rotation;
     Vec3 scale{…};
     bool locked = false, hidden = false;
   };
   struct Light {
     std::string kind = "sun";
-    Vec3 toward{…}, at, colour{…};
+    Vec3 toward{…}, colour{…};
+    Vec3d at;
     float intensity = 0.9f, range = 20;
   };
   struct Scene {
@@ -32,22 +41,29 @@ namespace omui::viewport {
     [[nodiscard]] Object* find(std::string_view id) noexcept;
     [[nodiscard]] std::string free_id(std::string_view base) const;
   };
-  [[nodiscard]] std::expected<Scene, std::string> read(const Value& value);
+  [[nodiscard]] std::expected<Scene, std::string> read(const Value& value, const Scene* before = nullptr);
   [[nodiscard]] Value write(const Scene& scene);
-  [[nodiscard]] Mat4 matrix_of(const Object& object) noexcept;
+  [[nodiscard]] Mat4 matrix_of(const Object& object, Vec3d from = {…}) noexcept;
   [[nodiscard]] std::uint64_t instance_number(std::string_view id) noexcept;
   [[nodiscard]] std::optional<std::string> parse_address(std::string_view text);
   [[nodiscard]] std::string address_of(std::string_view id);
+  [[nodiscard]] std::optional<std::pair<std::string, std::string>> parse_part(std::string_view text);
+  [[nodiscard]] std::optional<std::string> object_of(std::string_view text);
+  [[nodiscard]] std::string address_of(std::string_view id, std::string_view part);
   [[nodiscard]] Value vec_value(Vec3 vector);
+  [[nodiscard]] Value vec_value(Vec3d vector);
   [[nodiscard]] Value quat_value(Quat turn);
   [[nodiscard]] std::optional<Vec3> vec_of(const Value& value) noexcept;
+  [[nodiscard]] std::optional<Vec3d> place_of(const Value& value) noexcept;
   [[nodiscard]] std::optional<Quat> quat_of(const Value& value) noexcept;
   [[nodiscard]] double snapped(double value, double step) noexcept;
 }
 == omui.ui.viewport:view
 namespace omui {
   struct SceneViewportSource {
-    mrender::mesh::Assets assets;
+    std::vector<std::shared_ptr<const mlibs::geom::Shape>> shapes;
+    std::span<const mrender::mesh::Material> materials;
+    std::span<const mrender::mesh::Texture* const> textures;
     mrender::mesh::Options options;
   };
   class SceneViewport : public SceneViewportContract<SceneViewport> {
@@ -88,8 +104,11 @@ namespace omui {
     [[nodiscard]] const viewport::Scene& model() const noexcept;
     [[nodiscard]] const std::string& problem() const noexcept;
     [[nodiscard]] mrender::scene::View camera_view(Size size) const;
-    [[nodiscard]] std::optional<Point> screen_of(mlibs::math::Vec3 world) const;
+    [[nodiscard]] std::optional<Point> screen_of(mlibs::math::Vec3d world) const;
+    [[nodiscard]] mlibs::math::Vec3d target() const noexcept;
     [[nodiscard]] std::optional<std::string> object_at(Point local) const;
+    [[nodiscard]] std::optional<std::uint32_t> part_at(Point local) const;
+    [[nodiscard]] std::vector<std::string> parts_of(const viewport::Object& object) const;
     [[nodiscard]] mrender::overlay::Handle handle_at(Point local) const;
     [[nodiscard]] std::optional<Point> position_of(std::string_view address) const;
     [[nodiscard]] std::uint64_t pictures_drawn() const noexcept;

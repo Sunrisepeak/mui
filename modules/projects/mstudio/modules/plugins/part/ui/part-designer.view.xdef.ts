@@ -107,6 +107,7 @@ export default defineView({
                 { type: "text", id: "sketch.title", props: { text: { expr: "drawn.title" }, style: "label" } },
                 {
                   type: "stack",
+                  id: "sketch.stack",
                   props: { height: 220 },
                   children: [
                     { type: "path", id: "sketch.lines", props: { d: { expr: "drawn.d" }, view_box: { expr: "drawn.view_box" }, stroke: "text", stroke_width: 0.5, label: "the sketch", height: 220 } },

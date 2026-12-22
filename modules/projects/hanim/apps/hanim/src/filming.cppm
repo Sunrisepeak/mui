@@ -22,7 +22,7 @@ struct Shot {
 class Filming {
 public:
     Filming() = default;
-    explicit Filming(std::shared_ptr<const hanim::document::CameraWords> first);
+    explicit Filming(std::shared_ptr<const hanim::document::MoveWords> first);
     // A step of the camera's that begins at `start` (seconds); added in the order they begin.
     void add(double start, const hanim::document::StepSpec& step, Ease ease);
     [[nodiscard]] Shot at(double time, const PoseOf& pose_of) const;
@@ -32,7 +32,7 @@ private:
         hanim::document::StepKind kind{};
         double start = 0, duration = 1;
         Ease ease;
-        std::shared_ptr<const hanim::document::CameraWords> words;
+        std::shared_ptr<const hanim::document::MoveWords> words;
         double radius = 3, from = 0, around = 0, height = 0, distance = 1;
         bool keep_framing = false;
         // What the ones before give changes with the time (a node is followed): it is read as it is now, not as it was
@@ -46,11 +46,11 @@ private:
         std::optional<Vec3> focus;
     };
     [[nodiscard]] State state(std::size_t count, double time, const PoseOf& pose_of) const;
-    [[nodiscard]] Vec3 point(const hanim::document::CameraPoint& point, double time, const PoseOf& pose_of) const;
+    [[nodiscard]] Vec3 point(const hanim::document::WorldPoint& point, double time, const PoseOf& pose_of) const;
     // How a hand moves the eye and what is looked at, the first `count` of its steps taken.
     [[nodiscard]] std::array<Vec3, 2> held(std::size_t count, double time) const;
 
-    std::shared_ptr<const hanim::document::CameraWords> first_;
+    std::shared_ptr<const hanim::document::MoveWords> first_;
     std::vector<Move> moves_, hands_;
     bool followed_ = false;
 };

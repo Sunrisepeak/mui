@@ -729,8 +729,7 @@ namespace hanim::skeleton {
       [[nodiscard]] float share(double time) const noexcept;
     };
     struct Own {
-      std::uint32_t joint = 0;
-      Vec3 plus{…};
+      std::vector<std::uint32_t> by;
     };
     struct Reach {
       std::uint32_t joint = 0;
@@ -770,9 +769,10 @@ namespace hanim::skeleton {
     std::optional<Still> still;
     [[nodiscard]] std::size_t places() const noexcept;
   };
+  using Found = std::function<Vec3(std::uint32_t place, std::span<const Mat4> model)>;
   class Performer {
     [[nodiscard]] static std::expected<Performer, Error> make(std::shared_ptr<const Rig> rig, Performance performance);
-    void pose(double time, std::span<const Vec3> places = {…});
+    void pose(double time, std::span<const Vec3> places = {…}, const Found& found = {…});
     [[nodiscard]] const Rig& rig() const noexcept;
     [[nodiscard]] const Performance& performance() const noexcept;
     [[nodiscard]] std::span<const Transform> local() const noexcept;

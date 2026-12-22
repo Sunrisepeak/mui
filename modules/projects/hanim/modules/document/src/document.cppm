@@ -204,28 +204,29 @@ struct FormSpec {
     std::string data;                     // surface: y of x and z; text: the words; character: its node
     GraphRange x{-1, 1, 0}, z{-1, 1, 0};  // surface's ranges
 };
-// A place a camera is at or looks at: one said, or a node's — a joint's of its character — as it is at the moment with
-// `plus` added: in the world's axes, or with `turned` in the node's own (the joint's). With `lag` it comes so many seconds
-// after, smoothed; a function of the time all the same.
-struct CameraPoint {
+// Where, in a document's world: a place said, or a node's — a joint's of its character — as it is at the moment with
+// `plus` added: in the world's axes, or with `turned` in the node's own (the joint's). What a camera is at or looks at,
+// where a node is held and where it goes. A camera's may `lag`: it comes so many seconds after, smoothed; a function of
+// the time all the same.
+struct WorldPoint {
     Vec3 plus{};
     std::string node, joint;  // no node: the place `plus`
     bool turned = false;
     double lag = 0;
     std::string where;        // its JSON pointer, for what is said about it
 };
-// What is asked of a camera at one time (of a node's way: the place `at`): what is not said stays as it was.
-struct CameraKey {
-    std::optional<CameraPoint> at, look;
+// What is asked of a camera at one time (of a node: the point `at`): what is not said stays as it was.
+struct MoveKey {
+    std::optional<WorldPoint> at, look;
     std::optional<double> field_of_view, roll;  // radians
     double time = 0;                            // a way's: seconds from its step's start
 };
-// The words of a camera's step, of the world's first camera, and of a node's way through places (`place_through`).
-struct CameraWords {
-    std::vector<CameraKey> keys;  // camera_to and the world's camera: one; camera_through and place_through: two or more
-    std::optional<CameraPoint> focus;  // what the lens is sharp at
+// The words of a camera's step, of the world's first camera, and of a node that is held or sent to a point.
+struct MoveWords {
+    std::vector<MoveKey> keys;  // camera_to, the world's camera and a node's point: one; the ways through: two or more
+    std::optional<WorldPoint> focus;  // what the lens is sharp at
     std::optional<double> aperture;    // how wide it is open (world units)
-    CameraPoint subject;               // an orbit's `around`, a dolly's `subject`
+    WorldPoint subject;               // an orbit's `around`, a dolly's `subject`
     double amount = 0, rate = 1;       // a hand's: how far it wanders (world units) and how often a second
     std::uint64_t seed = 1;
 };
@@ -256,7 +257,7 @@ struct StepSpec {
     std::vector<Rotation> turns;
     double radius = 3, from = 0, around = 6.283185307179586, height = 0, distance = 1;
     bool keep_framing = false;
-    std::shared_ptr<const CameraWords> camera;  // the camera's steps', and place_through's
+    std::shared_ptr<const MoveWords> moves;  // the camera's steps', and a node's steps to points
     // flow_to's form, how far the points swing out on their way and how much later the last sets out than the first (of
     // the duration); view_to's turn is `number`, its zoom `radius`; rewind's `name` is a marker, or `from` the moment.
     FormSpec form;
@@ -369,15 +370,9 @@ struct CharacterSpec {
     std::vector<Look> looks;
     std::vector<Reach> reaches;
 };
-// A node held: at a node of the world, or at a joint of its character (the joint's space, turning with it) and `plus`
-// from there; it keeps its own turn and size.
-struct HeldSpec {
-    std::string node, joint;
-    Vec3 plus{};
-};
 struct NodeSpec {
     std::string id;
-    std::optional<HeldSpec> held;
+    std::optional<WorldPoint> held;  // its `at` is a node's (or a joint's) place: it goes with it; its turn and size its own
     MeshSpec mesh;
     std::optional<CharacterSpec> character;  // of a glTF with a skeleton
     Rgba color{0.8f, 0.8f, 0.8f, 1};
@@ -392,7 +387,7 @@ struct NodeSpec {
 struct WorldSpec {
     // The camera at the start: where it is, what it looks at, how wide, what its lens is sharp at (points nearer and farther
     // spread as they do in a lens), a hand that holds it. None: at [0, 1.6, 4] looking at [0, 0, 0], sharp all over.
-    std::shared_ptr<const CameraWords> camera;
+    std::shared_ptr<const MoveWords> camera;
     // The sun: the way its light goes, its colour and how strong; and the light that comes from everywhere.
     Vec3 light{-0.4, -1, -0.3};
     Rgba light_color{1, 1, 1, 1};
@@ -488,15 +483,15 @@ struct CharacterReading {
     std::vector<std::pair<std::string, std::string>> nodes;
 };
 [[nodiscard]] CharacterReading read_character(std::string_view json, const std::string& where);
-[[nodiscard]] Problems read_camera(std::string_view kind, std::string_view json, const std::string& where, CameraWords& words, StepSpec& step,
+[[nodiscard]] Problems read_moves(std::string_view kind, std::string_view json, const std::string& where, MoveWords& words, StepSpec& step,
                                    std::vector<std::pair<std::string, std::string>>& nodes);
 struct Extensions {
-    // … and the words of a camera and of a node's way through places (`kind`: "camera", the world's, or a step's name),
-    // into `words` and, for a step, its numbers into `step`: again of a host that has a 3D scene. `nodes`: where they name
-    // a node, and which.
-    std::function<Problems(std::string_view kind, std::string_view json, const std::string& where, CameraWords& words, StepSpec& step,
+    // … and the words of what moves in the world (`kind`: "camera", the world's, "at", a node's held point, or a step's
+    // name: a camera's, `place_to` or `place_through`), into `words` and, for a step, its numbers into `step`: again of a
+    // host that has a 3D scene. `nodes`: where they name a node, and which.
+    std::function<Problems(std::string_view kind, std::string_view json, const std::string& where, MoveWords& words, StepSpec& step,
                            std::vector<std::pair<std::string, std::string>>& nodes)>
-        camera;
+        moves;
     // Reading: the reason a formula's LaTeX, a graph's function of x or a surface's function of x and z does not
     // read (nothing: it reads).
     std::function<std::optional<std::string>(std::string_view latex)> formula_reads;

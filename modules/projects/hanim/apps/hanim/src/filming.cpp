@@ -2,27 +2,28 @@ module hanim.studio;
 
 import std;
 import :filming;
+import :placing;
 
 namespace hanim::studio {
 
 namespace {
 
-using hanim::document::CameraKey;
-using hanim::document::CameraPoint;
-using hanim::document::CameraWords;
+using hanim::document::MoveKey;
+using hanim::document::WorldPoint;
+using hanim::document::MoveWords;
 using hanim::document::StepKind;
 namespace linear = ::mlibs::math;
 
 Vec3 mix(const Vec3& from, const Vec3& to, double part) { return {from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part, from.z + (to.z - from.z) * part}; }
 double mix(double from, double to, double part) { return from + (to - from) * part; }
 double eased(double local, double duration, const Ease& ease) { return ease(duration > 0 ? std::clamp(local / duration, 0.0, 1.0) : 1.0); }
-bool follows(const std::optional<CameraPoint>& point) { return point && !point->node.empty(); }
-bool follows(const CameraWords& words) {
+bool follows(const std::optional<WorldPoint>& point) { return point && !point->node.empty(); }
+bool follows(const MoveWords& words) {
     return follows(words.focus) || !words.subject.node.empty() ||
-           std::ranges::any_of(words.keys, [](const CameraKey& key) { return follows(key.at) || follows(key.look); });
+           std::ranges::any_of(words.keys, [](const MoveKey& key) { return follows(key.at) || follows(key.look); });
 }
 // How far a hand has the eye and what is looked at from where they are said to be.
-std::array<Vec3, 2> wander(const CameraWords& hand, double time) {
+std::array<Vec3, 2> wander(const MoveWords& hand, double time) {
     if (!(hand.amount > 0)) return {};
     const auto of = [&](int channel) {
         const double across = channel * 7.31 + 0.5;
@@ -34,34 +35,25 @@ std::array<Vec3, 2> wander(const CameraWords& hand, double time) {
 
 }  // namespace
 
-Filming::Filming(std::shared_ptr<const CameraWords> first) : first_(std::move(first)), followed_(first_ && follows(*first_)) {}
+Filming::Filming(std::shared_ptr<const MoveWords> first) : first_(std::move(first)), followed_(first_ && follows(*first_)) {}
 
 void Filming::add(double start, const hanim::document::StepSpec& step, Ease ease) {
-    if (!step.camera) return;
+    if (!step.moves) return;
     const double otherwise = step.kind == StepKind::camera_orbit ? 4.0 : step.kind == StepKind::camera_hand ? 0.5 : 1.5;
-    Move move{.kind = step.kind, .start = start, .duration = step.duration ? step.duration->count() : otherwise, .ease = ease, .words = step.camera,
+    Move move{.kind = step.kind, .start = start, .duration = step.duration ? step.duration->count() : otherwise, .ease = ease, .words = step.moves,
               .radius = step.radius, .from = step.from, .around = step.around, .height = step.height, .distance = step.distance,
               .keep_framing = step.keep_framing, .after_followed = followed_};
     if (step.kind == StepKind::camera_hand) {
         hands_.push_back(std::move(move));
         return;
     }
-    followed_ = followed_ || follows(*step.camera);
+    followed_ = followed_ || follows(*step.moves);
     moves_.push_back(std::move(move));
 }
 
-Vec3 Filming::point(const CameraPoint& point, double time, const PoseOf& pose_of) const {
+Vec3 Filming::point(const WorldPoint& point, double time, const PoseOf& pose_of) const {
     if (point.node.empty()) return point.plus;
-    const auto at = [&](double moment) {
-        const linear::Mat4 world = pose_of(point.node, point.joint, moment);
-        Vec3 plus = point.plus;
-        if (point.turned)
-            if (const auto parts = linear::decompose(world)) {
-                const linear::Vec3 turned = linear::rotate(parts->rotation, {static_cast<float>(plus.x), static_cast<float>(plus.y), static_cast<float>(plus.z)});
-                plus = {turned.x, turned.y, turned.z};
-            }
-        return Vec3{world.at(3, 0) + plus.x, world.at(3, 1) + plus.y, world.at(3, 2) + plus.z};
-    };
+    const auto at = [&](double moment) { return from_node(point, pose_of(point.node, point.joint, moment)); };
     if (!(point.lag > 0)) return at(time);
     // Where it was a while ago, smoothed: a tent about that moment, as wide each way as the lag, looked at thirty times a
     // second on its own beat, so that the same moments are asked from every frame.
@@ -84,7 +76,7 @@ Filming::State Filming::state(std::size_t count, double time, const PoseOf& pose
     if (count == 0) {
         if (!first_) return out;
         if (!first_->keys.empty()) {
-            const CameraKey& key = first_->keys.front();
+            const MoveKey& key = first_->keys.front();
             if (key.at) out.eye = point(*key.at, time, pose_of);
             if (key.look) out.look = point(*key.look, time, pose_of);
             out.field_of_view = key.field_of_view.value_or(out.field_of_view);
@@ -98,12 +90,12 @@ Filming::State Filming::state(std::size_t count, double time, const PoseOf& pose
     const double local = time - move.start;
     const State from = state(count - 1, move.after_followed ? time : move.start, pose_of);
     const double part = eased(local, move.duration, move.ease);
-    const CameraWords& words = *move.words;
+    const MoveWords& words = *move.words;
     out = from;
     const auto orientation = [](const State& one) { return one.kept.value_or(facing(one.eye, one.look)); };
     switch (move.kind) {
         case StepKind::camera_to: {
-            const CameraKey& key = words.keys.front();
+            const MoveKey& key = words.keys.front();
             if (key.at) out.eye = mix(from.eye, point(*key.at, time, pose_of), part);
             if (key.look) out.look = mix(from.look, point(*key.look, time, pose_of), part);
             if (key.field_of_view) out.field_of_view = mix(from.field_of_view, *key.field_of_view, part);
@@ -115,7 +107,7 @@ Filming::State Filming::state(std::size_t count, double time, const PoseOf& pose
             // Eight numbers through the keys, from where it is: a key that says nothing of one keeps the key before's.
             std::vector<double> times{0};
             std::vector<std::array<double, 8>> keys{{from.eye.x, from.eye.y, from.eye.z, from.look.x, from.look.y, from.look.z, from.field_of_view, from.roll}};
-            for (const CameraKey& key : words.keys) {
+            for (const MoveKey& key : words.keys) {
                 std::array<double, 8> next = keys.back();
                 if (key.at) {
                     const Vec3 at = point(*key.at, time, pose_of);

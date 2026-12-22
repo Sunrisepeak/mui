@@ -14,7 +14,7 @@ export default defineAnimation(
         plays: [{ clip: "Idle_Loop" }, { clip: "Idle_Lantern_Loop", on: "spine_01", mix: 0.55 }],
         goes: [{ to: [40, from[2]], start: 0, gait: "Walk_Loop" }, { to: [40, from[2]], start: jogs, gait: "Jog_Fwd_Loop" }, { to: [40, from[2]], start: sprints, gait: "Sprint_Loop" }],
       }),
-      grains(0.26), { ...spark([0, 0, 0], 6, 8, 0.06), at: { node: "one", joint: "hand_r", plus: [0, 0.08, 0] } }],
+      grains(0.26), { ...spark([0, 0, 0], 6, 8, 0.06), at: { node: "one", joint: "hand_r", plus: [0, 0.08, 0], turned: true } }],
     [
       { do: "camera_to", at: beside_them(0.2, 4.3, 0.18), duration: seconds, ease: "linear" },
       sequence(wait(sprints), hand(0.07, 3.2, 0.8)),

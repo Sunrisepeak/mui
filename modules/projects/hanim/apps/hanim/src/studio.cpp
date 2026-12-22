@@ -18,6 +18,7 @@ import :character;
 import :cloud;
 import :filming;
 import :lettering;
+import :placing;
 import mrender.particle;
 import mlibs.rhi;
 
@@ -140,19 +141,6 @@ struct WorldScene {
         Character              character;
     };
     std::vector<Placed> characters;
-    // The nodes held at another's place or joint, where their holders are each moment.
-    struct Holding {
-        std::string                    node;
-        mrender::scene::Id             anchor = 0, holder = 0;
-        std::optional<std::size_t>     character;  // the holder's, among `characters`
-        std::optional<std::uint32_t>   joint;
-        mlibs::math::Vec3              plus;
-        mlibs::math::Mat4              own;        // its own turn and size
-        std::vector<std::pair<mrender::scene::Id, mlibs::math::Mat4>> parts;  // a glTF file's instances, each in the node's space
-    };
-    std::vector<Holding> holdings;
-    // Each character posed and each held node put, a holder before what it holds and a character after what it reaches for.
-    std::vector<std::pair<bool, std::size_t>> order;  // {is a character, which}
 };
 // Where a node is written to stand: what one that goes goes from.
 mlibs::math::Mat4 placed_of(const NodeSpec& node) {
@@ -201,11 +189,59 @@ std::expected<mlibs::geom::Mesh, std::string> mesh_of(const MeshSpec& spec) {
     }
     return std::unexpected(std::string("a glTF is read as its file's meshes"));
 }
+// Every point that follows a node, by the node that is held there or goes there.
+using Holds = std::map<std::string, std::vector<const hanim::document::WorldPoint*>>;
+Holds holds_of(const Document& document) {
+    Holds out;
+    const auto add = [&](const std::string& node, const hanim::document::WorldPoint& point) {
+        if (!point.node.empty()) out[node].push_back(&point);
+    };
+    for (const NodeSpec& node : document.world->nodes)
+        if (node.held) add(node.id, *node.held);
+    const auto steps = [&](this const auto& self, const StepSpec& step) -> void {
+        if ((step.kind == StepKind::place_to || step.kind == StepKind::place_through) && step.moves)
+            for (const hanim::document::MoveKey& key : step.moves->keys)
+                if (key.at) add(step.node, *key.at);
+        for (const StepSpec& item : step.items) self(item);
+    };
+    steps(document.program);
+    return out;
+}
+// The joints of `figure` that ever hold `node`, through whatever it is held by.
+std::vector<std::string> held_by(const Holds& holds, const std::string& figure, const std::string& node) {
+    std::vector<std::string> joints;
+    std::set<std::string> seen;
+    const auto walk = [&](this const auto& self, const std::string& at) -> void {
+        const auto found = holds.find(at);
+        if (!seen.insert(at).second || found == holds.end()) return;
+        for (const hanim::document::WorldPoint* point : found->second)
+            if (point->node != figure) self(point->node);
+            else if (!point->joint.empty() && !std::ranges::contains(joints, point->joint)) joints.push_back(point->joint);
+    };
+    walk(node);
+    return joints;
+}
+// A node held by what it holds, at whatever moments.
+Problems held_round(const Holds& holds) {
+    Problems out;
+    std::map<std::string, int> state;  // 1: on the way walked, 2: done
+    const auto walk = [&](this const auto& self, const std::string& node) -> void {
+        state[node] = 1;
+        if (const auto found = holds.find(node); found != holds.end())
+            for (const hanim::document::WorldPoint* point : found->second) {
+                if (state[point->node] == 1) out.push_back({point->where + "/node", std::format("`{}` is held by what it holds: hold it at a node that stands", node)});
+                else if (state[point->node] == 0) self(point->node);
+            }
+        state[node] = 2;
+    };
+    for (const auto& [node, points] : holds)
+        if (state[node] == 0) walk(node);
+    return out;
+}
 // Each node an instance (its id its place + 1; a glTF file's instances under a node of their own, ids from 65,536
 // a node on), bound to the world object's part of the node's id; problems where they are.
-std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const std::filesystem::path& directory) {
+std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const std::filesystem::path& directory, const Holds& holds) {
     WorldScene out;
-    std::map<std::string, std::vector<std::pair<mrender::scene::Id, mlibs::math::Mat4>>> parts;  // a held glTF node's
     Problems problems;
     for (std::size_t index = 0; index < world.nodes.size(); ++index) {
         const NodeSpec& node = world.nodes[index];
@@ -266,9 +302,13 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
                     if (auto other = mrender::asset::gltf_file(directory / file, {.optimise = false})) more.emplace_back(file, std::move(*other));
                     else problems.push_back({std::format("/world/nodes/{}/character/clips/{}", index, each), std::format("{}: {}", file, other.error())});
                 }
-                std::vector<std::pair<std::string, HeldSpec>> own;
-                for (const NodeSpec& other : world.nodes)
-                    if (other.held && other.held->node == node.id && !other.held->joint.empty()) own.emplace_back(other.id, *other.held);
+                std::vector<std::pair<std::string, std::vector<std::string>>> own;
+                const auto goal = [&](const CharacterSpec::Goal& of) {
+                    if (of.node.empty()) return;
+                    if (auto joints = held_by(holds, node.id, of.node); !joints.empty()) own.emplace_back(of.node, std::move(joints));
+                };
+                for (const CharacterSpec::Look& look : node.character->looks) goal(look.at);
+                for (const CharacterSpec::Reach& reach : node.character->reaches) goal(reach.to);
                 auto made = Character::make(*node.character, std::move(*imported), more, placed_of(node), own, std::format("/world/nodes/{}", index));
                 if (!made) {
                     std::ranges::move(made.error(), std::back_inserter(problems));
@@ -297,7 +337,6 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
                 const std::string part = std::format("{}.{}", node.id, inner);
                 out.bindings.push_back({.part = part, .node = instance.id, .rest = rest});
                 out.node_of[instance.id] = node.id;
-                if (node.held) parts[node.id].emplace_back(instance.id, instances[inner].world);
             }
             continue;
         }
@@ -338,56 +377,6 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
         }
         out.bindings.push_back({.part = node.id, .node = id, .material = material_at});
         out.node_of[id] = node.id;
-    }
-    // The held nodes, and the order everything that moves with another is placed in.
-    const auto index_of = [&](std::string_view name) -> std::optional<std::size_t> {
-        const auto found = std::ranges::find(world.nodes, name, &NodeSpec::id);
-        return found == world.nodes.end() ? std::nullopt : std::optional<std::size_t>(static_cast<std::size_t>(found - world.nodes.begin()));
-    };
-    for (std::size_t index = 0; index < world.nodes.size(); ++index) {
-        const NodeSpec& node = world.nodes[index];
-        if (!node.held) continue;
-        const auto holder = index_of(node.held->node);
-        if (!holder) continue;  // said where it is read
-        WorldScene::Holding held{.node = node.id, .anchor = static_cast<mrender::scene::Id>(index + 1), .holder = static_cast<mrender::scene::Id>(*holder + 1),
-                                 .plus = point_of(node.held->plus),
-                                 .own = mlibs::math::rotation(node.rotation) * mlibs::math::scaling(point_of(node.scale)), .parts = std::move(parts[node.id])};
-        const auto character = std::ranges::find(out.characters, node.held->node, &WorldScene::Placed::node);
-        if (character != out.characters.end()) held.character = static_cast<std::size_t>(character - out.characters.begin());
-        if (!node.held->joint.empty() && held.character) {
-            held.joint = character->character.joint(node.held->joint);
-            if (!held.joint) problems.push_back({std::format("/world/nodes/{}/at/joint", index), std::format("`{}` has no joint `{}`: `document.character` names them", node.held->node, node.held->joint)});
-        }
-        out.holdings.push_back(std::move(held));
-    }
-    {
-        std::vector<std::uint8_t> state(out.characters.size() + out.holdings.size(), 0);  // 1: being placed, 2: placed
-        bool circle = false;
-        const auto place = [&](this const auto& self, bool character, std::size_t which) -> void {
-            std::uint8_t& mine = state[character ? which : out.characters.size() + which];
-            if (mine == 2) return;
-            if (mine == 1) {
-                circle = true;
-                return;
-            }
-            mine = 1;
-            if (character) {
-                for (const CharacterSpec::Goal& goal : out.characters[which].character.goals()) {
-                    const auto found = std::ranges::find(out.holdings, goal.node, &WorldScene::Holding::node);
-                    if (found != out.holdings.end() && !(found->character == which && !found->joint)) self(false, static_cast<std::size_t>(found - out.holdings.begin()));
-                }
-            } else {
-                const WorldScene::Holding& held = out.holdings[which];
-                if (held.character) self(true, *held.character);
-                const auto above = std::ranges::find(out.holdings, held.holder, &WorldScene::Holding::anchor);
-                if (above != out.holdings.end()) self(false, static_cast<std::size_t>(above - out.holdings.begin()));
-            }
-            mine = 2;
-            out.order.emplace_back(character, which);
-        };
-        for (std::size_t which = 0; which < out.characters.size(); ++which) place(true, which);
-        for (std::size_t which = 0; which < out.holdings.size(); ++which) place(false, which);
-        if (circle) problems.push_back({"/world/nodes", "characters reach for what each other holds, round in a circle: let one of them reach for a node that stands, or hold its own"});
     }
     const auto toward = point_of(world.light);
     if (auto added = out.scene.add(mrender::scene::Light{.id = 1, .colour = point_of(linear_of(world.light_color)), .intensity = static_cast<float>(world.light_strength), .toward = toward}); !added) problems.push_back({"/world/light", "the sun was not added"});
@@ -471,13 +460,11 @@ struct Studio::Data {
     std::map<std::string, std::string> world_steps;  // a step's pointer → the node it moves
     Filming filming;
     double first_reach = 1;  // how far the first camera is from what it looks at
-    // The nodes' ways through places (`place_through`): which, when, through what.
-    struct Way {
-        std::string node;
-        double start = 0, duration = 0;
-        std::shared_ptr<const hanim::document::CameraWords> words;
-    };
-    std::vector<Way> ways;
+    // The nodes that do not only stand where their tracks have them, every point any of them follows, and the order they
+    // and the figures are placed in.
+    std::vector<Mover> movers;
+    Holds holds;
+    std::vector<std::pair<bool, std::size_t>> order;  // {is a figure, which}
     std::map<std::tuple<std::string, std::string, double>, mlibs::math::Mat4> followed;  // nodes' poses the camera has asked for
     // The last render with the world: its targets, what the frame placed, the frame composed.
     mrender::mesh::Targets targets;
@@ -599,7 +586,6 @@ struct Studio::Data {
         if (!placed) return std::unexpected(Problems{{"/world", placed.error().text()}});
         applied = std::move(*placed);
         for (const auto& [material, glow] : stage->glowing) stage->materials[material].emissive = stage->materials[material].base * glow;
-        go_ways(time.count());
         // Each that goes stands where it has come to, its file's parts with it, before any looks at where another is.
         for (const WorldScene::Placed& one : stage->characters) {
             if (!one.character.goes()) continue;
@@ -607,9 +593,9 @@ struct Studio::Data {
             static_cast<void>(stage->scene.move(one.anchor, now));
             for (const mrender::scene::Instance& instance : one.character.file().instances) static_cast<void>(stage->scene.move(instance.id, now * instance.world));
         }
-        for (const auto [is_character, which] : stage->order) {
+        for (const auto [is_character, which] : order) {
             if (!is_character) {
-                put(stage->holdings[which]);
+                set_down(movers[which], time.count());
                 continue;
             }
             WorldScene::Placed& one = stage->characters[which];
@@ -617,15 +603,34 @@ struct Studio::Data {
             const auto into = anchor ? mlibs::math::inverse(anchor->world) : std::nullopt;
             if (!into) continue;  // scaled to nothing: nothing of it is seen
             std::vector<mlibs::math::Vec3> places;
-            for (const CharacterSpec::Goal& goal : one.character.goals()) {
+            for (std::size_t index = 0; const CharacterSpec::Goal& goal : one.character.goals()) {
                 mlibs::math::Vec3 at = point_of(goal.at);
-                if (!goal.node.empty()) {
-                    const auto found = std::ranges::find(stage->node_of, goal.node, &std::pair<const mrender::scene::Id, std::string>::second);
-                    if (const auto* target = found == stage->node_of.end() ? nullptr : stage->scene.find(found->first)) at = {target->world.at(3, 0), target->world.at(3, 1), target->world.at(3, 2)};
-                }
+                const bool own = one.character.own(index++);
+                if (!goal.node.empty() && !own)
+                    if (const auto* target = placed_node(goal.node)) at = {target->world.at(3, 0), target->world.at(3, 1), target->world.at(3, 2)};
                 places.push_back(mlibs::math::point(*into, at));
             }
-            one.character.pose(time.count(), places);
+            // What it holds itself is found on its pose: the joint as the pose has it, and what hangs from that.
+            FrameOf own_frame;
+            std::span<const mlibs::math::Mat4> model;
+            own_frame = [&](const std::string& node, const std::string& joint) -> mlibs::math::Mat4 {
+                if (node == one.node && !joint.empty()) {
+                    const auto names = one.character.performer().rig().skeleton.names();
+                    return anchor->world * model[static_cast<std::size_t>(std::ranges::find(names, joint) - names.begin())];
+                }
+                mlibs::math::Mat4 world = world_of(node, joint);
+                const auto held = std::ranges::find(movers, node, &Mover::node);
+                if (held != movers.end() && !held_by(holds, one.node, node).empty()) {
+                    const Vec3 at = held->at(time.count(), own_frame);
+                    world.at(3, 0) = static_cast<float>(at.x), world.at(3, 1) = static_cast<float>(at.y), world.at(3, 2) = static_cast<float>(at.z);
+                }
+                return world;
+            };
+            one.character.pose(time.count(), places, [&](std::uint32_t place, std::span<const mlibs::math::Mat4> posed) {
+                model = posed;
+                const mlibs::math::Mat4 of = own_frame(one.character.goals()[place].node, {});
+                return mlibs::math::point(*into, mlibs::math::Vec3{of.at(3, 0), of.at(3, 1), of.at(3, 2)});
+            });
             const auto box = one.character.bounds();
             const mrender::asset::Imported& file = one.character.file();
             for (const std::uint32_t instance : one.character.skinned())
@@ -655,41 +660,39 @@ struct Studio::Data {
         return {};
     }
 
-    // Each node on its way at `time` — its channel holds where it set out, its step's end where it comes to — stands where
-    // the way through its keys has it, all of it moved alike.
-    void go_ways(double time) {
-        for (const Way& way : ways) {
-            if (time < way.start || time >= way.start + way.duration) continue;
-            const auto of_it = [&](std::string_view part) { return part == way.node || (part.starts_with(way.node) && part.substr(way.node.size()).starts_with('.')); };
-            const auto own = std::ranges::find(applied.nodes, way.node, &scene::NodeState::part);
-            if (own == applied.nodes.end()) continue;
-            const auto from = own->world.translation;
-            std::vector<double> times{0}, lane(way.words->keys.size() + 1);
-            for (const hanim::document::CameraKey& key : way.words->keys) times.push_back(key.time);
-            mlibs::math::Vec3 by{};
-            const std::array<float*, 3> moved{&by.x, &by.y, &by.z};
-            for (std::size_t axis = 0; axis < 3; ++axis) {
-                lane[0] = axis == 0 ? from.x : axis == 1 ? from.y : from.z;
-                for (std::size_t index = 0; index < way.words->keys.size(); ++index) {
-                    const Vec3& at = way.words->keys[index].at->plus;
-                    lane[index + 1] = axis == 0 ? at.x : axis == 1 ? at.y : at.z;
-                }
-                *moved[axis] = static_cast<float>(smooth_through(times, lane, time - way.start) - lane[0]);
+    // The world matrix of a node, or of a joint of its figure, as the scene has it.
+    mlibs::math::Mat4 world_of(const std::string& node, const std::string& joint) const {
+        if (!joint.empty())
+            for (const WorldScene::Placed& one : stage->characters) {
+                if (one.node != node) continue;
+                const auto names = one.character.performer().rig().skeleton.names();
+                const auto found = std::ranges::find(names, joint);
+                const auto* anchor = stage->scene.find(one.anchor);
+                if (found != names.end() && anchor) return anchor->world * one.character.performer().model()[static_cast<std::size_t>(found - names.begin())];
             }
-            const auto shift = [&](mrender::scene::Id id) {
-                const auto* placed = stage->scene.find(id);
-                if (!placed) return;
-                mlibs::math::Mat4 world = placed->world;
-                world.at(3, 0) += by.x, world.at(3, 1) += by.y, world.at(3, 2) += by.z;
-                static_cast<void>(stage->scene.move(id, world));
-            };
-            for (const auto& [id, node] : stage->node_of)
-                if (node == way.node) shift(id);
-            for (const WorldScene::Placed& one : stage->characters)
-                if (one.node == way.node && !stage->node_of.contains(one.anchor)) shift(one.anchor);
-            for (scene::NodeState& state : applied.nodes)
-                if (of_it(state.part)) state.world.translation = state.world.translation + by;
-        }
+        const auto* placed = placed_node(node);
+        return placed ? placed->world : mlibs::math::Mat4{};
+    }
+
+    // A node that is held, or on its way to a point, stands where that has it at `time`: all of it moved alike, turned and
+    // sized as its track has it.
+    void set_down(const Mover& mover, double time) {
+        const auto* main = placed_node(mover.node);
+        if (!main) return;
+        const Vec3 at = mover.at(time, [this](const std::string& node, const std::string& joint) { return world_of(node, joint); });
+        const mlibs::math::Vec3 by = point_of(at) - mlibs::math::Vec3{main->world.at(3, 0), main->world.at(3, 1), main->world.at(3, 2)};
+        const auto of_it = [&](std::string_view part) { return part == mover.node || (part.starts_with(mover.node) && part.substr(mover.node.size()).starts_with('.')); };
+        const auto shift = [&](mrender::scene::Id id) {
+            const auto* placed = stage->scene.find(id);
+            if (!placed) return;
+            mlibs::math::Mat4 world = placed->world;
+            world.at(3, 0) += by.x, world.at(3, 1) += by.y, world.at(3, 2) += by.z;
+            static_cast<void>(stage->scene.move(id, world));
+        };
+        for (const auto& [id, node] : stage->node_of)
+            if (node == mover.node) shift(id);
+        for (scene::NodeState& state : applied.nodes)
+            if (of_it(state.part)) state.world.translation = state.world.translation + by;
     }
 
     // The scene arranged as it is at a moment, unless it is already. Looked through, not played, as the stage's own looking is.
@@ -719,16 +722,7 @@ struct Studio::Data {
         const auto [known, made] = followed.try_emplace({node, joint, when});
         if (!made) return known->second;
         if (!stage || !world_track || !bring(when)) return known->second = {};
-        if (!joint.empty())
-            for (const WorldScene::Placed& one : stage->characters) {
-                if (one.node != node) continue;
-                const auto names = one.character.performer().rig().skeleton.names();
-                const auto found = std::ranges::find(names, joint);
-                const auto* anchor = stage->scene.find(one.anchor);
-                if (found != names.end() && anchor) return known->second = anchor->world * one.character.performer().model()[static_cast<std::size_t>(found - names.begin())];
-            }
-        const auto* placed = placed_node(node);
-        return known->second = placed ? placed->world : mlibs::math::Mat4{};
+        return known->second = world_of(node, joint);
     }
     // The camera at a moment of the program's, the scene left as it was.
     Shot filmed(double when) {
@@ -737,10 +731,10 @@ struct Studio::Data {
         if (was && arranged != was) static_cast<void>(bring(*was));
         return shot;
     }
-    // A joint a camera's point names that its node's figure has not.
-    Problems unknown_joints(std::span<const std::shared_ptr<const hanim::document::CameraWords>> all) const {
+    // A joint a point names that its node's figure has not: a camera's (`all`), or one a node is held at.
+    Problems unknown_joints(std::span<const std::shared_ptr<const hanim::document::MoveWords>> all) const {
         Problems out;
-        const auto check = [&](const hanim::document::CameraPoint& point) {
+        const auto check = [&](const hanim::document::WorldPoint& point) {
             if (point.joint.empty()) return;
             const auto one = std::ranges::find(stage->characters, point.node, &WorldScene::Placed::node);
             if (one == stage->characters.end()) {
@@ -755,13 +749,15 @@ struct Studio::Data {
         };
         for (const auto& words : all) {
             if (!words) continue;
-            for (const hanim::document::CameraKey& key : words->keys) {
+            for (const hanim::document::MoveKey& key : words->keys) {
                 if (key.at) check(*key.at);
                 if (key.look) check(*key.look);
             }
             if (words->focus) check(*words->focus);
             check(words->subject);
         }
+        for (const auto& [node, points] : holds)
+            for (const hanim::document::WorldPoint* point : points) check(*point);
         return out;
     }
     // … and where a place of the world is seen from the camera of a moment.
@@ -780,15 +776,116 @@ struct Studio::Data {
         return out;
     }
 
-    // A held node where its holder is: at the joint, or the place, and `plus` from there, turned and as large as it says.
-    void put(const WorldScene::Holding& held) {
-        const auto* holder = stage->scene.find(held.holder);
-        if (!holder) return;
-        const mlibs::math::Mat4 by = held.joint ? holder->world * stage->characters[*held.character].character.performer().model()[*held.joint] : holder->world;
-        const mlibs::math::Vec3 at = mlibs::math::point(by, held.plus);
-        const mlibs::math::Mat4 now = mlibs::math::translation(at) * held.own;
-        static_cast<void>(stage->scene.move(held.anchor, now));
-        for (const auto& [instance, rest] : held.parts) static_cast<void>(stage->scene.move(instance, now * rest));
+    // The order everything that moves with another is placed in: a holder before what it holds, a figure after what it
+    // reaches for. Refused: figures that reach for what each other holds.
+    Problems order_of() {
+        order.clear();
+        std::vector<std::uint8_t> state(stage->characters.size() + movers.size(), 0);  // 1: being placed, 2: placed
+        bool circle = false;
+        const auto mover_of = [&](std::string_view node) -> std::optional<std::size_t> {
+            const auto found = std::ranges::find(movers, node, &Mover::node);
+            return found == movers.end() ? std::nullopt : std::optional<std::size_t>(static_cast<std::size_t>(found - movers.begin()));
+        };
+        const auto figure_of = [&](std::string_view node) -> std::optional<std::size_t> {
+            const auto found = std::ranges::find(stage->characters, node, &WorldScene::Placed::node);
+            return found == stage->characters.end() ? std::nullopt : std::optional<std::size_t>(static_cast<std::size_t>(found - stage->characters.begin()));
+        };
+        const auto place = [&](this const auto& self, bool character, std::size_t which) -> void {
+            std::uint8_t& mine = state[character ? which : stage->characters.size() + which];
+            if (mine == 2) return;
+            if (mine == 1) {
+                circle = true;
+                return;
+            }
+            mine = 1;
+            // What a point follows is where it is first.
+            const auto after = [&](const hanim::document::WorldPoint& point) {
+                if (const auto held = mover_of(point.node)) self(false, *held);
+                if (!point.joint.empty())
+                    if (const auto figure = figure_of(point.node)) self(true, *figure);
+            };
+            if (character) {
+                const WorldScene::Placed& one = stage->characters[which];
+                if (const auto moved = mover_of(one.node)) self(false, *moved);
+                // What it holds itself it finds as it is posed: only what holds that for it comes first.
+                const auto found_on_it = [&](this const auto& walk, const std::string& node) -> void {
+                    const auto found = holds.find(node);
+                    if (found == holds.end()) return;
+                    for (const hanim::document::WorldPoint* point : found->second) {
+                        if (point->node == one.node) continue;
+                        if (!held_by(holds, one.node, point->node).empty()) walk(point->node);
+                        else if (const auto held = mover_of(point->node)) self(false, *held);
+                        if (!point->joint.empty())
+                            if (const auto figure = figure_of(point->node)) self(true, *figure);
+                    }
+                };
+                for (std::size_t index = 0; const CharacterSpec::Goal& goal : one.character.goals()) {
+                    const bool own = one.character.own(index++);
+                    if (own) found_on_it(goal.node);
+                    else if (const auto moved = mover_of(goal.node)) self(false, *moved);
+                }
+            } else {
+                movers[which].points([&](const hanim::document::WorldPoint& point) {
+                    if (!point.node.empty()) after(point);
+                });
+            }
+            mine = 2;
+            order.emplace_back(character, which);
+        };
+        for (std::size_t which = 0; which < stage->characters.size(); ++which) place(true, which);
+        for (std::size_t which = 0; which < movers.size(); ++which) place(false, which);
+        if (circle) return {{"/world/nodes", "characters reach for what each other holds, round in a circle: let one of them reach for a node that stands, or hold its own"}};
+        return {};
+    }
+
+    // Each node that is held, or goes to points, or on a way through them, with its steps in the order they begin.
+    Problems movers_of() {
+        Problems out;
+        std::vector<const StepSpec*> steps;
+        const auto walk = [&](this const auto& self, const StepSpec& step) -> void {
+            if ((step.kind == StepKind::place_to || step.kind == StepKind::place_through) && !step.node.empty()) steps.push_back(&step);
+            for (const StepSpec& item : step.items) self(item);
+        };
+        walk(document.program);
+        for (std::size_t index = 0; index < document.world->nodes.size(); ++index) {
+            const NodeSpec& node = document.world->nodes[index];
+            const bool goes = std::ranges::any_of(steps, [&](const StepSpec* step) { return step->node == node.id && step->moves; });
+            if (!node.held && !goes) continue;
+            Mover mover{.node = node.id, .index = index, .first = node.held ? *node.held : hanim::document::WorldPoint{.plus = node.at}};
+            for (const StepSpec* step : steps) {
+                if (step->node != node.id) continue;
+                if (step->spring) out.push_back({step->where + "/spring", std::format("`{}` is held or goes to a point: it goes by `duration` and `ease`, not a spring", node.id)});
+                const bool through = step->kind == StepKind::place_through;
+                for (const ProgramNodeInfo& info : plan.nodes()) {
+                    if (info.label != step->where) continue;
+                    Mover::Step taken{.start = info.start.count(), .duration = info.duration.count(), .ease = step->ease.value_or(ease::in_out_cubic), .through = through};
+                    if (step->moves)
+                        for (const hanim::document::MoveKey& key : step->moves->keys) taken.keys.emplace_back(key.time, *key.at);
+                    else taken.keys.emplace_back(taken.duration, hanim::document::WorldPoint{.plus = step->point});
+                    mover.steps.push_back(std::move(taken));
+                }
+            }
+            std::ranges::stable_sort(mover.steps, {}, &Mover::Step::start);
+            movers.push_back(std::move(mover));
+        }
+        return out;
+    }
+
+    // Where each step that lets a node go lets it go: found once, in the order they begin, as the scene is then.
+    std::expected<void, std::string> let_go() {
+        std::vector<std::tuple<double, std::size_t, std::size_t>> pending;
+        for (std::size_t mover = 0; mover < movers.size(); ++mover)
+            for (std::size_t step = 0; step < movers[mover].steps.size(); ++step)
+                if (movers[mover].steps[step].let_go()) pending.emplace_back(movers[mover].steps[step].start, mover, step);
+        std::ranges::stable_sort(pending, {}, [](const auto& one) { return std::get<0>(one); });
+        for (const auto& [start, mover, step] : pending) {
+            arranged.reset();
+            if (auto brought = bring(start); !brought) return std::unexpected(brought.error());
+            movers[mover].steps[step].left = movers[mover].at(start, [this](const std::string& node, const std::string& joint) { return world_of(node, joint); });
+        }
+        arranged.reset();
+        followed.clear();
+        return {};
     }
 
     explicit Data(Engine made) : engine(std::move(made)) {}
@@ -810,7 +907,7 @@ struct Studio::Data {
 
 const Extensions& extensions() {
     static const Extensions made{
-        .camera = read_camera,
+        .moves = read_moves,
         .formula_reads = [](std::string_view latex) -> std::optional<std::string> {
             const auto read = mlibs::text::math::parse(latex);
             if (read) return std::nullopt;
@@ -888,7 +985,9 @@ std::expected<Studio, Problems> Studio::open_once(const Document& document, std:
     // channels at its rest at once.
     Extensions made_with = extensions();
     made_with.world = [&data](Engine& in, const Document& with) -> std::expected<World, Problems> {
-        auto made = world_scene(*with.world, with.directory);
+        data->holds = holds_of(data->document);
+        if (auto round = held_round(data->holds); !round.empty()) return std::unexpected(std::move(round));
+        auto made = world_scene(*with.world, with.directory, data->holds);
         if (!made) return std::unexpected(std::move(made.error()));
         data->stage = std::move(*made);
         auto binding = scene::Binding::make(data->stage->bindings);
@@ -962,7 +1061,7 @@ std::expected<Studio, Problems> Studio::open_once(const Document& document, std:
                 if (node.label == step->where) timed_steps.push_back({node.start.count(), step});
         std::ranges::stable_sort(timed_steps, {}, &std::pair<double, const StepSpec*>::first);
         data->filming = Filming(document.world->camera);
-        std::vector<std::shared_ptr<const hanim::document::CameraWords>> words{document.world->camera};
+        std::vector<std::shared_ptr<const hanim::document::MoveWords>> words{document.world->camera};
         for (const auto& [start, step] : timed_steps) {
             const Ease easing = step->ease.value_or(ease::in_out_cubic);
             if (step->kind == StepKind::flow_to || step->kind == StepKind::burst) {
@@ -974,14 +1073,14 @@ std::expected<Studio, Problems> Studio::open_once(const Document& document, std:
                             return std::unexpected(Problems{{step->where + "/form", sent.error()}});
                 continue;
             }
-            if (step->kind == StepKind::place_through) {
-                if (step->camera) data->ways.push_back({step->node, start, step->duration.value_or(seconds(0)).count(), step->camera});
-                continue;
-            }
+            if (step->kind == StepKind::place_through) continue;  // a node's way: a mover's
             data->filming.add(start, *step, easing);
-            words.push_back(step->camera);
+            words.push_back(step->moves);
         }
         if (auto unknown = data->unknown_joints(words); !unknown.empty()) return std::unexpected(std::move(unknown));
+        if (auto refused = data->movers_of(); !refused.empty()) return std::unexpected(std::move(refused));
+        if (auto refused = data->order_of(); !refused.empty()) return std::unexpected(std::move(refused));
+        if (auto found = data->let_go(); !found) return std::unexpected(Problems{{"/program", found.error()}});
         const Shot first = data->filmed(0);
         data->first_reach = std::hypot(first.look.x - first.pose.eye.x, first.look.y - first.pose.eye.y, first.look.z - first.pose.eye.z);
     }
@@ -1185,10 +1284,9 @@ std::expected<std::vector<Studio::NodePlace>, Problems> Studio::world_nodes(seco
     for (const NodeSpec& node : d.document.world->nodes)
         for (const auto& state : d.applied.nodes)
             if (state.part == node.id) out.push_back({node.id, state.world});
-    // One that goes, or is held, stands where it was put after its track.
+    // One that goes stands where it was put after its track (a mover's track is moved with it).
     const auto moved = [&](const std::string& name) {
-        return std::ranges::contains(d.stage->holdings, name, &WorldScene::Holding::node) ||
-               std::ranges::any_of(d.stage->characters, [&](const WorldScene::Placed& one) { return one.node == name && one.character.goes(); });
+        return std::ranges::any_of(d.stage->characters, [&](const WorldScene::Placed& one) { return one.node == name && one.character.goes(); });
     };
     for (NodePlace& each : out) {
         if (!moved(each.node)) continue;

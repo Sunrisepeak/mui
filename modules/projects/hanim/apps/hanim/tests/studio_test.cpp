@@ -170,12 +170,12 @@ UTest cases{"hanim.studio", [] {
             << hanim::document::to_text(unknown.error());
         const auto wrong = filmed("{}", figure, R"json({"do": "sequence", "items": [{"do": "camera_to"}, {"do": "camera_through", "keys": [{"at": [0, 0, 1], "for": 1}]},
             {"do": "camera_to", "at": {"node": "nobody"}}, {"do": "camera_to", "look": {"plus": [0, 1, 0]}},
-            {"do": "place_through", "node": "lamp", "keys": [{"at": [0, 0, 1], "for": 1, "time": 2}, {"at": {"node": "one"}, "for": 1}]},
+            {"do": "place_through", "node": "lamp", "keys": [{"at": [0, 0, 1], "for": 1, "time": 2}, {"at": {"node": "one", "lag": 0.2}, "for": 1}]},
             {"do": "camera_through", "keys": [{"at": [0, 0, 1], "time": 1}, {"at": [0, 1, 1], "time": 0.5}]}, {"do": "camera_hand"}, {"do": "focus_to"}]})json");
         expect(fatal(!wrong.has_value()));
         for (const auto& [where, text] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
                  {"/program/items/0", "says what changes"}, {"/program/items/1", "two keys or more"}, {"/program/items/2/at/node", "no node `nobody`"},
-                 {"/program/items/3/look", "a place [x, y, z], or a node's"}, {"/program/items/4/keys/0", "a key says when"}, {"/program/items/4/keys/1/at", "places [x, y, z]"},
+                 {"/program/items/3/look", "a place [x, y, z], or a node's"}, {"/program/items/4/keys/0", "a key says when"}, {"/program/items/4/keys/1/at/lag", "`lag` is the camera's"},
                  {"/program/items/5/keys/1/time", "after the key before it"}, {"/program/items/6", "how far it wanders"}, {"/program/items/7", "`to` a node"}})
             expect(says(wrong.error(), where, text)) << where << ": " << text << "\n" << hanim::document::to_text(wrong.error());
     };
@@ -531,7 +531,7 @@ UTest cases{"hanim.studio", [] {
             expect(fatal(read.has_value())) << name;
             // One that names a file says so: it stands beside the document, here the examples' own.
             read->directory = std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / "examples";
-            expect(eq(each["needs"].size() > 0u, name == "character-reach" || name == "character-walk" || name == "following-camera")) << name;
+            expect(eq(each["needs"].size() > 0u, name == "character-reach" || name == "character-walk" || name == "following-camera" || name == "throw-and-catch")) << name;
             expect(studio::Studio::open(*read).has_value() && each["uses"].size() > 0u) << name;
         }
         const auto staggered = asked(R"({"op":"document.example","uses":"stagger"})").front().root()["data"]["examples"].items();

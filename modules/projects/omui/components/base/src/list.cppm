@@ -1,13 +1,16 @@
 // omui.ui.base:list — a list of a model's rows, virtualised (spec S-7):
 // only the rows in view (and a few beyond) are nodes; the rest are stated by
 // the semantic tree all the same, offscreen, and an action on one brings it
-// into view first. Rows keep their measured heights; Tab enters at one item
-// and arrows walk the rest (a roving focus); selection is none, single or
-// multiple, with `selected` two-way.
+// into view first. A window that only moves keeps the rows it has and builds the
+// ones that come into view; what a row shows besides its own data, it binds (as
+// in `each`): a signal the builder reads rebuilds every row when it changes. Rows keep their
+// measured heights; Tab enters at one item and arrows walk the rest (a roving focus); selection is
+// none, single or multiple, with `selected` two-way.
 //
 //     omui::list_view({.id = "notes", .model = "notes", .selectable = omui::ListSelectable::single,
 //                      .height = 300},
-//                     [](const omui::Row& r, std::size_t) { return omui::text({.text = omui::Model::label_of(r)}); });
+//                     [](const omui::Row& r, std::size_t) { return omui::text({.text =
+//                     omui::Model::label_of(r)}); });
 export module omui.ui.base:list;
 
 import std;
@@ -59,6 +62,11 @@ private:
     bool show(std::size_t i);
     ActResult step(int by);
     void bind_model();
+    // The node of row i, as an element: what `compose` makes where no node of it is kept.
+    [[nodiscard]] Element row_element(std::size_t i);
+    // The window moved (a scroll, a measured height, a reveal) and nothing a row shows changed: its
+    // rows are kept.
+    void recompose_moved();
 
     Model*                                 model_ = nullptr;
     Watch                                  watch_;
@@ -71,6 +79,10 @@ private:
     std::unordered_map<std::string, float> heights_;
     mutable std::vector<float>             prefix_;
     mutable bool                           prefix_dirty_ = true;
+    // Rows are built in an epoch, said on each of them; a compose that is not for a moved window
+    // alone begins another.
+    std::uint64_t epoch_ = 0;
+    bool moved_only_ = false;
 };
 
 // An item of a list: the row's view inside, selection and focus on it.
@@ -90,7 +102,9 @@ private:
     Services*   services_ = nullptr;
     NodeId      node_;
     std::string key_;
-    bool        selected_ = false;
+    bool selected_ = false;
+    std::uint64_t built_ = 0;  // the list's epoch it was built in…
+    bool current_ = false;     // … and whether it was the one Tab enters at
 };
 
 // A list whose items `item` makes from its model's rows.

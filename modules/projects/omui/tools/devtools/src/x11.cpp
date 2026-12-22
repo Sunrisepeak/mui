@@ -442,7 +442,11 @@ std::expected<Display::Pointer, std::string> Display::where_pointer() {
     auto answer = state.ask(Request(query_pointer, 0).u32(state.root).done());
     if (!answer)
         return std::unexpected(answer.error());
-    return Pointer{.x = i16_at(*answer, 16), .y = i16_at(*answer, 18), .over = u32_at(*answer, 12)};
+    // The reply's mask: Button1Mask is bit 8.
+    return Pointer{.x = i16_at(*answer, 16),
+                   .y = i16_at(*answer, 18),
+                   .over = u32_at(*answer, 12),
+                   .held = (static_cast<std::uint32_t>(u16_at(*answer, 24)) >> 8) & 0x7u};
 }
 
 std::expected<std::string, std::string> Display::resources() {
@@ -550,6 +554,20 @@ std::expected<void, std::string> Display::activate(std::uint32_t window) {
         !sent)
         return sent;
     return sync();
+}
+
+std::expected<std::uint32_t, std::string> Display::active_window() {
+    State& state = *state_;
+    const auto name = state.atom("_NET_ACTIVE_WINDOW");
+    if (!name)
+        return std::unexpected(name.error());
+    auto answer =
+        state.ask(Request(get_property, 0).u32(state.root).u32(*name).u32(0).u32(0).u32(1).done());
+    if (!answer)
+        return std::unexpected(answer.error());
+    if (static_cast<std::uint8_t>((*answer)[1]) != 32 || u32_at(*answer, 16) < 1)
+        return std::uint32_t{0};
+    return u32_at(*answer, 32);
 }
 
 std::expected<std::uint32_t, std::string> Display::input_focus() {

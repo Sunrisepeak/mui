@@ -1,7 +1,6 @@
 module mrender.mesh;
 
 import std;
-import :target;
 
 namespace mrender::mesh {
 
@@ -518,22 +517,9 @@ Traced traced(const scene::Scene& scene, const scene::View& view, const Assets& 
             out.light[pixel] = sum * (1.0f / static_cast<float>(how.samples));
         }
     };
-    const unsigned asked = how.workers == 0 ? std::max(1u, std::thread::hardware_concurrency()) : how.workers;
-    const unsigned workers = threads_here ? std::min(asked, static_cast<unsigned>(out.height)) : 1;
-    if (workers <= 1) {
-        for (int y = 0; y < out.height; ++y) row(y, told);
-    } else {
-        std::vector<Traced> counts(workers);
-        {
-            std::vector<std::jthread> team;
-            team.reserve(workers);
-            for (unsigned worker = 0; worker < workers; ++worker)
-                team.emplace_back([&, worker] {
-                    for (int y = static_cast<int>(worker); y < out.height; y += static_cast<int>(workers)) row(y, counts[worker]);
-                });
-        }
-        for (const Traced& count : counts) told.rays += count.rays, told.into_open += count.into_open;
-    }
+    std::vector<Traced> counts(static_cast<std::size_t>(std::max(out.height, 0)));
+    in_parallel(counts.size(), how.workers, [&](std::size_t y) { row(static_cast<int>(y), counts[y]); });
+    for (const Traced& count : counts) told.rays += count.rays, told.into_open += count.into_open;
     Glow shown;
     (void)shown.show(out.light, out.width, out.height, {}, out.colour);
     return told;

@@ -151,7 +151,42 @@ requires std::invocable<Meet&, std::uint32_t>
     return best;
 }
 
+// Whether a ray meets any thing no further than `farthest`: true exactly where `nearest` has an answer, found without
+// looking for the nearest — what a line of sight or a shadow asks.
+template <class Meet>
+requires std::invocable<Meet&, std::uint32_t>
+[[nodiscard]] bool blocked(const Bvh& tree, const Ray& ray, Meet&& meet_item, float farthest = std::numeric_limits<float>::max()) {
+    if (tree.nodes.empty()) return false;
+    std::array<std::uint32_t, bvh_stack> stack{};
+    std::size_t held = 0;
+    if (const auto root = meet(ray, tree.nodes[0].bounds); root && *root <= farthest) stack[held++] = 0;
+    while (held) {
+        const Bvh::Node& node = tree.nodes[stack[--held]];
+        if (node.count) {
+            for (std::uint32_t at = node.first; at < node.first + node.count; ++at)
+                if (const std::optional<float> distance = std::invoke(meet_item, tree.order[at]); distance && *distance <= farthest) return true;
+            continue;
+        }
+        if (held + 2 > stack.size()) continue;
+        const auto first = meet(ray, tree.nodes[node.first].bounds), second = meet(ray, tree.nodes[node.first + 1].bounds);
+        const bool take_first = first && *first <= farthest, take_second = second && *second <= farthest;
+        // The nearer child first: what is near is the likelier to stop the ray.
+        if (take_first && take_second) {
+            const bool first_nearer = *first <= *second;
+            stack[held++] = first_nearer ? node.first + 1 : node.first;
+            stack[held++] = first_nearer ? node.first : node.first + 1;
+        } else if (take_first) {
+            stack[held++] = node.first;
+        } else if (take_second) {
+            stack[held++] = node.first + 1;
+        }
+    }
+    return false;
+}
+
 // The triangle of a mesh a ray meets first (its front or its back), through a tree made of that mesh.
 [[nodiscard]] std::optional<RayHit> meet(const Ray& ray, const Mesh& mesh, const Bvh& tree, float farthest = std::numeric_limits<float>::max());
+// Whether a triangle of the mesh is met no further than `farthest`, through its tree.
+[[nodiscard]] bool blocked(const Ray& ray, const Mesh& mesh, const Bvh& tree, float farthest = std::numeric_limits<float>::max());
 
 }  // namespace mlibs::geom

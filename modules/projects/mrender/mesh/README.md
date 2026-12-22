@@ -78,7 +78,7 @@ Part of the frame's subject ([mrender.frame](../frame)); what this package gives
 
 - **The GPU path** has begun: [mrender.mesh.gpu](gpu) draws the same scene through `mlibs.rhi` with one Slang shader and is held to this reference (5 of 129,600 pixels apart on lavapipe). Still to come there: textures; shadows there (a map, held to these traced ones) and the fog (held to this one); the resolve over time on the device, with the render graph's resources that last across frames (they land with it: it is their consumer).
 - **An optimiser's clusters** and levels of detail (meshoptimizer through mwrap): the clusters here are a mesh's triangles in the order they come.
-- **Speed**: this is a reference, one thread, a pixel at a time. Its cost is measured (`render/mesh-reference-yard` in `tests/bench`) so that it is known, not so that it is fast.
+- **Speed**: the rows are shared among threads in bands of eight (`in_parallel`, `Options::workers`), a triangle filled by each band it reaches in the draws' order: every pixel and count is the same bits on one thread or many. Held by `render/mesh-reference-yard` (one thread: what a pixel costs) and `render/mesh-reference-lit` (every thread, a lit frame with shadows and reflections) in `tests/bench`. A frame of triangles is still set up on one thread, and a pixel drawn over is shaded again.
 
 ```sh
 mcpp test -p mrender.mesh

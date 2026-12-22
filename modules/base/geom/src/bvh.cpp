@@ -129,17 +129,20 @@ std::expected<void, std::string> check(const Bvh& tree, std::span<const Box3> bo
     return {};
 }
 
-std::optional<RayHit> meet(const Ray& ray, const Mesh& mesh, const Bvh& tree, float farthest) {
-    return nearest(
-        tree, ray,
-        [&](std::uint32_t triangle) -> std::optional<float> {
-            const std::size_t at = static_cast<std::size_t>(triangle) * 3;
-            if (at + 2 >= mesh.indices.size()) return std::nullopt;
-            const std::uint32_t first = mesh.indices[at], second = mesh.indices[at + 1], third = mesh.indices[at + 2];
-            if (first >= mesh.positions.size() || second >= mesh.positions.size() || third >= mesh.positions.size()) return std::nullopt;
-            return meet(ray, mesh.positions[first], mesh.positions[second], mesh.positions[third]);
-        },
-        farthest);
+namespace {
+// How far along the ray the mesh's triangle `triangle` is met, or nothing.
+[[nodiscard]] auto triangle_of(const Ray& ray, const Mesh& mesh) noexcept {
+    return [&](std::uint32_t triangle) -> std::optional<float> {
+        const std::size_t at = static_cast<std::size_t>(triangle) * 3;
+        if (at + 2 >= mesh.indices.size()) return std::nullopt;
+        const std::uint32_t first = mesh.indices[at], second = mesh.indices[at + 1], third = mesh.indices[at + 2];
+        if (first >= mesh.positions.size() || second >= mesh.positions.size() || third >= mesh.positions.size()) return std::nullopt;
+        return meet(ray, mesh.positions[first], mesh.positions[second], mesh.positions[third]);
+    };
 }
+}  // namespace
+
+std::optional<RayHit> meet(const Ray& ray, const Mesh& mesh, const Bvh& tree, float farthest) { return nearest(tree, ray, triangle_of(ray, mesh), farthest); }
+bool blocked(const Ray& ray, const Mesh& mesh, const Bvh& tree, float farthest) { return blocked(tree, ray, triangle_of(ray, mesh), farthest); }
 
 }  // namespace mlibs::geom

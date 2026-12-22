@@ -25,7 +25,7 @@ kind = "lib"
 sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-O2", "-ffp-contract=off", "-fno-fast-math"]
 
-# Whether the tracer may share rows among threads (`Trace::workers`): the Web build runs none.
+# Whether rows may be shared among threads (`in_parallel`): the Web build runs none.
 [target.'cfg(not(os = "emscripten"))'.build]
 sources = ["src/targets/threads.cppm"]
 

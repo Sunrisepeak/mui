@@ -537,6 +537,50 @@ static UTest cases{"mrender.mesh", [] {
         expect(gt(frame.targets.colour[middle], std::uint8_t{200}) && gt(frame.targets.colour[middle + 1], std::uint8_t{150}));
         expect(eq(bits(frame.targets), std::uint64_t{0xf29a9acc7a4440f9})) << std::format("{:016x}", bits(frame.targets));
     };
+    "the picture, its counts and what is seen through are the same on one thread and on as many as the machine has, frame after frame"_test = [] {
+        scene::Scene world = harbour();
+        std::vector<mesh::Material> materials = library().materials;
+        const auto pane = static_cast<std::uint32_t>(materials.size());
+        materials.push_back({.base = {0.3f, 0.8f, 0.5f}, .roughness = 0.2f, .opacity = 0.4f, .two_sided = true, .see_through = true});
+        const auto glass = static_cast<std::uint32_t>(materials.size());
+        materials.push_back({.base = {0.9f, 0.9f, 1.0f}, .roughness = 0.05f, .transmission = 1, .thickness = 1});
+        put(world, 90, sheet, pane, math::Transform{{0.5f, 0.4f, 3.0f}, math::Quat::about({1, 0, 0}, 1.5707964f), {0.5f, 0.5f, 0.5f}}.matrix());
+        put(world, 91, ball, glass, math::Transform{{-1.2f, -0.3f, 2.4f}, {}, {0.6f, 0.6f, 0.6f}}.matrix());
+        mesh::Assets assets = library().assets(true);
+        assets.materials = materials;
+        mesh::Options options = harbour_night;
+        options.samples = 4, options.reflection_rays = 3, options.occlusion_rays = 2;
+        const auto frames = [&](std::uint32_t workers) {
+            options.workers = workers;
+            mesh::Pass pass;
+            std::vector<Frame> out(2);
+            for (std::size_t number = 0; number < out.size(); ++number) {
+                Camera camera = harbour_camera;
+                camera.eye.x += 0.3f * static_cast<float>(number);  // moved: the second has its velocities
+                out[number].targets.resize(317, 181);
+                scene::Extracted seen;
+                scene::extract(world, camera.view(), seen);
+                pass.draw(world, seen, camera.view(), assets, out[number].targets, options);
+                out[number].stats = pass.last();
+            }
+            return out;
+        };
+        const std::vector<Frame> one = frames(1), many = frames(0);
+        for (std::size_t number = 0; number < one.size(); ++number) {
+            const mesh::Targets &first = one[number].targets, &other = many[number].targets;
+            const auto same = [](const auto& left, const auto& right) { return std::ranges::equal(std::as_bytes(std::span(left)), std::as_bytes(std::span(right))); };
+            expect(same(first.colour, other.colour) && same(first.light, other.light) && same(first.depth, other.depth)) << "frame" << number;
+            expect(same(first.normal, other.normal) && same(first.velocity, other.velocity) && same(first.ids, other.ids) && same(first.clear, other.clear)) << "frame" << number;
+            expect(fatal(eq(first.through.size(), other.through.size())));
+            for (std::size_t at = 0; at < first.through.size(); ++at)
+                expect(first.through[at].pixel == other.through[at].pixel && first.through[at].share == other.through[at].share && first.through[at].depth == other.through[at].depth);
+            const mesh::Stats &counted = one[number].stats, &again = many[number].stats;
+            expect(eq(counted.written, again.written) && eq(counted.hidden, again.hidden) && eq(counted.filled, again.filled) && eq(counted.through, again.through));
+            expect(eq(counted.rays, again.rays) && eq(counted.shadowed, again.shadowed) && eq(counted.reflection_rays, again.reflection_rays) && eq(counted.reflected, again.reflected));
+            expect(eq(counted.occlusion_rays, again.occlusion_rays) && eq(counted.occluded, again.occluded) && eq(counted.textured, again.textured) && eq(counted.fogged, again.fogged));
+            expect(gt(counted.through, 0u) && gt(counted.rays, 0u) && gt(counted.reflected, 0u));
+        }
+    };
     "a shadow is where something stands between a surface and the light: a ball's on the floor is where the sun's rays through the ball land, by a ray through the meshes' trees"_test = [] {
         scene::Scene world;
         put(world, 1, floor_mesh, 1, math::translation({0, -1, 0}));

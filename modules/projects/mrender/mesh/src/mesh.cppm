@@ -422,6 +422,17 @@ inline constexpr int share_table_side = 32;
 // mirrors 4% is all but as it was. In `reflected`, in `mirrored` under a picture, and along the tracer's rays.
 [[nodiscard]] Vec3 kept(const Material& material, float seen) noexcept;
 
+// Work shared among threads: `work(index)` once for each index below `count`, on `workers` threads at most (0: as many
+// as the machine runs at once), the caller one of them. The helpers are the process's, one a hardware thread less one,
+// started the first time they are wanted and kept: however many frames are drawn at once share them, and sharing
+// allocates nothing. Each index is taken by the next thread free, so work that depends on its index alone comes to the
+// same on any number of threads. The Web build runs no threads: the caller does it all.
+void share_among(std::size_t count, unsigned workers, void (*work)(const void*, std::size_t), const void* with);
+template <class Work>
+void in_parallel(std::size_t count, unsigned workers, const Work& work) {
+    share_among(count, workers, [](const void* with, std::size_t index) { (*static_cast<const Work*>(with))(index); }, std::addressof(work));
+}
+
 struct Options {
     Vec3 background{0.02f, 0.02f, 0.03f};
     // Light from everywhere: the one implementation there is of the indirect light (a constant), behind which
@@ -460,6 +471,9 @@ struct Options {
     std::uint32_t reflection_rays = 0;
     float         reflection_rough = 0.5f;
     Environment environment;
+    // Threads the frame's rows are shared among (0: as many as the machine runs at once). Every pixel and every count is
+    // the same whatever this is.
+    std::uint32_t workers = 0;
 };
 
 // Whether a place turns a mesh into its mirror image (an odd number of its sizes below 0): its triangles then go round the
@@ -542,13 +556,14 @@ struct Looks {
         std::array<float, 4> clear;  // how much of the background shows through it
     };
     std::vector<std::array<float, 4>> depth;
-    std::vector<std::uint32_t>        met;
-    std::vector<Apart>                apart;
+    std::vector<std::uint32_t>        met;    // where the pixel's places differ: its place in its band's `apart`, and one
+    std::vector<std::vector<Apart>>   apart;  // a band of rows' each
 };
 // A sample of a surface seen through, as a frame keeps it until the pixel's are laid over one another.
 struct Laid {
-    Through what;   // `share`: how much it hides, until then
-    Vec3    light;
+    Through       what;   // `share`: how much it hides, until then
+    Vec3          light;
+    std::uint32_t order = 0;  // among its band's: of two otherwise alike, the one drawn first
 };
 class Pass {
 public:
@@ -571,6 +586,10 @@ private:
     Texture             behind_;       // a frame's light of what is whole, at every size, where something lets light through
     std::vector<float>  there_;        // how much is drawn at each pixel, for it
     bool              remembered_ = false;
+    // What the bands of rows are worked in, kept between frames so that a frame allocates nothing; a copy of the pass
+    // takes its own the first time it draws.
+    struct Rows;
+    std::shared_ptr<Rows> rows_;
 };
 
 // Where frame `number`'s samples are taken, for `Options::jitter`: a sequence that fills a pixel evenly (Halton's,
@@ -634,6 +653,7 @@ struct Bloom {
     float threshold = 1;     // of a pixel's brightest part: what is above this spreads
     float radius = 0;        // pixels, about a third of how far it reaches; below 1: none
     float strength = 0.5f;   // how much of what spread is added
+    std::uint32_t workers = 0;  // threads the rows are shared among (`in_parallel`): the same light whatever it is
 };
 // How light becomes what a display can show. `exposure` scales it first. With neither curve what is above the
 // display's white is cut off there, each part by itself — a bright lamp goes flat and its colour with it.

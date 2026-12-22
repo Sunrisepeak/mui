@@ -368,12 +368,12 @@ Envelope Runtime::Impl::perform(NodeId id, std::string_view action, const Invoca
     }
 
     if (action == "focus") {
-        set_focus(id, true);
+        as_owner(*focus_owner(true), [&] { set_focus(id, true); });  // the asker's focus, not the person's (D-419)
         env.result(spec::exit_code::success);
         return env;
     }
     if (action == "blur") {
-        if (dispatching->focus == id) set_focus({}, false);
+        if (ParticipantInput* whose = focus_owner(false); whose && whose->focus == id) as_owner(*whose, [&] { set_focus({}, false); });
         env.result(spec::exit_code::success);
         return env;
     }
@@ -434,6 +434,7 @@ Envelope Runtime::act(NodeId node, std::string_view action, const Invocation& gi
     ++d.acting;
     d.actors.push_back(call.actor);
     InvocationScope active(d.invocation_context, call);
+    d.note_opener();
     const auto history_before = d.history_moves;
     Envelope e = batch([&] { return d.perform(node, action, call, false, &out); });
     d.actors.pop_back();
@@ -531,6 +532,7 @@ Envelope Runtime::act_item(NodeId holder, std::string_view key, std::string_view
     const auto history_before = d.history_moves;
     d.actors.push_back(call.actor);
     InvocationScope active(d.invocation_context, call);
+    d.note_opener();
     Envelope e = d.perform_item(holder, key, action, call, &out);
     d.actors.pop_back();
     // A toolbar may delegate to undo/redo. Its enclosing activation must

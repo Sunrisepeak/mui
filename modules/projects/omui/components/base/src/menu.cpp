@@ -61,7 +61,7 @@ void Menu::prop_changed(MenuProp p) {
     } else {
         // Focus goes back to the menu's button.
         const NodeId anchor = trigger();
-        if (!services().state(anchor).focused) services().focus(anchor);
+        services().focus(anchor);  // whose closing it is: another participant focusing the button holds nothing back
         emit_closed();
     }
 }

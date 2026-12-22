@@ -347,7 +347,18 @@ Mirror::Changes Mirror::refresh() {
                 scrolled.emplace_back(key, spec::Point{now->x - offset.x, now->y - offset.y});
                 offset = {now->x, now->y};
             }
-    if (delta.empty() && !focused_text && scrolled.empty()) return out;
+    // A screen reader follows the person's focus — the system's devices' —, whatever other participants focus (D-419):
+    // the states of the tree are everyone's together.
+    const NodeId person = rt.focused();
+    const std::string person_path = rt.valid(person) ? rt.path(person) : std::string();
+    const auto persons = [&](std::string_view id) {
+        return !person_path.empty() && (id == person_path || (id.size() > person_path.size() && id.starts_with(person_path) && id[person_path.size()] == '/'));
+    };
+    const auto theirs = [&](std::uint64_t key) {
+        const auto held = ids_.find(key);
+        return held != ids_.end() && persons(held->second);
+    };
+    if (delta.empty() && !focused_text && scrolled.empty() && (person_path.empty() || theirs(focus_))) return out;
     if (root_ == 0)
         if (const semantic::Snapshot top = tree_.snapshot({.depth = 0}); !top.nodes.empty()) {
             app_id_ = top.nodes.front().id;
@@ -365,7 +376,7 @@ Mirror::Changes Mirror::refresh() {
             moved.push_back(node.key);
         kept.insert(node.key);
         place(n.id, node, n.bounds);
-        if (n.states.has(State::focused)) focused = node.key;
+        if (n.states.has(State::focused) && persons(n.id)) focused = node.key;
         else if (node.key == focus_) lost = true;
         const bool field = text_field(n.role);
         if (node.scrolled) scrollers_[node.key] = *node.scrolled;
@@ -453,8 +464,11 @@ Mirror::Changes Mirror::refresh() {
             }
         }
     for (Node& r : runs) out.nodes.push_back(std::move(r));
-    // The focus: the focused node, else the window.
-    const std::uint64_t focus = focused ? focused : (lost || focus_ == 0) ? root_ : focus_;
+    // The focus: the focused node, else the window. Moved to what another had focused already, nothing in the tree
+    // changed there: the person's node, then, or the item of it that had the focus before.
+    std::uint64_t focus = focused ? focused : (lost || focus_ == 0) ? root_ : focus_;
+    if (!focused && !person_path.empty() && !theirs(focus) && nodes_.contains(key_of(person_path))) focus = key_of(person_path);
+    if (person_path.empty() && !focused) focus = root_;
     out.focus = focus;
     out.focus_moved = focus != focus_;
     focus_ = focus;

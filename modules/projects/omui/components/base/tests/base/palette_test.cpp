@@ -124,8 +124,9 @@ struct Stage {
     // A person opens it: its field takes the words.
     bool open() {
         if (!act("main", "show")) return false;
-        h.settle();
+        // Their focus is in it as it opens (the agent's `show` here put only the agent's there, D-419).
         if (const NodeId field = h.runtime().find("main/field"); h.runtime().valid(field)) h.runtime().focus(field);
+        h.settle();
         return true;
     }
     void type(std::string_view text) { h.type(text); }

@@ -96,6 +96,7 @@ struct ObjectSpec {
     Vec2 scale{1, 1};
     bool hidden = false;        // drawn only while animated (a morph's target)
     bool pinned = false;        // the view does not move it (`view_to`): a caption, a frame
+    double glow = 0, reach = 0;  // a lamp: how strongly its colour lights what the plane shows within `reach` pixels, and the air
 };
 // Particles that are only seen (hanim's Emitter, in the stage's pixels: sizes, speeds, gravity), thrown from a place or
 // from an object as it moves. Those alive at a moment are found from that moment alone.
@@ -115,6 +116,8 @@ struct LookSpec {
     std::optional<Shutter> shutter;
     double rate = 60;
     double vignette = 0;      // how much darker the corners are (0 … 1)
+    double haze = 0;          // how much of the lamps' light the air shows (0: clear)
+    double fade = 0;          // the world's: how far beyond what the camera looks at things are down to a third (0: never)
 };
 
 enum class StepKind : std::uint8_t {
@@ -128,7 +131,7 @@ enum class StepKind : std::uint8_t {
     bob, breathe, spin, sway, orbit, blink,
     arc_to, swap, reorder, turn,
     // the world's nodes (3D): placed, turned (to a rotation, or through keys by squad), scaled, coloured; the camera
-    place_to, turn_to, turn_through, scale3_to, color3_to, camera_to, camera_orbit, camera_dolly, camera_look, flow_to,
+    place_to, turn_to, turn_through, scale3_to, color3_to, camera_to, camera_orbit, camera_dolly, camera_look, flow_to, burst,
     // the stage: what of the plane is seen; time turned back for all that no later step moves
     view_to, rewind
 };
@@ -176,6 +179,9 @@ struct StepSpec {
     // the duration); view_to's turn is `number`, its zoom `radius`; rewind's `name` is a marker, or `from` the moment.
     FormSpec form;
     double swirl = 0, sweep = 0.4;
+    // burst: the points thrown out from `point`, or from the node named `with`, so fast (and by how much each may differ),
+    // pulled down by so much a second, glowing `color` as they go out.
+    double speed = 2.5, spread = 1.5, gravity = 2;
 };
 // The world (a 3D stage behind the plane's objects): its nodes' meshes made by code or read from a glTF file beside
 // the document, each placed (a rotation as a quaternion [x, y, z, w]), coloured and lit; a camera and a sun.
@@ -187,6 +193,8 @@ struct CloudSpec {
     std::vector<Rgba> colors{{0.25f, 0.55f, 1, 1}, {1, 0.45f, 0.7f, 1}};  // through these, from one side of it to the other
     Vec3 along{0, 1, 0};          // … which way: upwards
     double light = 1;             // how bright each is (points add up)
+    double rim = 0.6;             // how much of that light is where the form turns away from the eye (0: as bright all over)
+    double vary = 0.5;            // how unlike one another they are, in size and in light (0: all alike)
     std::uint64_t seed = 1;
     FormSpec form;
 };
@@ -250,6 +258,7 @@ struct NodeSpec {
     Rgba color{0.8f, 0.8f, 0.8f, 1};
     double roughness = 0.6, metallic = 0;
     double glow = 0;              // light of its colour it gives off, whatever falls on it (above 1 it blooms)
+    double reach = 0;             // … and how far that light falls on what is near it: meshes, points, the air (0: on nothing)
     bool hidden = false;          // moved, posed and not drawn: a character a cloud is on
     Vec3 at{};
     Rotation rotation{};
@@ -258,6 +267,11 @@ struct NodeSpec {
 struct WorldSpec {
     Vec3 camera{0, 1.6, 4}, look{0, 0, 0};
     double field_of_view = 0.7853981633974483;  // vertical, radians (the document says degrees)
+    // What the lens is sharp at — a node as it moves, or a place — and how wide it is open (world units): points nearer and
+    // farther spread as they do in a lens. 0: sharp all over.
+    std::string focus;
+    std::optional<Vec3> focus_at;
+    double aperture = 0;
     Vec3 light{-0.4, -1, -0.3};                 // the sun's direction
     std::vector<NodeSpec> nodes;
 };
@@ -265,6 +279,7 @@ struct Document {
     int version = 1;
     double width = 480, height = 320;  // the stage, in pixels
     Rgba background{0.06f, 0.07f, 0.1f, 1};
+    std::optional<Rgba> edges;         // the background goes to this from the middle out to the corners
     std::optional<WorldSpec> world;
     std::filesystem::path directory;   // where files it names are (a glTF), set by whoever read it from a file
     std::vector<ObjectSpec> objects;   // a text split into letters is an object each: `<id>.<number>`
@@ -409,6 +424,14 @@ private:
 // they are drawn; each segment bound once and kept. The playback is put where it is read by `seek`.
 class Recorder {
 public:
+    // Where the moment last recorded has an object on the stage, and the colour and size it has there.
+    struct Shown {
+        std::size_t object = 0;
+        Vec2        at{};
+        Rgba        color{};
+        double      scale = 1;
+    };
+    [[nodiscard]] std::span<const Shown> shown() const noexcept { return shown_; }
     [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek,
                                                           mrender::DisplayList& list);
 
@@ -419,6 +442,7 @@ private:
     std::vector<float> parameters_;
     std::vector<mlibs::geom::Rect> layers_;
     std::vector<EmittedParticle> seen_;
+    std::vector<Shown> shown_;
 };
 
 // A document played: made in an Engine of its own and held paused, any moment of it recorded in any order, the same

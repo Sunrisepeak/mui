@@ -81,7 +81,7 @@ constexpr std::array step_names{
     std::pair{StepKind::turn_through, std::string_view("turn_through")}, std::pair{StepKind::scale3_to, std::string_view("scale3_to")},
     std::pair{StepKind::color3_to, std::string_view("color3_to")}, std::pair{StepKind::camera_orbit, std::string_view("camera_orbit")},
     std::pair{StepKind::camera_dolly, std::string_view("camera_dolly")}, std::pair{StepKind::camera_look, std::string_view("camera_look")},
-    std::pair{StepKind::camera_to, std::string_view("camera_to")}, std::pair{StepKind::flow_to, std::string_view("flow_to")},   std::pair{StepKind::view_to, std::string_view("view_to")},
+    std::pair{StepKind::camera_to, std::string_view("camera_to")}, std::pair{StepKind::flow_to, std::string_view("flow_to")}, std::pair{StepKind::burst, std::string_view("burst")},   std::pair{StepKind::view_to, std::string_view("view_to")},
     std::pair{StepKind::rewind, std::string_view("rewind")},
 };
 
@@ -256,6 +256,8 @@ public:
         if (value.contains("count")) result.count = static_cast<std::uint32_t>(number(value["count"], where + "/count", 1, 1'000'000).value_or(20000));
         if (value.contains("size")) result.size = number(value["size"], where + "/size", 1e-5, 1e3).value_or(0.012);
         if (value.contains("light")) result.light = number(value["light"], where + "/light", 0, 1e3).value_or(1);
+        if (value.contains("rim")) result.rim = number(value["rim"], where + "/rim", 0, 1).value_or(0.6);
+        if (value.contains("vary")) result.vary = number(value["vary"], where + "/vary", 0, 1).value_or(0.5);
         if (value.contains("seed")) result.seed = static_cast<std::uint64_t>(number(value["seed"], where + "/seed", 0, 9e15).value_or(1));
         if (value.contains("color")) {
             const Json& given = value["color"];
@@ -421,9 +423,15 @@ public:
             const auto& camera = value["camera"];
             const std::string at = where + "/camera";
             if (!camera.is_object()) {
-                problem(at, "a camera is {\"at\": [x, y, z], \"look\": [x, y, z], \"fov\": degrees}");
+                problem(at, "a camera is {\"at\": [x, y, z], \"look\": [x, y, z], \"fov\": degrees, \"focus\": a node or [x, y, z], \"aperture\": 0.03}");
             } else {
-                keys(camera, at, {"at", "look", "fov"});
+                keys(camera, at, {"at", "look", "fov", "focus", "aperture"});
+                if (camera.contains("focus")) {
+                    if (camera["focus"].is_string()) goals.emplace_back(at + "/focus", result.focus = camera["focus"].get<std::string>());
+                    else result.focus_at = triple(camera["focus"], at + "/focus", -1e5, 1e5);
+                    result.aperture = 0.03;
+                }
+                if (camera.contains("aperture")) result.aperture = number(camera["aperture"], at + "/aperture", 0, 100).value_or(0.03);
                 if (camera.contains("at")) result.camera = triple(camera["at"], at + "/at", -1e5, 1e5).value_or(result.camera);
                 if (camera.contains("look")) result.look = triple(camera["look"], at + "/look", -1e5, 1e5).value_or(result.look);
                 if (camera.contains("fov")) result.field_of_view = number(camera["fov"], at + "/fov", 1, 170).value_or(45) * degrees;
@@ -442,7 +450,7 @@ public:
                 problem(at, "a node is {\"id\": …, \"mesh\": …, \"color\": …, \"at\": [x, y, z]}");
                 continue;
             }
-            keys(node, at, {"id", "mesh", "character", "color", "roughness", "metallic", "glow", "hidden", "at", "rotation", "scale"});
+            keys(node, at, {"id", "mesh", "character", "color", "roughness", "metallic", "glow", "reach", "hidden", "at", "rotation", "scale"});
             NodeSpec made;
             if (node.contains("id")) {
                 made.id = text(node["id"], at + "/id").value_or("");
@@ -468,6 +476,10 @@ public:
             if (node.contains("color")) made.color = color(node["color"], at + "/color").value_or(made.color);
             if (node.contains("roughness")) made.roughness = number(node["roughness"], at + "/roughness", 0, 1).value_or(0.6);
             if (node.contains("glow")) made.glow = number(node["glow"], at + "/glow", 0, 1000).value_or(0);
+            if (node.contains("reach")) {
+                made.reach = number(node["reach"], at + "/reach", 0, 1e4).value_or(0);
+                if (made.glow <= 0) problem(at + "/reach", "how far a glow lights what is near it: give the node a `glow` too");
+            }
             if (node.contains("hidden")) made.hidden = flag(node["hidden"], at + "/hidden");
             if (made.mesh.kind == MeshKind::cloud) {
                 clouds.insert(made.id);
@@ -643,7 +655,7 @@ public:
             problem(where, "an object: {\"id\": …, \"shape\": …, \"fill\": …}");
             return result;
         }
-        keys(value, where, {"id", "shape", "fill", "stroke", "at", "rotation", "scale", "hidden", "pinned"});
+        keys(value, where, {"id", "shape", "fill", "stroke", "at", "rotation", "scale", "hidden", "pinned", "glow", "reach"});
         if (value.contains("id")) {
             result.id = text(value["id"], where + "/id").value_or("");
             if (!result.id.empty() && !std::ranges::all_of(result.id, [](char c) {
@@ -686,6 +698,9 @@ public:
             else result.hidden = value["hidden"].get<bool>();
         }
         if (value.contains("pinned")) result.pinned = flag(value["pinned"], where + "/pinned");
+        if (value.contains("glow") != value.contains("reach")) problem(where, "a lamp says both: `glow`, how strongly its colour lights what is near it, and `reach`, how many pixels away");
+        if (value.contains("glow")) result.glow = number(value["glow"], where + "/glow", 0, 1000).value_or(0);
+        if (value.contains("reach")) result.reach = number(value["reach"], where + "/reach", 0, 1e5).value_or(0);
         if (result.gradient && (result.shape.kind == ShapeKind::formula || result.shape.kind == ShapeKind::graph)) problem(where + "/fill", "a formula and a graph are filled with a colour");
         return result;
     }
@@ -848,11 +863,32 @@ public:
     }
     LookSpec look(const Json& value, const std::string& where) {
         LookSpec result;
-        if (!value.is_object()) {
-            problem(where, "a look: {\"bloom\": {\"threshold\": 0.8, \"radius\": 24, \"strength\": 0.6}, \"shutter\": {\"angle\": 180, \"samples\": 8}, \"exposure\": 1, \"vignette\": 0.2, \"rate\": 60}");
+        // A look by its name, all of it or what the rest is changed from.
+        const auto named_look = [&](const Json& name, const std::string& at) {
+            const std::string called = name.is_string() ? name.get<std::string>() : std::string();
+            if (called == "night") result = {.bloom_threshold = 0.7, .bloom_radius = 22, .bloom_strength = 0.55, .shutter = Shutter{.angle = 180, .samples = 8}, .vignette = 0.3, .haze = 0.08, .fade = 7};
+            else if (called == "clean") result = {.shutter = Shutter{.angle = 180, .samples = 8}};
+            else problem(at, "a look by name: `night` (light on black: bloom, haze, a vignette, a shutter) or `clean` (a shutter alone)");
+        };
+        if (value.is_string()) {
+            named_look(value, where);
             return result;
         }
-        keys(value, where, {"bloom", "shutter", "exposure", "vignette", "rate"});
+        if (value.is_object() && value.contains("like")) named_look(value["like"], where + "/like");
+        if (!value.is_object()) {
+            problem(where, "a look: {\"bloom\": {\"threshold\": 0.8, \"radius\": 24, \"strength\": 0.6}, \"shutter\": {\"angle\": 180, \"samples\": 8}, \"exposure\": 1, \"vignette\": 0.2, \"air\": {\"haze\": 0.08, \"fade\": 7}, \"rate\": 60}, or one by name: \"night\", \"clean\"");
+            return result;
+        }
+        keys(value, where, {"like", "bloom", "shutter", "exposure", "vignette", "air", "rate"});
+        if (value.contains("air")) {
+            const Json& air = value["air"];
+            if (!air.is_object()) problem(where + "/air", "{\"haze\": 0.08, \"fade\": 7}: how much of a lamp's light the air shows; how far beyond what the camera looks at things are down to a third");
+            else {
+                keys(air, where + "/air", {"haze", "fade"});
+                if (air.contains("haze")) result.haze = number(air["haze"], where + "/air/haze", 0, 10).value_or(0);
+                if (air.contains("fade")) result.fade = number(air["fade"], where + "/air/fade", 0, 1e6).value_or(0);
+            }
+        }
         if (value.contains("bloom")) {
             const Json& bloom = value["bloom"];
             if (!bloom.is_object()) problem(where + "/bloom", "{\"threshold\": 0.8, \"radius\": 24, \"strength\": 0.6}");
@@ -1196,6 +1232,28 @@ public:
             if (value.contains("sweep")) result.sweep = number(value["sweep"], where + "/sweep", 0, 0.95).value_or(0.4);
             timing();
             break;
+        case StepKind::burst:
+            keys(value, where, {"do", "node", "from", "speed", "gravity", "color", "duration"});
+            if (!value.contains("node") || !value.contains("from")) {
+                problem(where, "`burst` names a cloud's `node` and where it is thrown out `from`: another node, or [x, y, z]");
+            } else {
+                result.node = text(value["node"], where + "/node").value_or("");
+                if (!result.node.empty() && !clouds.contains(result.node)) problem(where + "/node", std::format("no cloud `{}` in the world", result.node));
+                if (value["from"].is_string()) {
+                    result.with = value["from"].get<std::string>();
+                    if (!nodes.contains(result.with)) problem(where + "/from", std::format("no node `{}` in the world", result.with));
+                } else {
+                    result.point = triple(value["from"], where + "/from", -1e5, 1e5).value_or(Vec3{});
+                }
+            }
+            if (value.contains("speed")) {
+                const auto speed = value["speed"].is_number() ? std::optional<Vec2>(Vec2{number(value["speed"], where + "/speed", 0, 1e4).value_or(2.5), 0}) : pair(value["speed"], where + "/speed", 0, 1e4);
+                if (speed) result.speed = speed->x, result.spread = value["speed"].is_number() ? 0.6 * speed->x : speed->y;
+            }
+            if (value.contains("gravity")) result.gravity = number(value["gravity"], where + "/gravity", -1e4, 1e4).value_or(2);
+            if (value.contains("color")) result.color = color(value["color"], where + "/color");
+            timing();
+            break;
         case StepKind::view_to:
             keys(value, where, {"do", "at", "zoom", "degrees", "duration", "ease"});
             if (!value.contains("at")) problem(where, "`view_to` says what it looks at: `at` [x, y], and its `zoom`");
@@ -1304,8 +1362,15 @@ std::expected<Document, Problems> read(std::string_view text, const Extensions& 
         const auto size = reader.pair(root["size"], "/size", 1, 4096);
         if (size) document.width = size->x, document.height = size->y;
     }
-    if (root.contains("background"))
-        if (auto c = reader.color(root["background"], "/background")) document.background = *c;
+    if (root.contains("background")) {
+        const Json& behind = root["background"];
+        if (behind.is_array() && behind.size() == 2) {
+            document.background = reader.color(behind[0], "/background/0").value_or(document.background);
+            document.edges = reader.color(behind[1], "/background/1");
+        } else if (auto c = reader.color(behind, "/background")) {
+            document.background = *c;
+        }
+    }
     if (root.contains("world")) document.world = reader.world(root["world"], "/world");
     std::set<std::string> ids;
     // With a world, objects of the plane are optional (an empty list).

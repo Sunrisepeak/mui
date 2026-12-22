@@ -175,6 +175,7 @@ void Stage::draw(const Source& source, double time, mrender::DisplayList& list, 
 
 std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list) {
     list.clear();
+    shown_.clear();
     const double back = stage.turned_back(time.count());
     std::optional<double> at;  // where the playback is
     const auto seen_through = [&](bool pinned, double moment, const auto& drawn) -> std::expected<void, std::string> {
@@ -236,6 +237,15 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
             return {};
         });
         if (!drawn) return drawn;
+        if (const auto& parts = frame->geometry.parts; !parts.empty()) {
+            const auto filled = std::ranges::find_if(parts, [](const FramePart& part) { return part.fill.has_value(); });
+            const Vec2 at = place_of(frame->geometry);
+            const auto seen = !stage.pinned_[index] && !stage.views_.empty() ? stage.view(back) : mlibs::geom::Affine{};
+            shown_.push_back({.object = index,
+                              .at = {seen.a * at.x + seen.c * at.y + seen.e, seen.b * at.x + seen.d * at.y + seen.f},
+                              .color = filled != parts.end() ? *filled->fill : Rgba{0, 0, 0, 0},
+                              .scale = std::abs(parts.front().local.sx) * std::sqrt(std::abs(static_cast<double>(seen.a * seen.d - seen.b * seen.c)))});
+        }
     }
     emitters(std::nullopt);
     return {};

@@ -230,7 +230,7 @@ static UTest cases_svg{"hanim.svg", [] {
         expect(fatal(document.has_value()));
         const auto imported = svg::to_object(*document);
         const auto part = std::ranges::find(imported.object.parts, std::string_view("c"), &hanim::PartDescription::id);
-        expect(fatal(part != imported.object.parts.end() && part->contours.size() == 12)) << "a dash every 30 of 377, the last (360–370) whole";
+        expect(fatal(part != imported.object.parts.end() && part->contours.size() == 13)) << "a dash every 30 of 377, the last from 360 to 370";
         double furthest = 0;
         for (std::size_t index = 0; index < part->contours.size(); ++index) {
             const auto   dash = part->contours[index].view();

@@ -36,6 +36,9 @@ struct MorphOptions {
     ShapeMorphOptions shape;
     PointPath translation_path; // each part's local tx/ty, not its geometry or parent
     std::size_t max_route_segments = 4096;
+    // Parts that only fade (there at one end alone, or their fill's alpha 0 at it): those that go are gone by 1 − apart
+    // of the course, those that come begin at `apart` (0: all through it). What stays has the middle to itself.
+    double apart = 0;
 };
 // A typed partial target for one part. Empty part selects the object's unique
 // root, never a magic id. Positions are in the parent's coordinate system;

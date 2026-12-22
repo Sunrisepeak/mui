@@ -111,6 +111,10 @@ struct Builder {
     std::optional<ObjectRef> world;     // the world's object: a part a node
 
     ObjectRef ref(const std::string& id) const { return refs.at(id); }
+    bool formula(const std::string& id) const {
+        const auto found = std::ranges::find(document.objects, id, &ObjectSpec::id);
+        return found != document.objects.end() && found->shape.kind == ShapeKind::formula;
+    }
 
     anim::BoundAnimation timed(anim::BoundAnimation animation, const StepSpec& step) const {
         if (step.spring) return animation.spring(*step.spring);
@@ -163,7 +167,8 @@ struct Builder {
             fills[step.object] = color;
             return timed(anim::fill_to(ref(step.object), color), step);
         }
-        case StepKind::morph: return timed(anim::morph(ref(step.object), ref(step.into)), step);
+        // A formula's terms that go leave first, those that come arrive last; those that stay move between.
+        case StepKind::morph: return timed(anim::morph(ref(step.object), ref(step.into), {.apart = formula(step.object) ? 0.4 : 0.0}), step);
         case StepKind::drop: return anim::drop(part(ref(step.object), "shape"), step.vector, step.drop);
         case StepKind::pulse: return anim::pulse(ref(step.object), step.vector, feedback(step));
         case StepKind::shake: return anim::shake(ref(step.object), step.vector, feedback(step));
@@ -188,6 +193,7 @@ struct Builder {
         case StepKind::camera_look:
         // … as are a cloud's points; the plane's view and time turned back are the stage's (`Stage`).
         case StepKind::flow_to:
+        case StepKind::burst:
         case StepKind::view_to: return wait(step.duration.value_or(seconds(1.5)));
         case StepKind::rewind: return wait(step.duration.value_or(seconds(2)));
         case StepKind::reorder: {

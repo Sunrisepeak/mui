@@ -111,6 +111,14 @@ struct WorldScene {
         Cloud cloud;
     };
     std::vector<Points> clouds;
+    // The nodes whose glow falls on what is near them: each a light of the scene, by its node's id, and a lamp of the clouds.
+    struct Lit {
+        mrender::scene::Id node = 0;
+        std::uint32_t      material = 0;
+        float              glow = 0, reach = 0;
+    };
+    std::vector<Lit>  lit;
+    std::vector<Lamp> lamps;  // as they are now
     // The nodes with a character: its file's meshes are its own, bent at each moment.
     struct Placed {
         std::string            node;
@@ -151,6 +159,10 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
         if (node.glow > 0) material.emissive = point_of(linear_of(node.color)) * static_cast<float>(node.glow);
         const auto material_at = static_cast<std::uint32_t>(out.materials.size());
         out.materials.push_back(material);
+        if (node.glow > 0 && node.reach > 0) {
+            out.lit.push_back({.node = id, .material = material_at, .glow = static_cast<float>(node.glow), .reach = static_cast<float>(node.reach)});
+            static_cast<void>(out.scene.add(mrender::scene::Light{.id = id, .kind = mrender::scene::LightKind::point, .range = static_cast<float>(node.reach)}));
+        }
         // What draws no mesh of its own stands as an anchor: a place its steps move, nothing seen.
         const auto anchored = [&]() -> bool {
             auto anchor = mlibs::geom::clustered(mlibs::geom::box({0.001f, 0.001f, 0.001f}));
@@ -260,7 +272,7 @@ CameraPose pose_at(const CameraPose& first, const Steps& steps, seconds time) {
     return pose;
 }
 void camera_steps(const StepSpec& step, std::vector<const StepSpec*>& out) {
-    if (step.kind == StepKind::camera_to || step.kind == StepKind::camera_orbit || step.kind == StepKind::camera_dolly || step.kind == StepKind::camera_look || step.kind == StepKind::flow_to) out.push_back(&step);
+    if (step.kind == StepKind::camera_to || step.kind == StepKind::camera_orbit || step.kind == StepKind::camera_dolly || step.kind == StepKind::camera_look || step.kind == StepKind::flow_to || step.kind == StepKind::burst) out.push_back(&step);
     for (const auto& item : step.items) camera_steps(item, out);
 }
 void world_steps(const StepSpec& step, std::map<std::string, std::string>& out) {
@@ -363,9 +375,34 @@ struct Studio::Data {
     // Seen through its look, or lit by points: drawn in light, and developed (`render`).
     [[nodiscard]] bool developed() const noexcept {
         const LookSpec& look = document.look;
-        return look.bloom_radius > 0 || look.shutter || look.vignette > 0 || look.exposure != 1 || (stage && !stage->clouds.empty());
+        return look.bloom_radius > 0 || look.shutter || look.vignette > 0 || look.exposure != 1 || document.edges || (stage && !stage->clouds.empty()) ||
+               std::ranges::any_of(document.objects, [](const ObjectSpec& object) { return object.glow > 0; });
     }
     std::expected<void, Problems> expose(seconds time, int width, int height, float scale, std::vector<mlibs::math::Vec3>& light);
+    static constexpr float nearest = 0.05f, farthest = 200.0f;  // what the camera sees between
+    // The background at a pixel, in light: one colour, or from the middle's to the edges'.
+    [[nodiscard]] mlibs::math::Vec3 backdrop(std::size_t x, std::size_t y, int width, int height) const {
+        const auto middle = point_of(linear_of(document.background));
+        if (!document.edges) return middle;
+        const float across = 2 * (static_cast<float>(x) + 0.5f) / static_cast<float>(width) - 1, down = 2 * (static_cast<float>(y) + 0.5f) / static_cast<float>(height) - 1;
+        const float far = std::min(1.0f, (across * across + down * down) / 1.5f);
+        return middle + (point_of(linear_of(*document.edges)) - middle) * (far * (2 - far));
+    }
+    // A lamp's light in the air about it, `reach` pixels out.
+    void hazy(std::vector<mlibs::math::Vec3>& light, int width, int height, Vec2 at, float reach, mlibs::math::Vec3 colour) const {
+        const int left = std::max(0, static_cast<int>(at.x - reach)), right = std::min(width, static_cast<int>(at.x + reach) + 1);
+        const int top = std::max(0, static_cast<int>(at.y - reach)), bottom = std::min(height, static_cast<int>(at.y + reach) + 1);
+        const auto shows = static_cast<float>(document.look.haze);
+        for (int y = top; y < bottom; ++y)
+            for (int x = left; x < right; ++x) {
+                const auto  dx = static_cast<float>(x + 0.5 - at.x), dy = static_cast<float>(y + 0.5 - at.y);
+                const float near = 1 - std::sqrt(dx * dx + dy * dy) / reach;
+                if (near <= 0) continue;
+                // Through a ball of lit air, more of it toward its middle.
+                mlibs::math::Vec3& pixel = light[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)];
+                pixel = pixel + colour * (shows * near * near * near);
+            }
+    }
     mrender::mesh::Glow glow;
     std::map<std::string, Body> bodies;  // the characters the clouds are on, as they stand now
 
@@ -379,6 +416,18 @@ struct Studio::Data {
         auto placed = binding->apply(frame->geometry, stage->scene, stage->materials);
         if (!placed) return std::unexpected(Problems{{"/world", placed.error().text()}});
         applied = std::move(*placed);
+        // Each lamp where its node is now, in the colour it has now; one scaled down gives as much less as it shows.
+        stage->lamps.clear();
+        for (const WorldScene::Lit& one : stage->lit) {
+            const auto* node = stage->scene.find(one.node);
+            auto lamp = *stage->scene.find_light(one.node);
+            const mlibs::math::Vec3 side = node ? mlibs::math::Vec3{node->world.at(0, 0), node->world.at(0, 1), node->world.at(0, 2)} : mlibs::math::Vec3{};
+            lamp.at = node ? mlibs::math::Vec3{node->world.at(3, 0), node->world.at(3, 1), node->world.at(3, 2)} : lamp.at;
+            lamp.colour = stage->materials[one.material].base;
+            lamp.intensity = one.glow * std::min(1.0f, mlibs::math::dot(side, side));
+            static_cast<void>(stage->scene.set(lamp));
+            stage->lamps.push_back({.at = lamp.at, .colour = lamp.colour * lamp.intensity, .reach = one.reach});
+        }
         for (WorldScene::Placed& one : stage->characters) {
             const auto* anchor = stage->scene.find(one.anchor);
             const auto into = anchor ? mlibs::math::inverse(anchor->world) : std::nullopt;
@@ -542,10 +591,12 @@ std::expected<Studio, Problems> Studio::open(const Document& document) {
         for (const auto& [start, step] : timed_steps) {
             const CameraPose from = pose_at(data->first_camera, data->cameras, seconds(start));
             const Ease easing = step->ease.value_or(ease::in_out_cubic);
-            if (step->kind == StepKind::flow_to) {
+            if (step->kind == StepKind::flow_to || step->kind == StepKind::burst) {
+                Cloud::Flow flow{start, step->duration.value_or(seconds(1.5)).count(), easing, step->form, step->swirl, step->sweep};
+                if (step->kind == StepKind::burst) flow.burst = {.node = step->with, .from = point_of(step->point), .speed = step->speed, .spread = step->spread, .gravity = step->gravity, .color = step->color};
                 for (WorldScene::Points& points : data->stage->clouds)
                     if (points.node == step->node)
-                        if (auto sent = points.cloud.send({start, step->duration.value_or(seconds(1.5)).count(), easing, step->form, step->swirl, step->sweep}); !sent)
+                        if (auto sent = points.cloud.send(flow); !sent)
                             return std::unexpected(Problems{{step->where + "/form", sent.error()}});
                 continue;
             }
@@ -848,27 +899,58 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
                 for (const std::uint32_t index : mesh.indices) body.indices.push_back(base + index);
             }
         }
-        const auto view = scene::view_of(pose_at(first_camera, cameras, moment(time)), static_cast<float>(width) / static_cast<float>(height), 0.05f, 200.0f);
+        const CameraPose pose = pose_at(first_camera, cameras, moment(time));
+        const auto view = scene::view_of(pose, static_cast<float>(width) / static_cast<float>(height), nearest, farthest);
         mrender::scene::Extracted seen;
         mrender::scene::extract(stage->scene, view, seen);
         targets.resize(width, height);
+        // The eye the points are seen by: clear as far as what the camera first looks at, sharp where the lens is set.
+        const Vec3 at = point_of(pose.eye), first = point_of(document.world->look) - point_of(document.world->camera);
+        Eye eye{.at = at, .seen = view.view, .lamps = stage->lamps, .clear = mlibs::math::length(first), .fade = document.look.fade, .aperture = document.world->aperture};
+        const auto place = [this](std::string_view node) -> std::optional<Vec3> {
+            const auto found = std::ranges::find(stage->node_of, node, &std::pair<const mrender::scene::Id, std::string>::second);
+            const auto* placed = found == stage->node_of.end() ? nullptr : stage->scene.find(found->first);
+            return placed ? std::optional(Vec3{placed->world.at(3, 0), placed->world.at(3, 1), placed->world.at(3, 2)}) : std::nullopt;
+        };
+        if (!document.world->focus.empty()) eye.sharp = mlibs::math::length(place(document.world->focus).value_or(at) - at);
+        else if (document.world->focus_at) eye.sharp = mlibs::math::length(point_of(*document.world->focus_at) - at);
         mrender::mesh::Pass pass;
         pass.draw(stage->scene, seen, view, {.meshes = meshes, .materials = stage->materials, .textures = stage->texture_list}, targets, {.background = point_of(linear_of(document.background))});
+        // What is drawn goes into the air as the points do; behind it all, the background.
+        for (std::size_t pixel = 0; pixel < pixels; ++pixel) {
+            const bool open = targets.depth[pixel] >= 1;
+            if (!open && !document.edges && eye.fade <= 0) continue;
+            const Vec3 behind = backdrop(pixel % static_cast<std::size_t>(width), pixel / static_cast<std::size_t>(width), width, height);
+            const float off = nearest * farthest / (farthest - targets.depth[pixel] * (farthest - nearest));
+            const float left = open ? 0.0f : eye.fade > 0 && off > eye.clear ? static_cast<float>(mlibs::math::det::exp(-(off - eye.clear) / eye.fade)) : 1.0f;
+            targets.light[pixel] = behind + (targets.light[pixel] - behind) * left;
+        }
         std::vector<mrender::particle::Batch> batches;
         for (WorldScene::Points& points : stage->clouds) {
             const auto* anchor = stage->scene.find(points.anchor);
             const auto& lit_by = stage->materials[points.material].base;
             if (!anchor || (lit_by.x <= 0 && lit_by.y <= 0 && lit_by.z <= 0)) continue;  // unlit: nothing of it is seen
-            const auto drawn = points.cloud.points(moment(time).count(), anchor->world, stage->materials[points.material].base, [this](std::string_view node) -> const Body* {
+            const auto body = [this](std::string_view node) -> const Body* {
                 const auto found = bodies.find(std::string(node));
                 return found == bodies.end() ? nullptr : &found->second;
-            });
+            };
+            const auto drawn = points.cloud.points(moment(time).count(), anchor->world, stage->materials[points.material].base, {.body = body, .place = place}, eye);
             batches.push_back({.particles = drawn, .blend = mrender::particle::Blend::add, .soft = 0, .id = points.anchor});
         }
         if (!batches.empty()) mrender::particle::draw(batches, view, targets);
         light.assign(targets.light.begin(), targets.light.end());
+        // A lamp in the world lights the air about where it is seen.
+        if (document.look.haze > 0)
+            for (const Lamp& lamp : stage->lamps) {
+                const Vec3 in = mlibs::math::point(view.view, lamp.at);
+                if (in.z > -nearest) continue;
+                const float across = view.projection.at(0, 0) * in.x / -in.z, down = view.projection.at(1, 1) * in.y / -in.z;
+                const Vec2 middle{(across * 0.5 + 0.5) * width, (0.5 - down * 0.5) * height};
+                hazy(light, width, height, middle, view.projection.at(1, 1) * lamp.reach / -in.z * static_cast<float>(height) / 2, lamp.colour);
+            }
     } else {
-        light.assign(pixels, point_of(linear_of(document.background)));
+        light.resize(pixels);
+        for (std::size_t pixel = 0; pixel < pixels; ++pixel) light[pixel] = backdrop(pixel % static_cast<std::size_t>(width), pixel / static_cast<std::size_t>(width), width, height);
     }
     // The plane's objects, drawn over nothing and laid over the light.
     const auto seek_to = [this](seconds at) -> std::expected<void, std::string> { return seek(at).transform_error([](const Problems& problems) { return to_text(problems); }); };
@@ -877,6 +959,19 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
     mrender::raster::Surface plane(width, height);
     const auto report = renderer.render(list, plane, {}, {.scale = scale, .background = mlibs::geom::Color{0, 0, 0, 0}});
     if (report.invalid_paints || report.effects_skipped) return std::unexpected(Problems{{"", "the renderer skipped part of the frame"}});
+    // The plane's lamps where they are now, in the colour they have now: one that is not on the stage gives nothing.
+    struct Near {
+        Vec2  at{};
+        float reach = 0;
+        Vec3  colour;
+    };
+    std::vector<Near> near;
+    for (const Recorder::Shown& one : recorder.shown()) {
+        const ObjectSpec& object = document.objects[one.object];
+        if (object.glow <= 0 || one.color.a <= 0) continue;
+        near.push_back({{one.at.x * scale, one.at.y * scale}, static_cast<float>(object.reach * scale), point_of(linear_of(one.color)) * static_cast<float>(object.glow * one.color.a)});
+        if (document.look.haze > 0) hazy(light, width, height, near.back().at, near.back().reach, near.back().colour);
+    }
     for (int y = 0; y < height; ++y) {
         const auto* row = plane.row(y);
         for (int x = 0; x < width; ++x) {
@@ -889,7 +984,17 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
                 const int straight = over.a == 0 ? part : std::min(255, (part * 255 + over.a / 2) / over.a);
                 return linear[static_cast<std::size_t>(straight)] * (over.a == 0 ? 1.0f : std::max(alpha, static_cast<float>(part) / 255));
             };
-            under = under * (1 - alpha) + Vec3{of(over.r), of(over.g), of(over.b)};
+            Vec3 drawn{of(over.r), of(over.g), of(over.b)};
+            for (const Near& lamp : near) {
+                // Seen by an even white light and the lamp's: near it, more in its colour than in white.
+                const auto  dx = static_cast<float>(x + 0.5 - lamp.at.x), dy = static_cast<float>(y + 0.5 - lamp.at.y);
+                const float left = 1 - (dx * dx + dy * dy) / (lamp.reach * lamp.reach);
+                if (left <= 0) continue;
+                const Vec3  falls = lamp.colour * (left * left);
+                const float whole = 1 + 0.8f * std::max({falls.x, falls.y, falls.z});
+                drawn = {drawn.x * (1 + falls.x) / whole, drawn.y * (1 + falls.y) / whole, drawn.z * (1 + falls.z) / whole};
+            }
+            under = under * (1 - alpha) + drawn;
         }
     }
     return {};

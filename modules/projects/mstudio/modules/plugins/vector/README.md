@@ -24,6 +24,12 @@ The view shows the opened shape with omui's `path` component, in the box its anc
 
 The plugin's cases (`vector.tools.cases.xdef.ts`) run over `fixtures/`: hanim's document of a square and a disc drawn as paths and a ball drawn as a circle. The square's outline is read; the ball has no path. An anchor is put on a segment and taken back. The disc is united into the square and both are taken back. A star is drawn and taken out again. The square is grown and taken back. [vector_tools_test](../../../apps/mstudio/tests/cli/vector_tools_test.cpp) runs the view in the editors, headless.
 
+## In a window
+
+A tool button in a real window — at rest, hovered, pressed, dragged part of the way and focused by the keyboard, as far as each has the state — written by `mstudio-devtools check states --sheets` ([the tool](../../../tools/devtools/README.md)).
+
+![The designer's states, left to right](media/states.webp)
+
 ## Limits
 
 - New shapes are drawn into hanim's documents. In another domain, a node is made by its kind's insert (an interface's by `design.insert`), and then its path property is edited.

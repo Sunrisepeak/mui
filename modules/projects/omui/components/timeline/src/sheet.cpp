@@ -69,12 +69,12 @@ Size DopeSheet::measure(MeasureContext&, std::optional<float> width, std::option
 
 float DopeSheet::x_of(double seconds) const noexcept {
     const double span = std::max(props.end - props.start, 1e-6);
-    return header + static_cast<float>((seconds - props.start) / span) * std::max(drawn_.width - header, 1.0f);
+    return names_width_ + static_cast<float>((seconds - props.start) / span) * std::max(drawn_.width - names_width_, 1.0f);
 }
 
 double DopeSheet::time_at(float x) const noexcept {
     const double span = std::max(props.end - props.start, 1e-6);
-    return props.start + static_cast<double>(x - header) / std::max(drawn_.width - header, 1.0f) * span;
+    return props.start + static_cast<double>(x - names_width_) / std::max(drawn_.width - names_width_, 1.0f) * span;
 }
 
 std::optional<std::size_t> DopeSheet::row_at(float y) const noexcept {
@@ -95,7 +95,7 @@ std::optional<Point> DopeSheet::position_of(std::string_view text) const {
 
 std::optional<dope::Address> DopeSheet::hit(Point at) const {
     const auto row = row_at(at.y);
-    if (!row || at.x < header) return std::nullopt;
+    if (!row || at.x < names_width_) return std::nullopt;
     const dope::Row& found = shown()[*row];
     std::optional<dope::Address> best;
     float nearest = hit_key;
@@ -140,9 +140,19 @@ void DopeSheet::paint(PaintContext& ctx) const {
         const Size size = one.measure(ctx.services, colour, width);
         one.paint(ctx, {left_middle.x, left_middle.y - size.height / 2}, colour);
     };
+    // The names' width: what the longest asks for, within its bounds.
+    names_.resize(rows.size());
+    float widest = 0;
+    for (std::size_t index = 0; index < rows.size(); ++index) {
+        names_[index].set_style("caption");
+        names_[index].set_max_lines(1);
+        names_[index].set_text(rows[index].name.empty() ? rows[index].id : rows[index].name);
+        widest = std::max(widest, names_[index].measure(ctx.services, ink).width);
+    }
+    names_width_ = std::clamp(widest + 20, header, std::max(header, std::min(280.0f, ctx.size.width * 0.4f)));
     // The ruler: a line and a number at round seconds, ticks at frames when they are far enough apart.
     ctx.part({.role = "ruler", .reference = "ruler", .allocation = {0, 0, ctx.size.width, ruler}}, [&] {
-        out.fill_rect({header, ruler - 1, ctx.size.width - header, 1}, border, mrender::PixelAlign::device);
+        out.fill_rect({names_width_, ruler - 1, ctx.size.width - names_width_, 1}, border, mrender::PixelAlign::device);
         // The finest round step whose numbers are 56 pixels apart at least.
         double step = 60;
         for (const double each : {0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0})
@@ -166,24 +176,34 @@ void DopeSheet::paint(PaintContext& ctx) const {
         ctx.part({.role = "row", .id = row.id, .reference = row.id, .allocation = {0, top, ctx.size.width, row_height}}, [&] {
             if (index % 2 == 1) out.fill_rect({0, top, ctx.size.width, row_height}, border.with_alpha(0.25f));
             out.fill_rect({0, top + row_height - 1, ctx.size.width, 1}, border.with_alpha(0.6f), mrender::PixelAlign::device);
-            say(row.name.empty() ? row.id : row.name, {8, middle}, row.locked ? muted : ink, header - 12);
+            const Color colour = row.locked ? muted : ink;
+            Size size = names_[index].measure(ctx.services, colour);
+            if (size.width > names_width_ - 12) size = names_[index].measure(ctx.services, colour, names_width_ - 12);  // cut, with an ellipsis
+            names_[index].paint(ctx, {8, middle - size.height / 2}, colour);
         });
         for (std::size_t key = 0; key < row.keys.size(); ++key) {
             const dope::Address address{row.id, key};
             const bool on = std::ranges::contains(chosen, address);
             const float x = x_of(row.keys[key].at);
-            if (x < header - key_half || x > ctx.size.width + key_half) continue;
+            if (x < names_width_ - key_half || x > ctx.size.width + key_half) continue;
             ctx.part({.role = "key", .id = dope::address_of(address), .reference = row.id, .allocation = {x - key_half, middle - key_half, 2 * key_half, 2 * key_half}}, [&] {
+                if (hovered_ == address && !drag_.editing) {
+                    mrender::Path halo;
+                    halo.add_circle({x, middle}, key_half + 5);
+                    out.fill_path(halo, mrender::FillRule::nonzero, mrender::Paint::solid(accent.with_alpha(0.24f)));
+                }
                 mrender::Path diamond;
                 diamond.move_to({x, middle - key_half}).line_to({x + key_half, middle}).line_to({x, middle + key_half}).line_to({x - key_half, middle}).close();
                 const Color colour = row.locked ? muted : on ? accent : ink;
+                // A chosen key's ring is under its fill, so that it parts the key from what is beside it without
+                // making the key smaller.
+                if (on) out.stroke_path(diamond, {.width = 3, .join = mrender::LineJoin::round}, mrender::Paint::solid(surface));
                 out.fill_path(diamond, mrender::FillRule::nonzero, mrender::Paint::solid(colour));
-                if (on) out.stroke_path(diamond, {.width = 1.5f, .join = mrender::LineJoin::round}, mrender::Paint::solid(surface));
             });
         }
     }
     // The names' edge.
-    out.fill_rect({header - 8, 0, 1, ctx.size.height}, border, mrender::PixelAlign::device);
+    out.fill_rect({names_width_ - 8, 0, 1, ctx.size.height}, border, mrender::PixelAlign::device);
     // The box being drawn over keys.
     if (drag_.boxing) {
         const Rect box{std::min(drag_.from.x, drag_.at.x), std::min(drag_.from.y, drag_.at.y), std::abs(drag_.at.x - drag_.from.x), std::abs(drag_.at.y - drag_.from.y)};
@@ -194,7 +214,7 @@ void DopeSheet::paint(PaintContext& ctx) const {
             out.stroke_path(edge, {.width = 1}, mrender::Paint::solid(accent));
         });
     }
-    if (!problem_.empty()) say(problem_, {header + 8, ruler + row_height / 2}, theme.color("danger"), ctx.size.width - header - 16);
+    if (!problem_.empty()) say(problem_, {names_width_ + 8, ruler + row_height / 2}, theme.color("danger"), ctx.size.width - names_width_ - 16);
     out.pop_clip();
 }
 
@@ -237,7 +257,7 @@ bool DopeSheet::on_event(EventContext& ctx, const InputEvent& e) {
         if (!found) {
             // A box over keys: they are chosen when the hand lets go (with Shift, added to the choice).
             if (!shift) choose({});
-            drag_.boxing = at.x >= header && at.y >= ruler;
+            drag_.boxing = at.x >= names_width_ && at.y >= ruler;
             drag_.additive = shift;
             if (drag_.boxing) services().capture_pointer(node());
         } else {
@@ -265,7 +285,15 @@ bool DopeSheet::on_event(EventContext& ctx, const InputEvent& e) {
         ctx.handled = true;
         return true;
     }
-    if (pointer->kind == PointerKind::move && (drag_.editing || drag_.boxing)) {
+    if (pointer->kind == PointerKind::leave || (pointer->kind == PointerKind::move && !drag_.editing && !drag_.boxing)) {
+        const auto found = pointer->kind == PointerKind::leave || props.disabled ? std::nullopt : hit(at);
+        if (found != hovered_) {
+            hovered_ = found;
+            ctx.repaint();
+        }
+        return false;
+    }
+    if (pointer->kind == PointerKind::move) {
         drag_.at = at;
         drag_.moved = drag_.moved || std::abs(at.x - drag_.from.x) >= 3 || std::abs(at.y - drag_.from.y) >= 3;
         if (drag_.editing) {

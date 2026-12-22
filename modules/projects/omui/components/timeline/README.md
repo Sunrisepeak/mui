@@ -9,7 +9,7 @@ Element edit = timeline_editor({.id = "edit", .document = text, .frame = playhea
 edit.on("edited", [](const Value& v) { save(v.get("document")->as_string()); });
 ```
 
-- **What it shows.** A ruler in seconds, with frame ticks when they are far enough apart. Each track has a header with its kind's colour. Its clips show their names, their fades as shaded corners and their keyed properties as small diamonds. Markers are flags, and the playhead is a red line.
+- **What it shows.** A ruler in seconds, with frame ticks when they are far enough apart. Each track has a header with its kind's colour. Its clips show their names, their fades as shaded corners and their keyed properties as small diamonds. Markers are flags, and the playhead is a red line. A clip under the pointer has a light outline, the chosen one a strong one; a dragged clip is drawn over the others. Every colour is the theme's: video `accent`, audio `success`, animation `warning`, events `accent_pressed`, the playhead `danger`.
 - **A person edits it.**
   - A click on the ruler moves the playhead; a click on a clip selects it.
   - A drag moves the clip by whole frames, onto another track of the same kind.
@@ -23,7 +23,8 @@ edit.on("edited", [](const Value& v) { save(v.get("document")->as_string()); });
 
 `dope_sheet` shows rows of keys, one row a property (`[{ id, name?, locked?, keys: [{ at, … }] }]`), each key a diamond at its time. It edits times only; a key's other members (its value, its ease) are carried along unchanged.
 
-- **A person** clicks a key to choose it, Shift-clicks to add or drop one, or drags a box over keys. Dragging a chosen key moves every chosen key together, snapped to frames at `rate` (Ctrl free). Alt held while dragging scales their times about the earliest chosen key. Left and Right nudge a frame (ten with Shift), Ctrl+A chooses all, Escape none, and the wheel zooms about the pointer. A locked row is shown and never moved.
+- **The names** have a column as wide as the longest needs (132 at least; at most 280 and two fifths of the sheet), a longer one cut with an ellipsis.
+- **A person** sees a halo on the key under the pointer, clicks a key to choose it, Shift-clicks to add or drop one, or drags a box over keys. Dragging a chosen key moves every chosen key together, snapped to frames at `rate` (Ctrl free). Alt held while dragging scales their times about the earliest chosen key. Left and Right nudge a frame (ten with Shift), Ctrl+A chooses all, Escape none, and the wheel zooms about the pointer. A locked row is shown and never moved.
 - **An agent** uses the same actions: `select`, `select_box`, `select_all`, `deselect`, `move_keys`, `scale_keys`, `nudge`, `set_rows`, `zoom`, `fit`. Each key is a slider item (`<row>.k<i>`) a screen reader steps a frame at a time or sets.
 - **One gesture, one entry of the history.** A drag is performed once at its end; `changing` reports it while under way and `edited` hands out the rows after it. An edit is taken back by `set_rows` with the rows and the choice before it, to the byte. Moved keys keep each row in time order and a block of keys stops at 0.
 

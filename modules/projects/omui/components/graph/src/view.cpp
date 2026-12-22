@@ -42,7 +42,11 @@ void GraphEditor::read() {
     graph_ = std::move(*read_graph);
     // Nodes without a place: laid out with the others where they are (the placed ones keep theirs).
     if (std::ranges::any_of(graph_.nodes, [](const graph::Node& node) { return !node.placed; })) {
-        const auto places = graph::layered(graph_, {.direction = direction()});
+        // Across the page an edge's label lies in the gap between two layers: the gap is as wide as the longest.
+        graph::LayoutOptions options{.direction = direction()};
+        if (direction() == graph::Direction::right)
+            for (const graph::Edge& edge : graph_.edges) options.layer_gap = std::clamp(7.0 * static_cast<double>(edge.label.size()) + 24, options.layer_gap, 200.0);
+        const auto places = graph::layered(graph_, options);
         const bool none_placed = std::ranges::none_of(graph_.nodes, &graph::Node::placed);
         const graph::Bounds placed = graph::bounds_of(graph_);
         for (std::size_t index = 0; index < graph_.nodes.size(); ++index) {
@@ -68,8 +72,14 @@ Size GraphEditor::measure(MeasureContext&, std::optional<float> width, std::opti
 
 // ── The view ──
 
+// While the application gives no view and nobody has taken hold of it, every node is shown, no larger than life; the
+// first press, wheel, key or move of the view leaves it in `x`, `y` and `zoom` from then on.
 world::Camera GraphEditor::camera() const noexcept {
-    return {.x = props.x, .y = props.y, .zoom = props.zoom > 1e-6 && std::isfinite(props.zoom) ? props.zoom : 1.0};
+    const world::Camera given{.x = props.x, .y = props.y, .zoom = props.zoom > 1e-6 && std::isfinite(props.zoom) ? props.zoom : 1.0};
+    if (held_ || props.x != 0 || props.y != 0 || props.zoom != 1) return given;
+    const graph::Bounds bounds = graph::bounds_of(graph_);
+    if (bounds.empty() || drawn_.empty()) return given;
+    return world::Camera::fit({bounds.low.x, bounds.low.y, bounds.high.x - bounds.low.x, bounds.high.y - bounds.low.y}, drawn_, 32, 0.05, 1);
 }
 Point GraphEditor::screen_of(Vec at) const noexcept { return camera().to_screen(at.x, at.y, drawn_); }
 Vec GraphEditor::graph_at(Point screen) const noexcept {
@@ -78,6 +88,7 @@ Vec GraphEditor::graph_at(Point screen) const noexcept {
 }
 
 void GraphEditor::write_camera(const world::Camera& next) {
+    held_ = true;
     write_x(next.x), write_y(next.y), write_zoom(next.zoom);
     changed();
 }
@@ -175,15 +186,18 @@ void GraphEditor::paint(PaintContext& ctx) const {
     };
     const auto chosen = graph::parse_address(props.selected);
     const auto is_chosen = [&](Address::Kind kind, std::string_view id) { return chosen && chosen->kind == kind && chosen->id == id; };
+    // What is marked as under the pointer: while an edge is drawn, where it would end.
+    const Hit& under = drag_.connecting ? drag_.over : hovered_;
+    const auto is_under = [&](Hit::Kind kind, std::string_view id) { return under.kind == kind && under.id == id; };
     // Edges under the nodes: a cubic from the output to the input, an arrowhead at its end, its label at its middle.
     for (const graph::Edge& edge : g.edges) {
         const auto curve = graph::edge_curve(g, edge, direction());
-        const bool on = is_chosen(Address::Kind::edge, edge.id);
-        const Color colour = on ? accent : muted;
+        const bool on = is_chosen(Address::Kind::edge, edge.id), over = is_under(Hit::Kind::edge, edge.id);
+        const Color colour = on ? accent : over ? ink : muted;
         ctx.part({.role = "edge", .id = graph::address_of({Address::Kind::edge, edge.id}), .reference = edge.id, .allocation = whole}, [&] {
             mrender::Path path;
             path.move_to(screen_of(curve[0])).cubic_to(screen_of(curve[1]), screen_of(curve[2]), screen_of(curve[3]));
-            out.stroke_path(path, {.width = on ? 2.5f : 1.75f, .cap = mrender::LineCap::round, .join = mrender::LineJoin::round}, mrender::Paint::solid(colour));
+            out.stroke_path(path, {.width = on || over ? 2.5f : 1.75f, .cap = mrender::LineCap::round, .join = mrender::LineJoin::round}, mrender::Paint::solid(colour));
             // The arrowhead along the last stretch of the curve.
             const Point tip = screen_of(curve[3]), back = screen_of(graph::cubic_point(curve, 0.95));
             const float length = std::max(distance(tip, back), 1e-3f);
@@ -197,7 +211,11 @@ void GraphEditor::paint(PaintContext& ctx) const {
         });
         if (!edge.label.empty()) {
             const Point middle = screen_of(graph::cubic_point(curve, 0.5));
-            ctx.part({.role = "label", .reference = edge.id, .allocation = whole}, [&] { say(edge.label, "caption", {middle.x, middle.y - 9}, on ? accent : muted, 160); });
+            // Two edges between the same pair of nodes run together: the one going back says its label under them.
+            const bool back = edge.from.node > edge.to.node &&
+                              std::ranges::any_of(g.edges, [&](const graph::Edge& other) { return other.from.node == edge.to.node && other.to.node == edge.from.node; });
+            ctx.part({.role = "label", .reference = edge.id, .allocation = whole},
+                     [&] { say(edge.label, "caption", {middle.x, middle.y + (back ? 9.0f : -9.0f)}, on ? accent : muted, 160); });
         }
     }
     // The edge being drawn: from its output to the pointer, or to the input it would end at.
@@ -219,7 +237,8 @@ void GraphEditor::paint(PaintContext& ctx) const {
         ctx.part({.role = "node", .id = graph::address_of({Address::Kind::node, node.id}), .reference = node.id, .allocation = box}, [&] {
             out.fill_round_rect(box, CornerRadii::all(radius), mrender::Paint::solid(raised));
             if (!node.kind.empty()) out.fill_rect({box.x, box.y + radius, 3, std::max(0.0f, box.height - 2 * radius)}, accent.with_alpha(0.8f));
-            out.stroke_round_rect(box, CornerRadii::all(radius), on ? 2.0f : 1.0f, mrender::Paint::solid(on ? accent : border));
+            const bool over = is_under(Hit::Kind::node, node.id);
+            out.stroke_round_rect(box, CornerRadii::all(radius), on ? 2.0f : over ? 1.5f : 1.0f, mrender::Paint::solid(on ? accent : over ? accent.with_alpha(0.7f) : border));
             if (box.height >= 14 && box.width >= 24)
                 say(node.label.empty() ? node.id : node.label, "label", box.center(), props.disabled || node.locked ? muted : ink, std::max(8.0f, box.width - 16));
         });
@@ -228,6 +247,11 @@ void GraphEditor::paint(PaintContext& ctx) const {
             const auto dot = [&](std::string_view port) {
                 const Point at = screen_of(graph::port_position(node, port, output, direction()));
                 ctx.part({.role = "port", .reference = node.id, .allocation = {at.x - port_radius, at.y - port_radius, 2 * port_radius, 2 * port_radius}}, [&] {
+                    if (under.kind == Hit::Kind::port && under.id == node.id && under.port == port && under.output == output) {
+                        mrender::Path halo;
+                        halo.add_circle(at, port_radius + 4);
+                        out.fill_path(halo, mrender::FillRule::nonzero, mrender::Paint::solid(accent.with_alpha(0.24f)));
+                    }
                     mrender::Path circle;
                     circle.add_circle(at, port_radius);
                     out.fill_path(circle, mrender::FillRule::nonzero, mrender::Paint::solid(output ? accent : surface));
@@ -256,6 +280,9 @@ void GraphEditor::paint(PaintContext& ctx) const {
 // ── Pointer and keys ──
 
 bool GraphEditor::on_event(EventContext& ctx, const InputEvent& e) {
+    // A hand on the editor: the view stays where it is now, whatever the graph becomes under it.
+    if (const auto* press = std::get_if<PointerEvent>(&e); !held_ && ((press && press->kind == PointerKind::down) || std::holds_alternative<KeyEvent>(e)))
+        write_camera(camera());
     if (const auto* key = std::get_if<KeyEvent>(&e); key && key->kind == KeyKind::down) {
         const bool shift = key->mods.has(Modifier::shift), plain = !key->mods.has(Modifier::ctrl) && !key->mods.has(Modifier::alt) && !key->mods.has(Modifier::meta);
         if (key->key == omui::Key::tab && !key->mods.has(Modifier::ctrl) && !key->mods.has(Modifier::alt)) {
@@ -310,6 +337,14 @@ bool GraphEditor::on_event(EventContext& ctx, const InputEvent& e) {
     const auto* pointer = std::get_if<PointerEvent>(&e);
     if (!pointer) return false;
     const Point at = ctx.local;
+    if (pointer->kind == PointerKind::leave || (pointer->kind == PointerKind::move && !drag_.moving && !drag_.connecting && !drag_.panning)) {
+        Hit found = pointer->kind == PointerKind::leave || props.disabled ? Hit{} : hit(at);
+        if (found != hovered_) {
+            hovered_ = std::move(found);
+            ctx.repaint();
+        }
+        return false;
+    }
     if (pointer->kind == PointerKind::down && pointer->button == MouseButton::left) {
         services().focus(node());
         const Hit found = hit(at);

@@ -13,7 +13,7 @@ export default defineView({
       of: { type: "string", provided: true },
       moment: { type: "double", provided: true },
     },
-    models: { terms: "term" },
+    models: { written: "source", terms: "term" },
     root: {
       type: "column",
       id: "formula",
@@ -23,7 +23,7 @@ export default defineView({
         {
           type: "text_box",
           id: "source",
-          props: { placeholder: "LaTeX", label: "the formula's source" },
+          props: { text: { expr: "lookup(lookup(written, 0), 'latex', '')" }, placeholder: "LaTeX", label: "the formula's source" },
           on: { submitted: [{ verb: "formula.designer.source", args: { at: "of", latex: "event.text" } }] },
         },
         { type: "text", id: "terms.title", props: { text: "Terms", style: "label" } },

@@ -21,6 +21,12 @@ mstudio plugin check modules/plugins/formula               Meng Studio's suite o
 
 The plugin's cases (`formula.designer.cases.xdef.ts`) run over `fixtures/`, a hanim document with the equation 2x + 3 = 7 and a 2 × 2 matrix. Each case runs and is then taken back: the formulas and the equation's terms are read; one term is written in place and the source shows it; the whole source is written and the terms follow; one cell of the matrix is written; a derivation of two steps is laid out. [formula_designer_test](../../../apps/mstudio/tests/cli/formula_designer_test.cpp) runs the view in the editors headless: a term written changes the source at that term alone and the picture's hash, the person's undo gives the file back its bytes and its picture; a derivation is laid out and taken back whole.
 
+## In a window
+
+The source's box in a real window — at rest, hovered, pressed, dragged part of the way and focused by the keyboard, as far as each has the state — written by `mstudio-devtools check states --sheets` ([the tool](../../../tools/devtools/README.md)).
+
+![The designer's states, left to right](media/states.webp)
+
 ## Limits
 
 - Each step of a derivation stands at the formula's place. hanim.math's `derive` aligns steps at their first relation in C++; a document's morph does not align yet, so the `=` moves when the left side's width changes.

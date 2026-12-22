@@ -10,7 +10,7 @@ export default defineOps({
   product: "formula.designer",
   module: "formula.designer",
   namespace: "formula_designer",
-  doc: "The formula designer: `formula.designer.formulas` lists a document's formula objects with their LaTeX, `formula.designer.terms` a formula's terms as a tree, a row each (its address, kind, depth and own LaTeX); `formula.designer.term` writes one term's LaTeX in place, `formula.designer.source` the whole source, and the other follows; `formula.designer.preview` is the picture's identity at a moment, which changes with them; `formula.designer.derive` lays a derivation out as steps, each a formula object of its own, the program morphing one into the next by structure. Each change answers the requests that take it back (`undo`).",
+  doc: "The formula designer: `formula.designer.formulas` lists a document's formula objects with their LaTeX, `formula.designer.written` gives one formula's source, `formula.designer.terms` its terms as a tree, a row each (its address, kind, depth and own LaTeX); `formula.designer.term` writes one term's LaTeX in place, `formula.designer.source` the whole source, and the other follows; `formula.designer.preview` is the picture's identity at a moment, which changes with them; `formula.designer.derive` lays a derivation out as steps, each a formula object of its own, the program morphing one into the next by structure. Each change answers the requests that take it back (`undo`).",
   operations: [
     {
       name: "formula.designer.formulas", effect: "read", summary: "A document's formula objects, a row each: its address, id and LaTeX",
@@ -18,9 +18,14 @@ export default defineOps({
       examples: [{ op: "formula.designer.formulas", of: "equation" }],
     },
     {
+      name: "formula.designer.written", effect: "read", summary: "A formula's whole LaTeX source, one row",
+      params: [subject, { name: "of", type: "string", doc: "the formula object's address (hanim: `<doc>/objects/<id>`)", optional: true }], result: "json",
+      examples: [{ op: "formula.designer.written", of: "equation/objects/eq" }],
+    },
+    {
       name: "formula.designer.terms", effect: "read", summary: "A formula's terms as a tree, a row each in reading order: its address, kind, depth and own LaTeX",
-      params: [subject, { ...at, optional: true }], result: "json",
-      examples: [{ op: "formula.designer.terms", at: "equation/objects/eq" }],
+      params: [subject, { name: "of", type: "string", doc: "the formula object's address (hanim: `<doc>/objects/<id>`)", optional: true }], result: "json",
+      examples: [{ op: "formula.designer.terms", of: "equation/objects/eq" }],
     },
     {
       name: "formula.designer.term", effect: "reversible", summary: "One term's LaTeX written in place (`latex`): the formula's source changes there alone, and its picture with it",
@@ -57,7 +62,7 @@ export default defineOps({
       summary: "Change one term of a formula and see that the picture changed",
       doc: "`formula.designer.terms` lists a formula's terms with their addresses; `formula.designer.term` writes one, the rest of the source untouched; `formula.designer.preview` answers a hash of the picture, another one now.",
       steps: [
-        { op: "formula.designer.terms", at: "equation/objects/eq" },
+        { op: "formula.designer.terms", of: "equation/objects/eq" },
         { op: "formula.designer.term", term: "equation/objects/eq/0", latex: "3" },
         { op: "formula.designer.preview", of: "equation" },
       ],

@@ -101,9 +101,12 @@ export const through = (...keys: { at?: unknown; look?: unknown; fov?: number; f
 export const hand = (amount: number, rate: number, seconds = 0.5): Step => ({ do: "camera_hand", amount, rate, duration: seconds });
 
 // ── a shot ──
-export const shot = (seconds: number, eye: NonNullable<NonNullable<Animation["world"]>["camera"]>, nodes: WorldNode[], steps: Step[], light: typeof MOON = MOON): Animation => ({
+const NIGHT_SKY: [string, string] = ["#0b1430", "#02040a"];
+/** A sky the stones stand black against. */
+export const BEFORE_DAWN: [string, string] = ["#22357a", "#050a22"];
+export const shot = (seconds: number, eye: NonNullable<NonNullable<Animation["world"]>["camera"]>, nodes: WorldNode[], steps: Step[], light: typeof MOON = MOON, sky: [string, string] = NIGHT_SKY): Animation => ({
   size: [1920, 804],
-  background: ["#0b1430", "#02040a"],
+  background: sky,
   look: {
     like: "night", bloom: { threshold: 0.7, radius: 30, strength: 0.6 }, air: { haze: 0.035, fade: 60 }, vignette: 0.35, rate: 24,
     grade: { contrast: 1.08, saturation: 0.94, shadows: "#8fa6ff", lights: "#fff0dd" }, grain: 0.035,

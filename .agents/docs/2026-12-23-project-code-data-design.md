@@ -1,7 +1,7 @@
 # 工程规范：一切都是代码或数据
 
 日期：2026-12-23。状态：方向已由维护者确认（四类内容先改为代码，C++ 入口随后）；实施中。
-决定：D-420–D-425。修订 D-139（TS 声明的范围）与 D-209（xdef 的范围）。
+决定：D-420–D-426。修订 D-139（TS 声明的范围）与 D-209（xdef 的范围）。
 
 ## 1. 问题
 
@@ -47,11 +47,21 @@ export const fall = animation({ world: { nodes: [...word(), sea(), spark([14, 26
 // src/film.ts
 import { film } from "meng/video";
 import { fall } from "./shots/fall";
-export default film({ size: [1920, 804], fps: 24, cut: [fall, wake, touch], audio: { … } });
+export default film({ size: [1920, 804], fps: 24, cut: [fall, { animation: wake, seconds: 7, dissolve: 0.5 }], audio: { music: theme } });
 ```
 
 - **后缀是 `.ts`。** 是什么由导出的值说明，不由文件名说明。一个文件可以导出多个；一个值可以引用另一个，不再用文件路径相互指认。
-- **函数由归属者提供**：`animation` 来自 `hanim`，`film`、`music`、`sounds` 来自 `meng`。TypeScript 的类型随模块给出。
+- **函数由归属者提供**：`animation` 来自 `hanim`，`music`、`sounds` 来自 `meng/audio`，`film` 来自 `meng/video`。TypeScript 的类型随模块给出。
+- **模块由归属者的包提供，工具按名字找到它**（D-426）。归属者的包里放一个 JavaScript 文件和同名的类型文件，在清单里登记；工具沿工程的依赖图找到它们，因此新增一种内容不需要改 omui 或 Meng Studio。归属者自己的命令在构建时把同一个文件编进程序。
+
+```toml
+# modules/projects/meng/kernel/audio/mcpp.toml
+[package.metadata.typescript.contributes]
+module = { name = "meng/audio", file = "typescript/audio.js" }   # 类型：typescript/audio.d.ts
+```
+
+  `omui/define` 里属于引擎的几类（音乐、音效、剪辑）因此移回 `meng`，omui 不再知道它们。
+- **一部影片直接包含它的镜头。** `film` 的 `cut` 里放的是动画本身，不是文件名；求值后得到一份完整的文档，可以单独存放、比较与渲染。
 - **只运行一次。** 求值没有时钟、随机数、网络与任意文件访问；得到的是时间的函数，播放与跳转不再运行脚本。同一份代码得到同一份数据，画面逐位相同。
 - **人的调整写回源码。** 界面上改一个字面量，就改源码里的那一个；`knob("pace", 1.15, { min: 0.5, max: 2 })` 把一个数交给界面成为滑块，值仍在源码里。由循环或计算得到的值说明来自哪一行，由人或 Agent 改代码。
 - **xdef 保留两种用途**：定义与配置；求值结果的交换格式（`animation@1` 等），用于对比、归档与跨工具。
@@ -76,7 +86,7 @@ export default film({ size: [1920, 804], fps: 24, cut: [fall, wake, touch], audi
 - **入口写在工程定义里**：`entries = { film = "src/film.ts", teaser = "src/film.ts#teaser" }`；`mstudio render film` 按名字找。
 - **自定义目录要说明自己是什么**：`[package.metadata.openmui.directories]` 里写 `shots = { holds = "code", doc = "一个镜头一个模块" }`。没有登记的目录可以存在，工具不去读它，工作台把它列为“其他”。
 - **路径从工程根起算**：素材写 `assets/figure.glb`，与引用它的代码在哪里无关。
-- 布局由 `mlibs.project` 的规则检查（`layout`）；`mstudio new` 按它生成。
+- 布局由 `mlibs.project` 的规则检查（`general.layout`，已实现）；`mstudio new` 按它生成。
 
 ## 5. 一个脚本宿主（D-423）
 

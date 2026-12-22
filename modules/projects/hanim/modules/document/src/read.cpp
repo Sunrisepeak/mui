@@ -737,6 +737,15 @@ public:
         return result;
     }
 
+    // A colour, or colours along a gradient (then the colour is its first).
+    void painted(const Json& value, const std::string& where, std::optional<Rgba>& colour, std::optional<GradientSpec>& between) {
+        if (!value.is_object()) {
+            colour = color(value, where);
+            return;
+        }
+        between = gradient(value, where);
+        if (!between->stops.empty()) colour = between->stops.front().second;
+    }
     ObjectSpec object(const Json& value, const std::string& where) {
         ObjectSpec result;
         if (!value.is_object()) {
@@ -756,14 +765,7 @@ public:
         if (!value.contains("shape")) problem(where, "an object has a shape");
         else if (value["shape"].is_object() && value["shape"].size() == 1 && value["shape"].contains("text")) result.shape.kind = ShapeKind::path;  // its outlines: `pieces`
         else result.shape = shape(value["shape"], where + "/shape");
-        if (value.contains("fill")) {
-            if (value["fill"].is_object()) {
-                result.gradient = gradient(value["fill"], where + "/fill");
-                if (!result.gradient->stops.empty()) result.fill = result.gradient->stops.front().second;
-            } else {
-                result.fill = color(value["fill"], where + "/fill");
-            }
-        }
+        if (value.contains("fill")) painted(value["fill"], where + "/fill", result.fill, result.gradient);
         if (value.contains("stroke")) {
             const auto& stroke = value["stroke"];
             if (!stroke.is_object() || !stroke.contains("color")) {
@@ -771,12 +773,9 @@ public:
             } else {
                 keys(stroke, where + "/stroke", {"color", "width"});
                 PartStroke made;
-                if (stroke["color"].is_object()) {
-                    result.stroke_gradient = gradient(stroke["color"], where + "/stroke/color");
-                    if (!result.stroke_gradient->stops.empty()) made.color = result.stroke_gradient->stops.front().second;
-                } else if (auto c = color(stroke["color"], where + "/stroke/color")) {
-                    made.color = *c;
-                }
+                std::optional<Rgba> ink;
+                painted(stroke["color"], where + "/stroke/color", ink, result.stroke_gradient);
+                if (ink) made.color = *ink;
                 if (stroke.contains("width")) made.width = number(stroke["width"], where + "/stroke/width", 0.01, 1e4).value_or(1);
                 result.stroke = made;
             }

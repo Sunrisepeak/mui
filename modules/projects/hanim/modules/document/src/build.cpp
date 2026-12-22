@@ -281,42 +281,7 @@ bool entrance(StepKind kind) {
     return recipe && recipe->kind == anim::RecipeKind::entrance;
 }
 
-// The objects others are found from, or are carried by.
-std::vector<char> referred_to(const Document& document) {
-    std::vector<char> referred(document.objects.size(), 0);
-    const auto mark = [&](const std::string& name) {
-        for (const std::size_t one : objects_of(document.objects, name)) referred[one] = 1;
-    };
-    for (const ObjectSpec& object : document.objects)
-        for (const std::string& name : found_from(object)) mark(name);
-    for (const EmitterSpec& emitter : document.emitters)
-        if (!emitter.on.empty()) mark(emitter.on);
-    return referred;
-}
-
 }  // namespace
-
-std::vector<std::size_t> objects_of(const std::vector<ObjectSpec>& objects, std::string_view name) {
-    std::vector<std::size_t> found;
-    for (std::size_t index = 0; index < objects.size(); ++index) {
-        const std::string_view id = objects[index].id;
-        if (id == name || (id.size() > name.size() && id.starts_with(name) && id[name.size()] == '.')) found.push_back(index);
-    }
-    return found;
-}
-
-std::vector<std::string> found_from(const ObjectSpec& object) {
-    std::vector<std::string> names;
-    if (object.shape.kind == ShapeKind::combine) names = object.shape.of;
-    if (object.shape.kind == ShapeKind::line)
-        for (const LineEnd& end : object.shape.ends)
-            if (!end.name.empty()) names.push_back(end.name);
-    if (object.shape.kind == ShapeKind::trace) names.push_back(object.shape.trace.of);
-    if (object.taken)
-        for (const std::string& name : object.taken->of)
-            if (!name.empty()) names.push_back(name);
-    return names;
-}
 
 std::expected<Built, Problems> build(Engine& engine, const Document& document, const Extensions& extensions) {
     std::set<std::string> moving, falling, hiding;
@@ -422,13 +387,14 @@ std::expected<Built, Problems> build(Engine& engine, const Document& document, c
         world_start = std::move(made->start);
     }
     // What stands still is held where it is, behind what moves; a hidden one is drawn only while it moves. What others
-    // are found from is held too, hidden or not: where it is and its outline are asked for.
-    const std::vector<char> referred = referred_to(document);
+    // are found from is held too, hidden or not (Document::held): where it is and its outline are asked for.
     Builder builder{document, refs, hiding, {}, built.world};
     std::vector<Program> scene;
-    for (std::size_t index = 0; const auto& spec : document.objects)
-        if (const bool operand = referred[index++]; !moving.contains(spec.id) && (!spec.hidden || operand))
-            scene.push_back(anim::move_to(refs.at(spec.id), spec.at).duration(seconds(0)));
+    for (std::size_t index = 0; index < document.objects.size(); ++index) {
+        const ObjectSpec& spec = document.objects[index];
+        const bool held = !document.held.empty() && document.held[index];
+        if (!moving.contains(spec.id) && (!spec.hidden || held)) scene.push_back(anim::move_to(refs.at(spec.id), spec.at).duration(seconds(0)));
+    }
     scene.push_back(builder.program(document.program));
     Program program = scene.size() == 1 ? scene.front() : parallel(std::span<const Program>(scene));
     if (!world_start.empty()) program = sequence({parallel(std::span<const Program>(world_start)), program});
@@ -442,21 +408,7 @@ Cast Cast::of(const Document& document, std::span<const ObjectRef> refs, const P
     const auto tracks = plan.tracks();
     cast.track_of.assign(document.objects.size(), std::nullopt);
     cast.enters_at.assign(document.objects.size(), -std::numeric_limits<double>::infinity());
-    // What a combination is made of is not drawn itself, unless one that names it keeps it — and a hidden one that no
-    // step moves was never drawn.
-    cast.stood_for.assign(document.objects.size(), 0);
-    std::set<std::string> moving;
-    animated(document.program, moving);
-    std::vector<char> kept(document.objects.size(), 0), used(document.objects.size(), 0);
-    for (const ObjectSpec& object : document.objects)
-        if (object.shape.kind == ShapeKind::combine)
-            for (const auto& name : object.shape.of)
-                for (const std::size_t one : objects_of(document.objects, name)) used[one] = 1, kept[one] |= object.shape.keep;
-    const std::vector<char> referred = referred_to(document);
-    for (std::size_t index = 0; index < document.objects.size(); ++index) {
-        const bool still_hidden = document.objects[index].hidden && !moving.contains(document.objects[index].id);
-        cast.stood_for[index] = (used[index] && !kept[index]) || (referred[index] && still_hidden);  // … held for others alone
-    }
+    cast.stood_for = document.stood_for.empty() ? std::vector<char>(document.objects.size(), 0) : document.stood_for;
     std::map<std::string, StepKind> first;
     first_steps(document.program, first);
     for (std::size_t index = 0; index < document.objects.size() && index < refs.size(); ++index)

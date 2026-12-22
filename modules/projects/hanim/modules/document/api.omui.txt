@@ -274,6 +274,7 @@ namespace hanim::document {
     LookSpec look;
     StepSpec program;
     Linking linking;
+    std::vector<char> held, stood_for;
   };
   struct Sight {
     Vec2 at{…};

@@ -1087,6 +1087,7 @@ namespace omui::parts {
   };
   [[nodiscard]] float rubber_band(float past, float limit) noexcept;
   [[nodiscard]] double magnetic(double raw, double snapped, double half) noexcept;
+  template <class T, std::invocable Back, std::invocable Kept> void end_drag(const PointerEvent& e, const T& at_press, const T& now, Back&& back, Kept&& kept);
   class Label {
     void set_text(std::string text);
     void set_style(std::string token);

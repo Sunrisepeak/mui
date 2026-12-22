@@ -110,3 +110,5 @@ its scripts' imports (`omui.build`'s `closure()`, B7b).
 
 The gallery test pins the pixels of every component in its states: the same
 bytes with GCC and LLVM, on Linux, macOS and Windows.
+
+A drag that changed a value and is taken away (`cancel`: a scroll taking a touch, the person taking over what an agent drags, D-419) puts the value back as it was at the press, tells `changed` of it where the drag had, and records nothing in the history — one rule for every component (`parts::end_drag`).

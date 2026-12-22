@@ -156,8 +156,10 @@ bool SplitView::on_event(EventContext& ctx, const InputEvent& e) {
             dragging_ = false;
             past_ = 0;
             services().release_pointer();
-            // The drag as one action of the person's (S-12).
-            if (props.ratio != from_) services().performed(node(), "set_value", Value{}.set("value", props.ratio), {{"set_value", Value{}.set("value", from_)}});
+            // The drag as one action of the person's (S-12); taken away, the split goes back.
+            parts::end_drag(
+                *p, from_, props.ratio, [&] { change(from_); },
+                [&] { services().performed(node(), "set_value", Value{}.set("value", props.ratio), {{"set_value", Value{}.set("value", from_)}}); });
             services().invalidate_paint(node());
             return true;
         default:
@@ -316,7 +318,8 @@ bool Drawer::on_event(EventContext& ctx, const InputEvent& e) {
             services().release_pointer();
             services().set(node(), "translate_x", Value(0.0));
             const double rest = hanim::Glide(drag->along, drag->velocity, {}).destination();
-            if (rest > services().bounds(node()).width / 2) (void)services().perform(node(), "dismiss", {});
+            // Let go past half, it goes; taken away, it comes back (parts::end_drag's rule).
+            if (p->kind == PointerKind::up && rest > services().bounds(node()).width / 2) (void)services().perform(node(), "dismiss", {});
             return true;
         }
         default:

@@ -413,10 +413,19 @@ bool RangeSlider::on_event(EventContext& ctx, const InputEvent& e) {
             if (dragging_ < 0) return false;
             dragging_ = -1;
             services().release_pointer();
-            // The drag as one action of the person's, taken back whole (S-12).
-            if (props.low != from_low_ || props.high != from_high_)
-                services().performed(node(), "set_range", Value{}.set("low", props.low).set("high", props.high),
-                                     {{"set_range", Value{}.set("low", from_low_).set("high", from_high_)}});
+            // The drag as one action of the person's, taken back whole (S-12). Taken away, the range goes back.
+            parts::end_drag(
+                *p, std::pair(from_low_, from_high_), std::pair(props.low, props.high),
+                [&] {
+                    if (from_low_ != props.low) write_low(from_low_);
+                    if (from_high_ != props.high) write_high(from_high_);
+                    emit_changed(from_high_, from_low_);
+                    services().invalidate_semantics(node());
+                },
+                [&] {
+                    services().performed(node(), "set_range", Value{}.set("low", props.low).set("high", props.high),
+                                         {{"set_range", Value{}.set("low", from_low_).set("high", from_high_)}});
+                });
             emit_committed(props.high, props.low);
             services().invalidate_paint(node());
             return true;

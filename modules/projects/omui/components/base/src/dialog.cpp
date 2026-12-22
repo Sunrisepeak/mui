@@ -112,11 +112,18 @@ void Tooltip::mounted() {
             if (c == node()) break;
             target_ = c;
         }
-        listening_.push_back(services().on(target_, "pointer_enter", [this](const Value&) { target_entered(); }));
-        listening_.push_back(services().on(target_, "focus", [this](const Value&) { target_entered(); }));
-        listening_.push_back(services().on(target_, "pointer_leave", [this](const Value&) { target_left(); }));
-        listening_.push_back(services().on(target_, "blur", [this](const Value&) { target_left(); }));
-        listening_.push_back(services().on(target_, "pointer_down", [this](const Value&) { target_left(); }));
+        // The person's alone (D-419): what an agent's own virtual devices point at or focus (`virtual`) shows no
+        // tooltip, and takes none away.
+        const auto the_persons = [this](void (Tooltip::*heard)()) {
+            return [this, heard](const Value& event) {
+                if (!event.get("virtual")) (this->*heard)();
+            };
+        };
+        listening_.push_back(services().on(target_, "pointer_enter", the_persons(&Tooltip::target_entered)));
+        listening_.push_back(services().on(target_, "focus", the_persons(&Tooltip::target_entered)));
+        listening_.push_back(services().on(target_, "pointer_leave", the_persons(&Tooltip::target_left)));
+        listening_.push_back(services().on(target_, "blur", the_persons(&Tooltip::target_left)));
+        listening_.push_back(services().on(target_, "pointer_down", the_persons(&Tooltip::target_left)));
     });
 }
 

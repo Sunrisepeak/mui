@@ -278,6 +278,19 @@ bool take_framebuffer(Window& w) {
 
 namespace {
 
+// The window's surface, of the window's size now. SDL keeps a surface it made while it holds it valid, but the image
+// behind it (X11's: shared memory) has the size the window had when it was made: where the two differ, sending the whole
+// window asks the server for more than the image holds (BadValue from MIT-SHM, which ends the program), so it is made
+// again, and nothing of it has been shown yet.
+SDL_Surface* window_surface(Window& w) {
+    SDL_Surface* surface = SDL_GetWindowSurface(w.window);
+    int width = 0, height = 0;
+    if (!surface || !SDL_GetWindowSizeInPixels(w.window, &width, &height) || (surface->w == width && surface->h == height)) return surface;
+    (void)SDL_DestroyWindowSurface(w.window);
+    w.shown = false;
+    return SDL_GetWindowSurface(w.window);
+}
+
 // Red 158: SDL's X11 driver asks the X server at its start for XInput2's raw motion, raw buttons and raw touches on
 // the root window, for every master device (SDL_x11xinput2.c, X11_InitXinput2; SDL 3.4.18 and its main of
 // 2026-11): every movement of the pointer anywhere on the desktop is sent to the program and wakes its loop, which
@@ -658,7 +671,7 @@ void translate(Window& w, Polled& out, const SDL_Event& e) {
         case SDL_EVENT_SYSTEM_THEME_CHANGED: out.appearance = true; break;
         case SDL_EVENT_WINDOW_EXPOSED:
             // What the server lost of the window (no compositor keeps it): the frame shown, sent again whole.
-            if (w.framebuffer && w.shown) (void)SDL_UpdateWindowSurface(w.window);
+            if (w.framebuffer && w.shown && window_surface(w) && w.shown) (void)SDL_UpdateWindowSurface(w.window);
             out.shown = true;  // part of it can be seen again (after being covered whole)
             break;
         case SDL_EVENT_WINDOW_FOCUS_GAINED: out.events.push_back(FocusEvent{true}); break;
@@ -852,7 +865,7 @@ void present(Window& w, const mrender::raster::Surface& frame, std::optional<std
     if (w.framebuffer) {
         // The frame's bytes (R, G, B, A) as the window's surface keeps its pixels (X11's: B, G, R, x), then shown — the
         // changed bands only, where the surface still holds the frame before (the same one, of the same size).
-        SDL_Surface* surface = SDL_GetWindowSurface(w.window);
+        SDL_Surface* surface = window_surface(w);
         if (!surface) return;
         const int width = std::min(surface->w, frame.width()), height = std::min(surface->h, frame.height());
         const bool whole = !rows || !w.shown || surface != w.surface || surface->w != frame.width() || surface->h != frame.height();
@@ -896,7 +909,7 @@ void present(Window& w, const mrender::raster::Surface& frame, std::optional<std
 
 void present_band(Window& w, const mrender::raster::Surface& frame, mrender::RowSpan band) {
     if (!w.framebuffer) return;
-    SDL_Surface* surface = SDL_GetWindowSurface(w.window);
+    SDL_Surface* surface = window_surface(w);
     if (!surface) return;
     const int width = std::min(surface->w, frame.width()), height = std::min(surface->h, frame.height());
     const int top = std::clamp(band.top, 0, height), bottom = std::clamp(band.bottom, top, height);

@@ -399,7 +399,7 @@ UTest cases{"hanim.studio", [] {
             expect(fatal(read.has_value())) << name;
             // One that names a file says so: it stands beside the document, here the examples' own.
             read->directory = std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / "examples";
-            expect(eq(each["needs"].size() > 0u, name == "character-reach")) << name;
+            expect(eq(each["needs"].size() > 0u, name == "character-reach" || name == "character-walk")) << name;
             expect(studio::Studio::open(*read).has_value() && each["uses"].size() > 0u) << name;
         }
         const auto staggered = asked(R"({"op":"document.example","uses":"stagger"})").front().root()["data"]["examples"].items();

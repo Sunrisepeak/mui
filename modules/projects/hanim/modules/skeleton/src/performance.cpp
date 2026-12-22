@@ -47,6 +47,8 @@ std::expected<Performer, Error> Performer::make(std::shared_ptr<const Rig> rig, 
         if (!std::isfinite(play.start) || play.start < before) return refused(std::format("play {}: starts rise", index));
         if (!std::isfinite(play.speed)) return refused(std::format("play {}: its speed is not a number", index));
         if (!(play.fade >= 0) || !std::isfinite(play.fade)) return refused(std::format("play {}: a fade is 0 seconds or more", index));
+        if (play.on && *play.on >= skeleton.size()) return refused(std::format("play {}: joint {}: the skeleton has {}", index, *play.on, skeleton.size()));
+        if (!(play.mix >= 0 && play.mix <= 1) || !(play.until > play.start)) return refused(std::format("play {}: its mix is 0 to 1, and it is left after it starts", index));
         before = play.start;
     }
     for (std::size_t index = 0; index < performance.turns.size(); ++index) {
@@ -87,7 +89,23 @@ std::expected<Performer, Error> Performer::make(std::shared_ptr<const Rig> rig, 
         const Quat rest = at(skeleton, skeleton.rest(), static_cast<std::int32_t>(look.joint)).turned;
         eyes.push_back({.joints = std::move(*joints), .facing = rotate(conjugate(rest), mlibs::math::normalized(look.facing)), .most = look.most});
     }
+    std::optional<Way> way;
+    if (performance.going) {
+        auto planned = Way::plan(*rig, *performance.going);
+        if (!planned) return std::unexpected(std::move(planned.error()));
+        way = std::move(*planned);
+    }
     Performer made(std::move(rig), std::move(performance));
+    made.way_ = std::move(way);
+    for (std::uint32_t index = 0; index < made.performance_.plays.size(); ++index) {
+        const Performance::Play& play = made.performance_.plays[index];
+        if (!play.on) {
+            made.base_.push_back(index);
+        } else {
+            made.over_.push_back(index);
+            made.masks_.push_back(made.rig_->skeleton.mask(*play.on));
+        }
+    }
     made.chains_ = std::move(chains);
     made.eyes_ = std::move(eyes);
     made.pose(0);
@@ -96,7 +114,7 @@ std::expected<Performer, Error> Performer::make(std::shared_ptr<const Rig> rig, 
 
 Performer::Performer(std::shared_ptr<const Rig> rig, Performance performance) : rig_(std::move(rig)), performance_(std::move(performance)) {
     const std::size_t joints = rig_->skeleton.size();
-    pose_.resize(joints), other_.resize(joints), model_.resize(joints), skin_.resize(joints);
+    pose_.resize(joints), other_.resize(joints), room_.resize(joints), weights_.resize(joints), model_.resize(joints), skin_.resize(joints);
     apart_.resize(performance_.reaches.size()), unseen_.resize(performance_.looks.size());
 }
 
@@ -115,21 +133,41 @@ void Performer::sample(const Performance::Play& play, double time, std::span<Tra
 
 void Performer::pose(double time, std::span<const Vec3> places) {
     const Skeleton& skeleton = rig_->skeleton;
-    // What plays: from the last one whose fade is over, each one after it mixed over what is there.
+    // What plays on the whole: from the last one whose fade is over, each one after it mixed over what is there.
     const std::vector<Performance::Play>& plays = performance_.plays;
-    if (plays.empty()) {
+    if (base_.empty()) {
         std::ranges::copy(skeleton.rest(), pose_.begin());
     } else {
         std::size_t last = 0;
-        while (last + 1 < plays.size() && plays[last + 1].start <= time) ++last;
+        while (last + 1 < base_.size() && plays[base_[last + 1]].start <= time) ++last;
         std::size_t first = last;
-        while (first > 0 && time - plays[first].start < plays[first].fade) --first;
-        sample(plays[first], time, pose_);
+        while (first > 0 && time - plays[base_[first]].start < plays[base_[first]].fade) --first;
+        sample(plays[base_[first]], time, pose_);
         for (std::size_t index = first + 1; index <= last; ++index) {
-            sample(plays[index], time, other_);
-            hanim::skeleton::blend(pose_, other_, static_cast<float>(plays[index].ease((time - plays[index].start) / plays[index].fade)), pose_);
+            const Performance::Play& play = plays[base_[index]];
+            sample(play, time, other_);
+            hanim::skeleton::blend(pose_, other_, static_cast<float>(play.ease((time - play.start) / play.fade)), pose_);
         }
     }
+    // Where it goes, its gaits take the place of how it stands.
+    if (way_) {
+        if (const float going = way_->moving(time); going > 0) {
+            way_->sample(*rig_, time, other_, room_);
+            hanim::skeleton::blend(pose_, other_, going, pose_);
+        }
+    }
+    // Then what plays on a part of it.
+    for (std::size_t index = 0; index < over_.size(); ++index) {
+        const Performance::Play& play = plays[over_[index]];
+        const auto along = [&](double since) { return play.fade > 0 ? std::clamp(since / play.fade, 0.0, 1.0) : since >= 0 ? 1.0 : 0.0; };
+        const float share = play.mix * static_cast<float>(play.ease(along(time - play.start)) * (1 - (std::isfinite(play.until) ? play.ease(along(time - play.until)) : 0.0)));
+        if (!(share > 0)) continue;
+        sample(play, time, other_);
+        for (std::size_t joint = 0; joint < weights_.size(); ++joint) weights_[joint] = masks_[index][joint] * share;
+        hanim::skeleton::blend(pose_, other_, std::span<const float>(weights_), pose_);
+    }
+    // And its feet where the way has them.
+    if (way_) way_->plant(skeleton, time, pose_);
     for (const Performance::Turn& turn : performance_.turns) pose_[turn.joint].rotation = mlibs::math::normalized(pose_[turn.joint].rotation * turned(turn, time));
     for (std::size_t index = 0; index < eyes_.size(); ++index) {
         const Performance::Look& look = performance_.looks[index];

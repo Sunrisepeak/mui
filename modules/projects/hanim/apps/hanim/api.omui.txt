@@ -198,6 +198,8 @@ namespace hanim::studio {
       std::vector<Joint> joints;
       std::vector<Clip> clips;
       std::vector<Held> looks, reaches;
+      double speed = 0;
+      std::vector<std::string> unfitted;
     };
     [[nodiscard]] std::expected<std::vector<CharacterState>, Problems> characters(seconds time);
     [[nodiscard]] std::expected<void, Problems> draw_world(seconds time, mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height);

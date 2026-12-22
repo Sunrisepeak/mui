@@ -39,10 +39,10 @@ A stage (`size` in pixels, `background`), its `objects` (each an `id`, a `shape`
 | `entrances`, `cues` | hanim's recipes by name: `fade_in`, `rise_in`, `pop_in`, `write_in` … and their exits; `pulse`, `shake`, `bounce`, `nudge` …; the idle `bob`, `breathe`, `orbit`, `sway` … |
 | `ease` | A curve by name, a `cubic-bezier`, `steps`, or a `spring` that takes as long as it takes to settle |
 | `emitters` | Particles at a place or on an object as it moves, from a moment or a marker on: a burst or a rate, a life, a cone, gravity, drag, a size and a colour over the life; a sought moment has the grains a played one has |
-| `look` | What the picture is seen through: `bloom`, a `shutter` (its angle and samples), `exposure`, `vignette` |
+| `look` | What the picture is seen through: `"night"` in one word, or `bloom`, a `shutter` (its angle and samples), `exposure`, `vignette`, the `air` (its haze, how far things fade in it). A lamp is any object or world's node with `glow` and `reach`: its colour lights the letters, meshes and points near it, and the air |
 | `stage` | `view_to` (the plane moved, scaled and turned under the eye), `rewind` (time turned back for everything but what a later step moves) |
 | `world` | A 3D stage behind the plane: meshes, light, a camera and its steps |
-| `cloud` | Tens of thousands of points of light as one node: a sphere, a box, a torus, a surface that travels, a text, a character; `flow_to` takes each point from one form to the next |
+| `cloud` | Tens of thousands of points of light as one node: a sphere, a box, a torus, a surface that travels, a text, a character; `flow_to` takes each point from one form to the next, `burst` throws them out from a node. A form has an edge and a far side; the camera's `focus` blurs what is nearer and farther |
 | `character` | A glTF's figure that walks, looks and reaches |
 
 A sample says each object's `opacity` (a recipe's fade) beside its fill. `read` checks the whole document and reports every problem at its JSON pointer (`/program/items/2/ease: …`), or a syntax error at its line and column. Objects that do not move stand still behind those that do.

@@ -296,7 +296,7 @@ int cold_start(const fs::path& root, std::string_view set_name, const ColdStart&
                 extra.insert(extra.end(), {"Bash", "--strict-mcp-config", "--mcp-config", os::fs::utf8(agent_dir / ".mcp.json")});
                 allowed.clear();
                 const auto servers = json::parse(os::fs::read(agent_dir / ".mcp.json").value_or(""), nullptr, false).value("mcpServers", json::object());
-                for (const auto& [server, how] : servers.items()) allowed.push_back("mcp__" + server);
+                for (auto server = servers.begin(); server != servers.end(); ++server) allowed.push_back("mcp__" + server.key());
             }
             extra.insert(extra.end(), {"--max-turns", std::to_string(set.value("max_turns", 40))});
             auto reply = ask({.agent = options.agent,

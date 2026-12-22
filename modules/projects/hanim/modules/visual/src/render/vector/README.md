@@ -51,6 +51,10 @@ it is not free. Warm recording can reuse capacity, but no whole-frame, GPU,
 effect-execution allocation or performance result is implied. CPU effect
 execution itself uses the existing renderer's allocation/layer behavior.
 
+A frame whose outline its host made (`FrameView::reshaped`: a combination of other outlines, `hanim.document`) is drawn
+like any other: each part's `info` says where its contours lie among the frame's own, everything else is held to the
+preparation as before, and the material, stroke, trim and effects apply to that outline.
+
 Transforms use core `Transform2D::matrix()` and existing `geom::Affine`
 composition in the prepared hierarchy order. Sibling drawing order stays the
 library's source order. Multiple contours of one part share one recorded path,

@@ -105,7 +105,7 @@ void add_render_benchmarks() {
             }
             s.note("scope", "one thread; nothing allocated after the first bending; the upload to a device is not timed");
         });
-    add("render/shape-recut", "a ball that fills the view and more, cut again for a view of it: one of its halvings crossed, or gone on over it, every time (mrender.mesh's `Shapes` over mlibs.geom's `Shape`) — what the one frame of a zoom pays that is not like the last",
+    add("render/shape-recut", "a ball that fills the view and more, cut again for a view of it: nearer or further by more than a count of its cuts every time (mrender.mesh's `Shapes` over mlibs.geom's `Shape`) — what the one frame of a zoom pays that is not like the last",
         [](State& s) {
             namespace mesh = mrender::mesh;
             namespace geom = mlibs::geom;
@@ -119,7 +119,7 @@ void add_render_benchmarks() {
             std::size_t most = 0, bytes = 0;
             while (s.next()) {
                 s.pause();
-                // Nearer and nearer, each time by more than a halving of its cuts, and back out: from 4 to a thousandth.
+                // Nearer and nearer, each time by more than a count of its cuts, and back out: from 4 to a thousandth.
                 const float away = 0.5f + 4.0f / static_cast<float>(1u << (frame++ % 12)), clear = away - 0.5f;
                 const scene::View view{.view = math::look_at(under * away, under * 0.5f, {0, 1, 0}), .projection = math::perspective_reversed(0.87f, 1.6f, clear * 1e-3f)};
                 s.resume();

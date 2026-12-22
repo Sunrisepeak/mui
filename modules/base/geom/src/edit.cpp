@@ -24,13 +24,13 @@ double length(D2 a, D2 b) { return std::sqrt((b.x - a.x) * (b.x - a.x) + (b.y - 
 
 // A contour as anchors; the segment from anchor i to i + 1 (a closed contour's last to its first) is a line when
 // neither has a handle facing it, else a cubic (a missing handle at its anchor).
-struct Contour {
+struct Anchored {
     std::vector<Anchor> nodes;
     bool closed = false;
 };
 
-std::vector<Contour> read(PathView path) {
-    std::vector<Contour> out;
+std::vector<Anchored> read(PathView path) {
+    std::vector<Anchored> out;
     std::size_t point = 0;
     for (const PathVerb verb : path.verbs) {
         switch (verb) {
@@ -69,7 +69,7 @@ std::vector<Contour> read(PathView path) {
         }
     }
     // A handle on its anchor draws as none: the same shape, a line where neither side has one.
-    for (Contour& contour : out)
+    for (Anchored& contour : out)
         for (Anchor& node : contour.nodes) {
             if (node.in && *node.in == node.at) node.in.reset();
             if (node.out && *node.out == node.at) node.out.reset();
@@ -77,7 +77,7 @@ std::vector<Contour> read(PathView path) {
     return out;
 }
 
-PathData write(const std::vector<Contour>& contours) {
+PathData write(const std::vector<Anchored>& contours) {
     PathData out;
     const auto segment = [&](const Anchor& from, const Anchor& to) {
         if (!from.out && !to.in) {
@@ -90,7 +90,7 @@ PathData write(const std::vector<Contour>& contours) {
         out.points.push_back(to.in.value_or(to.at));
         out.points.push_back(to.at);
     };
-    for (const Contour& contour : contours) {
+    for (const Anchored& contour : contours) {
         if (contour.nodes.empty()) continue;
         out.verbs.push_back(PathVerb::move);
         out.points.push_back(contour.nodes.front().at);
@@ -107,18 +107,18 @@ PathData write(const std::vector<Contour>& contours) {
 struct Place {
     std::size_t contour = 0, index = 0;
 };
-std::optional<Place> anchor_place(const std::vector<Contour>& contours, std::size_t anchor) {
+std::optional<Place> anchor_place(const std::vector<Anchored>& contours, std::size_t anchor) {
     for (std::size_t contour = 0; contour < contours.size(); ++contour) {
         if (anchor < contours[contour].nodes.size()) return Place{contour, anchor};
         anchor -= contours[contour].nodes.size();
     }
     return std::nullopt;
 }
-std::size_t segment_count(const Contour& contour) {
+std::size_t segment_count(const Anchored& contour) {
     if (contour.nodes.size() < 2) return 0;
     return contour.nodes.size() - (contour.closed ? 0 : 1);
 }
-std::optional<Place> segment_place(const std::vector<Contour>& contours, std::size_t segment) {
+std::optional<Place> segment_place(const std::vector<Anchored>& contours, std::size_t segment) {
     for (std::size_t contour = 0; contour < contours.size(); ++contour) {
         const std::size_t count = segment_count(contours[contour]);
         if (segment < count) return Place{contour, segment};
@@ -126,13 +126,13 @@ std::optional<Place> segment_place(const std::vector<Contour>& contours, std::si
     }
     return std::nullopt;
 }
-std::size_t total(const std::vector<Contour>& contours) {
+std::size_t total(const std::vector<Anchored>& contours) {
     std::size_t out = 0;
-    for (const Contour& contour : contours) out += contour.nodes.size();
+    for (const Anchored& contour : contours) out += contour.nodes.size();
     return out;
 }
 
-std::expected<std::vector<Contour>, std::string> checked(PathView path) {
+std::expected<std::vector<Anchored>, std::string> checked(PathView path) {
     if (const auto info = inspect_path(path); !info) return std::unexpected(std::string("not a valid path (its verbs and points do not agree)"));
     return read(path);
 }
@@ -154,7 +154,7 @@ AnchorKind Anchor::kind() const noexcept {
 std::vector<Anchor> anchors(PathView path) {
     std::vector<Anchor> out;
     if (!inspect_path(path)) return out;
-    for (const Contour& contour : read(path))
+    for (const Anchored& contour : read(path))
         for (const Anchor& node : contour.nodes) out.push_back(node);
     return out;
 }
@@ -162,7 +162,7 @@ std::vector<Anchor> anchors(PathView path) {
 std::size_t segments(PathView path) {
     if (!inspect_path(path)) return 0;
     std::size_t out = 0;
-    for (const Contour& contour : read(path)) out += segment_count(contour);
+    for (const Anchored& contour : read(path)) out += segment_count(contour);
     return out;
 }
 
@@ -185,7 +185,7 @@ std::expected<PathData, std::string> move_handle(PathView path, std::size_t anch
     if (!contours) return std::unexpected(contours.error());
     const auto place = anchor_place(*contours, anchor);
     if (!place) return std::unexpected(no_anchor(anchor, total(*contours)));
-    Contour& contour = (*contours)[place->contour];
+    Anchored& contour = (*contours)[place->contour];
     Anchor& node = contour.nodes[place->index];
     // A handle faces a segment: the first anchor of an open contour has none before it, the last none after.
     const bool first = place->index == 0, last = place->index + 1 == contour.nodes.size();
@@ -213,7 +213,7 @@ std::expected<PathData, std::string> insert_anchor(PathView path, std::size_t se
     if (!(t > 0 && t < 1)) return std::unexpected(std::format("an anchor goes inside a segment: t between 0 and 1, not {}", t));
     const auto place = segment_place(*contours, segment);
     if (!place) return std::unexpected(std::format("the path has no segment {}: it has {}", segment, segments(path)));
-    Contour& contour = (*contours)[place->contour];
+    Anchored& contour = (*contours)[place->contour];
     const std::size_t next = (place->index + 1) % contour.nodes.size();
     Anchor& from = contour.nodes[place->index];
     Anchor& to = contour.nodes[next];
@@ -241,7 +241,7 @@ std::expected<PathData, std::string> remove_anchor(PathView path, std::size_t an
     if (!contours) return std::unexpected(contours.error());
     const auto place = anchor_place(*contours, anchor);
     if (!place) return std::unexpected(no_anchor(anchor, total(*contours)));
-    Contour& contour = (*contours)[place->contour];
+    Anchored& contour = (*contours)[place->contour];
     if (contour.nodes.size() <= 2) return std::unexpected(std::format("anchor {}'s contour keeps two anchors at least: take the contour out instead", anchor));
     contour.nodes.erase(contour.nodes.begin() + static_cast<std::ptrdiff_t>(place->index));
     return write(*contours);
@@ -252,7 +252,7 @@ std::expected<PathData, std::string> set_anchor_kind(PathView path, std::size_t 
     if (!contours) return std::unexpected(contours.error());
     const auto place = anchor_place(*contours, anchor);
     if (!place) return std::unexpected(no_anchor(anchor, total(*contours)));
-    Contour& contour = (*contours)[place->contour];
+    Anchored& contour = (*contours)[place->contour];
     Anchor& node = contour.nodes[place->index];
     if (kind == AnchorKind::corner) {
         node.in.reset();
@@ -281,7 +281,7 @@ std::expected<PathData, std::string> set_anchor_kind(PathView path, std::size_t 
 std::expected<PathData, std::string> pen(std::span<const PenPoint> points, bool closed) {
     if (points.empty()) return std::unexpected(std::string("a pen's path has one click at least"));
     if (closed && points.size() < 2) return std::unexpected(std::string("a closed pen path has two clicks at least"));
-    Contour contour{.nodes = {}, .closed = closed};
+    Anchored contour{.nodes = {}, .closed = closed};
     for (const PenPoint& point : points) {
         Anchor node{.at = point.at, .in = {}, .out = {}, .contour = 0};
         if (point.out && !(*point.out == point.at)) {
@@ -301,7 +301,7 @@ std::expected<PathData, std::string> pen(std::span<const PenPoint> points, bool 
 PathData rectangle_path(Rect rect, float radius) {
     const double left = rect.x, top = rect.y, right = static_cast<double>(rect.x) + rect.width, bottom = static_cast<double>(rect.y) + rect.height;
     const double r = std::clamp(static_cast<double>(radius), 0.0, std::min(std::abs(static_cast<double>(rect.width)), std::abs(static_cast<double>(rect.height))) / 2);
-    Contour contour{.nodes = {}, .closed = true};
+    Anchored contour{.nodes = {}, .closed = true};
     const auto add = [&](D2 at, std::optional<D2> in, std::optional<D2> out) {
         contour.nodes.push_back({.at = narrow(at), .in = in ? std::optional(narrow(*in)) : std::nullopt, .out = out ? std::optional(narrow(*out)) : std::nullopt, .contour = 0});
     };
@@ -327,7 +327,7 @@ PathData rectangle_path(Rect rect, float radius) {
 PathData ellipse_path(Point centre, Point radii) {
     const D2 c = wide(centre);
     const double rx = radii.x, ry = radii.y, hx = rx * kappa, hy = ry * kappa;
-    Contour contour{.nodes = {}, .closed = true};
+    Anchored contour{.nodes = {}, .closed = true};
     const auto add = [&](D2 at, D2 in, D2 out) { contour.nodes.push_back({.at = narrow(at), .in = narrow(in), .out = narrow(out), .contour = 0}); };
     add({c.x, c.y - ry}, {c.x - hx, c.y - ry}, {c.x + hx, c.y - ry});
     add({c.x + rx, c.y}, {c.x + rx, c.y - hy}, {c.x + rx, c.y + hy});
@@ -340,7 +340,7 @@ namespace {
 // Corners at equal angles from the top, clockwise in a y-down plane; `radius_of(i)` each one's distance.
 template <class Radius>
 PathData around(Point centre, int corners, float turn, Radius&& radius_of) {
-    Contour contour{.nodes = {}, .closed = true};
+    Anchored contour{.nodes = {}, .closed = true};
     for (int index = 0; index < corners; ++index) {
         const double angle = (static_cast<double>(turn) - 90.0 + 360.0 * index / corners) * pi / 180.0;
         const double radius = radius_of(index);
@@ -364,8 +364,8 @@ std::expected<PathData, std::string> star_path(Point centre, float outer, float 
 
 PathData top_left_starts(PathView path) {
     if (!inspect_path(path)) return {};
-    std::vector<Contour> contours = read(path);
-    for (Contour& contour : contours) {
+    std::vector<Anchored> contours = read(path);
+    for (Anchored& contour : contours) {
         if (!contour.closed || contour.nodes.size() < 2) continue;
         const auto first = std::ranges::min_element(contour.nodes, [](const Anchor& one, const Anchor& other) {
             return one.at.y != other.at.y ? one.at.y < other.at.y : one.at.x < other.at.x;

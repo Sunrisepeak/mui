@@ -100,13 +100,30 @@ raster::Surface drawn(const render::DisplayList& list, const Picture& shot, rend
     return surface;
 }
 
+// Round what of a mesh faces the eye: its silhouette, each closed way's places in the world.
+std::vector<std::vector<math::Vec3>> silhouette(const geom::Mesh& mesh, const math::Mat4& world, math::Vec3 eye) {
+    const math::Vec3 from = math::point(*math::inverse(world), eye);
+    std::vector<std::uint8_t> facing(mesh.triangles());
+    for (std::size_t triangle = 0; triangle < facing.size(); ++triangle) {
+        const math::Vec3 one = mesh.positions[mesh.indices[triangle * 3]], two = mesh.positions[mesh.indices[triangle * 3 + 1]], three = mesh.positions[mesh.indices[triangle * 3 + 2]];
+        facing[triangle] = math::dot(math::cross(two - one, three - one), from - one) > 0;
+    }
+    std::vector<std::vector<math::Vec3>> ways;
+    for (const auto& rim : geom::rims_of(mesh, geom::places_of(mesh), facing)) {
+        auto& way = ways.emplace_back();
+        for (const std::uint32_t corner : rim) way.push_back(math::point(world, mesh.positions[corner]));
+    }
+    return ways;
+}
+
 // Every kind of overlay in one list, in the pictures' pixels.
 render::DisplayList everything(const Picture& shot, const scene::Scene& world, ov::Manipulator manipulator, bool depth) {
     render::DisplayList list;
     const ov::Depth hides = depth ? depth_of(shot) : ov::Depth{};
     ov::grid(list, shot.view, viewport, {.origin = {0, -1, 0}, .spacing = 1, .half_cells = 12, .major_every = 4}, hides);
     const scene::Instance* box = world.find(box_id);
-    ov::outline_box(list, shot.view, viewport, box->world, box->bounds, {.colour = geom::Color::hex(0xFFB020), .width = 1.5f, .behind = 0.3f}, hides, ov::outline_node(box_id));
+    const math::Vec3 eye = math::point(*math::inverse(shot.view.view), {0, 0, 0});
+    ov::outline(list, shot.view, viewport, silhouette(library().made[box->mesh].mesh, box->world, eye), {.colour = geom::Color::hex(0xFFB020), .width = 1.5f, .behind = 0.3f}, hides, ov::outline_node(box_id));
     ov::Gizmo gizmo;
     ov::layout(gizmo, manipulator, shot.view, viewport);
     ov::draw(list, gizmo, manipulator);
@@ -123,9 +140,10 @@ static UTest cases{"mrender.overlay", [] {
 
     "a pixel's ray passes through every point that projects to it, from the eye, away from the camera"_test = [] {
         const scene::Scene world = yard();
-        for (const bool reversed : {false, true}) {
+        // (The third: the near end a millionth of the way, as a viewport has it that is looked through at every scale.)
+        for (const auto& [reversed, near_end] : {std::pair{false, 0.5f}, std::pair{true, 0.5f}, std::pair{true, 7.5e-6f}}) {
             scene::View view{.view = math::look_at({0.5f, 2.2f, 7.5f}, {0.2f, 0, 0}, {0, 1, 0}),
-                             .projection = reversed ? math::perspective_reversed(1.0f, static_cast<float>(W) / H, 0.5f) : math::perspective(1.0f, static_cast<float>(W) / H, 0.5f, 100.0f)};
+                             .projection = reversed ? math::perspective_reversed(1.0f, static_cast<float>(W) / H, near_end) : math::perspective(1.0f, static_cast<float>(W) / H, 0.5f, 100.0f)};
             const math::Vec3 eye{0.5f, 2.2f, 7.5f};
             for (const math::Vec3 point : {math::Vec3{0, 0, 0}, math::Vec3{-2.2f, 0.5f, 1}, math::Vec3{3, -1, -4}, math::Vec3{0.9f, 0, 0.8f}}) {
                 const ov::Screen at = ov::project(view, viewport, point);
@@ -347,75 +365,51 @@ static UTest cases{"mrender.overlay", [] {
         expect(on_grid > 100) << "the grid's pixels name the grid";
     };
 
-    "a silhouette outline hugs what the mask marks, and a box outline is dimmer behind a surface"_test = [] {
-        const scene::Scene world = yard();
-        const Picture shot = picture(world, {0.5f, 2.2f, 7.5f}, {0.2f, 0, 0});
-        std::vector<std::uint8_t> mask(static_cast<std::size_t>(W) * H, 0);
-        std::size_t marked = 0;
-        for (std::size_t index = 0; index < mask.size(); ++index) {
-            const auto id = shot.targets.ids[index];
-            if (id.draw != std::numeric_limits<std::uint32_t>::max() && shot.targets.draws[id.draw].id == box_id) mask[index] = 1, ++marked;
-        }
-        expect(marked > 500);
-        render::DisplayList overlay;
-        ov::outline_mask(overlay, W, H, mask, geom::Color::hex(0xFFB020), 2, ov::outline_node(box_id));
-        render::CpuRenderer renderer;
-        raster::Surface alone(W, H);
-        renderer.render(overlay, alone, {}, {.object_ids = true});
-        std::size_t far_from_edge = 0, covered = 0;
+    "an outline is the edge of the thing: a ball's is its circle, smooth, a line as wide as asked; fainter where something stands before it"_test = [] {
+        // A ball at the middle of the view, from its mesh: the rim of the triangles that face the eye.
+        const auto ball = geom::shape_of(geom::Form::sphere);
+        const float away = 3;
+        const scene::View view{.view = math::look_at({0, 0, away}, {0, 0, 0}, {0, 1, 0}), .projection = math::perspective_reversed(1.0f, static_cast<float>(W) / H, away * 1e-6f)};
+        const double focal = view.projection.at(1, 1) * H * 0.5;
+        const auto drawn = ball->drawn_for({.eye = {0, 0, away}, .pixels = focal}, nullptr);
+        const auto ways = silhouette(drawn->mesh.mesh, {}, {0, 0, away});
+        expect(eq(ways.size(), std::size_t{1}));
+        const auto ink = [&](const ov::Depth& depth) {
+            render::DisplayList list;
+            ov::outline(list, view, viewport, ways, {.colour = geom::Color::hex(0xFFFFFF), .width = 2, .behind = 0.25f}, depth, ov::outline_node(1));
+            render::CpuRenderer renderer;
+            raster::Surface alone(W, H);
+            renderer.render(list, alone, {}, {});
+            return alone;
+        };
+        const raster::Surface line = ink({});
+        // The truth: how much of each pixel is within 1 of the circle a ball is seen as.
+        const double radius = focal * 0.5 / std::sqrt(away * away - 0.25);
+        double off = 0, worst = 0;
+        std::size_t inked = 0;
         for (int y = 0; y < H; ++y)
             for (int x = 0; x < W; ++x) {
-                if (alone.at(x, y).a == 0) continue;
-                ++covered;
-                // Within a pixel of the edge: some pixel within 1 of it is in the mask and another is not.
-                bool in = false, out = false;
-                for (int dy = -1; dy <= 1; ++dy)
-                    for (int dx = -1; dx <= 1; ++dx) {
-                        const int px = x + dx, py = y + dy;
-                        const bool one = px >= 0 && py >= 0 && px < W && py < H && mask[static_cast<std::size_t>(py) * W + px] != 0;
-                        in = in || one, out = out || !one;
-                    }
-                if (!(in && out)) ++far_from_edge;
+                int inside = 0;
+                for (int down = 0; down < 8; ++down)
+                    for (int across = 0; across < 8; ++across) inside += std::abs(std::hypot(x + (across + 0.5) / 8 - W / 2.0, y + (down + 0.5) / 8 - H / 2.0) - radius) < 1;
+                const double apart = std::abs(line.at(x, y).a / 255.0 - inside / 64.0);
+                worst = std::max(worst, apart);
+                if (inside > 0) ++inked, off += apart;
             }
-        std::println("  silhouette: {} pixels of ink around {} marked, {} not at the edge", covered, marked, far_from_edge);
-        expect(covered > 100 && eq(far_from_edge, std::size_t{0}));
-        expect(renderer.object_at(0, 0, W) == 0);
-
-        // Looked at only in a window round the mask (its box and a pixel's margin): the same ink, byte for byte.
-        int low_x = W, low_y = H, high_x = 0, high_y = 0;
+        std::println("  a ball's outline: {} pixels, off its circle's by {:.3f} on average, {:.3f} at most", inked, off / static_cast<double>(inked), worst);
+        // The rim of the triangles that face the eye is inside the ball's own by up to four times what a flat piece is, 0.2 of a
+        // pixel here; a line has two edges.
+        expect(inked > 200u && off < 0.03 * static_cast<double>(inked) && worst < 0.4);
+        // Something nearer over its left half: the line is fainter there and whole elsewhere.
+        std::vector<float> near(static_cast<std::size_t>(W) * H, 0.0f);
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W / 2; ++x) near[static_cast<std::size_t>(y) * W + x] = 1.0f;
+        const raster::Surface behind = ink({.width = W, .height = H, .values = near, .reversed = true});
+        int left = 0, right = 0;
         for (int y = 0; y < H; ++y)
             for (int x = 0; x < W; ++x)
-                if (mask[static_cast<std::size_t>(y) * W + x] != 0) low_x = std::min(low_x, x), low_y = std::min(low_y, y), high_x = std::max(high_x, x), high_y = std::max(high_y, y);
-        render::DisplayList windowed;
-        ov::outline_mask(windowed, W, H, mask, geom::Color::hex(0xFFB020), 2, ov::outline_node(box_id),
-                         {.x = low_x - 1, .y = low_y - 1, .width = high_x - low_x + 3, .height = high_y - low_y + 3});
-        raster::Surface inside(W, H);
-        renderer.render(windowed, inside, {}, {.object_ids = true});
-        std::size_t different = 0;
-        for (int y = 0; y < H; ++y)
-            for (int x = 0; x < W; ++x) different += !(alone.at(x, y) == inside.at(x, y));
-        std::println("  silhouette through a window of {} x {} of {} x {}: {} pixels differ", high_x - low_x + 3, high_y - low_y + 3, W, H, different);
-        expect(eq(different, std::size_t{0}));
-
-        // The box's outline: the visible parts at full alpha, those behind the floor's or the ball's surface fainter.
-        const scene::Instance* box = world.find(box_id);
-        render::DisplayList faint, whole;
-        const ov::LineStyle style{.colour = geom::Color::hex(0xFFB020), .width = 1.5f, .behind = 0.3f};
-        ov::outline_box(faint, shot.view, viewport, box->world, box->bounds, style, depth_of(shot));
-        ov::outline_box(whole, shot.view, viewport, box->world, box->bounds, style);
-        raster::Surface with(W, H), without(W, H);
-        renderer.render(faint, with, {}, {});
-        renderer.render(whole, without, {}, {});
-        std::size_t full = 0, dim = 0, solid_without = 0;
-        for (int y = 0; y < H; ++y)
-            for (int x = 0; x < W; ++x) {
-                full += with.at(x, y).a >= 200;
-                dim += with.at(x, y).a > 0 && with.at(x, y).a < 120;
-                solid_without += without.at(x, y).a >= 200;
-            }
-        std::println("  box outline: {} px solid and {} px dim with the depth; {} solid without", full, dim, solid_without);
-        expect(full > 100 && dim > 20) << "the edges in front are whole, the ones behind the box's own faces are fainter";
-        expect(solid_without > full) << "without the depth, nothing is dimmed";
+                if (std::abs(x - W / 2) > 8) (x < W / 2 ? left : right) = std::max<int>(x < W / 2 ? left : right, behind.at(x, y).a);  // clear of where the cover ends
+        expect(left > 40 && left < 80 && right > 240) << left << " " << right;
     };
 
     "on the device the same: the overlay changes no pixel it does not cover, and agrees with the reference"_test = [] {

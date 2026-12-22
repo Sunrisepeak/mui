@@ -794,6 +794,9 @@ public:
         // The role a participant has here (SessionOptions::role; role@1), as the application that governs them
         // gave it (Meng Studio's workbench). None: no roles.
         std::function<std::shared_ptr<const meng::agent::Role>(const openas::Actor& actor)> role_of;
+        // Where each participant points, types and selects (meng.agent:presence, D-419), one for every session here: the
+        // window's own participants are written into it, and what draws their marks reads it.
+        std::shared_ptr<meng::agent::Presence> presence;
     };
     [[nodiscard]] KernelBooks& kernel_books() noexcept;
     // The pictures components show from elsewhere (Services::add_picture): what a host that draws on the CPU

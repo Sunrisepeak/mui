@@ -150,6 +150,12 @@ std::expected<Stage, Problems> Stage::of(const Document& document, std::span<con
         out.sources_.push_back(std::move(source));
     }
     if (!problems.empty()) return std::unexpected(std::move(problems));
+    if (std::ranges::any_of(document.objects, [](const ObjectSpec& object) { return object.shape.kind == ShapeKind::combine; })) {
+        if (!document.combines) return std::unexpected(Problems{{"/objects", "outlines are combined by a host with geometry (hanim.studio); this document was not read by one"}});
+        auto combining = document.combines({document, plan, engine, playback, out, seek});
+        if (!combining) return std::unexpected(std::move(combining.error()));
+        out.combining_ = std::move(*combining);
+    }
     return out;
 }
 
@@ -178,7 +184,22 @@ void Stage::draw(const Source& source, double time, mrender::DisplayList& list, 
     if (source.spec.light) list.pop_layer();
 }
 
-std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list) {
+std::size_t Stage::combined() const noexcept { return combining_ ? combining_->combined() : 0; }
+
+std::expected<EngineFrame, std::string> Stage::frame(Engine& engine, PlaybackRef playback, std::size_t object, double time, const Seek& seek,
+                                                     std::optional<double>& at, double pixels) const {
+    if (combining_) return combining_->frame(*this, engine, playback, object, time, seek, at, pixels);
+    if (const double moment = moment_of(object, time); at != moment) {
+        if (auto sought = seek(seconds(moment)); !sought) return std::unexpected(sought.error());
+        at = moment;
+    }
+    auto frame = engine.frame(playback, *cast.track_of[object]);
+    if (!frame) return std::unexpected(frame.error().text());
+    return *frame;
+}
+
+std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list,
+                                                  double pixels) {
     list.clear();
     shown_.clear();
     const double back = stage.turned_back(time.count());
@@ -203,14 +224,10 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
     };
     for (std::size_t index = 0; index < stage.cast.track_of.size(); ++index) {
         emitters(index);
-        const double moment = stage.goes_on(index) ? time.count() : back;
-        if (!stage.cast.track_of[index] || !stage.cast.on_stage(index, seconds(moment))) continue;
-        if (at != moment) {
-            if (auto sought = seek(seconds(moment)); !sought) return sought;
-            at = moment;
-        }
-        const auto frame = engine.frame(playback, *stage.cast.track_of[index]);
-        if (!frame || !frame->animation) return std::unexpected(frame ? std::string("no frame") : frame.error().text());
+        const double moment = stage.moment_of(index, time.count());
+        if (!stage.cast.track_of[index] || !stage.cast.drawn(index) || !stage.cast.on_stage(index, seconds(moment))) continue;
+        const auto frame = stage.frame(engine, playback, index, time.count(), seek, at, pixels);
+        if (!frame || !frame->animation) return std::unexpected(frame ? std::string("no frame") : frame.error());
         auto bound = bindings_.find(frame->segment_index);
         if (bound == bindings_.end()) {
             std::vector<vector_render::MaterialBinding> materials;

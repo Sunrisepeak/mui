@@ -93,6 +93,7 @@ void stroke(mrender::DisplayList& list, const mrender::Path& path, float width, 
     mrender::StrokeStyle style;
     style.width = width;
     style.cap = round ? mrender::LineCap::round : mrender::LineCap::butt;
+    if (round) style.join = mrender::LineJoin::round;
     list.stroke_path(path, style, mrender::Paint::solid(colour));
 }
 
@@ -167,18 +168,16 @@ float world_length(const View& view, Viewport viewport, Vec3 world, float pixels
 
 std::optional<mlibs::geom::Ray> pointer_ray(const View& view, Viewport viewport, Point pixel) noexcept {
     if (!(viewport.width > 0) || !(viewport.height > 0)) return std::nullopt;
-    const auto back = mlibs::math::inverse(view.projection * view.view);
-    const auto eye_back = mlibs::math::inverse(view.view);
-    if (!back || !eye_back) return std::nullopt;
-    const float x = pixel.x / viewport.width * 2.0f - 1.0f, y = 1.0f - pixel.y / viewport.height * 2.0f;
-    // Two places of the pixel's line, at depths a quarter and three quarters of the way (either convention of depth has
-    // them between near and far); the way from the first to the second, turned to point away from the eye.
-    const Vec3 first = mlibs::math::point(*back, {x, y, 0.25f}), second = mlibs::math::point(*back, {x, y, 0.75f});
-    const Vec3 eye = mlibs::math::point(*eye_back, {0, 0, 0});
-    Vec3 along = mlibs::math::normalized(second - first);
-    if (mlibs::math::dot(along, first - eye) < 0) along = -along;
+    const auto unproject = mlibs::math::inverse(view.projection), camera = mlibs::math::inverse(view.view);
+    if (!unproject || !camera) return std::nullopt;
+    // A place of the pixel's line as the eye has it, the eye at 0: the way there is the ray's, whatever the depth. Not the way
+    // between two places in the world, which where the near end is a millionth of the way lose each other's figures.
+    const Vec3 there = mlibs::math::point(*unproject, {pixel.x / viewport.width * 2.0f - 1.0f, 1.0f - pixel.y / viewport.height * 2.0f, 0.5f});
+    const bool from_eye = view.projection.at(2, 3) != 0;  // a perspective's; without one every pixel looks straight ahead from its own place
+    const Vec3 ahead = from_eye ? mlibs::math::normalized(there.z > 0 ? -there : there) : Vec3{0, 0, -1};
+    const Vec3 along = mlibs::math::normalized(mlibs::math::direction(*camera, ahead));
     if (along == Vec3{} || !std::isfinite(along.x) || !std::isfinite(along.y) || !std::isfinite(along.z)) return std::nullopt;
-    return mlibs::geom::Ray{eye, along};
+    return mlibs::geom::Ray{mlibs::math::point(*camera, from_eye ? Vec3{} : Vec3{there.x, there.y, 0}), along};
 }
 
 bool Depth::hides(Point pixel, float z) const noexcept {
@@ -393,60 +392,25 @@ void paint_grid(std::span<std::uint8_t> rgba, int width, int height, const View&
     }
 }
 
-void outline_box(mrender::DisplayList& list, const View& view, Viewport viewport, const Mat4& world, const Box3& bounds,
-                 const LineStyle& style, const Depth& depth, std::uint32_t node) {
-    if (bounds.empty()) return;
-    std::array<Vec3, 8> corners;
-    for (std::size_t index = 0; index < 8; ++index)
-        corners[index] = mlibs::math::point(world, {(index & 1) ? bounds.high.x : bounds.low.x, (index & 2) ? bounds.high.y : bounds.low.y,
-                                                    (index & 4) ? bounds.high.z : bounds.low.z});
-    if (node != 0) list.begin_node(node);
-    for (std::size_t index = 0; index < 8; ++index)
-        for (std::size_t bit = 1; bit < 8; bit <<= 1)
-            if ((index & bit) == 0) line(list, view, viewport, corners[index], corners[index | bit], style, depth);
-    if (node != 0) list.end_node();
-}
-
-void outline_mask(mrender::DisplayList& list, int width, int height, std::span<const std::uint8_t> mask, const Color& colour,
-                  float stroke_width, std::uint32_t node, Window window) {
-    if (width <= 0 || height <= 0 || mask.size() < static_cast<std::size_t>(width) * static_cast<std::size_t>(height)) return;
-    if (window.width <= 0 || window.height <= 0) window = {0, 0, width, height};
-    // The window's rows and columns; an edge is between a pixel and its neighbour, so one more row and column close it.
-    const int first_row = std::max(window.y, 0), last_row = std::min(window.y + window.height, height);
-    const int first_column = std::max(window.x, 0), last_column = std::min(window.x + window.width, width);
-    const auto marked = [&](int x, int y) {
-        return x >= 0 && y >= 0 && x < width && y < height && mask[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)] != 0;
-    };
-    mrender::Path path;
-    // The edges between rows: where a pixel is in and the one above it is not, or the reverse.
-    for (int row = first_row; row <= last_row; ++row) {
-        int run = -1;
-        for (int column = first_column; column <= last_column; ++column) {
-            const bool edge = column < last_column && column < width && marked(column, row) != marked(column, row - 1);
-            if (edge && run < 0) run = column;
-            if (!edge && run >= 0) {
-                path.move_to({static_cast<float>(run), static_cast<float>(row)}).line_to({static_cast<float>(column), static_cast<float>(row)});
-                run = -1;
-            }
-        }
+void outline(mrender::DisplayList& list, const View& view, Viewport viewport, std::span<const std::vector<Vec3>> ways, const LineStyle& style, const Depth& depth, std::uint32_t node) {
+    const Mat4 both = view.projection * view.view;
+    // One path for all that is seen and one for all that is hidden: where two pieces meet nothing is laid twice.
+    mrender::Path seen, hidden;
+    std::array<std::optional<Point>, 2> at;  // where each path is now
+    for (const std::vector<Vec3>& way : ways) {
+        at = {};
+        for (std::size_t from = 0; from < way.size(); ++from)
+            runs(both, viewport, way[from], way[(from + 1) % way.size()], depth, style.width * 0.5f + 3.0f, [&](Point first, Point second, bool visible) {
+                mrender::Path& path = visible ? seen : hidden;
+                std::optional<Point>& here = at[visible ? 0 : 1];
+                if (!here || std::abs(here->x - first.x) + std::abs(here->y - first.y) > 0.05f) path.move_to(first);
+                path.line_to(second);
+                here = second;
+            });
     }
-    for (int column = first_column; column <= last_column; ++column) {
-        int run = -1;
-        for (int row = first_row; row <= last_row; ++row) {
-            const bool edge = row < last_row && row < height && marked(column, row) != marked(column - 1, row);
-            if (edge && run < 0) run = row;
-            if (!edge && run >= 0) {
-                path.move_to({static_cast<float>(column), static_cast<float>(run)}).line_to({static_cast<float>(column), static_cast<float>(row)});
-                run = -1;
-            }
-        }
-    }
-    if (path.empty()) return;
     if (node != 0) list.begin_node(node);
-    mrender::StrokeStyle style;
-    style.width = stroke_width;
-    style.cap = mrender::LineCap::square;
-    list.stroke_path(path, style, mrender::Paint::solid(colour));
+    stroke(list, seen, style.width, true, style.colour);
+    if (style.behind > 0) stroke(list, hidden, style.width, true, with_alpha(style.colour, style.behind));
     if (node != 0) list.end_node();
 }
 

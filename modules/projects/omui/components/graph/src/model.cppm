@@ -104,12 +104,25 @@ struct LayoutOptions {
 // Where an edge's end meets its node: on the side the flow leaves by (an output) or enters by (an input), its ports
 // spread along it.
 [[nodiscard]] Vec port_position(const Node& node, std::string_view port, bool output, Direction direction) noexcept;
-// The cubic an edge is drawn along: its start, two controls and its end. An edge to itself loops out and back.
-[[nodiscard]] std::array<Vec, 4> edge_curve(const Graph& graph, const Edge& edge, Direction direction) noexcept;
-// A point of a cubic.
+// A point of a cubic (its start, two controls and its end).
 [[nodiscard]] Vec cubic_point(const std::array<Vec, 4>& curve, double t) noexcept;
-// How far a point is from an edge's curve.
-[[nodiscard]] double distance_to(const std::array<Vec, 4>& curve, Vec point) noexcept;
+
+// The path an edge is drawn along, one cubic or three, and where its label goes.
+//   Between nodes that face each other it is one cubic from side to side (a back edge between nodes without ports
+//   leaves by the input side and enters by the output side). Edges between the same two nodes run side by side, each to
+//   the right of the way it goes. One that would pass through a node, or goes back between ports, goes round in three:
+//   under the nodes across the page, right of them down it. An edge to itself loops out and back.
+struct Route {
+    std::array<std::array<Vec, 4>, 3> pieces{};
+    std::size_t                       count = 0;
+    Vec                               label{};        // the point of the path its label is by
+    Vec                               side{0, -1};    // the way off the path the label lies (a unit)
+    [[nodiscard]] std::span<const std::array<Vec, 4>> cubics() const noexcept { return {pieces.data(), count}; }
+    [[nodiscard]] Vec middle() const noexcept { return count ? cubic_point(pieces[count / 2], 0.5) : Vec{}; }
+};
+[[nodiscard]] Route route_of(const Graph& graph, const Edge& edge, Direction direction) noexcept;
+// How far a point is from a path.
+[[nodiscard]] double distance_to(const Route& route, Vec point) noexcept;
 
 struct Bounds {
     Vec low{std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()};
@@ -117,6 +130,9 @@ struct Bounds {
     [[nodiscard]] bool empty() const noexcept { return low.x > high.x; }
 };
 [[nodiscard]] Bounds bounds_of(const Graph& graph) noexcept;
+// The nodes, and every edge's path and label: what a view of the whole graph holds (a label's size is estimated, at
+// life size).
+[[nodiscard]] Bounds extent_of(const Graph& graph, Direction direction) noexcept;
 
 // The nearest multiple of `step`; `step` of 0 or less: the value itself.
 [[nodiscard]] double snap(double value, double step) noexcept;

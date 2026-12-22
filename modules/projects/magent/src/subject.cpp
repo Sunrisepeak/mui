@@ -254,6 +254,7 @@ SubjectSession::SubjectSession(std::vector<Subject*> subjects, SessionOptions op
     if (!options_.facts) options_.facts = std::make_shared<Facts>();
     if (!options_.changes) options_.changes = std::make_shared<Changes>();
     if (!options_.annotations) options_.annotations = std::make_shared<Annotations>();
+    if (!options_.presence) options_.presence = std::make_shared<Presence>();
     last_ = options_.last;
 }
 
@@ -476,12 +477,13 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                 out += (index > subjects_.size() ? "," : "") + with_member(described(*all[index]), "through", through(*all[index], "<operation>"));
         }
         // The session's own requests, so that nothing but this answer is needed to go on.
-        out += std::format("],\"session\":[{},{},{},{}]}}",
+        out += std::format("],\"session\":[{},{},{},{},{}]}}",
                            way_out("what a subject is, the tasks to begin with and its operations", describing_subject(subjects_.empty() ? std::string_view("…") : subjects_.front()->name())),
                            way_out("one operation whole (this one, or any by its name): its parameters and examples",
                                    describing(subjects_.empty() || subjects_.front()->operations().empty() ? std::string_view("…") : subjects_.front()->operations().front().operation.name)),
                            way_out("what answers an intent, in words, across the subjects", R"({"op":"find","q":"what you want to do"})"),
-                           way_out("what was asked here, as facts: every change, and every request that failed and why", R"({"op":"log"})"));
+                           way_out("what was asked here, as facts: every change, and every request that failed and why", R"({"op":"log"})"),
+                           way_out("where each participant is: what they point at, where they type and what they have selected", R"({"op":"presence"})"));
         answer.data(out);
         answer.result();
         return;
@@ -575,6 +577,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         return answer.result();
     }
     if (request.op == "annotate" || request.op == "annotations" || request.op == "resolve") return annotations_request(request, answer);
+    if (request.op == "presence" || request.op == "point" || request.op == "select") return presence_request(request, line, answer);
     if (request.op == "undo") return after_writes(request, answer, &SubjectSession::undo_request);
     if (request.op == "place") return place_request(request, answer);
     // `find`: what answers an intent, across the subjects.
@@ -713,6 +716,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                                    openas::exit_code::failed, ways_to_places(designed->name()));
             options_.access->spend(request.op, decided, options_.session.get());
         }
+        pointed_by(*designed, request);
         answer_design(designed->name(), *designed->design(), request, answer);
         return;
     }
@@ -993,6 +997,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // What lets it through is spent as it reaches the subject: its grant's runs and its layers' budgets.
     if (options_.access) options_.access->spend(request.op, let, options_.session.get());
     if (request["changes"].boolean().value_or(false)) answer.tell_changes();
+    pointed_by(*subject, request);
     subject->operate(decided.op, decided, answer);
     if (!answer.finished() && !answer.deferred()) answer.result();
     if (changes && !way->ended) {
@@ -1009,9 +1014,159 @@ double SubjectSession::now() const {
 std::string SubjectSession::who() const { return openas::format(options_.session ? options_.session->attribute(options_.actor) : options_.actor); }
 
 bool session_request(std::string_view op) noexcept {
-    constexpr std::array<std::string_view, 24> own{"subjects", "help", "describe", "find", "log", "role", "chain", "changes", "undo", "claim", "release", "sit", "leave", "seats",
-                                                   "begin", "commit", "discard", "approvals", "approve", "review", "annotate", "annotations", "resolve", "place"};
+    constexpr std::array<std::string_view, 27> own{"subjects", "help", "describe", "find", "log", "role", "chain", "changes", "undo", "claim", "release", "sit", "leave", "seats",
+                                                   "begin", "commit", "discard", "approvals", "approve", "review", "annotate", "annotations", "resolve", "place",
+                                                   "presence", "point", "select"};
     return design_request(op) || std::ranges::contains(own, op);
+}
+
+void SubjectSession::pointed_by(Subject& subject, const Request& request) {
+    // The place a design's facet or write reaches, else the `node` or `at` the request names (a word, not a position).
+    std::string address;
+    if (design_request(request.op)) address = request["at"].text().value_or(request["of"].text().value_or(""));
+    else if (const auto place = subject.design() ? subject.design()->place_of(request) : std::nullopt) address = place->address;
+    if (address.empty()) address = request["node"].text().value_or(request["at"].text().value_or(""));
+    if (address.empty()) return;
+    Pointed where{.target = {std::string(subject.name()), address}, .place = {}, .time = {}, .doing = request.op};
+    if (const auto moment = request["time"].number()) where.time = *moment;
+    options_.presence->point(who(), std::move(where), now());
+}
+
+namespace {
+
+std::string target_json(const Target& target) { return std::format(R"({{"subject":{},"at":{}}})", json_text(target.subject), json_text(target.at)); }
+
+std::string targets_json(std::span<const Target> targets) {
+    std::string out = "[";
+    for (const Target& target : targets) out += std::format("{}{}", out.size() > 1 ? "," : "", target_json(target));
+    return out + "]";
+}
+
+std::string pointed_json(const Pointed& pointed, double age) {
+    std::string out = std::format(R"({{"subject":{},"at":{})", json_text(pointed.target.subject), json_text(pointed.target.at));
+    if (pointed.place.count) {
+        out += ",\"place\":[";
+        for (std::size_t index = 0; index < pointed.place.count; ++index) out += std::format("{}{}", index ? "," : "", pointed.place.at[index]);
+        out += "]";
+    }
+    if (pointed.time) out += std::format(",\"time\":{}", *pointed.time);
+    if (!pointed.doing.empty()) out += std::format(",\"doing\":{}", json_text(pointed.doing));
+    return out + std::format(",\"age\":{:.3f}}}", age);
+}
+
+}  // namespace
+
+void SubjectSession::presence_request(const Request& request, std::string_view line, Answer& answer) {
+    Presence& book = *options_.presence;
+    const std::string self = openas::short_form(options_.session ? options_.session->attribute(options_.actor) : options_.actor);
+    const std::string subject = request["subject"].text().value_or("");
+    const auto needs_subject = [&](std::string_view op) {
+        answer.fail(openas::error_code::invalid_argument, std::format("`{}` says which subject its address is in (`subject`)", op), openas::exit_code::failed,
+                    ways({way_out("who is here", who_is_here)}));
+    };
+    if (request.op == "point") {
+        // No `at`: they point at nothing.
+        const std::string at = request["at"].text().value_or("");
+        if (at.empty()) {
+            book.point(self, std::nullopt, now());
+            answer.data(R"({"pointer":null})");
+            return answer.result();
+        }
+        if (subject.empty()) return needs_subject("point");
+        Pointed where{.target = {subject, at}, .place = {}, .time = {}, .doing = request["doing"].text().value_or("")};
+        if (const auto place = request["place"]) {
+            bool numbers = place.is_array() && place.size() <= where.place.at.size();
+            for (std::size_t index = 0; numbers && index < place.size(); ++index) {
+                const auto value = place[index].number();
+                numbers = value && std::isfinite(*value);
+                if (numbers) where.place.at[where.place.count++] = *value;
+            }
+            if (!numbers)
+                return answer.fail(openas::error_code::invalid_argument, "`point`: `place` is up to four numbers, in the address's own space", openas::exit_code::failed,
+                                   ways({way_out("pointing at a place in a node", R"({"op":"point","subject":"<subject>","at":"<address>","place":[12,4]})")}));
+        }
+        if (const auto moment = request["time"].number()) where.time = *moment;
+        book.point(self, where, now());
+        answer.data(std::format(R"({{"pointer":{}}})", pointed_json(where, 0)));
+        return answer.result();
+    }
+    if (request.op == "select") {
+        // `at`: an address, or several; none: nothing selected.
+        std::vector<Target> targets;
+        const auto at = request["at"];
+        if (at.is_array())
+            for (const auto& one : at.items()) targets.push_back({subject, one.text().value_or("")});
+        else if (const auto one = at.text(); one && !one->empty()) targets.push_back({subject, *one});
+        if (!targets.empty() && subject.empty()) return needs_subject("select");
+        if (std::ranges::any_of(targets, [](const Target& target) { return target.at.empty(); }))
+            return answer.fail(openas::error_code::invalid_argument, "`select`: `at` is an address or a list of addresses", openas::exit_code::failed,
+                               ways({way_out("selecting two of a subject's", R"({"op":"select","subject":"<subject>","at":["<address>","<address>"]})")}));
+        book.select(self, targets, now());
+        answer.data(std::format(R"({{"selection":{}}})", targets_json(targets)));
+        return answer.result();
+    }
+    // `presence`: everyone's, or one participant's (`actor`), or those in one subject.
+    const std::string whose = request["actor"].text().value_or("");
+    const std::string asked = whose.empty() ? std::string() : participant_of(whose);
+    // A person's place is theirs (D-148): a person reads anyone's; an agent reads a person's in development, or once
+    // that person has agreed.
+    const auto policy = options_.access ? std::optional(options_.access->effective(options_.session.get())) : std::nullopt;
+    const bool bounded = policy && policy->bounded();
+    bool may_read_people = options_.actor.kind == openas::Kind::person || (policy && policy->development_grant);
+    if (!may_read_people) {
+        const bool agreed = options_.approvals ? options_.approvals->admits(request["approval"].integer() ? std::optional(static_cast<std::uint64_t>(*request["approval"].integer())) : std::nullopt,
+                                                                            self, "presence")
+                                                     .has_value()
+                                               : request.answer == "yes";
+        may_read_people = agreed;
+        if (!agreed && asked.starts_with("person")) {
+            if (!options_.approvals)
+                return answer.fail(openas::error_code::needs_answer, std::format("where {} is, is theirs: ask them, then send this again with \"answer\":\"yes\"", asked),
+                                   openas::exit_code::needs_answer, ways({way_out("the same request, once they agree", answered(request))}));
+            const std::uint64_t id = options_.approvals->ask({.id = 0, .subject = subject, .operation = "presence", .request = std::string(line), .actor = options_.actor,
+                                                              .effect = openas::Effect::read, .basis = "a person's place is read once they agree", .state = {}, .scope = {}, .by = {}});
+            answer.data(std::format(R"({{"pending":{}}})", id));
+            return answer.fail(openas::error_code::needs_answer, std::format("where {} is, is theirs: approval {} waits for their answer", asked, id), openas::exit_code::needs_answer,
+                               ways({way_out("whether it is answered", std::format(R"({{"op":"approvals","approval":{}}})", id))}));
+        }
+    }
+    // Within this session's places alone, where places bound it.
+    const auto seen = [&](const Target& target) { return !bounded || policy->reaches(std::format("{}/{}", target.subject, target.at)); };
+    const auto wanted = [&](const Target& target) { return subject.empty() || target.subject == subject; };
+    std::string out = "{\"participants\":[";
+    std::size_t others = 0, withheld = 0;
+    bool comma = false;
+    for (const Participant& one : book.all()) {
+        const bool own = one.actor == self;
+        if (!asked.empty() && one.actor != asked) continue;
+        if (!own && !may_read_people && one.actor.starts_with("person")) {
+            ++withheld;
+            continue;
+        }
+        std::string entry = std::format(R"({{"actor":{},"self":{})", json_text(one.actor), own);
+        bool anything = false;
+        if (one.pointer && wanted(one.pointer->target) && (own || seen(one.pointer->target)))
+            entry += std::format(",\"pointer\":{}", pointed_json(*one.pointer, std::max(0.0, now() - one.pointed))), anything = true;
+        if (one.focus && wanted(*one.focus) && (own || seen(*one.focus))) entry += std::format(",\"focus\":{}", target_json(*one.focus)), anything = true;
+        std::vector<Target> selection;
+        for (const Target& target : one.selection)
+            if (wanted(target) && (own || seen(target))) selection.push_back(target);
+        if (!selection.empty()) entry += std::format(",\"selection\":{}", targets_json(selection)), anything = true;
+        if (!anything && !subject.empty()) continue;
+        out += (comma ? "," : "") + entry + "}";
+        comma = true;
+        if (!own) ++others;
+    }
+    out += std::format("],\"revision\":{}", book.revision());
+    if (withheld)
+        out += std::format(",\"withheld\":{},\"next\":[{}]", withheld,
+                           way_out("a person's place, once they agree", R"({"op":"presence","actor":"person:<name>"})"));
+    answer.data(out + "}");
+    answer.result();
+    // Reading another's is itself on record (D-148): who read how many of whose.
+    if (others > 0)
+        options_.facts->record({.id = 0, .subject = subject, .operation = "presence", .effect = openas::Effect::read, .actor = options_.actor, .outcome = "done",
+                                .text = std::format("read where {} others are", others), .request = std::string(line), .at = {}, .basis = {}, .seal = seal_});
 }
 
 void SubjectSession::claim_request(const Request& request, Answer& answer, bool release) {

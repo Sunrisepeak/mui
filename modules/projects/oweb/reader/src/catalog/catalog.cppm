@@ -5,15 +5,21 @@ export module oweb.reader:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace oweb::reader::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1989\0" "" R"words(its address in the site (/guide/start/)markdown (default) or htmlthe words; text without spaces between words matches by characters in a rowthe most sections answered (default 8)The page has taken its program (a route that loads it `eager` has at once; one that waits takes it at the first thing only a program answers); nothing of the site is fetched until something is asked, and the first asking fetches the table it needs (the routes, or the search's index), once. The subject is asked where the page's interface is asked, by its operations' whole names: in the page, `window.omui.request({op: "site.describe"})`, or the tools the page offers a browser's agent (WebMCP: `site_describe`, `site_routes`, `site_page`, `site_search`); connected by `omui connect <the page's code>`, `omui page site.describe`, `omui page site.search --query "words"`; `subjects` says who is there (`omui page subjects`). Not knowing the site, `site.describe` gives its title, address, languages, each route with its title and its Markdown's address, and the requests to go on with, sent as they stand; its `text` is the site's `llms.txt`, word for word. `site.search` with a `query` gives the sections that hold every word, best first: route, anchor, the headings above, the line that says so. The words are put in the page's own search box, and what they find is listed under it, so whoever reads the page sees what was asked. `site.page` with a `route` gives its Markdown, the file the site serves at that route's `index.md`: read this, not the page's nodes, for what a page says; `as: "html"` gives the page as written. `site.routes` gives every route with its headings and their anchors. An answer is the one `oweb <operation> --site <the built site>` gives: compare `text` of `site.describe` with the site's `llms.txt`, a `site.page` with the route's `index.md`. A file that did not come is said with its address and why; ask again (it is fetched again), or ask `site.describe` for what the site holds.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace oweb::reader::carried
+
 export namespace oweb::reader {
 
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_site_page{{
-    {"route", "string", "its address in the site (/guide/start/)", false},
-    {"as", "string", "markdown (default) or html", true, "markdown html"},
+    {"route", "string", std::string_view{carried::words + 0, 39}, false},
+    {"as", "string", std::string_view{carried::words + 39, 26}, true, "markdown html"},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_site_search{{
-    {"query", "string", "the words; text without spaces between words matches by characters in a row", false},
-    {"limit", "string", "the most sections answered (default 8)", true},
+    {"query", "string", std::string_view{carried::words + 65, 75}, false},
+    {"limit", "string", std::string_view{carried::words + 140, 38}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_site_describe{{
     "{\"op\":\"site.describe\"}",
@@ -39,7 +45,7 @@ inline constexpr std::array<std::string_view, 3> steps_read_the_site{{
     "{\"op\":\"site.page\",\"route\":\"/\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{{
-    {"read-the-site", "What the site is and holds, the sections that answer a question, then a page as Markdown", steps_read_the_site, "The page has taken its program (a route that loads it `eager` has at once; one that waits takes it at the first thing only a program answers); nothing of the site is fetched until something is asked, and the first asking fetches the table it needs (the routes, or the search's index), once. The subject is asked where the page's interface is asked, by its operations' whole names: in the page, `window.omui.request({op: \"site.describe\"})`, or the tools the page offers a browser's agent (WebMCP: `site_describe`, `site_routes`, `site_page`, `site_search`); connected by `omui connect <the page's code>`, `omui page site.describe`, `omui page site.search --query \"words\"`; `subjects` says who is there (`omui page subjects`). Not knowing the site, `site.describe` gives its title, address, languages, each route with its title and its Markdown's address, and the requests to go on with, sent as they stand; its `text` is the site's `llms.txt`, word for word. `site.search` with a `query` gives the sections that hold every word, best first: route, anchor, the headings above, the line that says so. The words are put in the page's own search box, and what they find is listed under it, so whoever reads the page sees what was asked. `site.page` with a `route` gives its Markdown, the file the site serves at that route's `index.md`: read this, not the page's nodes, for what a page says; `as: \"html\"` gives the page as written. `site.routes` gives every route with its headings and their anchors. An answer is the one `oweb <operation> --site <the built site>` gives: compare `text` of `site.describe` with the site's `llms.txt`, a `site.page` with the route's `index.md`. A file that did not come is said with its address and why; ask again (it is fetched again), or ask `site.describe` for what the site holds."},
+    {"read-the-site", "What the site is and holds, the sections that answer a question, then a page as Markdown", steps_read_the_site, std::string_view{carried::words + 178, 1811}},
 }};
 inline constexpr meng::agent::control::Guide guide{"The site this page is of, asked from inside the page: what it is, its routes, the sections that answer a question, a page as it was written. The answers are the ones the `oweb` command gives of the site as built and the ones its static files hold (llms.txt, each route's index.md, site.search.xdef.json) — whichever door an agent comes by, a site says the same. Its files are fetched when first asked for, once; a reader who asks nothing pays for none. Outside a page the same questions are the `oweb` command's or plain fetches of the site's files. Operating the page, following a link or pressing a button of a live example, is the interface's (`ui.snapshot`, `ui.act`); building a site is the `oweb` command's.", guide_tasks};
 }  // namespace oweb::reader

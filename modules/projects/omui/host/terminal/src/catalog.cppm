@@ -5,13 +5,19 @@ export module omui.host.terminal:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace omui::terminal::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "972\0" "" R"words(each cell too, row by row (the text alone when not given)[column, row], from 0 at the top left`terminal.frame` gives the size in cells, the grid (a cell in the interface's pixels) and the text a row a line: read it as a person reads the screen. Colours and style are in the frame with `cells`: ask only when they are in question, as it costs about 60 bytes a cell. After a change, read `terminal.frame` again: the text is what a person now sees, and the subject's state hash changes only if a cell did.To act where something is shown, take the cell to its node: `terminal.at` with `[column, row]` gives the node's path and the point a pointer there would hit. The interface is operated as in a window, `ui.*` by id (actions, focus, values), or by input as a person's devices give it where the application allows agent input; nothing about the interface is terminal-specific. Its facts (`ui.timeline`, `ui.explain`) say why it shows what it does; the picture only shows it.)words";
+inline constexpr const char* words = words_block + 21;
+}  // namespace omui::terminal::carried
+
 export namespace omui::terminal {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_terminal_frame{{
-    {"cells", "bool", "each cell too, row by row (the text alone when not given)", true},
+    {"cells", "bool", std::string_view{carried::words + 0, 57}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_terminal_at{{
-    {"at", "json", "[column, row], from 0 at the top left", false},
+    {"at", "json", std::string_view{carried::words + 57, 37}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_terminal_frame{{
     "{\"op\":\"terminal.frame\"}",
@@ -33,8 +39,8 @@ inline constexpr std::array<std::string_view, 1> steps_ask_what_drew_a_cell{{
     "{\"op\":\"terminal.at\",\"at\":[2,1]}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{{
-    {"read-the-screen", "Read what the terminal shows, a row a line", steps_read_the_screen, "`terminal.frame` gives the size in cells, the grid (a cell in the interface's pixels) and the text a row a line: read it as a person reads the screen. Colours and style are in the frame with `cells`: ask only when they are in question, as it costs about 60 bytes a cell. After a change, read `terminal.frame` again: the text is what a person now sees, and the subject's state hash changes only if a cell did."},
-    {"ask-what-drew-a-cell", "Go from a cell back to the node that drew it", steps_ask_what_drew_a_cell, "To act where something is shown, take the cell to its node: `terminal.at` with `[column, row]` gives the node's path and the point a pointer there would hit. The interface is operated as in a window, `ui.*` by id (actions, focus, values), or by input as a person's devices give it where the application allows agent input; nothing about the interface is terminal-specific. Its facts (`ui.timeline`, `ui.explain`) say why it shows what it does; the picture only shows it."},
+    {"read-the-screen", "Read what the terminal shows, a row a line", steps_read_the_screen, std::string_view{carried::words + 94, 408}},
+    {"ask-what-drew-a-cell", "Go from a cell back to the node that drew it", steps_ask_what_drew_a_cell, std::string_view{carried::words + 502, 470}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Read an application's picture in a terminal: its cells as text, their colours and style, and what drew one. Beside the interface (`ui`) the subject `terminal` is the picture in cells: it observes and traces and changes nothing, as control is the interface's. Pixels and vectors are not here: `ui.capture` is refused in a terminal, so the text is read; images and effects are not drawn in cells.", guide_tasks};
 }  // namespace omui::terminal

@@ -5,95 +5,101 @@ export module meng.matter.lab:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace meng::matter::lab::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "5906\0" "" R"words(the most bytes of answer: the sources are then counted, not listedas lab.describe lists it: materials/<name>.json, laws.json, look.json, scene.jsona source's pathits whole text, JSON (kept a row a line)the source taken away (a material's row)what the change is for: its commit's messagethe material{property: value} — numbers, a phase's name, another material's name, tags as a list; null removes onethe row taken away (refused while a material or the scene names it)what the change is for: its commit's messagethe law's namethe law without its name: {when, add | take | set | raise | become, event?, flag?} or {transfer, by | shift}; a member null is left outthe law taken awaywhat the change is for: its commit's messagea material whose row is changed, with `properties` as lab.material takes them{property: value}; null removes oneor a source's path, with `text` as lab.edit takes itthe source's whole textsteps run on after the scene's own, in both (0 when none is given)[width, height] in cells (as it is when none is given)the material every cell is (as it is when none is given)what the change is for: its commit's messagematerials/<name>, laws, look or scenea property of a material's row, or any member's key in the sourcethe most commits answered (10 when none is given)pixels a cell (the lab's own when none is given; 1 … 16)this branch's commits (the one worked on when none is given)the most commits (50 when none is given)what it isletters, digits, - _ . and / between wordsa branch, a tag or a commita branch, a tag or a commitdrop what is not committeda branch, a tag or a commit (`HEAD~1`: the one before the last)a branch, a tag or a commit (the last commit when none is given)another; what runs now when none is givena branch, a tag or a committhe commit the texts were made from (the head when the participant left)each source's path to its text: the state made offline, wholethe branch's last word (`edits` when absent)letters, digits, - _ . and / between wordsa branch, a tag or a commitmaterials/<name>, laws/<name>, look, scene — or `materials`, `laws` with `subtree` for all of themwhat you are doing therethe part and everything inside ithow long (30 when none is given; 1 … 600)as it was claimed`lab.describe` gives the sources (a material a file, `laws.json`, `look.json`, `scene.json`), the world's shape and steps, the branch and commit shown, whether there are changes not committed, and the claims held; with others at the lab, read `claims` first. `matter.describe` says what the definition holds (materials, channels with their units, laws as written). A property that is not certain is read from the material's row (`lab.read`), not guessed. The same sources and the same steps are the same bits: `lab.describe`'s world hash on another machine, or after the directory is opened again, says so.Before changing a row, `lab.try` plays the scene under the change and under what runs, some `steps` on: `differ` (cells whose material is another), `materials` and `happened`, each `[as it is, as it would be]`. Try two values rather than making one and reverting. What `lab.try` says is what the change does: the same `materials`, the same `differ`.Change one thing at a time: `lab.material` (a row's properties; `null` takes one away; `look` is the row's colour), `lab.law` (one law by name), `lab.edit` (a source's whole text). The answer says what the change did to the world at the same step; `intent` becomes the commit's message, so it says what the change is for. A new material is a row: its properties, what it becomes (`burnt`, `melted`, `boiled`, `frozen`: other materials' names) and a `look`. It needs no law, as the laws read properties: a law that would name the material means a property is missing, and the property is added. A change that is refused changed nothing, and says where: the source and the place in it (`materials/coal.json /burnt`, `laws.json /4/when`, `scene.json /edits/2`). `lab.explain` on a part gives the commits that changed it (who, what for, the lines); with `property`, the line that says it now and who wrote it.`lab.revert` to `HEAD~1` puts a commit's sources back as a new commit: nothing is lost. `lab.diff` shows the lines of the difference.Working beside others, `lab.claim` the part about to be changed (`materials/<name>`, `laws/<name>`, `look`, `scene`), with an `intent` another can read. It is a lease: claim again to renew it, and `lab.release` when done. A refusal with `conflict` says who holds the part and for how long: work on another part, or wait, and do not retry in a loop.The scene is set with `matter.place` and `matter.apply` and run with `field.step` (the matter and field catalogs, in the same session as the lab). Every edit is kept in `scene.json` with its step and who made it, and the scene is played again, edit by edit, whenever the definition changes. `lab.commit` keeps what was placed since the last commit (a change of the definition keeps itself); `lab.tag` names the commit worth returning to, and `lab.history` shows it. Time is the field's (`field.step`, `field.seek`; a seek back drops the scene's edits made after it). Definitions are JSON snapshots, what a `*.matter.xdef.ts` evaluates to (`xdef snapshot`); the lab writes `world.matter.xdef.json` and `world.appearance.xdef.json` beside its sources for a world to load. Bodies (soft and rigid) are dynamics'; the lab's field is the lattice.`lab.picture` writes a file kept by content, at any scale; `frame.capture` gives the PNG and `frame.at` a pixel and the layer that drew it, and `matter.explain` on a cell says why it is what it is.Alternatives live on branches: `lab.branch`, `lab.switch` (commit first), `lab.merge`, by source and by line, so two materials added on two branches are both there. A merge that says both changed the same lines names the sources: agree on one side (`lab.diff` shows the lines), commit, merge again.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace meng::matter::lab::carried
+
 export namespace meng::matter::lab {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_describe{{
-    {"budget", "integer", "the most bytes of answer: the sources are then counted, not listed", true},
+    {"budget", "integer", std::string_view{carried::words + 0, 66}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_read{{
-    {"path", "string", "as lab.describe lists it: materials/<name>.json, laws.json, look.json, scene.json", false},
+    {"path", "string", std::string_view{carried::words + 66, 81}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_lab_edit{{
-    {"path", "string", "a source's path", false},
-    {"text", "string", "its whole text, JSON (kept a row a line)", true},
-    {"remove", "boolean", "the source taken away (a material's row)", true},
-    {"intent", "string", "what the change is for: its commit's message", true},
+    {"path", "string", std::string_view{carried::words + 147, 15}, false},
+    {"text", "string", std::string_view{carried::words + 162, 40}, true},
+    {"remove", "boolean", std::string_view{carried::words + 202, 40}, true},
+    {"intent", "string", std::string_view{carried::words + 242, 44}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_lab_material{{
-    {"name", "string", "the material", false},
-    {"properties", "json", "{property: value} — numbers, a phase's name, another material's name, tags as a list; null removes one", true},
-    {"remove", "boolean", "the row taken away (refused while a material or the scene names it)", true},
-    {"intent", "string", "what the change is for: its commit's message", true},
+    {"name", "string", std::string_view{carried::words + 286, 12}, false},
+    {"properties", "json", std::string_view{carried::words + 298, 104}, true},
+    {"remove", "boolean", std::string_view{carried::words + 402, 67}, true},
+    {"intent", "string", std::string_view{carried::words + 469, 44}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_lab_law{{
-    {"name", "string", "the law's name", false},
-    {"law", "json", "the law without its name: {when, add | take | set | raise | become, event?, flag?} or {transfer, by | shift}; a member null is left out", true},
-    {"remove", "boolean", "the law taken away", true},
-    {"intent", "string", "what the change is for: its commit's message", true},
+    {"name", "string", std::string_view{carried::words + 513, 14}, false},
+    {"law", "json", std::string_view{carried::words + 527, 135}, true},
+    {"remove", "boolean", std::string_view{carried::words + 662, 18}, true},
+    {"intent", "string", std::string_view{carried::words + 680, 44}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_lab_try{{
-    {"material", "string", "a material whose row is changed, with `properties` as lab.material takes them", true},
-    {"properties", "json", "{property: value}; null removes one", true},
-    {"path", "string", "or a source's path, with `text` as lab.edit takes it", true},
-    {"text", "string", "the source's whole text", true},
-    {"steps", "integer", "steps run on after the scene's own, in both (0 when none is given)", true},
+    {"material", "string", std::string_view{carried::words + 724, 77}, true},
+    {"properties", "json", std::string_view{carried::words + 801, 35}, true},
+    {"path", "string", std::string_view{carried::words + 836, 52}, true},
+    {"text", "string", std::string_view{carried::words + 888, 23}, true},
+    {"steps", "integer", std::string_view{carried::words + 911, 66}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_lab_reset{{
-    {"shape", "json", "[width, height] in cells (as it is when none is given)", true},
-    {"filled", "string", "the material every cell is (as it is when none is given)", true},
-    {"intent", "string", "what the change is for: its commit's message", true},
+    {"shape", "json", std::string_view{carried::words + 977, 54}, true},
+    {"filled", "string", std::string_view{carried::words + 1031, 56}, true},
+    {"intent", "string", std::string_view{carried::words + 1087, 44}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_lab_explain{{
-    {"part", "string", "materials/<name>, laws, look or scene", false},
-    {"property", "string", "a property of a material's row, or any member's key in the source", true},
-    {"limit", "integer", "the most commits answered (10 when none is given)", true},
+    {"part", "string", std::string_view{carried::words + 1131, 37}, false},
+    {"property", "string", std::string_view{carried::words + 1168, 65}, true},
+    {"limit", "integer", std::string_view{carried::words + 1233, 49}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_picture{{
-    {"scale", "integer", "pixels a cell (the lab's own when none is given; 1 … 16)", true},
+    {"scale", "integer", std::string_view{carried::words + 1282, 58}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_lab_history{{
-    {"branch", "string", "this branch's commits (the one worked on when none is given)", true},
-    {"limit", "integer", "the most commits (50 when none is given)", true},
+    {"branch", "string", std::string_view{carried::words + 1340, 60}, true},
+    {"limit", "integer", std::string_view{carried::words + 1400, 40}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_commit{{
-    {"message", "string", "what it is", false},
+    {"message", "string", std::string_view{carried::words + 1440, 10}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_lab_branch{{
-    {"name", "string", "letters, digits, - _ . and / between words", false},
-    {"at", "string", "a branch, a tag or a commit", true},
+    {"name", "string", std::string_view{carried::words + 1450, 42}, false},
+    {"at", "string", std::string_view{carried::words + 1492, 27}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_lab_switch{{
-    {"to", "string", "a branch, a tag or a commit", false},
-    {"force", "boolean", "drop what is not committed", true},
+    {"to", "string", std::string_view{carried::words + 1519, 27}, false},
+    {"force", "boolean", std::string_view{carried::words + 1546, 26}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_revert{{
-    {"to", "string", "a branch, a tag or a commit (`HEAD~1`: the one before the last)", false},
+    {"to", "string", std::string_view{carried::words + 1572, 63}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_lab_diff{{
-    {"from", "string", "a branch, a tag or a commit (the last commit when none is given)", true},
-    {"to", "string", "another; what runs now when none is given", true},
+    {"from", "string", std::string_view{carried::words + 1635, 64}, true},
+    {"to", "string", std::string_view{carried::words + 1699, 41}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_merge{{
-    {"from", "string", "a branch, a tag or a commit", false},
+    {"from", "string", std::string_view{carried::words + 1740, 27}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_lab_offer{{
-    {"base", "string", "the commit the texts were made from (the head when the participant left)", false},
-    {"texts", "json", "each source's path to its text: the state made offline, whole", false},
-    {"name", "string", "the branch's last word (`edits` when absent)", true},
+    {"base", "string", std::string_view{carried::words + 1767, 72}, false},
+    {"texts", "json", std::string_view{carried::words + 1839, 61}, false},
+    {"name", "string", std::string_view{carried::words + 1900, 44}, true},
     {"message", "string", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_lab_tag{{
-    {"name", "string", "letters, digits, - _ . and / between words", false},
-    {"at", "string", "a branch, a tag or a commit", true},
+    {"name", "string", std::string_view{carried::words + 1944, 42}, false},
+    {"at", "string", std::string_view{carried::words + 1986, 27}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_lab_claim{{
-    {"part", "string", "materials/<name>, laws/<name>, look, scene — or `materials`, `laws` with `subtree` for all of them", false},
-    {"intent", "string", "what you are doing there", true},
-    {"subtree", "boolean", "the part and everything inside it", true},
-    {"seconds", "number", "how long (30 when none is given; 1 … 600)", true},
+    {"part", "string", std::string_view{carried::words + 2013, 100}, false},
+    {"intent", "string", std::string_view{carried::words + 2113, 24}, true},
+    {"subtree", "boolean", std::string_view{carried::words + 2137, 33}, true},
+    {"seconds", "number", std::string_view{carried::words + 2170, 43}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_release{{
-    {"part", "string", "as it was claimed", false},
+    {"part", "string", std::string_view{carried::words + 2213, 17}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_lab_describe{{
     "{\"op\":\"lab.describe\"}",
@@ -234,14 +240,14 @@ inline constexpr std::array<std::string_view, 4> steps_work_on_a_branch{{
     "{\"op\":\"lab.merge\",\"from\":\"resins\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 8> guide_tasks{{
-    {"read-the-definition", "Read what the definition is made of, then one material's row", steps_read_the_definition, "`lab.describe` gives the sources (a material a file, `laws.json`, `look.json`, `scene.json`), the world's shape and steps, the branch and commit shown, whether there are changes not committed, and the claims held; with others at the lab, read `claims` first. `matter.describe` says what the definition holds (materials, channels with their units, laws as written). A property that is not certain is read from the material's row (`lab.read`), not guessed. The same sources and the same steps are the same bits: `lab.describe`'s world hash on another machine, or after the directory is opened again, says so."},
-    {"try-before-changing", "See the same scene under a changed row, beside the scene as it is, nothing changed", steps_try_before_changing, "Before changing a row, `lab.try` plays the scene under the change and under what runs, some `steps` on: `differ` (cells whose material is another), `materials` and `happened`, each `[as it is, as it would be]`. Try two values rather than making one and reverting. What `lab.try` says is what the change does: the same `materials`, the same `differ`."},
-    {"change-a-material-and-ask-why", "Change a property of a material, see the commit it made, and ask who set the property and why", steps_change_a_material_and_ask_why, "Change one thing at a time: `lab.material` (a row's properties; `null` takes one away; `look` is the row's colour), `lab.law` (one law by name), `lab.edit` (a source's whole text). The answer says what the change did to the world at the same step; `intent` becomes the commit's message, so it says what the change is for. A new material is a row: its properties, what it becomes (`burnt`, `melted`, `boiled`, `frozen`: other materials' names) and a `look`. It needs no law, as the laws read properties: a law that would name the material means a property is missing, and the property is added. A change that is refused changed nothing, and says where: the source and the place in it (`materials/coal.json /burnt`, `laws.json /4/when`, `scene.json /edits/2`). `lab.explain` on a part gives the commits that changed it (who, what for, the lines); with `property`, the line that says it now and who wrote it."},
-    {"take-a-change-back", "Make a change, compare it with the commit before, and go back to that commit", steps_take_a_change_back, "`lab.revert` to `HEAD~1` puts a commit's sources back as a new commit: nothing is lost. `lab.diff` shows the lines of the difference."},
-    {"hold-the-part-you-work-on", "Say which part you are working on so others do not write over it, and let it go", steps_hold_the_part_you_work_on, "Working beside others, `lab.claim` the part about to be changed (`materials/<name>`, `laws/<name>`, `look`, `scene`), with an `intent` another can read. It is a lease: claim again to renew it, and `lab.release` when done. A refusal with `conflict` says who holds the part and for how long: work on another part, or wait, and do not retry in a loop."},
-    {"keep-the-scene", "Keep a scene worth returning to as a commit, and name it", steps_keep_the_scene, "The scene is set with `matter.place` and `matter.apply` and run with `field.step` (the matter and field catalogs, in the same session as the lab). Every edit is kept in `scene.json` with its step and who made it, and the scene is played again, edit by edit, whenever the definition changes. `lab.commit` keeps what was placed since the last commit (a change of the definition keeps itself); `lab.tag` names the commit worth returning to, and `lab.history` shows it. Time is the field's (`field.step`, `field.seek`; a seek back drops the scene's edits made after it). Definitions are JSON snapshots, what a `*.matter.xdef.ts` evaluates to (`xdef snapshot`); the lab writes `world.matter.xdef.json` and `world.appearance.xdef.json` beside its sources for a world to load. Bodies (soft and rigid) are dynamics'; the lab's field is the lattice."},
-    {"look-at-the-lab", "Take the field as it looks now as a picture kept by content", steps_look_at_the_lab, "`lab.picture` writes a file kept by content, at any scale; `frame.capture` gives the PNG and `frame.at` a pixel and the layer that drew it, and `matter.explain` on a cell says why it is what it is."},
-    {"work-on-a-branch", "Keep an alternative on a branch and bring it back, by source and by line", steps_work_on_a_branch, "Alternatives live on branches: `lab.branch`, `lab.switch` (commit first), `lab.merge`, by source and by line, so two materials added on two branches are both there. A merge that says both changed the same lines names the sources: agree on one side (`lab.diff` shows the lines), commit, merge again."},
+    {"read-the-definition", "Read what the definition is made of, then one material's row", steps_read_the_definition, std::string_view{carried::words + 2230, 606}},
+    {"try-before-changing", "See the same scene under a changed row, beside the scene as it is, nothing changed", steps_try_before_changing, std::string_view{carried::words + 2836, 349}},
+    {"change-a-material-and-ask-why", "Change a property of a material, see the commit it made, and ask who set the property and why", steps_change_a_material_and_ask_why, std::string_view{carried::words + 3185, 905}},
+    {"take-a-change-back", "Make a change, compare it with the commit before, and go back to that commit", steps_take_a_change_back, std::string_view{carried::words + 4090, 133}},
+    {"hold-the-part-you-work-on", "Say which part you are working on so others do not write over it, and let it go", steps_hold_the_part_you_work_on, std::string_view{carried::words + 4223, 348}},
+    {"keep-the-scene", "Keep a scene worth returning to as a commit, and name it", steps_keep_the_scene, std::string_view{carried::words + 4571, 840}},
+    {"look-at-the-lab", "Take the field as it looks now as a picture kept by content", steps_look_at_the_lab, std::string_view{carried::words + 5411, 197}},
+    {"work-on-a-branch", "Keep an alternative on a branch and bring it back, by source and by line", steps_work_on_a_branch, std::string_view{carried::words + 5608, 298}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Design matter: change a material's row or a law and see the same scene under the new definition, try a change before making it, keep every step as a commit, and hold the part you are working on. The scene is its edits — what was placed and applied, each at its step: a change of the definition plays it again to its last edit, and steps run on after that are the running world's, not the scene's. A lab's session has four subjects: `lab` (the design, this catalog), `matter` (what is there, why, what would be), `field` (time) and `frame` (the picture); each, asked to describe itself, lists its operations.", guide_tasks};
 }  // namespace meng::matter::lab

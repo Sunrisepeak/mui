@@ -41,6 +41,9 @@ int  omui_web_store_set(const char* key, const char* value);
 int  omui_web_store_remove(const char* key);
 char* omui_web_store_keys(const char* prefix);
 char* omui_web_query(const char* name);
+char* omui_web_switches();
+void omui_web_background(void (*step)(void*), void* user);
+void omui_web_owes(int kind);
 int  omui_web_matches(const char* media);
 int  omui_web_reload_with(const char* name, const char* value);
 char* omui_web_route();
@@ -404,13 +407,17 @@ void present(std::string_view sel, const mrender::raster::Surface& frame) {
 
 bool hidden() { return omui_web_hidden() != 0; }
 
+void owes(int kind) { omui_web_owes(kind); }
+
 bool loop(void (*tick)(void*), void* user) {
+    omui_web_background(tick, user);  // the step where no frame comes: a hidden tab
     // 0: at the display's rate (requestAnimationFrame); true: main does not return.
     emscripten_set_main_loop_arg(tick, user, 0, true);
     return true;
 }
 
 std::string query(std::string_view name) { return taken(omui_web_query(std::string(name).c_str())); }
+std::string switches() { return taken(omui_web_switches()); }
 
 bool matches(std::string_view media) { return omui_web_matches(std::string(media).c_str()) != 0; }
 

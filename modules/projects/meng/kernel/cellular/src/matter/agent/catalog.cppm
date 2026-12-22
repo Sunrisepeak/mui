@@ -5,65 +5,71 @@ export module meng.cellular.matter.agent:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace meng::cellular::matter_agent::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "3369\0" "" R"words(this material's properties: what differs from the columns' defaultsthis law in full: its condition as written, what it changes[x, y, width, height] in cells (the whole field when none is given)the most bytes of answer: channels, then materials, are left out from the last, and `more` says how many[x, y]its name[x, y, width, height] in cellsits name: temperature, wetness, charge, pressure …to this, in the channel's unitraised by thislowered by this[x, y, width, height] in cells[x, y]of the disc of pressure, in cells (1 … 64)over the disc, in the channel's unitthe temperature at its middle, in kelvinof the square of heat, in cells (default: half the radius)[x, y]of the square, in cells (0 … 64)the temperatureits name[x, y]of the square, in cells (0 … 64)no further than this many steps (across plus down) from the middle; 0 or absent: the whole square[x, y]judge this law for the cell as it is now: held, or what failshow far back along the givers' own causes (2 when none is given; 0 … 6)the most bytes of answer: older records are left out, and `more` says how manyrecords of frames after this one (all kept when none is given)only events of this name: ignite, boil, melt, placed …only what happened herethe most bytes of answer: the latest are kept, and `more` says how many older are left outhow far ahead (1 when none is given){material, region}: placed before the steps{channel, set | add | take, region}: applied before the stepsthe region observed (the whole field when none is given)`matter.describe` first: the materials, the channels with their units, the laws; then one material (`material`) or one law (`law`) in full, when it matters. Then look: `matter.observe` over a region gives the cells of each material, each channel's least, most and mean in its unit, and how many cells are in each named state (burning).`matter.at` reads one cell, and also gives the properties its state has changed (`adjusted`: wet wood's ignition point). `matter.explain` on the cell says why it is what it is: read `records` from the first (the latest): `what` happened, by which `law`, what the law `read`, and the neighbours' parts (who `gave` what it needed, who `took` it away, what was `beside` it when something ran short), each with its own `because`, back to an `applied` or `placed` with its `by`. `depth` says how far back (2 unless said). For something that did not happen, name the law: `judged` says whether it holds now, the comparison that `fails`, and the values read. What `explain` says a law read is what `describe` says the law compares, and a record names an actor the session knows, never one a request claims.Change with `matter.place` (a region of a material, new) and `matter.apply` (a channel `set`, raised by `add` or lowered by `take`, in its unit). Each is a frame, recorded with who did it; `field.seek` to the frame before takes it back.Before changing anything, `matter.branch` runs some steps ahead on a copy, a material placed or a quantity applied first, and answers the materials of a region now and then, and what would happen, counted by name (`ignite`, `boil`, `freeze`). Compare two branches. A branch's `events` are the events of the same frames when they are stepped.`matter.events` since the frame last known, of a `name`, in a `region`; with a `budget` the latest are kept and `more` says how many were left out.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace meng::cellular::matter_agent::carried
+
 export namespace meng::cellular::matter_agent {
 
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_matter_describe{{
-    {"material", "string", "this material's properties: what differs from the columns' defaults", true},
-    {"law", "string", "this law in full: its condition as written, what it changes", true},
+    {"material", "string", std::string_view{carried::words + 0, 67}, true},
+    {"law", "string", std::string_view{carried::words + 67, 59}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_matter_observe{{
-    {"region", "json", "[x, y, width, height] in cells (the whole field when none is given)", true},
-    {"budget", "integer", "the most bytes of answer: channels, then materials, are left out from the last, and `more` says how many", true},
+    {"region", "json", std::string_view{carried::words + 126, 67}, true},
+    {"budget", "integer", std::string_view{carried::words + 193, 104}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_matter_at{{
-    {"cell", "json", "[x, y]", false},
+    {"cell", "json", std::string_view{carried::words + 297, 6}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_matter_place{{
-    {"material", "string", "its name", false},
-    {"region", "json", "[x, y, width, height] in cells", false},
+    {"material", "string", std::string_view{carried::words + 303, 8}, false},
+    {"region", "json", std::string_view{carried::words + 311, 30}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_matter_apply{{
-    {"channel", "string", "its name: temperature, wetness, charge, pressure …", false},
-    {"set", "number", "to this, in the channel's unit", true},
-    {"add", "number", "raised by this", true},
-    {"take", "number", "lowered by this", true},
-    {"region", "json", "[x, y, width, height] in cells", false},
+    {"channel", "string", std::string_view{carried::words + 341, 52}, false},
+    {"set", "number", std::string_view{carried::words + 393, 30}, true},
+    {"add", "number", std::string_view{carried::words + 423, 14}, true},
+    {"take", "number", std::string_view{carried::words + 437, 15}, true},
+    {"region", "json", std::string_view{carried::words + 452, 30}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_matter_explode{{
-    {"cell", "json", "[x, y]", false},
-    {"radius", "integer", "of the disc of pressure, in cells (1 … 64)", false},
-    {"pressure", "number", "over the disc, in the channel's unit", true},
-    {"heat", "number", "the temperature at its middle, in kelvin", true},
-    {"heat_radius", "integer", "of the square of heat, in cells (default: half the radius)", true},
+    {"cell", "json", std::string_view{carried::words + 482, 6}, false},
+    {"radius", "integer", std::string_view{carried::words + 488, 44}, false},
+    {"pressure", "number", std::string_view{carried::words + 532, 36}, true},
+    {"heat", "number", std::string_view{carried::words + 568, 40}, true},
+    {"heat_radius", "integer", std::string_view{carried::words + 608, 58}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_matter_heat{{
-    {"cell", "json", "[x, y]", false},
-    {"radius", "integer", "of the square, in cells (0 … 64)", false},
-    {"kelvin", "number", "the temperature", false},
+    {"cell", "json", std::string_view{carried::words + 666, 6}, false},
+    {"radius", "integer", std::string_view{carried::words + 672, 34}, false},
+    {"kelvin", "number", std::string_view{carried::words + 706, 15}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_matter_pour{{
-    {"material", "string", "its name", false},
-    {"cell", "json", "[x, y]", false},
-    {"radius", "integer", "of the square, in cells (0 … 64)", false},
-    {"reach", "integer", "no further than this many steps (across plus down) from the middle; 0 or absent: the whole square", true},
+    {"material", "string", std::string_view{carried::words + 721, 8}, false},
+    {"cell", "json", std::string_view{carried::words + 729, 6}, false},
+    {"radius", "integer", std::string_view{carried::words + 735, 34}, false},
+    {"reach", "integer", std::string_view{carried::words + 769, 97}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_matter_explain{{
-    {"cell", "json", "[x, y]", false},
-    {"law", "string", "judge this law for the cell as it is now: held, or what fails", true},
-    {"depth", "integer", "how far back along the givers' own causes (2 when none is given; 0 … 6)", true},
-    {"budget", "integer", "the most bytes of answer: older records are left out, and `more` says how many", true},
+    {"cell", "json", std::string_view{carried::words + 866, 6}, false},
+    {"law", "string", std::string_view{carried::words + 872, 61}, true},
+    {"depth", "integer", std::string_view{carried::words + 933, 73}, true},
+    {"budget", "integer", std::string_view{carried::words + 1006, 78}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_matter_events{{
-    {"since", "integer", "records of frames after this one (all kept when none is given)", true},
-    {"name", "string", "only events of this name: ignite, boil, melt, placed …", true},
-    {"region", "json", "only what happened here", true},
-    {"budget", "integer", "the most bytes of answer: the latest are kept, and `more` says how many older are left out", true},
+    {"since", "integer", std::string_view{carried::words + 1084, 62}, true},
+    {"name", "string", std::string_view{carried::words + 1146, 56}, true},
+    {"region", "json", std::string_view{carried::words + 1202, 23}, true},
+    {"budget", "integer", std::string_view{carried::words + 1225, 90}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_matter_branch{{
-    {"steps", "integer", "how far ahead (1 when none is given)", true},
-    {"place", "json", "{material, region}: placed before the steps", true},
-    {"apply", "json", "{channel, set | add | take, region}: applied before the steps", true},
-    {"region", "json", "the region observed (the whole field when none is given)", true},
+    {"steps", "integer", std::string_view{carried::words + 1315, 36}, true},
+    {"place", "json", std::string_view{carried::words + 1351, 43}, true},
+    {"apply", "json", std::string_view{carried::words + 1394, 61}, true},
+    {"region", "json", std::string_view{carried::words + 1455, 56}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_matter_describe{{
     "{\"op\":\"matter.describe\"}",
@@ -154,11 +160,11 @@ inline constexpr std::array<std::string_view, 1> steps_see_what_happened_meanwhi
     "{\"op\":\"matter.events\",\"since\":1}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 5> guide_tasks{{
-    {"learn-what-there-is", "Read the materials, channels and laws of this world, then the field as it is", steps_learn_what_there_is, "`matter.describe` first: the materials, the channels with their units, the laws; then one material (`material`) or one law (`law`) in full, when it matters. Then look: `matter.observe` over a region gives the cells of each material, each channel's least, most and mean in its unit, and how many cells are in each named state (burning)."},
-    {"place-and-ask-why", "Place a material, read the cell, and ask why it is what it is", steps_place_and_ask_why, "`matter.at` reads one cell, and also gives the properties its state has changed (`adjusted`: wet wood's ignition point). `matter.explain` on the cell says why it is what it is: read `records` from the first (the latest): `what` happened, by which `law`, what the law `read`, and the neighbours' parts (who `gave` what it needed, who `took` it away, what was `beside` it when something ran short), each with its own `because`, back to an `applied` or `placed` with its `by`. `depth` says how far back (2 unless said). For something that did not happen, name the law: `judged` says whether it holds now, the comparison that `fails`, and the values read. What `explain` says a law read is what `describe` says the law compares, and a record names an actor the session knows, never one a request claims."},
-    {"heat-a-spot", "Raise the temperature of a region and read what happened", steps_heat_a_spot, "Change with `matter.place` (a region of a material, new) and `matter.apply` (a channel `set`, raised by `add` or lowered by `take`, in its unit). Each is a frame, recorded with who did it; `field.seek` to the frame before takes it back."},
-    {"ask-what-would-happen", "See the field some steps ahead with a material placed first, the world itself untouched", steps_ask_what_would_happen, "Before changing anything, `matter.branch` runs some steps ahead on a copy, a material placed or a quantity applied first, and answers the materials of a region now and then, and what would happen, counted by name (`ignite`, `boil`, `freeze`). Compare two branches. A branch's `events` are the events of the same frames when they are stepped."},
-    {"see-what-happened-meanwhile", "Read what happened since the frame last known", steps_see_what_happened_meanwhile, "`matter.events` since the frame last known, of a `name`, in a `region`; with a `budget` the latest are kept and `more` says how many were left out."},
+    {"learn-what-there-is", "Read the materials, channels and laws of this world, then the field as it is", steps_learn_what_there_is, std::string_view{carried::words + 1511, 335}},
+    {"place-and-ask-why", "Place a material, read the cell, and ask why it is what it is", steps_place_and_ask_why, std::string_view{carried::words + 1846, 799}},
+    {"heat-a-spot", "Raise the temperature of a region and read what happened", steps_heat_a_spot, std::string_view{carried::words + 2645, 236}},
+    {"ask-what-would-happen", "See the field some steps ahead with a material placed first, the world itself untouched", steps_ask_what_would_happen, std::string_view{carried::words + 2881, 341}},
+    {"see-what-happened-meanwhile", "Read what happened since the frame last known", steps_see_what_happened_meanwhile, std::string_view{carried::words + 3222, 147}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Read a field of matter by material and in units, place a material, apply a quantity, ask why a cell is what it is, what happened, and what would. Speak of the field as matter: materials by name, channels in their units, laws by name. Time stays the field's catalog's (`field.step`, `field.seek`), and every `matter` answer says the frame it is of. Do not guess a property: a law's condition is given as it is written.", guide_tasks};
 }  // namespace meng::cellular::matter_agent

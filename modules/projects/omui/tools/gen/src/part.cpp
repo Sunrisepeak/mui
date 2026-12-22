@@ -364,7 +364,8 @@ std::set<std::size_t> first_part(const std::map<std::size_t, std::string>& whole
 }
 
 std::span<const std::string_view> emscripten_features() noexcept {
-    static constexpr std::array<std::string_view, 8> features{"--enable-bulk-memory",
+    static constexpr std::array<std::string_view, 9> features{"--enable-bulk-memory",
+                                                              "--enable-exception-handling",
                                                               "--enable-bulk-memory-opt",
                                                               "--enable-nontrapping-float-to-int",
                                                               "--enable-sign-ext",

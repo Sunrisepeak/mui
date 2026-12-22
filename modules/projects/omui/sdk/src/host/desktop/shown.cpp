@@ -129,6 +129,7 @@ int terminal(const AppSpec& app, const RunOptions& o, const Prepare& prepare) {
 }
 
 std::vector<std::string> host_locales() { return preferred_locales(); }
+std::vector<std::string> host_switches() { return {}; }
 std::string host_document() { return {}; }
 std::string host_document(std::string_view) { return {}; }
 std::string host_link(std::string_view) { return {}; }

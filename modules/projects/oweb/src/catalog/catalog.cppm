@@ -5,43 +5,49 @@ export module oweb:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace oweb::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "5840\0" "" R"words(the site's directory (it holds pages/)the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directorythe directory writtenthe site's title (default: its first page's)its languages, the default first: en,zh — a first directory of that name is that language's pageswhere it is served (https://example.org/docs/): the sitemap's addressesthe most bytes a route sends before it reads, its index.html as gzip (default 100000; 0 holds none)the program its pages load in a browser: a world's directory (omui build --web of oweb.reader) — served once from engine/, each page still its document until it takes the programwhen a page takes the program where its route does not say: eager (default), idle, interactionthe site's directory: its source (it holds pages/), or the site as built (the directory a build wrote: read as published, nothing evaluated)the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directoryits languages, the default firstwhere a source is served, where its configuration does not say: the addresses its description gives (a built site states its own)the site's directory: its source (it holds pages/), or the site as built (the directory a build wrote: read as published, nothing evaluated)the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directoryits languages, the default firstthe site's directory: its source (it holds pages/), or the site as built (the directory a build wrote: read as published, nothing evaluated)the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directoryits address (/guide/start/)markdown (default) or htmlthe site's languages, the default firstthe site's directory: its source (it holds pages/), or the site as built (the directory a build wrote: read as published, nothing evaluated)the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directorythe words; text without spaces between words matches by characters in a rowhow many at most (default 8)the site's languages, the default firstNot knowing the site, `site.describe` says what it is: title, address, languages, each route with its Markdown's address, and the requests to go on with, sent as they stand; its `text` is the site's `llms.txt`, word for word. `site` is the site's source (it holds `pages/`) or the site as built (the directory `site.build` wrote, or a copy of what its host serves): a built site is read as it was published, nothing evaluated. A question comes first: `site.search` answers with the sections that hold every word (route, anchor, the headings above, the line that says so, and where the page's Markdown is); then read that page. `site.page` gives the page as Markdown, the same text the built site serves at `/guide/start/index.md`: read this, not the HTML; `as` `html` gives the whole page as it reads with no script. `site.routes` says the routes: address, source, title, language, headings with their anchors. On a published site with only its address there is no command: fetch `llms.txt` (every page's title and its Markdown's address), then the `index.md` of the page; `site.routes.xdef.json` has the headings and anchors, and `site.search.xdef.json` every section's text. An answer is the one `oweb <operation> --site <the built site>` gives: compare `text` of `site.describe` with the site's `llms.txt`, a `site.page` with the route's `index.md`.A site is a directory with `pages/`: each Markdown file is a route; the stated `routes` (`defineSite` from `oweb/define`: `title`, `url`, `languages`, `routes`, `budgets`) are the site's pages and their order, and without them every page of `pages/` is a route. A site with more than one language names them, the default first (`languages: ["en", "zh"]`, or the request's `languages`): the pages under `pages/zh/` are then the Chinese ones. A stated route with `reference: "<product>.ops.xdef.ts"` instead of `source` is that catalog's reference, generated at each build; link to it by its address (`/reference/ops/`). A stated route with `page: "<directory>"` is an application's page as its build wrote it (`omui build --web`): served as built with its files, and listed, searched and read as Markdown by what its own document says; link to it by its address (`/`), and from it by addresses from where it is served (`start/`). `site.build` writes every route's `index.html` and `index.md`, the pictures beside the pages, `site.routes.xdef.json`, `llms.txt`, `site.search.xdef.json` and `site.delivery.xdef.json`; `404.html` (the site's `pages/404.md`, or a default) and `.nojekyll`; with `url` also `sitemap.xml`, and `404.html`'s links are from that address's path. The answer lists each file with its bytes, and its `budgets` say what each route sends before it reads: over the budget the build fails (exit 1) naming the route, so the page is shortened or the budget stated (`readable`, in bytes). A link between pages is written `guide/start.md` in the source: check it became the route's directory in `index.html` and its `index.md` in the Markdown. Two pages of one address (`a.md` and `a/index.md`) are refused, naming both. Keep the command and the answer's `files`.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace oweb::carried
+
 export namespace oweb {
 
 inline constexpr std::array<meng::agent::control::Parameter, 9> parameters_site_build{{
-    {"site", "path", "the site's directory (it holds pages/)", false},
-    {"config", "path", "the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directory", true},
-    {"out", "path", "the directory written", false},
-    {"title", "string", "the site's title (default: its first page's)", true},
-    {"languages", "string", "its languages, the default first: en,zh — a first directory of that name is that language's pages", true},
-    {"url", "string", "where it is served (https://example.org/docs/): the sitemap's addresses", true},
-    {"readable", "string", "the most bytes a route sends before it reads, its index.html as gzip (default 100000; 0 holds none)", true},
-    {"engine", "path", "the program its pages load in a browser: a world's directory (omui build --web of oweb.reader) — served once from engine/, each page still its document until it takes the program", true},
-    {"load", "string", "when a page takes the program where its route does not say: eager (default), idle, interaction", true},
+    {"site", "path", std::string_view{carried::words + 0, 38}, false},
+    {"config", "path", std::string_view{carried::words + 38, 216}, true},
+    {"out", "path", std::string_view{carried::words + 254, 21}, false},
+    {"title", "string", std::string_view{carried::words + 275, 44}, true},
+    {"languages", "string", std::string_view{carried::words + 319, 99}, true},
+    {"url", "string", std::string_view{carried::words + 418, 71}, true},
+    {"readable", "string", std::string_view{carried::words + 489, 99}, true},
+    {"engine", "path", std::string_view{carried::words + 588, 180}, true},
+    {"load", "string", std::string_view{carried::words + 768, 94}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_site_describe{{
-    {"site", "path", "the site's directory: its source (it holds pages/), or the site as built (the directory a build wrote: read as published, nothing evaluated)", false},
-    {"config", "path", "the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directory", true},
-    {"languages", "string", "its languages, the default first", true},
-    {"url", "string", "where a source is served, where its configuration does not say: the addresses its description gives (a built site states its own)", true},
+    {"site", "path", std::string_view{carried::words + 862, 140}, false},
+    {"config", "path", std::string_view{carried::words + 1002, 216}, true},
+    {"languages", "string", std::string_view{carried::words + 1218, 32}, true},
+    {"url", "string", std::string_view{carried::words + 1250, 129}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_site_routes{{
-    {"site", "path", "the site's directory: its source (it holds pages/), or the site as built (the directory a build wrote: read as published, nothing evaluated)", false},
-    {"config", "path", "the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directory", true},
-    {"languages", "string", "its languages, the default first", true},
+    {"site", "path", std::string_view{carried::words + 1379, 140}, false},
+    {"config", "path", std::string_view{carried::words + 1519, 216}, true},
+    {"languages", "string", std::string_view{carried::words + 1735, 32}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_site_page{{
-    {"site", "path", "the site's directory: its source (it holds pages/), or the site as built (the directory a build wrote: read as published, nothing evaluated)", false},
-    {"config", "path", "the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directory", true},
-    {"route", "string", "its address (/guide/start/)", false},
-    {"as", "string", "markdown (default) or html", true, "markdown html"},
-    {"languages", "string", "the site's languages, the default first", true},
+    {"site", "path", std::string_view{carried::words + 1767, 140}, false},
+    {"config", "path", std::string_view{carried::words + 1907, 216}, true},
+    {"route", "string", std::string_view{carried::words + 2123, 27}, false},
+    {"as", "string", std::string_view{carried::words + 2150, 26}, true, "markdown html"},
+    {"languages", "string", std::string_view{carried::words + 2176, 39}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_site_search{{
-    {"site", "path", "the site's directory: its source (it holds pages/), or the site as built (the directory a build wrote: read as published, nothing evaluated)", false},
-    {"config", "path", "the site's configuration, where it is not the oweb.config.ts in its directory: the same pages as another site — what it states beside the pages (an engine, a route's built page, a catalog) is from its own directory", true},
-    {"query", "string", "the words; text without spaces between words matches by characters in a row", false},
-    {"limit", "string", "how many at most (default 8)", true},
-    {"languages", "string", "the site's languages, the default first", true},
+    {"site", "path", std::string_view{carried::words + 2215, 140}, false},
+    {"config", "path", std::string_view{carried::words + 2355, 216}, true},
+    {"query", "string", std::string_view{carried::words + 2571, 75}, false},
+    {"limit", "string", std::string_view{carried::words + 2646, 28}, true},
+    {"languages", "string", std::string_view{carried::words + 2674, 39}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_site_build{{
     "{\"op\":\"site.build\",\"site\":\"docs\",\"out\":\"dist\"}",
@@ -74,8 +80,8 @@ inline constexpr std::array<std::string_view, 1> steps_build_a_site{{
     "{\"op\":\"site.build\",\"site\":\"docs\",\"out\":\"dist\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{{
-    {"read-a-site", "What a site is and holds, the sections that answer a question, then the page as Markdown — its source, or the site as built", steps_read_a_site, "Not knowing the site, `site.describe` says what it is: title, address, languages, each route with its Markdown's address, and the requests to go on with, sent as they stand; its `text` is the site's `llms.txt`, word for word. `site` is the site's source (it holds `pages/`) or the site as built (the directory `site.build` wrote, or a copy of what its host serves): a built site is read as it was published, nothing evaluated. A question comes first: `site.search` answers with the sections that hold every word (route, anchor, the headings above, the line that says so, and where the page's Markdown is); then read that page. `site.page` gives the page as Markdown, the same text the built site serves at `/guide/start/index.md`: read this, not the HTML; `as` `html` gives the whole page as it reads with no script. `site.routes` says the routes: address, source, title, language, headings with their anchors. On a published site with only its address there is no command: fetch `llms.txt` (every page's title and its Markdown's address), then the `index.md` of the page; `site.routes.xdef.json` has the headings and anchors, and `site.search.xdef.json` every section's text. An answer is the one `oweb <operation> --site <the built site>` gives: compare `text` of `site.describe` with the site's `llms.txt`, a `site.page` with the route's `index.md`."},
-    {"build-a-site", "Every route written as HTML and as Markdown, with the site's tables", steps_build_a_site, "A site is a directory with `pages/`: each Markdown file is a route; the stated `routes` (`defineSite` from `oweb/define`: `title`, `url`, `languages`, `routes`, `budgets`) are the site's pages and their order, and without them every page of `pages/` is a route. A site with more than one language names them, the default first (`languages: [\"en\", \"zh\"]`, or the request's `languages`): the pages under `pages/zh/` are then the Chinese ones. A stated route with `reference: \"<product>.ops.xdef.ts\"` instead of `source` is that catalog's reference, generated at each build; link to it by its address (`/reference/ops/`). A stated route with `page: \"<directory>\"` is an application's page as its build wrote it (`omui build --web`): served as built with its files, and listed, searched and read as Markdown by what its own document says; link to it by its address (`/`), and from it by addresses from where it is served (`start/`). `site.build` writes every route's `index.html` and `index.md`, the pictures beside the pages, `site.routes.xdef.json`, `llms.txt`, `site.search.xdef.json` and `site.delivery.xdef.json`; `404.html` (the site's `pages/404.md`, or a default) and `.nojekyll`; with `url` also `sitemap.xml`, and `404.html`'s links are from that address's path. The answer lists each file with its bytes, and its `budgets` say what each route sends before it reads: over the budget the build fails (exit 1) naming the route, so the page is shortened or the budget stated (`readable`, in bytes). A link between pages is written `guide/start.md` in the source: check it became the route's directory in `index.html` and its `index.md` in the Markdown. Two pages of one address (`a.md` and `a/index.md`) are refused, naming both. Keep the command and the answer's `files`."},
+    {"read-a-site", "What a site is and holds, the sections that answer a question, then the page as Markdown — its source, or the site as built", steps_read_a_site, std::string_view{carried::words + 2713, 1352}},
+    {"build-a-site", "Every route written as HTML and as Markdown, with the site's tables", steps_build_a_site, std::string_view{carried::words + 4065, 1775}},
 }};
 inline constexpr meng::agent::control::Guide guide{"A site states its title, address, languages, routes and budget in its oweb.config.ts; every operation reads it and a request's options stand over it. Build a directory of pages into a site whose every route is its semantic tree written as HTML and as Markdown. Ask a site what it is, list its routes, read one page as an agent that only fetches would, and search every page's sections — of its source, without building it, or of the site as built: the directory a build wrote, read as it was published. Writing an application is omui's; the engine on the page, layouts, search and deployment come with the framework's later tasks (README).", guide_tasks};
 }  // namespace oweb

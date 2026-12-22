@@ -5,13 +5,19 @@ export module mrender.frame:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace mrender::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1173\0" "" R"words([x, y, width, height] in the frame's pixels (the whole frame when none is given)[x, y] in the frame's pixels`frame.layers` gives the size, the pixels' hash and the layers from the back. A layer that reports missing images or glyphs, or effects skipped, did not draw all it was asked to: say so before judging the picture. Compare by hash first: two frames with the same hash are the same picture, and no pixels need be read. After a change made through a producer's subject, the frame's hash changes only if the picture did.Read the part in question: `frame.capture` with a `region`; the whole frame only when the whole is in question (at most 4 megapixels a request). What an agent reviews is what a person sees: the capture is the target's own pixels, not a second rendering.For "what is this?", `frame.at` a pixel gives its colour and the chain back: the layer, and that layer's object. Take the object to its producer: an interface's object is a node (`ui.drew` at the same place says which, and where it was built), a world's an entity. An empty chain means no object drew there (a background, or a layer that keeps no ids); `frame.layers` says which layers keep them.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace mrender::carried
+
 export namespace mrender {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_frame_capture{{
-    {"region", "json", "[x, y, width, height] in the frame's pixels (the whole frame when none is given)", true},
+    {"region", "json", std::string_view{carried::words + 0, 80}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_frame_at{{
-    {"at", "json", "[x, y] in the frame's pixels", false},
+    {"at", "json", std::string_view{carried::words + 80, 28}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_frame_layers{{
     "{\"op\":\"frame.layers\"}",
@@ -41,9 +47,9 @@ inline constexpr std::array<std::string_view, 1> steps_ask_what_drew_a_pixel{{
     "{\"op\":\"frame.at\",\"at\":[30,70]}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{{
-    {"see-what-the-frame-is-made-of", "Read the frame's size and its layers from the back", steps_see_what_the_frame_is_made_of, "`frame.layers` gives the size, the pixels' hash and the layers from the back. A layer that reports missing images or glyphs, or effects skipped, did not draw all it was asked to: say so before judging the picture. Compare by hash first: two frames with the same hash are the same picture, and no pixels need be read. After a change made through a producer's subject, the frame's hash changes only if the picture did."},
-    {"look-at-the-pixels", "Take a corner of the frame as a picture", steps_look_at_the_pixels, "Read the part in question: `frame.capture` with a `region`; the whole frame only when the whole is in question (at most 4 megapixels a request). What an agent reviews is what a person sees: the capture is the target's own pixels, not a second rendering."},
-    {"ask-what-drew-a-pixel", "Go from a pixel back to the layer and the object that drew it", steps_ask_what_drew_a_pixel, "For \"what is this?\", `frame.at` a pixel gives its colour and the chain back: the layer, and that layer's object. Take the object to its producer: an interface's object is a node (`ui.drew` at the same place says which, and where it was built), a world's an entity. An empty chain means no object drew there (a background, or a layer that keeps no ids); `frame.layers` says which layers keep them."},
+    {"see-what-the-frame-is-made-of", "Read the frame's size and its layers from the back", steps_see_what_the_frame_is_made_of, std::string_view{carried::words + 108, 416}},
+    {"look-at-the-pixels", "Take a corner of the frame as a picture", steps_look_at_the_pixels, std::string_view{carried::words + 524, 253}},
+    {"ask-what-drew-a-pixel", "Go from a pixel back to the layer and the object that drew it", steps_ask_what_drew_a_pixel, std::string_view{carried::words + 777, 396}},
 }};
 inline constexpr meng::agent::control::Guide guide{"See which layers a frame is made of, take its pixels, and go from a pixel back to what drew it. Ask `subjects` first: the subject `frame` says what it can do (observation, the source of what it puts out) and what it cannot, control and time, which are its producers' (`ui`, `world`) and so is changing what is drawn. Vectors (a layer as SVG) are the display list's: `mrender.vector`'s SVG writer, and omui's `ui.capture` with `format: \"svg\"`.", guide_tasks};
 }  // namespace mrender

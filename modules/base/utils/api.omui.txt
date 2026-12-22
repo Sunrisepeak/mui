@@ -13,6 +13,7 @@ namespace mlibs::apart {
   using Bring = bool (*)(std::string_view kind) noexcept;
   void bring_with(Bring bring) noexcept;
   [[nodiscard]] std::string_view present(std::string_view region) noexcept;
+  void bring_data() noexcept;
 }
 == mlibs.base64
 export import mlibs.base64.api;

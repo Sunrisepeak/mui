@@ -39,6 +39,11 @@ kinds = { mark = 1, sprite = 1 }
 kind = "bin"
 main = { from = "omui.entry.player/closure" }  # the components its scripts name (build.mcpp: closure(), B7b)
 
+# The page's exceptions are WebAssembly's own (Chrome 95, Firefox 100, Safari 15.2): no `invoke_*` trampoline in
+# JavaScript around a call that may throw, a smaller program and launcher.
+[target.'cfg(os = "emscripten")'.abi]
+exceptions = "wasm"
+
 [dependencies]
 omui.entry.player = { path = "../modules/projects/omui/entry/player", features = ["no-aat-text"] }  # its faces are packed with it: OpenType layout, set horizontally
 # Its designer ships with it (omui.config.ts designer.release): dormant until the person links their own agent (D-149).

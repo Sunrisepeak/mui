@@ -87,6 +87,11 @@ bool loop(void (*tick)(void*), void* user);
 // The page's address: a parameter of its query (empty when absent), and the
 // page loaded again with one set (empty value: removed).
 [[nodiscard]] std::string query(std::string_view name);
+// The program's arguments, the switches its address gave (#/dark), without their dashes, a space apart.
+[[nodiscard]] std::string switches();
+// What the program owes after a step, for a hidden page, which gets no frames: 1 input still to be given, 2 a condition
+// waited for, 0 nothing.
+void owes(int kind);
 // A media query the page matches now: "(prefers-reduced-motion: reduce)" …
 [[nodiscard]] bool matches(std::string_view media);
 bool reload_with(std::string_view name, std::string_view value);

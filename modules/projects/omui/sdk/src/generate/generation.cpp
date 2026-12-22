@@ -119,6 +119,7 @@ struct Generation::Impl {
     std::int64_t                 next_action = 1;
     A2uiReader                   a2ui;  // an A2UI stream's surfaces, between calls
     std::unique_ptr<Replayer>    replayer;        // the design shown in place, when the application ships a replay
+    bool                         replay_read = false;
     std::string                  replay_problem;  // why the replay it names is not there to play
 
     Impl(Runtime& rt, GenerationOptions given) : runtime(rt), options(std::move(given)) {
@@ -756,8 +757,11 @@ struct Generation::Impl {
     }
 
     // ── the design shown in place (generate.replay) ──
+    // Read when first asked for, not as the application starts: a page reads its replay and its show only when a person
+    // or an agent plays it, so neither reader is part of its first frame.
     void read_replay() {
-        if (options.replay.empty()) return;
+        if (replay_read || options.replay.empty()) return;
+        replay_read = true;
         auto read = meng::agent::read_replay(options.replay, options.replay_file.empty() ? "replay" : options.replay_file);
         if (!read) {
             replay_problem = std::format("the replay this application ships does not read: {}", read.error());
@@ -778,6 +782,7 @@ struct Generation::Impl {
     }
 
     VerbResult replay(const Value& args) {
+        read_replay();
         if (!replayer)
             return std::unexpected(!replay_problem.empty() ? replay_problem
                                                            : std::string("this application ships no replay of its design: design.history.export writes one from "
@@ -818,7 +823,6 @@ struct Generation::Impl {
 Generation::Generation(Runtime& runtime, GenerationOptions options) : impl_(std::make_shared<Impl>(runtime, std::move(options))) {
     impl_->restart(impl_);
     impl_->read_pieces();
-    impl_->read_replay();
     const auto add = [&](std::string_view name, VerbFn fn) {
         const auto entry = std::ranges::find(agent::generate::catalog, name, [](const auto& op) { return op.operation.name; });
         if (entry == agent::generate::catalog.end()) return;

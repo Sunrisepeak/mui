@@ -6,6 +6,7 @@ import omui.core;
 import omui.view;
 import omui.native;
 import meng.agent.control;
+import mlibs.apart;
 
 namespace omui::agent {
 
@@ -34,6 +35,7 @@ Value operations_of(std::span<const meng::agent::control::CatalogEntry> catalog)
 }  // namespace
 
 Value api_of(Runtime& runtime) {
+    mlibs::apart::bring_data();  // the catalogs' prose, where a page carries it apart
     Value out = component_catalog();
     auto natives = parse_json(native::catalog().dump());
     out.set("natives", natives ? natives->get("modules") ? *natives->get("modules") : Value(Value::Map{}) : Value(Value::Map{}));

@@ -50,4 +50,8 @@ void bring_with(Bring bring) noexcept;
 // a program reads begins with a NUL); else once the host has brought the kind back; empty when it cannot be.
 [[nodiscard]] std::string_view present(std::string_view region) noexcept;
 
+// Every region of kind `data` brought back: for a reader of many of them (a catalog's words, the prose its parameters
+// and tasks point into), asked once before it reads them. Nothing where nothing was carried apart.
+void bring_data() noexcept;
+
 }  // namespace mlibs::apart

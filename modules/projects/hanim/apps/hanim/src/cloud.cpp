@@ -324,7 +324,7 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
                 now_.out[point] = Vec3{};
                 const auto left = static_cast<float>((1 - way) * (1 - way));
                 shade_[point] += (1 - shade_[point]) * std::min(1.0f, static_cast<float>(gone * 12));
-                lit[point] *= left * (1 + 2.5f * left * left);
+                lit[point] *= left * (1 + 0.8f * left * left);
                 hot[point] = burst.color ? std::min(1.0f, static_cast<float>(gone * 10)) : 0.0f;
             }
             now_.closed = false, now_.body = nullptr;

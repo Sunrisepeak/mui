@@ -424,7 +424,8 @@ private:
 // they are drawn; each segment bound once and kept. The playback is put where it is read by `seek`.
 class Recorder {
 public:
-    // Where the moment last recorded has an object on the stage, and the colour and size it has there.
+    // Where the moment last recorded has an object on the stage, and the colour (its opacity in it; a gradient's, the
+    // middle of its colours) and size it has there.
     struct Shown {
         std::size_t object = 0;
         Vec2        at{};

@@ -398,9 +398,9 @@ struct Studio::Data {
                 const auto  dx = static_cast<float>(x + 0.5 - at.x), dy = static_cast<float>(y + 0.5 - at.y);
                 const float near = 1 - std::sqrt(dx * dx + dy * dy) / reach;
                 if (near <= 0) continue;
-                // Through a ball of lit air, more of it toward its middle.
+                // Through a ball of lit air, much more of it toward its middle.
                 mlibs::math::Vec3& pixel = light[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)];
-                pixel = pixel + colour * (shows * near * near * near);
+                pixel = pixel + colour * (shows * near * near * near * near);
             }
     }
     mrender::mesh::Glow glow;
@@ -426,7 +426,9 @@ struct Studio::Data {
             lamp.colour = stage->materials[one.material].base;
             lamp.intensity = one.glow * std::min(1.0f, mlibs::math::dot(side, side));
             static_cast<void>(stage->scene.set(lamp));
-            stage->lamps.push_back({.at = lamp.at, .colour = lamp.colour * lamp.intensity, .reach = one.reach});
+            // For points and the air, which only add light, a lamp's strength levels off: ten times the glow is not ten times
+            // the light in the picture.
+            stage->lamps.push_back({.at = lamp.at, .colour = lamp.colour * (lamp.intensity / (1 + 0.5f * lamp.intensity)), .reach = one.reach});
         }
         for (WorldScene::Placed& one : stage->characters) {
             const auto* anchor = stage->scene.find(one.anchor);
@@ -969,7 +971,8 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
     for (const Recorder::Shown& one : recorder.shown()) {
         const ObjectSpec& object = document.objects[one.object];
         if (object.glow <= 0 || one.color.a <= 0) continue;
-        near.push_back({{one.at.x * scale, one.at.y * scale}, static_cast<float>(object.reach * scale), point_of(linear_of(one.color)) * static_cast<float>(object.glow * one.color.a)});
+        const double strength = object.glow * one.color.a * std::min(1.0, one.scale);  // one gone small gives as much less
+        near.push_back({{one.at.x * scale, one.at.y * scale}, static_cast<float>(object.reach * scale), point_of(linear_of(one.color)) * static_cast<float>(strength)});
         if (document.look.haze > 0) hazy(light, width, height, near.back().at, near.back().reach, near.back().colour);
     }
     for (int y = 0; y < height; ++y) {

@@ -239,11 +239,20 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
         if (!drawn) return drawn;
         if (const auto& parts = frame->geometry.parts; !parts.empty()) {
             const auto filled = std::ranges::find_if(parts, [](const FramePart& part) { return part.fill.has_value(); });
+            Rgba colour = filled != parts.end() ? *filled->fill : Rgba{0, 0, 0, 0};
+            if (const auto found = stage.fills_.find(frame->segment_index); found != stage.fills_.end() && !found->second.from.stops.empty()) {
+                const auto& stops = found->second.from.stops;
+                const Rgba middle = stops[stops.size() / 2].second;
+                colour = {middle.r, middle.g, middle.b, colour.a * middle.a};
+            }
+            if (frame->effects)
+                for (const auto& effect : frame->effects->effects())
+                    if (effect.id == "opacity" && effect.offset < frame->effect_values.size()) colour.a *= std::clamp(frame->effect_values[effect.offset], 0.0f, 1.0f);
             const Vec2 at = place_of(frame->geometry);
             const auto seen = !stage.pinned_[index] && !stage.views_.empty() ? stage.view(back) : mlibs::geom::Affine{};
             shown_.push_back({.object = index,
                               .at = {seen.a * at.x + seen.c * at.y + seen.e, seen.b * at.x + seen.d * at.y + seen.f},
-                              .color = filled != parts.end() ? *filled->fill : Rgba{0, 0, 0, 0},
+                              .color = colour,
                               .scale = std::abs(parts.front().local.sx) * std::sqrt(std::abs(static_cast<double>(seen.a * seen.d - seen.b * seen.c)))});
         }
     }

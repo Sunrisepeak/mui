@@ -76,6 +76,9 @@ std::string placed(std::string text, const fs::path& directory, const fs::path& 
     return text;
 }
 
+// What a trial's programs are run with beside what this one has.
+using Variables = std::vector<std::pair<std::string, std::string>>;
+
 // A program that runs beside a trial, ended with it.
 struct Serving {
     std::optional<os::process::process> program;
@@ -108,9 +111,6 @@ std::vector<std::string> arguments_of(const json& listed, const fs::path& direct
     for (const auto& arg : listed) out.push_back(placed(arg.get<std::string>(), directory, root));
     return out;
 }
-
-// What a trial's programs are run with beside what this one has.
-using Variables = std::vector<std::pair<std::string, std::string>>;
 
 // ./<name> PATH…: what a static host of `directory` sends for each path. A whole address from `base` is its path;
 // a query and a fragment are not the host's; a directory is its index.html; a file that is no text is said with

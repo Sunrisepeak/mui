@@ -251,7 +251,7 @@ Envelope Runtime::invoke(std::string_view verb, const Invocation& given) {
 
 std::optional<std::uint64_t> Runtime::pointer_gesture() const {
     const Impl& d = *impl_;
-    return d.held ? std::optional<std::uint64_t>(d.presses) : std::nullopt;
+    return d.dispatching->held ? std::optional<std::uint64_t>(d.dispatching->press) : std::nullopt;
 }
 
 std::optional<Actor> Runtime::acting() const {

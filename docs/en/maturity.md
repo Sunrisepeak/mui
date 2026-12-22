@@ -19,7 +19,7 @@ A capability below its package's label is marked in its project's feature table 
 | mrender | 12 | 11 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
-| mlibs | 34 | 14 | 1 |
+| mlibs | 35 | 14 | 1 |
 | examples | 11 | 0 | 0 |
 | magent | 4 | 0 | 0 |
 | build plugins (mcpp) | 1 | 0 | 0 |
@@ -178,6 +178,7 @@ A capability below its package's label is marked in its project's feature table 
 | `mlibs.crypto` | [modules/base/crypto](../../modules/base/crypto) | preview |
 | `mlibs.signal` | [modules/base/signal](../../modules/base/signal) | preview |
 | `mlibs.image` | [modules/base/image](../../modules/base/image) | stable |
+| `mlibs.input` | [modules/base/input](../../modules/base/input) | stable |
 | `mlibs.json` | [modules/base/json](../../modules/base/json) | stable |
 | `mlibs.lottie` | [modules/base/lottie](../../modules/base/lottie) | preview |
 | `mlibs.project` | [modules/base/project](../../modules/base/project) | preview |

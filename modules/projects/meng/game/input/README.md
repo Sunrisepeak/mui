@@ -5,12 +5,12 @@ Devices to a game's actions, sampled once a frame.
 ```cpp
 import meng.input;
 
-meng::Bindings b;
-b.key(code_left, meng::Axis{0, -1});       // axis 0 toward −1
-b.key(code_space, meng::Button{0});        // button 0
-b.pointer_x(meng::Axis{1, 1});             // axis 1: the pointer, across
+mlibs::input::Bindings b;  // the one input model's (modules/base/input)
+b.key(mlibs::input::Key::left, mlibs::input::Axis{0, -1});  // axis 0 toward −1
+b.key(mlibs::input::Key::space, mlibs::input::Button{0});   // button 0
+b.pointer_x(mlibs::input::Axis{1, 1});                      // axis 1: the pointer, across
 meng::Sampler in(b);
-in.key(code, down);                         // as the host delivers them
+in.key(mlibs::input::Key::left, down);      // as the host delivers them
 const meng::Actions a = in.sample();       // once a frame: plain data
 ```
 
@@ -20,4 +20,4 @@ const meng::Actions a = in.sample();       // once a frame: plain data
 - **The last device steers:** a key or a stick that moves an axis puts the pointer aside (`pointer_x` −1) until the pointer moves again, so a player who reached for the keys is not held where the mouse rests.
 - **Recordings as text:** one frame a line, readable and writable by people and agents (`to_text`, `from_text`).
 
-The standard library alone; `meng.ui` feeds it from openmui's events.
+The standard library and [mlibs.input](../../../../base/input) (the events, keys and bindings, the one input model); `meng.ui` feeds it from the interface's events.

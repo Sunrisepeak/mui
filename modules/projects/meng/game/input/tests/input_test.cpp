@@ -7,22 +7,27 @@ import meng.input;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
+using mlibs::input::Axis;
+using mlibs::input::Button;
+using mlibs::input::GamepadAxis;
+using mlibs::input::GamepadButton;
+using mlibs::input::MouseButton;
 
 namespace {
-enum Code : std::uint32_t { left = 1, right = 2, space = 3 };
+constexpr auto left = mlibs::input::Key::left, right = mlibs::input::Key::right, space = mlibs::input::Key::space;
 }
 
 UTest cases{"meng.input", [] {
 
     auto bindings = [] {
-        meng::Bindings b;
-        b.key(left, meng::Axis{0, -1});
-        b.key(right, meng::Axis{0, 1});
-        b.key(space, meng::Button{0});
-        b.pad_button(0, meng::Button{0});
-        b.pad_axis(0, meng::Axis{0, 1});
-        b.pointer_x(meng::Axis{1, 1});
-        b.mouse(1, meng::Button{0});
+        mlibs::input::Bindings b;
+        b.key(left, Axis{0, -1});
+        b.key(right, Axis{0, 1});
+        b.key(space, Button{0});
+        b.pad_button(GamepadButton::south, Button{0});
+        b.pad_axis(GamepadAxis::left_x, Axis{0, 1});
+        b.pointer_x(Axis{1, 1});
+        b.mouse(MouseButton::left, Button{0});
         return b;
     };
 
@@ -40,7 +45,7 @@ UTest cases{"meng.input", [] {
         expect(c.down(0) && !c.went_down(0)) << "held, not pressed again";
         in.key(space, false);
         (void)in.sample();
-        in.mouse(1, true);
+        in.mouse(MouseButton::left, true);
         expect(in.sample().went_down(0)) << "the left button is bound to it too";
     };
 
@@ -51,9 +56,9 @@ UTest cases{"meng.input", [] {
         in.key(right, true);
         expect(eq(in.sample().axes[0], std::int16_t{0}));
         in.key(left, false);
-        in.pad_axis(0, 0.1);  // inside the dead zone: the key's
+        in.pad_axis(GamepadAxis::left_x, 0.1);  // inside the dead zone: the key's
         expect(eq(in.sample().axes[0], std::int16_t{32767}));
-        in.pad_axis(0, -0.5);
+        in.pad_axis(GamepadAxis::left_x, -0.5);
         expect(eq(in.sample().axes[0], std::int16_t{-16384}));
         in.pointer(0.25, 0.5);
         const auto p = in.sample();
@@ -81,23 +86,23 @@ UTest cases{"meng.input", [] {
     };
 
     "a gamepad: a button presses, a d-pad pushes an axis as keys do, a repeat changes nothing"_test = [&] {
-        meng::Bindings b;
-        b.pad_button(15, meng::Axis{0, -1});  // d-pad left
-        b.pad_button(16, meng::Axis{0, 1});   // d-pad right
-        b.pad_button(0, meng::Button{2});     // south
+        mlibs::input::Bindings b;
+        b.pad_button(GamepadButton::dpad_left, Axis{0, -1});
+        b.pad_button(GamepadButton::dpad_right, Axis{0, 1});
+        b.pad_button(GamepadButton::south, Button{2});
         meng::Sampler in(b);
-        in.pad_button(15, true);
-        in.pad_button(15, true);
+        in.pad_button(GamepadButton::dpad_left, true);
+        in.pad_button(GamepadButton::dpad_left, true);
         expect(eq(in.sample().axes[0], std::int16_t{-32767}));
-        in.pad_button(16, true);
+        in.pad_button(GamepadButton::dpad_right, true);
         expect(eq(in.sample().axes[0], std::int16_t{0}));
-        in.pad_button(15, false);
-        in.pad_button(0, true);
+        in.pad_button(GamepadButton::dpad_left, false);
+        in.pad_button(GamepadButton::south, true);
         const auto a = in.sample();
         expect(a.axes[0] == 32767 && a.went_down(2)) << std::format("{}", a.axes[0]);
         in.clear();
         expect(eq(in.sample().axes[0], std::int16_t{0}));
-        in.pad_button(16, true);  // after a clear, a press counts again
+        in.pad_button(GamepadButton::dpad_right, true);  // after a clear, a press counts again
         expect(eq(in.sample().axes[0], std::int16_t{32767}));
     };
 

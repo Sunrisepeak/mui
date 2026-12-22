@@ -1,13 +1,13 @@
-// omui.core:keys — keys, modifiers, and the chords contracts bind.
+// mlibs.input:keys — keys, modifiers, and the chords bindings are written in.
 //
-// Contracts write key bindings as text ("Right|Up", "Alt+Down", "Mod+S");
-// `Mod` is the platform's primary modifier (Ctrl, or Cmd on macOS), chosen by
-// the host, so a contract never names a platform.
-export module omui.core:keys;
+// Bindings are written as text ("Right|Up", "Alt+Down", "Mod+S"); `Mod` is the platform's primary modifier (Control,
+// or Command on Apple's), which whoever knows the platform says (`set_primary_modifier`), so that a binding never
+// names a platform.
+export module mlibs.input:keys;
 
 import std;
 
-export namespace omui {
+export namespace mlibs::input {
 
 enum class Key : std::uint16_t {
     unknown,
@@ -44,8 +44,9 @@ struct Modifiers {
 [[nodiscard]] std::string_view name(Key k) noexcept;      // "A", "PageUp", "F5"
 [[nodiscard]] std::optional<Key> parse_key(std::string_view text) noexcept;
 
-// What `Mod` means on the platform the interface follows (set_platform): Command on Apple's, else Control.
+// What `Mod` means where the bindings are read: Control until said otherwise.
 [[nodiscard]] Modifier primary_modifier() noexcept;
+void set_primary_modifier(Modifier primary) noexcept;
 
 struct Chord {
     Key       key = Key::unknown;
@@ -61,4 +62,4 @@ struct Chord {
 // Alternatives: "Right|Up", "Enter|Space"
 [[nodiscard]] std::optional<std::vector<Chord>> parse_chords(std::string_view text);
 
-}  // namespace omui
+}  // namespace mlibs::input

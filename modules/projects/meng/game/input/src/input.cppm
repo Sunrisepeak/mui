@@ -1,11 +1,11 @@
 // meng.input — devices to a game's actions, sampled once a frame.
 //
-//     meng::Bindings b;
-//     b.key(key::left, meng::Axis{0, -1});      // axis 0 toward −1
-//     b.key(key::space, meng::Button{0});       // button 0: launch
-//     b.pointer_x(meng::Axis{1, 1});            // axis 1: where the pointer is, across
+//     mlibs::input::Bindings b;
+//     b.key(mlibs::input::Key::left, mlibs::input::Axis{0, -1});  // axis 0 toward −1
+//     b.key(mlibs::input::Key::space, mlibs::input::Button{0});   // button 0: launch
+//     b.pointer_x(mlibs::input::Axis{1, 1});                      // axis 1: where the pointer is, across
 //     meng::Sampler in(b);
-//     in.key(code, true);                        // as the host delivers them
+//     in.key(mlibs::input::Key::left, true);                      // as the host delivers them
 //     const meng::Actions a = in.sample();      // once a frame: plain data
 //
 // Held, pressed (down since the last sample) and released bits for up to 32
@@ -16,6 +16,7 @@
 export module meng.input;
 
 import std;
+export import mlibs.input;  // the devices and the bindings, the one input model
 
 export namespace meng {
 
@@ -36,56 +37,27 @@ struct Actions {
 };
 static_assert(std::has_unique_object_representations_v<Actions>, "actions are recorded and hashed as bytes");
 
-struct Button {
-    std::int32_t index = 0;
-};
-struct Axis {
-    std::int32_t index = 0;
-    std::int32_t sign = 1;  // a key pushes the axis toward −1 or +1
-};
-
-// What each device input means to the game.
-class Bindings {
-public:
-    void key(std::uint32_t code, Button b) { keys_.push_back({code, b.index, -1, 0}); }
-    void key(std::uint32_t code, Axis a) { keys_.push_back({code, -1, a.index, a.sign}); }
-    void pad_button(std::int32_t index, Button b) { pads_.push_back({static_cast<std::uint32_t>(index), b.index, -1, 0}); }
-    void pad_button(std::int32_t index, Axis a) { pads_.push_back({static_cast<std::uint32_t>(index), -1, a.index, a.sign}); }  // a d-pad
-    void pad_axis(std::int32_t index, Axis a) { axes_.push_back({static_cast<std::uint32_t>(index), -1, a.index, a.sign}); }
-    void mouse(std::int32_t button, Button b) { mice_.push_back({static_cast<std::uint32_t>(button), b.index, -1, 0}); }  // 1 left, 2 right, 3 middle
-    void pointer_x(Axis a) { pointer_x_ = a; }
-
-private:
-    friend class Sampler;
-    struct Binding {
-        std::uint32_t source;
-        std::int32_t  button, axis, sign;
-    };
-    std::vector<Binding> keys_, pads_, axes_, mice_;
-    std::optional<Axis>  pointer_x_;
-};
-
 class Sampler {
 public:
-    explicit Sampler(Bindings bindings) : b_(std::move(bindings)) {}
+    explicit Sampler(mlibs::input::Bindings bindings) : b_(std::move(bindings)) {}
     // As the host delivers them, between samples.
-    void key(std::uint32_t code, bool down);
-    void pad_button(std::int32_t index, bool down);
-    void pad_axis(std::int32_t index, double value);  // −1 … 1
+    void key(mlibs::input::Key k, bool down);
+    void pad_button(mlibs::input::GamepadButton button, bool down);
+    void pad_axis(mlibs::input::GamepadAxis axis, double value);  // −1 … 1
     void pointer(double x, double y);                 // 0 … 1 of the game's area; outside: gone
     void wheel(std::int32_t notches);                 // + away from the user
-    void mouse(std::int32_t button, bool down);       // 1 left, 2 right, 3 middle
+    void mouse(mlibs::input::MouseButton button, bool down);
     void clear();                                     // focus lost: nothing held
     // This frame's actions; pressed and released start again.
     [[nodiscard]] Actions sample();
 
 private:
     void button(std::int32_t index, bool down);
-    Bindings                          b_;
+    mlibs::input::Bindings            b_;
     std::uint32_t                     held_ = 0, pressed_ = 0, released_ = 0;
-    std::vector<std::uint32_t>        keys_down_;
-    std::uint64_t                     pads_down_ = 0;  // pad buttons held (by index < 64)
-    std::array<double, 8>             pad_axes_{};
+    std::vector<mlibs::input::Key>    keys_down_;
+    std::uint64_t                     pads_down_ = 0;  // pad buttons held, a bit a button
+    std::array<double, mlibs::input::gamepad_axes> pad_axes_{};
     std::array<std::int32_t, 4>       key_axes_{};
     std::int16_t                      px_ = -1, py_ = -1;
     std::int32_t                      wheel_ = 0;

@@ -8,24 +8,24 @@ namespace {
 
 using omui::Key;
 
-meng::Bindings bindings() {
-    meng::Bindings made;
-    for (const Key left : {Key::a, Key::left}) made.key(meng::ui::code(left), meng::Axis{0, -1});
-    for (const Key right : {Key::d, Key::right}) made.key(meng::ui::code(right), meng::Axis{0, 1});
-    for (const Key up : {Key::w, Key::up}) made.key(meng::ui::code(up), meng::Axis{1, -1});
-    for (const Key down : {Key::s, Key::down}) made.key(meng::ui::code(down), meng::Axis{1, 1});
-    made.key(meng::ui::code(Key::space), meng::Button{shoot_button});
-    made.mouse(1, meng::Button{shoot_button});
+mlibs::input::Bindings bindings() {
+    mlibs::input::Bindings made;
+    for (const Key left : {Key::a, Key::left}) made.key(left, mlibs::input::Axis{0, -1});
+    for (const Key right : {Key::d, Key::right}) made.key(right, mlibs::input::Axis{0, 1});
+    for (const Key up : {Key::w, Key::up}) made.key(up, mlibs::input::Axis{1, -1});
+    for (const Key down : {Key::s, Key::down}) made.key(down, mlibs::input::Axis{1, 1});
+    made.key(Key::space, mlibs::input::Button{shoot_button});
+    made.mouse(mlibs::input::MouseButton::left, mlibs::input::Button{shoot_button});
     // A gamepad: the left stick (or the d-pad) moves, A or the right trigger shoots where the gun points.
     using omui::GamepadAxis, omui::GamepadButton;
-    made.pad_axis(meng::ui::pad(GamepadAxis::left_x), meng::Axis{0, 1});
-    made.pad_axis(meng::ui::pad(GamepadAxis::left_y), meng::Axis{1, 1});
-    made.pad_button(meng::ui::pad(GamepadButton::dpad_left), meng::Axis{0, -1});
-    made.pad_button(meng::ui::pad(GamepadButton::dpad_right), meng::Axis{0, 1});
-    made.pad_button(meng::ui::pad(GamepadButton::dpad_up), meng::Axis{1, -1});
-    made.pad_button(meng::ui::pad(GamepadButton::dpad_down), meng::Axis{1, 1});
-    made.pad_button(meng::ui::pad(GamepadButton::south), meng::Button{shoot_button});
-    made.pad_button(meng::ui::pad(GamepadButton::right_trigger), meng::Button{shoot_button});
+    made.pad_axis(GamepadAxis::left_x, mlibs::input::Axis{0, 1});
+    made.pad_axis(GamepadAxis::left_y, mlibs::input::Axis{1, 1});
+    made.pad_button(GamepadButton::dpad_left, mlibs::input::Axis{0, -1});
+    made.pad_button(GamepadButton::dpad_right, mlibs::input::Axis{0, 1});
+    made.pad_button(GamepadButton::dpad_up, mlibs::input::Axis{1, -1});
+    made.pad_button(GamepadButton::dpad_down, mlibs::input::Axis{1, 1});
+    made.pad_button(GamepadButton::south, mlibs::input::Button{shoot_button});
+    made.pad_button(GamepadButton::right_trigger, mlibs::input::Button{shoot_button});
     return made;
 }
 

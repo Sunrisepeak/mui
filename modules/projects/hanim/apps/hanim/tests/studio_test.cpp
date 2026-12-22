@@ -311,6 +311,27 @@ UTest cases{"hanim.studio", [] {
         expect(text.contains("a morph is all of them")) << text;
     };
 
+    "what moves fast is a streak, not a row of itself: as many looks as it needs, unless they are counted; what stands is looked at no more"_test = [] {
+        // A bar crossing 200 pixels in a frame of a 180° shutter: 100 of them exposed.
+        const auto ripple = [](std::string_view shutter) {
+            const auto document = hanim::document::read(std::format(R"json({{"version": 1, "size": [320, 40], "background": "#000000", "look": {{"shutter": {}, "rate": 30}},
+                "objects": [{{"id": "bar", "shape": {{"rect": [6, 30]}}, "fill": "#ffffff", "at": [20, 20]}}], "program": {{"do": "move_to", "object": "bar", "to": [270, 20], "duration": 0.041666667, "ease": "linear"}}}})json", shutter), studio::extensions());
+            expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+            auto opened = studio::Studio::open(*document);
+            expect(fatal(opened.has_value()));
+            mrender::raster::Surface surface(320, 40);
+            expect(fatal(opened->render(hanim::seconds(0), surface).has_value()));
+            // Within the streak, how far one column is from the next.
+            int most = 0;
+            for (int x = 35; x < 105; ++x) most = std::max(most, std::abs(int(surface.at(x, 20).r) - int(surface.at(x + 1, 20).r)));
+            expect(surface.at(70, 20).r > 20) << "it is there";
+            return most;
+        };
+        const int needed = ripple(R"({"angle": 180})"), eight = ripple(R"({"angle": 180, "samples": 8})");
+        expect(needed <= 12) << "columns " << needed << " levels apart";
+        expect(eight > 60) << "counted, as written: " << eight;
+    };
+
     "variants: one value set several ways, each read again; a wrong one carries its problem, a pointer to nowhere refuses all"_test = [] {
         const std::string text = example();
         const std::vector<std::string> values{"0", "4", "\"x\""};

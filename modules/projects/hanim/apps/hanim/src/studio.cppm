@@ -159,6 +159,8 @@ public:
 private:
     struct Data;
     explicit Studio(std::unique_ptr<Data> data) noexcept;
+    // How far, in the picture's pixels, what moves the most goes between two moments.
+    [[nodiscard]] std::expected<double, Problems> farthest(seconds from, seconds to, int width, int height);
     // Opened, or why not; `meets` the step refused, when it is that it moves what another still does.
     [[nodiscard]] static std::expected<Studio, Problems> open_once(const Document& document, std::optional<std::string>& meets);
     std::unique_ptr<Data> data_;

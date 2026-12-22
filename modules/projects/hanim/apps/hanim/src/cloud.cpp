@@ -314,14 +314,17 @@ void Cloud::shade(const Set& set, const Eye& eye, std::vector<float>& out) const
         if (faces.x == 0 && faces.y == 0 && faces.z == 0) continue;
         // Its edge is bright, where the eye looks along it through more of it; a closed form's far side is behind it.
         const float facing = mlibs::math::dot(faces, normalized(eye.at - set.at[point])), away = 1 - std::abs(facing);
+        // Where a body turns from the eye its points stand closer together in the picture, without end at its very edge:
+        // each gives as much less, so that its surface is as bright as it is said to be, not as its points are many.
+        const float spread = 1.55f * std::max(std::abs(facing), 0.12f);
         if (cover) {
             // A figure's outline, whatever parts it is made of; between them, a little of how each is turned.
             const float edge = cover->edge(set.at[point]);
-            out[point] = cover->hides(set.at[point]) ? 0 : 1 - rim + rim * (0.3f + 0.35f * away + 1.9f * edge * edge);
+            out[point] = cover->hides(set.at[point]) ? 0 : 1 - rim + rim * spread * (0.45f + 0.35f * away + 2.2f * edge * edge);
             continue;
         }
         out[point] = 1 - rim + rim * (0.3f + 2.7f * away * away * away);
-        if (set.closed) out[point] *= 0.06f + 0.94f * smooth(-0.15f, 0.2f, facing);
+        if (set.closed) out[point] = (1 - rim + rim * spread * (0.4f + 2.2f * away * away)) * (0.06f + 0.94f * smooth(-0.15f, 0.2f, facing));
     }
 }
 

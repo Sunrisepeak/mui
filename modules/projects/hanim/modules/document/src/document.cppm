@@ -114,6 +114,7 @@ struct LookSpec {
     double bloom_threshold = 0.8, bloom_radius = 0, bloom_strength = 0.6;  // a radius in pixels; 0: none
     double exposure = 1;
     std::optional<Shutter> shutter;
+    bool counted = false;     // the shutter's samples are as many as written; not: as many as what moves needs, from them up
     double rate = 60;
     double vignette = 0;      // how much darker the corners are (0 … 1)
     double haze = 0;          // how much of the lamps' light the air shows (0: clear)

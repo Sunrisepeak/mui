@@ -561,8 +561,10 @@ struct Studio::Data {
     std::vector<std::shared_ptr<const mlibs::geom::Drawn>> loaded;  // the shapes' meshes the device holds, place by place
     // How the world is drawn, by whichever way a frame is made: its background, the light from everywhere, four looks a
     // pixel — or one, `aside` of its middle, where the instants of a shutter are the looks.
-    [[nodiscard]] mrender::mesh::Options drawn_with(mlibs::math::Vec3 background, std::optional<mlibs::math::Vec2> aside = {}) const noexcept {
-        return {.background = background, .ambient = from_everywhere(), .jitter = aside.value_or(mlibs::math::Vec2{}), .samples = aside ? 1u : 4u};
+    // `time`: the moment drawn, which the rays of a reflection are drawn from: grain that goes on, as a film's does.
+    [[nodiscard]] mrender::mesh::Options drawn_with(mlibs::math::Vec3 background, double time, std::optional<mlibs::math::Vec2> aside = {}) const noexcept {
+        return {.background = background, .ambient = from_everywhere(), .shadows = document.world->shadows, .jitter = aside.value_or(mlibs::math::Vec2{}), .samples = aside ? 1u : 4u,
+                .occlusion_seed = std::bit_cast<std::uint64_t>(time), .reflection_rays = document.world->reflections ? (aside ? 2u : 6u) : 0u};
     }
     [[nodiscard]] mlibs::math::Vec3 from_everywhere() const noexcept { return document.world->ambient ? point_of(linear_of(*document.world->ambient)) : mrender::mesh::Options{}.ambient; }
     // The background at a pixel, in light: one colour, or from the middle's to the edges'.
@@ -1206,7 +1208,7 @@ std::expected<void, Problems> Studio::draw_world(seconds time, mlibs::rhi::Devic
 // One instant of the stage as light (linear, not held to 1), a row after a row from the top: the world's, the points over
 // it, the plane's objects over both.
 std::span<const mlibs::geom::Bvh* const> Studio::Data::shaded(std::span<const mlibs::geom::ClusteredMesh* const> meshes) {
-    if (!document.world->shadows) return {};
+    if (!document.world->shadows && !document.world->reflections) return {};
     shade.trees.assign(meshes.size(), nullptr), shade.bent.clear(), shade.bent.reserve(meshes.size());
     const auto lamp = [&](mrender::scene::Id id) { return std::ranges::contains(stage->lit, id, &WorldScene::Lit::node); };
     std::set<std::uint32_t> moving;  // a character's meshes: bent anew at each moment
@@ -1279,7 +1281,7 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
         mrender::mesh::Pass pass;
         const Vec3 flat = point_of(linear_of(document.background));
         pass.draw(cut_scene, seen, view, {.meshes = meshes, .materials = stage->materials, .trees = shaded(meshes), .textures = stage->texture_list}, targets,
-                  drawn_with(flat, aside));
+                  drawn_with(flat, time.count(), aside));
         // What is drawn goes into the air as the points do; behind it all, the background, by how much of it a pixel shows.
         if (document.edges || eye.fade > 0) {
             const auto wide = static_cast<std::size_t>(width);
@@ -1519,7 +1521,7 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
     d.targets.resize(width, height);
     mrender::mesh::Pass pass;  // a pass of its own each time: a moment is drawn the same however it was reached
     pass.draw(d.cut_scene, seen, view, {.meshes = meshes, .materials = d.stage->materials, .trees = d.shaded(meshes), .textures = d.stage->texture_list}, d.targets,
-              d.drawn_with(point_of(linear_of(background))));
+              d.drawn_with(point_of(linear_of(background)), time.count()));
     mrender::mesh::objects(d.targets, d.world_objects);
     d.world_picture = {.rgba = d.targets.colour, .width = width, .height = height, .objects = d.world_objects};
     const std::array layers{mrender::FrameLayer{.name = "world", .picture = &d.world_picture},

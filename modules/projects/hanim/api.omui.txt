@@ -2028,7 +2028,7 @@ export import :direct;
 export import :define;
 == hanim.timeline:define
 namespace hanim::timeline {
-  inline constexpr std::array<std::string_view, 2> define_kinds{…};
+  inline constexpr std::array<std::string_view, 3> define_kinds{…};
   [[nodiscard]] std::string_view define_types();
 }
 == hanim.timeline:direct

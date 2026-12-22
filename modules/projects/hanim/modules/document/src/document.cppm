@@ -379,6 +379,7 @@ struct WorldSpec {
     double light_strength = 1;
     std::optional<Rgba> ambient;
     bool shadows = false;                       // what stands between a light and a surface keeps the light from it
+    bool reflections = false;                   // a smooth surface shows the meshes about it
     std::vector<NodeSpec> nodes;
 };
 class Linked;          // what a stage finds from others (below)

@@ -221,6 +221,8 @@ export interface Animation {
         light?: Vec3 | { toward?: Vec3; color?: Color; strength?: number };
         ambient?: Color;
         shadows?: boolean;
+        /** A surface of a `roughness` up to 0.5 shows the meshes about it: water at night, a polished floor. */
+        reflections?: boolean;
         nodes: WorldNode[];
     };
     program: Step;

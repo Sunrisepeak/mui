@@ -358,6 +358,105 @@ struct Raster {
         return static_cast<float>(free) / static_cast<float>(options.occlusion_rays);
     }
 
+    // `light`, and what the lamps send a matt surface beside it, each unless something is between.
+    Vec3 falling(Vec3 light, Vec3 normal, Vec3 place) noexcept {
+        // A ray starts a little off the surface, or it meets the surface it left.
+        const Vec3 lifted = place + normal * 2e-3f;
+        for (const Lamp& lamp : lamps) {
+            if (lamp.kind == scene::LightKind::sun) {
+                const float facing = -math::dot(normal, lamp.toward);
+                if (facing > 0 && !(options.shadows && !casters.empty() && hidden_from(lifted, -lamp.toward, std::numeric_limits<float>::max()))) light = light + lamp.colour * facing;
+                continue;
+            }
+            const Vec3 to = lamp.at - place;
+            const float apart = math::length(to);
+            if (!(apart < lamp.range) || !(apart > 0)) continue;
+            const Vec3 along = to * (1.0f / apart);
+            const float facing = math::dot(normal, along);
+            if (!(facing > 0)) continue;
+            if (lamp.kind == scene::LightKind::spot && -math::dot(along, lamp.toward) < lamp.cone_cosine) continue;
+            if (options.shadows && !casters.empty() && hidden_from(lifted, along, apart)) continue;
+            const float near = 1.0f - (apart / lamp.range) * (apart / lamp.range);
+            light = light + lamp.colour * (lamp.physical ? facing * lamp.physical_share(apart, along) : facing * near * near);
+        }
+        return light;
+    }
+
+    // The light of what a ray meets: what that gives off, and what the lights send it, taken as matt and of its own colour
+    // (its pictures' where the mesh has its places in them). Nothing met: none.
+    std::optional<Vec3> seen_along(Vec3 from, Vec3 way) noexcept {
+        const geom::Ray ray{from, way};
+        const Caster* met = nullptr;
+        geom::RayHit hit{.item = 0, .distance = std::numeric_limits<float>::max()};
+        geom::Ray within;
+        for (const Caster& one : casters) {
+            const std::optional<float> box = geom::meet(ray, one.bounds);
+            if (!box || *box > hit.distance) continue;
+            const geom::Ray own{math::point(one.back, from), math::direction(one.back, way)};
+            if (const auto found = meet(own, *one.mesh, *one.tree, one.material, one.picture, hit.distance); found && found->distance < hit.distance) met = &one, hit = *found, within = own;
+        }
+        if (!met) return std::nullopt;
+        const geom::Mesh& mesh = *met->mesh;
+        const std::array<std::uint32_t, 3> corner{mesh.indices[hit.item * 3], mesh.indices[hit.item * 3 + 1], mesh.indices[hit.item * 3 + 2]};
+        const Vec3 first = mesh.positions[corner[0]], second = mesh.positions[corner[1]], third = mesh.positions[corner[2]];
+        const Vec3 face = math::cross(second - first, third - first), there = within.from + within.along * hit.distance;
+        const float whole = math::dot(face, face);
+        if (!(whole > 0)) return std::nullopt;
+        const float by_second = math::dot(math::cross(there - first, third - first), face) / whole, by_third = math::dot(math::cross(second - first, there - first), face) / whole, by_first = 1 - by_second - by_third;
+        const auto between = [&]<class T>(const std::vector<T>& each) { return each[corner[0]] * by_first + each[corner[1]] * by_second + each[corner[2]] * by_third; };
+        const auto held = [&](std::size_t count) { return corner[0] < count && corner[1] < count && corner[2] < count; };
+        const Vec3 own = held(mesh.normals.size()) ? between(mesh.normals) : face;
+        Vec3 normal = math::normalized(math::direction(math::transposed(met->back), own));
+        if (math::dot(normal, way) > 0) normal = -normal;
+        Vec3 colour{1, 1, 1}, gives{0, 0, 0};
+        if (met->material) {
+            const Material& other = *met->material;
+            colour = other.base, gives = other.emissive;
+            const std::vector<Vec2>& uvs = other.placing.base.set ? mesh.second_uvs : mesh.uvs;
+            if (met->picture && held(uvs.size())) colour = math::scaled(colour, met->picture->at(other.placing.base.of(uvs[corner[0]] * by_first + uvs[corner[1]] * by_second + uvs[corner[2]] * by_third), 1));
+            if (held(mesh.colours.size())) {
+                const auto of = [&](std::size_t which) { return Vec3{mesh.colours[corner[which]].x, mesh.colours[corner[which]].y, mesh.colours[corner[which]].z}; };
+                colour = math::scaled(colour, of(0) * by_first + of(1) * by_second + of(2) * by_third);
+            }
+            if (other.unlit) return colour + gives;
+        }
+        return math::scaled(colour, falling(from_all_about(normal), normal, from + way * hit.distance)) + gives;
+    }
+
+    // What a smooth surface shows of the things about it (`Options::reflection_rays`): the small faces a ray may leave by
+    // are drawn among those the eye sees (Heitz, 2018), each ray's light by how much such a face mirrors.
+    Vec3 shown_of_others(Vec3 normal, Vec3 place, Vec3 toward_eye) noexcept {
+        if (options.reflection_rays == 0 || casters.empty() || material.roughness > options.reflection_rough) return {0, 0, 0};
+        const float seen = math::dot(normal, toward_eye);
+        if (!(seen > 0)) return {0, 0, 0};
+        math::SplitMix64 random{math::mix64(math::mix64(options.occlusion_seed ^ 0x6d6972726f72u) + at_pixel)};
+        const Vec3  aside = math::normalized(math::cross(std::abs(normal.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}, normal)), other = math::cross(normal, aside), lifted = place + normal * 2e-3f;
+        const float rough = std::clamp(material.roughness, 0.0f, 1.0f), spread = std::max(rough * rough, 1e-4f);
+        const Vec3  eye_here{math::dot(toward_eye, aside), math::dot(toward_eye, other), seen};
+        const Vec3  drawn = math::normalized(Vec3{eye_here.x * spread, eye_here.y * spread, eye_here.z});
+        const float level = drawn.x * drawn.x + drawn.y * drawn.y;
+        const Vec3  one = level > 1e-12f ? Vec3{-drawn.y, drawn.x, 0} * (1.0f / std::sqrt(level)) : Vec3{1, 0, 0}, two = math::cross(drawn, one);
+        Vec3 out{0, 0, 0};
+        for (std::uint32_t ray = 0; ray < options.reflection_rays; ++ray) {
+            ++stats.reflection_rays;
+            const float far = std::sqrt(static_cast<float>(math::unit24(random.next())));
+            const double turn = static_cast<double>(math::unit24(random.next())) * math::det::two_pi;
+            const float across = far * static_cast<float>(math::det::cos(turn)), shift = 0.5f * (1 + drawn.z);
+            const float up = (1 - shift) * std::sqrt(std::max(0.0f, 1 - across * across)) + shift * far * static_cast<float>(math::det::sin(turn));
+            const Vec3  on = one * across + two * up + drawn * std::sqrt(std::max(0.0f, 1 - across * across - up * up));
+            const Vec3  small = math::normalized(Vec3{on.x * spread, on.y * spread, std::max(on.z, 1e-6f)});
+            const float faced = math::dot(eye_here, small);
+            const Vec3  leaves = small * (2 * faced) - eye_here;
+            if (!(leaves.z > 0)) continue;
+            const std::optional<Vec3> light = seen_along(lifted, aside * leaves.x + other * leaves.y + normal * leaves.z);
+            if (!light) continue;
+            ++stats.reflected;
+            const float glance = 1 - std::max(faced, 0.0f), slant = (1 - leaves.z * leaves.z) / (leaves.z * leaves.z);
+            out = out + math::scaled(math::scaled(*light, mirrors_at(material, glance * glance * glance * glance * glance, seen)), kept(material, seen)) * (2 / (1 + std::sqrt(1 + spread * spread * slant)));
+        }
+        return out * (1.0f / static_cast<float>(options.reflection_rays));
+    }
+
     // What reaches a surface open to the sky by `open` of the ways about it: the open share — and, by the ways
     // that are shut, what the things in them send back, taken to be of the surface's own colour and lit as it
     // is (light going to and fro in a hollow: open / (1 − colour · (1 − open)), the form Jimenez and others
@@ -377,26 +476,7 @@ struct Raster {
     Vec3 lit(Vec3 normal, Vec3 place) noexcept {
         if (material.unlit) return material.base + material.emissive;
         if (!material.matt()) return shone(normal, place);
-        Vec3 light = math::scaled(from_all_about(normal), reaching(open_to(normal, place))) * shaded;
-        // A ray starts a little off the surface, or it meets the surface it left.
-        const Vec3 lifted = place + normal * 2e-3f;
-        for (const Lamp& lamp : lamps) {
-            if (lamp.kind == scene::LightKind::sun) {
-                const float facing = -math::dot(normal, lamp.toward);
-                if (facing > 0 && !(!casters.empty() && hidden_from(lifted, -lamp.toward, std::numeric_limits<float>::max()))) light = light + lamp.colour * facing;
-                continue;
-            }
-            const Vec3 to = lamp.at - place;
-            const float apart = math::length(to);
-            if (!(apart < lamp.range) || !(apart > 0)) continue;
-            const Vec3 along = to * (1.0f / apart);
-            const float facing = math::dot(normal, along);
-            if (!(facing > 0)) continue;
-            if (lamp.kind == scene::LightKind::spot && -math::dot(along, lamp.toward) < lamp.cone_cosine) continue;
-            if (!casters.empty() && hidden_from(lifted, along, apart)) continue;
-            const float near = 1.0f - (apart / lamp.range) * (apart / lamp.range);
-            light = light + lamp.colour * (lamp.physical ? facing * lamp.physical_share(apart, along) : facing * near * near);
-        }
+        const Vec3 light = falling(math::scaled(from_all_about(normal), reaching(open_to(normal, place))) * shaded, normal, place);
         return math::scaled(material.base * (1.0f - std::clamp(material.transmission, 0.0f, 1.0f)), light) + material.emissive;
     }
 
@@ -429,6 +509,7 @@ struct Raster {
         Vec3 sent = coated > 0 || sheened ? under : under + material.emissive;
         const bool drawn = material.anisotropy > 0 && math::dot(drawn_out, drawn_out) > 0;
         if (options.environment.on) sent = sent + (drawn ? mirrored_drawn_out(material, options.environment, normal, drawn_out, toward_eye) : mirrored(material, options.environment, normal, toward_eye)) * (pictured ? shaded : 1.0f);
+        sent = sent + shown_of_others(normal, place, toward_eye);
         const auto highlight = [&](Vec3 toward_light, float facing) { return drawn ? reflected_drawn_out(material, normal, drawn_out, toward_eye, toward_light, facing) : reflected(material, normal, toward_eye, toward_light, facing); };
         if (coated > 0) {
             if (!pictured) coat = math::scaled(math::scaled(reflected_ambient(layer), from_all_about(coat_normal)), reaching(open)) * shaded;
@@ -439,7 +520,7 @@ struct Raster {
             if (lamp.kind == scene::LightKind::sun) {
                 const float facing = -math::dot(normal, lamp.toward), coat_facing = coated > 0 ? -math::dot(coat_normal, lamp.toward) : 0.0f;
                 if (!(facing > 0) && !(coat_facing > 0)) continue;
-                if (!casters.empty() && hidden_from(lifted, -lamp.toward, std::numeric_limits<float>::max())) continue;
+                if (options.shadows && !casters.empty() && hidden_from(lifted, -lamp.toward, std::numeric_limits<float>::max())) continue;
                 if (facing > 0) sent = sent + math::scaled(highlight(-lamp.toward, facing), lamp.colour);
                 if (sheened && facing > 0) sheen = sheen + math::scaled(material.sheen, lamp.colour) * sheen_reflected(material.sheen_roughness, normal, toward_eye, -lamp.toward, facing);
                 if (coat_facing > 0) coat = coat + math::scaled(reflected(layer, coat_normal, toward_eye, -lamp.toward, coat_facing), lamp.colour);
@@ -452,7 +533,7 @@ struct Raster {
             const float facing = math::dot(normal, along), coat_facing = coated > 0 ? math::dot(coat_normal, along) : 0.0f;
             if (!(facing > 0) && !(coat_facing > 0)) continue;
             if (lamp.kind == scene::LightKind::spot && -math::dot(along, lamp.toward) < lamp.cone_cosine) continue;
-            if (!casters.empty() && hidden_from(lifted, along, apart)) continue;
+            if (options.shadows && !casters.empty() && hidden_from(lifted, along, apart)) continue;
             const float near = 1.0f - (apart / lamp.range) * (apart / lamp.range);
             const Vec3 arriving = lamp.colour * (lamp.physical ? lamp.physical_share(apart, along) : near * near);
             if (facing > 0) sent = sent + math::scaled(highlight(along, facing), arriving);
@@ -1123,7 +1204,7 @@ void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, co
     }
     // What can cast a shadow: every instance of the scene with a tree, seen by this view or not.
     casters_.clear();
-    if (options.shadows && !assets.trees.empty())
+    if ((options.shadows || options.reflection_rays > 0) && !assets.trees.empty())
         for (const scene::Instance& instance : instances) {
             if (instance.hidden || !instance.casts || instance.mesh >= assets.meshes.size() || instance.mesh >= assets.trees.size() || !assets.meshes[instance.mesh] || !assets.trees[instance.mesh]) continue;
             const Material* material = instance.material < assets.materials.size() ? &assets.materials[instance.material] : nullptr;

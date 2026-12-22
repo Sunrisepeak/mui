@@ -1,15 +1,22 @@
-// It has given its light away; what it was made of goes with the wind.
+// It has given its light away. It stands before the word it made whole; and what it was made of goes after the light.
 import { defineAnimation, type Vec3 } from "hanim/define";
-import { BAR, BARS, COLOURS, DOT, DOT_RADIUS, camera, figure, lamps, sea, sequence, shot, spark, wait, water, word } from "./stage";
+import { BAR, BARS, COLOURS, DOT, DOT_RADIUS, camera, colour, figure, flow, grow, lamps, parallel, sea, sequence, shot, spark, wait, water, word } from "./stage";
 
-const here: Vec3 = [-1.2, 0, -9], seconds = BARS.gone * BAR;
+const here: Vec3 = [-3.4, 0, 12.6], seconds = BARS.gone * BAR, goes = 0.9;
+const stands = { plays: [{ clip: "Idle_Loop" }], looks: [{ name: "up", joint: "Head", joints: 3, at: DOT, mix: 0.7 }] };
 export default defineAnimation(
-  shot(seconds, { at: [-1.9, 1.35, -3.6], look: [-0.2, 4.4, -30], fov: 44 },
-    [sea("sea", { count: 200000, light: 0.28, size: 0.03, x: [-60, 60], z: [-80, 6], colours: COLOURS }), water, ...word(true), ...lamps(),
-      figure(here, 180, { plays: [{ clip: "Idle_Loop" }] }, true),
-      { id: "grains", color: "#ffffff", mesh: { cloud: { count: 42000, size: 0.011, light: 0.34, color: ["#ffb27a", "#ff5c8a", "#8a5cff"], along: [0, 1, 0], form: { character: "one" } } } },
+  shot(seconds, { at: [-1.9, 1.05, 16.6], look: [-0.6, 5.2, -27], fov: 44 },
+    [sea("sea", { count: 260000, light: 0.28, size: 0.03, x: [-60, 60], z: [-80, 22], colours: COLOURS }), water, ...word(true), ...lamps(),
+      // The one its grains are on, unseen; and its dark body, which is gone with the first of them.
+      figure(here, 184, stands, true), { ...figure(here, 184, stands), id: "body" },
+      { id: "grains", color: "#ffffff", at: DOT, mesh: { cloud: { count: 90000, size: 0.011, light: 0.3, color: ["#ffb27a", "#ff5c8a", "#8a5cff"], along: [0, 1, 0], form: { character: "one" } } } },
+      // The same grains farther on, where a near one's size is too small to see: larger, lit once they go.
+      { id: "stream", color: "#000000", at: DOT, mesh: { cloud: { count: 40000, size: 0.055, light: 0.8, color: ["#ffb27a", "#ff7a8a", "#ffd9b0"], along: [0, 1, 0], form: { character: "one" } } } },
       spark(DOT, 3, 34, DOT_RADIUS)],
     [
-      sequence(wait(1), { do: "burst", node: "grains", from: [here[0] + 1.2, -0.4, here[2] + 1.2], speed: [0.8, 0.7], gravity: -0.35, color: "#ff8a5a", duration: seconds - 1 }),
-      camera([-2.4, 1.55, -4.9], [-0.4, 4.8, -30], seconds),
+      sequence(wait(goes), flow("grains", { ball: 1.8 }, seconds - goes + 0.4, { swirl: 0.05, sweep: 0.6, ease: "in_quad" })),
+      sequence(wait(goes), parallel(colour("stream", "#ffffff", 0.5), flow("stream", { ball: 1.8 }, seconds - goes - 0.3, { swirl: 0.06, sweep: 0.55, ease: "in_out_sine" }))),
+      sequence(wait(2.4), grow("dot", 1.18, 0.8, "in_out_sine"), grow("dot", 1, 0.7, "in_out_sine")),  // it takes them in
+      sequence(wait(goes), grow("body", 0.001, 0.05)),
+      camera([-1.7, 1.2, 15.4], [-0.4, 5.6, -27], seconds),
     ]));

@@ -1,0 +1,192 @@
+== meng.video
+export import :timing;
+export import :picture;
+export import :encode;
+export import :card;
+export import :description;
+== meng.video:card
+namespace meng::video {
+  [[nodiscard]] bool card_flash(const Timing& timing, std::int64_t index) noexcept;
+  void draw_card(mlibs::image::Image& image, const Timing& timing, std::int64_t index);
+  class Card final : public FrameSource {
+    explicit Card(const Format& format);
+    [[nodiscard]] std::expected<mlibs::image::View, std::string> frame(std::int64_t index) override;
+  };
+  [[nodiscard]] std::vector<float> card_track(const Format& format);
+}
+== meng.video:description
+namespace meng::video {
+  using Problem = audio::Problem;
+  struct SoundCue {
+    std::string sound;
+    double at = 0;
+    std::int64_t frame = -1;
+    float gain = 1, pan = 0, pitch = 1;
+    bool operator==(const SoundCue&) const = default;
+  };
+  struct Intensity {
+    double at = 0;
+    float value = 1;
+    bool operator==(const Intensity&) const = default;
+  };
+  struct Shot {
+    std::string animation;
+    double start = 0, seconds = 0, dissolve = 0;
+    bool operator==(const Shot&) const = default;
+  };
+  struct Laid {
+    std::string file;
+    double at = 0, from = 0, to = 0, fade_in = 0, fade_out = 0;
+    float gain = 1;
+    bool operator==(const Laid&) const = default;
+  };
+  enum class FramesFrom : std::uint8_t { card, png, view, animation, cut };
+  struct Description {
+    std::string doc;
+    std::int32_t width = 1280, height = 720;
+    mlibs::time::Rate fps{…};
+    double seconds = 0;
+    std::int64_t frames = 0;
+    FramesFrom from = FramesFrom::card;
+    std::string source = "sync";
+    std::vector<Shot> cut;
+    bool audio = false;
+    std::int32_t rate = 48000;
+    std::string music;
+    std::vector<Intensity> intensity;
+    std::string sounds;
+    std::vector<audio::EffectSpec> effects;
+    std::map<std::string, std::string> recordings;
+    std::vector<SoundCue> cues;
+    std::vector<Laid> laid;
+    bool beeps = false;
+    std::string timeline;
+    [[nodiscard]] Format format() const noexcept;
+    bool operator==(const Description&) const = default;
+  };
+  [[nodiscard]] std::expected<Description, std::vector<Problem>> read_description(std::string_view text, std::string_view file);
+  [[nodiscard]] std::string write_description(const Description& description);
+  using DataReader = std::function<std::expected<std::string, std::string>(const std::filesystem::path&)>;
+  [[nodiscard]] std::expected<Description, std::vector<Problem>> with_timeline(Description description, const std::filesystem::path& base, const DataReader& read = {…});
+  struct Heard {
+    std::int32_t rate = 0, channels = 0;
+    std::vector<float> samples;
+  };
+  using SoundReader = std::function<std::expected<Heard, std::string>(const std::filesystem::path&)>;
+  [[nodiscard]] std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Description& description, const std::filesystem::path& base, const DataReader& read = {…}, const SoundReader& sound = {…});
+  using ShotOpener = std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& shot)>;
+  [[nodiscard]] std::unique_ptr<FrameSource> cut_source(const Description& description, ShotOpener open);
+  [[nodiscard]] std::int64_t cut_frames(const Description& description);
+  [[nodiscard]] std::expected<std::unique_ptr<FrameSource>, std::vector<Problem>> frame_source(const Description& description, const std::filesystem::path& base);
+  [[nodiscard]] std::optional<std::string> frame_name(std::string_view pattern, std::int64_t index);
+}
+== meng.video:encode
+export import mlibs.image;
+namespace meng::video {
+  struct Format {
+    std::int32_t width = 0, height = 0;
+    Timing timing;
+    std::int64_t frames = 0;
+    std::int32_t channels = 2;
+    [[nodiscard]] std::int64_t samples() const noexcept;
+    [[nodiscard]] double seconds() const noexcept;
+  };
+  class FrameSource {
+    virtual ~FrameSource() = default;
+    [[nodiscard]] virtual std::expected<mlibs::image::View, std::string> frame(std::int64_t index) = 0;
+  };
+  class File {
+    virtual ~File() = default;
+    virtual bool write(std::span<const std::byte> bytes) = 0;
+    [[nodiscard]] virtual std::int64_t position() const noexcept = 0;
+    virtual bool seek(std::int64_t position) = 0;
+  };
+  struct Written {
+    std::string name;
+    std::int64_t bytes = 0;
+    std::uint64_t hash = 0;
+  };
+  class Output {
+    virtual ~Output() = default;
+    [[nodiscard]] virtual std::expected<File*, std::string> create(std::string_view name) = 0;
+    virtual std::expected<void, std::string> close(File* file) = 0;
+    [[nodiscard]] virtual std::span<const Written> written() const noexcept = 0;
+  };
+  class MemoryOutput final : public Output {
+    MemoryOutput();
+    ~MemoryOutput() override;
+    [[nodiscard]] std::expected<File*, std::string> create(std::string_view name) override;
+    std::expected<void, std::string> close(File* file) override;
+    [[nodiscard]] std::span<const Written> written() const noexcept override;
+    [[nodiscard]] std::span<const std::byte> bytes(std::string_view name) const noexcept;
+  };
+  class DirectoryOutput final : public Output {
+    explicit DirectoryOutput(std::filesystem::path directory);
+    ~DirectoryOutput() override;
+    [[nodiscard]] std::expected<File*, std::string> create(std::string_view name) override;
+    std::expected<void, std::string> close(File* file) override;
+    [[nodiscard]] std::span<const Written> written() const noexcept override;
+    [[nodiscard]] const std::filesystem::path& directory() const noexcept;
+  };
+  class Encoder {
+    virtual ~Encoder() = default;
+    [[nodiscard]] virtual std::string_view name() const noexcept = 0;
+    virtual std::expected<void, std::string> begin(const Format& format, Output& out) = 0;
+    virtual std::expected<void, std::string> frame(std::int64_t index, const mlibs::image::View& pixels, std::span<const float> samples) = 0;
+    virtual std::expected<void, std::string> finish() = 0;
+  };
+  [[nodiscard]] std::unique_ptr<Encoder> y4m_encoder(std::string name = "video.y4m");
+  [[nodiscard]] std::unique_ptr<Encoder> png_encoder(std::string pattern = "frame-{:05}.png");
+  [[nodiscard]] std::unique_ptr<Encoder> wav_encoder(std::string name = "audio.wav", bool float32 = false);
+  struct Encoded {
+    std::int64_t frames = 0;
+    std::int64_t samples = 0;
+    std::vector<Written> files;
+  };
+  [[nodiscard]] std::expected<Encoded, std::string> encode(const Format& format, FrameSource& frames, std::span<const float> track, std::span<Encoder* const> encoders, Output& out);
+}
+== meng.video:picture
+namespace meng::video {
+  struct Yuv420 {
+    std::int32_t width = 0, height = 0;
+    std::vector<std::uint8_t> y, u, v;
+    [[nodiscard]] std::int32_t chroma_width() const noexcept;
+    [[nodiscard]] std::int32_t chroma_height() const noexcept;
+    [[nodiscard]] std::size_t bytes() const noexcept;
+    bool operator==(const Yuv420&) const = default;
+  };
+  void to_yuv420(const mlibs::image::View& pixels, Yuv420& out);
+  [[nodiscard]] Yuv420 to_yuv420(const mlibs::image::View& pixels);
+  [[nodiscard]] mlibs::image::Image to_rgba(const Yuv420& picture);
+  struct Psnr {
+    double y = 0, all = 0;
+  };
+  [[nodiscard]] Psnr psnr(const Yuv420& a, const Yuv420& b);
+  struct Y4m {
+    std::int32_t width = 0, height = 0;
+    mlibs::time::Rate fps{…};
+    std::string colour;
+    std::vector<Yuv420> frames;
+  };
+  [[nodiscard]] std::expected<Y4m, std::string> read_y4m(std::span<const std::byte> file);
+  [[nodiscard]] std::string y4m_header(std::int32_t width, std::int32_t height, mlibs::time::Rate fps);
+  [[nodiscard]] std::uint64_t hash(std::span<const std::byte> bytes) noexcept;
+  [[nodiscard]] std::uint64_t hash(std::span<const std::uint8_t> bytes) noexcept;
+}
+== meng.video:timing
+namespace meng::video {
+  [[nodiscard]] constexpr std::int64_t floor_div(std::int64_t a, std::int64_t b) noexcept;
+  struct Timing {
+    mlibs::time::Rate fps{…};
+    std::int32_t rate = 48000;
+    [[nodiscard]] constexpr bool valid() const noexcept;
+    [[nodiscard]] constexpr std::int64_t sample_of(std::int64_t frame) const noexcept;
+    [[nodiscard]] constexpr std::int64_t samples_in(std::int64_t frame) const noexcept;
+    [[nodiscard]] constexpr std::int64_t frame_of_sample(std::int64_t sample) const noexcept;
+    [[nodiscard]] constexpr std::int64_t time_of(std::int64_t frame, std::int64_t per_second) const noexcept;
+    [[nodiscard]] std::int64_t frames_in(double seconds) const noexcept;
+    [[nodiscard]] std::int64_t frame_at(double seconds) const noexcept;
+  };
+  [[nodiscard]] std::optional<mlibs::time::Rate> parse_rate(std::string_view text) noexcept;
+  [[nodiscard]] std::string rate_text(mlibs::time::Rate rate);
+}

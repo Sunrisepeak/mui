@@ -9,6 +9,20 @@ namespace mlibs::project {
     std::string package;
     std::filesystem::path dir;
   };
+  enum class Holds : std::uint8_t { code, data, made, own, };
+  [[nodiscard]] constexpr std::string_view to_string(Holds holds) noexcept;
+  struct Directory {
+    std::string name;
+    std::optional<Holds> holds;
+    std::string doc;
+  };
+  [[nodiscard]] std::span<const Directory> layout();
+  [[nodiscard]] Holds kind_of(std::string_view file) noexcept;
+  struct Entry {
+    std::string name;
+    std::string file;
+    std::string value;
+  };
   struct Package {
     std::filesystem::path dir;
     std::string relative;
@@ -24,7 +38,11 @@ namespace mlibs::project {
     std::map<std::string, std::string> metadata;
     std::vector<std::string> domains;
     std::vector<Contribution> contributes;
+    std::vector<Entry> entries;
+    std::vector<Directory> directories;
   };
+  [[nodiscard]] const Directory* directory_of(const Package& package, std::string_view file);
+  [[nodiscard]] std::expected<Entry, std::string> entry_of(const Package& package, std::string_view wanted);
   struct Project {
     std::filesystem::path root;
     bool workspace = false;

@@ -124,7 +124,6 @@ namespace hanim::document {
     Vec3 size{…};
     std::string data;
     GraphRange x{…}, z{…};
-    Vec2 travel{…};
   };
   struct StepSpec {
     StepKind kind = StepKind::sequence;
@@ -277,6 +276,7 @@ namespace hanim::document {
     double light_strength = 1;
     std::optional<Rgba> ambient;
     bool shadows = false;
+    bool reflections = false;
     std::vector<NodeSpec> nodes;
   };
   class Linked;
@@ -336,7 +336,7 @@ namespace hanim::document {
   struct Extensions {
     std::function<std::optional<std::string>(std::string_view latex)> formula_reads;
     std::function<std::optional<std::string>(std::string_view function)> function_reads;
-    std::function<std::optional<std::string>(std::string_view function)> surface_reads;
+    std::function<std::optional<std::string>(std::string_view function, bool moves)> surface_reads;
     std::function<std::expected<std::vector<TextPiece>, std::string>(const TextSpec& spec)> text;
     std::function<CharacterReading(std::string_view json, const std::string& where)> character;
     std::function<std::expected<ObjectDescription, std::string>(const ObjectSpec& spec)> formula;

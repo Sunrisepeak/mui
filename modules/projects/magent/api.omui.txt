@@ -9,6 +9,7 @@ export import :envelope;
 export import :facts;
 export import :history;
 export import :pace;
+export import :presence;
 export import :proxy;
 export import :replay;
 export import :role;
@@ -906,6 +907,44 @@ namespace meng::agent {
     [[nodiscard]] std::span<const Input> all() const noexcept;
     void cut_after(std::uint64_t step);
   };
+}
+== meng.agent:presence
+namespace meng::agent {
+  struct Place {
+    std::array<double, 4> at{…};
+    std::uint8_t count = 0;
+    [[nodiscard]] std::span<const double> values() const noexcept;
+    [[nodiscard]] bool operator==(const Place& other) const noexcept;
+  };
+  struct Target {
+    std::string subject;
+    std::string at;
+    [[nodiscard]] bool operator==(const Target&) const = default;
+  };
+  struct Pointed {
+    Target target;
+    Place place;
+    std::optional<double> time;
+    std::string doing;
+    [[nodiscard]] bool operator==(const Pointed&) const = default;
+  };
+  struct Participant {
+    std::string actor;
+    std::optional<Pointed> pointer;
+    std::optional<Target> focus;
+    std::vector<Target> selection;
+    double pointed = 0, focused = 0, selected = 0;
+  };
+  class Presence {
+    void point(std::string_view actor, std::optional<Pointed> where, double now);
+    void focus(std::string_view actor, std::optional<Target> where, double now);
+    void select(std::string_view actor, std::vector<Target> targets, double now);
+    void leave(std::string_view actor);
+    [[nodiscard]] const Participant* of(std::string_view actor) const noexcept;
+    [[nodiscard]] std::span<const Participant> all() const noexcept;
+    [[nodiscard]] std::uint64_t revision() const noexcept;
+  };
+  [[nodiscard]] std::string participant_of(std::string_view actor);
 }
 == meng.agent:proxy
 namespace meng::agent {

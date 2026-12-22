@@ -111,6 +111,8 @@ constexpr std::array parts{
         "\"plays\": clips [{\"clip\", \"start\", \"fade\", \"speed\", \"loop\"; on a part of the body over the rest: \"on\" a joint, \"mix\", \"until\"}] (carrying with the arms while the legs walk), "
         "\"goes\": [{\"to\": [x, z] of the ground, \"start\", \"gait\"}] (it walks there on its gait's own speed, feet kept where they come down; `gaits`: its clips that walk, jog, run, slow to fast; "
         "do not move a node that goes with `place_to`), "
+        "\"hands\": [{\"hand\", \"curl\": 0 (open) … 1 (a fist), one number or thumb … pinky, \"start\", \"until\", \"fade\"}], "
+        "\"breath\": how much it breathes and shifts its weight standing (1 for one that goes, else 0 unless said; {\"amount\", \"seed\"}), "
         "A node held goes with a hand: its `at` {\"node\": a character's node, \"joint\": \"hand_r\", \"plus\": [x, y, z] in the joint's space}; a reach or a look may name it (the holding hand may not reach for it), \"turns\": [{\"joint\", \"keys\": [{\"time\", \"to\": a rotation}]}], \"looks\": [{\"name\", \"joint\", \"at\": a node or [x, y, z], \"joints\": how many turn with it, \"mix\": 0 … 1, \"start\", \"until\": from when to when, \"fade\": the seconds it is come to and left in}], \"reaches\": [{\"name\", \"joint\", \"to\": a node or [x, y, z], \"mix\", \"start\", \"until\", \"fade\"}]}. `document.character` tells the file's joints and clips, and the pose at a moment. "
         "The examples `character-reach` and `character-walk` are whole ones (`document.example`).",
         ""},

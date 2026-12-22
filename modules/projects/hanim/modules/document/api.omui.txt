@@ -110,6 +110,9 @@ namespace hanim::document {
     bool counted = false;
     double rate = 60;
     double vignette = 0;
+    double contrast = 1, saturation = 1;
+    Rgba shadows{…}, lights{…};
+    double grain = 0;
     double haze = 0;
     double fade = 0;
   };
@@ -224,6 +227,18 @@ namespace hanim::document {
       std::optional<double> start, until;
       double fade = 0.4;
     };
+    struct Hand {
+      std::string hand;
+      std::array<double, 5> curl{…};
+      std::optional<double> start, until;
+      double fade = 0.3;
+    };
+    struct Breath {
+      double amount = 1;
+      std::uint64_t seed = 1;
+    };
+    std::vector<Hand> hands;
+    std::optional<Breath> breath;
     std::vector<std::string> clips;
     std::vector<Play> plays;
     std::vector<std::string> gaits;

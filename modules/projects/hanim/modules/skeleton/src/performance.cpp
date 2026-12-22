@@ -122,6 +122,23 @@ std::expected<Performer, Error> Performer::make(std::shared_ptr<const Rig> rig, 
             made.masks_.push_back(made.rig_->skeleton.mask(*play.on));
         }
     }
+    // Each cut from one play on the whole to the next, found once: from what shows then, as it moves.
+    {
+        constexpr double gap = 1.0 / 240;
+        const std::size_t joints = made.rig_->skeleton.size();
+        made.cuts_.resize(made.base_.size());
+        Pose earlier(joints), shown(joints), next(joints), after(joints);
+        for (std::size_t index = 1; index < made.base_.size(); ++index) {
+            const Performance::Play& play = made.performance_.plays[made.base_[index]];
+            if (!(play.fade > 0)) continue;
+            made.whole(play.start, index - 1, shown);
+            made.whole(play.start - gap, index - 1, earlier);
+            made.sample(play, play.start, next);
+            made.sample(play, play.start + gap, after);
+            made.cuts_[index].start(earlier, shown, static_cast<float>(gap), next, after, static_cast<float>(gap), static_cast<float>(play.fade));
+        }
+        for (const Inertia& cut : made.cuts_) made.going_over_ = cut;  // (room for one, made once)
+    }
     made.chains_ = std::move(chains);
     made.eyes_ = std::move(eyes);
     made.pose(0);
@@ -147,30 +164,70 @@ void Performer::sample(const Performance::Play& play, double time, std::span<Tra
     hanim::skeleton::sample(clip, rig_->skeleton, static_cast<float>(at), out);
 }
 
-void Performer::pose(double time, std::span<const Vec3> places) {
+void Performer::breathe(double time, float share, std::span<Transform> pose) {
     const Skeleton& skeleton = rig_->skeleton;
-    // What plays on the whole: from the last one whose fade is over, each one after it mixed over what is there.
+    const Performance::Still& still = *performance_.still;
+    // Its own phases, from its seed: two figures breathe apart.
+    const auto phase = [&](std::uint64_t which) {
+        std::uint64_t mixed = (still.seed + which) * 0x9E3779B97F4A7C15ull;
+        mixed ^= mixed >> 31;
+        return static_cast<double>(mixed % 4096) / 4096 * mlibs::math::det::two_pi;
+    };
+    const auto wave = [&](double seconds, std::uint64_t which) {
+        return static_cast<float>(mlibs::math::det::sin(mlibs::math::det::two_pi * time / seconds + phase(which)));
+    };
+    if (still.chest) {
+        const At chest = at(skeleton, pose, static_cast<std::int32_t>(*still.chest));
+        const Vec3 across = mlibs::math::rotate(mlibs::math::conjugate(chest.turned), Vec3{1, 0, 0});
+        pose[*still.chest].rotation = mlibs::math::normalized(pose[*still.chest].rotation * Quat::about(across, -0.022f * share * wave(4.3, 1)));
+    }
+    if (still.hips) {
+        std::array<std::pair<Vec3, Quat>, Standing::most> feet{};
+        const std::size_t legs = std::min(still.legs.size(), feet.size());
+        for (std::size_t each = 0; each < legs; ++each) {
+            const At ankle = at(skeleton, pose, static_cast<std::int32_t>(still.legs[each].end));
+            feet[each] = {ankle.place(), ankle.turned};
+        }
+        const At above = at(skeleton, pose, parent_of(skeleton, *still.hips));
+        const Vec3 column{above.matrix.at(0, 0), above.matrix.at(0, 1), above.matrix.at(0, 2)};
+        const float size = mlibs::math::length(column);
+        const Vec3 moved{share * (0.011f * wave(7.9, 2) + 0.006f * wave(12.7, 3)), share * -0.004f * std::abs(wave(7.9, 2)), 0};
+        pose[*still.hips].translation = pose[*still.hips].translation + mlibs::math::rotate(mlibs::math::conjugate(above.turned), moved) * (size > 0 ? 1 / size : 1.0f);
+        for (std::size_t each = 0; each < legs; ++each) static_cast<void>(hanim::skeleton::reach(skeleton, pose, still.legs[each], feet[each].first, 1, feet[each].second));
+    }
+}
+
+void Performer::whole(double time, std::size_t last, std::span<Transform> out) {
     const std::vector<Performance::Play>& plays = performance_.plays;
     if (base_.empty()) {
-        std::ranges::copy(skeleton.rest(), pose_.begin());
-    } else {
-        std::size_t last = 0;
-        while (last + 1 < base_.size() && plays[base_[last + 1]].start <= time) ++last;
-        std::size_t first = last;
-        while (first > 0 && time - plays[base_[first]].start < plays[base_[first]].fade) --first;
-        sample(plays[base_[first]], time, pose_);
-        for (std::size_t index = first + 1; index <= last; ++index) {
-            const Performance::Play& play = plays[base_[index]];
-            sample(play, time, other_);
-            hanim::skeleton::blend(pose_, other_, static_cast<float>(play.ease((time - play.start) / play.fade)), pose_);
-        }
+        std::ranges::copy(rig_->skeleton.rest(), out.begin());
+        return;
     }
+    std::size_t now = 0;
+    while (now < last && plays[base_[now + 1]].start <= time) ++now;
+    const Performance::Play& play = plays[base_[now]];
+    sample(play, time, out);
+    if (now < cuts_.size() && cuts_[now].running()) {
+        going_over_ = cuts_[now];
+        going_over_.advance(static_cast<float>(std::max(0.0, time - play.start)));
+        going_over_.apply(out);
+    }
+}
+
+void Performer::pose(double time, std::span<const Vec3> places) {
+    const Skeleton& skeleton = rig_->skeleton;
+    const std::vector<Performance::Play>& plays = performance_.plays;
+    whole(time, base_.empty() ? 0 : base_.size() - 1, pose_);
     // Where it goes, its gaits take the place of how it stands.
     if (way_) {
         if (const float going = way_->moving(time); going > 0) {
             way_->sample(*rig_, time, other_, room_);
             hanim::skeleton::blend(pose_, other_, going, pose_);
         }
+    }
+    if (performance_.still) {
+        const float share = performance_.still->amount * (1 - (way_ ? way_->moving(time) : 0.0f));
+        if (share > 0) breathe(time, share, pose_);
     }
     // Then what plays on a part of it.
     for (std::size_t index = 0; index < over_.size(); ++index) {
@@ -182,8 +239,13 @@ void Performer::pose(double time, std::span<const Vec3> places) {
         for (std::size_t joint = 0; joint < weights_.size(); ++joint) weights_[joint] = masks_[index][joint] * share;
         hanim::skeleton::blend(pose_, other_, std::span<const float>(weights_), pose_);
     }
-    // And its feet where the way has them.
+    // And its feet where the way has them, then its fingers.
     if (way_) way_->plant(skeleton, time, pose_);
+    for (const Performance::Grip& grip : performance_.grips) {
+        const float share = grip.when.share(time);
+        if (!(share > 0)) continue;
+        for (const Posed& each : grip.posed) pose_[each.joint].rotation = mlibs::math::slerp(pose_[each.joint].rotation, each.rotation, share);
+    }
     for (const Performance::Turn& turn : performance_.turns) pose_[turn.joint].rotation = mlibs::math::normalized(pose_[turn.joint].rotation * turned(turn, time));
     // What it holds and looks at is where the reaches leave it: made once on a copy before anything looks.
     if (std::ranges::any_of(performance_.looks, [](const Performance::Look& look) { return look.own.has_value(); })) {

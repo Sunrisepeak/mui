@@ -90,8 +90,14 @@ private:
         float               facing = 0, speed = 0, moving = 0;
         double              phase = 0;
         std::array<Vec3, 2> feet{};  // where the pose the gaits make would have each foot (the character's start space)
+        std::array<Vec3, 2> toes{};    // … its toe from it (the character's own space)
+        std::array<Vec3, 2> thighs{};  // … and its thigh (the start space)
+        float               drop = 0;  // how far the hips come down then, so that each leg reaches
     };
     [[nodiscard]] Sample sampled(double time) const noexcept;
+    // Where a foot's ankle is to be at a time (the start space): held where its stand holds it — `offset`: its toe from it
+    // as the foot is now — or on its way to the next, from where the gaits have it (`free`); and which way it faces.
+    [[nodiscard]] std::pair<Vec3, float> aimed(std::size_t side, double time, Vec3 free, Vec3 offset, float moving) const noexcept;
     // How the cycles mix at a speed: each gait's weight.
     void mix_at(float speed, std::span<float> weights) const noexcept;
     // The gaits mixed at a phase of their cycle and a speed.

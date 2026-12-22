@@ -389,7 +389,41 @@ public:
             problem(where, "a character is {\"clips\": [ … ], \"plays\": [ … ], \"gaits\": [ … ], \"goes\": [ … ], \"turns\": [ … ], \"looks\": [ … ], \"reaches\": [ … ]}");
             return out;
         }
-        keys(value, where, {"clips", "plays", "gaits", "goes", "feet", "turns", "looks", "reaches"});
+        keys(value, where, {"clips", "plays", "gaits", "goes", "feet", "turns", "looks", "reaches", "hands", "breath"});
+        if (value.contains("breath")) {
+            const Json& one = value["breath"];
+            const std::string at = where + "/breath";
+            CharacterSpec::Breath breath;
+            if (one.is_number()) breath.amount = number(one, at, 0, 4).value_or(1);
+            else if (one.is_object()) {
+                keys(one, at, {"amount", "seed"});
+                if (one.contains("amount")) breath.amount = number(one["amount"], at + "/amount", 0, 4).value_or(1);
+                if (one.contains("seed")) breath.seed = static_cast<std::uint64_t>(number(one["seed"], at + "/seed", 0, 1e9).value_or(1));
+            } else {
+                problem(at, "`breath` is how much (0: not at all, 1 as a person) or {\"amount\", \"seed\"}");
+            }
+            out.breath = breath;
+        }
+        each(value, "hands", where, "{\"hand\": \"hand_r\", \"curl\": 0.8}", [&](const Json& one, const std::string& at) {
+            keys(one, at, {"hand", "curl", "start", "until", "fade"});
+            CharacterSpec::Hand hand{.hand = named(one, "hand", at, "a hand")};
+            const std::string curl = at + "/curl";
+            constexpr std::array<std::string_view, 5> fingers{"thumb", "index", "middle", "ring", "pinky"};
+            const auto say = "`curl` is 0 (open) to 1 (a fist): a number, five of them (thumb … pinky), or {\"thumb\": 0.3, \"index\": 0.9 …}";
+            if (!one.contains("curl")) problem(at, say);
+            else if (const Json& value_ = one["curl"]; value_.is_number()) hand.curl.fill(number(value_, curl, 0, 1).value_or(0));
+            else if (value_.is_array() && value_.size() == 5) for (std::size_t each = 0; each < 5; ++each) hand.curl[each] = number(value_[each], std::format("{}/{}", curl, each), 0, 1).value_or(0);
+            else if (value_.is_object()) {
+                keys(value_, curl, {"thumb", "index", "middle", "ring", "pinky"});
+                for (std::size_t each = 0; each < 5; ++each)
+                    if (value_.contains(fingers[each])) hand.curl[each] = number(value_[fingers[each]], std::format("{}/{}", curl, fingers[each]), 0, 1).value_or(0);
+            } else problem(curl, say);
+            if (one.contains("start")) hand.start = number(one["start"], at + "/start", 0, 1e5);
+            if (one.contains("until")) hand.until = number(one["until"], at + "/until", 0, 1e5);
+            if (hand.until && *hand.until <= hand.start.value_or(0)) problem(at + "/until", "it is left after it is begun: `until` is later than `start`");
+            if (one.contains("fade")) hand.fade = number(one["fade"], at + "/fade", 0, 60).value_or(0.3);
+            out.hands.push_back(std::move(hand));
+        });
         const auto names = [&](std::string_view key, std::size_t most, std::string_view what, std::vector<std::string>& into) {
             if (!value.contains(key)) return;
             const Json& list = value[key];

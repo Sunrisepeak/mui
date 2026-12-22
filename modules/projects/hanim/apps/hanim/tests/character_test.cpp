@@ -250,4 +250,31 @@ UTest cases{"hanim.studio.character", [] {
         expect(fatal(!refused.has_value()));
         expect(refused.error().front().text.contains("holds")) << refused.error().front().text;
     };
+    "one that goes breathes where it stands, unless told not to; a hand with no fingers is refused"_test = [] {
+        const Project project("breathes");
+        const std::string text = read_text(examples / "character-walk.animation.xdef.json");
+        const auto head_at = [&](const std::string& written, double time) {
+            auto document = hanim::document::read(written, studio::extensions());
+            expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+            document->directory = examples;
+            auto stage = studio::Studio::open(*document);
+            expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+            const auto states = stage->characters(seconds(time));
+            return joint(states->front(), "head").world.translation;
+        };
+        std::string held = text;
+        const std::string_view gaits = R"("gaits": ["walk", "run"],)";
+        held.replace(held.find(gaits), gaits.size(), R"("gaits": ["walk", "run"], "breath": 0,)");
+        // Before it sets out it stands: with its breath it is not quite where it is without.
+        const float apart = mlibs::math::length(head_at(text, 0.3) - head_at(held, 0.3));
+        expect(apart > 0.001f && apart < 0.05f) << apart;
+        std::string handed = text;
+        handed.replace(handed.find(gaits), gaits.size(), R"("gaits": ["walk", "run"], "hands": [{ "hand": "hand_r", "curl": 0.8 }],)");
+        auto document = hanim::document::read(handed, studio::extensions());
+        expect(fatal(document.has_value()));
+        document->directory = examples;
+        const auto refused = studio::Studio::open(*document);
+        expect(fatal(!refused.has_value()));
+        expect(refused.error().front().text.contains("fingers")) << refused.error().front().text;
+    };
 }};

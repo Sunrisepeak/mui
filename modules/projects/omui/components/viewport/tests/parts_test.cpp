@@ -8,9 +8,11 @@ import omui.ui.viewport;
 import omui.host.headless;
 import mlibs.geom;
 import mlibs.math;
+import mlibs.testing;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
+using namespace mlibs::testing;
 using namespace omui;
 namespace geom = mlibs::geom;
 namespace math = mlibs::math;
@@ -143,6 +145,39 @@ static UTest cases{"ui.viewport parts", [] {
         bool item = false;
         for (const auto& node : looking.h.tree().snapshot({}).nodes) item = item || node.id == "main/object.plate/hole-1";
         expect(item);
+    };
+
+    "chosen, a thing keeps its edges: the line round a crate, a ball, a post and a hole is smooth, drawn at every place between two pixels (pictures kept)"_test = [] {
+        Looking looking;
+        const Value yard = Value{}.set("objects", Value(Value::List{
+            Value{}.set("id", "plate").set("mesh", plate()).set("colour", triple(0.7, 0.7, 0.72)).set("position", triple(-60, 0, -40)),
+            Value{}.set("id", "crate").set("mesh", "box").set("position", triple(-30, 40, 0)).set("scale", triple(30, 30, 30)).set("colour", triple(0.8, 0.35, 0.3)),
+            Value{}.set("id", "ball").set("mesh", "sphere").set("position", triple(20, 45, 10)).set("scale", triple(34, 34, 34)).set("colour", triple(0.3, 0.55, 0.9)),
+            Value{}.set("id", "post").set("mesh", "cylinder").set("position", triple(62, 40, 0)).set("scale", triple(20, 40, 20)).set("colour", triple(0.9, 0.8, 0.4))}));
+        expect(looking.act("set_scene", Value{}.set("scene", yard)).exit_code() == std::optional<int>(0));
+        const auto kept = scratch_dir("viewport-chosen");
+        std::string rest;
+        const auto accent = [&](const std::string& shown) {
+            // How strong the line is where it changed the picture: a stepped line is all or nothing, a smooth one every shade.
+            std::set<int> shades;
+            for (std::size_t at = 0; at + 3 < shown.size(); at += 4) {
+                const int blue = static_cast<unsigned char>(shown[at + 2]) - static_cast<unsigned char>(rest[at + 2]);
+                if (blue > 4) shades.insert(blue / 8);
+            }
+            return shades.size();
+        };
+        for (const char* one : {"object.crate", "object.ball", "object.post", "object.plate", "object.plate/hole-1"}) {
+            // The hole from closer by: its rim is a few pixels long from where the others are seen.
+            const bool hole = std::string_view(one).contains('/');
+            expect(looking.act("select", Value{}.set("item", "")).exit_code() == std::optional<int>(0));
+            looking.from(hole ? -50 : 25, hole ? 10 : 25, hole ? 24 : 135, hole ? math::Vec3d{-30, 20, -34} : math::Vec3d{0, 35, 0});
+            rest = looking.pixels();
+            expect(looking.act("select", Value{}.set("item", one)).exit_code() == std::optional<int>(0)) << one;
+            std::string name(one);
+            std::ranges::replace(name, '/', '-');
+            (void)looking.h.save_png(kept / (name + ".png"));
+            expect(accent(looking.pixels()) > 8u) << one << " " << accent(looking.pixels());
+        }
     };
 
     "where objects are picked a press chooses the whole plate"_test = [] {

@@ -282,6 +282,7 @@ struct DesktopWindow::Impl final : WindowHost {
     std::size_t                              failed_frames = 0;  // in a row: a stage failed, the last good frame kept on screen
     bool                                     ended = false;  // closed (and dissolved): the host lets it go at the turn's end
     bool                                     idle = false;  // the last frame wanted no other
+    bool                                     showed = false;  // the last turn showed a frame (its present may have waited)
     FrameDemand                              demand;        // what the last frame said frames are wanted for (D-70)
     std::chrono::steady_clock::time_point    last_frame{};
 
@@ -1285,12 +1286,13 @@ Plan plan_of(DesktopWindow::Impl& d, bool wait) {
             timeout = std::chrono::milliseconds(static_cast<std::int64_t>(std::max(0.0, std::ceil(left * 1000))));
         }
     } else if (wait && interval > 0) {
-        // Slower than the display — or with no vsync to hold the loop to it (none asked, or a window's own
-        // framebuffer, which shows a frame at once): wait out the interval (an event still wakes it).
+        // Slower than the display — or with no vsync to hold the loop to it (none asked, a window's own
+        // framebuffer, which shows a frame at once, or a turn that showed nothing and so waited for nothing): wait
+        // out the interval (an event still wakes it).
         const double period = display > 0 ? 1.0 / display : 1.0 / 60;
         const auto due = d.last_frame + std::chrono::duration<double>(interval);
         const auto now = std::chrono::steady_clock::now();
-        const bool held = d.options.vsync && platform::held_to_refresh(*d.window);
+        const bool held = d.showed && d.options.vsync && platform::held_to_refresh(*d.window);
         if ((interval > period * 1.5 || !held) && due > now) {
             sleep = true;
             timeout = std::chrono::milliseconds(static_cast<std::int64_t>(std::ceil(std::chrono::duration<double, std::milli>(due - now).count())));
@@ -1396,6 +1398,7 @@ void turn(DesktopWindow::Impl& d, platform::Polled& polled, bool was_idle, const
         d.failed_frames = 0;
     }
     if (out.failure.empty()) d.show();
+    d.showed = d.frames_shown != before;
     // A frame shown: when, and what it cost from taking the input to presenting it (D-59).
     if (d.frames_shown != before)
         d.runtime->frame_shown({d.runtime->clock().now(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), std::exchange(d.device_ms, -1)});

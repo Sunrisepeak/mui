@@ -50,9 +50,136 @@ double outside(std::string_view how, double time, double x, double y) {
     if (how == "intersect") return std::max(card, lens);
     return std::max(std::min(card, lens), -std::max(card, lens));
 }
+// A world of `nodes` seen by `camera`, `program` played: opened beside the examples (their mannequin is there).
+std::expected<studio::Studio, hanim::document::Problems> filmed(std::string_view camera, std::string_view nodes, std::string_view program) {
+    auto document = hanim::document::read(std::format(R"json({{"version": 1, "size": [320, 200], "background": "#000000", "objects": [],
+        "world": {{"camera": {}, "nodes": [{}]}}, "program": {}}})json", camera, nodes, program), studio::extensions());
+    if (!document) return std::unexpected(std::move(document.error()));
+    document->directory = std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / "examples";
+    return studio::Studio::open(*document);
+}
+double apart(const hanim::Vec3& one, const hanim::Vec3& other) { return std::hypot(one.x - other.x, one.y - other.y, one.z - other.z); }
+// How far the camera's way ahead is from the way to `what`: 0 when it looks straight at it.
+double off_aim(const hanim::CameraPose& pose, const hanim::Vec3& what) {
+    const hanim::Vec3 ahead = pose.forward(), to{what.x - pose.eye.x, what.y - pose.eye.y, what.z - pose.eye.z};
+    const double far = std::hypot(to.x, to.y, to.z);
+    return apart(ahead, {to.x / far, to.y / far, to.z / far});
+}
 }  // namespace
 
 UTest cases{"hanim.studio", [] {
+
+    "a camera follows a node as it is at each moment, late by its lag, and is a function of the time"_test = [] {
+        auto stage = filmed(R"json({"at": {"node": "runner", "plus": [0, 1, 5]}, "look": {"node": "runner", "plus": [0, 1, 0]}, "fov": 40})json",
+                            R"json({"id": "runner", "mesh": {"sphere": 0.2}})json",
+                            R"json({"do": "parallel", "items": [{"do": "place_to", "node": "runner", "to": [4, 0, 0], "duration": 4, "ease": "linear"},
+                                {"do": "sequence", "items": [{"do": "wait", "duration": 2}, {"do": "camera_to", "at": {"node": "runner", "plus": [0, 1, 5], "lag": 0.5}, "roll": 10, "duration": 1, "ease": "linear"},
+                                                             {"do": "wait", "duration": 0.5}, {"do": "camera_orbit", "around": {"node": "runner"}, "radius": 3, "turn": 90, "duration": 0.5, "ease": "linear"}]}]})json");
+        expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+        std::map<double, hanim::CameraPose> played;
+        for (const double time : {0.0, 0.5, 1.5, 2.5, 3.25, 4.0}) played.emplace(time, stage->camera(hanim::seconds(time)));
+        for (const double time : {0.0, 0.5, 1.5}) {
+            expect(apart(played.at(time).eye, {time, 1, 5}) < 1e-5) << "beside it: " << time << ": " << played.at(time).eye.x;
+            expect(off_aim(played.at(time), {time, 1, 0}) < 1e-5) << "looking at it: " << time;
+        }
+        // Half way into coming late: between where it is and where it was half a second ago; then late by that all along.
+        expect(std::abs(played.at(2.5).eye.x - 2.25) < 1e-5) << played.at(2.5).eye.x;
+        expect(std::abs(played.at(3.25).eye.x - 2.75) < 1e-5) << "where it was half a second before: " << played.at(3.25).eye.x;
+        // Leaning ten degrees: the camera's right goes down.
+        const auto view = played.at(3.25).view();
+        expect(std::abs(std::atan2(view.at(0, 1), view.at(0, 0)) - 10 * std::numbers::pi / 180) < 1e-4) << std::atan2(view.at(0, 1), view.at(0, 0));
+        // At the end of its turn about it: a quarter round from before it, three off.
+        expect(apart(played.at(4.0).eye, {7, 0, 0}) < 1e-4) << played.at(4.0).eye.x << ", " << played.at(4.0).eye.z;
+        for (const double time : {3.25, 0.5, 4.0, 1.5, 2.5, 0.0}) {
+            const hanim::CameraPose again = stage->camera(hanim::seconds(time));
+            expect(again.eye.x == played.at(time).eye.x && again.eye.z == played.at(time).eye.z && again.orientation == played.at(time).orientation) << "sought as played: " << time;
+        }
+        // Asking the camera leaves the scene as it was: the picture is the same asked for before or after.
+        mrender::raster::Surface before(320, 200), after(320, 200);
+        expect(stage->render(hanim::seconds(3.0), before).has_value());
+        static_cast<void>(stage->camera(hanim::seconds(0.5)));
+        expect(stage->render(hanim::seconds(3.0), after).has_value());
+        expect(std::ranges::equal(before.pixels(), after.pixels()));
+    };
+
+    "one smooth way through keys, a camera's and a node's: at each key at its time, stopping at none, never past; a hand over it"_test = [] {
+        auto stage = filmed(R"json({"at": [0, 0, 10], "look": [0, 0, 0]})json", R"json({"id": "ball", "mesh": {"sphere": 0.2}})json",
+                            R"json({"do": "parallel", "items": [
+                                {"do": "sequence", "items": [{"do": "camera_through", "keys": [{"at": [2, 0, 10], "for": 1}, {"at": [5, 0, 10], "for": 1}, {"time": 3}, {"at": [5, 3, 10], "look": [0, 1, 0], "for": 1}]},
+                                                             {"do": "camera_hand", "amount": 0.1, "rate": 2, "duration": 0}, {"do": "wait", "duration": 2}, {"do": "camera_hand", "amount": 0, "duration": 0}, {"do": "wait", "duration": 1}]},
+                                {"do": "sequence", "items": [{"do": "wait", "duration": 0.5}, {"do": "place_through", "node": "ball", "keys": [{"at": [1, 2, 0], "for": 1}, {"at": [3, 0, 0], "for": 1}]}]}]})json");
+        expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+        const auto eye = [&](double time) { return stage->camera(hanim::seconds(time)).eye; };
+        expect(apart(eye(1), {2, 0, 10}) < 1e-9 && apart(eye(2), {5, 0, 10}) < 1e-9 && apart(eye(3), {5, 0, 10}) < 1e-9) << "at each key at its time";
+        expect((eye(1.02).x - eye(0.98).x) / 0.04 > 1.0) << "going on as it passes the first: " << (eye(1.02).x - eye(0.98).x) / 0.04;
+        double most = 0;
+        for (int tick = 0; tick <= 120; ++tick) most = std::max(most, eye(tick / 30.0).x);
+        expect(most <= 5 + 1e-9 && apart(eye(2.5), {5, 0, 10}) < 1e-9) << "never past, and stood between two alike: " << most;
+        expect(apart(eye(4), {5, 3, 10}) < 1e-9 && off_aim(stage->camera(hanim::seconds(4)), {0, 1, 0}) < 1e-6) << "the last key holds";
+
+        const auto ball = [&](double time) {
+            const auto nodes = stage->world_nodes(hanim::seconds(time));
+            const auto at = std::ranges::find(*nodes, "ball", &studio::Studio::NodePlace::node)->world.translation;
+            return hanim::Vec3{at.x, at.y, at.z};
+        };
+        expect(apart(ball(0.25), {0, 0, 0}) < 1e-6 && apart(ball(1.5), {1, 2, 0}) < 1e-6 && apart(ball(2.5), {3, 0, 0}) < 1e-6 && apart(ball(3.5), {3, 0, 0}) < 1e-6);
+        expect(ball(1.55).x > ball(1.45).x + 0.02) << "it does not stop at the key between";
+        const hanim::Vec3 between = ball(1.0), later = ball(2.0);
+        expect(between.x > 0.1 && between.x < 1 && between.y > 0.3 && between.y < 2 && later.y <= 2 + 1e-6) << between.x << ", " << between.y;
+        expect(apart(ball(1.0), between) == 0 && apart(ball(2.0), later) == 0) << "sought as played";
+
+        // Held by a hand from the fourth second to the sixth: about where it was said to be, the same bytes each time.
+        double wandered = 0;
+        for (const double time : {4.3, 4.9, 5.4, 5.9}) {
+            const hanim::Vec3 held = eye(time);
+            wandered = std::max(wandered, apart(held, {5, 3, 10}));
+            expect(std::abs(held.x - 5) <= 0.15 && std::abs(held.y - 3) <= 0.15 && std::abs(held.z - 10) <= 0.15) << "within its amount: " << time;
+            expect(apart(eye(time), held) == 0);
+        }
+        expect(wandered > 0.01) << "it lives: " << wandered;
+        expect(apart(eye(6.5), {5, 3, 10}) < 1e-9) << "put down";
+    };
+
+    "the focus racked to a node lands as if it had been there from the start"_test = [] {
+        const std::string nodes = R"json({"id": "near", "mesh": {"sphere": 0.001}, "at": [0, 0, 2]}, {"id": "far", "mesh": {"sphere": 0.001}, "at": [0, 0, -3]},
+            {"id": "dust", "mesh": {"cloud": {"count": 800, "size": 0.05, "light": 0.6, "form": {"ring": [1, 0.1]}}}, "at": [0, 0, -3]})json";
+        auto racked = filmed(R"json({"at": [0, 0, 5], "focus": "near", "aperture": 0.2})json", nodes, R"json({"do": "focus_to", "to": "far", "duration": 1})json");
+        auto set = filmed(R"json({"at": [0, 0, 5], "focus": "far", "aperture": 0.2})json", nodes, R"json({"do": "wait", "duration": 1})json");
+        expect(fatal(racked.has_value() && set.has_value())) << (racked ? "" : hanim::document::to_text(racked.error()));
+        const auto picture = [](studio::Studio& of, double time) {
+            mrender::raster::Surface surface(320, 200);
+            expect(of.render(hanim::seconds(time), surface).has_value());
+            return std::vector(surface.pixels().begin(), surface.pixels().end());
+        };
+        expect(picture(*racked, 1) == picture(*set, 1)) << "landed";
+        expect(picture(*racked, 0) != picture(*set, 0)) << "from somewhere else";
+        const auto half = picture(*racked, 0.5);
+        expect(half != picture(*racked, 0) && half != picture(*racked, 1) && half == picture(*racked, 0.5)) << "through what is between";
+    };
+
+    "a camera looks at a figure's joint as it moves; what a figure has not is refused with what it has"_test = [] {
+        const std::string figure = R"json({"id": "one", "mesh": {"gltf": "mannequin.glb"}, "at": [1, 0, 0], "character": {"plays": []}}, {"id": "lamp", "mesh": {"sphere": 0.1}})json";
+        auto stage = filmed(R"json({"at": [0, 2, 4], "look": {"node": "one", "joint": "head"}})json", figure, R"json({"do": "wait", "duration": 1})json");
+        expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+        const auto figures = stage->characters(hanim::seconds(0.5));
+        const auto head = std::ranges::find(figures->front().joints, "head", &studio::Studio::CharacterState::Joint::name)->world.translation;
+        expect(off_aim(stage->camera(hanim::seconds(0.5)), {head.x, head.y, head.z}) < 1e-5) << "at its head, " << head.y << " up";
+        const auto unknown = filmed(R"json({"look": {"node": "one", "joint": "tail"}})json", figure, R"json({"do": "camera_to", "at": {"node": "lamp", "joint": "head"}})json");
+        expect(fatal(!unknown.has_value()));
+        expect(says(unknown.error(), "/world/camera/look/joint", "has no joint `tail`: its joints are ") && says(unknown.error(), "/program/at/joint", "only a figure has joints"))
+            << hanim::document::to_text(unknown.error());
+        const auto wrong = filmed("{}", figure, R"json({"do": "sequence", "items": [{"do": "camera_to"}, {"do": "camera_through", "keys": [{"at": [0, 0, 1], "for": 1}]},
+            {"do": "camera_to", "at": {"node": "nobody"}}, {"do": "camera_to", "look": {"plus": [0, 1, 0]}},
+            {"do": "place_through", "node": "lamp", "keys": [{"at": [0, 0, 1], "for": 1, "time": 2}, {"at": {"node": "one"}, "for": 1}]},
+            {"do": "camera_through", "keys": [{"at": [0, 0, 1], "time": 1}, {"at": [0, 1, 1], "time": 0.5}]}, {"do": "camera_hand"}, {"do": "focus_to"}]})json");
+        expect(fatal(!wrong.has_value()));
+        for (const auto& [where, text] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
+                 {"/program/items/0", "says what changes"}, {"/program/items/1", "two keys or more"}, {"/program/items/2/at/node", "no node `nobody`"},
+                 {"/program/items/3/look", "a place [x, y, z], or a node's"}, {"/program/items/4/keys/0", "a key says when"}, {"/program/items/4/keys/1/at", "places [x, y, z]"},
+                 {"/program/items/5/keys/1/time", "after the key before it"}, {"/program/items/6", "how far it wanders"}, {"/program/items/7", "`to` a node"}})
+            expect(says(wrong.error(), where, text)) << where << ": " << text << "\n" << hanim::document::to_text(wrong.error());
+    };
+
 
     "the example reads, opens through hanim.control and has its plan"_test = [] {
         const auto document = hanim::document::read(example(), studio::extensions());

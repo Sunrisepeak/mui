@@ -148,6 +148,7 @@ namespace hanim::studio {
   };
   class Studio {
     [[nodiscard]] static std::expected<Studio, Problems> open(const Document& document);
+    [[nodiscard]] static std::expected<std::string, std::string> text_of(const std::filesystem::path& file);
     [[nodiscard]] static std::expected<Studio, Problems> open(std::string_view text, const std::filesystem::path& directory);
     Studio(Studio&&) noexcept;
     Studio& operator=(Studio&&) noexcept;

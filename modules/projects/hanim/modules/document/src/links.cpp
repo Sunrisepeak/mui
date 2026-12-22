@@ -290,9 +290,9 @@ public:
     std::expected<std::pair<Place, double>, std::string> seen(const std::string& node, double time, bool pinned) {
         const double moment = stage_.turned_back(time);
         const auto there = combining_.sights.place(node, moment);
-        at_.reset();  // the host moved the playback to find it
         if (!there) return std::unexpected(there.error());
         const auto sight = combining_.sights.see(*there, moment);
+        at_.reset();  // the host moved the playback to find them
         if (!sight) return std::unexpected(sight.error());
         const double near = sight->seen && sight->depth > 0 ? sight->first / sight->depth : 1.0;
         return std::pair{Place{carried(sight->at, true, pinned, time), 1.0, sight->seen}, near};
@@ -472,6 +472,7 @@ public:
         for (const Curve<Vec3>& curve : trace.last_world)
             if (auto done = take(curve); !done) return done;
         flush(trace);
+        at_.reset();  // a camera that follows a node moves the playback to see
         return {};
     }
     // The ribbon along the points taken, as one closed contour: a side out, round the end, the other side back, round.

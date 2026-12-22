@@ -1,6 +1,6 @@
 # hanim.studio examples
 
-Twenty-seven animations to take away: each a document (`<name>.animation.xdef.json`) composed from hanim's recipe library, checked and drawn by the tests (`studio_test`: each reads, opens, has an end and moves through it). Copy one, change its shapes and timings, check it with `hanim document.check --file …`, look at it with `hanim document.render --file … --out … --frames 8`. Each strip is that command's output. A film with everything the format has: [One dot](../films/README.md).
+Twenty-eight animations to take away: each a document (`<name>.animation.xdef.json`) composed from hanim's recipe library, checked and drawn by the tests (`studio_test`: each reads, opens, has an end and moves through it). Copy one, change its shapes and timings, check it with `hanim document.check --file …`, look at it with `hanim document.render --file … --out … --frames 8`. Each strip is that command's output. A film with everything the format has: [One dot](../films/README.md).
 
 ### attention-button
 
@@ -156,7 +156,13 @@ A figure walks in and stops, its head following a ball and its hand pointing at 
 
 A figure walks, then runs, and the camera goes with it: one smooth way through keys from wide to close and out again, following the figure a little late (`lag`), held by a hand (`camera_through`, `camera_hand`, a point that follows a node; `goes`).
 
-`following-camera.animation.xdef.json`
+![following-camera](media/following-camera.strip.png)
+
+### throw-and-catch
+
+A figure holds a light in its right hand, throws it up, catches it with the other and sets it on a stand: a node held at a joint (`at` a point), taken through a place to the other hand (`place_through`) and let go onto the stand (`place_to`), its head following all the way.
+
+![throw-and-catch](media/throw-and-catch.strip.png)
 
 ### world-orbit
 

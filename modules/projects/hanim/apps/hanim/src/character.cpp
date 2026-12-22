@@ -100,7 +100,7 @@ mlibs::math::Mat4 Character::moved(double time) const noexcept {
 
 std::expected<Character, Problems> Character::make(const CharacterSpec& spec, mrender::asset::Imported imported,
                                                    std::span<const std::pair<std::string, mrender::asset::Imported>> more, const mlibs::math::Mat4& placed,
-                                                   std::span<const std::pair<std::string, HeldSpec>> own, const std::string& where) {
+                                                   std::span<const std::pair<std::string, std::vector<std::string>>> own, const std::string& where) {
     Character out;
     Problems problems;
     out.file_ = std::make_unique<mrender::asset::Imported>(std::move(imported));
@@ -194,25 +194,26 @@ std::expected<Character, Problems> Character::make(const CharacterSpec& spec, mr
         for (const CharacterSpec::Key& key : turn.keys) keyed.keys.push_back({key.time, key.to, key.ease.empty() ? ease::linear : parse_ease(key.ease).value_or(ease::linear)});
         does.turns.push_back(std::move(keyed));
     });
-    // A goal that is a node this character holds is a place of its own; any other is given each moment.
+    // A goal that is a node this character ever holds is found on its pose; any other is given each moment.
     const auto held = [&](const CharacterSpec::Goal& goal) -> std::optional<skeleton::Performance::Own> {
-        const auto found = std::ranges::find(own, goal.node, &std::pair<std::string, HeldSpec>::first);
+        const auto found = std::ranges::find(own, goal.node, &std::pair<std::string, std::vector<std::string>>::first);
         if (goal.node.empty() || found == own.end()) return std::nullopt;
-        const auto at_joint = rig->skeleton.find(found->second.joint);
-        if (!at_joint) return std::nullopt;  // said where the node is read
-        return skeleton::Performance::Own{.joint = *at_joint, .plus = vector_of(found->second.plus)};
+        skeleton::Performance::Own out;
+        for (const std::string& name : found->second)
+            if (const auto by = rig->skeleton.find(name)) out.by.push_back(*by);  // (a joint it has not is said of the point)
+        return out;
     };
     each("looks", spec.looks, [&](const CharacterSpec::Look& look, const std::string& place) {
         const auto mine = held(look.at);
         does.looks.push_back({.joint = joint(look.joint, place), .shared = static_cast<std::uint32_t>(look.joints), .place = static_cast<std::uint32_t>(out.goals_.size()),
                               .mix = static_cast<float>(look.mix), .most = static_cast<float>(look.most), .facing = vector_of(look.facing), .when = when_of(look), .own = mine});
-        out.goals_.push_back(mine ? CharacterSpec::Goal{} : look.at);
+        out.goals_.push_back(look.at), out.own_.push_back(mine ? 1 : 0);
     });
     each("reaches", spec.reaches, [&](const CharacterSpec::Reach& reach, const std::string& place) {
         const auto mine = held(reach.to);
         does.reaches.push_back({.joint = joint(reach.joint, place), .bends = static_cast<std::uint32_t>(reach.joints), .place = static_cast<std::uint32_t>(out.goals_.size()),
                                 .mix = static_cast<float>(reach.mix), .pole = vector_of(reach.pole), .when = when_of(reach), .own = mine});
-        out.goals_.push_back(mine ? CharacterSpec::Goal{} : reach.to);
+        out.goals_.push_back(reach.to), out.own_.push_back(mine ? 1 : 0);
     });
     if (!problems.empty()) return std::unexpected(std::move(problems));
     auto performer = skeleton::Performer::make(rig, std::move(does));

@@ -86,10 +86,12 @@ std::expected<Performer, Error> Performer::make(std::shared_ptr<const Rig> rig, 
     for (std::size_t index = 0; index < performance.reaches.size(); ++index) {
         const Performance::Reach& reach = performance.reaches[index];
         if (!reach.own) continue;
-        if (reach.own->joint >= skeleton.size()) return refused(std::format("reach {}: it holds by no joint of the skeleton", index));
-        if (moves(index, reach.own->joint))
-            return refused(std::format("reach {}: it reaches for what `{}` holds and moves `{}` doing it (or a reach after it does): reach with the other hand, or write it after the reaches that move the holding one",
-                                       index, skeleton.names()[reach.own->joint], skeleton.names()[reach.own->joint]));
+        for (const std::uint32_t by : reach.own->by) {
+            if (by >= skeleton.size()) return refused(std::format("reach {}: it holds by no joint of the skeleton", index));
+            if (moves(index, by))
+                return refused(std::format("reach {}: it reaches for what `{}` holds and moves `{}` doing it (or a reach after it does): reach with the other hand, or write it after the reaches that move the holding one",
+                                           index, skeleton.names()[by], skeleton.names()[by]));
+        }
     }
     std::vector<skeleton::Look> eyes;
     for (std::size_t index = 0; index < performance.looks.size(); ++index) {
@@ -214,7 +216,7 @@ void Performer::whole(double time, std::size_t last, std::span<Transform> out) {
     }
 }
 
-void Performer::pose(double time, std::span<const Vec3> places) {
+void Performer::pose(double time, std::span<const Vec3> places, const Found& found) {
     const Skeleton& skeleton = rig_->skeleton;
     const std::vector<Performance::Play>& plays = performance_.plays;
     whole(time, base_.empty() ? 0 : base_.size() - 1, pose_);
@@ -250,38 +252,39 @@ void Performer::pose(double time, std::span<const Vec3> places) {
     // What it holds and looks at is where the reaches leave it: made once on a copy before anything looks.
     if (std::ranges::any_of(performance_.looks, [](const Performance::Look& look) { return look.own.has_value(); })) {
         std::ranges::copy(pose_, room_.begin());
-        reaching(time, places, room_);
+        reaching(time, places, found, room_);
         hanim::skeleton::model(skeleton, room_, model_);
         for (std::size_t index = 0; index < eyes_.size(); ++index)
-            if (const auto& own = performance_.looks[index].own) held_[index] = mlibs::math::point(model_[own->joint], own->plus);
+            if (performance_.looks[index].own && found) held_[index] = found(performance_.looks[index].place, model_);
     }
     for (std::size_t index = 0; index < eyes_.size(); ++index) {
         const Performance::Look& look = performance_.looks[index];
-        const bool seen = look.own || look.place < places.size();
+        const bool seen = look.own ? bool(found) : look.place < places.size();
         unseen_[index] = seen ? hanim::skeleton::look(skeleton, pose_, eyes_[index], look.own ? held_[index] : places[look.place], look.mix * look.when.share(time)) : 0.0f;
     }
-    reaching(time, places, pose_);
+    reaching(time, places, found, pose_);
     hanim::skeleton::model(skeleton, pose_, model_);
     hanim::skeleton::skin(skeleton, model_, skin_);
     // How far each ended from where it was asked to be: said of the pose as it is, all of them made.
     for (std::size_t index = 0; index < chains_.size(); ++index) {
         const Performance::Reach& reach = performance_.reaches[index];
-        if (!reach.own && reach.place >= places.size()) continue;
-        const Vec3 asked = reach.own ? mlibs::math::point(model_[reach.own->joint], reach.own->plus) : places[reach.place];
+        if (reach.own ? !found : reach.place >= places.size()) continue;
+        const Vec3 asked = reach.own ? found(reach.place, model_) : places[reach.place];
         apart_[index] = mlibs::math::length(asked - Vec3{model_[reach.joint].at(3, 0), model_[reach.joint].at(3, 1), model_[reach.joint].at(3, 2)});
     }
 }
 
-void Performer::reaching(double time, std::span<const Vec3> places, std::span<Transform> pose) {
+void Performer::reaching(double time, std::span<const Vec3> places, const Found& found, std::span<Transform> pose) {
     const Skeleton& skeleton = rig_->skeleton;
     for (std::size_t index = 0; index < chains_.size(); ++index) {
         const Performance::Reach& reach = performance_.reaches[index];
         const std::vector<std::uint32_t>& joints = chains_[index].joints;
-        if (!reach.own && reach.place >= places.size()) {
+        if (reach.own ? !found : reach.place >= places.size()) {
             apart_[index] = 0;
             continue;
         }
-        const Vec3 target = reach.own ? mlibs::math::point(at(skeleton, pose, static_cast<std::int32_t>(reach.own->joint)).matrix, reach.own->plus) : places[reach.place];
+        if (reach.own) hanim::skeleton::model(skeleton, pose, model_);
+        const Vec3 target = reach.own ? found(reach.place, model_) : places[reach.place];
         if (reach.bends == 2) {
             // A limb: exact, by the law of cosines.
             static_cast<void>(hanim::skeleton::reach(skeleton, pose, Limb{.root = joints[0], .middle = joints[1], .end = joints[2], .pole = reach.pole}, target, reach.mix * reach.when.share(time)));

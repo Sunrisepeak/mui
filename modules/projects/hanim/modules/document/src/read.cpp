@@ -98,10 +98,6 @@ public:
     const Extensions& extensions;
     Problems problems;
     std::set<std::string> nodes;  // the world's node ids, for its steps
-    struct Holding {
-        std::string where, node, holder, joint;
-    };
-    std::vector<Holding> holding;
     std::set<std::string> clouds, characters, walkers;  // … those that are clouds, have a character, have one that goes
     std::vector<std::pair<std::string, std::string>> bodies;  // where a form is a character's, and whose
     // A text split into letters or words: its pieces' objects, and where each stands from the text's origin.
@@ -185,22 +181,22 @@ public:
         return triple(value, where, 1e-4, 1e4);
     }
 
-    // A camera's step, or a node's way through places: read by the host that films.
+    // A camera's step, or a node's step to points: read by the host that films.
     void filmed(const Json& value, const std::string& where, std::string_view name, StepSpec& step) {
-        if (!extensions.camera) {
+        if (!extensions.moves) {
             problem(where, std::format("`{}` is a host's with a 3D scene (hanim.studio)", name));
             return;
         }
-        auto words = std::make_shared<CameraWords>();
+        auto words = std::make_shared<MoveWords>();
         std::vector<std::pair<std::string, std::string>> named;
-        std::ranges::move(extensions.camera(name, value.dump(), where, *words, step, named), std::back_inserter(problems));
+        std::ranges::move(extensions.moves(name, value.dump(), where, *words, step, named), std::back_inserter(problems));
         for (const auto& [place, node] : named)
             if (!nodes.contains(node)) problem(place, std::format("no node `{}` in the world", node));
-        step.camera = std::move(words);
+        step.moves = std::move(words);
     }
-    // ── the words of a camera (`read_camera`) ──
-    CameraPoint camera_point(const Json& value, const std::string& where, std::vector<std::pair<std::string, std::string>>& named) {
-        CameraPoint out{.where = where};
+    // ── the words of a camera (`read_moves`) ──
+    WorldPoint world_point(const Json& value, const std::string& where, std::vector<std::pair<std::string, std::string>>& named) {
+        WorldPoint out{.where = where};
         if (!value.is_object()) {
             out.plus = triple(value, where, -1e5, 1e5).value_or(Vec3{});
             return out;
@@ -217,31 +213,36 @@ public:
         if (value.contains("lag")) out.lag = number(value["lag"], where + "/lag", 0, 30).value_or(0);
         return out;
     }
+    // A node's point: where its holder is at the moment, not a while after.
+    WorldPoint node_point(const Json& value, const std::string& where, std::vector<std::pair<std::string, std::string>>& named) {
+        if (value.is_object() && value.contains("lag")) problem(where + "/lag", "a node is where its holder is at the moment; `lag` is the camera's");
+        return world_point(value, where, named);
+    }
     // A node's name, or a point.
-    CameraPoint sharp_at(const Json& value, const std::string& where, std::vector<std::pair<std::string, std::string>>& named) {
-        if (!value.is_string()) return camera_point(value, where, named);
-        CameraPoint out{.where = where};
+    WorldPoint sharp_at(const Json& value, const std::string& where, std::vector<std::pair<std::string, std::string>>& named) {
+        if (!value.is_string()) return world_point(value, where, named);
+        WorldPoint out{.where = where};
         named.emplace_back(where, out.node = value.get<std::string>());
         return out;
     }
-    CameraKey camera_key(const Json& value, const std::string& where, std::vector<std::pair<std::string, std::string>>& named) {
-        CameraKey out;
-        if (value.contains("at")) out.at = camera_point(value["at"], where + "/at", named);
-        if (value.contains("look")) out.look = camera_point(value["look"], where + "/look", named);
+    MoveKey move_key(const Json& value, const std::string& where, std::vector<std::pair<std::string, std::string>>& named) {
+        MoveKey out;
+        if (value.contains("at")) out.at = world_point(value["at"], where + "/at", named);
+        if (value.contains("look")) out.look = world_point(value["look"], where + "/look", named);
         if (value.contains("fov"))
             if (const auto angle = number(value["fov"], where + "/fov", 1, 170)) out.field_of_view = *angle * degrees;
         if (value.contains("roll"))
             if (const auto angle = number(value["roll"], where + "/roll", -36000, 36000)) out.roll = *angle * degrees;
         return out;
     }
-    void hand(const Json& value, const std::string& where, CameraWords& words) {
+    void hand(const Json& value, const std::string& where, MoveWords& words) {
         if (!value.contains("amount")) problem(where, "a hand says how far it wanders: `amount`, in the world's units (0: it is put down)");
         else words.amount = number(value["amount"], where + "/amount", 0, 1e4).value_or(0);
         if (value.contains("rate")) words.rate = number(value["rate"], where + "/rate", 0, 100).value_or(1);
         if (value.contains("seed")) words.seed = static_cast<std::uint64_t>(number(value["seed"], where + "/seed", 0, 1e15).value_or(1));
     }
     // The keys of a way, each at its moment: `time` from the step's start, or `for` so long after the one before.
-    void way(const Json& value, const std::string& where, bool camera, CameraWords& words, StepSpec& step,
+    void way(const Json& value, const std::string& where, bool camera, MoveWords& words, StepSpec& step,
              std::vector<std::pair<std::string, std::string>>& named) {
         if (!value.contains("keys") || !value["keys"].is_array() || value["keys"].size() < 2) {
             problem(where, camera ? "a way has two keys or more: [{\"at\", \"look\", \"for\": seconds}, …]; to one place is `camera_to`"
@@ -256,11 +257,13 @@ public:
                 problem(at, "a key is an object: where, and when (`for`, or `time`)");
                 continue;
             }
-            if (camera) keys(one, at, {"at", "look", "fov", "roll", "time", "for"});
-            else keys(one, at, {"at", "time", "for"});
-            CameraKey key = camera_key(one, at, named);
-            if (!camera && !key.at) problem(at, "a node's key says where: `at` [x, y, z]");
-            if (!camera && key.at && !key.at->node.empty()) problem(at + "/at", "a node's way is through places [x, y, z]; what is held by another says so in its own `at`");
+            MoveKey key;
+            if (camera) keys(one, at, {"at", "look", "fov", "roll", "time", "for"}), key = move_key(one, at, named);
+            else {
+                keys(one, at, {"at", "time", "for"});
+                if (one.contains("at")) key.at = node_point(one["at"], at + "/at", named);
+                else problem(at, "a node's key says where: `at` [x, y, z], or a node's point {\"node\": …}");
+            }
             if (one.contains("time") == one.contains("for")) problem(at, "a key says when: `time` (seconds from the step's start) or `for` (after the key before)");
             else if (one.contains("for")) key.time = before + number(one["for"], at + "/for", 1e-3, 3600).value_or(1);
             else if (const auto time = number(one["time"], at + "/time", 1e-3, 3600)) {
@@ -272,7 +275,7 @@ public:
         }
         step.duration = seconds(before);
     }
-    void camera_words(std::string_view kind, const Json& value, const std::string& where, CameraWords& words, StepSpec& step,
+    void move_words(std::string_view kind, const Json& value, const std::string& where, MoveWords& words, StepSpec& step,
                       std::vector<std::pair<std::string, std::string>>& named) {
         if (kind == "camera") {
             if (!value.is_object()) {
@@ -280,18 +283,22 @@ public:
                 return;
             }
             keys(value, where, {"at", "look", "fov", "roll", "focus", "aperture", "hand"});
-            words.keys.push_back(camera_key(value, where, named));
+            words.keys.push_back(move_key(value, where, named));
             if (value.contains("focus")) words.focus = sharp_at(value["focus"], where + "/focus", named), words.aperture = 0.03;
             if (value.contains("aperture")) words.aperture = number(value["aperture"], where + "/aperture", 0, 100).value_or(0.03);
             if (value.contains("hand")) {
                 if (!value["hand"].is_object()) problem(where + "/hand", "{\"amount\", \"rate\", \"seed\"}");
                 else keys(value["hand"], where + "/hand", {"amount", "rate", "seed"}), hand(value["hand"], where + "/hand", words);
             }
+        } else if (kind == "at") {
+            words.keys.push_back({.at = node_point(value, where, named)});
+        } else if (kind == "place_to") {
+            words.keys.push_back({.at = node_point(value["to"], where + "/to", named)});
         } else if (kind == "camera_to") {
             keys(value, where, {"do", "at", "look", "fov", "roll", "duration", "ease"});
             if (!value.contains("at") && !value.contains("look") && !value.contains("fov") && !value.contains("roll"))
                 problem(where, "`camera_to` says what changes: where the camera goes (`at`), what it looks at (`look`), `fov`, `roll`");
-            words.keys.push_back(camera_key(value, where, named));
+            words.keys.push_back(move_key(value, where, named));
         } else if (kind == "camera_through") {
             keys(value, where, {"do", "keys"});
             way(value, where, true, words, step, named);
@@ -300,7 +307,7 @@ public:
             way(value, where, false, words, step, named);
         } else if (kind == "camera_orbit") {
             keys(value, where, {"do", "around", "radius", "from", "turn", "height", "duration", "ease"});
-            if (value.contains("around")) words.subject = camera_point(value["around"], where + "/around", named);
+            if (value.contains("around")) words.subject = world_point(value["around"], where + "/around", named);
             if (value.contains("radius")) step.radius = number(value["radius"], where + "/radius", 1e-3, 1e5).value_or(3);
             if (value.contains("from")) step.from = number(value["from"], where + "/from", -36000, 36000).value_or(0) * degrees;
             if (value.contains("turn")) step.around = number(value["turn"], where + "/turn", -36000, 36000).value_or(360) * degrees;
@@ -308,7 +315,7 @@ public:
         } else if (kind == "camera_dolly") {
             keys(value, where, {"do", "subject", "distance", "keep_framing", "duration", "ease"});
             if (!value.contains("subject")) problem(where, "`camera_dolly` names its `subject`: [x, y, z] or a node's");
-            else words.subject = camera_point(value["subject"], where + "/subject", named);
+            else words.subject = world_point(value["subject"], where + "/subject", named);
             if (value.contains("distance")) step.distance = number(value["distance"], where + "/distance", -1e5, 1e5).value_or(1);
             if (value.contains("keep_framing")) {
                 if (!value["keep_framing"].is_boolean()) problem(where + "/keep_framing", "true or false");
@@ -667,12 +674,12 @@ public:
         keys(value, where, {"camera", "light", "ambient", "shadows", "reflections", "nodes"});
         WorldSpec result;
         if (value.contains("camera")) {
-            if (!extensions.camera) {
+            if (!extensions.moves) {
                 problem(where + "/camera", "a camera is a host's with a 3D scene (hanim.studio)");
             } else {
-                auto words = std::make_shared<CameraWords>();
+                auto words = std::make_shared<MoveWords>();
                 StepSpec none;
-                std::ranges::move(extensions.camera("camera", value["camera"].dump(), where + "/camera", *words, none, goals), std::back_inserter(problems));
+                std::ranges::move(extensions.moves("camera", value["camera"].dump(), where + "/camera", *words, none, goals), std::back_inserter(problems));
                 result.camera = std::move(words);
             }
         }
@@ -740,35 +747,19 @@ public:
             if (made.character && !made.character->goes.empty()) walkers.insert(made.id);
             if (node.contains("metallic")) made.metallic = number(node["metallic"], at + "/metallic", 0, 1).value_or(0);
             if (node.contains("at") && node["at"].is_object()) {
-                const Json& taken = node["at"];
-                keys(taken, at + "/at", {"node", "joint", "plus"});
-                HeldSpec held;
-                if (taken.contains("node")) held.node = text(taken["node"], at + "/at/node").value_or("");
-                else problem(at + "/at", "a node is held at another: {\"node\": \"man\", \"joint\": \"hand_r\", \"plus\": [x, y, z]}, or stands at [x, y, z]");
-                if (taken.contains("joint")) held.joint = text(taken["joint"], at + "/at/joint").value_or("");
-                if (taken.contains("plus")) held.plus = triple(taken["plus"], at + "/at/plus", -1e5, 1e5).value_or(Vec3{});
-                made.held = std::move(held);
-                holding.push_back({at + "/at", made.id, made.held->node, made.held->joint});
+                if (!extensions.moves) problem(at + "/at", "a node held at another is a host's with a 3D scene (hanim.studio)");
+                else {
+                    MoveWords words;
+                    StepSpec none;
+                    std::ranges::move(extensions.moves("at", node["at"].dump(), at + "/at", words, none, goals), std::back_inserter(problems));
+                    if (!words.keys.empty()) made.held = std::move(words.keys.front().at);
+                }
             } else if (node.contains("at")) {
                 made.at = triple(node["at"], at + "/at", -1e5, 1e5).value_or(Vec3{});
             }
             if (node.contains("rotation")) made.rotation = rotation(node["rotation"], at + "/rotation").value_or(Rotation{});
             if (node.contains("scale")) made.scale = scale3(node["scale"], at + "/scale").value_or(Vec3{1, 1, 1});
             result.nodes.push_back(std::move(made));
-        }
-        // What holds each held node, once every node is read; never itself, by any way round.
-        for (const Holding& one : holding) {
-            if (!one.holder.empty() && !nodes.contains(one.holder)) problem(one.where + "/node", std::format("no node `{}` in the world", one.holder));
-            else if (!one.joint.empty() && !characters.contains(one.holder)) problem(one.where + "/joint", std::format("`{}` has no character: a joint is a character's", one.holder));
-            std::set<std::string> seen{one.node};
-            for (std::string next = one.holder; !next.empty();) {
-                if (!seen.insert(next).second) {
-                    problem(one.where + "/node", std::format("`{}` is held by what it holds: hold it at a node that stands", one.node));
-                    break;
-                }
-                const auto held = std::ranges::find(holding, next, &Holding::node);
-                next = held == holding.end() ? std::string() : held->holder;
-            }
         }
         // What characters look at and reach for, once every node is read; never what they are part of.
         for (const auto& [place, node] : goals)
@@ -777,7 +768,7 @@ public:
             if (!characters.contains(node)) problem(place, std::format("no node `{}` with a character in the world", node));
         for (std::size_t index = 0; index < result.nodes.size(); ++index)
             for (const auto& [place, node] : goals)
-                if (node == result.nodes[index].id && place.starts_with(std::format("{}/nodes/{}/", where, index))) problem(place, std::format("`{}` is the character itself: name another node, or a place [x, y, z]", node));
+                if (node == result.nodes[index].id && place.starts_with(std::format("{}/nodes/{}/character/", where, index))) problem(place, std::format("`{}` is the character itself: name another node, or a place [x, y, z]", node));
         return result;
     }
 
@@ -1490,8 +1481,6 @@ public:
                 if (!nodes.contains(*id)) problem(where + "/node", std::format("no node `{}` in the world", *id));
                 if (walkers.contains(*id) && result.kind != StepKind::color3_to)
                     problem(where + "/node", std::format("`{}` goes by its character's `goes`: say where there, not with `{}`", *id, name));
-                if ((result.kind == StepKind::place_to || way) && std::ranges::contains(holding, *id, &Holding::node))
-                    problem(where + "/node", std::format("`{}` is held where its `at` says: move what holds it", *id));
             }
             if (way) {
                 filmed(value, where, name, result);
@@ -1510,6 +1499,9 @@ public:
             }
             if (!value.contains("to")) {
                 problem(where, std::format("`{}` says to what", name));
+            } else if (result.kind == StepKind::place_to && value["to"].is_object()) {
+                filmed(value, where, name, result);
+                if (result.moves && !result.moves->keys.empty()) result.point = result.moves->keys.front().at->plus;  // (the studio's course replaces it)
             } else if (result.kind == StepKind::place_to) {
                 result.point = triple(value["to"], where + "/to", -1e5, 1e5).value_or(Vec3{});
             } else if (result.kind == StepKind::turn_to) {
@@ -1659,11 +1651,11 @@ CharacterReading read_character(std::string_view json, const std::string& where)
     return out;
 }
 
-Problems read_camera(std::string_view kind, std::string_view json, const std::string& where, CameraWords& words, StepSpec& step,
+Problems read_moves(std::string_view kind, std::string_view json, const std::string& where, MoveWords& words, StepSpec& step,
                      std::vector<std::pair<std::string, std::string>>& nodes) {
     static const Extensions none;
     Reader reader{none};
-    reader.camera_words(kind, Json::parse(json, nullptr, false), where, words, step, nodes);
+    reader.move_words(kind, Json::parse(json, nullptr, false), where, words, step, nodes);
     return std::move(reader.problems);
 }
 

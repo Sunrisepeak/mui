@@ -55,10 +55,10 @@ struct Performance {
             return static_cast<float>(ease::smoothstep(come) * (1 - ease::smoothstep(gone)));
         }
     };
-    // A place of the character's own: so far from a joint, in the joint's space (what a hand holds).
+    // A place of the character's own, found on the pose as it is made (`Found`: what a hand holds): `by` the joints it is ever
+    // held by, which neither the reach for it nor a later one may move.
     struct Own {
-        std::uint32_t joint = 0;
-        Vec3          plus{};
+        std::vector<std::uint32_t> by;
     };
     // A joint brought to a place by the joints above it: two, a limb; more, a chain.
     struct Reach {
@@ -68,7 +68,7 @@ struct Performance {
         float         mix = 1;    // how much of the way
         Vec3          pole{0, 0, 1};  // the way a straight limb bends, in the model's space
         When          when;
-        std::optional<Own> own;  // … instead of the place: where the reaches before this one leave it
+        std::optional<Own> own;  // the place is its own: found where the reaches before this one leave it
     };
     // A joint turned to look at a place, the joints above it sharing the turn.
     struct Look {
@@ -79,7 +79,7 @@ struct Performance {
         float         most = 1.2f;       // radians it may turn from where the clip has it
         Vec3          facing{0, 0, 1};   // which way it looks at rest, in the model's space
         When          when;
-        std::optional<Own> own;  // … instead of the place: where the reaches leave it
+        std::optional<Own> own;  // the place is its own: found where the reaches leave it
     };
     // Fingers set over what plays: each joint turned to its rotation, as much as `when` says.
     struct Grip {
@@ -106,15 +106,20 @@ struct Performance {
     [[nodiscard]] std::size_t places() const noexcept;
 };
 
+// Where a place of the character's own is, on a pose: asked with the place's number and each joint's place in the model's
+// space.
+using Found = std::function<Vec3(std::uint32_t place, std::span<const Mat4> model)>;
+
 // A character that does what its performance says.
 class Performer {
 public:
     // Refused: a clip or a joint the rig has not; starts or keys that do not rise; more joints asked to turn than are above one; a number out of range.
     [[nodiscard]] static std::expected<Performer, Error> make(std::shared_ptr<const Rig> rig, Performance performance);
 
-    // The pose at a time, `places` in the model's space (one missing: what looks or reaches for it is left out). The same for the same time and places,
-    // whatever was asked before; nothing allocated.
-    void pose(double time, std::span<const Vec3> places = {});
+    // The pose at a time, `places` in the model's space (one missing: what looks or reaches for it is left out; one of its own
+    // is asked of `found`, left out without it). The same for the same time and places, whatever was asked before; nothing
+    // allocated.
+    void pose(double time, std::span<const Vec3> places = {}, const Found& found = {});
 
     [[nodiscard]] const Rig& rig() const noexcept { return *rig_; }
     [[nodiscard]] const Performance& performance() const noexcept { return performance_; }
@@ -131,7 +136,7 @@ public:
 private:
     Performer(std::shared_ptr<const Rig> rig, Performance performance);
     // The reaches, in order, on a pose: each toward its place, or its own as the ones before leave it.
-    void reaching(double time, std::span<const Vec3> places, std::span<Transform> pose);
+    void reaching(double time, std::span<const Vec3> places, const Found& found, std::span<Transform> pose);
     // What standing does beyond what plays.
     void breathe(double time, float share, std::span<Transform> pose);
     // The plays on the whole at a time, none after the `last`-th of them.

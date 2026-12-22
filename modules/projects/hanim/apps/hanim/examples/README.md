@@ -76,7 +76,7 @@ A dot goes round a circle; a pen takes its height while it goes across; the way 
 
 ### spark-and-label
 
-A spark flies through a 3D scene while the camera goes round: a ring and its name stand where it is seen, as near as it is; a line runs to it from the foot of the picture; grains and a trace follow it (`at` {"node"}, `line`, `trace`, an emitter `on` the ring).
+A spark flies through a 3D scene while the camera goes round: a ring and its name stand where it is seen, as near as it is; a line runs to it from the foot of the picture; grains follow it, and the way it has gone in the world glows behind it, seen anew as the camera moves (`at` {"node"}, `line`, `trace` of a node with `glow`, an emitter `on` the ring).
 
 ![spark-and-label](media/spark-and-label.strip.png)
 

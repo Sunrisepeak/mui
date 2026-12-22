@@ -770,7 +770,11 @@ public:
             else result.hidden = value["hidden"].get<bool>();
         }
         if (value.contains("pinned")) result.pinned = flag(value["pinned"], where + "/pinned");
-        if (value.contains("glow") != value.contains("reach")) problem(where, "a lamp says both: `glow`, how strongly its colour lights what is near it, and `reach`, how many pixels away");
+        if (result.shape.kind == ShapeKind::line || result.shape.kind == ShapeKind::trace) {
+            if (value.contains("reach")) problem(where + "/reach", "a line and a trace glow along their length (`glow`: their own light); `reach` is a lamp's");
+        } else if (value.contains("glow") != value.contains("reach")) {
+            problem(where, "a lamp says both: `glow`, how strongly its colour lights what is near it, and `reach`, how many pixels away");
+        }
         if (value.contains("glow")) result.glow = number(value["glow"], where + "/glow", 0, 1000).value_or(0);
         if (value.contains("reach")) result.reach = number(value["reach"], where + "/reach", 0, 1e5).value_or(0);
         if (result.gradient && (result.shape.kind == ShapeKind::formula || result.shape.kind == ShapeKind::graph)) problem(where + "/fill", "a formula and a graph are filled with a colour");

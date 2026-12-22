@@ -782,6 +782,81 @@ UTest cases{"hanim.studio", [] {
         expect(near > 10u) << near << " grains by it";
     };
 
+    "a node's way is its way in the world, seen by the camera as it is, as wide as each place is near, and it can glow"_test = [] {
+        const auto of = [](std::string_view more) {
+            // (Bloom above white: only what gives off light of its own spreads.)
+            return hanim::document::read(std::format(R"json({{"version": 1, "size": [400, 300], "background": "#000000", "look": {{"bloom": {{"threshold": 1.2, "radius": 12, "strength": 0.8}}}}, "objects": [
+                {{"id": "way", "shape": {{"trace": {{"of": "spark"}}}}, "stroke": {{"color": "#ffffff", "width": 10}}{}}}],
+              "world": {{"camera": {{"at": [0, 0, 5], "look": [0, 0, 0], "fov": 40}}, "nodes": [{{"id": "spark", "mesh": {{"sphere": 0.001}}, "color": "#000000", "at": [-1.5, -0.6, 0.5]}}]}},
+              "program": {{"do": "sequence", "items": [{{"do": "place_to", "node": "spark", "to": [1.2, 0.6, -2], "duration": 1, "ease": "linear"}},
+                                                      {{"do": "camera_to", "at": [-3.5, 2.5, 3.5], "look": [0, 0, -0.5], "duration": 1, "ease": "linear"}}]}}}})json", more), studio::extensions());
+        };
+        const auto document = of("");
+        expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+        auto opened = studio::Studio::open(*document);
+        expect(fatal(opened.has_value())) << (opened ? "" : hanim::document::to_text(opened.error()));
+        // Where the camera of `time` sees the place the node was at `then`, and how far ahead of it.
+        const auto seen = [&](double then, double time) {
+            const auto nodes = opened->world_nodes(hanim::seconds(then));
+            expect(fatal(nodes.has_value()));
+            const auto& at = nodes->front().world.translation;
+            const hanim::CameraPose pose = opened->camera(hanim::seconds(time));
+            const auto in = mlibs::math::point(pose.view(), {static_cast<float>(at.x), static_cast<float>(at.y), static_cast<float>(at.z)});
+            const double tangent = std::tan(pose.field_of_view / 2), depth = -in.z;
+            return std::pair{hanim::Vec2{(in.x / depth / (tangent * 4 / 3) + 1) / 2 * 400, (1 - in.y / depth / tangent) / 2 * 300}, depth};
+        };
+        const auto picture = [](studio::Studio& of_one, double time) {
+            mrender::raster::Surface surface(400, 300);
+            expect(of_one.render(hanim::seconds(time), surface).has_value());
+            return surface;
+        };
+        const auto red = [](const mrender::raster::Surface& surface, hanim::Vec2 at) { return static_cast<int>(surface.row(static_cast<int>(at.y))[static_cast<int>(at.x)].r); };
+        for (const double time : {1.0, 1.5, 2.0}) {
+            const auto frame = picture(*opened, time);
+            for (const double then : {0.2, 0.5, 0.8}) {
+                const auto [place, depth] = seen(then, time);
+                const auto [before, near] = seen(then - 0.02, time);
+                const auto [after, far] = seen(then + 0.02, time);
+                const double dx = after.x - before.x, dy = after.y - before.y, length = std::sqrt(dx * dx + dy * dy), half = 10.0 * 5 / depth / 2;
+                const auto aside = [&](double by) { return hanim::Vec2{place.x - dy / length * by, place.y + dx / length * by}; };
+                expect(red(frame, place) > 230) << "on the way (white, as the picture is developed), at " << then << " seen from " << time << ": " << red(frame, place);
+                for (const double side : {-1.0, 1.0}) {
+                    expect(red(frame, aside(side * (half - 1.2))) > 200) << "as wide as it is near: " << 2 * half << " at " << then << " from " << time;
+                    expect(red(frame, aside(side * (half + 1.5))) < 40) << "and no wider: " << 2 * half << " at " << then << " from " << time;
+                }
+            }
+        }
+        const auto [early, one] = seen(0.05, 1.0);
+        const auto [late, other] = seen(0.05, 2.0);
+        expect(std::abs(early.x - late.x) + std::abs(early.y - late.y) > 20) << "the camera moved: the same place of the way is seen elsewhere";
+        // Where it was on the screen is unlit, unless the way as it is seen now passes there.
+        double nearest = 1e9;
+        for (int step = 0; step <= 400; ++step) {
+            const auto [place, depth] = seen(step / 400.0, 2.0);
+            nearest = std::min(nearest, std::sqrt((place.x - early.x) * (place.x - early.x) + (place.y - early.y) * (place.y - early.y)) - 10.0 * 5 / depth / 2);
+        }
+        expect(nearest > 2 && red(picture(*opened, 2.0), early) < 40) << "where it was on the screen: " << nearest << " off the way now, " << red(picture(*opened, 2.0), early);
+        const auto list = [&](double time) {
+            const auto drawn = opened->display(hanim::seconds(time));
+            expect(fatal(drawn.has_value()));
+            return mrender::encode(**drawn);
+        };
+        const std::string middle = list(1.5), end = list(2.0);
+        expect(list(1.5) == middle && list(2.0) == end) << "sought in any order";
+        auto again = studio::Studio::open(*document);
+        expect(fatal(again.has_value()));
+        const auto straight = again->display(hanim::seconds(1.5));
+        expect(straight.has_value() && mrender::encode(**straight) == middle) << "sought at once";
+        const auto lit = of(R"(, "glow": 3)");
+        expect(fatal(lit.has_value())) << (lit ? "" : hanim::document::to_text(lit.error()));
+        auto glowing = studio::Studio::open(*lit);
+        expect(fatal(glowing.has_value()));
+        const auto [place, depth] = seen(0.5, 1.0);
+        const hanim::Vec2 beside{place.x, place.y + 10.0 * 5 / depth + 3};
+        expect(red(picture(*glowing, 1.0), beside) > red(picture(*opened, 1.0), beside) + 8) << "its light spreads about it";
+        expect(says(of(R"(, "fill": "#fff")").error_or({}), "/objects/0", "no `fill`"));
+    };
+
     "a dot going round draws its sine by itself, exported and said"_test = [] {
         const auto document = hanim::document::read(linked_example("sine-draws-itself"), studio::extensions());
         expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));

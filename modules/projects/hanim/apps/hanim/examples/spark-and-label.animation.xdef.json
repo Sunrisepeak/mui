@@ -2,9 +2,10 @@
   "version": 1,
   "size": [640, 360],
   "background": "#0b0d17",
+  "look": { "bloom": { "threshold": 0.6, "radius": 14, "strength": 0.7 } },
   "objects": [
-    { "id": "tail", "shape": { "trace": { "of": "halo", "from": 0.2 } },
-      "stroke": { "color": { "linear": [[80, 0], [560, 0]], "stops": ["#2b5cff", "#c04dff", "#ff7ad9"] }, "width": 2 } },
+    { "id": "tail", "shape": { "trace": { "of": "spark", "from": 0.2 } },
+      "stroke": { "color": { "linear": [[80, 0], [560, 0]], "stops": ["#2b5cff", "#c04dff", "#ff7ad9"] }, "width": 3 }, "glow": 1.5 },
     { "id": "lead", "shape": { "line": ["foot", "spark"] }, "stroke": { "color": "#8aa0c066", "width": 1.5 } },
     { "id": "foot", "shape": { "circle": 4 }, "fill": "#8aa0c0", "at": [320, 330] },
     { "id": "halo", "shape": { "circle": 16 }, "stroke": { "color": "#ffd28a", "width": 2.5 }, "at": { "node": "spark", "size": 1 }, "glow": 0.8, "reach": 90 },

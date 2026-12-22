@@ -38,7 +38,8 @@ constexpr std::array parts{
         "Found at every moment from the others. `at` may be taken: {\"node\": id, \"size\": 0 … 1, \"plus\": [x, y]}, where a node of the world is seen through the camera (`size`: how much as near as it is it shows; 1 as a thing in space), "
         "or one coordinate or both: [520, {\"y\": \"dot\", \"plus\": 0}], an object's or a node's. Its own steps move what is not taken (`move_by` [dx, 0]); it may glow, carry emitters and morph. "
         "Shape {\"line\": [a, b]}: a stroke between two ends, each an object, a node or [x, y]. Shape {\"trace\": {\"of\": id, \"from\": s or a marker, \"until\": …}}: the way that object has gone, growing, smooth. "
-        "A line and a trace have no `at`, turn or scale and are not moved: fade them, `write_in`, `morph` into an open `path`. A `stroke` may be a gradient.",
+        "`of` a node's id: the way that node has gone in the world, seen by the camera as it is at each moment, as wide as each place is near (morph into a closed shape; no `write_in`). "
+        "A line and a trace have no `at`, turn or scale and are not moved: fade them, `write_in`, `morph` into an open `path`. A `stroke` may be a gradient; `glow` alone makes them give off light.",
         R"json("objects": [{"id": "dot", "shape": {"circle": 8}, "fill": "#ff8a3d", "at": [120, 250]},
     {"id": "pen", "shape": {"circle": 5}, "fill": "#fff", "at": [240, {"y": "dot"}]}, {"id": "reach", "shape": {"line": ["dot", "pen"]}, "stroke": {"color": "#8af8", "width": 1}},
     {"id": "wave", "shape": {"trace": {"of": "pen"}}, "stroke": {"color": {"linear": [[240, 0], [440, 0]], "stops": ["#ffd23d", "#ff6b6b"]}, "width": 3}}],

@@ -93,12 +93,16 @@ struct LineEnd {
     std::string name;  // empty: `at`
     Vec2 at{};
 };
-// The way an object has gone: from a moment on, to now or to another moment. Each a time or a marker's name.
+// The way something has gone: from a moment on, to now or to another moment (each a time or a marker's name). Of an
+// object, its way on the plane; of a node of the world, its way in the world, seen by the camera as it is at the moment —
+// a ribbon as wide as each of its places is near, in the colour its `stroke` says (which the object then has as its fill).
 struct TraceSpec {
     std::string of;
     double from = 0;
     std::optional<double> until;
     std::string from_marker, until_marker;
+    bool node = false;  // of a node: … as wide as `width` where it is as far as what the camera first looked at
+    double width = 0;
 };
 struct ShapeSpec {
     ShapeKind kind = ShapeKind::rect;
@@ -356,14 +360,20 @@ struct Document {
     StepSpec program;
     Linking linking;  // of a document with relations: its reader's extension, which its stage asks
 };
-// Where a node of the world is seen at a moment, as a host with a camera tells it: in the stage's pixels; how far ahead of
-// the eye; how far ahead what the camera first looked at is (what a size is told against); whether it is in front at all.
+// Where a place of the world is seen from the camera at a moment: in the stage's pixels; how far ahead of the eye; how far
+// ahead what the camera first looked at is (what a size is told against); whether it is in front at all.
 struct Sight {
     Vec2 at{};
     double depth = 1, first = 1;
     bool seen = true;
 };
-using Sights = std::function<std::expected<Sight, std::string>(std::string_view node, double moment)>;
+// What a host with a camera tells of its world: where a node is at a moment, and where a place is seen from the camera of
+// a moment.
+struct Sights {
+    std::function<std::expected<Vec3, std::string>(std::string_view node, double moment)> place;
+    std::function<std::expected<Sight, std::string>(Vec3 point, double moment)> see;
+    [[nodiscard]] explicit operator bool() const noexcept { return place && see; }
+};
 
 // What is found from other things (`combine`, a `line`, a `trace`, a taken `at`), as a host reads, checks and finds it —
 // `links()`, an extension like a formula's setting. Without it these are refused, and none of their code is carried.

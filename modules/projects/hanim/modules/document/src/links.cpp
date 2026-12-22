@@ -21,6 +21,7 @@ namespace geom = mlibs::geom;
 constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
 constexpr double step_of_a_way = 1.0 / 30;  // a trace's way is found a thirtieth of a second at a time …
 constexpr double way_tolerance = 0.02;      // … its curves within this of it (units: a tenth of a pixel up to five times near)
+constexpr double world_tolerance = 5e-4;    // … a node's in the world's units (a seventh of a pixel three units off, at 40°)
 constexpr int finest = 6;                   // … halved this many times at most where it turns sharply or breaks off
 
 // An outline in an object's own space, as a frame holds one: of its one part.
@@ -48,6 +49,57 @@ void cubics_of(const geom::Region& region, Outline& out) {
             else out.cubics.push_back({from, mixed(from, to, 1.0 / 3), mixed(from, to, 2.0 / 3), to});
             from = to;
         }
+    }
+}
+
+// A cubic of the plane or of the world, and the little arithmetic a way is found with.
+template <class V>
+struct Curve {
+    V start{}, control1{}, control2{}, end{};
+};
+Vec2 add(Vec2 a, Vec2 b) noexcept { return {a.x + b.x, a.y + b.y}; }
+Vec3 add(Vec3 a, Vec3 b) noexcept { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec2 sub(Vec2 a, Vec2 b) noexcept { return {a.x - b.x, a.y - b.y}; }
+Vec3 sub(Vec3 a, Vec3 b) noexcept { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec2 times(Vec2 a, double by) noexcept { return {a.x * by, a.y * by}; }
+Vec3 times(Vec3 a, double by) noexcept { return {a.x * by, a.y * by, a.z * by}; }
+double squared(Vec2 a) noexcept { return a.x * a.x + a.y * a.y; }
+double squared(Vec3 a) noexcept { return a.x * a.x + a.y * a.y + a.z * a.z; }
+template <class V>
+V on(const Curve<V>& curve, double u) noexcept {
+    const double v = 1 - u;
+    return add(add(times(curve.start, v * v * v), times(curve.control1, 3 * v * v * u)), add(times(curve.control2, 3 * v * u * u), times(curve.end, u * u * u)));
+}
+// The way of `at` from one moment to another as curves: the place and the speed at each end, halved until the curve is
+// within `tolerance` of the way itself; where it has no place (not on the stage, out of sight), there is a gap.
+template <class V, class At>
+void fitted(const At& at, double a, std::optional<V> first, double b, std::optional<V> last, int depth, double tolerance, std::vector<Curve<V>>& out) {
+    const double middle = (a + b) / 2;
+    const auto halve = [&](std::optional<V> half) {
+        fitted(at, a, first, middle, half, depth + 1, tolerance, out);
+        fitted(at, middle, half, b, last, depth + 1, tolerance, out);
+    };
+    if (!first || !last) {
+        if (depth < finest && (first || last || depth < 2)) halve(at(middle));
+        return;
+    }
+    const double small = (b - a) / 64;
+    const std::optional<V> after = at(a + small), before = at(b - small);
+    const V p = *first, q = *last, third = times(sub(q, p), 1.0 / 3);
+    const V leaving = after ? times(sub(*after, p), 64.0 / 3) : third, coming = before ? times(sub(q, *before), 64.0 / 3) : third;
+    const Curve<V> curve{p, add(p, leaving), sub(q, coming), q};
+    bool close = true;
+    for (const double u : {0.25, 0.5, 0.75}) {
+        const std::optional<V> there = at(a + (b - a) * u);
+        close = there && squared(sub(on(curve, u), *there)) <= tolerance * tolerance;
+        if (!close) break;
+    }
+    if (close) {
+        if (!(curve.control1 == p && curve.control2 == p && q == p)) out.push_back(curve);  // standing still draws nothing
+    } else if (depth < finest) {
+        halve(at(middle));
+    } else if (!(p == q)) {
+        out.push_back({p, add(p, third), sub(q, third), q});
     }
 }
 
@@ -115,13 +167,20 @@ struct Lining {
     Outline outline;
 };
 struct Tracing {
-    std::size_t of = none;
+    std::size_t of = none;  // an object, or else …
+    std::string node;       // … a node of the world, whose way is kept in the world and seen as the camera is
     double from = 0;
     std::optional<double> until;
-    std::vector<ShapeCubic> way;       // the whole steps found, joined where one ends as the next begins
+    double width = 0;       // a node's ribbon where it is as far as the camera first looks
+    std::vector<Curve<Vec2>> way;    // the whole steps found, joined where one ends as the next begins
+    std::vector<Curve<Vec3>> world;  // … a node's
     std::vector<std::size_t> reached;  // … and how many curves after each
-    std::vector<ShapeCubic> last;      // the part of a step up to the end
-    double drawn = std::numeric_limits<double>::quiet_NaN();  // the end the outline was last made to
+    std::vector<Curve<Vec2>> last;     // the part of a step up to the end
+    std::vector<Curve<Vec3>> last_world;
+    double drawn = std::numeric_limits<double>::quiet_NaN();  // the end the outline was last made to (an object's)
+    std::vector<Vec2> along;  // a ribbon's middle, its half widths, and the two sides
+    std::vector<double> half;
+    std::vector<Vec2> left, right;
     Outline outline;
 };
 
@@ -229,8 +288,11 @@ public:
     }
     // Where a node of the world is seen at `time`, told in a space; how much nearer than the camera first looked.
     std::expected<std::pair<Place, double>, std::string> seen(const std::string& node, double time, bool pinned) {
-        const auto sight = combining_.sights(node, stage_.turned_back(time));
-        at_.reset();  // the host moved the playback to see it
+        const double moment = stage_.turned_back(time);
+        const auto there = combining_.sights.place(node, moment);
+        at_.reset();  // the host moved the playback to find it
+        if (!there) return std::unexpected(there.error());
+        const auto sight = combining_.sights.see(*there, moment);
         if (!sight) return std::unexpected(sight.error());
         const double near = sight->seen && sight->depth > 0 ? sight->first / sight->depth : 1.0;
         return std::pair{Place{carried(sight->at, true, pinned, time), 1.0, sight->seen}, near};
@@ -293,25 +355,34 @@ public:
         return &line.outline;
     }
 
-    // The way an object has gone, to now or to where it is told to stop: whole steps of it kept, the part of one found anew.
+    // The way an object or a node has gone, to now or to where it is told to stop: whole steps of it kept, the part of one
+    // found anew. A node's is kept in the world, and seen each moment as the camera is then.
     std::expected<const Outline*, std::string> traced(std::size_t object, double time) {
         Tracing& trace = *combining_.traces[object];
         const double moment = stage_.moment_of(object, time);
         const double end = std::max(trace.from, trace.until ? std::min(moment, *trace.until) : moment);
-        if (end == trace.drawn) return &trace.outline;
+        if (trace.node.empty() && end == trace.drawn) return &trace.outline;  // a node's is seen anew: the camera moves
         const auto whole = static_cast<std::size_t>(std::min(std::floor((end - trace.from) / step_of_a_way), 120'000.0));
         const auto at = [&](std::size_t step) { return trace.from + static_cast<double>(step) * step_of_a_way; };
         while (trace.reached.size() < whole) {
-            if (auto found = way(object, at(trace.reached.size()), at(trace.reached.size() + 1), trace.way); !found) return std::unexpected(found.error());
-            trace.reached.push_back(trace.way.size());
+            const double from = at(trace.reached.size()), to = at(trace.reached.size() + 1);
+            if (auto found = trace.node.empty() ? way(object, from, to, trace.way) : world_way(object, from, to, trace.world); !found)
+                return std::unexpected(found.error());
+            trace.reached.push_back(trace.node.empty() ? trace.way.size() : trace.world.size());
         }
-        trace.last.clear();
+        trace.last.clear(), trace.last_world.clear();
         if (end > at(whole))
-            if (auto found = way(object, at(whole), end, trace.last); !found) return std::unexpected(found.error());
-        trace.outline.clear();
+            if (auto found = trace.node.empty() ? way(object, at(whole), end, trace.last) : world_way(object, at(whole), end, trace.last_world); !found)
+                return std::unexpected(found.error());
         const std::size_t kept = whole ? trace.reached[whole - 1] : 0;
-        trace.outline.cubics.assign(trace.way.begin(), trace.way.begin() + static_cast<std::ptrdiff_t>(kept));
-        trace.outline.cubics.insert(trace.outline.cubics.end(), trace.last.begin(), trace.last.end());
+        trace.outline.clear();
+        if (!trace.node.empty()) {
+            if (auto made = ribbon(object, time, kept); !made) return std::unexpected(made.error());
+            return &trace.outline;
+        }
+        const auto line = [&](const Curve<Vec2>& curve) { trace.outline.cubics.push_back({curve.start, curve.control1, curve.control2, curve.end}); };
+        for (std::size_t index = 0; index < kept; ++index) line(trace.way[index]);
+        for (const Curve<Vec2>& curve : trace.last) line(curve);
         // A contour where one curve does not begin where the one before ended: it was out of sight between them.
         for (std::size_t index = 0, begun = 0; index < trace.outline.cubics.size(); ++index)
             if (index + 1 == trace.outline.cubics.size() || trace.outline.cubics[index].end != trace.outline.cubics[index + 1].start) {
@@ -321,12 +392,11 @@ public:
         trace.drawn = end;
         return &trace.outline;
     }
-    // The way from one moment to another as curves: the place and the speed at each end, halved until the curve is
-    // within the tolerance of the way itself.
-    std::expected<void, std::string> way(std::size_t object, double from, double to, std::vector<ShapeCubic>& out) {
+    // An object's way from one moment to another: where it stands on the plane.
+    std::expected<void, std::string> way(std::size_t object, double from, double to, std::vector<Curve<Vec2>>& out) {
         const Tracing& trace = *combining_.traces[object];
         std::string why;
-        // Where what is traced is at a moment (none: it is not on the stage, or out of sight).
+        // (None: it is not on the stage, or out of sight.)
         const auto at = [&](double time) -> std::optional<Vec2> {
             const double moment = stage_.moment_of(trace.of, time);
             if (!why.empty() || !stage_.cast.track_of[trace.of] || !stage_.cast.on_stage(trace.of, seconds(moment))) return std::nullopt;
@@ -338,43 +408,108 @@ public:
             if (!there->seen) return std::nullopt;
             return carried(there->at, combining_.pinned[trace.of], combining_.pinned[object], time);
         };
-        const auto fit = [&](this const auto& self, double a, std::optional<Vec2> first, double b, std::optional<Vec2> last, int depth) -> void {
-            const double middle = (a + b) / 2;
-            if (!first || !last) {
-                if (depth >= finest || (!first && !last && depth >= 2)) return;
-                const auto half = at(middle);
-                self(a, first, middle, half, depth + 1), self(middle, half, b, last, depth + 1);
-                return;
-            }
-            const double small = (b - a) / 64;
-            const auto after = at(a + small), before = at(b - small);
-            const Vec2 p = *first, q = *last;
-            const Vec2 leaving = after ? Vec2{(after->x - p.x) * 64 / 3, (after->y - p.y) * 64 / 3} : Vec2{(q.x - p.x) / 3, (q.y - p.y) / 3};
-            const Vec2 coming = before ? Vec2{(q.x - before->x) * 64 / 3, (q.y - before->y) * 64 / 3} : Vec2{(q.x - p.x) / 3, (q.y - p.y) / 3};
-            const ShapeCubic curve{p, {p.x + leaving.x, p.y + leaving.y}, {q.x - coming.x, q.y - coming.y}, q};
-            bool close = true;
-            for (const double u : {0.25, 0.5, 0.75}) {
-                const auto there = at(a + (b - a) * u);
-                if (!there) {
-                    close = false;
-                    break;
-                }
-                const Vec2 on = curve.point(u);
-                close = close && (on.x - there->x) * (on.x - there->x) + (on.y - there->y) * (on.y - there->y) <= way_tolerance * way_tolerance;
-                if (!close) break;
-            }
-            if (close) {
-                if (!(curve.control1 == p && curve.control2 == p && q == p)) out.push_back(curve);  // standing still draws nothing
-            } else if (depth < finest) {
-                const auto half = at(middle);
-                self(a, first, middle, half, depth + 1), self(middle, half, b, last, depth + 1);
-            } else if (p != q) {
-                out.push_back({p, mixed(p, q, 1.0 / 3), mixed(p, q, 2.0 / 3), q});
-            }
-        };
-        fit(from, at(from), to, at(to), 0);
+        fitted<Vec2>(at, from, at(from), to, at(to), 0, way_tolerance, out);
         if (!why.empty()) return std::unexpected(why);
         return {};
+    }
+    // A node's way from one moment to another: where it is in the world.
+    std::expected<void, std::string> world_way(std::size_t object, double from, double to, std::vector<Curve<Vec3>>& out) {
+        const Tracing& trace = *combining_.traces[object];
+        std::string why;
+        const auto at = [&](double time) -> std::optional<Vec3> {
+            if (!why.empty()) return std::nullopt;
+            const auto there = combining_.sights.place(trace.node, stage_.turned_back(time));
+            at_.reset();
+            if (!there) {
+                why = there.error();
+                return std::nullopt;
+            }
+            return *there;
+        };
+        fitted<Vec3>(at, from, at(from), to, at(to), 0, world_tolerance, out);
+        if (!why.empty()) return std::unexpected(why);
+        return {};
+    }
+    // A node's way as the camera of the moment sees it: its curves' points seen, walked a couple of pixels at a time, and
+    // drawn as a ribbon as wide as each place is near, round at its ends. Where it goes behind the eye, it breaks off.
+    std::expected<void, std::string> ribbon(std::size_t object, double time, std::size_t kept) {
+        Tracing& trace = *combining_.traces[object];
+        const bool pinned = combining_.pinned[object];
+        const double moment = stage_.turned_back(time);
+        trace.along.clear(), trace.half.clear();
+        std::optional<Vec3> reached;  // where the piece being drawn ends in the world
+        const auto take = [&](const Curve<Vec3>& curve) -> std::expected<void, std::string> {
+            std::array<Sight, 4> seen;
+            const std::array<Vec3, 4> points{curve.start, curve.control1, curve.control2, curve.end};
+            for (std::size_t index = 0; index < 4; ++index) {
+                const auto sight = combining_.sights.see(points[index], moment);
+                if (!sight) return std::unexpected(sight.error());
+                seen[index] = *sight;
+            }
+            const bool visible = std::ranges::all_of(seen, [](const Sight& one) { return one.seen; });
+            if (!visible || (reached && !(*reached == curve.start))) flush(trace);
+            reached.reset();
+            if (!visible) return {};
+            const Curve<Vec2> flat{carried(seen[0].at, true, pinned, time), carried(seen[1].at, true, pinned, time), carried(seen[2].at, true, pinned, time),
+                                   carried(seen[3].at, true, pinned, time)};
+            const double length = std::sqrt(squared(sub(flat.control1, flat.start))) + std::sqrt(squared(sub(flat.control2, flat.control1))) +
+                                  std::sqrt(squared(sub(flat.end, flat.control2)));
+            const int steps = std::clamp(static_cast<int>(std::ceil(length / 3)), 1, 64);
+            const double from = seen[0].first / seen[0].depth, to = seen[3].first / seen[3].depth;  // as near as each end is
+            for (int step = trace.along.empty() ? 0 : 1; step <= steps; ++step) {
+                const double u = static_cast<double>(step) / steps;
+                const Vec2 there = on(flat, u);
+                const double half = trace.width / 2 * (from + (to - from) * u);
+                // Points on one another are one: a side has no direction from them.
+                if (!trace.along.empty() && squared(sub(there, trace.along.back())) < 0.01) continue;
+                trace.along.push_back(there), trace.half.push_back(half);
+            }
+            reached = curve.end;
+            return {};
+        };
+        for (std::size_t index = 0; index < kept; ++index)
+            if (auto done = take(trace.world[index]); !done) return done;
+        for (const Curve<Vec3>& curve : trace.last_world)
+            if (auto done = take(curve); !done) return done;
+        flush(trace);
+        return {};
+    }
+    // The ribbon along the points taken, as one closed contour: a side out, round the end, the other side back, round.
+    static void flush(Tracing& trace) {
+        const std::size_t count = trace.along.size();
+        if (count < 2) {
+            trace.along.clear(), trace.half.clear();
+            return;
+        }
+        constexpr double round = 0.5522847498307936;
+        const auto direction = [&](std::size_t index) {
+            const Vec2 step = sub(trace.along[std::min(index + 1, count - 1)], trace.along[index == 0 ? 0 : index - 1]);
+            const double length = std::sqrt(squared(step));
+            return length > 0 ? times(step, 1 / length) : Vec2{1, 0};
+        };
+        trace.left.clear(), trace.right.clear();
+        for (std::size_t index = 0; index < count; ++index) {
+            const Vec2 ahead = direction(index), aside = times(Vec2{-ahead.y, ahead.x}, trace.half[index]);
+            trace.left.push_back(add(trace.along[index], aside)), trace.right.push_back(sub(trace.along[index], aside));
+        }
+        const std::size_t begun = trace.outline.cubics.size();
+        const auto line = [&](Vec2 to) {
+            const Vec2 from = trace.outline.cubics.size() == begun ? trace.left.front() : trace.outline.cubics.back().end;
+            trace.outline.cubics.push_back({from, mixed(from, to, 1.0 / 3), mixed(from, to, 2.0 / 3), to});
+        };
+        // Half a circle about `middle`, from `middle + aside` by way of `middle + ahead` to `middle - aside`.
+        const auto cap = [&](Vec2 middle, Vec2 ahead, Vec2 aside, Vec2 to) {
+            const Vec2 from = add(middle, aside), tip = add(middle, ahead);
+            trace.outline.cubics.push_back({from, add(from, times(ahead, round)), add(tip, times(aside, round)), tip});
+            trace.outline.cubics.push_back({tip, sub(tip, times(aside, round)), add(sub(middle, aside), times(ahead, round)), to});
+        };
+        for (std::size_t index = 1; index < count; ++index) line(trace.left[index]);
+        const Vec2 last = direction(count - 1), first = direction(0);
+        cap(trace.along.back(), times(last, trace.half.back()), times(Vec2{-last.y, last.x}, trace.half.back()), trace.right.back());
+        for (std::size_t index = count - 1; index-- > 0;) line(trace.right[index]);
+        cap(trace.along.front(), times(first, -trace.half.front()), times(Vec2{first.y, -first.x}, trace.half.front()), trace.left.front());
+        trace.outline.contours.push_back({0, trace.outline.contours.size(), begun, trace.outline.cubics.size() - begun, true});
+        trace.along.clear(), trace.half.clear();
     }
 
     // A morph made ready: from what its object shows as the step begins, into what it becomes — a combination's outline
@@ -647,7 +782,10 @@ std::expected<std::shared_ptr<Linked>, Problems> made(const LinkContext& context
             held->lines[index] = std::move(line);
         }
         if (shape.kind == ShapeKind::trace) {
-            Tracing trace{.of = index_of(shape.trace.of), .from = shape.trace.from, .until = shape.trace.until, .way = {}, .reached = {}, .last = {}, .outline = {}};
+            Tracing trace;
+            trace.of = shape.trace.node ? none : index_of(shape.trace.of), trace.node = shape.trace.node ? shape.trace.of : std::string();
+            trace.from = shape.trace.from, trace.until = shape.trace.until, trace.width = shape.trace.width;
+            seen_needed = seen_needed || shape.trace.node;
             const auto marked = [&](const std::string& name, const std::string& field) -> std::optional<double> {
                 if (name.empty()) return std::nullopt;
                 const auto found = std::ranges::find(plan.markers(), name, &ProgramMarker::name);
@@ -857,6 +995,10 @@ void check_steps(const std::vector<ObjectSpec>& objects, const StepSpec& step, P
     for (const std::string_view id : named) {
         const auto found = std::ranges::find(objects, id, &ObjectSpec::id);
         if (found == objects.end()) continue;
+        if (found->shape.kind == ShapeKind::trace && found->shape.trace.node && (kind == "write_in" || kind == "unwrite")) {
+            problems.push_back({step.where, std::format("`{}` is a node's way, a ribbon drawn as it goes: it has no stroke to write in (fade it, or trace from later)", id)});
+            continue;
+        }
         if (found->shape.kind == ShapeKind::line || found->shape.kind == ShapeKind::trace) {
             if (!is({"fade_in", "fade_out", "fade_to", "fill_to", "write_in", "unwrite", "morph", "flash", "blink"}))
                 problems.push_back({step.where, std::format("`{}` is a {}: it lies where what it is found from does, so `{}` does not move it (fade it, write it in, morph it; or move what it is found from)", id,
@@ -902,6 +1044,19 @@ Problems check_links(Document& document) {
             sound = false;
         }
     };
+    // A trace of a node: the way in the world, a ribbon in the colour its stroke says.
+    for (ObjectSpec& object : objects) {
+        TraceSpec& trace = object.shape.trace;
+        if (object.shape.kind != ShapeKind::trace || !node_named(trace.of) || index_of(trace.of) < objects.size()) continue;
+        trace.node = true;
+        if (!object.stroke || object.fill) {
+            problems.push_back({std::format("/objects/{}", object.shape.written), "a node's way is drawn as a ribbon in its stroke's colour and width: give it `stroke`, and no `fill`"});
+            continue;
+        }
+        trace.width = object.stroke->width;
+        object.fill = object.stroke->color, object.gradient = std::move(object.stroke_gradient);
+        object.stroke.reset(), object.stroke_gradient.reset();
+    }
     for (std::size_t index = 0; index < objects.size(); ++index) {
         const ObjectSpec& object = objects[index];
         const ShapeSpec& shape = object.shape;
@@ -926,11 +1081,7 @@ Problems check_links(Document& document) {
         if (shape.kind == ShapeKind::line)
             for (std::size_t end = 0; end < 2; ++end)
                 if (!shape.ends[end].name.empty()) placed_name(index, shape.ends[end].name, std::format("{}/shape/line/{}", where, end));
-        if (shape.kind == ShapeKind::trace && !shape.trace.of.empty()) {
-            if (node_named(shape.trace.of) && index_of(shape.trace.of) >= objects.size())
-                problems.push_back({where + "/shape/trace/of", std::format("`{}` is a node: trace an object that stands where it is seen ({{\"at\": {{\"node\": \"{}\"}}}})", shape.trace.of, shape.trace.of)}), sound = false;
-            else placed_name(index, shape.trace.of, where + "/shape/trace/of");
-        }
+        if (shape.kind == ShapeKind::trace && !shape.trace.of.empty() && !shape.trace.node) placed_name(index, shape.trace.of, where + "/shape/trace/of");
         if (shape.kind != ShapeKind::combine) continue;
         if (shape.of.size() < 2) sound = false;  // said where it was read: there is nothing to find it from
         for (std::size_t of = 0; of < shape.of.size(); ++of) {

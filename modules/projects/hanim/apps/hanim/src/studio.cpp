@@ -574,9 +574,9 @@ struct Studio::Data {
         return {};
     }
 
-    // Where a node is seen at a moment of the program, for what takes its place from it (hanim.document's Sights). Looked
-    // through, not played, as the stage's own looking is.
-    std::expected<Sight, std::string> sight(std::string_view node, double when) {
+    // Where a node is in the world at a moment, for what is found from it (hanim.document's Sights). Looked through, not
+    // played, as the stage's own looking is.
+    std::expected<Vec3, std::string> node_place(std::string_view node, double when) {
         if (!stage || !world_track) return std::unexpected(std::string("the document has no world"));
         if (arranged != when) {
             const seconds end = plan.duration();
@@ -587,9 +587,16 @@ struct Studio::Data {
         const auto found = std::ranges::find(stage->node_of, node, &std::pair<const mrender::scene::Id, std::string>::second);
         const auto* placed = found == stage->node_of.end() ? nullptr : stage->scene.find(found->first);
         if (!placed) return std::unexpected(std::format("no node `{}` in the world", node));
-        const CameraPose pose = pose_at(first_camera, cameras, seconds(when));
-        const auto view = scene::view_of(pose, static_cast<float>(document.width / document.height), nearest, farthest);
-        const mlibs::math::Vec3 in = mlibs::math::point(view.view, {placed->world.at(3, 0), placed->world.at(3, 1), placed->world.at(3, 2)});
+        return Vec3{placed->world.at(3, 0), placed->world.at(3, 1), placed->world.at(3, 2)};
+    }
+    // … and where a place of the world is seen from the camera of a moment.
+    std::optional<std::pair<double, mrender::scene::View>> looked;  // the view last seen through, and its moment
+    std::expected<Sight, std::string> see(const Vec3& point, double when) {
+        if (!stage) return std::unexpected(std::string("the document has no world"));
+        if (!looked || looked->first != when)
+            looked = {when, scene::view_of(pose_at(first_camera, cameras, seconds(when)), static_cast<float>(document.width / document.height), nearest, farthest)};
+        const mrender::scene::View& view = looked->second;
+        const mlibs::math::Vec3 in = mlibs::math::point(view.view, point_of(point));
         const Vec3 off{document.world->look.x - document.world->camera.x, document.world->look.y - document.world->camera.y, document.world->look.z - document.world->camera.z};
         Sight out{.at = {}, .depth = -in.z, .first = std::sqrt(off.x * off.x + off.y * off.y + off.z * off.z), .seen = -in.z > nearest};
         if (out.seen) {
@@ -811,7 +818,9 @@ std::expected<Studio, Problems> Studio::open_once(const Document& document, std:
         return sought ? std::expected<void, std::string>{} : std::unexpected(sought.error().text());
     };
     hanim::document::Sights sights;
-    if (data->stage) sights = [seen_from = data.get()](std::string_view node, double when) { return seen_from->sight(node, when); };
+    if (data->stage)
+        sights = {.place = [seen_from = data.get()](std::string_view node, double when) { return seen_from->node_place(node, when); },
+                  .see = [seen_from = data.get()](Vec3 point, double when) { return seen_from->see(point, when); }};
     auto on = hanim::document::Stage::of(document, data->refs, data->plan, data->engine, data->playback, seek, sights);
     if (!on) return std::unexpected(std::move(on.error()));
     data->on = std::move(*on);
@@ -1206,7 +1215,11 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
     if (auto recorded = record(time); !recorded) return recorded;
     if (list.empty()) return {};
     mrender::raster::Surface plane(width, height);
-    const auto report = renderer.render(list, plane, {}, {.scale = scale, .background = mlibs::geom::Color{0, 0, 0, 0}});
+    // A line or a trace that glows gives off light of its colour along its length: the pixels it drew, brighter than they
+    // are seen, so that they spread as light does.
+    const auto glows = [](const ObjectSpec& object) { return object.glow > 0 && (object.shape.kind == ShapeKind::line || object.shape.kind == ShapeKind::trace); };
+    const bool glowing = std::ranges::any_of(document.objects, glows);
+    const auto report = renderer.render(list, plane, {}, {.scale = scale, .object_ids = glowing, .background = mlibs::geom::Color{0, 0, 0, 0}});
     if (report.invalid_paints || report.effects_skipped) return std::unexpected(Problems{{"", "the renderer skipped part of the frame"}});
     // The plane's lamps where they are now, in the colour they have now: one that is not on the stage gives nothing.
     struct Near {
@@ -1217,7 +1230,7 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
     std::vector<Near> near;
     for (const Recorder::Shown& one : recorder.shown()) {
         const ObjectSpec& object = document.objects[one.object];
-        if (object.glow <= 0 || one.color.a <= 0) continue;
+        if (object.glow <= 0 || object.reach <= 0 || one.color.a <= 0) continue;
         const double strength = object.glow * one.color.a * std::min(1.0, one.scale);  // one gone small gives as much less
         near.push_back({{one.at.x * scale, one.at.y * scale}, static_cast<float>(object.reach * scale), point_of(linear_of(one.color)) * static_cast<float>(strength)});
         if (document.look.haze > 0) hazy(light, width, height, near.back().at, near.back().reach, near.back().colour);
@@ -1235,6 +1248,9 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
                 return linear[static_cast<std::size_t>(straight)] * (over.a == 0 ? 1.0f : std::max(alpha, static_cast<float>(part) / 255));
             };
             Vec3 drawn{of(over.r), of(over.g), of(over.b)};
+            if (glowing)
+                if (const std::uint32_t node = renderer.object_at(x, y, width); node > 0 && node <= document.objects.size() && glows(document.objects[node - 1]))
+                    drawn = drawn * (1 + static_cast<float>(document.objects[node - 1].glow));
             for (const Near& lamp : near) {
                 // Seen by an even white light and the lamp's: near it, more in its colour than in white.
                 const auto  dx = static_cast<float>(x + 0.5 - lamp.at.x), dy = static_cast<float>(y + 0.5 - lamp.at.y);

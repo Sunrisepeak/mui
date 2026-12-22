@@ -33,6 +33,7 @@ namespace hanim::document {
   struct TextPiece {
     std::string path;
     Vec2 at{…};
+    double baseline = 0;
   };
   struct GradientSpec {
     bool radial = false;
@@ -49,6 +50,8 @@ namespace hanim::document {
     double from = 0;
     std::optional<double> until;
     std::string from_marker, until_marker;
+    bool node = false;
+    double width = 0;
   };
   struct ShapeSpec {
     ShapeKind kind = ShapeKind::rect;
@@ -151,7 +154,7 @@ namespace hanim::document {
     double swirl = 0, sweep = 0.4;
     double speed = 2.5, spread = 1.5, gravity = 2;
   };
-  enum class MeshKind : std::uint8_t { box, sphere, cylinder, surface, axes, gltf, cloud };
+  enum class MeshKind : std::uint8_t { box, sphere, cylinder, plate, surface, axes, gltf, cloud };
   struct CloudSpec {
     std::uint32_t count = 20000;
     double size = 0.012;
@@ -169,6 +172,8 @@ namespace hanim::document {
     double radius = 0.5;
     double height = 1;
     double length = 1.5;
+    double thickness = 0.1, unit = 1;
+    Vec2 origin{…};
     std::string data;
     GraphRange x{…}, z{…};
     int cells = 32;
@@ -236,6 +241,10 @@ namespace hanim::document {
     std::optional<Vec3> focus_at;
     double aperture = 0;
     Vec3 light{…};
+    Rgba light_color{…};
+    double light_strength = 1;
+    std::optional<Rgba> ambient;
+    bool shadows = false;
     std::vector<NodeSpec> nodes;
   };
   class Linked;
@@ -259,7 +268,11 @@ namespace hanim::document {
     double depth = 1, first = 1;
     bool seen = true;
   };
-  using Sights = std::function<std::expected<Sight, std::string>(std::string_view node, double moment)>;
+  struct Sights {
+    std::function<std::expected<Vec3, std::string>(std::string_view node, double moment)> place;
+    std::function<std::expected<Sight, std::string>(Vec3 point, double moment)> see;
+    [[nodiscard]] explicit operator bool() const noexcept;
+  };
   struct Links {
     std::function<Problems(std::string_view kind, std::string_view json, const std::string& where, ShapeSpec& shape)> shape;
     std::function<Problems(std::string_view json, const std::string& where, Taken& taken, Vec2& at)> at;

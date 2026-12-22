@@ -65,6 +65,13 @@ struct Node {
     std::vector<std::shared_ptr<const Node>> args;
     std::uint32_t                            at = 0;  // byte offset in the text it was parsed from
     std::uint32_t                            height = 1;  // of the tree: 1 for a leaf
+
+    Node() = default;
+    Node(const Node&) = default;
+    Node(Node&&) = default;
+    Node& operator=(const Node&) = default;
+    Node& operator=(Node&&) = default;
+    ~Node();  // the tree under it let go one after another, not one inside another: a tree built in code has any height
 };
 
 class Expr {

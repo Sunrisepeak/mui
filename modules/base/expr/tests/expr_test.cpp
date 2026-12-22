@@ -86,6 +86,8 @@ static UTest cases{"mlibs.expr", [] {
         syntax(sum, "nested deeper than");
         Expr deep = ref("count");
         for (int index = 0; index < 1000; ++index) deep = -deep;
+        // … and any height is let go without a call a level.
+        for (int index = 0; index < 200'000; ++index) deep = -deep;
         expect(deep.node().height > static_cast<std::uint32_t>(max_depth)) << "a tree built in code says its height: its reader refuses it";
     };
 

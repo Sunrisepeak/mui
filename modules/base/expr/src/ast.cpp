@@ -6,6 +6,20 @@ import :ast;
 
 namespace mlibs::expr {
 
+Node::~Node() {
+    std::vector<std::shared_ptr<const Node>> held = std::move(args);
+    while (!held.empty()) {
+        const std::shared_ptr<const Node> one = std::move(held.back());
+        held.pop_back();
+        // Its last owner takes what it holds first; every node is made as one that may change (make_shared<Node>).
+        if (one && one.use_count() == 1) {
+            auto& below = const_cast<Node&>(*one).args;
+            held.insert(held.end(), std::make_move_iterator(below.begin()), std::make_move_iterator(below.end()));
+            below.clear();
+        }
+    }
+}
+
 namespace {
 
 std::shared_ptr<const Node> leaf(Op op, Scalar v, std::string name) {

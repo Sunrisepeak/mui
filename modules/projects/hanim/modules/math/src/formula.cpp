@@ -193,6 +193,10 @@ private:
     using Kind = text_math::Kind;
     using Node = text_math::Node;
 
+    // What a node holds: a place of a kind that is not filled (a base's subscript) is left out.
+    static auto held(const text_math::Formula& of, std::uint32_t node) {
+        return of.nodes[node].children | std::views::filter([](std::uint32_t child) { return child != text_math::no_node; }) | std::ranges::to<std::vector>();
+    }
     // A child's place in its parent: "2", "sup", "cell.1.0".
     static std::string_view role(const text_math::Formula& of, std::uint32_t child) {
         const Node&            node = of.nodes[child];
@@ -205,8 +209,10 @@ private:
     bool alike(std::uint32_t left, std::uint32_t right) const {
         const Node &a = from_.nodes[left], &b = to_.nodes[right];
         if (a.kind != b.kind || a.text != b.text || a.upright != b.upright || a.space != b.space || a.children.size() != b.children.size()) return false;
-        for (std::size_t child = 0; child < a.children.size(); ++child)
-            if (!alike(a.children[child], b.children[child])) return false;
+        for (std::size_t child = 0; child < a.children.size(); ++child) {
+            const bool none = a.children[child] == text_math::no_node, nor = b.children[child] == text_math::no_node;
+            if (none != nor || (!none && !alike(a.children[child], b.children[child]))) return false;
+        }
         return true;
     }
     // How much two terms are the same one: a relation most, then what is written the same, then what has the same base.
@@ -220,7 +226,7 @@ private:
 
     // One of `to` that `from` has not, and all under it.
     void arrive(std::uint32_t node, std::string key) {
-        for (const std::uint32_t child : to_.nodes[node].children) arrive(child, under(key, role(to_, child)));
+        for (const std::uint32_t child : held(to_, node)) arrive(child, under(key, role(to_, child)));
         to_keys_[node] = std::move(key);
     }
     std::string fresh(const std::string& key, std::string_view role) const {
@@ -229,34 +235,35 @@ private:
     }
     // One of `from`, and all under it, by another key.
     void rename(std::uint32_t node, const std::string& key) {
-        for (const std::uint32_t child : from_.nodes[node].children) rename(child, under(key, role(from_, child)));
+        for (const std::uint32_t child : held(from_, node)) rename(child, under(key, role(from_, child)));
         from_keys_[node] = key;
     }
 
     void pair(std::uint32_t left, std::uint32_t right) {
         const Node &a = from_.nodes[left], &b = to_.nodes[right];
+        const auto here = held(from_, left), there = held(to_, right);
         const std::string key = from_keys_[left];
         if (a.kind == Kind::row && b.kind == Kind::row) {
             to_keys_[right] = key;
-            rows(key, a.children, b.children);
+            rows(key, here, there);
         } else if (b.kind == Kind::row) {
             // Alone here, one of a group there: the group is new, and holds it.
-            const auto one = best(b.children, [&](std::uint32_t child) { return same(left, child); });
+            const auto one = best(there, [&](std::uint32_t child) { return same(left, child); });
             if (!one) return arrive(right, key + "n");
             to_keys_[right] = key;
             rename(left, under(key, role(to_, *one)));
             pair(left, *one);
-            for (const std::uint32_t child : b.children)
+            for (const std::uint32_t child : there)
                 if (child != *one) arrive(child, fresh(key, role(to_, child)));
         } else if (a.kind == Kind::row) {
-            const auto one = best(a.children, [&](std::uint32_t child) { return same(child, right); });
+            const auto one = best(here, [&](std::uint32_t child) { return same(child, right); });
             if (one) pair(*one, right);
             else arrive(right, key + "n");
         } else if (a.kind == b.kind) {
             to_keys_[right] = key;
-            for (const std::uint32_t child : b.children) {
-                const auto there = std::ranges::find_if(a.children, [&](std::uint32_t other) { return role(from_, other) == role(to_, child); });
-                if (there != a.children.end()) pair(*there, child);
+            for (const std::uint32_t child : there) {
+                const auto same_place = std::ranges::find_if(here, [&](std::uint32_t other) { return role(from_, other) == role(to_, child); });
+                if (same_place != here.end()) pair(*same_place, child);
                 else arrive(child, fresh(key, role(to_, child)));
             }
         } else {

@@ -35,6 +35,7 @@ mlibs.math     = { path = "../../../../../base/math" }
 [dev-dependencies]
 mcpplibs.mtest  = "0.11.6"
 meng.agent.cts = { path = "../../../../magent/modules/cts" }
+mlibs.geom      = { path = "../../../../../base/geom", features = ["nearest"] }  # matching_test: a tree's answer beside the runs'
 mlibs.json      = { path = "../../../../../base/json" }
 mlibs.image     = { path = "../../../../../base/image" }
 mlibs.utils     = { path = "../../../../../base/utils" }

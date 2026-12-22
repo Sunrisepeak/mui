@@ -12,7 +12,9 @@
 // checkpoint, so a long run does not grow without bound. A write before the latest change starts a new branch
 // there: the changes after it are forgotten.
 //
-// The run (`run()`) and `seek` do not allocate once a checkpoint's run exists; a write appends to the timeline.
+// The run (`run()`) and `seek` do not allocate; a write appends to the timeline. With `keep`, what is folded away gives
+// its room to what is written next: a timeline with room (`reserve`) for the writes of `keep` and one checkpoint's more
+// is written to without an allocation however long it runs.
 export module mlibs.statechart:recording;
 
 import std;
@@ -79,6 +81,7 @@ private:
     };
     std::expected<void, Error> write(std::span<const Change> batch);
     void apply(Run& run, const Change& change) noexcept;
+    void checkpoint(Flicks at, std::size_t next);
     void forget_older();
     [[nodiscard]] const Change& change(std::size_t absolute) const noexcept { return changes_[absolute - dropped_]; }
 
@@ -88,6 +91,7 @@ private:
     std::vector<Change>     batch_;        // a batch's changes as `apply` makes them
     std::size_t             dropped_ = 0;  // changes folded away from the front
     std::vector<Checkpoint> checkpoints_;
+    std::vector<Checkpoint> spare_;        // folded away or made ahead: the next checkpoints' storage
     Run                     head_;         // every change applied, at the latest one's instant
     Run                     cursor_;       // the run a seek reached
     std::size_t             cursor_next_ = 0;

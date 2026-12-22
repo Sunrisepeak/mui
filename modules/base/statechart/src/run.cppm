@@ -129,6 +129,8 @@ public:
         std::vector<double>       values;   // by input
     };
     [[nodiscard]] Image image() const;
+    // The same into an image kept: no allocation when it was one of this chart.
+    void image(Image& out) const;
     // The run as `image` says: its tables the chart's size (else false and nothing changed). No allocation; the taken list is cleared.
     bool restore(const Image& image) noexcept;
 

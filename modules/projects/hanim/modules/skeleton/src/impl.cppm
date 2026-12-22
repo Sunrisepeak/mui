@@ -24,6 +24,7 @@ inline At at(const Skeleton& skeleton, std::span<const Transform> pose, std::int
     const Transform& own = pose[static_cast<std::size_t>(joint)];
     return {above.matrix * matrix(own), mlibs::math::normalized(above.turned * own.rotation)};
 }
+inline Vec3 level(Vec3 what) noexcept { return {what.x, 0, what.z}; }
 inline std::int32_t parent_of(const Skeleton& skeleton, std::uint32_t joint) noexcept { return skeleton.parents()[joint]; }
 
 // Whether `joint` is somewhere under `above`.
@@ -32,6 +33,26 @@ inline bool below(const Skeleton& skeleton, std::uint32_t joint, std::uint32_t a
     std::int32_t up = parent_of(skeleton, joint);
     while (up > static_cast<std::int32_t>(above)) up = parent_of(skeleton, static_cast<std::uint32_t>(up));
     return up == static_cast<std::int32_t>(above);
+}
+
+// Where a clip is `seconds` on from `time`: round again from the start when it loops (the laps through its end
+// counted), held at its end when it does not.
+struct Advanced {
+    float         time = 0;
+    std::uint32_t laps = 0;
+};
+inline Advanced advanced(float time, float seconds, float duration, bool loop) noexcept {
+    if (!(duration > 0)) return {0, 0};
+    float next = time + seconds;
+    if (!loop) return {std::clamp(next, 0.0f, duration), 0};
+    std::uint32_t laps = 0;
+    if (next >= duration) {
+        const float whole = std::floor(next / duration);
+        laps = static_cast<std::uint32_t>(whole);
+        next = std::fmod(next, duration);
+    }
+    if (next < 0) next = std::fmod(next, duration) + duration;
+    return {next, laps};
 }
 
 // ── a critically damped spring ───────────────────────────────────────────

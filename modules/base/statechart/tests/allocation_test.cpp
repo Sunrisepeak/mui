@@ -132,4 +132,23 @@ UTest cases{"statechart allocation", [] {
         expect(reached);
         expect(eq(made, std::size_t{0})) << mixed;
     };
+
+    "a recording with room for what it keeps is written to every frame for minutes and allocates nothing"_test = [] {
+        const Machine m = machine();
+        sc::Recording recording(m.chart, {.keep = sc::flicks(0.25), .every = 16});
+        recording.reserve(64);  // 0.25 s of two writes a frame, and a checkpoint's more
+        const std::size_t before = allocations.load();
+        std::size_t most = 0;
+        bool reached = true;
+        for (int frame = 0; frame < 20000; ++frame) {
+            const sc::Flicks at = sc::flicks(frame / 60.0);
+            const std::array<sc::Write, 1> writes{{{m.speed, (frame % 240) / 40.0}}};
+            reached = recording.apply(at, writes).has_value() && recording.seek(at).has_value() && reached;
+            most = std::max(most, recording.checkpoints());
+        }
+        const std::size_t made = allocations.load() - before;
+        expect(reached);
+        expect(eq(made, std::size_t{0}));
+        expect(le(most, std::size_t{4})) << "what is older folds into one checkpoint";
+    };
 }};

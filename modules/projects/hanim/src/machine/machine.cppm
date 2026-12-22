@@ -184,8 +184,12 @@ public:
     [[nodiscard]] static std::expected<Machine, Error> start(std::shared_ptr<const Description> description, sc::Retention retention = {}, bool seekable = true);
     // A machine from an image of one of the same description's (refused when its tables are not the description's).
     [[nodiscard]] static std::expected<Machine, Error> resume(std::shared_ptr<const Description> description, const Image& image, sc::Retention retention = {}, bool seekable = true);
-    // Room for `changes` writes now: the writes within it do not allocate.
-    void reserve(std::size_t changes) { recording_.reserve(changes); }
+    // Room for `changes` writes now, and for every fade a layer keeps: what is within it does not allocate. A copy has
+    // what the machine it was made from holds, not its room: give a copy its own.
+    void reserve(std::size_t changes) {
+        recording_.reserve(changes);
+        sources_.reserve(layers_.size() * most);
+    }
 
     // Writes at the present: what they take is played from this instant.
     std::expected<void, sc::Error> set(sc::InputId input, double value);

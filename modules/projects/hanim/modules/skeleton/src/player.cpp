@@ -7,26 +7,6 @@ namespace hanim::skeleton {
 
 namespace {
 
-// Where a clip is `seconds` on from `time`: round again from the start when it loops (the laps through its end
-// counted), held at its end when it does not.
-struct Advanced {
-    float         time = 0;
-    std::uint32_t laps = 0;
-};
-Advanced advanced(float time, float seconds, float duration, bool loop) noexcept {
-    if (!(duration > 0)) return {0, 0};
-    float next = time + seconds;
-    if (!loop) return {std::clamp(next, 0.0f, duration), 0};
-    std::uint32_t laps = 0;
-    if (next >= duration) {
-        const float whole = std::floor(next / duration);
-        laps = static_cast<std::uint32_t>(whole);
-        next = std::fmod(next, duration);
-    }
-    if (next < 0) next = std::fmod(next, duration) + duration;
-    return {next, laps};
-}
-
 void put_choice(Image& image, const Choice& choice) {
     image.put(choice.count);
     for (std::uint32_t index = 0; index < choice.count; ++index) image.put(choice.playing[index]);
@@ -194,6 +174,7 @@ void Player::apply(const Choice& choice, float seconds) {
         const float share = playing.weight / total;
         moved = {.moved = mlibs::math::mix(moved.moved, step.moved, share), .turned = mlibs::math::mix(moved.turned, step.turned, share)};
     }
+    if (choice.turn != 0) moved.turned = mlibs::math::normalized(moved.turned * Quat::about({0, 1, 0}, choice.turn)), moves = true;
     if (inertial_) {
         if (choice.inertial > 0 && kept_ > 0) {
             mixed(choice, &Playing::before, other_), mixed(choice, &Playing::time, pose_);

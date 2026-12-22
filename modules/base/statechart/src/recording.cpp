@@ -21,8 +21,25 @@ Recording::Recording(const Chart& chart, Retention retention, const Run& from) :
 }
 
 void Recording::reserve(std::size_t changes) {
+    const std::size_t made = changes / retention_.every + 2;
     changes_.reserve(changes_.size() + changes);
-    checkpoints_.reserve(checkpoints_.size() + changes / retention_.every + 2);
+    batch_.reserve(std::min(changes, chart_->inputs() + std::size_t{1}));
+    checkpoints_.reserve(checkpoints_.size() + made);
+    spare_.reserve(checkpoints_.size() + made);
+    while (spare_.size() < made) spare_.push_back({0, 0, head_.image()});
+}
+
+void Recording::checkpoint(Flicks at, std::size_t next) {
+    if (spare_.empty()) {
+        checkpoints_.push_back({at, next, head_.image()});
+        return;
+    }
+    checkpoints_.push_back(std::move(spare_.back()));
+    spare_.pop_back();
+    Checkpoint& made = checkpoints_.back();
+    made.at = at;
+    made.next = next;
+    head_.image(made.state);
 }
 
 void Recording::apply(Run& run, const Change& change) noexcept {
@@ -75,7 +92,10 @@ std::expected<void, Error> Recording::write(std::span<const Change> batch) {
         while (kept > 0 && changes_[kept - 1].at > at) --kept;
         changes_.resize(kept);
         const std::size_t total = dropped_ + kept;
-        while (checkpoints_.size() > 1 && checkpoints_.back().next > total) checkpoints_.pop_back();
+        while (checkpoints_.size() > 1 && checkpoints_.back().next > total) {
+            spare_.push_back(std::move(checkpoints_.back()));
+            checkpoints_.pop_back();
+        }
         (void)head_.restore(checkpoints_.back().state);
         for (std::size_t index = checkpoints_.back().next; index < total; ++index) apply(head_, this->change(index));
         cursor_valid_ = false;
@@ -85,7 +105,7 @@ std::expected<void, Error> Recording::write(std::span<const Change> batch) {
         changes_.push_back(change);
         apply(head_, changes_.back());
         const std::size_t total = dropped_ + changes_.size();
-        if (total % retention_.every == 0) checkpoints_.push_back({change.at, total, head_.image()});
+        if (total % retention_.every == 0) checkpoint(change.at, total);
     }
     head_.clear_taken();  // the head is not read for its transitions or effects: kept from growing
     head_.clear_effects();
@@ -104,7 +124,9 @@ void Recording::forget_older() {
     std::size_t first = 0;
     for (std::size_t index = 1; index < checkpoints_.size() && checkpoints_[index].at <= limit; ++index) first = index;
     if (first == 0) return;
-    checkpoints_.erase(checkpoints_.begin(), checkpoints_.begin() + static_cast<std::ptrdiff_t>(first));
+    const auto folded = checkpoints_.begin() + static_cast<std::ptrdiff_t>(first);
+    std::move(checkpoints_.begin(), folded, std::back_inserter(spare_));
+    checkpoints_.erase(checkpoints_.begin(), folded);
     const std::size_t drop = checkpoints_.front().next - dropped_;
     changes_.erase(changes_.begin(), changes_.begin() + static_cast<std::ptrdiff_t>(drop));
     dropped_ += drop;

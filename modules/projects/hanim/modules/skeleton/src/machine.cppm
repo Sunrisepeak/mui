@@ -124,6 +124,8 @@ public:
     void advance(const Rig& rig, float seconds, Choice& choice);
     void save(Image& image) const;
     [[nodiscard]] bool restore(Reading& reading);
+    // Room for what a step takes, which a copy does not keep: none is asked for while it steps.
+    void reserve();
 
     // A parameter's value (a trigger: 1 sets it); refused: a name the machine has not.
     std::expected<void, Error> set(std::string_view parameter, float value);
@@ -187,6 +189,7 @@ struct Actor {
     }
     void step(float seconds) {
         Choice choice;
+        if constexpr (requires { stage.placed(player.placed()); }) stage.placed(player.placed());
         stage.advance(player.rig(), seconds, choice);
         player.apply(choice, seconds);
     }
@@ -215,39 +218,103 @@ void step_all(std::span<Actor<Stage>> actors, float seconds, unsigned workers = 
         });
 }
 
-// Characters of one rig stepped together at a fixed step: what the world contract and an agent's subject hold.
-class Crowd {
+// The fingerprint of a crowd: its image, and every joint's skin matrix as a renderer is given it.
+class Fingerprint {
 public:
-    Crowd(std::shared_ptr<const Rig> rig, std::shared_ptr<const Machine> machine, float step = 1.0f / 60, unsigned workers = 0);
-    // A character added in the machine's first state, standing at `at`; its index.
-    std::uint32_t add(const Motion& at = {});
+    explicit Fingerprint(std::span<const std::uint8_t> image);
+    void add(const Player& player);
+    [[nodiscard]] std::uint64_t value() const noexcept { return value_; }
+
+private:
+    std::uint64_t value_;
+};
+
+// Characters of one rig stepped together at a fixed step, each run by a stage of its own, begun as `stage`.
+template <PoseStage Stage>
+class CrowdOf {
+public:
+    CrowdOf(std::shared_ptr<const Rig> rig, Stage stage, float step = 1.0f / 60, unsigned workers = 0) : rig_(std::move(rig)), stage_(std::move(stage)), step_(step), workers_(workers) {}
+    // A character added, standing at `at`; its index.
+    std::uint32_t add(const Motion& at = {}) {
+        characters_.push_back(made());
+        characters_.back().player.place(at);
+        return static_cast<std::uint32_t>(characters_.size() - 1);
+    }
     // Every character's feet stand on the ground (`Player::stand`), one added later too; refused: another rig's.
-    std::expected<void, Error> stand(std::shared_ptr<const Standing> standing);
-    void step();
+    std::expected<void, Error> stand(std::shared_ptr<const Standing> standing) {
+        if (auto fits = Player(rig_).stand(standing); !fits) return fits;
+        standing_ = std::move(standing);
+        for (auto& character : characters_) (void)character.player.stand(standing_);
+        return {};
+    }
+    void step() {
+        step_all<Stage>(characters_, step_, workers_);
+        ++steps_;
+    }
     [[nodiscard]] std::uint64_t steps() const noexcept { return steps_; }
     [[nodiscard]] float seconds() const noexcept { return step_; }
     void workers(unsigned count) noexcept { workers_ = count; }
-    [[nodiscard]] std::span<Character> characters() noexcept { return characters_; }
-    [[nodiscard]] std::span<const Character> characters() const noexcept { return characters_; }
+    [[nodiscard]] std::span<Actor<Stage>> characters() noexcept { return characters_; }
+    [[nodiscard]] std::span<const Actor<Stage>> characters() const noexcept { return characters_; }
     [[nodiscard]] const std::shared_ptr<const Rig>& rig() const noexcept { return rig_; }
+
+    [[nodiscard]] std::vector<std::uint8_t> save() const {
+        Image image;
+        image.put(steps_), image.put(static_cast<std::uint32_t>(characters_.size()));
+        for (const auto& character : characters_) character.save(image);
+        return std::move(image.bytes);
+    }
+    [[nodiscard]] std::expected<void, Error> restore(std::span<const std::uint8_t> bytes) {
+        Reading reading{bytes};
+        std::uint64_t steps = 0;
+        std::uint32_t count = 0;
+        if (!reading.take(steps) || !reading.take(count) || count > (1u << 20)) return std::unexpected(Error{"not a crowd's image"});
+        std::vector<Actor<Stage>> characters;
+        characters.reserve(std::min<std::size_t>(count, bytes.size()));
+        for (std::uint32_t index = 0; index < count; ++index) {
+            characters.push_back(made());
+            if (!characters.back().restore(reading)) return std::unexpected(Error{std::format("character {}: not a character's image of this rig and stage", index)});
+        }
+        if (reading.at != bytes.size()) return std::unexpected(Error{"bytes past the crowd's image"});
+        steps_ = steps;
+        characters_ = std::move(characters);
+        return {};
+    }
+    [[nodiscard]] std::uint64_t state_hash() const {
+        Fingerprint print(save());
+        for (const auto& character : characters_) print.add(character.player);
+        return print.value();
+    }
+
+private:
+    [[nodiscard]] Actor<Stage> made() const {
+        Actor<Stage> character(rig_, stage_);
+        if constexpr (requires { character.stage.reserve(); }) character.stage.reserve();
+        if (standing_) (void)character.player.stand(standing_);  // `stand` checked it
+        return character;
+    }
+    std::shared_ptr<const Rig>      rig_;
+    Stage                           stage_;
+    float                           step_;
+    unsigned                        workers_;
+    std::uint64_t                   steps_ = 0;
+    std::shared_ptr<const Standing> standing_;
+    std::vector<Actor<Stage>>       characters_;
+};
+
+// … each run by one state machine: what the world contract and an agent's subject hold.
+class Crowd : public CrowdOf<MachineStage> {
+public:
+    Crowd(std::shared_ptr<const Rig> rig, std::shared_ptr<const Machine> machine, float step = 1.0f / 60, unsigned workers = 0);
     [[nodiscard]] const std::shared_ptr<const Machine>& machine() const noexcept { return machine_; }
     // Why the machine did not run on this rig (`compile` refused it: its characters hold still), or nothing.
     [[nodiscard]] const std::optional<Error>& refused() const noexcept { return refused_; }
 
-    [[nodiscard]] std::vector<std::uint8_t> save() const;
-    [[nodiscard]] std::expected<void, Error> restore(std::span<const std::uint8_t> image);
-    [[nodiscard]] std::uint64_t state_hash() const;
-
 private:
-    std::shared_ptr<const Rig>     rig_;
+    using Ready = std::expected<std::shared_ptr<const Compiled>, Error>;
+    Crowd(std::shared_ptr<const Rig> rig, std::shared_ptr<const Machine> machine, float step, unsigned workers, Ready ready);
     std::shared_ptr<const Machine> machine_;
-    std::shared_ptr<const Compiled> compiled_;
     std::optional<Error>           refused_;
-    float                          step_;
-    unsigned                       workers_;
-    std::uint64_t                  steps_ = 0;
-    std::shared_ptr<const Standing> standing_;
-    std::vector<Character>         characters_;
 };
 
 }  // namespace hanim::skeleton

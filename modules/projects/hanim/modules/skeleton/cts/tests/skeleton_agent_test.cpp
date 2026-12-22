@@ -122,6 +122,35 @@ UTest cases{"hanim.skeleton.agent", [] {
         expect(holds.contains("held") && holds.contains("free")) << "walking: down and up in turn";
     };
 
+    "characters that find their next pose: asked to go somewhere they go, why they play what they play is said, a branch asks first"_test = [] {
+        const auto scene = std::make_unique<skeleton::agent::Scene>(skeleton::cts::wanderers(2));
+        agent::SubjectSession session({scene.get()});
+        const auto seen = ask(session, R"({"op":"skeleton.observe"})");
+        expect(seen["rig"]["moments"].integer().value_or(0) > 1000 && seen["characters"][0]["searched"].is_null());
+        expect(ask(session, R"({"op":"skeleton.considered","character":0})")["considered"].size() == 0u) << "no search yet";
+        const auto would = ask(session, R"({"op":"skeleton.branch","steps":120,"character":0,"velocity":[3,0]})");
+        expect(would["characters"][0]["at"][0].number().value_or(0) > 2.0) << "two seconds ahead, to the side it would be asked";
+        const auto went = ask(session, R"({"op":"skeleton.go","character":0,"velocity":[3,0]})");
+        expect(went["wanted"][0].number() == 3.0);
+        (void)ask(session, R"({"op":"skeleton.step","steps":120})");
+        const auto after = ask(session, R"({"op":"skeleton.observe"})");
+        expect(after["hash"].text() == would["hash"].text()) << "what would be is what was";
+        const auto why = ask(session, R"({"op":"skeleton.considered","character":0,"count":3})");
+        expect(fatal(why["considered"].size() >= 3u));
+        for (std::size_t one = 0; one < why["considered"].size(); ++one) {
+            const auto held = why["considered"][one];
+            double sum = 0;
+            for (const std::string_view part : {"feet", "stepping", "hips", "way", "facing"}) sum += held["by_part"][part].number().value_or(1e9);
+            expect(held["moment"]["clip"].text().value_or("").starts_with("stroll") && std::abs(sum - held["cost"].number().value_or(-1)) < 1e-6 * (1 + sum));
+        }
+        expect(ask(session, R"({"op":"skeleton.seek","frame":0})").error.empty());
+        expect(ask(session, R"({"op":"skeleton.set","character":0,"parameter":"speed","value":1})").error == "not-found") << "no machine to set";
+        expect(ask(session, R"({"op":"skeleton.go","character":0,"velocity":[1]})").error == "invalid-argument");
+        const auto machine = playing();
+        agent::SubjectSession other({machine.get()});
+        expect(ask(other, R"({"op":"skeleton.go","character":0,"velocity":[0,1]})").error == "not-found") << "a machine's";
+    };
+
     "time is the characters': a frame kept is reached again exactly, inputs and all; what would be is asked without touching them"_test = [] {
         auto scene = playing();
         agent::SubjectSession session({scene.get()});

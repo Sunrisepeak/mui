@@ -28,60 +28,33 @@ struct Cloud {
 using Metric = nanoflann::L2_Simple_Adaptor<double, Cloud, double, std::size_t>;
 using Index = nanoflann::KDTreeSingleIndexAdaptor<Metric, Cloud, -1, std::size_t>;
 
-// Before: (distance, index), the order every answer is given in.
-bool before(const Neighbour& one, const Neighbour& other) noexcept {
-    return one.distance_squared != other.distance_squared
-               ? one.distance_squared < other.distance_squared
-               : one.index < other.index;
-}
-
-// A point at the same distance as the worst kept is offered too (nanoflann offers only nearer
-// ones), so a tie at the boundary is decided by index, not by the order the tree is visited in. The
-// kept ones stay sorted.
+// The nearest, as nanoflann hands them over.
 class Nearest {
 public:
     using DistanceType = double;
     using IndexType = std::size_t;
 
-    explicit Nearest(std::span<Neighbour> out) noexcept : out_(out) {}
+    explicit Nearest(std::span<Neighbour> out) noexcept : kept_(out) {}
 
     bool addPoint(double distance, std::size_t index) noexcept {
-        const Neighbour found{index, distance};
-        if (count_ == out_.size()) {
-            if (count_ == 0 || !before(found, out_[count_ - 1]))
-                return true;
-            --count_;  // the worst gives way
-        }
-        std::size_t at = count_;
-        while (at > 0 && before(found, out_[at - 1])) {
-            out_[at] = out_[at - 1];
-            --at;
-        }
-        out_[at] = found;
-        ++count_;
+        kept_.offer(distance, index);
         return true;
     }
     [[nodiscard]] double worstDist() const noexcept {
-        if (out_.empty())
-            return -1;  // nothing is wanted
-        if (count_ < out_.size())
-            return std::numeric_limits<double>::infinity();
-        return std::nextafter(out_[count_ - 1].distance_squared,
-                              std::numeric_limits<double>::infinity());
+        return kept_.beyond();
     }
     [[nodiscard]] bool full() const noexcept {
-        return count_ == out_.size();
+        return kept_.full();
     }
     [[nodiscard]] bool empty() const noexcept {
-        return count_ == 0;
+        return kept_.size() == 0;
     }
     [[nodiscard]] std::size_t size() const noexcept {
-        return count_;
+        return kept_.size();
     }
     void sort() noexcept {}
 private:
-    std::span<Neighbour> out_;
-    std::size_t count_ = 0;
+    Kept kept_;
 };
 
 // Every point at most a distance away (nanoflann's radius search takes only nearer ones).
@@ -110,7 +83,11 @@ public:
         return found.size();
     }
     void sort() {
-        std::ranges::sort(found, before);
+        std::ranges::sort(found, [](const Neighbour& one, const Neighbour& other) {
+            return one.distance_squared != other.distance_squared
+                       ? one.distance_squared < other.distance_squared
+                       : one.index < other.index;
+        });
     }
 
     std::vector<Neighbour> found;
@@ -118,18 +95,7 @@ private:
     double limit_;
 };
 
-double distance_squared(std::span<const double> point, std::span<const double> query) noexcept {
-    double sum = 0;  // the order nanoflann's L2_Simple_Adaptor adds in
-    for (std::size_t dimension = 0; dimension < query.size(); ++dimension) {
-        const double difference = point[dimension] - query[dimension];
-        sum += difference * difference;
-    }
-    return sum;
-}
-
 }  // namespace
-
-bool operator==(const Neighbour&, const Neighbour&) = default;
 
 struct NearestTree::Impl {
     Cloud cloud;
@@ -143,16 +109,8 @@ NearestTree::~NearestTree() = default;
 
 std::expected<NearestTree, std::string>
 NearestTree::build(std::span<const double> points, std::size_t dimensions, NearestOptions options) {
-    if (dimensions == 0)
-        return std::unexpected(std::string("a point has at least one dimension"));
-    if (points.size() % dimensions != 0)
-        return std::unexpected(
-            std::format("{} numbers are not a whole number of points of {} dimensions",
-                        points.size(), dimensions));
-    for (std::size_t at = 0; at < points.size(); ++at)
-        if (!std::isfinite(points[at]))
-            return std::unexpected(std::format("number {} (point {}, dimension {}) is not finite",
-                                               at, at / dimensions, at % dimensions));
+    if (auto fits = points_check(points, dimensions); !fits)
+        return std::unexpected(std::move(fits.error()));
     auto impl = std::make_unique<Impl>();
     impl->cloud.numbers.assign(points.begin(), points.end());
     impl->cloud.dimensions = dimensions;
@@ -205,17 +163,6 @@ std::uint64_t NearestTree::digest() const noexcept {
                 .f64(node.node_type.sub.divhigh);
     }
     return hash.value();
-}
-
-std::size_t nearest_by_search(std::span<const double> points, std::size_t dimensions,
-                              std::span<const double> query, std::span<Neighbour> out) {
-    if (dimensions == 0 || query.size() != dimensions || out.empty())
-        return 0;
-    Nearest result(out);
-    for (std::size_t index = 0; index * dimensions + dimensions <= points.size(); ++index)
-        result.addPoint(distance_squared(points.subspan(index * dimensions, dimensions), query),
-                        index);
-    return result.size();
 }
 
 }  // namespace mlibs::geom

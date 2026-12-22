@@ -1,28 +1,20 @@
-// mlibs.geom.nearest — the nearest of a set of points in any number of dimensions (a k-d tree).
+// mlibs.geom.nearest — the nearest of a set of points in any number of dimensions by a k-d tree.
 //
-//     const auto tree = geom::NearestTree::build(features, 4);   // 4 numbers a point, one point
-//     after another std::array<geom::Neighbour, 8> found; const std::size_t count =
-//     tree->nearest(query, found);     // the 8 nearest, nearest first; allocates nothing const
-//     auto close = tree->within(query, 0.25);              // every point at most 0.25 away
+//     const auto tree = geom::NearestTree::build(features, 4);   // 4 numbers a point, one after another
+//     std::array<geom::Neighbour, 8> found;
+//     const std::size_t count = tree->nearest(query, found);     // the 8 nearest, nearest first; allocates nothing
+//     auto close = tree->within(query, 0.25);                    // every point at most 0.25 away
 //
-// Distances are Euclidean; a neighbour carries its point's index in the set and its squared
-// distance. Equal distances come in the order of their indices, so a query's answer is the same
-// whatever order the tree visited them in, and equals a search of every point (`nearest_by_search`,
-// the reference). The tree is built on one thread in an order that depends only on the points: the
-// same points give the same tree, node for node, on every machine (`digest`). What drives it is
-// nanoflann, through its wrap; hanim's motion matching is its first user.
+// Its answers are those of mlibs.geom's other searches of points (`NearestRuns`, `nearest_by_search`), ties by
+// index whatever order the tree is visited in. The tree is built on one thread in an order that depends only on
+// the points: the same points give the same tree, node for node, on every machine (`digest`). What drives it is
+// nanoflann, through its wrap: asked for as a feature, so what needs no tree carries none.
 export module mlibs.geom.nearest;
 
 import std;
+export import mlibs.geom;
 
 export namespace mlibs::geom {
-
-struct Neighbour {
-    std::size_t index = 0;  // the point's place in the set
-    double distance_squared = 0;
-    friend bool operator==(const Neighbour&,
-                           const Neighbour&);  // defaulted in the implementation (GCC 16.1)
-};
 
 struct NearestOptions {
     std::size_t leaf_size =
@@ -61,9 +53,5 @@ private:
     explicit NearestTree(std::unique_ptr<Impl> impl) noexcept;
     std::unique_ptr<Impl> impl_;
 };
-
-// The reference: the same answer by measuring every point.
-std::size_t nearest_by_search(std::span<const double> points, std::size_t dimensions,
-                              std::span<const double> query, std::span<Neighbour> out);
 
 }  // namespace mlibs::geom

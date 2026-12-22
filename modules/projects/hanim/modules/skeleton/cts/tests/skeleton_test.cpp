@@ -236,6 +236,14 @@ UTest cases{"hanim.skeleton", [] {
             crowd.step();
         }
         expect(eq(allocations.load() - before, 0u)) << "a crowd's step, fades and layers included, allocates nothing";
+        // A game writes a character's speed every frame, for as long as the character lives.
+        const std::size_t living = allocations.load();
+        for (int step = 0; step < 2000; ++step) {
+            for (std::size_t index = 0; index < characters; index += 9)
+                (void)crowd.characters()[index].stage.set("speed", 2.0f + 2.0f * std::sin(static_cast<float>(step) * 0.02f + static_cast<float>(index)));
+            crowd.step();
+        }
+        expect(eq(allocations.load() - living, 0u)) << "nor in two thousand steps with a speed written at each";
         const auto median = [](std::vector<double> values) { std::ranges::sort(values); return values[values.size() / 2]; };
         const auto p99 = [](std::vector<double> values) { std::ranges::sort(values); return values[values.size() * 99 / 100]; };
         const double each = static_cast<double>(characters * joints);

@@ -276,6 +276,12 @@
      "why": "M6.4: a crowd's step — every machine choosing and fading, clips decompressed by ACL and mixed, a wave layered by mask, root motion, the joints to the model's space and the skin's matrices — reuses each player's poses and matrices: nothing allocated (measured 0 over 120 steps with speeds changing, hanim.skeleton.cts)"},
     {"name": "motion/skeleton-crowd-64x50", "metric": "p99_ms", "max": 0.6,
      "why": "M6.4, D-187: 64 characters of 50 joints animated in a frame are a small part of 8.3 ms — measured 0.101 ms median, 0.150 ms p99 on one thread (release, x86-64, 1.6 µs a character); the limit leaves room for a shared runner"},
+    {"name": "motion/skeleton-stand-64x23", "metric": "max_allocations", "max": 0,
+     "why": "HA8: feet put on the ground after the mix — each stance, the hips, two limbs solved — in room the player keeps: nothing allocated"},
+    {"name": "motion/skeleton-match-10k", "metric": "max_allocations", "max": 0,
+     "why": "HA8: a choice is a search of points in the caller's room and a pose cut in the player's own: nothing allocated"},
+    {"name": "motion/skeleton-match-10k", "metric": "p99_ms", "max": 0.04,
+     "why": "HA8, acceptance 9: one character's search of 10,000 moments of 27 numbers is at most 0.05 ms at the 99th percentile, tightened to what is measured — 0.0072 ms median, 0.018 ms p99 (release, x86-64, one thread); the limit leaves room for a shared runner"},
     {"name": "motion/skeleton-sample-64x50", "metric": "acl_over_raw", "max": 2,
      "why": "M6.4, D-176: playing a clip from ACL's bytes (scalar: the same bits on every platform) costs at most twice the raw channels it is 3.5× smaller than — measured 1.28× (5.2 ns a joint against 4.1, release, x86-64)"}
   ]

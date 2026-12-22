@@ -44,7 +44,7 @@ A chart is data, and a run's state is values: its active states, when each was e
 
 ## Budget
 
-`Run::set`, `fire`, `send`, `apply`, `advance` and a recording's `seek` allocate nothing once made (the allocation test counts); conditions evaluate on a fixed stack (nesting bounded at 16, checked when built). A frame's time is measured where a run is driven each frame, with hanim's machine in the common bench suite.
+`Run::set`, `fire`, `send`, `apply`, `advance` and a recording's `seek` allocate nothing once made (the allocation test counts); with a retention, a recording that has room (`reserve`) for what it keeps is written to without an allocation however long it runs, each checkpoint taking the storage of one folded away; conditions evaluate on a fixed stack (nesting bounded at 16, checked when built). A frame's time is measured where a run is driven each frame, with hanim's machine in the common bench suite.
 
 ## Users
 

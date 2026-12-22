@@ -200,6 +200,7 @@ namespace mlibs::statechart {
       std::vector<double> values;
     };
     [[nodiscard]] Image image() const;
+    void image(Image& out) const;
     bool restore(const Image& image) noexcept;
   };
 }

@@ -366,6 +366,13 @@ std::uint64_t Run::digest() const noexcept {
 
 Run::Image Run::image() const { return {now_, active_, entered_, values_}; }
 
+void Run::image(Image& out) const {
+    out.now = now_;
+    out.active = active_;
+    out.entered = entered_;
+    out.values = values_;
+}
+
 bool Run::restore(const Image& image) noexcept {
     if (image.active.size() != active_.size() || image.entered.size() != entered_.size() || image.values.size() != values_.size()) return false;
     now_ = image.now;

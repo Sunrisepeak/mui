@@ -15,3 +15,4 @@ export import :walk;
 export import :handle;
 export import :edit;
 export import :delaunay;
+export import :points;

@@ -75,8 +75,9 @@ namespace {
 
 constexpr sc::StateId chart_state(std::uint32_t state) noexcept { return sc::StateId{static_cast<std::uint16_t>(state + 1)}; }
 
-// What a character keeps of its writes: the last two seconds, a checkpoint every 256 writes, no marks (it is never sought back).
-sc::Retention retention() { return {.keep = sc::flicks(2.0), .every = 256}; }
+// What a character keeps of its writes: a quarter of a second, a checkpoint every 16, no marks (it is never sought back).
+// Room for 64 (`MachineStage::reserve`) is then 48 writes in a quarter of a second, however long the character lives.
+sc::Retention retention() { return {.keep = sc::flicks(0.25), .every = 16}; }
 
 }  // namespace
 
@@ -159,7 +160,11 @@ MachineStage::MachineStage(std::shared_ptr<const Machine> machine, std::shared_p
     auto started = hm::Machine::start(compiled_->description, retention(), false);
     if (!started) return;
     run_.emplace(std::move(*started));
-    run_->reserve(64);
+    reserve();
+}
+
+void MachineStage::reserve() {
+    if (run_) run_->reserve(64);
 }
 
 std::uint32_t MachineStage::current() const noexcept {
@@ -357,69 +362,19 @@ bool MachineStage::restore(Reading& reading) {
     auto resumed = hm::Machine::resume(compiled_->description, image, retention(), false);
     if (!resumed) return false;
     run_.emplace(std::move(*resumed));
-    run_->reserve(64);
+    reserve();
     return true;
 }
 
 // ── a crowd ──────────────────────────────────────────────────────────────
 
-Crowd::Crowd(std::shared_ptr<const Rig> rig, std::shared_ptr<const Machine> machine, float step, unsigned workers)
-    : rig_(std::move(rig)), machine_(std::move(machine)), step_(step), workers_(workers) {
-    if (auto made = compile(*machine_, *rig_)) compiled_ = std::move(*made);
-    else refused_ = std::move(made.error());
-}
+Fingerprint::Fingerprint(std::span<const std::uint8_t> image) : value_(mlibs::hash::Fnv1a{}.bytes(image).value()) {}
+void Fingerprint::add(const Player& player) { value_ = mlibs::hash::Fnv1a{value_}.bytes(std::as_bytes(player.skin())).value(); }
 
-std::uint32_t Crowd::add(const Motion& at) {
-    characters_.emplace_back(rig_, MachineStage(machine_, compiled_));
-    if (standing_) (void)characters_.back().player.stand(standing_);  // taken by the others: `stand` checked it
-    characters_.back().player.place(at);
-    return static_cast<std::uint32_t>(characters_.size() - 1);
-}
-
-std::expected<void, Error> Crowd::stand(std::shared_ptr<const Standing> standing) {
-    if (auto fits = Player(rig_).stand(standing); !fits) return fits;
-    standing_ = std::move(standing);
-    for (Character& character : characters_) (void)character.player.stand(standing_);
-    return {};
-}
-
-void Crowd::step() {
-    step_all<MachineStage>(characters_, step_, workers_);
-    ++steps_;
-}
-
-std::vector<std::uint8_t> Crowd::save() const {
-    Image image;
-    image.put(steps_);
-    image.put(static_cast<std::uint32_t>(characters_.size()));
-    for (const Character& character : characters_) character.save(image);
-    return std::move(image.bytes);
-}
-
-std::expected<void, Error> Crowd::restore(std::span<const std::uint8_t> bytes) {
-    Reading reading{bytes};
-    std::uint64_t steps = 0;
-    std::uint32_t count = 0;
-    if (!reading.take(steps) || !reading.take(count) || count > (1u << 20)) return std::unexpected(Error{"not a crowd's image"});
-    std::vector<Character> characters;
-    characters.reserve(count);
-    for (std::uint32_t index = 0; index < count; ++index) {
-        characters.emplace_back(rig_, MachineStage(machine_, compiled_));
-        if (standing_) (void)characters.back().player.stand(standing_);
-        if (!characters.back().restore(reading)) return std::unexpected(Error{std::format("character {}: not a character's image of this rig and machine", index)});
-    }
-    if (reading.at != bytes.size()) return std::unexpected(Error{"bytes past the crowd's image"});
-    steps_ = steps;
-    characters_ = std::move(characters);
-    return {};
-}
-
-std::uint64_t Crowd::state_hash() const {
-    mlibs::hash::Fnv1a hash;
-    hash.bytes(std::span<const std::uint8_t>(save()));
-    // What a renderer is given, too: every joint's skin matrix.
-    for (const Character& character : characters_) hash.bytes(std::as_bytes(character.player.skin()));
-    return hash.value();
+Crowd::Crowd(std::shared_ptr<const Rig> rig, std::shared_ptr<const Machine> machine, float step, unsigned workers) : Crowd(rig, machine, step, workers, compile(*machine, *rig)) {}
+Crowd::Crowd(std::shared_ptr<const Rig> rig, std::shared_ptr<const Machine> machine, float step, unsigned workers, Ready ready)
+    : CrowdOf(std::move(rig), MachineStage(machine, ready ? *ready : nullptr), step, workers), machine_(std::move(machine)) {
+    if (!ready) refused_ = std::move(ready.error());
 }
 
 }  // namespace hanim::skeleton

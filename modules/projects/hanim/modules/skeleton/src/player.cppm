@@ -23,6 +23,7 @@ struct Choice {
     static constexpr std::size_t most = 24;  // hanim's machine fades eight states at a time; a blend space plays three
     std::array<Playing, most> playing{};
     std::uint32_t             count = 0;
+    float                     turn = 0;  // radians about the way up the character turns over the step beyond what its clips turn it
     float                     inertial = 0;  // above 0: the pose is cut at this step's start, and goes over to what plays by its own inertia in so many seconds
     void push(const Playing& item) noexcept {
         if (count < most) playing[count++] = item;
@@ -33,7 +34,8 @@ struct Choice {
 // state machine below is the first; motion matching (a pose found nearest to where the character is going) and
 // learned controllers implement the same, and any clip at any time is theirs to choose. A stage's state is part of
 // the character's: it saves, restores and fingerprints with it. One that cuts (`Choice::inertial`) says so by a member
-// `bool inertial() const`: its character then keeps the two poses last shown, to go on from.
+// `bool inertial() const`: its character then keeps the two poses last shown, to go on from. One that goes somewhere is
+// told where its character is before each step by a member `void placed(const Motion&)`.
 template <typename Stage>
 concept PoseStage = requires(Stage& stage, const Stage& held, const Rig& rig, float seconds, Choice& choice, Image& image, Reading& reading) {
     stage.advance(rig, seconds, choice);

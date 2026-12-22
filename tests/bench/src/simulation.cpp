@@ -602,6 +602,38 @@ void add_simulation_benchmarks() {
             }
             s.note("scope", "one thread; a step is 1/60 s; what a frame of 64 animated characters costs before drawing");
         });
+    add("motion/skeleton-stand-64x23", "64 characters of 23 joints stepped once, their feet standing on hills: a blend space of three gaits, each foot's ground asked for by a ray, feet held and let go, the hips and both legs put to them",
+        [](State& s) {
+            auto crowd = hanim::skeleton::cts::standers(64);
+            s.items(64 * 23);
+            while (s.next()) crowd.step();
+            s.note("scope", "one thread; a step is 1/60 s; the ground is a formula (what a ray through a game's own costs is not here)");
+        });
+    // HA8: motion matching — what choosing the next pose costs one character.
+    add("motion/skeleton-match-10k", "one character's choice of its next pose: the nearest of 10,684 moments of 27 numbers to the one that plays and the way it is asked, as it goes after a wish that changes; searched every step",
+        [](State& s) {
+            namespace skeleton = hanim::skeleton;
+            const auto rig = skeleton::cts::stroller();
+            auto moments = skeleton::Moments::make(*rig, skeleton::cts::strolls(*rig));
+            if (!moments) { s.fail(moments.error().text); return; }
+            const std::size_t count = moments->size();
+            skeleton::MatchingStage stage(std::make_shared<const skeleton::Moments>(std::move(*moments)), {.every = 0});
+            std::size_t step = 0;
+            double cost = 0;
+            s.items(count);
+            while (s.next()) {
+                // A wish of its own every second and a half: a stroll, a run, another way, a stop.
+                if (step++ % 90 == 0) {
+                    const auto wish = static_cast<float>(step / 90);
+                    stage.go(mlibs::math::rotate(mlibs::math::Quat::about({0, 1, 0}, wish * 2.4f), {0, 0, static_cast<float>(step / 90 % 4) * 1.2f}));
+                }
+                skeleton::Choice choice;
+                stage.advance(*rig, 1.0f / 60, choice);
+                cost += stage.last().cost;
+            }
+            if (!std::isfinite(cost)) s.fail("a search cost no number");
+            s.note("scope", std::format("one thread; {} moments of {} numbers in runs of boxes; a game searches some ten times a second a character", count, stage.moments().dimensions()));
+        });
     add("simulation/world-128x64-branch", "the same cavern branched: the whole world copied — the field, what flies, the coupling, the rigid world from its own image — what a timeline's snapshot and an agent's `world.branch` cost before a frame is run",
         [cavern](State& s) {
             const auto program = meng::matter::standard();

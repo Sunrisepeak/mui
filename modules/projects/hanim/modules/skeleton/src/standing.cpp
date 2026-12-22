@@ -9,7 +9,6 @@ namespace hanim::skeleton {
 namespace {
 
 constexpr Vec3 upward{0, 1, 0};
-Vec3 level(Vec3 what) noexcept { return {what.x, 0, what.z}; }
 float side(float value) noexcept { return value < 0 ? -1.0f : 1.0f; }
 
 // The ground under a place of the world, looked for `climb` above and below where the character stands; level there

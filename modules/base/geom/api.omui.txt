@@ -16,6 +16,7 @@ export import :walk;
 export import :handle;
 export import :edit;
 export import :delaunay;
+export import :points;
 == mlibs.geom.api:arc
 namespace mlibs::geom {
   template <class Point> concept PlanePoint = requires(const Point& point) {…};
@@ -269,6 +270,30 @@ namespace mlibs::geom {
   [[nodiscard]] std::expected<PathData, PathDataError> parse_path_data(std::string_view text, PathLimits limits = {…});
   void flatten_path(PathView path,const Affine& transform,PathPolylines& output,float tolerance=1.0f/32.0f);
 }
+== mlibs.geom.api:points
+namespace mlibs::geom {
+  struct Neighbour {
+    std::size_t index = 0;
+    double distance_squared = 0;
+    friend bool operator==(const Neighbour&, const Neighbour&);
+  };
+  class Kept {
+    explicit Kept(std::span<Neighbour> out) noexcept : out_(out);
+    void offer(double distance_squared, std::size_t index) noexcept;
+    [[nodiscard]] double beyond() const noexcept;
+    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] bool full() const noexcept;
+  };
+  [[nodiscard]] std::expected<void, std::string> points_check(std::span<const double> points, std::size_t dimensions);
+  class NearestRuns {
+    [[nodiscard]] static std::expected<NearestRuns, std::string> build(std::span<const double> points, std::size_t dimensions);
+    [[nodiscard]] std::size_t size() const noexcept;
+    [[nodiscard]] std::size_t dimensions() const noexcept;
+    [[nodiscard]] std::span<const double> point(std::size_t index) const noexcept;
+    std::size_t nearest(std::span<const double> query, std::span<Neighbour> out, std::size_t near = 0) const;
+  };
+  std::size_t nearest_by_search(std::span<const double> points, std::size_t dimensions, std::span<const double> query, std::span<Neighbour> out);
+}
 == mlibs.geom.api:primitives
 namespace mlibs::geom {
   struct Point {
@@ -478,12 +503,8 @@ namespace mlibs::geom {
   [[nodiscard]] std::expected<void, std::string> closed(const Mesh& mesh);
 }
 == mlibs.geom.nearest
+export import mlibs.geom;
 namespace mlibs::geom {
-  struct Neighbour {
-    std::size_t index = 0;
-    double distance_squared = 0;
-    friend bool operator==(const Neighbour&, const Neighbour&);
-  };
   struct NearestOptions {
     std::size_t leaf_size = 10;
   };
@@ -500,7 +521,6 @@ namespace mlibs::geom {
     [[nodiscard]] std::vector<Neighbour> within(std::span<const double> query, double radius) const;
     [[nodiscard]] std::uint64_t digest() const noexcept;
   };
-  std::size_t nearest_by_search(std::span<const double> points, std::size_t dimensions, std::span<const double> query, std::span<Neighbour> out);
 }
 == mlibs.geom.outline
 export import mlibs.geom;

@@ -204,23 +204,108 @@ Vec port_position(const Node& node, std::string_view port, bool output, Directio
     return {output ? node.at.x + node.size.x : node.at.x, node.at.y + node.size.y * along};
 }
 
-std::array<Vec, 4> edge_curve(const Graph& graph, const Edge& edge, Direction direction) noexcept {
+namespace {
+
+// How far a way round reaches out of a port, how far beyond the nodes it runs and how far one runs beyond another; how
+// far edges side by side stand from the straight way and from each other (room for a label between).
+constexpr double reach = 36, lane_room = 28, lane_step = 22, beside_first = 8, beside_step = 18;
+
+[[nodiscard]] bool holds(const Node& node, Vec point, double margin) noexcept {
+    return point.x > node.at.x - margin && point.x < node.at.x + node.size.x + margin && point.y > node.at.y - margin && point.y < node.at.y + node.size.y + margin;
+}
+
+// The one cubic between two different nodes' sides that face each other; none where the ports keep their sides (a way
+// back) or it would pass through a third node.
+[[nodiscard]] std::optional<std::array<Vec, 4>> straight(const Graph& graph, const Node& from, const Node& to, const Edge& edge, Direction direction) noexcept {
+    const bool down = direction == Direction::down;
+    const bool behind = down ? to.at.y + to.size.y <= from.at.y : to.at.x + to.size.x <= from.at.x;
+    const bool bare = from.inputs.empty() && from.outputs.empty() && to.inputs.empty() && to.outputs.empty();
+    if (behind && !bare) return std::nullopt;
+    // Back between nodes without ports: against the flow, from the input side to the output side.
+    const Vec start = port_position(from, behind ? std::string_view() : std::string_view(edge.from.port), !behind, direction);
+    const Vec end = port_position(to, behind ? std::string_view() : std::string_view(edge.to.port), behind, direction);
+    const double sign = behind ? -1 : 1;
+    const double gap = sign * (down ? end.y - start.y : end.x - start.x);
+    const double pull = sign * std::max(40.0, gap > 0 ? gap / 2 : -gap / 2 + 60);
+    const std::array<Vec, 4> curve = down ? std::array<Vec, 4>{start, {start.x, start.y + pull}, {end.x, end.y - pull}, end}
+                                          : std::array<Vec, 4>{start, {start.x + pull, start.y}, {end.x - pull, end.y}, end};
+    for (int step = 1; step < 32; ++step) {
+        const Vec point = cubic_point(curve, step / 32.0);
+        for (const Node& other : graph.nodes)
+            if (&other != &from && &other != &to && holds(other, point, 4)) return std::nullopt;
+    }
+    return curve;
+}
+
+}  // namespace
+
+Route route_of(const Graph& graph, const Edge& edge, Direction direction) noexcept {
     const Node* from = graph.node(edge.from.node);
     const Node* to = graph.node(edge.to.node);
     if (!from || !to) return {};
-    const Vec start = port_position(*from, edge.from.port, true, direction), end = port_position(*to, edge.to.port, false, direction);
     const bool down = direction == Direction::down;
+    Route out;
     if (from == to) {
         // A loop: out of the output side, round the node's far edge, back into the input side.
-        const double reach = (down ? from->size.x : from->size.y) * 0.75 + 24;
-        if (down) return {start, Vec{start.x + reach, start.y + 48}, Vec{end.x + reach, end.y - 48}, end};
-        return {start, Vec{start.x + 48, start.y + reach}, Vec{end.x - 48, end.y + reach}, end};
+        const Vec start = port_position(*from, edge.from.port, true, direction), end = port_position(*to, edge.to.port, false, direction);
+        const double round = (down ? from->size.x : from->size.y) * 0.75 + 24;
+        out.pieces[0] = down ? std::array<Vec, 4>{start, {start.x + round, start.y + 48}, {end.x + round, end.y - 48}, end}
+                             : std::array<Vec, 4>{start, {start.x + 48, start.y + round}, {end.x - 48, end.y + round}, end};
+        out.count = 1, out.label = out.middle(), out.side = down ? Vec{1, 0} : Vec{0, 1};
+        return out;
     }
-    // Along the flow, at least half the gap (more when the edge goes back against it).
-    const double gap = down ? end.y - start.y : end.x - start.x;
-    const double pull = std::max(40.0, gap > 0 ? gap / 2 : std::abs(gap) / 2 + 60);
-    if (down) return {start, Vec{start.x, start.y + pull}, Vec{end.x, end.y - pull}, end};
-    return {start, Vec{start.x + pull, start.y}, Vec{end.x - pull, end.y}, end};
+    if (auto curve = straight(graph, *from, *to, edge, direction)) {
+        // The others that run straight between the same two: this one stands after those before it going its way.
+        std::size_t all = 0, before = 0;
+        bool past = false;
+        for (const Edge& other : graph.edges) {
+            const bool along = other.from.node == edge.from.node && other.to.node == edge.to.node;
+            if (!along && !(other.from.node == edge.to.node && other.to.node == edge.from.node)) continue;
+            if (other.id == edge.id) past = true, ++all;
+            else if (along ? straight(graph, *from, *to, other, direction).has_value() : straight(graph, *to, *from, other, direction).has_value()) {
+                ++all;
+                if (along && !past) ++before;
+            }
+        }
+        out.count = 1;
+        const Vec chord{(*curve)[3].x - (*curve)[0].x, (*curve)[3].y - (*curve)[0].y};
+        const double length = std::hypot(chord.x, chord.y);
+        if (all > 1 && length > 0) {
+            const Vec right{-chord.y / length, chord.x / length};
+            const double off = beside_first + beside_step * static_cast<double>(before);
+            for (Vec& point : *curve) point = {point.x + right.x * off, point.y + right.y * off};
+            out.side = right;
+        }
+        out.pieces[0] = *curve;
+        out.label = out.middle();
+        return out;
+    }
+    // Round: out along the flow, along a lane beyond every node on the way, and in from before the target.
+    const Vec start = port_position(*from, edge.from.port, true, direction), end = port_position(*to, edge.to.port, false, direction);
+    std::size_t earlier = 0;
+    for (const Edge& other : graph.edges) {
+        if (other.id == edge.id) break;
+        const Node* a = graph.node(other.from.node);
+        const Node* b = graph.node(other.to.node);
+        if (a && b && a != b && !straight(graph, *a, *b, other, direction)) ++earlier;
+    }
+    const auto along = [down](Vec v) { return down ? v.y : v.x; };
+    const auto across = [down](Vec v) { return down ? v.x : v.y; };
+    const auto at = [down](double flow, double side) { return down ? Vec{side, flow} : Vec{flow, side}; };
+    const double low = std::min(along(start), along(end)) - reach, high = std::max(along(start), along(end)) + reach;
+    double lane = std::max(across(start), across(end));
+    for (const Node& node : graph.nodes) {
+        const Vec far{node.at.x + node.size.x, node.at.y + node.size.y};
+        if (along(far) >= low && along(node.at) <= high) lane = std::max(lane, across(far));
+    }
+    lane += lane_room + lane_step * static_cast<double>(earlier);
+    const bool back = along(end) < along(start);
+    const double first = back ? along(start) : along(start) + 2 * reach, last = back ? along(end) : along(end) - 2 * reach;
+    out.pieces = {{{start, at(along(start) + reach, across(start)), at(along(start) + reach, lane), at(first, lane)},
+                   {at(first, lane), at(first + (last - first) / 3, lane), at(first + 2 * (last - first) / 3, lane), at(last, lane)},
+                   {at(last, lane), at(along(end) - reach, lane), at(along(end) - reach, across(end)), end}}};
+    out.count = 3, out.label = out.middle(), out.side = down ? Vec{1, 0} : Vec{0, 1};
+    return out;
 }
 
 Vec cubic_point(const std::array<Vec, 4>& c, double t) noexcept {
@@ -229,17 +314,19 @@ Vec cubic_point(const std::array<Vec, 4>& c, double t) noexcept {
     return {a * c[0].x + b * c[1].x + d * c[2].x + e * c[3].x, a * c[0].y + b * c[1].y + d * c[2].y + e * c[3].y};
 }
 
-double distance_to(const std::array<Vec, 4>& curve, Vec point) noexcept {
+double distance_to(const Route& route, Vec point) noexcept {
     constexpr int steps = 32;
     double best = std::numeric_limits<double>::infinity();
-    Vec previous = curve[0];
-    for (int step = 1; step <= steps; ++step) {
-        const Vec next = cubic_point(curve, static_cast<double>(step) / steps);
-        // The distance to the segment previous–next.
-        const double dx = next.x - previous.x, dy = next.y - previous.y, length = dx * dx + dy * dy;
-        const double t = length > 0 ? std::clamp(((point.x - previous.x) * dx + (point.y - previous.y) * dy) / length, 0.0, 1.0) : 0.0;
-        best = std::min(best, std::hypot(previous.x + dx * t - point.x, previous.y + dy * t - point.y));
-        previous = next;
+    for (const std::array<Vec, 4>& curve : route.cubics()) {
+        Vec previous = curve[0];
+        for (int step = 1; step <= steps; ++step) {
+            const Vec next = cubic_point(curve, static_cast<double>(step) / steps);
+            // The distance to the segment previous–next.
+            const double dx = next.x - previous.x, dy = next.y - previous.y, length = dx * dx + dy * dy;
+            const double t = length > 0 ? std::clamp(((point.x - previous.x) * dx + (point.y - previous.y) * dy) / length, 0.0, 1.0) : 0.0;
+            best = std::min(best, std::hypot(previous.x + dx * t - point.x, previous.y + dy * t - point.y));
+            previous = next;
+        }
     }
     return best;
 }
@@ -249,6 +336,27 @@ Bounds bounds_of(const Graph& graph) noexcept {
     for (const Node& node : graph.nodes) {
         out.low = {std::min(out.low.x, node.at.x), std::min(out.low.y, node.at.y)};
         out.high = {std::max(out.high.x, node.at.x + node.size.x), std::max(out.high.y, node.at.y + node.size.y)};
+    }
+    return out;
+}
+
+Bounds extent_of(const Graph& graph, Direction direction) noexcept {
+    Bounds out = bounds_of(graph);
+    if (out.empty()) return out;
+    const auto hold = [&out](Vec point) {
+        out.low = {std::min(out.low.x, point.x), std::min(out.low.y, point.y)};
+        out.high = {std::max(out.high.x, point.x), std::max(out.high.y, point.y)};
+    };
+    for (const Edge& edge : graph.edges) {
+        const Route route = route_of(graph, edge, direction);
+        for (const std::array<Vec, 4>& curve : route.cubics())
+            for (int step = 0; step <= 16; ++step) hold(cubic_point(curve, step / 16.0));
+        if (edge.label.empty() || !route.count) continue;
+        // A caption: about 7 units a letter, 18 high, up to the width it is cut at.
+        const double half_wide = std::min(80.0, 3.5 * static_cast<double>(edge.label.size())), half_high = 9;
+        const double off = 9 + std::abs(route.side.x) * half_wide;
+        const Vec centre{route.label.x + route.side.x * off, route.label.y + route.side.y * off};
+        hold({centre.x - half_wide, centre.y - half_high}), hold({centre.x + half_wide, centre.y + half_high});
     }
     return out;
 }
@@ -494,9 +602,10 @@ std::size_t crossings(const Graph& graph, Direction direction) {
     // Two edges cross when their curves do: sampled as polylines.
     std::vector<std::vector<Vec>> lines;
     for (const Edge& edge : graph.edges) {
-        const auto curve = edge_curve(graph, edge, direction);
+        const Route route = route_of(graph, edge, direction);
         std::vector<Vec> line;
-        for (int step = 0; step <= 16; ++step) line.push_back(cubic_point(curve, step / 16.0));
+        for (const std::array<Vec, 4>& curve : route.cubics())
+            for (int step = 0; step <= 16; ++step) line.push_back(cubic_point(curve, step / 16.0));
         lines.push_back(std::move(line));
     }
     const auto cross = [](Vec a, Vec b, Vec c, Vec d) {

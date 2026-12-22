@@ -257,6 +257,68 @@ UTest cases{"ui.graph", [] {
         expect(split != nullptr && split->label == "split") << "the node in the tree it serves";
     };
 
+    "edges between the same two nodes run side by side, each to the right of its way, with its own head and label"_test = [] {
+        for (const bool down : {false, true}) {
+            const auto direction = down ? graph::Direction::down : graph::Direction::right;
+            const auto a = std::pair{0.0, 0.0}, b = down ? std::pair{0.0, 220.0} : std::pair{360.0, 0.0};
+            const auto read = graph::read(Value{}.set("nodes", Value::List{node("a", a), node("b", b)})
+                                              .set("edges", Value::List{edge("a", "b").set("id", "one"), edge("b", "a").set("id", "back"), edge("a", "b").set("id", "two")}));
+            expect(fatal(read.has_value())) << (read ? "" : read.error());
+            std::vector<graph::Route> routes;
+            for (const graph::Edge& each : read->edges) routes.push_back(graph::route_of(*read, each, direction));
+            expect(std::ranges::all_of(routes, [](const graph::Route& route) { return route.count == 1; })) << "all straight";
+            // Across the lines: across the page `y`, down it `x`; the right of a way east is south, of a way south west.
+            const double middle = down ? 80 : 24;
+            const auto across = [down](const graph::Route& route) { return down ? route.middle().x : route.middle().y; };
+            const double to_the_right = down ? -1 : 1;
+            expect((across(routes[0]) - middle) * to_the_right > 0) << across(routes[0]);
+            expect((across(routes[1]) - middle) * to_the_right < 0) << across(routes[1]);
+            expect((across(routes[2]) - across(routes[0])) * to_the_right >= 14) << "a third, further out: " << across(routes[2]);
+            for (std::size_t one = 0; one < routes.size(); ++one) {
+                for (std::size_t other = 0; other < routes.size(); ++other)
+                    if (one != other) expect(graph::distance_to(routes[other], routes[one].middle()) >= 14) << one << " and " << other;
+                const double aside = routes[one].side.x * (routes[one].middle().x - (down ? 80 : 260)) + routes[one].side.y * (routes[one].middle().y - (down ? 134 : 24));
+                expect(aside > 0) << "its label on its own side: " << one;
+            }
+            // Picked on its own line, by a press and under the pointer.
+            Editor e(graph::write(*read), down ? "down" : "right");
+            for (const std::string_view id : {"one", "back", "two"}) {
+                const auto at = e.editor().position_of(std::format("edge.{}", id));
+                expect(fatal(at.has_value())) << id;
+                e.h.step({pointer(*at, PointerKind::down), pointer(*at, PointerKind::up)});
+                expect(eq(e.editor().props.selected, std::format("edge.{}", id))) << id;
+            }
+        }
+    };
+
+    "a way back past other nodes goes round inside what the view holds: under them across the page, beside them down it"_test = [] {
+        for (const bool down : {false, true}) {
+            const auto direction = down ? graph::Direction::down : graph::Direction::right;
+            const auto place = [down](double along) { return down ? std::pair{0.0, along / 2} : std::pair{along, 0.0}; };
+            const auto read = graph::read(Value{}.set("nodes", Value::List{node("idle", place(0)), node("hover", place(300)), node("pressed", place(600))})
+                                              .set("edges", Value::List{edge("idle", "hover"), edge("hover", "pressed"),
+                                                                        edge("pressed", "idle").set("id", "back").set("label", "released")}));
+            expect(fatal(read.has_value())) << (read ? "" : read.error());
+            const graph::Route route = graph::route_of(*read, *read->edge("back"), direction);
+            expect(fatal(eq(route.count, std::size_t{3})));
+            const graph::Bounds held = graph::extent_of(*read, direction);
+            const double end_of_row = down ? read->node("pressed")->at.y + 48 : read->node("pressed")->at.x + 160;
+            for (const auto& curve : route.cubics())
+                for (int step = 0; step <= 32; ++step) {
+                    const graph::Vec point = graph::cubic_point(curve, step / 32.0);
+                    for (const graph::Node& each : read->nodes)
+                        expect(!(point.x > each.at.x + 1 && point.x < each.at.x + each.size.x - 1 && point.y > each.at.y + 1 && point.y < each.at.y + each.size.y - 1))
+                            << "through " << each.id;
+                    expect(point.x >= held.low.x && point.x <= held.high.x && point.y >= held.low.y && point.y <= held.high.y) << "outside the view";
+                    // It reaches no more than its turn past the row's ends.
+                    expect((down ? point.y : point.x) <= end_of_row + 36 && (down ? point.y : point.x) >= -36);
+                }
+            const graph::Vec middle = route.middle();
+            expect(down ? middle.x > 160 : middle.y > 48) << "beyond the nodes";
+            expect(down ? held.high.x >= middle.x + 9 + 2 * 28 : held.high.y >= middle.y + 18) << "with its label";
+        }
+    };
+
     "pinned: the grid, four nodes and their ports, three edges, the chosen one"_test = [] {
         Editor e;
         expect(e.act("select", Value{}.set("item", "edge.e2")));
@@ -264,6 +326,6 @@ UTest cases{"ui.graph", [] {
         expect(e.h.save_png(scratch_dir("ui-graph") / "graph.png").has_value());
         const std::uint64_t px = e.pixels();
         std::println("    graph editor {:016x}", px);
-        expect(eq(px, std::uint64_t{0x7c39f6f293a2f013}));  // pinned on GCC here; the matrix checks the other compilers
+        expect(eq(px, std::uint64_t{0x1b2845374dc52217}));  // pinned on GCC here; the matrix checks the other compilers
     };
 }};

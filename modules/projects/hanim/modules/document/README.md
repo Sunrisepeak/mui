@@ -23,7 +23,7 @@ A part of hanim ([the core](../../README.md)): its operations are the subject `d
 
 ## Combining: what it costs and where it stops
 
-- A page's player does not give `outlines()`, so it refuses a `combine`: with it the web player grew by 164,653 B (2,944,353 → 3,109,006 B shipped, `wasm-size`, 2026-12-23), over its budgets of 2,995,000 B and 2,631,000 B of code (`apps/player/size.budget.xdef.json`), most of it Clipper2 (58 KB), the finder here (33 KB) and `restore_curves` (22 KB). The player turns it on by giving the extension, once it has the room.
+- A page's player does not give `outlines()`, so it refuses a `combine`: with it the web player is 3,095,678 B shipped (`wasm-size`, 2026-12-23), over its budgets of 2,995,000 B and 2,631,000 B of code (`apps/player/size.budget.xdef.json`); 90 KB of it is the combining of the regions, the rest the finder here. The player turns it on by giving the extension, once it has the room.
 - A frame in which nothing a combination is made of has changed combines nothing and allocates nothing of its own (`tests/combine_cost_test.cpp`). Where something has, it is combined once: two outlines of 200 curves cost 0.27 ms a frame at the median and 0.32 ms at p99, drawing included, on the development machine (release, 2026-12-23, loaded).
 - The curves are the operands' own, cut where they cross, to a double's figures: the outline is the same however near it is seen, so a zoom combines nothing again.
 - An operand's outline counts while it is on the stage, however faint: its paint and opacity are not looked at (an exit that only fades leaves its hole; one that shrinks it to nothing takes it away).

@@ -5,6 +5,12 @@ export module meng.inspector:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace meng::inspector::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "2423\0" "" R"words(a *.cellular.xdef.json projectthe revision it was read at (stale ones are refused)name, rate, boundary, rules, palette and/or brushes0 to 8a brush ID cellular.config lists1 to 120within the retained historythe document itself, instead of a fileseconds (default: the moment shown)the step's JSON pointer (default: the step being tuned)the value's JSON pointer, e.g. /program/items/0/duration`cellular.describe` gives the project format, the limits, the operations and the SOP. `cellular.snapshot` gives the revision, the tick, the replay range, the brushes and the state hash. Pass that `revision` with every change: a stale one is refused, so two agents cannot overwrite each other unseen.`cellular.load` a `*.cellular.xdef.json` project, or `cellular.configure` its rules, palette, brushes, rate or boundary over the current field; both validate before anything is replaced. `cellular.config` reads what is editable.`cellular.paint` (x, y, radius 0..8, a brush) records an input at the current tick; it is not a tick. `cellular.advance` steps 1..120 ticks; `cellular.play` is only for live playback with a host attached. Look between: `cellular.inspect` a cell's channels, and the host's `capture` for the pixels, every tick when a reaction's boundary matters. The frames captured show the change meant, not only its end.`cellular.seek` goes to a retained frame, exactly, inputs included; `ui.undo` takes back a load, configure, paint or reset. `cellular.project` exports the field as a reloadable project. Loaded in a fresh session and advanced the same ticks, it gives the same `state_hash`. Keep the operations, their revisions and receipts, and the hashes of the frames.`motion.open` takes a hanim animation document; its problems refuse it. When the person points at a moment (and an object), such as "too slow here" or "this bounce is too high", `motion.at` gives the steps that govern it, innermost first, and `motion.knobs` the innermost one's numbers, words and switches, each with its JSON pointer. `motion.set` sets one value; a value the document does not take is refused with its problems and nothing changes. Show the person the same moment after (`motion.seek` and the host's `capture`); `motion.undo` takes it back. A matter of taste (how high, how long) is the person's: offer a few values (`hanim document.vary`), and set the one they choose. `motion.save` writes the file over: it asks the person first.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace meng::inspector::carried
+
 export namespace meng::inspector {
 
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_inspect{{
@@ -12,26 +18,26 @@ inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellu
     {"y", "integer", "", false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_load{{
-    {"project", "json", "a *.cellular.xdef.json project", false},
-    {"revision", "integer", "the revision it was read at (stale ones are refused)", true},
+    {"project", "json", std::string_view{carried::words + 0, 30}, false},
+    {"revision", "integer", std::string_view{carried::words + 30, 52}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_configure{{
-    {"config", "json", "name, rate, boundary, rules, palette and/or brushes", false},
+    {"config", "json", std::string_view{carried::words + 82, 51}, false},
     {"revision", "integer", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_cellular_paint{{
     {"x", "integer", "", false},
     {"y", "integer", "", false},
-    {"radius", "integer", "0 to 8", false},
-    {"brush", "string", "a brush ID cellular.config lists", false},
+    {"radius", "integer", std::string_view{carried::words + 133, 6}, false},
+    {"brush", "string", std::string_view{carried::words + 139, 32}, false},
     {"revision", "integer", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_advance{{
-    {"count", "integer", "1 to 120", false},
+    {"count", "integer", std::string_view{carried::words + 171, 8}, false},
     {"revision", "integer", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellular_seek{{
-    {"frame", "integer", "within the retained history", false},
+    {"frame", "integer", std::string_view{carried::words + 179, 27}, false},
     {"revision", "integer", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_cellular_reset{{
@@ -43,20 +49,20 @@ inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_cellu
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_motion_open{{
     {"file", "path", "", true},
-    {"text", "string", "the document itself, instead of a file", true},
+    {"text", "string", std::string_view{carried::words + 206, 38}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_motion_seek{{
     {"time", "number", "", false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_motion_at{{
-    {"time", "number", "seconds (default: the moment shown)", true},
+    {"time", "number", std::string_view{carried::words + 244, 35}, true},
     {"object", "string", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_motion_knobs{{
-    {"where", "string", "the step's JSON pointer (default: the step being tuned)", true},
+    {"where", "string", std::string_view{carried::words + 279, 55}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_motion_set{{
-    {"where", "string", "the value's JSON pointer, e.g. /program/items/0/duration", false},
+    {"where", "string", std::string_view{carried::words + 334, 56}, false},
     {"value", "json", "", false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_motion_save{{
@@ -157,11 +163,11 @@ inline constexpr std::array<std::string_view, 6> steps_tune_a_motion{{
     "{\"op\":\"motion.undo\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 5> guide_tasks{{
-    {"read-the-field", "Read the project format and limits, then the revision, tick and state hash", steps_read_the_field, "`cellular.describe` gives the project format, the limits, the operations and the SOP. `cellular.snapshot` gives the revision, the tick, the replay range, the brushes and the state hash. Pass that `revision` with every change: a stale one is refused, so two agents cannot overwrite each other unseen."},
-    {"edit-the-rules", "Read the rules, palette and brushes, to load a project or configure them over the field", steps_edit_the_rules, "`cellular.load` a `*.cellular.xdef.json` project, or `cellular.configure` its rules, palette, brushes, rate or boundary over the current field; both validate before anything is replaced. `cellular.config` reads what is editable."},
-    {"paint-step-and-look", "Paint with a named brush, step, and read a cell between the steps", steps_paint_step_and_look, "`cellular.paint` (x, y, radius 0..8, a brush) records an input at the current tick; it is not a tick. `cellular.advance` steps 1..120 ticks; `cellular.play` is only for live playback with a host attached. Look between: `cellular.inspect` a cell's channels, and the host's `capture` for the pixels, every tick when a reaction's boundary matters. The frames captured show the change meant, not only its end."},
-    {"go-back-and-save", "Return to a retained frame, then export the field as a project", steps_go_back_and_save, "`cellular.seek` goes to a retained frame, exactly, inputs included; `ui.undo` takes back a load, configure, paint or reset. `cellular.project` exports the field as a reloadable project. Loaded in a fresh session and advanced the same ticks, it gives the same `state_hash`. Keep the operations, their revisions and receipts, and the hashes of the frames."},
-    {"tune-a-motion", "Open an animation document, find the step that governs a moment, set one value and look again", steps_tune_a_motion, "`motion.open` takes a hanim animation document; its problems refuse it. When the person points at a moment (and an object), such as \"too slow here\" or \"this bounce is too high\", `motion.at` gives the steps that govern it, innermost first, and `motion.knobs` the innermost one's numbers, words and switches, each with its JSON pointer. `motion.set` sets one value; a value the document does not take is refused with its problems and nothing changes. Show the person the same moment after (`motion.seek` and the host's `capture`); `motion.undo` takes it back. A matter of taste (how high, how long) is the person's: offer a few values (`hanim document.vary`), and set the one they choose. `motion.save` writes the file over: it asks the person first."},
+    {"read-the-field", "Read the project format and limits, then the revision, tick and state hash", steps_read_the_field, std::string_view{carried::words + 390, 299}},
+    {"edit-the-rules", "Read the rules, palette and brushes, to load a project or configure them over the field", steps_edit_the_rules, std::string_view{carried::words + 689, 228}},
+    {"paint-step-and-look", "Paint with a named brush, step, and read a cell between the steps", steps_paint_step_and_look, std::string_view{carried::words + 917, 405}},
+    {"go-back-and-save", "Return to a retained frame, then export the field as a project", steps_go_back_and_save, std::string_view{carried::words + 1322, 353}},
+    {"tune-a-motion", "Open an animation document, find the step that governs a moment, set one value and look again", steps_tune_a_motion, std::string_view{carried::words + 1675, 748}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Read, edit, step and replay the Inspector's cellular material field; look at, point into and tune a hanim animation document. The operations are the application's verbs: `{\"op\": \"invoke\", \"verb\": \"cellular.paint\", \"args\": {…}}` over the agent endpoint (`--cellular --headless --serve`), or a batch file (`--cellular-batch`, see docs/cellular.md). Reading the Inspector's other side, another application's tree, is the UI's operations (omui's catalog). The rules run in `meng.cellular`: this workspace is not another simulator. GPU-resident fields, sparse worlds and partial refresh are the field-presentation work (plan §6.10).", guide_tasks};
 }  // namespace meng::inspector

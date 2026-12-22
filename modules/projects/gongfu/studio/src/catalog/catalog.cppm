@@ -5,50 +5,56 @@ export module gongfu.studio:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace gongfu::studio::ops::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "2042\0" "" R"words(a directory of fightersa directory of fightersthe program's modulethe .cppm writtenthe fighterthe PNG writtenclips by name, a,bframes, 0,12a frame's size in pixelsdraw the boxes (default true)the fighter's colour variantthe stages' directory<name>.stage.gongfu.tomla fighters' directorytwo fighters from it: a,bunits between the fightersthe sheet PNGthe directory writtenthe background, r,g,bthe smallest piece's areathe atlas as lossy WebP at this quality (else PNG)per pair (200)a system file other than the defaultA fighter is data: `<name>.fighter.gongfu.toml` (its moves, frame data, boxes), its look (`.look.gongfu.toml`: the drawn parts, bones and clips) and its pictures beside them; a problem is reported with the move and the field, at line and column, so an existing fighter is read before one is written. `fighter.check` says whether the baked hurtboxes are current; a stale one names the command that fixes it. The fighter's files (moves, look) are edited with any editor, then `fighter.bake` the directory: the hurtboxes follow the animation, so a limb reaching out past the stance gets its box. A `.boxes.gongfu.toml` is never edited by hand. `fighter.check` reports every fighter `current` when done, and a program's build (`gongfu.rules` runs `fighter.embed`) refuses stale boxes.`fighter.sheet` draws every clip with its boxes, frame by frame: the active frames' boxes are where the limb is, not on the first frame. `stage.picture` shows a stage with two fighters for scale.`roster.versus` has bots play every pair of the directory's fighters, sides swapped: read each fighter's win rate and where its damage comes from. A balance claim cites the report (its rounds and seed), never one game. Playing a match is a host's: the fighting showcase's stage (`press`, `turn`, `inputs`, its catalog of actions in its contract), and a match replays: the stage's `inputs` (both pads, frame by frame, and the checksum) played again give the same checksum. The rules of play (fixed-point simulation, rollback) are gongfu's library API.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace gongfu::studio::ops::carried
+
 export namespace gongfu::studio::ops {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_fighter_check{{
-    {"dir", "path", "a directory of fighters", false},
+    {"dir", "path", std::string_view{carried::words + 0, 23}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_fighter_bake{{
-    {"dir", "path", "a directory of fighters", false},
+    {"dir", "path", std::string_view{carried::words + 23, 23}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_fighter_embed{{
     {"dir", "path", "", false},
-    {"module", "string", "the program's module", false},
+    {"module", "string", std::string_view{carried::words + 46, 20}, false},
     {"namespace", "string", "", false},
-    {"out", "path", "the .cppm written", false},
+    {"out", "path", std::string_view{carried::words + 66, 17}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 9> parameters_fighter_sheet{{
     {"dir", "path", "", false},
-    {"name", "string", "the fighter", false},
-    {"out", "path", "the PNG written", false},
-    {"clips", "string", "clips by name, a,b", true},
-    {"frames", "string", "frames, 0,12", true},
-    {"cell", "number", "a frame's size in pixels", true},
+    {"name", "string", std::string_view{carried::words + 83, 11}, false},
+    {"out", "path", std::string_view{carried::words + 94, 15}, false},
+    {"clips", "string", std::string_view{carried::words + 109, 18}, true},
+    {"frames", "string", std::string_view{carried::words + 127, 12}, true},
+    {"cell", "number", std::string_view{carried::words + 139, 24}, true},
     {"columns", "integer", "", true},
-    {"boxes", "bool", "draw the boxes (default true)", true},
-    {"palette", "integer", "the fighter's colour variant", true},
+    {"boxes", "bool", std::string_view{carried::words + 163, 29}, true},
+    {"palette", "integer", std::string_view{carried::words + 192, 28}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_stage_picture{{
-    {"dir", "path", "the stages' directory", false},
-    {"name", "string", "<name>.stage.gongfu.toml", false},
+    {"dir", "path", std::string_view{carried::words + 220, 21}, false},
+    {"name", "string", std::string_view{carried::words + 241, 24}, false},
     {"out", "path", "", false},
-    {"fighters", "path", "a fighters' directory", true},
-    {"who", "string", "two fighters from it: a,b", true},
+    {"fighters", "path", std::string_view{carried::words + 265, 21}, true},
+    {"who", "string", std::string_view{carried::words + 286, 25}, true},
     {"at", "number", "", true},
-    {"apart", "number", "units between the fighters", true},
+    {"apart", "number", std::string_view{carried::words + 311, 26}, true},
     {"frame", "integer", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_art_cut{{
-    {"sheet", "path", "the sheet PNG", false},
-    {"out", "path", "the directory written", false},
-    {"key", "string", "the background, r,g,b", true},
+    {"sheet", "path", std::string_view{carried::words + 337, 13}, false},
+    {"out", "path", std::string_view{carried::words + 350, 21}, false},
+    {"key", "string", std::string_view{carried::words + 371, 21}, true},
     {"gap", "integer", "", true},
-    {"min", "integer", "the smallest piece's area", true},
+    {"min", "integer", std::string_view{carried::words + 392, 25}, true},
     {"alpha", "integer", "", true},
     {"scale", "number", "", true},
-    {"webp", "number", "the atlas as lossy WebP at this quality (else PNG)", true},
+    {"webp", "number", std::string_view{carried::words + 417, 50}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_art_picture{{
     {"file", "path", "", false},
@@ -60,9 +66,9 @@ inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_art_p
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_roster_versus{{
     {"dir", "path", "", false},
-    {"rounds", "integer", "per pair (200)", true},
+    {"rounds", "integer", std::string_view{carried::words + 467, 14}, true},
     {"seed", "integer", "", true},
-    {"system", "path", "a system file other than the default", true},
+    {"system", "path", std::string_view{carried::words + 481, 36}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_fighter_check{{
     "{\"op\":\"fighter.check\",\"dir\":\"showcase/fighting/fighters\"}",
@@ -104,9 +110,9 @@ inline constexpr std::array<std::string_view, 1> steps_check_the_balance{{
     "{\"op\":\"roster.versus\",\"dir\":\"showcase/fighting/fighters\",\"rounds\":50,\"seed\":1}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{{
-    {"keep-the-bakes-current", "Whether the baked hurtboxes are current, then bake them again", steps_keep_the_bakes_current, "A fighter is data: `<name>.fighter.gongfu.toml` (its moves, frame data, boxes), its look (`.look.gongfu.toml`: the drawn parts, bones and clips) and its pictures beside them; a problem is reported with the move and the field, at line and column, so an existing fighter is read before one is written. `fighter.check` says whether the baked hurtboxes are current; a stale one names the command that fixes it. The fighter's files (moves, look) are edited with any editor, then `fighter.bake` the directory: the hurtboxes follow the animation, so a limb reaching out past the stance gets its box. A `.boxes.gongfu.toml` is never edited by hand. `fighter.check` reports every fighter `current` when done, and a program's build (`gongfu.rules` runs `fighter.embed`) refuses stale boxes."},
-    {"look-at-what-you-changed", "Look at a fighter's clips with their boxes, then at a stage with two fighters for scale", steps_look_at_what_you_changed, "`fighter.sheet` draws every clip with its boxes, frame by frame: the active frames' boxes are where the limb is, not on the first frame. `stage.picture` shows a stage with two fighters for scale."},
-    {"check-the-balance", "Let bots play every pair and read each fighter's win rate and where its damage comes from", steps_check_the_balance, "`roster.versus` has bots play every pair of the directory's fighters, sides swapped: read each fighter's win rate and where its damage comes from. A balance claim cites the report (its rounds and seed), never one game. Playing a match is a host's: the fighting showcase's stage (`press`, `turn`, `inputs`, its catalog of actions in its contract), and a match replays: the stage's `inputs` (both pads, frame by frame, and the checksum) played again give the same checksum. The rules of play (fixed-point simulation, rollback) are gongfu's library API."},
+    {"keep-the-bakes-current", "Whether the baked hurtboxes are current, then bake them again", steps_keep_the_bakes_current, std::string_view{carried::words + 517, 780}},
+    {"look-at-what-you-changed", "Look at a fighter's clips with their boxes, then at a stage with two fighters for scale", steps_look_at_what_you_changed, std::string_view{carried::words + 1297, 195}},
+    {"check-the-balance", "Let bots play every pair and read each fighter's win rate and where its damage comes from", steps_check_the_balance, std::string_view{carried::words + 1492, 550}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Make and check fighters: hurtboxes baked from the animation, contact sheets, stage pictures, art cut from sheets, the roster's balance. Each operation is `gongfu-studio <verb> …` (`fighter.bake` is `gongfu-studio bake`, `roster.versus` is `gongfu-studio versus`): JSON on standard output, exit 0 done, 1 failed with its problems, 2 a wrong command.", guide_tasks};
 }  // namespace gongfu::studio::ops

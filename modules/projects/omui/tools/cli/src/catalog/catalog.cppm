@@ -5,73 +5,79 @@ export module omui.cli:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace omui::cli::ops::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "3164\0" "" R"words(the project (default: here)the project's name and directoryapp-ts, app-cpp, app-terminal, component, native or theme; or <package>:<name>, a template another package carries (oweb:docs: a site of documents)the release profile (no designer linked)the page on the Web instead (D-236): the program run natively writes its first screen as static HTML (target/web/<program>.static.html), then mcpp pack --target wasm32-emscripten --release --pkg-format dist-toy packs it with the pagewith web: the language of the first screen and the page (en, zh-CN)with web: the static HTML carries the look of the frame it was read from — each element its node's layout, faces and colours — so the page before the program is set as the program will draw it (UI5)words passed on to mcpp build as they are (after --)words passed on to mcpp test as they are (after --: which cases)no window: an agent designs through the protocol (the same operations, the same pixels)words passed on to the application as they are (after --)an optimised buildwords passed on to the application as they are (after --)the pairing code the page shows (in the prompt it gave you)the port on 127.0.0.1 (default: the first free of 47110–47113)who you are, as the page shows it (Claude Code, Codex …)serve only a page of this origin (https://example.org)where the bridge says where it is (default: the per-user directory)the application a call names none of (default: the one running)who acts (default: the client's name, agent:claude-code)semantic (default); a11y-tree or screenshot: what a browser agent's accessibility tree or computer use offers, on the same application (D-142)lean (default): the few tools most tasks use, and find finding the rest by intent; all: every tool on every turnan application's verbs as tools, from its <product>.ops.json listing (ops-gen); given again for morewhere the running applications' endpoints are (default: the per-user directory)the recording (JSON)*.view.xdef.json documents to check instead of the projectalso what only this implementation offers (D-157)also write it as llms.txt, for a model's contextthe *.view.xdef.json fileschange nothing: each file not in the canonical format said, exit 1write it to this filea package of mcpp-index, as name or name@versiona dependency the project hasa format mcpp pack makes (dist-toy: a Bilibili Toy page)`omui.doctor` says what is installed: a required tool missing (`mcpp`, `xlings`) is the person's to install, so say which, and stop. `omui.new` makes a project from a template (`app-ts` unless asked); it writes a directory to keep, so the person is asked first, and their answer is never given for them. `omui.build` then builds it.`omui.check` type-checks the TypeScript against the API the application registers: every problem it lists is fixed before the tests run. `portable` also reports what ties the scripts to omui. `omui.test` runs the project's tests: a failure is a fact to read (its records), not to retry blindly.`omui.build` with `release` builds what people get, with no designer linked. `omui.package` makes an artifact to hand out; it writes something to keep, so the person is asked first.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace omui::cli::ops::carried
+
 export namespace omui::cli::ops {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_doctor{{
-    {"dir", "path", "the project (default: here)", true},
+    {"dir", "path", std::string_view{carried::words + 0, 27}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_omui_new{{
-    {"name", "string", "the project's name and directory", false},
-    {"template", "string", "app-ts, app-cpp, app-terminal, component, native or theme; or <package>:<name>, a template another package carries (oweb:docs: a site of documents)", true},
+    {"name", "string", std::string_view{carried::words + 27, 32}, false},
+    {"template", "string", std::string_view{carried::words + 59, 147}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_omui_build{{
-    {"release", "bool", "the release profile (no designer linked)", true},
-    {"web", "bool", "the page on the Web instead (D-236): the program run natively writes its first screen as static HTML (target/web/<program>.static.html), then mcpp pack --target wasm32-emscripten --release --pkg-format dist-toy packs it with the page", true},
-    {"lang", "string", "with web: the language of the first screen and the page (en, zh-CN)", true},
-    {"look", "bool", "with web: the static HTML carries the look of the frame it was read from — each element its node's layout, faces and colours — so the page before the program is set as the program will draw it (UI5)", true},
-    {"rest", "json", "words passed on to mcpp build as they are (after --)", true},
+    {"release", "bool", std::string_view{carried::words + 206, 40}, true},
+    {"web", "bool", std::string_view{carried::words + 246, 233}, true},
+    {"lang", "string", std::string_view{carried::words + 479, 67}, true},
+    {"look", "bool", std::string_view{carried::words + 546, 202}, true},
+    {"rest", "json", std::string_view{carried::words + 748, 52}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_test{{
-    {"rest", "json", "words passed on to mcpp test as they are (after --: which cases)", true},
+    {"rest", "json", std::string_view{carried::words + 800, 64}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_omui_dev{{
-    {"headless", "bool", "no window: an agent designs through the protocol (the same operations, the same pixels)", true},
-    {"rest", "json", "words passed on to the application as they are (after --)", true},
+    {"headless", "bool", std::string_view{carried::words + 864, 87}, true},
+    {"rest", "json", std::string_view{carried::words + 951, 57}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_omui_run{{
-    {"release", "bool", "an optimised build", true},
-    {"rest", "json", "words passed on to the application as they are (after --)", true},
+    {"release", "bool", std::string_view{carried::words + 1008, 18}, true},
+    {"rest", "json", std::string_view{carried::words + 1026, 57}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_omui_connect{{
-    {"code", "string", "the pairing code the page shows (in the prompt it gave you)", false},
-    {"port", "integer", "the port on 127.0.0.1 (default: the first free of 47110–47113)", true},
-    {"name", "string", "who you are, as the page shows it (Claude Code, Codex …)", true},
-    {"origin", "string", "serve only a page of this origin (https://example.org)", true},
-    {"dir", "path", "where the bridge says where it is (default: the per-user directory)", true},
+    {"code", "string", std::string_view{carried::words + 1083, 59}, false},
+    {"port", "integer", std::string_view{carried::words + 1142, 64}, true},
+    {"name", "string", std::string_view{carried::words + 1206, 58}, true},
+    {"origin", "string", std::string_view{carried::words + 1264, 54}, true},
+    {"dir", "path", std::string_view{carried::words + 1318, 67}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_omui_mcp{{
-    {"app", "string", "the application a call names none of (default: the one running)", true},
-    {"actor", "string", "who acts (default: the client's name, agent:claude-code)", true},
-    {"way", "string", "semantic (default); a11y-tree or screenshot: what a browser agent's accessibility tree or computer use offers, on the same application (D-142)", true, "semantic a11y-tree screenshot"},
-    {"tools", "string", "lean (default): the few tools most tasks use, and find finding the rest by intent; all: every tool on every turn", true},
-    {"ops", "json", "an application's verbs as tools, from its <product>.ops.json listing (ops-gen); given again for more", true},
-    {"dir", "path", "where the running applications' endpoints are (default: the per-user directory)", true},
+    {"app", "string", std::string_view{carried::words + 1385, 63}, true},
+    {"actor", "string", std::string_view{carried::words + 1448, 56}, true},
+    {"way", "string", std::string_view{carried::words + 1504, 142}, true, "semantic a11y-tree screenshot"},
+    {"tools", "string", std::string_view{carried::words + 1646, 112}, true},
+    {"ops", "json", std::string_view{carried::words + 1758, 100}, true},
+    {"dir", "path", std::string_view{carried::words + 1858, 79}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_replay{{
-    {"file", "path", "the recording (JSON)", false},
+    {"file", "path", std::string_view{carried::words + 1937, 20}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_omui_check{{
-    {"files", "json", "*.view.xdef.json documents to check instead of the project", true},
-    {"portable", "bool", "also what only this implementation offers (D-157)", true},
+    {"files", "json", std::string_view{carried::words + 1957, 58}, true},
+    {"portable", "bool", std::string_view{carried::words + 2015, 49}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_api{{
-    {"llms", "path", "also write it as llms.txt, for a model's context", true},
+    {"llms", "path", std::string_view{carried::words + 2064, 48}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_omui_fmt{{
-    {"files", "json", "the *.view.xdef.json files", false},
-    {"check", "bool", "change nothing: each file not in the canonical format said, exit 1", true},
+    {"files", "json", std::string_view{carried::words + 2112, 26}, false},
+    {"check", "bool", std::string_view{carried::words + 2138, 66}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_schema{{
-    {"out", "path", "write it to this file", true},
+    {"out", "path", std::string_view{carried::words + 2204, 21}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_add{{
-    {"package", "string", "a package of mcpp-index, as name or name@version", false},
+    {"package", "string", std::string_view{carried::words + 2225, 48}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_remove{{
-    {"package", "string", "a dependency the project has", false},
+    {"package", "string", std::string_view{carried::words + 2273, 28}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_package{{
-    {"format", "string", "a format mcpp pack makes (dist-toy: a Bilibili Toy page)", true},
+    {"format", "string", std::string_view{carried::words + 2301, 56}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_omui_doctor{{
     "{\"op\":\"omui.doctor\"}",
@@ -131,9 +137,9 @@ inline constexpr std::array<std::string_view, 2> steps_build_and_package{{
     "{\"op\":\"omui.package\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{{
-    {"a-first-project", "What is installed, a project from a template, then built", steps_a_first_project, "`omui.doctor` says what is installed: a required tool missing (`mcpp`, `xlings`) is the person's to install, so say which, and stop. `omui.new` makes a project from a template (`app-ts` unless asked); it writes a directory to keep, so the person is asked first, and their answer is never given for them. `omui.build` then builds it."},
-    {"check-and-test", "Type-check the TypeScript against the API the application registers, then run the tests", steps_check_and_test, "`omui.check` type-checks the TypeScript against the API the application registers: every problem it lists is fixed before the tests run. `portable` also reports what ties the scripts to omui. `omui.test` runs the project's tests: a failure is a fact to read (its records), not to retry blindly."},
-    {"build-and-package", "Build what people get, with no designer linked, and package it to hand out", steps_build_and_package, "`omui.build` with `release` builds what people get, with no designer linked. `omui.package` makes an artifact to hand out; it writes something to keep, so the person is asked first."},
+    {"a-first-project", "What is installed, a project from a template, then built", steps_a_first_project, std::string_view{carried::words + 2357, 332}},
+    {"check-and-test", "Type-check the TypeScript against the API the application registers, then run the tests", steps_check_and_test, std::string_view{carried::words + 2689, 294}},
+    {"build-and-package", "Build what people get, with no designer linked, and package it to hand out", steps_build_and_package, std::string_view{carried::words + 2983, 181}},
 }};
 inline constexpr meng::agent::control::Guide guide{"The project's commands: create, build, test, check, describe, package; dependencies and tools. In MCP they are the `omui_*` tools of `omui mcp`, in a shell `omui <command>`: a record a line each, its data, an error with its ways out, and the result with the exit code (0 done, 1 failed, 2 arguments that make no request). A command that writes something to keep (`new`, `package`, `design sync`, `design film`) needs the person's answer: with MCP the client asks them, and without one the tool refuses until it is called again with `answer: \"yes\"`, which only the person's own word allows. Live Design's history (`.omui/design/`) is Meng Studio's to carry: `mstudio design sync` into git, `mstudio design film` as a film.", guide_tasks};
 }  // namespace omui::cli::ops

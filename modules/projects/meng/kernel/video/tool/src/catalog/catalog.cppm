@@ -5,48 +5,54 @@ export module meng.video.tool:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace meng::video::tool::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "2363\0" "" R"words(a video description (*.video.xdef.ts, or its .json); through meng, a view document (*.view.xdef.json) or an animation (*.animation.xdef.json) itselfx.webm, x.weba (the sound alone), x.y4m, x.wav, shots/{:05}.png or shots/WxH (a view's default: 1280x720)frames a second: 30, 30000/1001, 29.97 (a view's default: 30)how long (a view's default: 3)how many frameswebm, weba, y4m, png or wav (default: from out)WebM: VP9 at constant quality, 0 (best) … 63 (default 24)WebM: a target bit rate (kbps) instead of a qualityWebM: libvpx's speed, 0 (smallest) … 9 (fastest) (default 5)WebM: libvpx's real-time modeWebM: every Y'CbCr sample keptWebM: encoder threads (1, the default, gives the same bytes everywhere)WebM: Opus kbps (default 128)a video description (*.video.xdef.ts, or its .json); through meng, a view document (*.view.xdef.json) or an animation (*.animation.xdef.json) itselfthe PNGthe framethe frame shown at a time, secondsWxH (a view's default: 1280x720)frames a second: 30, 30000/1001, 29.97 (a view's default: 30)how long (a view's default: 3)how many framesa video description (*.video.xdef.ts, or its .json); through meng, a view document (*.view.xdef.json) or an animation (*.animation.xdef.json) itselfWxH (a view's default: 1280x720)frames a second: 30, 30000/1001, 29.97 (a view's default: 30)how long (a view's default: 3)how many framesa .webm, .y4m or .wav file30, 30000/1001, 29.97samples a second (48000)how many (default: a second's)`video.timing` first: 29.97 is 30000/1001, and five frames are exactly 8008 samples at 48 kHz.The description is `<name>.video.xdef.ts` (`defineVideo`): size, rate, length, where the frames come from (the sync card, PNG files by pattern, a view, an animation) and the sound. `video.check` answers every problem at its line, or what it will make (size, rate, frames, samples a frame).`video.still` at the moments that matter, and look at them.`video.render` to `x.webm` (or y4m, wav, shots/): the answer names each file with its size and hash, and how much faster than real time it ran. `video.probe` the result: the frame count and sample count are the description's exactly, and a WebM says VP9, Opus and BT.709. With one encoder thread (the default) the same description gives the same video bytes everywhere, so the hash a test depends on can be pinned. Keep the commands, the files and their hashes.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace meng::video::tool::carried
+
 export namespace meng::video::tool {
 
 inline constexpr std::array<meng::agent::control::Parameter, 14> parameters_video_render{{
-    {"file", "path", "a video description (*.video.xdef.ts, or its .json); through meng, a view document (*.view.xdef.json) or an animation (*.animation.xdef.json) itself", false},
-    {"out", "path", "x.webm, x.weba (the sound alone), x.y4m, x.wav, shots/{:05}.png or shots/", false},
-    {"size", "string", "WxH (a view's default: 1280x720)", true},
-    {"fps", "string", "frames a second: 30, 30000/1001, 29.97 (a view's default: 30)", true},
-    {"seconds", "number", "how long (a view's default: 3)", true},
-    {"frames", "integer", "how many frames", true},
-    {"format", "string", "webm, weba, y4m, png or wav (default: from out)", true, "webm weba y4m png wav"},
-    {"quality", "integer", "WebM: VP9 at constant quality, 0 (best) … 63 (default 24)", true},
-    {"bitrate", "integer", "WebM: a target bit rate (kbps) instead of a quality", true},
-    {"speed", "integer", "WebM: libvpx's speed, 0 (smallest) … 9 (fastest) (default 5)", true},
-    {"realtime", "bool", "WebM: libvpx's real-time mode", true},
-    {"lossless", "bool", "WebM: every Y'CbCr sample kept", true},
-    {"threads", "integer", "WebM: encoder threads (1, the default, gives the same bytes everywhere)", true},
-    {"audio-bitrate", "integer", "WebM: Opus kbps (default 128)", true},
+    {"file", "path", std::string_view{carried::words + 0, 148}, false},
+    {"out", "path", std::string_view{carried::words + 148, 73}, false},
+    {"size", "string", std::string_view{carried::words + 221, 32}, true},
+    {"fps", "string", std::string_view{carried::words + 253, 61}, true},
+    {"seconds", "number", std::string_view{carried::words + 314, 30}, true},
+    {"frames", "integer", std::string_view{carried::words + 344, 15}, true},
+    {"format", "string", std::string_view{carried::words + 359, 47}, true, "webm weba y4m png wav"},
+    {"quality", "integer", std::string_view{carried::words + 406, 59}, true},
+    {"bitrate", "integer", std::string_view{carried::words + 465, 51}, true},
+    {"speed", "integer", std::string_view{carried::words + 516, 62}, true},
+    {"realtime", "bool", std::string_view{carried::words + 578, 29}, true},
+    {"lossless", "bool", std::string_view{carried::words + 607, 30}, true},
+    {"threads", "integer", std::string_view{carried::words + 637, 71}, true},
+    {"audio-bitrate", "integer", std::string_view{carried::words + 708, 29}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_video_still{{
-    {"file", "path", "a video description (*.video.xdef.ts, or its .json); through meng, a view document (*.view.xdef.json) or an animation (*.animation.xdef.json) itself", false},
-    {"out", "path", "the PNG", false},
-    {"frame", "integer", "the frame", true},
-    {"at", "number", "the frame shown at a time, seconds", true},
-    {"size", "string", "WxH (a view's default: 1280x720)", true},
-    {"fps", "string", "frames a second: 30, 30000/1001, 29.97 (a view's default: 30)", true},
-    {"seconds", "number", "how long (a view's default: 3)", true},
-    {"frames", "integer", "how many frames", true},
+    {"file", "path", std::string_view{carried::words + 737, 148}, false},
+    {"out", "path", std::string_view{carried::words + 885, 7}, false},
+    {"frame", "integer", std::string_view{carried::words + 892, 9}, true},
+    {"at", "number", std::string_view{carried::words + 901, 34}, true},
+    {"size", "string", std::string_view{carried::words + 935, 32}, true},
+    {"fps", "string", std::string_view{carried::words + 967, 61}, true},
+    {"seconds", "number", std::string_view{carried::words + 1028, 30}, true},
+    {"frames", "integer", std::string_view{carried::words + 1058, 15}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_video_check{{
-    {"file", "path", "a video description (*.video.xdef.ts, or its .json); through meng, a view document (*.view.xdef.json) or an animation (*.animation.xdef.json) itself", false},
-    {"size", "string", "WxH (a view's default: 1280x720)", true},
-    {"fps", "string", "frames a second: 30, 30000/1001, 29.97 (a view's default: 30)", true},
-    {"seconds", "number", "how long (a view's default: 3)", true},
-    {"frames", "integer", "how many frames", true},
+    {"file", "path", std::string_view{carried::words + 1073, 148}, false},
+    {"size", "string", std::string_view{carried::words + 1221, 32}, true},
+    {"fps", "string", std::string_view{carried::words + 1253, 61}, true},
+    {"seconds", "number", std::string_view{carried::words + 1314, 30}, true},
+    {"frames", "integer", std::string_view{carried::words + 1344, 15}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_video_probe{{
-    {"file", "path", "a .webm, .y4m or .wav file", false},
+    {"file", "path", std::string_view{carried::words + 1359, 26}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_video_timing{{
-    {"fps", "string", "30, 30000/1001, 29.97", true},
-    {"rate", "integer", "samples a second (48000)", true},
-    {"frames", "integer", "how many (default: a second's)", true},
+    {"fps", "string", std::string_view{carried::words + 1385, 21}, true},
+    {"rate", "integer", std::string_view{carried::words + 1406, 24}, true},
+    {"frames", "integer", std::string_view{carried::words + 1430, 30}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_video_render{{
     "{\"op\":\"video.render\",\"file\":\"site/design/main.show.video.xdef.json\",\"out\":\"out/x.webm\"}",
@@ -87,10 +93,10 @@ inline constexpr std::array<std::string_view, 2> steps_make_the_film_and_probe_i
     "{\"op\":\"video.probe\",\"file\":\"out/x.webm\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 4> guide_tasks{{
-    {"line-up-frames-and-samples", "Say how frames and samples line up at the rate wanted", steps_line_up_frames_and_samples, "`video.timing` first: 29.97 is 30000/1001, and five frames are exactly 8008 samples at 48 kHz."},
-    {"check-a-description", "Read what a description will make, or every problem at its line", steps_check_a_description, "The description is `<name>.video.xdef.ts` (`defineVideo`): size, rate, length, where the frames come from (the sync card, PNG files by pattern, a view, an animation) and the sound. `video.check` answers every problem at its line, or what it will make (size, rate, frames, samples a frame)."},
-    {"look-at-a-moment", "Take a still at a moment that matters", steps_look_at_a_moment, "`video.still` at the moments that matter, and look at them."},
-    {"make-the-film-and-probe-it", "Render a description to a file and read back what it holds", steps_make_the_film_and_probe_it, "`video.render` to `x.webm` (or y4m, wav, shots/): the answer names each file with its size and hash, and how much faster than real time it ran. `video.probe` the result: the frame count and sample count are the description's exactly, and a WebM says VP9, Opus and BT.709. With one encoder thread (the default) the same description gives the same video bytes everywhere, so the hash a test depends on can be pinned. Keep the commands, the files and their hashes."},
+    {"line-up-frames-and-samples", "Say how frames and samples line up at the rate wanted", steps_line_up_frames_and_samples, std::string_view{carried::words + 1460, 94}},
+    {"check-a-description", "Read what a description will make, or every problem at its line", steps_check_a_description, std::string_view{carried::words + 1554, 289}},
+    {"look-at-a-moment", "Take a still at a moment that matters", steps_look_at_a_moment, std::string_view{carried::words + 1843, 59}},
+    {"make-the-film-and-probe-it", "Render a description to a file and read back what it holds", steps_make_the_film_and_probe_it, std::string_view{carried::words + 1902, 461}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Films on exact frame and sample counts: render a description to WebM, Y4M, PNG or WAV, take a still, check a description, probe a file, show the timing. A view's frames are omui's and an animation's hanim's, through a composition that adds them. Each operation is the `video` command (`video.render` is `video render FILE --out OUT`): records out, exit 0 done, 1 failed with why, 2 a wrong command. A film of an omui view or of an animation document goes through meng (`meng video render x.animation.xdef.json --out x.webm`).", guide_tasks};
 }  // namespace meng::video::tool

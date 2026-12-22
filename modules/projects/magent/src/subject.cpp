@@ -418,6 +418,7 @@ void SubjectSession::request(std::string_view line, std::string_view seal, const
 }
 
 void SubjectSession::request(std::string_view line, const Reply& reply) {
+    mlibs::apart::bring_data();  // the catalogs' prose, where a page carries it apart
     if (!last_) last_ = std::make_shared<std::string>();
     // What this answers is what the next request may take a value from.
     const Reply kept = [reply, last = last_](std::string_view record) {

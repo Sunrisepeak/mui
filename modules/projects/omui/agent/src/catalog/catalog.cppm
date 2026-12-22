@@ -5,123 +5,129 @@ export module omui.agent:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace omui::agent::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "8123\0" "" R"words(also what writing for it takes: every builder (properties, events, actions; whether the spec's), the native modules, the theme's tokensonly these files, as design.sources names themwhat the last reload did, an automatic one toomotion samples, 1 … 120 (default 12)seconds between samples (default 1/30)false: the semantic changes alonethe subtree's root (the window when absent)levels below the root (all when absent)only nodes a person or an agent can act onthe first node of a pagethe nodes of a pagechildren listed under one nodea query: {"role": "button", "name": "Save*"}one of the node's actions (activate, toggle, set_value, …)instead of node and action: several in order, a list of {node, action, args, answer}, each as if alone; the first that fails ends them, those before it stay donewith steps: what must hold after, a list of {q, absent} (q as ui.find's), checked in the same callthe action's argumentsthe person's answer, when the action asksonly say what would happena verb ui.describe listsits argumentsthe person's answer, when the verb asksonly say what would happena node's undo scope (the window's when absent)only say what it would doonly say what it would doa list of {node, action, args, answer}what must hold after the steps, a list of {q, absent} (q as ui.find's); one that does not takes all backwhat the history calls itonly say what each step would doa list of {node, action, args}with the pictures (default: when the host renders)what ui.state answereda query that must matcha query that must not matchno animation or layout pending[x, y, width, height] from the node's corner, in logical pixelspng (pixels, the default) or svg (vectors at any size; each node's drawing a group marked data-node with its path; what SVG cannot say kept as pixels, listed in `islands`)a list of {type: move, click, drag, wheel, key, keys, text, wait, …}the intent or the handoff's summary ("" withdraws it)the node it is abouta handoff to the person, not an intentthe node's pathonly this property of itand everything inside itwhat you are doing there (others are told it)the lease (30; 1 to 600): claim again before it endsthe node's path, as claimedthe property, as claimedonly after this cause (an input event's number)only actions after this one (an action's id)the last this many records, and actions (200)[x, y]: the last press within a few pixels of itor the press by its number (timeline)[x, y] in logical pixelshow many of the slowest since the start (5; up to 16)the last frames' costs, oldest first (up to 240)start or stoptrace, debug, info, warning or errora filter: layout=debug,*=infoshow (the default), replace, insert or removethe stages it follows (insert)show (the default), pause, resume, rate, step, seek or releasestep by, or seek to`ui.describe` answers the protocol's version, the application, its operations, the session's policy (which operations are allowed and why not) and the application's verbs with their effects. `ui.snapshot` reads the tree, or a part of it (`root`, `depth`, `interactive`). The grant comes first (D-155). In development mode (`omui dev`) an agent has every control a developer's own tools have: nothing is refused for want of the person's answer, and whether to ask first is the agent's judgement and the person's instructions, asked before what they would want to decide, not by rule. In a release the session's policy decides, and `describe` shows it: an irreversible or external action may need the person's answer, and a refusal is an answer, not something to retry around. The person sets either level (`omui.config.ts`, `--agent-mode`); every request is still admitted through `meng.agent.control` under openas.Find by meaning, not by position: a query of role, name, id and state, with wildcards. Interactive nodes have explicit IDs that do not depend on their text, so an id is the steadiest way to name one.Act on a node's action (`activate`, `toggle`, `set_value`, …) with `ui.act`, or call one of the application's verbs with `ui.invoke`; `dry_run` says what would happen first. Wait for the outcome rather than sleeping: `ui.wait` answers when a node is present or absent, or when no animation or layout is pending. The tree after is the check: `ui.snapshot` or `ui.find` shows the state the task asked for (values, checked, selected, present); `ui.changes` gives what moved without reading it all again. To keep what was done, record the requests, their envelopes and the captures' hashes.Steps that belong together go in one `ui.transaction`: all done, or all taken back, with `expect` naming what must hold after (a list of {q, absent}; one that does not hold takes everything back). Before steps the person must decide on, `ui.preview` them: it shows what they would make as pictures before and after and as the semantic changes, runs unseen and takes them back, so nothing stays, no journal entry and no history; a step that asks the person is shown as such and not done. Show the person the pictures, then act on their word. `ui.undo` and `ui.redo` take back and do again the last change of a history scope, and `ui.history` says what can be undone and redone.Say what is about to be done before a run of steps the person watches: `ui.intend` takes the steps or a note and the node it is about, and the person's screen shows it by the agent's presence until another is said. When stopping with something left, hand back with `hands_back`: what was done, what is left, what was unsure. If an action comes back `conflict` without `retry_after`, the person has taken over: stop, say so, and wait for them to hand back. With `retry_after`, they are operating that node: try it then, not before.`ui.timeline` lists the recent input events and what came of each (`since` a cause, `limit`), and every action with who did it and what led to it. `ui.history` says what can be undone."I clicked and nothing happened" is a report to check, not a fact to repeat. The recorder (D-148) knows what the person's input did: `ui.explain` with `at` (where they clicked) gives that press from press to release, what it hit, what stopped it (a disabled control, a release outside it, nothing there to press, outside a modal, refused) and the actions it led to, in one sentence and the records; `ui.timeline` lists the recent input events. Then say what was found, fix the cause and check it the same way. Development mode records everything; elsewhere the recorder keeps what did not happen (errors) unless the application says otherwise, and what a person types is counted, never kept. Their input is theirs: outside development, `ui.timeline`, `ui.explain` and `ui.record` answer `needs-answer` for it. Ask them, then send the request again with `answer: "yes"` (the rest of the session needs no asking). To keep a bug as a test, `ui.record` in development gives every frame's time and input and what it ended as; saved, `omui replay FILE` plays it in a fresh instance and checks that the tree and the pixels end the same.`ui.changes` answers what moved in the tree since the last snapshot or changes.`ui.capture` takes the window, a node or a region, by the same renderer as on screen. Look at the parts the task touched. With `format` `svg` the same picture comes as vectors: each node's drawing is a group marked `data-node` with its path, so which node drew what and its exact geometry and colours can be read; `islands` lists what is still pixels (effects) and where.A change that moves is checked over its time, not only at its ends: `ui.clock` pauses, steps and seeks the application's time, and a capture at each moment shows the middle states. `release` gives the time back to the host; it ends the check.When performance or health matters: `ui.frames` gives what the frames cost, how evenly the display showed them, and the slowest with their causes, `ui.profile` records a trace (stopping answers its summary), and `ui.logs` lists recent warnings and errors by level and category. The development controls (`ui.inspect`, `ui.debug`, `ui.pipeline`, `ui.clock`, `ui.profile`) change only how the application is shown and measured, never its data.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace omui::agent::carried
+
 export namespace omui::agent {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_describe{{
-    {"api", "bool", "also what writing for it takes: every builder (properties, events, actions; whether the spec's), the native modules, the theme's tokens", true},
+    {"api", "bool", std::string_view{carried::words + 0, 135}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_reload{{
-    {"paths", "json", "only these files, as design.sources names them", true},
-    {"last", "bool", "what the last reload did, an automatic one too", true},
-    {"samples", "integer", "motion samples, 1 … 120 (default 12)", true},
-    {"every", "number", "seconds between samples (default 1/30)", true},
-    {"pictures", "bool", "false: the semantic changes alone", true},
+    {"paths", "json", std::string_view{carried::words + 135, 46}, true},
+    {"last", "bool", std::string_view{carried::words + 181, 46}, true},
+    {"samples", "integer", std::string_view{carried::words + 227, 38}, true},
+    {"every", "number", std::string_view{carried::words + 265, 38}, true},
+    {"pictures", "bool", std::string_view{carried::words + 303, 33}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_ui_snapshot{{
-    {"root", "node", "the subtree's root (the window when absent)", true},
-    {"depth", "integer", "levels below the root (all when absent)", true},
-    {"interactive", "bool", "only nodes a person or an agent can act on", true},
-    {"offset", "integer", "the first node of a page", true},
-    {"limit", "integer", "the nodes of a page", true},
-    {"children_limit", "integer", "children listed under one node", true},
+    {"root", "node", std::string_view{carried::words + 336, 43}, true},
+    {"depth", "integer", std::string_view{carried::words + 379, 39}, true},
+    {"interactive", "bool", std::string_view{carried::words + 418, 42}, true},
+    {"offset", "integer", std::string_view{carried::words + 460, 24}, true},
+    {"limit", "integer", std::string_view{carried::words + 484, 19}, true},
+    {"children_limit", "integer", std::string_view{carried::words + 503, 30}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_find{{
-    {"q", "json", "a query: {\"role\": \"button\", \"name\": \"Save*\"}", false},
+    {"q", "json", std::string_view{carried::words + 533, 44}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_ui_act{{
     {"node", "node", "", true},
-    {"action", "string", "one of the node's actions (activate, toggle, set_value, …)", true},
-    {"steps", "json", "instead of node and action: several in order, a list of {node, action, args, answer}, each as if alone; the first that fails ends them, those before it stay done", true},
-    {"expect", "json", "with steps: what must hold after, a list of {q, absent} (q as ui.find's), checked in the same call", true},
-    {"args", "json", "the action's arguments", true},
-    {"answer", "string", "the person's answer, when the action asks", true},
-    {"dry_run", "bool", "only say what would happen", true},
+    {"action", "string", std::string_view{carried::words + 577, 60}, true},
+    {"steps", "json", std::string_view{carried::words + 637, 161}, true},
+    {"expect", "json", std::string_view{carried::words + 798, 98}, true},
+    {"args", "json", std::string_view{carried::words + 896, 22}, true},
+    {"answer", "string", std::string_view{carried::words + 918, 41}, true},
+    {"dry_run", "bool", std::string_view{carried::words + 959, 26}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_ui_invoke{{
-    {"verb", "string", "a verb ui.describe lists", false},
-    {"args", "json", "its arguments", true},
-    {"answer", "string", "the person's answer, when the verb asks", true},
-    {"dry_run", "bool", "only say what would happen", true},
+    {"verb", "string", std::string_view{carried::words + 985, 24}, false},
+    {"args", "json", std::string_view{carried::words + 1009, 13}, true},
+    {"answer", "string", std::string_view{carried::words + 1022, 39}, true},
+    {"dry_run", "bool", std::string_view{carried::words + 1061, 26}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_undo{{
-    {"scope", "node", "a node's undo scope (the window's when absent)", true},
-    {"dry_run", "bool", "only say what it would do", true},
+    {"scope", "node", std::string_view{carried::words + 1087, 46}, true},
+    {"dry_run", "bool", std::string_view{carried::words + 1133, 25}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_redo{{
     {"scope", "node", "", true},
-    {"dry_run", "bool", "only say what it would do", true},
+    {"dry_run", "bool", std::string_view{carried::words + 1158, 25}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_ui_transaction{{
-    {"steps", "json", "a list of {node, action, args, answer}", false},
-    {"expect", "json", "what must hold after the steps, a list of {q, absent} (q as ui.find's); one that does not takes all back", true},
-    {"label", "string", "what the history calls it", true},
-    {"dry_run", "bool", "only say what each step would do", true},
+    {"steps", "json", std::string_view{carried::words + 1183, 38}, false},
+    {"expect", "json", std::string_view{carried::words + 1221, 104}, true},
+    {"label", "string", std::string_view{carried::words + 1325, 25}, true},
+    {"dry_run", "bool", std::string_view{carried::words + 1350, 32}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_preview{{
-    {"steps", "json", "a list of {node, action, args}", false},
-    {"pictures", "bool", "with the pictures (default: when the host renders)", true},
+    {"steps", "json", std::string_view{carried::words + 1382, 30}, false},
+    {"pictures", "bool", std::string_view{carried::words + 1412, 50}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_history{{
     {"scope", "node", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_restore{{
-    {"state", "json", "what ui.state answered", false},
+    {"state", "json", std::string_view{carried::words + 1462, 22}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_ui_wait{{
-    {"q", "json", "a query that must match", true},
-    {"absent", "json", "a query that must not match", true},
-    {"settled", "bool", "no animation or layout pending", true},
+    {"q", "json", std::string_view{carried::words + 1484, 23}, true},
+    {"absent", "json", std::string_view{carried::words + 1507, 27}, true},
+    {"settled", "bool", std::string_view{carried::words + 1534, 30}, true},
     {"timeout", "seconds", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_capture{{
     {"node", "node", "", true},
-    {"region", "json", "[x, y, width, height] from the node's corner, in logical pixels", true},
-    {"format", "string", "png (pixels, the default) or svg (vectors at any size; each node's drawing a group marked data-node with its path; what SVG cannot say kept as pixels, listed in `islands`)", true, "png svg"},
+    {"region", "json", std::string_view{carried::words + 1564, 63}, true},
+    {"format", "string", std::string_view{carried::words + 1627, 171}, true, "png svg"},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_input{{
-    {"events", "json", "a list of {type: move, click, drag, wheel, key, keys, text, wait, …}", false},
+    {"events", "json", std::string_view{carried::words + 1798, 70}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_intend{{
-    {"text", "string", "the intent or the handoff's summary (\"\" withdraws it)", false},
-    {"node", "string", "the node it is about", true},
-    {"hands_back", "bool", "a handoff to the person, not an intent", true},
+    {"text", "string", std::string_view{carried::words + 1868, 53}, false},
+    {"node", "string", std::string_view{carried::words + 1921, 20}, true},
+    {"hands_back", "bool", std::string_view{carried::words + 1941, 38}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_claim{{
-    {"node", "string", "the node's path", false},
-    {"property", "string", "only this property of it", true},
-    {"subtree", "bool", "and everything inside it", true},
-    {"intent", "string", "what you are doing there (others are told it)", true},
-    {"seconds", "seconds", "the lease (30; 1 to 600): claim again before it ends", true},
+    {"node", "string", std::string_view{carried::words + 1979, 15}, false},
+    {"property", "string", std::string_view{carried::words + 1994, 24}, true},
+    {"subtree", "bool", std::string_view{carried::words + 2018, 24}, true},
+    {"intent", "string", std::string_view{carried::words + 2042, 45}, true},
+    {"seconds", "seconds", std::string_view{carried::words + 2087, 52}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_release{{
-    {"node", "string", "the node's path, as claimed", false},
-    {"property", "string", "the property, as claimed", true},
+    {"node", "string", std::string_view{carried::words + 2139, 27}, false},
+    {"property", "string", std::string_view{carried::words + 2166, 24}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_timeline{{
-    {"since", "integer", "only after this cause (an input event's number)", true},
-    {"after", "integer", "only actions after this one (an action's id)", true},
-    {"limit", "integer", "the last this many records, and actions (200)", true},
+    {"since", "integer", std::string_view{carried::words + 2190, 47}, true},
+    {"after", "integer", std::string_view{carried::words + 2237, 44}, true},
+    {"limit", "integer", std::string_view{carried::words + 2281, 45}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_explain{{
-    {"at", "json", "[x, y]: the last press within a few pixels of it", true},
-    {"cause", "integer", "or the press by its number (timeline)", true},
+    {"at", "json", std::string_view{carried::words + 2326, 48}, true},
+    {"cause", "integer", std::string_view{carried::words + 2374, 37}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_drew{{
-    {"at", "json", "[x, y] in logical pixels", false},
+    {"at", "json", std::string_view{carried::words + 2411, 24}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_inspect{{
     {"node", "node", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_frames{{
-    {"slowest", "integer", "how many of the slowest since the start (5; up to 16)", true},
-    {"history", "integer", "the last frames' costs, oldest first (up to 240)", true},
+    {"slowest", "integer", std::string_view{carried::words + 2435, 53}, true},
+    {"history", "integer", std::string_view{carried::words + 2488, 48}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_profile{{
-    {"action", "string", "start or stop", false, "start stop"},
+    {"action", "string", std::string_view{carried::words + 2536, 13}, false, "start stop"},
     {"chrome", "bool", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_logs{{
-    {"level", "string", "trace, debug, info, warning or error", true, "trace debug info warning error"},
+    {"level", "string", std::string_view{carried::words + 2549, 36}, true, "trace debug info warning error"},
     {"category", "string", "", true},
     {"limit", "integer", "", true},
 }};
@@ -131,19 +137,19 @@ inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_ui_de
     {"inspector", "bool", "", true},
     {"hud", "bool", "", true},
     {"slow_frame_ms", "number", "", true},
-    {"log", "string", "a filter: layout=debug,*=info", true},
+    {"log", "string", std::string_view{carried::words + 2585, 29}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_ui_pipeline{{
-    {"action", "string", "show (the default), replace, insert or remove", true, "show replace insert remove"},
+    {"action", "string", std::string_view{carried::words + 2614, 45}, true, "show replace insert remove"},
     {"stage", "string", "", true},
     {"plugin", "string", "", true},
-    {"after", "json", "the stages it follows (insert)", true},
+    {"after", "json", std::string_view{carried::words + 2659, 30}, true},
     {"config", "json", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_clock{{
-    {"action", "string", "show (the default), pause, resume, rate, step, seek or release", true, "show pause resume rate step seek release"},
+    {"action", "string", std::string_view{carried::words + 2689, 62}, true, "show pause resume rate step seek release"},
     {"rate", "number", "", true},
-    {"seconds", "seconds", "step by, or seek to", true},
+    {"seconds", "seconds", std::string_view{carried::words + 2751, 19}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_ui_describe{{
     "{\"op\":\"ui.describe\"}",
@@ -332,17 +338,17 @@ inline constexpr std::array<std::string_view, 4> steps_check_health{{
     "{\"op\":\"ui.profile\",\"action\":\"stop\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 11> guide_tasks{{
-    {"see-what-is-here", "Read what the application is and can do, then the nodes a person or an agent can act on: each one's path is what `ui.act` takes as `node`", steps_see_what_is_here, "`ui.describe` answers the protocol's version, the application, its operations, the session's policy (which operations are allowed and why not) and the application's verbs with their effects. `ui.snapshot` reads the tree, or a part of it (`root`, `depth`, `interactive`). The grant comes first (D-155). In development mode (`omui dev`) an agent has every control a developer's own tools have: nothing is refused for want of the person's answer, and whether to ask first is the agent's judgement and the person's instructions, asked before what they would want to decide, not by rule. In a release the session's policy decides, and `describe` shows it: an irreversible or external action may need the person's answer, and a refusal is an answer, not something to retry around. The person sets either level (`omui.config.ts`, `--agent-mode`); every request is still admitted through `meng.agent.control` under openas."},
-    {"find-a-node", "Find nodes by role or name instead of reading the whole tree", steps_find_a_node, "Find by meaning, not by position: a query of role, name, id and state, with wildcards. Interactive nodes have explicit IDs that do not depend on their text, so an id is the steadiest way to name one."},
-    {"act-on-a-node", "Say what an action would do, perform it, read what changed and wait for the tree to settle", steps_act_on_a_node, "Act on a node's action (`activate`, `toggle`, `set_value`, …) with `ui.act`, or call one of the application's verbs with `ui.invoke`; `dry_run` says what would happen first. Wait for the outcome rather than sleeping: `ui.wait` answers when a node is present or absent, or when no animation or layout is pending. The tree after is the check: `ui.snapshot` or `ui.find` shows the state the task asked for (values, checked, selected, present); `ui.changes` gives what moved without reading it all again. To keep what was done, record the requests, their envelopes and the captures' hashes."},
-    {"do-steps-together", "Show what steps would make, perform them as one that is taken back whole if it fails, and take it back", steps_do_steps_together, "Steps that belong together go in one `ui.transaction`: all done, or all taken back, with `expect` naming what must hold after (a list of {q, absent}; one that does not hold takes everything back). Before steps the person must decide on, `ui.preview` them: it shows what they would make as pictures before and after and as the semantic changes, runs unseen and takes them back, so nothing stays, no journal entry and no history; a step that asks the person is shown as such and not done. Show the person the pictures, then act on their word. `ui.undo` and `ui.redo` take back and do again the last change of a history scope, and `ui.history` says what can be undone and redone."},
-    {"say-what-you-are-doing", "Tell the person what is about to be done, and hand the task back when stopping with something left", steps_say_what_you_are_doing, "Say what is about to be done before a run of steps the person watches: `ui.intend` takes the steps or a note and the node it is about, and the person's screen shows it by the agent's presence until another is said. When stopping with something left, hand back with `hands_back`: what was done, what is left, what was unsure. If an action comes back `conflict` without `retry_after`, the person has taken over: stop, say so, and wait for them to hand back. With `retry_after`, they are operating that node: try it then, not before."},
-    {"ask-what-happened", "Read what was done here and by whom, then the steps that can be taken back", steps_ask_what_happened, "`ui.timeline` lists the recent input events and what came of each (`since` a cause, `limit`), and every action with who did it and what led to it. `ui.history` says what can be undone."},
-    {"explain-a-press", "Check a report that a press did nothing: what it hit, what stopped it, and what it led to", steps_explain_a_press, "\"I clicked and nothing happened\" is a report to check, not a fact to repeat. The recorder (D-148) knows what the person's input did: `ui.explain` with `at` (where they clicked) gives that press from press to release, what it hit, what stopped it (a disabled control, a release outside it, nothing there to press, outside a modal, refused) and the actions it led to, in one sentence and the records; `ui.timeline` lists the recent input events. Then say what was found, fix the cause and check it the same way. Development mode records everything; elsewhere the recorder keeps what did not happen (errors) unless the application says otherwise, and what a person types is counted, never kept. Their input is theirs: outside development, `ui.timeline`, `ui.explain` and `ui.record` answer `needs-answer` for it. Ask them, then send the request again with `answer: \"yes\"` (the rest of the session needs no asking). To keep a bug as a test, `ui.record` in development gives every frame's time and input and what it ended as; saved, `omui replay FILE` plays it in a fresh instance and checks that the tree and the pixels end the same."},
-    {"read-what-changed", "After acting, read the changes alone instead of the whole tree again", steps_read_what_changed, "`ui.changes` answers what moved in the tree since the last snapshot or changes."},
-    {"see-what-it-looks-like", "See it as drawn, by the renderer that draws it: its pixels (PNG), then its vectors with each node's drawing marked (SVG) — not a screenshot of a browser or of the screen", steps_see_what_it_looks_like, "`ui.capture` takes the window, a node or a region, by the same renderer as on screen. Look at the parts the task touched. With `format` `svg` the same picture comes as vectors: each node's drawing is a group marked `data-node` with its path, so which node drew what and its exact geometry and colours can be read; `islands` lists what is still pixels (effects) and where."},
-    {"see-motion", "Hold the application's time and capture several moments of a change", steps_see_motion, "A change that moves is checked over its time, not only at its ends: `ui.clock` pauses, steps and seeks the application's time, and a capture at each moment shows the middle states. `release` gives the time back to the host; it ends the check."},
-    {"check-health", "Read frame times, a trace and the warnings and errors logged", steps_check_health, "When performance or health matters: `ui.frames` gives what the frames cost, how evenly the display showed them, and the slowest with their causes, `ui.profile` records a trace (stopping answers its summary), and `ui.logs` lists recent warnings and errors by level and category. The development controls (`ui.inspect`, `ui.debug`, `ui.pipeline`, `ui.clock`, `ui.profile`) change only how the application is shown and measured, never its data."},
+    {"see-what-is-here", "Read what the application is and can do, then the nodes a person or an agent can act on: each one's path is what `ui.act` takes as `node`", steps_see_what_is_here, std::string_view{carried::words + 2770, 914}},
+    {"find-a-node", "Find nodes by role or name instead of reading the whole tree", steps_find_a_node, std::string_view{carried::words + 3684, 199}},
+    {"act-on-a-node", "Say what an action would do, perform it, read what changed and wait for the tree to settle", steps_act_on_a_node, std::string_view{carried::words + 3883, 588}},
+    {"do-steps-together", "Show what steps would make, perform them as one that is taken back whole if it fails, and take it back", steps_do_steps_together, std::string_view{carried::words + 4471, 676}},
+    {"say-what-you-are-doing", "Tell the person what is about to be done, and hand the task back when stopping with something left", steps_say_what_you_are_doing, std::string_view{carried::words + 5147, 530}},
+    {"ask-what-happened", "Read what was done here and by whom, then the steps that can be taken back", steps_ask_what_happened, std::string_view{carried::words + 5677, 184}},
+    {"explain-a-press", "Check a report that a press did nothing: what it hit, what stopped it, and what it led to", steps_explain_a_press, std::string_view{carried::words + 5861, 1129}},
+    {"read-what-changed", "After acting, read the changes alone instead of the whole tree again", steps_read_what_changed, std::string_view{carried::words + 6990, 79}},
+    {"see-what-it-looks-like", "See it as drawn, by the renderer that draws it: its pixels (PNG), then its vectors with each node's drawing marked (SVG) — not a screenshot of a browser or of the screen", steps_see_what_it_looks_like, std::string_view{carried::words + 7069, 371}},
+    {"see-motion", "Hold the application's time and capture several moments of a change", steps_see_motion, std::string_view{carried::words + 7440, 242}},
+    {"check-health", "Read frame times, a trace and the warnings and errors logged", steps_check_health, std::string_view{carried::words + 7682, 441}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Read, find, act on, wait for, capture and inspect a running application's semantic tree. An application's own verbs and its nodes' actions are its contracts': `describe` and `snapshot` list them. Designing it live (Live Design's `design.*` verbs, D-149) is Meng Studio's designer: with Meng Studio in the project, `omui dev` starts its development player, whose catalog gives the procedure; without it, `omui dev` says how to add it.", guide_tasks};
 }  // namespace omui::agent

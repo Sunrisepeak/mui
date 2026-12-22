@@ -51,6 +51,7 @@ int shown(const AppSpec& app, const RunOptions& o, const Prepare& prepare) {
 }
 
 std::vector<std::string> host_locales() { return browser_locales(); }
+std::vector<std::string> host_switches() { return browser_switches(); }
 std::string host_document() { return page_projection(); }
 std::string host_document(std::string_view id) { return page_projected(id); }
 std::string host_link(std::string_view relation) { return page_link(relation); }

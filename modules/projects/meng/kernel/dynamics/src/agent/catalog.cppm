@@ -5,24 +5,30 @@ export module meng.dynamics.agent:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace meng::dynamics::agent::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1742\0" "" R"words(the most bytes of answer: contacts are left out from the last, and `more` says how many[x, y], an acceleration added to gravityalong the ground, signed[x, y], a velocity added oncehow many (1 when none is given)the frame to return tohow far ahead (1 when none is given)Ask `subjects` first: the subject `body` says what it can do (observation within a budget, control, time, preview) and what it cannot yet (causes, the source of what it puts out, history). `body.observe` gives the frame, the centre, the bounds, the area against the rest area (its squash), the fastest particle's speed and what the last step touched. A body at rest has contacts and a `fastest` near zero; one in the air has none. Rest is that over several steps, not one reading. `body.contacts` says the same in words, and `body.particles` gives every particle when the outline itself is in question.`body.push` holds a `force` and a `walk` from the next step on, until the next push; a `kick` is given once, on the next step alone. Its answer says the frame from which the state shows it (`effective`). `body.step` plays it on: step past `effective` before judging what the push did. The same requests give the same hash, on every platform: run a sequence twice and compare.Before pushing, ask `body.branch` what would be some steps ahead under a push: the future as `body.observe` gives it, the body itself untouched. A branch's hash is the hash of the same steps played. Compare two branches rather than trying one and seeking back. A refusal says why (steps out of range, a frame outside the history kept): do not repeat it.To try otherwise, `body.seek` back to a frame within the history kept: what is stepped from there is a new branch, and what was held is let go.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace meng::dynamics::agent::carried
+
 export namespace meng::dynamics::agent {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_body_observe{{
-    {"budget", "integer", "the most bytes of answer: contacts are left out from the last, and `more` says how many", true},
+    {"budget", "integer", std::string_view{carried::words + 0, 87}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_body_push{{
-    {"force", "json", "[x, y], an acceleration added to gravity", true},
-    {"walk", "number", "along the ground, signed", true},
-    {"kick", "json", "[x, y], a velocity added once", true},
+    {"force", "json", std::string_view{carried::words + 87, 40}, true},
+    {"walk", "number", std::string_view{carried::words + 127, 24}, true},
+    {"kick", "json", std::string_view{carried::words + 151, 29}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_body_step{{
-    {"steps", "integer", "how many (1 when none is given)", true},
+    {"steps", "integer", std::string_view{carried::words + 180, 31}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_body_seek{{
-    {"frame", "integer", "the frame to return to", false},
+    {"frame", "integer", std::string_view{carried::words + 211, 22}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_body_branch{{
-    {"steps", "integer", "how far ahead (1 when none is given)", true},
+    {"steps", "integer", std::string_view{carried::words + 233, 36}, true},
     {"force", "json", "", true},
     {"walk", "number", "", true},
     {"kick", "json", "", true},
@@ -85,10 +91,10 @@ inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise
     "{\"op\":\"body.observe\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 4> guide_tasks{{
-    {"see-where-it-is", "Read where the body is and what it touches, as numbers and in words", steps_see_where_it_is, "Ask `subjects` first: the subject `body` says what it can do (observation within a budget, control, time, preview) and what it cannot yet (causes, the source of what it puts out, history). `body.observe` gives the frame, the centre, the bounds, the area against the rest area (its squash), the fastest particle's speed and what the last step touched. A body at rest has contacts and a `fastest` near zero; one in the air has none. Rest is that over several steps, not one reading. `body.contacts` says the same in words, and `body.particles` gives every particle when the outline itself is in question."},
-    {"push-and-watch", "Kick the body, step it, and read where it went", steps_push_and_watch, "`body.push` holds a `force` and a `walk` from the next step on, until the next push; a `kick` is given once, on the next step alone. Its answer says the frame from which the state shows it (`effective`). `body.step` plays it on: step past `effective` before judging what the push did. The same requests give the same hash, on every platform: run a sequence twice and compare."},
-    {"ask-before-pushing", "See where a kick would take it some steps ahead, the body itself untouched", steps_ask_before_pushing, "Before pushing, ask `body.branch` what would be some steps ahead under a push: the future as `body.observe` gives it, the body itself untouched. A branch's hash is the hash of the same steps played. Compare two branches rather than trying one and seeking back. A refusal says why (steps out of range, a frame outside the history kept): do not repeat it."},
-    {"go-back-and-try-otherwise", "Step on, return to an earlier frame and run from there as a new branch", steps_go_back_and_try_otherwise, "To try otherwise, `body.seek` back to a frame within the history kept: what is stepped from there is a new branch, and what was held is let go."},
+    {"see-where-it-is", "Read where the body is and what it touches, as numbers and in words", steps_see_where_it_is, std::string_view{carried::words + 269, 602}},
+    {"push-and-watch", "Kick the body, step it, and read where it went", steps_push_and_watch, std::string_view{carried::words + 871, 375}},
+    {"ask-before-pushing", "See where a kick would take it some steps ahead, the body itself untouched", steps_ask_before_pushing, std::string_view{carried::words + 1246, 353}},
+    {"go-back-and-try-otherwise", "Step on, return to an earlier frame and run from there as a new branch", steps_go_back_and_try_otherwise, std::string_view{carried::words + 1599, 143}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Read a soft body's place, squash, speed and contacts, push it, step it, return to a frame, and ask what would be. The page's y grows downwards. Why the body is where it is as a record, who pushed it and which contact turned it, comes with the kernels' record of causes. What it looks like is its consumer's (hanim carries a figure on it) and the renderer's.", guide_tasks};
 }  // namespace meng::dynamics::agent

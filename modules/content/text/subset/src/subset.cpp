@@ -993,6 +993,38 @@ Bytes emptied_hmtx(std::span<const std::uint8_t> hmtx, std::size_t metrics, cons
     return out;
 }
 
+// The rows of HVAR's ItemVariationStore that no kept glyph's entry reaches, emptied: the map (`entries`, `size` bytes
+// each, `inner_bits` of them the inner index) is the only way to a row, and a dropped glyph's entry is row 0 of set 0,
+// which nothing measures. A table whose side bearings have maps of their own is left as it is.
+void emptied_delta_rows(Bytes& hvar, std::span<const std::uint8_t> entries, std::size_t size, std::size_t inner_bits, const std::vector<bool>& kept) {
+    if (u32(hvar, 12) || u32(hvar, 16)) return;
+    const std::size_t count = entries.size() / size;
+    std::set<std::pair<std::size_t, std::size_t>> reached;
+    for (std::size_t g = 0; g < count; ++g) {
+        if (g + 1 < count && !(g < kept.size() && kept[g])) continue;  // the last stands for every glyph after it
+        std::size_t value = 0;
+        for (std::size_t byte = 0; byte < size; ++byte) value = (value << 8) | entries[g * size + byte];
+        reached.emplace(value >> inner_bits, value & ((std::size_t{1} << inner_bits) - 1));
+    }
+    const std::size_t store = u32(hvar, 4);
+    if (!store || store + 8 > hvar.size() || u16(hvar, store) != 1) return;
+    const std::size_t sets = u16(hvar, store + 6);
+    if (store + 8 + sets * 4 > hvar.size()) return;
+    for (std::size_t set = 0; set < sets; ++set) {
+        const std::size_t data = store + u32(hvar, store + 8 + set * 4);
+        if (data + 6 > hvar.size()) continue;
+        const std::size_t items = u16(hvar, data), words = u16(hvar, data + 2), regions = u16(hvar, data + 4);
+        const bool wide = words & 0x8000;
+        const std::size_t first = words & 0x7fff;
+        if (first > regions) continue;
+        const std::size_t row = wide ? first * 4 + (regions - first) * 2 : first * 2 + (regions - first);
+        const std::size_t rows = data + 6 + regions * 2;
+        if (rows + items * row > hvar.size()) continue;
+        for (std::size_t item = 0; item < items; ++item)
+            if (!reached.contains({set, item})) std::fill_n(hvar.begin() + static_cast<std::ptrdiff_t>(rows + item * row), row, std::uint8_t{0});
+    }
+}
+
 // HVAR's advance width mapping (a DeltaSetIndexMap): the delta set of each glyph, as outer and inner index packed in 1
 // to 4 bytes; a glyph past the last entry has the last. An entry of 0 is the first delta set, which exists.
 Bytes emptied_hvar(std::span<const std::uint8_t> hvar, const std::vector<bool>& kept) {
@@ -1008,6 +1040,7 @@ Bytes emptied_hvar(std::span<const std::uint8_t> hvar, const std::vector<bool>& 
     if (!count || entries + count * size > hvar.size()) return out;
     for (std::size_t g = 0; g + 1 < count && g < kept.size(); ++g)
         if (!kept[g]) std::fill_n(out.begin() + static_cast<std::ptrdiff_t>(entries + g * size), size, std::uint8_t{0});
+    emptied_delta_rows(out, std::span(out).subspan(entries, count * size), size, (entry_format & 0x0f) + 1u, kept);
     return out;
 }
 

@@ -5,47 +5,53 @@ export module omui.ui.canvas.design:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace omui::world::design::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "2146\0" "" R"words(a <name>.behavior.xdef.ts of the directoryone of its behaviours alonethe new value (null: an optional member taken out)a node's address, as `tree` gives it (with `property`)the property's name, as `props` gives it (with `node`)a <name>.behavior.xdef.ts (with `pointer`)the value's JSON pointer in what the module defines: /note/states/idle/on/tap/to (with `file`)what to insert, with its name (a transition: with its `from` and `on`)before which transition: earlier ones of a state win on the same event (none: at the end; what is named has no order)the node it goes into: `<file>/<behaviour>/states` or a state, `…/transitions`, `…/vars`, `…/actions`, `<file>`a <name>.behavior.xdef.ts (with `pointer`)the list's JSON pointer (with `file`)its address, as `tree` gives ita <name>.behavior.xdef.ts (with `pointer`)its JSON pointer (with `file`)before which transition, as they are before the move (none: last; a state has no order)its address (with `into`)the node it goes into (with `node`)a <name>.behavior.xdef.ts (with `pointer` and `to`)its JSON pointer (with `file`)the list's JSON pointer (with `file`)the new nameits addressa <name>.behavior.xdef.ts (with `pointer`: the key alone is renamed)the member's JSON pointer (with `file`)the changes in order, each as its own request`behavior.check` answers each behaviour's states and transitions in order, each transition with its `node`. A transition is taken when its event comes in its state (or a state inside it) and its `when` holds, the first of them that does; `do` is an operation or a list of them (`move(hit.node, delta.world)`), `to` the state it goes to (none: it stays). Set a property by the transition's `node`; what does not compile is refused with its place and the way out, the file as it was. The answer's `undo` is the request that takes it back.A state alone is reached by nothing, and a transition to a state that is not there does not compile: put both in one `behavior.edit`, in the order they build on each other. A press is the behaviour's only if a `pointer_down` transition does `capture()`; it holds it until `pointer_up` or `pointer_cancel`, so answer both.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace omui::world::design::carried
+
 export namespace omui::world::design {
 
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_behavior_check{{
-    {"file", "path", "a <name>.behavior.xdef.ts of the directory", false},
-    {"behavior", "string", "one of its behaviours alone", true},
+    {"file", "path", std::string_view{carried::words + 0, 42}, false},
+    {"behavior", "string", std::string_view{carried::words + 42, 27}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_behavior_set{{
-    {"value", "json", "the new value (null: an optional member taken out)", false},
-    {"node", "string", "a node's address, as `tree` gives it (with `property`)", true},
-    {"property", "string", "the property's name, as `props` gives it (with `node`)", true},
-    {"file", "path", "a <name>.behavior.xdef.ts (with `pointer`)", true},
-    {"pointer", "string", "the value's JSON pointer in what the module defines: /note/states/idle/on/tap/to (with `file`)", true},
+    {"value", "json", std::string_view{carried::words + 69, 50}, false},
+    {"node", "string", std::string_view{carried::words + 119, 54}, true},
+    {"property", "string", std::string_view{carried::words + 173, 54}, true},
+    {"file", "path", std::string_view{carried::words + 227, 42}, true},
+    {"pointer", "string", std::string_view{carried::words + 269, 94}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_behavior_insert{{
-    {"value", "json", "what to insert, with its name (a transition: with its `from` and `on`)", false},
-    {"index", "integer", "before which transition: earlier ones of a state win on the same event (none: at the end; what is named has no order)", true},
-    {"node", "string", "the node it goes into: `<file>/<behaviour>/states` or a state, `…/transitions`, `…/vars`, `…/actions`, `<file>`", true},
-    {"file", "path", "a <name>.behavior.xdef.ts (with `pointer`)", true},
-    {"pointer", "string", "the list's JSON pointer (with `file`)", true},
+    {"value", "json", std::string_view{carried::words + 363, 70}, false},
+    {"index", "integer", std::string_view{carried::words + 433, 117}, true},
+    {"node", "string", std::string_view{carried::words + 550, 117}, true},
+    {"file", "path", std::string_view{carried::words + 667, 42}, true},
+    {"pointer", "string", std::string_view{carried::words + 709, 37}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_behavior_remove{{
-    {"node", "string", "its address, as `tree` gives it", true},
-    {"file", "path", "a <name>.behavior.xdef.ts (with `pointer`)", true},
-    {"pointer", "string", "its JSON pointer (with `file`)", true},
+    {"node", "string", std::string_view{carried::words + 746, 31}, true},
+    {"file", "path", std::string_view{carried::words + 777, 42}, true},
+    {"pointer", "string", std::string_view{carried::words + 819, 30}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_behavior_move{{
-    {"index", "integer", "before which transition, as they are before the move (none: last; a state has no order)", true},
-    {"node", "string", "its address (with `into`)", true},
-    {"into", "string", "the node it goes into (with `node`)", true},
-    {"file", "path", "a <name>.behavior.xdef.ts (with `pointer` and `to`)", true},
-    {"pointer", "string", "its JSON pointer (with `file`)", true},
-    {"to", "string", "the list's JSON pointer (with `file`)", true},
+    {"index", "integer", std::string_view{carried::words + 849, 87}, true},
+    {"node", "string", std::string_view{carried::words + 936, 25}, true},
+    {"into", "string", std::string_view{carried::words + 961, 35}, true},
+    {"file", "path", std::string_view{carried::words + 996, 51}, true},
+    {"pointer", "string", std::string_view{carried::words + 1047, 30}, true},
+    {"to", "string", std::string_view{carried::words + 1077, 37}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_behavior_rename{{
-    {"to", "string", "the new name", false},
-    {"node", "string", "its address", true},
-    {"file", "path", "a <name>.behavior.xdef.ts (with `pointer`: the key alone is renamed)", true},
-    {"pointer", "string", "the member's JSON pointer (with `file`)", true},
+    {"to", "string", std::string_view{carried::words + 1114, 12}, false},
+    {"node", "string", std::string_view{carried::words + 1126, 11}, true},
+    {"file", "path", std::string_view{carried::words + 1137, 68}, true},
+    {"pointer", "string", std::string_view{carried::words + 1205, 39}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_behavior_edit{{
-    {"edits", "json", "the changes in order, each as its own request", false},
+    {"edits", "json", std::string_view{carried::words + 1244, 45}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_behavior_check{{
     "{\"op\":\"behavior.check\",\"file\":\"note.behavior.xdef.ts\"}",
@@ -92,8 +98,8 @@ inline constexpr std::array<std::string_view, 2> steps_add_a_state{{
     "{\"op\":\"behavior.check\",\"file\":\"note.behavior.xdef.ts\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{{
-    {"change-a-gesture", "Read a behaviour, change what a transition does, and check it", steps_change_a_gesture, "`behavior.check` answers each behaviour's states and transitions in order, each transition with its `node`. A transition is taken when its event comes in its state (or a state inside it) and its `when` holds, the first of them that does; `do` is an operation or a list of them (`move(hit.node, delta.world)`), `to` the state it goes to (none: it stays). Set a property by the transition's `node`; what does not compile is refused with its place and the way out, the file as it was. The answer's `undo` is the request that takes it back."},
-    {"add-a-state", "Add a state with the transitions into and out of it, as one change", steps_add_a_state, "A state alone is reached by nothing, and a transition to a state that is not there does not compile: put both in one `behavior.edit`, in the order they build on each other. A press is the behaviour's only if a `pointer_down` transition does `capture()`; it holds it until `pointer_up` or `pointer_cancel`, so answer both."},
+    {"change-a-gesture", "Read a behaviour, change what a transition does, and check it", steps_change_a_gesture, std::string_view{carried::words + 1289, 536}},
+    {"add-a-state", "Add a state with the transitions into and out of it, as one change", steps_add_a_state, std::string_view{carried::words + 1825, 321}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Design a canvas's behaviours: the statecharts that say what a press, a move, a tap or a key on a canvas does (`*.behavior.xdef.ts`), read as a tree of states, transitions, variables and node actions, and changed where each value is written — TypeScript kept as its author wrote it, comments and all. A file that would not compile is refused whole, each problem at its place with the way out; a canvas running a file whose process loads the directory goes on with the new one at its next event, a gesture under way kept.", guide_tasks};
 }  // namespace omui::world::design

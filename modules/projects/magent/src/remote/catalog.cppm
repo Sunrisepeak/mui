@@ -5,23 +5,29 @@ export module meng.agent.remote:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace meng::agent::remote::catalog::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "699\0" "" R"words(openas's grant: `agent:ada=reversible@design.*#poster/sky|until=2026-12-31T00:00:00Z|runs=50`the key it is for (64 hex digits); none: for whoever holds the codea participant's identity (64 hex digits)an invitation's number{"$format":"policy@1","policy":{"level":"edit",…}}, as authority.policy answers itthe new authority's identity (64 hex digits)where it listens, `host:port`the owner's signature of Handoff::owner_text (128 hex digits); none: the owner is this authority's own identityauthority.invite answers the invitation (`invitation@1`) and, when it names no key, its code once: hand both to the participant, who joins with them (RemoteSession::join). Revoking closes its sessions at once.)words";
+inline constexpr const char* words = words_block + 21;
+}  // namespace meng::agent::remote::catalog::carried
+
 export namespace meng::agent::remote::catalog {
 
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_authority_invite{{
-    {"grant", "string", "openas's grant: `agent:ada=reversible@design.*#poster/sky|until=2026-12-31T00:00:00Z|runs=50`", false},
-    {"to", "string", "the key it is for (64 hex digits); none: for whoever holds the code", true},
+    {"grant", "string", std::string_view{carried::words + 0, 93}, false},
+    {"to", "string", std::string_view{carried::words + 93, 67}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_authority_revoke{{
-    {"key", "string", "a participant's identity (64 hex digits)", true},
-    {"invitation", "string", "an invitation's number", true},
+    {"key", "string", std::string_view{carried::words + 160, 40}, true},
+    {"invitation", "string", std::string_view{carried::words + 200, 22}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_authority_policy_set{{
-    {"policy", "json", "{\"$format\":\"policy@1\",\"policy\":{\"level\":\"edit\",…}}, as authority.policy answers it", false},
+    {"policy", "json", std::string_view{carried::words + 222, 84}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_authority_handoff{{
-    {"to", "string", "the new authority's identity (64 hex digits)", false},
-    {"at", "string", "where it listens, `host:port`", false},
-    {"signature", "string", "the owner's signature of Handoff::owner_text (128 hex digits); none: the owner is this authority's own identity", true},
+    {"to", "string", std::string_view{carried::words + 306, 44}, false},
+    {"at", "string", std::string_view{carried::words + 350, 29}, false},
+    {"signature", "string", std::string_view{carried::words + 379, 111}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_authority_who{{
     "{\"op\":\"authority.who\"}",
@@ -66,7 +72,7 @@ inline constexpr std::array<std::string_view, 2> steps_invite_a_participant{{
     "{\"op\":\"authority.who\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{{
-    {"invite-a-participant", "Invite an agent to the workspace with what it may do, see who joined, and revoke it", steps_invite_a_participant, "authority.invite answers the invitation (`invitation@1`) and, when it names no key, its code once: hand both to the participant, who joins with them (RemoteSession::join). Revoking closes its sessions at once."},
+    {"invite-a-participant", "Invite an agent to the workspace with what it may do, see who joined, and revoke it", steps_invite_a_participant, std::string_view{carried::words + 490, 209}},
 }};
 inline constexpr meng::agent::control::Guide guide{"A workspace's authority: the one server its participants' sessions reach over a Noise channel. It admits a participant by its Ed25519 identity — a key it knows, or an invitation it signed — and serves each signed request at its owner's safe point, recorded under the participant's actor with the signature. Invitations, revocations and the policy are its operations.", guide_tasks};
 }  // namespace meng::agent::remote::catalog

@@ -5,47 +5,53 @@ export module meng.dynamics.design:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace meng::dynamics::design::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1746\0" "" R"words(a world (`level`) or an entity (`level/entities/crate`)a world (`level`)a world (`level`)seconds to run (the world's `duration` when none)another version's texts, by file name: the two compared from the same startmilliseconds this call may run (none: to the end)what is done to it as it runs, in the kernel's words: [{step, entity, walk: [x, y, z], jump: speed, push: [x, y, z]}] — a character walks (held until told otherwise) and jumps, a body is pushed (N·s); such a run is whole and kept by no onea world (`level`)the event's index in world.consequences' `marks``level/settings` or `level/entities/<id>`its name: `at`, `turn`, `scale`, `label`, `material.density` …the new value; null takes an optional property outthe worldthe entity: `id`, and its body, shape, place and the restwhere among the world's own entities (its end when none)`level/entities/<id>``level/entities/<id>``level/entities/<id>`its place among them, from 0the requests, in order, each as it would be sent aloneAsk `tree` with `subject: "world"` for the worlds of the directory and their entities, `props` for an entity's typed properties (each with the request that writes it), and `world.get` for its values with the file, pointer, line and column each is written at. A value another document gives (an instance's `$from`, a layer) says so: change it there, or set it here and it is this world's own.`world.set` writes `at` where it is written; the world is built before it is written, and a change it cannot build is refused with why. `space` with `of`, `time` and `dimensions: 3` runs the world to that moment and gives each entity's place, turn and size: where the crate fell to, not only where it was put. `undo` takes the change back as it was, byte for byte.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace meng::dynamics::design::carried
+
 export namespace meng::dynamics::design {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_get{{
-    {"node", "string", "a world (`level`) or an entity (`level/entities/crate`)", false},
+    {"node", "string", std::string_view{carried::words + 0, 55}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_check{{
-    {"node", "string", "a world (`level`)", false},
+    {"node", "string", std::string_view{carried::words + 55, 17}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_world_consequences{{
-    {"node", "string", "a world (`level`)", false},
-    {"until", "number", "seconds to run (the world's `duration` when none)", true},
-    {"against", "json", "another version's texts, by file name: the two compared from the same start", true},
-    {"budget", "integer", "milliseconds this call may run (none: to the end)", true},
-    {"inputs", "json", "what is done to it as it runs, in the kernel's words: [{step, entity, walk: [x, y, z], jump: speed, push: [x, y, z]}] — a character walks (held until told otherwise) and jumps, a body is pushed (N·s); such a run is whole and kept by no one", true},
+    {"node", "string", std::string_view{carried::words + 72, 17}, false},
+    {"until", "number", std::string_view{carried::words + 89, 49}, true},
+    {"against", "json", std::string_view{carried::words + 138, 75}, true},
+    {"budget", "integer", std::string_view{carried::words + 213, 49}, true},
+    {"inputs", "json", std::string_view{carried::words + 262, 242}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_world_why{{
-    {"node", "string", "a world (`level`)", false},
-    {"mark", "integer", "the event's index in world.consequences' `marks`", false},
+    {"node", "string", std::string_view{carried::words + 504, 17}, false},
+    {"mark", "integer", std::string_view{carried::words + 521, 48}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_world_set{{
-    {"node", "string", "`level/settings` or `level/entities/<id>`", false},
-    {"property", "string", "its name: `at`, `turn`, `scale`, `label`, `material.density` …", false},
-    {"value", "json", "the new value; null takes an optional property out", false},
+    {"node", "string", std::string_view{carried::words + 569, 41}, false},
+    {"property", "string", std::string_view{carried::words + 610, 64}, false},
+    {"value", "json", std::string_view{carried::words + 674, 50}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_world_add{{
-    {"node", "string", "the world", false},
-    {"entity", "json", "the entity: `id`, and its body, shape, place and the rest", false},
-    {"index", "integer", "where among the world's own entities (its end when none)", true},
+    {"node", "string", std::string_view{carried::words + 724, 9}, false},
+    {"entity", "json", std::string_view{carried::words + 733, 57}, false},
+    {"index", "integer", std::string_view{carried::words + 790, 56}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_remove{{
-    {"node", "string", "`level/entities/<id>`", false},
+    {"node", "string", std::string_view{carried::words + 846, 21}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_restore{{
-    {"node", "string", "`level/entities/<id>`", false},
+    {"node", "string", std::string_view{carried::words + 867, 21}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_world_move{{
-    {"node", "string", "`level/entities/<id>`", false},
-    {"index", "integer", "its place among them, from 0", false},
+    {"node", "string", std::string_view{carried::words + 888, 21}, false},
+    {"index", "integer", std::string_view{carried::words + 909, 28}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_edit{{
-    {"edits", "json", "the requests, in order, each as it would be sent alone", false},
+    {"edits", "json", std::string_view{carried::words + 937, 54}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_world_get{{
     "{\"op\":\"world.get\",\"node\":\"level/entities/crate\"}",
@@ -104,8 +110,8 @@ inline constexpr std::array<std::string_view, 2> steps_move_and_look{{
     "{\"op\":\"world.get\",\"node\":\"level/entities/crate\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{{
-    {"see-a-world", "Read a world's entities, their properties and where each value is written", steps_see_a_world, "Ask `tree` with `subject: \"world\"` for the worlds of the directory and their entities, `props` for an entity's typed properties (each with the request that writes it), and `world.get` for its values with the file, pointer, line and column each is written at. A value another document gives (an instance's `$from`, a layer) says so: change it there, or set it here and it is this world's own."},
-    {"move-and-look", "Move an entity, then see where the world puts it a moment on", steps_move_and_look, "`world.set` writes `at` where it is written; the world is built before it is written, and a change it cannot build is refused with why. `space` with `of`, `time` and `dimensions: 3` runs the world to that moment and gives each entity's place, turn and size: where the crate fell to, not only where it was put. `undo` takes the change back as it was, byte for byte."},
+    {"see-a-world", "Read a world's entities, their properties and where each value is written", steps_see_a_world, std::string_view{carried::words + 991, 391}},
+    {"move-and-look", "Move an entity, then see where the world puts it a moment on", steps_move_and_look, std::string_view{carried::words + 1382, 364}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Design a world: its documents (`<name>.world.xdef.json` or `.ts`, a directory of them) as a tree of settings and entities with typed properties, each value with where it is written; every change written where that value is (a literal, or an instance's own member, or an override by id), the world built before anything is written, taken back as it was. Where each entity is at a moment is the world run to it (the facet `world`: `space` with `dimensions: 3`). The design facets (`tree`, `props`, `time`, `space`, `diff`) answer the same as for any designed subject.", guide_tasks};
 }  // namespace meng::dynamics::design

@@ -2,6 +2,7 @@ module meng.agent;
 
 import std;
 import meng.agent.control;
+import mlibs.apart;
 
 namespace meng::agent {
 
@@ -59,6 +60,7 @@ std::vector<Found> ranked(std::vector<Indexed> all, std::string_view query, std:
 }  // namespace
 
 std::vector<Found> find(std::span<Subject* const> subjects, std::string_view query, std::size_t limit) {
+    mlibs::apart::bring_data();  // the catalogs' prose is searched too
     std::vector<Indexed> all;
     for (const Subject* subject : subjects) {
         const std::string owner(subject->name());

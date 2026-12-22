@@ -5,36 +5,42 @@ export module hanim.timeline.tool:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace hanim::timeline::tool::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1824\0" "" R"words(a *.timeline.xdef.json (what a .timeline.xdef.ts evaluates to: xdef snapshot)90f, 1.5s, 250ms or 123flsplit, trim, move, remove, ripple-remove or keysthe track's index (0: the first)the clip's index on its tracksplit: where; trim: the new start; move: the new starttrim: the new length`at` as seconds (what an editor's field writes)`length` as secondsmove: another track of its kindkeys: the clip's property (opacity, x, …)keys: its keys over the clip's own time, [[seconds, value], [seconds, value, ease], …] in order (ease: linear when none, `hold`, out_cubic, cubic-bezier(…)); empty: the property taken outonly say what it would leavethe text before the editthe hash of the text the edit left (16 hexadecimal digits): refused when the file is no longer thatAsk before changing: `timeline.at` a moment says what plays there, and `timeline.edit` with `dry_run` says what an edit would leave. Edit with `split` (a clip at a moment), `trim` (new start and length, its source staying under the same time), `move` (on its track or another of its kind), `remove`, or `ripple-remove` (later clips moved back by its length). An edit that cannot be made is refused whole: the file stays as it was. After every edit `timeline.check` is clean, and `timeline.at` the moments the task names says what the task asked; keep the edits and their answers as the record.`timeline.check` answers the tracks and clips, the markers and the length, or every problem at its line and column with the nearest right word. A file is fixed until it checks clean before it is edited. Times are exact: `90f` (frames at the timeline's rate), `1.5s`, `250ms`, `123fl` (flicks); a frame is never a rounding.`timeline.undo` gives back the file's text before the last edit, exactly: the very bytes the file had, which a hash before and after confirms.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace hanim::timeline::tool::carried
+
 export namespace hanim::timeline::tool {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_timeline_check{{
-    {"file", "path", "a *.timeline.xdef.json (what a .timeline.xdef.ts evaluates to: xdef snapshot)", false},
+    {"file", "path", std::string_view{carried::words + 0, 77}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_timeline_at{{
     {"file", "path", "", false},
-    {"time", "string", "90f, 1.5s, 250ms or 123fl", false},
+    {"time", "string", std::string_view{carried::words + 77, 25}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 12> parameters_timeline_edit{{
     {"file", "path", "", false},
-    {"edit", "string", "split, trim, move, remove, ripple-remove or keys", false, "split trim move remove ripple-remove keys"},
-    {"track", "integer", "the track's index (0: the first)", false},
-    {"clip", "integer", "the clip's index on its track", false},
-    {"at", "string", "split: where; trim: the new start; move: the new start", true},
-    {"length", "string", "trim: the new length", true},
-    {"at_seconds", "number", "`at` as seconds (what an editor's field writes)", true},
-    {"length_seconds", "number", "`length` as seconds", true},
-    {"to_track", "integer", "move: another track of its kind", true},
-    {"property", "string", "keys: the clip's property (opacity, x, …)", true},
-    {"keys", "json", "keys: its keys over the clip's own time, [[seconds, value], [seconds, value, ease], …] in order (ease: linear when none, `hold`, out_cubic, cubic-bezier(…)); empty: the property taken out", true},
-    {"dry_run", "bool", "only say what it would leave", true},
+    {"edit", "string", std::string_view{carried::words + 102, 48}, false, "split trim move remove ripple-remove keys"},
+    {"track", "integer", std::string_view{carried::words + 150, 32}, false},
+    {"clip", "integer", std::string_view{carried::words + 182, 29}, false},
+    {"at", "string", std::string_view{carried::words + 211, 54}, true},
+    {"length", "string", std::string_view{carried::words + 265, 20}, true},
+    {"at_seconds", "number", std::string_view{carried::words + 285, 47}, true},
+    {"length_seconds", "number", std::string_view{carried::words + 332, 19}, true},
+    {"to_track", "integer", std::string_view{carried::words + 351, 31}, true},
+    {"property", "string", std::string_view{carried::words + 382, 43}, true},
+    {"keys", "json", std::string_view{carried::words + 425, 191}, true},
+    {"dry_run", "bool", std::string_view{carried::words + 616, 28}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_timeline_undo{{
     {"file", "path", "", false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_timeline_restore{{
     {"file", "path", "", false},
-    {"text", "string", "the text before the edit", false},
-    {"left", "string", "the hash of the text the edit left (16 hexadecimal digits): refused when the file is no longer that", false},
+    {"text", "string", std::string_view{carried::words + 644, 24}, false},
+    {"left", "string", std::string_view{carried::words + 668, 99}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_timeline_check{{
     "{\"op\":\"timeline.check\",\"file\":\"short.timeline.xdef.json\"}",
@@ -71,9 +77,9 @@ inline constexpr std::array<std::string_view, 2> steps_take_an_edit_back{{
     "{\"op\":\"timeline.undo\",\"file\":\"short.timeline.xdef.json\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{{
-    {"cut-a-clip", "See what plays, try a split, then make it (timeline.undo takes it back)", steps_cut_a_clip, "Ask before changing: `timeline.at` a moment says what plays there, and `timeline.edit` with `dry_run` says what an edit would leave. Edit with `split` (a clip at a moment), `trim` (new start and length, its source staying under the same time), `move` (on its track or another of its kind), `remove`, or `ripple-remove` (later clips moved back by its length). An edit that cannot be made is refused whole: the file stays as it was. After every edit `timeline.check` is clean, and `timeline.at` the moments the task names says what the task asked; keep the edits and their answers as the record."},
-    {"check-a-timeline", "Read the tracks, clips, markers and length, or every problem found", steps_check_a_timeline, "`timeline.check` answers the tracks and clips, the markers and the length, or every problem at its line and column with the nearest right word. A file is fixed until it checks clean before it is edited. Times are exact: `90f` (frames at the timeline's rate), `1.5s`, `250ms`, `123fl` (flicks); a frame is never a rounding."},
-    {"take-an-edit-back", "Make an edit and take it back to the file's exact bytes", steps_take_an_edit_back, "`timeline.undo` gives back the file's text before the last edit, exactly: the very bytes the file had, which a hash before and after confirms."},
+    {"cut-a-clip", "See what plays, try a split, then make it (timeline.undo takes it back)", steps_cut_a_clip, std::string_view{carried::words + 767, 593}},
+    {"check-a-timeline", "Read the tracks, clips, markers and length, or every problem found", steps_check_a_timeline, std::string_view{carried::words + 1360, 322}},
+    {"take-an-edit-back", "Make an edit and take it back to the file's exact bytes", steps_take_an_edit_back, std::string_view{carried::words + 1682, 142}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Check timelines, read what plays at a moment, make the usual edits and take them back. Each operation is `hanim` by its name (`hanim timeline.check --file F`), or a tool of `hanim mcp`: a line of record each, exit 0 done, 1 refused or failed with why and the ways out, 2 arguments that make no request. Playing a timeline (pictures, sound) is its players': the promo video's renderer, the mixer; a game's agent player has its own catalog (breakout's), and the cellular workspace is the Inspector's.", guide_tasks};
 }  // namespace hanim::timeline::tool

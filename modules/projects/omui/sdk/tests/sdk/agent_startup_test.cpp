@@ -89,6 +89,23 @@ static UTest cases{"sdk.agent_startup", [] {
         expect(run(std::move(app), headless()) == 0 && sent == 0);
     };
 
+    "a page's switches, from its address, say what a command line's would"_test = [] {
+        const std::array<std::string, 4> switches{"dark", "gpu", "dev", "serve"};
+        const std::array<std::string_view, 1> more{"dev"};
+        std::vector<std::string_view> given;
+        const auto options = page_switches(switches, more, given);
+        const std::array<std::string_view, 3> words{"--dark", "--gpu", "--serve"};
+        const auto parsed = RunOptions::parse(words);
+        expect(options && parsed);
+        if (!options || !parsed) return;
+        expect(options->dark && options->gpu == parsed->gpu && options->serve && options->headless && options->level == parsed->level && options->agent);
+        expect(given.size() == 1u && given.front() == "dev");
+        const std::array<std::string, 1> valued{"frames"};
+        const auto no = page_switches(valued, {}, given);
+        expect(!no && no.error() == 2) << "a switch with a value is no page's";
+        expect(shown_switches().empty()) << "off the Web there is no page's address";
+    };
+
     "trusted startup options override the preset without changing caps or developer limits"_test = [] {
         const std::array<std::string_view, 2> args{"--agent-mode", "dual-user"};
         auto options = RunOptions::parse(args);

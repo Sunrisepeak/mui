@@ -5,39 +5,45 @@ export module mrender.tool:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace mrender::tool::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "2679\0" "" R"words(the <name>.effect.xdef.json files (what a .effect.xdef.ts evaluates to)the effect filethe PNG writtena PNG to apply it toWxH of the test cardNAME=VALUE overrides, clamped to each parameter's rangewrite the full *.cts.xdef.json report herea .gltf or .glbthe PNG written: nothing where the model is nota Radiance .hdr of the surroundingsTHETA,PHI,RADIUS: degrees about the way up from +z, degrees down from it, how farX,Y,Z the eye looks atWxH, 8 to 4096 eachthe angle of view up and down, degreesN by N samples a pixel, 1 to 4where the model is not, the surroundings as the eye sees them (a viewer's skybox); with lightanother renderer's PNG of the same size to stand beside: the answer gives the distance in the render-fidelity suite's measure and how many of the golden's pixels were not drawn — more than a rim's worth says the camera is not the same, not that the shading differs — or that the golden shows the surroundings behind the model (a skybox): then add `behind`rays a pixel for the light followed way by way, a quarter as large each way. Where the distance is over the suite's bound (−22 dB), add it: 64 rays a pixel is a first look, more for a verdict; the drawn picture and the golden each stand beside the light followed, and the one nearer it is the better approximation — the distance between the two alone does not say whichscenarios (khronos-Duck) or models (Duck); none: every one that can be drawnwhat is fetched (default ~/.cache/omui/fidelity)the pictures drawn (default the cache's drawn)the light followed way by way too, RAYS a pixelA software device is slower, never less exact. Headless machines use a software device (lavapipe: `OMUI_VULKAN_LIBRARY`, `OMUI_GPU_VIDEO_DRIVER=offscreen`, as the tests do).An effect is two files: `<name>.effect.xdef.ts` (its name, parameters with ranges and reach; the tool reads its JSON, `xdef snapshot`) and its Slang fragment shader written against the effect template (mrender.effect). Read an existing one first, then write or change the two files. `effect.check` comes with every problem at its file, line and column, slangc's included; a shader that binds more than the template offers is refused.`effect.preview` with `param` values across each parameter's range, on the test card and on a picture that matters (`image`): look at the before | after strip, at edges, flats, gradients and fine lines. The strip shows the change asked for at the parameter's ends, not only at its default. Record the commands and the pictures' paths.After a renderer change, `conformance.run` passes on this device: every case is within its tolerance of the CPU reference, and failing cases leave both pictures to look at.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace mrender::tool::carried
+
 export namespace mrender::tool {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_effect_check{{
-    {"files", "json", "the <name>.effect.xdef.json files (what a .effect.xdef.ts evaluates to)", false},
+    {"files", "json", std::string_view{carried::words + 0, 71}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_effect_preview{{
-    {"file", "path", "the effect file", false},
-    {"out", "path", "the PNG written", false},
-    {"image", "path", "a PNG to apply it to", true},
-    {"size", "string", "WxH of the test card", true},
-    {"param", "json", "NAME=VALUE overrides, clamped to each parameter's range", true},
+    {"file", "path", std::string_view{carried::words + 71, 15}, false},
+    {"out", "path", std::string_view{carried::words + 86, 15}, false},
+    {"image", "path", std::string_view{carried::words + 101, 20}, true},
+    {"size", "string", std::string_view{carried::words + 121, 20}, true},
+    {"param", "json", std::string_view{carried::words + 141, 55}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_conformance_run{{
-    {"report", "path", "write the full *.cts.xdef.json report here", true},
+    {"report", "path", std::string_view{carried::words + 196, 42}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 11> parameters_model_look{{
-    {"model", "path", "a .gltf or .glb", false},
-    {"out", "path", "the PNG written: nothing where the model is not", false},
-    {"light", "path", "a Radiance .hdr of the surroundings", true},
-    {"orbit", "string", "THETA,PHI,RADIUS: degrees about the way up from +z, degrees down from it, how far", true},
-    {"target", "string", "X,Y,Z the eye looks at", true},
-    {"size", "string", "WxH, 8 to 4096 each", true},
-    {"upright", "string", "the angle of view up and down, degrees", true},
-    {"samples", "string", "N by N samples a pixel, 1 to 4", true},
-    {"behind", "bool", "where the model is not, the surroundings as the eye sees them (a viewer's skybox); with light", true},
-    {"golden", "path", "another renderer's PNG of the same size to stand beside: the answer gives the distance in the render-fidelity suite's measure and how many of the golden's pixels were not drawn — more than a rim's worth says the camera is not the same, not that the shading differs — or that the golden shows the surroundings behind the model (a skybox): then add `behind`", true},
-    {"follow", "string", "rays a pixel for the light followed way by way, a quarter as large each way. Where the distance is over the suite's bound (−22 dB), add it: 64 rays a pixel is a first look, more for a verdict; the drawn picture and the golden each stand beside the light followed, and the one nearer it is the better approximation — the distance between the two alone does not say which", true},
+    {"model", "path", std::string_view{carried::words + 238, 15}, false},
+    {"out", "path", std::string_view{carried::words + 253, 47}, false},
+    {"light", "path", std::string_view{carried::words + 300, 35}, true},
+    {"orbit", "string", std::string_view{carried::words + 335, 81}, true},
+    {"target", "string", std::string_view{carried::words + 416, 22}, true},
+    {"size", "string", std::string_view{carried::words + 438, 19}, true},
+    {"upright", "string", std::string_view{carried::words + 457, 38}, true},
+    {"samples", "string", std::string_view{carried::words + 495, 30}, true},
+    {"behind", "bool", std::string_view{carried::words + 525, 93}, true},
+    {"golden", "path", std::string_view{carried::words + 618, 359}, true},
+    {"follow", "string", std::string_view{carried::words + 977, 373}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_fidelity_run{{
-    {"names", "json", "scenarios (khronos-Duck) or models (Duck); none: every one that can be drawn", true},
-    {"cache", "path", "what is fetched (default ~/.cache/omui/fidelity)", true},
-    {"out", "path", "the pictures drawn (default the cache's drawn)", true},
-    {"follow", "string", "the light followed way by way too, RAYS a pixel", true},
+    {"names", "json", std::string_view{carried::words + 1350, 76}, true},
+    {"cache", "path", std::string_view{carried::words + 1426, 48}, true},
+    {"out", "path", std::string_view{carried::words + 1474, 46}, true},
+    {"follow", "string", std::string_view{carried::words + 1520, 47}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_effect_check{{
     "{\"op\":\"effect.check\",\"files\":[\"modules/projects/mrender/tool/tests/data/scanlines.effect.xdef.json\"]}",
@@ -76,10 +82,10 @@ inline constexpr std::array<std::string_view, 1> steps_check_the_device_against_
     "{\"op\":\"conformance.run\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 4> guide_tasks{{
-    {"know-the-device", "Say which device draws", steps_know_the_device, "A software device is slower, never less exact. Headless machines use a software device (lavapipe: `OMUI_VULKAN_LIBRARY`, `OMUI_GPU_VIDEO_DRIVER=offscreen`, as the tests do)."},
-    {"check-an-effect", "Compile an effect and read its parameters, or every problem at file, line and column", steps_check_an_effect, "An effect is two files: `<name>.effect.xdef.ts` (its name, parameters with ranges and reach; the tool reads its JSON, `xdef snapshot`) and its Slang fragment shader written against the effect template (mrender.effect). Read an existing one first, then write or change the two files. `effect.check` comes with every problem at its file, line and column, slangc's included; a shader that binds more than the template offers is refused."},
-    {"look-at-an-effect", "Draw an effect at the ends of a parameter's range, before and after side by side", steps_look_at_an_effect, "`effect.preview` with `param` values across each parameter's range, on the test card and on a picture that matters (`image`): look at the before | after strip, at edges, flats, gradients and fine lines. The strip shows the change asked for at the parameter's ends, not only at its default. Record the commands and the pictures' paths."},
-    {"check-the-device-against-the-cpu", "Run the render contract's conformance suite on this machine's device", steps_check_the_device_against_the_cpu, "After a renderer change, `conformance.run` passes on this device: every case is within its tolerance of the CPU reference, and failing cases leave both pictures to look at."},
+    {"know-the-device", "Say which device draws", steps_know_the_device, std::string_view{carried::words + 1567, 173}},
+    {"check-an-effect", "Compile an effect and read its parameters, or every problem at file, line and column", steps_check_an_effect, std::string_view{carried::words + 1740, 433}},
+    {"look-at-an-effect", "Draw an effect at the ends of a parameter's range, before and after side by side", steps_look_at_an_effect, std::string_view{carried::words + 2173, 334}},
+    {"check-the-device-against-the-cpu", "Run the render contract's conformance suite on this machine's device", steps_check_the_device_against_the_cpu, std::string_view{carried::words + 2507, 172}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Check and preview pixel effects through the real GPU renderer, run the render contract's conformance suite on this machine's device, describe the device, look at a glTF model beside another renderer's picture of it. Each operation is the `mrender` command (`effect.check` is `mrender effect.check --files FILE …`, `conformance.run` is `mrender conformance.run`): one JSON answer, exit 0 done, 1 failed with why, 2 a wrong command. Drawing an application is its host's (its `capture`); the renderer's API is the library's, and effects are compiled by mlibs.shader.", guide_tasks};
 }  // namespace mrender::tool

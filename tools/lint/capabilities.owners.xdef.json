@@ -330,23 +330,11 @@
       "skip": [
         "generated"
       ],
-      "allow": [
-        {
-          "path": "hanim:modules/document/src/combine.cpp",
-          "why": "live combining, by the outlines' polygons",
-          "until": "regions there too (closing design §17)"
-        },
-        {
-          "path": "mstudio:modules/vector/src/vector.cpp",
-          "why": "the vector tools' combining, by the outlines' polygons",
-          "until": "regions there too (closing design §17)"
-        }
-      ],
-      "pattern": "\\bcombine_curves\\s*\\(|\\bClipper(64|D|Offset)\\b",
+      "pattern": "\\bClipper(64|D|Offset)\\b|\\bBooleanOp\\s*\\(",
       "pattern_doc": "Outlines of the plane combined some other way than as regions.",
       "sample": {
         "path": "modules/projects/omui/components/canvas/src/lasso.cpp",
-        "text": "const auto both = geom::combine_curves(one.view(), other.view(), geom::Combine::unite);"
+        "text": "const auto both = Clipper2Lib::BooleanOp(ClipType::Union, FillRule::NonZero, one, other);"
       }
     }
   ]

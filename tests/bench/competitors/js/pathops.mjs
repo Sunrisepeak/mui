@@ -1,4 +1,4 @@
-// Skia's PathOps on the outlines mlibs.geom.outline combines (its outline_test compares the areas): the cases
+// Skia's PathOps on the outlines mlibs.geom combines (its tests/region_polygons_test.cpp compares the areas): the cases
 // are made here from fixed numbers, combined by Path2D.op (@napi-rs/canvas, Skia's PathOps), and written with
 // their results as SVG path data to modules/base/geom/tests/data/pathops.json.
 //

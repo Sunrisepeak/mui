@@ -260,6 +260,31 @@ static UTest cases{"studio.world", [] {
         expect(surface.row(150)[240].g > 120 && surface.row(150)[240].r < 30) << static_cast<int>(surface.row(150)[240].g);
     };
 
+    "a document written as code: evaluated with what it imports, the same document as its JSON; what it is not is said"_test = [] {
+        const auto directory = temp_dir() / "world-code";
+        std::error_code error;
+        std::filesystem::create_directories(directory, error);
+        const auto write = [&](std::string_view name, std::string_view text) { expect(mcpplibs::os::fs::write_atomic(directory / name, text).has_value()); };
+        write("stage.ts", R"(import type { WorldNode } from "hanim/define";
+export const balls = (count: number): WorldNode[] => Array.from({ length: count }, (_, index) => ({ id: `ball-${index}`, mesh: { sphere: 0.2 }, at: [index, 0, 0] }));
+)");
+        write("three.animation.xdef.ts", R"(import { defineAnimation } from "hanim/define";
+import { balls } from "./stage";
+export default defineAnimation({ size: [320, 200], objects: [], world: { nodes: balls(3) }, program: { do: "wait", duration: 1 } });
+)");
+        write("not.animation.xdef.ts", R"(import { defineTimeline } from "hanim/define";
+export default defineTimeline({ name: "a" });
+)");
+        const auto text = studio::Studio::text_of(directory / "three.animation.xdef.ts");
+        expect(fatal(text.has_value())) << (text ? "" : text.error());
+        const auto read = hanim::document::read(*text, studio::extensions());
+        expect(fatal(read.has_value())) << (read ? "" : hanim::document::to_text(read.error()));
+        expect(read->world->nodes.size() == 3 && read->world->nodes[2].id == "ball-2" && read->world->nodes[2].at.x == 2 && read->width == 320);
+        const auto other = studio::Studio::text_of(directory / "not.animation.xdef.ts");
+        expect(!other && other.error().contains("defines a timeline"));
+        expect(!hanim::document::read(R"({"$format": "animation@2", "animation": {}})", studio::extensions()).has_value());
+    };
+
     "a world's problems where they are"_test = [] {
         const auto wrong = hanim::document::read(R"({"version": 1, "objects": [], "world": {"nodes": [{"id": "a", "mesh": {"cone": 1}}, {"id": "a", "mesh": {"surface": {"y": "sin(x"}}}]},
             "program": {"do": "turn_to", "node": "b", "to": [0, 0, 0, 0]}})", studio::extensions());

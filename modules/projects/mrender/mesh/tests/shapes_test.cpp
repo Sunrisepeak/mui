@@ -74,6 +74,30 @@ static UTest cases{"mrender.mesh shapes", [] {
         }
     };
 
+    "a zoom onto a ball, frame by frame: at most a hundred thousand triangles, and most frames make none"_test = [] {
+        World world;
+        world.put(geom::Form::sphere, {0, 0, 0});
+        const math::Vec3 under = math::normalized(math::Vec3{0.31f, 0.52f, 0.8f});
+        mesh::Shapes shapes;
+        const geom::Drawn* before = nullptr;
+        std::size_t frames = 0, cuts = 0, most = 0;
+        std::vector<double> took;
+        for (float clear = 8; clear > 1e-4f; clear *= 0.97f, ++frames) {
+            const scene::View view = {.view = math::look_at(under * (0.5f + clear), under * 0.5f, {0, 1, 0}), .projection = math::perspective_reversed(0.87f, 1.6f, clear * 1e-6f)};
+            const auto began = std::chrono::steady_clock::now();
+            shapes.cut(world.standing, world.scene, view, 1080);
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+            const geom::Drawn* now = shapes.places()[world.scene.find(1)->mesh].get();
+            if (now != before) ++cuts, took.push_back(ms);
+            if (now != before) { const geom::Cuts cuts_probe = geom::cuts_for(geom::Form::sphere, {.eye = math::widened(under * (0.5f + clear)), .pixels = 1160, .nearest = clear * 1e-6}); std::println("PROBE clear {:.4f} {} triangles {:.2f} ms  unbounded {} x {}", clear, now->mesh.mesh.triangles(), ms, cuts_probe.at[0].size(), cuts_probe.at[1].size()); }
+            before = now, most = std::max(most, now->mesh.mesh.triangles());
+        }
+        std::ranges::sort(took);
+        std::println("    {} frames, {} of them cut the ball again: {:.2f} ms at the median, {:.2f} at most; at most {} triangles", frames, cuts, took[took.size() / 2], took.back(), most);
+        expect(lt(most, std::size_t{100'000}));
+        expect(lt(cuts * 3, frames)) << cuts;
+    };
+
     "the part a ray meets, and none where it meets nothing or the shape is hidden"_test = [] {
         World world;
         world.put(geom::Form::cylinder, {0, 0, 0}, 2);

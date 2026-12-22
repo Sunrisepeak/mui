@@ -18,9 +18,9 @@
 // eye is nearest to, so that no corner far away decides where a place close by is drawn.
 //
 // A mesh is always the whole form, closed: what a view does not have, or the form itself hides, is coarse, not absent. Two faces that meet are cut at
-// the same places. The cuts are a function of the form and the view alone, whatever was seen before, and are made at
-// halves of halves: one mesh does for the views of a zoom until the next halving, and both are within the tenth of a
-// pixel, so the step from one to the other is not seen. Corners are worked out in doubles and given from a middle where
+// the same places. The cuts are a function of the form and the view alone, whatever was seen before, and there are
+// four counts of them to a doubling: one mesh does for the views of a zoom until the next count, and both are within the
+// tenth of a pixel, so the step from one to the other is not seen. Corners are worked out in doubles and given from a middle where
 // the eye is nearest: floats then err by a share of how far a corner is from there, which is a share of how far it is from
 // the eye, and a shape kilometres across is held to a small part of a pixel where a tenth of a millimetre of it fills the
 // view.

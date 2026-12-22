@@ -96,16 +96,27 @@ std::vector<double> closing_on(double about, double step) {
     return out;
 }
 
-// Places from 0 to 1 every `coarse`, and every `fine` from `from` to `to` (past 1: once round again).
-std::vector<double> finer_in(double coarse, double fine, double from, double to) {
+// How many cuts a round way takes for each to be no longer than `wanted`: 16, 32 or 48, then four counts to a doubling (64,
+// 80, 96, 112, 128, 160 …), all of them multiples of 16. Fewer counts would be changed less often as a view comes nearer,
+// and be further from what is wanted: with doublings alone a ball has up to four times the pieces it needs.
+std::uint32_t count_for(double wanted) noexcept {
+    constexpr double most = 0x1p30;
+    const double least = std::clamp(1 / std::max(wanted, 1e-300), 16.0, most);
+    double doubled = 64;
+    while (doubled < least) doubled *= 2;
+    const double step = doubled <= 64 ? 16 : doubled / 8;
+    return static_cast<std::uint32_t>(std::ceil(least / step) * step);
+}
+
+// Places from 0 to 1, `coarse` of them all the way and `fine` of them from `from` to `to` (past 1: once round again), begun
+// and ended at eighths of a sixteenth, so that they move by some pieces at a time and not with every step of the eye.
+std::vector<double> finer_in(std::uint32_t coarse, std::uint32_t fine, double from, double to) {
     std::vector<double> out;
-    for (double at = 0; at <= 1; at += coarse) out.push_back(at);
-    if (fine < coarse) {
-        const double first = std::floor(from / (16 * fine)) * 16, last = std::min(std::ceil(to / (16 * fine)) * 16, first + 1 / fine);
-        for (double count = first; count <= last; ++count) {
-            const double at = count * fine;
-            out.push_back(at > 1 ? at - 1 : at);
-        }
+    for (std::uint32_t at = 0; at <= coarse; ++at) out.push_back(static_cast<double>(at) / coarse);
+    if (fine > coarse) {
+        constexpr double together = 8;
+        const double first = std::floor(from * fine / together) * together, last = std::min(std::ceil(to * fine / together) * together, first + fine);
+        for (double count = first; count <= last; ++count) out.push_back((count > fine ? count - fine : count) / fine);
     }
     std::ranges::sort(out);
     const auto same = std::ranges::unique(out);
@@ -171,7 +182,7 @@ Cuts cuts_for(Form form, const Asked& asked) {
     const Vec3d extent{std::abs(asked.size.x), std::abs(asked.size.y), std::abs(asked.size.z)};
     const double large = std::max({extent.x, extent.y, extent.z}), reach = length(asked.size) / 2, away = length(asked.eye) - reach;
     // One that is not large in the picture is cut alike all over: its cuts are few, and do for all of its kind.
-    constexpr double large_in_picture = 1024;
+    constexpr double large_in_picture = 256;  // half across, in pixels
     out.even = away > 0 && asked.pixels * reach <= large_in_picture * away;
     for (std::vector<double>& one : out.at) one = {0, 1};
     // How far the mesh may be from a form of size 1, seen from `near`; and the step of a number that leaves it so: a flat
@@ -179,11 +190,11 @@ Cuts cuts_for(Form form, const Asked& asked) {
     const auto step_for = [&](double bend, double near, double share) { return bend > 0 ? std::sqrt(share * asked.apart * near / (std::max(asked.pixels, 1e-12) * large * bend)) : 1.0; };
     const auto [bend_u, bend_v] = bend_of(form);
     const double share = bend_v > 0 ? 4 : 8;
-    constexpr double coarse_u = 1.0 / 16, coarse_v = 1.0 / 8;
+    constexpr std::uint32_t coarse_u = 16, coarse_v = 8;
     if (out.even) {
         const double near = std::max(away, asked.nearest);
-        if (bend_u > 0) out.at[0] = finer_in(coarse_u, halving(step_for(bend_u, near, share)), 0, 1);
-        if (bend_v > 0) out.at[1] = finer_in(coarse_v, halving(step_for(bend_v, near, share)), 0, 1);
+        if (bend_u > 0) out.at[0] = finer_in(coarse_u, count_for(step_for(bend_u, near, share)), 0, 1);
+        if (bend_v > 0) out.at[1] = finer_in(coarse_v, count_for(step_for(bend_v, near, share)), 0, 1);
         return out;
     }
     // The eye in the form's own axes, the form 1 across.
@@ -202,8 +213,8 @@ Cuts cuts_for(Form form, const Asked& asked) {
             // Toward a ball's poles its rounds are small: how much they stand out goes with the square of how far off the pole.
             double widest = 1;
             if (bend_v > 0) widest = seen.above <= 0.5 && seen.below >= 0.5 ? 1 : std::max(circle(seen.above * 0.5).second, circle(seen.below * 0.5).second);
-            out.at[0] = finer_in(coarse_u, halving(step_for(bend_u * widest * widest, seen.near, share)), from, to);
-            if (bend_v > 0) out.at[1] = finer_in(coarse_v, halving(step_for(bend_v, seen.near, share)), seen.above, seen.below);
+            out.at[0] = finer_in(coarse_u, count_for(step_for(bend_u * widest * widest, seen.near, share)), from, to);
+            if (bend_v > 0) out.at[1] = finer_in(coarse_v, count_for(step_for(bend_v, seen.near, share)), seen.above, seen.below);
         }
     }
     if (form == Form::sphere) {
@@ -239,6 +250,9 @@ ClusteredMesh mesh_of(Form form, const Cuts& cuts) {
     };
     const auto lay = [&](int face, const std::vector<double>& across, const std::vector<double>& along) {
         const auto first = static_cast<std::uint32_t>(mesh.positions.size());
+        const std::size_t more = across.size() * along.size();
+        mesh.positions.reserve(first + more), mesh.normals.reserve(first + more), mesh.tangents.reserve(first + more), mesh.uvs.reserve(first + more);
+        mesh.indices.reserve(mesh.indices.size() + more * 6);
         std::vector<std::pair<double, double>> about, down;
         for (const double u : across) about.push_back(about_of(form, u));
         for (const double v : along) down.push_back(down_of(form, v));
@@ -309,7 +323,7 @@ public:
         // (`before` is this shape's own, so a `CutForm`.)
         if (before && static_cast<const CutForm&>(*before).cuts == cuts) return before;
         if (!cuts.even) return made(std::move(cuts));
-        // One for all that are seen from as far: there are no more of them than halvings.
+        // One for all that are seen from as far: there are four of them to a doubling of the cuts, no more.
         const std::scoped_lock lock(mutex_);
         for (const auto& one : alike_)
             if (one->cuts == cuts) return one;

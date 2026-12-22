@@ -555,7 +555,7 @@ struct Web::Impl {
         last_frame = now;
         std::array<InputAttribution, 1> attribution;
         if (given && agent_end > agent_begin) {
-            attribution[0] = {agent_begin, agent_end, given->actor, given->session};
+            attribution[0] = {agent_begin, agent_end, given->actor, given->session, given->from};
             in.attribution = attribution;
         }
         FrameOutput out = runtime->frame(in);

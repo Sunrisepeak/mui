@@ -110,12 +110,14 @@ struct ProtocolOptions {
     AgentRestrictions session_limits;
 };
 
-// A frame's worth of an agent's input, and who gives it (the actions it
-// performs are theirs: Runtime::set_input_actor).
+// A frame's worth of an agent's input, who gives it (the actions it
+// performs are theirs: Runtime::set_input_actor) and from whose devices — its
+// own virtual ones, or the system's (D-419).
 struct AgentInput {
     std::vector<InputEvent> events;
     Actor                   actor;
     std::shared_ptr<const AgentSession> session;
+    InputFrom               from = InputFrom::virtual_devices;
 };
 
 class Protocol {
@@ -146,6 +148,9 @@ public:
     // takes one batch a frame (an empty batch is a frame with none); none
     // when nothing waits.
     [[nodiscard]] std::optional<AgentInput> take_input();
+    // The same over several connections' protocols: one frame of one participant's, participants taking turns
+    // (`turn`: whose went last), each one's requests in the order they came.
+    [[nodiscard]] static std::optional<AgentInput> take_input(std::span<Protocol* const> protocols, std::string& turn);
 
 private:
     struct Wait {
@@ -166,6 +171,9 @@ private:
         std::size_t                         journal = 0;
         Value::List                         pressed;
         Invocation                          call;
+        InputFrom                           from = InputFrom::virtual_devices;
+        std::uint64_t                       order = 0;  // of all requests of this process: a participant's in turn
+        std::vector<InputNotice>            told;       // what was refused of it, or taken from it
     };
     // A `reload` sampling the motion it started (W2): the time held, stepped a
     // sample a frame, each picture against the one before, until two in a row
@@ -181,6 +189,7 @@ private:
         int                 left = 12, still = 0;
         bool                held = false;  // the protocol holds the time (the agent did not already)
     };
+    [[nodiscard]] std::optional<AgentInput> take_frame(std::uint64_t order);  // the next frame of that request
     void ensure_session();
     void poll_reloads();
     [[nodiscard]] std::optional<Envelope> denied(const Invocation& call, Effect effect) const;
@@ -195,6 +204,7 @@ private:
     const AgentAccess* session_access_ = nullptr;
     std::vector<Wait> waits_;
     std::deque<Delivery> deliveries_;
+    std::string          turn_;  // whose frame went last
     std::vector<Reload> reloads_;
     bool person_records_ = false;  // the person said yes to reading their input (W12)
 };

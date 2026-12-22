@@ -142,6 +142,7 @@ void Runtime::Impl::destroy(NodeId id) {
     if (m.type->destroy) m.type->destroy(m.instance);
     if (pointed_by == id) pointed_out.clear(), pointed_by = {};  // what it pointed out goes with it
     std::erase(action_followers, id);
+    std::erase(presence_followers, id);
     for (auto& c : m.channels)
         if (anims.valid(c)) anims.remove(c);
     for (Node::PropAnimation& a : m.prop_animations)

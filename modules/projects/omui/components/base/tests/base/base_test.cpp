@@ -608,6 +608,32 @@ static UTest cases{"ui.base", [] {
         expect(!open.peek() && results.size() == 3);
     };
 
+    "tooltip: the person's alone — an agent's own pointer on the button shows none, and takes the person's away from no one"_test = [] {
+        Headless h(options());
+        h.mount("main", column({.padding = 40, .gap = 8}, {
+                                   row({.id = "bar"}, {
+                                       button({.id = "save", .text = "Save"}),
+                                       tooltip({.id = "tip", .delay = 0.5, .text = "Save the document (Ctrl+S)"}),
+                                   }),
+                               }));
+        h.settle();
+        const Point save = bounds(h, "main/bar/save").center();
+        const auto agent = [&](Point at) {
+            std::vector<InputEvent> events{PointerEvent{.position = at}};
+            const std::array<InputAttribution, 1> mine{{{0, 1, {"agent", "ada", {}}, {}, InputFrom::virtual_devices}}};
+            (void)h.runtime().frame({.events = events, .attribution = mine});
+        };
+        agent(save);
+        h.advance(seconds(1));
+        expect(h.tree().find({.role = Role::tooltip}).empty()) << "no tooltip for an agent's pointer";
+        h.move(save);
+        h.advance(seconds(1));
+        expect(!h.tree().find({.role = Role::tooltip}).empty()) << "the person's";
+        agent({1, 1});
+        h.settle();
+        expect(!h.tree().find({.role = Role::tooltip}).empty()) << "an agent's pointer leaving takes nothing away";
+    };
+
     "tooltip: after a delay on hover, gone on leave"_test = [] {
         Headless h(options());
         h.mount("main", column({.padding = 40, .gap = 8}, {

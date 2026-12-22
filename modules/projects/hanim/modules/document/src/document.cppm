@@ -234,13 +234,23 @@ struct MeshSpec {
     CloudSpec cloud;
 };
 // What the character in a node's glTF file does (hanim.skeleton's `Performance`, by the file's names): its clips one
-// after another, joints turned beyond them by keys, what it looks at and what its limbs reach for — other nodes, or
+// after another — other files' too, by their joints' names — and some on a part of its body over them; where it goes on
+// which gaits; joints turned beyond what plays by keys; what it looks at and what its limbs reach for — other nodes, or
 // places in the world. Times are the document's; the pose at one is a function of it, so a moment is sought as played.
 struct CharacterSpec {
     struct Play {
         std::string clip;
         double start = 0, speed = 1, fade = 0.3;  // a clip's start, how fast, the seconds it is gone over to in
         bool loop = true;
+        std::string on;                      // a joint: on it and what hangs on it alone, over the rest (empty: all of it)
+        double mix = 1;
+        std::optional<double> until;         // from when it is left (a part's)
+    };
+    // From `start` it goes to a place of the ground [x, z] on a gait (a clip of `gaits`; empty: the first).
+    struct Go {
+        double start = 0;
+        Vec2 to{};
+        std::string gait;
     };
     struct Key {
         double time = 0;
@@ -274,7 +284,11 @@ struct CharacterSpec {
         std::optional<double> start, until;  // from when, and until when (none: always)
         double fade = 0.4;                   // the seconds it is come to and left in
     };
+    std::vector<std::string> clips;          // other glTF files beside the document whose clips play on this skeleton
     std::vector<Play> plays;
+    std::vector<std::string> gaits;          // clips that walk, jog, run (none: the clips so named)
+    std::vector<Go> goes;                    // where it goes; none: it stays at the node
+    std::array<std::string, 2> feet{};       // the ankles (empty: foot_l and foot_r)
     std::vector<Turn> turns;
     std::vector<Look> looks;
     std::vector<Reach> reaches;

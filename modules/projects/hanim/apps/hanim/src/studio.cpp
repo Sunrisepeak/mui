@@ -134,11 +134,17 @@ struct WorldScene {
     struct Placed {
         std::string            node;
         mrender::scene::Id     anchor = 0;
+        mlibs::math::Mat4      placed;  // where the node is written to stand
         std::uint32_t          mesh_base = 0;
         Character              character;
     };
     std::vector<Placed> characters;
 };
+// Where a node is written to stand: what one that goes goes from.
+mlibs::math::Mat4 placed_of(const NodeSpec& node) {
+    const auto three = [](const Vec3& one) { return mlibs::math::Vec3{static_cast<float>(one.x), static_cast<float>(one.y), static_cast<float>(one.z)}; };
+    return mlibs::math::translation(three(node.at)) * mlibs::math::rotation(node.rotation) * mlibs::math::scaling(three(node.scale));
+}
 // A node that is a shape, and how large; no shape: it is a mesh (`mesh_of`) or draws none.
 struct Sized {
     std::shared_ptr<const mlibs::geom::Shape> shape;
@@ -239,12 +245,18 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
             const std::vector<mrender::scene::Instance> instances = imported->instances;
             const std::size_t file_meshes = imported->meshes.size();
             if (node.character) {
-                auto made = Character::make(*node.character, std::move(*imported), std::format("/world/nodes/{}", index));
+                std::vector<std::pair<std::string, mrender::asset::Imported>> more;
+                for (std::size_t each = 0; each < node.character->clips.size(); ++each) {
+                    const std::string& file = node.character->clips[each];
+                    if (auto other = mrender::asset::gltf_file(directory / file, {.optimise = false})) more.emplace_back(file, std::move(*other));
+                    else problems.push_back({std::format("/world/nodes/{}/character/clips/{}", index, each), std::format("{}: {}", file, other.error())});
+                }
+                auto made = Character::make(*node.character, std::move(*imported), more, placed_of(node), std::format("/world/nodes/{}", index));
                 if (!made) {
                     std::ranges::move(made.error(), std::back_inserter(problems));
                     continue;
                 }
-                out.characters.push_back({.node = node.id, .anchor = id, .mesh_base = mesh_base, .character = std::move(*made)});
+                out.characters.push_back({.node = node.id, .anchor = id, .placed = placed_of(node), .mesh_base = mesh_base, .character = std::move(*made)});
                 out.meshes.resize(out.meshes.size() + file_meshes);
             } else {
                 for (auto& made : imported->meshes) out.meshes.push_back(std::move(made));
@@ -538,6 +550,13 @@ struct Studio::Data {
             // For points and the air, which only add light, a lamp's strength levels off: ten times the glow is not ten times
             // the light in the picture.
             stage->lamps.push_back({.at = lamp.at, .colour = lamp.colour * (lamp.intensity / (1 + 0.5f * lamp.intensity)), .reach = one.reach});
+        }
+        // Each that goes stands where it has come to, its file's parts with it, before any looks at where another is.
+        for (const WorldScene::Placed& one : stage->characters) {
+            if (!one.character.goes()) continue;
+            const mlibs::math::Mat4 now = one.placed * one.character.moved(time.count());
+            static_cast<void>(stage->scene.move(one.anchor, now));
+            for (const mrender::scene::Instance& instance : one.character.file().instances) static_cast<void>(stage->scene.move(instance.id, now * instance.world));
         }
         for (WorldScene::Placed& one : stage->characters) {
             const auto* anchor = stage->scene.find(one.anchor);
@@ -980,6 +999,8 @@ std::expected<std::vector<Studio::CharacterState>, Problems> Studio::characters(
                 if (turn.joint == joint) made.turned = skeleton::turned(turn, d.moment(time).count());
         }
         for (const skeleton::Clip& clip : performer.rig().clips) state.clips.push_back({clip.name, clip.duration});
+        if (performer.way()) state.speed = performer.way()->speed(d.moment(time).count());
+        state.unfitted.assign(one.character.unfitted().begin(), one.character.unfitted().end());
         const auto spec = std::ranges::find(d.document.world->nodes, one.node, &NodeSpec::id);
         for (std::size_t index = 0; index < spec->character->looks.size(); ++index) state.looks.push_back({spec->character->looks[index].name, performer.unseen()[index]});
         for (std::size_t index = 0; index < spec->character->reaches.size(); ++index) state.reaches.push_back({spec->character->reaches[index].name, performer.apart()[index]});

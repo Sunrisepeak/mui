@@ -33,6 +33,7 @@ namespace hanim::document {
   struct TextPiece {
     std::string path;
     Vec2 at{…};
+    double baseline = 0;
   };
   struct GradientSpec {
     bool radial = false;
@@ -129,7 +130,7 @@ namespace hanim::document {
     double swirl = 0, sweep = 0.4;
     double speed = 2.5, spread = 1.5, gravity = 2;
   };
-  enum class MeshKind : std::uint8_t { box, sphere, cylinder, surface, axes, gltf, cloud };
+  enum class MeshKind : std::uint8_t { box, sphere, cylinder, plate, surface, axes, gltf, cloud };
   struct CloudSpec {
     std::uint32_t count = 20000;
     double size = 0.012;
@@ -147,6 +148,8 @@ namespace hanim::document {
     double radius = 0.5;
     double height = 1;
     double length = 1.5;
+    double thickness = 0.1, unit = 1;
+    Vec2 origin{…};
     std::string data;
     GraphRange x{…}, z{…};
     int cells = 32;
@@ -157,6 +160,14 @@ namespace hanim::document {
       std::string clip;
       double start = 0, speed = 1, fade = 0.3;
       bool loop = true;
+      std::string on;
+      double mix = 1;
+      std::optional<double> until;
+    };
+    struct Go {
+      double start = 0;
+      Vec2 to{…};
+      std::string gait;
     };
     struct Key {
       double time = 0;
@@ -189,7 +200,11 @@ namespace hanim::document {
       std::optional<double> start, until;
       double fade = 0.4;
     };
+    std::vector<std::string> clips;
     std::vector<Play> plays;
+    std::vector<std::string> gaits;
+    std::vector<Go> goes;
+    std::array<std::string, 2> feet{…};
     std::vector<Turn> turns;
     std::vector<Look> looks;
     std::vector<Reach> reaches;
@@ -214,6 +229,10 @@ namespace hanim::document {
     std::optional<Vec3> focus_at;
     double aperture = 0;
     Vec3 light{…};
+    Rgba light_color{…};
+    double light_strength = 1;
+    std::optional<Rgba> ambient;
+    bool shadows = false;
     std::vector<NodeSpec> nodes;
   };
   class Combining;

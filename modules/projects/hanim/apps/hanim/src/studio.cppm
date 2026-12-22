@@ -150,6 +150,8 @@ public:
         std::vector<Joint> joints;  // parents first
         std::vector<Clip> clips;
         std::vector<Held> looks, reaches;
+        double speed = 0;                   // metres a second it goes at (0: it stands)
+        std::vector<std::string> unfitted;  // joints of its other files' clips that its skeleton has not
     };
     [[nodiscard]] std::expected<std::vector<CharacterState>, Problems> characters(seconds time);
     // The world at `time` drawn on a device: the mesh pass's GPU path (mrender.mesh.gpu, the contract the CPU

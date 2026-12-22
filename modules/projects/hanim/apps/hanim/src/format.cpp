@@ -97,8 +97,11 @@ constexpr std::array parts{
   "program": {"do": "sequence", "items": [{"do": "flow_to", "node": "dust", "form": {"torus": [1, 0.3]}, "swirl": 2, "duration": 1.5}, {"do": "flow_to", "node": "dust", "form": {"text": {"text": "hi", "height": 1}}}, {"do": "flow_to", "node": "dust", "form": {"surface": {"y": "0.3*sin(2x+z)", "x": [-3, 3], "z": [-2, 2], "travel": [0.5, 0]}}},
     {"do": "flow_to", "node": "dust", "form": {"ball": 1}}, {"do": "flow_to", "node": "dust", "form": {"box": [1, 1, 1]}}, {"do": "flow_to", "node": "dust", "form": {"ring": [1, 0.2]}}, {"do": "burst", "node": "dust", "from": [1, 0, 0], "speed": [2.5, 1.5], "gravity": 2, "color": "#ff8a3d", "duration": 1.4}]})json"},
     FormatPart{"character", "a glTF's figure that walks, looks and reaches",
-        "On a node whose mesh is a skinned `gltf`: `character` {\"plays\": the file's clips [{\"clip\", \"start\", \"fade\", \"speed\", \"loop\"}], \"turns\": [{\"joint\", \"keys\": [{\"time\", \"to\": a rotation}]}], \"looks\": [{\"name\", \"joint\", \"at\": a node or [x, y, z], \"joints\": how many turn with it, \"mix\": 0 … 1, \"start\", \"until\": from when to when, \"fade\": the seconds it is come to and left in}], \"reaches\": [{\"name\", \"joint\", \"to\": a node or [x, y, z], \"mix\", \"start\", \"until\", \"fade\"}]}. `document.character` tells the file's joints and clips, and the pose at a moment. "
-        "The example `character-reach` is one whole (`document.example`).",
+        "On a node whose mesh is a skinned `gltf`: `character` {\"clips\": [other glTF files beside the document whose clips play on this skeleton by its joints' names], "
+        "\"plays\": clips [{\"clip\", \"start\", \"fade\", \"speed\", \"loop\"; on a part of the body over the rest: \"on\" a joint, \"mix\", \"until\"}] (carrying with the arms while the legs walk), "
+        "\"goes\": [{\"to\": [x, z] of the ground, \"start\", \"gait\"}] (it walks there on its gait's own speed, feet kept where they come down; `gaits`: its clips that walk, jog, run, slow to fast; "
+        "do not move a node that goes with `place_to`), \"turns\": [{\"joint\", \"keys\": [{\"time\", \"to\": a rotation}]}], \"looks\": [{\"name\", \"joint\", \"at\": a node or [x, y, z], \"joints\": how many turn with it, \"mix\": 0 … 1, \"start\", \"until\": from when to when, \"fade\": the seconds it is come to and left in}], \"reaches\": [{\"name\", \"joint\", \"to\": a node or [x, y, z], \"mix\", \"start\", \"until\", \"fade\"}]}. `document.character` tells the file's joints and clips, and the pose at a moment. "
+        "The examples `character-reach` and `character-walk` are whole ones (`document.example`).",
         ""},
 };
 

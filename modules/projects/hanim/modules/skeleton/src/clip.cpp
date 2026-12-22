@@ -311,4 +311,18 @@ std::optional<std::uint32_t> Rig::clip(std::string_view name) const noexcept {
     return std::nullopt;
 }
 
+Clip fitted(const Clip& clip, const Skeleton& from, const Skeleton& to, std::vector<std::string>& unmatched) {
+    Clip out{.name = clip.name, .duration = clip.duration, .key_rate = clip.key_rate, .markers = clip.markers, .tags = clip.tags};
+    out.joints.resize(to.size());
+    for (std::size_t joint = 0; joint < clip.joints.size() && joint < from.size(); ++joint) {
+        const JointChannels& channels = clip.joints[joint];
+        if (channels.translation.empty() && channels.rotation.empty() && channels.scale.empty()) continue;
+        if (const auto mine = to.find(from.names()[joint])) out.joints[*mine] = channels;
+        else if (!std::ranges::contains(unmatched, from.names()[joint])) unmatched.push_back(from.names()[joint]);
+    }
+    if (clip.root_motion)
+        if (const auto root = to.find(from.names()[clip.root_motion->joint])) out.root_motion = RootMotion{*root};
+    return out;
+}
+
 }  // namespace hanim::skeleton

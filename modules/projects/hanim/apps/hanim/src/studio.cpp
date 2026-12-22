@@ -518,6 +518,7 @@ const Extensions& extensions() {
         .graph = graph_of,
         .formulas = formulas_of,
         .world = {},
+        .combine = hanim::document::outlines(),
     };
     return made;
 }

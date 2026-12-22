@@ -1,5 +1,6 @@
-// Objects made of other objects' outlines (`combine`): what each segment of a stage shows, the outlines found from the
-// others at a moment and kept until one of them changes, and morphs with such an outline at an end.
+// Objects made of other objects' outlines (`combine`), the extension `outlines()`: their words read and checked, what
+// each segment of a stage shows, the outlines found from the others at a moment and kept until one of them changes, and
+// morphs with such an outline at an end.
 //
 // The engine animates a stand-in for a combination (its place, paint, opacity and drawing on are the track's, as any
 // object's). Where a frame is asked for, the outline is put in its place (FrameView::reshaped), so that what draws,
@@ -11,6 +12,7 @@ module hanim.document;
 import std;
 import mlibs.geom;
 import mlibs.geom.outline;
+import nlohmann.json;
 
 namespace hanim::document {
 
@@ -120,9 +122,7 @@ struct Combination {
     Outline outline;
 };
 
-}  // namespace
-
-struct Combining {
+struct Held {
     PreparedProgram plan;
     ObjectRegistry registry;                               // the outlines morphed into, captured
     std::vector<Segment> segments;                         // by the plan's segment
@@ -136,17 +136,6 @@ struct Combining {
     std::vector<Shown> shown;  // by object: a frame whose outline was replaced borrows these
     std::size_t combined = 0;
 };
-
-std::vector<std::size_t> objects_of(const std::vector<ObjectSpec>& objects, std::string_view name) {
-    std::vector<std::size_t> found;
-    for (std::size_t index = 0; index < objects.size(); ++index) {
-        const std::string_view id = objects[index].id;
-        if (id == name || (id.size() > name.size() && id.starts_with(name) && id[name.size()] == '.')) found.push_back(index);
-    }
-    return found;
-}
-
-namespace {
 
 // An outline kept as an object a morph goes into: `of`'s part with `outline` for its contours.
 std::expected<Snapshot, std::string> captured(ObjectRegistry& registry, const Snapshot& of, const Outline& outline) {
@@ -171,7 +160,7 @@ std::expected<Snapshot, std::string> captured(ObjectRegistry& registry, const Sn
 // Finds what a combination and a morph of it show: the stage's playback read at the moments asked for.
 class Finder {
 public:
-    Finder(Combining& combining, Engine& engine, PlaybackRef playback, const Stage& stage, const Stage::Seek& seek, std::optional<double>& at, double pixels)
+    Finder(Held& combining, Engine& engine, PlaybackRef playback, const Stage& stage, const Stage::Seek& seek, std::optional<double>& at, double pixels)
         : combining_(combining), engine_(engine), playback_(playback), stage_(stage), seek_(seek), at_(at), pixels_(pixels) {}
 
     // The object's frame at `time` of the program, its outline replaced where its segment says.
@@ -375,7 +364,7 @@ private:
 
     // The frame of an object's one part with `outline` for its own, squashed as its part is.
     void replace(std::size_t object, EngineFrame& frame, const Outline& outline) {
-        Combining::Shown& shown = combining_.shown[object];
+        Held::Shown& shown = combining_.shown[object];
         FrameView& view = frame.geometry;
         shown.parts.assign(view.parts.begin(), view.parts.end());
         FramePart& part = shown.parts.front();
@@ -396,7 +385,7 @@ private:
         view.reshaped = true;
     }
 
-    Combining& combining_;
+    Held& combining_;
     Engine& engine_;
     PlaybackRef playback_;
     const Stage& stage_;
@@ -405,23 +394,34 @@ private:
     double pixels_;
 };
 
-// The morph a segment plays: the object its step goes into, by the step's label.
-std::map<std::string, std::string> morphs_of(const Document& document) {
-    std::map<std::string, std::string> into;  // a morph's pointer → what it morphs into
+// The document's morphs, by each step's pointer: a segment's is found by its labels.
+std::map<std::string, std::pair<std::string, std::string>> morphs_of(const Document& document) {
+    std::map<std::string, std::pair<std::string, std::string>> into;  // a morph's pointer → the object and what it becomes
     const auto collect = [&](this const auto& self, const StepSpec& step) -> void {
-        if (step.kind == StepKind::morph) into[step.where] = step.into;
+        if (step.kind == StepKind::morph) into[step.where] = {step.object, step.into};
         for (const auto& item : step.items) self(item);
     };
     collect(document.program);
     return into;
 }
 
-}  // namespace
+// A stage's combinations, asked for its frames.
+class StageOutlines final : public Combining {
+public:
+    Held held;
+    std::expected<EngineFrame, std::string> frame(const Stage& stage, Engine& engine, PlaybackRef playback, std::size_t object, double time, const Stage::Seek& seek,
+                                                  std::optional<double>& at, double pixels) override {
+        Finder finder{held, engine, playback, stage, seek, at, pixels};
+        return finder.frame(object, time);
+    }
+    std::size_t combined() const noexcept override { return held.combined; }
+};
 
-std::expected<std::shared_ptr<Combining>, Problems> combining_of(const CombineContext& context) {
+std::expected<std::shared_ptr<Combining>, Problems> made(const CombineContext& context) {
     const auto& [document, plan, engine, playback, stage, seek] = context;
     const std::vector<ObjectSpec>& objects = document.objects;
-    auto combining = std::make_shared<Combining>();
+    auto made_for = std::make_shared<StageOutlines>();
+    Held* combining = &made_for->held;
     combining->plan = plan;
     combining->segments.resize(plan.segments().size());
     combining->combinations.resize(objects.size());
@@ -436,7 +436,7 @@ std::expected<std::shared_ptr<Combining>, Problems> combining_of(const CombineCo
         combination.now.resize(count), combination.kept.resize(count);
         combining->combinations[index] = std::move(combination);
     }
-    const std::map<std::string, std::string> into = morphs_of(document);
+    const auto into = morphs_of(document);
     const auto index_of = [&](const std::string& id) { return static_cast<std::size_t>(std::ranges::find(objects, id, &ObjectSpec::id) - objects.begin()); };
 
     // Every track walked: what each segment shows, and the morphs that have a combination at an end. The morph of one
@@ -455,7 +455,7 @@ std::expected<std::shared_ptr<Combining>, Problems> combining_of(const CombineCo
             std::size_t target = none;
             for (std::size_t node = planned.node; node != invalid_program_index; node = plan.nodes()[node].parent)
                 if (const auto found = into.find(plan.nodes()[node].label); found != into.end()) {
-                    target = index_of(found->second);
+                    target = index_of(found->second.second);
                     break;
                 }
             if (target == none) continue;
@@ -485,24 +485,126 @@ std::expected<std::shared_ptr<Combining>, Problems> combining_of(const CombineCo
         if (auto ready = finder.prepare(*morph); !ready)
             return std::unexpected(Problems{{plan.nodes()[plan.segments()[morph->segment].node].label,
                                              std::format("`{}` cannot be morphed: {}", objects[morph->object].id, ready.error())}});
-    return combining;
+    return made_for;
 }
 
-std::size_t Stage::combined() const noexcept { return combining_ ? combining_->combined : 0; }
-
-std::expected<EngineFrame, std::string> Stage::frame(Engine& engine, PlaybackRef playback, std::size_t object, double time, const Seek& seek,
-                                                     std::optional<double>& at, double pixels) const {
-    if (!combining_) {
-        if (const double moment = moment_of(object, time); at != moment) {
-            if (auto sought = seek(seconds(moment)); !sought) return std::unexpected(sought.error());
-            at = moment;
-        }
-        auto frame = engine.frame(playback, *cast.track_of[object]);
-        if (!frame) return std::unexpected(frame.error().text());
-        return *frame;
+// What others' outlines make together: which way, and of which. Whether they are there is the document's to say.
+Problems read_combination(std::string_view text, const std::string& where, ShapeSpec& shape) {
+    using Json = nlohmann::json;
+    const Json value = Json::parse(text, nullptr, false);
+    Problems problems;
+    constexpr std::string_view form = "{\"how\": \"subtract\", \"of\": [\"card\", \"lens\"]}: two objects or more, `subtract` taking each later one from the first";
+    if (!value.is_object()) return {{where, std::format("a combination is {}", form)}};
+    for (auto item = value.begin(); item != value.end(); ++item)
+        if (const std::string key = item.key(); key != "how" && key != "of" && key != "keep")
+            problems.push_back({where + "/" + key, std::format("`{}` is not a field here (fields: how, of, keep)", key)});
+    const std::string said = value.contains("how") && value["how"].is_string() ? value["how"].get<std::string>() : std::string();
+    if (const auto how = geom::combine_named(said)) shape.how = *how;
+    else problems.push_back({where + (value.contains("how") ? "/how" : ""), std::format("`how` is one of {}", geom::combine_names)});
+    if (value.contains("keep")) {
+        if (value["keep"].is_boolean()) shape.keep = value["keep"].get<bool>();
+        else problems.push_back({where + "/keep", "true or false"});
     }
-    Finder finder{*combining_, engine, playback, *this, seek, at, pixels};
-    return finder.frame(object, time);
+    if (!value.contains("of") || !value["of"].is_array() || value["of"].size() < 2 || value["of"].size() > 64) {
+        problems.push_back({where + (value.contains("of") ? "/of" : ""), std::format("`of` names two objects or more (64 at most): {}", form)});
+        return problems;
+    }
+    for (std::size_t index = 0; index < value["of"].size(); ++index) {
+        const std::string at = std::format("{}/of/{}", where, index);
+        const Json& name = value["of"][index];
+        if (!name.is_string() || name.get<std::string>().empty()) problems.push_back({at, "a nonempty string"});
+        else if (std::ranges::find(shape.of, name.get<std::string>()) != shape.of.end()) problems.push_back({at, std::format("`{}` twice: each object is named once", name.get<std::string>())});
+        else shape.of.push_back(name.get<std::string>());
+    }
+    return problems;
 }
+
+// Once every object is read: what each combination names is there and has an outline, none is made of itself, and
+// where the first of each stands (its origin).
+Problems check_combinations(Document& document) {
+    std::vector<ObjectSpec>& objects = document.objects;
+    Problems problems;
+    // What an object's outline is found from: a combination's from what it names; a morph into a combination from it.
+    std::vector<std::vector<std::pair<std::size_t, bool>>> needs(objects.size());  // (the object, by a morph)
+    bool sound = true;
+    for (std::size_t index = 0; index < objects.size(); ++index) {
+        const ShapeSpec& shape = objects[index].shape;
+        if (shape.kind != ShapeKind::combine) continue;
+        if (shape.of.size() < 2) sound = false;  // said where it was read: there is nothing to find it from
+        for (std::size_t of = 0; of < shape.of.size(); ++of) {
+            const std::string at = std::format("/objects/{}/shape/combine/of/{}", shape.written, of);
+            const std::vector<std::size_t> found = objects_of(objects, shape.of[of]);
+            if (found.empty()) {
+                const std::string& name = shape.of[of];
+                const bool node = document.world && std::ranges::find(document.world->nodes, name, &NodeSpec::id) != document.world->nodes.end();
+                const bool emitter = std::ranges::find(document.emitters, name, &EmitterSpec::id) != document.emitters.end();
+                problems.push_back({at, node      ? std::format("`{}` is a node of the world: it has no outline on the plane (name an object of `objects`)", name)
+                                        : emitter ? std::format("`{}` is an emitter: its particles have no outline (name an object of `objects`)", name)
+                                                  : std::format("no object `{}`", name)});
+                sound = false;
+                continue;
+            }
+            for (const std::size_t one : found) {
+                if (objects[one].shape.kind == ShapeKind::graph) {
+                    problems.push_back({at, std::format("`{}` is a graph: lines on axes, not an outline (draw the region as a `path`)", shape.of[of])});
+                    sound = false;
+                }
+                needs[index].emplace_back(one, false);
+            }
+        }
+    }
+    const auto index_of = [&](const std::string& id) { return static_cast<std::size_t>(std::ranges::find(objects, id, &ObjectSpec::id) - objects.begin()); };
+    for (const auto& [step, into] : morphs_of(document)) {
+        const std::size_t from = index_of(into.first), to = index_of(into.second);
+        if (from < objects.size() && to < objects.size() && objects[to].shape.kind == ShapeKind::combine) needs[from].emplace_back(to, true);
+    }
+    if (!sound) return problems;
+    // No ring: an object's outline is never found from itself.
+    std::vector<char> seen(objects.size(), 0);  // 1: on the way down, 2: done
+    std::vector<std::pair<std::size_t, bool>> way;
+    const auto down = [&](this const auto& self, std::size_t index) -> bool {
+        seen[index] = 1;
+        for (const auto& [next, morphed] : needs[index]) {
+            way.emplace_back(index, morphed);
+            if (seen[next] == 1) {
+                std::string ring;
+                const auto begins = std::ranges::find(way, next, &std::pair<std::size_t, bool>::first);
+                for (auto step = begins; step != way.end(); ++step) ring += std::format("{}{}", objects[step->first].id, step->second ? " (morphs into) → " : " → ");
+                ring += objects[next].id;
+                const auto at = std::ranges::find_if(begins, way.end(), [&](const auto& step) { return objects[step.first].shape.kind == ShapeKind::combine; });
+                problems.push_back({std::format("/objects/{}/shape/combine", objects[at == way.end() ? next : at->first].shape.written),
+                                    std::format("a ring: {}. An object is not made of itself: name another, or morph into a copy", ring)});
+                return false;
+            }
+            if (!seen[next] && !self(next)) return false;
+            way.pop_back();
+        }
+        seen[index] = 2;
+        return true;
+    };
+    for (std::size_t index = 0; index < objects.size(); ++index)
+        if (!seen[index] && !down(index)) return problems;
+    // Where each stands: where the first of its `of` does (a split text: where the text does).
+    std::vector<char> stands(objects.size(), 0);
+    const auto where = [&](this const auto& self, std::size_t index) -> Vec2 {
+        ObjectSpec& object = objects[index];
+        if (object.shape.kind != ShapeKind::combine) return object.at;
+        if (!stands[index]) {
+            stands[index] = 1;
+            const std::size_t one = objects_of(objects, object.shape.of.front()).front();
+            const Vec2 own = self(one);
+            // A split text's pieces stand about it, and remember where it does.
+            object.shape.origin = objects[one].id == object.shape.of.front() ? own : objects[one].shape.origin;
+            if (!object.shape.placed) object.at = object.shape.origin;
+        }
+        return object.at;
+    };
+    for (std::size_t index = 0; index < objects.size(); ++index) (void)where(index);
+    return problems;
+}
+
+}  // namespace
+
+Outlines outlines() { return {.read = read_combination, .check = check_combinations, .make = made}; }
 
 }  // namespace hanim::document

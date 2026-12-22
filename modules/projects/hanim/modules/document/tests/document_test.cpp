@@ -1,6 +1,7 @@
 // hanim.document alone, as a page's player has it (no extensions): a document read, made and recorded at any moment in
 // any order; every problem at once, each where it is; a formula, a graph and a world refused with what to do instead;
-// objects made of other objects' outlines (`combine`), followed through their moves and morphs.
+// objects made of other objects' outlines (`combine`, the extension `outlines()`), followed through their moves and
+// morphs, and refused without it.
 import std;
 import hanim.document;
 import mlibs.geom;
@@ -32,6 +33,12 @@ std::string at(document::Player& player, double time) {
     return mrender::encode(list);
 }
 std::optional<document::Player> opened(std::string_view text);
+// A host with the geometry that combines outlines, and no other extension.
+const document::Extensions& geometry() {
+    static const document::Extensions made{.formula_reads = {}, .function_reads = {}, .surface_reads = {}, .text = {}, .character = {}, .formula = {}, .graph = {},
+                                           .formulas = {}, .world = {}, .combine = document::outlines()};
+    return made;
+}
 
 // The stage at a moment as pixels, over nothing.
 struct Picture {
@@ -57,7 +64,7 @@ std::string window(std::string_view how, std::string_view extra = "") {
 }
 
 std::optional<document::Player> opened(std::string_view text) {
-    auto read = document::read(text, {});
+    auto read = document::read(text, geometry());
     if (!(expect(read.has_value()) << (read ? "" : document::to_text(read.error())))) return std::nullopt;
     auto player = document::Player::open(std::move(*read));
     if (!(expect(player.has_value()) << (player ? "" : document::to_text(player.error())))) return std::nullopt;
@@ -294,7 +301,7 @@ UTest cases{"hanim.document", [] {
     "a ring, too few, a name that is not there or has no outline: each refused where it is, with the way out"_test = [] {
         const auto refused = [](std::string_view objects, std::string_view program = R"({"do": "wait", "duration": 1})", std::string_view more = "") {
             const auto read = document::read(std::format(R"json({{"version": 1, "objects": [{{"id": "a", "shape": {{"circle": 9}}, "fill": "#fff"}},
-                {{"id": "b", "shape": {{"circle": 9}}, "fill": "#fff"}}, {}], {}"program": {}}})json", objects, more, program), {});
+                {{"id": "b", "shape": {{"circle": 9}}, "fill": "#fff"}}, {}], {}"program": {}}})json", objects, more, program), geometry());
             expect(!read.has_value());
             return read ? document::Problems{} : read.error();
         };
@@ -319,12 +326,17 @@ UTest cases{"hanim.document", [] {
         expect(says(emitter, "/objects/2/shape/combine/of/1", "`dust` is an emitter")) << document::to_text(emitter);
         const auto node = refused(made("c", R"(["a", "ball"])"), R"({"do": "wait", "duration": 1})", R"("world": {"nodes": [{"id": "ball", "mesh": {"sphere": 1}}]}, )");
         expect(says(node, "/objects/2/shape/combine/of/1", "a node of the world")) << document::to_text(node);
-        const document::Extensions functions{.formula_reads = {}, .function_reads = [](std::string_view) { return std::optional<std::string>(); }, .surface_reads = {},
-                                             .text = {}, .character = {}, .formula = {}, .graph = {}, .formulas = {}, .world = {}};
+        document::Extensions functions = geometry();
+        functions.function_reads = [](std::string_view) { return std::optional<std::string>(); };
         const auto graph = document::read(R"json({"version": 1, "objects": [{"id": "g", "shape": {"graph": {"functions": [{"y": "x"}]}}, "stroke": {"color": "#fff"}},
             {"id": "a", "shape": {"circle": 9}, "fill": "#fff"}, {"id": "c", "shape": {"combine": {"how": "unite", "of": ["g", "a"]}}, "fill": "#fff"}],
           "program": {"do": "wait", "duration": 1}})json", functions);
         expect(!graph && says(graph.error(), "/objects/2/shape/combine/of/0", "a graph")) << (graph ? "read" : document::to_text(graph.error()));
+    };
+
+    "a host without the geometry refuses it where it is, saying what to do"_test = [] {
+        const auto read = document::read(window("subtract"), {});
+        expect(!read && says(read.error(), "/objects/2/shape/combine", "draw the result as a `path`")) << (read ? "read" : document::to_text(read.error()));
     };
 
     "nothing in common is an empty outline, not a refusal; morphed from and into it too"_test = [] {

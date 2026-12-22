@@ -12,7 +12,8 @@
 //
 // An object may be what others' outlines make together (`combine`: united, one taken from another, what they share, what
 // only one of them has), found at each moment from where and how those are then: a window cut by a disc that goes on
-// moving. The outline keeps the others' curves; it is combined again only when one of them has changed.
+// moving. The outline keeps the others' curves; it is combined again only when one of them has changed. The geometry is a
+// host's extension (`outlines()`), as a formula's setting is: a page's player carries none of it.
 //
 //     auto document = hanim::document::read(text, {});              // or every problem
 //     auto built = hanim::document::build(engine, *document, {});   // its objects and program
@@ -96,7 +97,11 @@ struct ShapeSpec {
     mlibs::geom::Combine how = mlibs::geom::Combine::unite;
     std::vector<std::string> of;
     bool keep = false;
+    // Where the first of `of` stands (of a split text's piece: where the text does); whether the object says its own
+    // `at`; its place in the document's `objects`.
     Vec2 origin{};
+    bool placed = false;
+    std::size_t written = 0;
 };
 struct ObjectSpec {
     std::string id;
@@ -293,6 +298,10 @@ struct WorldSpec {
     Vec3 light{-0.4, -1, -0.3};                 // the sun's direction
     std::vector<NodeSpec> nodes;
 };
+class Combining;          // the outlines of a stage's combinations (below)
+struct CombineContext;    // what they are made from
+using Combines = std::function<std::expected<std::shared_ptr<Combining>, std::vector<Problem>>(const CombineContext&)>;
+
 struct Document {
     int version = 1;
     double width = 480, height = 320;  // the stage, in pixels
@@ -304,8 +313,19 @@ struct Document {
     std::vector<EmitterSpec> emitters;
     LookSpec look;
     StepSpec program;
+    Combines combines;  // of a document with combinations: its reader's extension, which its stage asks
 };
 
+// Objects made of others' outlines (`combine`), as a host with the geometry reads, checks and finds them — `outlines()`,
+// an extension like a formula's setting. Without it they are refused, and none of the geometry is carried.
+struct Outlines {
+    // A combination's words into its shape, and what is wrong with them.
+    std::function<Problems(std::string_view json, const std::string& where, ShapeSpec& shape)> read;
+    // The whole document: what each names is there and has an outline, none is made of itself; where each stands.
+    std::function<Problems(Document& document)> check;
+    Combines make;
+};
+[[nodiscard]] Outlines outlines();
 // The objects a name of a combination's `of` stands for: the one of that id, or a split text's letters or words.
 [[nodiscard]] std::vector<std::size_t> objects_of(const std::vector<ObjectSpec>& objects, std::string_view name);
 
@@ -361,6 +381,7 @@ struct Extensions {
     std::function<std::expected<std::pair<ObjectDescription, ObjectDescription>, Problem>(const ObjectSpec& from, const ObjectSpec& into)> formulas;
     // The world, made in the engine once the plane's objects are.
     std::function<std::expected<World, Problems>(Engine& engine, const Document& document)> world;
+    Outlines combine;
 };
 
 // A document made in an Engine: its objects (in the document's order), the world's object when it has one, and
@@ -389,8 +410,6 @@ struct Cast {
     [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept { return time.count() >= enters_at[index]; }
     [[nodiscard]] bool drawn(std::size_t index) const noexcept { return !stood_for[index]; }
 };
-
-struct Combining;  // the outlines of a stage's combinations, and what they were found from (combine.cpp)
 
 // What is of the stage and not of one object: the view of the plane, the emitters, and time turned back — each a function
 // of time alone.
@@ -517,7 +536,8 @@ private:
 }  // namespace hanim::document
 
 namespace hanim::document {
-// The combining of a stage whose document has combinations: made with it, and asked for a frame's outline.
+// The combining of a stage whose document has combinations: made with it (Outlines::make), and asked for a frame's
+// outline. Asked through this, so that a program which gives no `outlines()` links none of the geometry.
 struct CombineContext {
     const Document& document;
     const PreparedProgram& plan;
@@ -526,5 +546,11 @@ struct CombineContext {
     const Stage& stage;
     const Stage::Seek& seek;
 };
-[[nodiscard]] std::expected<std::shared_ptr<Combining>, Problems> combining_of(const CombineContext& context);
+class Combining {
+public:
+    virtual ~Combining() = default;
+    [[nodiscard]] virtual std::expected<EngineFrame, std::string> frame(const Stage& stage, Engine& engine, PlaybackRef playback, std::size_t object, double time,
+                                                                        const Stage::Seek& seek, std::optional<double>& at, double pixels) = 0;
+    [[nodiscard]] virtual std::size_t combined() const noexcept = 0;
+};
 }  // namespace hanim::document

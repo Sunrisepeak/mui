@@ -151,7 +151,8 @@ std::expected<Stage, Problems> Stage::of(const Document& document, std::span<con
     }
     if (!problems.empty()) return std::unexpected(std::move(problems));
     if (std::ranges::any_of(document.objects, [](const ObjectSpec& object) { return object.shape.kind == ShapeKind::combine; })) {
-        auto combining = combining_of({document, plan, engine, playback, out, seek});
+        if (!document.combines) return std::unexpected(Problems{{"/objects", "outlines are combined by a host with geometry (hanim.studio); this document was not read by one"}});
+        auto combining = document.combines({document, plan, engine, playback, out, seek});
         if (!combining) return std::unexpected(std::move(combining.error()));
         out.combining_ = std::move(*combining);
     }
@@ -181,6 +182,20 @@ void Stage::draw(const Source& source, double time, mrender::DisplayList& list, 
         list.fill_round_rect({middle.x - size / 2, middle.y - size / 2, size, size}, mlibs::geom::CornerRadii::all(size / 2), mrender::Paint::solid(mlibs::geom::Color{one.color.r, one.color.g, one.color.b, one.color.a * static_cast<float>(left)}));
     }
     if (source.spec.light) list.pop_layer();
+}
+
+std::size_t Stage::combined() const noexcept { return combining_ ? combining_->combined() : 0; }
+
+std::expected<EngineFrame, std::string> Stage::frame(Engine& engine, PlaybackRef playback, std::size_t object, double time, const Seek& seek,
+                                                     std::optional<double>& at, double pixels) const {
+    if (combining_) return combining_->frame(*this, engine, playback, object, time, seek, at, pixels);
+    if (const double moment = moment_of(object, time); at != moment) {
+        if (auto sought = seek(seconds(moment)); !sought) return std::unexpected(sought.error());
+        at = moment;
+    }
+    auto frame = engine.frame(playback, *cast.track_of[object]);
+    if (!frame) return std::unexpected(frame.error().text());
+    return *frame;
 }
 
 std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list,

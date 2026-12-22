@@ -54,6 +54,8 @@ namespace hanim::document {
     std::vector<std::string> of;
     bool keep = false;
     Vec2 origin{…};
+    bool placed = false;
+    std::size_t written = 0;
   };
   struct ObjectSpec {
     std::string id;
@@ -214,6 +216,9 @@ namespace hanim::document {
     Vec3 light{…};
     std::vector<NodeSpec> nodes;
   };
+  class Combining;
+  struct CombineContext;
+  using Combines = std::function<std::expected<std::shared_ptr<Combining>, std::vector<Problem>>(const CombineContext&)>;
   struct Document {
     int version = 1;
     double width = 480, height = 320;
@@ -225,7 +230,14 @@ namespace hanim::document {
     std::vector<EmitterSpec> emitters;
     LookSpec look;
     StepSpec program;
+    Combines combines;
   };
+  struct Outlines {
+    std::function<Problems(std::string_view json, const std::string& where, ShapeSpec& shape)> read;
+    std::function<Problems(Document& document)> check;
+    Combines make;
+  };
+  [[nodiscard]] Outlines outlines();
   [[nodiscard]] std::vector<std::size_t> objects_of(const std::vector<ObjectSpec>& objects, std::string_view name);
   struct Extensions;
   [[nodiscard]] std::expected<Document, Problems> read(std::string_view text, const Extensions& extensions);
@@ -255,6 +267,7 @@ namespace hanim::document {
     std::function<std::expected<ObjectDescription, std::string>(const ObjectSpec& spec)> graph;
     std::function<std::expected<std::pair<ObjectDescription, ObjectDescription>, Problem>(const ObjectSpec& from, const ObjectSpec& into)> formulas;
     std::function<std::expected<World, Problems>(Engine& engine, const Document& document)> world;
+    Outlines combine;
   };
   struct Built {
     std::vector<ObjectRef> refs;
@@ -273,7 +286,6 @@ namespace hanim::document {
     [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept;
     [[nodiscard]] bool drawn(std::size_t index) const noexcept;
   };
-  struct Combining;
   class Stage {
     using Seek = std::function<std::expected<void, std::string>(seconds)>;
     [[nodiscard]] static std::expected<Stage, Problems> of(const Document& document, std::span<const ObjectRef> refs, const PreparedProgram& plan, Engine& engine, PlaybackRef playback, const Seek& seek);

@@ -277,6 +277,15 @@ bool entrance(StepKind kind) {
 
 }  // namespace
 
+std::vector<std::size_t> objects_of(const std::vector<ObjectSpec>& objects, std::string_view name) {
+    std::vector<std::size_t> found;
+    for (std::size_t index = 0; index < objects.size(); ++index) {
+        const std::string_view id = objects[index].id;
+        if (id == name || (id.size() > name.size() && id.starts_with(name) && id[name.size()] == '.')) found.push_back(index);
+    }
+    return found;
+}
+
 std::expected<Built, Problems> build(Engine& engine, const Document& document, const Extensions& extensions) {
     std::set<std::string> moving, falling, hiding;
     animated(document.program, moving);

@@ -202,13 +202,23 @@ UTest cases{"hanim.math", [] {
         expect(!math::function_of("x*y") && math::function_of("x*y").error().where.contains("character 2")) << "y is not a variable of one";
     };
 
-    "three axes in space as one mesh, each coloured by its corners"_test = [] {
-        const auto axes = math::axes_mesh(2, 0.02);
-        expect(mlibs::geom::check(axes).has_value() && eq(axes.colours.size(), axes.positions.size()));
-        const auto box = mlibs::geom::bounds(axes);
-        expect(std::abs(box.high.x - 2) < 1e-5f && std::abs(box.low.y + 2) < 1e-5f && std::abs(box.high.z - 2) < 1e-5f) << "each rod from −2 to 2";
+    "three axes in space as one shape, each coloured by its corners and a part of its name"_test = [] {
+        const auto axes = math::axes_shape(2, 0.02);
+        const auto drawn = axes->drawn_for({.eye = {9, 7, 11}, .pixels = 900}, nullptr);
+        const auto& mesh = drawn->mesh.mesh;
+        expect(mlibs::geom::check(mesh).has_value() && eq(mesh.colours.size(), mesh.positions.size()));
+        double high_x = 0, low_y = 0, high_z = 0;
+        for (const auto& position : mesh.positions) {
+            high_x = std::max(high_x, drawn->middle.x + position.x), low_y = std::min(low_y, drawn->middle.y + position.y);
+            high_z = std::max(high_z, drawn->middle.z + position.z);
+        }
+        expect(std::abs(high_x - 2) < 1e-5 && std::abs(low_y + 2) < 1e-5 && std::abs(high_z - 2) < 1e-5) << "each rod from −2 to 2";
         std::size_t red = 0, green = 0, blue = 0;
-        for (const auto& colour : axes.colours) red += colour.x > 0.9f, green += colour.y > 0.8f, blue += colour.z > 0.9f;
+        for (const auto& colour : mesh.colours) red += colour.x > 0.9f, green += colour.y > 0.8f, blue += colour.z > 0.9f;
         expect(red > 0 && red == green && green == blue) << "three rods alike";
+        std::set<std::string> names;
+        for (const auto& cluster : drawn->mesh.clusters) names.insert(axes->part_name(cluster.part));
+        expect(names == std::set<std::string>{"x", "y", "z"}) << names.size();
+        expect(axes->drawn_for({.eye = {9, 7, 11}, .pixels = 900}, drawn) == drawn) << "asked the same: the same";
     };
 }};

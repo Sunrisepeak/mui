@@ -10,7 +10,8 @@
 //       height: 720,
 //       fps: 30,                     // or "30000/1001"
 //       seconds: 3,                  // or frames: 90
-//       from: { card: "sync" },      // or { png: "shots/{:05}.png" }, { view: "intro.view.xdef.json" }, { animation: "one-dot.animation.xdef.json" }
+//       from: { card: "sync" },      // or { png: "shots/{:05}.png" }, { view: "intro.view.xdef.json" }, { animation: "one-dot.animation.xdef.json" },
+//                                    // { cut: [{ animation: "01-fall.animation.xdef.json", seconds: 4 }, { animation: …, dissolve: 0.5 }] }
 //       audio: {                     // none: no sound track
 //         rate: 48000,
 //         music: "theme.music.xdef.ts",
@@ -55,7 +56,22 @@ struct Intensity {
     bool operator==(const Intensity&) const = default;
 };
 
-enum class FramesFrom : std::uint8_t { card, png, view, animation };
+// One shot of a film cut from several: an animation document's frames from `start`, `seconds` long (0: to its end), come to
+// from the shot before through `dissolve` seconds in which both are seen (0: a cut).
+struct Shot {
+    std::string animation;
+    double      start = 0, seconds = 0, dissolve = 0;
+    bool operator==(const Shot&) const = default;
+};
+// A recording laid under the film: from `from` in it (`to`: until there, 0 its end), heard from `at` on, its ends faded.
+struct Laid {
+    std::string file;
+    double      at = 0, from = 0, to = 0, fade_in = 0, fade_out = 0;
+    float       gain = 1;
+    bool operator==(const Laid&) const = default;
+};
+
+enum class FramesFrom : std::uint8_t { card, png, view, animation, cut };
 
 struct Description {
     std::string      doc;
@@ -66,6 +82,7 @@ struct Description {
 
     FramesFrom  from = FramesFrom::card;
     std::string source = "sync";    // the card's name, the PNGs' pattern, the view's or the animation's file
+    std::vector<Shot> cut;          // the shots, in order
 
     bool                               audio = false;  // an `audio` object: a sound track
     std::int32_t                       rate = 48000;
@@ -74,6 +91,7 @@ struct Description {
     std::string                        sounds;
     std::map<std::string, std::string> recordings;
     std::vector<SoundCue>              cues;
+    std::vector<Laid>                  laid;
     bool                               beeps = false;
     // The sound a timeline states (hanim.timeline, relative to the description): its audio track's music, each of its
     // `sound:<name>` clips a cue of `sounds` at the clip's start — a show's, as its director wrote it. Taken out
@@ -107,8 +125,21 @@ using DataReader = std::function<std::expected<std::string, std::string>(const s
 // sounds play, through meng.audio's mixer and its limiter; then the
 // card's beeps. Stereo, format().samples() long; empty without `audio`.
 // Files are read relative to `base`; a timeline's sound written out first (with_timeline).
+// What is laid under it goes over the mix, held under the same ceiling; a WAV is read here, another file by `sound`.
+struct Heard {
+    std::int32_t       rate = 0, channels = 0;
+    std::vector<float> samples;  // interleaved
+};
+using SoundReader = std::function<std::expected<Heard, std::string>(const std::filesystem::path&)>;
 [[nodiscard]] std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Description& description, const std::filesystem::path& base,
-                                                                                const DataReader& read = {});
+                                                                                const DataReader& read = {}, const SoundReader& sound = {});
+
+// The shots one after another as one source: each opened (`open`: a film of that shot alone) when its first frame is asked
+// for and let go after its last; through a dissolve both are drawn, their light mixed. Its shots' lengths are said
+// (`seconds`); the film is `cut_frames` long.
+using ShotOpener = std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& shot)>;
+[[nodiscard]] std::unique_ptr<FrameSource> cut_source(const Description& description, ShotOpener open);
+[[nodiscard]] std::int64_t                 cut_frames(const Description& description);
 
 // The card, or the PNG files (each the video's size; relative to `base`).
 // A view is a host's: a problem here.

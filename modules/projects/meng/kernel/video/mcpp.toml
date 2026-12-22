@@ -39,6 +39,8 @@ mlibs.utils = { path = "../../../../base/utils" }
 sunrisepeak.hanim               = { path = "../../../hanim", default-features = false, features = ["timeline"] }
 mlibs.image       = { path = "../../../../base/image" }
 meng.audio       = { path = "../audio" }
+mlibs.math          = { path = "../../../../base/math" }  # a dissolve's light
+mlibs.signal        = { path = "../../../../base/signal" }  # a recording laid under a film
 mlibs.json          = { path = "../../../../base/json" }
 mlibs.xdef = { path = "../../../../base/xdef" }  # a snapshot's format checked first (D-209)
 

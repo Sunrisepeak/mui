@@ -6,6 +6,7 @@ module meng.video.tool;
 import std;
 import meng.agent;
 import mlibs.image;
+import mlibs.signal;
 import mlibs.xdef.tool;
 import mcpplibs.os;
 import openas;
@@ -103,6 +104,23 @@ private:
     std::array<std::uint8_t, 4> pixel_{0, 0, 0, 255};
 };
 
+// A recording to lay under a film: a WAV, or the sound of a WebM (Opus).
+std::expected<vid::Heard, std::string> recording(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return std::unexpected(std::string("cannot be read"));
+    const std::string bytes{std::istreambuf_iterator<char>(in), {}};
+    const auto view = std::as_bytes(std::span(bytes.data(), bytes.size()));
+    if (bytes.starts_with("RIFF")) {
+        auto read = mlibs::signal::read_wav(view);
+        if (!read) return std::unexpected(read.error());
+        return vid::Heard{static_cast<std::int32_t>(read->rate), read->channels, std::move(read->samples)};
+    }
+    auto read = vid::decode_webm(view);
+    if (!read) return std::unexpected(std::format("neither a WAV nor a WebM: {}", read.error()));
+    if (read->samples.empty()) return std::unexpected(std::string("it has no sound"));
+    return vid::Heard{read->rate, read->channels, std::move(read->samples)};
+}
+
 struct Loaded {
     vid::Description      d;
     std::filesystem::path file, base;
@@ -147,6 +165,18 @@ std::expected<Loaded, int> load(const meng::agent::Arguments& p, Record& report,
         if (!extent) return std::unexpected(failed(out, report, extent.error()));
         if (l.d.seconds <= 0 && l.d.frames <= 0) l.d.seconds = extent->seconds;
         if (l.d.source == name) l.d.width = extent->width, l.d.height = extent->height;
+    }
+    // A film cut from shots: a shot that says no length is as long as its document from where it starts.
+    if (l.d.from == vid::FramesFrom::cut) {
+        for (vid::Shot& shot : l.d.cut) {
+            if (shot.seconds > 0) continue;
+            if (!sources.animation.extent) return std::unexpected(failed(out, report, std::format("{}: say the shot's `seconds`; its own length is known through meng (`meng video.render …`)", shot.animation)));
+            const auto extent = sources.animation.extent(l.base / path_of(shot.animation));
+            if (!extent) return std::unexpected(failed(out, report, extent.error()));
+            shot.seconds = extent->seconds - shot.start;
+            if (!(shot.seconds > shot.dissolve)) return std::unexpected(failed(out, report, std::format("{}: {} seconds long, nothing of it left from {}", shot.animation, extent->seconds, shot.start)));
+        }
+        if (l.d.seconds <= 0 && l.d.frames <= 0) l.d.frames = vid::cut_frames(l.d);
     }
     if (auto s = p.value("size")) {
         int w = 0, h = 0;
@@ -206,6 +236,10 @@ std::expected<std::unique_ptr<vid::FrameSource>, std::string> frames_of(const Lo
                                                l.d.source));
         return sources.animation.frames(l.d, l.base / path_of(l.d.source));
     }
+    if (l.d.from == vid::FramesFrom::cut) {
+        if (!sources.animation.frames) return std::unexpected(std::string("a cut's shots are animation documents, drawn by hanim — run this through meng (`meng video.render …`)"));
+        return vid::cut_source(l.d, [&sources, base = l.base](const vid::Description& shot) { return sources.animation.frames(shot, base / path_of(shot.source)); });
+    }
     auto f = vid::frame_source(l.d, l.base);
     if (!f) return std::unexpected(f.error().front().text());
     return std::move(*f);
@@ -214,9 +248,20 @@ std::expected<std::unique_ptr<vid::FrameSource>, std::string> frames_of(const Lo
 Record describe(const vid::Description& d) {
     const vid::Format f = d.format();
     Record v;
-    constexpr std::array<std::string_view, 4> from{"card", "png", "view", "animation"};
+    constexpr std::array<std::string_view, 5> from{"card", "png", "view", "animation", "cut"};
     v.set("width", d.width).set("height", d.height).set("fps", vid::rate_text(d.fps)).set("frames", d.frames).set("seconds", f.seconds());
-    v.set("frames_from", Json{{std::string(from[static_cast<std::size_t>(d.from)]), d.source}});
+    if (d.from == vid::FramesFrom::cut) {
+        Json shots = Json::array();
+        double begins = 0;
+        for (const vid::Shot& shot : d.cut) {
+            begins -= shot.dissolve;
+            shots.push_back({{"animation", shot.animation}, {"begins", begins}, {"seconds", shot.seconds}});
+            begins += shot.seconds;
+        }
+        v.set("frames_from", Json{{"cut", std::move(shots)}});
+    } else {
+        v.set("frames_from", Json{{std::string(from[static_cast<std::size_t>(d.from)]), d.source}});
+    }
     if (d.audio) {
         std::int64_t lo = std::numeric_limits<std::int64_t>::max(), hi = 0;
         for (std::int64_t i = 0; i < std::min<std::int64_t>(d.frames, 100000); ++i) lo = std::min(lo, f.timing.samples_in(i)), hi = std::max(hi, f.timing.samples_in(i));
@@ -284,7 +329,7 @@ int render(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err
         if (l->d.audio) encoders.push_back(vid::wav_encoder("audio.wav"));
     }
     const auto t0 = std::chrono::steady_clock::now();
-    auto track = vid::soundtrack(l->d, l->base, [&sources](const std::filesystem::path& file) { return data_text(file, sources); });
+    auto track = vid::soundtrack(l->d, l->base, [&sources](const std::filesystem::path& file) { return data_text(file, sources); }, recording);
     if (!track) {
         report.set("ok", false).set("problems", problems_value(track.error()));
         return print(out, report, 1);

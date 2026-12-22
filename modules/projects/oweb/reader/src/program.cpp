@@ -1,7 +1,8 @@
-// oweb.reader's program (main.cpp, reading/main.cpp): the page a browser has, drawn — on the SDK's host.
+// oweb.reader's program (main.cpp, reading/main.cpp, quiet/main.cpp): the page a browser has, drawn — on the SDK's host.
 module oweb.reader;
 
 import std;
+import mcpplibs.os;
 import omui;
 
 namespace oweb::reader {
@@ -24,13 +25,33 @@ const Site& shown_site() {
 // The site as a subject of the page's runtime: asked beside the interface, on the same connection.
 std::unique_ptr<meng::agent::Subject> site;
 
+void offer_site(omui::Runtime& made) {
+    if (site) return;
+    // What an agent searched for is put in the page's own box: the reader sees the words and what they found.
+    site = subject(shown_site(), [](std::string_view query) {
+        if (runtime) (void)show_search(*runtime, query);
+    });
+    made.add_subject(*site);
+}
+
+// A program that runs on its own has its agents by its endpoint, from its start; a page's comes with its port.
+template <bool page = mcpplibs::os::is_emscripten>
+void offer_at_start(omui::Runtime& made) {
+    if constexpr (!page) offer_site(made);
+}
+
 }  // namespace
 
-int program(int argc, char** argv, void (*examples)()) {
+std::unique_ptr<omui::agent::AgentPort> site_port(omui::Runtime& made, omui::agent::PageOptions options) {
+    offer_site(made);
+    return omui::agent::make_page_port(made, std::move(options));
+}
+
+int program(int argc, char** argv, void (*examples)(), omui::agent::PortFactory agents) {
     using namespace omui;
     // No base component by name (not the default's, which would carry every one): a page's live example registers
     // what it runs (shell::install_examples), and a page that holds none needs none.
-    AppSpec app{.components = nullptr};
+    AppSpec app{.components = nullptr, .page_agents = agents};
     app.id = "org.openmui.oweb.reader";
     app.title = "oweb";
     app.size = {960, 1200};
@@ -46,11 +67,7 @@ int program(int argc, char** argv, void (*examples)()) {
     };
     app.setup = [](Runtime& made) {
         runtime = &made;
-        // What an agent searched for is put in the page's own box: the reader sees the words and what they found.
-        site = subject(shown_site(), [](std::string_view query) {
-            if (runtime) (void)show_search(*runtime, query);
-        });
-        made.add_subject(*site);
+        offer_at_start(made);
     };
     app.teardown = [](Runtime& made) {
         if (site) made.remove_subject(*site);

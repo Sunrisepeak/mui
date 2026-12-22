@@ -144,6 +144,13 @@ static UTest cases{"omui.gen.part", [] {
         expect(kept == std::set<std::size_t>{0, 1, 2, 5}) << "an import is no defined function's index; what only the examples reach is the second part";
     };
 
+    "what the second part and the agents both use: the agents' functions the second part calls, and theirs in turn"_test = [] {
+        // 0 is the examples' own, 1..3 came with the agent surface: 0 calls 1, 1 calls 2; 3 only an agent reaches.
+        const std::vector<std::pair<std::size_t, std::size_t>> edges{{0, 1}, {1, 2}, {3, 2}};
+        expect(gen::called_among({0}, {1, 2, 3}, edges) == std::set<std::size_t>{1, 2}) << "3 calls into them: that does not make it shared";
+        expect(gen::called_among({}, {1, 2, 3}, edges).empty());
+    };
+
     "a name as two links have it: the uniquing suffix dropped, a name that only ends in digits kept"_test = [] {
         expect(gen::linked_name("std::__function::__func<…>::~__func()_17692") == "std::__function::__func<…>::~__func()");
         expect(gen::linked_name("__cxx_global_array_dtor_23809") == "__cxx_global_array_dtor");

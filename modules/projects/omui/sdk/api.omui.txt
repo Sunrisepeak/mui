@@ -175,6 +175,7 @@ namespace omui {
     std::vector<std::pair<std::string, std::string_view>> catalogs;
     std::string agent = "external";
     bool agent_input = true;
+    agent::PortFactory page_agents = agent::page_port;
     bool agent_players = false;
     bool agent_presence = true;
     std::vector<std::string> grants;

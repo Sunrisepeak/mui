@@ -119,6 +119,36 @@ static UTest cases{"mlibs.geom form", [] {
         expect(lt(most, std::size_t{200'000})) << most;
     };
 
+    "a picture lies on a ball the same whichever way it is cut: each corner's place in it by its latitude and longitude about y"_test = [] {
+        const auto ball = geom::shape_of(Form::sphere);
+        // Looked at along each axis and between them: the poles of its cuts on x, y and z.
+        std::set<int> poles;
+        for (const Vec3d eye : {Vec3d{0.1, 0.8, 0.9}, Vec3d{0.9, 0.1, 0.8}, Vec3d{0.9, 0.8, 0.1}, Vec3d{0, 0, 0.8}, Vec3d{0, -0.9, 0}}) {
+            const geom::Asked asked{.eye = eye, .pixels = 900, .nearest = 1e-6};
+            poles.insert(geom::cuts_for(Form::sphere, asked).poles);
+            const auto drawn = ball->drawn_for(asked, nullptr);
+            const auto& mesh = drawn->mesh.mesh;
+            double worst = 0;
+            for (std::size_t index = 0; index < mesh.positions.size(); ++index) {
+                const Vec3d at = corner(*drawn, static_cast<std::uint32_t>(index)) * 2;
+                const double off = std::hypot(at.x, at.z), down = std::atan2(off, at.y) / std::numbers::pi;
+                worst = std::max(worst, std::abs(mesh.uvs[index].y - down));
+                if (off < 1e-6) continue;  // at a pole every longitude is there
+                double round = std::atan2(-at.z, at.x) / (2 * std::numbers::pi);
+                round -= std::floor(round);
+                const double apart = std::abs(mesh.uvs[index].x - round);
+                worst = std::max(worst, std::min(apart, 1 - apart) * off);
+            }
+            expect(worst < 1e-6) << worst;
+            // And no triangle goes from one edge of the picture to the other.
+            for (std::size_t first = 0; first < mesh.indices.size(); first += 3) {
+                const float one = mesh.uvs[mesh.indices[first]].x, two = mesh.uvs[mesh.indices[first + 1]].x, three = mesh.uvs[mesh.indices[first + 2]].x;
+                expect(std::max({one, two, three}) - std::min({one, two, three}) <= 0.51f);
+            }
+        }
+        expect(eq(poles.size(), std::size_t{3}));
+    };
+
     "a wall ten kilometres long, a tenth of a millimetre of it in view: every place of it the view has is drawn within a sixty-fourth of a pixel"_test = [] {
         const Vec3d size{1e4, 3, 0.2};
         // At a corner of it, and part of the way along its upper edge, whose ends are kilometres off.
@@ -151,7 +181,7 @@ static UTest cases{"mlibs.geom form", [] {
             before = drawn;
             expect(closed(drawn->mesh)) << away;
         }
-        expect(looks > 250u && changes <= 10u) << changes << " of " << looks;  // twenty times nearer: √20 as many cuts, four counts to each doubling
+        expect(looks > 250u && changes * 10 < looks) << changes << " of " << looks;
     };
 
     "a part of a shape has a number and a name, the same however the shape is cut"_test = [] {

@@ -119,6 +119,18 @@ std::expected<Cloud::Form, std::string> Cloud::form_of(const FormSpec& spec, std
         if (spec.travel.x != 0 || spec.travel.y != 0) return out;
         break;
     }
+    case Kind::torus: {
+        // Its near side stands before its far one: a surface to say which is seen.
+        constexpr std::uint32_t round = 72, about = 24;
+        for (std::uint32_t along = 0; along < round; ++along)
+            for (std::uint32_t across = 0; across < about; ++across) {
+                const double to = turn * along / round, over = turn * across / about, out_to = spec.radius + spec.tube * det::cos(over);
+                out.shell.corners.push_back(at(out_to * det::cos(to), spec.tube * det::sin(over), out_to * det::sin(to)));
+                const std::uint32_t next = (along + 1) % round, up = (across + 1) % about, here = along * about + across;
+                for (const std::uint32_t corner : {here, next * about + across, next * about + up, here, next * about + up, along * about + up}) out.shell.indices.push_back(corner);
+            }
+        break;
+    }
     default: break;
     }
     out.still.resize(count), out.out.resize(count);
@@ -262,6 +274,8 @@ void Cloud::place(const Form& form, double time, const mlibs::math::Mat4& world,
     out.out.assign(spec_.count, Vec3{});
     out.closed = form.spec.kind == Kind::sphere || form.spec.kind == Kind::torus || form.spec.kind == Kind::box || form.spec.kind == Kind::character;
     out.body = nullptr;
+    out.shell = form.shell;
+    for (Vec3& corner : out.shell.corners) corner = mlibs::math::point(world, corner);
     if (form.spec.kind == Kind::character) {
         // On its triangles, each point by the area it has among them: where its pose has them now, in the world already.
         const Body* held = around.body(form.spec.data);
@@ -309,22 +323,23 @@ void Cloud::shade(const Set& set, const Eye& eye, std::vector<float>& out) const
     const auto rim = static_cast<float>(spec_.rim);
     std::optional<Cover> cover;
     if (set.body) cover.emplace(*set.body, eye.seen);
+    else if (set.closed && !set.shell.indices.empty()) cover.emplace(set.shell, eye.seen);
     for (std::uint32_t point = 0; point < spec_.count; ++point) {
         const Vec3 faces = set.out[point];
         if (faces.x == 0 && faces.y == 0 && faces.z == 0) continue;
         // Its edge is bright, where the eye looks along it through more of it; a closed form's far side is behind it.
         const float facing = mlibs::math::dot(faces, normalized(eye.at - set.at[point])), away = 1 - std::abs(facing);
-        // Where a body turns from the eye its points stand closer together in the picture, without end at its very edge:
-        // each gives as much less, so that its surface is as bright as it is said to be, not as its points are many.
-        const float spread = 1.55f * std::max(std::abs(facing), 0.12f);
-        if (cover) {
+        if (set.body) {
+            // Where a limb turns from the eye its points stand closer together in the picture: each gives less, so that the
+            // seams between its parts are no brighter than its face.
+            const float spread = 1.55f * std::max(std::abs(facing), 0.12f);
             // A figure's outline, whatever parts it is made of; between them, a little of how each is turned.
             const float edge = cover->edge(set.at[point]);
             out[point] = cover->hides(set.at[point]) ? 0 : spread * (1 - rim + rim * (0.45f + 0.35f * away + 2.2f * edge * edge));
             continue;
         }
         out[point] = 1 - rim + rim * (0.3f + 2.7f * away * away * away);
-        if (set.closed) out[point] = spread * (1 - rim + rim * (0.4f + 2.2f * away * away)) * (0.06f + 0.94f * smooth(-0.15f, 0.2f, facing));
+        if (set.closed) out[point] *= cover && cover->hides(set.at[point]) ? 0.06f : 0.06f + 0.94f * smooth(-0.15f, 0.2f, facing);
     }
 }
 

@@ -1,6 +1,6 @@
 # omui.core — the foundation of the runtime: signals, verbs, input events
 # and keys, JSON, diagnostics, task scheduling; it re-exports the shared
-# geometry, memory utilities and the clock (mlibs.geom, -memory, -anim).
+# geometry, the input model, memory utilities and the clock (mlibs.geom, -input, -memory, -anim).
 [package]
 namespace   = "omui"
 name        = "core"
@@ -12,7 +12,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 [package.metadata.openmui]
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "library: omui's semantic tree, the core every package builds on"
-reexports = ["sunrisepeak.hanim", "meng.agent.control", "mlibs.geom", "mlibs.memory", "mlibs.utils", "openlifa.openmui"]  # what its interface re-exports (lint module-closure)
+reexports = ["sunrisepeak.hanim", "meng.agent.control", "mlibs.geom", "mlibs.input", "mlibs.memory", "mlibs.utils", "openlifa.openmui"]  # what its interface re-exports (lint module-closure)
 kind = "runtime"
 agent = { part = "omui.agent" }
 
@@ -37,6 +37,7 @@ mlibs.utils = { path = "../../../base/utils" }
 openlifa.openmui = { path = "../../../../spec" }
 sunrisepeak.hanim            = { path = "../../hanim", default-features = false }
 mlibs.geom     = { path = "../../../base/geom" }
+mlibs.input    = { path = "../../../base/input" }
 mlibs.memory   = { path = "../../../base/memory" }
 mlibs.json     = { path = "../../../base/json" }
 openlifa.openas        = "0.2.8"

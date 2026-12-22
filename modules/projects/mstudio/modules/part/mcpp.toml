@@ -1,0 +1,47 @@
+# mstudio.part — parts designed in Meng Studio (D-417): the subject `part` over a project's `<name>.part.xdef.json` files —
+# a sketch with constraints and dimensions, regions combined and a thickness (mlibs.shape) — read, drawn, dimensioned,
+# measured and written out (STL, SVG, DXF) by people and agents alike; the designer (the plugin `part.designer`) shows it
+# in the 3D viewport and drags its sketch. It takes mlibs.shape and the geometry of regions, which the core (`mstudio`)
+# and the editors do not.
+[package]
+namespace   = "mstudio"
+name        = "part"
+version     = "0.1.0"
+description = "Meng Studio's parts: a constrained sketch, combined regions and a thickness as a designed subject; measured and written as STL, SVG and DXF"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "experimental"  # release plan §2.1: stable, preview or experimental (lint maturity)
+reexports = ["meng.agent", "mlibs.shape"]  # what its interface re-exports (lint module-closure): the subject it is, and the part it holds
+separate = "dependency: mlibs.shape (the sketch's solver and the writers), which the core (`mstudio`) and the editors do not take"
+kind = "tool"
+agent = { library = "the subject `part`: its catalog (part.ops.xdef.ts)" }
+
+# Declared data this package owns (xdef, D-209): a part, as a project keeps it.
+[package.metadata.openmui.xdef]
+kinds = { part = 1 }
+
+[targets.mstudio-part]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
+cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
+
+[dependencies]
+meng.agent      = { path = "../../../magent" }
+"meng.agent.control" = { path = "../../../magent/modules/control" }
+openlifa.openas = "0.2.8"
+mlibs.shape     = { path = "../../../../base/shape" }
+mlibs.geom      = { path = "../../../../base/geom" }
+mlibs.json      = { path = "../../../../base/json" }
+mlibs.xdef      = { path = "../../../../base/xdef" }  # a snapshot's format checked before it is read
+mlibs.math      = { path = "../../../../base/math" }
+mlibs.utils     = { path = "../../../../base/utils" }  # mlibs.hash: the state's
+nlohmann.json   = "3.12.0"
+mcpplibs.os     = "0.4.21"
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"
+meng.agent.cts = { path = "../../../magent/modules/cts" }

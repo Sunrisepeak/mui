@@ -12,6 +12,9 @@ import :manipulator_contract;
 
 export namespace omui {
 
+// The manipulator as a type a view document may name.
+void register_manipulator();
+
 class Manipulator : public ManipulatorContract<Manipulator> {
 public:
     static constexpr bool focusable = true;

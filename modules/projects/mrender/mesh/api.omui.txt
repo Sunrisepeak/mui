@@ -237,6 +237,15 @@ namespace mrender::mesh {
     const Texture* picture = nullptr;
   };
   [[nodiscard]] std::optional<mlibs::geom::RayHit> meet(const mlibs::geom::Ray& ray, const mlibs::geom::Mesh& mesh, const mlibs::geom::Bvh& tree, const Material* material, const Texture* picture, float farthest = std::numeric_limits<float>::max());
+  struct Looks {
+    struct Apart {
+      std::array<Vec3, 4> light;
+      std::array<float, 4> clear;
+    };
+    std::vector<std::array<float, 4>> depth;
+    std::vector<std::uint32_t> met;
+    std::vector<Apart> apart;
+  };
   struct Laid {
     Through what;
     Vec3 light;

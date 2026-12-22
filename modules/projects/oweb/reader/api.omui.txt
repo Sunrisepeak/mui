@@ -11,7 +11,8 @@ namespace oweb::reader {
   [[nodiscard]] std::unique_ptr<meng::agent::Subject> subject(Site site, std::function<void(std::string_view query)> shown = {…});
   bool show_search(omui::Runtime& runtime, std::string_view query);
   [[nodiscard]] omui::Element view(std::string_view projection, const std::function<std::string(std::string_view id)>& markup, shell::Layout layout);
-  [[nodiscard]] int program(int argc, char** argv, void (*examples)());
+  [[nodiscard]] std::unique_ptr<omui::agent::AgentPort> site_port(omui::Runtime& runtime, omui::agent::PageOptions options);
+  [[nodiscard]] int program(int argc, char** argv, void (*examples)(), omui::agent::PortFactory agents);
 }
 == oweb.reader:catalog
 namespace oweb::reader {

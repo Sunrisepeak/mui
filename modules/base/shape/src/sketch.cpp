@@ -17,7 +17,7 @@ double apart(Vec2d one, Vec2d other) noexcept { return std::sqrt((other.x - one.
 }  // namespace
 
 std::string_view name_of(Relation relation) noexcept {
-    constexpr std::array<std::string_view, 10> names{"coincident", "horizontal", "vertical", "parallel", "equal", "tangent", "distance", "radius", "angle"};
+    constexpr std::array<std::string_view, 10> names{"coincident", "horizontal", "vertical", "parallel", "equal", "tangent", "distance", "radius", "angle", "fixed"};
     return names[static_cast<std::size_t>(relation) % names.size()];
 }
 

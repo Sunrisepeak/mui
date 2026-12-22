@@ -64,6 +64,8 @@ The interface is a designed subject as well (`meng.agent.design@1`; the plan's U
 
 A process that shows several windows serves one endpoint for each (`omui.host.sdl3`'s `DesktopWindow`): its `describe` says which window it is of (`window`, empty for the first) and where each window's endpoint is (`windows`: name, endpoint, title, parent endpoint, focused — `ProtocolOptions::window`, `windows`); a window's tree is asked of its own endpoint, and what an agent gives through it is that window's input.
 
+An `input` comes from the asker's own virtual devices (D-419): its own pointer and focus beside the person's; `"device": "system"` moves the person's, for interface tests, and needs the development level. Several participants' requests take turns, a frame each, each one's in order. A refusal (another is using that control) or a take-over ends the request and answers `conflict` with who, which node and, where refused, `retry_after`; the answer says the device, the pointer and the focus.
+
 Input is delivered a frame at a time and answered once its last frame has run. While any is queued or unanswered (`Endpoint::queued`), the desktop, terminal and Web hosts keep frames going though nothing in the window moves — the desktop one at the display's pace, 60 Hz where the display says none —, so a window at rest, minimized or hidden answers as a moving one does, and rests again after. A watched `wait` keeps a desktop or terminal window awake for nothing: it is looked at after each frame (a change brings one) and when its time is up (`Endpoint::next_deadline`), and the window may rest meanwhile, its device handed back. The Web host keeps frames while a wait is watched.
 
 Its operations are [omui.ops.xdef.ts](omui.ops.xdef.ts); how to use them, [omui.ops.md](src/catalog/omui.ops.md).
@@ -73,7 +75,7 @@ Its operations are [omui.ops.xdef.ts](omui.ops.xdef.ts); how to use them, [omui.
 | Subject and addresses | `ui`, interface `openmui.tree@0.1`. A node is its id path (`main/compose/draft`); a place is `[x, y]` in logical pixels |
 | State | What was set in the interface — text, switches, values, scroll, focus (`ui.state`; `ui.restore` puts it into another instance); the hash is that, hashed |
 | Observation | `ui.snapshot` (by root, depth, interactive only, paged), `ui.changes` since the last, `ui.find` by role, name and state, `ui.capture` (a node or a region, PNG or SVG), `ui.inspect`, `ui.frames`, `ui.logs` |
-| Control | `ui.act` (a node's action, with its effect's rules: a dry run, `needs-answer`), `ui.invoke` (an application's verb), `ui.transaction` (steps as one), `ui.input` (as a person's devices give it) |
+| Control | `ui.act` (a node's action, with its effect's rules: a dry run, `needs-answer`), `ui.invoke` (an application's verb), `ui.transaction` (steps as one), `ui.input` (from the agent's own virtual devices; `device: "system"` as the person's, development only) |
 | Time | The interface's clock is held, stepped and sought by `ui.clock`; a session recorded (`ui.record`) replays in a fresh instance to the same bytes. Not as the suite's replayed requests: see "Not here" |
 | Preview | `ui.preview`: steps performed on a branch — what would change, with pictures where a host draws — and nothing done |
 | Causes | `ui.timeline`: what each input event did at the recorder's level, and `actions` — every action with who did it, whatever led to it, kept at every level; `ui.explain`: a press from press to release, and a sentence saying what happened |

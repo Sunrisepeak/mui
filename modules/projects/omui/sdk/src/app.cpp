@@ -49,9 +49,9 @@ std::expected<AgentPolicy, Failure> application_agent_policy(const AppSpec& app,
 namespace {
 
 // The switches without a value, the ones a page's address can give as well as a command line.
-constexpr std::array<std::string_view, 13> flags{"terminal",        "headless",         "serve",       "static-look", "no-agent",
+constexpr std::array<std::string_view, 14> flags{"terminal",        "headless",         "serve",       "static-look", "no-agent",
                                                  "agent-input",     "no-agent-input",   "no-agent-player", "no-accessibility",
-                                                 "dark",            "gpu",              "cpu",         "reduce-transparency"};
+                                                 "dark",            "gpu",              "cpu",         "reduce-transparency", "no-devices"};
 
 // What those switches say, `given` telling each of them.
 RunOptions switched(const auto& given) {
@@ -64,6 +64,7 @@ RunOptions switched(const auto& given) {
     if (given("no-agent-input")) o.agent_input = false;
     o.no_agent_player = given("no-agent-player");
     o.accessibility = !given("no-accessibility");
+    o.devices = !given("no-devices");
     o.dark = given("dark");
     if (given("gpu")) o.gpu = true;
     if (given("cpu")) o.gpu = false;
@@ -95,6 +96,7 @@ void RunOptions::declare(cmdline::App& app) {
         .option(Option("no-agent-input").help("agents may not send input events"))
         .option(Option("no-agent-player").help("no agent joins as a player"))
         .option(Option("no-accessibility").help("no accessibility bridge"))
+        .option(Option("no-devices").help("take no input from the system's devices: a window under test"))
         .option(Option("dark").help("the dark theme"))
         .option(Option("gpu").help("draw on the GPU"))
         .option(Option("cpu").help("draw on the CPU"))
@@ -330,9 +332,9 @@ struct TearDown {
 // What is kept while the application runs: its background jobs (job.*, W8) and its
 // generation (generate.*), when it has one — the generation goes first.
 struct JobsEnd {
-    const agent::EndpointService* surface = nullptr;
+    void (*end)(agent::JobBroker* jobs) noexcept = nullptr;
     void operator()(agent::JobBroker* jobs) const noexcept {
-        if (jobs) surface->end_jobs(jobs);
+        if (jobs) end(jobs);
     }
 };
 
@@ -344,7 +346,7 @@ struct GenerationEnd {
 };
 
 struct Prepared {
-    std::unique_ptr<agent::JobBroker, JobsEnd> jobs;  // the agent surface's (agent::endpoint_slot); none without it
+    std::unique_ptr<agent::JobBroker, JobsEnd> jobs;  // the agent surface's (agent::endpoint_slot, page_slot); none without it
     std::unique_ptr<generate::Generation, GenerationEnd> generation;  // the generation capability's (generate::generation_slot)
 };
 
@@ -364,7 +366,9 @@ Prepared prepare(Runtime& rt, AppSpec& app, const std::shared_ptr<AgentAccess>& 
     Prepared kept;
     // Background jobs are the agent surface's: a program built without it has none (job.* is refused as unknown).
     if (const agent::EndpointService* surface = mlibs::compose::process().get(agent::endpoint_slot))
-        kept.jobs = std::unique_ptr<agent::JobBroker, JobsEnd>(surface->jobs(rt), JobsEnd{surface});
+        kept.jobs = std::unique_ptr<agent::JobBroker, JobsEnd>(surface->jobs(rt), JobsEnd{surface->end_jobs});
+    else if (const agent::PageService* page = mlibs::compose::process().get(agent::page_slot))
+        kept.jobs = std::unique_ptr<agent::JobBroker, JobsEnd>(page->jobs(rt), JobsEnd{page->end_jobs});
     if (app.generation) {
         // Runtime generation is a capability a program is built with: without it the application runs, and says once
         // what it lacks and how to have it.
@@ -677,9 +681,10 @@ std::expected<CommandLine, int> command_line(cmdline::App line, int argc, char**
 std::vector<std::string> capabilities() {
     hosting::install_services();
     // A capability by the slot its provider is installed at (the manifest's installs, feature by feature).
-    static constexpr std::array<std::pair<std::string_view, std::string_view>, 6> named{{{"mlibs.text.shaper", "shaping"},
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 7> named{{{"mlibs.text.shaper", "shaping"},
                                                                                            {"omui.host.terminal.show", "terminal"},
                                                                                            {"omui.agent.endpoint", "agent"},
+                                                                                           {"omui.agent.page", "agent"},
                                                                                            {"omui.sdk.generation", "generate"},
                                                                                            {"omui.host.sdl3.gpu", "gpu"},
                                                                                            {"omui.accessibility.service", "accessibility-bridge"}}};

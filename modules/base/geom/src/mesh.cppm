@@ -140,4 +140,8 @@ void refit(ClusteredMesh& mesh, std::vector<Vec3>& normals);
 [[nodiscard]] Mesh surface(const std::function<float(float x, float z)>& height, Vec2 x_range, Vec2 z_range, std::uint32_t across = 32,
                            std::uint32_t along = 32);
 
+// The space a closed mesh holds (by its triangles: the sum of the tetrahedra they make with the origin). Of one that is
+// not closed, or faces inward: not a volume.
+[[nodiscard]] double volume(const Mesh& mesh) noexcept;
+
 }  // namespace mlibs::geom

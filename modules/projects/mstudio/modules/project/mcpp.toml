@@ -30,6 +30,7 @@ assets    = { sources = ["src/assets/*.cppm", "src/assets/*.cpp"], description =
 films     = { sources = ["src/films/*.cppm", "src/films/*.cpp"], description = "films among the assets, read by the engine's media kernel" }
 designers = { sources = ["src/designers/*.cppm", "src/designers/*.cpp"], description = "the workbench's own designers (modules/plugins), carried in the program" }
 vector    = { sources = ["src/vector/*.cppm", "src/vector/*.cpp"], description = "the vector operations the vector tools compute with" }
+parts     = { sources = ["src/parts/*.cppm", "src/parts/*.cpp"], description = "a project's parts (part@1), the subject `part`" }
 
 [feature-deps.worlds]
 meng.runtime    = { path = "../../../meng/game/runtime", features = ["world"] }
@@ -51,6 +52,9 @@ mlibs.image     = { path = "../../../../base/image" }
 [feature-deps.vector]
 mstudio.vector = { path = "../vector" }
 
+[feature-deps.parts]
+mstudio.part = { path = "../part" }
+
 [feature-deps.designers]
 mlibs.utils = { path = "../../../../base/utils" }  # mlibs.hash: a version's directory named by its files
 
@@ -58,7 +62,7 @@ mlibs.utils = { path = "../../../../base/utils" }  # mlibs.hash: a version's dir
 mlibs.build = { path = "../../../../base/build", host-module = true }  # embed_tree
 
 [test]
-features = ["worlds", "behaviors", "assets", "films", "vector", "designers"]
+features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers"]
 
 [dependencies]
 mstudio         = { path = "../.." }

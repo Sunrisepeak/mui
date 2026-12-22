@@ -505,58 +505,124 @@ struct Runtime::Impl {
     std::uint32_t                         next_picture = 1;
     mlibs::rhi::Device*                   device = nullptr;  // the host's, where it draws on one (Runtime::set_device)
 
-    // input
-    NodeId               capture;
-    NodeId               pressed;
-    NodeId               file_over;  // what files dragged from the system are over now
-    // What a person (not an agent's input) operates now (S-14): the node they
-    // hold with the pointer, and the one they last typed into and when.
-    bool                 taken_over = false;  // the person has taken over from every agent (S-14)
-    std::vector<AgentNote> agent_notes;      // one an actor (Runtime::note), oldest first
-    meng::agent::Claims   held_claims;      // D-160: who holds which part while designing it — the agent kernel's book, on this runtime's clock
-    // The web pages open (D-141), by the host's number: whom to tell of a change (gone once closed).
-    std::map<std::uint64_t, std::function<void(const WebPage&)>> web_pages;
-    NodeId               person_holds;
-    NodeId               person_typed;
-    double               person_typed_at = -1e9;
-    // Seconds until an agent may act on `id` (S-14), or none: no person operates it.
-    [[nodiscard]] std::optional<double> person_operating(NodeId id) const;
-    // While the person has taken over (S-14): an agent's (or any remote)
-    // change refused, `conflict` without retry_after; reading stays open.
-    [[nodiscard]] std::optional<Envelope> held_by_person(const Invocation& call, Effect effect, std::string_view what) const;
-    // An agent's change to a node another holds (D-160): refused, `conflict`, with the claim.
-    [[nodiscard]] std::optional<Envelope> held_by_claim(const Invocation& call, Effect effect, NodeId node, std::string_view what) const;
-    std::uint64_t        presses = 0;  // pointer presses so far (pointer_gesture)
-    bool                 held = false;  // a pointer is held
-    Point                pressed_at;  // where the press began: moved further than a click's slop, it was a drag
-    std::uint64_t        long_press = 0;  // the timer by which a touch held still asks for a context menu
-    std::vector<NodeId>  hover_chain;   // the hovered node and its ancestors
-    NodeId               focus;
-    bool                 focus_visible = false;
-    Point                pointer;
-    bool                 pointer_inside = false;      // the pointer in the window
-    // The text selection: where it began and where it reaches (a node, a byte
-    // offset in its text), and each node's part of it, in document order.
+    // input (D-419): each participant has a pointer and a focus of its own. The system's devices' — the person at the
+    // machine, or who drives them — are always there, with the system's input method, cursor shape and tooltips; another
+    // participant's, its virtual devices', appear with its first input. `dispatching` is the one whose event is being
+    // delivered; outside a dispatch, the system's.
+    // The text selection: where it began and where it reaches (a node, a byte offset in its text), and each node's part
+    // of it, in document order.
     struct TextSelection {
         NodeId      anchor_node, focus_node;
         std::size_t anchor = 0, focus = 0;
         bool        dragging = false;
     };
-    TextSelection                                            selection;
-    std::vector<std::pair<NodeId, std::pair<std::size_t, std::size_t>>> selected;
+    struct ParticipantInput {
+        Actor         actor{"person", "user", {}};  // whose input it last took (the system's: the person, or who drives it)
+        Point         pointer;
+        bool          pointer_inside = false;  // the pointer in the window
+        Modifiers     mods;                    // as its last event had them
+        NodeId        capture, pressed;
+        NodeId        file_over;  // what files dragged from the system are over now
+        NodeId        locked;     // the node the pointer is kept to
+        bool          held = false;  // a pointer is held
+        std::uint64_t press = 0;     // the press under way, or the last one (pointer_gesture)
+        Point         pressed_at;    // where the press began: moved further than a click's slop, it was a drag
+        std::uint64_t long_press = 0;  // the timer by which a touch held still asks for a context menu
+        std::vector<NodeId> hover_chain;  // the hovered node and its ancestors
+        NodeId        focus;
+        bool          focus_visible = false;
+        TextSelection selection;
+        std::vector<std::pair<NodeId, std::pair<std::size_t, std::size_t>>> selected;
+        NodeId        typed;  // the node it last typed into, and when
+        double        typed_at = -1e9;
+        std::optional<Rect> text_input;  // where its caret is, in `text_input_node` (the input method's: the system's)
+        NodeId        text_input_node;
+        // Another participant's than the system's: the session its input came in (ended, it is gone), and when it last
+        // gave input (idle for `participant_idle`, it is gone).
+        std::shared_ptr<const AgentSession> session;
+        double        last_input = 0;
+        // What the book of presence was last told of it (publish_presence), so that only a change is written.
+        struct Written {
+            NodeId       under, focus;
+            Point        place;
+            std::uint8_t doing = 0;  // 0 nothing, 1 press, 2 drag
+        } written;
+    };
+    static constexpr double participant_idle = 60;  // seconds without input before another participant's is let go
+    ParticipantInput     system_input;
+    std::vector<std::unique_ptr<ParticipantInput>> others;  // the other participants', in the order they came
+    ParticipantInput*    dispatching = &system_input;
+    std::uint64_t        idle_timer = 0;  // while there are others: the next time one of them could be idle
+    // The participant whose input an event is: the system's where it is the person's or its devices' (input_from);
+    // else the actor's own virtual devices' — none while it has given no input (`arrive`).
+    [[nodiscard]] ParticipantInput* participant(const Actor* actor);
+    ParticipantInput& arrive(const Actor& actor, std::shared_ptr<const AgentSession> session);
+    void expire_participants();                  // the ended and the idle let go
+    void depart(ParticipantInput& participant);  // what it presses or drags cancelled, its hover and focus left
+    void watch_idle();
+    void as_participant(ParticipantInput& who, mlibs::memory::FunctionRef<void()> run);  // as its own input would be handled
+    void unpress();                            // the dispatching participant's press let go
+    [[nodiscard]] NodeId keyed_to() const;     // where its keys and text go
+    void blur_everywhere(NodeId id);           // whoever focuses it (disabled)
+    [[nodiscard]] Value heard(Value args) const;  // a handler's arguments: `virtual` where the devices are
+    // What the participants together do to a node (NodeState is their union).
+    [[nodiscard]] bool others_hover(NodeId id, const ParticipantInput& but) const;
+    [[nodiscard]] bool others_press(NodeId id, const ParticipantInput& but) const;
+    [[nodiscard]] bool others_focus(NodeId id, const ParticipantInput& but) const;
+    [[nodiscard]] const ParticipantInput* pressing(NodeId id) const;  // who holds a press in it, the system's first
+    [[nodiscard]] bool captured(NodeId id) const;                     // a drag of anyone's is in it
+    // The kernel's book of presence (meng.agent:presence) is told where each participant is, the one place: once a
+    // frame, what changed, while anyone reads it.
+    void publish_presence();
+    void publish(ParticipantInput& participant);
+    std::uint64_t        presses = 0;  // pointer presses so far, everyone's (pointer_gesture)
+    bool                 taken_over = false;  // the person has taken over from every agent (S-14)
+    std::vector<AgentNote> agent_notes;      // one an actor (Runtime::note), oldest first
+    meng::agent::Claims   held_claims;      // D-160: who holds which part while designing it — the agent kernel's book, on this runtime's clock
+    // The web pages open (D-141), by the host's number: whom to tell of a change (gone once closed).
+    std::map<std::uint64_t, std::function<void(const WebPage&)>> web_pages;
+    // One control, one participant at a time (D-419, S-14). A participant holds the control its press or drag is in
+    // while it presses, and the one it typed into within the last second. The control is the nearest node at or around
+    // the pressed one that takes input (the root, never): a button, not its label; a canvas that took the pointer, not
+    // the box inside it. What another does at that control, inside it, or — pointer and wheel, which move what is
+    // inside, and actions — around it, waits (`conflict`); the person's input takes over what an agent holds.
+    struct Hold {
+        ParticipantInput* by = nullptr;
+        NodeId            control;
+        std::string_view  doing;
+        double            retry_after = 0;
+    };
+    [[nodiscard]] bool takes_input(NodeId id) const;
+    [[nodiscard]] NodeId control_of(NodeId id) const;
+    [[nodiscard]] bool shown_whole(NodeId id) const;  // it and everything it is in
+    // A hold of someone else than `asker` that `target` meets: itself, around it, or (`around`) inside it.
+    [[nodiscard]] std::optional<Hold> held_against(NodeId target, const Actor& asker, bool around) const;
+    // Whether an event of the dispatching participant's may reach `node` (bubbling stops at another's hold).
+    [[nodiscard]] bool blocked(NodeId node, bool pointer) const;
+    // Before the dispatching participant's input takes effect on `target`: a person takes over an agent's hold;
+    // another's otherwise refuses it (told, journalled). Whether it goes on.
+    [[nodiscard]] bool contest(NodeId target, bool around);
+    void take_over_from(ParticipantInput& holder);
+    void notice(InputNotice notice);
+    std::deque<InputNotice> notices;  // the latest few, until asked for
+    // While the person has taken over (S-14): an agent's (or any remote)
+    // change refused, `conflict` without retry_after; reading stays open.
+    [[nodiscard]] std::optional<Envelope> held_by_person(const Invocation& call, Effect effect, std::string_view what) const;
+    // An agent's change to a node another holds (D-160): refused, `conflict`, with the claim.
+    [[nodiscard]] std::optional<Envelope> held_by_claim(const Invocation& call, Effect effect, NodeId node, std::string_view what) const;
+    // A node gone (or going): nothing any participant focuses, captures, presses or hovers points at it.
+    void forget(NodeId id);
+    void unfocus(NodeId id);
     void                       select(NodeId anchor_node, std::size_t anchor, NodeId focus_node, std::size_t focus);
     void                       clear_selection();
     [[nodiscard]] std::optional<std::size_t> text_offset_at(NodeId node, Point window) const;
-    std::vector<NodeId>  pointer_watchers;            // drawn again as the pointer moves
-    std::optional<Rect>  text_input;
-    NodeId               text_input_node;
+    std::vector<NodeId>  pointer_watchers;            // drawn again as the system's pointer moves
     std::string          clipboard;
     std::function<std::string()>            clipboard_read;
     std::function<void(std::string_view)>   clipboard_write;
     std::function<bool(std::string_view)>   url_opener;
     bool                                    url_relative = false;  // the host resolves an address without a scheme
     std::function<bool(bool)>               pointer_lock;  // the host's (Runtime::set_pointer_lock)
-    NodeId                                  locked;        // the node the pointer is kept to
     void unlock();
     Runtime::NativeSurfaces                 native_surfaces;
     std::vector<std::string>                opened;
@@ -571,6 +637,8 @@ struct Runtime::Impl {
     Signal<Value>                           agent_link_value{Value{}.set("state", "unavailable")};
     std::uint64_t                           agent_link_revision = 0;
     std::vector<NodeId>                     action_followers;  // Services::follow_actions
+    std::vector<NodeId>                     presence_followers;  // Services::follow_presence
+    std::uint64_t                           presence_drawn = 0;  // the book's revision they were last drawn for
     std::string                             pointed_out;       // Services::point_out
     NodeId                                  pointed_by;
 
@@ -643,6 +711,8 @@ struct Runtime::Impl {
     // their requests over the bus are (S-10, S-11).
     std::optional<Actor>        input_actor;
     std::optional<Invocation>   input_call;
+    InputFrom                   input_from = InputFrom::virtual_devices;
+    std::shared_ptr<const AgentSession> input_session;
     InvocationContext         invocation_context;
     [[nodiscard]] const Invocation& attributed(const Invocation& call, Invocation& copy, std::string_view operation = "act") const {
         const Invocation* parent = invocation_context.current() ? invocation_context.current() : input_call ? &*input_call : nullptr;

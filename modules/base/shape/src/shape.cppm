@@ -1,9 +1,9 @@
 // mlibs.shape — a part drawn flat and given a thickness.
 //
 //     shape::Sketch plate;                                   // points, lines, arcs and circles, by number
-//     const auto a = plate.point({0, 0}), b = plate.point({100, 3}), …
-//     plate.constrain(shape::Relation::horizontal, plate.line(a, b, "front"));
-//     plate.dimension(shape::Relation::distance, "width", a, b);
+//     const auto near = plate.point({0, 0}), far = plate.point({100, 3});  // …
+//     plate.constrain(shape::Relation::horizontal, plate.line(near, far, "front"));
+//     plate.dimension(shape::Relation::distance, "width", near, far);
 //     plate.set("width", 120);
 //     const auto part = shape::evaluate({.steps = {{plate}, {geom::disc({20, 20}, 4, "hole-1"), geom::Combine::subtract}},
 //                                        .thickness = 6});

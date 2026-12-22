@@ -91,6 +91,9 @@ struct AppSpec {
     // does decided as their requests are (S-10, S-11). On by default, as
     // the endpoint is; --no-agent-input turns it off for a run.
     bool                     agent_input = true;
+    // What serves a page's agents (window.omui, a linked agent, the page's WebMCP tools), made when one first asks;
+    // none, and a page's program carries neither the agent kernel nor the protocol (no desktop's: its endpoint).
+    agent::PortFactory       page_agents = agent::page_port;
     // Whether agents may join as players where a game offers it (plan §8.4:
     // the application allows; --no-agent-player turns it off for a run).
     bool                     agent_players = false;
@@ -152,6 +155,7 @@ struct AppSpec {
 //   --no-agent-input          agents act on nodes only, giving no input as a person's devices would
 //   --agent-input             they may (the default unless the application turns it off)
 //   --no-accessibility        the tree not served to the platform's assistive technology
+//   --no-devices              the window takes no input from the system's devices (a window under test)
 //   --dark                    the dark theme
 //   --gpu | --cpu             who draws the window (default: the GPU when the machine has one)
 //   --reduce-transparency     see-through materials (glass) drawn as opaque panels
@@ -178,6 +182,7 @@ struct RunOptions {
     std::optional<bool>   agent_input;  // --agent-input / --no-agent-input (default: the application's)
     bool                  no_agent_player = false;  // --no-agent-player: no agent joins as a player
     bool                  accessibility = true;  // --no-accessibility
+    bool                  devices = true;        // --no-devices: the window takes nothing from the system's devices
     bool                  dark = false;
     std::optional<bool>   gpu;  // --gpu / --cpu
     bool                  reduce_transparency = false;

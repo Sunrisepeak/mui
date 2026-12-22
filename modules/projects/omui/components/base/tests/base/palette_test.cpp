@@ -131,6 +131,7 @@ struct Stage {
     void type(std::string_view text) { h.type(text); }
     void enter() { h.key(Key::enter); }
     void escape() { h.key(Key::escape); }
+    void wait(seconds time) { h.advance(time); }
 };
 
 bool close(const Value& a, const Value& b) { return a.json() == b.json(); }
@@ -267,6 +268,9 @@ UTest cases{"ui.palette", [] {
         stage.type("gif");
         stage.enter();
         expect(stage.palette_node().outcome().contains("takes png, svg") && stage.palette_node().step() == CatalogPalette::Step::asking) << stage.palette_node().outcome();
+        // One control, one participant (D-419): the person typed into the palette a moment ago, so an agent's action on
+        // it waits out that second.
+        stage.wait(seconds(1.1));
         expect(stage.act("main", "next")) << "choose the second word";
         expect(stage.act("main", "reply", Value{}.set("text", ""))) << "nothing typed: the chosen word";
         stage.type("out.svg");

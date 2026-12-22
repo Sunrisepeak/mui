@@ -324,6 +324,53 @@ int takeover(const fs::path& root, const fs::path& directory, std::string_view p
             }
         }
     }
+    // The agents' part (a world's program keeps what serves an agent apart: omui.build.toy's `part.asked`): a page
+    // never asked has not fetched it; the first request on a page just loaded waits for it and is answered — in a
+    // page a person looks at and in a hidden one — and no call brought it in synchronously (`omuiAskedSync`).
+    json asked = json::array();
+    bool answered_cold = true;
+    for (const bool hidden : {false, true}) {
+        if (!problem.empty()) break;
+        if (const auto gone = page.call("Page.navigate", {{"url", address}}); !gone) {
+            problem = gone.error();
+            break;
+        }
+        if (const auto late = wait("document.readyState !== 'loading' && !!document.querySelector('[data-omui=static] [data-omui-target]')", 300, "the page's document"); late) {
+            problem = *late;
+            break;
+        }
+        (void)page.value("(window.omuiLoad && typeof window.omuiLoad.start === 'function' && (window.omuiLoad.start(), true)) || false");
+        if (const auto late = wait("window.omuiHasPresented === true && !!window.omui", 900, "the program's first frame"); late) {
+            problem = *late;
+            break;
+        }
+        page.pump(std::chrono::milliseconds(1500));
+        const auto before = page.value("({state: window.omuiAskedState || 'none', fetched: performance.getEntriesByType('resource').some((e) => e.name.endsWith('.asked.wasm'))})");
+        if (!before) {
+            problem = before.error();
+            break;
+        }
+        if (text(at(*before, "state")) == "none") break;  // a program whole, or in parts without one for agents
+        if (hidden)
+            (void)page.value("(() => { window.requestAnimationFrame = () => 0; Object.defineProperty(document, 'hidden', {configurable: true, get: () => true}); "
+                             "document.dispatchEvent(new Event('visibilitychange')); return true; })()");
+        const auto after = page.value("(async () => { const started = performance.now(); "
+                                      "const answer = await Promise.race([window.omui.describe(), new Promise((r) => setTimeout(() => r({exitCode: -1}), 15000))]); "
+                                      "return {exit: answer.exitCode, ms: Math.round(performance.now() - started), state: window.omuiAskedState, "
+                                      "sync: !!window.omuiAskedSync, by: String(window.omuiAskedSync || '')}; })()");
+        if (!after) {
+            problem = after.error();
+            break;
+        }
+        json row = *after;
+        row["hidden"] = hidden;
+        row["before"] = *before;
+        const bool ok = text(at(*before, "state")) == "waiting" && !truthy(at(*before, "fetched")) && number(at(row, "exit")) == 0 &&
+                        text(at(row, "state")) == "instantiated" && !truthy(at(row, "sync"));
+        row["ok"] = ok;
+        answered_cold = answered_cold && ok;
+        asked.push_back(std::move(row));
+    }
     const std::string version = page.version();
     page.close();
     (*server)->close();
@@ -336,7 +383,8 @@ int takeover(const fs::path& root, const fs::path& directory, std::string_view p
                          {"rows", rows},
                          {"examples", {{"found", examples}, {"operated", operated}, {"answered", answered}}},
                          {"links", {{"pressed", links}, {"followed", followed}, {"to", led_to}}},
-                         {"ok", within && read && operated == answered && links == followed}};
+                         {"asked", asked},
+                         {"ok", within && read && operated == answered && links == followed && answered_cold}};
     std::error_code made;
     fs::create_directories(root / "target", made);
     std::ofstream(root / "target/takeover.report.xdef.json", std::ios::binary) << cdp::pretty(report, 2) << '\n';
@@ -352,6 +400,11 @@ int takeover(const fs::path& root, const fs::path& directory, std::string_view p
         std::cout << std::format("  {} {} live example{}: {} operated (its first button pressed on the canvas), {} answered\n", operated == answered ? "ok  " : "FAIL", examples, examples == 1 ? "" : "s", operated,
                                  answered);
     if (links > 0) std::cout << std::format("  {} a link to another page of the site, pressed on the canvas: {} {}\n", followed == links ? "ok  " : "FAIL", followed == links ? "led to" : "did not lead to", led_to);
+    for (const auto& row : asked)
+        std::cout << std::format("  {} an agent's first request on a page just loaded{}: answered in {} ms, the agents' part fetched then and not before (exit {}, {})\n",
+                                 truthy(at(row, "ok")) ? "ok  " : "FAIL", truthy(at(row, "hidden")) ? ", hidden" : "", number(at(row, "ms")), number(at(row, "exit")),
+                                 text(at(row, "state")));
+    if (!answered_cold) return failed("an agent's first request on a page just loaded was not answered as it should be (target/takeover.report.xdef.json: `asked`)");
     if (!within) return failed("a word moved past the bound when the program took the page over (target/takeover.report.xdef.json)");
     if (!read) return failed("a phrase of the page's document is not found by the browser's find once the program has the page (target/takeover.report.xdef.json: `phrases.lost`)");
     if (operated != answered) return failed("a live example did not answer when its button was pressed (target/takeover.report.xdef.json)");

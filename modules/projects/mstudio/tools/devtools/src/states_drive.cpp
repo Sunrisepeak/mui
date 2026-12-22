@@ -42,7 +42,7 @@ public:
         std::error_code error;
         fs::remove_all(agents, error);
         fs::create_directories(agents, error);
-        args.insert(args.end(), {"--agent-dir", mcpplibs::os::fs::utf8(agents)});
+        args.insert(args.end(), {"--agent-dir", mcpplibs::os::fs::utf8(agents), "--no-devices"});  // its pointer is the test's alone
         mcpplibs::os::process::spawn_options options{.program = program, .args = std::move(args), .env = {{"OMUI_OPEN_AT", open_at}}};
         options.out = mcpplibs::os::process::stdio::null;
         options.err = mcpplibs::os::process::stdio::inherit;
@@ -107,7 +107,7 @@ public:
     // The events given as a person's, then the frames a transition takes to settle.
     std::expected<void, std::string> input(Value::List events) {
         events.push_back(Value{}.set("type", "wait").set("frames", 40));
-        auto answer = ask(Value{}.set("op", "input").set("events", Value(std::move(events))));
+        auto answer = ask(Value{}.set("op", "input").set("device", "system").set("events", Value(std::move(events))));
         if (!answer) return std::unexpected(answer.error());
         return {};
     }

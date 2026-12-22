@@ -4,6 +4,7 @@ import std;
 import openas;
 import meng.agent;
 import mlibs.hash;
+import mlibs.image;
 import mlibs.json;
 
 namespace omui::agent {
@@ -251,6 +252,42 @@ void ProcessSession::request(std::string_view line, const meng::agent::Reply& re
     options.clock = [&runtime = runtime_] { return runtime.now().count(); };
     options.last = last_;
     meng::agent::SubjectSession(std::move(subjects), std::move(options)).request(line, reply);
+}
+
+namespace {
+
+class PagePort final : public AgentPort {
+public:
+    PagePort(Runtime& runtime, ProtocolOptions options) : session_(runtime, std::move(options)) {}
+    void request(std::string_view line, const meng::agent::Reply& reply) override { session_.request(line, reply); }
+    std::optional<AgentInput> take_input() override { return session_.protocol().take_input(); }
+    std::size_t poll() override {
+        session_.poll();
+        return session_.protocol().pending();
+    }
+
+private:
+    ProcessSession session_;
+};
+
+}  // namespace
+
+std::unique_ptr<AgentPort> make_page_port(Runtime& runtime, PageOptions page) {
+    install_captures();  // what a capture, a recording's hash and a reload's pictures are read with
+    ProtocolOptions options;
+    options.app = std::move(page.app);
+    options.default_actor = "agent:page";
+    options.input = page.input;
+    options.remote = true;
+    options.capture = [pixels = std::move(page.pixels)](Rect region) -> std::expected<std::vector<std::uint8_t>, ViewFailure> {
+        const auto shown = pixels(region);
+        if (!shown) return std::unexpected(shown.error());
+        auto png = mlibs::image::encode_png(*shown);
+        if (!png) return std::unexpected(ViewFailure{ViewError::capture_failed, std::move(png.error())});
+        return std::move(*png);
+    };
+    options.capture_svg = std::move(page.svg);
+    return std::make_unique<PagePort>(runtime, std::move(options));
 }
 
 }  // namespace omui::agent

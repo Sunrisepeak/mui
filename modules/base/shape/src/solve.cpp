@@ -22,43 +22,43 @@ struct Slope {
     double                value = 0;
     std::array<double, 8> by{};
 };
-Slope operator+(const Slope& a, const Slope& b) noexcept {
-    Slope out{a.value + b.value, {}};
-    for (std::size_t at = 0; at < 8; ++at) out.by[at] = a.by[at] + b.by[at];
+Slope operator+(const Slope& left, const Slope& right) noexcept {
+    Slope out{left.value + right.value, {}};
+    for (std::size_t at = 0; at < 8; ++at) out.by[at] = left.by[at] + right.by[at];
     return out;
 }
-Slope operator-(const Slope& a, const Slope& b) noexcept {
-    Slope out{a.value - b.value, {}};
-    for (std::size_t at = 0; at < 8; ++at) out.by[at] = a.by[at] - b.by[at];
+Slope operator-(const Slope& left, const Slope& right) noexcept {
+    Slope out{left.value - right.value, {}};
+    for (std::size_t at = 0; at < 8; ++at) out.by[at] = left.by[at] - right.by[at];
     return out;
 }
-Slope operator*(const Slope& a, const Slope& b) noexcept {
-    Slope out{a.value * b.value, {}};
-    for (std::size_t at = 0; at < 8; ++at) out.by[at] = a.by[at] * b.value + a.value * b.by[at];
+Slope operator*(const Slope& left, const Slope& right) noexcept {
+    Slope out{left.value * right.value, {}};
+    for (std::size_t at = 0; at < 8; ++at) out.by[at] = left.by[at] * right.value + left.value * right.by[at];
     return out;
 }
-Slope operator/(const Slope& a, const Slope& b) noexcept {
-    const double divisor = std::abs(b.value) > 1e-300 ? b.value : 1e-300;
-    Slope out{a.value / divisor, {}};
-    for (std::size_t at = 0; at < 8; ++at) out.by[at] = (a.by[at] - out.value * b.by[at]) / divisor;
+Slope operator/(const Slope& left, const Slope& right) noexcept {
+    const double divisor = std::abs(right.value) > 1e-300 ? right.value : 1e-300;
+    Slope out{left.value / divisor, {}};
+    for (std::size_t at = 0; at < 8; ++at) out.by[at] = (left.by[at] - out.value * right.by[at]) / divisor;
     return out;
 }
 // The square root, its slope held where the root is nothing (two places at one).
-Slope root(const Slope& a) noexcept {
-    Slope out{std::sqrt(std::max(a.value, 0.0)), {}};
+Slope root(const Slope& square) noexcept {
+    Slope out{std::sqrt(std::max(square.value, 0.0)), {}};
     if (out.value > 0)
-        for (std::size_t at = 0; at < 8; ++at) out.by[at] = a.by[at] / (2 * out.value);
+        for (std::size_t at = 0; at < 8; ++at) out.by[at] = square.by[at] / (2 * out.value);
     else
-        for (std::size_t at = 0; at < 8; ++at) out.by[at] = a.by[at] != 0 ? 1.0 : 0.0;
+        for (std::size_t at = 0; at < 8; ++at) out.by[at] = square.by[at] != 0 ? 1.0 : 0.0;
     return out;
 }
 struct Place {
     Slope x, y;
 };
-Place operator-(const Place& a, const Place& b) noexcept { return {a.x - b.x, a.y - b.y}; }
-Slope dot(const Place& a, const Place& b) noexcept { return a.x * b.x + a.y * b.y; }
-Slope cross(const Place& a, const Place& b) noexcept { return a.x * b.y - a.y * b.x; }
-Slope long_of(const Place& a) noexcept { return root(dot(a, a)); }
+Place operator-(const Place& left, const Place& right) noexcept { return {left.x - right.x, left.y - right.y}; }
+Slope dot(const Place& left, const Place& right) noexcept { return left.x * right.x + left.y * right.y; }
+Slope cross(const Place& left, const Place& right) noexcept { return left.x * right.y - left.y * right.x; }
+Slope long_of(const Place& left) noexcept { return root(dot(left, left)); }
 
 enum class Form : std::uint8_t {
     across, up,          // x, y of one point less another's
@@ -67,6 +67,7 @@ enum class Form : std::uint8_t {
     touching_line, touching_circles,
     apart, from_line, radius, angle,
     round,  // an arc's end as far from its middle as its start
+    held,   // an unknown where it was drawn
 };
 
 // Where a circle's or an arc's radius comes from: its own unknown, or its middle and start.
@@ -84,7 +85,7 @@ Slope value_of(const Equation& equation, std::span<const double> x, double size)
     std::array<Slope, 8> u{};
     for (std::uint8_t at = 0; at < equation.count; ++at) u[at] = {x[equation.unknown[at]], {}}, u[at].by[at] = 1;
     const auto place = [&](std::size_t at) { return Place{u[at], u[at + 1]}; };
-    const auto constant = [](double v) { return Slope{v, {}}; };
+    const auto constant = [](double number) { return Slope{number, {}}; };
     // A circle's radius is one unknown; an arc's, how far its start is from its middle (four). After it, `after`.
     const auto radius = [&](bool circle, std::size_t at, std::size_t& after) {
         after = at + (circle ? 1 : 4);
@@ -144,6 +145,7 @@ Slope value_of(const Equation& equation, std::span<const double> x, double size)
         return out;
     }
     case Form::round: return long_of(place(4) - place(0)) - long_of(place(2) - place(0));
+    case Form::held: return u[0] - constant(equation.target);
     }
     return {};
 }
@@ -155,17 +157,15 @@ struct System {
     double                size = 1;
 
     struct Row {
-        std::vector<std::pair<std::size_t, double>> at;  // (unknown, slope), each unknown once, the row of length 1
+        std::vector<std::pair<std::size_t, double>> at;  // (unknown, slope), each unknown once
         double                                      value = 0;
     };
-    // The equations at `x`, each divided by its slope's length.
-    [[nodiscard]] std::vector<Row> rows(std::span<const double> at, double* most = nullptr) const {
+    // The equations at a place, with their slopes.
+    [[nodiscard]] std::vector<Row> rows(std::span<const double> at) const {
         std::vector<Row> out(equations.size());
-        double worst = 0;
         for (std::size_t which = 0; which < equations.size(); ++which) {
             const Equation& equation = equations[which];
             const Slope slope = value_of(equation, at, size);
-            worst = std::max(worst, std::abs(slope.value));
             Row& row = out[which];
             for (std::uint8_t local = 0; local < equation.count; ++local) {
                 if (slope.by[local] == 0) continue;
@@ -173,13 +173,8 @@ struct System {
                 if (found == row.at.end()) row.at.emplace_back(equation.unknown[local], slope.by[local]);
                 else found->second += slope.by[local];
             }
-            double square = 0;
-            for (const auto& [unknown, value] : row.at) square += value * value;
-            const double scale = square > 0 ? 1 / std::sqrt(square) : 1;
-            for (auto& [unknown, value] : row.at) value *= scale;
-            row.value = slope.value * scale;
+            row.value = slope.value;
         }
-        if (most) *most = worst;
         return out;
     }
     [[nodiscard]] double worst(std::span<const double> at) const noexcept {
@@ -215,7 +210,7 @@ struct System {
         for (std::size_t column = 0; column < count; ++column) {
             double pivot = matrix[column * count + column];
             for (std::size_t before = 0; before < column; ++before) pivot -= matrix[column * count + before] * matrix[column * count + before];
-            const bool nothing = !(pivot > 1e-14);
+            const bool nothing = !(pivot > 1e-13);
             const double diagonal = nothing ? 1 : std::sqrt(pivot);
             matrix[column * count + column] = diagonal;
             for (std::size_t row = column + 1; row < count; ++row) {
@@ -251,7 +246,7 @@ struct System {
             for (std::size_t unknown = 0; unknown < next.size(); ++unknown) next[unknown] += move[unknown];
             const double after = sum_of_squares(next);
             if (after < squares) {
-                at = std::move(next), squares = after, damping = std::max(damping * 0.1, 1e-12);
+                at = std::move(next), squares = after, damping = std::max(damping * 0.1, 1e-10);
             } else {
                 damping *= 16;
                 if (damping > 1e8) break;
@@ -259,9 +254,69 @@ struct System {
         }
         return worst(at) <= 1e-10 * size;
     }
+    // Whether `at` is as good as anything near it: the slope of the sum of squares gone, the equations still not met.
+    [[nodiscard]] bool settled(std::span<const double> at) const {
+        std::vector<double> slope(at.size(), 0.0);
+        double most = 0;
+        for (const Equation& equation : equations) {
+            const Slope found = value_of(equation, at, size);
+            most = std::max(most, std::abs(found.value));
+            for (std::uint8_t local = 0; local < equation.count; ++local) slope[equation.unknown[local]] += found.value * found.by[local];
+        }
+        double steepest = 0;
+        for (const double each : slope) steepest = std::max(steepest, std::abs(each));
+        return steepest <= 1e-5 * most;
+    }
+    // Which side of a line, or outside or within a circle, as the places `at` have it.
+    void take_sides(std::span<const double> at) {
+        for (Equation& equation : equations) {
+            const auto value = [&](std::size_t local) { return at[equation.unknown[local]]; };
+            const auto side = [&](std::size_t line, std::size_t point) {
+                return (value(line + 2) - value(line)) * (value(point + 1) - value(line + 1)) - (value(line + 3) - value(line + 1)) * (value(point) - value(line)) < 0 ? -1.0 : 1.0;
+            };
+            if (equation.form == Form::touching_line) equation.side = side(0, 4);
+            else if (equation.form == Form::from_line) equation.side = side(2, 0);
+            else if (equation.form == Form::touching_circles) equation.side = equation.side == 0 ? 1.0 : 0.0;  // the other way
+        }
+    }
+    // Whether the radii are radii: a circle's own unknown above 0.
+    std::vector<std::size_t> radii;
+    [[nodiscard]] bool sound(std::span<const double> at) const noexcept {
+        return std::ranges::all_of(radii, [&](std::size_t unknown) { return at[unknown] > 0; });
+    }
+    // What came of the attempts: held, or not, and whether every one of them settled short.
+    struct Outcome {
+        bool solved = false, stuck = true;
+    };
+    // Solves from `x`; where that does not get there, from further places about the drawn ones, at set distances, some with
+    // the other sides. The first that holds is kept, moved toward the drawn places.
+    Outcome attempt(const Effort& effort, double reference) {
+        const std::vector<double> given = x;
+        const std::vector<Equation> sides = equations;
+        Outcome out;
+        for (std::size_t round = 0; round <= effort.restarts; ++round) {
+            x = given;
+            equations = sides;
+            if (round) {
+                constexpr std::array<double, 4> spreads{1e-3, 0.03, 0.25, 1.0};
+                const double spread = spreads[(round - 1) % spreads.size()] * reference;
+                for (std::size_t unknown = 0; unknown < x.size(); ++unknown)
+                    x[unknown] = drawn[unknown] + (mlibs::math::unit53(mlibs::math::mix64(round * mlibs::math::golden + unknown)) - 0.5) * 2 * spread;
+                if (round > spreads.size()) take_sides(x);
+            }
+            if (solve(effort.steps)) {
+                out.solved = true;
+                return out;
+            }
+            out.stuck = out.stuck && settled(x) && sound(x);
+        }
+        x = given;
+        equations = sides;
+        return out;
+    }
     // Solves from `x`, then toward `drawn` among what holds.
-    bool solve() {
-        if (!meet(x, 80)) return false;
+    bool solve(std::size_t steps) {
+        if (!meet(x, static_cast<int>(steps)) || !sound(x)) return false;
         const auto far = [&](const std::vector<double>& at) {
             double out = 0;
             for (std::size_t unknown = 0; unknown < at.size(); ++unknown) out += (at[unknown] - drawn[unknown]) * (at[unknown] - drawn[unknown]);
@@ -276,7 +331,7 @@ struct System {
             if (length <= 1e-12 * size) break;
             std::vector<double> next = x;
             for (std::size_t unknown = 0; unknown < x.size(); ++unknown) next[unknown] += move[unknown];
-            if (!meet(next, 24) || !(far(next) < far(x) - 1e-24 * size * size)) break;
+            if (!meet(next, 24) || !sound(next) || !(far(next) < far(x) - 1e-24 * size * size)) break;
             x = std::move(next);
         }
         return true;
@@ -290,7 +345,9 @@ struct System {
         std::vector<std::size_t> pivots;
         for (const Row& row : found) {
             std::vector<double> dense(unknowns, 0.0);
-            for (const auto& [unknown, value] : row.at) dense[unknown] = value;
+            double square = 0;
+            for (const auto& [unknown, value] : row.at) square += value * value;
+            for (const auto& [unknown, value] : row.at) dense[unknown] = value / std::sqrt(square);
             for (std::size_t at = 0; at < reduced.size(); ++at)
                 if (const double factor = dense[pivots[at]]; factor != 0)
                     for (std::size_t column = 0; column < unknowns; ++column) dense[column] -= factor * reduced[at][column];
@@ -320,6 +377,7 @@ struct System {
 struct Unknowns {
     std::vector<double>   drawn, start;
     std::vector<Id>       owner;  // the element each unknown is of
+    std::vector<bool>     radius; // whether each is a circle's radius
     std::vector<Equation> equations;
     std::map<Id, std::uint32_t> first;  // a point's x (its y next), a circle's radius
     double                size = 1;
@@ -345,6 +403,7 @@ std::expected<Unknowns, Unsolved> unknowns_of(const Sketch& sketch, const Sketch
             out.drawn.insert(out.drawn.end(), {element.at.x, element.at.y});
             out.start.insert(out.start.end(), {start.x, start.y});
             out.owner.insert(out.owner.end(), {element.id, element.id});
+            out.radius.insert(out.radius.end(), {false, false});
         } else if (element.kind == Kind::circle) {
             if (!(element.radius > 0) || !std::isfinite(element.radius)) return refused(element.id, text::format("circle {}: a radius above 0", element.id));
             widest = std::max(widest, element.radius);
@@ -353,6 +412,7 @@ std::expected<Unknowns, Unsolved> unknowns_of(const Sketch& sketch, const Sketch
             out.drawn.push_back(element.radius);
             out.start.push_back(before && before->kind == Kind::circle ? before->radius : element.radius);
             out.owner.push_back(element.id);
+            out.radius.push_back(true);
         }
     }
     out.size = std::max({high.x - low.x, high.y - low.y, widest});
@@ -388,8 +448,8 @@ std::expected<Unknowns, Unsolved> unknowns_of(const Sketch& sketch, const Sketch
     };
     const auto drawn_at = [&](Id id) { return sketch.element(id)->at; };
     const auto side_of = [&](const Element& line_of, Vec2d place) {
-        const Vec2d a = drawn_at(line_of.of[0]), b = drawn_at(line_of.of[1]);
-        return (b.x - a.x) * (place.y - a.y) - (b.y - a.y) * (place.x - a.x) < 0 ? -1.0 : 1.0;
+        const Vec2d begin = drawn_at(line_of.of[0]), end = drawn_at(line_of.of[1]);
+        return (end.x - begin.x) * (place.y - begin.y) - (end.y - begin.y) * (place.x - begin.x) < 0 ? -1.0 : 1.0;
     };
     const auto radius_drawn = [&](const Element& element) {
         if (element.kind == Kind::circle) return element.radius;
@@ -473,10 +533,10 @@ std::expected<Unknowns, Unsolved> unknowns_of(const Sketch& sketch, const Sketch
             } else if (is_bow(first) && is_bow(second)) {
                 equation.form = Form::touching_circles;
                 equation.first_circle = first->kind == Kind::circle, equation.second_circle = second->kind == Kind::circle;
-                const Vec2d a = drawn_at(first->of[0]), b = drawn_at(second->of[0]);
-                const double far = std::sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)), r = radius_drawn(*first), s = radius_drawn(*second);
+                const Vec2d first_middle = drawn_at(first->of[0]), second_middle = drawn_at(second->of[0]);
+                const double far = std::sqrt((second_middle.x - first_middle.x) * (second_middle.x - first_middle.x) + (second_middle.y - first_middle.y) * (second_middle.y - first_middle.y)), first_radius = radius_drawn(*first), second_radius = radius_drawn(*second);
                 // Outside one another, or one within the other: whichever was drawn nearer.
-                equation.side = std::abs(far - (r + s)) <= std::abs(far - std::abs(r - s)) ? 0.0 : (r >= s ? 1.0 : -1.0);
+                equation.side = std::abs(far - (first_radius + second_radius)) <= std::abs(far - std::abs(first_radius - second_radius)) ? 0.0 : (first_radius >= second_radius ? 1.0 : -1.0);
                 bow(equation, *first), bow(equation, *second), keep();
             } else {
                 return wrong("a line and a circle or arc, or two circles or arcs");
@@ -503,6 +563,18 @@ std::expected<Unknowns, Unsolved> unknowns_of(const Sketch& sketch, const Sketch
             else point(equation, first->of[0]), point(equation, first->of[1]);
             keep();
             break;
+        case Relation::fixed: {
+            if (!(is_point(first) || is_line(first)) || second) return wrong("a point or a line");
+            std::vector<Id> points{first->id};
+            if (first->kind == Kind::line) points = {first->of[0], first->of[1]};
+            for (const Id id : points)
+                for (std::uint32_t axis = 0; axis < 2; ++axis) {
+                    equation = {.form = Form::held, .target = axis ? drawn_at(id).y : drawn_at(id).x, .constraint = which};
+                    add(equation, {out.first.at(id) + axis});
+                    keep();
+                }
+            break;
+        }
         case Relation::angle:
             if (!is_line(first) || !is_line(second)) return wrong("two lines");
             equation.form = Form::angle, equation.target = target * det::pi / 180;
@@ -537,6 +609,7 @@ std::vector<Joined> joined_parts(const Unknowns& all, std::span<const Equation> 
         local[unknown] = static_cast<std::uint32_t>(part.unknown.size());
         part.unknown.push_back(unknown);
         part.system.x.push_back(all.start[unknown]), part.system.drawn.push_back(all.drawn[unknown]);
+        if (all.radius[unknown]) part.system.radii.push_back(local[unknown]);
     }
     for (const Equation& equation : equations) {
         if (!equation.count) continue;
@@ -548,16 +621,16 @@ std::vector<Joined> joined_parts(const Unknowns& all, std::span<const Equation> 
 }
 
 // The smallest set of the constraints of a part that will not hold: each in turn left out, and left out for good where the
-// rest still will not.
-std::vector<Id> contradiction(const Sketch& sketch, const System& system) {
+// rest still will not (from any of a few starts).
+std::vector<Id> contradiction(const Sketch& sketch, const System& system, Effort effort) {
     std::set<std::size_t> in;
     for (const Equation& equation : system.equations)
         if (equation.constraint != std::numeric_limits<std::size_t>::max()) in.insert(equation.constraint);
+    effort.restarts = std::min<std::size_t>(effort.restarts, 4);
     const auto fails = [&](const std::set<std::size_t>& set) {
         System trial = system;
         std::erase_if(trial.equations, [&](const Equation& equation) { return equation.constraint != std::numeric_limits<std::size_t>::max() && !set.contains(equation.constraint); });
-        std::vector<double> at = trial.x;
-        return !trial.meet(at, 80);
+        return !trial.attempt(effort, trial.size).solved;
     };
     for (const std::size_t each : std::vector<std::size_t>(in.begin(), in.end())) {
         std::set<std::size_t> without = in;
@@ -570,27 +643,43 @@ std::vector<Id> contradiction(const Sketch& sketch, const System& system) {
     return out;
 }
 
+// Why a part was not solved and no contradiction was shown: the element whose equation is furthest off where drawn.
+std::string not_reached(const Sketch& sketch, const System& system) {
+    double most = -1;
+    const Equation* worst = nullptr;
+    for (const Equation& equation : system.equations)
+        if (const double off = std::abs(value_of(equation, system.drawn, system.size).value); off > most) most = off, worst = &equation;
+    std::string at = "an element of it";
+    if (worst && worst->constraint != std::numeric_limits<std::size_t>::max()) {
+        const Constraint& constraint = sketch.constraints[worst->constraint];
+        const Element* element = sketch.element(constraint.of[0]);
+        at = text::format("element {}{} (constraint {}, {}) is furthest off", constraint.of[0], element && !element->name.empty() ? " \"" + element->name + "\"" : std::string{}, constraint.id, name_of(constraint.relation));
+    }
+    return "the constraints were not met from where the sketch was drawn, though no contradiction among them is shown: " + at +
+           "; draw it nearer to what its dimensions say (or drag it there) and solve again";
+}
+
 }  // namespace
 
-std::expected<Solved, Unsolved> solve(const Sketch& sketch, const Sketch* from) {
+std::expected<Solved, Unsolved> solve(const Sketch& sketch, const Sketch* from, Effort effort) {
     auto unknowns = unknowns_of(sketch, from);
     if (!unknowns) return std::unexpected(unknowns.error());
     Solved out{sketch, 0, {}};
     std::set<Id> movable;
     std::vector<double> answer = unknowns->start;
     for (Joined& part : joined_parts(*unknowns, unknowns->equations)) {
-        const std::vector<double> start = part.system.x;
-        if (!part.system.solve()) {
-            System again = part.system;
-            again.x = start;
-            Unsolved failed{{}, contradiction(sketch, again)};
+        const System::Outcome outcome = part.system.attempt(effort, unknowns->size);
+        if (!outcome.solved) {
+            // Contradicting only where every start settled short, and there were starts enough to say so.
+            if (!outcome.stuck || effort.restarts < 4) return std::unexpected(Unsolved{not_reached(sketch, part.system), {}});
+            Unsolved failed{{}, contradiction(sketch, part.system, effort)};
+            if (failed.contradicting.empty()) return std::unexpected(Unsolved{not_reached(sketch, part.system), {}});
             std::string ids;
             for (const Id id : failed.contradicting) {
                 const auto found = std::ranges::find(sketch.constraints, id, &Constraint::id);
                 ids += text::format("{}{} ({})", ids.empty() ? "" : ", ", id, name_of(found->relation));
             }
-            failed.reason = failed.contradicting.empty() ? std::string("the sketch's own places do not solve: draw it nearer to what the constraints say")
-                                                         : "these constraints cannot all hold: " + ids + "; change one of their values, or remove one";
+            failed.reason = "these constraints cannot all hold: " + ids + "; change one of their values, or remove one";
             return std::unexpected(std::move(failed));
         }
         std::vector<bool> can;

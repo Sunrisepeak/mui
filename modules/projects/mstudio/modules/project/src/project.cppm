@@ -1,7 +1,7 @@
 // mstudio.project — a project opened as Meng Studio's workbench: the domains built in over its directory, the plugins
 // it has, its layout, and the workbench and studio a window draws. `mstudio open` is this in a window; the workbench's
 // page is this in a page. A program names the domains it opens; each beside hanim's documents is a module of its own
-// (`mstudio.project.worlds`, `.behaviors`, `.assets`, `.vector`, by feature; `.designers`, the workbench's own plugins), so a program carries those alone.
+// (`mstudio.project.worlds`, `.behaviors`, `.assets`, `.vector`, `.parts`, by feature; `.designers`, the workbench's own plugins), so a program carries those alone.
 //
 //     auto project = mstudio::Project::open({.directory = dir, .domains = {animation(), project_assets(), vector_operations()}});
 //     spec.view  = [&] { return editors::window((*project)->studio()); };

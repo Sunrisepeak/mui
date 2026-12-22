@@ -59,6 +59,44 @@ void framed(State& s, Draw&& draw) {
     s.resume();
 }
 
+// The page of `ui/input/events-10k`: rows of focusable boxes with names and nothing to do when pressed, so what a
+// frame of its input costs is the input's own; and the events, a hundred a frame — of every ten, six moves, a
+// press, its release and a key down and up (one the boxes do not take).
+struct InputPage {
+    static constexpr std::size_t rows = 25, across = 12, events = 10'000, a_frame = 100;
+    Runtime rt{RuntimeOptions{.size = {1280, 800}, .stages = Stages::layout}};
+    std::vector<FrameInput> frames;
+
+    InputPage() {
+        std::vector<Element> all;
+        for (std::size_t r = 0; r < rows; ++r) {
+            std::vector<Element> cells;
+            for (std::size_t c = 0; c < across; ++c) {
+                const std::string name = std::format("c{}-{}", r, c);
+                cells.push_back(box({.id = name, .width = 96, .height = 26, .label = name}).prop("focusable", Source{Value(true), {}, {}}));
+            }
+            all.push_back(row({.id = std::format("row{}", r), .gap = 4}, std::move(cells)));
+        }
+        rt.mount("main", column({.id = "page", .padding = 8, .gap = 4}, std::move(all)));
+        (void)rt.frame({});
+        frames.resize(events / a_frame);
+        std::size_t n = 0;
+        for (FrameInput& frame : frames) {
+            frame.events.reserve(a_frame);
+            for (std::size_t i = 0; i < a_frame; i += 10, ++n) {
+                // A walk over the page: mostly to the next box, a row down now and then.
+                const Point at{56.0f + static_cast<float>((n * 7) % across) * 100.0f, 21.0f + static_cast<float>((n * 3) % rows) * 30.0f};
+                for (std::size_t m = 0; m < 6; ++m)
+                    frame.events.emplace_back(PointerEvent{.position = {at.x + static_cast<float>(m) * 4.0f, at.y}});
+                frame.events.emplace_back(PointerEvent{.kind = PointerKind::down, .position = at, .button = MouseButton::left, .buttons = 1});
+                frame.events.emplace_back(PointerEvent{.kind = PointerKind::up, .position = at, .button = MouseButton::left});
+                frame.events.emplace_back(KeyEvent{.key = Key::a});
+                frame.events.emplace_back(KeyEvent{.kind = KeyKind::up, .key = Key::a});
+            }
+        }
+    }
+};
+
 class PlaybackStage final : public mlibs::pipeline::Stage {
 public:
     explicit PlaybackStage(animation::Playback& playback):playback_(playback){}
@@ -1179,6 +1217,16 @@ void add_framework_benchmarks() {
             frame_counters(s, f, &h.runtime());
         }
     });
+    // D-419: what an input event costs — hit testing, hover, capture, press, focus and delivery — and nothing else
+    // (no paint, no action): 10,000 events over a page of some three hundred nodes, a hundred a frame.
+    add("ui/input/events-10k", "10,000 pointer moves, presses, releases and keys over a page of 300 focusable boxes, 100 a frame: per event, and what each allocates",
+        [](State& s) {
+            InputPage page;
+            while (s.next()) {
+                for (const FrameInput& frame : page.frames) (void)page.rt.frame(frame);
+                s.items(InputPage::events);
+            }
+        });
     add("ui/layout/resize", "the window's width changes: the whole dashboard is laid out again (no raster)", [](State& s) {
         Dashboard d;
         Headless h(scene_options(HeadlessLevel::layout));

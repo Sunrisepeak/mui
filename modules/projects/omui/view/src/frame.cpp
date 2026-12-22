@@ -427,14 +427,14 @@ void Runtime::Impl::trap_focus() {
         if (alive(m) && displayed(m)) break;
         const NodeId before = modal_focus.back().second;
         modal_focus.pop_back();
-        if (alive(before)) set_focus(before, focus_visible);
+        if (alive(before)) set_focus(before, system_input.focus_visible);
     }
     const NodeId modal = topmost_modal();
     if (!modal || (!modal_focus.empty() && modal_focus.back().first == modal)) return;
-    modal_focus.emplace_back(modal, focus);
-    if (!contains(modal, focus)) {
+    modal_focus.emplace_back(modal, system_input.focus);
+    if (!contains(modal, system_input.focus)) {
         const std::vector<NodeId> order = focus_order();
-        set_focus(order.empty() ? NodeId{} : order.front(), focus_visible);
+        set_focus(order.empty() ? NodeId{} : order.front(), system_input.focus_visible);
     }
 }
 

@@ -153,6 +153,17 @@ UTest cases{"ui.timeline", [] {
         expect(eq(e.text(), tl::write_timeline(*tl::read_timeline(promo, "promo"))));
     };
 
+    "the playhead dragged and taken away: back where it was, and no clip touched"_test = [] {
+        Editor e;
+        const float x0 = TimelineEditor::header;
+        e.h.step({press({x0 + 120, 10}, PointerKind::down), press({x0 + 120, 10}, PointerKind::up)});
+        expect(eq(e.editor().props.frame, 30));
+        e.h.step({press({x0 + 240, 10}, PointerKind::down), press({x0 + 360, 10}, PointerKind::move)});
+        expect(eq(e.editor().props.frame, 90)) << "dragged";
+        e.h.step({press({x0 + 360, 10}, PointerKind::cancel)});
+        expect(eq(e.editor().props.frame, 30) && e.documents.empty()) << e.editor().props.frame;
+    };
+
     "a document that does not read says why, at its place, to people and agents"_test = [] {
         Editor e(R"({"$format": "timeline@1", "timeline": {"tracks": [{"kind": "vidoe"}]}})");
         const Value v = e.seen();

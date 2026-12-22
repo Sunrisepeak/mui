@@ -1501,6 +1501,9 @@ void turn(DesktopWindow::Impl& d, platform::Polled& polled, bool was_idle, const
         polled.events.clear();
         if (std::chrono::steady_clock::now() >= *d.closed_at) d.ended = true;
     }
+    // A window under test takes nothing from the system's devices (D-419): only its size and its close come through.
+    if (!d.options.devices)
+        std::erase_if(polled.events, [](const InputEvent& event) { return !std::holds_alternative<ResizeEvent>(event) && !std::holds_alternative<CloseRequestEvent>(event); });
     std::optional<agent::AgentInput> given;
     const auto agent_begin = polled.events.size();
     std::size_t served = 0;  // requests taken this turn: one may have changed what the window shows
@@ -1548,7 +1551,7 @@ void turn(DesktopWindow::Impl& d, platform::Polled& polled, bool was_idle, const
     }
     std::array<InputAttribution, 1> attribution;
     if (given && in.events.size() > agent_begin) {
-        attribution[0] = {agent_begin, in.events.size(), given->actor, given->session};
+        attribution[0] = {agent_begin, in.events.size(), given->actor, given->session, given->from};
         in.attribution = attribution;
     }
     FrameOutput out = d.runtime->frame(in);

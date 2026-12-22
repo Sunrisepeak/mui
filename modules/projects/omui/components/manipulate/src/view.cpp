@@ -640,4 +640,6 @@ ActResult Manipulator::deselect(ActContext&) {
     return ActResult::done();
 }
 
+void register_manipulator() { register_type(component_type<Manipulator>()); }
+
 }  // namespace omui

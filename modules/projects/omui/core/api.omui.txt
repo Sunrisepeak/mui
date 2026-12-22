@@ -5,7 +5,6 @@ export import :json;
 export import :signal;
 export import :verb;
 export import :access;
-export import :keys;
 export import :platform;
 export import :event;
 export import :task;
@@ -98,43 +97,35 @@ namespace omui {
 == omui.core:diag
 export import mlibs.log;
 == omui.core:event
+export import mlibs.input;
 namespace omui {
-  enum class PointerKind : std::uint8_t { down, up, move, enter, leave, cancel };
-  enum class PointerType : std::uint8_t { mouse, touch, pen };
-  enum class MouseButton : std::uint8_t { none, left, right, middle, back, forward };
-  struct PointerEvent {
-    PointerKind kind = PointerKind::move;
-    Point position;
-    std::uint32_t pointer = 0;
-    PointerType type = PointerType::mouse;
-    MouseButton button = MouseButton::none;
-    std::uint32_t buttons = 0;
-    Modifiers mods;
-    std::uint8_t clicks = 1;
-    float pressure = 0.5f;
-    Point movement;
-  };
-  struct WheelEvent {
-    Point position;
-    Point delta;
-    bool precise = false;
-    Modifiers mods;
-  };
-  enum class KeyKind : std::uint8_t { down, up };
-  struct KeyEvent {
-    KeyKind kind = KeyKind::down;
-    Key key = Key::unknown;
-    Modifiers mods;
-    bool repeat = false;
-  };
-  struct TextEvent {
-    std::string text;
-  };
-  struct PreeditEvent {
-    std::string text;
-    std::int32_t cursor_begin = -1;
-    std::int32_t cursor_end = -1;
-  };
+  using mlibs::input::Chord;
+  using mlibs::input::GamepadAxis;
+  using mlibs::input::GamepadButton;
+  using mlibs::input::GamepadEvent;
+  using mlibs::input::GamepadKind;
+  using mlibs::input::GamepadReader;
+  using mlibs::input::gamepad_axes;
+  using mlibs::input::gamepad_buttons;
+  using mlibs::input::Key;
+  using mlibs::input::KeyEvent;
+  using mlibs::input::KeyKind;
+  using mlibs::input::Modifier;
+  using mlibs::input::Modifiers;
+  using mlibs::input::MouseButton;
+  using mlibs::input::name;
+  using mlibs::input::parse_chord;
+  using mlibs::input::parse_chords;
+  using mlibs::input::parse_gamepad_axis;
+  using mlibs::input::parse_gamepad_button;
+  using mlibs::input::parse_key;
+  using mlibs::input::PointerEvent;
+  using mlibs::input::PointerKind;
+  using mlibs::input::PointerType;
+  using mlibs::input::PreeditEvent;
+  using mlibs::input::primary_modifier;
+  using mlibs::input::TextEvent;
+  using mlibs::input::WheelEvent;
   struct FocusEvent {
     bool gained = true;
   };
@@ -144,19 +135,6 @@ namespace omui {
   };
   struct CloseRequestEvent {
   };
-  enum class GamepadButton : std::uint8_t { south, east, west, north, back, guide, start, left_stick, right_stick, left_shoulder, right_shoulder, left_trigger, right_trigger, dpad_up, dpad_down, dpad_left, dpad_right, count_, };
-  enum class GamepadAxis : std::uint8_t { left_x, left_y, right_x, right_y, left_trigger, right_trigger, count_ };
-  enum class GamepadKind : std::uint8_t { connected, disconnected, down, up, axis };
-  inline constexpr std::size_t gamepad_buttons = static_cast<std::size_t>(GamepadButton::count_);
-  inline constexpr std::size_t gamepad_axes = static_cast<std::size_t>(GamepadAxis::count_);
-  struct GamepadEvent {
-    GamepadKind kind = GamepadKind::down;
-    std::uint32_t device = 0;
-    GamepadButton button = GamepadButton::south;
-    GamepadAxis axis = GamepadAxis::left_x;
-    float value = 0;
-    std::string name;
-  };
   struct FileDropEvent {
     enum class Kind : std::uint8_t { over, drop, leave };
     Kind kind = Kind::drop;
@@ -164,22 +142,6 @@ namespace omui {
     std::vector<std::string> files;
   };
   using InputEvent = std::variant<PointerEvent, WheelEvent, KeyEvent, TextEvent, PreeditEvent, FocusEvent, ResizeEvent, CloseRequestEvent, GamepadEvent, FileDropEvent>;
-  [[nodiscard]] std::string_view name(GamepadButton b) noexcept;
-  [[nodiscard]] std::string_view name(GamepadAxis a) noexcept;
-  [[nodiscard]] std::optional<GamepadButton> parse_gamepad_button(std::string_view text) noexcept;
-  [[nodiscard]] std::optional<GamepadAxis> parse_gamepad_axis(std::string_view text) noexcept;
-  class GamepadReader {
-    static constexpr float stick_dead_zone = 0.24f;
-    static constexpr float trigger_dead_zone = 0.06f;
-    static constexpr float trigger_press = 0.5f, trigger_release = 0.4f;
-    void connect(std::uint32_t device, std::string_view name, std::vector<InputEvent>& out);
-    void disconnect(std::uint32_t device, std::vector<InputEvent>& out);
-    void button(std::uint32_t device, GamepadButton b, bool down, std::vector<InputEvent>& out);
-    void axis(std::uint32_t device, GamepadAxis a, float raw, std::vector<InputEvent>& out);
-    void update(std::uint32_t device, std::string_view name, const std::array<bool, gamepad_buttons>& buttons, const std::array<float, gamepad_axes>& axes, std::vector<InputEvent>& out);
-    [[nodiscard]] bool connected(std::uint32_t device) const noexcept;
-    [[nodiscard]] std::vector<std::uint32_t> devices() const;
-  };
   [[nodiscard]] Value to_value(const InputEvent& e);
   [[nodiscard]] std::optional<InputEvent> event_from_value(const Value& v);
 }
@@ -197,37 +159,11 @@ namespace omui {
   [[nodiscard]] std::string indented_json(const Value& value);
   [[nodiscard]] std::expected<std::vector<Value>, JsonError> parse_ndjson(std::string_view text);
 }
-== omui.core:keys
-namespace omui {
-  enum class Key : std::uint16_t { unknown, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, digit0, digit1, digit2, digit3, digit4, digit5, digit6, digit7, digit8, digit9, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, enter, escape, backspace, tab, space, minus, equal, left_bracket, right_bracket, backslash, semicolon, apostrophe, grave, comma, period, slash, insert, delete_, home, end, page_up, page_down, left, right, up, down, caps_lock, print_screen, scroll_lock, pause, menu, shift, control, alt, meta, count_, };
-  enum class Modifier : std::uint8_t { none = 0, shift = 1, ctrl = 2, alt = 4, meta = 8 };
-  struct Modifiers {
-    std::uint8_t bits = 0;
-    constexpr Modifiers() = default;
-    constexpr Modifiers(Modifier m) : bits(static_cast<std::uint8_t>(m));
-    [[nodiscard]] constexpr bool has(Modifier m) const noexcept;
-    friend constexpr Modifiers operator|(Modifiers a, Modifiers b) noexcept;
-    friend constexpr bool operator==(Modifiers a, Modifiers b) noexcept;
-  };
-  [[nodiscard]] constexpr Modifiers operator|(Modifier a, Modifier b) noexcept;
-  [[nodiscard]] std::string_view name(Key k) noexcept;
-  [[nodiscard]] std::optional<Key> parse_key(std::string_view text) noexcept;
-  [[nodiscard]] Modifier primary_modifier() noexcept;
-  struct Chord {
-    Key key = Key::unknown;
-    Modifiers mods;
-    [[nodiscard]] bool matches(Key k, Modifiers m) const noexcept;
-    [[nodiscard]] std::string text() const;
-    friend bool operator==(const Chord& a, const Chord& b) noexcept;
-  };
-  [[nodiscard]] std::optional<Chord> parse_chord(std::string_view text);
-  [[nodiscard]] std::optional<std::vector<Chord>> parse_chords(std::string_view text);
-}
 == omui.core:platform
 namespace omui {
   enum class Platform : std::uint8_t { freedesktop, windows, macos, ios, android };
   struct PlatformConventions {
-    Modifier primary = Modifier::ctrl;
+    mlibs::input::Modifier primary = mlibs::input::Modifier::ctrl;
     bool overscroll_bounce = false;
     bool context_on_release = false;
     bool control_click_context = false;

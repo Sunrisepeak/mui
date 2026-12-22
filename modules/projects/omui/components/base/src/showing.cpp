@@ -392,6 +392,14 @@ bool Carousel::on_event(EventContext& ctx, const InputEvent& e) {
                 if (dot(index, size).contains(ctx.local)) return perform_go(static_cast<std::int64_t>(index)), true;
             return false;
         }
+        case PointerKind::cancel:  // taken away: the slides go back where they were
+            pressed_at_.reset();
+            if (std::exchange(swiping_, false)) {
+                services().release_pointer();
+                dragged_ = 0;
+                services().invalidate_layout(node());
+            }
+            return false;
         default: return false;
     }
 }

@@ -33,6 +33,9 @@ struct WindowOptions {
     // driver has no framebuffer of its own (Wayland, macOS), a renderer as asked. It shows a frame at once (no
     // vsync): the host's loop holds itself to the rate (held_to_refresh).
     bool        framebuffer = false;
+    // Opened without the keyboard: what the person types goes on where it went. Asked for by a run beside a person's work
+    // (`OMUI_OPEN_AT=x,y`: a window with no place of its own opens there, where a display has that place, and quietly).
+    bool        quiet = false;
     // A child of this window (closes and minimises with it where the system has the notion), and modal: the parent
     // takes no input while it is open.
     Window*     parent = nullptr;

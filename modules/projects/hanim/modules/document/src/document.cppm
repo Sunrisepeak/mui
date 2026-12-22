@@ -6,8 +6,9 @@
 // in sequences, parallels, staggers, waits and loops. `read` checks all of it and reports every problem where it is
 // (a JSON pointer, or the line and column of a syntax error); `build` makes its objects in an Engine and the program
 // hanim plays; `Cast` says which track draws each object and from when; `Recorder` records a moment of a playback
-// into a display list, an object a node. Formulas, graphs and a 3D world are `Extensions` a host gives
-// (hanim.studio gives all three); without them they are refused, each with its way out.
+// into a display list, an object a node; `Stage` holds what is of the stage and not of an object: its view, its emitters,
+// time turned back. Text, formulas, graphs and a 3D world are `Extensions` a host gives (hanim.studio gives them all);
+// without them they are refused, each with its way out.
 //
 //     auto document = hanim::document::read(text, {});              // or every problem
 //     auto built = hanim::document::build(engine, *document, {});   // its objects and program
@@ -52,6 +53,27 @@ struct GraphSpec {
 // a formula (LaTeX, set by mlibs.text's math in Latin Modern Math, its origin the
 // start of its baseline: a part a term, `shape.<address>`); a graph (axes or a
 // number plane and functions of x, hanim.math's: parts `shape.axes…`, `shape.function.<k>`).
+// Words set in a font of the host's, a line each. Read, they are outlines: a path about the middle of its line — or,
+// split, an object a letter (a word), each about its own middle, which the text's steps move one after another (`each`).
+struct TextSpec {
+    enum class Split : std::uint8_t { none, letters, words };
+    enum class Align : std::uint8_t { centre, left, right };
+    std::string text;
+    double size = 48, weight = 600, spacing = 0;  // pixels an em; 100 … 900; pixels after each letter
+    Split split = Split::none;
+    Align align = Align::centre;                  // which part of a line stands at the object's origin
+};
+struct TextPiece {
+    std::string path;  // SVG path data about its own middle
+    Vec2 at{};         // where that is, from the text's origin
+};
+// A fill between colours, along a line or out from a centre, in the object's own coordinates.
+struct GradientSpec {
+    bool radial = false;
+    Vec2 from{}, to{};  // linear: its ends; radial: its centre
+    double radius = 1;
+    std::vector<std::pair<double, Rgba>> stops;
+};
 struct ShapeSpec {
     ShapeKind kind = ShapeKind::rect;
     Vec2 size{};                // rect: width, height; ellipse: the two radii
@@ -66,12 +88,33 @@ struct ShapeSpec {
 struct ObjectSpec {
     std::string id;
     ShapeSpec shape;
-    std::optional<Rgba> fill;
+    std::optional<Rgba> fill;   // of a gradient, its first colour
+    std::optional<GradientSpec> gradient;
     std::optional<PartStroke> stroke;
     Vec2 at{};                  // where its origin stands
     double rotation = 0;        // radians
     Vec2 scale{1, 1};
     bool hidden = false;        // drawn only while animated (a morph's target)
+    bool pinned = false;        // the view does not move it (`view_to`): a caption, a frame
+};
+// Particles that are only seen (hanim's Emitter, in the stage's pixels: sizes, speeds, gravity), thrown from a place or
+// from an object as it moves. Those alive at a moment are found from that moment alone.
+struct EmitterSpec {
+    std::string id;
+    Emitter emitter;          // its `start` from `marker` on, where one is named; its places in x and y
+    std::string on, marker, under;  // the object it is carried by; the marker it starts at; the object it is drawn under
+    std::optional<double> until;  // none of it is seen from here on: they fade over the half second before
+    bool light = true;        // added to what is behind it, as light is; or laid over it
+    bool pinned = false;
+};
+// What the stage is seen through, applied to each frame whole by a host that draws pictures (hanim.studio): light above a
+// threshold spread to what is near, and the time a frame's film is exposed (a frame lasts 1/rate).
+struct LookSpec {
+    double bloom_threshold = 0.8, bloom_radius = 0, bloom_strength = 0.6;  // a radius in pixels; 0: none
+    double exposure = 1;
+    std::optional<Shutter> shutter;
+    double rate = 60;
+    double vignette = 0;      // how much darker the corners are (0 … 1)
 };
 
 enum class StepKind : std::uint8_t {
@@ -85,9 +128,21 @@ enum class StepKind : std::uint8_t {
     bob, breathe, spin, sway, orbit, blink,
     arc_to, swap, reorder, turn,
     // the world's nodes (3D): placed, turned (to a rotation, or through keys by squad), scaled, coloured; the camera
-    place_to, turn_to, turn_through, scale3_to, color3_to, camera_orbit, camera_dolly, camera_look
+    place_to, turn_to, turn_through, scale3_to, color3_to, camera_to, camera_orbit, camera_dolly, camera_look, flow_to,
+    // the stage: what of the plane is seen; time turned back for all that no later step moves
+    view_to, rewind
 };
 [[nodiscard]] std::string_view step_name(StepKind kind) noexcept;
+// Where the points of a cloud are: on a solid's surface, on a function's, in a ring, along words, on a character as it
+// moves. Point k of one form flows to point k of another.
+struct FormSpec {
+    enum class Kind : std::uint8_t { sphere, ball, torus, box, ring, surface, text, character } kind = Kind::sphere;
+    double radius = 1, tube = 0.35;       // sphere, ball, ring, torus; a torus's tube, a ring's width
+    Vec3 size{1, 1, 1};                   // box: its sides; text: its height in y
+    std::string data;                     // surface: y of x and z; text: the words; character: its node
+    GraphRange x{-1, 1, 0}, z{-1, 1, 0};  // surface's ranges
+    Vec2 travel{};                        // surface: how far its waves go a second, along x and z
+};
 struct StepSpec {
     StepKind kind = StepKind::sequence;
     std::string where;                 // its JSON pointer, for what is said about it
@@ -115,10 +170,25 @@ struct StepSpec {
     std::vector<Rotation> turns;
     double radius = 3, from = 0, around = 6.283185307179586, height = 0, distance = 1;
     bool keep_framing = false;
+    std::optional<Vec3> look;  // camera_to: what it looks at once there (none: what it looked at)
+    std::optional<double> field_of_view;  // … and its angle, radians
+    // flow_to's form, how far the points swing out on their way and how much later the last sets out than the first (of
+    // the duration); view_to's turn is `number`, its zoom `radius`; rewind's `name` is a marker, or `from` the moment.
+    FormSpec form;
+    double swirl = 0, sweep = 0.4;
 };
 // The world (a 3D stage behind the plane's objects): its nodes' meshes made by code or read from a glTF file beside
 // the document, each placed (a rotation as a quaternion [x, y, z, w]), coloured and lit; a camera and a sun.
-enum class MeshKind : std::uint8_t { box, sphere, cylinder, surface, axes, gltf };
+enum class MeshKind : std::uint8_t { box, sphere, cylinder, surface, axes, gltf, cloud };
+// Points of light: so many, so large, on a form; their colours from one to the other by their height on it.
+struct CloudSpec {
+    std::uint32_t count = 20000;
+    double size = 0.012;          // across, in the world's units
+    Rgba low{0.25f, 0.55f, 1, 1}, high{1, 0.45f, 0.7f, 1};
+    double light = 1;             // how bright each is (points add up)
+    std::uint64_t seed = 1;
+    FormSpec form;
+};
 struct MeshSpec {
     MeshKind kind = MeshKind::box;
     Vec3 size{1, 1, 1};           // box: its sides
@@ -128,6 +198,7 @@ struct MeshSpec {
     std::string data;             // surface: y of x and z (`0.3*sin(2x)*cos(2y)`, y reads as z); gltf: the file, beside the document
     GraphRange x{-1, 1, 0}, z{-1, 1, 0};  // surface's ranges
     int cells = 32;               // surface's quads along each side
+    CloudSpec cloud;
 };
 // What the character in a node's glTF file does (hanim.skeleton's `Performance`, by the file's names): its clips one
 // after another, joints turned beyond them by keys, what it looks at and what its limbs reach for — other nodes, or
@@ -177,6 +248,8 @@ struct NodeSpec {
     std::optional<CharacterSpec> character;  // of a glTF with a skeleton
     Rgba color{0.8f, 0.8f, 0.8f, 1};
     double roughness = 0.6, metallic = 0;
+    double glow = 0;              // light of its colour it gives off, whatever falls on it (above 1 it blooms)
+    bool hidden = false;          // moved, posed and not drawn: a character a cloud is on
     Vec3 at{};
     Rotation rotation{};
     Vec3 scale{1, 1, 1};
@@ -193,7 +266,9 @@ struct Document {
     Rgba background{0.06f, 0.07f, 0.1f, 1};
     std::optional<WorldSpec> world;
     std::filesystem::path directory;   // where files it names are (a glTF), set by whoever read it from a file
-    std::vector<ObjectSpec> objects;
+    std::vector<ObjectSpec> objects;   // a text split into letters is an object each: `<id>.<number>`
+    std::vector<EmitterSpec> emitters;
+    LookSpec look;
     StepSpec program;
 };
 
@@ -236,6 +311,8 @@ struct Extensions {
     std::function<std::optional<std::string>(std::string_view latex)> formula_reads;
     std::function<std::optional<std::string>(std::string_view function)> function_reads;
     std::function<std::optional<std::string>(std::string_view function)> surface_reads;
+    // A text's outlines: a piece whole, or one a letter or a word.
+    std::function<std::expected<std::vector<TextPiece>, std::string>(const TextSpec& spec)> text;
     // … and what a character of the world does: `read_character`, of a host that has a 3D scene (a page's player has
     // none, and does not carry its reading).
     std::function<CharacterReading(std::string_view json, const std::string& where)> character;
@@ -269,12 +346,70 @@ struct Cast {
     [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept { return time.count() >= enters_at[index]; }
 };
 
+// What is of the stage and not of one object: the view of the plane, the emitters, and time turned back — each a function
+// of time alone.
+class Stage {
+public:
+    using Seek = std::function<std::expected<void, std::string>(seconds)>;
+    // Of a document prepared and played: `seek` puts the playback at a moment (an emitter carried by an object is told
+    // where the object was). Error: a marker nothing sets.
+    [[nodiscard]] static std::expected<Stage, Problems> of(const Document& document, std::span<const ObjectRef> refs, const PreparedProgram& plan,
+                                                           Engine& engine, PlaybackRef playback, const Seek& seek);
+
+    Cast cast;
+    // The moment of the program that what no later step moves is at (`time`, until a `rewind`).
+    [[nodiscard]] double turned_back(double time) const noexcept;
+    // Whether time goes on for an object: a step after the first `rewind` moves it.
+    [[nodiscard]] bool goes_on(std::size_t object) const noexcept { return rewinds_.empty() || goes_on_[object]; }
+    [[nodiscard]] bool rewinds() const noexcept { return !rewinds_.empty(); }
+    // The view at a moment of the program: from the plane to the stage.
+    [[nodiscard]] mlibs::geom::Affine view(double time) const noexcept;
+
+private:
+    friend class Recorder;
+    struct Pose {
+        Vec2 at{};
+        double zoom = 1, turn = 0;
+    };
+    struct View {
+        double start = 0, duration = 0;
+        Ease ease;
+        Pose from, to;
+        [[nodiscard]] Pose value(double time) const noexcept;
+    };
+    struct Rewind {
+        double start = 0, duration = 0, from = 0, to = 0;
+        Ease ease;
+    };
+    struct Source {
+        EmitterSpec spec;
+        std::optional<std::size_t> under;  // the object it is drawn before
+        std::vector<Vec2> carried;         // where its object is, `rate` a second from 0
+        double rate = 120;
+    };
+    [[nodiscard]] Pose pose(double time) const noexcept;
+    void draw(const Source& source, double time, mrender::DisplayList& list, std::vector<EmittedParticle>& seen) const;
+
+    Vec2 middle_{};
+    std::vector<View> views_;
+    std::vector<Rewind> rewinds_;
+    std::vector<char> goes_on_;
+    std::vector<Source> sources_;
+    // How each segment is filled where a colour is not all of it: from one fill to another (a morph's), or one throughout.
+    struct Filled {
+        GradientSpec from, to;
+    };
+    std::map<std::size_t, Filled> fills_;
+    std::vector<char> pinned_;
+};
+
 // A playback's moment recorded into a display list: the objects on the stage in the document's order (its z order),
-// each a node (its index from 1, so the object-id buffer, and a pixel, says which object drew it); each segment
-// bound once and kept.
+// each a node (its index from 1, so the object-id buffer, and a pixel, says which object drew it), the emitters where
+// they are drawn; each segment bound once and kept. The playback is put where it is read by `seek`.
 class Recorder {
 public:
-    [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Cast& cast, seconds time, mrender::DisplayList& list);
+    [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek,
+                                                          mrender::DisplayList& list);
 
 private:
     std::map<std::size_t, vector_render::PreparedVector> bindings_;
@@ -282,6 +417,7 @@ private:
     std::vector<mlibs::geom::Affine> world_;
     std::vector<float> parameters_;
     std::vector<mlibs::geom::Rect> layers_;
+    std::vector<EmittedParticle> seen_;
 };
 
 // A document played: made in an Engine of its own and held paused, any moment of it recorded in any order, the same
@@ -298,12 +434,13 @@ public:
     [[nodiscard]] std::expected<void, std::string> record(seconds time, mrender::DisplayList& list);
 
 private:
+    [[nodiscard]] std::expected<void, std::string> seek(seconds time);
     Player(Document document, Engine engine) : document_(std::move(document)), engine_(std::move(engine)) {}
     Document document_;
     Engine engine_;
     PreparedProgram plan_;
     PlaybackRef playback_;
-    Cast cast_;
+    Stage stage_;
     Recorder recorder_;
 };
 

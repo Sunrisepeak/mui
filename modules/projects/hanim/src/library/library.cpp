@@ -363,7 +363,9 @@ std::expected<std::vector<ContourPlan>,MorphFailure> pair_contours(const PartInp
     std::vector<ContourPlan> plans;
     if (pairing==ContourPairing::strict) {
         if (source.contours.size()!=target.contours.size()) return std::unexpected(failure(MorphError::contour_count_mismatch,part));
-        for (std::size_t index=0;index<source.contours.size();++index) plans.push_back({index,index});
+        // What a morph before closed into a point stays one: nothing to move, nothing drawn.
+        for (std::size_t index=0;index<source.contours.size();++index)
+            if (!is_point(source.contours[index].view) || !is_point(target.contours[index].view)) plans.push_back({index,index});
         return plans;
     }
     // hanim.core's pairing (shared with drawings' glyphs), with this part's pins.

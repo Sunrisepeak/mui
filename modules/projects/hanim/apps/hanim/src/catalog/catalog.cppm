@@ -11,6 +11,9 @@ inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_docum
     {"name", "string", "an example's: bounce", true},
     {"uses", "string", "a step, a recipe or a shape a document uses: move_to, fade_out, stagger, path", true},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_document_format{{
+    {"part", "string", "shapes, text, fill, composing, moves, entrances, cues, ease, emitters, look, stage, world, cloud, character, document", true},
+}};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_document_check{{
     {"file", "path", "a <name>.animation.xdef.json", false},
 }};
@@ -95,6 +98,10 @@ inline constexpr std::array<std::string_view, 2> examples_document_example{{
     "{\"op\":\"document.example\",\"name\":\"bounce\"}",
     "{\"op\":\"document.example\",\"uses\":\"stagger\"}",
 }};
+inline constexpr std::array<std::string_view, 2> examples_document_format{{
+    "{\"op\":\"document.format\"}",
+    "{\"op\":\"document.format\",\"part\":\"moves\"}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_document_check{{
     "{\"op\":\"document.check\",\"file\":\"bounce.animation.xdef.json\"}",
 }};
@@ -132,10 +139,14 @@ inline constexpr std::array<std::string_view, 1> examples_document_move{{
 inline constexpr std::array<std::string_view, 1> examples_document_edit{{
     "{\"op\":\"document.edit\",\"edits\":[{\"op\":\"document.set\",\"file\":\"bounce.animation.xdef.json\",\"pointer\":\"/objects/0/fill\",\"value\":\"#ff6600\"},{\"op\":\"document.set\",\"file\":\"bounce.animation.xdef.json\",\"pointer\":\"/objects/0/at\",\"value\":[200,120]}]}",
 }};
+inline constexpr std::array<meng::agent::control::Way, 1> next_document_format{{
+    {"a whole document to begin from", "{\"op\":\"document.example\",\"name\":\"bounce\"}"},
+}};
 
 // Check, sample, point into, vary and render hanim animation documents (<name>.animation.xdef.json) headless, as the `hanim` command by each operation's name (`hanim document.check --file FILE`) or a tool of `hanim mcp`: a line of record each, exit 0 done, 1 the document's problems, 2 arguments that make no request. Operating a running host's Engine is hanim's own catalog; authoring in code is hanim's C++ API.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 14> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 15> catalog{{
     {{"document.example", openas::Effect::read, false}, "A whole document to begin from: the text of one of those the command carries, by its `name`; without one, the list — each with what its program does and its shapes, those using a word given (`uses`) alone", parameters_document_example, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_document_example},
+    {{"document.format", openas::Effect::read, false}, "What a document is made of, a part at a time: without `part` the parts, a line each; with one, that part whole and an example of it that reads", parameters_document_format, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_document_format, "", next_document_format},
     {{"document.check", openas::Effect::read, false}, "The document's plan (duration, tracks, segments, markers, stage size) and the operations it took, or every problem at its JSON pointer (syntax at line and column)", parameters_document_check, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_document_check},
     {{"document.sample", openas::Effect::read, false}, "Every object at given moments: drawn or not, position, scale, rotation, fill, group opacity and the bounds it covers", parameters_document_sample, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_document_sample},
     {{"document.at", openas::Effect::read, false}, "What governs a moment someone points at: the steps that run then (of one object, if given), innermost first — each one's JSON pointer, start, end, how far through it is, the objects it moves and its own JSON: what to change to change what is seen", parameters_document_at, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_document_at},
@@ -180,7 +191,7 @@ inline constexpr std::array<std::string_view, 2> steps_change_a_value{{
     "{\"op\":\"document.at\",\"file\":\"studio/examples/bounce.animation.xdef.json\",\"at\":0.5,\"object\":\"ball\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 7> guide_tasks{{
-    {"make-an-animation", "Make an animation: begin from an example, write the document, check it, render it to a file", steps_make_an_animation, "A document is JSON: `version` 1, `size` [width, height], `background`, `objects` (each an `id`, a `shape`, a `fill` or a `stroke`, `at` its centre in pixels) and one `program` of steps: `{\"do\":\"sequence\",\"items\":[…]}` one after another, `parallel` together, `stagger` one start after another; `move_to`, `fade_out` and the rest each with an `object`, a `duration` in seconds and an `ease`. `document.example` gives a whole one to change; `document.check` says every problem at its place and what is there instead; `document.render` with `to` and `fps` writes the animation, `<out>.png` for apng, `<out>.webp`, `<out>.gif`."},
+    {"make-an-animation", "Make an animation: begin from an example, write the document, check it, render it to a file", steps_make_an_animation, "A document is JSON: `version` 1, `size` [width, height], `background`, `objects` (each an `id`, a `shape`, a `fill` or a `stroke`, `at` its centre in pixels) and one `program` of steps: `{\"do\":\"sequence\",\"items\":[…]}` one after another, `parallel` together, `stagger` one start after another; `move_to`, `fade_out` and the rest each with an `object`, a `duration` in seconds and an `ease`. `document.example` gives a whole one to change; `document.format` lists what else a document can say (text, particles, bloom, a world in space, time turned back), each told when asked for; `document.check` says every problem at its place and what is there instead; `document.render` with `to` and `fps` writes the animation, `<out>.png` for apng, `<out>.webp`, `<out>.gif`."},
     {"check-and-look", "Check a document, then look at five of its frames", steps_check_and_look, "Start from an example close to the task (`document.example`): each composed from hanim's recipe library. Write `<name>.animation.xdef.json`: the stage, and objects each with a stable id, a shape (`rect`, `circle`, `ellipse`, `polygon`, `star`, SVG `path` data, a `formula` in LaTeX — its terms nodes by address, a term's LaTeX written through `props` — or a `graph` of functions of x on axes); a `world` behind them is a 3D stage of nodes (box, sphere, cylinder, surface, axes or a glTF file) moved by `place_to`, `turn_to`, `turn_through`, `scale3_to`, `color3_to` and seen by a camera (`camera_orbit`, `camera_dolly`, `camera_look`), a fill or a stroke and where it stands. The program is steps: the recipes (entrances, exits, cues, idle loops, moves) for the common motions, `move_to`, `scale_to`, `morph` and the like with an ease or a spring for the rest, composed in `sequence`, `parallel`, `stagger` and `loop`. Put a `marker` at each moment the task names. `document.check` answers the plan, or every problem at its JSON pointer: fix them all, then check again; a composition hanim refuses (two recipes with effects on one object at once) is said there too. `document.render` with `frames` (8 is a good strip) gives the frames, a strip of them and a report with each frame's pixel hash: look at the whole course, not only its ends, as entrances appear only when they begin and later objects draw over earlier ones in the document's order. With `svg` each frame is written as SVG too: vectors at any size, to read exact positions, paths and colours rather than estimate them from pixels, and a frame's `islands` counts what had to stay pixels (none in the examples). The strip shows the motion asked for; keep the document, its samples and its strip's frame hashes as the record."},
     {"pose-a-character", "Give a glTF file's character something to do: a clip, something to look at, a joint turned at a moment", steps_pose_a_character, "A world's node whose mesh is a skinned glTF has a `character`: `plays` (the file's clips one after another, each gone over to in `fade` seconds), `turns` (joints turned beyond them by keys), `looks` and `reaches` (a joint that looks at, or is brought to, another node or a place). Its lists are nodes: insert into `<doc>/world/<node>/plays`, `turns`, `looks`, `reaches`. `document.character` reads the pose at any moment — the joints' names, the clips, how far each reach ended — and `document.key` turns a joint there. The pose is a function of the time, so moments may be asked in any order."},
     {"sample-the-moments", "Read every object's numbers at the moments that matter and between them", steps_sample_the_moments, "`document.sample` at the markers and between them gives positions, scales, rotations, fills, opacity and bounds: the numbers to hold against the task (where things end, how high, when, how many times). Every object stays where the task allows: compare the bounds at many moments against the stage."},
@@ -194,7 +205,7 @@ inline constexpr meng::agent::control::Guide guide{"Check, sample, point into, v
 // The listing (studio.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace hanim::studio::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "22044\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "22958\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "studio",
@@ -203,6 +214,10 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "22044\0" "" R"li
     {"name": "document.example", "description": "A whole document to begin from: the text of one of those the command carries, by its `name`; without one, the list — each with what its program does and its shapes, those using a word given (`uses`) alone", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"document.example","name":"bounce"}, {"op":"document.example","uses":"stagger"}],
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "an example's: bounce"}, "uses": {"type": "string", "description": "a step, a recipe or a shape a document uses: move_to, fade_out, stagger, path"}}, "required": []}},
+    {"name": "document.format", "description": "What a document is made of, a part at a time: without `part` the parts, a line each; with one, that part whole and an example of it that reads", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "next": [{"why": "a whole document to begin from", "request": {"op":"document.example","name":"bounce"}}],
+     "examples": [{"op":"document.format"}, {"op":"document.format","part":"moves"}],
+     "inputSchema": {"type": "object", "properties": {"part": {"type": "string", "description": "shapes, text, fill, composing, moves, entrances, cues, ease, emitters, look, stage, world, cloud, character, document"}}, "required": []}},
     {"name": "document.check", "description": "The document's plan (duration, tracks, segments, markers, stage size) and the operations it took, or every problem at its JSON pointer (syntax at line and column)", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"document.check","file":"bounce.animation.xdef.json"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: a <name>.animation.xdef.json"}}, "required": ["file"]}},
@@ -244,7 +259,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "22044\0" "" R"li
   ],
   "tiers": [],
   "tasks": [
-    {"name": "make-an-animation", "summary": "Make an animation: begin from an example, write the document, check it, render it to a file", "doc": "A document is JSON: `version` 1, `size` [width, height], `background`, `objects` (each an `id`, a `shape`, a `fill` or a `stroke`, `at` its centre in pixels) and one `program` of steps: `{\"do\":\"sequence\",\"items\":[…]}` one after another, `parallel` together, `stagger` one start after another; `move_to`, `fade_out` and the rest each with an `object`, a `duration` in seconds and an `ease`. `document.example` gives a whole one to change; `document.check` says every problem at its place and what is there instead; `document.render` with `to` and `fps` writes the animation, `<out>.png` for apng, `<out>.webp`, `<out>.gif`.", "steps": [
+    {"name": "make-an-animation", "summary": "Make an animation: begin from an example, write the document, check it, render it to a file", "doc": "A document is JSON: `version` 1, `size` [width, height], `background`, `objects` (each an `id`, a `shape`, a `fill` or a `stroke`, `at` its centre in pixels) and one `program` of steps: `{\"do\":\"sequence\",\"items\":[…]}` one after another, `parallel` together, `stagger` one start after another; `move_to`, `fade_out` and the rest each with an `object`, a `duration` in seconds and an `ease`. `document.example` gives a whole one to change; `document.format` lists what else a document can say (text, particles, bloom, a world in space, time turned back), each told when asked for; `document.check` says every problem at its place and what is there instead; `document.render` with `to` and `fps` writes the animation, `<out>.png` for apng, `<out>.webp`, `<out>.gif`.", "steps": [
       {"op":"document.example","name":"bounce"},
       {"op":"document.check","file":"bounce.animation.xdef.json"},
       {"op":"document.render","file":"bounce.animation.xdef.json","out":"bounce","to":"apng","fps":30}
@@ -278,5 +293,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "22044\0" "" R"li
 }  // namespace hanim::studio::carried
 
 export namespace hanim::studio {
-inline constexpr std::string_view listing{carried::listing + 23, 22044};
+inline constexpr std::string_view listing{carried::listing + 23, 22958};
 }  // namespace hanim::studio

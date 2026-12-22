@@ -217,6 +217,11 @@ UTest cases{"hanim.program", [] {
         Fixture f;const auto x=bind(f.a,f.b),y=bind(f.a,f.c);
         const auto overlap=PreparedProgram::prepare(parallel({x,y}));
         expect(!overlap && overlap.error().code==ProgramError::binding_conflict && overlap.error().where.node==2 && overlap.error().where.track==0 && overlap.error().where.segment==1);
+        // A step after a loop, wherever the loop begins: its courses' sum and the sequence's differ in the last bit.
+        for(int offset=0;offset<200;++offset) {
+            const auto after=PreparedProgram::prepare(sequence({wait(seconds(.37+.01*offset)),loop(sequence({x,y}),3),x}));
+            expect(after.has_value())<<offset<<": "<<(after?"":after.error().text());
+        }
         const auto delayed=PreparedProgram::prepare(stagger(seconds(.5),{x,y}));expect(!delayed && delayed.error().code==ProgramError::binding_conflict);
         const auto instant=bind(f.a,f.b,{}, {.duration=seconds(0)});
         const auto conflicting=PreparedProgram::prepare(parallel({instant,instant}));expect(!conflicting && conflicting.error().code==ProgramError::binding_conflict);

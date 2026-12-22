@@ -55,6 +55,7 @@ mlibs.text = { path = "../../../../content/text", features = ["math"] }
 "sunrisepeak.hanim.scene" = { path = "../../modules/scene" }
 mrender.asset = { path = "../../../mrender/asset" }
 mrender.frame = { path = "../../../mrender/frame" }
+mrender.particle = { path = "../../../mrender/particle" }  # a world's clouds: points of light over its meshes
 # The world drawn on a window's device (Studio::draw_world): the mesh pass's GPU path, on mlibs.rhi's interface alone.
 mrender.mesh.gpu = { path = "../../../mrender/mesh/gpu" }
 mlibs.rhi        = { path = "../../../../gfx/rhi" }

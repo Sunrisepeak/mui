@@ -1654,42 +1654,64 @@ namespace {
 
 // One box pass along a line of `count` values `stride` apart: each becomes the mean of those within `radius` of
 // it, what is past either end counted as dark. Summed afresh for each value, in one order: no error carried along.
-void box_line(const Vec3* from, Vec3* into, int count, std::ptrdiff_t stride, int radius) noexcept {
-    const float share = 1.0f / static_cast<float>(radius * 2 + 1);
+// The mean of what is within `radius` of each place of a line. The sum slides: a place comes in, one goes out — in
+// doubles, where floats of a picture's range add and leave with nothing lost that a float shows — so a wide spread costs what a
+// narrow one does.
+void box_line(const Vec3* from, Vec3* into, int count, int radius) noexcept {
+    const double share = 1.0 / static_cast<double>(radius * 2 + 1);
+    double x = 0, y = 0, z = 0;
+    for (int index = 0; index < std::min(radius, count); ++index) x += from[index].x, y += from[index].y, z += from[index].z;
     for (int index = 0; index < count; ++index) {
-        Vec3 sum{0, 0, 0};
-        const int first = std::max(index - radius, 0), last = std::min(index + radius, count - 1);
-        for (int other = first; other <= last; ++other) sum = sum + from[other * stride];
-        into[index * stride] = sum * share;
+        if (index + radius < count) x += from[index + radius].x, y += from[index + radius].y, z += from[index + radius].z;
+        if (index - radius - 1 >= 0) x -= from[index - radius - 1].x, y -= from[index - radius - 1].y, z -= from[index - radius - 1].z;
+        into[index] = {static_cast<float>(x * share), static_cast<float>(y * share), static_cast<float>(z * share)};
     }
 }
 
 }  // namespace
 
-Glow::Told Glow::show(std::span<const Vec3> light, int width, int height, const Bloom& bloom, std::vector<std::uint8_t>& colour, const Tone& tone) {
+Glow::Told Glow::gather(std::span<const Vec3> light, int width, int height, const Bloom& bloom) {
     Told told;
     const std::size_t pixels = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-    colour.resize(pixels * 4);
     const int radius = static_cast<int>(bloom.radius);
-    const bool spreads = radius >= 1 && bloom.strength > 0;
-    if (spreads) {
-        spread_.assign(pixels, Vec3{0, 0, 0});
-        other_.resize(pixels);
-        for (std::size_t pixel = 0; pixel < pixels; ++pixel) {
-            const Vec3 here = light[pixel];
-            const float brightest = std::max({here.x, here.y, here.z});
-            if (!(brightest > bloom.threshold)) continue;
-            spread_[pixel] = here * ((brightest - bloom.threshold) / brightest);
-            ++told.bright;
-        }
-        if (told.bright != 0)
-            for (int pass = 0; pass < 3; ++pass) {
-                for (int y = 0; y < height; ++y) box_line(&spread_[static_cast<std::size_t>(y) * width], &other_[static_cast<std::size_t>(y) * width], width, 1, radius);
-                for (int x = 0; x < width; ++x) box_line(&other_[x], &spread_[x], height, width, radius);
-            }
-    } else {
+    if (radius < 1) {
         spread_.clear();
+        return told;
     }
+    spread_.assign(pixels, Vec3{0, 0, 0});
+    other_.resize(pixels);
+    for (std::size_t pixel = 0; pixel < pixels; ++pixel) {
+        const Vec3 here = light[pixel];
+        const float brightest = std::max({here.x, here.y, here.z});
+        if (!(brightest > bloom.threshold)) continue;
+        spread_[pixel] = here * ((brightest - bloom.threshold) / brightest);
+        ++told.bright;
+    }
+    if (told.bright == 0) return told;
+    // Down the columns a few at a time, each laid out as a row first: the same sums in the same order, in memory's.
+    constexpr int together = 16;
+    const auto tall = static_cast<std::size_t>(height), wide = static_cast<std::size_t>(width);
+    std::vector<Vec3> lines(tall * together), blurred(tall * together);
+    for (int pass = 0; pass < 3; ++pass) {
+        for (std::size_t y = 0; y < tall; ++y) box_line(&spread_[y * wide], &other_[y * wide], width, radius);
+        for (std::size_t from = 0; from < wide; from += together) {
+            const std::size_t columns = std::min<std::size_t>(together, wide - from);
+            for (std::size_t y = 0; y < tall; ++y)
+                for (std::size_t column = 0; column < columns; ++column) lines[column * tall + y] = other_[y * wide + from + column];
+            for (std::size_t column = 0; column < columns; ++column) box_line(&lines[column * tall], &blurred[column * tall], height, radius);
+            for (std::size_t y = 0; y < tall; ++y)
+                for (std::size_t column = 0; column < columns; ++column) spread_[y * wide + from + column] = blurred[column * tall + y];
+        }
+    }
+    return told;
+}
+
+Glow::Told Glow::show(std::span<const Vec3> light, int width, int height, const Bloom& bloom, std::vector<std::uint8_t>& colour, const Tone& tone) {
+    const std::size_t pixels = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    colour.resize(pixels * 4);
+    const bool spreads = static_cast<int>(bloom.radius) >= 1 && bloom.strength > 0;
+    const Told told = spreads ? gather(light, width, height, bloom) : Told{};
+    if (!spreads) spread_.clear();
     for (std::size_t pixel = 0; pixel < pixels; ++pixel) {
         Vec3 shown = light[pixel];
         if (spreads) shown = shown + spread_[pixel] * bloom.strength;

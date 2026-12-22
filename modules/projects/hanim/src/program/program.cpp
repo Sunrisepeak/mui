@@ -555,6 +555,7 @@ Program parallel(std::initializer_list<Program> children) {return parallel(std::
 Program stagger(seconds step,std::initializer_list<Program> children) {return stagger(step,std::span<const Program>(children.begin(),children.size()));}
 std::string describe_where(const ProgramWhere& where) {
     std::string out;
+    if(!where.label.empty())out=std::format("step {}",where.label);
     const auto add=[&](std::string_view what,std::size_t at){if(at!=invalid_program_index)out+=std::format("{}{} {}",out.empty()?"":", ",what,at);};
     add("node",where.node);add("track",where.track);add("segment",where.segment);add("scope",where.scope);
     return out;
@@ -564,7 +565,10 @@ std::expected<PreparedProgram,ProgramFailure> PreparedProgram::prepare(const Pro
 }
 std::expected<PreparedProgram,ProgramFailure> PreparedProgram::prepare_with(const Program& program,const ObjectRegistry* registry,ProgramLimits limits) {
     mlibs::trace::Span span("prepare","hanim.program");
-    auto refuse=[](ProgramFailure error)->std::expected<PreparedProgram,ProgramFailure>{
+    auto data=std::make_shared<detail::ProgramData>();
+    auto refuse=[&data](ProgramFailure error)->std::expected<PreparedProgram,ProgramFailure>{
+        // Said by the author's own name for the step, where one is.
+        for(std::size_t node=error.where.node;node<data->nodes.size() && error.where.label.empty();node=data->nodes[node].parent)error.where.label=data->nodes[node].label;
         diagnostic.warn("prepare refused: {}",error.text());
         mlibs::trace::mark("refused","hanim.program");return std::unexpected(error);
     };
@@ -573,7 +577,7 @@ std::expected<PreparedProgram,ProgramFailure> PreparedProgram::prepare_with(cons
     if(!empty_effects)return refuse(effect_failure(empty_effects.error(),invalid_program_index,invalid_program_index,invalid_program_index));
     Collect collect{limits,registry};std::vector<Branch> branches;
     const auto duration=collect.visit(program,0,1,"0",branches);if(!duration)return refuse(duration.error());
-    auto data=std::make_shared<detail::ProgramData>();data->duration=seconds(*duration);
+    data->duration=seconds(*duration);
     data->map=collect.map;data->natural=collect.map?collect.natural:data->duration;data->markers=std::move(collect.markers);
     data->nodes=std::move(collect.hierarchy);
     for(auto& input:collect.scopes) {
@@ -602,6 +606,13 @@ std::expected<PreparedProgram,ProgramFailure> PreparedProgram::prepare_with(cons
         if(a.start!=b.start)return a.start<b.start;
         return a.node<b.node;
     });
+    // One after another in a sequence: a loop's courses add up to its end within rounding, not to the bit. The next begins
+    // where the one before ends, not a trillionth of a second inside it.
+    for(std::size_t i=1;i<collect.leaves.size();++i) {
+        const auto& before=collect.leaves[i-1];auto& leaf=collect.leaves[i];
+        const auto end=before.start+before.binding->options.duration;
+        if(before.track==leaf.track && leaf.start<end && end-leaf.start<seconds(1e-9) && serial_before(before,leaf))leaf.start=end;
+    }
     auto schedule=schedule_groups(std::move(collect.leaves));
     std::size_t parts=0,cubics=0,parameters=data->scope_parameters;
     const Leaf* previous_leaf=nullptr;

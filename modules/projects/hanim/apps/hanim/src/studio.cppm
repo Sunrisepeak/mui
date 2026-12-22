@@ -77,6 +77,9 @@ public:
     ~Studio();
 
     [[nodiscard]] const Document& document() const noexcept;
+    // Whether a frame is developed from light (a look, a cloud in the world): a picture `render` makes, which no display
+    // list says whole.
+    [[nodiscard]] bool developed() const noexcept;
     // The program's length (infinite for a loop without a count).
     [[nodiscard]] seconds duration() const noexcept;
     [[nodiscard]] const PreparedProgram& plan() const noexcept;

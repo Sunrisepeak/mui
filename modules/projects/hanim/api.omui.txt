@@ -656,6 +656,7 @@ namespace hanim {
     double area = 0;
     Vec2 centroid{…};
   };
+  [[nodiscard]] bool is_point(ShapeContour contour) noexcept;
   [[nodiscard]] std::expected<ShapeMeasure, ShapeMorphError> measure(ShapeContour contour, std::size_t max_segments = 4096);
   struct ContourPin {
     std::size_t from = 0, to = 0;
@@ -1692,6 +1693,7 @@ namespace hanim {
   struct ProgramWhere {
     std::size_t node = invalid_program_index, track = invalid_program_index, segment = invalid_program_index;
     std::size_t scope = invalid_program_index;
+    std::string label;
   };
   [[nodiscard]] std::string describe_where(const ProgramWhere& where);
   using ProgramFailure = mlibs::error::Error<ProgramError, ProgramWhere>;

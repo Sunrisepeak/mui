@@ -40,8 +40,8 @@ struct Tool {
 
 constexpr std::string_view session_tools[][3] = {
     {"subjects", "Who is here: each subject, what it can do, and how to begin", R"({"type":"object","properties":{}})"},
-    {"describe", "What a subject is, the tasks to begin with and its operations briefly; or one operation whole (its parameters, cost, undo, examples)",
-     R"({"type":"object","properties":{"subject":{"type":"string"},"operation":{"type":"string","description":"an operation's whole name"},"detail":{"type":"string","enum":["full"]}}})"},
+    {"describe", "What a subject is, the tasks to begin with and its operations briefly; or one task or one operation whole (its parameters, cost, undo, examples)",
+     R"({"type":"object","properties":{"subject":{"type":"string"},"task":{"type":"string","description":"a task's name: how it is done"},"operation":{"type":"string","description":"an operation's whole name"},"detail":{"type":"string","enum":["full"]}}})"},
     {"find", "What answers an intent, in words, across the subjects: operations, tasks and content, each with requests to send",
      R"({"type":"object","properties":{"q":{"type":"string"},"limit":{"type":"integer"}},"required":["q"]})"},
     {"log", "What was asked here, as facts: every change, and every request that failed and why",
@@ -98,8 +98,11 @@ std::vector<Tool> tools_of(Session& session) {
             Tool tool{operation["name"].text().value_or(""), operation["summary"].text().value_or(""), R"({"type":"object"})", operation["effect"].text() == "read"};
             if (tool.operation.empty() || operation["terminal"].boolean().value_or(false)) continue;  // a person's command line's
             if (full)
-                for (const json::Node& listed : full->root()["tools"].items())
-                    if (listed["name"].text() == tool.operation && listed["inputSchema"].is_object()) tool.schema = listed["inputSchema"].dump();
+                for (const json::Node& listed : full->root()["tools"].items()) {
+                    if (listed["name"].text() != tool.operation) continue;
+                    if (listed["inputSchema"].is_object()) tool.schema = listed["inputSchema"].dump();
+                    if (auto summary = listed["description"].text()) tool.description = std::move(*summary);  // whole: a client lists its tools once
+                }
             tools.push_back(std::move(tool));
         }
     }
@@ -364,7 +367,10 @@ struct Branch {
     std::vector<Branch> under;
     std::vector<Known::Parameter> options;
     enum class Words { none, in_order, passed_on } words = Words::none;
+    bool hidden = false;  // runs, and is not in the help's list
 };
+// The session's words a reader begins with: the first of `session_tools` (subjects, describe, find, log).
+constexpr std::ptrdiff_t begun_with = 4;
 cmd::App app_of(Branch branch) {
     cmd::App app(branch.name);
     if (!branch.summary.empty()) (void)app.description(branch.summary);
@@ -382,6 +388,7 @@ cmd::App app_of(Branch branch) {
     if (branch.words == Branch::Words::in_order) (void)app.arg(cmd::Arg("words").help("its parameters in order").repeatable());
     if (branch.words == Branch::Words::passed_on) (void)app.arg(cmd::Arg("words").help("passed on as they are").trailing().repeatable());
     for (Branch& each : branch.under) (void)app.subcommand(app_of(std::move(each)));
+    if (branch.hidden) (void)app.hidden();
     return app;
 }
 cmd::App tree_of(const Known& known, const CommandLine& how) {
@@ -407,11 +414,17 @@ cmd::App tree_of(const Known& known, const CommandLine& how) {
     }
     for (const Mount& mount : how.mounts) root.under.push_back({mount.name, mount.summary, {}, {}, Branch::Words::passed_on});
     // The session's own words, their parameters their MCP tools' (session_tools).
-    for (const auto& own : session_tools) {
+    std::string rarer;
+    for (const auto& [index, own] : std::views::enumerate(session_tools)) {
         Branch word{std::string(own[0]), std::string(own[1]), {}, {}, Branch::Words::in_order};
         if (const auto schema = parsed(own[2]))
             for (const auto& [name, property] : schema->root()["properties"].members())
                 word.options.push_back({name, property["description"].text().value_or(""), property["type"].text() == "boolean", {}});
+        // Those a reader begins with are in the help; the rest are named under it.
+        if (index >= begun_with) {
+            word.hidden = true;
+            rarer += std::format("{}{}", rarer.empty() ? "" : ", ", own[0]);
+        }
         root.under.push_back(std::move(word));
     }
     cmd::App app = app_of(std::move(root));
@@ -419,24 +432,17 @@ cmd::App tree_of(const Known& known, const CommandLine& how) {
     for (const std::string_view carried : request_words) (void)app.option(cmd::Option(carried).takes_value().global());
     if (!how.version.empty()) (void)app.version(how.version);
     (void)app.help_epilogue(std::format("`{0} <command> --help` describes one whole, as records; `{0} find WORDS` finds one by intent; a command's "
-                                  "words are its parameters in order, or --name value. Records out, a line each; exit 0 done, 1 failed, 2 no request.",
-                                  program_of(how)));
+                                  "words are its parameters in order, or --name value. Records out, a line each; exit 0 done, 1 failed, 2 no request.\n"
+                                  "Also, of the session: {1}.",
+                                  program_of(how), rarer));
     cmd::agent_skills::install(app, {.find = [](std::string_view) -> std::optional<std::string_view> { return std::nullopt; }});
     return app;
 }
 
-// A summary's first clause: what an index says of an operation, the rest being its own sheet's (`--help`).
-std::string_view clause_of(std::string_view summary) {
-    const auto end = summary.find_first_of(":;(", std::min<std::size_t>(summary.size(), 12));
-    summary = summary.substr(0, end);
-    while (summary.ends_with(' ')) summary.remove_suffix(1);
-    return summary;
-}
-
 // An agent's sheet of a command (`--agent-skill-doc`), from the catalogs: at the root what the program is, how to
 // begin, its tasks with their command lines and its commands; at an operation its parameters, examples, what
-// follows; at a group of operations its commands. The root's is an index: the first task is whole, the others and the
-// commands a line each, and it says where the rest is.
+// follows; at a group of operations its commands. The root's is an index: the first task is whole, each subject's first
+// has its lines, the other tasks are a line each and the commands their names, and it says where the rest is.
 std::optional<std::string> sheet_of(Session& session, const Known& known, std::string_view path, const CommandLine& how) {
     const std::string program = program_of(how);
     if (path.empty()) {
@@ -446,22 +452,46 @@ std::optional<std::string> sheet_of(Session& session, const Known& known, std::s
         bool whole_told = false;
         for (const auto& [brief, subject, through] : known.briefs) {
             if (!brief.root()["tasks"].is_array() || brief.root()["tasks"].size() == 0) continue;
-            out += through.empty() ? std::format("\n## Tasks of `{0}` (`{1} describe {0}`: each told whole)\n", subject, program)
+            out += through.empty() ? std::format("\n## Tasks of `{}` (`{} describe --task <name>`: one told whole)\n", subject, program)
                                    : std::format("\n## Tasks of `{}`, through `{}`\n", subject, through);
+            bool first = true;
             for (const json::Node& task : brief.root()["tasks"].items()) {
-                out += std::format("\n**{}** — {}\n", task["name"].text().value_or(""), task["summary"].text().value_or(""));
+                const std::string name = task["name"].text().value_or(""), summary = task["summary"].text().value_or("");
+                if (!std::exchange(first, false)) {
+                    out += std::format("- `{}` — {}\n", name, summary);
+                    continue;
+                }
+                out += std::format("\n**{}** — {}\n", name, summary);
                 if (const auto doc = task["doc"].text(); doc && !std::exchange(whole_told, true)) out += std::format("\n{}\n", *doc);
                 out += "\n```\n";
                 for (const json::Node& step : task["steps"].items()) out += command_text(step.dump(), how, through) + "\n";
-                out += "```\n";
+                out += "```\n\n";
             }
         }
+        // The commands: a few are told, each with what it does; many are named, by the word they begin with.
         out += std::format("\n## Commands (`{} <command> --help`: one whole)\n\n", program);
+        std::vector<std::pair<std::string, std::vector<std::pair<std::string, std::string>>>> groups;
+        std::size_t commands = 0;
         for (const Known::Operation& operation : known.operations) {
             if (!operation.through.empty()) continue;
+            ++commands;
             std::string words = short_of(operation.name, how);
             std::ranges::replace(words, '.', ' ');
-            out += std::format("- `{} {}` — {}\n", program, words, clause_of(operation.summary));
+            const auto space = words.find(' ');
+            const std::string group = space == std::string::npos ? std::string() : words.substr(0, space);
+            auto held = std::ranges::find(groups, group, [](const auto& each) { return each.first; });
+            if (held == groups.end()) held = groups.insert(groups.end(), {group, {}});
+            held->second.emplace_back(space == std::string::npos ? words : words.substr(space + 1), operation.summary);
+        }
+        for (const auto& [group, listed] : groups) {
+            const std::string begun = group.empty() ? program : std::format("{} {}", program, group);
+            if (commands <= 12) {
+                for (const auto& [word, summary] : listed) out += std::format("- `{} {}` — {}\n", begun, word, summary);
+                continue;
+            }
+            std::string names;
+            for (const auto& [word, summary] : listed) names += std::format("{}{}", names.empty() ? "" : ", ", word);
+            out += std::format("- `{} …` — {}\n", begun, names);
         }
         for (const Mount& mount : how.mounts) out += std::format("- `{} {}` — {}\n", program, mount.name, mount.summary);
         // A carried subject's operations: their names, each sent through its command.

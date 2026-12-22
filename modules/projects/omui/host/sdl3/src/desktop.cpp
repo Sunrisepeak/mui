@@ -302,6 +302,7 @@ struct DesktopWindow::Impl final : WindowHost {
     // UI10: what the CPU's frames cost — the last one drawn and shown (render and present), and whether each of the
     // last ten in motion took more than half the display's interval — and whether the window needs its device.
     double                                          cpu_frame_ms = 0;
+    double                                          device_ms = -1;  // the last frame's on the device, where it is measured
     std::span<const mrender::RowSpan>               changed_rows;  // the last update's bands (the tracker's, until its next)
     std::array<bool, 10>                            over_budget{};
     std::size_t                                     motion_frames = 0;
@@ -710,6 +711,11 @@ struct DesktopWindow::Impl final : WindowHost {
             how.external = [this](std::uint64_t number) { return shown_texture(number); };
             how.glyph_masks = mrender::glyph_masks_a_live_frame;  // a window's frames: text is its outlines', in motion and at rest
             auto r = gpu->render({&ui_layer, 1}, gpu_frame, uw, uh, how);
+            if (r && options.time_device) {
+                const auto submitted = std::chrono::steady_clock::now();
+                static_cast<void>(device->wait_idle());
+                device_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - submitted).count();
+            }
             if (!r) {
                 if (r.error().code == mlibs::rhi::Errc::device_lost) return lost("the GPU renderer", r.error().message);
                 warn("the GPU renderer: {}", r.error().message);
@@ -1392,7 +1398,7 @@ void turn(DesktopWindow::Impl& d, platform::Polled& polled, bool was_idle, const
     if (out.failure.empty()) d.show();
     // A frame shown: when, and what it cost from taking the input to presenting it (D-59).
     if (d.frames_shown != before)
-        d.runtime->frame_shown({d.runtime->clock().now(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()});
+        d.runtime->frame_shown({d.runtime->clock().now(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), std::exchange(d.device_ms, -1)});
     platform::text_input(*d.window, d.runtime->text_input_rect());
     platform::cursor(*d.window, d.runtime->cursor());
     d.idle = !out.animating && out.demand.idle() && !d.closed_at;

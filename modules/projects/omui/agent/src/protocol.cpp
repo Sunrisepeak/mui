@@ -1114,6 +1114,7 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
             one.set("frame", static_cast<std::int64_t>(frame.number)).set("at", frame.at.count());
             if (frame.interval_ms > 0) one.set("interval_ms", frame.interval_ms).set("missed", static_cast<std::int64_t>(frame.missed));
             if (frame.cost_ms >= 0) one.set("cost_ms", frame.cost_ms);
+            if (frame.device_ms >= 0) one.set("device_ms", frame.device_ms);
             one.set("work_ms", frame.stats.timings.total).set("layout_ms", frame.stats.timings.layout).set("paint_ms", frame.stats.timings.paint);
             one.set("laid_out", static_cast<std::int64_t>(frame.stats.laid_out)).set("painted", static_cast<std::int64_t>(frame.stats.painted));
             if (!frame.reason.empty()) one.set("reason", frame.reason);

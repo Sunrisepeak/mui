@@ -212,6 +212,7 @@ struct SlowFrame {
     double        interval_ms = 0;  // since the frame shown before it, where frames were wanted all the while (0: the first of a stretch)
     std::size_t   missed = 0;       // refreshes in it that showed no new frame
     double        cost_ms = -1;     // what it cost the host, from taking the input to presenting it (negative: not measured)
+    double        device_ms = -1;   // of it, the device's part (negative: not measured)
     std::uint64_t cause = 0;        // the input event it came of, or the last before it (`interactions`, ui.explain); 0: none yet
     std::string   reason;           // what asked for frames as it was made ("animation", "camera" …)
     FrameStats    stats;

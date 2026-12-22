@@ -75,6 +75,10 @@ struct DesktopOptions {
     // driver; or as soon as its first frame is shown (`first_frame`, UI9's).
     enum class DeviceWhen : std::uint8_t { needed, first_frame };
     DeviceWhen              device_when = DeviceWhen::needed;
+    // Each frame waited for until the device has drawn it, and its time told (`ShownFrame::device_ms`). SDL's devices
+    // have no timestamps, so what is measured is from the frame's submission to its end; the thread waits meanwhile, so
+    // a frame's cost is then the CPU's and the device's one after the other — a measurement's (D-402), not a window's.
+    bool                    time_device = false;
     std::string             vulkan_library;   // the Vulkan loader the GPU device uses ("" the system's)
     // A directory of effects (mrender.effect): `*.effect.xdef.json`, or
     // `*.effect.xdef.ts` read through `effect_data`; loaded with the window,

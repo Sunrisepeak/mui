@@ -3,8 +3,9 @@
 // HDMI-0 at 120 Hz: 0,1185 here, with the system's video driver in OMUI_GPU_VIDEO_DRIVER); skipped without it. Two runs.
 // Paced (vsync, a demand for the display's rate): the frames' gate (D-402: the average, the 1% low, the 0.1% low) — the
 // device's time counts here, a frame it is late with is a missed refresh. Free (no vsync, no
-// demand, a frame as soon as the last is done): a step's p99 within the 8.3 ms of D-187 — what the thread does for a
-// frame (the picture's passes, the overlay, the list, the encoding); a paced step would add the wait for the display.
+// demand, a frame as soon as the last is done, each waited for on the device): a step's p99 within the 8.3 ms of D-187 —
+// what the thread does for a frame (the picture's passes, the overlay, the list, the encoding) and then the device's
+// drawing, one after the other: more than a window's frame, which does the two at once.
 import std;
 import mlibs.stats;
 import mlibs.text.harfbuzz;
@@ -70,6 +71,7 @@ static UTest cases{"host.sdl3.gpu.viewport", [] {
             o.size = {960, 540};
             o.video_driver = os::env::get("OMUI_GPU_VIDEO_DRIVER").value_or("");
             o.vsync = paced;
+            o.time_device = !paced;
             o.fonts = &fonts();
             o.app = "gpu-viewport-real";
             o.agent = false;

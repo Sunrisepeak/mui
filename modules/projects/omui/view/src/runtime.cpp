@@ -471,7 +471,7 @@ double Runtime::frame_rate() const noexcept {
 void Runtime::frame_shown(ShownFrame f) noexcept {
     Impl& d = *impl_;
     d.shown.push(f);
-    FrameWatch::Slow frame{.cause = d.causes, .at = f.at, .cost_ms = f.cost_ms, .stats = d.history.empty() ? FrameStats{} : d.history.back()};
+    FrameWatch::Slow frame{.cause = d.causes, .at = f.at, .cost_ms = f.cost_ms, .device_ms = f.device_ms, .stats = d.history.empty() ? FrameStats{} : d.history.back()};
     std::ranges::copy(d.demand.reason | std::views::take(frame.reason.size() - 1), frame.reason.begin());
     d.watch.push(frame, d.demand.idle() ? 0.0 : frame_interval(d.demand, d.display_hz), d.display_hz);
     if (f.cost_ms >= 0) d.govern(f.cost_ms);  // what the frame budget's governor weighs (when it is on)
@@ -509,7 +509,7 @@ FramePacing Runtime::frame_pacing() const {
 std::vector<SlowFrame> Runtime::slow_frames() const {
     std::vector<SlowFrame> out;
     for (const FrameWatch::Slow& frame : impl_->watch.slowest | std::views::take(impl_->watch.slow_count))
-        out.push_back({frame.number, frame.at, frame.interval_ms, frame.missed, frame.cost_ms, frame.cause, frame.reason.data(), frame.stats});
+        out.push_back({frame.number, frame.at, frame.interval_ms, frame.missed, frame.cost_ms, frame.device_ms, frame.cause, frame.reason.data(), frame.stats});
     std::ranges::sort(out, std::greater{}, [](const SlowFrame& frame) { return std::max(frame.interval_ms, frame.cost_ms); });
     return out;
 }

@@ -409,7 +409,7 @@ struct FrameWatch {
     struct Slow {
         std::uint64_t        number = 0, cause = 0;
         seconds              at{0};
-        double               interval_ms = 0, cost_ms = -1;
+        double               interval_ms = 0, cost_ms = -1, device_ms = -1;
         std::size_t          missed = 0;
         std::array<char, 40> reason{};
         FrameStats           stats;

@@ -96,6 +96,7 @@ struct FrameDemand {
 struct ShownFrame {
     hanim::seconds at{0};
     double         cost_ms = -1;
+    double         device_ms = -1;  // of it, waiting for the device to draw (a host that measures it: DesktopOptions::time_device)
 };
 
 // The last frames shown, oldest first: a ring that never allocates — what a

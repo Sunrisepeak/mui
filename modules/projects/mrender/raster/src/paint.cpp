@@ -501,6 +501,9 @@ void Shader::shade(int x, int y, int count, Rgba8* out) const {
             return;
         }
         const float cy = m.c * py, dyy = m.d * py;
+        // Before the start a pixel takes t = 0, the table's first entry: `before_` differs from it only where stops
+        // meet at 0, so only such a gradient looks for those pixels.
+        const bool begins_apart = !(before_ == lut_[0]);
         // Four pixels' table entries at once: the same operations in the
         // same order a lane each (IEEE, no fusing), so the same bytes; then
         // the four lookups.
@@ -520,8 +523,9 @@ void Shader::shade(int x, int y, int count, Rgba8* out) const {
             } else {
                 for (int lane = 0; lane < 4; ++lane) out[i + lane] = ramp_between(wide_, hard_, at[lane] >> 16, at[lane] & 0xffff);
             }
-            for (int lane = 0; lane < 4; ++lane)
-                if (below[lane]) out[i + lane] = before_;
+            if (begins_apart) [[unlikely]]
+                for (int lane = 0; lane < 4; ++lane)
+                    if (below[lane]) out[i + lane] = before_;
         }
         for (; i < count; ++i) {
             const float px = static_cast<float>(x + i) + 0.5f;

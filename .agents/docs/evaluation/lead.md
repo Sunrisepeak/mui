@@ -21,11 +21,11 @@
 | hanim | machine.switch-1000.web.mean_ms | hanim-wasm 0.055 | rive 0.73464 | 13.04× [9.72, 13.55] | ahead |
 | hanim | machine.switch-1000.web.p95_ms | hanim-wasm 0.0863 | rive 1.03217 | 11.36× [9.20, 11.66] | ahead |
 | hanim | machine.switch-1000.web.runtime_bytes | hanim-wasm 851233 | rive 939774 | 1.10× [1.10, 1.10] | par |
-| mrender | raster.fills-1000.median_ms | mrender 18.158 | skia 23.147 | 1.27× [1.25, 1.28] | ahead |
-| mrender | raster.gradients-200.median_ms | mrender 11.723 | skia 11.632 | 0.99× [0.99, 1.00] | par |
-| mrender | raster.small-5000.median_ms | mrender 3.867 | resvg 12.905 | 3.35× [3.34, 3.38] | ahead |
-| mrender | raster.strokes-500.median_ms | mrender 21.689 | skia 19.67 | 0.92× [0.91, 0.93] | behind |
-| mrender | raster.joins-300.median_ms | mrender 19.87 | skia 19.551 | 0.99× [0.97, 0.99] | par |
+| mrender | raster.fills-1000.median_ms | mrender 7.312 | skia 13.248 | 1.78× [1.72, 1.82] | ahead |
+| mrender | raster.gradients-200.median_ms | mrender 5.94 | skia 7.987 | 1.32× [1.28, 1.48] | ahead |
+| mrender | raster.small-5000.median_ms | mrender 1.384 | resvg 8.898 | 5.99× [5.74, 6.90] | ahead |
+| mrender | raster.strokes-500.median_ms | mrender 8.513 | skia 11.534 | 1.35× [1.25, 1.40] | ahead |
+| mrender | raster.joins-300.median_ms | mrender 7.175 | skia 11.335 | 1.58× [1.52, 1.81] | ahead |
 | mrender | raster.fills-1000.error | mrender 0.339 | resvg 0.627 | 1.85× [1.85, 1.85] | ahead |
 | mrender | raster.gradients-200.error | mrender 0.28 | resvg 0.27 | 0.96× [0.96, 0.96] | par |
 | mrender | raster.small-5000.error | mrender 0.188 | resvg 0.255 | 1.36× [1.36, 1.36] | ahead |

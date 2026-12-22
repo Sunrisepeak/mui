@@ -26,11 +26,11 @@
 | mrender | raster.small-5000.median_ms | mrender 1.384 | resvg 8.898 | 5.99× [5.74, 6.90] | ahead |
 | mrender | raster.strokes-500.median_ms | mrender 8.513 | skia 11.534 | 1.35× [1.25, 1.40] | ahead |
 | mrender | raster.joins-300.median_ms | mrender 7.175 | skia 11.335 | 1.58× [1.52, 1.81] | ahead |
-| mrender | raster.fills-1000.error | mrender 0.339 | resvg 0.627 | 1.85× [1.85, 1.85] | ahead |
-| mrender | raster.gradients-200.error | mrender 0.28 | resvg 0.27 | 0.96× [0.96, 0.96] | par |
-| mrender | raster.small-5000.error | mrender 0.188 | resvg 0.255 | 1.36× [1.36, 1.36] | ahead |
-| mrender | raster.strokes-500.error | mrender 0.922 | resvg 0.741 | 0.80× [0.80, 0.80] | behind |
-| mrender | raster.joins-300.error | mrender 0.383 | resvg 0.597 | 1.56× [1.56, 1.56] | ahead |
+| mrender | raster.fills-1000.error | mrender 0.339 | resvg 0.627 | 1.85× [1.85, 1.85] | 只报告，不判定 |
+| mrender | raster.gradients-200.error | mrender 0.28 | resvg 0.27 | 0.96× [0.96, 0.96] | 只报告，不判定 |
+| mrender | raster.small-5000.error | mrender 0.188 | resvg 0.255 | 1.36× [1.36, 1.36] | 只报告，不判定 |
+| mrender | raster.strokes-500.error | mrender 0.922 | resvg 0.741 | 0.80× [0.80, 0.80] | 只报告，不判定 |
+| mrender | raster.joins-300.error | mrender 0.383 | resvg 0.597 | 1.56× [1.56, 1.56] | 只报告，不判定 |
 | mrender | raster.small-5000.exact_error | mrender 0.034 | resvg 0.187 | 5.50× [5.50, 5.50] | ahead |
 | mrender | raster.strokes-500.exact_error | mrender 0.238 | resvg 0.839 | 3.53× [3.53, 3.53] | ahead |
 | mrender | raster.cjk-5000.median_ms | — | skia | — | planned |
@@ -55,9 +55,9 @@
 | omui | ui.start.hello.cold.ms | omui-app 409.716 | slint 242.495 | 0.58× [0.53, 0.64] | behind |
 | omui | ui.start.hello.warm.ms | omui-app 354.897 | slint 250.892 | 0.71× [0.63, 0.81] | behind |
 | omui | ui.click-to-frame.counter.ms | omui-app 7.48333 | slint 6.72734 | 0.94× [0.51, 1.10] | behind |
-| omui | core.memory.hello.uss.bytes | omui-app 7.4498e+07 | slint 3.54017e+07 | 0.48× [0.47, 0.48] | behind |
-| omui | core.memory.hello.pss.bytes | omui-app 7.95412e+07 | slint 4.12134e+07 | 0.52× [0.52, 0.52] | behind |
-| omui | core.rest.wakeups_per_s | omui-app 113.8 | flutter 0 | 0.00× [0.00, 0.00] | behind |
+| omui | core.memory.hello.uss.bytes | omui-app 7.4498e+07 | slint 3.54017e+07 | 0.48× [0.47, 0.48] | 只报告，不判定 |
+| omui | core.memory.hello.pss.bytes | omui-app 7.95412e+07 | slint 4.12134e+07 | 0.52× [0.52, 0.52] | 只报告，不判定 |
+| omui | core.rest.wakeups_per_s | omui-app 113.8 | flutter 0 | 0.00× [0.00, 0.00] | 只报告，不判定 |
 | omui | ui.live-board.present.p95_ms | omui-app 17.0479 | nsh-ts 38.1661 | 2.15× [1.85, 2.30] | ahead |
 | omui | ui.live-board.cpu-per-frame.ms | omui-app 3.23391 | nsh-ts 8.15129 | 2.12× [1.83, 2.85] | ahead |
 | omui | ui.list-10k.scroll.present.p95_ms | omui-app 8.74651 | slint 16.9997 | 1.94× [1.81, 2.00] | ahead |
@@ -70,7 +70,7 @@
 | omui | core.size.hello.package.bytes | omui-app 8.14642e+06 | slint 8.62023e+06 | 1.06× [1.06, 1.06] | par |
 | omui | core.size.hello.app-code.bytes | — | nsh | — | planned |
 | omui | terminal.size.counter.program.bytes | omui-terminal 1.05344e+06 | ftxui 334208 | 0.32× [0.32, 0.32] | behind |
-| omui | terminal.size.counter.runtime.bytes | omui-terminal 1.05344e+06 | ftxui 334208 | 0.32× [0.32, 0.32] | behind |
+| omui | terminal.size.counter.runtime.bytes | omui-terminal 1.05344e+06 | ftxui 334208 | 0.32× [0.32, 0.32] | 只报告，不判定 |
 | omui.components | components.canvas-1000.frame_ms | — | figma-like-dom | — | planned |
 | meng | physics.pyramid.step_ms | — | box2d-v3, rapier | — | planned |
 | meng | world.iterate-100k.ms | — | bevy | — | planned |
@@ -91,9 +91,9 @@
 | oweb | site.route.requests | oweb 1 | starlight 10 | 10.00× [10.00, 10.00] | far_ahead |
 | oweb | site.route.fcp.mobile.ms | oweb 238 | starlight 474 | 1.98× [1.98, 2.15] | ahead |
 | oweb | site.route.lcp.mobile.ms | oweb 238 | starlight 496 | 2.08× [2.07, 2.54] | ahead |
-| oweb | site.written.bytes | oweb 91025 | mdbook 1.12953e+06 | 12.41× [12.41, 12.41] | far_ahead |
+| oweb | site.written.bytes | oweb 91025 | mdbook 1.12953e+06 | 12.41× [12.41, 12.41] | 只报告，不判定 |
 | oweb | site.engine.route.transfer.bytes | oweb-engine 2.45363e+06 | starlight 53891 | 0.02× [0.02, 0.02] | behind |
-| oweb | site.engine.build.ms | oweb-engine 688.912 | mdbook 40.5365 | 0.06× [0.06, 0.07] | behind |
+| oweb | site.engine.build.ms | oweb-engine 688.912 | mdbook 40.5365 | 0.06× [0.06, 0.07] | 只报告，不判定 |
 | oweb | site.scale.build.ms | oweb 1277.11 | mdbook 4256.81 | 3.37× [2.43, 3.39] | ahead |
 | oweb | site.scale.page.sent.bytes | oweb 2638 | mdbook 5791 | 2.20× [2.20, 2.20] | ahead |
 | oweb | site.scale.written.bytes | oweb 1.54278e+07 | mdbook 3.13308e+07 | 2.03× [2.03, 2.03] | ahead |

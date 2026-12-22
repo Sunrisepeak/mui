@@ -21,7 +21,7 @@
     {
       "id": "mrender.throughput",
       "where": "modules/projects/mrender/README.md",
-      "says": "throughput leads Skia and resvg on fills, gradients and small draws (1.26–3.7×) and is level with Skia on strokes and joins on the development machine; on CI's 4-thread runner fills and small draws lead (1.27×, 3.35×), gradients and joins are level, strokes 0.92× behind",
+      "says": "throughput leads the faster of Skia and resvg on all five scenes on the development machine (fills 1.78×, gradients 1.32×, small draws 5.99×, strokes 1.35×, joins 1.58×; 2026-12-22); on CI's 4-thread runner, measured 2026-11-17 and not measured again, fills and small draws led (1.27×, 3.35×), gradients and joins were level, strokes 0.92× behind",
       "kind": "speed",
       "evidence": [
         {
@@ -40,8 +40,8 @@
           "ledger": "raster.joins-300.median_ms"
         }
       ],
-      "date": "2026-11-17",
-      "hardware": "speak-pc-32t (the development machine: 32 threads, RTX 4080) and CI's ubuntu-24.04 runner (4 threads), each side by side in one job"
+      "date": "2026-12-22",
+      "hardware": "speak-pc-32t (the development machine: 32 threads, RTX 4080; the ledger's 2026-12-22 records); CI's ubuntu-24.04 runner (4 threads; the ledger's 2026-11-17 records); each side by side in one job"
     },
     {
       "id": "skeleton.compression",

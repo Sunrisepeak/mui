@@ -9,7 +9,7 @@ A general-purpose renderer whose CPU and GPU paths share one source, the Web amo
 | Feature | Label | Evidence |
 |---|---|---|
 | **One source, CPU and GPU**: a deterministic CPU reference, device backends held to it pixel by pixel; of Skia, resvg and it, the nearest to the picture (strokes 3.5× nearer than resvg) <!-- claim:mrender.exact-error --> | stable | [cts](cts), [cpu_test](vector/tests/vector/cpu_test.cpp) |
-| **Fast on the CPU**: fills, gradients and small draws 1.26–3.7× Skia and resvg; strokes level with Skia here, 0.92× on CI's 4 threads <!-- claim:mrender.throughput --> | stable | [raster_test](raster/tests/raster_test.cpp) |
+| **Fast on the CPU**: all five scenes 1.32–5.99× the faster of Skia and resvg on the development machine (2026-12-22); CI's 4-thread runner, measured 2026-11-17 and not since, had strokes at 0.92× <!-- claim:mrender.throughput --> | stable | [raster_test](raster/tests/raster_test.cpp) |
 | **The Web**: a submission crosses the Wasm boundary as one byte stream, one call | stable | [wire_test](vector/tests/vector/wire_test.cpp) |
 | **Pixels an agent reviews**: every pixel traced to what drew it (`frame.at`), and readable as SVG | stable | [frame](frame/README.md), [svg_test](vector/tests/vector/svg_test.cpp) |
 

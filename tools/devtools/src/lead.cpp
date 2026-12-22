@@ -17,7 +17,7 @@ constexpr std::array lines{"use-safely", "build-reliably", "together", "craft", 
 constexpr std::array projects{"omui", "omui.components", "hanim", "mrender", "meng", "gongfu", "oweb", "spec"};
 
 struct Words {
-    std::string_view title, intro, metrics, features, capabilities, head_metric, head_feature, head_capability, planned, pending;
+    std::string_view title, intro, metrics, features, capabilities, head_metric, head_feature, head_capability, planned, pending, reported;
 };
 
 constexpr std::pair<std::string_view, Words> words[]{
@@ -26,15 +26,16 @@ constexpr std::pair<std::string_view, Words> words[]{
       "Every metric is ours against the strongest competitor, measured on one machine in the same job, the sides taking turns; the verdict is from the "
       "ratio's 95 % interval: behind below 0.95×, par to 1.2×, ahead from 1.2×, far ahead from 10× or where the competitor cannot do it. A row against our own "
       "other path says speedup: it is no lead. What is behind "
-      "stays here; a device we do not have is said so. Generated from the lead ledger ({}).",
+      "stays here; a device we do not have is said so. A row the list does not count (core false) is reported and not judged: its ratio, no verdict. "
+      "Generated from the lead ledger ({}).",
       "Metrics", "Signature features", "Capabilities against the field", "| Project | Metric | Ours | Strongest | Ratio [95 %] | Verdict |",
-      "| Project | Feature | Status | Verdict |", "| Capability | Competitors | Verdict |", "planned", "needs a device"}},
+      "| Project | Feature | Status | Verdict |", "| Capability | Competitors | Verdict |", "planned", "needs a device", "reported, not judged"}},
     {"zh",
      {"领先度：和最强的比",
       "每个指标都是我们对最强竞品，在同一台机器、同一个作业里交替测量；判定看比值的 95% 区间：低于 0.95× 为落后，到 1.2× 为持平，1.2× 起为领先，10× "
-      "起或竞品做不到为远超。与我们自己的另一条路径相比的行只写加速（speedup），不算领先。落后的照样列在这里；没有设备测的如实写明。由领先度台账生成（{}）。",
+      "起或竞品做不到为远超。与我们自己的另一条路径相比的行只写加速（speedup），不算领先。落后的照样列在这里；没有设备测的如实写明。指标表不计数的行（core 为 false）只报告、不判定：给出比值，不给判定。由领先度台账生成（{}）。",
       "指标", "标志性特性", "能力对照", "| 项目 | 指标 | 我方 | 最强竞品 | 比值 [95% 区间] | 判定 |", "| 项目 | 特性 | 状态 | 判定 |",
-      "| 能力 | 竞品 | 判定 |", "计划中", "待真机验证"}},
+      "| 能力 | 竞品 | 判定 |", "计划中", "待真机验证", "只报告，不判定"}},
 };
 
 std::string text_at(const json& value, std::string_view key) {
@@ -44,6 +45,9 @@ std::string text_at(const json& value, std::string_view key) {
 
 // A metric whose other side is the project's own other path, not a competitor.
 bool against_itself(const json& metric) { return text_at(metric, "against") == "itself"; }
+
+// A metric the list does not count (core false): reported with its ratio, not judged.
+bool reported_only(const json& metric) { return !metric.value("core", true); }
 
 // Python's format(x, "g"): six significant digits, the shortest of fixed and scientific.
 std::string general(const json& number) { return std::format("{:g}", number.is_number() ? number.get<double>() : 0.0); }
@@ -290,7 +294,8 @@ std::expected<std::map<std::string, std::string>, std::string> pages(std::string
                 const json& record = *found->second;
                 page.push_back(std::format("| {} | `{}` | {} {} | {} {} | {:.2f}× [{:.2f}, {:.2f}] | **{}** |", project, id, text_at(record["ours"], "name"),
                                            general(record["ours"]["median"]), text_at(record["best"], "name"), general(record["best"]["median"]),
-                                           record["ratio"].get<double>(), record["ci"][0].get<double>(), record["ci"][1].get<double>(), text_at(record, "verdict")));
+                                           record["ratio"].get<double>(), record["ci"][0].get<double>(), record["ci"][1].get<double>(),
+                                           reported_only(metric) ? std::string(w.reported) : text_at(record, "verdict")));
             } else if (status == "measured") {
                 continue;
             } else {
@@ -332,7 +337,7 @@ std::expected<std::map<std::string, std::string>, std::string> pages(std::string
             summary.push_back(std::format("| {} | {} | {} {} | {} {} | {:.2f}× [{:.2f}, {:.2f}] | {} |", project, id, text_at(record["ours"], "name"),
                                           general(record["ours"]["median"]), text_at(record["best"], "name"), general(record["best"]["median"]),
                                           record["ratio"].get<double>(), record["ci"][0].get<double>(), record["ci"][1].get<double>(),
-                                          text_at(record, "verdict")));
+                                          reported_only(metric) ? std::string("只报告，不判定") : text_at(record, "verdict")));
         } else {
             std::string competitors;
             for (const auto& name : metric.value("competitors", json::array())) competitors += (competitors.empty() ? "" : ", ") + name.get<std::string>();

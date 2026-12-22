@@ -45,9 +45,9 @@ fs::path mcpp_index_of(const cmd::ParsedArgs& options) {
 }
 
 // `release index`: the templates' closure, what blocks publishing it, and its mcpp-index descriptors.
-int release_index(const cmd::ParsedArgs& options, const fs::path& root) {
+int release_index(const cmd::ParsedArgs& options, const fs::path& root, std::span<const std::string> also = {}) {
     namespace release = meng::system::release;
-    const auto made = release::closure(root);
+    const auto made = release::closure(root, also);
     if (!made) {
         std::cerr << run::program_name() << " release index: " << made.error() << '\n';
         return 2;
@@ -306,7 +306,23 @@ int release_try(const cmd::ParsedArgs& options, const fs::path& root) {
     std::error_code error;
 
     // This tree's archives and descriptors: release index (a dry run of mcpp publish).
-    if (const int indexed = release_index(options, root); indexed != 0) return indexed;
+    // The independent consumers' packages are in it too when they are to be built (`--consumers`, closure item 9).
+    std::vector<std::pair<release::Consumer, release::ByVersion>> consumers;
+    std::vector<std::string> also;
+    if (options.is_flag_set("consumers")) {
+        std::map<std::string, std::string> members;
+        for (const auto& [name, version] : release::member_versions(root)) members[name] = version;
+        for (release::Consumer& consumer : release::consumers()) {
+            const auto manifest = mcpplibs::os::fs::read(root / consumer.fixture / "mcpp.toml.in");
+            if (!manifest) return failed("consumers", std::format("no {}/mcpp.toml.in", consumer.fixture));
+            auto named = release::by_version(*manifest, members);
+            if (!named) return failed("consumers", std::format("{}: {}", consumer.name, named.error()));
+            for (const std::string& package : named->packages)
+                if (!std::ranges::contains(also, package)) also.push_back(package);
+            consumers.emplace_back(std::move(consumer), std::move(*named));
+        }
+    }
+    if (const int indexed = release_index(options, root, also); indexed != 0) return indexed;
     const fs::path descriptors = root / "target/release/index", dist = root / "target/dist";
     const auto closure = json::parse(mcpplibs::os::fs::read(descriptors / "closure.json").value_or("{}"), nullptr, false);
     if (closure.is_discarded() || !closure.contains("packages")) return failed("index", "release index wrote no closure.json");
@@ -373,6 +389,26 @@ int release_try(const cmd::ParsedArgs& options, const fs::path& root) {
         std::ofstream(manifest, std::ios::binary) << *made_pinned;
     }
     passed("home", since);
+
+    // Projects of their own, each naming this tree's packages by version alone: built and run from the index.
+    for (const auto& [consumer, named] : consumers) {
+        since = clock::now();
+        const fs::path project = work / "consumers" / std::string(consumer.name), pictures = project / "pictures";
+        fs::create_directories(pictures, error);
+        fs::copy(root / consumer.fixture / "src", project / "src", fs::copy_options::recursive, error);
+        std::ofstream(project / "mcpp.toml", std::ios::binary) << named.manifest;
+        const std::string step = std::format("consumer {}", consumer.name);
+        std::vector<std::string> args{"run"};
+        if (!consumer.arguments.empty()) args.push_back("--");
+        for (const std::string& argument : consumer.arguments) args.push_back(argument == "{out}" ? mcpplibs::os::fs::utf8(pictures) : argument);
+        const auto ran = mcpp(std::move(args), project);
+        std::ofstream(project / "run.log", std::ios::binary) << said(ran);
+        if (!ok(ran)) return failed(step, said(ran));
+        // Its packages came from the index: nothing of this checkout is in what was resolved.
+        if (const auto lock = mcpplibs::os::fs::read(project / "mcpp.lock").value_or(""); lock.contains(mcpplibs::os::fs::generic_utf8(root / "modules")))
+            return failed(step, "its lock names this checkout's modules");
+        passed(step, since, {{"packages", named.packages}});
+    }
 
     // With the omui tool (E2): `omui new`, then the first window through the player it ships — nothing compiled;
     // new to first window within a minute on this home (the downloads are the seeded store's).
@@ -671,6 +707,7 @@ std::vector<Command> commands() {
                         .option(Option("work").takes_value().value_name("DIR").help("default: target/release/try (emptied first)"))
                         .option(Option("tag").takes_value().value_name("TEMPLATE").help("the release's tag (release index --tag)"))
                         .option(Option("index").takes_value().value_name("DIR").help("the copy of mcpp-index it starts from (default: this home's)"))
+                        .option(Option("consumers").help("also projects of their own that name this tree's packages by version alone (hanim's core, its umbrella, a game on meng, hanim in omui: tools/ci), built and run from the index (closure item 9)"))
                         .option(Option("tool").takes_value().value_name("DIR").help("with the omui tool (release tool's directory: its omui.lua and archive), installed through xlings in a home of its own ($TMPDIR/omui-release-xlings): `omui new` and `omui run` through its player, nothing built; the time from new to the first window (E2: ≤ 60 s)")))
         .subcommand(cmd::App("tool")
                         .description("The omui tool as a release ships it (E2): the command, the player built with the designer (a TypeScript application of this release runs through it, nothing built) and the development host, vendored, in one directory, its archive and its xlings descriptor (omui.lua: its C library and graphics stack are xlings', red 142)")

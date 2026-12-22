@@ -398,37 +398,104 @@ private:
         return out;
     }
 
+    // The recursion passes through postfix() and primary() at every level: each kind of what they read is a function
+    // of its own, so a level holds the one it takes and not them all (D-405).
     Expr postfix() {
         Expr e = primary();
         while (!failed_) {
-            const std::uint32_t at = cur_.at;
-            if (accept(Tok::dot)) {
-                if (cur_.kind != Tok::ident) {
-                    fail(cur_.at, std::format("expected a field or a function after `.`, found {}", describe(cur_.kind)));
-                    break;
-                }
-                std::string name = cur_.text;
-                advance();
-                if (accept(Tok::lparen)) {
-                    // A function called on its first argument: x.size() is size(x).
-                    std::vector<Expr> args{std::move(e)};
-                    for (Expr& a : arguments(Tok::rparen, "`)`")) args.push_back(std::move(a));
-                    e = located(call(std::move(name), std::move(args)), at);
-                } else {
-                    e = located(e.field(std::move(name)), at);
-                }
-            } else if (accept(Tok::lbracket)) {
-                Expr key = expression();
-                expect(Tok::rbracket, "`]`");
-                e = located(e[std::move(key)], at);
-            } else {
-                break;
-            }
+            if (cur_.kind == Tok::dot) e = member(std::move(e));
+            else if (cur_.kind == Tok::lbracket) e = element(std::move(e));
+            else break;
         }
         return e;
     }
 
+    // `.name`, a field; `.name(…)`, a function called on its first argument: x.size() is size(x).
+    Expr member(Expr of) {
+        const std::uint32_t at = cur_.at;
+        advance();
+        if (cur_.kind != Tok::ident) {
+            fail(cur_.at, std::format("expected a field or a function after `.`, found {}", describe(cur_.kind)));
+            return of;
+        }
+        std::string name = cur_.text;
+        advance();
+        if (!accept(Tok::lparen)) return located(of.field(std::move(name)), at);
+        std::vector<Expr> args{std::move(of)};
+        for (Expr& a : arguments(Tok::rparen, "`)`")) args.push_back(std::move(a));
+        return located(call(std::move(name), std::move(args)), at);
+    }
+
+    Expr element(Expr of) {
+        const std::uint32_t at = cur_.at;
+        advance();
+        Expr key = expression();
+        expect(Tok::rbracket, "`]`");
+        return located(of[std::move(key)], at);
+    }
+
     Expr primary() {
+        switch (cur_.kind) {
+            case Tok::lparen: return inside();
+            case Tok::lbracket: return listed();
+            case Tok::lbrace: return mapped();
+            case Tok::ident: return named();
+            default: return literal();
+        }
+    }
+
+    Expr inside() {
+        advance();
+        Expr e = expression();
+        expect(Tok::rparen, "`)`");
+        return e;
+    }
+
+    Expr listed() {
+        const std::uint32_t at = cur_.at;
+        advance();
+        return located(list(arguments(Tok::rbracket, "`]`")), at);
+    }
+
+    Expr mapped() {
+        const std::uint32_t at = cur_.at;
+        advance();
+        std::vector<std::pair<Expr, Expr>> entries;
+        if (!accept(Tok::rbrace)) {
+            while (!failed_) {
+                Expr k = expression();
+                expect(Tok::colon, "`:` after a key");
+                Expr v = expression();
+                entries.emplace_back(std::move(k), std::move(v));
+                if (accept(Tok::rbrace)) break;
+                expect(Tok::comma, "`,` or `}`");
+            }
+        }
+        return located(map(std::move(entries)), at);
+    }
+
+    Expr named() {
+        const std::uint32_t at = cur_.at;
+        std::string         name = cur_.text;
+        advance();
+        if (!accept(Tok::lparen)) return located(ref(std::move(name)), at);
+        if (name == "has") return held(at);
+        std::vector<Expr> args = arguments(Tok::rparen, "`)`");
+        // select(c, a, b) is the combinators' name of c ? a : b.
+        if (name == "select" && args.size() == 3 && !failed_) return located(select(std::move(args[0]), std::move(args[1]), std::move(args[2])), at);
+        return located(call(std::move(name), std::move(args)), at);
+    }
+
+    // CEL's macro: has(a.b) asks whether the field is there.
+    Expr held(std::uint32_t at) {
+        Expr arg = expression();
+        expect(Tok::rparen, "`)`");
+        if (!failed_ && arg.node().op != Op::member) fail(at, "has() takes a field", "write has(object.field)");
+        if (failed_) return {};
+        return located(expr::has(Expr(arg.node().args[0]), arg.node().name), at);
+    }
+
+    Expr literal() {
         const Token t = cur_;
         switch (t.kind) {
             case Tok::integer: advance(); return located(Expr(Scalar(t.i)), t.at);
@@ -437,58 +504,9 @@ private:
             case Tok::true_: advance(); return located(Expr(true), t.at);
             case Tok::false_: advance(); return located(Expr(false), t.at);
             case Tok::null_: advance(); return located(Expr(Scalar{}), t.at);
-            case Tok::lparen: {
-                advance();
-                Expr e = expression();
-                expect(Tok::rparen, "`)`");
-                return e;
-            }
-            case Tok::lbracket: {
-                advance();
-                return located(list(arguments(Tok::rbracket, "`]`")), t.at);
-            }
-            case Tok::lbrace: {
-                advance();
-                std::vector<std::pair<Expr, Expr>> entries;
-                if (!accept(Tok::rbrace)) {
-                    while (!failed_) {
-                        Expr k = expression();
-                        expect(Tok::colon, "`:` after a key");
-                        Expr v = expression();
-                        entries.emplace_back(std::move(k), std::move(v));
-                        if (accept(Tok::rbrace)) break;
-                        expect(Tok::comma, "`,` or `}`");
-                    }
-                }
-                return located(map(std::move(entries)), t.at);
-            }
-            case Tok::ident: {
-                advance();
-                if (!accept(Tok::lparen)) return located(ref(t.text), t.at);
-                if (t.text == "has") {
-                    // CEL's macro: has(a.b) asks whether the field is there.
-                    Expr arg = expression();
-                    expect(Tok::rparen, "`)`");
-                    if (!failed_ && arg.node().op != Op::member) {
-                        fail(t.at, "has() takes a field", "write has(object.field)");
-                        return {};
-                    }
-                    if (failed_) return {};
-                    return located(expr::has(Expr(arg.node().args[0]), arg.node().name), t.at);
-                }
-                std::vector<Expr> args = arguments(Tok::rparen, "`)`");
-                // select(c, a, b) is the combinators' name of c ? a : b.
-                if (t.text == "select" && args.size() == 3 && !failed_)
-                    return located(select(std::move(args[0]), std::move(args[1]), std::move(args[2])), t.at);
-                return located(call(t.text, std::move(args)), t.at);
-            }
-            case Tok::end:
-                fail(t.at, "the expression ends early", "complete it");
-                return {};
+            case Tok::end: fail(t.at, "the expression ends early", "complete it"); return {};
             case Tok::error: return {};
-            default:
-                fail(t.at, std::format("expected a value, found {}", describe(t.kind)));
-                return {};
+            default: fail(t.at, std::format("expected a value, found {}", describe(t.kind))); return {};
         }
     }
 

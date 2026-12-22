@@ -47,6 +47,26 @@ static UTest cases{
                     << "the native template's own";
             };
 
+        "an independent consumer names this tree's packages by their versions alone, and they are in the closure"_test = [] {
+            std::map<std::string, std::string> versions;
+            for (const auto& [name, version] : release::member_versions(root())) versions[name] = version;
+            expect(versions.contains("sunrisepeak.hanim") && versions.contains("meng.runtime"));
+            std::vector<std::string> also;
+            for (const release::Consumer& consumer : release::consumers()) {
+                std::ifstream     in(root() / consumer.fixture / "mcpp.toml.in", std::ios::binary);
+                const std::string manifest{std::istreambuf_iterator<char>(in), {}};
+                const auto        named = release::by_version(manifest, versions);
+                expect(fatal(named.has_value())) << consumer.name << ": " << (named ? "" : named.error());
+                expect(!named->manifest.contains("path =") && !named->manifest.contains("{{") && !named->packages.empty()) << named->manifest;
+                also.insert(also.end(), named->packages.begin(), named->packages.end());
+            }
+            const auto kept = release::by_version("a.b = { path = {{x}}, features = [\"f\"] }\nc = \"1\"\n", {{"a.b", "0.3.0"}});
+            expect(kept && kept->manifest == "a.b = { version = \"0.3.0\", features = [\"f\"] }\nc = \"1\"\n") << (kept ? kept->manifest : "");
+            expect(!release::by_version("a.b = { path = {{x}} }\n", {})) << "no such package";
+            const auto made = release::closure(root(), also);
+            expect(made && std::ranges::any_of(made->packages, [](const release::Package& package) { return package.name == "meng.runtime"; }));
+        };
+
         "a descriptor's place in mcpp-index: by its name's initial, the default namespace's by their own name (the descriptor is mcpp publish's)"_test = [] {
             const release::Package package{.name = "omui.core", .path = "modules/projects/omui/core", .version = "0.1.0"};
             expect(release::descriptor_path(package) == "pkgs/o/omui.core.lua");

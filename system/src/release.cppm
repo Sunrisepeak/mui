@@ -30,8 +30,27 @@ struct Closure {
     std::vector<std::string> problems;  // a path that is no member, a template that is not TOML
 };
 
-// The closure of the templates under `root` (a checkout of the repository).
-[[nodiscard]] std::expected<Closure, std::string> closure(const std::filesystem::path& root);
+// The closure of the templates under `root` (a checkout of the repository) and of the packages named in `also`.
+[[nodiscard]] std::expected<Closure, std::string> closure(const std::filesystem::path& root, std::span<const std::string> also = {});
+
+// A project of its own that depends on this tree's packages, no template of ours: an independent user (closure item 9).
+// Its files are a fixture under tools/ci/, its manifest naming each package by a path to fill in (`{{…_path}}`), which
+// `mlibs-devtools consumer` fills with this checkout's and the release's trial with nothing but versions.
+struct Consumer {
+    std::string_view name, fixture;
+    std::vector<std::string> arguments;  // what its program is run with; "{out}": a directory for its pictures
+};
+[[nodiscard]] std::vector<Consumer> consumers();
+
+struct ByVersion {
+    std::string              manifest;
+    std::vector<std::string> packages;  // this tree's packages it names
+};
+// A consumer's manifest with each package named by its version in `versions` (by name); refused, a package not there.
+[[nodiscard]] std::expected<ByVersion, std::string> by_version(std::string_view manifest, const std::map<std::string, std::string>& versions);
+
+// Every member's package, by its full name, and its version.
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> member_versions(const std::filesystem::path& root);
 
 // The name mcpp publish and mcpp-index give a package's descriptor: its full name, but a package of mcpp's default
 // namespace (`mcpplibs`) is its own name alone (mcpp-index's pkgs/o/os.lua, pkgs/m/mtest.lua; publish's mpal.lua).

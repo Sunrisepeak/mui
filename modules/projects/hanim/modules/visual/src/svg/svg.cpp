@@ -249,8 +249,8 @@ struct Viewport {
     struct {
         double x = 0, y = 0, width = 0, height = 0;
     } sheet;
-    [[nodiscard]] std::array<geom::PointD, 4> corners(const geom::AffineD& to) const {
-        const auto at = [&](double x, double y) { return geom::PointD{to.a * x + to.c * y + to.e, to.b * x + to.d * y + to.f}; };
+    [[nodiscard]] std::array<Vec2, 4> corners(const geom::AffineD& to) const {
+        const auto at = [&](double x, double y) { return Vec2{to.a * x + to.c * y + to.e, to.b * x + to.d * y + to.f}; };
         return {at(sheet.x, sheet.y), at(sheet.x + sheet.width, sheet.y), at(sheet.x + sheet.width, sheet.y + sheet.height), at(sheet.x, sheet.y + sheet.height)};
     }
     // Whether a box of the root viewport lies in it (a turned one: in its own box).
@@ -443,6 +443,7 @@ Imported to_object(const sv::Document& document, const Options& options) {
             if (!viewport.holds(*boxes[node])) cut_by[node].push_back(viewport);
         }
 
+        std::vector<PartDescription> added;  // what its stroke draws in parts of its own, over it
         PartDescription part{.id = id, .parent = top ? std::string() : ids[drawn.parent]};
         const auto local = Transform2D::from_matrix(matrix_of(drawn.local));
         if (!local) {

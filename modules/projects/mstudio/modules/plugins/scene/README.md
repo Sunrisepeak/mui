@@ -22,6 +22,12 @@ mstudio plugin check modules/plugins/scene                 Meng Studio's suite o
 
 The plugin's cases (`scene.designer.cases.xdef.ts`) run over `fixtures/`, a hanim document whose world holds a floor, a crate and a ball. Each case runs and is then taken back: the world is read as a scene and as rows, the crate is moved by a viewport's edit, a sphere is added, the ball is painted, and the camera is aimed at the crate. [scene_designer_test](../../../apps/mstudio/tests/cli/scene_designer_test.cpp) runs the view in the editors headless. It moves the crate through the viewport and paints the ball with a swatch, and the person's undo gives the file back its bytes each time.
 
+## In a window
+
+The 3D viewport in a real window — at rest, hovered, pressed, dragged part of the way and focused by the keyboard — written by `mstudio-devtools check states --sheets` ([the tool](../../../tools/devtools/README.md)).
+
+![The designer's states, left to right](media/states.webp)
+
 ## Limits
 
 - A node is added as a unit box, sphere or cylinder. A glTF file, a surface and the axes are added in the source, and are then moved, turned and sized here.

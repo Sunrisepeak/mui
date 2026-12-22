@@ -40,6 +40,8 @@ public:
     // place nothing is drawn from now is empty.
     [[nodiscard]] std::span<const std::shared_ptr<const mlibs::geom::Drawn>> places() const noexcept { return places_; }
 
+    // An instance's mesh as it was last cut; none: it was not among what stood.
+    [[nodiscard]] std::shared_ptr<const mlibs::geom::Drawn> drawn(mrender::scene::Id id) const noexcept;
     // Which part of an instance's shape a ray meets first, as it is drawn now (`Shape::part_name` says what it is called).
     // For a click: it looks at each of the mesh's triangles.
     [[nodiscard]] std::optional<std::uint32_t> part(const mrender::scene::Scene& scene, mrender::scene::Id id, const mlibs::geom::Ray& ray) const;

@@ -105,6 +105,14 @@ inline constexpr std::uint32_t most_cluster_triangles = 124;
     const auto after = std::ranges::upper_bound(mesh.clusters, triangle * 3, {}, &Cluster::first_index);
     return after == mesh.clusters.begin() ? 0 : std::prev(after)->part;
 }
+// Every part its clusters are of, once, in the order of their numbers.
+[[nodiscard]] std::vector<std::uint32_t> parts_of(const ClusteredMesh& mesh);
+// For each corner the first at its place: a mesh whose faces have corners of their own (a box's, for its normals) joined.
+[[nodiscard]] std::vector<std::uint32_t> places_of(const Mesh& mesh);
+// The rim of some of its triangles: the sides they have with none of themselves, end to end, each closed one's first corner
+// not said again at its end. Of a part's triangles it is where the part ends; of those that face an eye, the outline the eye
+// sees — both from the mesh itself, so as exact as it is. `places`: `places_of` it; `chosen`: a byte for each triangle.
+[[nodiscard]] std::vector<std::vector<std::uint32_t>> rims_of(const Mesh& mesh, std::span<const std::uint32_t> places, std::span<const std::uint8_t> chosen);
 // The mesh in clusters of at most `triangles` triangles each, in the order its triangles are in. Refused where
 // `check` refuses it, or `triangles` is 0.
 [[nodiscard]] std::expected<ClusteredMesh, std::string> clustered(Mesh mesh, std::uint32_t triangles = most_cluster_triangles);

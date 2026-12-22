@@ -209,8 +209,13 @@ namespace hanim::document {
     std::vector<Look> looks;
     std::vector<Reach> reaches;
   };
+  struct HeldSpec {
+    std::string node, joint;
+    Vec3 plus{…};
+  };
   struct NodeSpec {
     std::string id;
+    std::optional<HeldSpec> held;
     MeshSpec mesh;
     std::optional<CharacterSpec> character;
     Rgba color{…};

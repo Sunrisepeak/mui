@@ -728,6 +728,10 @@ namespace hanim::skeleton {
       double start = -std::numeric_limits<double>::infinity(), until = std::numeric_limits<double>::infinity(), fade = 0.4;
       [[nodiscard]] float share(double time) const noexcept;
     };
+    struct Own {
+      std::uint32_t joint = 0;
+      Vec3 plus{…};
+    };
     struct Reach {
       std::uint32_t joint = 0;
       std::uint32_t bends = 2;
@@ -735,6 +739,7 @@ namespace hanim::skeleton {
       float mix = 1;
       Vec3 pole{…};
       When when;
+      std::optional<Own> own;
     };
     struct Look {
       std::uint32_t joint = 0;
@@ -744,6 +749,7 @@ namespace hanim::skeleton {
       float most = 1.2f;
       Vec3 facing{…};
       When when;
+      std::optional<Own> own;
     };
     std::vector<Play> plays;
     std::vector<Turn> turns;

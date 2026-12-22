@@ -215,4 +215,39 @@ UTest cases{"hanim.studio.character", [] {
         expect(fatal(!refused.has_value()));
         expect(refused.error().front().text.contains("goes by its character's `goes`")) << refused.error().front().text;
     };
+    "a node held at a hand goes with it, the other hand reaches for it, and no circle is let be"_test = [] {
+        const Project project("held");
+        std::string text = read_text(examples / "character-walk.animation.xdef.json");
+        const std::string_view floor = R"({ "id": "floor", )";
+        text.replace(text.find(floor), 0, R"({ "id": "lantern", "mesh": { "sphere": 0.05 }, "glow": 4, "reach": 3, "color": "#ffb060", "at": { "node": "figure", "joint": "hand_r", "plus": [0, 0.08, 0] } },
+      )");
+        const std::string_view plays = R"("plays": [)";
+        const std::string reaching = R"("reaches": [ { "name": "hold", "joint": "hand_l", "to": "lantern", "mix": 1 } ], )";
+        text.insert(text.find(plays), reaching);
+        auto document = hanim::document::read(text, studio::extensions());
+        expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+        document->directory = project.directory;
+        auto stage = studio::Studio::open(*document);
+        expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+        for (const double time : {0.3, 1.6, 4.0}) {
+            const auto states = stage->characters(seconds(time));
+            const auto nodes = stage->world_nodes(seconds(time));
+            const auto lantern = std::ranges::find(*nodes, std::string("lantern"), &studio::Studio::NodePlace::node)->world.translation;
+            const auto hand = joint(states->front(), "hand_r").world;
+            const mlibs::math::Vec3 held = hand.translation + rotate(hand.rotation, mlibs::math::Vec3{0, 0.08f, 0});
+            expect(mlibs::math::length(lantern - held) < 1e-4f) << time << ": " << mlibs::math::length(lantern - held);
+            // As near as its arm lets it: said as it is.
+            const float apart = mlibs::math::length(joint(states->front(), "hand_l").world.translation - lantern);
+            expect(std::abs(apart - states->front().reaches.front().off) < 1e-4f) << apart << " and " << states->front().reaches.front().off;
+        }
+        // The hand that holds it may not reach for it.
+        std::string circle = text;
+        circle.replace(circle.find(R"("joint": "hand_l", "to": "lantern")"), 34, R"("joint": "hand_r", "to": "lantern")");
+        auto read = hanim::document::read(circle, studio::extensions());
+        expect(fatal(read.has_value()));
+        read->directory = project.directory;
+        const auto refused = studio::Studio::open(*read);
+        expect(fatal(!refused.has_value()));
+        expect(refused.error().front().text.contains("holds")) << refused.error().front().text;
+    };
 }};

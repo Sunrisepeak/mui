@@ -639,6 +639,10 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::properties(st
         if (node["mesh"]["gltf"])
             out.push_back({.name = "character", .type = ValueType::json, .value = node["character"] ? node["character"].dump() : std::string("null"), .optional = !node["character"], .write = set_request(address, "character")});
         for (const std::string_view key : {"color", "roughness", "metallic", "at", "scale"}) {
+            if (key == "at" && node[key].is_object()) {
+                out.push_back({.name = "at", .type = ValueType::json, .value = node[key].dump(), .write = set_request(address, "at")});
+                continue;
+            }
             DesignProperty one = member_property(address, key, key, node[key]);
             if (key == "at" || key == "scale") one.unit = "";
             if (key == "roughness" || key == "metallic") one.minimum = 0.0, one.maximum = 1.0;

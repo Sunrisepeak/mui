@@ -464,27 +464,84 @@ std::expected<Chunked, std::string> encode_webm_chunked(const Format& format, st
     return done;
 }
 
-std::expected<DecodedWebm, std::string> decode_webm(std::span<const std::byte> file) {
-    Reader reader(file);
+namespace {
+
+// A file's parts found: its segment (which reads through `reader`), its first picture track and its first sound track.
+struct Opened {
+    std::unique_ptr<mkvparser::Segment> segment;
+    const mkvparser::VideoTrack*        video = nullptr;
+    const mkvparser::AudioTrack*        audio = nullptr;
+};
+std::expected<Opened, std::string> open_webm(Reader& reader) {
     long long pos = 0;
     mkvparser::EBMLHeader header;
     if (header.Parse(&reader, pos) != 0) return std::unexpected("not a WebM file (no EBML header)");
     mkvparser::Segment* raw = nullptr;
     if (mkvparser::Segment::CreateInstance(&reader, pos, raw) != 0 || !raw) return std::unexpected("not a WebM file (no segment)");
-    std::unique_ptr<mkvparser::Segment> segment(raw);
-    if (segment->Load() < 0) return std::unexpected("the WebM file does not load");
-    DecodedWebm d;
-    d.duration_ns = segment->GetDuration();
-    const mkvparser::Tracks* tracks = segment->GetTracks();
-    const mkvparser::VideoTrack* video = nullptr;
-    const mkvparser::AudioTrack* audio = nullptr;
+    Opened out{.segment = std::unique_ptr<mkvparser::Segment>(raw)};
+    if (out.segment->Load() < 0) return std::unexpected("the WebM file does not load");
+    const mkvparser::Tracks* tracks = out.segment->GetTracks();
     for (unsigned long i = 0; tracks && i < tracks->GetTracksCount(); ++i) {
         const mkvparser::Track* t = tracks->GetTrackByIndex(i);
-        if (t && t->GetType() == mkvparser::Track::kVideo && !video) video = static_cast<const mkvparser::VideoTrack*>(t);
-        if (t && t->GetType() == mkvparser::Track::kAudio && !audio) audio = static_cast<const mkvparser::AudioTrack*>(t);
+        if (t && t->GetType() == mkvparser::Track::kVideo && !out.video) out.video = static_cast<const mkvparser::VideoTrack*>(t);
+        if (t && t->GetType() == mkvparser::Track::kAudio && !out.audio) out.audio = static_cast<const mkvparser::AudioTrack*>(t);
     }
     // A file of sound alone (a .weba) has no pictures to read: its sound is.
-    if (!video && !audio) return std::unexpected("the WebM file has neither a video track nor a sound track");
+    if (!out.video && !out.audio) return std::unexpected("the WebM file has neither a video track nor a sound track");
+    return out;
+}
+
+// Each block of the picture track, in the file's order: `each(block, its time, its cluster)`, until it says enough.
+template <class Each>
+void each_picture(const Opened& opened, Each each) {
+    for (const mkvparser::Cluster* c = opened.segment->GetFirst(); c && !c->EOS(); c = opened.segment->GetNext(c)) {
+        const mkvparser::BlockEntry* e = nullptr;
+        if (c->GetFirst(e) != 0) return;
+        while (e && !e->EOS()) {
+            const mkvparser::Block* b = e->GetBlock();
+            if (b->GetTrackNumber() == opened.video->GetNumber() && !each(*b, b->GetTime(c))) return;
+            if (c->GetNext(e, e) != 0) return;
+        }
+    }
+}
+
+}  // namespace
+
+std::expected<WebmFacts, std::string> webm_facts(std::span<const std::byte> file) {
+    Reader reader(file);
+    auto opened = open_webm(reader);
+    if (!opened) return std::unexpected(opened.error());
+    WebmFacts out;
+    out.duration_ns = opened->segment->GetDuration();
+    if (const auto* video = opened->video) {
+        out.video_codec = video->GetCodecId() ? video->GetCodecId() : "";
+        out.width = static_cast<std::int32_t>(video->GetWidth()), out.height = static_cast<std::int32_t>(video->GetHeight());
+        each_picture(*opened, [&](const mkvparser::Block& block, std::int64_t) { return out.frames += block.GetFrameCount(), true; });
+    }
+    if (const auto* audio = opened->audio) {
+        out.audio_codec = audio->GetCodecId() ? audio->GetCodecId() : "";
+        out.rate = static_cast<std::int32_t>(audio->GetSamplingRate()), out.channels = static_cast<std::int32_t>(audio->GetChannels());
+    }
+    return out;
+}
+
+std::expected<DecodedWebm, std::string> decode_webm(std::span<const std::byte> file, const WebmReading& reading) {
+    Reader reader(file);
+    auto opened = open_webm(reader);
+    if (!opened) return std::unexpected(opened.error());
+    const auto& segment = opened->segment;
+    const mkvparser::VideoTrack* const video = opened->video;
+    const mkvparser::AudioTrack* const audio = reading.sound ? opened->audio : nullptr;
+    DecodedWebm d;
+    d.duration_ns = segment->GetDuration();
+    // Where decoding begins: the last picture that needs none before it.
+    std::int64_t begin_ns = 0;
+    if (video && reading.from_ns > 0)
+        each_picture(*opened, [&](const mkvparser::Block& block, std::int64_t at) {
+            if (at > reading.from_ns) return false;
+            if (block.IsKey()) begin_ns = at;
+            return true;
+        });
     if (video) {
         d.video_codec = video->GetCodecId() ? video->GetCodecId() : "";
         if (d.video_codec != "V_VP9") return std::unexpected(std::format("video `{}`: only VP9 is read", d.video_codec));
@@ -518,13 +575,14 @@ std::expected<DecodedWebm, std::string> decode_webm(std::span<const std::byte> f
         pre_skip = static_cast<std::int64_t>((audio->GetCodecDelay() * opus_rate + ns / 2) / ns);
     }
     std::string problem;
+    bool enough = false;
     std::vector<float> pcm(static_cast<std::size_t>(5760 * std::max(1, d.channels)));
-    for (const mkvparser::Cluster* c = segment->GetFirst(); c && !c->EOS() && problem.empty(); c = segment->GetNext(c)) {
+    for (const mkvparser::Cluster* c = segment->GetFirst(); c && !c->EOS() && problem.empty() && !enough; c = segment->GetNext(c)) {
         const mkvparser::BlockEntry* e = nullptr;
         if (c->GetFirst(e) != 0) break;
-        while (e && !e->EOS() && problem.empty()) {
+        while (e && !e->EOS() && problem.empty() && !enough) {
             const mkvparser::Block* b = e->GetBlock();
-            const bool is_video = video && b->GetTrackNumber() == video->GetNumber();
+            const bool is_video = video && b->GetTrackNumber() == video->GetNumber() && b->GetTime(c) >= begin_ns;
             const bool is_audio = audio && b->GetTrackNumber() == audio->GetNumber();
             for (int k = 0; k < b->GetFrameCount() && (is_video || is_audio); ++k) {
                 const mkvparser::Block::Frame& f = b->GetFrame(k);
@@ -549,6 +607,10 @@ std::expected<DecodedWebm, std::string> decode_webm(std::span<const std::byte> f
                             dst.resize(static_cast<std::size_t>(w) * h);
                             for (std::int32_t r = 0; r < h; ++r)
                                 std::memcpy(dst.data() + static_cast<std::size_t>(r) * w, img->planes[plane] + static_cast<std::ptrdiff_t>(r) * img->stride[plane], static_cast<std::size_t>(w));
+                        }
+                        if (reading.each) {
+                            enough = enough || !reading.each(std::move(y), b->GetTime(c));
+                            continue;
                         }
                         d.frames.push_back(std::move(y));
                         d.frame_ns.push_back(b->GetTime(c));

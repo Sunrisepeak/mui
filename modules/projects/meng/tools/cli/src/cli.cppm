@@ -4,6 +4,7 @@ export module meng.cli;
 
 import std;
 export import meng.agent;
+import meng.video.tool;
 
 export namespace meng::cli {
 
@@ -18,5 +19,7 @@ namespace meng::cli {
 // Films (films.cpp): meng.video's toolkit with omui's sources — a view's frames drawn on a headless host's clock,
 // data modules evaluated with omui's kinds.
 [[nodiscard]] std::unique_ptr<meng::agent::Subject> films();
+// An animation document's frames (animation.cpp): hanim's, drawn on several threads a few ahead of the encoder.
+[[nodiscard]] meng::video::tool::AnimationSource animation_source();
 
 }  // namespace meng::cli

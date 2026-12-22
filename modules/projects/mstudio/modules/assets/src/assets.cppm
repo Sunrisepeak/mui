@@ -42,9 +42,9 @@ struct Origin {
 // An asset's description: what `asset@1` holds.
 struct Description {
     std::string id;
-    std::string kind;    // image, font, drawing, animation, scene, sound
+    std::string kind;    // image, font, drawing, animation, scene, sound, video
     std::string format;  // its working form: image/png, font/otf, font/ttf, image/svg+xml, video/lottie+json, model/gltf-binary, model/gltf+json,
-                         // audio/wav
+                         // audio/wav, video/webm
     std::string hash;    // "sha256:<hex>" of the block
     std::uint64_t bytes = 0;
     std::string label;   // a line a person reads ("" its id)
@@ -79,7 +79,18 @@ struct Imported {
 // line end), a Lottie animation (`animation`: mlibs.lottie and hanim.lottie; as mlibs.lottie writes it) and a glTF
 // scene (`scene`: mrender.asset; a .glb, or a .gltf holding its buffers and pictures), each with what the mapping did
 // not take in its facts. Error: not a file of a kind imported here, or one that does not read.
-[[nodiscard]] std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::string_view settings = "{}");
+// `more`: the importers given from outside, asked before a file is refused.
+struct Importer;
+[[nodiscard]] std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::string_view settings = "{}", std::span<const Importer> more = {});
+
+// An importer this package does not know: a composition gives it (a film's is the engine's media kernel's, D-410), and
+// it reads and draws the kind it owns.
+struct Importer {
+    std::string kind;   // "video"
+    std::string reads;  // what it takes, as a refusal names it: "a film (.webm)"
+    std::function<std::optional<std::expected<Imported, std::string>>(std::string_view bytes)> import;  // none: a file of another kind
+    std::function<std::expected<meng::agent::Picture, std::string>(std::string_view block, double time, double scale)> picture;
+};
 
 // What an asset is made into for a platform (`asset.derive`; the design 2026-12-20 §15.1): a product outside the
 // history, kept in `.studio/derived` by the hash of what it is made from — the block, the platform and its settings,
@@ -98,7 +109,7 @@ struct Derived {
 class Assets final : public meng::agent::DesignSubject, public meng::agent::Sources, public mlibs::delivery::Resolver {
 public:
     // The project's assets: their descriptions under `project/assets`, the store under `project/.studio/blocks`.
-    explicit Assets(std::filesystem::path project);
+    explicit Assets(std::filesystem::path project, std::vector<Importer> importers = {});
     ~Assets() override;
     Assets(const Assets&) = delete;
     Assets& operator=(const Assets&) = delete;
@@ -121,7 +132,7 @@ public:
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
     [[nodiscard]] std::vector<std::string> formats() const override;
-    // A sound's time (`at` its id): its length, its beats and onsets as markers; a still's none; the project's (`at`
+    // A sound's time and a film's (`at` its id): its length, a sound's beats and onsets as markers; a still's none; the project's (`at`
     // empty) as long as its longest.
     [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
     // An asset's picture (`asset` its id, or `at`), RGBA8: an image at its own size, a drawing and an animation (at
@@ -153,6 +164,8 @@ public:
     // The content-addressed store: blocks by their hash, each kept once (mlibs.delivery's, which a release's pack shares).
     [[nodiscard]] mlibs::delivery::Blocks& store() noexcept;
     [[nodiscard]] const std::filesystem::path& project() const noexcept;
+
+    [[nodiscard]] std::span<const Importer> importers() const noexcept;
 
     struct Impl;
 

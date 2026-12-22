@@ -184,7 +184,8 @@ enum class MeshKind : std::uint8_t { box, sphere, cylinder, surface, axes, gltf,
 struct CloudSpec {
     std::uint32_t count = 20000;
     double size = 0.012;          // across, in the world's units
-    Rgba low{0.25f, 0.55f, 1, 1}, high{1, 0.45f, 0.7f, 1};
+    std::vector<Rgba> colors{{0.25f, 0.55f, 1, 1}, {1, 0.45f, 0.7f, 1}};  // through these, from one side of it to the other
+    Vec3 along{0, 1, 0};          // … which way: upwards
     double light = 1;             // how bright each is (points add up)
     std::uint64_t seed = 1;
     FormSpec form;

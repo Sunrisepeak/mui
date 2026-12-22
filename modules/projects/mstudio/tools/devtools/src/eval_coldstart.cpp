@@ -20,6 +20,13 @@
 //                         as its path. The program is not run by the agent then (only by `setup`).
 //   intro                 the one paragraph the agent is told about the program
 //   files [{from, to}]    files copied before the setup ({root}, {dir}): a document the task works on
+//   env {NAME: value}     what every program of a trial runs with ({dir}): a runtime directory of its own, so that its
+//                         window is the one running and no one else's
+//   serve {args, ready}   the program started with these arguments for the length of a trial: an editor with its window,
+//                         its state shared by every request; it is there once `ready` ({dir}) exists
+//   client {args}         or, in place of a wrapper: the program run once in the agent's directory to connect its client
+//                         ({agent}: that directory; `mstudio connect claude-code`): the agent has the tools of the server
+//                         written to its .mcp.json and no command at all
 //   check_args            the program's arguments that answer a check's request ({dir}; {request}: the request as one
 //                         argument, for a program that takes it so — else it goes in on the standard input)
 //   tasks [{id, goal, answer?, checks [{request, at, parse?, then?, equals|contains|above|below|exists}]}]
@@ -69,6 +76,36 @@ std::string placed(std::string text, const fs::path& directory, const fs::path& 
     return text;
 }
 
+// What a trial's programs are run with beside what this one has.
+using Variables = std::vector<std::pair<std::string, std::string>>;
+
+// A program that runs beside a trial, ended with it.
+struct Serving {
+    std::optional<os::process::process> program;
+    ~Serving() {
+        if (!program) return;
+        program->kill();
+        (void)program->wait();
+    }
+};
+std::expected<void, std::string> serve(Serving& serving, const fs::path& program, const json& asked, const Variables& variables, const fs::path& state, const fs::path& root,
+                                       const fs::path& cwd) {
+    os::process::spawn_options launch;
+    launch.program = program;
+    for (const auto& arg : asked.value("args", json::array())) launch.args.push_back(placed(arg.get<std::string>(), state, root));
+    launch.cwd = cwd;
+    for (const auto& [name, value] : variables) launch.env.emplace_back(name, value);
+    auto started = os::process::process::spawn(launch);
+    if (!started) return std::unexpected(std::format("it did not start: {}", started.error().message()));
+    serving.program = std::move(*started);
+    const fs::path ready = os::fs::from_utf8(placed(asked.value("ready", ""), state, root));
+    for (int turn = 0; turn < 600; ++turn) {
+        if (fs::exists(ready)) return {};
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    return std::unexpected(std::format("{} did not come", os::fs::utf8(ready)));
+}
+
 std::vector<std::string> arguments_of(const json& listed, const fs::path& directory, const fs::path& root = {}) {
     std::vector<std::string> out;
     for (const auto& arg : listed) out.push_back(placed(arg.get<std::string>(), directory, root));
@@ -100,12 +137,12 @@ done
 }
 
 // The first data record the program answers to one request, or why there is none.
-std::expected<json, std::string> answer_to(const fs::path& program, std::vector<std::string> args, const json& request, const fs::path& cwd) {
+std::expected<json, std::string> answer_to(const fs::path& program, std::vector<std::string> args, const Variables& variables, const json& request, const fs::path& cwd) {
     bool given = false;
     for (std::string& arg : args)
         if (arg == "{request}") arg = request.dump(), given = true;
     const auto done = run::program(cwd, os::fs::utf8(program), std::move(args),
-                                   {.cwd = cwd, .input = given ? std::string() : request.dump() + "\n", .timeout = std::chrono::seconds(120)});
+                                   {.cwd = cwd, .input = given ? std::string() : request.dump() + "\n", .variables = variables, .timeout = std::chrono::seconds(120)});
     if (!done) return std::unexpected(done.error());
     for (const auto line : std::views::split(std::string_view(done->out), '\n')) {
         const auto record = json::parse(std::string_view(line.begin(), line.end()), nullptr, false);
@@ -137,8 +174,8 @@ std::optional<json> at_pointer(const json& value, std::string_view pointer) {
 
 // One check on the state the agent left: its request answered, the value at its place, held to what it wants.
 // Nothing: it holds; otherwise what was found.
-std::optional<ordered_json> checked(const fs::path& program, const std::vector<std::string>& args, const json& check, const fs::path& cwd) {
-    const auto answered = answer_to(program, args, check.value("request", json::object()), cwd);
+std::optional<ordered_json> checked(const fs::path& program, const std::vector<std::string>& args, const Variables& variables, const json& check, const fs::path& cwd) {
+    const auto answered = answer_to(program, args, variables, check.value("request", json::object()), cwd);
     const auto failed = [&](const ordered_json& got) { return ordered_json{{"check", ordered_json::parse(check.dump())}, {"got", got}}; };
     if (!answered) return failed(answered.error());
     auto value = at_pointer(*answered, check.value("at", ""));
@@ -208,6 +245,22 @@ int cold_start(const fs::path& root, std::string_view set_name, const ColdStart&
                 if (ready && !(done && done->status == 0)) setup_said = done ? last_of(done->out, 300) : done.error();
                 ready = ready && done && done->status == 0;
             }
+            Variables variables;
+            for (const auto& [variable, value] : set.value("env", json::object()).items()) variables.emplace_back(variable, placed(value.get<std::string>(), state, root));
+            fs::create_directories(state / "run", error);  // a runtime directory, its person's alone
+            fs::permissions(state / "run", fs::perms::owner_all, error);
+            Serving serving;
+            if (ready && set.contains("serve"))
+                if (auto there = serve(serving, program, set["serve"], variables, state, root, work); !there) setup_said = there.error(), ready = false;
+            const bool by_tools = set.contains("client");
+            if (ready && by_tools) {
+                std::vector<std::string> args = arguments_of(set["client"].value("args", json::array()), state, root);
+                for (std::string& arg : args)
+                    if (arg == "{agent}") arg = os::fs::utf8(agent_dir);
+                const auto done = run::program(work, os::fs::utf8(program), std::move(args), {.cwd = work, .merged = true, .variables = variables});
+                ready = done && done->status == 0 && fs::exists(agent_dir / ".mcp.json");
+                if (!ready) setup_said = done ? last_of(done->out, 300) : done.error();
+            }
             // ./<name> REQUEST…: each argument one request, a line on the program's standard input — a plain command,
             // which an agent's permission to run ./<name> admits (a here-document is a shell construct it does not).
             std::string line = "#!/bin/sh\nprintf '%s\\n' \"$@\" | exec";
@@ -219,8 +272,10 @@ int cold_start(const fs::path& root, std::string_view set_name, const ColdStart&
                 line += " \"$@\"";
             }
             if (wrapper.contains("host")) line = host_script(fs::path(os::fs::from_utf8(placed(wrapper.value("host", ""), state, root))), wrapper.value("base", ""));
-            std::ofstream(agent_dir / name, std::ios::binary) << line << "\n";
-            fs::permissions(agent_dir / name, fs::perms::owner_all, error);
+            if (!by_tools) {
+                std::ofstream(agent_dir / name, std::ios::binary) << line << "\n";
+                fs::permissions(agent_dir / name, fs::perms::owner_all, error);
+            }
             if (!ready) {
                 record["outcome"] = "unavailable";
                 record["why"] = std::format("the setup failed: {}", setup_said);
@@ -230,14 +285,24 @@ int cold_start(const fs::path& root, std::string_view set_name, const ColdStart&
                 fs::remove_all(work, error);
                 continue;
             }
-            const std::string prompt = std::format("{}\n\nYour task:\n{}\n\nUse only ./{}; do not read or write files. When you are done, say what you found and how you know it.",
-                                                   placed(set.value("intro", ""), state, root), task.value("goal", ""), name);
+            const std::string prompt = std::format("{}\n\nYour task:\n{}\n\nUse only {}; do not read or write files. When you are done, say what you found and how you know it.",
+                                                   placed(set.value("intro", ""), state, root), task.value("goal", ""), by_tools ? std::string("the tools you are connected to") : "./" + name);
             const auto started = std::chrono::steady_clock::now();
+            std::vector<std::string> extra{"--disallowedTools", "Read", "Glob", "Grep", "Edit", "Write", "WebFetch", "WebSearch", "Agent"};
+            std::vector<std::string> allowed{std::format("Bash(./{}:*)", name)};
+            if (by_tools) {
+                // The servers its client was connected to, and those alone.
+                extra.insert(extra.end(), {"Bash", "--strict-mcp-config", "--mcp-config", os::fs::utf8(agent_dir / ".mcp.json")});
+                allowed.clear();
+                const auto servers = json::parse(os::fs::read(agent_dir / ".mcp.json").value_or(""), nullptr, false).value("mcpServers", json::object());
+                for (const auto& [server, how] : servers.items()) allowed.push_back("mcp__" + server);
+            }
+            extra.insert(extra.end(), {"--max-turns", std::to_string(set.value("max_turns", 40))});
             auto reply = ask({.agent = options.agent,
                               .directory = agent_dir,
-                              .tools = {std::format("Bash(./{}:*)", name)},
-                              .extra = {"--disallowedTools", "Read", "Glob", "Grep", "Edit", "Write", "WebFetch", "WebSearch", "Agent", "--max-turns",
-                                        std::to_string(set.value("max_turns", 40))},
+                              .tools = std::move(allowed),
+                              .extra = std::move(extra),
+                              .variables = variables,
                               .timeout = std::chrono::seconds(set.value("timeout", 1200))},
                              prompt);
             record["seconds"] = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started).count();
@@ -253,7 +318,7 @@ int cold_start(const fs::path& root, std::string_view set_name, const ColdStart&
             ordered_json failed = ordered_json::array();
             const auto check_args = arguments_of(set.value("check_args", json::array()), state);
             for (const auto& check : task.value("checks", json::array()))
-                if (auto found = checked(program, check_args, check, work)) failed.push_back(std::move(*found));
+                if (auto found = checked(program, check_args, variables, check, work)) failed.push_back(std::move(*found));
             if (task.contains("answer") && reply->text.find(task.value("answer", "")) == std::string::npos) failed.push_back({{"answer", task["answer"]}});
             const Tokens tokens = tokens_of(reply->usage);
             record["outcome"] = failed.empty() ? "success" : "failure";

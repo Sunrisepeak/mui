@@ -20,12 +20,21 @@ export namespace meng::video::tool {
 using ViewSource = std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& description,
                                                                                        const std::filesystem::path& file)>;
 
+// An animation document's frames (hanim's): how large and how long it is, and the frames for a description, asked for
+// in order from any one.
+struct AnimationSource {
+    struct Extent { int width = 0, height = 0; double seconds = 0; };
+    std::function<std::expected<Extent, std::string>(const std::filesystem::path& file)> extent;
+    std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& description, const std::filesystem::path& file)> frames;
+};
+
 // A data file's JSON (a `*.xdef.ts` module evaluated, any other file as it is), or why not. Its kinds are owned
 // above this package (`video`, `timeline`: omui.lang.ts), so a composition gives the evaluator that knows them.
 using DataSource = std::function<std::expected<std::string, std::string>(const std::filesystem::path& file)>;
 
 struct Sources {
     ViewSource view;  // none: a view's frames are refused
+    AnimationSource animation = {};  // none: an animation's are
     DataSource data;  // none: a data module is evaluated with its workspace's kinds (mlibs.xdef), refused outside one
 };
 

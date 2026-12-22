@@ -1,6 +1,7 @@
 // Films with omui's sources (convergence plan RC3.3): films are meng.video's toolkit (the `video` command); the
 // frames of an omui view are omui's — a view document drawn on a headless host's clock, a step a frame — and so are
-// the kinds its data modules declare (omui.lang.ts). Composed here, in the engine's tier, which knows both (D-231):
+// the kinds its data modules declare (omui.lang.ts); an animation document's are hanim's (animation.cpp). Composed
+// here, in the engine's tier, which knows them all (D-231):
 // omui's command line does not build the video toolkit in; `omui design.film` runs `meng video render`.
 module meng.cli;
 
@@ -80,6 +81,7 @@ meng::video::tool::Sources video_sources() {
                 if (auto loaded = frames->load(file); !loaded) return std::unexpected(loaded.error());
                 return frames;
             },
+            .animation = animation_source(),
             .data = [](const std::filesystem::path& file) { return omui::lang::ts::data_text(file); }};
 }
 

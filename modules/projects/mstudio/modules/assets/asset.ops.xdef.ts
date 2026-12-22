@@ -18,10 +18,10 @@ export default defineOps({
       params: [{ name: "id", type: "string" }], examples: [{ op: "asset.get", id: "logo" }],
     },
     {
-      name: "asset.import", effect: "reversible", summary: "Import a file as an asset in its working form — an image as PNG, a font as OpenType, an SVG drawing, a Lottie animation, a glTF scene, a sound (WAV) with its tempo, beats and onsets — its origin and licence recorded, what the format's owner did not take listed in its facts; the same file with the same settings gives the same asset",
+      name: "asset.import", effect: "reversible", summary: "Import a file as an asset in its working form — an image as PNG, a font as OpenType, an SVG drawing, a Lottie animation, a glTF scene, a sound (WAV) with its tempo, beats and onsets, a film (WebM) — its origin and licence recorded, what the format's owner did not take listed in its facts; the same file with the same settings gives the same asset",
       result: "json", cost: "bounded",
       params: [
-        { name: "file", type: "path", doc: "the file: PNG, WebP or JPEG for an image; OpenType (.otf, .ttf) for a font; SVG for a drawing; Lottie (.json) for an animation; glTF (.glb, or a .gltf holding its buffers) for a scene; WAV for a sound" },
+        { name: "file", type: "path", doc: "the file: PNG, WebP or JPEG for an image; OpenType (.otf, .ttf) for a font; SVG for a drawing; Lottie (.json) for an animation; glTF (.glb, or a .gltf holding its buffers) for a scene; WAV for a sound; WebM (VP9) for a film, in Meng Studio's program" },
         { name: "license", type: "string", doc: "its licence, an SPDX identifier (CC0-1.0, OFL-1.1, LicenseRef-…)" },
         { name: "id", type: "string", doc: "its id: letters, digits, '-' and '_' (none: the file's name without its extension)", optional: true },
         { name: "author", type: "string", doc: "who made it", optional: true },

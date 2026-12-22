@@ -1,5 +1,5 @@
-// The film One dot, whole: its frames as hanim renders them (`hanim document.render`, one PNG a frame) and its sound as
-// meng.audio plays it — the score, and a cue on the frame of each thing that strikes.
+// The film One dot, whole: its frames are hanim's document drawn, its sound is meng.audio's — the score, and a cue on the
+// frame of each thing that strikes.
 import { defineVideo } from "omui/define";
 
 export default defineVideo({
@@ -7,8 +7,7 @@ export default defineVideo({
   width: 1280,
   height: 720,
   fps: 60,
-  frames: 1737,
-  from: { png: "frames/f{:05}.png" },
+  from: { animation: "../../../hanim/apps/hanim/films/one-dot.animation.xdef.json" },
   audio: {
     rate: 48000,
     music: "one-dot.music.xdef.ts",

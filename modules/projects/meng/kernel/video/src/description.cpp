@@ -74,9 +74,10 @@ std::expected<std::unique_ptr<FrameSource>, std::vector<Problem>> frame_source(c
         case FramesFrom::png:
             if (!frame_name(d.source, 0)) return std::unexpected(std::vector{problem(d.source, "not a frame pattern", "png = \"shots/{:05}.png\"")});
             return std::make_unique<PngFrames>(base, d.source, d.width, d.height);
-        case FramesFrom::view: break;
+        case FramesFrom::view:
+        case FramesFrom::animation: break;
     }
-    return std::unexpected(std::vector{problem(d.source, "a view's frames are rendered by a host", "meng video render (omui's view source composed in)")});
+    return std::unexpected(std::vector{problem(d.source, "a view's frames and an animation's are drawn by a composition", "meng video render (omui's views and hanim's documents composed in)")});
 }
 
 std::expected<Description, std::vector<Problem>> with_timeline(Description d, const std::filesystem::path& base, const DataReader& read) {

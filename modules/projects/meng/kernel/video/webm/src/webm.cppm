@@ -85,6 +85,22 @@ struct DecodedWebm {
     std::string               video_codec, audio_codec;
     bool                      bt709 = false, limited_range = false;  // what the Colour element says
 };
-[[nodiscard]] std::expected<DecodedWebm, std::string> decode_webm(std::span<const std::byte> file);
+// What of a file is read back, for a film longer than its frames fit in memory: the pictures handed on one by one as
+// they are decoded (`each`; false: enough) instead of kept, from the last whole picture at or before `from_ns`; and
+// whether the sound is.
+struct WebmReading {
+    std::function<bool(Yuv420&& picture, std::int64_t at_ns)> each;
+    std::int64_t from_ns = 0;
+    bool         sound = true;
+};
+[[nodiscard]] std::expected<DecodedWebm, std::string> decode_webm(std::span<const std::byte> file, const WebmReading& reading = {});
+// What a file says of itself, nothing decoded: its size, its codecs, its length, its sound's rate and channels, and
+// how many pictures it holds.
+struct WebmFacts {
+    std::int32_t width = 0, height = 0, rate = 0, channels = 0;
+    std::int64_t frames = 0, duration_ns = 0;
+    std::string  video_codec, audio_codec;
+};
+[[nodiscard]] std::expected<WebmFacts, std::string> webm_facts(std::span<const std::byte> file);
 
 }  // namespace meng::video

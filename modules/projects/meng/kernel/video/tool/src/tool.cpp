@@ -120,6 +120,10 @@ std::expected<Loaded, int> load(const meng::agent::Arguments& p, Record& report,
         l.d.from = vid::FramesFrom::view;
         l.d.source = name;
         l.d.seconds = 3;
+    } else if (name.ends_with(".animation.xdef.json")) {
+        l.d.from = vid::FramesFrom::animation;
+        l.d.source = name;
+        l.d.fps = {60, 1};
     } else {
         // A description module (`*.video.xdef.ts`) evaluated, or its JSON (D-139).
         auto text = data_text(l.file, sources);
@@ -136,6 +140,13 @@ std::expected<Loaded, int> load(const meng::agent::Arguments& p, Record& report,
             return std::unexpected(print(out, report, 1));
         }
         l.d = std::move(*written);
+    }
+    // An animation: as long as it is where the film says no length; as large, where the document itself was given.
+    if (l.d.from == vid::FramesFrom::animation && sources.animation.extent) {
+        const auto extent = sources.animation.extent(l.base / path_of(l.d.source));
+        if (!extent) return std::unexpected(failed(out, report, extent.error()));
+        if (l.d.seconds <= 0 && l.d.frames <= 0) l.d.seconds = extent->seconds;
+        if (l.d.source == name) l.d.width = extent->width, l.d.height = extent->height;
     }
     if (auto s = p.value("size")) {
         int w = 0, h = 0;
@@ -188,6 +199,13 @@ std::expected<std::unique_ptr<vid::FrameSource>, std::string> frames_of(const Lo
                                                l.d.source));
         return sources.view(l.d, l.base / path_of(l.d.source));
     }
+    if (l.d.from == vid::FramesFrom::animation) {
+        if (!sources.animation.frames)
+            return std::unexpected(std::format("{}: an animation's frames are drawn by hanim — run this through meng (`meng video.render …`), or render the frames to PNG "
+                                               "files (`hanim document.render`) and describe those",
+                                               l.d.source));
+        return sources.animation.frames(l.d, l.base / path_of(l.d.source));
+    }
     auto f = vid::frame_source(l.d, l.base);
     if (!f) return std::unexpected(f.error().front().text());
     return std::move(*f);
@@ -196,7 +214,7 @@ std::expected<std::unique_ptr<vid::FrameSource>, std::string> frames_of(const Lo
 Record describe(const vid::Description& d) {
     const vid::Format f = d.format();
     Record v;
-    constexpr std::array<std::string_view, 3> from{"card", "png", "view"};
+    constexpr std::array<std::string_view, 4> from{"card", "png", "view", "animation"};
     v.set("width", d.width).set("height", d.height).set("fps", vid::rate_text(d.fps)).set("frames", d.frames).set("seconds", f.seconds());
     v.set("frames_from", Json{{std::string(from[static_cast<std::size_t>(d.from)]), d.source}});
     if (d.audio) {

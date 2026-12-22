@@ -4,6 +4,8 @@ import std;
 import mcpplibs.mtest;
 import meng.cli;
 import hanim.studio;
+import mrender.raster;
+import mlibs.image;
 
 using namespace mcpplibs::mtest;
 
@@ -121,6 +123,40 @@ static UTest cases{"meng", [] {
         const Ran ran = run({"video", "render", (dir / "card.video.xdef.ts").generic_string(), "--out", (dir / "card.y4m").generic_string()});
         std::filesystem::current_path(here);
         expect(eq(ran.code, 0) && ran.out.contains(R"("frames":5)")) << ran.out << ran.err;
+        std::error_code ignored;
+        std::filesystem::remove_all(dir, ignored);
+    };
+
+    "an animation document is a film: as long and as large as it is, each frame the studio's own; one described at another size is drawn at it"_test = [] {
+        const auto dir = std::filesystem::temp_directory_path() / std::format("meng-animation-{}", std::random_device{}());
+        std::filesystem::create_directories(dir);
+        constexpr std::string_view text = R"({"version": 1, "size": [96, 64], "background": "#102030", "objects": [{"id": "ball", "shape": {"circle": 12}, "fill": "#ff8800", "at": [16, 32]}],
+            "look": {"shutter": {"angle": 180, "samples": 2}, "rate": 30}, "program": {"do": "move_to", "object": "ball", "to": [80, 32], "duration": 0.5, "ease": "linear"}})";
+        std::ofstream(dir / "ball.animation.xdef.json", std::ios::binary) << text;
+        std::ofstream(dir / "large.video.xdef.json", std::ios::binary) << R"({"width": 192, "height": 128, "fps": 30, "from": {"animation": "ball.animation.xdef.json"}})";
+        const Ran film = run({"video", "render", (dir / "ball.animation.xdef.json").string(), "--fps", "30", "--out", (dir / "shots/{:03}.png").string()});
+        expect(eq(film.code, 0) && film.out.contains(R"("frames":15)") && film.out.contains(R"("width":96)")) << film.out << film.err;
+        const auto document = hanim::document::read(text, hanim::studio::extensions());
+        auto studio = hanim::studio::Studio::open(*document);
+        for (const int frame : {0, 7, 14}) {
+            mrender::raster::Surface own(96, 64);
+            expect(fatal(studio->render(hanim::seconds(frame / 30.0), own).has_value()));
+            const auto drawn = mlibs::image::load(dir / std::format("shots/{:03}.png", frame));
+            expect(fatal(drawn.has_value())) << frame;
+            int apart = 0;
+            for (int row = 0; row < 64; ++row)
+                for (int column = 0; column < 96; ++column) {
+                    const auto pixel = own.at(column, row);
+                    const auto* seen = drawn->row(row).data() + column * 4;
+                    apart = std::max({apart, std::abs(pixel.r - seen[0]), std::abs(pixel.g - seen[1]), std::abs(pixel.b - seen[2])});
+                }
+            expect(eq(apart, 0)) << "frame " << frame;
+        }
+        const Ran large = run({"video", "still", (dir / "large.video.xdef.json").string(), "--at", "0.2", "--out", (dir / "still.png").string()});
+        const auto still = mlibs::image::load(dir / "still.png");
+        expect(eq(large.code, 0) && still && still->width == 192 && still->height == 128) << large.out << large.err;
+        const Ran wrong = run({"video", "render", (dir / "ball.animation.xdef.json").string(), "--size", "96x96", "--out", (dir / "x.y4m").string()});
+        expect(eq(wrong.code, 1) && wrong.out.contains("not the animation's shape")) << wrong.out;
         std::error_code ignored;
         std::filesystem::remove_all(dir, ignored);
     };

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "size": [480, 300],
+  "background": "#10131a",
+  "objects": [
+    { "id": "ground", "shape": { "rect": [400, 4] }, "fill": "#3a4152", "at": [240, 252] },
+    { "id": "ball", "shape": { "circle": 24 }, "fill": "#ff7a3d", "at": [120, 40] }
+  ],
+  "program": { "do": "sequence", "items": [
+    { "do": "drop", "object": "ball", "by": [0, 186], "bounces": 4 },
+    { "do": "move_to", "object": "ball", "to": [360, 226], "duration": 0.8, "ease": "in_out_cubic" }
+  ] }
+}

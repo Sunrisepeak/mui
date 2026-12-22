@@ -30,7 +30,8 @@ struct Region {
 };
 
 // Every marked region of `data`, in order; a mark whose kind or length is not one, or whose bytes would run past
-// the data's end, is not a mark.
+// the data's end, is not a mark. One at the data's start may lack its first byte: a data segment of a program begins so
+// where its memory packing left the mark's NUL with the zeros before it.
 [[nodiscard]] std::vector<Region> regions(std::span<const std::uint8_t> data);
 
 // ── Data the program reads itself ────────────────────────────────────────────────────────────────────────────────

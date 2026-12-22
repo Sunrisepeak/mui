@@ -14,11 +14,11 @@ namespace mrender::rhi::webgpu {
 
 namespace {
 
-bool live = false;  // one device in a page at a time: the page's tables are its
+bool alive = false;  // one device in a page at a time: the page's tables are its
 
 class WebGpuDevice final : public Device {
 public:
-    WebGpuDevice(Caps caps, bool canvas) : caps_(std::move(caps)), canvas_(canvas) { live = true; }
+    WebGpuDevice(Caps caps, bool canvas) : caps_(std::move(caps)), canvas_(canvas) { alive = true; }
 
     ~WebGpuDevice() override {
         buffers_.for_each([](Buffer b, BufferDesc&) { page::destroy(page::Kind::buffer, b.index); });
@@ -26,7 +26,7 @@ public:
         samplers_.for_each([](Sampler s, SamplerDesc&) { page::destroy(page::Kind::sampler, s.index); });
         graphics_.for_each([](GraphicsPipeline p, GraphicsPipelineInfo&) { page::destroy(page::Kind::graphics, p.index); });
         compute_.for_each([](ComputePipeline p, ComputePipelineInfo&) { page::destroy(page::Kind::compute, p.index); });
-        live = false;
+        alive = false;
     }
 
     const Caps& caps() const noexcept override { return caps_; }
@@ -216,7 +216,7 @@ private:
 Result<std::unique_ptr<Device>> create(const Options& options) {
     auto adapter = page::device();
     if (!adapter) return fail(Errc::unsupported, std::move(adapter.error()));
-    if (live) return fail(Errc::unsupported, "a WebGPU device of this page's is alive: one at a time");
+    if (alive) return fail(Errc::unsupported, "a WebGPU device of this page's is alive: one at a time");
     if (!options.canvas.empty() && !page::canvas(options.canvas))
         return fail(Errc::unsupported, mlibs::message::format("WebGPU: the canvas {}: {}", options.canvas, page::error()));
     Caps caps;

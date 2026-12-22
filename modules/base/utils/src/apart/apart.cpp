@@ -25,25 +25,30 @@ std::string mark(std::string_view kind, std::size_t length) {
 std::vector<Region> regions(std::span<const std::uint8_t> data) {
     const std::string_view text(reinterpret_cast<const char*>(data.data()), data.size());
     std::vector<Region> found;
-    std::size_t from = 0;
-    while (from < text.size()) {
-        const std::size_t begins = text.find(prefix, from);
-        if (begins == std::string_view::npos) break;
-        from = begins + 1;
-        std::size_t at = begins + prefix.size();
-        const std::size_t kind_from = at;
+    // The mark whose prefix ends at `at`, begun at `begins`: kept when it is one; where the search goes on.
+    const auto read = [&](std::size_t begins, std::size_t at) {
+        const std::size_t next = begins + 1, kind_from = at;
         while (at < text.size() && kind_character(text[at])) ++at;
-        if (at == kind_from || at >= text.size() || text[at] != '\0') continue;
+        if (at == kind_from || at >= text.size() || text[at] != '\0') return next;
         const std::string_view kind = text.substr(kind_from, at - kind_from);
         const std::size_t digits_from = ++at;
         std::size_t length = 0;
         const auto [end, error] = std::from_chars(text.data() + digits_from, text.data() + text.size(), length);
         at = static_cast<std::size_t>(end - text.data());
-        if (error != std::errc{} || at == digits_from || at >= text.size() || text[at] != '\0') continue;
+        if (error != std::errc{} || at == digits_from || at >= text.size() || text[at] != '\0') return next;
         ++at;
-        if (length > text.size() - at) continue;
+        if (length > text.size() - at) return next;
         found.push_back({std::string(kind), begins, at, length});
-        from = at + length;
+        return at + length;
+    };
+    std::size_t from = 0;
+    // A data segment may begin with a mark without its first byte: WebAssembly's memory packing drops runs of zeros,
+    // and the mark's leading NUL goes with the zeros before it (the memory there is zero all the same).
+    if (const std::string_view rest = prefix.substr(1); text.starts_with(rest)) from = read(0, rest.size());
+    while (from < text.size()) {
+        const std::size_t begins = text.find(prefix, from);
+        if (begins == std::string_view::npos) break;
+        from = read(begins, begins + prefix.size());
     }
     return found;
 }

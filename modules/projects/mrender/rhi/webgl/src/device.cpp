@@ -15,17 +15,17 @@ namespace mrender::rhi::webgl {
 
 namespace {
 
-bool live = false;  // one device in a page at a time: the page's tables are its
+bool alive = false;  // one device in a page at a time: the page's tables are its
 
 class WebGlDevice final : public Device {
 public:
     WebGlDevice(Caps caps, page::Context context, bool canvas) : caps_(std::move(caps)), context_(std::move(context)), canvas_(canvas) {
-        live = true;
+        alive = true;
     }
 
     ~WebGlDevice() override {
         page::close();  // the context and everything made in it
-        live = false;
+        alive = false;
     }
 
     const Caps& caps() const noexcept override { return caps_; }
@@ -187,7 +187,7 @@ private:
 }  // namespace
 
 Result<std::unique_ptr<Device>> create(const Options& options) {
-    if (live) return fail(Errc::unsupported, "a WebGL2 device of this page's is alive: one at a time");
+    if (alive) return fail(Errc::unsupported, "a WebGL2 device of this page's is alive: one at a time");
     auto context = page::open(options.canvas);
     if (!context) return fail(Errc::unsupported, std::move(context.error()));
     page::checked(options.checked);

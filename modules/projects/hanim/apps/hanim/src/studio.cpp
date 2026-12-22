@@ -139,17 +139,18 @@ struct WorldScene {
     std::vector<Placed> characters;
 };
 // A node that is a shape, and how large; none: it is a mesh (`mesh_of`) or draws none.
-std::optional<std::pair<mlibs::geom::Form, mlibs::math::Vec3d>> form_of(const MeshSpec& spec) {
+std::optional<std::pair<std::shared_ptr<const mlibs::geom::Shape>, mlibs::math::Vec3d>> shaped(const MeshSpec& spec) {
+    const auto form = [](mlibs::geom::Form which, mlibs::math::Vec3d size) { return std::pair{mlibs::geom::shape_of(which), size}; };
     switch (spec.kind) {
-    case MeshKind::box: return std::pair{mlibs::geom::Form::box, mlibs::math::Vec3d{spec.size.x, spec.size.y, spec.size.z}};
-    case MeshKind::sphere: return std::pair{mlibs::geom::Form::sphere, mlibs::math::Vec3d{spec.radius * 2, spec.radius * 2, spec.radius * 2}};
-    case MeshKind::cylinder: return std::pair{mlibs::geom::Form::cylinder, mlibs::math::Vec3d{spec.radius * 2, spec.height, spec.radius * 2}};
+    case MeshKind::box: return form(mlibs::geom::Form::box, {spec.size.x, spec.size.y, spec.size.z});
+    case MeshKind::sphere: return form(mlibs::geom::Form::sphere, {spec.radius * 2, spec.radius * 2, spec.radius * 2});
+    case MeshKind::cylinder: return form(mlibs::geom::Form::cylinder, {spec.radius * 2, spec.height, spec.radius * 2});
+    case MeshKind::axes: return std::pair{math::axes_shape(spec.length, std::max(0.005, spec.length / 100)), mlibs::math::Vec3d{1, 1, 1}};
     default: return std::nullopt;
     }
 }
 std::expected<mlibs::geom::Mesh, std::string> mesh_of(const MeshSpec& spec) {
     switch (spec.kind) {
-    case MeshKind::axes: return math::axes_mesh(spec.length, std::max(0.005, spec.length / 100));
     case MeshKind::surface: {
         const auto height = math::function2_of(spec.data);
         if (!height) return std::unexpected(height.error().where);
@@ -250,9 +251,9 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
             }
             continue;
         }
-        if (const auto form = form_of(node.mesh)) {
-            const auto shape = mlibs::geom::shape_of(form->first);
-            const auto size = mlibs::math::narrowed(form->second);
+        if (const auto shaped_as = shaped(node.mesh)) {
+            const auto& shape = shaped_as->first;
+            const auto size = mlibs::math::narrowed(shaped_as->second);
             mlibs::geom::Box3 box;
             for (const mlibs::math::Vec3 corner : {shape->bounds().low, shape->bounds().high}) box.grow({corner.x * size.x, corner.y * size.y, corner.z * size.z});
             // Its mesh is each view's own (`Studio::Data::cut`).
@@ -260,7 +261,7 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
                 problems.push_back({where, "its instance was not added"});
                 continue;
             }
-            out.shapes.push_back({.id = id, .shape = shape, .size = form->second});
+            out.shapes.push_back({.id = id, .shape = shape, .size = shaped_as->second});
             out.bindings.push_back({.part = node.id, .node = id, .material = material_at});
             out.node_of[id] = node.id;
             continue;

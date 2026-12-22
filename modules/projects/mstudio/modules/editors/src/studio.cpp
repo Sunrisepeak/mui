@@ -644,10 +644,13 @@ std::vector<omui::PresenceMark> Studio::presence_in(std::string_view of) const {
 }
 
 Studio::Reply Studio::ask(std::string_view request) {
-    Reply out;
+    // (Held by the answer too: one that comes later — a service's — outlives this call.)
+    const auto said = std::make_shared<Reply>();
+    said->later = true;
     meng::agent::SubjectSession& session = impl_->current();
     ++impl_->asking;
-    session.request(request, [&](std::string_view record) {
+    session.request(request, [said](std::string_view record) {
+        Reply& out = *said;
         auto parsed = mlibs::json::Document::parse(record, "record");
         if (!parsed) return;
         const auto root = parsed->root();
@@ -657,9 +660,10 @@ Studio::Reply Studio::ask(std::string_view request) {
             out.code = root["code"].text().value_or("");
             out.text = root["text"].text().value_or("");
         }
-        if (kind == "result") out.done = root["exitCode"].integer().value_or(-1) == 0;
+        if (kind == "result") out.done = root["exitCode"].integer().value_or(-1) == 0, out.later = false;
     });
     if (--impl_->asking == 0) impl_->retired.clear();
+    Reply out = *said;
     // A change of a catalog's, or the kernel's own undo (whatever subject it takes back): read again.
     const std::string operation = meng::agent::operation_of(request);
     if (out.done && (operation == "undo" || impl_->changes(operation))) refresh(operation);

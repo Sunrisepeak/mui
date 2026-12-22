@@ -93,6 +93,9 @@ public:
     void changed(std::string_view address, std::string_view property = {}, std::string_view kind = "set", std::string_view value = {});
     // The request that takes this answer's whole change back, when the subject knows it: what `undo` sends.
     void undo(std::string_view request);
+    // Its result says what it changed and how that is taken back (a request's `"changes":true`): who asks from
+    // elsewhere keeps a book of changes of its own.
+    void tell_changes() { tells_ = true; }
     struct Noted {
         struct Change {
             std::string address, property, kind, value;
@@ -125,6 +128,7 @@ private:
     std::shared_ptr<Noted> noted_ = std::make_shared<Noted>();
     bool        finished_ = false;
     bool        deferred_ = false;
+    bool        tells_ = false;
 };
 
 }  // namespace meng::agent

@@ -36,7 +36,7 @@ struct PluginProbe {
     std::vector<Provided> provided;
 };
 
-// What a plugin has, as the cases need it: `script`, `writes`, `face`, `state`, `author`, `cases`, `domain`.
+// What a plugin has, as the cases need it: `code` (a script's or a service's), `service`, `writes`, `face`, `state`, `author`, `cases`, `domain`.
 [[nodiscard]] std::vector<std::string> capabilities(const std::filesystem::path& directory, const std::vector<Provided>& provided = {});
 
 // Every case against the plugin: mtest's conformance cases `<plugin>/plugin.<case>` (and `<plugin>/design.<case>` for

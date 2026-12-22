@@ -1,7 +1,7 @@
 // mstudio:host — the plugin host (the design 2026-12-20 §9.3, §10, the plan's S3): plugins found, enabled and
 // activated by events — a kind of data opened, an operation asked, a domain declared — and deactivated; built-in
 // plugins made by their code, script plugins evaluated in a context of their own (mstudio:script) and served as a
-// subject whose operations are their catalog's. Plugins never call each other: they work together through
+// subject whose operations are their catalog's, service plugins a program each (mstudio:service), served the same. Plugins never call each other: they work together through
 // operations and what they observe; their requirements are declared and ordered here, a cycle refused.
 //
 // A script plugin serves only what its catalog declares and its code defines, each operation's effect within the
@@ -17,6 +17,7 @@ import openas;
 import meng.agent;
 import :plugin;
 import :script;
+import :service;
 
 export namespace mstudio {
 
@@ -47,6 +48,17 @@ struct PluginUsage {
     std::size_t memory = 0;
 };
 
+// A service plugin's program now: its state, its process (0: none), how often it ended since it was started by hand and
+// why the last time, and how this system holds its bounds.
+struct ServiceNow {
+    ServiceState state = ServiceState::stopped;
+    bool met = false;  // it said which subject it serves
+    std::uint64_t process = 0;
+    std::size_t ends = 0;
+    std::string last;
+    ServiceBounds bounds;
+};
+
 struct PluginEntry {
     Manifest manifest;
     std::filesystem::path directory;  // where it was found (empty: built in)
@@ -55,6 +67,7 @@ struct PluginEntry {
     std::uint64_t code = 0;     // a hash of what it is: its manifest, its entry and its catalogs as found
     bool builtin = false;
     PluginUsage usage;
+    std::optional<ServiceNow> service;  // a service plugin's, while it is active
     // Who last changed it through its design (a dev session's attributed actor, as openas writes one): its author
     // from then on, whatever its manifest's file says (the design 2026-12-20 §13.8). Empty: its manifest's `author`.
     std::string edited_by;
@@ -67,6 +80,10 @@ struct HostOptions {
     // request is answered refused.
     std::function<std::string(const Manifest& plugin, std::string_view request)> request;
     ScriptLimits limits;
+    // A service plugin's bounds, within which its own budget lies, and the directory it runs in (the project's; empty:
+    // this program's).
+    ServiceLimits service_limits;
+    std::filesystem::path project;
     // What happened to a plugin — "enabled", "activated", "deactivated", "disabled", "refused", "failed", "reloaded" —
     // for the book of facts. The host logs each under `studio.plugin.<name>` itself, and what it found under
     // `studio.host`; each call of a plugin's operation is a trace span in the category `studio.plugin`.
@@ -76,6 +93,11 @@ struct HostOptions {
     // bound it. The workbench gives its agents' levels here (Workbench::govern).
     std::function<openas::Cap(const openas::Actor& author)> author_cap;
 };
+
+// What a plugin's request of the workbench is answered with (`HostOptions::request`): asked of these subjects in a
+// session as the plugin's author — as a program of its name, when it names none —, its answer waited for a moment where
+// it comes later: `{"data":…}`, or `{"error":{"code","text"}}`.
+[[nodiscard]] std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects);
 
 class PluginHost {
 public:
@@ -126,6 +148,11 @@ public:
     [[nodiscard]] const PluginEntry* find(std::string_view name) const;
     // The enabled plugins in the order their requirements put them.
     [[nodiscard]] std::vector<std::string> order() const;
+    // What a service plugin's program is started with. Error: it is none, or its program is not there.
+    [[nodiscard]] std::expected<ServiceLaunch, std::string> launch_of(std::string_view name) const;
+    // At the owner's safe point: the services' answers read, those whose program ended started again or given up.
+    // Whether something is awaited of one: poll again soon.
+    bool poll();
     // The subjects of the active plugins.
     [[nodiscard]] std::vector<meng::agent::Subject*> subjects();
     // One plugin's, while it is active (none otherwise). A built-in plugin's are made again each time it activates

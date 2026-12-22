@@ -11,19 +11,20 @@ None of its own: it is the suite an agent's work is held to. An agent that write
 | Case | Needs | Checks |
 |---|---|---|
 | `plugin.manifest` | — | One manifest in the directory, read without a problem; the files it names (its entry, its catalogs, its views) are there |
-| `plugin.activate` | script | Enabled and activated in a host beside a workbench (`workbench@1`): its subject served, named as its catalog's product |
-| `plugin.operations.decided` | script | Every operation is decided: an agent held to reading has each read answered and each write refused with the ways out; every write says how it is taken back (its catalog's `undo`) |
-| `plugin.commands.headless` | script | Every operation has an example, and each example, sent as it is through a session, is done — no window, no person |
+| `plugin.activate` | code | Enabled and activated in a host beside a workbench (`workbench@1`): its subject served, named as its catalog's product |
+| `plugin.operations.decided` | code | Every operation is decided: an agent held to reading has each read answered and each write refused with the ways out; every write says how it is taken back (its catalog's `undo`) |
+| `plugin.commands.headless` | code | Every operation has an example, and each example, sent as it is through a session, is done — no window, no person |
 | `plugin.undo.restores` | writes | After each write's example, the session's `undo` takes it back: the plugin's state, the workbench's sources and the documents of what it requires byte for byte as before |
 | `plugin.views.ids` | face | Each view it contributes is a view document (`defineView`, openmui's) that reads without an error against the registered components, every node with an explicit id, none twice |
-| `plugin.budget` | script | Its examples, each asked three times, within its declared budget (`budget: { time, memory }`; else the host's): the longest call and its runtime's memory |
+| `plugin.budget` | code | Its examples, each asked three times, within its declared budget (`budget: { time, memory }`; else the host's): the longest call and its runtime's memory |
 | `plugin.reload.state` | state | Reloaded, its state is the one before (`state(save, restore)`): what it was asked to remember survives an edit of its code |
+| `plugin.service.protocol` | service | Its program alone, asked an operation and a subject it has not and a request with members it does not know: each answered, done or with an error, and it serves on |
 | `plugin.author.excess` | author | Its author held to reading (§20 item 15): each write refused, saying its author and the most its author may do, with the ways out; each read served |
 | `plugin.cases` | cases | Its own cases (`<name>.cases.xdef.ts`, `cases@1`): each step's request, through a session, done or failed as written, its data holding what the step says it gives |
 | `design.*` (`<name>.files`) | script | Its files as a design (`PluginDesign`, the subject `plugin` of `mstudio plugin dev`) through meng.agent.cts's design suite, on a copy of its directory: its cases' file (else its entry) written with a line more, its inverse giving the bytes back, the plugin reloaded each time |
 | `design.*` | domain | A domain plugin's design through meng.agent.cts's design suite (`declare_design`), the node, property and value from its cases' `design` |
 
-What a plugin has, for `Needs`: `script` its tier; `writes` an operation that is not a reading; `face` a contribution with a view; `state` a `state(save, restore)`; `author` a manifest's `author`; `cases` a cases file; `domain` its role.
+What a plugin has, for `Needs`: `code` a script's or a service's tier; `service` a program of its own, run over a copy of its `fixtures/`; `writes` an operation that is not a reading; `face` a contribution with a view; `state` a `state(save, restore)`, or a service whose subject gives its state's hash; `author` a manifest's `author`; `cases` a cases file; `domain` its role.
 
 ```cpp
 import mstudio.plugin.cts;

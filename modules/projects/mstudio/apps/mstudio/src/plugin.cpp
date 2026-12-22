@@ -124,24 +124,7 @@ int plugin_dev(const meng::agent::Arguments& arguments, std::ostream& out, std::
         return out_subjects;
     };
     PluginHost host({.workbench_major = workbench_major,
-                     .request =
-                         [&](const Manifest& plugin, std::string_view request) {
-                             const auto author = plugin.author.empty() ? std::nullopt : openas::parse(plugin.author);
-                             std::string data, code, text;
-                             meng::agent::SubjectSession(subjects(), {.actor = author.value_or(openas::Actor{openas::Kind::program, plugin.name, {}})})
-                                 .request(request, [&](std::string_view record) {
-                                     auto parsed = mlibs::json::Document::parse(record, "record");
-                                     if (!parsed) return;
-                                     const auto root = parsed->root();
-                                     if (root["kind"].text() == "data" && data.empty()) data = root["data"].dump();
-                                     if (root["kind"].text() == "error") {
-                                         code = root["code"].text().value_or("");
-                                         text = root["text"].text().value_or("");
-                                     }
-                                 });
-                             if (!code.empty()) return std::format(R"({{"error":{{"code":{},"text":{}}}}})", json_text(code), json_text(text));
-                             return std::format(R"({{"data":{}}})", data.empty() ? std::string("null") : data);
-                         },
+                     .request = [&](const Manifest& plugin, std::string_view request) { return answer_plugin(plugin, request, subjects()); },
                      .limits = {},
                      .told = {},
                      .author_cap = {}});

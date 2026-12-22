@@ -16,6 +16,7 @@ No picture of its own yet: its course is shown by the system's page in [meng-eng
 | Designers as script plugins on the subjects' own operations: state machines and canvas behaviours, skeletons, timelines, formulas, 3D scenes, worlds, vector paths | preview | [plugins](modules/plugins/README.md), [the designers' tests](apps/mstudio/tests/cli) |
 | The same workbench in a browser: the editors, the domains, the script plugins with their bounds, over a project the page keeps; what is not saved yet is said, and all that was is there after a reload | experimental | [page_test](apps/mstudio-page/tests/page_test.cpp), [project_test](modules/project/tests/project_test.cpp) |
 | A workbench shared with another machine: an invitation, encrypted sessions, grants by place, time and budget, a signed book of what was done | preview | [remote_test](apps/mstudio/tests/cli/remote_test.cpp), [workbench_test](tests/workbench_test.cpp) |
+| A plugin may be a program of its own, in any language: spoken to by the agent kernel's protocol, held to its memory, processor time and network, started again after an end and given up after three; any editor edits its design | preview | [service_test](tests/service_test.cpp), [tables](examples/tables) |
 | Plugins packed, signed by their publisher and installed only when every byte is what was signed | preview | [bundle_test](apps/mstudio/tests/cli/bundle_test.cpp) |
 | A settings page designed live by an agent, checked against the person's expectations | stable | [live_design_test](examples/live-design/tests/live_design_test.cpp) |
 
@@ -67,6 +68,7 @@ The workbench's plugins are made, checked and served from the same command (the 
 | [mstudio.page](apps/mstudio-page) | experimental | The workbench in a browser, over a project the page's own store keeps |
 | [mstudio.player](apps/mstudio-player) | preview | The development player: omui's player with the designer linked (`mstudio-player --manifest DIR --dev`) |
 | [mstudio.devhost](apps/mstudio-devhost) | stable | The development host for C++ applications (`mstudio-devhost --project DIR`) |
+| [mstudio.example.tables](examples/tables) | preview | A project's CSV tables as a designed subject in a program of its own: the service plugin to begin from |
 | [mstudio.example.live_design](examples/live-design) | stable | A subscription settings page designed live by an agent ([examples](examples/README.md)) |
 
 Layout (D-327): the core in [src](src), the packages in [modules](modules), the programs people type in [apps](apps), this repository's tools in [tools](tools) (`mstudio-devtools`: the evaluations with the common commands).
@@ -79,7 +81,7 @@ Preview. The designer passes omui's designer slot suite on TypeScript (an edit o
 
 ### Known limitations
 
-- **Not yet here** (specialised): the external service tier; the Web edition, and a participant joining from it over `wss`; a participant's own window over a shared workbench, and edits made offline merged as a branch.
+- **Not yet here** (specialised): a participant's own window over a shared workbench, from a page over `wss` too, and edits made offline merged as a branch.
 
 ## In the system
 

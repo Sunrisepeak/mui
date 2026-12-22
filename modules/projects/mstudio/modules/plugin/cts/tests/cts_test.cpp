@@ -50,12 +50,13 @@ static UTest cases{"mstudio.plugin.cts", [] {
         for (const auto& [name, role, author] : std::to_array<std::tuple<std::string, mstudio::Role, std::string>>(
                  {{"view.tally", mstudio::Role::view, ""}, {"domain.tally", mstudio::Role::domain, "agent:maker"}, {"service.tally", mstudio::Role::service, ""}})) {
             const auto tally = plugin_cts::check(made(root() / "counted", name, role, author));
-            // Of the suite's ten plugin.* cases, what the role and the author leave unsupported; the rest passed.
-            const std::size_t lacking = (role == mstudio::Role::service ? 1u : 0u) + (author.empty() ? 1u : 0u);
+            // Of the suite's plugin.* cases, what the tier (a script: no program to speak to), the role and the author
+            // leave unsupported; the rest passed.
+            const std::size_t all = plugin_cts::case_ids().size(), lacking = 1u + (role == mstudio::Role::service ? 1u : 0u) + (author.empty() ? 1u : 0u);
             const auto plugin_cases = std::ranges::count_if(tally.cases, [](const auto& entry) { return entry.id.starts_with("plugin."); });
             const auto plugin_passed =
                 std::ranges::count_if(tally.cases, [](const auto& entry) { return entry.id.starts_with("plugin.") && entry.status == mlibs::cts::Status::passed; });
-            expect(tally.ok() && plugin_cases == 10 && std::size_t(plugin_passed) == 10 - lacking) << name << "\n" << tally.text();
+            expect(tally.ok() && std::size_t(plugin_cases) == all && std::size_t(plugin_passed) == all - lacking) << name << "\n" << tally.text();
             expect(status(tally, "plugin.views.ids") == (role == mstudio::Role::service ? "unsupported" : "passed")) << name;
             expect(status(tally, "plugin.author.excess") == (author.empty() ? "unsupported" : "passed")) << name;
             if (role == mstudio::Role::domain) {

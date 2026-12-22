@@ -177,11 +177,11 @@ export default defineOps({
     },
     { name: "workbench.plugin.list", effect: "read", summary: "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", result: "json" },
     {
-      name: "workbench.plugin.describe", effect: "read", summary: "One plugin whole: its manifest, its contributions and effects, its state", result: "json",
+      name: "workbench.plugin.describe", effect: "read", summary: "One plugin whole: its manifest, its contributions and effects, its state and why; a service's program: its process, how often and why it ended, how its bounds are held", result: "json",
       params: [{ name: "name", type: "string" }], examples: [{ op: "workbench.plugin.describe", name: "notes" }],
     },
     {
-      name: "workbench.plugin.enable", effect: "reversible", summary: "Enable a plugin: checked against this host and its requirements, activated by what names it", result: "json", cost: "bounded",
+      name: "workbench.plugin.enable", effect: "reversible", summary: "Enable a plugin: checked against this host and its requirements, activated by what names it. A person enables one an agent wrote, and one that is a program (a service): the request again with `answer`", result: "json", cost: "bounded",
       params: [{ name: "name", type: "string" }], undo: "workbench.plugin.disable", examples: [{ op: "workbench.plugin.enable", name: "notes" }],
     },
     {

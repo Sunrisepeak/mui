@@ -65,10 +65,16 @@ omui::Element node_view(Studio& studio, const LayoutNode& node) {
     return node.row ? omui::row(std::move(options), std::move(children)) : omui::column(std::move(options), std::move(children));
 }
 
-// The signals read again, and again a quarter of a second later (a timer that keeps no run from settling).
-void follow(Studio& studio, omui::Runtime& runtime) {
-    studio.refresh();
-    runtime.ambient_after(omui::seconds(0.25), [&studio, &runtime] { follow(studio, runtime); });
+// The signals read again every quarter of a second (a timer that keeps no run from settling); while a service plugin
+// owes an answer, it is listened to every frame, and what it changed read as soon as it has given it.
+void follow(Studio& studio, omui::Runtime& runtime, double read = -1, bool owed = false) {
+    const bool awaited = studio.workbench().plugins().poll();
+    const double now = runtime.now().count();
+    if (read < 0 || now - read >= 0.25 || (owed && !awaited)) {
+        studio.refresh();
+        read = now;
+    }
+    runtime.ambient_after(omui::seconds(awaited ? 1.0 / 120 : 0.25), [&studio, &runtime, read, awaited] { follow(studio, runtime, read, awaited); });
 }
 
 }  // namespace

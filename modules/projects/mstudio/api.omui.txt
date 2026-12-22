@@ -3,6 +3,7 @@ export import :plugin;
 export import :layout;
 export import :declared;
 export import :script;
+export import :service;
 export import :scaffold;
 export import :host;
 export import :plugin_design;
@@ -108,6 +109,14 @@ namespace mstudio {
     double seconds = 0, longest = 0;
     std::size_t memory = 0;
   };
+  struct ServiceNow {
+    ServiceState state = ServiceState::stopped;
+    bool met = false;
+    std::uint64_t process = 0;
+    std::size_t ends = 0;
+    std::string last;
+    ServiceBounds bounds;
+  };
   struct PluginEntry {
     Manifest manifest;
     std::filesystem::path directory;
@@ -116,6 +125,7 @@ namespace mstudio {
     std::uint64_t code = 0;
     bool builtin = false;
     PluginUsage usage;
+    std::optional<ServiceNow> service;
     std::string edited_by;
     [[nodiscard]] const std::string& author() const noexcept;
   };
@@ -123,9 +133,12 @@ namespace mstudio {
     int workbench_major = mstudio::workbench_major;
     std::function<std::string(const Manifest& plugin, std::string_view request)> request;
     ScriptLimits limits;
+    ServiceLimits service_limits;
+    std::filesystem::path project;
     std::function<void(std::string_view what, const PluginEntry& plugin)> told;
     std::function<openas::Cap(const openas::Actor& author)> author_cap;
   };
+  [[nodiscard]] std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects);
   class PluginHost {
     explicit PluginHost(HostOptions options = {…});
     ~PluginHost();
@@ -150,6 +163,8 @@ namespace mstudio {
     [[nodiscard]] std::vector<const PluginEntry*> plugins() const;
     [[nodiscard]] const PluginEntry* find(std::string_view name) const;
     [[nodiscard]] std::vector<std::string> order() const;
+    [[nodiscard]] std::expected<ServiceLaunch, std::string> launch_of(std::string_view name) const;
+    bool poll();
     [[nodiscard]] std::vector<meng::agent::Subject*> subjects();
     [[nodiscard]] std::vector<meng::agent::Subject*> subjects(std::string_view plugin);
     [[nodiscard]] std::vector<std::string> editors() const;
@@ -260,6 +275,7 @@ namespace mstudio {
     std::string design;
     std::vector<std::string> catalogs;
     std::string entry;
+    std::vector<std::string> arguments;
     std::vector<EditorContribution> editors;
     std::vector<PanelContribution> panels;
     std::vector<CardContribution> cards;
@@ -271,7 +287,7 @@ namespace mstudio {
     std::vector<std::string> effects;
     std::vector<std::string> services;
     std::string author;
-    std::chrono::milliseconds time_budget{…};
+    std::chrono::milliseconds time_budget{…}, processor_budget{…};
     std::size_t memory_budget = 0;
     [[nodiscard]] bool has_face() const noexcept;
   };
@@ -449,6 +465,48 @@ namespace mstudio {
     struct Impl;
   };
   inline constexpr std::string_view plugin_module = "mstudio/plugin";
+}
+== mstudio:service
+namespace mstudio {
+  struct ServiceLaunch {
+    std::string name;
+    std::filesystem::path program;
+    std::vector<std::string> arguments;
+    std::filesystem::path directory;
+    std::vector<std::pair<std::string, std::string>> environment;
+    bool network = false;
+  };
+  struct ServiceLimits {
+    std::chrono::milliseconds start{…};
+    std::chrono::milliseconds answer{…};
+    std::uint64_t memory_bytes = 512u << 20;
+    std::chrono::milliseconds processor{…};
+    int exits = 3;
+    std::chrono::milliseconds within{…};
+  };
+  enum class ServiceState : std::uint8_t { stopped, starting, ready, waiting, given_up };
+  [[nodiscard]] std::string_view service_state_name(ServiceState state) noexcept;
+  struct ServiceBounds {
+    std::string_view memory, processor, network;
+  };
+  [[nodiscard]] ServiceBounds service_bounds() noexcept;
+  class Service final : public meng::agent::Session {
+    using Told = std::function<void(ServiceState state, std::string_view why)>;
+    Service(ServiceLaunch launch, ServiceLimits limits, Told told = {…});
+    ~Service() override;
+    Service(const Service&) = delete;
+    Service& operator=(const Service&) = delete;
+    void start();
+    void stop();
+    [[nodiscard]] ServiceState state() const noexcept;
+    [[nodiscard]] const std::string& why() const noexcept;
+    [[nodiscard]] std::size_t ends() const noexcept;
+    [[nodiscard]] std::uint64_t process() const noexcept;
+    [[nodiscard]] std::size_t asked() const noexcept;
+    void request(std::string_view line, const meng::agent::Reply& reply) override;
+    void poll() override;
+    struct Impl;
+  };
 }
 == mstudio:workbench
 namespace mstudio {

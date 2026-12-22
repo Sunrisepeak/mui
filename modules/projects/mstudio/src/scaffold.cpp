@@ -206,7 +206,7 @@ std::expected<std::vector<TemplateFile>, std::string> plugin_template(const Plug
         return std::unexpected(std::format("`{}` is no plugin's name: words of lowercase letters and digits, a '.' between (\"notes\", \"animation.keys\")", ask.name));
     if (ask.tier != Tier::script)
         return std::unexpected(std::format("the template writes a script plugin, not a {} one: a built-in plugin is C++ linked into a program (mstudio's own, as "
-                                           "`mstudio open` adds hanim's documents); a service runs as a process of its own, which this host does not serve in 0.1.0",
+                                           "`mstudio open` adds hanim's documents); a service is a program of its own, in any language: examples/tables is one to begin from",
                                            tier_name(ask.tier)));
     if (!ask.author.empty() && !openas::parse(ask.author)) return std::unexpected(std::format("`{}` is no actor: openas writes one `agent:helper` or `person:ana`", ask.author));
     const bool domain = ask.role == Role::domain, face = ask.role != Role::service;

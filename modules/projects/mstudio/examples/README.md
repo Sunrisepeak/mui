@@ -2,4 +2,5 @@
 
 | Example | |
 |---|---|
+| [tables](tables) | `mstudio.example.tables`: a service plugin — a project's CSV tables edited in any editor, served by a program of its own over the kernel's protocol; what a service in another language reads and writes |
 | [live-design](live-design) | `mstudio.example.live_design` (formerly omui's example 13): a subscription settings page designed live by an agent — every step a commit, the person's expectations checked, the demonstration kept as a test, the history filmed |

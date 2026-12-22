@@ -17,6 +17,7 @@ namespace mstudio::editors {
     Studio& operator=(const Studio&) = delete;
     struct Reply {
       bool done = false;
+      bool later = false;
       std::string data, code, text;
     };
     Reply ask(std::string_view request);

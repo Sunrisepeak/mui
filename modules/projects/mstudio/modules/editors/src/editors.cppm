@@ -53,6 +53,7 @@ public:
     // What one request answered: done or not, its data (JSON), or its error.
     struct Reply {
         bool done = false;
+        bool later = false;  // not answered yet: a service's answer comes when it comes, and what it changed shows then
         std::string data, code, text;
     };
     // A request as the person sends it: decided and recorded as an agent's. After a change, the signals below are

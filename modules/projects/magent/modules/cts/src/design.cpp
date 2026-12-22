@@ -22,8 +22,15 @@ struct Reply {
 };
 
 Reply ask(Session& session, std::string_view line) {
-    Reply out;
-    session.request(line, [&](std::string_view record) {
+    // Held by the answer too: one given up here may still come.
+    struct Coming {
+        Reply out;
+        bool ended = false;
+    };
+    const auto coming = std::make_shared<Coming>();
+    bool& ended = coming->ended;
+    session.request(line, [coming](std::string_view record) {
+        auto& [out, ended] = *coming;
         auto parsed = mlibs::json::Document::parse(record, "record");
         if (!parsed || !parsed->root().is_object()) return;
         const auto root = parsed->root();
@@ -36,9 +43,15 @@ Reply ask(Session& session, std::string_view line) {
         if (kind == "result") {
             out.done = root["exitCode"].integer().value_or(-1) == 0;
             out.fact = static_cast<std::uint64_t>(root["fact"].integer().value_or(0));
+            ended = true;
         }
     });
-    return out;
+    // A subject reached elsewhere may answer later: the session pumped until it does.
+    for (const auto began = std::chrono::steady_clock::now(); !ended && std::chrono::steady_clock::now() - began < std::chrono::seconds(30);) {
+        session.poll();
+        if (!ended) std::this_thread::sleep_for(std::chrono::microseconds(200));
+    }
+    return coming->out;
 }
 
 std::optional<mlibs::json::Document> parse(std::string_view text) {

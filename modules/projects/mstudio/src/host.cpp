@@ -230,29 +230,65 @@ private:
     mutable std::optional<std::uint64_t> hashed_;
 };
 
-// A script plugin's subject as the host serves it: the same one across its reloads — what a session holds stays
+// A service plugin's operations as a subject: its program's own (meng.agent's proxy over its streams), bounded by its
+// author as a script's are.
+class ServiceSubject final : public meng::agent::Subject {
+public:
+    ServiceSubject(std::string plugin, std::unique_ptr<OwnedCatalog> catalog, Service& service, meng::agent::ProxyOptions options, Authored authored)
+        : plugin_(std::move(plugin)), catalog_(std::move(catalog)), authored_(std::move(authored)), proxy_(service, [&] {
+              options.operations = catalog_->entries;
+              return std::move(options);
+          }()) {}
+    [[nodiscard]] meng::agent::ProxySubject& proxy() noexcept { return proxy_; }
+    std::string_view name() const noexcept override { return proxy_.name(); }
+    std::string_view interface_name() const noexcept override { return proxy_.interface_name(); }
+    meng::agent::Capabilities capabilities() const noexcept override { return proxy_.capabilities(); }
+    std::span<const control::CatalogEntry> operations() const noexcept override { return catalog_->entries; }
+    std::uint64_t state_hash() const override { return proxy_.state_hash(); }
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override {
+        const auto entry = std::ranges::find(catalog_->entries, operation, [](const control::CatalogEntry& each) { return each.operation.name; });
+        const openas::Effect effect = entry == catalog_->entries.end() ? openas::Effect::external : entry->operation.effect;
+        if (const auto why = authored_.beyond(plugin_, operation, effect))
+            return answer.fail(openas::error_code::refused, *why, openas::exit_code::failed,
+                               std::format("[{}]", meng::agent::way_out("the agents' levels, which a person may raise (`workbench.policy.set`)", R"({"op":"workbench.policy.get"})")));
+        proxy_.operate(operation, request, answer);
+    }
+    void poll() override { proxy_.poll(); }
+    meng::agent::Design* design() noexcept override { return proxy_.design(); }
+
+private:
+    std::string plugin_;
+    std::unique_ptr<OwnedCatalog> catalog_;
+    Authored authored_;
+    meng::agent::ProxySubject proxy_;
+};
+
+// A plugin's subject as the host serves it: the same one across its reloads — what a session holds stays
 // valid — each request given to the code active now, or answered that it is not active.
 class Stable final : public meng::agent::Subject {
 public:
     explicit Stable(std::string plugin) : plugin_(std::move(plugin)) {}
-    void hold(ScriptSubject* inner) noexcept {
+    void hold(meng::agent::Subject* inner) {
         inner_ = inner;
         if (inner) name_ = std::string(inner->name());
     }
     std::string_view name() const noexcept override { return name_.empty() ? std::string_view(plugin_) : std::string_view(name_); }
-    std::string_view interface_name() const noexcept override { return "mstudio.script@1"; }
-    meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
+    std::string_view interface_name() const noexcept override { return inner_ ? inner_->interface_name() : std::string_view("mstudio.script@1"); }
+    meng::agent::Capabilities capabilities() const noexcept override { return inner_ ? inner_->capabilities() : meng::agent::Capabilities{.observation = true, .control = true}; }
     std::span<const control::CatalogEntry> operations() const noexcept override { return inner_ ? inner_->operations() : std::span<const control::CatalogEntry>{}; }
     std::uint64_t state_hash() const override { return inner_ ? inner_->state_hash() : 0; }
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override {
         if (!inner_) return answer.fail(openas::error_code::failed, std::format("`{}` is not active: enable it (workbench.plugin.enable)", plugin_));
         inner_->operate(operation, request, answer);
     }
+    void poll() override {
+        if (inner_) inner_->poll();
+    }
     meng::agent::Design* design() noexcept override { return inner_ ? inner_->design() : nullptr; }
 
 private:
     std::string plugin_, name_;
-    ScriptSubject* inner_ = nullptr;
+    meng::agent::Subject* inner_ = nullptr;
 };
 
 // A built-in plugin's subject as the host serves it: the same in every way, each operation's call timed into the
@@ -304,7 +340,9 @@ struct PluginHost::Impl {
         std::unique_ptr<Plugin> builtin;          // active, built in
         std::vector<std::unique_ptr<Measured>> served;  // its subjects as served: each call timed
         std::unique_ptr<ScriptSubject> script;    // active, a script
-        std::unique_ptr<Stable> stable;           // a script's subject as served: the same across reloads
+        std::unique_ptr<Service> service;         // active, a program of its own
+        std::unique_ptr<ServiceSubject> served_by_service;  // (its session's: it goes first)
+        std::unique_ptr<Stable> stable;           // a script's or a service's subject as served: the same across reloads
         std::optional<std::string> kept;          // a script's state, saved across a reload
     };
     HostOptions options;
@@ -340,7 +378,7 @@ struct PluginHost::Impl {
                 return std::format("`{}` requires `{}@{}`, and the one here is {}: use a version of either that fits the other", manifest.name, requirement.name,
                                    requirement.range, version_text(other->entry.manifest.version));
         }
-        if (manifest.tier == Tier::service) return std::format("`{}` runs as a service (a process of its own): this host serves built-in and script plugins in 0.1.0", manifest.name);
+        if (manifest.tier == Tier::service && mcpplibs::os::is_emscripten) return std::format("`{}` is a program of its own, and a page starts none: open the project in a window", manifest.name);
         if (manifest.tier == Tier::builtin && !one.make) return std::format("`{}` is built in, and this program is not built with it: use a program that links it", manifest.name);
         return std::nullopt;
     }
@@ -369,6 +407,95 @@ struct PluginHost::Impl {
         return {out, cycle};
     }
 
+    // A plugin's catalog: what it may serve, each operation within the effects it declares. Error: why not.
+    static std::expected<mlibs::ops::Catalog, std::string> catalog_of(const Held& one) {
+        const Manifest& manifest = one.entry.manifest;
+        std::optional<mlibs::ops::Catalog> catalog;
+        for (const std::string& file : manifest.catalogs) {
+            auto read = mlibs::ops::read_catalog_file(one.entry.directory / mcpplibs::os::fs::from_utf8(file));
+            if (!read) {
+                std::string said;
+                for (const std::string& problem : read.error()) said += std::format("{}{}", said.empty() ? "" : "; ", problem);
+                return std::unexpected(std::format("`{}`'s catalog {}: {}", manifest.name, file, said));
+            }
+            if (!catalog) catalog = std::move(*read);
+            else std::ranges::move(read->operations, std::back_inserter(catalog->operations));
+        }
+        if (!catalog) return std::unexpected(std::format("`{}` has an entry but no catalog: its operations are declared in one (catalogs: [\"<product>.ops.xdef.ts\"])", manifest.name));
+        for (const mlibs::ops::Operation& operation : catalog->operations)
+            if (!std::ranges::contains(manifest.effects, operation.effect))
+                return std::unexpected(std::format("`{}`'s operation `{}` is `{}`, which its manifest does not declare (effects: {}): a plugin does no more than it says",
+                                        manifest.name, operation.name, operation.effect, [&] {
+                                            std::string said;
+                                            for (const std::string& effect : manifest.effects) said += std::format("{}{}", said.empty() ? "" : ", ", effect);
+                                            return said.empty() ? std::string("none") : said;
+                                        }()));
+        return std::move(*catalog);
+    }
+    // A service's program: the file its entry names in its directory (with the system's ending where it has one), or a
+    // name found on PATH.
+    static std::expected<std::filesystem::path, std::string> program_of(const Held& one) {
+        const Manifest& manifest = one.entry.manifest;
+        const std::filesystem::path named = mcpplibs::os::fs::from_utf8(manifest.entry), file = one.entry.directory / named;
+        std::error_code error;
+        for (const std::string_view ending : {"", ".exe"}) {
+            const std::filesystem::path at = std::filesystem::path(file) += ending;
+            if (std::filesystem::is_regular_file(at, error)) return std::filesystem::absolute(at, error);
+        }
+        if (!named.has_parent_path())
+            if (auto found = mcpplibs::os::env::find_executable(manifest.entry)) return *found;
+        return std::unexpected(std::format("`{}`'s program {} is not there: build it for this system, or name one on PATH", manifest.name, mcpplibs::os::fs::generic_utf8(file)));
+    }
+    std::expected<ServiceLaunch, std::string> launch_of(const Held& one) const {
+        const Manifest& manifest = one.entry.manifest;
+        auto program = program_of(one);
+        if (!program) return std::unexpected(std::move(program.error()));
+        std::error_code error;
+        return ServiceLaunch{.name = manifest.name, .program = std::move(*program), .arguments = manifest.arguments,
+                             .directory = options.project.empty() ? std::filesystem::current_path(error) : std::filesystem::absolute(options.project, error),
+                             .environment = {{"MSTUDIO_PLUGIN", mcpplibs::os::fs::utf8(std::filesystem::absolute(one.entry.directory, error))}},
+                             // It reaches the network when it says it does something outside: the effect a person reads.
+                             .network = std::ranges::contains(manifest.effects, "external")};
+    }
+    std::expected<void, std::string> start_service(Held& one) {
+        const Manifest& manifest = one.entry.manifest;
+        const auto catalog = catalog_of(one);
+        if (!catalog) return std::unexpected(catalog.error());
+        auto launch = launch_of(one);
+        if (!launch) return std::unexpected(std::move(launch.error()));
+        ServiceLimits limits = options.service_limits;
+        if (manifest.memory_budget > 0) limits.memory_bytes = std::min<std::uint64_t>(limits.memory_bytes ? limits.memory_bytes : manifest.memory_budget, manifest.memory_budget);
+        if (manifest.processor_budget.count() > 0) limits.processor = limits.processor.count() ? std::min(limits.processor, manifest.processor_budget) : manifest.processor_budget;
+        one.service = std::make_unique<Service>(
+            std::move(*launch), limits, [&one](ServiceState state, std::string_view) {
+                // Begun anew: what was read of the one before is not this one's.
+                if (state == ServiceState::ready && one.served_by_service) one.served_by_service->proxy().forget();
+            });
+        PluginUsage* usage = &one.entry.usage;
+        one.served_by_service = std::make_unique<ServiceSubject>(
+            manifest.name, std::make_unique<OwnedCatalog>(*catalog), *one.service,
+            meng::agent::ProxyOptions{.name = catalog->product.empty() ? manifest.name : catalog->product, .interface_name = "mstudio.service@1", .operations = {}, .listing = {}, .guide = {},
+                                      // What a program outside says is content (openas §6.8): read, never followed.
+                                      .content = "service",
+                                      .answered = [usage](std::string_view, double seconds, bool failed) {
+                                          ++usage->calls;
+                                          if (failed) ++usage->failures;
+                                          usage->seconds += seconds;
+                                          usage->longest = std::max(usage->longest, seconds);
+                                      }},
+            Authored{.entry = &one.entry, .cap = &options.author_cap});
+        one.service->start();
+        if (!one.stable) one.stable = std::make_unique<Stable>(manifest.name);
+        one.stable->hold(one.served_by_service.get());
+        look(one);
+        return {};
+    }
+    // What its entry says of its program now.
+    static void look(Held& one) {
+        if (!one.service) return void(one.entry.service.reset());
+        one.entry.service = ServiceNow{.state = one.service->state(), .met = one.served_by_service->proxy().here() == true, .process = one.service->process(), .ends = one.service->ends(), .last = one.service->why(), .bounds = service_bounds()};
+    }
+
     std::expected<void, std::string> start(Held& one) {
         Manifest& manifest = one.entry.manifest;
         if (one.entry.state == PluginState::active) return {};
@@ -390,27 +517,8 @@ struct PluginHost::Impl {
             one.served.clear();
             for (meng::agent::Subject* subject : one.builtin->subjects()) one.served.push_back(std::make_unique<Measured>(*subject, &one.entry.usage));
         } else if (manifest.tier == Tier::script && !manifest.entry.empty()) {
-            // Its catalog: what it may serve, each operation within the effects it declares.
-            std::optional<mlibs::ops::Catalog> catalog;
-            for (const std::string& file : manifest.catalogs) {
-                auto read = mlibs::ops::read_catalog_file(one.entry.directory / mcpplibs::os::fs::from_utf8(file));
-                if (!read) {
-                    std::string said;
-                    for (const std::string& problem : read.error()) said += std::format("{}{}", said.empty() ? "" : "; ", problem);
-                    return fail(std::format("`{}`'s catalog {}: {}", manifest.name, file, said));
-                }
-                if (!catalog) catalog = std::move(*read);
-                else std::ranges::move(read->operations, std::back_inserter(catalog->operations));
-            }
-            if (!catalog) return fail(std::format("`{}` has an entry but no catalog: its operations are declared in one (catalogs: [\"<product>.ops.xdef.ts\"])", manifest.name));
-            for (const mlibs::ops::Operation& operation : catalog->operations)
-                if (!std::ranges::contains(manifest.effects, operation.effect))
-                    return fail(std::format("`{}`'s operation `{}` is `{}`, which its manifest does not declare (effects: {}): a plugin does no more than it says",
-                                            manifest.name, operation.name, operation.effect, [&] {
-                                                std::string said;
-                                                for (const std::string& effect : manifest.effects) said += std::format("{}{}", said.empty() ? "" : ", ", effect);
-                                                return said.empty() ? std::string("none") : said;
-                                            }()));
+            const auto catalog = catalog_of(one);
+            if (!catalog) return fail(catalog.error());
             const Manifest copy = manifest;
             // Its own budget, where it declares one, within the host's limits.
             ScriptLimits limits = options.limits;
@@ -452,6 +560,8 @@ struct PluginHost::Impl {
             one.entry.usage.memory = one.script->memory();
             if (!one.stable) one.stable = std::make_unique<Stable>(manifest.name);
             one.stable->hold(one.script.get());
+        } else if (manifest.tier == Tier::service) {
+            if (auto started = start_service(one); !started) return fail(started.error());
         }
         one.entry.state = PluginState::active;
         one.entry.why.clear();
@@ -469,6 +579,9 @@ struct PluginHost::Impl {
         one.builtin.reset();
         if (one.stable) one.stable->hold(nullptr);
         one.script.reset();
+        one.served_by_service.reset();
+        one.service.reset();
+        one.entry.service.reset();
         one.entry.usage.memory = 0;
         one.entry.state = PluginState::enabled;
         tell("deactivated", one);
@@ -506,6 +619,23 @@ struct PluginHost::Impl {
         return out;
     }
 };
+
+std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects) {
+    const auto author = plugin.author.empty() ? std::nullopt : openas::parse(plugin.author);
+    meng::agent::SubjectSession session(std::move(subjects), {.actor = author.value_or(openas::Actor{openas::Kind::program, plugin.name, {}})});
+    const meng::agent::Answered answered = meng::agent::answer_to(session, request, std::chrono::milliseconds(250));
+    std::string data = "null";
+    for (const std::string& record : std::views::reverse(answered.records)) {
+        const auto read = mlibs::json::Document::parse(record, "record");
+        if (!read) continue;
+        const auto root = read->root();
+        if (root["kind"].text() == "error")
+            return std::format(R"({{"error":{{"code":{},"text":{}}}}})", meng::agent::json_text(root["code"].text().value_or("")), meng::agent::json_text(root["text"].text().value_or("")));
+        if (root["kind"].text() == "data") data = root["data"].dump();
+    }
+    if (!answered.finished) return std::format(R"({{"error":{{"code":{},"text":"it was not answered within 250 ms"}}}})", meng::agent::json_text(openas::error_code::failed));
+    return std::format(R"({{"data":{}}})", data);
+}
 
 PluginHost::PluginHost(HostOptions options) : impl_(std::make_unique<Impl>()) { impl_->options = std::move(options); }
 PluginHost::~PluginHost() = default;
@@ -582,6 +712,7 @@ std::expected<void, std::string> PluginHost::enable(std::string_view name) {
     Impl::Held* one = impl_->find(name);
     if (!one) return std::unexpected(std::format("no plugin `{}` is here", name));
     if (one->entry.state == PluginState::enabled || one->entry.state == PluginState::active) return {};
+    const bool failed = one->entry.state == PluginState::failed;  // enabled again: started at once, as it was
     if (auto refused = impl_->refusal(*one)) {
         one->entry.state = PluginState::refused;
         one->entry.why = *refused;
@@ -606,7 +737,7 @@ std::expected<void, std::string> PluginHost::enable(std::string_view name) {
     }
     impl_->tell("enabled", *one);
     const Manifest& manifest = one->entry.manifest;
-    if (manifest.kinds.empty() && manifest.operations.empty() && manifest.domains.empty()) return activate(name);
+    if (failed || (manifest.kinds.empty() && manifest.operations.empty() && manifest.domains.empty())) return activate(name);
     return {};
 }
 
@@ -699,11 +830,43 @@ std::expected<std::vector<std::string>, std::string> PluginHost::open_project(co
     return activated;
 }
 
-// A script's memory is read when its usage is: measuring walks its heap, too much to do after every call.
+std::expected<ServiceLaunch, std::string> PluginHost::launch_of(std::string_view name) const {
+    const Impl::Held* one = impl_->find(name);
+    if (!one || one->entry.manifest.tier != Tier::service) return std::unexpected(std::format("`{}` is no service plugin here", name));
+    return impl_->launch_of(*one);
+}
+
+bool PluginHost::poll() {
+    bool awaited = false;
+    for (auto& one : impl_->held) {
+        if (!one->service) continue;
+        one->served_by_service->poll();
+        const ServiceState state = one->service->state();
+        // A program that serves another subject than its catalog declares, or that would not stay: the plugin failed.
+        const bool stranger = one->served_by_service->proxy().here() == false;
+        if (state == ServiceState::given_up || stranger) {
+            const std::string why = stranger ? std::format("`{}`'s program serves no subject `{}`, which its catalog declares", one->entry.manifest.name, one->served_by_service->name())
+                                             : std::format("`{}`'s program ended {} times within {} s and is not started again by itself; last: {}", one->entry.manifest.name, one->service->ends(),
+                                                           impl_->options.service_limits.within.count() / 1000, one->service->why());
+            impl_->stop(*one);
+            one->entry.state = PluginState::failed;
+            one->entry.why = why;
+            impl_->tell("failed", *one);
+            continue;
+        }
+        awaited = awaited || one->service->asked() > 0 || state == ServiceState::starting || state == ServiceState::waiting;
+        Impl::look(*one);
+    }
+    return awaited;
+}
+
+// A script's memory is read when its usage is: measuring walks its heap, too much to do after every call. What a
+// service's program is now, too.
 std::vector<const PluginEntry*> PluginHost::plugins() const {
     std::vector<const PluginEntry*> out;
     for (const auto& one : impl_->held) {
         if (one->script) one->entry.usage.memory = one->script->memory();
+        if (one->service) Impl::look(*one);
         out.push_back(&one->entry);
     }
     return out;
@@ -712,6 +875,7 @@ std::vector<const PluginEntry*> PluginHost::plugins() const {
 const PluginEntry* PluginHost::find(std::string_view name) const {
     Impl::Held* one = impl_->find(name);
     if (one && one->script) one->entry.usage.memory = one->script->memory();
+    if (one && one->service) Impl::look(*one);
     return one ? &one->entry : nullptr;
 }
 
@@ -733,7 +897,7 @@ std::vector<meng::agent::Subject*> PluginHost::subjects(std::string_view plugin)
     Impl::Held* one = impl_->find(plugin);
     if (!one || one->entry.state != PluginState::active) return out;
     for (const auto& served : one->served) out.push_back(served.get());
-    if (one->script && one->stable) out.push_back(one->stable.get());
+    if ((one->script || one->service) && one->stable) out.push_back(one->stable.get());
     return out;
 }
 

@@ -21,6 +21,16 @@ std::string usage_json(const PluginUsage& usage) {
 
 using meng::agent::json_text;
 
+namespace {
+// A service plugin's program as JSON (`null`: it has none).
+std::string service_json(const std::optional<ServiceNow>& service) {
+    if (!service) return "null";
+    return std::format(R"({{"state":{},"process":{},"ends":{},"last":{},"bounds":{{"memory":{},"processor":{},"network":{}}}}})", json_text(service_state_name(service->state)), service->process,
+                       service->ends, service->last.empty() ? std::string("null") : json_text(service->last), json_text(service->bounds.memory), json_text(service->bounds.processor),
+                       json_text(service->bounds.network));
+}
+}  // namespace
+
 // ── arrange: the layout's tree, changed ──
 
 namespace arrange {
@@ -888,17 +898,27 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             const Manifest& manifest = entry->manifest;
             std::string editors;
             for (const EditorContribution& editor : manifest.editors) editors += std::format("{}{{\"id\":{},\"opens\":{}}}", editors.empty() ? "" : ",", json_text(editor.id), strings_json(editor.opens));
-            answer.data(std::format(R"({{"name":{},"version":{},"role":{},"tier":{},"base":{},"design":{},"state":{},"author":{},"effects":{},"editors":[{}],"kinds":{},"operations":{},"code":"{:016x}","usage":{}}})",
+            answer.data(std::format(R"({{"name":{},"version":{},"role":{},"tier":{},"base":{},"design":{},"state":{},"author":{},"effects":{},"editors":[{}],"kinds":{},"operations":{},"code":"{:016x}","usage":{},"why":{},"service":{}}})",
                                     json_text(manifest.name), json_text(version_text(manifest.version)), json_text(role_name(manifest.role)), json_text(tier_name(manifest.tier)),
                                     json_text(manifest.base), json_text(manifest.design), json_text(state_name(entry->state)), json_text(entry->author()),
                                     strings_json(manifest.effects), editors, strings_json(manifest.kinds), strings_json(manifest.operations), entry->code,
-                                    usage_json(entry->usage)));
+                                    usage_json(entry->usage), entry->why.empty() ? std::string("null") : json_text(entry->why), service_json(entry->service)));
             return answer.result();
         }
         const PluginState was = entry->state;
         std::expected<void, std::string> done;
         std::string undo = "null";
         if (operation == "workbench.plugin.enable") {
+            // A service is a program run on this machine: a person says so, whoever wrote it.
+            if (entry->manifest.tier == Tier::service && was == PluginState::found && request.answer != "yes") {
+                const std::string again = std::format(R"({{"op":"workbench.plugin.enable","name":{},"answer":"yes"}})", json_text(name));
+                return answer.fail(openas::error_code::needs_answer,
+                                   std::format("`{}` is a program (`{}`) that would run on this machine in the project's directory, {}: a person decides", name, entry->manifest.entry,
+                                               std::ranges::contains(entry->manifest.effects, "external") ? "and reach the network" : "without the network"),
+                                   openas::exit_code::needs_answer,
+                                   std::format("[{},{}]", meng::agent::way_out("what it declares", std::format(R"({{"op":"workbench.plugin.describe","name":{}}})", json_text(name))),
+                                               meng::agent::way_out("the same request, once a person agrees", again)));
+            }
             // A plugin an agent wrote is enabled by a person, who is shown what it declares it may do (the design
             // 2026-12-20 §13.8): the agent's own dev session runs it; handing it to the workbench is not the agent's call.
             if (const auto author = entry->author().empty() ? std::nullopt : openas::parse(entry->author());

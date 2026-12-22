@@ -19,7 +19,9 @@
 //                                                     facets (meng.agent.design@1, :design), each decided as a reading
 //   → {"op":"place","of":"w","at":"w/n","position":[0,1,0]}   a world's node placed: the requests its placement names,
 //                                                     sent as the asker's, in one transaction
-//   → {"op":"world.observe","re":7, …}                one of them — decided first (meng.agent.control, openas)
+//   → {"op":"world.observe","re":7, …}                one of them — decided first (meng.agent.control, openas); with
+//                                                     `"changes":true` its result says what it changed and the
+//                                                     request that takes it back (who reaches it from elsewhere: :proxy)
 //
 // A program may carry catalogs of subjects it reaches elsewhere (a running application's `ui`, through `omui agent`):
 // `subjects` lists them apart (`carried`), `describe` and `find` cover them with the command that reaches each
@@ -272,9 +274,19 @@ private:
     std::shared_ptr<Pending>     open_;               // the transaction under way, if one
     // `begin`, `commit`, `discard`; `approvals`, `approve`.
     void transaction_request(const Request& request, Answer& answer);
+    void end_transaction(Pending& pending, bool discard, Answer& answer) const;
     void approvals_request(const Request& request, Answer& answer);
-    // The transaction's changes taken back, in reverse, but where another has written since. Answers how many.
-    std::size_t roll_back(Pending& pending);
+    // `then` once none of this participant's writes is under way: what acts on them has them all.
+    void after_writes(const Request& request, Answer& answer, void (SubjectSession::*then)(const Request&, Answer&));
+    // The transaction's changes taken back, in reverse, but where another has written since. `then` is told how many.
+    void roll_back(const Pending& pending, std::function<void(std::size_t taken)> then) const;
+    // Requests of this session's own, sent as its participant one after another: each once the one before has ended,
+    // at once or at the later safe point a subject elsewhere answers at (then the caller may be gone: they go on in a
+    // copy of this session). `whole`: the first not done ends them. `then` is told how many were done and the first
+    // error, with the session they were sent in.
+    struct Sequence;
+    using Sent = std::function<void(std::size_t done, const std::string& said, SubjectSession& session)>;
+    void in_order(std::vector<std::string> lines, bool reverting, bool whole, Sent then) const;
 };
 
 // A conversation over lines (a pipe, a file, a terminal): each line of `in` a request, each record of its

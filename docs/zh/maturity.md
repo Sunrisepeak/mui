@@ -23,7 +23,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | 例子 | 11 | 0 | 0 |
 | magent | 4 | 0 | 0 |
 | 构建插件（mcpp） | 1 | 0 | 0 |
-| mstudio | 2 | 10 | 2 |
+| mstudio | 2 | 11 | 2 |
 | oweb | 0 | 5 | 0 |
 | 作品（showcase） | 0 | 11 | 5 |
 | 官网 | 0 | 2 | 0 |
@@ -262,6 +262,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `mstudio.player` | [modules/projects/mstudio/apps/mstudio-player](../../modules/projects/mstudio/apps/mstudio-player) | 预览 |
 | `mstudio.page` | [modules/projects/mstudio/apps/mstudio-page](../../modules/projects/mstudio/apps/mstudio-page) | 实验 |
 | `mstudio.example.live_design` | [modules/projects/mstudio/examples/live-design](../../modules/projects/mstudio/examples/live-design) | 稳定 |
+| `mstudio.example.tables` | [modules/projects/mstudio/examples/tables](../../modules/projects/mstudio/examples/tables) | 预览 |
 | `mstudio.devtools` | [modules/projects/mstudio/tools/devtools](../../modules/projects/mstudio/tools/devtools) | 预览 |
 
 ### oweb

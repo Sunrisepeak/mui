@@ -285,8 +285,8 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 44> catalog{{
     {{"workbench.facts.verify", openas::Effect::read, false}, "Whether a book of facts is as its hash chain says: this workbench's (each line against its link, the whole against the head it holds), or a copy in a file against the head a participant kept — a line altered, moved, removed or added is found with its place", parameters_workbench_facts_verify, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_workbench_facts_verify},
     {{"workbench.facts.export", openas::Effect::reversible, false}, "This workbench's book of facts as a file a reader checks without it (each fact a line with its link), and the head to keep and check it against", parameters_workbench_facts_export, "json", meng::agent::control::Cost::bounded, "delete the file it names", false, false, false, examples_workbench_facts_export},
     {{"workbench.plugin.list", openas::Effect::read, false}, "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
-    {{"workbench.plugin.describe", openas::Effect::read, false}, "One plugin whole: its manifest, its contributions and effects, its state", parameters_workbench_plugin_describe, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_plugin_describe},
-    {{"workbench.plugin.enable", openas::Effect::reversible, false}, "Enable a plugin: checked against this host and its requirements, activated by what names it", parameters_workbench_plugin_enable, "json", meng::agent::control::Cost::bounded, "workbench.plugin.disable", false, false, false, examples_workbench_plugin_enable},
+    {{"workbench.plugin.describe", openas::Effect::read, false}, "One plugin whole: its manifest, its contributions and effects, its state and why; a service's program: its process, how often and why it ended, how its bounds are held", parameters_workbench_plugin_describe, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_plugin_describe},
+    {{"workbench.plugin.enable", openas::Effect::reversible, false}, "Enable a plugin: checked against this host and its requirements, activated by what names it. A person enables one an agent wrote, and one that is a program (a service): the request again with `answer`", parameters_workbench_plugin_enable, "json", meng::agent::control::Cost::bounded, "workbench.plugin.disable", false, false, false, examples_workbench_plugin_enable},
     {{"workbench.plugin.disable", openas::Effect::reversible, false}, "Disable a plugin, and those that require it", parameters_workbench_plugin_disable, "json", meng::agent::control::Cost::bounded, "workbench.plugin.enable", false, false, false, examples_workbench_plugin_disable},
     {{"workbench.plugin.reload", openas::Effect::reversible, false}, "Read a plugin again from where it was found and serve its change at once", parameters_workbench_plugin_reload, "json", meng::agent::control::Cost::bounded, "none: what it reads is its files; their history takes it back", false, false, false, examples_workbench_plugin_reload},
     {{"workbench.saved", openas::Effect::read, false}, "Whether the project's files are where they last: where that is (the disk, a page's own store), how many changed files are not there yet, and why a write failed", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
@@ -309,7 +309,7 @@ inline constexpr meng::agent::control::Guide guide{"Meng Studio's workbench: its
 // The listing (workbench.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "25813\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "26017\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "workbench",
@@ -415,10 +415,10 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "25813\0" "" R"li
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: where it goes (none: beside the book, facts.<count>.jsonl)"}}, "required": []}},
     {"name": "workbench.plugin.list", "description": "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
-    {"name": "workbench.plugin.describe", "description": "One plugin whole: its manifest, its contributions and effects, its state", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+    {"name": "workbench.plugin.describe", "description": "One plugin whole: its manifest, its contributions and effects, its state and why; a service's program: its process, how often and why it ended, how its bounds are held", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.plugin.describe","name":"notes"}],
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},
-    {"name": "workbench.plugin.enable", "description": "Enable a plugin: checked against this host and its requirements, activated by what names it", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "workbench.plugin.disable", "undoable": false, "cancellable": false, "result": "json",
+    {"name": "workbench.plugin.enable", "description": "Enable a plugin: checked against this host and its requirements, activated by what names it. A person enables one an agent wrote, and one that is a program (a service): the request again with `answer`", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "workbench.plugin.disable", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.plugin.enable","name":"notes"}],
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},
     {"name": "workbench.plugin.disable", "description": "Disable a plugin, and those that require it", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "workbench.plugin.enable", "undoable": false, "cancellable": false, "result": "json",
@@ -451,5 +451,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "25813\0" "" R"li
 }  // namespace mstudio::catalog::carried
 
 export namespace mstudio::catalog {
-inline constexpr std::string_view listing{carried::listing + 23, 25813};
+inline constexpr std::string_view listing{carried::listing + 23, 26017};
 }  // namespace mstudio::catalog

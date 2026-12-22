@@ -116,23 +116,10 @@ struct Project::Impl {
     // What a script plugin asks of the workbench is answered by a session over what the window holds now (the
     // workbench and the active plugins' subjects, asked at each request: a stopped plugin's are gone), as its author.
     [[nodiscard]] std::string answered(const Manifest& plugin, std::string_view request) const {
-        const auto author = plugin.author.empty() ? std::nullopt : openas::parse(plugin.author);
         std::vector<meng::agent::Subject*> held;
         if (workbench) held.push_back(workbench.get());
         if (plugins) std::ranges::copy(plugins->subjects(), std::back_inserter(held));
-        std::string data, code, text;
-        meng::agent::SubjectSession(held, {.actor = author.value_or(openas::Actor{openas::Kind::program, plugin.name, {}})}).request(request, [&](std::string_view record) {
-            auto parsed = mlibs::json::Document::parse(record, "record");
-            if (!parsed) return;
-            const auto root = parsed->root();
-            if (root["kind"].text() == "data" && data.empty()) data = root["data"].dump();
-            if (root["kind"].text() == "error") {
-                code = root["code"].text().value_or("");
-                text = root["text"].text().value_or("");
-            }
-        });
-        if (!code.empty()) return std::format(R"({{"error":{{"code":{},"text":{}}}}})", mlibs::json::quote(code), mlibs::json::quote(text));
-        return std::format(R"({{"data":{}}})", data.empty() ? std::string("null") : data);
+        return answer_plugin(plugin, request, std::move(held));
     }
 };
 
@@ -162,6 +149,8 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     impl.plugins = std::make_unique<PluginHost>(HostOptions{.workbench_major = workbench_major,
                                                                   .request = [&impl](const Manifest& plugin, std::string_view request) { return impl.answered(plugin, request); },
                                                                   .limits = {},
+                                                                  .service_limits = {},
+                                                                  .project = dir,
                                                                   .told = {},
                                                                   .author_cap = {}});
     PluginHost& plugins = *impl.plugins;

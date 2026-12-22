@@ -9,6 +9,7 @@ export import :envelope;
 export import :facts;
 export import :history;
 export import :pace;
+export import :proxy;
 export import :replay;
 export import :role;
 export import :host;
@@ -358,6 +359,9 @@ namespace meng::agent {
     void take_over(std::string_view subject, std::string_view address, std::string_view property, std::string_view by);
     std::size_t review(std::optional<std::uint64_t> batch, std::string_view subject, std::string_view at);
     void take_over_all(std::string_view by);
+    void begin(std::string_view actor);
+    void end(std::string_view actor);
+    void when_settled(std::string_view actor, std::function<void()> then);
     [[nodiscard]] bool changed_by_other_since(std::uint64_t since, std::string_view actor, std::string_view subject, std::string_view address, std::string_view property) const;
   };
 }
@@ -633,6 +637,7 @@ namespace meng::agent {
     [[nodiscard]] std::string_view code() const noexcept;
     void changed(std::string_view address, std::string_view property = {…}, std::string_view kind = "set", std::string_view value = {…});
     void undo(std::string_view request);
+    void tell_changes();
     struct Noted {
       struct Change {
         std::string address, property, kind, value;
@@ -852,6 +857,52 @@ namespace meng::agent {
     [[nodiscard]] std::span<const Input> all() const noexcept;
     void cut_after(std::uint64_t step);
   };
+}
+== meng.agent:proxy
+namespace meng::agent {
+  struct ProxyOptions {
+    std::string name;
+    std::string interface_name;
+    std::span<const control::CatalogEntry> operations;
+    std::string_view listing;
+    control::Guide guide;
+    std::chrono::milliseconds within{…};
+    std::chrono::milliseconds reading{…};
+    std::chrono::milliseconds every{…};
+    std::string content;
+    std::function<void(std::string_view operation, double seconds, bool failed)> answered;
+  };
+  class ProxySubject : public DesignSubject {
+    ProxySubject(Session& session, ProxyOptions options);
+    ~ProxySubject() override;
+    ProxySubject(const ProxySubject&) = delete;
+    ProxySubject& operator=(const ProxySubject&) = delete;
+    [[nodiscard]] std::expected<void, std::string> meet(std::chrono::milliseconds wait);
+    [[nodiscard]] std::optional<bool> here() const noexcept;
+    void drop(std::string_view why);
+    void forget();
+    [[nodiscard]] std::string_view name() const noexcept override;
+    [[nodiscard]] std::string_view interface_name() const noexcept override;
+    [[nodiscard]] Capabilities capabilities() const noexcept override;
+    [[nodiscard]] std::span<const control::CatalogEntry> operations() const noexcept override;
+    [[nodiscard]] std::string_view listing() const noexcept override;
+    [[nodiscard]] control::Guide guide() const noexcept override;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const Request& request, Answer& answer) override;
+    void poll() override;
+    [[nodiscard]] Design* design() noexcept override;
+    [[nodiscard]] Facets facets() const noexcept override;
+    [[nodiscard]] std::expected<std::vector<DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::vector<NodeKind> kinds() const override;
+    [[nodiscard]] std::expected<std::vector<DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::expected<DesignTime, std::string> time(std::string_view at) override;
+    [[nodiscard]] std::expected<Picture, std::string> preview(const PreviewAsk& ask) override;
+    [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+    [[nodiscard]] std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time) override;
+    [[nodiscard]] std::expected<std::vector<DesignPlacement>, std::string> placements(std::string_view of, double time) override;
+    [[nodiscard]] std::expected<std::vector<DesignAsset>, std::string> assets() override;
+  };
+  int serve(Session& session, std::istream& in, std::ostream& out);
 }
 == meng.agent:replay
 namespace meng::agent {

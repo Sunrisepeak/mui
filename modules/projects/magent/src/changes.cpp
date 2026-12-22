@@ -19,6 +19,20 @@ namespace {
 bool in_place(std::string_view inner, std::string_view outer) noexcept { return outer.empty() || within(inner, outer); }
 }  // namespace
 
+void Changes::begin(std::string_view actor) { ++under_way_[std::string(actor)].writes; }
+void Changes::end(std::string_view actor) {
+    const auto found = under_way_.find(actor);
+    if (found == under_way_.end() || --found->second.writes > 0) return;
+    // Taken out first: what waited may write itself.
+    const auto waiting = std::move(found->second.waiting);
+    under_way_.erase(found);
+    for (const auto& then : waiting) then();
+}
+void Changes::when_settled(std::string_view actor, std::function<void()> then) {
+    if (const auto found = under_way_.find(actor); found != under_way_.end()) return found->second.waiting.push_back(std::move(then));
+    then();
+}
+
 std::uint64_t Changes::publish(std::vector<Delta> batch) {
     if (batch.empty()) return 0;
     // A property set twice in one safe point is one change: its last value (and the first's place).

@@ -30,8 +30,15 @@ struct Reply {
 };
 
 Reply ask(agent::Session& session, std::string_view line) {
-    Reply out;
-    session.request(line, [&](std::string_view record) {
+    // Held by the answer too: one given up here may still come.
+    struct Coming {
+        Reply out;
+        bool ended = false;
+    };
+    const auto coming = std::make_shared<Coming>();
+    bool& ended = coming->ended;
+    session.request(line, [coming](std::string_view record) {
+        auto& [out, ended] = *coming;
         auto parsed = mlibs::json::Document::parse(record, "record");
         if (!parsed) return;
         const auto root = parsed->root();
@@ -42,9 +49,14 @@ Reply ask(agent::Session& session, std::string_view line) {
             out.text = root["text"].text().value_or("");
             out.ways = root["next"].size();
         }
-        if (kind == "result") out.done = root["exitCode"].integer() == 0;
+        if (kind == "result") out.done = root["exitCode"].integer() == 0, ended = true;
     });
-    return out;
+    // A service's answer may come later: the session pumped until it does.
+    for (const auto began = std::chrono::steady_clock::now(); !ended && std::chrono::steady_clock::now() - began < std::chrono::seconds(30);) {
+        session.poll();
+        if (!ended) std::this_thread::sleep_for(std::chrono::microseconds(200));
+    }
+    return coming->out;
 }
 
 std::optional<std::filesystem::path> manifest_in(const std::filesystem::path& directory, std::size_t* count = nullptr) {
@@ -81,9 +93,14 @@ struct Desk {
     std::string name, why;              // why it is not held, when it is not
 
     explicit Desk(std::filesystem::path where, const std::vector<Provided>& provided = {}) : directory(std::move(where)) {
+        // A service runs in its project: a copy of its fixtures.
+        std::error_code error;
+        if (std::filesystem::is_directory(directory / "fixtures", error)) project = fixtures();
         host = std::make_unique<PluginHost>(HostOptions{.workbench_major = workbench_major,
-                                                        .request = [this](const Manifest& plugin, std::string_view request) { return answered(plugin, request); },
+                                                        .request = [this](const Manifest& plugin, std::string_view request) { return answer_plugin(plugin, request, subjects()); },
                                                         .limits = {},
+                                                        .service_limits = {},
+                                                        .project = project,
                                                         .told = {},
                                                         .author_cap = {}});
         workbench = std::make_unique<Workbench>(Layout{}, *host);
@@ -112,6 +129,18 @@ struct Desk {
             return;
         }
         if (auto active = host->activate(name); !active) why = active.error();
+        if (held()) meet();
+    }
+    // A service answers once its program has started: waited for.
+    void meet() {
+        if (host->find(name)->manifest.tier != Tier::service) return;
+        const auto began = std::chrono::steady_clock::now();
+        while (host->find(name)->state == PluginState::active && !host->find(name)->service->met && std::chrono::steady_clock::now() - began < std::chrono::seconds(10)) {
+            (void)host->poll();
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
+        }
+        if (const PluginEntry* entry = host->find(name); entry->state != PluginState::active) why = entry->why;
+        else if (!entry->service->met) why = std::format("`{}`'s program answered nothing: {}", name, entry->service->last);
     }
     ~Desk() {
         workbench.reset();
@@ -169,15 +198,6 @@ struct Desk {
         return out;
     }
 
-private:
-    std::string answered(const Manifest& plugin, std::string_view request) {
-        const auto author = plugin.author.empty() ? std::nullopt : openas::parse(plugin.author);
-        auto asking = session(author.value_or(openas::Actor{openas::Kind::program, plugin.name, {}}));
-        const Reply reply = ask(*asking, request);
-        if (!reply.code.empty())
-            return std::format(R"({{"error":{{"code":{},"text":{}}}}})", agent::json_text(reply.code), agent::json_text(reply.text));
-        return std::format(R"({{"data":{}}})", reply.data.empty() ? std::string("null") : reply.data);
-    }
 };
 
 // A request an operation is asked with: its first example, or itself alone.
@@ -246,6 +266,9 @@ public:
         if (!inner_) return answer.fail(openas::error_code::failed, std::format("the plugin is not held: {}", desk_->why));
         inner_->operate(operation, request, answer);
     }
+    void poll() override {
+        if (inner_) inner_->poll();
+    }
     agent::Facets facets() const noexcept override { return design_ ? design_->facets() : agent::Facets{}; }
     agent::Sources* sources() noexcept override { return design_ ? design_->sources() : nullptr; }
     std::optional<Place> place_of(const agent::Request& request) const override { return design_ ? design_->place_of(request) : std::nullopt; }
@@ -277,8 +300,8 @@ void registered() {
     std::call_once(once, [] { omui::register_base_components(); });
 }
 
-constexpr std::array<std::string_view, 10> ids{"plugin.manifest",     "plugin.activate", "plugin.operations.decided", "plugin.commands.headless", "plugin.undo.restores",
-                                               "plugin.views.ids",    "plugin.budget",   "plugin.reload.state",       "plugin.author.excess",     "plugin.cases"};
+constexpr std::array<std::string_view, 11> ids{"plugin.manifest",     "plugin.activate", "plugin.operations.decided", "plugin.commands.headless", "plugin.undo.restores",
+                                               "plugin.views.ids",    "plugin.budget",   "plugin.reload.state",       "plugin.service.protocol", "plugin.author.excess", "plugin.cases"};
 
 }  // namespace
 
@@ -290,17 +313,19 @@ std::vector<std::string> capabilities(const std::filesystem::path& directory, co
     if (!file) return out;
     const auto manifest = load_manifest(*file);
     if (!manifest) return out;
-    if (manifest->tier == Tier::script) out.emplace_back("script");
+    if (manifest->tier != Tier::builtin) out.emplace_back("code");
+    if (manifest->tier == Tier::service) out.emplace_back("service");
     if (manifest->has_face()) out.emplace_back("face");
     if (!manifest->author.empty()) out.emplace_back("author");
     if (manifest->role == Role::domain) out.emplace_back("domain");
     if (cases_of(directory, manifest->name)) out.emplace_back("cases");
-    if (manifest->tier == Tier::script) {
+    if (manifest->tier != Tier::builtin) {
         Desk desk(directory, provided);
         if (agent::Subject* subject = desk.held() ? desk.plugin() : nullptr) {
             if (std::ranges::any_of(subject->operations(), [](const control::CatalogEntry& entry) { return entry.operation.effect != openas::Effect::read; }))
                 out.emplace_back("writes");
-            if (auto* design = subject->design(); design && design->sources()) out.emplace_back("state");
+            // What it keeps: a script's as its sources, a service's as the hash it gives.
+            if (auto* design = subject->design(); (design && design->sources()) || (manifest->tier == Tier::service && subject->state_hash() != 0)) out.emplace_back("state");
         }
     }
     return out;
@@ -327,7 +352,8 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                                      const auto read = load_manifest(*found);
                                      if (!check.that(read.has_value(), read ? std::string() : std::format("the manifest reads: {}", to_text(read.error())))) return;
                                      std::vector<std::string> named = read->catalogs;
-                                     if (!read->entry.empty()) named.push_back(read->entry);
+                                     // (A service's program may be one on PATH, or have the system's ending: `plugin.activate` starts it.)
+                                     if (!read->entry.empty() && read->tier != Tier::service) named.push_back(read->entry);
                                      std::ranges::copy(views_of(*read), std::back_inserter(named));
                                      for (const std::string& each : named) {
                                          std::error_code error;
@@ -337,7 +363,7 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                                      check.evidence("files", std::to_string(named.size()));
                                  }},
                                 at);
-            mlibs::cts::declare({.id = "plugin.activate", .contract = of, .level = Level::semantic, .needs = {"script"}, .body = [directory, provided](Check& check) {
+            mlibs::cts::declare({.id = "plugin.activate", .contract = of, .level = Level::semantic, .needs = {"code"}, .body = [directory, provided](Check& check) {
                                      Desk desk(directory, provided);
                                      if (!check.that(desk.held(), std::format("enabled and activated beside a workbench: {}", desk.why))) return;
                                      check.that(desk.entry()->state == PluginState::active, "it is active");
@@ -348,7 +374,7 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                                  }},
                                 at);
             mlibs::cts::declare(
-                {.id = "plugin.operations.decided", .contract = of, .level = Level::semantic, .needs = {"script"}, .body = [directory, provided](Check& check) {
+                {.id = "plugin.operations.decided", .contract = of, .level = Level::semantic, .needs = {"code"}, .body = [directory, provided](Check& check) {
                      Desk desk(directory, provided);
                      if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
                      agent::Subject* subject = desk.plugin();
@@ -374,7 +400,7 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                  }},
                 at);
             mlibs::cts::declare(
-                {.id = "plugin.commands.headless", .contract = of, .level = Level::semantic, .needs = {"script"}, .body = [directory, provided](Check& check) {
+                {.id = "plugin.commands.headless", .contract = of, .level = Level::semantic, .needs = {"code"}, .body = [directory, provided](Check& check) {
                      Desk desk(directory, provided);
                      if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
                      auto person = desk.session();
@@ -388,7 +414,7 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                  }},
                 at);
             mlibs::cts::declare(
-                {.id = "plugin.undo.restores", .contract = of, .level = Level::exact, .needs = {"script", "writes"}, .body = [directory, provided](Check& check) {
+                {.id = "plugin.undo.restores", .contract = of, .level = Level::exact, .needs = {"code", "writes"}, .body = [directory, provided](Check& check) {
                      Desk desk(directory, provided);
                      if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
                      auto person = desk.session();
@@ -444,7 +470,7 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                  }},
                 at);
             mlibs::cts::declare(
-                {.id = "plugin.budget", .contract = of, .level = Level::tolerance, .needs = {"script"}, .body = [directory, provided](Check& check) {
+                {.id = "plugin.budget", .contract = of, .level = Level::tolerance, .needs = {"code"}, .body = [directory, provided](Check& check) {
                      Desk desk(directory, provided);
                      if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
                      auto person = desk.session();
@@ -462,7 +488,7 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                  }},
                 at);
             mlibs::cts::declare(
-                {.id = "plugin.reload.state", .contract = of, .level = Level::exact, .needs = {"script", "state"}, .body = [directory, provided](Check& check) {
+                {.id = "plugin.reload.state", .contract = of, .level = Level::exact, .needs = {"code", "state"}, .body = [directory, provided](Check& check) {
                      Desk desk(directory, provided);
                      if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
                      {
@@ -476,11 +502,30 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                      const std::string before = desk.snapshot();
                      const auto reloaded = desk.host->reload(desk.name);
                      if (!check.that(reloaded.has_value(), std::format("it reloads: {}", reloaded ? std::string() : reloaded.error()))) return;
+                     desk.meet();
                      check.that(desk.plugin() != nullptr && desk.snapshot() == before, "reloaded, its state is the one before byte for byte");
                  }},
                 at);
             mlibs::cts::declare(
-                {.id = "plugin.author.excess", .contract = of, .level = Level::semantic, .needs = {"script", "author"}, .body = [directory, provided](Check& check) {
+                {.id = "plugin.service.protocol", .contract = of, .level = Level::semantic, .needs = {"service"}, .body = [directory, provided](Check& check) {
+                     // Its program alone, sent what no host would send: each request is answered and ended, and it serves on.
+                     Desk desk(directory, provided);
+                     if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
+                     const auto launch = desk.host->launch_of(desk.name);
+                     if (!check.that(launch.has_value(), launch ? std::string() : launch.error())) return;
+                     Service service(*launch, {});
+                     service.start();
+                     for (const std::string_view request : {R"({"op":"nothing.there"})", R"({"op":"tree","subject":"nobody"})", R"({"op":"subjects","at":[1,{"a":null}],"text":"\u0000\n\"é"})"}) {
+                         const Reply said = ask(service, request);
+                         check.that(said.done || !said.code.empty(), std::format("`{}` is answered, done or an error: {}", request, said.text));
+                     }
+                     check.that(ask(service, R"({"op":"subjects"})").data.contains(desk.plugin()->name()), "it serves on, naming its subject");
+                     check.that(service.ends() == 0, std::format("its program did not end: {}", service.why()));
+                     service.stop();
+                 }},
+                at);
+            mlibs::cts::declare(
+                {.id = "plugin.author.excess", .contract = of, .level = Level::semantic, .needs = {"code", "author"}, .body = [directory, provided](Check& check) {
                      Desk desk(directory, provided);
                      if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
                      const auto author = openas::parse(desk.entry()->manifest.author);
@@ -504,7 +549,7 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                  }},
                 at);
             mlibs::cts::declare(
-                {.id = "plugin.cases", .contract = of, .level = Level::semantic, .needs = {"script", "cases"}, .body = [directory, provided, name](Check& check) {
+                {.id = "plugin.cases", .contract = of, .level = Level::semantic, .needs = {"code", "cases"}, .body = [directory, provided, name](Check& check) {
                      const auto file = cases_of(directory, name);
                      if (!check.that(file.has_value(), "its cases are there")) return;
                      const auto read = load_cases(*file);

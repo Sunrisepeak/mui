@@ -67,6 +67,15 @@ void Answer::record(std::string_view kind, std::string_view members) {
     // A success says what to send next — whoever writes the result (a subject that speaks records writes its own).
     if (kind == "result" && !next_.empty() && (members.contains("\"exitCode\":0,") || members.ends_with("\"exitCode\":0")) && !members.contains("\"next\":"))
         line += std::format(",\"next\":{}", next_);
+    if (kind == "result" && tells_ && code_.empty() && !noted_->changes.empty()) {
+        line += ",\"changed\":[";
+        for (std::size_t index = 0; index < noted_->changes.size(); ++index) {
+            const Noted::Change& change = noted_->changes[index];
+            line += std::format("{}{{\"at\":{},\"property\":{},\"kind\":{}{}}}", index ? "," : "", json_text(change.address), json_text(change.property), json_text(change.kind),
+                                change.value.empty() ? std::string() : std::format(",\"value\":{}", change.value));
+        }
+        line += std::format("]{}", noted_->undo.empty() ? std::string() : std::format(",\"undo\":{}", noted_->undo));
+    }
     line += '}';
     reply_(line);
     if (kind == "result") {

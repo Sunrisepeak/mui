@@ -85,7 +85,8 @@ struct Manifest {
     std::string base = std::string(workbench_interface);
     std::string design;                 // a domain: the protocol it implements; a view: the one whose facets it reads
     std::vector<std::string> catalogs;  // its operations' catalogs (<product>.ops.xdef.ts), from its directory
-    std::string entry;                  // a script plugin's module (main.ts), from its directory
+    std::string entry;                  // a script plugin's module (main.ts), a service's program ("bin/tables", or a name on PATH), from its directory
+    std::vector<std::string> arguments; // a service's program's arguments
     std::vector<EditorContribution> editors;
     std::vector<PanelContribution> panels;
     std::vector<CardContribution> cards;
@@ -103,8 +104,9 @@ struct Manifest {
     // item 15): a plugin an agent wrote does no more than that agent may.
     std::string author;
     // What one call of it may take (`budget: { time: "50ms", memory: "8MB" }`): its script's limits, and what
-    // `mstudio plugin check` holds its calls to. Zero: the host's.
-    std::chrono::milliseconds time_budget{0};
+    // `mstudio plugin check` holds its calls to; a service's `memory` is its processes', its `processor` the processor
+    // time one run of its program may use. Zero: the host's.
+    std::chrono::milliseconds time_budget{0}, processor_budget{0};
     std::size_t memory_budget = 0;
 
     [[nodiscard]] bool has_face() const noexcept { return !editors.empty() || !panels.empty() || !cards.empty() || !widgets.empty(); }

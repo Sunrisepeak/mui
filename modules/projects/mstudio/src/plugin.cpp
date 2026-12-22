@@ -14,7 +14,7 @@ namespace mstudio {
 namespace {
 
 constexpr std::array plugin_fields = std::to_array<std::string_view>(
-    {"name", "version", "role", "tier", "base", "design", "catalogs", "entry", "contributes", "activation", "requires", "effects", "services", "author", "budget"});
+    {"name", "version", "role", "tier", "base", "design", "catalogs", "entry", "arguments", "contributes", "activation", "requires", "effects", "services", "author", "budget"});
 constexpr std::array contribution_fields = std::to_array<std::string_view>({"editors", "panels", "cards", "widgets", "importers", "exporters", "settings"});
 constexpr std::array activation_fields = std::to_array<std::string_view>({"kinds", "operations", "domains"});
 constexpr std::array places = std::to_array<std::string_view>({"left", "right", "bottom", "floating"});
@@ -197,6 +197,7 @@ std::expected<Manifest, std::vector<Problem>> read_manifest(std::string_view sna
     manifest.design = reader.text(plugin["design"], "the design protocol", false);
     manifest.catalogs = reader.texts(plugin["catalogs"], "its catalogs");
     manifest.entry = reader.text(plugin["entry"], "its entry", false);
+    manifest.arguments = reader.texts(plugin["arguments"], "its program's arguments");
     manifest.effects = reader.texts(plugin["effects"], "its effects");
     for (std::size_t index = 0; index < manifest.effects.size(); ++index)
         if (!openas::parse_effect(manifest.effects[index])) reader.add(plugin["effects"][index], "an effect is openas's: read, reversible, irreversible or external");
@@ -206,10 +207,14 @@ std::expected<Manifest, std::vector<Problem>> read_manifest(std::string_view sna
         reader.add(plugin["author"], "its author is an actor as openas writes one", "\"agent:helper\", \"person:ana\"");
     if (const auto budget = plugin["budget"]) {
         if (!budget.is_object()) reader.add(budget, "its budget is an object", "budget: { time: \"50ms\", memory: \"8MB\" }");
-        reader.fields(budget, std::to_array<std::string_view>({"time", "memory"}), "a budget");
+        reader.fields(budget, std::to_array<std::string_view>({"time", "memory", "processor"}), "a budget");
         if (const std::string time = reader.text(budget["time"], "a call's time", false); !time.empty()) {
             if (const auto parsed = parse_time(time)) manifest.time_budget = *parsed;
             else reader.add(budget["time"], "a call's time is a number of ms or s", "\"50ms\"");
+        }
+        if (const std::string processor = reader.text(budget["processor"], "its processor time", false); !processor.empty()) {
+            if (const auto parsed = parse_time(processor)) manifest.processor_budget = *parsed;
+            else reader.add(budget["processor"], "its processor time is a number of ms or s", "\"60s\"");
         }
         if (const std::string memory = reader.text(budget["memory"], "its memory", false); !memory.empty()) {
             if (const auto parsed = parse_size(memory)) manifest.memory_budget = *parsed;
@@ -277,6 +282,8 @@ std::expected<Manifest, std::vector<Problem>> read_manifest(std::string_view sna
     if (manifest.role == Role::service && manifest.has_face()) reader.add(plugin["contributes"], "a service plugin has no face", "role: \"view\" for a plugin with editors or panels");
     if (manifest.role == Role::view && !manifest.has_face()) reader.add(plugin["role"], "a view plugin contributes an editor, a panel, a card or a widget");
     if (manifest.role == Role::domain && manifest.design.empty()) reader.add(plugin["design"], "a domain plugin names the protocol it implements", "design: \"meng.agent.design@1\"");
+    if (manifest.tier == Tier::service && manifest.entry.empty()) reader.add(plugin["entry"], "a service names its program", "entry: \"bin/tables\"");
+    if (manifest.tier != Tier::service && !manifest.arguments.empty()) reader.add(plugin["arguments"], "arguments are a service's program's");
     if (manifest.tier == Tier::script && manifest.entry.empty() && !manifest.has_face())
         reader.add(plugin["entry"], "a script plugin has an entry module or views", "entry: \"main.ts\"");
     if (!manifest.base.empty()) {

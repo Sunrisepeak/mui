@@ -16,6 +16,7 @@ export import :envelope;
 export import :facts;
 export import :history;
 export import :pace;
+export import :proxy;
 export import :replay;
 export import :role;
 export import :host;

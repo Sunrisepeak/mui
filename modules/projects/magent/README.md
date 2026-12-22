@@ -10,6 +10,7 @@ A program states what it can do once, as data. magent serves that to people and 
 |---|---|---|
 | **One catalog, three entries**: a command line, MCP and the protocol, no tool code per program | stable | [host_test](tests/host_test.cpp) |
 | **Decided before it runs**: by the operation's effect, the actor and the session (openas) | stable | [policy_test](modules/control/tests/policy_test.cpp) |
+| **A subject anywhere is a subject here**: one in another process or on another machine is held through a session with its operations, its design's facets and its undo; the kernel's design suite passes through it | preview | [proxy_test](modules/cts/tests/proxy_test.cpp) |
 | **Served at the owner's safe point**: no request touches the owner's state from another thread | stable | [endpoint_test](tests/endpoint_test.cpp) |
 | **No skill needed**: `describe` and `find` answer from the catalog; every error carries its ways out | stable | [subject_test](tests/subject_test.cpp) |
 | **One suite for every subject**: the eight native properties, for an interface, a world, a stage or a frame | stable | [contract_test](modules/cts/tests/contract_test.cpp) |

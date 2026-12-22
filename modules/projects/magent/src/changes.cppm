@@ -85,6 +85,12 @@ public:
     std::size_t review(std::optional<std::uint64_t> batch, std::string_view subject, std::string_view at);
     // Every open transaction taken over (`stop`): each is dropped at its owner's next request.
     void take_over_all(std::string_view by);
+    // A write under way: its answer may come later (a subject in another process, on another machine), and only then is
+    // it in the book. What acts on an actor's writes — `undo`, `commit`, `discard` — waits until none of its is:
+    // `when_settled` calls back at once when there is none, else as the last one ends.
+    void begin(std::string_view actor);
+    void end(std::string_view actor);
+    void when_settled(std::string_view actor, std::function<void()> then);
     // Whether another than `actor` changed this place after `since` (what a transaction's rollback leaves alone).
     [[nodiscard]] bool changed_by_other_since(std::uint64_t since, std::string_view actor, std::string_view subject, std::string_view address, std::string_view property) const;
 
@@ -94,6 +100,11 @@ private:
     std::deque<Delta> kept_;
     std::set<std::uint64_t> reverting_;
     std::vector<std::weak_ptr<Pending>> open_;
+    struct UnderWay {
+        std::size_t writes = 0;
+        std::vector<std::function<void()>> waiting;
+    };
+    std::map<std::string, UnderWay, std::less<>> under_way_;  // by actor, in its short form
 };
 
 }  // namespace meng::agent

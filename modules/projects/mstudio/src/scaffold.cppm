@@ -37,7 +37,7 @@ struct TemplateFile {
 };
 
 // The files of a new plugin. Error: a name that is none, or a tier the template is not (it writes script plugins:
-// a built-in plugin is C++ linked into a program; a service a process of its own, which this host does not run yet).
+// a built-in plugin is C++ linked into a program; a service a program of its own: examples/tables is one).
 [[nodiscard]] std::expected<std::vector<TemplateFile>, std::string> plugin_template(const PluginTemplate& ask);
 // Those files written into `directory`, which must not hold any of them yet: the paths written. Error: why not.
 [[nodiscard]] std::expected<std::vector<std::filesystem::path>, std::string> write_plugin(const std::filesystem::path& directory, const PluginTemplate& ask);

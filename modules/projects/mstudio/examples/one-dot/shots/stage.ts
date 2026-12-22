@@ -32,7 +32,7 @@ export const ORANGE = "#ff8a3d";
 /** A lit letter gives off a little of its colour; most of its light is a lamp before it, unseen, on its face and the water. */
 export const GLOWS = 0.24;
 export const lamps = (lit = true): WorldNode[] =>
-  LETTERS.map((_, index) => ({ id: `lamp-${index}`, mesh: { sphere: 0.02 }, hidden: true, color: lit ? COLOURS[index] : "#000000", glow: 2, reach: 24, at: [X[index], 5, STEM.front + 7] }));
+  LETTERS.map((_, index) => ({ id: `lamp-${index}`, mesh: { sphere: 0.02 }, hidden: true, color: lit ? COLOURS[index] : "#000000", glow: 1.7, reach: 24, at: [X[index], 5, STEM.front + 7] }));
 
 export const word = (lit = false, colour = "#0e1220"): WorldNode[] =>
   LETTERS.map((letter, index) => ({
@@ -61,7 +61,7 @@ export const ring = ([x, z]: [number, number], from: number, { speed = 5, height
   const off = `sqrt((x-(${cut(x)}))^2+(z-(${cut(z)}))^2)`;
   return `+${height}*exp(-((${off}-${speed}*(t-${from}))/${width})^2-${cut(0.9 / speed)}*${off})`;
 };
-export const water: WorldNode = { id: "water", mesh: { box: [240, 0.1, 240] }, color: "#05070f", roughness: 0.3, at: [0, -0.1, -40] };
+export const water: WorldNode = { id: "water", mesh: { box: [240, 0.1, 240] }, color: "#05070f", roughness: 0.22, at: [0, -0.1, -40] };
 
 // ── the one who carries it ──
 export const figure = (at: Vec3, turn: number, character: NonNullable<WorldNode["character"]>, hidden = false): WorldNode => ({
@@ -109,6 +109,6 @@ export const shot = (seconds: number, eye: NonNullable<NonNullable<Animation["wo
     grade: { contrast: 1.08, saturation: 0.94, shadows: "#8fa6ff", lights: "#fff0dd" }, grain: 0.035,
   },
   objects: [],
-  world: { camera: eye, light, ambient: "#0a1024", shadows: true, nodes },
+  world: { camera: eye, light, ambient: "#0a1024", shadows: true, reflections: true, nodes },
   program: parallel(wait(seconds), ...steps),
 });

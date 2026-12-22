@@ -1,0 +1,462 @@
+== meng.audio
+export import :mix;
+export import :music;
+== meng.audio.matter
+export import meng.audio;
+export import meng.matter;
+namespace meng::audio::matter {
+  enum class Shape : std::uint8_t { strike, crumble, sizzle };
+  struct Recipe {
+    std::string event;
+    Shape shape = Shape::strike;
+    float gain = 1;
+    float again = 0;
+  };
+  [[nodiscard]] std::span<const Recipe> standard_recipes() noexcept;
+  struct Heard {
+    std::string_view event;
+    std::uint32_t material = 0;
+    float strength = 1;
+    float pan = 0;
+    std::int64_t at = 0;
+  };
+  struct Ear {
+    std::uint32_t width = 1;
+    float at = 0, reach = 32;
+    std::int64_t when = 0;
+  };
+  [[nodiscard]] Sound sound_of(const meng::matter::Program& program, std::uint32_t material, const Recipe& recipe);
+  class Sounds {
+    [[nodiscard]] static std::expected<Sounds, std::string> make(const meng::matter::Program& program, Mixer& mixer, std::span<const Recipe> recipes = standard_recipes());
+    bool hear(const Heard& heard) noexcept;
+    std::uint32_t hear(std::span<const meng::matter::Event> events, const Ear& ear) noexcept;
+    std::uint32_t hear(std::span<const meng::matter::Impact> impacts, const Ear& ear, float full = 60) noexcept;
+    [[nodiscard]] std::int32_t sound(std::string_view event, std::uint32_t material) const noexcept;
+    [[nodiscard]] std::size_t count() const noexcept;
+  };
+}
+== meng.audio.space
+export import meng.audio;
+export import mlibs.math;
+export import mlibs.geom;
+namespace meng::audio::space {
+  using mlibs::math::Mat4;
+  using mlibs::math::Vec3;
+  struct Listener {
+    Vec3 at{…};
+    Vec3 forward{…}, up{…};
+    float head = 0.0875f;
+  };
+  struct Wall {
+    const mlibs::geom::Mesh* mesh = nullptr;
+    const mlibs::geom::Bvh* tree = nullptr;
+    Mat4 place;
+    float through = 0.1f;
+    float bright = 1000;
+  };
+  struct Options {
+    std::string bus = "sfx";
+    float speed = 343;
+    float reference = 1;
+    float air = 100;
+    std::uint32_t most = 64;
+    std::uint32_t most_walls = 8;
+  };
+  using EmitterId = std::uint32_t;
+  struct Reach {
+    float distance = 0;
+    float azimuth = 0;
+    float elevation = 0;
+    float delay = 0;
+    std::uint32_t walls = 0;
+    float through = 1;
+    float bright = 20000;
+    float level = 0;
+  };
+  [[nodiscard]] Reach reach(const Listener& listener, Vec3 at, std::span<const Wall> walls, const Options& options = {…}) noexcept;
+  struct Heard {
+    EmitterId id = 0;
+    std::uint32_t sound = 0;
+    std::string_view name, cause;
+    float distance = 0;
+    float azimuth = 0;
+    float elevation = 0;
+    float delay = 0;
+    float doppler = 1;
+    std::uint32_t walls = 0;
+    float left = -200, right = -200;
+    bool arrived = false;
+  };
+  class Space final : public Source {
+    [[nodiscard]] static std::expected<std::shared_ptr<Space>, std::string> make(Mixer& mixer, Options options = {…});
+    std::uint32_t add(const Sound& sound);
+    [[nodiscard]] std::expected<EmitterId, std::string> emit(std::uint32_t sound, Vec3 at, float gain = 1, std::string cause = {…});
+    bool move(EmitterId id, Vec3 at) noexcept;
+    void listen(const Listener& listener) noexcept;
+    void walls(std::span<const Wall> walls) noexcept;
+    void render(std::int64_t clock, std::int32_t frames, std::span<const BusBlock> buses) noexcept override;
+    [[nodiscard]] std::span<const Heard> heard() const noexcept;
+    [[nodiscard]] std::size_t sounding() const noexcept;
+    [[nodiscard]] std::int32_t rate() const noexcept;
+    Space(Options options, std::int32_t rate, std::int32_t bus) : options_(std::move(options)), rate_(rate), bus_(bus);
+  };
+}
+== meng.audio:mix
+namespace meng::audio {
+  inline constexpr std::int32_t block_frames = 128;
+  enum class Wave : std::uint8_t { sine, triangle, square, saw, noise, recording };
+  enum class FilterKind : std::uint8_t { none, lowpass, highpass, bandpass };
+  struct Envelope {
+    float attack = 0.002f;
+    float hold = 0;
+    float decay = 0.1f;
+    float sustain = 0;
+    float release = 0.02f;
+  };
+  struct Layer {
+    Wave wave = Wave::sine;
+    float at = 0;
+    float length = 0.2f;
+    std::array<float, 2> pitch{…};
+    Envelope envelope;
+    FilterKind filter = FilterKind::none;
+    std::array<float, 2> cutoff{…};
+    float q = 0.707f;
+    float gain = 1;
+    float pan = 0;
+    float drive = 0;
+    std::uint32_t seed = 1;
+    std::string recording;
+    std::array<float, 2> speed{…};
+  };
+  struct Sound {
+    std::string name;
+    std::vector<Layer> layers;
+    float gain = 1;
+    std::string bus = "sfx";
+    [[nodiscard]] float length() const noexcept;
+  };
+  struct Problem {
+    std::string file;
+    int line = 0, column = 0;
+    std::string message, hint;
+    std::string at;
+    [[nodiscard]] std::string text() const;
+  };
+  [[nodiscard]] std::expected<std::vector<Sound>, std::vector<Problem>> read_sounds(std::string_view text, std::string_view file);
+  [[nodiscard]] std::string write_sounds(std::span<const Sound> sounds);
+  class Effect {
+    virtual ~Effect() = default;
+    virtual void process(std::span<float> left, std::span<float> right, std::int32_t rate) noexcept = 0;
+  };
+  [[nodiscard]] std::unique_ptr<Effect> filter(FilterKind kind, float cutoff, float q = 0.707f);
+  [[nodiscard]] std::unique_ptr<Effect> echo(float time, float feedback, float wet, std::int32_t rate);
+  enum class EffectKind : std::uint8_t { lowpass, highpass, bandpass, echo, reverb, chorus };
+  struct EffectSpec {
+    EffectKind kind = EffectKind::reverb;
+    float wet = 0.3f, dry = 1;
+    float cutoff = 2000, q = 0.707f;
+    float time = 0.25f;
+    float beats = 0;
+    float feedback = 0.3f;
+    bool pingpong = false;
+    float size = 0.75f;
+    float damping = 0.4f;
+    float width = 1;
+    float predelay = 0.01f;
+    float delay = 0.012f;
+    float depth = 0.003f;
+    float rate = 0.5f;
+    std::int32_t voices = 2;
+    bool operator==(const EffectSpec&) const = default;
+  };
+  [[nodiscard]] std::unique_ptr<Effect> effect(const EffectSpec& spec, std::int32_t rate, double beat = 0.5);
+  struct Duck {
+    std::string key;
+    float depth = 0.5f;
+    float threshold = 0.25f;
+    float attack = 0.005f;
+    float release = 0.2f;
+    bool operator==(const Duck&) const = default;
+  };
+  struct BusBlock {
+    std::span<float> left, right;
+  };
+  class Source {
+    virtual ~Source() = default;
+    virtual void render(std::int64_t clock, std::int32_t frames, std::span<const BusBlock> buses) noexcept = 0;
+  };
+  class GainSource {
+    GainSource() noexcept = default;
+    GainSource(std::nullptr_t) noexcept;
+    GainSource(const GainSource&) noexcept = default;
+    GainSource& operator=(const GainSource&) noexcept = default;
+    GainSource(GainSource&& other) noexcept : rate_(std::exchange(other.rate_, 0)), owner_(std::move(other.owner_)), sample_(std::exchange(other.sample_, nullptr));
+    GainSource& operator=(GainSource&& other) noexcept;
+    template<class T> requires requires(const T& value, std::int64_t first, std::span<float> values);
+    GainSource(std::shared_ptr<T> source) noexcept : rate_(source ? source->rate() : 0), owner_(std::move(source));
+    [[nodiscard]] explicit operator bool() const noexcept;
+    [[nodiscard]] std::int32_t rate() const noexcept;
+    void sample(std::int64_t first, std::span<float> values) const noexcept;
+  };
+  enum class AutomationError : std::uint8_t { unknown_bus, rate_mismatch };
+  struct LimiterStats {
+    float deepest = 1;
+    std::int64_t frames = 0;
+  };
+  struct Options {
+    std::int32_t rate = 48000;
+    std::int32_t voices = 48;
+    std::int32_t queue = 256;
+    float ceiling = 0.89f;
+  };
+  class Mixer {
+    explicit Mixer(Options options = {…});
+    ~Mixer();
+    Mixer(const Mixer&) = delete;
+    Mixer& operator=(const Mixer&) = delete;
+    std::int32_t add(const Sound& sound);
+    [[nodiscard]] std::int32_t find(std::string_view name) const noexcept;
+    void add_recording(std::string_view name, std::span<const float> samples, std::int32_t rate);
+    void bus_gain(std::string_view bus, float gain);
+    [[nodiscard]] std::expected<void, AutomationError> automate_gain(std::string_view bus, GainSource source);
+    void add_effect(std::string_view bus, std::unique_ptr<Effect> effect);
+    std::int32_t bus(std::string_view name);
+    void route(std::string_view bus, std::string_view to);
+    void duck(std::string_view bus, const Duck& duck);
+    void add_source(std::shared_ptr<Source> source);
+    bool play(std::int32_t sound, std::int64_t at, float gain = 1, float pan = 0, float pitch = 1) noexcept;
+    void render(std::span<float> out) noexcept;
+    [[nodiscard]] std::int64_t clock() const noexcept;
+    [[nodiscard]] std::int32_t rate() const noexcept;
+    [[nodiscard]] std::int32_t sounding() const noexcept;
+    [[nodiscard]] std::int64_t begun() const noexcept;
+    [[nodiscard]] LimiterStats limiter() const noexcept;
+  };
+  [[nodiscard]] std::vector<float> render(Mixer& mixer, std::int64_t frames);
+  [[nodiscard]] std::vector<float> mono(const Sound& sound, std::int32_t rate);
+  [[nodiscard]] std::vector<std::byte> wav(std::span<const float> interleaved, std::int32_t rate, bool float32 = false, std::int32_t channels = 2);
+  struct Recording {
+    std::vector<float> samples;
+    std::int32_t rate = 48000;
+  };
+  [[nodiscard]] std::expected<Recording, std::string> read_wav(std::span<const std::byte> file);
+  struct Take {
+    std::int64_t begin = 0, end = 0;
+    float peak = 0;
+    double rms = -200;
+    double pitch = 0;
+    double voiced = 0;
+    double brightness = 0;
+  };
+  [[nodiscard]] std::vector<Take> takes(const Recording& recording, double threshold = -40, double gap = 0.12, double pad = 0.01);
+  [[nodiscard]] std::uint64_t hash(std::span<const float> samples) noexcept;
+  [[nodiscard]] float peak(std::span<const float> samples) noexcept;
+  struct Levels {
+    float peak = 0;
+    double rms = -200;
+    double loudness = -200;
+    std::array<double, 5> bands{…};
+    double correlation = 1;
+  };
+  [[nodiscard]] Levels levels(std::span<const float> interleaved, std::int32_t rate);
+}
+== meng.audio:music
+namespace meng::audio {
+  inline constexpr std::int32_t whole_ticks = 3840;
+  enum class Engine : std::uint8_t { analog, fm, pluck, drum, };
+  struct Adsr {
+    float attack = 0.005f, decay = 0.3f, sustain = 0.8f, release = 0.2f;
+    bool operator==(const Adsr&) const = default;
+  };
+  struct Osc {
+    Wave wave = Wave::saw;
+    std::int32_t unison = 1;
+    float detune = 0;
+    float spread = 0.5f;
+    float width = 0.5f;
+    float pwm = 0;
+    float pwm_rate = 0.5f;
+    float sub = 0;
+    float noise = 0;
+    bool operator==(const Osc&) const = default;
+  };
+  struct Fm {
+    float ratio = 1;
+    float index = 2;
+    float sustain = 0;
+    float decay = 0.5f;
+    float feedback = 0;
+    bool operator==(const Fm&) const = default;
+  };
+  struct Pluck {
+    float brightness = 0.6f;
+    float decay = 2;
+    float pick = 0.15f;
+    bool operator==(const Pluck&) const = default;
+  };
+  struct Drum {
+    float tone = 1;
+    float pitch = 60;
+    float from = 3;
+    float sweep = 0.04f;
+    float decay = 0.4f;
+    float modes = 0;
+    float noise = 0;
+    float noise_decay = 0.1f;
+    float metal = 0;
+    float click = 0;
+    std::int32_t bursts = 1;
+    bool operator==(const Drum&) const = default;
+  };
+  struct PatchFilter {
+    FilterKind kind = FilterKind::none;
+    float cutoff = 8000, q = 0.707f;
+    float envelope = 0;
+    float keytrack = 0;
+    Adsr adsr{…};
+    bool operator==(const PatchFilter&) const = default;
+  };
+  struct Vibrato {
+    float depth = 0;
+    float rate = 5;
+    float delay = 0.3f;
+    bool operator==(const Vibrato&) const = default;
+  };
+  struct Patch {
+    std::string name;
+    std::string base;
+    Engine engine = Engine::analog;
+    Adsr amp;
+    Osc osc;
+    Fm fm;
+    Pluck pluck;
+    Drum drum;
+    PatchFilter filter;
+    Vibrato vibrato;
+    float glide = 0.06f;
+    float drive = 0;
+    float gain = 1;
+    bool operator==(const Patch&) const = default;
+  };
+  [[nodiscard]] std::span<const Patch> builtin_patches();
+  struct Send {
+    std::string bus;
+    float level = 0;
+    bool operator==(const Send&) const = default;
+  };
+  struct Instrument {
+    std::string name, patch;
+    std::string bus;
+    float gain = 1, pan = 0;
+    float legato = 0.9f;
+    float humanize = 0;
+    std::int32_t transpose = 0;
+    std::int32_t voices = 8;
+    std::vector<Send> sends;
+    std::string gate;
+    std::string choke;
+    bool operator==(const Instrument&) const = default;
+  };
+  struct MusicBus {
+    std::string name;
+    std::string to;
+    float gain = 1;
+    std::vector<EffectSpec> effects;
+    std::optional<Duck> duck;
+    bool operator==(const MusicBus&) const = default;
+  };
+  struct Lane {
+    std::string instrument;
+    std::string steps;
+    bool operator==(const Lane&) const = default;
+  };
+  struct Pattern {
+    std::string name;
+    std::string instrument;
+    std::string notes;
+    std::vector<Lane> lanes;
+    std::int32_t step = 0;
+    float swing = 0;
+    bool operator==(const Pattern&) const = default;
+  };
+  struct MusicLayer {
+    std::string pattern;
+    std::string instrument;
+    std::array<float, 2> intensity{…};
+    std::int32_t at = 0, times = 0, transpose = 0;
+    float gain = 1;
+    bool operator==(const MusicLayer&) const = default;
+  };
+  struct Section {
+    std::string name;
+    std::int32_t bars = 4;
+    std::vector<MusicLayer> layers;
+    bool operator==(const Section&) const = default;
+  };
+  struct Arrangement {
+    std::vector<std::string> intro, loop, outro;
+    bool operator==(const Arrangement&) const = default;
+  };
+  struct Music {
+    std::string name = "music";
+    std::string doc;
+    float tempo = 120;
+    std::array<std::int32_t, 2> meter{…};
+    float gain = 1;
+    std::vector<Patch> patches;
+    std::vector<Instrument> instruments;
+    std::vector<MusicBus> buses;
+    std::vector<Pattern> patterns;
+    std::vector<Section> sections;
+    Arrangement arrangement;
+    [[nodiscard]] std::int32_t bar_ticks() const noexcept;
+    [[nodiscard]] double beat_seconds() const noexcept;
+    [[nodiscard]] double bar_seconds() const noexcept;
+    [[nodiscard]] std::int32_t bars(std::span<const std::string> sections) const noexcept;
+    bool operator==(const Music&) const = default;
+  };
+  struct Hit {
+    std::int32_t tick = 0, length = 0;
+    std::int32_t key = -1, to = -1;
+    float velocity = 0.8f;
+    std::int32_t lane = -1;
+    bool operator==(const Hit&) const = default;
+  };
+  struct Hits {
+    std::vector<Hit> hits;
+    std::int32_t bars = 0;
+  };
+  [[nodiscard]] std::expected<Hits, std::vector<Problem>> hits(const Pattern& pattern, const Music& music);
+  [[nodiscard]] std::expected<Music, std::vector<Problem>> read_music(std::string_view text, std::string_view file);
+  [[nodiscard]] std::string write_music(const Music& music);
+  [[nodiscard]] std::vector<EffectSpec> read_effects(const mlibs::json::Document& document, const mlibs::json::Node& list, std::vector<Problem>& problems);
+  [[nodiscard]] std::string write_effect(const EffectSpec& effect);
+  class Sequencer final : public Source {
+    [[nodiscard]] static std::expected<std::shared_ptr<Sequencer>, std::vector<Problem>> attach(const Music& music, Mixer& mixer);
+    ~Sequencer() override;
+    Sequencer(const Sequencer&) = delete;
+    Sequencer& operator=(const Sequencer&) = delete;
+    void start(std::int64_t at) noexcept;
+    void finish() noexcept;
+    void set_intensity(float intensity) noexcept;
+    void set_gain(float gain) noexcept;
+    void mute(std::string_view instrument, bool muted = true);
+    [[nodiscard]] float intensity() const noexcept;
+    [[nodiscard]] std::int64_t bars() const noexcept;
+    [[nodiscard]] bool playing() const noexcept;
+    [[nodiscard]] std::int32_t sounding() const noexcept;
+    [[nodiscard]] std::int64_t bar_sample(std::int64_t bar) const noexcept;
+    [[nodiscard]] const Music& music() const noexcept;
+    void render(std::int64_t clock, std::int32_t frames, std::span<const BusBlock> buses) noexcept override;
+  };
+  struct Cue {
+    double at = 0;
+    float intensity = 1;
+  };
+  struct MusicRender {
+    std::vector<float> samples;
+    LimiterStats limiter;
+  };
+  [[nodiscard]] std::expected<MusicRender, std::vector<Problem>> render_music(const Music& music, double seconds, std::span<const Cue> cues = {…}, std::span<const std::string> solo = {…}, Options options = {…});
+}

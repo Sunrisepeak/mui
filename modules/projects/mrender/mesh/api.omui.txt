@@ -189,6 +189,8 @@ namespace mrender::mesh {
     std::uint32_t occlusion_rays = 0;
     float occlusion_reach = 4;
     std::uint64_t occlusion_seed = 1;
+    std::uint32_t reflection_rays = 0;
+    float reflection_rough = 0.5f;
     Environment environment;
   };
   [[nodiscard]] inline bool mirrors(const Mat4& world) noexcept;
@@ -223,6 +225,7 @@ namespace mrender::mesh {
     std::uint64_t written = 0, hidden = 0;
     std::uint64_t cut = 0;
     std::uint64_t through = 0;
+    std::uint64_t reflection_rays = 0, reflected = 0;
     std::uint64_t rays = 0, shadowed = 0;
     std::uint64_t occlusion_rays = 0, occluded = 0;
     std::uint64_t textured = 0;

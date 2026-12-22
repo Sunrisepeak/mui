@@ -291,6 +291,7 @@ namespace hanim::document {
     double light_strength = 1;
     std::optional<Rgba> ambient;
     bool shadows = false;
+    bool reflections = false;
     std::vector<NodeSpec> nodes;
   };
   class Linked;

@@ -664,7 +664,7 @@ public:
             problem(where, "a world is {\"camera\": {…}, \"light\": [x, y, z], \"nodes\": [ … ]}");
             return std::nullopt;
         }
-        keys(value, where, {"camera", "light", "ambient", "shadows", "nodes"});
+        keys(value, where, {"camera", "light", "ambient", "shadows", "reflections", "nodes"});
         WorldSpec result;
         if (value.contains("camera")) {
             if (!extensions.camera) {
@@ -688,6 +688,7 @@ public:
         }
         if (value.contains("ambient")) result.ambient = color(value["ambient"], where + "/ambient");
         if (value.contains("shadows")) result.shadows = flag(value["shadows"], where + "/shadows");
+        if (value.contains("reflections")) result.reflections = flag(value["reflections"], where + "/reflections");
         if (!value.contains("nodes") || !value["nodes"].is_array()) {
             problem(where, "a world has its nodes: [ {\"id\": …, \"mesh\": …}, … ]");
             return result;

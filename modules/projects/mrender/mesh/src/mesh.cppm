@@ -453,6 +453,12 @@ struct Options {
     std::uint32_t occlusion_rays = 0;
     float         occlusion_reach = 4;
     std::uint64_t occlusion_seed = 1;
+    // What a smooth surface shows of the others: that many rays leave each sample the ways the eye's look is thrown back
+    // (spread as the surface is rough), and each brings the light of what it meets there — what that gives off and what
+    // the lights send it, taken as matt: a thing seen in a mirror mirrors nothing itself. Through the assets' trees, as
+    // shadows are; `reflection_rough`: a surface rougher than this shows nothing. A pixel's own rays, as `occlusion_seed`'s.
+    std::uint32_t reflection_rays = 0;
+    float         reflection_rough = 0.5f;
     Environment environment;
 };
 
@@ -504,6 +510,7 @@ struct Stats {
     std::uint64_t written = 0, hidden = 0;                  // pixels that passed the depth, and that did not
     std::uint64_t cut = 0;                                  // samples a cut-out left out (`Material::cutout`): before the depth, so not in either
     std::uint64_t through = 0;                              // samples of surfaces seen through, laid over what is behind them (not in `written`)
+    std::uint64_t reflection_rays = 0, reflected = 0;       // rays a smooth surface sent, and those that met something
     std::uint64_t rays = 0, shadowed = 0;                   // rays sent toward a light, and those that met something
     std::uint64_t occlusion_rays = 0, occluded = 0;         // rays sent for the light from everywhere, and those that met something
     std::uint64_t textured = 0;                             // samples whose colour was looked up in a texture

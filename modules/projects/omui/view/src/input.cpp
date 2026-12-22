@@ -155,7 +155,13 @@ void Runtime::Impl::input_frame(const FrameInput& input) {
         // The scope includes batch's reactive flush. Restoring it per event
         // prevents a later person's event from borrowing agent authority.
         InvocationScope active(invocation_context, call);
-        batch([&] { dispatch(event); });
+        delivering = true;
+        batch([&] {
+            // A press or a key may open a modal overlay: whose focus it then takes.
+            if (std::holds_alternative<KeyEvent>(event) || (pointer && (pointer->kind == PointerKind::down || pointer->kind == PointerKind::up))) note_opener();
+            dispatch(event);
+        });
+        delivering = false;
         dispatching = &system_input;
     }
     input_actor = previous_actor;
@@ -208,8 +214,55 @@ void Runtime::Impl::expire_participants() {
     }
 }
 
+const Actor* Runtime::Impl::asker() const {
+    if (delivering) return dispatching == &system_input ? nullptr : &dispatching->actor;
+    const Actor* who = nullptr;
+    if (const Invocation* call = invocation_context.current(); call && (call->remote || call->actor.kind == "agent")) who = &call->actor;
+    else if (!call && timer_asker) who = &timer_asker->actor;
+    return who && !(who->kind == "person" && who->name == "user") ? who : nullptr;
+}
+
+std::shared_ptr<const Runtime::Impl::Asker> Runtime::Impl::asked_by() const {
+    const Actor* who = asker();
+    if (!who) return {};
+    std::shared_ptr<const AgentSession> session;
+    if (delivering) session = dispatching->session;
+    else if (const Invocation* call = invocation_context.current()) session = call->session;
+    else if (timer_asker) session = timer_asker->session;
+    return std::make_shared<const Asker>(Asker{*who, std::move(session)});
+}
+
+Runtime::Impl::ParticipantInput* Runtime::Impl::focus_owner(bool arrives) {
+    if (delivering) return dispatching;
+    const Actor* who = asker();
+    if (!who) return &system_input;
+    for (const auto& one : others)
+        if (one->actor.kind == who->kind && one->actor.name == who->name) {
+            if (arrives) one->last_input = clock.now().count();  // a focus moved, not one read
+            return one.get();
+        }
+    if (!arrives) return nullptr;
+    const std::shared_ptr<const Asker> asked = asked_by();
+    return &arrive(asked->actor, asked->session);
+}
+
+void Runtime::Impl::as_owner(ParticipantInput& who, mlibs::memory::FunctionRef<void()> run) {
+    ParticipantInput* const before = dispatching;
+    dispatching = &who;
+    run();
+    dispatching = before;
+}
+
+void Runtime::Impl::note_opener() {
+    const Actor* who = asker();
+    if (!who) modal_asker.reset();
+    else if (!modal_asker || modal_asker->actor.kind != who->kind || modal_asker->actor.name != who->name) modal_asker = asked_by();
+}
+
 void Runtime::Impl::as_participant(ParticipantInput& who, mlibs::memory::FunctionRef<void()> run) {
     ParticipantInput* const before = dispatching;
+    const bool was_delivering = delivering;
+    delivering = true;
     const auto actor = input_actor;
     const auto call = input_call;
     const auto from = input_from;
@@ -230,6 +283,7 @@ void Runtime::Impl::as_participant(ParticipantInput& who, mlibs::memory::Functio
     input_from = from;
     input_session = session;
     dispatching = before;
+    delivering = was_delivering;
 }
 
 void Runtime::Impl::depart(ParticipantInput& one) {
@@ -948,9 +1002,17 @@ void Runtime::Impl::set_focus(NodeId id, bool keyboard) {
             }
             call_handlers(id, "focus", heard({}));
         }
-        if (keyboard && alive(id)) (void)perform(id, "scroll_into_view", {}, true);
+        if (keyboard && alive(id) && (system || !moves_anothers(id))) (void)perform(id, "scroll_into_view", {}, true);
     }
     touch(dirty_paint | dirty_semantics);
+}
+
+// Scrolling a node into view moves what is around it: not where another participant holds something there.
+bool Runtime::Impl::moves_anothers(NodeId id) const {
+    if (others.empty()) return false;
+    for (NodeId c = alive(id) ? at(id).parent : NodeId{}; alive(c) && c != root; c = at(c).parent)
+        if (self.scroll_offset(c) && held_against(c, dispatching->actor, true)) return true;
+    return false;
 }
 
 void Runtime::Impl::blur_everywhere(NodeId id) {
@@ -1013,14 +1075,15 @@ void Runtime::focus_next(bool backward) {
     Impl& d = *impl_;
     std::vector<NodeId> order = d.focus_order();
     if (order.empty()) return;
-    auto it = std::ranges::find(order, d.dispatching->focus);
+    Impl::ParticipantInput& whose = *d.focus_owner(true);
+    auto it = std::ranges::find(order, whose.focus);
     std::size_t i;
     if (it == order.end()) i = backward ? order.size() - 1 : 0;
     else {
         std::size_t at = static_cast<std::size_t>(it - order.begin());
         i = backward ? (at + order.size() - 1) % order.size() : (at + 1) % order.size();
     }
-    d.set_focus(order[i], true);
+    d.as_owner(whose, [&] { d.set_focus(order[i], true); });
 }
 
 }  // namespace omui

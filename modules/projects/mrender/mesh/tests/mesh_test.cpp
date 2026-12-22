@@ -2456,4 +2456,63 @@ static UTest cases{"mrender.mesh", [] {
         mesh::grained(again, wide, high, 0.05f, 7);
         expect(again == grey) << "the same frame, the same grain";
     };
+
+    "a smooth floor shows what stands on it, upside down and the right way across; a rough one and one not asked do not"_test = [] {
+        // A red wall that gives off its colour, standing on a black floor; the eye before it, low.
+        const geom::ClusteredMesh wall = *geom::clustered(geom::box({1, 1, 0.1f})), floor = *geom::clustered(geom::box({8, 0.1f, 8}));
+        const geom::Bvh wall_tree = geom::bvh_of(wall.mesh), floor_tree = geom::bvh_of(floor.mesh);
+        std::array<mesh::Material, 2> materials;
+        materials[0].base = {0, 0, 0}, materials[0].emissive = {2, 0, 0};
+        materials[1].base = {0, 0, 0}, materials[1].roughness = 0.05f, materials[1].metallic = 0;
+        scene::Scene stage;
+        expect(fatal(stage.add(scene::Instance{.id = 1, .mesh = 0, .material = 0, .world = math::translation({0.5f, 0.55f, 0}), .bounds = geom::bounds(wall.mesh)}).has_value()));
+        expect(fatal(stage.add(scene::Instance{.id = 2, .mesh = 1, .material = 1, .world = math::translation({0, -0.05f, 0}), .bounds = geom::bounds(floor.mesh)}).has_value()));
+        const scene::View view = {.view = math::look_at({0, 0.6f, 4}, {0, 0.2f, 0}, {0, 1, 0}), .projection = math::perspective(0.7f, 1, 0.1f, 50.0f)};
+        scene::Extracted seen;
+        scene::extract(stage, view, seen);
+        const std::array<const geom::ClusteredMesh*, 2> meshes{&wall, &floor};
+        const std::array<const geom::Bvh*, 2> trees{&wall_tree, &floor_tree};
+        const auto drawn = [&](std::uint32_t rays, float rough) {
+            materials[1].roughness = rough;
+            mesh::Targets targets;
+            targets.resize(96, 96);
+            mesh::Pass pass;
+            pass.draw(stage, seen, view, {.meshes = meshes, .materials = materials, .trees = trees}, targets, {.background = {0, 0, 0}, .ambient = {0, 0, 0}, .reflection_rays = rays});
+            // How much red the floor shows, and where across its middle is.
+            float red = 0, across = 0;
+            for (std::size_t pixel = 0; pixel < targets.light.size(); ++pixel)
+                if (targets.ids[pixel].draw != mesh::none && targets.draws[targets.ids[pixel].draw].instance == 1) red += targets.light[pixel].x, across += targets.light[pixel].x * static_cast<float>(pixel % 96);
+            return std::tuple{red, red > 0 ? across / red : 0.0f, pass.last()};
+        };
+        const auto [none, nowhere, still] = drawn(0, 0.05f);
+        const auto [shown, middle, sent] = drawn(8, 0.05f);
+        const auto [soft, soft_middle, spread] = drawn(8, 0.4f);
+        const auto [rough, unsaid, refused] = drawn(8, 0.8f);
+        expect(eq(none, 0.0f) && eq(rough, 0.0f) && still.reflection_rays == 0 && refused.reflection_rays == 0);
+        expect(shown > 1 && middle > 52) << shown << middle << "to the right, as the wall is";
+        expect(sent.reflected > 0 && sent.reflected < sent.reflection_rays && soft > 1) << soft;
+    };
+
+    "a lamp no surface shows lights them as before and leaves no highlight"_test = [] {
+        const geom::ClusteredMesh floor = *geom::clustered(geom::box({8, 0.1f, 8}));
+        const std::array<const geom::ClusteredMesh*, 1> meshes{&floor};
+        const scene::View view{.view = math::look_at({0, 1.5f, 4}, {0, 0, 0}, {0, 1, 0}), .projection = math::perspective(0.7f, 1, 0.1f, 50.0f)};
+        const auto drawn = [&](bool highlight, float rough) {
+            const std::array<mesh::Material, 1> materials{mesh::Material{.base = {0.2f, 0.2f, 0.2f}, .roughness = rough}};
+            scene::Scene stage;
+            expect(stage.add(scene::Instance{.id = 1, .world = math::translation({0, -0.05f, 0}), .bounds = geom::bounds(floor.mesh)}).has_value());
+            expect(stage.add(scene::Light{.id = 2, .kind = scene::LightKind::point, .intensity = 2, .at = {0, 1.5f, -4}, .range = 20, .highlight = highlight}).has_value());
+            scene::Extracted seen;
+            scene::extract(stage, view, seen);
+            mesh::Targets targets;
+            targets.resize(64, 64);
+            mesh::Pass pass;
+            pass.draw(stage, seen, view, {.meshes = meshes, .materials = materials}, targets, {.background = {0, 0, 0}, .ambient = {0, 0, 0}});
+            float most = 0;
+            for (const math::Vec3& light : targets.light) most = std::max(most, light.x);
+            return most;
+        };
+        expect(drawn(true, 0.2f) > 4 * drawn(false, 0.2f)) << drawn(true, 0.2f) << drawn(false, 0.2f);
+        expect(eq(drawn(false, 0.2f), drawn(false, 0.6f)) && drawn(false, 0.2f) > 0.1f) << "what falls on it does not turn on how smooth it is";
+    };
 }};

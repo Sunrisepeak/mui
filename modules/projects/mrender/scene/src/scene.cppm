@@ -57,6 +57,9 @@ struct Light {
     float         inner_cone = -1;     // a spot's half angle within which it is whole (radians; below 0: its edge is hard)
     std::uint32_t layers = 1;
     bool          hidden = false;
+    // Whether a smooth surface shows the lamp itself, a highlight. False: light that falls on things from a lamp that is
+    // in none of them, as a film's stage has beside the picture.
+    bool highlight = true;
 };
 struct View {
     Mat4          view;        // the world to the camera (it looks down −z)

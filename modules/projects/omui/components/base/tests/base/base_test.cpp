@@ -792,7 +792,7 @@ static UTest cases{"ui.base", [] {
         expect(ib.y >= lb.y - 0.5f && ib.bottom() <= lb.bottom() + 0.5f) << std::format("in view: {}..{} in {}..{}", ib.y, ib.bottom(), lb.y, lb.bottom());
         expect(!h.tree().node("main/notes/n750")->states.has(State::offscreen));
         // Keys walk the items from the one focused, scrolling as they go.
-        expect(act(h, "main/notes/n750", "focus") == 0);
+        h.runtime().focus(h.runtime().find("main/notes/n750"));  // the person's focus: an agent's `focus` is its own (D-419)
         for (int i = 0; i < 20; ++i) key(h, Key::down);
         h.settle();
         expect(h.runtime().path(h.runtime().focused()) == "main/notes/n770") << h.runtime().path(h.runtime().focused());

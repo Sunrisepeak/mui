@@ -472,7 +472,7 @@ private:
         }
         if (!std::isalpha(static_cast<unsigned char>(here))) return std::unexpected(fail("a number, x, a function or `(`"));
         const std::size_t begin = at_;
-        while (at_ < text_.size() && std::isalpha(static_cast<unsigned char>(text_[at_]))) ++at_;
+        while (at_ < text_.size() && std::isalnum(static_cast<unsigned char>(text_[at_]))) ++at_;
         const std::string_view name = text_.substr(begin, at_ - begin);
         if (name == "x") return add({Term::Kind::x});
         if (name == "z" && ground_) return add({Term::Kind::z});
@@ -482,7 +482,7 @@ private:
         const auto found = std::ranges::find(functions, name, &Named::name);
         if (found == functions.end()) {
             at_ = begin;
-            return std::unexpected(fail(std::format("{}, pi, e or a function (sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil)", ground_ ? "x, z, t" : "x")));
+            return std::unexpected(fail(std::format("{}, pi, e or a function (sin cos tan asin acos atan sinh cosh tanh exp log ln log10 sqrt abs floor ceil)", ground_ ? "x, z, t" : "x")));
         }
         skip();
         if (at_ >= text_.size() || text_[at_] != '(') return std::unexpected(fail(std::format("`(` after {}", name)));

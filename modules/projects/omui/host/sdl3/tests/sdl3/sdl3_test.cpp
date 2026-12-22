@@ -101,6 +101,18 @@ static UTest cases{"host.sdl3", [] {
         expect(took > 0.45 && took < 3.0) << std::format("30 frames at 60 Hz: {:.3f} s", took);
     };
 
+    "the name agents reach a window by is the one it was given, or the application's"_test = [] {
+        for (const std::string_view given : {"", "second-copy"}) {
+            DesktopOptions options = offscreen("sdl3-named");
+            options.agent = true;
+            options.agent_name = given;
+            Desktop desktop(options);
+            expect(fatal(desktop.open().has_value()));
+            if (!desktop.endpoint()) return std::println("    skipped: local endpoints are not supported here");
+            expect(eq(desktop.endpoint()->name(), std::string(given.empty() ? "sdl3-named" : given)));
+        }
+    };
+
     "an endpoint asked for with the agent surface installed is served; `Desktop::endpoint()` answers it"_test = [] {
         DesktopOptions o = offscreen("sdl3-surface");
         o.agent = true;

@@ -48,6 +48,7 @@ struct DesktopOptions {
     // without one it is not served (omui::accessibility::available()).
     bool                    accessibility = true;
     std::filesystem::path   agent_directory;      // default: agent::default_directory()
+    std::string             agent_name;           // what agents reach it by (two of one application: another name); default: `app`
     Theme                   theme = Theme::light();
     mlibs::text::FontCollection* fonts = nullptr;
     bool                    reduce_motion = false;

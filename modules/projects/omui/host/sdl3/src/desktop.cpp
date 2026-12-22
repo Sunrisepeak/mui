@@ -745,8 +745,12 @@ struct DesktopWindow::Impl final : WindowHost {
         if (!again.reloaded.empty()) shown = 0;
     }
 
-    // The name its agent endpoint is found by: the application's for the first window, `<app>.<name>` for the others.
-    [[nodiscard]] std::string endpoint_name() const { return name.empty() ? options.app : options.app + "." + name; }
+    // The name its agent endpoint is found by: the application's (or the one it was given) for the first window, that and
+    // the window's for the others: `<app>.<name>`.
+    [[nodiscard]] std::string endpoint_name() const {
+        const std::string& first = options.agent_name.empty() ? options.app : options.agent_name;
+        return name.empty() ? first : first + "." + name;
+    }
 
     // The system's window and everything that draws into it let go; the interface stays (the first window's object
     // does, until the host ends: what a program reads after its window closed is still there).

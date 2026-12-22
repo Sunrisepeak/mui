@@ -51,6 +51,12 @@ A stroke counts each vertex once, by how near the stroke's line comes to it (omu
 
 The plugin's cases (`skeleton.designer.cases.xdef.ts`) run over `fixtures/`, a copy of hanim's arm with a spare bone. They read the bones, the mesh and its weights; add, turn and remove a bone; paint by a place and by a stroke; make a bone reach, change a mix and an elbow and take a constraint out; add a clip, key a bone twice at one moment and unkey it; each taken back. A bone that still holds a slot is not taken out. Over a character (`walker`, hanim's mannequin walking up to a ball) they read its clips and tracks, make it look and play, key a joint and unkey it, and bring a hand to a place. `skeleton_designer_test` draws a stroke with the pointer in the workbench's window, and turns a joint and puts a hand elsewhere by the viewport's handles. The painting, the weights read and the keys are held by hanim's `rig_tool_test`, each undone to the file's bytes.
 
+## In a window
+
+The weight brush in a real window — at rest, hovered, pressed, dragged part of the way and focused by the keyboard, as far as each has the state — written by `mstudio-devtools check states --sheets` ([the tool](../../../tools/devtools/README.md)).
+
+![The designer's states, left to right](media/states.webp)
+
 ## Limits
 
 - The clip's keys are shown as times. A dope sheet over them needs the rig's tracks as the design protocol's `keys` properties, which hold a number a key; a rig's are pairs but for a turn.

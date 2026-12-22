@@ -37,7 +37,8 @@ omui.cli            = { path = "../../../omui/tools/cli" }
 sunrisepeak.hanim.studio        = { path = "../../../hanim/apps/hanim" }
 mrender.tool        = { path = "../../../mrender/tool" }
 meng.audition     = { path = "../audition" }
-# films (films.cpp): the video toolkit with omui's sources — a view's frames on a headless host, its data kinds
+# films (films.cpp, animation.cpp): the video toolkit with omui's sources — a view's frames on a headless host, its
+# data kinds — and hanim's: an animation document's frames
 meng.video          = { path = "../../kernel/video" }
 "meng.video.tool"   = { path = "../../kernel/video/tool" }
 omui.core            = { path = "../../../omui/core" }
@@ -46,6 +47,8 @@ omui.host.headless   = { path = "../../../omui/host/headless" }
 omui.lang.ts         = { path = "../../../omui/lang/ts" }
 omui.ui.base         = { path = "../../../omui/components/base" }
 omui.ui.markdown     = { path = "../../../omui/components/markdown" }
+mrender.raster        = { path = "../../../mrender/raster" }
+mlibs.image           = { path = "../../../../base/image" }
 mcpplibs.os           = "0.4.21"
 
 [test]

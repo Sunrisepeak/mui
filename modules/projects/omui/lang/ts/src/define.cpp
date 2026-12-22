@@ -322,7 +322,7 @@ export interface Video {
     fps?: number | string;
     seconds?: number;
     frames?: number;
-    from?: { card: "sync" } | { png: string } | { view: string };
+    from?: { card: "sync" } | { png: string } | { view: string } | { animation: string };
     audio?: {
         rate?: number;
         /** A piece (`theme.music.xdef.ts`), relative to the description. */

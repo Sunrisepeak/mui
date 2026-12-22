@@ -16,7 +16,7 @@ namespace {
 using mlibs::json::Node;
 
 constexpr std::array<std::string_view, 8> video_keys{"doc", "width", "height", "fps", "seconds", "frames", "from", "audio"};
-constexpr std::array<std::string_view, 3> from_keys{"card", "png", "view"};
+constexpr std::array<std::string_view, 4> from_keys{"card", "png", "view", "animation"};  // as FramesFrom has them
 constexpr std::array<std::string_view, 9> audio_keys{"rate", "music", "intensity", "sounds", "recordings", "cues", "beeps", "timeline", "doc"};
 constexpr std::array<std::string_view, 6> cue_keys{"sound", "at", "frame", "gain", "pan", "pitch"};
 constexpr std::array<std::string_view, 1> cards{"sync"};
@@ -135,27 +135,28 @@ std::expected<Description, std::vector<Problem>> read_description(std::string_vi
         if (auto s = r.number(secs, "`seconds`", 0.001, 24 * 3600)) d.seconds = *s;
     } else if (frames) {
         if (auto n = r.whole(frames, "`frames`", 1, 24 * 3600 * 240)) d.frames = *n;
-    } else if (!(v["audio"].is_object() && v["audio"]["timeline"])) r.error(v, "a video says how long: `seconds` or `frames` (or its sound's timeline does)", "seconds: 3");
+    } else if (!(v["audio"].is_object() && v["audio"]["timeline"]) && !(v["from"].is_object() && v["from"]["animation"]))
+        r.error(v, "a video says how long: `seconds` or `frames` (or its sound's timeline does, or the animation it is of)", "seconds: 3");
     if (d.seconds > 0) d.frames = Timing{d.fps, d.rate}.frames_in(d.seconds);
 
     if (const Node f = r.object(v["from"], "`from`")) {
         r.only(f, from_keys, "`from`");
         int sources = 0;
-        for (const auto [name, kind] : {std::pair{"card", FramesFrom::card}, std::pair{"png", FramesFrom::png}, std::pair{"view", FramesFrom::view}}) {
+        for (const auto [name, kind] : {std::pair{"card", FramesFrom::card}, std::pair{"png", FramesFrom::png}, std::pair{"view", FramesFrom::view}, std::pair{"animation", FramesFrom::animation}}) {
             const Node n = f[name];
             if (!n) continue;
             if (++sources > 1) {
-                r.error(n, "the frames come from one of `card`, `png` and `view`");
+                r.error(n, "the frames come from one of `card`, `png`, `view` and `animation`");
                 continue;
             }
-            auto s = r.text(n, std::format("`{}`", name), kind == FramesFrom::card ? "card: \"sync\"" : kind == FramesFrom::png ? "png: \"shots/{:05}.png\"" : "view: \"intro.view.xdef.json\"");
+            auto s = r.text(n, std::format("`{}`", name), kind == FramesFrom::card ? "card: \"sync\"" : kind == FramesFrom::png ? "png: \"shots/{:05}.png\"" : kind == FramesFrom::view ? "view: \"intro.view.xdef.json\"" : "animation: \"bounce.animation.xdef.json\"");
             if (!s) continue;
             d.from = kind;
             d.source = *s;
             if (kind == FramesFrom::card && std::ranges::find(cards, *s) == cards.end()) r.error(n, std::format("no card `{}`", *s), mlibs::names::nearest(*s, cards));
             if (kind == FramesFrom::png && !frame_name(*s, 0)) r.error(n, "`png` is a pattern with the frame's number in it", "png: \"shots/{:05}.png\"");
         }
-        if (sources == 0) r.error(f, "the frames come from one of `card`, `png` and `view`", "from: { card: \"sync\" }");
+        if (sources == 0) r.error(f, "the frames come from one of `card`, `png`, `view` and `animation`", "from: { card: \"sync\" }");
     }
 
     if (const Node a = r.object(v["audio"], "`audio`")) {
@@ -221,9 +222,8 @@ std::string write_description(const Description& d) {
     s += std::format("  \"width\": {}, \"height\": {}, \"fps\": {}, ", d.width, d.height,
                      d.fps.den == 1 ? std::format("{}", d.fps.num) : json_text(rate_text(d.fps)));
     if (d.seconds > 0 || d.frames > 0) s += d.seconds > 0 ? std::format("\"seconds\": {}", num(d.seconds)) : std::format("\"frames\": {}", d.frames);
-    else s.resize(s.size() - 2);  // as long as its sound's timeline
-    constexpr std::array<std::string_view, 3> from{"card", "png", "view"};
-    s += std::format(",\n  \"from\": {{\"{}\": {}}}", from[static_cast<std::size_t>(d.from)], json_text(d.source));
+    else s.resize(s.size() - 2);  // as long as its sound's timeline, or its animation
+    s += std::format(",\n  \"from\": {{\"{}\": {}}}", from_keys[static_cast<std::size_t>(d.from)], json_text(d.source));
     if (d.audio) {
         std::vector<std::string> fields;
         if (d.rate != 48000) fields.push_back(std::format("\"rate\": {}", d.rate));

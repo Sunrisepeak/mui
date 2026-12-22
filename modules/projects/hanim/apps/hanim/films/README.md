@@ -20,6 +20,7 @@ What a document can hold, shown by films made of one: longer than the [examples 
 
 ```sh
 hanim document.render --file one-dot.animation.xdef.json --out frames/f --to webp --fps 30
+meng video render one-dot.animation.xdef.json --out one-dot.webm      # a film, on every core
 ```
 
 A frame is drawn by the CPU, eight looks at the shutter's half-turn for each: 1,737 frames took 4 min 32 s on eight processes (i9-13900K, 2026-12-22). Every frame can be asked for alone, in any order, and is the same to the bit. Its sound — a score and the cues on their frames — is Meng Studio's ([one-dot](../../../../mstudio/examples/one-dot)).

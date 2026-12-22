@@ -10,7 +10,7 @@
 //       height: 720,
 //       fps: 30,                     // or "30000/1001"
 //       seconds: 3,                  // or frames: 90
-//       from: { card: "sync" },      // or { png: "shots/{:05}.png" }, or { view: "intro.view.xdef.json" }
+//       from: { card: "sync" },      // or { png: "shots/{:05}.png" }, { view: "intro.view.xdef.json" }, { animation: "one-dot.animation.xdef.json" }
 //       audio: {                     // none: no sound track
 //         rate: 48000,
 //         music: "theme.music.xdef.ts",
@@ -24,8 +24,8 @@
 //
 // Files are relative to the description; music and sounds are read as their
 // JSON (a `.xdef.ts` module through the caller's DataReader: the omui
-// command line evaluates it). A view's frames are a host's to render (the
-// omui command line); this package draws the card and reads PNGs.
+// command line evaluates it). A view's frames and an animation's are a composition's to render (`meng video`); this
+// package draws the card and reads PNGs. A film of an animation is as long as it when it says no length.
 export module meng.video:description;
 
 import std;
@@ -55,7 +55,7 @@ struct Intensity {
     bool operator==(const Intensity&) const = default;
 };
 
-enum class FramesFrom : std::uint8_t { card, png, view };
+enum class FramesFrom : std::uint8_t { card, png, view, animation };
 
 struct Description {
     std::string      doc;
@@ -65,7 +65,7 @@ struct Description {
     std::int64_t     frames = 0;    // how many (from `seconds` when it was written)
 
     FramesFrom  from = FramesFrom::card;
-    std::string source = "sync";    // the card's name, the PNGs' pattern, the view's file
+    std::string source = "sync";    // the card's name, the PNGs' pattern, the view's or the animation's file
 
     bool                               audio = false;  // an `audio` object: a sound track
     std::int32_t                       rate = 48000;

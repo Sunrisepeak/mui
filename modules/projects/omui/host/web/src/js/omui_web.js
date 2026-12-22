@@ -57,6 +57,29 @@ addToLibrary({
     send: function (kind, a, b, text) {
       if (!omuiPage.callback) return;
       getWasmTableEntry(omuiPage.callback)(kind, a, b, stringToNewUTF8(text || ''));
+      omuiPage.wake(0);
+    },
+
+    // A hidden tab's frames stop (requestAnimationFrame is not called), and what an agent asks would wait for a person
+    // to look. While the page is hidden, what it is sent runs a step of its own, and steps go on while the program owes
+    // something: at once for input's frames (a message, which no background throttling holds), a few times a second
+    // for a condition waited for.
+    step: 0,
+    user: 0,
+    due: false,
+    channel: null,
+    wake: function (delay) {
+      var P = omuiPage;
+      if (!document.hidden || !P.step || P.due) return;
+      P.due = true;
+      if (delay) { setTimeout(P.hiddenStep, delay); return; }
+      if (!P.channel) { P.channel = new MessageChannel(); P.channel.port1.onmessage = P.hiddenStep; }
+      P.channel.port2.postMessage(0);
+    },
+    hiddenStep: function () {
+      var P = omuiPage;
+      P.due = false;
+      if (document.hidden && P.step) getWasmTableEntry(P.step)(P.user);
     },
 
     // A press made before the program was there (the page kept the node pressed): answered once, as an activation,
@@ -1373,6 +1396,16 @@ addToLibrary({
     return typeof document !== 'undefined' ? 1 : 0;
   },
 
+  // The step a hidden page runs where no frame comes (P.wake), and what it owes: 1 input still to be given, 2 a
+  // condition watched.
+  omui_web_background__deps: ['$omuiPage'],
+  omui_web_background: function (step, user) {
+    omuiPage.step = step;
+    omuiPage.user = user;
+    document.addEventListener('visibilitychange', function () { omuiPage.wake(0); });
+  },
+  omui_web_owes__deps: ['$omuiPage'],
+  omui_web_owes: function (kind) { if (kind) omuiPage.wake(kind === 1 ? 0 : 250); },
   // Whether the page is hidden (another tab, the app in the background).
   omui_web_hidden: function () {
     return document.hidden ? 1 : 0;

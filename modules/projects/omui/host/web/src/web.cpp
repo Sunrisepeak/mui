@@ -575,6 +575,7 @@ struct Web::Impl {
         if (protocol) {
             protocol->poll();
             if (protocol->pending() > 0) woken = true;
+            if (opened && is_hidden) page::owes(given ? 1 : protocol->pending() > 0 ? 2 : 0);
         }
         idle = !out.animating && out.demand.idle();
         return true;

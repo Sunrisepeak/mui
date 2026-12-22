@@ -40,7 +40,7 @@ VOut ids_vs(VIn corner) {
 struct Whole {
     float4 picture;  // the draw's base picture: xy its width and height; z how many sizes it has (0: none)
     float4 cut;      // x: where the surface hides less than this it is not there (0: whole); y: how much it hides;
-                     // z: over 0.5 — it is seen from both sides
+                     // z: over 0.5 — it is seen from both sides; w: over 0.5 — its place mirrors it
     float4 placing[2];  // how the picture is laid over the surface (mrender.mesh's `Placing`): its place across, and down, each of (u, v, 1)
                         // of a set; the first's w: 1 the mesh's second set
 };
@@ -78,19 +78,13 @@ float2 placed(float4 both) {
     return float2(dot(who.whole.placing[0].xyz, float3(uv, 1)), dot(who.whole.placing[1].xyz, float3(uv, 1)));
 }
 
-// Whether the surface is turned away from the eye: by the plane its triangle lies in, whose front the mesh's normal tells
-// (the reference goes by the way round of its corners). Not by the normal against the eye: a pixel at an outline, looked at
-// in four places, is worked out at its middle, which may lie beside the triangle, where a normal that bends faces away
-// already — and the places the triangle does cover would be lost with it.
-bool turned_away(float3 normal, float3 to_eye, float3 place_right, float3 place_down) {
-    const float3 plane = cross(normalize(place_right), normalize(place_down));
-    return dot(normal, plane) * dot(plane, to_eye) < 0;
-}
+// Whether the surface is turned away from the eye: by the way round of its triangle's corners, as the reference tells it;
+// the other way where its place mirrors it.
+bool turned_away(bool front) { return front == (who.whole.cut.w > 0.5); }
 // True where nothing of the surface is drawn at this pixel: turned away (and of one side), beyond the view's far
 // cut, or cut out. `right` and `down`: how far its place in its picture moves to the next pixel across and below.
-bool left_out(VOut point, float2 right, float2 down) {
-    const float3 place_right = ddx(point.place), place_down = ddy(point.place);
-    if (who.whole.cut.z < 0.5 && turned_away(point.normal, who.eye.xyz - point.place, place_right, place_down)) return true;
+bool left_out(VOut point, bool front, float2 right, float2 down) {
+    if (who.whole.cut.z < 0.5 && turned_away(front)) return true;
     if (abs(who.eye.w) < 1.5 && (point.clip.z - 0.5) * who.eye.w > 0) return true;
     if (who.whole.cut.x > 0) {
         float hides = who.whole.cut.y * point.hides;
@@ -101,18 +95,18 @@ bool left_out(VOut point, float2 right, float2 down) {
 }
 
 [shader("fragment")]
-uint ids_fs(VOut point) : SV_Target {
+uint ids_fs(VOut point, bool front : SV_IsFrontFace) : SV_Target {
     const float2 right = ddx(placed(point.uv)), down = ddy(placed(point.uv));
-    if (left_out(point, right, down)) discard;
+    if (left_out(point, front, right, down)) discard;
     return who.number;
 }
 
 // The same as a number a float holds exactly (below 2²⁴): what the resolve over time compares between frames,
 // read as any other picture is.
 [shader("fragment")]
-float4 who_fs(VOut point) : SV_Target {
+float4 who_fs(VOut point, bool front : SV_IsFrontFace) : SV_Target {
     const float2 right = ddx(placed(point.uv)), down = ddy(placed(point.uv));
-    if (left_out(point, right, down)) discard;
+    if (left_out(point, front, right, down)) discard;
     return float4(float(who.number), 0, 0, 1);
 }
 
@@ -128,10 +122,10 @@ float4 folded_far(float3 normal, float far_off) {
     return float4(on_square, eighths, far - eighths);
 }
 [shader("fragment")]
-float4 surface_fs(VOut point) : SV_Target {
+float4 surface_fs(VOut point, bool front : SV_IsFrontFace) : SV_Target {
     const float2 right = ddx(placed(point.uv)), down = ddy(placed(point.uv));
     const float3 to_eye = who.eye.xyz - point.place;
-    if (left_out(point, right, down)) discard;
+    if (left_out(point, front, right, down)) discard;
     float3 normal = normalize(point.normal);
     if (dot(normal, to_eye) < 0) normal = -normal;  // seen from behind (a surface of both sides): it faces the eye
     return folded_far(normal, length(to_eye));
@@ -141,9 +135,9 @@ float4 surface_fs(VOut point) : SV_Target {
 // it leaves (Wyman's image-space refraction, 2005): only the faces turned away from the eye, the nearest of them
 // at each pixel, their normal as the mesh says it (out of the solid) and how far from the eye, as `surface_fs`.
 [shader("fragment")]
-float4 solid_fs(VOut point) : SV_Target {
+float4 solid_fs(VOut point, bool front : SV_IsFrontFace) : SV_Target {
     const float3 to_eye = who.eye.xyz - point.place;
-    if (!turned_away(point.normal, to_eye, ddx(point.place), ddy(point.place))) discard;
+    if (!turned_away(front)) discard;
     if (abs(who.eye.w) < 1.5 && (point.clip.z - 0.5) * who.eye.w > 0) discard;
     return folded_far(normalize(point.normal), length(to_eye));
 }
@@ -151,9 +145,9 @@ float4 solid_fs(VOut point) : SV_Target {
 // How deep what stops the eye is, as a picture a later pass reads (the depth target itself is not read): the
 // pass's own depth at the pixel. Nothing there: what the picture was cleared to.
 [shader("fragment")]
-float4 deep_fs(VOut point) : SV_Target {
+float4 deep_fs(VOut point, bool front : SV_IsFrontFace) : SV_Target {
     const float2 right = ddx(placed(point.uv)), down = ddy(placed(point.uv));
-    if (left_out(point, right, down)) discard;
+    if (left_out(point, front, right, down)) discard;
     return float4(point.clip.z, 0, 0, 1);
 }
 
@@ -161,8 +155,8 @@ float4 deep_fs(VOut point) : SV_Target {
 // itself it keeps the half of the depth's range on the eye's side of it (`FarCut`), so the depth as the projection gives
 // it is twice the pass's (less 1 where the nearest is at 1). Nothing there: what the picture was cleared to.
 [shader("fragment")]
-float4 depth_fs(VOut point) : SV_Target {
+float4 depth_fs(VOut point, bool front : SV_IsFrontFace) : SV_Target {
     const float2 right = ddx(placed(point.uv)), down = ddy(placed(point.uv));
-    if (left_out(point, right, down)) discard;
+    if (left_out(point, front, right, down)) discard;
     return float4(abs(who.eye.w) > 1.5 ? point.clip.z : 2.0 * point.clip.z - (who.eye.w < 0 ? 1.0 : 0.0), 0, 0, 1);
 }

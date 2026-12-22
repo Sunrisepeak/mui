@@ -50,7 +50,7 @@ struct SurfaceUniforms {
     // The surface's other pictures: xy a picture's width and height, z how many sizes it has (0: none);
     // w: the normal picture's scale, the shade picture's strength.
     Row          surface_picture, normal_picture, glow_picture, shade_picture;
-    Row          own;  // x: the roughness as the material says it; y: the metal
+    Row          own;  // x: the roughness as the material says it; y: the metal; z: 1 — unlit; w: 1 — its place mirrors it
     Row          through;  // x: 1 — a layer of the surfaces seen through is drawn; y: 1 — a layer was laid before; zw: one over the frame's size
     // How each picture is laid over the surface, two rows a picture (the base colour's, the surface's, the normal's,
     // the glow's, the shade's, how much goes through, how thick it is): across, w 1 by the mesh's second set; down.
@@ -78,7 +78,7 @@ struct SurfaceUniforms {
 // What the passes that draw no colour ask of a draw's material (the shaders' `Whole`).
 struct WholeUniforms {
     Row picture;  // the base picture: xy its width and height, z how many sizes (0: none)
-    Row cut;      // x: the cut (0: whole); y: how much the surface hides; z: 1 — seen from both sides
+    Row cut;      // x: the cut (0: whole); y: how much the surface hides; z: 1 — seen from both sides; w: 1 — its place mirrors it
     Row placing_across{1, 0, 0, 0}, placing_down{0, 1, 0, 0};  // how the picture is laid over the surface (across's w: 1 by the second set)
 };
 // A shadow view's question of a caster (the shader's `Casting`).
@@ -1131,7 +1131,7 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
     }
     const Mat4 clip = view.projection * view.view;
     const bool many = samples_ > 1;
-    const FarCut far = far_cut(view.projection, reversed_, many);
+    const FarCut cut = far_cut(view.projection, reversed_, many);
     const std::optional<Mat4> camera = math::inverse(view.view);
     const Vec3 eye = camera ? math::point(*camera, {0, 0, 0}) : Vec3{};
     const std::span<const scene::Instance> instances = scene.instances();
@@ -1154,7 +1154,7 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
     surface.ambient = of(options.ambient);
     surface.above = of(options.environment.above, options.environment.on ? 1.0f : 0.0f), surface.level = of(options.environment.level), surface.below = of(options.environment.below);
     surface.eye = of(eye, static_cast<float>(last_.lamps));
-    surface.cut = {far.way, 0, 0, 0};
+    surface.cut = {cut.way, 0, 0, 0};
     // What is seen through hides nothing from a light (as the reference has it).
     const auto lets_light = [&](const scene::Instance& instance) { return instance.material < materials.size() && materials[instance.material].see_through; };
     // A shadow view's question of a caster: where its material cuts the surface out, it casts nothing.
@@ -1342,7 +1342,7 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
     // One draw: its uniforms, its pictures, its clusters that may show. `counted`: into the frame's numbers.
     const auto put = [&](const scene::Draw& draw, bool counted) {
         const scene::Instance& instance = instances[draw.instance];
-        const Mat4 to_clip = aside_of(options.jitter, width, height) * far.further * clip * instance.world;
+        const Mat4 to_clip = aside_of(options.jitter, width, height) * cut.further * clip * instance.world;
         const std::optional<Mat4> back = math::inverse(instance.world);
         const Mat4 for_normals = back ? math::transposed(*back) : instance.world;
         DrawUniforms uniforms{};
@@ -1364,10 +1364,10 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
                                                sheet_of(material.shade, material.placing.shade)};
         surface.surface_picture = said(more[0], 0), surface.normal_picture = said(more[1], material.normal_scale);
         surface.glow_picture = said(more[2], 0), surface.shade_picture = said(more[3], material.shade_strength);
-        surface.own = {material.roughness, material.metallic, material.unlit ? 1.0f : 0.0f, 0};
+        surface.own = {material.roughness, material.metallic, material.unlit ? 1.0f : 0.0f, mirrors(instance.world) ? 1.0f : 0.0f};
         const std::array<const Placing*, 5> laid{&material.placing.base, &material.placing.surface, &material.placing.normal, &material.placing.glow, &material.placing.shade};
         for (std::size_t which = 0; which < laid.size(); ++which) surface.placing[which * 2] = across_of(*laid[which]), surface.placing[which * 2 + 1] = down_of(*laid[which]);
-        surface.cut = {far.way, material.cutout, material.opacity, material.two_sided ? 1.0f : 0.0f};
+        surface.cut = {cut.way, material.cutout, material.opacity, material.two_sided ? 1.0f : 0.0f};
         // What goes through it, and its pictures of that.
         const std::array<const Sheet*, 2> clearness{sheet_of(material.clearness, material.placing.clearness), sheet_of(material.thick, material.placing.thick)};
         const bool infinite = !(material.attenuation_distance < std::numeric_limits<float>::infinity());
@@ -1489,19 +1489,19 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
             if (!there(draw) || materials[draw.material].see_through) continue;
             const scene::Instance& instance = instances[draw.instance];
             const Material& material = materials[draw.material];
-            const Mat4 to_clip = aside_of(options.jitter, width, height) * far.further * clip * instance.world;
+            const Mat4 to_clip = aside_of(options.jitter, width, height) * cut.further * clip * instance.world;
             const std::optional<Mat4> back = math::inverse(instance.world);
             const Mat4 for_normals = back ? math::transposed(*back) : instance.world;
             DrawUniforms uniforms{};
             for (int row = 0; row < 4; ++row) uniforms.to_clip[row] = row_of(to_clip, row);
             for (int row = 0; row < 3; ++row) uniforms.to_world[row] = row_of(instance.world, row), uniforms.normals[row] = row_of(for_normals, row);
             const Sheet* sheet = cover_of(material, draw.mesh);
-            const WholeUniforms whole{sheet ? Row{sheet->width, sheet->height, sheet->sizes, 0} : Row{}, {material.cutout, material.opacity, material.two_sided ? 1.0f : 0.0f, 0}, across_of(material.placing.base), down_of(material.placing.base)};
+            const WholeUniforms whole{sheet ? Row{sheet->width, sheet->height, sheet->sizes, 0} : Row{}, {material.cutout, material.opacity, material.two_sided ? 1.0f : 0.0f, mirrors(instance.world) ? 1.0f : 0.0f}, across_of(material.placing.base), down_of(material.placing.base)};
             runs_for(meshes_[draw.mesh], instance.world, material.two_sided ? std::nullopt : back, frustum, eye, options.cull_clusters, false);
             if (runs_.empty()) continue;
             list.bind_texture(rhi::Stage::fragment, 0, sheet ? sheet->texture : no_shadow_, sheet ? sheet->through : nearest_);
             list.push_uniforms(rhi::Stage::vertex, 0, uniforms);
-            list.push_uniforms(rhi::Stage::fragment, 0, Who{of(eye, far.way), 0, {}, whole});
+            list.push_uniforms(rhi::Stage::fragment, 0, Who{of(eye, cut.way), 0, {}, whole});
             draw_runs(list, meshes_[draw.mesh]);
         }
         list.end_render();
@@ -1703,7 +1703,7 @@ void Pass::who_pass(rhi::CommandList& list, const scene::Scene& scene, const sce
         WholeUniforms whole;
     };
     const Mat4 clip = aside_of(jitter, width, height) * view.projection * view.view;
-    const FarCut far = far_cut(view.projection, reversed_);
+    const FarCut cut = far_cut(view.projection, reversed_);
     const std::optional<Mat4> camera = math::inverse(view.view);
     const Vec3 eye = camera ? math::point(*camera, {0, 0, 0}) : Vec3{};
     const std::span<const scene::Instance> instances = scene.instances();
@@ -1715,7 +1715,7 @@ void Pass::who_pass(rhi::CommandList& list, const scene::Scene& scene, const sce
         const scene::Draw& draw = extracted.draws[number];
         if (draw.instance >= instances.size() || draw.mesh >= meshes_.size() || !meshes_[draw.mesh].corners) continue;
         const scene::Instance& instance = instances[draw.instance];
-        const Mat4 to_clip = far.further * clip * instance.world;
+        const Mat4 to_clip = cut.further * clip * instance.world;
         const std::optional<Mat4> back = math::inverse(instance.world);
         const Mat4 for_normals = back ? math::transposed(*back) : instance.world;
         DrawUniforms uniforms{};
@@ -1728,12 +1728,13 @@ void Pass::who_pass(rhi::CommandList& list, const scene::Scene& scene, const sce
         const Sheet* sheet = material ? cover_of(*material, draw.mesh) : nullptr;
         WholeUniforms whole{};
         if (material) whole = {sheet ? Row{sheet->width, sheet->height, sheet->sizes, 0} : Row{}, {material->cutout, material->opacity, material->two_sided ? 1.0f : 0.0f, 0}, across_of(material->placing.base), down_of(material->placing.base)};
+        whole.cut.w = mirrors(instance.world) ? 1.0f : 0.0f;
         // (A solid's far side is wanted: no cluster is left out for facing away.)
         runs_for(meshes_[draw.mesh], instance.world, (material && material->two_sided) || which == Which::solids ? std::nullopt : back, frustum, eye, camera.has_value(), false);
         if (runs_.empty()) continue;
         list.bind_texture(rhi::Stage::fragment, 0, sheet ? sheet->texture : no_shadow_, sheet ? sheet->through : nearest_);
         list.push_uniforms(rhi::Stage::vertex, 0, uniforms);
-        list.push_uniforms(rhi::Stage::fragment, 0, Who{of(eye, far.way), by_instance ? static_cast<std::uint32_t>(instance.id & 0xffffffu) + 1 : number + 1, {}, whole});
+        list.push_uniforms(rhi::Stage::fragment, 0, Who{of(eye, cut.way), by_instance ? static_cast<std::uint32_t>(instance.id & 0xffffffu) + 1 : number + 1, {}, whole});
         draw_runs(list, meshes_[draw.mesh]);
     }
     list.end_render();
@@ -1764,8 +1765,8 @@ void Pass::velocity_pass(rhi::CommandList& list, const scene::Scene& scene, cons
         Row           eye, size_jitter, still;
         WholeUniforms whole;
     };
-    const FarCut far = far_cut(view.projection, reversed_);
-    const Mat4 clip = view.projection * view.view, drawn_clip = aside_of(options.jitter, width, height) * far.further * clip;
+    const FarCut cut = far_cut(view.projection, reversed_);
+    const Mat4 clip = view.projection * view.view, drawn_clip = aside_of(options.jitter, width, height) * cut.further * clip;
     const std::optional<Mat4> camera = math::inverse(view.view);
     const Vec3 eye = camera ? math::point(*camera, {0, 0, 0}) : Vec3{};
     const std::span<const scene::Instance> instances = scene.instances();
@@ -1795,6 +1796,7 @@ void Pass::velocity_pass(rhi::CommandList& list, const scene::Scene& scene, cons
         const Sheet* sheet = material ? cover_of(*material, draw.mesh) : nullptr;
         WholeUniforms whole{};
         if (material) whole = {sheet ? Row{sheet->width, sheet->height, sheet->sizes, 0} : Row{}, {material->cutout, material->opacity, material->two_sided ? 1.0f : 0.0f, 0}, across_of(material->placing.base), down_of(material->placing.base)};
+        whole.cut.w = mirrors(instance.world) ? 1.0f : 0.0f;
         runs_for(meshes_[draw.mesh], instance.world, material && material->two_sided ? std::nullopt : back, frustum, eye, options.cull_clusters && camera.has_value(), false);
         if (runs_.empty()) continue;
         list.bind_texture(rhi::Stage::fragment, 0, sheet ? sheet->texture : no_shadow_, sheet ? sheet->through : nearest_);
@@ -1803,7 +1805,7 @@ void Pass::velocity_pass(rhi::CommandList& list, const scene::Scene& scene, cons
         for (int row = 0; row < 3; ++row) uniforms.to_world[row] = row_of(instance.world, row), uniforms.normals[row] = row_of(for_normals, row);
         list.push_uniforms(rhi::Stage::vertex, 0, uniforms);
         list.push_uniforms(rhi::Stage::fragment, 0,
-                           Moved{of(eye, far.way),
+                           Moved{of(eye, cut.way),
                                  {static_cast<float>(width), static_cast<float>(height), options.jitter.x, options.jitter.y},
                                  {before.values == to_clip.values ? 1.0f : 0.0f, static_cast<float>(static_cast<std::uint32_t>(instance.id & 0xffffffu) + 1), 0, 0},
                                  whole});

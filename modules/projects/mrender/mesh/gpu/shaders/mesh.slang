@@ -82,7 +82,8 @@ struct Surface {
     float4 glow_picture;     // multiplies what the surface gives off
     float4 shade_picture;    // its red: the share of the light from everywhere that reaches the surface; w: how much of that is taken
     float4 own;              // x: the roughness as the material says it; y: the metal (what the surface picture multiplies);
-                             // z: over 0.5 — no light changes the surface (mrender.mesh's `Material::unlit`)
+                             // z: over 0.5 — no light changes the surface (mrender.mesh's `Material::unlit`);
+                             // w: over 0.5 — its place mirrors it, and its fronts go round the other way
     float4 through;          // x: over 0.5 — a layer of the surfaces seen through is drawn; y: a layer was laid before this one;
                              // zw: one over the frame's width and height
     float4 placing[14];      // how each of the surface's pictures is laid over it (mrender.mesh's `Placings`): two rows a
@@ -762,21 +763,18 @@ float3 coated<A : IAbout>(float3 coat_normal, float3 normal, float3 toward_eye, 
     base_colour = was_base, head_here = was_head, rough_here = was_rough, metal_here = was_metal, lets_here = was_lets, edge_here = was_edge;
     return sent;
 }
-// Whether the surface is turned away from the eye: by the plane its triangle lies in, whose front the mesh's normal tells
-// (the reference goes by the way round of its corners). Not by the normal against the eye: a pixel at an outline, looked at
-// in four places, is worked out at its middle, which may lie beside the triangle, where a normal that bends faces away
-// already — and the places the triangle does cover would be lost with it.
-bool turned_away(float3 normal, float3 to_eye, float3 place_right, float3 place_down) {
-    const float3 plane = cross(normalize(place_right), normalize(place_down));
-    return dot(normal, plane) * dot(plane, to_eye) < 0;
-}
+// Whether the surface is turned away from the eye: by the way round of its triangle's corners, as the reference tells it,
+// whatever its normals say; the other way where its place mirrors it. (Not by the normal against the eye: a pixel at an
+// outline, looked at in four places, is worked out at its middle, which may lie beside the triangle, where a normal that
+// bends faces away already — and what the triangle does cover would be lost with it.)
+bool turned_away(bool front) { return front == (surface.own.w > 0.5); }
 struct Lit {
     float3 light;
     float  hides;
     bool   gone;
     float  clear;  // how much of the background shows through it
 };
-Lit lit_at<A : IAbout>(VOut point) {
+Lit lit_at<A : IAbout>(VOut point, bool front) {
     Lit lit;
     lit.light = float3(0, 0, 0), lit.hides = 0, lit.gone = true, lit.clear = 0;
     // How far the surface's place in its pictures moves from this pixel to the next across and to the next below:
@@ -787,11 +785,12 @@ Lit lit_at<A : IAbout>(VOut point) {
     const float3 place_right = ddx(point.place), place_down = ddy(point.place);
     float3 normal = normalize(point.normal);
     const float3 to_eye = surface.eye.xyz - point.place;
-    // A face turned away is not drawn (the reference leaves it out by its winding; a closed thing's far side) —
-    // unless the surface is seen from both sides: then it faces the eye wherever it is seen.
-    if (turned_away(normal, to_eye, place_right, place_down)) {
-        if (surface.cut.w > 0.5) normal = -normal;
-        else return lit;
+    // A face turned away is not drawn (a closed thing's far side) — unless the surface is seen from both sides: then its
+    // normal, whichever way round the face is, is the one that faces the eye.
+    if (surface.cut.w > 0.5) {
+        if (dot(normal, to_eye) < 0) normal = -normal;
+    } else if (turned_away(front)) {
+        return lit;
     }
     // Beyond the view: the far cut, taken at the pixel (the device's own far plane lies further off).
     if (abs(surface.cut.x) < 1.5 && (point.clip.z - 0.5) * surface.cut.x > 0) return lit;
@@ -940,8 +939,8 @@ struct Layer {
     float4 light : SV_Target0;
     float4 deep : SV_Target1;
 };
-Layer shown<A : IAbout>(VOut point) {
-    const Lit lit = lit_at<A>(point);
+Layer shown<A : IAbout>(VOut point, bool front) {
+    const Lit lit = lit_at<A>(point, front);
     Layer made;
     made.deep = float4(point.clip.z, 0, 0, 1);
     if (surface.through.x > 0.5) {
@@ -962,8 +961,8 @@ Layer shown<A : IAbout>(VOut point) {
     return made;
 }
 [shader("fragment")]
-Layer mesh_fs(VOut point) { return shown<Plain>(point); }
+Layer mesh_fs(VOut point, bool front : SV_IsFrontFace) { return shown<Plain>(point, front); }
 // The same pass under a picture of the surroundings (`Pass::load_surroundings`): a shader of its own, so that a
 // program that never loads one carries none of it.
 [shader("fragment")]
-Layer mesh_about_fs(VOut point) { return shown<Pictured>(point); }
+Layer mesh_about_fs(VOut point, bool front : SV_IsFrontFace) { return shown<Pictured>(point, front); }

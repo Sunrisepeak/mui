@@ -455,6 +455,12 @@ struct Options {
     Environment environment;
 };
 
+// Whether a place turns a mesh into its mirror image (an odd number of its sizes below 0): its triangles then go round the
+// other way as seen.
+[[nodiscard]] inline bool mirrors(const Mat4& world) noexcept {
+    return mlibs::math::dot(mlibs::math::cross(mlibs::math::direction(world, {1, 0, 0}), mlibs::math::direction(world, {0, 1, 0})), mlibs::math::direction(world, {0, 0, 1})) < 0;
+}
+
 // The four places a pixel is looked at, off its middle (x right, y down): the ones devices agree on, a square turned so
 // that no two are on one row or column.
 inline constexpr std::array<Vec2, 4> looks_of_four{Vec2{-0.125f, -0.375f}, Vec2{0.375f, -0.125f}, Vec2{-0.375f, 0.125f}, Vec2{0.125f, 0.375f}};

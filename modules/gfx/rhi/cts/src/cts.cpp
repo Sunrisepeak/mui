@@ -329,6 +329,21 @@ void orientation(Bench& b) {
     expect(b, b.pixels(), W, [](auto x, auto y) { return x < 4 && y < 4 ? red : black; });
 }
 
+// A triangle that goes round counter-clockwise, +y up, shows its front; the other way round, its back.
+void facing(Bench& b) {
+    const GraphicsPipeline told = b.pipeline({.vertex = &shaders::fill::fill_vs, .fragment = &shaders::facing::facing_fs, .vertex_buffers = b.fill_layout, .blend = Blend::replace(), .label = "cts.facing"});
+    if (b.failed()) return;
+    // The left half one way round, the right half the other: yellow, so that either answer has its channel.
+    const Buffer v = b.vertices(std::array<V, 12>{V{-1, -1, 1, 1, 0, 1}, V{0, -1, 1, 1, 0, 1}, V{0, 1, 1, 1, 0, 1}, V{-1, -1, 1, 1, 0, 1}, V{0, 1, 1, 1, 0, 1}, V{-1, 1, 1, 1, 0, 1},
+                                                 V{0, -1, 1, 1, 0, 1}, V{1, 1, 1, 1, 0, 1}, V{1, -1, 1, 1, 0, 1}, V{0, -1, 1, 1, 0, 1}, V{0, 1, 1, 1, 0, 1}, V{1, 1, 1, 1, 0, 1}});
+    b.pass(LoadOp::clear, black, [&](CommandList& l) {
+        l.set_pipeline(told);
+        l.bind_vertex_buffer(0, v), l.bind_vertex_buffer(1, b.one_instance);
+        l.draw(12);
+    });
+    expect(b, b.pixels(), W, [](auto x, auto) { return x < 4 ? green : red; });
+}
+
 void instancing(Bench& b) {
     const Buffer q = b.vertices(quad(-1, 0.5f, -0.5f, 1, green));  // the 2×2 block at the top left
     const std::array<I, 4> offsets{I{0, 0}, I{1, 0}, I{0, -1}, I{1, -1}};
@@ -776,9 +791,10 @@ struct Case {
     mlibs::cts::Level         level = mlibs::cts::Level::exact;
 };
 constexpr auto within = mlibs::cts::Level::tolerance;  // blending and resolving round: ±1
-constexpr std::array<Case, 23> all{{
+constexpr std::array<Case, 24> all{{
     {"clear", clear},
     {"orientation", orientation},
+    {"facing", facing},
     {"instancing", instancing},
     {"firsts", firsts},
     {"indexed", indexed},

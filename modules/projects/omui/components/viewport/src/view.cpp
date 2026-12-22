@@ -103,7 +103,7 @@ void SceneViewport::read() {
     problem_.clear();
     drag_ = {};
     preview_ = {};
-    auto scene = viewport::read(props.scene);
+    auto scene = viewport::read(props.scene, &model_);
     if (!scene) {
         model_ = {};
         problem_ = std::move(scene.error());
@@ -204,6 +204,7 @@ mrender::mesh::Options SceneViewport::options_of_frame() const {
 
 std::shared_ptr<const geom::Shape> SceneViewport::kept_shape_of(const Object& object) const noexcept {
     if (object.builtin) return form_of(*object.builtin);
+    if (object.given) return object.given->shape;
     return source_ && object.mesh < source_->shapes.size() ? source_->shapes[object.mesh] : nullptr;
 }
 const geom::Shape* SceneViewport::shape_of(const Object& object) const noexcept { return kept_shape_of(object).get(); }
@@ -256,7 +257,7 @@ void SceneViewport::ensure_picture(mlibs::rhi::Device* device) const {
 }
 
 const Object* SceneViewport::chosen() const {
-    const auto id = viewport::parse_address(props.selected);
+    const auto id = viewport::object_of(props.selected);
     return id ? (drag_.kind == Drag::Kind::handle ? preview_ : model_).find(*id) : nullptr;
 }
 
@@ -310,6 +311,25 @@ std::optional<std::uint32_t> SceneViewport::part_at(Point local) const {
     const Point middle{static_cast<float>(*pixel % wide) + 0.5f, static_cast<float>(*pixel / wide) + 0.5f};
     const auto ray = ov::pointer_ray(camera_view(rendered_), {rendered_.width, rendered_.height}, middle);
     return ray ? shapes_.part(world_, number, *ray) : std::nullopt;
+}
+
+std::vector<std::string> SceneViewport::parts_of(const Object& object) const {
+    std::vector<std::string> out;
+    const geom::Shape* shape = shape_of(object);
+    const geom::Drawn* drawn = shapes_.drawn(viewport::instance_number(object.id));
+    if (shape && drawn)
+        for (const std::uint32_t part : geom::parts_of(drawn->mesh))
+            if (std::string name = shape->part_name(part); !name.empty()) out.push_back(std::move(name));
+    return out;
+}
+
+std::string SceneViewport::address_at(Point local) const {
+    const auto id = object_at(local);
+    if (!id) return {};
+    if (props.picks == SceneViewportPicks::parts)
+        if (const Object* object = model_.find(*id))
+            if (const auto part = part_at(local)) return viewport::address_of(*id, shape_of(*object)->part_name(*part));
+    return viewport::address_of(*id);
 }
 
 Handle SceneViewport::handle_at(Point local) const {
@@ -407,6 +427,21 @@ void SceneViewport::outline(mrender::DisplayList& out, const Object& object, con
     marks(0);
 }
 
+void SceneViewport::outline_part(mrender::DisplayList& out, const Object& object, std::string_view part, const mrender::scene::View& view, Color colour, float width) const {
+    const std::uint64_t number = viewport::instance_number(object.id);
+    const geom::Shape* shape = shape_of(object);
+    const geom::Drawn* drawn = shapes_.drawn(number);
+    const auto* standing = world_.find(number);
+    if (!shape || !drawn || !standing) return;
+    const ov::Depth depth = depth_of_picture();
+    for (const std::uint32_t one : geom::parts_of(drawn->mesh)) {
+        if (shape->part_name(one) != part) continue;
+        for (const auto& side : geom::border_of(drawn->mesh, one))
+            ov::line(out, view, {rendered_.width, rendered_.height}, math::point(standing->world, drawn->mesh.mesh.positions[side[0]]), math::point(standing->world, drawn->mesh.mesh.positions[side[1]]),
+                     {.colour = colour, .width = width, .behind = 0.3f, .round = true}, depth);
+    }
+}
+
 void SceneViewport::paint(PaintContext& ctx) const {
     drawn_ = ctx.size;
     scale_ = std::max(1.0f, ctx.services.pixel_scale());
@@ -432,9 +467,16 @@ void SceneViewport::paint(PaintContext& ctx) const {
     if (props.grid) ctx.part({.role = "grid", .reference = "grid", .allocation = whole}, [] {});
     const Object* object = chosen();
     // What a click would choose, in a fainter line than what is chosen.
-    if (const Object* under = pointed_.empty() || drag_.kind != Drag::Kind::none ? nullptr : model_.find(pointed_); under && under != object && !under->hidden)
-        ctx.part({.role = "outline", .id = "pointed", .reference = under->id, .allocation = whole}, [&] { outline(out, *under, view, theme.color("accent").with_alpha(0.6f), 1.5f * scale_); });
-    if (object && !object->hidden) {
+    const auto pointed = drag_.kind == Drag::Kind::none && pointed_ != props.selected ? viewport::object_of(pointed_) : std::nullopt;
+    if (const Object* under = pointed ? model_.find(*pointed) : nullptr; under && !under->hidden)
+        ctx.part({.role = "outline", .id = "pointed", .reference = under->id, .allocation = whole}, [&] {
+            const Color faint = theme.color("accent").with_alpha(0.6f);
+            if (const auto part = viewport::parse_part(pointed_)) outline_part(out, *under, part->second, view, faint, 1.5f * scale_);
+            else outline(out, *under, view, faint, 1.5f * scale_);
+        });
+    if (const auto part = viewport::parse_part(props.selected); part && object && !object->hidden) {
+        ctx.part({.role = "outline", .id = props.selected, .reference = object->id, .allocation = whole}, [&] { outline_part(out, *object, part->second, view, theme.color("accent"), 2.5f * scale_); });
+    } else if (object && !object->hidden) {
         // The silhouette of what was drawn there, in the accent; the box round it, fainter, and dimmer behind a surface.
         const Color accent = theme.color("accent");
         ctx.part({.role = "outline", .id = props.selected, .reference = object->id, .allocation = whole}, [&] {
@@ -597,10 +639,10 @@ bool SceneViewport::on_event(EventContext& ctx, const InputEvent& e) {
                     return true;
                 }
             }
-            const auto picked = object_at(at);
-            choose(picked ? viewport::address_of(*picked) : std::string());
-            if (attached()) emit_picked(picked ? viewport::address_of(*picked) : std::string());
-            if (!picked) {
+            const std::string picked = address_at(at);
+            choose(picked);
+            if (attached()) emit_picked(picked);
+            if (picked.empty()) {
                 drag_.kind = Drag::Kind::orbit;
                 services().capture_pointer(node());
             }
@@ -619,7 +661,7 @@ bool SceneViewport::on_event(EventContext& ctx, const InputEvent& e) {
     if (pointer->kind == PointerKind::move) {
         if (drag_.kind == Drag::Kind::none) {
             const Handle over = handle_at(at);
-            std::string under = over == Handle::none && !props.disabled ? object_at(at).value_or("") : "";
+            std::string under = over == Handle::none && !props.disabled ? address_at(at) : "";
             if (over != hovered_ || under != pointed_) {
                 hovered_ = over, pointed_ = std::move(under);
                 changed();
@@ -706,6 +748,10 @@ std::vector<spec::SemanticNode> SceneViewport::virtual_items(std::string_view pa
     std::vector<spec::SemanticNode> out;
     for (const Object& object : model_.objects)
         if (auto one = virtual_item(path, viewport::address_of(object.id))) out.push_back(std::move(*one));
+    // Of the object chosen, or of one a part of which is: each part that has a name, where parts are picked.
+    if (const Object* object = chosen(); object && props.picks == SceneViewportPicks::parts)
+        for (const std::string& name : parts_of(*object))
+            if (auto one = virtual_item(path, viewport::address_of(object->id, name))) out.push_back(std::move(*one));
     if (const Object* object = chosen(); object && props.handles && !object->hidden)
         for (const std::string_view name : {"x", "y", "z", "xy", "yz", "zx", "free"}) {
             if (props.tool != "translate" && name.size() == 2) continue;
@@ -720,12 +766,23 @@ std::optional<spec::SemanticNode> SceneViewport::virtual_item(std::string_view p
     spec::SemanticNode item;
     item.id = std::format("{}/{}", path, key);
     auto act = [&](std::string name, std::vector<std::pair<std::string, std::string>> args = {}) { item.actions.push_back({std::move(name), Effect::reversible, {}, {}, std::move(args)}); };
+    if (const auto part = viewport::parse_part(key)) {
+        const Object* object = model_.find(part->first);
+        const std::vector<std::string> parts = object ? parts_of(*object) : std::vector<std::string>{};
+        if (std::ranges::find(parts, part->second) == parts.end()) return std::nullopt;
+        item.role = Role::group;
+        item.name = part->second;
+        item.description = std::format("a part of `{}`", object->id);
+        item.states.set(State::selected, props.selected == key);
+        act("select");
+        return item;
+    }
     if (const auto id = viewport::parse_address(key)) {
         const Object* object = model_.find(*id);
         if (!object) return std::nullopt;
         item.role = Role::group;
         item.name = object->name.empty() ? object->id : object->name;
-        item.description = std::format("{}{}; at {:.3g}, {:.3g}, {:.3g}", object->builtin ? "a form" : "the owner's shape", object->hidden ? ", hidden" : "", object->position.x, object->position.y, object->position.z);
+        item.description = std::format("{}{}; at {:.3g}, {:.3g}, {:.3g}", object->builtin ? "a form" : object->given ? "a region with a thickness" : "the owner's shape", object->hidden ? ", hidden" : "", object->position.x, object->position.y, object->position.z);
         item.states.set(State::selected, props.selected == key);
         if (const auto at = position_of(key)) item.bounds = spec::Rect{box.x + at->x - 10, box.y + at->y - 10, 20, 20};
         if (props.disabled) item.states.set(State::disabled, true);
@@ -764,6 +821,10 @@ ActResult SceneViewport::act_item(ActContext& ctx, std::string_view key, std::st
         const Value* value = ctx.args.get(name);
         return value && value->is_number() ? std::optional<double>(value->as_double()) : std::nullopt;
     };
+    if (viewport::parse_part(key)) {
+        if (action == "select") return select(ctx, Value(std::string(key)));
+        return ActResult::fail(std::format("`{}` is no action of a part (select)", action));
+    }
     if (const auto id = viewport::parse_address(key)) {
         const Object& object = *model_.find(*id);
         if (action == "select") return select(ctx, Value(std::string(key)));

@@ -15,14 +15,15 @@ export default defineContract({
         type: "any",
         default: null,
         bindable: true,
-        doc: "{ objects: [{ id, name?, mesh: \"box\" | \"sphere\" | \"cylinder\" | \"plane\" | n, colour?: [r, g, b], material?: n, position?: [x, y, z], rotation?: [x, y, z, w], scale?: [x, y, z], locked?, hidden? }], lights?: [{ kind: \"sun\" | \"point\", toward?, at?, colour?, intensity?, range? }] }: a number for `mesh` or `material` is the owner's own (Viewport::use).",
+        doc: "{ objects: [{ id, name?, mesh: \"box\" | \"sphere\" | \"cylinder\" | \"plane\" | { path, parts?, thickness? } | n, colour?: [r, g, b], material?: n, position?: [x, y, z], rotation?: [x, y, z, w], scale?: [x, y, z], locked?, hidden? }], lights?: [{ kind: \"sun\" | \"point\", toward?, at?, colour?, intensity?, range? }] }: `path` is a region of the x–y plane (SVG path data, its arcs circles), `parts` a name for each of its edges, `thickness` along +z (0: flat); a number for `mesh` or `material` is the owner's own (Viewport::use).",
       },
       selected: {
         type: "string",
         default: "",
         bindable: true,
-        doc: "What is chosen: an object (`object.<id>`); empty: nothing.",
+        doc: "What is chosen: an object (`object.<id>`) or a part of one (`object.<id>/<part>`: a box's `top`, a plate's `hole-1`); empty: nothing.",
       },
+      picks: { type: "enum", values: ["objects", "parts"], default: "objects", doc: "What a press chooses: the object under it, or the part of its shape there." },
       tool: { type: "string", default: "translate", bindable: true, doc: "What the handles do: `translate`, `rotate` or `scale`." },
       space: { type: "string", default: "world", doc: "The handles' axes: `world`, or `local` (the chosen object's own; a scale is always along them)." },
       yaw: { type: "f64", default: 35, bindable: true, doc: "The camera's turn about the target, degrees (0: looking along −z from +z)." },
@@ -43,10 +44,10 @@ export default defineContract({
     events: {
       changing: { args: { what: "string", item: "string" }, coalesce: "frame", doc: "While a gesture is under way: what it would make (`move_object`, `rotate_object`, `scale_object`) and the object." },
       edited: { args: { what: "string", item: "string", scene: "any" }, doc: "An edit was made (a gesture's end, a key, an agent): what, where, and the scene as it now is." },
-      picked: { args: { item: "string" }, doc: "A click on a pixel chose the object that drew it (empty: the background)." },
+      picked: { args: { item: "string" }, doc: "A click on a pixel chose the object that drew it, or the part of it there (`picks`; empty: the background)." },
     },
     actions: {
-      select: { effect: "reversible", args: { item: "string" }, doc: "Chooses an object by its address (empty: nothing)." },
+      select: { effect: "reversible", args: { item: "string" }, doc: "Chooses an object, or a part of one, by its address (empty: nothing)." },
       deselect: { effect: "reversible", doc: "Chooses nothing." },
       set_transform: {
         effect: "reversible",

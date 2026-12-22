@@ -85,6 +85,8 @@ public:
     // The part of that object's shape there: its number, which its shape gives a name (`Shape::part_name`) and which is the
     // same for every view.
     [[nodiscard]] std::optional<std::uint32_t> part_at(Point local) const;
+    // The names of an object's parts, as its shape gives them, once it has been drawn.
+    [[nodiscard]] std::vector<std::string> parts_of(const viewport::Object& object) const;
     // The handle of the chosen object under a point, and where the middle of a handle or object is (`object.<id>`,
     // `handle.<name>`) in the node's coordinates.
     [[nodiscard]] mrender::overlay::Handle handle_at(Point local) const;
@@ -129,7 +131,11 @@ private:
     void leave_device() const noexcept;                                 // the next picture is the reference's
     [[nodiscard]] mrender::mesh::Options options_of_frame() const;
     [[nodiscard]] std::uint64_t instance_at(std::size_t pixel) const noexcept;  // the instance's number that drew a pixel: 0 for none
-    [[nodiscard]] const viewport::Object* chosen() const;
+    [[nodiscard]] const viewport::Object* chosen() const;           // the object chosen, or the one a part of which is
+    // The border of a part of an object, by the name its shape gives it: a line of `width` physical pixels along it.
+    void outline_part(mrender::DisplayList& out, const viewport::Object& object, std::string_view part, const mrender::scene::View& view, Color colour, float width) const;
+    // What a press at a place would choose: the object there, or, where parts are picked, the part of it that has a name.
+    [[nodiscard]] std::string address_at(Point local) const;
     // Applies one edit, gives the scene out (the property, `edited`) and answers how it is taken back.
     ActResult edited(std::string what, std::string item, viewport::Scene after, std::string undo_action, Value undo_args);
     ActResult restore_by(std::string what, std::string item, viewport::Scene after);  // undone by set_scene of what was
@@ -181,7 +187,7 @@ private:
     std::string                problem_;
     Drag                       drag_;
     mrender::overlay::Handle   hovered_ = mrender::overlay::Handle::none;
-    std::string                pointed_;               // the object under the pointer, its id
+    std::string                pointed_;               // the address of what is under the pointer
     const SceneViewportSource* source_ = nullptr;
     std::uint64_t              number_ = 0;            // the picture's number (Services::add_picture)
     std::uint64_t              revision_ = 1;          // what the picture shows changed

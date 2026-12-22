@@ -2,6 +2,7 @@ module omui.ui.viewport;
 
 import std;
 import omui.core;
+import mlibs.geom;
 import mlibs.math;
 import mlibs.hash;
 
@@ -88,6 +89,17 @@ std::optional<std::string> parse_address(std::string_view text) {
     return std::nullopt;
 }
 std::string address_of(std::string_view id) { return std::format("object.{}", id); }
+std::optional<std::pair<std::string, std::string>> parse_part(std::string_view text) {
+    const std::size_t slash = text.find('/');
+    const auto id = slash == std::string_view::npos ? std::nullopt : parse_address(text.substr(0, slash));
+    if (!id || slash + 1 == text.size()) return std::nullopt;
+    return std::pair{*id, std::string(text.substr(slash + 1))};
+}
+std::optional<std::string> object_of(std::string_view text) {
+    if (auto part = parse_part(text)) return std::move(part->first);
+    return parse_address(text);
+}
+std::string address_of(std::string_view id, std::string_view part) { return part.empty() ? address_of(id) : std::format("object.{}/{}", id, part); }
 
 double snapped(double value, double step) noexcept { return step > 0 ? std::round(value / step) * step : value; }
 
@@ -97,7 +109,7 @@ std::uint64_t instance_number(std::string_view id) noexcept {
     return (mlibs::hash::fnv1a(id) >> 1) | 1;  // never 0
 }
 
-std::expected<Scene, std::string> read(const Value& value) {
+std::expected<Scene, std::string> read(const Value& value, const Scene* before) {
     Scene out;
     if (value.is_null()) return out;
     const Value* objects = value.get("objects");
@@ -127,8 +139,31 @@ std::expected<Scene, std::string> read(const Value& value) {
             } else if (const auto number = number_of(mesh); number && *number >= 0) {
                 object.builtin.reset();
                 object.mesh = static_cast<std::uint32_t>(*number);
+            } else if (const Value* path = mesh->get("path"); path && path->type() == Value::Type::text) {
+                Given given{.path = std::string(path->as_string())};
+                if (const Value* parts = mesh->get("parts")) {
+                    if (!parts->list()) return std::unexpected(std::format("{}.mesh.parts: a list of names, one for each edge of the path", where));
+                    for (const Value& part : *parts->list()) given.parts.emplace_back(part.as_string());
+                }
+                if (const Value* thickness = mesh->get("thickness")) {
+                    const auto number = number_of(thickness);
+                    if (!number || *number < 0) return std::unexpected(std::format("{}.mesh.thickness: a number, 0 (flat) or above", where));
+                    given.thickness = *number;
+                }
+                const Object* was = before ? before->find(object.id) : nullptr;
+                if (was && was->given && was->given->path == given.path && was->given->parts == given.parts && was->given->thickness == given.thickness) {
+                    given.shape = was->given->shape;
+                } else {
+                    const auto region = mlibs::geom::region_of(given.path, given.parts);
+                    if (!region) return std::unexpected(std::format("{}.mesh.path: {}", where, region.error()));
+                    if (const auto right = mlibs::geom::check(*region); !right) return std::unexpected(std::format("{}.mesh.path: {}", where, right.error()));
+                    if (region->contours.empty()) return std::unexpected(std::format("{}.mesh.path: it goes round nothing", where));
+                    given.shape = mlibs::geom::shape_of(*region, given.thickness);
+                }
+                object.builtin.reset();
+                object.given = std::move(given);
             } else {
-                return std::unexpected(std::format("{}.mesh: a name (box, sphere, cylinder, plane) or the owner's mesh number", where));
+                return std::unexpected(std::format("{}.mesh: a name (box, sphere, cylinder, plane), {{ path, parts, thickness }}, or the owner's mesh number", where));
             }
         }
         if (const Value* material = one.get("material")) {
@@ -196,7 +231,11 @@ Value write(const Scene& scene) {
         one.set("id", object.id);
         if (!object.name.empty()) one.set("name", object.name);
         if (object.builtin) one.set("mesh", std::string(builtin_name(*object.builtin)));
-        else one.set("mesh", static_cast<double>(object.mesh));
+        else if (object.given) {
+            Value::List parts;
+            for (const std::string& part : object.given->parts) parts.emplace_back(part);
+            one.set("mesh", Value{}.set("path", object.given->path).set("parts", Value(std::move(parts))).set("thickness", object.given->thickness));
+        } else one.set("mesh", static_cast<double>(object.mesh));
         if (object.material) one.set("material", static_cast<double>(*object.material));
         else one.set("colour", vec_value(object.colour));
         one.set("position", vec_value(object.position));

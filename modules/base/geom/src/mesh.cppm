@@ -105,6 +105,10 @@ inline constexpr std::uint32_t most_cluster_triangles = 124;
     const auto after = std::ranges::upper_bound(mesh.clusters, triangle * 3, {}, &Cluster::first_index);
     return after == mesh.clusters.begin() ? 0 : std::prev(after)->part;
 }
+// Every part its clusters are of, once, in the order of their numbers.
+[[nodiscard]] std::vector<std::uint32_t> parts_of(const ClusteredMesh& mesh);
+// Where a part ends: the sides its triangles have with no other triangle of it, as pairs of positions' numbers.
+[[nodiscard]] std::vector<std::array<std::uint32_t, 2>> border_of(const ClusteredMesh& mesh, std::uint32_t part);
 // The mesh in clusters of at most `triangles` triangles each, in the order its triangles are in. Refused where
 // `check` refuses it, or `triangles` is 0.
 [[nodiscard]] std::expected<ClusteredMesh, std::string> clustered(Mesh mesh, std::uint32_t triangles = most_cluster_triangles);

@@ -128,6 +128,47 @@ std::expected<ClusteredMesh, std::string> clustered(Mesh mesh, std::span<const s
     return out;
 }
 
+std::vector<std::uint32_t> parts_of(const ClusteredMesh& mesh) {
+    std::vector<std::uint32_t> out;
+    for (const Cluster& cluster : mesh.clusters) out.push_back(cluster.part);
+    std::ranges::sort(out);
+    const auto same = std::ranges::unique(out);
+    out.erase(same.begin(), same.end());
+    return out;
+}
+
+std::vector<std::array<std::uint32_t, 2>> border_of(const ClusteredMesh& mesh, std::uint32_t part) {
+    // A side by its two places, the lower first, with how it goes round: two triangles that share it go along it opposite
+    // ways, whichever of a place's corners they name it by.
+    using Place = std::array<float, 3>;
+    struct Side {
+        Place                        low, high;
+        std::array<std::uint32_t, 2> named;
+        int                          way = 1;
+    };
+    const auto place = [&](std::uint32_t index) { const Vec3 at = mesh.mesh.positions[index]; return Place{at.x, at.y, at.z}; };
+    std::vector<Side> sides;
+    for (const Cluster& cluster : mesh.clusters) {
+        if (cluster.part != part) continue;
+        for (std::size_t first = cluster.first_index; first < cluster.first_index + static_cast<std::size_t>(cluster.triangle_count) * 3; first += 3)
+            for (std::size_t side = 0; side < 3; ++side) {
+                const std::array<std::uint32_t, 2> named{mesh.mesh.indices[first + side], mesh.mesh.indices[first + (side + 1) % 3]};
+                const Place from = place(named[0]), to = place(named[1]);
+                if (from != to) sides.push_back(from < to ? Side{from, to, named, 1} : Side{to, from, named, -1});
+            }
+    }
+    std::ranges::sort(sides, {}, [](const Side& one) { return std::tie(one.low, one.high); });
+    std::vector<std::array<std::uint32_t, 2>> out;
+    for (std::size_t first = 0; first < sides.size();) {
+        std::size_t next = first;
+        int open = 0;
+        for (; next < sides.size() && sides[next].low == sides[first].low && sides[next].high == sides[first].high; ++next) open += sides[next].way;
+        if (open != 0) out.push_back(sides[first].named);
+        first = next;
+    }
+    return out;
+}
+
 void refit(ClusteredMesh& mesh, std::vector<Vec3>& normals) {
     for (Cluster& cluster : mesh.clusters) {
         const std::span<const std::uint32_t> indices(mesh.mesh.indices.data() + cluster.first_index, static_cast<std::size_t>(cluster.triangle_count) * 3);

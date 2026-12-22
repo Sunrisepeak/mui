@@ -36,7 +36,7 @@ std::optional<document::Player> opened(std::string_view text);
 // A host with the geometry that combines outlines, and no other extension.
 const document::Extensions& geometry() {
     static const document::Extensions made{.formula_reads = {}, .function_reads = {}, .surface_reads = {}, .text = {}, .character = {}, .formula = {}, .graph = {},
-                                           .formulas = {}, .world = {}, .combine = document::outlines()};
+                                           .formulas = {}, .world = {}, .links = document::links()};
     return made;
 }
 
@@ -62,6 +62,18 @@ std::string window(std::string_view how, std::string_view extra = "") {
         {{"id": "window", "shape": {{"combine": {{"how": "{}", "of": ["card", "lens"]{}}}}}, "fill": "#ff0000"}}],
       "program": {{"do": "move_to", "object": "lens", "to": [280, 100], "duration": 1, "ease": "linear"}}}})json", how, extra);
 }
+
+// A dot that goes right and then down, a pen that takes its height while it goes its own way across, a stroke between
+// the two and the way the pen has gone.
+constexpr std::string_view relations = R"json({"version": 1, "size": [320, 200], "objects": [
+    {"id": "dot", "shape": {"circle": 8}, "fill": "#ff8800", "at": [40, 40]},
+    {"id": "pen", "shape": {"circle": 6}, "fill": "#ffffff", "at": [160, {"y": "dot"}]},
+    {"id": "tie", "shape": {"line": ["dot", "pen"]}, "stroke": {"color": "#00ff00", "width": 4}},
+    {"id": "way", "shape": {"trace": {"of": "pen", "from": "start"}}, "stroke": {"color": {"linear": [[160, 0], [280, 0]], "stops": ["#ff0000", "#0000ff"]}, "width": 6}}],
+  "program": {"do": "sequence", "items": [{"do": "marker", "name": "start"},
+    {"do": "parallel", "items": [{"do": "move_to", "object": "dot", "to": [40, 160], "duration": 1, "ease": "linear"},
+                                 {"do": "move_by", "object": "pen", "by": [120, 0], "duration": 1, "ease": "linear"}]},
+    {"do": "wait", "duration": 1}]}})json";
 
 std::optional<document::Player> opened(std::string_view text) {
     auto read = document::read(text, geometry());
@@ -345,6 +357,120 @@ UTest cases{"hanim.document", [] {
     "a host without the geometry refuses it where it is, saying what to do"_test = [] {
         const auto read = document::read(window("subtract"), {});
         expect(!read && says(read.error(), "/objects/2/shape/combine", "draw the result as a `path`")) << (read ? "read" : document::to_text(read.error()));
+    };
+
+    "a coordinate taken, a line between two and the way one has gone: found at every moment from the others"_test = [] {
+        auto player = opened(relations);
+        expect(fatal(player.has_value()));
+        const Picture begun(*player, 0), half(*player, 0.5), end(*player, 1.0);
+        expect(begun.at(160, 40) && !begun.at(160, 100)) << "the pen stands at the dot's height, nothing gone yet";
+        expect(half.at(220, 100)) << "half way: the pen is down with the dot and across";
+        expect(half.at(130, 100)) << "the stroke between them";
+        expect(half.at(190, 70)) << "the way it has gone, a straight slant";
+        expect(!half.at(250, 130)) << "not the way it has not gone yet";
+        expect(end.at(250, 130) && end.at(280, 160));
+        expect(end.red(172, 52) > 200 && end.red(268, 148) < 128) << "a gradient along the stroke: red where it began, blue at its end";
+        std::map<double, std::string> played;
+        for (const double time : {0.0, 0.27, 0.5, 0.73, 1.0, 1.6}) played[time] = at(*player, time);
+        for (const double time : {1.6, 0.27, 1.0, 0.0, 0.73, 0.5}) expect(at(*player, time) == played[time]) << time;
+        auto another = opened(relations);
+        expect(fatal(another.has_value()));
+        expect(at(*another, 0.73) == played[0.73]) << "sought at once, the way found then";
+    };
+
+    "time turned back takes the way with it; a line and a trace morph into open paths"_test = [] {
+        auto player = opened(R"json({"version": 1, "size": [320, 200], "objects": [
+            {"id": "dot", "shape": {"circle": 8}, "fill": "#ff8800", "at": [40, 100]},
+            {"id": "way", "shape": {"trace": {"of": "dot"}}, "stroke": {"color": "#ffffff", "width": 6}},
+            {"id": "tie", "shape": {"line": [[40, 40], [280, 40]]}, "stroke": {"color": "#00ff00", "width": 6}},
+            {"id": "flat", "shape": {"path": "M40 160L280 160"}, "stroke": {"color": "#00ff00", "width": 6}, "hidden": true}],
+          "program": {"do": "sequence", "items": [{"do": "move_to", "object": "dot", "to": [280, 100], "duration": 1, "ease": "linear"},
+            {"do": "rewind", "to": 0.25, "duration": 1, "ease": "linear"},
+            {"do": "morph", "object": "tie", "into": "flat", "duration": 1, "ease": "linear"}]}})json");
+        expect(fatal(player.has_value()));
+        expect(Picture(*player, 1.0).at(250, 100) && !Picture(*player, 2.0).at(250, 100)) << "turned back to a quarter, the way is a quarter";
+        expect(Picture(*player, 2.0).at(70, 100));
+        expect(at(*player, 1.5) == at(*player, 1.5));
+        const Picture tie(*player, 3.0);
+        expect(tie.at(160, 160) && !tie.at(160, 40)) << "the line has become the flat one";
+        auto drawn = opened(R"json({"version": 1, "size": [320, 200], "objects": [
+            {"id": "dot", "shape": {"circle": 8}, "fill": "#ff8800", "at": [40, 100]},
+            {"id": "way", "shape": {"trace": {"of": "dot", "until": 0.5}}, "stroke": {"color": "#ffffff", "width": 6}},
+            {"id": "flat", "shape": {"path": "M40 160L280 160"}, "stroke": {"color": "#00ff00", "width": 6}, "hidden": true}],
+          "program": {"do": "sequence", "items": [{"do": "move_to", "object": "dot", "to": [280, 100], "duration": 1, "ease": "linear"},
+            {"do": "morph", "object": "way", "into": "flat", "duration": 1, "ease": "linear"}]}})json");
+        expect(fatal(drawn.has_value()));
+        expect(Picture(*drawn, 1.0).at(120, 100) && !Picture(*drawn, 1.0).at(200, 100)) << "it stops where it is told to";
+        const Picture way(*drawn, 2.0);
+        expect(!way.at(70, 100) && way.at(250, 160)) << "and morphs into the flat one";
+    };
+
+    "what takes its place is still an object: it morphs where it stands, is part of a combination there, and its grains are born there"_test = [] {
+        auto player = opened(R"json({"version": 1, "size": [320, 200], "objects": [
+            {"id": "dot", "shape": {"circle": 8}, "fill": "#ff8800", "at": [60, 40]},
+            {"id": "pen", "shape": {"circle": 14}, "fill": "#ffffff", "at": [200, {"y": "dot", "plus": 10}]},
+            {"id": "square", "shape": {"rect": [40, 40]}, "fill": "#ffffff", "at": [20, 20], "hidden": true},
+            {"id": "card", "shape": {"rect": [60, 60]}, "fill": "#2288ff", "at": [100, 150]},
+            {"id": "hole", "shape": {"circle": 10}, "fill": "#ff8800", "at": [100, {"y": "dot"}]},
+            {"id": "window", "shape": {"combine": {"how": "subtract", "of": ["card", "hole"]}}, "fill": "#ff0000"}],
+          "emitters": [{"on": "pen", "rate": 0, "count": 30, "start": 0.5, "life": 2, "speed": 0, "size": 6, "color": "#00ff00"}],
+          "program": {"do": "parallel", "items": [{"do": "move_to", "object": "dot", "to": [60, 150], "duration": 1, "ease": "linear"},
+                                                  {"do": "morph", "object": "pen", "into": "square", "duration": 1, "ease": "linear"}]}})json");
+        expect(fatal(player.has_value()));
+        const Picture start(*player, 0), end(*player, 1);
+        expect(start.at(200, 50)) << "it stands ten below the dot";
+        expect(end.at(20, 160) && end.at(38, 178) && !end.at(20, 20)) << "morphed into the square: across to its place, the height still the dot's";
+        expect(start.at(100, 150) && !end.at(100, 150)) << "the hole has come down into the card";
+        mrender::DisplayList list;
+        expect(player->record(seconds(1.0), list).has_value());
+        std::size_t born = 0;
+        for (const mrender::Command& command : list.commands())
+            if (const auto* grain = std::get_if<mrender::FillRoundRect>(&command))
+                born += std::abs(grain->rect.x + 3 - 110) < 2 && std::abs(grain->rect.y + 3 - 105) < 2;  // where it was at 0.5 s: half way across
+        expect(eq(born, std::size_t{30})) << "born where the object stood then";
+    };
+
+    "what is taken is not moved by its own steps, and each refusal says what to do"_test = [] {
+        const auto refused = [](std::string_view objects, std::string_view program = R"({"do": "wait", "duration": 1})", std::string_view more = "") {
+            const auto read = document::read(std::format(R"json({{"version": 1, "objects": [{{"id": "a", "shape": {{"circle": 9}}, "fill": "#fff"}},
+                {{"id": "b", "shape": {{"circle": 9}}, "fill": "#fff"}}, {}], {}"program": {}}})json", objects, more, program), geometry());
+            expect(!read.has_value());
+            return read ? document::Problems{} : read.error();
+        };
+        constexpr std::string_view follower = R"({"id": "c", "shape": {"circle": 5}, "fill": "#fff", "at": [20, {"y": "a"}]})";
+        constexpr std::string_view tie = R"({"id": "c", "shape": {"line": ["a", "b"]}, "stroke": {"color": "#fff"}})";
+        const auto moved = refused(follower, R"({"do": "move_to", "object": "c", "to": [1, 2]})");
+        expect(says(moved, "/program", "`move_to` moves y, which `c` takes from `a`: move `a` instead, or move_by [dx, 0] alone")) << document::to_text(moved);
+        const auto lifted = refused(follower, R"({"do": "rise_in", "object": "c"})");
+        expect(says(lifted, "/program", "`rise_in` moves y")) << document::to_text(lifted);
+        const auto across = refused(follower, R"({"do": "sequence", "items": [{"do": "move_by", "object": "c", "by": [30, 0]}, {"do": "move_by", "object": "c", "by": [0, 3]}]})");
+        expect(across.size() == 1 && across.front().where == "/program/items/1") << "across is its own: " << document::to_text(across);
+        const auto turned = refused(tie, R"({"do": "rotate_to", "object": "c", "degrees": 9})");
+        expect(says(turned, "/program", "`c` is a line")) << document::to_text(turned);
+        const auto placed = refused(R"({"id": "c", "shape": {"line": ["a", "b"]}, "fill": "#fff", "at": [1, 1]})");
+        expect(says(placed, "/objects/2/at", "a line stands between its ends") && says(placed, "/objects/2", "no `fill`")) << document::to_text(placed);
+        const auto nowhere = refused(R"({"id": "c", "shape": {"line": ["a", "z"]}, "stroke": {"color": "#fff"}})");
+        expect(says(nowhere, "/objects/2/shape/line/1", "no object or node `z`")) << document::to_text(nowhere);
+        const auto of_line = refused(std::string(tie) + R"(,{"id": "d", "shape": {"trace": {"of": "c"}}, "stroke": {"color": "#fff"}})");
+        expect(says(of_line, "/objects/3/shape/trace/of", "`c` is a line")) << document::to_text(of_line);
+        const auto carried = refused(tie, R"({"do": "wait", "duration": 1})", R"("emitters": [{"on": "c"}], )");
+        expect(says(carried, "/emitters/0/on", "put it on an end")) << document::to_text(carried);
+        const auto into = refused(follower, R"({"do": "morph", "object": "b", "into": "c"})");
+        expect(says(into, "/program", "morph into one that stands where it is written")) << document::to_text(into);
+        const auto ring = refused(R"({"id": "c", "shape": {"circle": 5}, "fill": "#fff", "at": [20, {"y": "d"}]}, {"id": "d", "shape": {"circle": 5}, "fill": "#fff", "at": [{"x": "c"}, 9]})");
+        expect(says(ring, "/objects/2/at", "a ring: c → d → c")) << document::to_text(ring);
+        const auto node = refused(R"({"id": "c", "shape": {"circle": 5}, "fill": "#fff", "at": {"node": "spark"}})");
+        expect(says(node, "/objects/2/at/node", "this document has none")) << document::to_text(node);
+        const auto words = refused(R"({"id": "c", "shape": {"circle": 5}, "fill": "#fff", "at": [{"z": 1}, 2]})");
+        expect(says(words, "/objects/2/at/0", "`plus` to stand off it")) << document::to_text(words);
+        const auto marker = document::read(R"json({"version": 1, "objects": [{"id": "a", "shape": {"circle": 9}, "fill": "#fff"},
+            {"id": "w", "shape": {"trace": {"of": "a", "from": "never"}}, "stroke": {"color": "#fff"}}], "program": {"do": "wait", "duration": 1}})json", geometry());
+        expect(fatal(marker.has_value())) << (marker ? "" : document::to_text(marker.error()));
+        const auto unmade = document::Player::open(*marker);
+        expect(!unmade && says(unmade.error(), "/objects/1/shape/trace/from", "no marker `never`"));
+        const auto bare = document::read(relations, {});
+        expect(!bare && says(bare.error(), "/objects/1/at", "write numbers [x, y]") && says(bare.error(), "/objects/2/shape/line", "draw it as a `path`"))
+            << (bare ? "read" : document::to_text(bare.error()));
     };
 
     "nothing in common is an empty outline, not a refusal; morphed from and into it too"_test = [] {

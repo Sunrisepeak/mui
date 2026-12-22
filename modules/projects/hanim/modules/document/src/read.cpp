@@ -604,7 +604,7 @@ public:
     ShapeSpec shape(const Json& value, const std::string& where) {
         ShapeSpec result;
         if (!value.is_object() || value.size() != 1) {
-            problem(where, "one shape: {\"rect\": [w, h]}, {\"circle\": r}, {\"ellipse\": [rx, ry]}, {\"polygon\": [[x, y], …]}, {\"star\": {…}}, {\"path\": \"M…\"}, {\"text\": \"words\"}, {\"formula\": {…}}, {\"graph\": {…}} or {\"combine\": {…}}");
+            problem(where, "one shape: {\"rect\": [w, h]}, {\"circle\": r}, {\"ellipse\": [rx, ry]}, {\"polygon\": [[x, y], …]}, {\"star\": {…}}, {\"path\": \"M…\"}, {\"text\": \"words\"}, {\"formula\": {…}}, {\"graph\": {…}}, {\"combine\": {…}}, {\"line\": […]} or {\"trace\": {…}}");
             return result;
         }
         const auto first = value.begin();
@@ -724,12 +724,15 @@ public:
                     }
                 }
             }
-        } else if (kind == "combine") {
-            result.kind = ShapeKind::combine;
-            if (!extensions.combine.read) problem(at, "outlines are combined by a host with geometry (hanim.studio: `hanim document.check`); here, draw the result as a `path`");
-            else std::ranges::move(extensions.combine.read(body.dump(), at, result), std::back_inserter(problems));
+        } else if (kind == "combine" || kind == "line" || kind == "trace") {
+            // Found from other things: the words are read by a host that finds them.
+            result.kind = kind == "combine" ? ShapeKind::combine : kind == "line" ? ShapeKind::line : ShapeKind::trace;
+            if (!extensions.links.shape)
+                problem(at, kind == "combine" ? "outlines are combined by a host with geometry (hanim.studio: `hanim document.check`); here, draw the result as a `path`"
+                                              : "it is found from other things by a host with geometry (hanim.studio: `hanim document.check`); here, draw it as a `path`");
+            else std::ranges::move(extensions.links.shape(kind, body.dump(), at, result), std::back_inserter(problems));
         } else {
-            problem(at, std::format("`{}` is not a shape (rect, circle, ellipse, polygon, star, path, text, formula, graph, combine)", kind));
+            problem(at, std::format("`{}` is not a shape (rect, circle, ellipse, polygon, star, path, text, formula, graph, combine, line, trace)", kind));
         }
         return result;
     }
@@ -768,14 +771,30 @@ public:
             } else {
                 keys(stroke, where + "/stroke", {"color", "width"});
                 PartStroke made;
-                if (auto c = color(stroke["color"], where + "/stroke/color")) made.color = *c;
+                if (stroke["color"].is_object()) {
+                    result.stroke_gradient = gradient(stroke["color"], where + "/stroke/color");
+                    if (!result.stroke_gradient->stops.empty()) made.color = result.stroke_gradient->stops.front().second;
+                } else if (auto c = color(stroke["color"], where + "/stroke/color")) {
+                    made.color = *c;
+                }
                 if (stroke.contains("width")) made.width = number(stroke["width"], where + "/stroke/width", 0.01, 1e4).value_or(1);
                 result.stroke = made;
             }
         }
         if (!value.contains("fill") && !value.contains("stroke")) problem(where, "an object has a fill, a stroke or both");
         if (result.shape.kind == ShapeKind::formula && !result.fill) problem(where, "a formula has a fill: its ink");
-        if (value.contains("at")) result.at = pair(value["at"], where + "/at", -1e5, 1e5).value_or(Vec2{}), result.shape.placed = true;
+        if (value.contains("at")) {
+            const Json& at = value["at"];
+            result.shape.placed = true;
+            if (!at.is_object() && !(at.is_array() && std::ranges::any_of(at, [](const Json& one) { return one.is_object(); }))) {
+                result.at = pair(at, where + "/at", -1e5, 1e5).value_or(Vec2{});
+            } else if (!extensions.links.at) {
+                problem(where + "/at", "a place taken from another is found by a host with geometry (hanim.studio: `hanim document.check`); here, write numbers [x, y]");
+            } else {
+                result.taken.emplace();
+                std::ranges::move(extensions.links.at(at.dump(), where + "/at", *result.taken, result.at), std::back_inserter(problems));
+            }
+        }
         if (value.contains("rotation")) result.rotation = number(value["rotation"], where + "/rotation", -36000, 36000).value_or(0) * degrees;
         if (value.contains("scale")) result.scale = scale(value["scale"], where + "/scale").value_or(Vec2{1, 1});
         if (value.contains("hidden")) {
@@ -783,10 +802,15 @@ public:
             else result.hidden = value["hidden"].get<bool>();
         }
         if (value.contains("pinned")) result.pinned = flag(value["pinned"], where + "/pinned");
-        if (value.contains("glow") != value.contains("reach")) problem(where, "a lamp says both: `glow`, how strongly its colour lights what is near it, and `reach`, how many pixels away");
+        if (result.shape.kind == ShapeKind::line || result.shape.kind == ShapeKind::trace) {
+            if (value.contains("reach")) problem(where + "/reach", "a line and a trace glow along their length (`glow`: their own light); `reach` is a lamp's");
+        } else if (value.contains("glow") != value.contains("reach")) {
+            problem(where, "a lamp says both: `glow`, how strongly its colour lights what is near it, and `reach`, how many pixels away");
+        }
         if (value.contains("glow")) result.glow = number(value["glow"], where + "/glow", 0, 1000).value_or(0);
         if (value.contains("reach")) result.reach = number(value["reach"], where + "/reach", 0, 1e5).value_or(0);
         if (result.gradient && (result.shape.kind == ShapeKind::formula || result.shape.kind == ShapeKind::graph)) problem(where + "/fill", "a formula and a graph are filled with a colour");
+        if (result.stroke_gradient && (result.shape.kind == ShapeKind::formula || result.shape.kind == ShapeKind::graph)) problem(where + "/stroke/color", "a formula and a graph are stroked with a colour");
         return result;
     }
     bool flag(const Json& value, const std::string& where) {
@@ -874,8 +898,9 @@ public:
             one.at = {whole.at.x + offset.x, whole.at.y + offset.y};
             one.shape.origin = whole.at;  // where the text stands: a combination that begins with it does too
             // One gradient over the text: each piece has its part of it.
-            if (one.gradient)
-                for (Vec2* point : {&one.gradient->from, &one.gradient->to}) *point = {point->x - (*set)[index].at.x, point->y - (*set)[index].at.y};
+            for (std::optional<GradientSpec>* gradient : {&one.gradient, &one.stroke_gradient})
+                if (*gradient)
+                    for (Vec2* point : {&(*gradient)->from, &(*gradient)->to}) *point = {point->x - (*set)[index].at.x, point->y - (*set)[index].at.y};
             group.emplace_back(one.id, offset);
             out.push_back(std::move(one));
         }
@@ -1500,9 +1525,11 @@ std::expected<Document, Problems> read(std::string_view text, const Extensions& 
     if (root.contains("look")) document.look = reader.look(root["look"], "/look");
     if (!root.contains("program")) reader.problem("/program", "a document has its program: one step");
     else document.program = reader.step(root["program"], "/program", ids, 0);
-    if (extensions.combine.check && std::ranges::any_of(document.objects, [](const ObjectSpec& object) { return object.shape.kind == ShapeKind::combine; })) {
-        std::ranges::move(extensions.combine.check(document), std::back_inserter(reader.problems));
-        document.combines = extensions.combine.make;
+    if (extensions.links.check && std::ranges::any_of(document.objects, [](const ObjectSpec& object) {
+            return object.taken || object.shape.kind == ShapeKind::combine || object.shape.kind == ShapeKind::line || object.shape.kind == ShapeKind::trace;
+        })) {
+        std::ranges::move(extensions.links.check(document), std::back_inserter(reader.problems));
+        document.linking = extensions.links.make;
     }
     if (!reader.problems.empty()) return std::unexpected(std::move(reader.problems));
     return document;

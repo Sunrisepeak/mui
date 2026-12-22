@@ -62,7 +62,7 @@ double Stage::turned_back(double time) const noexcept {
 }
 
 std::expected<Stage, Problems> Stage::of(const Document& document, std::span<const ObjectRef> refs, const PreparedProgram& plan, Engine& engine,
-                                         PlaybackRef playback, const Seek& seek) {
+                                         PlaybackRef playback, const Seek& seek, const Sights& sights) {
     Stage out;
     Problems problems;
     out.cast = Cast::of(document, refs, plan);
@@ -102,8 +102,12 @@ std::expected<Stage, Problems> Stage::of(const Document& document, std::span<con
         const Rgba colour = object.fill.value_or(Rgba{0, 0, 0, 0});
         return object.gradient.value_or(GradientSpec{.from = {0, 0}, .to = {1, 0}, .stops = {{0, colour}, {1, colour}}});
     };
+    const auto stroked = [](const ObjectSpec& object) {
+        const Rgba colour = object.stroke ? object.stroke->color : Rgba{0, 0, 0, 0};
+        return object.stroke_gradient.value_or(GradientSpec{.from = {0, 0}, .to = {1, 0}, .stops = {{0, colour}, {1, colour}}});
+    };
     for (std::size_t index = 0; index < out.cast.track_of.size(); ++index) {
-        if (!out.cast.track_of[index] || !document.objects[index].fill) continue;
+        if (!out.cast.track_of[index]) continue;
         const auto& track = plan.tracks()[*out.cast.track_of[index]];
         const ObjectSpec* now = &document.objects[index];
         for (std::size_t segment = track.first_segment; segment < track.first_segment + track.segment_count; ++segment) {
@@ -113,7 +117,8 @@ std::expected<Stage, Problems> Stage::of(const Document& document, std::span<con
                     next = &document.objects[index_of(found->second)];
                     break;
                 }
-            if (now->gradient || next->gradient) out.fills_[segment] = {filled(*now), filled(*next)};
+            if (document.objects[index].fill && (now->gradient || next->gradient)) out.fills_[segment] = {filled(*now), filled(*next)};
+            if (document.objects[index].stroke && (now->stroke_gradient || next->stroke_gradient)) out.strokes_[segment] = {stroked(*now), stroked(*next)};
             now = next;
         }
     }
@@ -127,6 +132,17 @@ std::expected<Stage, Problems> Stage::of(const Document& document, std::span<con
                 out.goes_on_[index] = last.start.count() >= out.rewinds_.front().start;
             }
     }
+    // What is found from others, before anything asks where something is.
+    const bool linked = std::ranges::any_of(document.objects, [](const ObjectSpec& object) {
+        return object.taken || object.shape.kind == ShapeKind::combine || object.shape.kind == ShapeKind::line || object.shape.kind == ShapeKind::trace;
+    });
+    if (linked && problems.empty()) {
+        if (!document.linking) return std::unexpected(Problems{{"/objects", "what is found from other things is found by a host with geometry (hanim.studio); this document was not read by one"}});
+        auto made = document.linking({document, plan, engine, playback, out, seek, sights});
+        if (!made) return std::unexpected(std::move(made.error()));
+        out.linked_ = std::move(*made);
+    }
+    std::optional<double> at;  // where the playback is, for what is asked through the stage
     for (std::size_t index = 0; index < document.emitters.size(); ++index) {
         const EmitterSpec& spec = document.emitters[index];
         const std::string where = std::format("/emitters/{}", index);
@@ -139,23 +155,29 @@ std::expected<Stage, Problems> Stage::of(const Document& document, std::span<con
             if (!out.cast.track_of[carrier]) {
                 source.carried = {document.objects[carrier].at};
             } else {
-                for (std::size_t step = 0; static_cast<double>(step) <= end * source.rate + 1; ++step) {
-                    if (auto sought = seek(seconds(static_cast<double>(step) / source.rate)); !sought) return std::unexpected(Problems{{where, sought.error()}});
-                    const auto frame = engine.frame(playback, *out.cast.track_of[carrier]);
-                    if (!frame) return std::unexpected(Problems{{where, frame.error().text()}});
-                    source.carried.push_back(place_of(frame->geometry));
+                // Where it is when each grain is born: between the first born and the last, and held beside them.
+                const Emitter& emitter = source.spec.emitter;
+                const double first = emitter.count ? birth(emitter, 0).time : emitter.start;
+                const double last = emitter.count ? birth(emitter, emitter.count - 1).time : emitter.rate > 0 ? end : emitter.start;  // none counted: they never stop
+                const auto low = static_cast<std::size_t>(std::clamp(std::floor(first * source.rate) - 1, 0.0, end * source.rate));
+                const auto high = static_cast<std::size_t>(std::clamp(std::ceil(std::max(last, emitter.start) * source.rate) + 1, 0.0, end * source.rate + 1));
+                source.carried.assign(high + 1, document.objects[carrier].at);
+                for (std::size_t step = low; step <= high; ++step) {
+                    const double moment = static_cast<double>(step) / source.rate;
+                    // (Where its relations put it, when it has any: the playback sought by the finding.)
+                    if (!out.linked_) {
+                        if (auto sought = seek(seconds(moment)); !sought) return std::unexpected(Problems{{where, sought.error()}});
+                        at = moment;
+                    }
+                    const auto frame = out.frame(engine, playback, carrier, moment, seek, at);
+                    if (!frame) return std::unexpected(Problems{{where, frame.error()}});
+                    source.carried[step] = place_of(frame->geometry);
                 }
             }
         }
         out.sources_.push_back(std::move(source));
     }
     if (!problems.empty()) return std::unexpected(std::move(problems));
-    if (std::ranges::any_of(document.objects, [](const ObjectSpec& object) { return object.shape.kind == ShapeKind::combine; })) {
-        if (!document.combines) return std::unexpected(Problems{{"/objects", "outlines are combined by a host with geometry (hanim.studio); this document was not read by one"}});
-        auto combining = document.combines({document, plan, engine, playback, out, seek});
-        if (!combining) return std::unexpected(std::move(combining.error()));
-        out.combining_ = std::move(*combining);
-    }
     return out;
 }
 
@@ -184,11 +206,11 @@ void Stage::draw(const Source& source, double time, mrender::DisplayList& list, 
     if (source.spec.light) list.pop_layer();
 }
 
-std::size_t Stage::combined() const noexcept { return combining_ ? combining_->combined() : 0; }
+std::size_t Stage::combined() const noexcept { return linked_ ? linked_->combined() : 0; }
 
 std::expected<EngineFrame, std::string> Stage::frame(Engine& engine, PlaybackRef playback, std::size_t object, double time, const Seek& seek,
                                                      std::optional<double>& at) const {
-    if (combining_) return combining_->frame(*this, engine, playback, object, time, seek, at);
+    if (linked_) return linked_->frame(*this, engine, playback, object, time, seek, at);
     if (const double moment = moment_of(object, time); at != moment) {
         if (auto sought = seek(seconds(moment)); !sought) return std::unexpected(sought.error());
         at = moment;
@@ -230,18 +252,19 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
         auto bound = bindings_.find(frame->segment_index);
         if (bound == bindings_.end()) {
             std::vector<vector_render::MaterialBinding> materials;
-            std::array<std::vector<mrender::GradientStop>, 2> stops;
-            if (const auto found = stage.fills_.find(frame->segment_index); found != stage.fills_.end()) {
-                const auto paint = [](const GradientSpec& gradient, std::vector<mrender::GradientStop>& held) {
-                    for (const auto& [offset, colour] : gradient.stops) held.push_back({static_cast<float>(offset), colour_of(colour)});
-                    mrender::Paint made;
-                    made.kind = mrender::Paint::Kind::gradient;
-                    made.gradient = {.kind = gradient.radial ? mrender::GradientKind::radial : mrender::GradientKind::linear, .start = point_of(gradient.from),
-                                     .end = point_of(gradient.radial ? gradient.from : gradient.to), .radius = static_cast<float>(gradient.radius), .stops = held};
-                    return made;
-                };
+            std::array<std::vector<mrender::GradientStop>, 4> stops;
+            const auto paint = [](const GradientSpec& gradient, std::vector<mrender::GradientStop>& held) {
+                for (const auto& [offset, colour] : gradient.stops) held.push_back({static_cast<float>(offset), colour_of(colour)});
+                mrender::Paint made;
+                made.kind = mrender::Paint::Kind::gradient;
+                made.gradient = {.kind = gradient.radial ? mrender::GradientKind::radial : mrender::GradientKind::linear, .start = point_of(gradient.from),
+                                 .end = point_of(gradient.radial ? gradient.from : gradient.to), .radius = static_cast<float>(gradient.radius), .stops = held};
+                return made;
+            };
+            if (const auto found = stage.fills_.find(frame->segment_index); found != stage.fills_.end())
                 materials.push_back({.part = "shape", .from = paint(found->second.from, stops[0]), .to = paint(found->second.to, stops[1])});
-            }
+            if (const auto found = stage.strokes_.find(frame->segment_index); found != stage.strokes_.end())
+                materials.push_back({.part = "shape", .from = paint(found->second.from, stops[2]), .to = paint(found->second.to, stops[3]), .stroke = true});
             auto made = vector_render::PreparedVector::bind(*frame->animation, frame->effects ? *frame->effects : PreparedEffects{}, materials);
             if (!made) return std::unexpected("it cannot be drawn: " + made.error().text());
             bound = bindings_.emplace(frame->segment_index, std::move(*made)).first;

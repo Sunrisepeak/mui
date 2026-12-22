@@ -350,6 +350,8 @@ void export_lottie(Answer& answer, const std::string& file, Studio& opened, cons
     if (!std::isfinite(length) || length < 0) return wrong(answer, "a program that loops forever is exported for a length: --duration S");
     Json refused = Json::array();
     if (document.world) refused.push_back("the world (3D) behind the objects: Lottie draws in the plane; render it as frames");
+    if (std::ranges::any_of(document.objects, [](const ObjectSpec& object) { return object.gradient || object.stroke_gradient; }))
+        refused.push_back("a fill or a stroke between colours: written as its first colour");
     auto baked = lottie::bake(
         [&](seconds time) -> std::expected<std::vector<lottie::BakedPart>, std::string> {
             auto parts = opened.baked(time);

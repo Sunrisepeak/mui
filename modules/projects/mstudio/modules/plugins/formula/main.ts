@@ -62,8 +62,15 @@ operation("formula.designer.formulas", (asked_: { subject?: string; of?: string 
   return { rows };
 });
 
-operation("formula.designer.terms", (asked_: { subject?: string; at?: string }) => {
-  const subject = subject_of(asked_), at = text(asked_.at);
+// The source as it is written, a row for the view's box (a view's reads are asked `of` what its area shows).
+operation("formula.designer.written", (asked_: { subject?: string; of?: string }) => {
+  const subject = subject_of(asked_), of = text(asked_.of);
+  if (of === "") return { rows: [] };
+  return { rows: [{ key: "source", latex: source_of(subject, of).latex }] };
+});
+
+operation("formula.designer.terms", (asked_: { subject?: string; of?: string }) => {
+  const subject = subject_of(asked_), at = text(asked_.of);
   if (at === "") return { rows: [] };
   const rows: Asked[] = [];
   // Depth first, in reading order: a term, then its terms.

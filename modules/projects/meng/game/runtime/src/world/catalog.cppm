@@ -5,17 +5,23 @@ export module meng.runtime.world:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace meng::runtime::play::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1224\0" "" R"words(a world (`level`)`live` (the world never waits), `lockstep` (it waits for every seated participant each step) or `turns` (live when none)a world (`level`)the entity whose seat is played: its id (`hero`) or its address (`level/entities/hero`)the actions, in order: [{step, axis: [x, z], buttons: [0]}], each held until the nextseconds to play (the world's `duration` when none)`world.playtest` plays the world from its document with a script of a player's actions on one seat (`step`, `axis`, `buttons`, each held until the next) and answers the consequences of that play: the events, and each of the world's `expectations` held or not with why. Nothing played and nothing written changes: change the document and playtest again, or compare two scripts.`world.play` builds the world from its document now; `seats` with `subject: "world"` lists the entities' seats, at their addresses; `sit` takes one. `world.act` with `seat` drives the entity (a character walks by `axis` [x, z] and jumps by button 0; a body is pushed), `world.step` plays on, and `world.observe` with `seat` shows what the seat's sitter sees: a person's view, or the entity's senses. Change the document meanwhile and `world.play` again to play the change.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace meng::runtime::play::carried
+
 export namespace meng::runtime::play {
 
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_world_play{{
-    {"node", "string", "a world (`level`)", false},
-    {"pace", "string", "`live` (the world never waits), `lockstep` (it waits for every seated participant each step) or `turns` (live when none)", true},
+    {"node", "string", std::string_view{carried::words + 0, 17}, false},
+    {"pace", "string", std::string_view{carried::words + 17, 120}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_world_playtest{{
-    {"node", "string", "a world (`level`)", false},
-    {"seat", "string", "the entity whose seat is played: its id (`hero`) or its address (`level/entities/hero`)", false},
-    {"script", "json", "the actions, in order: [{step, axis: [x, z], buttons: [0]}], each held until the next", true},
-    {"until", "number", "seconds to play (the world's `duration` when none)", true},
+    {"node", "string", std::string_view{carried::words + 137, 17}, false},
+    {"seat", "string", std::string_view{carried::words + 154, 87}, false},
+    {"script", "json", std::string_view{carried::words + 241, 85}, true},
+    {"until", "number", std::string_view{carried::words + 326, 50}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_world_play{{
     "{\"op\":\"world.play\",\"node\":\"level\"}",
@@ -42,8 +48,8 @@ inline constexpr std::array<std::string_view, 2> steps_play_what_you_made{{
     "{\"op\":\"world.stop\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{{
-    {"playtest-a-seat", "Play a seat of a world as a player would, on a copy, and see whether the world's expectations hold", steps_playtest_a_seat, "`world.playtest` plays the world from its document with a script of a player's actions on one seat (`step`, `axis`, `buttons`, each held until the next) and answers the consequences of that play: the events, and each of the world's `expectations` held or not with why. Nothing played and nothing written changes: change the document and playtest again, or compare two scripts."},
-    {"play-what-you-made", "Play a world from its document, take a seat in it, act, and look from the seat", steps_play_what_you_made, "`world.play` builds the world from its document now; `seats` with `subject: \"world\"` lists the entities' seats, at their addresses; `sit` takes one. `world.act` with `seat` drives the entity (a character walks by `axis` [x, z] and jumps by button 0; a body is pushed), `world.step` plays on, and `world.observe` with `seat` shows what the seat's sitter sees: a person's view, or the entity's senses. Change the document meanwhile and `world.play` again to play the change."},
+    {"playtest-a-seat", "Play a seat of a world as a player would, on a copy, and see whether the world's expectations hold", steps_playtest_a_seat, std::string_view{carried::words + 376, 376}},
+    {"play-what-you-made", "Play a world from its document, take a seat in it, act, and look from the seat", steps_play_what_you_made, std::string_view{carried::words + 752, 472}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Play a world from its document and stop playing it: the documents stay designed meanwhile (`world.get`, `world.set` and the design facets), and what is played is the world as its document was when play began. An entity's `seat` is a seat of the game at its address (`level/entities/hero`): sit in it through the kernel's `sit` with `subject: \"world\"`, act and look from it with `world.act` and `world.observe`.", guide_tasks};
 }  // namespace meng::runtime::play

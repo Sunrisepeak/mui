@@ -5,32 +5,38 @@ export module mstudio:replay_catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace mstudio::replay_catalog::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1006\0" "" R"words(a step, 1 … the replay's length, as replay.steps numbers themits words in the film and on the pageits time on screen at speed 1a step, 1 … the replay's length, as replay.steps numbers themits place after the move, 1 … the replay's lengtha step, 1 … the replay's length, as replay.steps numbers themthe last step cut (none: `step` alone)its place, 1 … the replay's length + 1a step, {caption, actor, seconds, node, texts: {path: text}}, or a list of them in ordereach time multiplied by this, 0.1 … 10a number for every step, or a list of one a stepwhere the frames and the description go (a directory beside the replay, named after it)frames a second, 1 … 60 (30)replay.steps lists the steps; replay.cut takes out what is not worth showing; replay.move puts the steps in the order they tell best; replay.set gives a step its words and its time; replay.pace scales them all; replay.film writes the frames, which are those the page draws when it plays the replay. `undo` takes back each change.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace mstudio::replay_catalog::carried
+
 export namespace mstudio::replay_catalog {
 
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_replay_set{{
-    {"step", "integer", "a step, 1 … the replay's length, as replay.steps numbers them", false},
-    {"caption", "string", "its words in the film and on the page", true},
-    {"seconds", "number", "its time on screen at speed 1", true},
+    {"step", "integer", std::string_view{carried::words + 0, 63}, false},
+    {"caption", "string", std::string_view{carried::words + 63, 37}, true},
+    {"seconds", "number", std::string_view{carried::words + 100, 29}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_replay_move{{
-    {"step", "integer", "a step, 1 … the replay's length, as replay.steps numbers them", false},
-    {"to", "integer", "its place after the move, 1 … the replay's length", false},
+    {"step", "integer", std::string_view{carried::words + 129, 63}, false},
+    {"to", "integer", std::string_view{carried::words + 192, 51}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_replay_cut{{
-    {"step", "integer", "a step, 1 … the replay's length, as replay.steps numbers them", false},
-    {"through", "integer", "the last step cut (none: `step` alone)", true},
+    {"step", "integer", std::string_view{carried::words + 243, 63}, false},
+    {"through", "integer", std::string_view{carried::words + 306, 38}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_replay_put{{
-    {"at", "integer", "its place, 1 … the replay's length + 1", false},
-    {"step", "json", "a step, {caption, actor, seconds, node, texts: {path: text}}, or a list of them in order", false},
+    {"at", "integer", std::string_view{carried::words + 344, 40}, false},
+    {"step", "json", std::string_view{carried::words + 384, 88}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_replay_pace{{
-    {"scale", "number", "each time multiplied by this, 0.1 … 10", true},
-    {"seconds", "json", "a number for every step, or a list of one a step", true},
+    {"scale", "number", std::string_view{carried::words + 472, 40}, true},
+    {"seconds", "json", std::string_view{carried::words + 512, 48}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_replay_film{{
-    {"out", "path", "where the frames and the description go (a directory beside the replay, named after it)", true},
-    {"fps", "integer", "frames a second, 1 … 60 (30)", true},
+    {"out", "path", std::string_view{carried::words + 560, 87}, true},
+    {"fps", "integer", std::string_view{carried::words + 647, 30}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_replay_steps{{
     "{\"op\":\"replay.steps\"}",
@@ -75,7 +81,7 @@ inline constexpr std::array<std::string_view, 5> steps_edit_a_replay{{
     "{\"op\":\"replay.film\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{{
-    {"edit-a-replay", "Cut, reorder, caption and pace a replay, then film it as the page plays it", steps_edit_a_replay, "replay.steps lists the steps; replay.cut takes out what is not worth showing; replay.move puts the steps in the order they tell best; replay.set gives a step its words and its time; replay.pace scales them all; replay.film writes the frames, which are those the page draws when it plays the replay. `undo` takes back each change."},
+    {"edit-a-replay", "Cut, reorder, caption and pace a replay, then film it as the page plays it", steps_edit_a_replay, std::string_view{carried::words + 677, 329}},
 }};
 inline constexpr meng::agent::control::Guide guide{"A replay of a design edited before it ships (replay@1, as design.history.export writes it and the page plays it in place): `replay.steps` lists its steps with their captions, makers, times on screen and where each starts; `replay.cut` takes steps out and `replay.put` puts one back, `replay.move` reorders them, `replay.set` writes a step's caption or time on screen, `replay.pace` the times of every step at once; `replay.film` films it frame by frame as the page plays it, by the owner of what it replays. Each change answers the request that takes it back.", guide_tasks};
 }  // namespace mstudio::replay_catalog

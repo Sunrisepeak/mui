@@ -334,7 +334,7 @@ UTest cases{"ui.viewport", [] {
         Viewer v;
         const std::string original = v.text();
         expect(v.act("move_object", Value{}.set("object", "crate").set("x", 1.0).set("y", Value()).set("z", 2.0)));
-        expect(v.at("crate").position == math::Vec3(1, 0.5f, 2)) << "a coordinate left out stays";
+        expect(v.at("crate").position == math::Vec3d(1, 0.5f, 2)) << "a coordinate left out stays";
         expect(v.act("rotate_object", Value{}.set("object", "crate").set("axis", "y").set("degrees", 90.0)));
         expect(near(v.at("crate").rotation.y, 0.70710678f, 1e-5f));
         expect(v.act("scale_object", Value{}.set("object", "crate").set("x", 2.0).set("y", 1.0).set("z", Value())));
@@ -387,7 +387,7 @@ UTest cases{"ui.viewport", [] {
         expect(v.act("main/handle.x", "drag", Value{}.set("by", 2.0)));
         expect(near(v.at("crate").position.x, 2.0f, 1e-6f));
         expect(v.act("main/object.ball", "move_to", Value{}.set("x", 0.0).set("y", 0.5).set("z", -3.0)));
-        expect(v.at("ball").position == math::Vec3(0, 0.5f, -3));
+        expect(v.at("ball").position == math::Vec3d{0, 0.5, -3});
         expect(v.act("undo") && v.act("undo"));
         v.h.step({Viewer::press(Key::e), Viewer::release(Key::e)});
         expect(!v.node("main/handle.free") && !v.node("main/handle.xy")) << "the ring tool has three rings";

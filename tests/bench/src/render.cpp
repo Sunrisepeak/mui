@@ -105,6 +105,60 @@ void add_render_benchmarks() {
             }
             s.note("scope", "one thread; nothing allocated after the first bending; the upload to a device is not timed");
         });
+    add("render/shape-recut", "a ball that fills the view and more, cut again for a view of it: nearer or further by more than a count of its cuts every time (mrender.mesh's `Shapes` over mlibs.geom's `Shape`) — what the one frame of a zoom pays that is not like the last",
+        [](State& s) {
+            namespace mesh = mrender::mesh;
+            namespace geom = mlibs::geom;
+            const auto ball = geom::shape_of(geom::Form::sphere);
+            scene::Scene world;
+            (void)world.add({.id = 1, .bounds = ball->bounds()});
+            const std::array<mesh::Standing, 1> standing{{{.id = 1, .shape = ball}}};
+            const math::Vec3 under = math::normalized(math::Vec3{0.31f, 0.52f, 0.8f});
+            mesh::Shapes shapes;
+            std::uint64_t frame = 0;
+            std::size_t most = 0, bytes = 0;
+            while (s.next()) {
+                s.pause();
+                // Nearer and nearer, each time by more than a count of its cuts, and back out: from 4 to a thousandth.
+                const float away = 0.5f + 4.0f / static_cast<float>(1u << (frame++ % 12)), clear = away - 0.5f;
+                const scene::View view{.view = math::look_at(under * away, under * 0.5f, {0, 1, 0}), .projection = math::perspective_reversed(0.87f, 1.6f, clear * 1e-3f)};
+                s.resume();
+                shapes.cut(standing, world, view, 1080);
+                s.pause();
+                const geom::ClusteredMesh& made = *shapes.meshes()[world.find(1)->mesh];
+                most = std::max(most, made.mesh.triangles());
+                bytes = std::max(bytes, made.mesh.positions.size() * (12 + 12 + 16 + 8) + made.mesh.indices.size() * 4 + made.clusters.size() * sizeof(geom::Cluster));
+                s.resume();
+            }
+            s.counter("triangles", static_cast<double>(most));
+            s.counter("kilobytes", static_cast<double>(bytes) / 1024);
+            s.note("scope", "one thread, the mesh for a picture 1080 high; the upload to a device is not timed");
+        });
+    add("render/shapes-1000", "a thousand balls, boxes and posts, each asked what the view needs of it, the camera going round them: most of it is that nothing is needed",
+        [](State& s) {
+            namespace mesh = mrender::mesh;
+            namespace geom = mlibs::geom;
+            const std::array<std::shared_ptr<const geom::Shape>, 3> forms{geom::shape_of(geom::Form::sphere), geom::shape_of(geom::Form::box), geom::shape_of(geom::Form::cylinder)};
+            scene::Scene world;
+            std::vector<mesh::Standing> standing;
+            for (scene::Id id = 1; id <= 1000; ++id) {
+                const auto& form = forms[id % 3];
+                (void)world.add({.id = id, .bounds = form->bounds()});
+                standing.push_back({.id = id, .shape = form, .at = {static_cast<double>(id % 40) * 2 - 39, 0, static_cast<double>(id / 40) * 2 - 25}});
+            }
+            mesh::Shapes shapes;
+            s.items(1000);
+            double turn = 0;
+            while (s.next()) {
+                turn += 0.01;
+                const scene::View view{.view = math::look_at({static_cast<float>(60 * math::det::sin(turn)), 25, static_cast<float>(60 * math::det::cos(turn))}, {0, 0, 0}, {0, 1, 0}), .projection = math::perspective_reversed(0.87f, 1.6f, 0.06f)};
+                shapes.cut(standing, world, view, 1080);
+                s.pause();
+                world.settle();
+                s.resume();
+            }
+            s.counter("meshes", static_cast<double>(shapes.meshes().size()));
+        });
     add("render/mesh-reference-yard", "the CPU reference of the mesh pass: a floor, a box, two balls and a post (6,092 triangles in 256 clusters) drawn at 480x270 with colour, depth, normal, velocity and ids",
         [](State& s) {
             namespace mesh = mrender::mesh;

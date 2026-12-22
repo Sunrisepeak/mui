@@ -241,6 +241,13 @@ struct CommandLine {
 // that calls it, its options and the values they take. In a unit of its own (tool_line.cpp): an application that
 // calls command_line does not carry the sheets (the smallest application's budget, B3).
 [[nodiscard]] std::expected<CommandLine, int> tool_command_line(mcpplibs::cmdline::App line, int argc, char** argv);
+// A page's switches are the flags of its address (#/dark), never a value: no command line to parse, so a page links no
+// parser. `shown_switches` gives them, without dashes (none off the Web); `page_switches` reads RunOptions from them,
+// a program's own flags named in `more` and those given answered in `given`. `help` says them and ends with 0; one
+// that is neither is said on standard error and ends with 2.
+[[nodiscard]] std::vector<std::string> shown_switches();
+[[nodiscard]] std::expected<RunOptions, int> page_switches(std::span<const std::string> switches, std::span<const std::string_view> more,
+                                                           std::vector<std::string_view>& given);
 
 // Runs the application as the options say; answers the process's exit code.
 int run(AppSpec app, const RunOptions& options);

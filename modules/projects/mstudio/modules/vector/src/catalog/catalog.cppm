@@ -5,69 +5,75 @@ export module mstudio.vector:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace mstudio::vector::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "2009\0" "" R"words(SVG path data: M L H V C S Q T A Z, absolute or relativerectangle, ellipse, polygon or star[x, y]a rectangle's [width, height]; an ellipse's radii [x, y]a rectangle's corner radius; a polygon's or a star's outer radiusa star's inner radiusa polygon's sides (3 … 1024)a star's points (2 … 512)degrees, clockwise from the top[{ at: [x, y], out?: [x, y] }, …]joined back to the firstSVG path data: M L H V C S Q T A Z, absolute or relativeits number (vector.anchors)[x, y]SVG path data: M L H V C S Q T A Z, absolute or relativeits numberin or out[x, y]none, angle or angle_and_length (none when absent)SVG path data: M L H V C S Q T A Z, absolute or relativeits numberwhere along it, 0 … 1 excludedSVG path data: M L H V C S Q T A Z, absolute or relativeits numberSVG path data: M L H V C S Q T A Z, absolute or relativeits numbercorner, smooth or symmetricSVG path data: M L H V C S Q T A Z, absolute or relative[x, y] (none: not moved)[x, y] or a number (none: 1)degrees, clockwise in a y-down plane (none: 0)[x, y] the scale and turn are about (none: the origin)SVG path data: M L H V C S Q T A Z, absolute or relativethe second path's dataunite, subtract, intersect or excludenonzero or even_odd (nonzero when absent)SVG path data: M L H V C S Q T A Z, absolute or relativeunits outward; below 0 inwardmiter, round, bevel or square (miter when absent)closed (an outline grown or shrunk), joined, butt, square or round (closed when absent)`vector.anchors` numbers the anchors and segments. `vector.insert` splits a segment where `t` says without changing the curve; `vector.kind` makes the new anchor a corner (its handles taken in, so lines meet there) or smooth again. Each answers the new `d`: write it through the shape's own `write` (its property of type `path`), which the domain takes back with its undo.`vector.shape` makes each outline; `vector.combine` unites them (or subtracts, intersects, excludes), the result's curves cut from the originals', so a circle stays a circle where it shows.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace mstudio::vector::carried
+
 export namespace mstudio::vector {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_vector_anchors{{
-    {"d", "string", "SVG path data: M L H V C S Q T A Z, absolute or relative", false},
+    {"d", "string", std::string_view{carried::words + 0, 56}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_vector_shape{{
-    {"shape", "string", "rectangle, ellipse, polygon or star", false},
-    {"at", "json", "[x, y]", false},
-    {"size", "json", "a rectangle's [width, height]; an ellipse's radii [x, y]", true},
-    {"radius", "number", "a rectangle's corner radius; a polygon's or a star's outer radius", true},
-    {"inner", "number", "a star's inner radius", true},
-    {"sides", "integer", "a polygon's sides (3 … 1024)", true},
-    {"points", "integer", "a star's points (2 … 512)", true},
-    {"turn", "number", "degrees, clockwise from the top", true},
+    {"shape", "string", std::string_view{carried::words + 56, 35}, false},
+    {"at", "json", std::string_view{carried::words + 91, 6}, false},
+    {"size", "json", std::string_view{carried::words + 97, 56}, true},
+    {"radius", "number", std::string_view{carried::words + 153, 65}, true},
+    {"inner", "number", std::string_view{carried::words + 218, 21}, true},
+    {"sides", "integer", std::string_view{carried::words + 239, 30}, true},
+    {"points", "integer", std::string_view{carried::words + 269, 27}, true},
+    {"turn", "number", std::string_view{carried::words + 296, 31}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_vector_pen{{
-    {"points", "json", "[{ at: [x, y], out?: [x, y] }, …]", false},
-    {"closed", "boolean", "joined back to the first", true},
+    {"points", "json", std::string_view{carried::words + 327, 35}, false},
+    {"closed", "boolean", std::string_view{carried::words + 362, 24}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_vector_move{{
-    {"d", "string", "SVG path data: M L H V C S Q T A Z, absolute or relative", false},
-    {"anchor", "integer", "its number (vector.anchors)", false},
-    {"to", "json", "[x, y]", false},
+    {"d", "string", std::string_view{carried::words + 386, 56}, false},
+    {"anchor", "integer", std::string_view{carried::words + 442, 27}, false},
+    {"to", "json", std::string_view{carried::words + 469, 6}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_vector_handle{{
-    {"d", "string", "SVG path data: M L H V C S Q T A Z, absolute or relative", false},
-    {"anchor", "integer", "its number", false},
-    {"side", "string", "in or out", false},
-    {"to", "json", "[x, y]", false},
-    {"mirror", "string", "none, angle or angle_and_length (none when absent)", true},
+    {"d", "string", std::string_view{carried::words + 475, 56}, false},
+    {"anchor", "integer", std::string_view{carried::words + 531, 10}, false},
+    {"side", "string", std::string_view{carried::words + 541, 9}, false},
+    {"to", "json", std::string_view{carried::words + 550, 6}, false},
+    {"mirror", "string", std::string_view{carried::words + 556, 50}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_vector_insert{{
-    {"d", "string", "SVG path data: M L H V C S Q T A Z, absolute or relative", false},
-    {"segment", "integer", "its number", false},
-    {"t", "number", "where along it, 0 … 1 excluded", false},
+    {"d", "string", std::string_view{carried::words + 606, 56}, false},
+    {"segment", "integer", std::string_view{carried::words + 662, 10}, false},
+    {"t", "number", std::string_view{carried::words + 672, 32}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_vector_remove{{
-    {"d", "string", "SVG path data: M L H V C S Q T A Z, absolute or relative", false},
-    {"anchor", "integer", "its number", false},
+    {"d", "string", std::string_view{carried::words + 704, 56}, false},
+    {"anchor", "integer", std::string_view{carried::words + 760, 10}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_vector_kind{{
-    {"d", "string", "SVG path data: M L H V C S Q T A Z, absolute or relative", false},
-    {"anchor", "integer", "its number", false},
-    {"kind", "string", "corner, smooth or symmetric", false},
+    {"d", "string", std::string_view{carried::words + 770, 56}, false},
+    {"anchor", "integer", std::string_view{carried::words + 826, 10}, false},
+    {"kind", "string", std::string_view{carried::words + 836, 27}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_vector_transform{{
-    {"d", "string", "SVG path data: M L H V C S Q T A Z, absolute or relative", false},
-    {"by", "json", "[x, y] (none: not moved)", true},
-    {"scale", "json", "[x, y] or a number (none: 1)", true},
-    {"turn", "number", "degrees, clockwise in a y-down plane (none: 0)", true},
-    {"about", "json", "[x, y] the scale and turn are about (none: the origin)", true},
+    {"d", "string", std::string_view{carried::words + 863, 56}, false},
+    {"by", "json", std::string_view{carried::words + 919, 24}, true},
+    {"scale", "json", std::string_view{carried::words + 943, 28}, true},
+    {"turn", "number", std::string_view{carried::words + 971, 46}, true},
+    {"about", "json", std::string_view{carried::words + 1017, 54}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_vector_combine{{
-    {"d", "string", "SVG path data: M L H V C S Q T A Z, absolute or relative", false},
-    {"with", "string", "the second path's data", false},
-    {"how", "string", "unite, subtract, intersect or exclude", false},
-    {"rule", "string", "nonzero or even_odd (nonzero when absent)", true},
+    {"d", "string", std::string_view{carried::words + 1071, 56}, false},
+    {"with", "string", std::string_view{carried::words + 1127, 22}, false},
+    {"how", "string", std::string_view{carried::words + 1149, 37}, false},
+    {"rule", "string", std::string_view{carried::words + 1186, 41}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_vector_offset{{
-    {"d", "string", "SVG path data: M L H V C S Q T A Z, absolute or relative", false},
-    {"distance", "number", "units outward; below 0 inward", false},
-    {"join", "string", "miter, round, bevel or square (miter when absent)", true},
-    {"ends", "string", "closed (an outline grown or shrunk), joined, butt, square or round (closed when absent)", true},
+    {"d", "string", std::string_view{carried::words + 1227, 56}, false},
+    {"distance", "number", std::string_view{carried::words + 1283, 29}, false},
+    {"join", "string", std::string_view{carried::words + 1312, 49}, true},
+    {"ends", "string", std::string_view{carried::words + 1361, 87}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_vector_anchors{{
     "{\"op\":\"vector.anchors\",\"d\":\"M0 0 C10 0 20 10 20 20\"}",
@@ -127,8 +133,8 @@ inline constexpr std::array<std::string_view, 2> steps_combine_two_shapes{{
     "{\"op\":\"vector.combine\",\"d\":\"M0 0 L30 0 L30 30 L0 30 Z\",\"with\":\"M20 0 C31.046 0 40 8.954 40 20 C40 31.046 31.046 40 20 40 C8.954 40 0 31.046 0 20 C0 8.954 8.954 0 20 0 Z\",\"how\":\"unite\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{{
-    {"edit-a-path", "Read a path's anchors, put one on a curve and make it a corner", steps_edit_a_path, "`vector.anchors` numbers the anchors and segments. `vector.insert` splits a segment where `t` says without changing the curve; `vector.kind` makes the new anchor a corner (its handles taken in, so lines meet there) or smooth again. Each answers the new `d`: write it through the shape's own `write` (its property of type `path`), which the domain takes back with its undo."},
-    {"combine-two-shapes", "Make two shapes and unite them, curves kept", steps_combine_two_shapes, "`vector.shape` makes each outline; `vector.combine` unites them (or subtracts, intersects, excludes), the result's curves cut from the originals', so a circle stays a circle where it shows."},
+    {"edit-a-path", "Read a path's anchors, put one on a curve and make it a corner", steps_edit_a_path, std::string_view{carried::words + 1448, 372}},
+    {"combine-two-shapes", "Make two shapes and unite them, curves kept", steps_combine_two_shapes, std::string_view{carried::words + 1820, 189}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Compute shapes' outlines as SVG path data: a shape or a pen's clicks made into a path; a path's anchors and handles read; an anchor moved, its handle turned (the other mirrored or not), one put on a segment without changing the curve, one taken out, one made a corner or smooth; two paths united, subtracted, intersected or excluded with their curves kept; a path offset. Each answers the new path data (`d`) and writes nothing: a tool writes it where it goes through the property's own `write` (a property of type `path`), which the domain records and takes back. Anchors and segments are numbered through the path; a closed contour's closing segment is its last.", guide_tasks};
 }  // namespace mstudio::vector

@@ -1229,6 +1229,7 @@ namespace hanim {
     [[nodiscard]] inline PartDeformer rotate(Selector select, const ch::Channel<double>& radians, Vec2 anchor);
     [[nodiscard]] inline PartDeformer squash(Vec2 contact, Selector select = Selector::everything());
   }
+  void deform_points(DeformKind kind, Vec2 anchor, std::array<double, 2> amount, std::span<ShapeCubic> cubics, std::span<const double> weights = {…}) noexcept;
   class TranslationRoute {
     explicit TranslationRoute(MotionPath path) : path_(std::make_shared<const MotionPath>(std::move(path)));
     [[nodiscard]] const MotionPath* path() const & noexcept;
@@ -1336,6 +1337,7 @@ namespace hanim {
     std::span<const double> values = {…};
     std::span<const ValueSlot> value_slots = {…};
     std::span<const ContourEnds> ends = {…};
+    bool reshaped = false;
     [[nodiscard]] std::optional<std::span<const double>> value(std::size_t part, ch::Id channel) const noexcept;
     template <Animatable T> [[nodiscard]] std::optional<T> value(std::size_t part, const ch::Channel<T>& channel) const noexcept;
   };
@@ -1704,6 +1706,9 @@ namespace hanim {
     std::size_t node = invalid_program_index, track = invalid_program_index, segment = invalid_program_index;
     std::size_t scope = invalid_program_index;
     std::string label;
+    std::size_t rival = invalid_program_index;
+    std::string rival_label;
+    seconds begins{…}, until{…};
   };
   [[nodiscard]] std::string describe_where(const ProgramWhere& where);
   using ProgramFailure = mlibs::error::Error<ProgramError, ProgramWhere>;

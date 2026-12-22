@@ -160,7 +160,8 @@ static UTest cases{"mstudio.formula_designer", [] {
     "the equation's terms a row each; one term written, the source and the picture follow, nothing else; the person's undo gives the bytes back"_test = [] {
         const Project project("terms");
         Window window(project);
-        expect(window.get("formula/source", "label") != "(none)") << "the source's box";
+        expect(window.get("formula/source", "text") == "2x + 3 = 7") << "the source in its box: " << window.get("formula/source", "text");
+        expect(window.get("equation_objects_eq_2/latex", "text") == "+") << "a term a row: " << window.get("equation_objects_eq_2/latex", "text");
         const std::string before = read(project.document);
         const auto picture = [&] {
             const auto said = window.studio->ask(R"({"op":"formula.designer.preview","of":"equation"})");

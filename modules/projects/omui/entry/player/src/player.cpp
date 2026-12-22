@@ -422,28 +422,50 @@ int player_main(int argc, char** argv, void (*components)()) {
     // A designer it links films a replay with the Replayer this program ships (design.film with a replay).
     player::provide_replay_filmer(&film_replay);
     // The player's switches beside the application's (RunOptions), on one
-    // command line, parsed once (mcpplibs.cmdline, D-56).
-    using mcpplibs::cmdline::App, mcpplibs::cmdline::Arg, mcpplibs::cmdline::Option;
-    auto line = App("player")
-        .version(player_version)
-        .description("Runs a script-first openmui application from its mcpp.toml")
-        .option(Option("manifest").takes_value().value_name("FILE").help("the application's mcpp.toml, or its directory (default: a package's own, else ./mcpp.toml)"))
-        .option(Option("dev").help("development mode: the application is its own designer (D-149)"))
-        .option(Option("types").takes_value().value_name("DIR").help("write the TypeScript declarations of what it registers, its API (api.json) and tsc's configuration into DIR, then end (omui check)"))
-        .option(Option("design-film").takes_value().value_name("DIR").help("the design's history as a film: frames and a video description into DIR, then end (mstudio design film; needs the designer)"))
-        .option(Option("film-show").takes_value().value_name("DIR").help("the design's show as a film, as the page plays it: frames and a video description (video@1) into DIR, then end (video render encodes it)"))
-        .option(Option("film-branch").takes_value().value_name("NAME").help("design-film: whose commits (the one designed on)"))
-        .option(Option("film-fps").value_type<int>().help("design-film, film-show: frames a second (30)"))
-        .option(Option("film-seconds").value_type<double>().help("design-film: each step's time on screen (1.5)"))
-        .option(Option("film-replay").takes_value().value_name("FILE").help("design-film: film this replay (replay@1) as the page plays it, not the history"))
-        .option(Option("design-verb").takes_value().value_name("VERB").help("a design verb asked of the application started headless in development mode, its answer printed, then end (design.show …; needs the designer)"))
-        .option(Option("design-args").takes_value().value_name("JSON").help("design-verb: its arguments, one JSON object"))
-        .option(Option("runtime").help("say what this player is as a runtime (E3b): its version, the openmui specification it implements, the capabilities it carries, where it runs from; then end"));
-    auto command = tool_command_line(std::move(line), argc, argv);
-    if (!command) return command.error();
-    const cmdline::ParsedArgs& parsed = command->args;
-    RunOptions& options = command->options;
-    if (parsed.is_flag_set("runtime")) {
+    // command line, parsed once (mcpplibs.cmdline, D-56). A page has no command
+    // line: its switches are flags in its address, and it links no parser.
+    std::optional<cmdline::ParsedArgs> parsed;
+    RunOptions options;
+    bool development = false, runtime_asked = false;
+    if constexpr (mcpplibs::os::is_emscripten) {
+        static constexpr std::array<std::string_view, 3> own{"dev", "runtime", "version"};
+        std::vector<std::string_view> given;
+        auto switches = page_switches(shown_switches(), own, given);
+        if (!switches) return switches.error();
+        if (std::ranges::contains(given, "version")) {
+            std::println("player {}", player_version);
+            return 0;
+        }
+        options = std::move(*switches);
+        development = std::ranges::contains(given, "dev");
+        runtime_asked = std::ranges::contains(given, "runtime");
+    } else {
+        using mcpplibs::cmdline::App, mcpplibs::cmdline::Arg, mcpplibs::cmdline::Option;
+        auto line = App("player")
+            .version(player_version)
+            .description("Runs a script-first openmui application from its mcpp.toml")
+            .option(Option("manifest").takes_value().value_name("FILE").help("the application's mcpp.toml, or its directory (default: a package's own, else ./mcpp.toml)"))
+            .option(Option("dev").help("development mode: the application is its own designer (D-149)"))
+            .option(Option("types").takes_value().value_name("DIR").help("write the TypeScript declarations of what it registers, its API (api.json) and tsc's configuration into DIR, then end (omui check)"))
+            .option(Option("design-film").takes_value().value_name("DIR").help("the design's history as a film: frames and a video description into DIR, then end (mstudio design film; needs the designer)"))
+            .option(Option("film-show").takes_value().value_name("DIR").help("the design's show as a film, as the page plays it: frames and a video description (video@1) into DIR, then end (video render encodes it)"))
+            .option(Option("film-branch").takes_value().value_name("NAME").help("design-film: whose commits (the one designed on)"))
+            .option(Option("film-fps").value_type<int>().help("design-film, film-show: frames a second (30)"))
+            .option(Option("film-seconds").value_type<double>().help("design-film: each step's time on screen (1.5)"))
+            .option(Option("film-replay").takes_value().value_name("FILE").help("design-film: film this replay (replay@1) as the page plays it, not the history"))
+            .option(Option("design-verb").takes_value().value_name("VERB").help("a design verb asked of the application started headless in development mode, its answer printed, then end (design.show …; needs the designer)"))
+            .option(Option("design-args").takes_value().value_name("JSON").help("design-verb: its arguments, one JSON object"))
+            .option(Option("runtime").help("say what this player is as a runtime (E3b): its version, the openmui specification it implements, the capabilities it carries, where it runs from; then end"));
+        auto command = tool_command_line(std::move(line), argc, argv);
+        if (!command) return command.error();
+        parsed = std::move(command->args);
+        options = std::move(command->options);
+        development = parsed->is_flag_set("dev");
+        runtime_asked = parsed->is_flag_set("runtime");
+    }
+    // A switch's value: a command line's alone.
+    const auto value = [&](std::string_view name) { return parsed ? parsed->value(name) : decltype(parsed->value(name)){}; };
+    if (runtime_asked) {
         // What a launcher matches an application's declaration against (runtime@1): the specification's major and
         // minor version (its scripts' interface), the capabilities this build carries.
         Value::List carried;
@@ -458,11 +480,11 @@ int player_main(int argc, char** argv, void (*components)()) {
                                .json());
         return 0;
     }
-    std::filesystem::path manifest = parsed.value("manifest") ? mcpplibs::os::fs::from_utf8(*parsed.value("manifest")) : own_manifest();
+    std::filesystem::path manifest = value("manifest") ? mcpplibs::os::fs::from_utf8(*value("manifest")) : own_manifest();
     if (std::filesystem::is_directory(manifest)) manifest /= "mcpp.toml";
-    const bool design = parsed.is_flag_set("dev");
+    const bool design = development;
     std::optional<std::filesystem::path> types;
-    if (auto dir = parsed.value("types")) types = mcpplibs::os::fs::from_utf8(*dir);
+    if (auto dir = value("types")) types = mcpplibs::os::fs::from_utf8(*dir);
     auto m = read_manifest(manifest);
     if (!m) {
         std::println(std::cerr, "{}", m.error());
@@ -535,7 +557,7 @@ int player_main(int argc, char** argv, void (*components)()) {
             std::print("{}", answer.ndjson());
             return answer.exit_code().value_or(1) == 0 ? 0 : 1;
         };
-        if (auto out = parsed.value("film-show")) {
+        if (auto out = parsed->value("film-show")) {
             // The show as the page plays it, frame by frame: PNG files and the description video render reads.
             register_window_components();
             const std::filesystem::path dir = mcpplibs::os::fs::from_utf8(*out);
@@ -547,7 +569,7 @@ int player_main(int argc, char** argv, void (*components)()) {
                 return 1;
             }
             std::string problem;
-            auto film = film_show(*m, parsed.value_as<int>("film-fps").value_or(30), [&](std::size_t index, Headless& host) {
+            auto film = film_show(*m, parsed->value_as<int>("film-fps").value_or(30), [&](std::size_t index, Headless& host) {
                 auto png = host.png();
                 if (!png) {
                     if (problem.empty()) problem = png.error().text();
@@ -595,17 +617,17 @@ int player_main(int argc, char** argv, void (*components)()) {
                                    .set("cues", static_cast<std::int64_t>(film->cues.size())).json());
             return 0;
         }
-        if (auto film = parsed.value("design-film")) {
+        if (auto film = parsed->value("design-film")) {
             Value args = Value{}.set("out", *film);
-            if (auto branch = parsed.value("film-branch")) args.set("branch", *branch);
-            if (auto fps = parsed.value_as<int>("film-fps")) args.set("fps", *fps);
-            if (auto each = parsed.value_as<double>("film-seconds")) args.set("seconds", *each);
-            if (auto replay = parsed.value("film-replay")) args.set("replay", *replay);
+            if (auto branch = parsed->value("film-branch")) args.set("branch", *branch);
+            if (auto fps = parsed->value_as<int>("film-fps")) args.set("fps", *fps);
+            if (auto each = parsed->value_as<double>("film-seconds")) args.set("seconds", *each);
+            if (auto replay = parsed->value("film-replay")) args.set("replay", *replay);
             return design("design.film", std::move(args));
         }
-        if (auto verb = parsed.value("design-verb")) {
+        if (auto verb = parsed->value("design-verb")) {
             Value args(Value::Map{});
-            if (auto given = parsed.value("design-args")) {
+            if (auto given = parsed->value("design-args")) {
                 auto read = parse_json(*given);
                 if (!read || !read->map()) {
                     std::println(std::cerr, "--design-args is one JSON object{}", read ? std::string() : std::format(": {}", read.error().text()));
@@ -615,12 +637,18 @@ int player_main(int argc, char** argv, void (*components)()) {
             }
             return design(*verb, std::move(args));
         }
-    } else if (types || parsed.value("design-film") || parsed.value("design-verb") || parsed.value("film-show")) {
-        std::println(std::cerr, "--types, --design-film, --film-show and --design-verb run where the player runs on its own (omui check, mstudio design film), not in a page");
-        return 2;
     }
-    std::optional<player::Player> p;
-    std::optional<Watch> linking;  // a release's designer, waiting for the person's agent
+    // The player and a release's designer waiting for the person's agent. A page's loop leaves main by unwinding its
+    // stack, and native wasm exceptions run every destructor on the way: they are held off the stack, on a page never
+    // destroyed (omui::run holds the application so).
+    struct Held {
+        std::optional<player::Player> p;
+        std::optional<Watch>          linking;
+    };
+    auto held = std::make_unique<Held>();
+    auto& p = held->p;
+    auto& linking = held->linking;
+    if constexpr (mcpplibs::os::is_emscripten) (void)held.release();
     AppSpec app{.components = nullptr};  // registered above (not the default's, which would carry every component)
     app.id = m->id;
     app.title = m->title;

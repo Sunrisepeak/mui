@@ -12,15 +12,17 @@ export default defineCases({
       name: "read-the-equation",
       steps: [
         { ask: { op: "formula.designer.formulas", of: "equation" }, gives: { rows: [{ id: "eq", latex: "2x + 3 = 7" }, { id: "m" }] } },
-        { ask: { op: "formula.designer.terms", at: "equation/objects/eq" }, gives: { rows: [{ address: "0", latex: "2" }, { address: "1" }, { address: "2", latex: "+" }, { address: "3", latex: "3" }, { address: "4", latex: "=" }, { address: "5", latex: "7" }] } },
+        { ask: { op: "formula.designer.terms", of: "equation/objects/eq" }, gives: { rows: [{ address: "0", latex: "2" }, { address: "1" }, { address: "2", latex: "+" }, { address: "3", latex: "3" }, { address: "4", latex: "=" }, { address: "5", latex: "7" }] } },
         { ask: { op: "formula.designer.terms" }, gives: { rows: [] } },
+        { ask: { op: "formula.designer.written", of: "equation/objects/eq" }, gives: { rows: [{ latex: "2x + 3 = 7" }] } },
+        { ask: { op: "formula.designer.written" }, gives: { rows: [] } },
       ],
     },
     {
       name: "a-term-in-place-then-undo",
       steps: [
         { ask: { op: "formula.designer.term", term: "equation/objects/eq/3", latex: "5" }, gives: { latex: "2x + 5 = 7" } },
-        { ask: { op: "formula.designer.terms", at: "equation/objects/eq" }, gives: { rows: [{ latex: "2" }, {}, { latex: "+" }, { latex: "5" }, { latex: "=" }, { latex: "7" }] } },
+        { ask: { op: "formula.designer.terms", of: "equation/objects/eq" }, gives: { rows: [{ latex: "2" }, {}, { latex: "+" }, { latex: "5" }, { latex: "=" }, { latex: "7" }] } },
         { ask: { op: "undo" } },
         { ask: { op: "formula.designer.formulas", of: "equation" }, gives: { rows: [{ id: "eq", latex: "2x + 3 = 7" }, { id: "m" }] } },
       ],
@@ -29,7 +31,7 @@ export default defineCases({
       name: "the-source-then-undo",
       steps: [
         { ask: { op: "formula.designer.source", at: "equation/objects/eq", latex: "x^2 = 9" }, gives: { latex: "x^2 = 9" } },
-        { ask: { op: "formula.designer.terms", at: "equation/objects/eq" }, gives: { rows: [{ address: "0", kind: "scripts" }, { address: "0.base", latex: "x" }, { address: "0.sup", latex: "2" }, { address: "1", latex: "=" }, { address: "2", latex: "9" }] } },
+        { ask: { op: "formula.designer.terms", of: "equation/objects/eq" }, gives: { rows: [{ address: "0", kind: "scripts" }, { address: "0.base", latex: "x" }, { address: "0.sup", latex: "2" }, { address: "1", latex: "=" }, { address: "2", latex: "9" }] } },
         { ask: { op: "undo" } },
       ],
     },

@@ -19,6 +19,7 @@ export import :textured_shaders;
 export import :compute_shaders;
 export import :depth_shaders;
 export import :several_shaders;
+export import :facing_shaders;
 
 export namespace mlibs::rhi::cts {
 

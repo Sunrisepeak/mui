@@ -47,7 +47,7 @@ VOut velocity_vs(VIn corner) {
 struct Whole {
     float4 picture;  // the draw's base picture: xy its width and height; z how many sizes it has (0: none)
     float4 cut;      // x: where the surface hides less than this it is not there (0: whole); y: how much it hides;
-                     // z: over 0.5 — it is seen from both sides
+                     // z: over 0.5 — it is seen from both sides; w: over 0.5 — its place mirrors it
     float4 placing[2];  // how the picture is laid over the surface (mrender.mesh's `Placing`): its place across, and down, each of (u, v, 1)
                         // of a set; the first's w: 1 the mesh's second set
 };
@@ -71,7 +71,7 @@ float cover_over(Sampler2D map, float4 picture, float2 uv, float2 right, float2 
 }
 
 struct Moved {
-    float4 eye;          // w: 1 or −1 — a pixel whose depth is past the half that way is beyond the view's far cut
+    float4 eye;          // w: 1 or −1 — a pixel whose depth is past the half that way is beyond the view's far cut; 2 or −2: there is no cut to make here
     float4 size_jitter;  // xy: the picture's width and height; zw: this frame's jitter, in pixels
     float4 still;        // x: over 0.5 — this thing and the view are where they were: exactly 0 where the mesh's corners are too
     Whole  whole;
@@ -85,11 +85,14 @@ float2 placed(float4 both) {
     return float2(dot(moved.whole.placing[0].xyz, float3(uv, 1)), dot(moved.whole.placing[1].xyz, float3(uv, 1)));
 }
 
+// Whether the surface is turned away from the eye: by the way round of its triangle's corners, as the reference tells it;
+// the other way where its place mirrors it.
+bool turned_away(bool front) { return front == (moved.whole.cut.w > 0.5); }
 // True where nothing of the surface is drawn at this pixel: turned away (and of one side), beyond the view's far
 // cut, or cut out.
-bool left_out(VOut point, float2 right, float2 down) {
-    if (moved.whole.cut.z < 0.5 && dot(point.normal, moved.eye.xyz - point.place) < 0) return true;
-    if ((point.clip.z - 0.5) * moved.eye.w > 0) return true;
+bool left_out(VOut point, bool front, float2 right, float2 down) {
+    if (moved.whole.cut.z < 0.5 && turned_away(front)) return true;
+    if (abs(moved.eye.w) < 1.5 && (point.clip.z - 0.5) * moved.eye.w > 0) return true;
     if (moved.whole.cut.x > 0) {
         float hides = moved.whole.cut.y * point.hides;
         if (moved.whole.picture.z > 0.5) hides *= cover_over(picture_map, moved.whole.picture, placed(point.uv), right, down);
@@ -104,9 +107,9 @@ bool left_out(VOut point, float2 right, float2 down) {
 bool stood(VOut point) { return (moved.still.x > 0.5 && point.shifted == 0) || !(point.before.w > 0); }
 
 [shader("fragment")]
-float4 velocity_fs(VOut point) : SV_Target {
+float4 velocity_fs(VOut point, bool front : SV_IsFrontFace) : SV_Target {
     const float2 right = ddx(placed(point.uv)), down = ddy(placed(point.uv));
-    if (left_out(point, right, down)) discard;
+    if (left_out(point, front, right, down)) discard;
     if (stood(point)) return float4(0, 0, 0, 1);
     const float2 was = float2(point.before.x / point.before.w * 0.5 + 0.5, 0.5 - point.before.y / point.before.w * 0.5) * moved.size_jitter.xy;
     return float4(point.clip.xy - moved.size_jitter.zw - was, 0, 1);
@@ -120,9 +123,9 @@ struct MovedAndWho {
     float4 who : SV_Target1;
 };
 [shader("fragment")]
-MovedAndWho velocity_who_fs(VOut point) {
+MovedAndWho velocity_who_fs(VOut point, bool front : SV_IsFrontFace) {
     const float2 right = ddx(placed(point.uv)), down = ddy(placed(point.uv));
-    if (left_out(point, right, down)) discard;
+    if (left_out(point, front, right, down)) discard;
     MovedAndWho made;
     made.who = float4(moved.still.y, 0, 0, 1);
     made.velocity = float4(0, 0, 0, 1);

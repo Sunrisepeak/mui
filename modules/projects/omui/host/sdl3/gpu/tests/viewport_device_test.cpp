@@ -111,9 +111,9 @@ static UTest cases{"host.sdl3.gpu.viewport.device", [] {
             for (int x = 0; x < width; ++x) {
                 const std::size_t pixel = static_cast<std::size_t>(y) * width + x;
                 const float is = reference.depth[pixel], said = depth[pixel];
-                if (is < 1.0f && said < 1.0f) {
+                if (is > 0.0f && said > 0.0f) {  // reversed: 0 is without end
                     ++both;
-                    const double gap = std::abs(static_cast<double>(is) - static_cast<double>(said));
+                    const double gap = std::abs(static_cast<double>(is) - static_cast<double>(said)) / static_cast<double>(is);  // of the depth: it is one over how far
                     worst_depth = std::max(worst_depth, gap);
                     apart += gap > 1e-4;
                 }
@@ -126,9 +126,9 @@ static UTest cases{"host.sdl3.gpu.viewport.device", [] {
                 named += !expected.empty();
                 other += expected != said_object.value_or("");
             }
-        std::println("  depth: {} pixels both drew, worst {:.2e}, {} further than 1e-4; who drew: {} pixels name an object, {} name another than the reference's ({:.3f}%)", both, worst_depth, apart, named, other,
+        std::println("  depth: {} pixels both drew, worst {:.2e} of it, {} further than 1e-4; who drew: {} pixels name an object, {} name another than the reference's ({:.3f}%)", both, worst_depth, apart, named, other,
                      100.0 * static_cast<double>(other) / count);
-        expect(gt(both, std::size_t{10000}));
+        expect(gt(named, std::size_t{5000}) && eq(both, named)) << "a depth wherever something is drawn, and nowhere else";
         expect(lt(static_cast<double>(apart), 0.002 * static_cast<double>(both)));
         expect(lt(static_cast<double>(other), 0.001 * count)) << "an edge's pixels";
 
@@ -139,5 +139,50 @@ static UTest cases{"host.sdl3.gpu.viewport.device", [] {
             expect(view->object_at(*at) == std::optional<std::string>(who)) << std::format("the {} at ({:.0f}, {:.0f}): {}", who, at->x, at->y, view->object_at(*at).value_or("nothing"));
         }
         expect(!view->object_at({2, 2}).has_value()) << "the sky names nothing";
+
+        // Nearer and nearer to the ball's side, and far off: each time the ball is cut again and given to the device, and
+        // its picture is the reference's as before (D-415).
+        const auto put = [&](Value of) {
+            Invocation call;
+            call.actor = {"agent", "test", {}};
+            call.args = std::move(of);
+            expect(d.main().tree().act("main", "set_camera", call).exit_code() == std::optional<int>(0));
+            for (int turn = 0; turn < 3; ++turn) (void)d.step(false);
+        };
+        for (const double distance : {300.0, 2.0, 0.05, 1e-3, 2e-5}) {
+            put(Value{}.set("yaw", 0.0).set("pitch", 0.0).set("distance", distance).set("x", 2.2 + 0.5 / std::sqrt(2.0)).set("y", 0.5 + 0.5 / std::sqrt(2.0)).set("z", 0.4));
+            expect(view->drawn_on_device()) << distance;
+            const mrender::mesh::Targets truth = view->reference();
+            const std::vector<std::uint8_t> shown = view->picture_pixels();
+            if (!(expect(eq(shown.size(), truth.colour.size())) << distance)) continue;
+            std::size_t off = 0;
+            double total = 0;
+            for (std::size_t pixel = 0; pixel < shown.size() / 4; ++pixel) {
+                int most = 0;
+                for (std::size_t part = 0; part < 3; ++part) most = std::max(most, std::abs(static_cast<int>(shown[pixel * 4 + part]) - static_cast<int>(truth.colour[pixel * 4 + part])));
+                off += most > 6, total += most;
+            }
+            std::println("  from {:g} of the ball's side: {} pixels further than 6 levels from the reference ({:.3f}%), mean {:.4f}", distance, off, 100.0 * static_cast<double>(off) / count, total / count);
+            expect(lt(static_cast<double>(off), 0.001 * count) && lt(total / count, 0.1)) << distance;
+        }
+        // Two faces a ten-thousandth of the way apart: the device has the nearer before the other, at every scale.
+        const auto box = [](std::string_view id, double size, double front) {
+            const auto three = [](double value, double z) { return Value(Value::List{Value(value), Value(value), Value(z)}); };
+            return Value{}.set("id", std::string(id)).set("mesh", "box").set("position", three(0, front - size / 2)).set("scale", three(size, size));
+        };
+        for (const double distance : {1e-3, 1.0, 1e5}) {
+            Invocation call;
+            call.actor = {"agent", "test", {}};
+            call.args = Value{}.set("scene", Value{}.set("objects", Value(Value::List{box("behind", 0.5 * distance, 0), box("before", 0.3 * distance, 1e-4 * distance)})));
+            expect(d.main().tree().act("main", "set_scene", call).exit_code() == std::optional<int>(0));
+            put(Value{}.set("yaw", 30.0).set("pitch", 20.0).set("distance", distance).set("x", 0.0).set("y", 0.0).set("z", 0.0));
+            int mistaken = 0;
+            for (int row = 0; row < 40; ++row)
+                for (int column = 0; column < 40; ++column) {
+                    const auto on = view->screen_of({(column / 39.0 - 0.5) * 0.29 * distance, (row / 39.0 - 0.5) * 0.29 * distance, 1e-4 * distance});
+                    mistaken += !on || view->object_at(*on) != std::optional<std::string>("before");
+                }
+            expect(eq(mistaken, 0)) << distance;
+        }
     };
 }};

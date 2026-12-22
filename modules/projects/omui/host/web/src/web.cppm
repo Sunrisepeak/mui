@@ -183,6 +183,8 @@ void page_file(std::string_view address, std::function<void(std::expected<std::s
 // the Web), and the page loaded again with one set (empty: removed) —
 // false off the Web.
 [[nodiscard]] std::string page_query(std::string_view name);
+// The switches the page's address gave the program (#/dark: its arguments, without their dashes); none off the Web.
+[[nodiscard]] std::vector<std::string> browser_switches();
 // What the person asked of every page (CSS media queries): less motion,
 // less transparency — false off the Web.
 [[nodiscard]] bool page_prefers(std::string_view media);

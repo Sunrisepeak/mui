@@ -58,9 +58,12 @@ bool paint(const render::Paint& p) noexcept {
     return true;
 }
 geom::Point point(Vec2 p) noexcept { return {static_cast<float>(p.x), static_cast<float>(p.y)}; }
+// A part of the same preparation, wherever its outline lies.
+bool same_part(const MorphPartInfo& a, const MorphPartInfo& b) noexcept {
+    return a.id == b.id && a.from_ref == b.from_ref && a.to_ref == b.to_ref && a.parent == b.parent;
+}
 bool same(const MorphPartInfo& a, const MorphPartInfo& b) noexcept {
-    return a.id == b.id && a.from_ref == b.from_ref && a.to_ref == b.to_ref && a.parent == b.parent &&
-        a.first_contour == b.first_contour && a.contour_count == b.contour_count;
+    return same_part(a, b) && a.first_contour == b.first_contour && a.contour_count == b.contour_count;
 }
 bool same(const MorphContourInfo& a, const MorphContourInfo& b) noexcept {
     return a.part == b.part && a.ordinal == b.ordinal && a.first_cubic == b.first_cubic && a.cubic_count == b.cubic_count;
@@ -157,9 +160,11 @@ std::expected<geom::Rect,VectorFailure> measure(const detail::VectorData& data,F
     auto refuse=[](VectorError code,std::size_t entry=0,std::size_t detail=0)->std::expected<geom::Rect,VectorFailure> {
         return std::unexpected(VectorFailure{code, {}, {entry, detail}});
     };
-    const auto parts = data.geometry.parts(); const auto contours = data.geometry.contours();
+    const auto parts = data.geometry.parts();
+    // A reshaped frame's outline is its own (FrameView::reshaped): its parts say where theirs lie, checked below.
+    const auto contours = frame.reshaped ? frame.contours : data.geometry.contours();
     if (frame.preparation != data.geometry.identity() || frame.parts.size() != parts.size() || frame.contours.size() != contours.size() ||
-        frame.cubics.size() != data.geometry.requirements().cubics ||
+        (!frame.reshaped && frame.cubics.size() != data.geometry.requirements().cubics) ||
         frame.source_object != data.geometry.source_object() || frame.source_revision != data.geometry.source_revision())
         return refuse(VectorError::foreign_frame);
     // A spring's or a back ease's progress overshoots: the geometry is already
@@ -170,7 +175,9 @@ std::expected<geom::Rect,VectorFailure> measure(const detail::VectorData& data,F
     bool has_bounds = false;
     float left = 0, top = 0, right = 0, bottom = 0, stroke_reach = 0;
     for (std::size_t i = 0; i < parts.size(); ++i) {
-        if (!same(frame.parts[i].info, parts[i])) return refuse(VectorError::foreign_frame, i);
+        const MorphPartInfo& info = frame.parts[i].info;
+        if (frame.reshaped ? !same_part(info, parts[i]) : !same(info, parts[i])) return refuse(VectorError::foreign_frame, i);
+        if (info.first_contour > contours.size() || info.contour_count > contours.size() - info.first_contour) return refuse(VectorError::invalid_geometry, i);
         const auto matrix = frame.parts[i].local.matrix();
         if (std::ranges::any_of(matrix, [](double value) { return !scalar(value); })) return refuse(VectorError::invalid_geometry, i);
         const geom::Affine local{static_cast<float>(matrix[0]), static_cast<float>(matrix[1]), static_cast<float>(matrix[2]),
@@ -181,7 +188,7 @@ std::expected<geom::Rect,VectorFailure> measure(const detail::VectorData& data,F
         if (!finite(world)) return refuse(VectorError::invalid_geometry, i);
         const auto fill = frame.parts[i].fill;
         const auto& stroke = frame.parts[i].stroke;
-        if ((parts[i].contour_count && !fill && !stroke) || (fill && !color({fill->r, fill->g, fill->b, fill->a})))
+        if ((info.contour_count && !fill && !stroke) || (fill && !color({fill->r, fill->g, fill->b, fill->a})))
             return refuse(VectorError::invalid_geometry, i);
         if (stroke) {
             const auto& ink = stroke->color;
@@ -226,10 +233,10 @@ std::expected<void,VectorFailure> emit(const detail::VectorData& data,FrameView 
     auto refuse=[](VectorError code,std::size_t entry=0,std::size_t detail=0)->std::expected<void,VectorFailure> {
         return std::unexpected(VectorFailure{code, {}, {entry, detail}});
     };
-    const auto parts=data.geometry.parts();const auto contours=data.geometry.contours();
+    const auto contours=frame.contours;  // the preparation's, or a reshaped frame's own (measure has checked them)
     open_effects(data.effects,scratch,output);
-    for (std::size_t i = 0; i < parts.size(); ++i) {
-        const auto& part = parts[i]; if (!part.contour_count) continue;
+    for (std::size_t i = 0; i < frame.parts.size(); ++i) {
+        const auto& part = frame.parts[i].info; if (!part.contour_count) continue;
         output.push_transform(scratch.world[i]);
         const auto& drawn = frame.parts[i];
         std::optional<render::Paint> material;

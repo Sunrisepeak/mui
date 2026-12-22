@@ -5,52 +5,58 @@ export module meng.dynamics.rigid3.agent:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace meng::dynamics::rigid3::agent::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "2362\0" "" R"words(the most bytes of answer: contacts are left out from the last, and `more` says how many[x, y, z][x, y, z]sphere (the default), box or capsulesphere, capsule: m (0.5 when none is given)box: [x, y, z], its half extentscapsule: half the length of its middle, along y (0.5 when none is given)[x, y, z], where the shape's centre starts[x, y, z], where it would endthe joint's idoff, velocity (the default) or positionrad/s or m/s (velocity), rad or m (position)the character's id[x, y, z] in m/s; y is left to gravity and jumpsthe character's idm/s upward (5 when none is given)the character's id (every one when none is given)the body's id[x, y, z], in newton seconds[x, y, z], where in the world it is given (its centre of mass when none is given)how many (1 when none is given)the frame to return tohow far ahead (1 when none is given)Look first: `rigid3.observe` gives the frame, the hash, how many bodies are awake and what touched what in the last step; rest is `awake` falling to 0 over several steps, not one reading. `rigid3.bodies` gives each body's id, place and velocity. To find a body by where it is, `rigid3.ray` from above (or along a line of sight) names the first body it meets.`rigid3.push` gives an impulse on the next step; `rigid3.step` plays it on. What the push struck is in the contacts of the steps after `effective`.`rigid3.where` first (its id, feet, ground); `rigid3.move` sets the walk it keeps until told otherwise; `rigid3.jump` acts only from the ground, and its answer says whether it stands now. A character's state is a step's output: read `rigid3.ground` after `rigid3.step`, not right after `rigid3.move` or `rigid3.jump`.`rigid3.joints` lists each joint with its value (a hinge's angle, a slider's place, a rope's length); `rigid3.drive` sets a hinge's or slider's motor (`velocity` or `position`, a `target`) from the next step. A rope, a point, a cone or a fixed joint has no motor and says so.Before pushing, ask `rigid3.branch` with the same `body` and `impulse`: the world some steps ahead, itself untouched. A branch's hash is the hash of the same steps played. Compare branches rather than trying one and seeking back.To ask whether something fits along a path, `rigid3.cast` the shape rather than a ray.To try otherwise, `rigid3.seek` back to a frame within the history kept: a seek reaches a frame's hash again exactly.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace meng::dynamics::rigid3::agent::carried
+
 export namespace meng::dynamics::rigid3::agent {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rigid3_observe{{
-    {"budget", "integer", "the most bytes of answer: contacts are left out from the last, and `more` says how many", true},
+    {"budget", "integer", std::string_view{carried::words + 0, 87}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_rigid3_ray{{
-    {"from", "json", "[x, y, z]", false},
-    {"to", "json", "[x, y, z]", false},
+    {"from", "json", std::string_view{carried::words + 87, 9}, false},
+    {"to", "json", std::string_view{carried::words + 96, 9}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_rigid3_cast{{
-    {"shape", "string", "sphere (the default), box or capsule", true, "sphere box capsule"},
-    {"radius", "number", "sphere, capsule: m (0.5 when none is given)", true},
-    {"half", "json", "box: [x, y, z], its half extents", true},
-    {"half_height", "number", "capsule: half the length of its middle, along y (0.5 when none is given)", true},
-    {"from", "json", "[x, y, z], where the shape's centre starts", false},
-    {"to", "json", "[x, y, z], where it would end", false},
+    {"shape", "string", std::string_view{carried::words + 105, 36}, true, "sphere box capsule"},
+    {"radius", "number", std::string_view{carried::words + 141, 43}, true},
+    {"half", "json", std::string_view{carried::words + 184, 32}, true},
+    {"half_height", "number", std::string_view{carried::words + 216, 72}, true},
+    {"from", "json", std::string_view{carried::words + 288, 42}, false},
+    {"to", "json", std::string_view{carried::words + 330, 29}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_rigid3_drive{{
-    {"joint", "integer", "the joint's id", false},
-    {"mode", "string", "off, velocity (the default) or position", true, "off velocity position"},
-    {"target", "number", "rad/s or m/s (velocity), rad or m (position)", true},
+    {"joint", "integer", std::string_view{carried::words + 359, 14}, false},
+    {"mode", "string", std::string_view{carried::words + 373, 39}, true, "off velocity position"},
+    {"target", "number", std::string_view{carried::words + 412, 44}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_rigid3_move{{
-    {"character", "integer", "the character's id", false},
-    {"velocity", "json", "[x, y, z] in m/s; y is left to gravity and jumps", false},
+    {"character", "integer", std::string_view{carried::words + 456, 18}, false},
+    {"velocity", "json", std::string_view{carried::words + 474, 48}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_rigid3_jump{{
-    {"character", "integer", "the character's id", false},
-    {"speed", "number", "m/s upward (5 when none is given)", true},
+    {"character", "integer", std::string_view{carried::words + 522, 18}, false},
+    {"speed", "number", std::string_view{carried::words + 540, 33}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rigid3_where{{
-    {"character", "integer", "the character's id (every one when none is given)", true},
+    {"character", "integer", std::string_view{carried::words + 573, 49}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_rigid3_push{{
-    {"body", "integer", "the body's id", false},
-    {"impulse", "json", "[x, y, z], in newton seconds", false},
-    {"at", "json", "[x, y, z], where in the world it is given (its centre of mass when none is given)", true},
+    {"body", "integer", std::string_view{carried::words + 622, 13}, false},
+    {"impulse", "json", std::string_view{carried::words + 635, 28}, false},
+    {"at", "json", std::string_view{carried::words + 663, 81}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rigid3_step{{
-    {"steps", "integer", "how many (1 when none is given)", true},
+    {"steps", "integer", std::string_view{carried::words + 744, 31}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rigid3_seek{{
-    {"frame", "integer", "the frame to return to", false},
+    {"frame", "integer", std::string_view{carried::words + 775, 22}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_rigid3_branch{{
-    {"steps", "integer", "how far ahead (1 when none is given)", true},
+    {"steps", "integer", std::string_view{carried::words + 797, 36}, true},
     {"body", "integer", "", true},
     {"impulse", "json", "", true},
 }};
@@ -168,13 +174,13 @@ inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise
     "{\"op\":\"rigid3.observe\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 7> guide_tasks{{
-    {"see-what-is-there", "Read the bodies, then what lies straight down from above", steps_see_what_is_there, "Look first: `rigid3.observe` gives the frame, the hash, how many bodies are awake and what touched what in the last step; rest is `awake` falling to 0 over several steps, not one reading. `rigid3.bodies` gives each body's id, place and velocity. To find a body by where it is, `rigid3.ray` from above (or along a line of sight) names the first body it meets."},
-    {"push-and-watch", "Push a body, step the world, and read what it struck", steps_push_and_watch, "`rigid3.push` gives an impulse on the next step; `rigid3.step` plays it on. What the push struck is in the contacts of the steps after `effective`."},
-    {"walk-a-character", "Walk a character, step, and read where it stands", steps_walk_a_character, "`rigid3.where` first (its id, feet, ground); `rigid3.move` sets the walk it keeps until told otherwise; `rigid3.jump` acts only from the ground, and its answer says whether it stands now. A character's state is a step's output: read `rigid3.ground` after `rigid3.step`, not right after `rigid3.move` or `rigid3.jump`."},
-    {"turn-a-motor", "Read the joints, drive a hinge's motor, step, and read its angle", steps_turn_a_motor, "`rigid3.joints` lists each joint with its value (a hinge's angle, a slider's place, a rope's length); `rigid3.drive` sets a hinge's or slider's motor (`velocity` or `position`, a `target`) from the next step. A rope, a point, a cone or a fixed joint has no motor and says so."},
-    {"ask-before-pushing", "See what a push would do some steps ahead, the world itself untouched", steps_ask_before_pushing, "Before pushing, ask `rigid3.branch` with the same `body` and `impulse`: the world some steps ahead, itself untouched. A branch's hash is the hash of the same steps played. Compare branches rather than trying one and seeking back."},
-    {"ask-whether-it-fits", "Sweep a shape along a path and read the first body it meets", steps_ask_whether_it_fits, "To ask whether something fits along a path, `rigid3.cast` the shape rather than a ray."},
-    {"go-back-and-try-otherwise", "Step on, return to an earlier frame and run from there as a new branch", steps_go_back_and_try_otherwise, "To try otherwise, `rigid3.seek` back to a frame within the history kept: a seek reaches a frame's hash again exactly."},
+    {"see-what-is-there", "Read the bodies, then what lies straight down from above", steps_see_what_is_there, std::string_view{carried::words + 833, 358}},
+    {"push-and-watch", "Push a body, step the world, and read what it struck", steps_push_and_watch, std::string_view{carried::words + 1191, 147}},
+    {"walk-a-character", "Walk a character, step, and read where it stands", steps_walk_a_character, std::string_view{carried::words + 1338, 317}},
+    {"turn-a-motor", "Read the joints, drive a hinge's motor, step, and read its angle", steps_turn_a_motor, std::string_view{carried::words + 1655, 275}},
+    {"ask-before-pushing", "See what a push would do some steps ahead, the world itself untouched", steps_ask_before_pushing, std::string_view{carried::words + 1930, 229}},
+    {"ask-whether-it-fits", "Sweep a shape along a path and read the first body it meets", steps_ask_whether_it_fits, std::string_view{carried::words + 2159, 86}},
+    {"go-back-and-try-otherwise", "Step on, return to an earlier frame and run from there as a new branch", steps_go_back_and_try_otherwise, std::string_view{carried::words + 2245, 117}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Read a 3D rigid world's bodies, joints, characters and what touched what, cast a ray or a shape into it, push a body, drive a joint's motor, walk and jump a character, step it, return to a frame, and ask what would be. A place is metres, `[x, y, z]` with y up. The same requests give the same hash, on every platform and with any number of workers.", guide_tasks};
 }  // namespace meng::dynamics::rigid3::agent

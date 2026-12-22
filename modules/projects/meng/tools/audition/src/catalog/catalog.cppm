@@ -5,16 +5,22 @@ export module meng.audition:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace meng::audition::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "857\0" "" R"words(a timeline: a .timeline.xdef.ts module, or its .timeline.xdef.jsonthe exact track namethe exact clip namethe outputs' prefix; its parent directory must existthe keyed gain property (gain)whole seconds to audition, 1 … 10 (2)an exact timeline rate, 1 … 120 (60); the sound is the sameName the track and clip exactly as the timeline does; the property is `gain` unless the clip keys another. Run it with `seconds` covering the clip and `fps` at the timeline's rate. The report's `observations` give the gain at each frame's time, which follows the keys (holds where a key holds, eases where it eases). The contact sheet (`PREFIX.png`) and the animation (`PREFIX.webp`) show the playhead and the level moving as the curve does. The sound (`PREFIX.wav`, its `pcm_hash`) is the same at any `fps`: the view only reads. The timeline is the one being worked on.)words";
+inline constexpr const char* words = words_block + 21;
+}  // namespace meng::audition::carried
+
 export namespace meng::audition {
 
 inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_audition_automation{{
-    {"file", "path", "a timeline: a .timeline.xdef.ts module, or its .timeline.xdef.json", false},
-    {"track", "string", "the exact track name", false},
-    {"clip", "string", "the exact clip name", false},
-    {"out", "path", "the outputs' prefix; its parent directory must exist", false},
-    {"property", "string", "the keyed gain property (gain)", true},
-    {"seconds", "integer", "whole seconds to audition, 1 … 10 (2)", true},
-    {"fps", "integer", "an exact timeline rate, 1 … 120 (60); the sound is the same", true},
+    {"file", "path", std::string_view{carried::words + 0, 66}, false},
+    {"track", "string", std::string_view{carried::words + 66, 20}, false},
+    {"clip", "string", std::string_view{carried::words + 86, 19}, false},
+    {"out", "path", std::string_view{carried::words + 105, 52}, false},
+    {"property", "string", std::string_view{carried::words + 157, 30}, true},
+    {"seconds", "integer", std::string_view{carried::words + 187, 39}, true},
+    {"fps", "integer", std::string_view{carried::words + 226, 61}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_audition_automation{{
     "{\"op\":\"audition.automation\",\"file\":\"curve.timeline.xdef.ts\",\"track\":\"music\",\"clip\":\"fade\",\"out\":\"out/fade\",\"seconds\":2,\"fps\":60}",
@@ -29,7 +35,7 @@ inline constexpr std::array<std::string_view, 1> steps_audition_a_gain_curve{{
     "{\"op\":\"audition.automation\",\"file\":\"curve.timeline.xdef.ts\",\"track\":\"music\",\"clip\":\"fade\",\"out\":\"out/fade\",\"seconds\":2,\"fps\":60}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{{
-    {"audition-a-gain-curve", "Hear and see a clip's gain automation offline and check it follows its keys", steps_audition_a_gain_curve, "Name the track and clip exactly as the timeline does; the property is `gain` unless the clip keys another. Run it with `seconds` covering the clip and `fps` at the timeline's rate. The report's `observations` give the gain at each frame's time, which follows the keys (holds where a key holds, eases where it eases). The contact sheet (`PREFIX.png`) and the animation (`PREFIX.webp`) show the playhead and the level moving as the curve does. The sound (`PREFIX.wav`, its `pcm_hash`) is the same at any `fps`: the view only reads. The timeline is the one being worked on."},
+    {"audition-a-gain-curve", "Hear and see a clip's gain automation offline and check it follows its keys", steps_audition_a_gain_curve, std::string_view{carried::words + 287, 570}},
 }};
 inline constexpr meng::agent::control::Guide guide{"A timeline's gain automation heard and seen, offline: the curve drives a real audio bus under a reference tone, and a headless omui view shows it frame by frame — a WAV, a contact sheet, an animation and a report. The operation is `meng audition.automation FILE --track T --clip C --out PREFIX`: one report out; exit 0 done, 1 failed with why, 2 a wrong request.", guide_tasks};
 }  // namespace meng::audition

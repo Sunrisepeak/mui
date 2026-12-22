@@ -58,10 +58,18 @@ UTest cases{"mlibs.ops", [] {
         for (const std::string_view wanted : {"inline constexpr std::array<std::string_view, 1> examples_x_look{{", "\"{\\\"op\\\":\\\"x.look\\\",\\\"at\\\":[1,2]}\",",
                                               "false, examples_x_move, ", "inline constexpr std::array<std::string_view, 3> steps_look_then_move{{",
                                               "inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{{",
-                                              "{\"look-then-move\", \"Look at a place, move, look again\", steps_look_then_move, \"The place is where it was left.\"},",
+                                              "{\"look-then-move\", \"Look at a place, move, look again\", steps_look_then_move, std::string_view{carried::words + ",
                                               "inline constexpr meng::agent::control::Guide guide{\"A thing to look at and move.\", guide_tasks};"})
             expect(table.contains(wanted)) << wanted << "\n" << table;
         expect(table.contains("examples_x_rest, \"sleep idle\"},")) << "words an intent may use for it: what find reads";
+        // Its prose in one block after its mark, carried apart from a page's program: each view of the words points into it.
+        const std::size_t begins = table.find("R\"words(");
+        expect(table.contains("inline constexpr char words_block[] = \"\\0\" \"omui.apart\\0\" \"data\\0\"") && begins != std::string::npos) << table;
+        if (begins != std::string::npos) {
+            const std::string_view words = std::string_view(table).substr(begins + 8, table.find(")words\"", begins) - begins - 8);
+            const std::size_t at = words.find("The place is where it was left.");
+            expect(at != std::string_view::npos && table.contains(std::format("std::string_view{{carried::words + {}, 31}}", at))) << table;
+        }
         expect(table.contains("inline constexpr std::array<meng::agent::control::Way, 1> next_x_move{{") && table.contains("examples_x_move, \"\", next_x_move},")) << table;
         const std::string listing = gen::emit_catalog_json(*catalog);
         expect(listing.contains(R"("next": [{"why": "see where it is", "request": {"op":"x.look","at":[0,0]}}],)")) << listing;

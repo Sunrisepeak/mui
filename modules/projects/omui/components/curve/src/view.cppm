@@ -107,6 +107,7 @@ private:
     std::vector<curve::Curve> curves_, preview_;
     std::string               problem_;
     Drag                      drag_;
+    std::string               hovered_;  // what is under the pointer (a key's, a handle's or a curve's address)
     mutable Size              drawn_{};
     mutable std::vector<parts::Label> labels_;
 };

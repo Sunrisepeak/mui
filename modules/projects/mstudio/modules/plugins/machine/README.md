@@ -45,6 +45,12 @@ A canvas whose process loads the directory (`omui::world::design::Behaviors::loa
 - **An agent, with no window of the editor's**: it changes the behaviour a canvas is running amid a drag; the drag's next move goes by the changed file.
 - `mstudio plugin check` passes, a case of each kind among its cases.
 
+## In a window
+
+The states' graph in a real window — at rest, hovered, pressed, dragged part of the way and focused by the keyboard, as far as each has the state — written by `mstudio-devtools check states --sheets` ([the tool](../../../tools/devtools/README.md)).
+
+![The designer's states, left to right](media/states.webp)
+
 ## Limits
 
 - The rows are models of the window (`machine`, `inputs`, `sources`): two areas of this editor showing different statecharts share them (the last read wins).

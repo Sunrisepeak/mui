@@ -575,6 +575,7 @@ struct Web::Impl {
         if (protocol) {
             protocol->poll();
             if (protocol->pending() > 0) woken = true;
+            if (opened && is_hidden) page::owes(given ? 1 : protocol->pending() > 0 ? 2 : 0);
         }
         idle = !out.animating && out.demand.idle();
         return true;
@@ -710,8 +711,10 @@ void Web::quit(int code) {
 
 int Web::run() {
     Impl& d = *impl_;
-    // The page's loop: on the Web this does not return (the stack, and this
-    // host on it, stay as they are while the page runs).
+    // The page's loop: on the Web this does not return. Emscripten leaves main
+    // by unwinding it with a JavaScript exception, which runs no destructor
+    // with JavaScript exceptions and every one with native wasm exceptions: what
+    // a page keeps is held off main's stack (omui::run, the player).
     if (d.opened && page::loop(&tick, &d)) return d.exit_code;
     while (!d.quitting) {
         if (!d.step(true)) std::this_thread::sleep_for(std::chrono::milliseconds(4));
@@ -722,6 +725,14 @@ int Web::run() {
 bool in_browser() noexcept { return page::exists(); }
 
 std::string page_query(std::string_view name) { return page::exists() ? page::query(name) : std::string(); }
+
+std::vector<std::string> browser_switches() {
+    std::vector<std::string> out;
+    const std::string said = page::switches();
+    for (const auto word : std::views::split(said, ' '))
+        if (!word.empty()) out.emplace_back(word.begin(), word.end());
+    return out;
+}
 
 bool page_prefers(std::string_view media) { return page::exists() && page::matches(media); }
 

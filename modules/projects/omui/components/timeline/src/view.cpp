@@ -16,12 +16,12 @@ namespace tl = hanim::timeline;
 // A track's colour by what it carries.
 Color kind_colour(const Theme& theme, tl::Kind k) {
     switch (k) {
-        case tl::Kind::video: return theme.color("#3b82f6");
-        case tl::Kind::audio: return theme.color("#10b981");
-        case tl::Kind::animation: return theme.color("#f59e0b");
-        case tl::Kind::events: return theme.color("#a855f7");
+        case tl::Kind::video: return theme.color("accent");
+        case tl::Kind::audio: return theme.color("success");
+        case tl::Kind::animation: return theme.color("warning");
+        case tl::Kind::events: return theme.color("accent_pressed");
     }
-    return theme.color("#64748b");
+    return theme.color("text_muted");
 }
 
 constexpr std::array<std::string_view, 4> kind_names{"video", "audio", "animation", "events"};
@@ -37,7 +37,7 @@ void TimelineEditor::prop_changed(TimelineEditorProp p) {
 }
 
 void TimelineEditor::read() {
-    kept_.clear(), selected_.reset(), last_.clear();  // the window's history may still name them: undoing those is refused
+    kept_.clear(), selected_.reset(), hovered_.reset(), last_.clear();  // the window's history may still name them: undoing those is refused
     problems_.clear();
     if (props.document.empty()) {
         model_ = {};
@@ -79,6 +79,17 @@ std::optional<std::size_t> TimelineEditor::track_at(float y) const noexcept {
     if (y < ruler) return std::nullopt;
     const auto k = static_cast<std::size_t>((y - ruler) / track_height);
     return k < model_.tracks.size() ? std::optional<std::size_t>(k) : std::nullopt;
+}
+
+std::optional<std::pair<std::size_t, std::size_t>> TimelineEditor::clip_at(Point at) const noexcept {
+    const auto track = at.x < header ? std::nullopt : track_at(at.y);
+    if (!track) return std::nullopt;
+    std::optional<std::pair<std::size_t, std::size_t>> hit;
+    for (std::size_t i = 0; i < model_.tracks[*track].clips.size(); ++i) {
+        const tl::Clip& c = model_.tracks[*track].clips[i];
+        if (at.x >= x_of(c.at) - 2 && at.x <= x_of(c.end()) + 2) hit = {*track, i};
+    }
+    return hit;
 }
 
 void TimelineEditor::set_frame(std::int64_t frame) {
@@ -200,6 +211,14 @@ bool TimelineEditor::on_event(EventContext& ctx, const InputEvent& e) {
     const auto* p = std::get_if<PointerEvent>(&e);
     if (!p) return false;
     const Point at = ctx.local;
+    if (p->kind == PointerKind::leave || (p->kind == PointerKind::move && drag_.grip == Grip::none)) {
+        const auto found = p->kind == PointerKind::leave ? std::nullopt : clip_at(at);
+        if (found != hovered_) {
+            hovered_ = found;
+            ctx.repaint();
+        }
+        return false;
+    }
     if (p->kind == PointerKind::down) {
         services().focus(node());
         drag_ = {};
@@ -212,21 +231,16 @@ bool TimelineEditor::on_event(EventContext& ctx, const InputEvent& e) {
             ctx.handled = true;
             return true;
         }
-        const auto track = track_at(at.y);
-        std::optional<std::size_t> hit;
-        if (track)
-            for (std::size_t i = 0; i < model_.tracks[*track].clips.size(); ++i) {
-                const tl::Clip& c = model_.tracks[*track].clips[i];
-                if (at.x >= x_of(c.at) - 2 && at.x <= x_of(c.end()) + 2) hit = i;
-            }
+        const auto hit = clip_at(at);
         if (!hit) {
             selected_.reset();
             if (attached()) emit_selected(-1, -1);
         } else {
-            const tl::Clip& c = model_.tracks[*track].clips[*hit];
-            selected_ = {*track, *hit};
-            if (attached()) emit_selected(static_cast<std::int32_t>(*hit), static_cast<std::int32_t>(*track));
-            drag_ = {at.x - x_of(c.at) <= edge ? Grip::start : x_of(c.end()) - at.x <= edge ? Grip::end : Grip::clip, *track, *hit, at.x, at.y, 0, *track};
+            const auto [track, clip] = *hit;
+            const tl::Clip& c = model_.tracks[track].clips[clip];
+            selected_ = hit;
+            if (attached()) emit_selected(static_cast<std::int32_t>(clip), static_cast<std::int32_t>(track));
+            drag_ = {at.x - x_of(c.at) <= edge ? Grip::start : x_of(c.end()) - at.x <= edge ? Grip::end : Grip::clip, track, clip, at.x, at.y, 0, track};
             services().capture_pointer(node());
         }
         changed();
@@ -273,18 +287,18 @@ void TimelineEditor::paint(PaintContext& ctx) const {
     const Theme& theme = ctx.theme;
     auto& out = ctx.list;
     const float w = ctx.size.width, h = ctx.size.height;
-    out.fill_rect({0, 0, w, h}, theme.color(theme.dark ? "#0f141c" : "#f6f7f9"));
+    out.fill_rect({0, 0, w, h}, theme.color("surface"));
     if (!problems_.empty()) {  // a document that does not read: its first problem, in red, where the tracks would be
         if (tracks_.empty()) tracks_.emplace_back();
         tracks_[0].set_text(problems_.front());
-        tracks_[0].paint(ctx, {8, ruler + 8}, theme.color("#dc2626"));
+        tracks_[0].paint(ctx, {8, ruler + 8}, theme.color("danger"));
         return;
     }
     const mlibs::time::Rate rate = model_.rate;
-    const Color line = theme.color(theme.dark ? "#2a3240" : "#d8dde5"), text = theme.color(theme.dark ? "#cbd5e1" : "#334155");
+    const Color line = theme.color("border"), text = theme.color("text"), head_surface = theme.color("surface_variant"), on_colour = theme.color("on_accent");
     out.push_clip({header, 0, std::max(0.0f, w - header), h});
     // The ruler: a tick every frame when frames are far enough apart, every second always, labelled.
-    out.fill_rect({header, 0, w - header, ruler}, theme.color(theme.dark ? "#161c26" : "#eceff3"));
+    out.fill_rect({header, 0, w - header, ruler}, head_surface);
     const double frame_px = props.zoom / (static_cast<double>(rate.num) / rate.den);
     const mlibs::time::Flicks from = std::max<mlibs::time::Flicks>(0, time_at(header)), to = time_at(w);
     if (frame_px >= 5)
@@ -299,75 +313,86 @@ void TimelineEditor::paint(PaintContext& ctx) const {
         seconds_[numbers].set_text(std::format("{}s", s));
         seconds_[numbers++].paint(ctx, {x + 4, 4}, text.with_alpha(0.75f));
     }
-    // The tracks: a band each, its clips on it.
+    // The tracks: a band each, its clips on it. The clip being dragged is drawn after the others: over them.
+    const auto draw_clip = [&](std::size_t k, std::size_t i, std::size_t label) {
+        const tl::Track& track = model_.tracks[k];
+        const tl::Clip& c = track.clips[i];
+        const std::pair here{k, i};
+        const bool picked = selected_ == here;
+        const bool dragged = drag_.grip != Grip::none && drag_.grip != Grip::playhead && drag_.track == k && drag_.clip == i;
+        mlibs::time::Flicks at = c.at, length = c.length;
+        float row = ruler + static_cast<float>(k) * track_height;
+        if (dragged) {
+            if (drag_.grip == Grip::clip) at += drag_.shift, row = ruler + static_cast<float>(drag_.to_track) * track_height;
+            else if (drag_.grip == Grip::start) at += drag_.shift, length -= drag_.shift;
+            else length += drag_.shift;
+        }
+        const Rect box{x_of(at), row + 4, std::max(2.0f, static_cast<float>(mlibs::time::to_seconds(length) * props.zoom)), track_height - 9};
+        out.fill_round_rect(box, CornerRadii::all(4), mrender::Paint::solid(kind_colour(theme, track.kind).with_alpha(track.muted ? 0.35f : 1.0f)));
+        // Picked: an outline of the text's colour. Under the pointer: a thinner, lighter one.
+        if (picked) out.stroke_round_rect(box, CornerRadii::all(4), 2, mrender::Paint::solid(text));
+        else if (hovered_ == here && drag_.grip == Grip::none) out.stroke_round_rect(box, CornerRadii::all(4), 1.5f, mrender::Paint::solid(text.with_alpha(0.55f)));
+        // Its fades: the level's ramps drawn as shade across its corners.
+        auto ramp = [&](mlibs::time::Flicks span, bool start) {
+            if (span <= 0) return;
+            const float fw = static_cast<float>(mlibs::time::to_seconds(span) * props.zoom);
+            mrender::Path tri;
+            if (start) tri.move_to({box.x, box.y}).line_to({box.x + fw, box.y}).line_to({box.x, box.y + box.height}).close();
+            else tri.move_to({box.x + box.width, box.y}).line_to({box.x + box.width - fw, box.y}).line_to({box.x + box.width, box.y + box.height}).close();
+            out.fill_path(tri, mrender::FillRule::nonzero, mrender::Paint::solid(theme.color("scrim").with_alpha(0.3f)));
+        };
+        ramp(c.fade.in, true);
+        ramp(c.fade.out, false);
+        // Its keyed properties: a small diamond at each key.
+        for (const tl::Property& p : c.properties)
+            for (const auto& key : p.keys.keys()) {
+                const float kx = x_of(at + mlibs::time::from_seconds(key.time.count())), ky = box.y + box.height - 6;
+                if (kx < box.x || kx > box.x + box.width) continue;
+                mrender::Path d;
+                d.move_to({kx, ky - 3.5f}).line_to({kx + 3.5f, ky}).line_to({kx, ky + 3.5f}).line_to({kx - 3.5f, ky}).close();
+                out.fill_path(d, mrender::FillRule::nonzero, mrender::Paint::solid(on_colour));
+            }
+        // Its name, when there is room.
+        names_[label].set_text(c.name);
+        if (box.width > 24) {
+            out.push_clip(box);
+            names_[label].paint(ctx, {box.x + 6, box.y + 4}, on_colour);
+            out.pop_clip();
+        }
+    };
+    std::size_t clips = 0;
+    for (const tl::Track& track : model_.tracks) clips += track.clips.size();
+    if (names_.size() < clips) names_.resize(clips);
+    std::optional<std::array<std::size_t, 3>> held;  // the dragged clip's track, place and name
     std::size_t label = 0;
     for (std::size_t k = 0; k < model_.tracks.size(); ++k) {
-        const tl::Track& track = model_.tracks[k];
         const float y = ruler + static_cast<float>(k) * track_height;
         out.fill_rect({header, y + track_height - 1, w - header, 1}, line, mrender::PixelAlign::device);
-        const Color colour = kind_colour(theme, track.kind);
-        for (std::size_t i = 0; i < track.clips.size(); ++i) {
-            const tl::Clip& c = track.clips[i];
-            const bool picked = selected_ && selected_->first == k && selected_->second == i;
-            const bool dragged = drag_.grip != Grip::none && drag_.grip != Grip::playhead && drag_.track == k && drag_.clip == i;
-            mlibs::time::Flicks at = c.at, length = c.length;
-            float row = y;
-            if (dragged) {
-                if (drag_.grip == Grip::clip) at += drag_.shift, row = ruler + static_cast<float>(drag_.to_track) * track_height;
-                else if (drag_.grip == Grip::start) at += drag_.shift, length -= drag_.shift;
-                else length += drag_.shift;
-            }
-            const Rect box{x_of(at), row + 4, std::max(2.0f, static_cast<float>(mlibs::time::to_seconds(length) * props.zoom)), track_height - 9};
-            out.fill_round_rect(box, CornerRadii::all(4), mrender::Paint::solid(colour.with_alpha(track.muted ? 0.35f : picked ? 1.0f : 0.78f)));
-            if (picked) out.stroke_round_rect(box, CornerRadii::all(4), 2, mrender::Paint::solid(theme.color(theme.dark ? "#ffffff" : "#0f172a")));
-            // Its fades: the level's ramps drawn as shade across its corners.
-            auto ramp = [&](mlibs::time::Flicks span, bool start) {
-                if (span <= 0) return;
-                const float fw = static_cast<float>(mlibs::time::to_seconds(span) * props.zoom);
-                mrender::Path tri;
-                if (start) tri.move_to({box.x, box.y}).line_to({box.x + fw, box.y}).line_to({box.x, box.y + box.height}).close();
-                else tri.move_to({box.x + box.width, box.y}).line_to({box.x + box.width - fw, box.y}).line_to({box.x + box.width, box.y + box.height}).close();
-                out.fill_path(tri, mrender::FillRule::nonzero, mrender::Paint::solid(Color{0, 0, 0, 0.28f}));
-            };
-            ramp(c.fade.in, true);
-            ramp(c.fade.out, false);
-            // Its keyed properties: a small diamond at each key.
-            for (const tl::Property& p : c.properties)
-                for (const auto& key : p.keys.keys()) {
-                    const float kx = x_of(at + mlibs::time::from_seconds(key.time.count())), ky = box.y + box.height - 6;
-                    if (kx < box.x || kx > box.x + box.width) continue;
-                    mrender::Path d;
-                    d.move_to({kx, ky - 3.5f}).line_to({kx + 3.5f, ky}).line_to({kx, ky + 3.5f}).line_to({kx - 3.5f, ky}).close();
-                    out.fill_path(d, mrender::FillRule::nonzero, mrender::Paint::solid(Color{1, 1, 1, 0.9f}));
-                }
-            // Its name, when there is room.
-            if (label >= names_.size()) names_.emplace_back();
-            names_[label].set_text(c.name);
-            if (box.width > 24) {
-                out.push_clip(box);
-                names_[label].paint(ctx, {box.x + 6, box.y + 4}, Color{1, 1, 1, 0.95f});
-                out.pop_clip();
-            }
-            ++label;
-        }
+        for (std::size_t i = 0; i < model_.tracks[k].clips.size(); ++i, ++label)
+            if (drag_.grip != Grip::none && drag_.grip != Grip::playhead && drag_.track == k && drag_.clip == i) held = {k, i, label};
     }
+    label = 0;
+    for (std::size_t k = 0; k < model_.tracks.size(); ++k)
+        for (std::size_t i = 0; i < model_.tracks[k].clips.size(); ++i, ++label)
+            if (!held || (*held)[2] != label) draw_clip(k, i, label);
+    if (held) draw_clip((*held)[0], (*held)[1], (*held)[2]);
     // The markers: a flag on the ruler and a line down.
     for (const tl::Marker& m : model_.markers) {
         const float x = x_of(m.at);
-        out.fill_rect({x, ruler, 1, h - ruler}, theme.color("#a855f7").with_alpha(0.5f));
+        out.fill_rect({x, ruler, 1, h - ruler}, theme.color("accent_hover").with_alpha(0.5f));
         mrender::Path flag;
         flag.move_to({x, 2}).line_to({x + 8, 6}).line_to({x, 10}).close();
-        out.fill_path(flag, mrender::FillRule::nonzero, mrender::Paint::solid(theme.color("#a855f7")));
+        out.fill_path(flag, mrender::FillRule::nonzero, mrender::Paint::solid(theme.color("accent_hover")));
     }
     // The playhead.
     const float px = x_of(rate.frame_time(props.frame));
-    out.fill_rect({px - 1, 0, 2, h}, theme.color("#ef4444"));
+    out.fill_rect({px - 1, 0, 2, h}, theme.color("danger"));
     mrender::Path head;
     head.move_to({px - 6, 0}).line_to({px + 6, 0}).line_to({px, 8}).close();
-    out.fill_path(head, mrender::FillRule::nonzero, mrender::Paint::solid(theme.color("#ef4444")));
+    out.fill_path(head, mrender::FillRule::nonzero, mrender::Paint::solid(theme.color("danger")));
     out.pop_clip();
     // The headers: each track's name and kind, over its band.
-    out.fill_rect({0, 0, header, h}, theme.color(theme.dark ? "#121821" : "#e6e9ee"));
+    out.fill_rect({0, 0, header, h}, head_surface);
     out.fill_rect({header - 1, 0, 1, h}, line);
     if (tracks_.size() < model_.tracks.size()) tracks_.resize(model_.tracks.size());
     for (std::size_t k = 0; k < model_.tracks.size(); ++k) {

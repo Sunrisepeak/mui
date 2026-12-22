@@ -109,8 +109,8 @@ inline constexpr std::uint32_t most_cluster_triangles = 124;
 // `check` refuses it, or `triangles` is 0.
 [[nodiscard]] std::expected<ClusteredMesh, std::string> clustered(Mesh mesh, std::uint32_t triangles = most_cluster_triangles);
 // Each cluster's bounds and cone worked out again from where its triangles are now, as `clustered` works them out:
-// after its positions have moved (a skin bent them) and its triangles have not. `corners` is room it reuses.
-void refit(ClusteredMesh& mesh, std::vector<Vec3>& corners);
+// after its positions have moved (a skin bent them) and its triangles have not. `normals` is room it reuses.
+void refit(ClusteredMesh& mesh, std::vector<Vec3>& normals);
 // The mesh in clusters of the sizes given, in the order its triangles are in: `runs[n]` triangles are cluster n.
 // For an optimiser that has put the triangles of a cluster together (meshlets: `mrender.asset`'s `optimised`);
 // the bounds and the cone are worked out here as above, so a cluster is the same thing whoever cut it. Refused

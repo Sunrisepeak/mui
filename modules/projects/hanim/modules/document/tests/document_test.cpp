@@ -1,7 +1,11 @@
 // hanim.document alone, as a page's player has it (no extensions): a document read, made and recorded at any moment in
-// any order; every problem at once, each where it is; a formula, a graph and a world refused with what to do instead.
+// any order; every problem at once, each where it is; a formula, a graph and a world refused with what to do instead;
+// objects made of other objects' outlines (`combine`, the extension `outlines()`), followed through their moves and
+// morphs, and refused without it.
 import std;
 import hanim.document;
+import mlibs.geom;
+import mrender.raster;
 import mcpplibs.mtest;
 import mlibs.testing;
 
@@ -28,8 +32,39 @@ std::string at(document::Player& player, double time) {
     expect(recorded.has_value()) << (recorded ? "" : recorded.error());
     return mrender::encode(list);
 }
+std::optional<document::Player> opened(std::string_view text);
+// A host with the geometry that combines outlines, and no other extension.
+const document::Extensions& geometry() {
+    static const document::Extensions made{.formula_reads = {}, .function_reads = {}, .surface_reads = {}, .text = {}, .character = {}, .formula = {}, .graph = {},
+                                           .formulas = {}, .world = {}, .combine = document::outlines()};
+    return made;
+}
+
+// The stage at a moment as pixels, over nothing.
+struct Picture {
+    mrender::raster::Surface surface{320, 200};
+    Picture(document::Player& player, double time) {
+        mrender::DisplayList list;
+        const auto recorded = player.record(seconds(time), list);
+        expect(recorded.has_value()) << (recorded ? "" : recorded.error());
+        mrender::CpuRenderer renderer;
+        (void)renderer.render(list, surface, {}, {.background = mlibs::geom::Color{0, 0, 0, 0}});
+    }
+    // Whether the pixel there is covered (its alpha more than half).
+    [[nodiscard]] bool at(int x, int y) const { return surface.row(y)[x].a > 127; }
+    [[nodiscard]] int red(int x, int y) const { return surface.row(y)[x].r; }
+};
+// A card and a disc that goes across it, and what `how` makes of them, one second.
+std::string window(std::string_view how, std::string_view extra = "") {
+    return std::format(R"json({{"version": 1, "size": [320, 200], "objects": [
+        {{"id": "card", "shape": {{"rect": [160, 100]}}, "fill": "#2288ff", "at": [160, 100]}},
+        {{"id": "lens", "shape": {{"circle": 30}}, "fill": "#ff8800", "at": [40, 100]}},
+        {{"id": "window", "shape": {{"combine": {{"how": "{}", "of": ["card", "lens"]{}}}}}, "fill": "#ff0000"}}],
+      "program": {{"do": "move_to", "object": "lens", "to": [280, 100], "duration": 1, "ease": "linear"}}}})json", how, extra);
+}
+
 std::optional<document::Player> opened(std::string_view text) {
-    auto read = document::read(text, {});
+    auto read = document::read(text, geometry());
     if (!(expect(read.has_value()) << (read ? "" : document::to_text(read.error())))) return std::nullopt;
     auto player = document::Player::open(std::move(*read));
     if (!(expect(player.has_value()) << (player ? "" : document::to_text(player.error())))) return std::nullopt;
@@ -146,5 +181,184 @@ UTest cases{"hanim.document", [] {
         const auto most = nested(30);
         expect(fatal(most.has_value())) << (most ? "" : hanim::document::to_text(most.error()));
         expect(mlibs::testing::on_a_thread([&] { return hanim::document::Player::open(*most).has_value(); }));
+    };
+
+    "what others' outlines make together is followed as they move: the four ways"_test = [] {
+        // At 0.5 s the disc is over the card's middle; at 0 it is left of the card, not touching it.
+        struct Way {
+            std::string_view how;
+            bool outside, middle, disc_alone, card;  // at the start: the disc; at half: the middle; at 0: the disc's place; the card
+        };
+        for (const auto& [how, apart, middle, lens, card] : {Way{"unite", true, true, true, true}, Way{"subtract", false, false, false, true},
+                                                             Way{"intersect", false, true, false, false}, Way{"exclude", true, false, true, true}}) {
+            auto player = opened(window(how));
+            expect(fatal(player.has_value()));
+            const Picture start(*player, 0), half(*player, 0.5);
+            expect(eq(start.at(40, 100), lens)) << how << ": the disc's own place";
+            expect(eq(start.at(100, 100), card)) << how << ": the card's";
+            expect(eq(half.at(160, 100), middle)) << how << ": where the two are over one another";
+            expect(eq(half.at(100, 60), how != "intersect")) << how << ": the card away from the disc";
+            expect(!half.at(10, 10)) << how;
+            (void)apart;
+        }
+        auto player = opened(window("subtract"));
+        expect(fatal(player.has_value()));
+        expect(eq(Picture(*player, 0).red(100, 100), 255)) << "the combination's own paint";
+        expect(!Picture(*player, 0).at(40, 100)) << "what it is made of is not drawn";
+        auto kept = opened(window("subtract", R"(, "keep": true)"));
+        expect(fatal(kept.has_value()));
+        expect(Picture(*kept, 0).at(40, 100)) << "unless it keeps them";
+    };
+
+    "a moment is a function of the document and the time: sought or played, and combined only when what it is made of changed"_test = [] {
+        auto player = opened(window("subtract"));
+        expect(fatal(player.has_value()));
+        std::map<double, std::string> played;
+        for (const double time : {0.0, 0.25, 0.5, 0.75, 1.0}) played[time] = at(*player, time);
+        for (const double time : {1.0, 0.25, 0.75, 0.0, 0.5}) expect(at(*player, time) == played[time]) << time;
+        auto another = opened(window("subtract"));
+        expect(fatal(another.has_value()));
+        expect(at(*another, 0.75) == played[0.75]) << "sought at once";
+        const std::size_t before = another->combined();
+        expect(at(*another, 0.75) == played[0.75] && eq(another->combined(), before)) << "nothing changed: nothing combined";
+        (void)at(*another, 0.5);
+        expect(eq(another->combined(), before + 1));
+        (void)at(*another, 1);
+        const std::size_t ended = another->combined();
+        (void)at(*another, 2), (void)at(*another, 3);
+        expect(eq(another->combined(), ended)) << "held at the end: the same outlines";
+    };
+
+    "the result is an object like any other: moved from where its parts are, turned about the first's place, set down elsewhere"_test = [] {
+        auto player = opened(R"json({"version": 1, "size": [320, 200], "objects": [
+            {"id": "card", "shape": {"rect": [60, 40]}, "fill": "#2288ff", "at": [80, 60]},
+            {"id": "lens", "shape": {"circle": 10}, "fill": "#ff8800", "at": [80, 60]},
+            {"id": "ring", "shape": {"combine": {"how": "subtract", "of": ["card", "lens"]}}, "fill": "#ffffff"},
+            {"id": "copy", "shape": {"combine": {"how": "subtract", "of": ["card", "lens"]}}, "fill": "#ffffff", "at": [240, 150], "scale": 2}],
+          "program": {"do": "move_to", "object": "ring", "to": [80, 150], "duration": 1, "ease": "linear"}})json");
+        expect(fatal(player.has_value()));
+        const Picture start(*player, 0), end(*player, 1);
+        expect(start.at(60, 60) && !start.at(80, 60)) << "at rest it lies exactly where its parts are";
+        expect(!end.at(60, 60) && end.at(60, 150) && !end.at(80, 150));
+        expect(start.at(190, 150) && !start.at(240, 150)) << "`at` sets it down elsewhere, twice as large";
+    };
+
+    "it follows what its parts become: turning, growing, a morph, and another combination"_test = [] {
+        auto player = opened(R"json({"version": 1, "size": [320, 200], "objects": [
+            {"id": "card", "shape": {"rect": [160, 100]}, "fill": "#2288ff", "at": [160, 100]},
+            {"id": "lens", "shape": {"circle": 20}, "fill": "#ff8800", "at": [160, 100]},
+            {"id": "bar", "shape": {"rect": [200, 10]}, "fill": "#ff8800", "at": [160, 70]},
+            {"id": "wide", "shape": {"rect": [120, 30]}, "fill": "#ff8800", "hidden": true, "at": [160, 100]},
+            {"id": "hole", "shape": {"combine": {"how": "unite", "of": ["lens", "bar"]}}, "fill": "#ffffff"},
+            {"id": "window", "shape": {"combine": {"how": "subtract", "of": ["card", "hole"]}}, "fill": "#ff0000"}],
+          "program": {"do": "sequence", "items": [{"do": "morph", "object": "lens", "into": "wide", "duration": 1, "ease": "linear"},
+                                                  {"do": "rotate_to", "object": "bar", "degrees": 90, "duration": 1, "ease": "linear"}]}})json");
+        expect(fatal(player.has_value()));
+        const Picture start(*player, 0), morphed(*player, 1), turned(*player, 2);
+        expect(!start.at(160, 100) && !start.at(100, 70) && start.at(115, 100)) << "the disc and the bar out of it";
+        expect(!morphed.at(115, 100)) << "the disc is a wide bar now";
+        expect(!turned.at(160, 135) && turned.at(100, 70)) << "the bar stands upright";
+        expect(start.at(100, 70) == false && morphed.at(100, 70) == false);
+    };
+
+    "a combination morphed into a shape, a shape into a combination"_test = [] {
+        auto player = opened(R"json({"version": 1, "size": [320, 200], "objects": [
+            {"id": "card", "shape": {"rect": [100, 100]}, "fill": "#2288ff", "at": [80, 100]},
+            {"id": "lens", "shape": {"circle": 20}, "fill": "#ff8800", "at": [80, 100]},
+            {"id": "window", "shape": {"combine": {"how": "subtract", "of": ["card", "lens"]}}, "fill": "#ff0000"},
+            {"id": "dot", "shape": {"circle": 30}, "fill": "#00ff00", "hidden": true, "at": [240, 100]},
+            {"id": "box", "shape": {"rect": [20, 20]}, "fill": "#ffffff", "at": [240, 40]}],
+          "program": {"do": "sequence", "items": [{"do": "wait", "duration": 0.5},
+            {"do": "morph", "object": "window", "into": "dot", "duration": 1, "ease": "linear"},
+            {"do": "morph", "object": "box", "into": "window", "duration": 1, "ease": "linear"}]}})json");
+        expect(fatal(player.has_value()));
+        const Picture before(*player, 0.25), start(*player, 0.5), end(*player, 1.5);
+        expect(before.at(40, 100) && !before.at(80, 100)) << "the window, live";
+        expect(start.at(40, 100) && !start.at(80, 100)) << "the morph begins where the window is";
+        expect(end.at(240, 100) && !end.at(40, 100)) << "a disc where the dot is";
+        // The window's own outline went on being what its parts make: a box morphed into it arrives as that.
+        const Picture arrived(*player, 2.5);
+        expect(arrived.at(40, 100) && !arrived.at(80, 100) && !arrived.at(240, 40)) << "the box is the window's shape now";
+        expect(at(*player, 1.0) == at(*player, 1.0));
+    };
+
+    "a morph into a combination arrives at what it is then; one from it sets out from what it is then"_test = [] {
+        auto player = opened(R"json({"version": 1, "size": [320, 200], "objects": [
+            {"id": "a", "shape": {"rect": [60, 60]}, "fill": "#2288ff", "at": [100, 100]},
+            {"id": "b", "shape": {"circle": 20}, "fill": "#ff8800", "at": [100, 100]},
+            {"id": "frame", "shape": {"combine": {"how": "subtract", "of": ["a", "b"]}}, "fill": "#ff0000"},
+            {"id": "tab", "shape": {"rect": [10, 10]}, "fill": "#ffffff", "at": [240, 100]}],
+          "program": {"do": "parallel", "items": [
+            {"do": "move_to", "object": "b", "to": [100, 20], "duration": 2, "ease": "linear"},
+            {"do": "morph", "object": "tab", "into": "frame", "duration": 1, "ease": "linear"}]}})json");
+        expect(fatal(player.has_value()));
+        // At 1 s the disc is half way up: the tab has the frame's shape of that moment and keeps it.
+        const Picture then(*player, 1), later(*player, 2);
+        expect(then.at(100, 122) && !then.at(100, 74)) << "the hole has gone up with the disc";
+        expect(later.at(100, 100)) << "the combination itself goes on";
+    };
+
+    "a ring, too few, a name that is not there or has no outline: each refused where it is, with the way out"_test = [] {
+        const auto refused = [](std::string_view objects, std::string_view program = R"({"do": "wait", "duration": 1})", std::string_view more = "") {
+            const auto read = document::read(std::format(R"json({{"version": 1, "objects": [{{"id": "a", "shape": {{"circle": 9}}, "fill": "#fff"}},
+                {{"id": "b", "shape": {{"circle": 9}}, "fill": "#fff"}}, {}], {}"program": {}}})json", objects, more, program), geometry());
+            expect(!read.has_value());
+            return read ? document::Problems{} : read.error();
+        };
+        const auto made = [](std::string_view id, std::string_view of) {
+            return std::format(R"({{"id": "{}", "shape": {{"combine": {{"how": "unite", "of": {}}}}}, "fill": "#fff"}})", id, of);
+        };
+        const auto one = refused(made("c", R"(["a"])"));
+        expect(says(one, "/objects/2/shape/combine/of", "two objects or more")) << document::to_text(one);
+        const auto unknown = refused(made("c", R"(["a", "z"])"));
+        expect(says(unknown, "/objects/2/shape/combine/of/1", "no object `z`")) << document::to_text(unknown);
+        const auto twice = refused(made("c", R"(["a", "a"])"));
+        expect(says(twice, "/objects/2/shape/combine/of/1", "twice")) << document::to_text(twice);
+        const auto how = refused(R"({"id": "c", "shape": {"combine": {"how": "add", "of": ["a", "b"]}}, "fill": "#fff"})");
+        expect(says(how, "/objects/2/shape/combine/how", "unite")) << document::to_text(how);
+        const auto ring = refused(made("c", R"(["a", "d"])") + "," + made("d", R"(["b", "c"])"));
+        expect(says(ring, "/objects/2/shape/combine", "c → d → c") || says(ring, "/objects/3/shape/combine", "d → c → d")) << document::to_text(ring);
+        const auto itself = refused(made("c", R"(["a", "c"])"));
+        expect(says(itself, "/objects/2/shape/combine", "c → c")) << document::to_text(itself);
+        const auto morphed = refused(made("c", R"(["a", "b"])"), R"({"do": "morph", "object": "a", "into": "c"})");
+        expect(says(morphed, "/objects/2/shape/combine", "a (morphs into) → c → a")) << document::to_text(morphed);
+        const auto emitter = refused(made("c", R"(["a", "dust"])"), R"({"do": "wait", "duration": 1})", R"("emitters": [{"id": "dust", "at": [10, 10]}], )");
+        expect(says(emitter, "/objects/2/shape/combine/of/1", "`dust` is an emitter")) << document::to_text(emitter);
+        const auto node = refused(made("c", R"(["a", "ball"])"), R"({"do": "wait", "duration": 1})", R"("world": {"nodes": [{"id": "ball", "mesh": {"sphere": 1}}]}, )");
+        expect(says(node, "/objects/2/shape/combine/of/1", "a node of the world")) << document::to_text(node);
+        document::Extensions functions = geometry();
+        functions.function_reads = [](std::string_view) { return std::optional<std::string>(); };
+        const auto graph = document::read(R"json({"version": 1, "objects": [{"id": "g", "shape": {"graph": {"functions": [{"y": "x"}]}}, "stroke": {"color": "#fff"}},
+            {"id": "a", "shape": {"circle": 9}, "fill": "#fff"}, {"id": "c", "shape": {"combine": {"how": "unite", "of": ["g", "a"]}}, "fill": "#fff"}],
+          "program": {"do": "wait", "duration": 1}})json", functions);
+        expect(!graph && says(graph.error(), "/objects/2/shape/combine/of/0", "a graph")) << (graph ? "read" : document::to_text(graph.error()));
+    };
+
+    "a host without the geometry refuses it where it is, saying what to do"_test = [] {
+        const auto read = document::read(window("subtract"), {});
+        expect(!read && says(read.error(), "/objects/2/shape/combine", "draw the result as a `path`")) << (read ? "read" : document::to_text(read.error()));
+    };
+
+    "nothing in common is an empty outline, not a refusal; morphed from and into it too"_test = [] {
+        auto player = opened(R"json({"version": 1, "size": [320, 200], "objects": [
+            {"id": "a", "shape": {"circle": 20}, "fill": "#fff", "at": [60, 100]},
+            {"id": "b", "shape": {"circle": 20}, "fill": "#fff", "at": [260, 100]},
+            {"id": "both", "shape": {"combine": {"how": "intersect", "of": ["a", "b"]}}, "fill": "#ff0000", "stroke": {"color": "#00ff00", "width": 6}},
+            {"id": "star", "shape": {"star": {"outer": 30}}, "fill": "#fff", "hidden": true, "at": [160, 100]},
+            {"id": "into", "shape": {"rect": [20, 20]}, "fill": "#fff", "at": [160, 40]}],
+          "program": {"do": "sequence", "items": [{"do": "morph", "object": "both", "into": "star", "duration": 1, "ease": "linear"},
+                                                  {"do": "wait", "duration": 1}]}})json");
+        expect(fatal(player.has_value()));
+        const Picture start(*player, 0), end(*player, 1);
+        expect(!start.at(160, 100) && !start.at(60, 100)) << "nothing: neither fill nor stroke";
+        expect(end.at(160, 100)) << "and it grows into the star";
+        auto other = opened(R"json({"version": 1, "size": [320, 200], "objects": [
+            {"id": "a", "shape": {"circle": 20}, "fill": "#fff", "at": [60, 100]},
+            {"id": "b", "shape": {"circle": 20}, "fill": "#fff", "at": [260, 100]},
+            {"id": "both", "shape": {"combine": {"how": "intersect", "of": ["a", "b"]}}, "fill": "#ff0000"},
+            {"id": "into", "shape": {"rect": [20, 20]}, "fill": "#fff", "at": [160, 40]}],
+          "program": {"do": "morph", "object": "into", "into": "both", "duration": 1, "ease": "linear"}})json");
+        expect(fatal(other.has_value()));
+        expect(Picture(*other, 0).at(160, 40) && !Picture(*other, 1).at(160, 40)) << "a shape morphed into nothing closes away";
     };
 }};

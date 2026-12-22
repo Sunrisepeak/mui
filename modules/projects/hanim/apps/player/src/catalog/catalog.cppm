@@ -5,37 +5,43 @@ export module hanim.player:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace hanim::player::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1264\0" "" R"words(the document (an object, or its text): `animation@1`, `machine@1` or a Lottie animationa machine's: the document each of its `sources` plays, by namewhich player: the number `player.open` answeredwhich player: the number `player.open` answeredtimes its own pace, more than 0 (none: as it was, 1 at first)which player: the number `player.open` answeredwhich player: the number `player.open` answeredseconds from its startwhich player: the number `player.open` answeredthe input's nametrue or false, a number, or one of an enumerated input's nameswhich player: the number `player.open` answeredthe trigger's namewhich player: the number `player.open` answered`player.open` answers the player's number, which every other operation takes (`$last` reads it from the answer before). A document with problems opens nothing: each is said at its JSON pointer. Playing takes the page's clock; a seek goes to a moment exactly, whatever played before.A machine's `sources` name what its states play: each is given with it, a document each. A boolean, a number or a choice is written with `player.set`, a trigger fired with `player.fire`; the answer has the active states, the inputs and what plays with its weight. A seek back goes to the state the inputs up to then had left.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace hanim::player::carried
+
 export namespace hanim::player {
 
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_player_open{{
-    {"document", "json", "the document (an object, or its text): `animation@1`, `machine@1` or a Lottie animation", false},
-    {"sources", "json", "a machine's: the document each of its `sources` plays, by name", true},
+    {"document", "json", std::string_view{carried::words + 0, 87}, false},
+    {"sources", "json", std::string_view{carried::words + 87, 62}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_player_close{{
-    {"player", "integer", "which player: the number `player.open` answered", false},
+    {"player", "integer", std::string_view{carried::words + 149, 47}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_player_play{{
-    {"player", "integer", "which player: the number `player.open` answered", false},
-    {"speed", "number", "times its own pace, more than 0 (none: as it was, 1 at first)", true},
+    {"player", "integer", std::string_view{carried::words + 196, 47}, false},
+    {"speed", "number", std::string_view{carried::words + 243, 61}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_player_pause{{
-    {"player", "integer", "which player: the number `player.open` answered", false},
+    {"player", "integer", std::string_view{carried::words + 304, 47}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_player_seek{{
-    {"player", "integer", "which player: the number `player.open` answered", false},
-    {"time", "number", "seconds from its start", false},
+    {"player", "integer", std::string_view{carried::words + 351, 47}, false},
+    {"time", "number", std::string_view{carried::words + 398, 22}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_player_set{{
-    {"player", "integer", "which player: the number `player.open` answered", false},
-    {"input", "string", "the input's name", false},
-    {"value", "json", "true or false, a number, or one of an enumerated input's names", false},
+    {"player", "integer", std::string_view{carried::words + 420, 47}, false},
+    {"input", "string", std::string_view{carried::words + 467, 16}, false},
+    {"value", "json", std::string_view{carried::words + 483, 62}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_player_fire{{
-    {"player", "integer", "which player: the number `player.open` answered", false},
-    {"input", "string", "the trigger's name", false},
+    {"player", "integer", std::string_view{carried::words + 545, 47}, false},
+    {"input", "string", std::string_view{carried::words + 592, 18}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_player_state{{
-    {"player", "integer", "which player: the number `player.open` answered", false},
+    {"player", "integer", std::string_view{carried::words + 610, 47}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_player_open{{
     "{\"op\":\"player.open\",\"document\":{\"version\":1,\"size\":[200,100],\"objects\":[{\"id\":\"ball\",\"shape\":{\"circle\":10},\"fill\":\"#ff8800\",\"at\":[20,50]}],\"program\":{\"do\":\"move_to\",\"object\":\"ball\",\"to\":[180,50],\"duration\":1}}}",
@@ -88,8 +94,8 @@ inline constexpr std::array<std::string_view, 4> steps_move_a_machine{{
     "{\"op\":\"player.close\",\"player\":{\"$last\":\"/player\"}}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{{
-    {"play-an-animation", "Open a document, play it and look at a moment", steps_play_an_animation, "`player.open` answers the player's number, which every other operation takes (`$last` reads it from the answer before). A document with problems opens nothing: each is said at its JSON pointer. Playing takes the page's clock; a seek goes to a moment exactly, whatever played before."},
-    {"move-a-machine", "Open a state machine, write its inputs and see which state it is in", steps_move_a_machine, "A machine's `sources` name what its states play: each is given with it, a document each. A boolean, a number or a choice is written with `player.set`, a trigger fired with `player.fire`; the answer has the active states, the inputs and what plays with its weight. A seek back goes to the state the inputs up to then had left."},
+    {"play-an-animation", "Open a document, play it and look at a moment", steps_play_an_animation, std::string_view{carried::words + 657, 282}},
+    {"move-a-machine", "Open a state machine, write its inputs and see which state it is in", steps_move_a_machine, std::string_view{carried::words + 939, 325}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Play hanim's animations: open a document (`animation@1`: a program over time; a Lottie animation; `machine@1`: states that play either, moved by inputs), play, pause and seek it, write a machine's inputs, and read where it is. Every moment is a function of the document, its inputs and the time: sought again it is the same, to the pixel. Time is the page's clock, which it tells as it draws.", guide_tasks};
 }  // namespace hanim::player

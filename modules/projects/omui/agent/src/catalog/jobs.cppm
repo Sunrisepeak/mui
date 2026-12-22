@@ -5,16 +5,22 @@ export module omui.agent:jobs;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace omui::agent::jobs::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "80\0" "" R"words(the ended ones too (default: running and the last ten ended)a job's ida job's id)words";
+inline constexpr const char* words = words_block + 20;
+}  // namespace omui::agent::jobs::carried
+
 export namespace omui::agent::jobs {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_job_list{{
-    {"all", "bool", "the ended ones too (default: running and the last ten ended)", true},
+    {"all", "bool", std::string_view{carried::words + 0, 60}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_job_status{{
-    {"job", "string", "a job's id", false},
+    {"job", "string", std::string_view{carried::words + 60, 10}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_job_cancel{{
-    {"job", "string", "a job's id", false},
+    {"job", "string", std::string_view{carried::words + 70, 10}, false},
 }};
 
 // Background jobs: started with a handle at once, their progress and end readable, cancelled without waiting, the interface running all along.

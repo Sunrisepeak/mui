@@ -5,42 +5,48 @@ export module meng.runtime:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace meng::runtime::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "3822\0" "" R"words(a seat of the game (`world.state` lists them): its view (the first seat's when none)the seat it acts from, sat in through `sit` (the first seat when none)the frame they were decided on (the latest played when none is given)the buttons held, by index: [0] (what each is, where the game says: `controls` in the answer of world.state)up to four axes, each -1 to 1: [1] (what each is, where the game says: `controls` in the answer of world.state)[x, y], each 0 to 1 of the game's areahow many (1 when none is given)a place in what the player is shown, read as the steps go by: a JSON pointer into the view ("/score"; "" is the whole view). The answer's `watched` is [{frame, value}]with `watch`: read every this many steps (1 when none is given), and after the last; at most 600 readingsthe frame to return tohow far ahead (1 when none is given)the seat the actions would come from, one the asker sits in (the first seat when none)held from when the action takes effect, pressed as it doeswhat follows: actions each with `after`, the step of the branch it is given at (a press and its release)a place in the future's view, read as its steps go by: a JSON pointer ("/score"). The answer's `watched` is [{frame, value}]with `watch`: read every this many steps (1 when none is given), and after the last; at most 600 readingsfrom this step (0 when none is given)at most this many (1000 when none is given)the frame to play to (where the game is when none is given)`seats` with `subject: "world"` lists the game's seats: what each shows its sitter (`player`, or `senses`: what the one it drives perceives), its tier, who may sit and who does. `sit` takes one for a while (renew it by sitting again); then `world.act` and `world.observe` name it with `seat`. Under the pace lockstep the game waits for every seated participant each step; `leave` lets the seat go.Under the pace lockstep (`world.play` with `pace: "lockstep"`) a step is played once every occupied seat has acted for it; `world.step` answers `waiting` with the seats it waits for. Look from a seat (`world.observe` with `seat`), act from it (`world.act`), step. `world.inputs` is the episode's record — who did what at which step — and `world.replay` plays the game again from its first state through it, with no one seated: the same hash is the evaluation reproduced.`world.state` says the frame, the state's hash, and whether the agent steps the game or its owner's clock does. `world.observe` says what a player is shown, on the tier played on: `human` is shown what a person sees and acts as a person can; `assist` is privileged and is not a fair player. Look first, and decide on that frame.Act with `world.act`, saying the frame decided on (`seen`). Its answer says the frame from which the state shows it (`effective`): on the `human` tier no sooner than a tenth of a second after `seen`. An action holds, like a key, until the next; a press is a change from not held to held. Where the agent steps the game, `world.step` plays it on: step past `effective` before judging what the action did. Where the owner's clock steps it, observe again instead. A refused action says why (more often than the tier allows, a frame not yet played): slow down or observe again, do not repeat it.Before an action whose outcome matters, ask `world.branch` what would be some steps ahead holding it: the future's view, the game itself untouched, and its hash is the hash of the same steps played. Compare two branches rather than trying one and seeking back.To try otherwise, `world.seek` back to a frame within the history kept: what is played from there is a new branch, and what was held is let go. The same requests at the same frames give the same hash: play a sequence twice and compare `world.state`. Keep the frames, the actions and the hashes: they are the replay.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace meng::runtime::carried
+
 export namespace meng::runtime {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_observe{{
-    {"seat", "string", "a seat of the game (`world.state` lists them): its view (the first seat's when none)", true},
+    {"seat", "string", std::string_view{carried::words + 0, 84}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_world_act{{
-    {"seat", "string", "the seat it acts from, sat in through `sit` (the first seat when none)", true},
-    {"seen", "integer", "the frame they were decided on (the latest played when none is given)", true},
-    {"buttons", "json", "the buttons held, by index: [0] (what each is, where the game says: `controls` in the answer of world.state)", true},
-    {"axis", "json", "up to four axes, each -1 to 1: [1] (what each is, where the game says: `controls` in the answer of world.state)", true},
-    {"pointer", "json", "[x, y], each 0 to 1 of the game's area", true},
+    {"seat", "string", std::string_view{carried::words + 84, 70}, true},
+    {"seen", "integer", std::string_view{carried::words + 154, 69}, true},
+    {"buttons", "json", std::string_view{carried::words + 223, 108}, true},
+    {"axis", "json", std::string_view{carried::words + 331, 111}, true},
+    {"pointer", "json", std::string_view{carried::words + 442, 38}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_world_step{{
-    {"steps", "integer", "how many (1 when none is given)", true},
-    {"watch", "string", "a place in what the player is shown, read as the steps go by: a JSON pointer into the view (\"/score\"; \"\" is the whole view). The answer's `watched` is [{frame, value}]", true},
-    {"every", "integer", "with `watch`: read every this many steps (1 when none is given), and after the last; at most 600 readings", true},
+    {"steps", "integer", std::string_view{carried::words + 480, 31}, true},
+    {"watch", "string", std::string_view{carried::words + 511, 167}, true},
+    {"every", "integer", std::string_view{carried::words + 678, 105}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_seek{{
-    {"frame", "integer", "the frame to return to", false},
+    {"frame", "integer", std::string_view{carried::words + 783, 22}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_world_branch{{
-    {"steps", "integer", "how far ahead (1 when none is given)", true},
-    {"seat", "string", "the seat the actions would come from, one the asker sits in (the first seat when none)", true},
-    {"buttons", "json", "held from when the action takes effect, pressed as it does", true},
+    {"steps", "integer", std::string_view{carried::words + 805, 36}, true},
+    {"seat", "string", std::string_view{carried::words + 841, 86}, true},
+    {"buttons", "json", std::string_view{carried::words + 927, 58}, true},
     {"axis", "json", "", true},
     {"pointer", "json", "", true},
-    {"then", "json", "what follows: actions each with `after`, the step of the branch it is given at (a press and its release)", true},
-    {"watch", "string", "a place in the future's view, read as its steps go by: a JSON pointer (\"/score\"). The answer's `watched` is [{frame, value}]", true},
-    {"every", "integer", "with `watch`: read every this many steps (1 when none is given), and after the last; at most 600 readings", true},
+    {"then", "json", std::string_view{carried::words + 985, 104}, true},
+    {"watch", "string", std::string_view{carried::words + 1089, 124}, true},
+    {"every", "integer", std::string_view{carried::words + 1213, 105}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_world_inputs{{
-    {"since", "integer", "from this step (0 when none is given)", true},
-    {"limit", "integer", "at most this many (1000 when none is given)", true},
+    {"since", "integer", std::string_view{carried::words + 1318, 37}, true},
+    {"limit", "integer", std::string_view{carried::words + 1355, 43}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_world_replay{{
-    {"to", "integer", "the frame to play to (where the game is when none is given)", true},
+    {"to", "integer", std::string_view{carried::words + 1398, 59}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_world_observe{{
     "{\"op\":\"world.observe\"}",
@@ -127,13 +133,13 @@ inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise
     "{\"op\":\"world.state\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 7> guide_tasks{{
-    {"take-a-seat", "Sit in a seat of the game and play from it: a player's slot or a character's, the same way", steps_take_a_seat, "`seats` with `subject: \"world\"` lists the game's seats: what each shows its sitter (`player`, or `senses`: what the one it drives perceives), its tier, who may sit and who does. `sit` takes one for a while (renew it by sitting again); then `world.act` and `world.observe` name it with `seat`. Under the pace lockstep the game waits for every seated participant each step; `leave` lets the seat go."},
-    {"evaluate-in-lockstep", "An evaluation: the world waits for its seated participants (pace lockstep), each looks from its seat and acts, the step is played; the episode's record replays to the same bits without them", steps_evaluate_in_lockstep, "Under the pace lockstep (`world.play` with `pace: \"lockstep\"`) a step is played once every occupied seat has acted for it; `world.step` answers `waiting` with the seats it waits for. Look from a seat (`world.observe` with `seat`), act from it (`world.act`), step. `world.inputs` is the episode's record — who did what at which step — and `world.replay` plays the game again from its first state through it, with no one seated: the same hash is the evaluation reproduced."},
-    {"look-at-the-game", "Read what a player is shown and where the game's time is", steps_look_at_the_game, "`world.state` says the frame, the state's hash, and whether the agent steps the game or its owner's clock does. `world.observe` says what a player is shown, on the tier played on: `human` is shown what a person sees and acts as a person can; `assist` is privileged and is not a fair player. Look first, and decide on that frame."},
-    {"play-a-moment", "Hold an axis as a player does, play half a second, and look again", steps_play_a_moment, "Act with `world.act`, saying the frame decided on (`seen`). Its answer says the frame from which the state shows it (`effective`): on the `human` tier no sooner than a tenth of a second after `seen`. An action holds, like a key, until the next; a press is a change from not held to held. Where the agent steps the game, `world.step` plays it on: step past `effective` before judging what the action did. Where the owner's clock steps it, observe again instead. A refused action says why (more often than the tier allows, a frame not yet played): slow down or observe again, do not repeat it."},
+    {"take-a-seat", "Sit in a seat of the game and play from it: a player's slot or a character's, the same way", steps_take_a_seat, std::string_view{carried::words + 1457, 397}},
+    {"evaluate-in-lockstep", "An evaluation: the world waits for its seated participants (pace lockstep), each looks from its seat and acts, the step is played; the episode's record replays to the same bits without them", steps_evaluate_in_lockstep, std::string_view{carried::words + 1854, 474}},
+    {"look-at-the-game", "Read what a player is shown and where the game's time is", steps_look_at_the_game, std::string_view{carried::words + 2328, 328}},
+    {"play-a-moment", "Hold an axis as a player does, play half a second, and look again", steps_play_a_moment, std::string_view{carried::words + 2656, 591}},
     {"watch-it-change", "Hold an axis and read what the player is shown every ten steps while half a second is played: one request for the whole stretch (`watch` takes a place in the view, as \"/score\"; \"\" is all of it)", steps_watch_it_change},
-    {"ask-before-acting", "See where an action would lead some steps ahead, the game itself untouched", steps_ask_before_acting, "Before an action whose outcome matters, ask `world.branch` what would be some steps ahead holding it: the future's view, the game itself untouched, and its hash is the hash of the same steps played. Compare two branches rather than trying one and seeking back."},
-    {"go-back-and-try-otherwise", "Play on, return to an earlier frame and play from there as a new branch", steps_go_back_and_try_otherwise, "To try otherwise, `world.seek` back to a frame within the history kept: what is played from there is a new branch, and what was held is let go. The same requests at the same frames give the same hash: play a sequence twice and compare `world.state`. Keep the frames, the actions and the hashes: they are the replay."},
+    {"ask-before-acting", "See where an action would lead some steps ahead, the game itself untouched", steps_ask_before_acting, std::string_view{carried::words + 3247, 260}},
+    {"go-back-and-try-otherwise", "Play on, return to an earlier frame and play from there as a new branch", steps_go_back_and_try_otherwise, std::string_view{carried::words + 3507, 315}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Observe a game running on its own, play it as a person does, step and seek its time, and ask what would be. A game's endpoint is listed by name with the interface `meng.world@0.1`; ask `subjects` first: the subject `world` says what it can do (observation, control, time, preview) and what it cannot yet (causes, history). What the game draws is its renderer's (mrender) and, in a window, omui's; why a state is what it is comes with the kernels' records of causes. A game shown in omui is played through the same actions (`meng.ui`, the bridge).", guide_tasks};
 }  // namespace meng::runtime

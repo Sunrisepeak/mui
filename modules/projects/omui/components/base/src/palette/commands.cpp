@@ -5,6 +5,7 @@ import omui.core;
 import meng.agent.control;
 import openas;
 import mlibs.json;
+import mlibs.apart;
 
 namespace omui::palette {
 
@@ -77,6 +78,7 @@ void CommandSet::add(Command command, Runner runner) {
 }
 
 void CommandSet::add_catalog(std::string source, std::span<const meng::agent::control::CatalogEntry> entries, Runner runner) {
+    mlibs::apart::bring_data();  // their parameters' words, where a page carries them apart
     remove(source);
     for (const meng::agent::control::CatalogEntry& entry : entries) {
         Command command;

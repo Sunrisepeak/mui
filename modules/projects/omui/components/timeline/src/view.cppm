@@ -46,6 +46,8 @@ private:
     [[nodiscard]] mlibs::time::Flicks time_at(float x) const noexcept;
     [[nodiscard]] mlibs::time::Flicks snapped(mlibs::time::Flicks t) const noexcept;
     [[nodiscard]] std::optional<std::size_t> track_at(float y) const noexcept;
+    // The clip at a point (its track and its place on it): the last drawn there, with 2 pixels to spare at each end.
+    [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> clip_at(Point at) const noexcept;
     void set_frame(std::int64_t frame);
 
     // A drag in progress: what it moves (a clip, one of its ends, the playhead) and from where.
@@ -65,7 +67,7 @@ private:
     std::map<std::int64_t, hanim::timeline::Change> kept_;
     std::int64_t                       next_ = 1;
     std::string                        last_;  // the last edit made, undone or redone
-    std::optional<std::pair<std::size_t, std::size_t>> selected_;
+    std::optional<std::pair<std::size_t, std::size_t>> selected_, hovered_;  // the chosen clip; the one under the pointer
     Drag                               drag_;
     float                              scroll_ = 0;  // seconds off the left edge
     Size                               size_{};

@@ -1179,7 +1179,7 @@ void Pass::look(const scene::Scene& scene, const scene::Extracted& extracted, co
         raster.material = assets.materials[draw.material];
         raster.base = raster.material.base;
         raster.own = raster.material, raster.shaded = 1;
-        raster.turned_over = math::dot(math::cross(math::direction(instance.world, {1, 0, 0}), math::direction(instance.world, {0, 1, 0})), math::direction(instance.world, {0, 0, 1})) < 0;
+        raster.turned_over = mirrors(instance.world);
         // A picture is drawn where the mesh has the texture coordinates it is laid by.
         const auto picture = [&](std::uint32_t which, const Placing& placing) {
             return (which < assets.textures.size() && !(placing.set ? mesh.second_uvs : mesh.uvs).empty()) ? assets.textures[which] : nullptr;

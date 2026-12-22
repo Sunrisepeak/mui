@@ -13,6 +13,7 @@ for (const auto& o : mlibs::rhi::cts::run(**device)) check(o.passed, o.name + ":
 |---|---|
 | `clear` | a clear colour, byte for byte |
 | `orientation` | NDC +y is the top row and x −1 the left column, on every backend |
+| `facing` | a triangle that goes round counter-clockwise, +y up, shows its front (`SV_IsFrontFace`), on every backend |
 | `instancing` | a per-instance vertex buffer moves four copies of a quad |
 | `firsts` | a draw from its first vertex and its first instance: the right vertices, moved by the right offsets |
 | `indexed` | 16-bit and 32-bit indices, a first index and a vertex offset |

@@ -5,32 +5,38 @@ export module meng.field.agent:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace meng::field::agent::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "2156\0" "" R"words(the most bytes of answer: channels are left out from the last, and `more` says how many[x, y, z] in metres[x, y, z] in metres: a cell must be therea channel of the program (temperature, wetness, charge …)in the channel's unit (temperature: kelvin)applied every step, not once (false lets a held one go)how many (1 when none is given)the frame to return tohow far ahead (1 when none is given){at, channel, value, hold?}: as air.set, in the branch alone[x, y, z] in metresAsk `subjects` first: the subject `air` says what it can do (observation within a budget, control, time, preview, causes) and what it cannot yet (the source of what it puts out, history). `air.observe` gives the frame, the cells and parked blocks, the strongest wind and each channel over the field: least, most and where, total. `air.at` reads one place: its cell (none where the air has no cells), each channel in its unit, how warm in kelvin, and the wind.`air.set` applies a quantity to a place's cell from the next step: once, or with `hold` every step (a fire that keeps burning) until the next `air.set` of that cell and channel. Its answer says the frame from which the state shows it (`effective`). `air.step` plays it on; warm air takes some steps to rise. `air.explain` says why a place's cell is what it is after the last step: which laws held, what flowed in and out, by which law, from which neighbour's place. Heat that arrived is said by its flows (`heat flows`, in, from the neighbour's place), not guessed from two readings. The same requests give the same hash, on every platform: run a sequence twice and compare. A refusal says why (no cell at a place, a channel not the program's, steps out of range, a frame outside the history kept): do not repeat it.Before applying anything, ask `air.branch` what would be some steps ahead with it applied (`set`): the future as `air.observe` gives it, the air itself untouched; its frame is the frame now plus its steps. Compare two branches rather than trying one and seeking back.To try otherwise, `air.seek` back to a frame within the history kept: what is stepped from there is a new branch, and what was held is let go.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace meng::field::agent::carried
+
 export namespace meng::field::agent {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_air_observe{{
-    {"budget", "integer", "the most bytes of answer: channels are left out from the last, and `more` says how many", true},
+    {"budget", "integer", std::string_view{carried::words + 0, 87}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_air_at{{
-    {"at", "json", "[x, y, z] in metres", false},
+    {"at", "json", std::string_view{carried::words + 87, 19}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_air_set{{
-    {"at", "json", "[x, y, z] in metres: a cell must be there", false},
-    {"channel", "string", "a channel of the program (temperature, wetness, charge …)", false},
-    {"value", "number", "in the channel's unit (temperature: kelvin)", false},
-    {"hold", "boolean", "applied every step, not once (false lets a held one go)", true},
+    {"at", "json", std::string_view{carried::words + 106, 41}, false},
+    {"channel", "string", std::string_view{carried::words + 147, 59}, false},
+    {"value", "number", std::string_view{carried::words + 206, 43}, false},
+    {"hold", "boolean", std::string_view{carried::words + 249, 55}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_air_step{{
-    {"steps", "integer", "how many (1 when none is given)", true},
+    {"steps", "integer", std::string_view{carried::words + 304, 31}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_air_seek{{
-    {"frame", "integer", "the frame to return to", false},
+    {"frame", "integer", std::string_view{carried::words + 335, 22}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_air_branch{{
-    {"steps", "integer", "how far ahead (1 when none is given)", true},
-    {"set", "json", "{at, channel, value, hold?}: as air.set, in the branch alone", true},
+    {"steps", "integer", std::string_view{carried::words + 357, 36}, true},
+    {"set", "json", std::string_view{carried::words + 393, 60}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_air_explain{{
-    {"at", "json", "[x, y, z] in metres", false},
+    {"at", "json", std::string_view{carried::words + 453, 19}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_air_observe{{
     "{\"op\":\"air.observe\"}",
@@ -94,10 +100,10 @@ inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise
     "{\"op\":\"air.observe\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 4> guide_tasks{{
-    {"see-the-air", "Read the field as a whole and the air at one place", steps_see_the_air, "Ask `subjects` first: the subject `air` says what it can do (observation within a budget, control, time, preview, causes) and what it cannot yet (the source of what it puts out, history). `air.observe` gives the frame, the cells and parked blocks, the strongest wind and each channel over the field: least, most and where, total. `air.at` reads one place: its cell (none where the air has no cells), each channel in its unit, how warm in kelvin, and the wind."},
-    {"light-a-fire", "Hold a cell hot, step, and read the updraft and why the cell above is warm", steps_light_a_fire, "`air.set` applies a quantity to a place's cell from the next step: once, or with `hold` every step (a fire that keeps burning) until the next `air.set` of that cell and channel. Its answer says the frame from which the state shows it (`effective`). `air.step` plays it on; warm air takes some steps to rise. `air.explain` says why a place's cell is what it is after the last step: which laws held, what flowed in and out, by which law, from which neighbour's place. Heat that arrived is said by its flows (`heat flows`, in, from the neighbour's place), not guessed from two readings. The same requests give the same hash, on every platform: run a sequence twice and compare. A refusal says why (no cell at a place, a channel not the program's, steps out of range, a frame outside the history kept): do not repeat it."},
-    {"ask-before-heating", "See what a fire would do some steps ahead, the air itself untouched", steps_ask_before_heating, "Before applying anything, ask `air.branch` what would be some steps ahead with it applied (`set`): the future as `air.observe` gives it, the air itself untouched; its frame is the frame now plus its steps. Compare two branches rather than trying one and seeking back."},
-    {"go-back-and-try-otherwise", "Step on, return to an earlier frame and run from there as a new branch", steps_go_back_and_try_otherwise, "To try otherwise, `air.seek` back to a frame within the history kept: what is stepped from there is a new branch, and what was held is let go."},
+    {"see-the-air", "Read the field as a whole and the air at one place", steps_see_the_air, std::string_view{carried::words + 472, 459}},
+    {"light-a-fire", "Hold a cell hot, step, and read the updraft and why the cell above is warm", steps_light_a_fire, std::string_view{carried::words + 931, 816}},
+    {"ask-before-heating", "See what a fire would do some steps ahead, the air itself untouched", steps_ask_before_heating, std::string_view{carried::words + 1747, 267}},
+    {"go-back-and-try-otherwise", "Step on, return to an earlier frame and run from there as a new branch", steps_go_back_and_try_otherwise, std::string_view{carried::words + 2014, 142}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Read the air's cells and wind, apply a quantity at a place, step it, return to a frame, ask what would be, and why a cell is what it is. A place is `[x, y, z]` in metres, y up. What a body or a particle in the air does with the wind and the heat is theirs (they join a step as guests); why something elsewhere is as it is, across carriers, comes with the world's subject.", guide_tasks};
 }  // namespace meng::field::agent

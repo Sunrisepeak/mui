@@ -45,7 +45,8 @@ public:
     [[nodiscard]] double time_at(float x) const noexcept;
     [[nodiscard]] std::optional<Point> position_of(std::string_view address) const;
 
-    // The layout, in the node's coordinates: the ruler's height, a row's, the names' width.
+    // The layout, in the node's coordinates: the ruler's height, a row's, the names' width at its least (wider where a
+    // row's name needs it, up to 280 and two fifths of the node).
     static constexpr float ruler = 24, row_height = 24, header = 132;
 
 private:
@@ -75,8 +76,10 @@ private:
     std::vector<dope::Address> chosen_, preview_chosen_;
     std::string                problem_;
     Drag                       drag_;
+    std::optional<dope::Address> hovered_;  // the key under the pointer
     mutable Size               drawn_{};
-    mutable std::vector<parts::Label> labels_;
+    mutable float              names_width_ = header;  // as last drawn
+    mutable std::vector<parts::Label> labels_, names_;  // the ruler's numbers; each row's name
 };
 
 // Registers the dope sheet with the runtime's registry, so view documents find it by its contract name, `dope_sheet`.

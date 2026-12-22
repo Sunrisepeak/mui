@@ -128,21 +128,23 @@ std::expected<ClusteredMesh, std::string> clustered(Mesh mesh, std::span<const s
     return out;
 }
 
-void refit(ClusteredMesh& mesh, std::vector<Vec3>& corners) {
+void refit(ClusteredMesh& mesh, std::vector<Vec3>& normals) {
     for (Cluster& cluster : mesh.clusters) {
-        // Its triangles' corners, then a normal each.
-        const std::size_t triangles = cluster.triangle_count;
-        corners.resize(triangles * 4);
-        const std::span<Vec3> points(corners.data(), triangles * 3), normals(corners.data() + triangles * 3, triangles);
+        const std::span<const std::uint32_t> indices(mesh.mesh.indices.data() + cluster.first_index, static_cast<std::size_t>(cluster.triangle_count) * 3);
+        const std::vector<Vec3>& positions = mesh.mesh.positions;
+        normals.resize(cluster.triangle_count);
         Vec3 facing{};
-        for (std::size_t triangle = 0; triangle < triangles; ++triangle) {
-            const std::uint32_t* const at = mesh.mesh.indices.data() + cluster.first_index + triangle * 3;
-            const Vec3 one = mesh.mesh.positions[at[0]], two = mesh.mesh.positions[at[1]], three = mesh.mesh.positions[at[2]];
-            points[triangle * 3] = one, points[triangle * 3 + 1] = two, points[triangle * 3 + 2] = three;
+        Box3 box;
+        for (std::size_t triangle = 0; triangle < normals.size(); ++triangle) {
+            const Vec3 one = positions[indices[triangle * 3]], two = positions[indices[triangle * 3 + 1]], three = positions[indices[triangle * 3 + 2]];
+            box.grow(one), box.grow(two), box.grow(three);
             normals[triangle] = math::normalized(math::cross(two - one, three - one));
             facing = facing + normals[triangle];
         }
-        cluster.bounds = sphere_of(points);
+        const Vec3 centre = box.empty() ? Vec3{} : box.centre();
+        float farthest = 0;
+        for (const std::uint32_t index : indices) farthest = std::max(farthest, math::dot(positions[index] - centre, positions[index] - centre));
+        cluster.bounds = {centre, std::sqrt(farthest)};
         // The cone: about the mean of the triangles' normals, as wide as the one farthest from it; said only where
         // they all face within a quarter turn of that mean (else there is nowhere the whole cluster faces away from).
         const Vec3 axis = math::normalized(facing);

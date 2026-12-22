@@ -169,6 +169,12 @@ namespace deform {
 }
 }  // namespace deform
 
+// The points of `cubics` moved as a deformer of `kind` about `anchor` moves them by its channel's `amount` (a rotation's
+// in its first), each by its weight (four a cubic, in order; none: in full). What a frame's deformers do, for an outline
+// a host gives a frame itself (FrameView::reshaped).
+void deform_points(DeformKind kind, Vec2 anchor, std::array<double, 2> amount, std::span<ShapeCubic> cubics,
+                   std::span<const double> weights = {}) noexcept;
+
 class TranslationRoute {
 public:
     explicit TranslationRoute(MotionPath path) : path_(std::make_shared<const MotionPath>(std::move(path))) {}
@@ -345,6 +351,9 @@ struct FrameView {
     // Beside `contours`, the ends of each: what goes on from an end of a morph begins at the contour itself, not at the
     // pieces it was cut into (borrowed from the preparation, as the parts' names are).
     std::span<const ContourEnds> ends = {};
+    // Its outline is its host's, not its preparation's (a combination of other outlines, say): `contours` and `cubics`
+    // may be others, each part's `info` saying where its own lie. The rest is the preparation's.
+    bool reshaped = false;
     // The value of `channel` on part `part` (its lanes), when it has one.
     [[nodiscard]] std::optional<std::span<const double>> value(std::size_t part, ch::Id channel) const noexcept {
         for (const auto& slot : value_slots)

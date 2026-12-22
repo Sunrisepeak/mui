@@ -37,9 +37,9 @@ Kind: R regression, E environment, F flaky or time, T test expectation; goal: a 
 | 2 | `hanim.render.vector.pcm` has no rule (view's `hanim` feature) | Web build | E (mcpp) | to see at the next Web build whether mcpp still needs the workaround |
 | 50 | Android: `ld.lld` cannot find `-lpthread` | Android | E | worked round: an empty libpthread.a; mcpp-index#750 |
 | 145 | `omui-launch` 300,544 B at -Oz against ≤ 200 KB | `check size --native`; 2026-12-22 | goal (size) | open: std 87.8 KiB, mcpplibs.cmdline 58.8, mcpplibs.os 31.2, its own 17.3, unwind tables 43 KB |
-| 152 | the smallest terminal application over 1 MB at -Oz | `check size --native`; 2026-12-22 | goal (size) | in work: 1,087,821 B; without exceptions and RTTI, its unwind tables kept, 1,006,479 |
+| 152 | the smallest terminal application over 1 MB at -Oz | `check size --native`; 2026-12-22 | goal (size) | closed: 962,456 B; the agent tier 1,964,801 of 2,000,000 |
 | 153 | a GPU window started slower than the strongest (Slint) | `bench apps`, RTX 4080; 2026-11-27 | goal (start) | fixed by UI9: 86.3 ms cold, 45.8 warm; owed: the ledger rerun beside the competitors |
-| 154 | a GPU window at rest is not at rest: 0.43% CPU, 113 wakeups a second | `bench apps`; 2026-11-27 | goal (idle) | narrowed (UI10): no device, no driver threads; a window with one keeps the driver's |
+| 154 | a GPU window at rest is not at rest: 0.43% CPU, 113 wakeups a second | `bench apps`; 2026-11-27 | goal (idle) | closed on X11: a window at rest for 4 s hands its device back, 0 wakeups in 5 s, the same pixels (`device_rest`) |
 | 155 | a list scrolled on the real display: p99 9.8 ms (bar 8.3); click to frame 7.5 ms (Slint 6.7) | `bench apps`, 120 Hz; 2026-11-27 | goal (frame) | narrowed: by its endpoint 0 refreshes missed in 2,988, p99 9.42 ms. Open: what the bar reads for an interval seen from outside; click to frame |
 | 156 | hello's memory at rest on the GPU: USS 71.0 MiB (Slint 33.8) | `bench apps`; 2026-11-27 | goal (memory) | fixed for hello by UI10: USS 19.4 MiB; a same-session rerun beside Slint owed |
 | 158 | an SDL3 window wakes 4–105 times a second while the pointer moves anywhere | strace; 2026-11-27 | goal (idle) | fixed: raw motion selected only while the pointer is locked (118 → 0); SDL patch prepared, not sent |

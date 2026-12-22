@@ -1,6 +1,6 @@
 // Another actor at work, seen (the site plan §9.5, C2): the model from the
 // journal — who, the node it acts on now and its box, the steps before, its
-// request waiting for the person — and the reticle drawn from it over the
+// request waiting for the person — and the marks drawn from it over the
 // page, taking no pointer, saying in the tree what it shows, answering
 // nothing for the person.
 import std;
@@ -9,6 +9,7 @@ import omui.ui.base;
 import omui.host.headless;
 import mlibs.hash;
 import mlibs.testing;
+import meng.agent;
 import mcpplibs.mtest;
 
 using namespace mlibs::testing;
@@ -47,7 +48,7 @@ std::uint64_t hash_of(const mrender::raster::Surface& pixels) {
 static UTest cases{"ui.base.agent_presence", [] {
     register_base_components();
 
-    "the model and the reticle: where the agent acts now, the steps before, what it waits for; over the page, taking no pointer"_test = [] {
+    "the model and the marks: where the agent acts now, the steps before, what it waits for; over the page, taking no pointer"_test = [] {
         Headless h(HeadlessOptions{.size = {480, 260}, .fonts = &fonts()});
         int saved = 0, deleted = 0;
         (void)h.runtime().verbs().add({"doc.delete", "Delete", Effect::irreversible, "delete", {}}, [&](const Value&) -> VerbResult {
@@ -97,7 +98,7 @@ static UTest cases{"ui.base.agent_presence", [] {
         for (const auto& command : rt.display_list().commands())
             if (std::holds_alternative<mrender::StrokePath>(command)) framed = true;
         expect(framed) << "the frame's corners drawn";
-        (void)h.save_png(scratch_dir("agent-presence") / "asking.png");
+        (void)h.save_png(scratch_dir("agent-presence-asking") / "asking.png");
         // Answered by the person's own way (the application's control): it acts on.
         expect(act(h, "main/body/actions/delete", "activate", {}, "delete") == 0 && deleted == 1);
         expect(!agent_presence_state(rt, "agent:").asking) << "no longer waiting";
@@ -120,7 +121,7 @@ static UTest cases{"ui.base.agent_presence", [] {
         h.settle();
         expect(!agent_presence_state(rt, "agent:").taken_over && act(h, "main/body/actions/save", "activate") == 0 && saved == 3) << "handed back";
         // What it says it is about to do, then hands back with (openas §4.4, §5.3): shown, as its own; another agent's not.
-        rt.set(presence, "skin", Value("reticle"));
+        rt.set(presence, "skin", Value("marks"));
         rt.note({.actor = "agent:other", .text = "Not mine to show"});
         rt.note({.actor = "agent:guide", .text = "Save, then close the report", .node = "main/body/actions/save"});
         h.settle();
@@ -182,6 +183,119 @@ static UTest cases{"ui.base.agent_presence", [] {
         expect(!h.tree().node("main/none").has_value() || h.tree().node("main/none")->name.empty()) << "no marks: nothing said";
     };
 
+    "a participant with its own devices (D-419): the arrow where its pointer is, the ring where it types, its name once; the book says where, and no pointer is nowhere"_test = [] {
+        Headless h(HeadlessOptions{.size = {420, 220}, .fonts = &fonts()});
+        std::string words;
+        h.mount("main", stack({.id = "page", .width = 420.0f, .height = 220.0f},
+                              {column({.id = "body", .padding = 24, .gap = 18}, {text_box({.id = "name", .label = "Name", .on_changed = [&](std::string typed) { words = typed; }, .width = 240}),
+                                                                               button({.id = "save", .text = "Save", .variant = ButtonVariant::primary})}),
+                               agent_presence({.id = "presence"})}));
+        h.settle();
+        Runtime& rt = h.runtime();
+        const std::uint64_t empty = hash_of(h.pixels());
+        const Actor ada{"agent", "ada", {}};
+        const auto from = [&](std::vector<InputEvent> events) {
+            const std::array<InputAttribution, 1> theirs{{{0, events.size(), ada, {}, InputFrom::virtual_devices}}};
+            FrameInput in;
+            in.events = std::move(events);
+            in.attribution = theirs;
+            (void)rt.frame(in);
+            h.settle();
+        };
+        const auto pointer = [](PointerKind kind, Point at) {
+            PointerEvent e;
+            e.kind = kind;
+            e.position = at;
+            return InputEvent{e};
+        };
+        const auto marked = [](const AgentPresenceState& state, MarkKind kind) -> const ParticipantMark* {
+            const auto found = std::ranges::find(state.marks, kind, &ParticipantMark::kind);
+            return found == state.marks.end() ? nullptr : &*found;
+        };
+        const Rect field = rt.bounds(rt.find("main/body/name"));
+        const Point at{field.x + 40, field.y + field.height / 2};
+        from({pointer(PointerKind::move, at), pointer(PointerKind::down, at), pointer(PointerKind::up, at), InputEvent{TextEvent{"Ada"}}});
+        expect(eq(words, std::string("Ada")));
+        AgentPresenceState now = agent_presence_state(rt);
+        expect(fatal(now.actor == "agent:ada" && now.now.has_value())) << now.actor;
+        expect(now.now->path == "main/body/name") << now.now->path;
+        const ParticipantMark* arrow = marked(now, MarkKind::pointer);
+        expect(fatal(arrow != nullptr));
+        expect(arrow->box.width == 0 && std::abs(arrow->box.x - at.x) < 0.5f && std::abs(arrow->box.y - at.y) < 0.5f) << "the point, not the field";
+        const ParticipantMark* ring = marked(now, MarkKind::focus);
+        expect(fatal(ring != nullptr));
+        expect(ring->box == field && !ring->named) << "a ring round the field, its name said by the pointer";
+        expect(hash_of(h.pixels()) != empty);
+        (void)h.save_png(scratch_dir("agent-presence-typing") / "typing.png");
+
+        // Pointing at nothing now: no arrow, and not back at what the journal remembers.
+        from({pointer(PointerKind::leave, {-10, -10})});
+        now = agent_presence_state(rt);
+        expect(!now.now && !marked(now, MarkKind::pointer)) << "nowhere";
+        expect(marked(now, MarkKind::focus) != nullptr) << "still typing there";
+
+        // Another at a whole thing (a request naming it, as the kernel writes it): corners round it.
+        rt.kernel_books().presence->point("agent:bo", meng::agent::Pointed{.target = {"ui", "main/body/save"}, .place = {}, .time = {}, .doing = "ui.act"}, rt.now().count());
+        const std::vector<AgentPresenceState> both = agent_presence_states(rt);
+        expect(fatal(both.size() == 2u && both[1].actor == "agent:bo" && both[1].now.has_value())) << both.size();
+        const ParticipantMark* corners = marked(both[1], MarkKind::pointer);
+        expect(corners != nullptr && corners->box == rt.bounds(rt.find("main/body/save")) && corners->doing.empty());
+        expect(both[0].hue != both[1].hue);
+    };
+
+    "mounted before the view it shows, as a window's host does: still over it"_test = [] {
+        Headless h(HeadlessOptions{.size = {200, 100}, .fonts = &fonts()});
+        h.mount(agent_presence_slot, agent_presence({.id = "presence"}));
+        h.mount("main", column({.id = "page", .padding = 24, .background = "surface"}, {button({.id = "save", .text = "Save"})}));
+        h.settle();
+        const std::uint64_t before = hash_of(h.pixels());
+        Invocation call;
+        call.actor = {"agent", "guide", {}};
+        (void)h.tree().act("main/save", "activate", call);
+        h.settle();
+        expect(hash_of(h.pixels()) != before) << "its corners and name over the page's own background";
+    };
+
+    "the window's own layer: over a dialog opened after it, taking no pointer and no focus; its marks in the picture at their place"_test = [] {
+        const auto pictured = [](bool there, const std::function<void(Headless&)>& look) {
+            Headless h(HeadlessOptions{.size = {420, 260}, .fonts = &fonts()});
+            h.mount(agent_presence_slot, agent_presence({.id = "presence"}));
+            h.mount("main", column({.id = "page", .padding = 24, .background = "surface"},
+                                   {button({.id = "save", .text = "Save"}), dialog({.id = "ask", .open = true, .title = "Sure?", .width = 300, .height = 160},
+                                                                                  {button({.id = "yes", .text = "Yes"})})}));
+            h.settle();
+            if (there) {
+                h.runtime().kernel_books().presence->point("agent:ada", meng::agent::Pointed{.target = {"ui", "main/ask/yes"}, .place = {}, .time = {}, .doing = {}},
+                                                           h.runtime().now().count());
+                h.runtime().invalidate_paint(h.runtime().find(agent_presence_slot));
+                h.settle();
+            }
+            look(h);
+        };
+        Rect yes;
+        std::uint64_t without = 0;
+        const auto around = [&](Headless& h) {
+            // The corner of the button's frame, 5 outside it: the mark's place.
+            Hash hash;
+            const auto& pixels = h.pixels();
+            for (int y = static_cast<int>(yes.y) - 8; y < static_cast<int>(yes.y) + 8; ++y)
+                for (int x = static_cast<int>(yes.x) - 8; x < static_cast<int>(yes.x) + 8; ++x)
+                    hash.bytes(std::as_bytes(std::span(pixels.row(y) + x, 1)));
+            return hash.value();
+        };
+        pictured(false, [&](Headless& h) {
+            yes = h.runtime().bounds(h.runtime().find("main/ask/yes"));
+            expect(fatal(!yes.empty())) << "the dialog is open";
+            without = around(h);
+        });
+        pictured(true, [&](Headless& h) {
+            expect(around(h) != without) << "the frame's corner drawn over the dialog";
+            expect(h.runtime().hit_test(yes.center()) == h.runtime().find("main/ask/yes")) << "the pointer goes to the dialog";
+            expect(h.click("main/ask/yes"));
+            (void)h.save_png(scratch_dir("agent-presence-dialog") / "dialog.png");
+        });
+    };
+
     "several agents at once (D-160): each its own colour in the order they came, its steps and what it holds — a dashed outline with its name and what for — said in the tree"_test = [] {
         Headless h(HeadlessOptions{.size = {520, 300}, .fonts = &fonts()});
         h.mount("main", stack({.id = "page", .width = 520.0f, .height = 300.0f},
@@ -216,7 +330,7 @@ static UTest cases{"ui.base.agent_presence", [] {
         expect(agent_ink(rt.theme(), 0) != agent_ink(rt.theme(), 1)) << "a colour each";
         // Drawn: the claim's outline in scout's colour, the two frames in theirs.
         const std::uint64_t both = hash_of(h.pixels());
-        (void)h.save_png(scratch_dir("agent-presence") / "several.png");
+        (void)h.save_png(scratch_dir("agent-presence-several") / "several.png");
         expect(rt.release_claim("main/body/appearance", "", {"agent", "scout", {}}));
         h.settle();
         const std::uint64_t released = hash_of(h.pixels());

@@ -68,10 +68,10 @@ static UTest cases{"ui.base.participant_marks", [] {
         book.focus("agent:bo", kernel::Target{"doc", "a"}, 12);
         kernel::Claims claims;
         expect(claims.claim({.part = "doc/a", .intent = "tuning", .seconds = 30}, "agent:bo;via=service:s1", 12).has_value());
-        const std::vector<ParticipantMark> marks = participant_marks(book, &claims, "agent:ada;via=service:s2", 14, shown_at);
+        const std::vector<ParticipantMark> marks = participant_marks(book, claims.held(14), "agent:ada;via=service:s2", 14, shown_at);
         expect(fatal(eq(marks.size(), std::size_t{3}))) << marks.size();
         // Frames first, the pointer over them.
-        expect(marks[0].kind == MarkKind::focus && marks[0].participant == "agent:bo" && marks[0].hue == 2);
+        expect(marks[0].kind == MarkKind::focus && marks[0].participant == "agent:bo" && marks[0].hue == 1) << "colours among the others";
         expect(marks[1].kind == MarkKind::claim && marks[1].participant == "agent:bo" && marks[1].doing == "tuning");
         expect(marks[2].kind == MarkKind::pointer && marks[2].participant == "person:alice" && marks[2].hue == 0 && marks[2].rested == 4);
         expect(marks[2].box == Rect{45, 46, 0, 0}) << "its place within the row";
@@ -110,6 +110,23 @@ static UTest cases{"ui.base.participant_marks", [] {
                 h.step();
                 expect(h.save_png(kept / std::format("{}-{}x.png", dark ? "dark" : "light", static_cast<int>(scale))).has_value());
             }
+    };
+
+    "names stay within what is painted on: at its right and lower edges they go to the other side"_test = [] {
+        // The page is 240 x 200, hue 1 is 0x7c3aed. A pill's right and lower padding holds no letters.
+        const mlibs::geom::Point hot = Theme::light().mark("pointer", "agent:ada").figure.hot;
+        {
+            Drawn drawn({pointer_at(232, 192)});
+            expect(near(drawn.at(static_cast<int>(232 - hot.x) - 3, static_cast<int>(192 - hot.y) - 9), 0x7c, 0x3a, 0xed)) << "above and left of the figure";
+        }
+        {
+            ParticipantMark held = pointer_at(196, 184);
+            held.kind = MarkKind::selection;
+            held.box = {216, 184, 20, 12};
+            Drawn drawn({held});
+            // The frame is 2 outside the box; its name above it, ending where the frame ends.
+            expect(near(drawn.at(236 - 1, 182 - 9), 0x7c, 0x3a, 0xed)) << "the name ends with the frame";
+        }
     };
 
     "drawn: the hot spot at the place, a rested pointer a dot, a hidden one nothing"_test = [] {

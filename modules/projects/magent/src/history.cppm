@@ -177,6 +177,15 @@ public:
     virtual std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) = 0;
     // What runs now, as a hash ("" when it is not known here).
     [[nodiscard]] virtual std::string state() = 0;
+    // The files its texts name that are no texts of it (a glTF, an image): each by the name they call it, with the hash of
+    // its bytes ("sha256:<hex>") — what a copy of the design elsewhere needs beside them. One's bytes; and one brought
+    // here for texts to come. None by default.
+    [[nodiscard]] virtual std::map<std::string, std::string> files() { return {}; }
+    [[nodiscard]] virtual std::expected<std::string, std::string> file_bytes(std::string_view name) { return std::unexpected(std::format("no file `{}` is named here", name)); }
+    virtual std::expected<void, std::string> bring_file(std::string_view name, std::string_view bytes) {
+        (void)bytes;
+        return std::unexpected(std::format("`{}`: no files are kept here", name));
+    }
     // Three states of its texts merged as the domain knows its structure (MK2): what each side changed apart taken,
     // the same change once, a place changed apart a conflict. None: it merges by lines (`merge_text`), the history's
     // way for any text. Error: a state that does not read.
@@ -205,6 +214,10 @@ public:
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
     // Each domain's state by name ("ui=…;animation=…"): what runs, whole.
     [[nodiscard]] std::string state() override;
+    // Each domain's files, under its name.
+    [[nodiscard]] std::map<std::string, std::string> files() override;
+    [[nodiscard]] std::expected<std::string, std::string> file_bytes(std::string_view name) override;
+    std::expected<void, std::string> bring_file(std::string_view name, std::string_view bytes) override;
     // Each domain's share merged its own way where it has one, by lines where it has none; a conflict's address under
     // the domain's name ("animation/rise/objects/ball"). None when no domain merges by itself.
     [[nodiscard]] std::optional<std::expected<Merged, std::string>> merge(const std::map<std::string, std::string>& base,
@@ -212,6 +225,8 @@ public:
                                                                         const std::map<std::string, std::string>& theirs) override;
 
 private:
+    // The domain a name is under, and the name in it. Error: none.
+    [[nodiscard]] std::expected<std::pair<Sources*, std::string_view>, std::string> under(std::string_view name) const;
     std::vector<std::pair<std::string, Sources*>> mounted_;
 };
 

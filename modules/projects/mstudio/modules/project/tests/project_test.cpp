@@ -64,6 +64,45 @@ std::vector<mstudio::Domain> every_domain() {
 }  // namespace
 
 UTest cases{"mstudio.project", [] {
+    "a file another program saves is read at the window's next frame, the document as saved and not half of it"_test = [] {
+        {
+            const auto watcher = mcpplibs::os::fs::watcher::open();
+            if (!watcher || !watcher->notified()) return skip("the system gives no notice of a file changed: the window looks four times a second");
+        }
+        const auto directory = temp_dir() / "project-saved";
+        std::filesystem::create_directories(directory);
+        const auto file = directory / "bounce.animation.xdef.json";
+        expect(fatal(mcpplibs::os::fs::write_atomic(file, bounce).has_value()));
+        auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        mstudio::Project& project = **opened;
+        omui::Headless headless{omui::HeadlessOptions{}};
+        project.attach(headless.runtime());
+        headless.mount("main", editors::window(project.studio()));
+        headless.settle();
+        const auto before = project.studio().state.peek();
+        // The window's clock stands still but for a moment a turn: its look, a quarter of a second away, never comes.
+        double passed = 0;
+        bool seen = false;
+        for (int turn = 0; turn < 40 && !seen; ++turn) {
+            std::string text(bounce);
+            text.replace(text.find("#ff6600"), 7, std::format("#2266{:02x}", turn));
+            {
+                std::ofstream saving(file, std::ios::binary | std::ios::trunc);  // in steps, as an editor may write
+                saving << std::string_view(text).substr(0, 60) << std::flush << std::string_view(text).substr(60);
+            }
+            for (int wait = 0; wait < 10 && !seen; ++wait) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                (void)headless.advance(omui::seconds(0.0005));
+                passed += 0.0005;
+                seen = project.studio().state.peek() != before;
+            }
+        }
+        expect(seen && passed < 0.24) << passed;
+        expect(project.studio().ask(R"({"op":"props","subject":"document","at":"bounce/objects/ball"})").data.contains("#2266"));
+        project.detach(headless.runtime());
+    };
+
     "a project opens with the domains a program names, its first document shown; an edit is drawn, undone to the byte, and on record with the project"_test = [] {
         const auto directory = made();
         auto opened = mstudio::Project::open({.directory = directory, .domains = every_domain()});

@@ -10,6 +10,7 @@ import hanim.studio;
 import hanim.timeline.tool;
 import hanim.machine.tool;
 import hanim.rig.tool;
+import :notice;
 
 namespace mstudio {
 
@@ -81,6 +82,7 @@ struct Project::Impl {
     std::unique_ptr<meng::agent::remote::Authority> authority;
     std::optional<editors::Following::Options> follows;
     std::unique_ptr<editors::Following> following;
+    std::unique_ptr<Notice> notice;  // the project's files, told of as they are saved, while a window shows it
     std::string link;   // how it follows, as the status bar last said it
     std::string trust;  // what its file has of the keys the authority decided about, and when it is looked at again
     double trust_at = 0;
@@ -188,6 +190,7 @@ struct Project::Impl {
 Project::Project(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 Project::~Project() {
     impl_->alive.reset();
+    impl_->notice.reset();
     // The studio names the workbench, and it the plugins; what shares or follows them names all three.
     impl_->following.reset();
     impl_->authority.reset();
@@ -340,6 +343,14 @@ void Project::attach(omui::Runtime& runtime) {
             if (const auto text = mcpplibs::os::fs::read(entry.path())) (void)impl_->studio->ask(std::format(R"({{"op":"workbench.role.define","role":{}}})", std::string(*text)));
     impl_->follow(runtime);
     impl_->runtime = &runtime;
+    // A file another program saves is on the window at its next frame.
+    impl_->notice = std::make_unique<Notice>(impl_->directory, [impl = impl_.get(), &runtime, still = std::weak_ptr<int>(impl_->alive), owed = std::make_shared<std::atomic<bool>>(false)] {
+        if (owed->exchange(true)) return;  // what is owed reads this too
+        runtime.queue().post([impl, still, owed] {
+            *owed = false;
+            if (!still.expired()) impl->studio->refresh();
+        });
+    });
     if (impl_->follows) {
         editors::Following::Options options = std::move(*std::exchange(impl_->follows, std::nullopt));
         if (options.kept.empty()) options.kept = impl_->directory / ".mstudio" / "following.json";
@@ -371,6 +382,7 @@ ProjectHistory& Project::history() noexcept { return *impl_->history; }
 
 void Project::detach(omui::Runtime& runtime) {
     impl_->alive = std::make_shared<int>(0);
+    impl_->notice.reset();
     impl_->following.reset();
     if (impl_->authority) {
         impl_->keep_trust();

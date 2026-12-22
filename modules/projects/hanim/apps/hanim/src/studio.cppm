@@ -70,6 +70,8 @@ struct Operation {
 class Studio {
 public:
     [[nodiscard]] static std::expected<Studio, Problems> open(const Document& document);
+    // A document's text read and opened, the files it names (a glTF) found in `directory`.
+    [[nodiscard]] static std::expected<Studio, Problems> open(std::string_view text, const std::filesystem::path& directory);
     Studio(Studio&&) noexcept;
     Studio& operator=(Studio&&) noexcept;
     ~Studio();

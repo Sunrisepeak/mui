@@ -722,6 +722,21 @@ std::expected<std::uint64_t, std::string> Display::process_of(std::uint32_t wind
     return std::uint64_t{u32_at(*answer, 32)};
 }
 
+std::expected<std::string, std::string> Display::class_of(std::uint32_t window) {
+    constexpr std::uint32_t wm_class = 67, string = 31;  // both predefined
+    auto answer = state_->ask(Request(get_property, 0).u32(window).u32(wm_class).u32(string).u32(0).u32(64).done());
+    if (!answer)
+        return std::unexpected(answer.error());
+    const std::size_t length = static_cast<std::uint8_t>((*answer)[1]) == 8 ? u32_at(*answer, 16) : 0;
+    const std::string_view names(reinterpret_cast<const char*>(answer->data()) + 32, std::min(length, answer->size() - 32));
+    // Two names, each ended by a zero: the instance's, then the class's.
+    const auto first = names.find('\0');
+    if (first == std::string_view::npos)
+        return std::string();
+    const std::string_view second = names.substr(first + 1);
+    return std::string(second.substr(0, second.find('\0')));
+}
+
 std::expected<void, std::string> Display::resize(std::uint32_t window, std::int32_t width,
                                                  std::int32_t height) {
     constexpr std::uint16_t width_bit = 1u << 2, height_bit = 1u << 3;

@@ -9,9 +9,11 @@ import mlibs.image;
 import mlibs.image.gif;
 import mlibs.hash;
 import mlibs.json;
+import mlibs.names;
 import mcpplibs.os;
 import nlohmann.json;
 import mrender.vector.svg;
+import :examples;
 
 namespace hanim::studio {
 
@@ -111,7 +113,7 @@ void vary(Answer& answer, const std::string& file, const std::string& text, cons
     for (const auto& variant : *variants) {
         std::optional<Studio> one;
         if (variant.document)
-            if (auto made = Studio::open(*variant.document)) one.emplace(std::move(*made));
+            if (auto made = Studio::open(variant.text, document.directory)) one.emplace(std::move(*made));
         if (one && std::isfinite(one->duration().count())) longest = std::max(longest, one->duration().count());
         studios.push_back(std::move(one));
     }
@@ -169,7 +171,8 @@ void vary(Answer& answer, const std::string& file, const std::string& text, cons
 }
 
 // document.render: frames as PNG (and SVG), a strip of them, an animation in the formats asked for (`to`: an animated
-// WebP or PNG, lossless, or a GIF on one palette), and a report.
+// WebP or PNG, lossless, or a GIF on one palette), and a report. The answer lists as many frames as a reader takes in.
+constexpr std::size_t frames_told = 24;
 void render(Answer& answer, const std::string& file, Studio& opened, const Document& document, const Request& request, std::vector<double> times, int frames, int fps,
             const std::vector<std::string>& formats) {
     const std::string out = request["out"].text().value_or("");
@@ -178,13 +181,17 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
     const double length = opened.duration().count();
     if (times.empty()) {
         if (!std::isfinite(length)) return wrong(answer, "a program that loops forever renders --at given times");
-        const int count = frames ? frames : (fps ? std::max(2, static_cast<int>(std::ceil(length * fps)) + 1) : 9);
-        for (int index = 0; index < count; ++index) times.push_back(count == 1 ? 0 : length * index / (count - 1));
+        // At a rate, its frames: one each 1/fps, so that the animation plays as long as the document does. A count, evenly
+        // spaced from its start to its end.
+        const int count = frames ? frames : (fps ? std::max(1, static_cast<int>(std::lround(length * fps))) : 9);
+        for (int index = 0; index < count; ++index) times.push_back(!frames && fps ? static_cast<double>(index) / fps : count == 1 ? 0 : length * index / (count - 1));
     }
     if (times.size() > 240) return wrong(answer, "240 frames at most");
     const int width = static_cast<int>(document.width), height = static_cast<int>(document.height);
     std::vector<mrender::raster::Surface> pictures;
     Json list = Json::array();
+    std::uint64_t before = 0;
+    std::size_t held = 0;  // frames the same as the one before: WebP and PNG store such a run once, shown longer
     for (std::size_t index = 0; index < times.size(); ++index) {
         mrender::raster::Surface surface(width, height);
         if (auto drawn = opened.render(hanim::seconds(times[index]), surface); !drawn) return failed(answer, drawn.error());
@@ -196,6 +203,8 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
         if (!written(answer, name, std::string_view(reinterpret_cast<const char*>(png->data()), png->size()))) return;
         mlibs::hash::Fnv1a hash;
         hash.bytes(std::as_bytes(surface.pixels()));
+        held += index > 0 && hash.value() == before;
+        before = hash.value();
         Json frame{{"time", round3(times[index])}, {"file", name}, {"pixels", std::format("{:016x}", hash.value())}, {"objects", states(*at)}};
         if (svg) {
             // The same frame as vectors: what SVG cannot say stays the reference's pixels, listed.
@@ -232,6 +241,7 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
     std::vector<mlibs::image::View> views;
     for (const auto& picture : pictures) views.push_back(view(picture));
     const auto delay_den = static_cast<std::uint16_t>(fps);
+    Json animations = Json::array();
     for (const std::string& format : formats) {
         const std::string name = std::format("{}.{}", out, format == "apng" ? "png" : format);
         const auto saved = format == "webp"   ? mlibs::image::save_animated_webp(os::fs::from_utf8(name), views, {.delay_num = 1, .delay_den = delay_den, .loops = 0, .lossless = true})
@@ -239,13 +249,19 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
                                               : mlibs::image::save_gif(os::fs::from_utf8(name), views, {.delay_num = 1, .delay_den = delay_den, .loops = 0});
         if (!saved) return failed(answer, {{"", std::format("{}: {}", format, saved.error())}});
         outputs.push_back(name);
+        animations.push_back({{"file", name}, {"format", format}, {"size", {width, height}}, {"fps", fps}, {"frames", pictures.size()},
+                              {"seconds", round3(static_cast<double>(pictures.size()) / fps)}, {"held", held}});
     }
     Json report{{"kind", "hanim.render"}, {"version", 1}, {"ok", true}, {"file", file}, {"plan", plan(opened)},
-                {"renderer", "cpu"}, {"frames", std::move(list)}, {"outputs", std::move(outputs)}, {"operations", operations_of(opened)}};
+                {"renderer", "cpu"}, {"animations", std::move(animations)}, {"frames", std::move(list)}, {"outputs", std::move(outputs)}, {"operations", operations_of(opened)}};
     const std::string report_name = out + ".report.xdef.json";
     if (!written(answer, report_name, report.dump(2) + "\n")) return;
     report["report"] = report_name;
     report.erase("operations");
+    if (pictures.size() > frames_told) {
+        report.erase("frames");
+        report["note"] = std::format("each of the {} frames — its time, file, pixels and objects — is in the report", pictures.size());
+    }
     answer.data(report.dump());
 }
 
@@ -284,7 +300,47 @@ meng::agent::control::Guide Documents::guide() const noexcept {
     return ::hanim::studio::guide;  // the catalog's: its doc and its tasks
 }
 
+namespace {
+
+// The words a document uses: what its program does, and its shapes.
+void words_of(const mlibs::json::Node& node, std::set<std::string>& out) {
+    if (node.is_array())
+        for (const auto& item : node.items()) words_of(item, out);
+    if (!node.is_object()) return;
+    if (const auto step = node["do"].text()) out.insert(std::string(*step));
+    if (const auto shape = node["shape"]; shape.is_object())
+        for (const auto& [kind, value] : shape.members()) out.insert(std::string(kind));
+    for (const auto& [name, value] : node.members()) words_of(value, out);
+}
+void example(const Request& request, Answer& answer) {
+    constexpr std::string_view ending = ".animation.xdef.json";
+    const std::string named = request["name"].text().value_or(""), uses = request["uses"].text().value_or("");
+    std::string listed;
+    std::vector<std::string_view> names;
+    for (const auto& [file, text] : example_files) {
+        const std::string_view name = file.substr(0, file.size() - ending.size());
+        names.push_back(name);
+        if (name == named) return answer.data(std::format(R"({{"name":{},"file":{},"text":{}}})", mlibs::json::quote(name), mlibs::json::quote(file), mlibs::json::quote(text)));
+        const auto read = mlibs::json::Document::parse(text, std::string(file));
+        std::set<std::string> words;
+        if (read) words_of(read->root(), words);
+        if (!uses.empty() && std::ranges::none_of(words, [&](const std::string& word) { return word.contains(uses); })) continue;
+        std::string said;
+        for (const std::string& word : words) said += std::format("{}{}", said.empty() ? "" : ",", mlibs::json::quote(word));
+        listed += std::format("{}{{\"name\":{},\"uses\":[{}]}}", listed.empty() ? "" : ",", mlibs::json::quote(name), said);
+    }
+    if (!named.empty()) {
+        const auto near = mlibs::names::nearest(named, names);
+        return answer.fail(openas::error_code::not_found, std::format("no example `{}`{}", named, near.empty() ? std::string() : ": " + std::string(near)), openas::exit_code::failed,
+                           std::format("[{}]", meng::agent::way_out("those there are", R"({"op":"document.example"})")));
+    }
+    answer.data(std::format(R"({{"examples":[{}]}})", listed));
+}
+
+}  // namespace
+
 void Documents::operate(std::string_view operation, const Request& request, Answer& answer) {
+    if (operation == "document.example") return example(request, answer);
     if (operation == "document.set" || operation == "document.insert" || operation == "document.remove" || operation == "document.move" || operation == "document.edit")
         return change(operation, request, answer);
     if (operation == "document.character") return character(request, answer);

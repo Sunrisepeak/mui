@@ -61,6 +61,9 @@ namespace mstudio::assets {
     [[nodiscard]] std::map<std::string, std::string> texts() override;
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
     [[nodiscard]] std::string state() override;
+    [[nodiscard]] std::map<std::string, std::string> files() override;
+    [[nodiscard]] std::expected<std::string, std::string> file_bytes(std::string_view name) override;
+    std::expected<void, std::string> bring_file(std::string_view name, std::string_view bytes) override;
     [[nodiscard]] std::vector<Description> list() const;
     [[nodiscard]] std::optional<Description> find(std::string_view id) const;
     [[nodiscard]] std::expected<Derived, std::string> derive(std::string_view id, std::string_view platform);

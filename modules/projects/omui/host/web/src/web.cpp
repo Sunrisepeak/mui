@@ -159,6 +159,7 @@ struct Web::Impl {
             if (!*given) return std::unexpected(given->error());
             return Picture{(*given)->width, (*given)->height, std::move((*given)->rgba), false};
         });
+        runtime->queue().on_post([this] { woken = true; });
         runtime->set_clipboard([] { return page::clipboard(); }, [](std::string_view t) { page::set_clipboard(t); });
         // A page has an address: a link without a scheme is one of its own site, followed as the browser follows it.
         runtime->set_url_opener([](std::string_view url) { return page::open_url(url); }, true);
@@ -645,6 +646,7 @@ Web::~Web() {
         d.runtime = nullptr;
         d.own_runtime.reset();
     } else if (d.runtime) {
+        d.runtime->queue().on_post({});
         d.runtime->set_device(nullptr);
     }
 }

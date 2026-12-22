@@ -393,6 +393,13 @@ Studio::Studio(Studio&&) noexcept = default;
 Studio& Studio::operator=(Studio&&) noexcept = default;
 Studio::~Studio() = default;
 
+std::expected<Studio, Problems> Studio::open(std::string_view text, const std::filesystem::path& directory) {
+    auto document = read(text, extensions());
+    if (!document) return std::unexpected(std::move(document.error()));
+    document->directory = directory;
+    return open(*document);
+}
+
 std::expected<Studio, Problems> Studio::open(const Document& document) {
     auto engine = Engine::make();
     if (!engine) return std::unexpected(Problems{{"", "no engine: " + engine.error().text()}});

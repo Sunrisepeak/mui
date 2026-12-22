@@ -142,7 +142,10 @@ struct Desk {
 
 }  // namespace
 
-UTest cases{"mstudio.service", [] {
+// A program is a system's to run: a page has none, and says so (mstudio:program).
+static const capability programs{"programs of its own", {.test = [] { return !mcpplibs::os::is_emscripten; }}};
+
+UTest cases{"mstudio.service", programs, [] {
     {
         struct Served {
             Desk desk{"poster", [] {

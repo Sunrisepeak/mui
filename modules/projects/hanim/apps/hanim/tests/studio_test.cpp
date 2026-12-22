@@ -257,6 +257,54 @@ UTest cases{"hanim.studio", [] {
         expect(!hanim::document::vary(text, "/program/items/0/bounces", std::vector<std::string>{"four"}, studio::extensions()).has_value()) << "not JSON";
     };
 
+    "an example to begin from: listed with what each uses, found by a word, given whole; every one carried reads and opens"_test = [] {
+        studio::Documents documents(std::filesystem::temp_directory_path());
+        meng::agent::SubjectSession session({&documents});
+        const auto asked = [&](std::string_view line) {
+            std::vector<mlibs::json::Document> records;
+            session.request(line, [&](std::string_view record) { records.push_back(*mlibs::json::Document::parse(record, "record")); });
+            return records;
+        };
+        const auto listed = asked(R"({"op":"document.example"})");
+        const auto examples = listed.front().root()["data"]["examples"].items();
+        expect(examples.size() >= 20u) << examples.size();
+        for (const auto& each : examples) {
+            const std::string name = each["name"].text().value_or("");
+            const auto given = asked(std::format(R"({{"op":"document.example","name":"{}"}})", name));
+            const auto text = given.front().root()["data"]["text"].text();
+            expect(fatal(text.has_value())) << name;
+            const auto read = hanim::document::read(*text, studio::extensions());
+            expect(fatal(read.has_value())) << name;
+            expect(studio::Studio::open(*read).has_value() && each["uses"].size() > 0u) << name;
+        }
+        const auto staggered = asked(R"({"op":"document.example","uses":"stagger"})").front().root()["data"]["examples"].items();
+        expect(!staggered.empty() && staggered.size() < examples.size());
+        const auto mistyped = asked(R"({"op":"document.example","name":"bounse"})");
+        expect(mistyped.front().root()["kind"].text() == "error" && mistyped.front().root()["text"].text().value_or("").contains("bounce")) << mistyped.front().root().dump();
+    };
+
+    "at a rate, the frames of its length: two seconds at 30 are 60, one each 1/30 from the start"_test = [] {
+        const auto directory = std::filesystem::temp_directory_path() / "hanim-render-rate";
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory);
+        { std::ofstream(directory / "slide.animation.xdef.json", std::ios::binary) << R"({"version":1,"size":[120,60],"background":"#ffffff","objects":[{"id":"disc","shape":{"circle":10},"fill":"#ff6600","at":[20,30]}],"program":{"do":"move_to","object":"disc","to":[100,30],"duration":2,"ease":"linear"}})"; }
+        studio::Documents documents(directory);
+        meng::agent::SubjectSession session({&documents});
+        std::string answer;
+        session.request(std::format(R"({{"op":"document.render","file":"slide.animation.xdef.json","out":{},"to":"apng","fps":30}})", mlibs::json::quote((directory / "slide").string())),
+                        [&](std::string_view record) { answer += record; });
+        const auto played = mlibs::image::load_apng(directory / "slide.png");
+        expect(fatal(played.has_value())) << answer;
+        std::uint32_t length = 0;
+        for (const auto& frame : played->frames) length += frame.delay_ms;
+        expect(eq(played->frames.size(), std::size_t{60}) && length >= 1980u && length <= 2020u) << length << " ms";
+        const std::string report = mcpplibs::os::fs::read(directory / "slide.report.xdef.json").value_or("");
+        expect(report.contains(R"("time": 1.967)") && !report.contains(R"("time": 2.0)")) << "the last begins a thirtieth before the end";
+        // What was made is said, not sixty frames of it.
+        expect(answer.contains(R"("animations":[{"file":)") && answer.contains(R"("fps":30,"frames":60,"held":0,"seconds":2.0,"size":[120,60])")) << answer;
+        expect(!answer.contains(R"("pixels")") && answer.contains("slide.report.xdef.json")) << answer.size();
+    };
+
     "rendered to animations: the WebP's and the PNG's frames decode to the pixels drawn; the GIF is the same bytes each time"_test = [] {
         const auto directory = std::filesystem::temp_directory_path() / "hanim-render-to";
         std::filesystem::remove_all(directory);
@@ -289,6 +337,7 @@ UTest cases{"hanim.studio", [] {
             if (drawn.empty() || drawn.back() != pixels) drawn.push_back(std::move(pixels));
         }
         expect(fatal(drawn.size() > 4)) << "the ball moves through the frames";
+        expect(answer.contains(std::format(R"("held":{})", 16 - drawn.size())) && answer.contains(R"("pixels")")) << answer;
         for (const auto& [format, played] : {std::pair{"webp", mlibs::image::load_animated_webp(directory / "bounce.webp")},
                                              std::pair{"apng", mlibs::image::load_apng(directory / "bounce.png")}}) {
             expect(fatal(played.has_value())) << format << ": " << (played ? "" : played.error());

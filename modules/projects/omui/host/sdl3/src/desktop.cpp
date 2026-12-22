@@ -102,10 +102,7 @@ private:
                 if ((*answer)->kind == mcpplibs::mpal::Answer::Kind::chosen) pressed = found->second;
                 else pressed_.erase(found);
             }
-            if (pressed) {
-                pressed();
-                platform::wake();
-            }
+            if (pressed) pressed();  // (posted: the queue wakes the loop)
         }
     }
 
@@ -1058,6 +1055,7 @@ std::expected<void, ViewFailure> DesktopWindow::open() {
     // Who draws, and the machine's tier (told again when a device takes over); the governor on: these frames are a person's.
     d.tell_renderer();
     d.runtime->set_governor(true);
+    d.runtime->queue().on_post([] { platform::wake(); });  // what another thread brings is taken now, not when something else moves
     // The window's operations are verbs (window.*), its state the interface's to read.
     d.ui_window->attach(&d, d.runtime->verbs());
     d.window_state();
@@ -1074,8 +1072,7 @@ std::expected<void, ViewFailure> DesktopWindow::open() {
                                             std::thread([asked = pick_of(choice), chosen = std::move(chosen)] {
                                                 auto picked = mcpplibs::mpal::pick(asked);
                                                 if (!picked) warn("desktop: choosing files: {}", picked.error().text);
-                                                chosen(picked ? std::move(*picked) : std::vector<std::filesystem::path>{});
-                                                platform::wake();
+                                                chosen(picked ? std::move(*picked) : std::vector<std::filesystem::path>{});  // (posted: the queue wakes the loop)
                                             }).detach();
                                             return true;
                                         }

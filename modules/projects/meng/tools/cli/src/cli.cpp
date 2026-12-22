@@ -105,7 +105,7 @@ int run(std::span<const std::string> argv, std::istream& in, std::ostream& out, 
                                   return meng::agent::serve_mcp(session, in, out, {.name = std::string(name), .version = "0.1.0"});
                               // `meng video render …` as `video render …`: its words name video.render.
                               return meng::agent::command_line(session, words, out, errors,
-                                                                {.product = name == "video" || name == "audition" ? std::string(name) : std::string(), .version = "0.1.0"});
+                                                                {.product = name == "video" || name == "audition" ? std::string(name) : std::string(), .version = "0.1.0", .program = std::format("meng {}", name)});
                           }});
     // The toolkits the project offers: found by name, run as their own programs (the dependency graph read once).
     const std::vector<mlibs::project::Contribution> offers = offered();

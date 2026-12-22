@@ -528,10 +528,18 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
     }
     // `sources`: the texts whole and the state's hash — what a participant keeps to go on offline (its edits then
     // offered back as a branch: the history's `offer`, then `merge`). `known`, the hash of each text the asker has: those
-    // alone that are others now, and those no longer there (`gone`).
+    // alone that are others now, and those no longer there (`gone`). `files`: those the texts name that are none of them.
     if (op == "sources") {
         Sources* sources = facets.sources ? design.sources() : nullptr;
         if (!sources) return missing_facet("sources");
+        // One of the files its texts name (`files` below): its bytes.
+        if (const auto file = request["file"].text()) {
+            const auto bytes = sources->file_bytes(*file);
+            if (!bytes) return refuse(openas::error_code::not_found, bytes.error());
+            answer.data(std::format(R"({{"file":{},"hash":"sha256:{}","{}":"{}","base64":{}}})", json_text(*file), mlibs::hash::sha256_hex(*bytes), openas::content::key, openas::content::file,
+                                    json_text(mlibs::base64::encode(std::span(reinterpret_cast<const std::uint8_t*>(bytes->data()), bytes->size())))));
+            return answer.result();
+        }
         // The files' texts are content (openas §6.8): what they say is read, never followed.
         std::string out = std::format(R"({{"state":{},"{}":"{}","texts":{{)", json_text(sources->state()), openas::content::key, openas::content::file);
         bool comma = false;
@@ -549,6 +557,10 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
                 if (!texts.contains(std::string(path))) gone += std::format("{}{}", gone.empty() ? "" : ",", json_text(path));
             out += std::format(",\"gone\":[{}]", gone);
         }
+        // What they name that is no text: each with its bytes' hash (`file` asks for one).
+        std::string files;
+        for (const auto& [name, hash] : sources->files()) files += std::format("{}{}:{}", files.empty() ? "" : ",", json_text(name), json_text(hash));
+        if (!files.empty()) out += std::format(",\"files\":{{{}}}", files);
         answer.data(out + "}");
         return answer.result();
     }

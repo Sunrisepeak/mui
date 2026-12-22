@@ -350,6 +350,7 @@ namespace omui {
     UiQueue(const UiQueue&) = delete;
     UiQueue& operator=(const UiQueue&) = delete;
     void post(std::function<void()> fn);
+    void on_post(std::function<void()> wake);
     std::size_t drain();
     [[nodiscard]] std::size_t approximate_size() const noexcept;
   };

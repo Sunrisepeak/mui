@@ -7,7 +7,6 @@ namespace omui::abi {
   [[nodiscard]] Runtime* runtime_of(OmuiRuntime rt) noexcept;
   [[nodiscard]] OmuiRuntime attach(Runtime& runtime, std::string app_id = {…});
   void detach(OmuiRuntime rt);
-  void set_wake(OmuiRuntime rt, std::function<void()> wake);
 }
 == omui.abi:api
 namespace omui::abi {

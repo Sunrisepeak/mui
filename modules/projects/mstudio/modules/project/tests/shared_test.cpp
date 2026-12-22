@@ -243,14 +243,13 @@ struct Shared {
     }
 };
 
-// What it is about a window: each case of these needs a machine's connections.
-const auto connections = [] { return !mcpplibs::os::is_emscripten; };
+// A project is shared from a window: a page takes no connections, and has no loopback to listen on.
+const capability connections{"connections taken", {.test = [] { return !mcpplibs::os::is_emscripten; }}};
 
 }  // namespace
 
-UTest cases{"mstudio.project.shared", [] {
+UTest cases{"mstudio.project.shared", connections, [] {
     "two windows on one project: what is there is here, edits of both at once meet, each sees where the other is, takes back its own; the network carries ciphertext"_test = [] {
-        if (!connections()) return;
         Shared shared("shared-edit");
         expect(fatal(shared.here())) << shared.link().why << shared.ben->said();
         Window &owner = *shared.owner, &ben = *shared.ben;
@@ -299,7 +298,6 @@ UTest cases{"mstudio.project.shared", [] {
     };
 
     "a change the authority refuses is taken back here, saying why; a large document goes over whole"_test = [] {
-        if (!connections()) return;
         Shared shared("shared-refused", "person:ben=reversible@sources,project.history,workbench.*,document.set");
         expect(fatal(shared.here())) << shared.link().why << shared.ben->said();
         Window &owner = *shared.owner, &ben = *shared.ben;
@@ -321,8 +319,27 @@ UTest cases{"mstudio.project.shared", [] {
         expect(ben.text().size() > 65536u);
     };
 
+    "a file a document names comes with it: a character's glTF is there before the document that shows it, and the picture is the same"_test = [] {
+        Shared shared("shared-files");
+        expect(fatal(shared.here())) << shared.link().why;
+        Window &owner = *shared.owner, &ben = *shared.ben;
+        const fs::path examples = fs::path(__FILE__).parent_path().parent_path().parent_path().parent_path().parent_path() / "hanim" / "apps" / "hanim" / "examples";
+        expect(fatal(fs::exists(examples / "mannequin.glb"))) << examples.string();
+        fs::copy_file(examples / "mannequin.glb", owner.directory / "mannequin.glb");
+        const std::string text = mcpplibs::os::fs::read(examples / "character-reach.animation.xdef.json").value_or("");
+        const auto put = owner.ask(std::format(R"({{"op":"project.edit","texts":{{"document/character-reach.animation.xdef.json":{}}}}})", meng::agent::json_text(text)));
+        expect(fatal(put.done)) << put.text;
+        expect(fatal(shared.same())) << ben.said();
+        expect(mcpplibs::os::fs::read(ben.directory / "mannequin.glb").value_or("") == mcpplibs::os::fs::read(examples / "mannequin.glb").value_or("none"));
+        const auto picture = [](Window& at) { return at.project->studio().picture("character-reach", 1.5, 1.0); };
+        const auto here = picture(ben), there = picture(owner);
+        expect(fatal(here.has_value() && there.has_value())) << (here ? "" : here.error());
+        expect(std::ranges::equal(std::as_bytes((*here)->pixels()), std::as_bytes((*there)->pixels())));
+        // Nothing but what a document names is given.
+        expect(!ben.ask(R"({"op":"sources","subject":"document","file":"../owner/bounce.animation.xdef.json"})").done);
+    };
+
     "a key revoked stays revoked when the project is closed and shared again"_test = [] {
-        if (!connections()) return;
         const fs::path root = temp_dir() / "shared-trust";
         std::error_code error;
         fs::remove_all(root, error);
@@ -367,7 +384,6 @@ UTest cases{"mstudio.project.shared", [] {
     };
 
     "how long a change takes to be the other's: over a link of 40 ms there and back, from the answer here to the text there"_test = [] {
-        if (!connections()) return;
         Shared shared("shared-time");
         expect(fatal(shared.here())) << shared.link().why;
         shared.wire.delay = 20ms;
@@ -395,7 +411,6 @@ UTest cases{"mstudio.project.shared", [] {
     };
 
     "the link cut, both go on; back, what was made here meanwhile is merged with what changed there — and where both changed one place, offered as a branch the owner merges"_test = [] {
-        if (!connections()) return;
         Shared shared("shared-away");
         expect(fatal(shared.here())) << shared.link().why << shared.ben->said();
         Window &owner = *shared.owner, &ben = *shared.ben;

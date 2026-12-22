@@ -338,6 +338,11 @@
           ]
         },
         {
+          "name": "save",
+          "about": "the document saved with the ball's colour changed, as a coding agent or an editor saves a file, and how long until the preview shows it (the plan 2026-12-21's EV5); Rive's preview is held to the same",
+          "saves": { "file": "bounce.animation.xdef.json", "replace": "#ff6a3d", "by": ["#2266ff", "#22aa55"] }
+        },
+        {
           "name": "timeline-designer",
           "about": "the design 2026-12-20 §20 items 6–7 in a real window: the timeline designer (modules/plugins/animation, the plugin an agent wrote) opened below the preview over the examples' reel, one agent moving the reel's last clip every 50 ms (each move a timeline.edit the designer's rows follow), one reading its clips",
           "args": [
@@ -386,6 +391,20 @@
               ]
             }
           ]
+        }
+      ]
+    },
+    {
+      "series": "rive",
+      "home": "RIVE_CLI_HOME",
+      "program": "bin/rive",
+      "window_class": "Evi",
+      "args": ["{copy:showcase/bench/competitors/rive/bounce}"],
+      "scenarios": [
+        {
+          "name": "save",
+          "about": "the same stage in Rive's format (tests/bench/competitors/rive/bounce), its command line's preview window, which builds again on save: the scene saved with the ball's colour changed",
+          "saves": { "file": "scene.rml", "replace": "FFFF6A3D", "by": ["FF2266FF", "FF22AA55"], "part": [80, 30, 80, 80] }
         }
       ]
     }

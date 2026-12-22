@@ -128,4 +128,17 @@ static UTest cases{"core.task", [] {
         expect(eq(q.drain(), std::size_t{1}));
         expect(eq(order, 123));
     };
+
+    "a post wakes the host whose loop sleeps, on the thread that posts, its work already in"_test = [] {
+        omui::UiQueue q;
+        std::atomic<std::size_t> woken = 0, seen = 0;
+        q.on_post([&] { ++woken, seen += q.approximate_size() > 0; });
+        std::jthread([&] { q.post([] {}); }).join();
+        q.post([] {});
+        expect(eq(woken.load(), std::size_t{2}) && eq(seen.load(), std::size_t{2}));
+        q.on_post({});
+        q.post([] {});
+        expect(eq(woken.load(), std::size_t{2}));
+        expect(eq(q.drain(), std::size_t{3}));
+    };
 }};

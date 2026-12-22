@@ -12,6 +12,8 @@ import std;
 import openas;
 import meng.agent;
 import meng.agent.remote;
+import mlibs.base64;
+import mlibs.hash;
 import mlibs.json;
 import mlibs.log;
 import mcpplibs.os;
@@ -70,10 +72,16 @@ struct Following::Impl {
     std::unique_ptr<agent::ProxySubject> history, authority;
     State state = State::joining;
     std::string as, why, offered;
-    // The authority's texts as last taken, whole (those of domains this window has not among them), the commit they stood
-    // on, and the domains it serves; `met`: there were some.
+    // The authority's texts as last taken, whole (those of domains this window has not among them), the commit the project
+    // stands on, and the domains it serves; `met`: there were some.
     Texts agreed;
     std::string head;
+    // Those last shown here, with the commit they stood on: what was made here since is what differs from them. The same
+    // as `agreed`, but while the files its texts name are on their way.
+    Texts shown;
+    std::string shown_head;
+    std::map<std::string, std::string> files, held;  // those files by hash, and the ones brought here
+    std::set<std::string> coming;
     std::set<std::string, std::less<>> theirs;
     bool met = false;
     // This window's facts read so far, and its writes asked of the authority and not answered.
@@ -128,15 +136,38 @@ struct Following::Impl {
 
     // --- the texts ---
 
-    // Every text of the project as it is here: the domains this window serves as they are, the others' as last agreed.
+    // Every text of the project as it is here: the domains this window serves as they are, the others' as last shown.
     [[nodiscard]] Texts here() const {
         const auto domains = project.domains();
         Texts out;
         for (auto& [path, text] : project.sources()->texts())
             if (theirs.contains(domain_of(path))) out.emplace(path, std::move(text));
-        for (const auto& [path, text] : agreed)
+        for (const auto& [path, text] : shown)
             if (!domains.contains(domain_of(path))) out.emplace(path, text);
         return out;
+    }
+    // What is agreed shown, once the files it names are here: those that are not are asked for first.
+    void show() {
+        const auto domains = project.domains();
+        const auto here_already = project.sources()->files();
+        for (const auto& [name, hash] : files) {
+            if (!domains.contains(domain_of(name)) || coming.contains(name)) continue;
+            if (const auto one = held.find(name); one != held.end() && one->second == hash) continue;
+            if (const auto one = here_already.find(name); one != here_already.end() && one->second == hash) continue;
+            coming.insert(name);
+            ask(std::format(R"({{"op":"sources","subject":"project","file":{}}})", json_text(name)), [this, name, hash](const Gathered& answered) {
+                const auto bytes = answered.data ? mlibs::base64::decode(answered.data->root()["base64"].text().value_or("")) : std::expected<std::vector<std::uint8_t>, std::string>(std::unexpected(answered.text));
+                std::string why = bytes ? std::string() : bytes.error();
+                if (bytes && "sha256:" + mlibs::hash::sha256_hex(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size())) != hash) why = "it is not the file it was said to be";
+                if (why.empty())
+                    if (auto kept_here = project.sources()->bring_file(name, {reinterpret_cast<const char*>(bytes->data()), bytes->size()}); !kept_here) why = kept_here.error();
+                if (!why.empty()) say(std::format("a file of the project did not come: {}: {}", name, why));
+                held.insert_or_assign(name, hash);  // asked for once; what names it says what is missing
+                coming.erase(name);
+                if (coming.empty()) show();
+            });
+        }
+        if (coming.empty()) put(agreed);
     }
     // These made what is here (of the domains it serves), what is under way put over them again. It is the authority's
     // state taken, not a change of this window's: on no record here, and nothing `undo` takes back.
@@ -152,13 +183,18 @@ struct Following::Impl {
             agent::SubjectSession quiet(studio.subjects(), {.actor = openas::parse(as).value_or(openas::Actor{openas::Kind::person, "you", {}})});
             for (const Asked& one : under_way) quiet.request(one.line, [](std::string_view) {});
         }
+        shown = texts;
+        shown_head = head;
+        ++agreement;
         studio.refresh();
     }
     // What the authority answered, as `known` left it out: `agreed` made that.
-    [[nodiscard]] std::expected<Texts, std::string> taken(const mlibs::json::Node& data) const {
+    [[nodiscard]] std::expected<Texts, std::string> taken(const mlibs::json::Node& data) {
         auto changes = agent::read_source_changes(data["texts"]);
         if (!changes) return std::unexpected(changes.error());
         for (const auto& path : data["gone"].items()) changes->insert_or_assign(path.text().value_or(""), std::nullopt);
+        files.clear();
+        for (const auto& [name, hash] : data["files"].members()) files.emplace(name, hash.text().value_or(""));
         return agent::with_changes(agreed, *changes);
     }
     // The hash of each text agreed, as a request says what it has.
@@ -170,7 +206,6 @@ struct Following::Impl {
     [[nodiscard]] std::string texts_request() const { return std::format(R"({{"op":"sources","subject":"project","known":{}}})", known()); }
     void agree(Texts texts) {
         agreed = std::move(texts);
-        ++agreement;
     }
     // The authority's texts taken: one asking at a time, asked again when something changed meanwhile.
     void take() {
@@ -183,7 +218,7 @@ struct Following::Impl {
             if (!texts) say(std::format("the project's texts could not be read: {}", texts.error()));
             else {
                 agree(std::move(*texts));
-                if (!under_way.empty() || here() != agreed) put(agreed);
+                if (!under_way.empty() || here() != agreed) show();
             }
             if (std::exchange(again, false)) take();
         });
@@ -209,6 +244,7 @@ struct Following::Impl {
         line.session.reset();
         for (agent::ProxySubject* each : {history.get(), authority.get()})
             if (each) each->drop(reason);
+        coming.clear();
         under_way.clear();  // whether it had them is not known; what they made is here, and is merged when it is reached again
         taking = again = looking = false;
         check.reset();
@@ -261,7 +297,7 @@ struct Following::Impl {
         ask(R"({"op":"project.history","limit":1})", [this](const Gathered& answered) {
             if (!answered.data) return;
             head = answered.data->root()["log"].items().empty() ? std::string() : answered.data->root()["log"].items().front()["id"].text().value_or("");
-            ++agreement;
+            if (shown == agreed && shown_head != head) shown_head = head, ++agreement;
         });
     }
     void arrived() {
@@ -282,12 +318,13 @@ struct Following::Impl {
     void come_back(Texts now) {
         const Texts mine = here();
         facts = rule().facts ? rule().facts->last() : 0;  // what was asked until now is in `mine`
-        if (!met || mine == agreed || mine == now) {
+        if (!met || mine == shown || mine == now) {
             agree(std::move(now));
-            if (here() != agreed) put(agreed);
+            if (here() != agreed) show();
+            else shown = agreed, shown_head = head, ++agreement;
             return arrived();
         }
-        auto merged = agent::merged(*project.sources(), agreed, now, mine);
+        auto merged = agent::merged(*project.sources(), shown, now, mine);
         if (!merged || !merged->conflicts.empty()) {
             std::string places;
             if (merged)
@@ -297,7 +334,7 @@ struct Following::Impl {
         const agent::SourceChanges changes = agent::changes_between(now, merged->texts);
         if (changes.empty()) {
             agree(std::move(now));
-            put(agreed);
+            show();
             return arrived();
         }
         ask(std::format(R"({{"op":"project.edit","texts":{},"expects":{}}})", agent::json_of(changes), agent::expectation(changes, now)),
@@ -307,7 +344,7 @@ struct Following::Impl {
                     std::vector<std::string> since = writes();
                     agree(std::move(texts));
                     for (std::string& each : since) under_way.push_back({++number, std::move(each)});
-                    put(agreed);
+                    show();
                     arrived();
                     for (const Asked& each : std::exchange(under_way, {})) tell(each.line);
                     return say(std::format("what was made here while away is in the project: {} source(s) merged", count));
@@ -320,7 +357,7 @@ struct Following::Impl {
         agent::SourceChanges whole;
         for (const auto& [path, text] : mine) whole.emplace(path, text);
         const std::string name = std::format("{:%Y%m%d-%H%M%S}", std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));
-        ask(std::format(R"({{"op":"project.history.offer","base":{},"texts":{},"name":{},"message":"edits made while away"}})", json_text(head.empty() ? "HEAD" : head), agent::json_of(whole),
+        ask(std::format(R"({{"op":"project.history.offer","base":{},"texts":{},"name":{},"message":"edits made while away"}})", json_text(shown_head.empty() ? "HEAD" : shown_head), agent::json_of(whole),
                         json_text(name)),
             [this, now = std::move(now), reason = std::move(reason)](const Gathered& answered) mutable {
                 if (answered.done && answered.data) {
@@ -335,7 +372,7 @@ struct Following::Impl {
                 }
                 facts = rule().facts ? rule().facts->last() : 0;
                 agree(std::move(now));
-                put(agreed);
+                show();
                 arrived();
             });
     }
@@ -398,7 +435,7 @@ struct Following::Impl {
             auto now = read ? taken(read->root()) : std::expected<Texts, std::string>(std::unexpected(std::string("they do not read")));
             if (now) {
                 agree(std::move(*now));
-                if (!under_way.empty() || here() != agreed) put(agreed);
+                if (!under_way.empty() || here() != agreed) show();
                 texts = false;
             }
         }
@@ -467,11 +504,11 @@ struct Following::Impl {
     void keep() {
         if (options.kept.empty() || !met || kept == agreement) return;
         agent::SourceChanges whole;
-        for (const auto& [path, text] : agreed) whole.emplace(path, text);
+        for (const auto& [path, text] : shown) whole.emplace(path, text);
         std::error_code error;
         std::filesystem::create_directories(options.kept.parent_path(), error);
         if (mcpplibs::os::fs::write_atomic(options.kept, std::format("{{\"$format\":\"following@1\",\"authority\":{},\"head\":{},\"texts\":{}}}\n", json_text(options.invitation.authority.hex()),
-                                                                     json_text(head), agent::json_of(whole))))
+                                                                     json_text(shown_head), agent::json_of(whole))))
             kept = agreement;
     }
     void remember() {
@@ -481,9 +518,9 @@ struct Following::Impl {
         if (!read || read->root()["$format"].text() != "following@1" || read->root()["authority"].text() != options.invitation.authority.hex()) return;
         const auto texts = agent::read_source_changes(read->root()["texts"]);
         if (!texts) return;
-        agreed = agent::with_changes({}, *texts);
-        head = read->root()["head"].text().value_or("");
-        for (const auto& [path, held] : agreed) theirs.emplace(domain_of(path));
+        shown = agreed = agent::with_changes({}, *texts);
+        shown_head = head = read->root()["head"].text().value_or("");
+        for (const auto& [path, text_there] : shown) theirs.emplace(domain_of(path));
         met = true;
         state = State::away;
     }

@@ -3,6 +3,7 @@ module meng.agent.cts;
 import std;
 import openas;
 import meng.agent.control;
+import mlibs.hash;
 import mlibs.json;
 
 namespace meng::agent::cts {
@@ -625,6 +626,20 @@ void declare_sources(const SourcesProbe& probe, mlibs::cts::Against who, std::so
                                      check.that(!applied.has_value() && !applied.error().empty(), "it is refused, saying why");
                                      check.that(sources->texts() == before, "nothing of the texts changed");
                                      check.equal(sources->state(), state, "nor what runs");
+                                 }},
+                                at);
+            mlibs::cts::declare({.id = "sources.files", .contract = std::string(of), .level = Level::exact, .body = [&probe](Check& check) {
+                                     const auto sources = probe.make();
+                                     const auto files = sources->files();
+                                     check.that(files == sources->files(), "the files its texts name, the same twice");
+                                     for (const auto& [name, hash] : files) {
+                                         const auto bytes = sources->file_bytes(name);
+                                         if (!check.that(bytes.has_value(), bytes ? std::format("`{}` is read", name) : bytes.error())) continue;
+                                         check.equal("sha256:" + mlibs::hash::sha256_hex(*bytes), hash, std::format("`{}` is the bytes it is said to be", name));
+                                     }
+                                     check.that(!sources->file_bytes("no-such-file").has_value(), "one its texts do not name is not given");
+                                     for (const char* outside : {"../outside.bin", "/outside.bin", ".hidden/outside.bin"})
+                                         check.that(!sources->bring_file(outside, "x").has_value(), std::format("`{}` is not kept", outside));
                                  }},
                                 at);
             mlibs::cts::declare({.id = "sources.deterministic", .contract = std::string(of), .level = Level::exact, .body = [&probe, with](Check& check) {

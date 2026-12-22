@@ -328,7 +328,7 @@ std::string short_of(std::string_view name, const CommandLine& how) {
     if (!how.product.empty() && name.starts_with(how.product + ".")) return std::string(name.substr(how.product.size() + 1));
     return std::string(name);
 }
-std::string program_of(const CommandLine& how) { return how.product.empty() ? std::string("tool") : how.product; }
+std::string program_of(const CommandLine& how) { return !how.program.empty() ? how.program : how.product.empty() ? std::string("tool") : how.product; }
 
 // A carried subject's command with the operation in it: "mstudio agent <operation> <app>" for ui.capture.
 std::string through_of(std::string_view pattern, std::string_view operation) {
@@ -425,32 +425,43 @@ cmd::App tree_of(const Known& known, const CommandLine& how) {
     return app;
 }
 
+// A summary's first clause: what an index says of an operation, the rest being its own sheet's (`--help`).
+std::string_view clause_of(std::string_view summary) {
+    const auto end = summary.find_first_of(":;(", std::min<std::size_t>(summary.size(), 12));
+    summary = summary.substr(0, end);
+    while (summary.ends_with(' ')) summary.remove_suffix(1);
+    return summary;
+}
+
 // An agent's sheet of a command (`--agent-skill-doc`), from the catalogs: at the root what the program is, how to
 // begin, its tasks with their command lines and its commands; at an operation its parameters, examples, what
-// follows; at a group of operations its commands.
+// follows; at a group of operations its commands. The root's is an index: the first task is whole, the others and the
+// commands a line each, and it says where the rest is.
 std::optional<std::string> sheet_of(Session& session, const Known& known, std::string_view path, const CommandLine& how) {
     const std::string program = program_of(how);
     if (path.empty()) {
         std::string out = std::format("# {}\n\n{}\n\nBegin with `{} subjects`, `{} describe <subject or operation>`, `{} find <words>`. Records out, a line each; "
                                       "an error carries `next`, requests to send as they are.\n",
                                       program, how.about.empty() ? known.about : how.about, program, program, program);
+        bool whole_told = false;
         for (const auto& [brief, subject, through] : known.briefs) {
             if (!brief.root()["tasks"].is_array() || brief.root()["tasks"].size() == 0) continue;
-            out += through.empty() ? "\n## Tasks\n" : std::format("\n## Tasks of `{}`, through `{}`\n", subject, through);
+            out += through.empty() ? std::format("\n## Tasks of `{0}` (`{1} describe {0}`: each told whole)\n", subject, program)
+                                   : std::format("\n## Tasks of `{}`, through `{}`\n", subject, through);
             for (const json::Node& task : brief.root()["tasks"].items()) {
                 out += std::format("\n**{}** — {}\n", task["name"].text().value_or(""), task["summary"].text().value_or(""));
-                if (const auto doc = task["doc"].text()) out += std::format("\n{}\n", *doc);
+                if (const auto doc = task["doc"].text(); doc && !std::exchange(whole_told, true)) out += std::format("\n{}\n", *doc);
                 out += "\n```\n";
                 for (const json::Node& step : task["steps"].items()) out += command_text(step.dump(), how, through) + "\n";
                 out += "```\n";
             }
         }
-        out += "\n## Commands\n\n";
+        out += std::format("\n## Commands (`{} <command> --help`: one whole)\n\n", program);
         for (const Known::Operation& operation : known.operations) {
             if (!operation.through.empty()) continue;
             std::string words = short_of(operation.name, how);
             std::ranges::replace(words, '.', ' ');
-            out += std::format("- `{} {}` — {}\n", program, words, operation.summary);
+            out += std::format("- `{} {}` — {}\n", program, words, clause_of(operation.summary));
         }
         for (const Mount& mount : how.mounts) out += std::format("- `{} {}` — {}\n", program, mount.name, mount.summary);
         // A carried subject's operations: their names, each sent through its command.

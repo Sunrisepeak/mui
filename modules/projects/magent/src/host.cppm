@@ -49,13 +49,14 @@ struct Mount {
 // How a program's command line names its operations: `product` ("omui") lets a name without a dot be the
 // product's own (`omui new app` is omui.new), as a person types it; the whole name works as well, and so do its
 // parts as words (`omui tools install` is omui.tools.install). `mounts` are its commands beside the catalogs';
-// `version`, what --version says; `about`, the help's first line (empty: the first subject's guide).
+// `version`, what --version says; `about`, the help's first line (empty: the first subject's guide); `program`, how the
+// command is typed, in every line a reader may copy (empty: the product).
 //
 // The command tree is mcpplibs.cmdline's, made from the catalogs (D-324): each operation a command at its dotted
 // name's path, the session's own words and the mounts beside them. `--help` alone is the tree's help; `--version`;
 // `--agent-skill-doc` after a command (or alone) is an agent's sheet of it — at the root what the program is, its
-// tasks with their command lines and its commands; at an operation its parameters, examples and what follows —
-// all from the catalogs. An operation's `--help` is it described whole, as records. A carried subject's operations
+// tasks with their command lines and its commands, an index that says where each is told whole; at an operation its
+// parameters, examples and what follows — all from the catalogs. An operation's `--help` is it described whole, as records. A carried subject's operations
 // (SessionOptions::carried) are not in the tree: the sheet gives its tasks and names under the command that reaches
 // them. `--agent-skill-check` alone checks the tree and the sheets against each other by cmdline's own check
 // (`agent_skills::check`: every command has a sheet, every command line in a sheet parses by the tree), a line a
@@ -64,6 +65,7 @@ struct CommandLine {
     std::string product;
     std::string version;
     std::string about;
+    std::string program;
     std::vector<Mount> mounts;
 };
 int command_line(Session& session, std::span<const std::string_view> arguments, std::ostream& out, std::ostream& errors, const CommandLine& how = {});

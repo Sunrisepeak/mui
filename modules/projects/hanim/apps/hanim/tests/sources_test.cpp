@@ -15,25 +15,29 @@ namespace {
 
 std::filesystem::path here() { return std::filesystem::path(std::source_location::current().file_name()).parent_path(); }
 
-std::string bounce() { return mcpplibs::os::fs::read(here().parent_path() / "examples" / "bounce.animation.xdef.json").value_or(""); }
+std::string example(std::string_view name) { return mcpplibs::os::fs::read(here().parent_path() / "examples" / name).value_or(""); }
+std::string bounce() { return example("bounce.animation.xdef.json"); }
 
-// A directory of its own with the example in it, the same first state each time.
-std::unique_ptr<meng::agent::Sources> made() {
+// A directory of its own with these examples in it, the same first state each time.
+std::unique_ptr<meng::agent::Sources> made_of(std::initializer_list<std::string_view> names) {
     static int made_so_far = 0;
     const auto directory = temp_dir() / std::format("documents-{}", ++made_so_far);
     std::error_code error;
     std::filesystem::remove_all(directory, error);
     std::filesystem::create_directories(directory, error);
-    (void)mcpplibs::os::fs::write_atomic(directory / "bounce.animation.xdef.json", bounce());
+    for (const std::string_view name : names) (void)mcpplibs::os::fs::write_atomic(directory / name, example(name));
     return std::make_unique<hanim::studio::DocumentSources>(directory);
 }
+std::unique_ptr<meng::agent::Sources> made() { return made_of({"bounce.animation.xdef.json"}); }
 
-std::string slower() {
-    std::string text = bounce();
-    const auto at = text.find(R"("duration": 1.2)");
-    if (at != std::string::npos) text.replace(at, 15, R"("duration": 2.4)");
+constexpr std::string_view reach = "character-reach.animation.xdef.json";
+std::unique_ptr<meng::agent::Sources> character() { return made_of({reach, "mannequin.glb"}); }
+
+std::string with(std::string text, std::string_view was, std::string_view is) {
+    if (const auto at = text.find(was); at != std::string::npos) text.replace(at, was.size(), is);
     return text;
 }
+std::string slower() { return with(bounce(), R"("duration": 1.2)", R"("duration": 2.4)"); }
 
 }  // namespace
 
@@ -42,6 +46,29 @@ static UTest cases{"hanim.studio.sources", [] {
                                .change = {{"bounce.animation.xdef.json", slower()}},
                                .refused = {{"bounce.animation.xdef.json", R"({"version": 1, "objects": [{"id": "ball", "shape": {"circle": "wide"}}]})"}}},
                               {.subject = "hanim.studio.sources"});
+    // A document that names a file beside it (a character's glTF), what changes only a joint.
+    contract::declare_sources({.make = character,
+                               .change = {{std::string(reach), with(example(reach), R"("degrees": -18)", R"("degrees": 30)")}},
+                               .refused = {{std::string(reach), with(example(reach), "mannequin.glb", "nobody.glb")}}},
+                              {.subject = "hanim.studio.sources.character"});
+
+    "the files the documents name are given and brought: a character's glTF, no other of the directory"_test = [] {
+        auto sources = character();
+        const auto files = sources->files();
+        expect(files.size() == 1u && files.contains("mannequin.glb"));
+        const auto bytes = sources->file_bytes("mannequin.glb");
+        expect(fatal(bytes.has_value()));
+        expect(*bytes == example("mannequin.glb"));
+        expect(!sources->file_bytes(reach).has_value()) << "a document is among its texts";
+        // Brought to a directory without it, the document then reads there.
+        auto empty = made_of({});
+        const std::map<std::string, std::string> texts{{std::string(reach), example(reach)}};
+        expect(!empty->apply(texts, meng::agent::Sources::Reason::edit).has_value());
+        expect(fatal(empty->bring_file("mannequin.glb", *bytes).has_value()));
+        const auto applied = empty->apply(texts, meng::agent::Sources::Reason::edit);
+        expect(applied.has_value()) << (applied ? "" : applied.error());
+        expect(empty->files() == files);
+    };
 
     "a new document is written, one no longer among them removed; one that does not read names its place"_test = [] {
         auto sources = made();

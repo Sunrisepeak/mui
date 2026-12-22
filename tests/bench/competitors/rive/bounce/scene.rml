@@ -1,0 +1,31 @@
+<Rive version="1" kind="fragment">
+    <Artboard defaultStateMachineId="0:7" styleId="0:5" width="480" height="320" name="bounce" id="0:2">
+        <LayoutComponentStyle name="Artboard Style" id="0:5"/>
+        <Fill name="Background">
+            <SolidColor colorValue="FF101820" name="Color"/>
+        </Fill>
+        <Shape x="120" y="70" name="ball" id="0:14">
+            <Ellipse width="56" height="56" name="Path"/>
+            <Fill name="Fill">
+                <SolidColor colorValue="FFFF6A3D" name="Color"/>
+            </Fill>
+        </Shape>
+        <Shape x="240" y="283" name="ground" id="0:16">
+            <Rectangle width="440" height="6" cornerRadiusTL="3" name="Path"/>
+            <Fill name="Fill">
+                <SolidColor colorValue="FF2A3A4A" name="Color"/>
+            </Fill>
+        </Shape>
+        <StateMachine name="State Machine 1" id="0:7">
+            <StateMachineLayer name="Layer 1" id="0:8">
+                <AnyState x="200" y="-120"/>
+                <ExitState x="400" y="-120"/>
+                <EntryState>
+                    <StateTransition stateToId="0:12"/>
+                </EntryState>
+                <AnimationState x="200" animationId="0:6" id="0:12"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <LinearAnimation duration="60" name="Animation 1" id="0:6"/>
+    </Artboard>
+</Rive>

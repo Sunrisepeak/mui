@@ -14,7 +14,8 @@ spec.setup = [&](omui::Runtime& runtime) { (*project)->attach(runtime); };
 name in `.mstudio/plugins`), and arranges the project's own layout or a first one: the outline beside the preview. A
 plugin that does not load is told (`told`) and the project opens without it; a domain that does not start is an error.
 `attach` keeps the workbench's facts with the project (`.mstudio/facts.jsonl`), serves the studio's operations and
-defines the project's roles.
+defines the project's roles. While a window is attached, a declared file (`*.xdef.*`) or a script (`*.ts`) that another
+program saves in the project is read at the window's next frame.
 
 | Module, by feature | Domain | Subjects |
 |---|---|---|

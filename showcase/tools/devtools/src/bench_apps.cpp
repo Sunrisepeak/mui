@@ -619,6 +619,10 @@ public:
     void expect(std::uint64_t process) {
         process_ = process;
     }
+    // … or, where a program's windows name no process of it, the class they say they are of.
+    void expect(std::string of_class) {
+        class_ = std::move(of_class);
+    }
 
     // Events until the window has a picture and nothing was drawn for `quiet` since this call or
     // the last draw (a live window: until it has a picture), or the deadline.
@@ -904,11 +908,14 @@ private:
     // On a desktop: whether `window` is the program's own (it says so), and if so made the one
     // watched — its own damage reported from now on.
     bool adopt(std::uint32_t window, Clock::time_point at) {
-        if (!process_ || main_ == window)
+        if (main_ == window)
             return false;
-        const auto owner = display_.process_of(window);
-        if (!owner || *owner != process_)
+        if (!class_.empty()) {
+            if (const auto said = display_.class_of(window); !said || *said != class_)
+                return false;
+        } else if (const auto owner = display_.process_of(window); !process_ || !owner || *owner != process_) {
             return false;
+        }
         const auto exact = display_.geometry(window);
         if (!exact || exact->width < 64 || exact->height < 64 ||
             exact->width * exact->height <= rect_.width * rect_.height)
@@ -995,6 +1002,7 @@ private:
     const Settings& settings_;
     bool live_ = false;
     std::uint64_t process_ = 0;
+    std::string class_;
     std::map<std::uint32_t, x11::Rect> windows_;
     std::uint32_t main_ = 0;
     x11::Rect rect_;
@@ -1543,10 +1551,21 @@ struct WindowScenario {
         int every_ms = 50;
     };
     std::vector<Agent> agents;
+    // Instead of all these: a file of its project saved again and again with one text in it changed, as an editor or a
+    // coding agent saves it, and how long until `part` of the window (its middle where none is given) shows it.
+    struct Saves {
+        std::string file, replace;    // under the directory copied for the launch; the text changed…
+        std::vector<std::string> by;  // … to each of these in turn
+        std::optional<x11::Rect> part;
+        int every_ms = 300, count = 60;
+    };
+    std::optional<Saves> saves;
 };
 
 struct WindowSide {
     std::string series, package, program;
+    std::string home;  // another's program, not built here: the variable naming where it is installed (`program` in it)
+    std::string window_class;  // … and the class its windows say they are of, where they do not name its process
     std::vector<std::string> args;
     std::vector<WindowScenario> scenarios;
     fs::path executable;
@@ -1678,6 +1697,117 @@ std::string said_by(std::optional<process::process>& program) {
     return said;
 }
 
+// `{copy:REPOSITORY/PATH}` among `args`: a directory of the tree copied afresh into `into` for this launch (what the program
+// writes to stays here), the argument its copy's path from then on. Where each copy is.
+std::expected<std::vector<fs::path>, std::string> copied(const fs::path& root, const fs::path& into, std::vector<std::string>& args) {
+    std::vector<fs::path> copies;
+    std::error_code error;
+    for (std::string& arg : args) {
+        if (!arg.starts_with("{copy:") || !arg.ends_with('}')) continue;
+        const std::string_view named = std::string_view(arg).substr(6, arg.size() - 7);
+        const auto slash = named.find('/');
+        const fs::path from = repos::in_tree(root, named.substr(0, slash), slash == std::string_view::npos ? std::string_view() : named.substr(slash + 1));
+        const fs::path to = into / from.filename();
+        fs::remove_all(to, error);
+        fs::create_directories(to.parent_path(), error);
+        error.clear();
+        if (!fs::is_directory(from, error))
+            return std::unexpected(std::format("{}: no directory {} in the tree (a repository's own path, as system.repos.xdef.ts maps it)", arg, utf8(from)));
+        fs::copy(from, to, fs::copy_options::recursive, error);
+        if (error) return std::unexpected(std::format("{}: not copied to {}: {}", arg, utf8(to), error.message()));
+        arg = utf8(to);
+        copies.push_back(to);
+    }
+    return copies;
+}
+
+// A file saved, to the window showing it (scenario.saves): the program opened on a copy of its project and put on the
+// monitor, the file written in place with one text changed, and the time of the draw after which `part` of the window is
+// no longer as it was. The next save comes `every_ms` after the last was seen, a little later each time, so that a program that
+// looks a few times a second is met at every point of its wait. Any program's window: nothing is asked of it.
+struct SavesRun {
+    std::string failure, shot;
+    std::vector<double> shown_ms;
+    std::size_t unseen = 0;
+    std::size_t aside = 0;  // not counted: the pointer was on the window, a person's hand may have changed what it shows
+};
+SavesRun saves_run(const fs::path& root, x11::Display& display, const WindowSide& side, const WindowScenario& scenario, const Settings& settings,
+                   const Environment& environment, const fs::path& work, const std::string& tag) {
+    SavesRun out;
+    const WindowScenario::Saves& saves = *scenario.saves;
+    while (true)
+        if (auto pending = display.next(milliseconds{0}); !pending || !*pending) break;
+    std::vector<std::string> args = side.args;
+    args.insert(args.end(), scenario.args.begin(), scenario.args.end());
+    const auto copies = copied(root, work / "copies" / tag, args);
+    if (!copies || copies->empty()) {
+        out.failure = copies ? std::string("saves need a project of their own: no {copy:…} among the arguments") : copies.error();
+        return out;
+    }
+    const fs::path file = copies->front() / saves.file;
+    const std::string text = mcpplibs::os::fs::read(file).value_or("");
+    const auto at = text.find(saves.replace);
+    if (saves.replace.empty() || at == std::string::npos || saves.by.empty()) {
+        out.failure = std::format("{} has no `{}` to change", utf8(file), saves.replace);
+        return out;
+    }
+    auto variables = environment.run;
+    if (side.home.empty()) {
+        args.insert(args.end(), {"--position", std::format("{},{}", settings.monitor.x + 60, settings.monitor.y + 60)});
+        variables.insert(variables.end(), environment.omui.begin(), environment.omui.end());
+    }
+    process::spawn_options options{.program = side.executable, .args = std::move(args), .cwd = copies->front(), .env = std::move(variables)};
+    options.out = process::stdio::null;
+    options.err = process::stdio::null;
+    options.in = process::stdio::null;
+    options.own_unit = true;
+    Watch watch(display, settings, true);
+    const auto started = Clock::now();
+    auto program = process::process::spawn(options);
+    if (!program) {
+        out.failure = std::format("{} did not start: {}", utf8(side.executable), program.error().message());
+        return out;
+    }
+    if (side.window_class.empty()) watch.expect(program->id());
+    else watch.expect(side.window_class);
+    const auto ended = [&](std::string failure) {
+        out.failure = std::move(failure);
+        program->terminate();
+        if (auto gone = program->wait_for(std::chrono::seconds{5}); !gone || !*gone) program->kill();
+        (void)program->wait_for(std::chrono::seconds{2});
+        return out;
+    };
+    if (auto settled = watch.settle(started + settings.timeout, settings.quiet, &*program); !settled) return ended(settled.error());
+    if (!side.home.empty()) (void)display.move(watch.window(), settings.monitor.x + 60, settings.monitor.y + 60);
+    (void)watch.count(milliseconds{3000});
+    const x11::Rect window = watch.area();
+    const x11::Rect part = saves.part.value_or(x11::Rect{window.width / 4, window.height / 4, window.width / 2, window.height / 2});
+    out.shot = utf8(work / "shots" / (tag + ".png"));
+    std::error_code error;
+    fs::create_directories(work / "shots", error);
+    (void)watch.save(out.shot);
+    const auto touched = [&] {
+        const auto over = watch.pointer_on_window();
+        return over && *over;
+    };
+    for (int turn = 0; turn < saves.count + static_cast<int>(std::min<std::size_t>(out.aside, 60)); ++turn) {
+        const bool before = touched();
+        const auto was = watch.picture(part);
+        if (!was) return ended(was.error());
+        std::string next = text;
+        next.replace(at, saves.replace.size(), saves.by[static_cast<std::size_t>(turn) % saves.by.size()]);
+        const auto saved = Clock::now();
+        std::ofstream(file, std::ios::binary | std::ios::trunc) << next;
+        const auto seen = watch.changed(part, *was, milliseconds{3000});
+        if (!seen) return ended(seen.error());
+        if (before || touched()) ++out.aside;
+        else if (*seen) out.shown_ms.push_back(ms_between(saved, **seen));
+        else ++out.unseen;
+        (void)watch.count(milliseconds{saves.every_ms + turn * 37 % 250});
+    }
+    return ended({});
+}
+
 // One window, one scenario, one launch: opened on the monitor, settled, warmed for `warm`, then measured for `span`.
 WindowRun window_run(const fs::path& root, x11::Display& display, const WindowSide& side, const WindowScenario& scenario,
                      const Settings& settings, const Environment& environment, milliseconds warm, milliseconds span,
@@ -1698,27 +1828,10 @@ WindowRun window_run(const fs::path& root, x11::Display& display, const WindowSi
     fs::remove(trace, error);
     std::vector<std::string> args = side.args;
     args.insert(args.end(), scenario.args.begin(), scenario.args.end());
-    // `{copy:REPOSITORY/PATH}`: a directory of the tree copied afresh for this launch (what the program writes to stays here).
-    for (std::string& arg : args)
-        if (arg.starts_with("{copy:") && arg.ends_with('}')) {
-            const std::string_view named = std::string_view(arg).substr(6, arg.size() - 7);
-            const auto slash = named.find('/');
-            const fs::path from = repos::in_tree(root, named.substr(0, slash), slash == std::string_view::npos ? std::string_view() : named.substr(slash + 1));
-            const fs::path to = work / "copies" / tag / from.filename();
-            fs::remove_all(to, error);
-            fs::create_directories(to.parent_path(), error);
-            error.clear();
-            if (!fs::is_directory(from, error)) {
-                out.failure = std::format("{}: no directory {} in the tree (a repository's own path, as system.repos.xdef.ts maps it)", arg, utf8(from));
-                return out;
-            }
-            fs::copy(from, to, fs::copy_options::recursive, error);
-            if (error) {
-                out.failure = std::format("{}: not copied to {}: {}", arg, utf8(to), error.message());
-                return out;
-            }
-            arg = utf8(to);
-        }
+    if (auto copies = copied(root, work / "copies" / tag, args); !copies) {
+        out.failure = copies.error();
+        return out;
+    }
     args.insert(args.end(), {"--position", std::format("{},{}", settings.monitor.x + 60, settings.monitor.y + 60), "--agent-dir", utf8(agents)});
     if (traced)
         args.insert(args.end(), {"--profile", utf8(trace)});
@@ -1909,7 +2022,7 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
             only.emplace(part.begin(), part.end());
     std::vector<WindowSide> sides;
     for (const auto& entry : catalogue["windows"]) {
-        WindowSide side{.series = entry.value("series", ""), .package = entry.value("package", ""), .program = entry.value("program", "")};
+        WindowSide side{.series = entry.value("series", ""), .package = entry.value("package", ""), .program = entry.value("program", ""), .home = entry.value("home", ""), .window_class = entry.value("window_class", "")};
         for (const auto& arg : entry.value("args", json::array()))
             side.args.push_back(arg.get<std::string>());
         for (const auto& item : entry.value("scenarios", json::array())) {
@@ -1929,6 +2042,12 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                 if (!one.requests.empty())
                     scenario.agents.push_back(std::move(one));
             }
+            if (const auto given_saves = item.find("saves"); given_saves != item.end()) {
+                WindowScenario::Saves saves{.file = given_saves->value("file", ""), .replace = given_saves->value("replace", ""), .by = given_saves->value("by", std::vector<std::string>{}),
+                                            .part = std::nullopt, .every_ms = given_saves->value("every_ms", 300), .count = given_saves->value("count", 60)};
+                if (const auto part = given_saves->value("part", std::vector<int>{}); part.size() == 4) saves.part = x11::Rect{part[0], part[1], part[2], part[3]};
+                scenario.saves = std::move(saves);
+            }
             if (!only.empty() && !only.contains(side.series) && !only.contains(side.series + ":" + scenario.name))
                 continue;
             side.scenarios.push_back(std::move(scenario));
@@ -1940,6 +2059,14 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
         return failed("nothing chosen by --only");
     // Built (a no-op where up to date), the program taken from mcpp's own record.
     for (auto& side : sides) {
+        if (!side.home.empty()) {
+            const std::string home = mcpplibs::os::env::get(side.home).value_or("");
+            side.executable = mcpplibs::os::fs::from_utf8(home) / side.program;
+            if (home.empty() || !fs::exists(side.executable, error))
+                return failed(std::format("{} is where {} is installed: name it in {} ({} in it)", side.series, side.series, side.home, side.program));
+            std::cout << std::format("{}: {}\n", side.series, utf8(side.executable)) << std::flush;
+            continue;
+        }
         const auto built = run::build(root, {"-p", side.package, "--profile", profile});
         if (!built)
             return failed(built.error());
@@ -2002,11 +2129,25 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
         double seconds = 0;
     };
     std::map<std::pair<std::string, std::string>, Pooled> pooled;
+    std::map<std::pair<std::string, std::string>, std::vector<double>> saved_to_shown;
     for (int round = 1; round <= rounds; ++round) {
         std::cout << std::format("round {} of {}\n", round, rounds) << std::flush;
         for (const WindowSide& side : sides)
             for (const WindowScenario& scenario : side.scenarios) {
                 const std::string tag = std::format("{}-{}-r{}", side.series, scenario.name, round);
+                if (scenario.saves) {
+                    const SavesRun run = saves_run(root, *display, side, scenario, settings, environment, environment.work, tag);
+                    json sample{{"series", side.series}, {"scenario", scenario.name}, {"round", round}, {"monitor_hz", chosen->hertz}, {"profile", profile}, {"unseen", run.unseen}, {"aside", run.aside}, {"saved_to_shown_ms", run.shown_ms}};
+                    if (!run.failure.empty()) sample["failure"] = run.failure;
+                    if (!run.shot.empty()) sample["picture"] = run.shot;
+                    if (!lead::append(samples_path, std::vector{sample.dump()})) return failed("the samples cannot be written");
+                    std::cout << std::format("  {:<6} {:<14} saved to shown p50 {:.2f} ms, p99 {:.2f} ms ({} saves, {} not seen, {} aside: the pointer on the window){}\n", side.series, scenario.name, percentile(run.shown_ms, 0.5),
+                                             percentile(run.shown_ms, 0.99), run.shown_ms.size(), run.unseen, run.aside, run.failure.empty() ? "" : "  (" + run.failure + ")")
+                              << std::flush;
+                    std::vector<double>& all = saved_to_shown[{side.series, scenario.name}];
+                    all.insert(all.end(), run.shown_ms.begin(), run.shown_ms.end());
+                    continue;
+                }
                 const WindowRun run = window_run(root, *display, side, scenario, settings, environment, warm, span, environment.work, tag, round == 1, traced);
                 Pooled& mine = pooled[{side.series, scenario.name}];
                 json sample{{"series", side.series}, {"scenario", scenario.name}, {"round", round}, {"load_1m_before", run.load_before},
@@ -2101,6 +2242,7 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
     json report = json::array();
     for (const WindowSide& side : sides)
         for (const WindowScenario& scenario : side.scenarios) {
+            if (scenario.saves) continue;
             const Pooled& mine = pooled[{side.series, scenario.name}];
             if (mine.presents.empty()) {
                 std::cout << std::format("| {} | {} | no frames measured: {} |\n", side.series, scenario.name, mine.failures.empty() ? "?" : mine.failures.front());
@@ -2128,6 +2270,11 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                                              percentile(found->second, 0.5), percentile(found->second, 0.95), percentile(found->second, 0.99),
                                              std::ranges::max(found->second), found->second.size());
         }
+    for (const auto& [of, shown] : saved_to_shown) {
+        std::cout << std::format("{} {}: a file saved to the window showing it: p50 {:.2f}, p95 {:.2f}, p99 {:.2f}, max {:.2f} ms ({} saves)\n", of.first, of.second, percentile(shown, 0.5),
+                                 percentile(shown, 0.95), percentile(shown, 0.99), shown.empty() ? 0.0 : std::ranges::max(shown), shown.size());
+        report.push_back({{"series", of.first}, {"scenario", of.second}, {"saves", shown.size()}, {"saved_to_shown_p50_ms", percentile(shown, 0.5)}, {"saved_to_shown_p99_ms", percentile(shown, 0.99)}});
+    }
     std::vector<double> loads;
     for (const auto& [key, mine] : pooled)
         loads.insert(loads.end(), mine.loads.begin(), mine.loads.end());

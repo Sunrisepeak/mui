@@ -338,10 +338,7 @@ struct Documents::Held {
         Opened& opened_one = opened[text->first];
         const std::uint64_t hash = mlibs::hash::fnv1a(text->second);
         if (!opened_one.studio || opened_one.text != hash) {
-            auto document = read(text->second, extensions());
-            if (!document) return std::unexpected(std::format("{}: {}", text->first, to_text(document.error())));
-            document->directory = directory;  // the files it names (a glTF) beside it
-            auto studio = Studio::open(*document);
+            auto studio = Studio::open(text->second, directory);
             if (!studio) return std::unexpected(std::format("{}: {}", text->first, to_text(studio.error())));
             opened_one = {.text = hash, .studio = std::move(*studio)};
         }

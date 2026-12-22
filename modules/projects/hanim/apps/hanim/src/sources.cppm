@@ -58,6 +58,11 @@ public:
     // an earlier write could not keep is written first: failing still, the edit is refused with why.
     // Then each that differs written, each no longer among them removed: {"changed":[…],"removed":[…]}.
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
+    // The glTF files the documents name, by the names they call them, and what a .gltf names beside it; each read and put
+    // in the documents' directory (a name out of it, or hidden, refused).
+    [[nodiscard]] std::map<std::string, std::string> files() override;
+    [[nodiscard]] std::expected<std::string, std::string> file_bytes(std::string_view name) override;
+    std::expected<void, std::string> bring_file(std::string_view name, std::string_view bytes) override;
     // What the documents do: each sampled at sixteen moments (a loop without end: its first ten seconds), hashed.
     [[nodiscard]] std::string state() override;
     // Three states merged as documents are made (the plan 2026-12-21's MK2): each document's JSON by mlibs.json's
@@ -73,6 +78,13 @@ public:
 private:
     std::filesystem::path directory_;
     DocumentWrites* writes_ = nullptr;
+    // A file's hash while it is as it was: its size and when it was last written.
+    struct Hashed {
+        std::uintmax_t size = 0;
+        std::filesystem::file_time_type when{};
+        std::string hash;
+    };
+    std::map<std::string, Hashed> hashed_;
 };
 
 }  // namespace hanim::studio

@@ -23,5 +23,5 @@ int main(int argc, char** argv) {
     const std::vector<std::string_view> arguments(argv + 1, argv + argc);
     if (!arguments.empty() && arguments.front() == "mcp")
         return meng::agent::serve_mcp(session, std::cin, std::cout, {.name = "gongfu-studio", .version = "0.1.0"});
-    return meng::agent::command_line(session, arguments, std::cout, std::cerr);
+    return meng::agent::command_line(session, arguments, std::cout, std::cerr, {.program = "gongfu-studio"});
 }

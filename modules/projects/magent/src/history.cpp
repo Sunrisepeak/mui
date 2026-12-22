@@ -680,6 +680,27 @@ std::optional<std::expected<Merged, std::string>> Workspace::merge(const std::ma
     return out;
 }
 
+std::map<std::string, std::string> Workspace::files() {
+    std::map<std::string, std::string> all;
+    for (const auto& [name, sources] : mounted_)
+        for (auto& [file, hash] : sources->files()) all.emplace(std::format("{}/{}", name, file), std::move(hash));
+    return all;
+}
+std::expected<std::pair<Sources*, std::string_view>, std::string> Workspace::under(std::string_view name) const {
+    const auto slash = name.find('/');
+    const auto domain = slash == std::string_view::npos ? mounted_.end() : std::ranges::find(mounted_, name.substr(0, slash), &std::pair<std::string, Sources*>::first);
+    if (domain == mounted_.end()) return std::unexpected(std::format("`{}` is under no domain of this workspace", name));
+    return std::pair{domain->second, name.substr(slash + 1)};
+}
+std::expected<std::string, std::string> Workspace::file_bytes(std::string_view name) {
+    const auto found = under(name);
+    return found ? found->first->file_bytes(found->second) : std::unexpected(found.error());
+}
+std::expected<void, std::string> Workspace::bring_file(std::string_view name, std::string_view bytes) {
+    const auto found = under(name);
+    return found ? found->first->bring_file(found->second, bytes) : std::unexpected(found.error());
+}
+
 std::string Workspace::state() {
     std::string all;
     for (const auto& [name, sources] : mounted_) all += std::format("{}{}={}", all.empty() ? "" : ";", name, sources->state());

@@ -166,6 +166,70 @@ std::map<std::string, std::string> DocumentSources::texts() {
     return out;
 }
 
+namespace {
+
+// A file's name a document may give: beside it or below, none of its parts hidden or climbing out.
+bool beside(std::string_view name) {
+    if (name.empty() || name.front() == '/' || name.contains('\\') || name.contains(':')) return false;
+    for (const auto part : std::views::split(name, '/'))
+        if (const std::string_view word(part.begin(), part.end()); word.empty() || word.front() == '.') return false;
+    return true;
+}
+
+}  // namespace
+
+std::map<std::string, std::string> DocumentSources::files() {
+    std::set<std::string> named;
+    for (const auto& [file, text] : texts()) {
+        const auto read = mlibs::json::Document::parse(text, file);
+        if (!read) continue;
+        for (const auto& node : read->root()["world"]["nodes"].items())
+            if (auto mesh = node["mesh"]["gltf"].text(); mesh && beside(*mesh)) named.insert(std::move(*mesh));
+    }
+    // What a .gltf keeps in files of its own (its buffers, its images), beside it.
+    for (const std::string& name : std::vector(named.begin(), named.end())) {
+        if (!name.ends_with(".gltf")) continue;
+        const auto text = mcpplibs::os::fs::read(directory_ / mcpplibs::os::fs::from_utf8(name));
+        const auto read = text ? mlibs::json::Document::parse(*text, name) : std::expected<mlibs::json::Document, mlibs::json::Problem>(std::unexpect);
+        if (!read) continue;
+        const std::string folder = name.contains('/') ? name.substr(0, name.rfind('/') + 1) : std::string();
+        for (const char* list : {"buffers", "images"})
+            for (const auto& item : read->root()[list].items())
+                if (const auto uri = item["uri"].text(); uri && !uri->starts_with("data:") && beside(folder + *uri)) named.insert(folder + *uri);
+    }
+    std::map<std::string, std::string> out;
+    for (const std::string& name : named) {
+        const auto file = directory_ / mcpplibs::os::fs::from_utf8(name);
+        std::error_code error;
+        const auto size = std::filesystem::file_size(file, error);
+        const auto when = error ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(file, error);
+        if (error) continue;  // named and not there: the document says so itself
+        Hashed& known = hashed_[name];
+        if (known.hash.empty() || known.size != size || known.when != when) {
+            const auto bytes = mcpplibs::os::fs::read(file);
+            if (!bytes) continue;
+            known = {.size = size, .when = when, .hash = "sha256:" + mlibs::hash::sha256_hex(*bytes)};
+        }
+        out.emplace(name, known.hash);
+    }
+    return out;
+}
+std::expected<std::string, std::string> DocumentSources::file_bytes(std::string_view name) {
+    // (What the documents name, and nothing else of the directory.)
+    if (!files().contains(std::string(name))) return std::unexpected(std::format("no document names a file `{}`", name));
+    auto bytes = mcpplibs::os::fs::read(directory_ / mcpplibs::os::fs::from_utf8(name));
+    if (!bytes) return std::unexpected(std::format("`{}`: {}", name, bytes.error().message()));
+    return std::string(std::move(*bytes));
+}
+std::expected<void, std::string> DocumentSources::bring_file(std::string_view name, std::string_view bytes) {
+    if (!beside(name) || name.ends_with(suffix)) return std::unexpected(std::format("`{}` names no file beside the documents", name));
+    const auto file = directory_ / mcpplibs::os::fs::from_utf8(name);
+    std::error_code error;
+    std::filesystem::create_directories(file.parent_path(), error);
+    if (auto written = mcpplibs::os::fs::write_atomic(file, bytes); !written) return std::unexpected(std::format("`{}`: {}", name, written.error().message()));
+    return {};
+}
+
 std::optional<std::string> DocumentSources::text(std::string_view name) const {
     if (!name.ends_with(suffix) || name.contains('/') || name.contains('\\')) return std::nullopt;
     const auto file = directory_ / mcpplibs::os::fs::from_utf8(name);
@@ -193,9 +257,7 @@ std::expected<std::string, std::string> DocumentSources::apply(const std::map<st
     for (const auto& [path, text] : texts) {
         if (!path.ends_with(suffix) || path.contains('/') || path.contains('\\'))
             return std::unexpected(std::format("{} is no animation document of this directory (<name>{})", path, suffix));
-        auto document = read(text, extensions());
-        if (!document) return std::unexpected(std::format("{}: {}", path, to_text(document.error())));
-        if (auto opened = Studio::open(*document); !opened) return std::unexpected(std::format("{}: {}", path, to_text(opened.error())));
+        if (auto opened = Studio::open(text, directory_); !opened) return std::unexpected(std::format("{}: {}", path, to_text(opened.error())));
     }
     if (writes_)
         if (auto settled = writes_->settle(directory_); !settled) return std::unexpected(settled.error());
@@ -324,9 +386,7 @@ std::optional<std::expected<meng::agent::Merged, std::string>> DocumentSources::
                                                                       mlibs::json::quote(conflict.pointer), value)});
         }
         // What is kept reads and opens, as an edit's does.
-        auto document = read(text, extensions());
-        if (!document) return std::unexpected(std::format("{} merged: {}", file, to_text(document.error())));
-        if (auto opened = Studio::open(*document); !opened) return std::unexpected(std::format("{} merged: {}", file, to_text(opened.error())));
+        if (auto opened = Studio::open(text, directory_); !opened) return std::unexpected(std::format("{} merged: {}", file, to_text(opened.error())));
         out.texts.emplace(file, std::move(text));
     }
     return out;
@@ -336,8 +396,7 @@ std::string DocumentSources::state() {
     mlibs::hash::Fnv1a hash;
     for (const auto& [path, text] : texts()) {
         hash.str(path);
-        auto document = read(text, extensions());
-        auto studio = document ? Studio::open(*document) : std::unexpected(document.error());
+        auto studio = Studio::open(text, directory_);
         if (!studio) {
             hash.str("does not read");
             continue;
@@ -346,13 +405,24 @@ std::string DocumentSources::state() {
         if (!std::isfinite(length)) length = 10;
         hash.f64(length);
         for (int moment = 0; moment < moments; ++moment) {
-            auto objects = studio->state(seconds(length * moment / (moments - 1)));
+            const seconds at{length * moment / (moments - 1)};
+            auto objects = studio->state(at);
             if (!objects) continue;
             for (const ObjectState& object : *objects) {
                 hash.str(object.id).byte(object.drawn ? 1 : 0).f64(object.position.x).f64(object.position.y).f64(object.scale.x).f64(object.scale.y);
                 hash.f64(object.rotation).f64(object.opacity);
                 if (object.fill) hash.f32(object.fill->r).f32(object.fill->g).f32(object.fill->b).f32(object.fill->a);
             }
+            // The world's: where each node is, and each joint of a character.
+            const auto placed = [&](std::string_view name, const Placement& at) {
+                hash.str(name).f32(at.translation.x).f32(at.translation.y).f32(at.translation.z);
+                hash.f32(at.rotation.x).f32(at.rotation.y).f32(at.rotation.z).f32(at.rotation.w).f32(at.scale.x).f32(at.scale.y).f32(at.scale.z);
+            };
+            if (const auto nodes = studio->world_nodes(at))
+                for (const Studio::NodePlace& node : *nodes) placed(node.node, node.world);
+            if (const auto characters = studio->characters(at))
+                for (const Studio::CharacterState& character : *characters)
+                    for (const auto& joint : character.joints) placed(joint.name, joint.world);
         }
     }
     return std::format("{:016x}", hash.value());

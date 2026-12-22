@@ -1,6 +1,6 @@
 {
   "set": "moves",
-  "doc": "The same three short animations asked of a fresh agent with each tool (the plan 2026-12-21's EV1): hanim's command, which teaches itself and gives no skill; Manim Community and Remotion, installed and working, each with its public skill in the agent's directory. The goal is the same words; the file each leaves is graded by its frames alone. What each home holds: HANIM_HOME, `bin/` with `hanim` as it ships (`mcpp build -p sunrisepeak.hanim.studio --profile release`); MANIM_HOME, `bin/` with `manim` and `skill/`; REMOTION_HOME, `project/` its blank project installed and `skills/`.",
+  "doc": "The same three short animations asked of a fresh agent with each tool (the plan 2026-12-21's EV1): hanim's command, which teaches itself and gives no skill; Manim Community, Remotion and Rive's command line, installed and working, each with its public skill in the agent's directory. The goal is the same words; the file each leaves is graded by its frames alone. What each home holds: HANIM_HOME, `bin/` with `hanim` as it ships (`mcpp build -p sunrisepeak.hanim.studio --profile release`); MANIM_HOME, `bin/` with `manim` and `skill/`; REMOTION_HOME, `project/` its blank project installed and `skills/`; RIVE_CLI_HOME, `bin/` with `rive`, signed out, and `skills/`.",
   "tools": {
     "hanim": {
       "home": "HANIM_HOME",
@@ -17,6 +17,12 @@
       "home": "REMOTION_HOME",
       "files": [{ "from": "{home}/project", "to": "." }, { "from": "{home}/skills", "to": ".claude/skills" }],
       "intro": "This directory is a Remotion project, installed and able to render (`npx remotion render`); Remotion's skills are in .claude/skills."
+    },
+    "rive": {
+      "home": "RIVE_CLI_HOME",
+      "path": ["{home}/bin"],
+      "files": [{ "from": "{home}/skills", "to": ".claude/skills" }],
+      "intro": "Rive's command line is installed: `rive` is on your PATH, signed out, and its skill is in .claude/skills/rive."
     }
   },
   "ask": "Leave it as one file in this directory named out — out.mp4, out.webm, out.gif or out.png (animated) — 480 by 270 pixels at 30 frames a second. Check it yourself before you finish.",

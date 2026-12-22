@@ -239,11 +239,24 @@
       "name": "Meng Studio's workbench on a project (mstudio.project: its domains, script plugins, designers, what is kept between openings)",
       "label": "preview",
       "cells": {
-        "linux-x64": {"status": "real", "evidence": "mstudio's suites on the development machine, 2026-12-22 (core 54, project 5, editors 24, command 60, plugin suite 97) and its window on the RTX 4080 (three agents at 119.9 fps)"},
-        "web": {"status": "real", "evidence": "mstudio.page's page_test in headless Chromium, 2026-12-22 (found, edited, saved and loaded again through its endpoint); the core's, project's, editors' and plugin suites as WebAssembly under node; by hand in headless Firefox 159 and WebKit 27.2 (its private browsing keeps no files). A shared workspace is hosted from a window: a page takes no connections"},
+        "linux-x64": {"status": "real", "evidence": "mstudio's suites on the development machine, 2026-12-22 (core 63, project 10, editors 25, command 64, plugin suite 97) and its window on the RTX 4080 (three agents at 119.9 fps)"},
+        "web": {"status": "real", "evidence": "mstudio.page's page_test in headless Chromium, 2026-12-22 (found, edited, saved and loaded again through its endpoint); the core's, project's, editors' and plugin suites as WebAssembly under node; by hand in headless Firefox 159 and WebKit 27.2 (its private browsing keeps no files)."},
         "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with mstudio.project and mstudio.cli's suites"},
         "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mstudio.project and mstudio.cli's suites"},
         "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with mstudio.project and mstudio.cli's suites"},
+        "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
+      }
+    },
+    {
+      "id": "workbench.shared",
+      "name": "A project shared by one window and followed by others (`mstudio open --share [--tls]`, `--join`; a page by its link)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "shared_test (mstudio.project), 2026-12-22: two windows over a relay and a link of 20 ms each way, cut and put back; the command's join over TLS (remote_test)"},
+        "web": {"status": "real", "evidence": "join_test (mstudio.page) in headless Chromium, 2026-12-22: joined by the link over wss, edits of both sides, loaded again, merged after the window was gone. It follows a project; it shares none (a page takes no connections)"},
+        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with mstudio.project's shared_test"},
+        "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mstudio.project's shared_test"},
+        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with mstudio.project's shared_test"},
         "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
       }
     }

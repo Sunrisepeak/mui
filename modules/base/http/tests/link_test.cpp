@@ -24,9 +24,12 @@ std::optional<std::string> next_of(http::Link& link) {
     return std::string("nothing came");
 }
 
+// A listening socket on the loopback: a page has none (tls_test says why).
+const capability loopback_listening{"loopback listening", {.test = [] { return net::loopback_listener::listen(0).has_value(); }}};
+
 }  // namespace
 
-static UTest cases{"mlibs.http.link", [] {
+static UTest cases{"mlibs.http.link", loopback_listening, [] {
     "opened by address: what was sent before it was open arrives, in order; its end is said"_test = [] {
         auto server = http::Server::start({.at = {net::address::loopback_v4(), 0}}, [](const http::Request&) { return http::Reply{.status = 404}; },
                                           [](http::Socket& socket, const http::Request&) {

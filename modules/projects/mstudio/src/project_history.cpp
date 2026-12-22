@@ -73,6 +73,9 @@ struct ProjectHistory::Impl {
             }
             return workspace.apply(shares, reason);
         }
+        std::map<std::string, std::string> files() override { return served().first.files(); }
+        std::expected<std::string, std::string> file_bytes(std::string_view name) override { return served().first.file_bytes(name); }
+        std::expected<void, std::string> bring_file(std::string_view name, std::string_view bytes) override { return served().first.bring_file(name, bytes); }
         std::string state() override {
             mlibs::hash::Fnv1a hash;
             for (const auto& [path, text] : texts()) hash.str(path).str(text);

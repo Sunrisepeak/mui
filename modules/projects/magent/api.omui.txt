@@ -803,6 +803,9 @@ namespace meng::agent {
     enum class Reason : std::uint8_t { edit, switch_to, undo };
     virtual std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) = 0;
     [[nodiscard]] virtual std::string state() = 0;
+    [[nodiscard]] virtual std::map<std::string, std::string> files();
+    [[nodiscard]] virtual std::expected<std::string, std::string> file_bytes(std::string_view name);
+    virtual std::expected<void, std::string> bring_file(std::string_view name, std::string_view bytes);
     [[nodiscard]] virtual std::optional<std::expected<Merged, std::string>> merge(const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours, const std::map<std::string, std::string>& theirs);
   };
   [[nodiscard]] std::expected<Merged, std::string> merged(Sources& sources, const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours, const std::map<std::string, std::string>& theirs);
@@ -811,6 +814,9 @@ namespace meng::agent {
     [[nodiscard]] std::map<std::string, std::string> texts() override;
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
     [[nodiscard]] std::string state() override;
+    [[nodiscard]] std::map<std::string, std::string> files() override;
+    [[nodiscard]] std::expected<std::string, std::string> file_bytes(std::string_view name) override;
+    std::expected<void, std::string> bring_file(std::string_view name, std::string_view bytes) override;
     [[nodiscard]] std::optional<std::expected<Merged, std::string>> merge(const std::map<std::string, std::string>& base, const std::map<std::string, std::string>& ours, const std::map<std::string, std::string>& theirs) override;
   };
   [[nodiscard]] std::string commit_text(const Commit& commit, const Commit* against = nullptr);
@@ -847,6 +853,7 @@ namespace meng::agent {
     std::string product;
     std::string version;
     std::string about;
+    std::string program;
     std::vector<Mount> mounts;
   };
   int command_line(Session& session, std::span<const std::string_view> arguments, std::ostream& out, std::ostream& errors, const CommandLine& how = {…});

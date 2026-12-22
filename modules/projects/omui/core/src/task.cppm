@@ -94,6 +94,9 @@ public:
     UiQueue& operator=(const UiQueue&) = delete;
 
     void post(std::function<void()> fn);
+    // What a post calls (on the thread that posts) once its work is in: a host whose loop sleeps while nothing is to be
+    // drawn wakes it here, so that what another thread brings is taken at once. None: it is taken when the loop next runs.
+    void on_post(std::function<void()> wake);
     // Runs what is queued now (not what the runs post meanwhile); returns how
     // many ran.
     std::size_t drain();

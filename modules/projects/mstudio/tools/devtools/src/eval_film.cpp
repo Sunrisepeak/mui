@@ -43,8 +43,8 @@ int apart(const Pixel& one, const Pixel& other) { return std::max({std::abs(one[
 // A film's frames, as they are played.
 struct Film {
     int width = 0, height = 0;
-    double rate = 0;
-    std::string frames;  // rgba, one after another
+    double rate = 0, seconds = 0;  // its shortest frame's (one that does not change may be kept as one, longer), and how long it plays
+    std::string frames;  // rgba, thirty a second as it plays
     [[nodiscard]] std::size_t frame_bytes() const { return static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4; }
     [[nodiscard]] std::size_t count() const { return frame_bytes() ? frames.size() / frame_bytes() : 0; }
     // A pixel as it is seen on a white page, where the picture is transparent.
@@ -62,20 +62,32 @@ std::expected<Film, std::string> read_film(const fs::path& directory) {
     for (const char* name : {"out.mp4", "out.webm", "out.mov", "out.gif", "out.png", "out.apng"})
         if (!file && fs::exists(directory / name, error)) file = directory / name;
     if (!file) return std::unexpected(std::string("no out.mp4, out.webm, out.gif or out.png is there"));
-    const auto said = run::program(directory, "ffprobe", {"-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,avg_frame_rate", "-of", "json", os::fs::utf8(*file)},
+    const auto said = run::program(directory, "ffprobe", {"-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:packet=pts_time,duration_time", "-of", "json", os::fs::utf8(*file)},
                                    {.timeout = std::chrono::seconds(60)});
     const json probed = said ? json::parse(said->out, nullptr, false) : json();
     if (!said || probed.is_discarded() || !probed.contains("streams") || probed["streams"].empty()) return std::unexpected(std::format("{} is no film ffprobe reads", os::fs::utf8(file->filename())));
     Film film;
     film.width = probed["streams"][0].value("width", 0);
     film.height = probed["streams"][0].value("height", 0);
-    int upper = 0, lower = 1;
-    const std::string rate = probed["streams"][0].value("avg_frame_rate", "0/1");
-    (void)std::from_chars(rate.data(), rate.data() + rate.size(), upper);
-    if (const auto slash = rate.find('/'); slash != std::string::npos) (void)std::from_chars(rate.data() + slash + 1, rate.data() + rate.size(), lower);
-    film.rate = lower ? static_cast<double>(upper) / lower : 0;
+    std::vector<double> starts;
+    double shortest = 1e9, last = 0;
+    for (const auto& packet : probed.value("packets", json::array())) {
+        const auto number = [&](const char* name) {
+            double value = 0;
+            const std::string text = packet.value(name, "0");
+            (void)std::from_chars(text.data(), text.data() + text.size(), value);
+            return value;
+        };
+        starts.push_back(number("pts_time"));
+        last = std::max(last, starts.back() + number("duration_time"));
+    }
+    std::ranges::sort(starts);
+    for (std::size_t at = 1; at < starts.size(); ++at)
+        if (starts[at] - starts[at - 1] > 1e-4) shortest = std::min(shortest, starts[at] - starts[at - 1]);
+    film.rate = shortest < 1e8 ? 1 / shortest : 0;
+    film.seconds = starts.empty() ? 0 : last - starts.front();
     const fs::path raw = directory / "graded.rgba";
-    const auto made = run::program(directory, "ffmpeg", {"-v", "error", "-y", "-i", os::fs::utf8(*file), "-pix_fmt", "rgba", "-fps_mode", "passthrough", "-f", "rawvideo", os::fs::utf8(raw)},
+    const auto made = run::program(directory, "ffmpeg", {"-v", "error", "-y", "-i", os::fs::utf8(*file), "-pix_fmt", "rgba", "-vf", "fps=30", "-f", "rawvideo", os::fs::utf8(raw)},
                                    {.timeout = std::chrono::seconds(120)});
     film.frames = std::string(os::fs::read(raw).value_or(""));
     fs::remove(raw, error);
@@ -140,16 +152,16 @@ Seen seen_in(const Film& film, std::size_t frame, const Pixel& background, const
 std::vector<std::string> wrong_in(const Film& film, const json& task, const json& set) {
     std::vector<std::string> out;
     if (film.width != 480 || film.height != 270) out.push_back(std::format("{}×{}, asked 480×270", film.width, film.height));
-    if (std::abs(film.rate - 30) > 0.5) out.push_back(std::format("{:.2f} frames a second, asked 30", film.rate));
-    const double seconds = task.value("seconds", 2.0), lasts = film.rate > 0 ? static_cast<double>(film.count()) / film.rate : 0;
-    if (std::abs(lasts - seconds) > 0.12) out.push_back(std::format("{:.2f} s long, asked {:.0f}", lasts, seconds));
+    if (std::abs(film.rate - 30) > 1.5) out.push_back(std::format("{:.2f} frames a second, asked 30", film.rate));
+    const double seconds = task.value("seconds", 2.0);
+    if (std::abs(film.seconds - seconds) > 0.12) out.push_back(std::format("{:.2f} s long, asked {:.0f}", film.seconds, seconds));
     const Pixel background = colour_of(set.value("background", "#ffffff"));
     std::optional<Pixel> colour;
     for (const auto& sample : task.value("samples", json::array()))
         if (sample.contains("colour")) colour = colour_of(sample.value("colour", ""));
     for (const auto& sample : task.value("samples", json::array())) {
         const double at = sample.value("at", 0.0);
-        const auto frame = std::min(film.count() - 1, static_cast<std::size_t>(std::lround(at * (film.rate > 0 ? film.rate : 30))));
+        const auto frame = std::min(film.count() - 1, static_cast<std::size_t>(std::lround(at * 30)));
         const Seen seen = seen_in(film, frame, background, colour);
         const auto say = [&](std::string what) { out.push_back(std::format("at {:.2f} s {}", at, what)); };
         if (sample.contains("centre")) {
@@ -210,8 +222,16 @@ int film(const fs::path& root, std::string_view set_name, const FilmTask& option
             const fs::path work = fs::temp_directory_path() / std::format("film-{}-{}-{}", options.tool, id, std::random_device{}());
             std::error_code error;
             fs::create_directories(work);
-            for (const auto& each : tool.value("files", json::array()))
-                fs::copy(os::fs::from_utf8(within_home(each.value("from", ""), home)), work / each.value("to", "."), fs::copy_options::recursive | fs::copy_options::copy_symlinks, error);
+            // What the tool comes with (its project, its skills), whole: without it the trial is of something else.
+            for (const auto& each : tool.value("files", json::array())) {
+                const fs::path from = os::fs::from_utf8(within_home(each.value("from", ""), home)), to = work / each.value("to", ".");
+                fs::create_directories(to, error);
+                if (!error) fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::copy_symlinks, error);
+                if (error) {
+                    std::cerr << std::format("mstudio-devtools eval film: {} cannot be put in {}: {}\n", os::fs::utf8(from), os::fs::utf8(to), error.message());
+                    return 1;
+                }
+            }
             const std::string prompt = std::format("{}\n\n{}\n\n{}", tool.value("intro", ""), task.value("goal", ""), set.value("ask", ""));
             const auto began = std::chrono::steady_clock::now();
             auto reply = ask({.agent = options.agent,

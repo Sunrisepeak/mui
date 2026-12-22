@@ -9,6 +9,7 @@ hanim document.at     --file examples/bounce.animation.xdef.json --at 1.9 --obje
                                                                    # the steps that govern that moment: JSON pointers, timing, JSON
 hanim document.vary   --file examples/bounce.animation.xdef.json --set /program/items/0/bounces --value 0 --value 4 --out /tmp/bounce
                                                                    # each variant a row at the same moments: /tmp/bounce.variants.png
+hanim document.example --name bounce      # a whole document to begin from; without a name, the list
 hanim document.render --file examples/bounce.animation.xdef.json --out /tmp/bounce --to webp --to apng --to gif --fps 30
                                                                    # /tmp/bounce-000.png …, .strip.png, .webp, .png, .gif, .report.xdef.json
 hanim document.export --file examples/bounce.animation.xdef.json --out /tmp/bounce.json --fps 30

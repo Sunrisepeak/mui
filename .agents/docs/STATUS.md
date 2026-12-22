@@ -193,7 +193,7 @@ Kind: R regression, E environment, F flaky or time, T test expectation.
 
 ## Next
 
-Order of the plan's §9.3 and §14 (nine lines of work, five stages). Features first, verified here; no run is waited for (D-248); a commit names the lanes it needs (`CI: …`, D-254). No subagents from 2026-12-21: the main session carries every line.
+Order of the plan's §9.3 and §14 (nine lines of work, five stages). Features first, verified here; no run is waited for (D-248); a commit names the lanes it needs (`CI: …`, D-254). The closing design (2026-12-22, confirmed) orders the rest; its §14's two lines (GP1–GP11) are two subagents', the critical path the main session's.
 
 1. P0, the record and the facts: QA0, FE0 (done here), the first matrix round (RM4: 115 commits and the rename never ran on macOS or Windows), RM1 on the real GPU, the one-page designs FE1 (written), AG1, RL7, ST1.
 2. The main session: L1 then L4, the critical path (FE1 → UI1, UI2 → UI3 → UI5 → ST2 → ST3 → ST7). In worktrees: L3 (RM1 → RM2 → RM3, `p0-real`) and L6 (CF1's F2 → F3 → F4, `p0-term`).

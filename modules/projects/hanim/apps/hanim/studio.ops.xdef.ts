@@ -15,6 +15,19 @@ export default defineOps({
   generated: "src/catalog",
   operations: [
     {
+      name: "document.example",
+      effect: "read",
+      summary: "A whole document to begin from: the text of one of those the command carries, by its `name`; without one, the list — each with what its program does and its shapes, those using a word given (`uses`) alone",
+      params: [
+        { name: "name", type: "string", doc: "an example's: bounce", optional: true },
+        { name: "uses", type: "string", doc: "a step, a recipe or a shape a document uses: move_to, fade_out, stagger, path", optional: true },
+      ],
+      result: "json",
+      cost: "instant",
+      examples: [{ op: "document.example", name: "bounce" }, { op: "document.example", uses: "stagger" }],
+      keywords: "new create template start sample format schema",
+    },
+    {
       name: "document.check",
       effect: "read",
       summary: "The document's plan (duration, tracks, segments, markers, stage size) and the operations it took, or every problem at its JSON pointer (syntax at line and column)",
@@ -113,14 +126,14 @@ export default defineOps({
     {
       name: "document.render",
       effect: "reversible",
-      summary: "The stage drawn at evenly spaced or given moments: PNG frames (and SVG), a strip of them, animations in the formats asked for (WebP and PNG lossless, GIF) and a report with each frame's pixel hash and objects",
+      summary: "The stage drawn at evenly spaced or given moments: PNG frames (and SVG), a strip of them, animations in the formats asked for (WebP and PNG lossless, GIF; `held` counts the frames the same as the one before, which WebP and PNG store once and show longer) and a report with each frame's pixel hash and objects (up to 24 are in the answer too)",
       params: [
         { name: "file", type: "path" },
         { name: "out", type: "path", doc: "the prefix of the files written" },
         { name: "frames", type: "integer", doc: "1 … 240 evenly spaced (9 by default)", optional: true },
         { name: "at", type: "json", doc: "given moments instead", optional: true },
         { name: "to", type: "json", doc: "the animations written beside the frames: \"webp\" (lossless), \"apng\" (`<out>.png`, lossless), \"gif\" (one palette), or a list of them; \"frames\" alone (the default) writes none", optional: true },
-        { name: "fps", type: "integer", doc: "frames a second of the animations (30 by default); with no `frames` or `at`, the moments are as many as the length takes at this rate", optional: true },
+        { name: "fps", type: "integer", doc: "frames a second of the animations (30 by default); with no `frames` or `at`, the frames of the length at this rate, one each 1/fps from the start: two seconds at 30 are 60", optional: true },
         { name: "webp", type: "integer", doc: "frames a second of an animated WebP: the same as `to: \"webp\"` with `fps`", optional: true },
         { name: "svg", type: "bool", doc: "each frame as SVG too (vectors at any size; what SVG cannot say kept as pixels, counted per frame)", optional: true },
       ],
@@ -228,9 +241,19 @@ export default defineOps({
   ],
   tasks: [
     {
+      name: "make-an-animation",
+      summary: "Make an animation: begin from an example, write the document, check it, render it to a file",
+      doc: "A document is JSON: `version` 1, `size` [width, height], `background`, `objects` (each an `id`, a `shape`, a `fill` or a `stroke`, `at` its centre in pixels) and one `program` of steps: `{\"do\":\"sequence\",\"items\":[…]}` one after another, `parallel` together, `stagger` one start after another; `move_to`, `fade_out` and the rest each with an `object`, a `duration` in seconds and an `ease`. `document.example` gives a whole one to change; `document.check` says every problem at its place and what is there instead; `document.render` with `to` and `fps` writes the animation, `<out>.png` for apng, `<out>.webp`, `<out>.gif`.",
+      steps: [
+        { op: "document.example", name: "bounce" },
+        { op: "document.check", file: "bounce.animation.xdef.json" },
+        { op: "document.render", file: "bounce.animation.xdef.json", out: "bounce", to: "apng", fps: 30 },
+      ],
+    },
+    {
       name: "check-and-look",
       summary: "Check a document, then look at five of its frames",
-      doc: "Start from an example close to the task: twenty, each composed from hanim's recipe library (`studio/examples/README.md`). Write `<name>.animation.xdef.json`: the stage, and objects each with a stable id, a shape (`rect`, `circle`, `ellipse`, `polygon`, `star`, SVG `path` data, a `formula` in LaTeX — its terms nodes by address, a term's LaTeX written through `props` — or a `graph` of functions of x on axes); a `world` behind them is a 3D stage of nodes (box, sphere, cylinder, surface, axes or a glTF file) moved by `place_to`, `turn_to`, `turn_through`, `scale3_to`, `color3_to` and seen by a camera (`camera_orbit`, `camera_dolly`, `camera_look`), a fill or a stroke and where it stands. The program is steps: the recipes (entrances, exits, cues, idle loops, moves) for the common motions, `move_to`, `scale_to`, `morph` and the like with an ease or a spring for the rest, composed in `sequence`, `parallel`, `stagger` and `loop`. Put a `marker` at each moment the task names. `document.check` answers the plan, or every problem at its JSON pointer: fix them all, then check again; a composition hanim refuses (two recipes with effects on one object at once) is said there too. `document.render` with `frames` (8 is a good strip) gives the frames, a strip of them and a report with each frame's pixel hash: look at the whole course, not only its ends, as entrances appear only when they begin and later objects draw over earlier ones in the document's order. With `svg` each frame is written as SVG too: vectors at any size, to read exact positions, paths and colours rather than estimate them from pixels, and a frame's `islands` counts what had to stay pixels (none in the examples). The strip shows the motion asked for; keep the document, its samples and its strip's frame hashes as the record.",
+      doc: "Start from an example close to the task (`document.example`): each composed from hanim's recipe library. Write `<name>.animation.xdef.json`: the stage, and objects each with a stable id, a shape (`rect`, `circle`, `ellipse`, `polygon`, `star`, SVG `path` data, a `formula` in LaTeX — its terms nodes by address, a term's LaTeX written through `props` — or a `graph` of functions of x on axes); a `world` behind them is a 3D stage of nodes (box, sphere, cylinder, surface, axes or a glTF file) moved by `place_to`, `turn_to`, `turn_through`, `scale3_to`, `color3_to` and seen by a camera (`camera_orbit`, `camera_dolly`, `camera_look`), a fill or a stroke and where it stands. The program is steps: the recipes (entrances, exits, cues, idle loops, moves) for the common motions, `move_to`, `scale_to`, `morph` and the like with an ease or a spring for the rest, composed in `sequence`, `parallel`, `stagger` and `loop`. Put a `marker` at each moment the task names. `document.check` answers the plan, or every problem at its JSON pointer: fix them all, then check again; a composition hanim refuses (two recipes with effects on one object at once) is said there too. `document.render` with `frames` (8 is a good strip) gives the frames, a strip of them and a report with each frame's pixel hash: look at the whole course, not only its ends, as entrances appear only when they begin and later objects draw over earlier ones in the document's order. With `svg` each frame is written as SVG too: vectors at any size, to read exact positions, paths and colours rather than estimate them from pixels, and a frame's `islands` counts what had to stay pixels (none in the examples). The strip shows the motion asked for; keep the document, its samples and its strip's frame hashes as the record.",
       steps: [
         { op: "document.check", file: "studio/examples/bounce.animation.xdef.json" },
         { op: "document.render", file: "studio/examples/bounce.animation.xdef.json", out: "bounce", frames: 5 },

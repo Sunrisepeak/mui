@@ -196,6 +196,22 @@ std::map<std::string, std::string> Assets::texts() {
     return out;
 }
 
+std::map<std::string, std::string> Assets::files() {
+    std::map<std::string, std::string> out;
+    for (const Description& description : list())
+        if (store().has(description.hash)) out.emplace(description.hash, description.hash);
+    return out;
+}
+std::expected<std::string, std::string> Assets::file_bytes(std::string_view name) {
+    if (!files().contains(std::string(name))) return std::unexpected(std::format("no asset's block is `{}`", name));
+    return store().get(name);
+}
+std::expected<void, std::string> Assets::bring_file(std::string_view name, std::string_view bytes) {
+    if (name != "sha256:" + mlibs::hash::sha256_hex(bytes)) return std::unexpected(std::format("`{}` is not the hash of the bytes given", name));
+    if (auto kept = store().put(bytes); !kept) return std::unexpected(kept.error());
+    return {};
+}
+
 std::expected<std::string, std::string> Assets::apply(const std::map<std::string, std::string>& texts, Reason reason) {
     (void)reason;
     // Each read first, its block in the store: nothing is written unless all are.

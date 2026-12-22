@@ -137,6 +137,10 @@ public:
     [[nodiscard]] std::map<std::string, std::string> texts() override;
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
     [[nodiscard]] std::string state() override;
+    // The blocks the descriptions name, each by its hash; one kept only where its bytes have it.
+    [[nodiscard]] std::map<std::string, std::string> files() override;
+    [[nodiscard]] std::expected<std::string, std::string> file_bytes(std::string_view name) override;
+    std::expected<void, std::string> bring_file(std::string_view name, std::string_view bytes) override;
 
     // In the process: the descriptions, and a block's bytes.
     [[nodiscard]] std::vector<Description> list() const;

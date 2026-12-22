@@ -108,7 +108,7 @@ Frame held(const mlibs::image::Image& picture, const Shape& shape, double time, 
         const double part = number / 255;
         return !shape.swept ? part : part <= 0.04045 ? part / 12.92 : std::pow((part + 0.055) / 1.055, 2.4);
     };
-    double sum = 0, right_sum = 0, at_x = 0, at_y = 0, square = 0, length = 0;
+    double sum = 0, right_sum = 0, at_x = 0, at_y = 0, right_x = 0, right_y = 0, square = 0, length = 0;
     std::size_t crossed = 0;
     for (const double channel : shape.colour) length += (1 - of(channel)) * (1 - of(channel));
     for (int row = 0; row < height; ++row) {
@@ -118,13 +118,14 @@ Frame held(const mlibs::image::Image& picture, const Shape& shape, double time, 
             double there = 0;  // how far the pixel is on the way from white to the shape's colour
             for (std::size_t channel = 0; channel < 3; ++channel) there += (1 - of(pixel[channel])) * (1 - of(shape.colour[channel])) / length;
             const double right = covered(shape, column, row, time, rate);
-            sum += there, right_sum += right, at_x += there * (column + 0.5), at_y += there * (row + 0.5);
+            sum += there, right_sum += right, right_x += right * (column + 0.5), right_y += right * (row + 0.5), at_x += there * (column + 0.5), at_y += there * (row + 0.5);
             if (right > 0 && right < 1) square += (there - right) * (there - right), ++crossed, out.worst = std::max(out.worst, 255 * std::abs(there - right));
             if (right == 1)
                 for (std::size_t channel = 0; channel < 3; ++channel) out.colour = std::max(out.colour, std::abs(pixel[channel] - shape.colour[channel]));
         }
     }
-    const Place middle = shape.middle(time);
+    // Through a shutter, the middle of the light it was to give.
+    const Place middle = shape.swept ? Place{right_x / right_sum, right_y / right_sum} : shape.middle(time);
     out.edge = 255 * std::sqrt(square / static_cast<double>(std::max<std::size_t>(crossed, 1)));
     out.off = sum > 0 ? std::hypot(at_x / sum - middle.x, at_y / sum - middle.y) : std::hypot(width, height);
     out.amount = sum / right_sum;

@@ -217,7 +217,7 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
         out.materials.push_back(material);
         if (node.glow > 0 && node.reach > 0) {
             out.lit.push_back({.node = id, .material = material_at, .glow = static_cast<float>(node.glow), .reach = static_cast<float>(node.reach)});
-            static_cast<void>(out.scene.add(mrender::scene::Light{.id = out.lit.back().light(), .kind = mrender::scene::LightKind::point, .range = static_cast<float>(node.reach)}));
+            static_cast<void>(out.scene.add(mrender::scene::Light{.id = out.lit.back().light(), .kind = mrender::scene::LightKind::point, .range = static_cast<float>(node.reach), .highlight = !node.hidden}));
         }
         // What draws no mesh of its own stands as an anchor: a place its steps move, nothing seen.
         const auto anchored = [&]() -> bool {

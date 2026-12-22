@@ -116,6 +116,7 @@ struct Lamp {
     float range = 1, cone_cosine = 0;
     bool  physical = false;
     float inner_cosine = 2;
+    bool  highlight = true;  // `scene::Light::highlight`
     // What of its light comes `apart` away along `along` (of length 1, from the place toward the lamp): `near` is
     // windowed's 1 − (apart / range)², the passes taking its square as before.
     [[nodiscard]] float physical_share(float apart, Vec3 along) const noexcept {
@@ -510,7 +511,10 @@ struct Raster {
         const bool drawn = material.anisotropy > 0 && math::dot(drawn_out, drawn_out) > 0;
         if (options.environment.on) sent = sent + (drawn ? mirrored_drawn_out(material, options.environment, normal, drawn_out, toward_eye) : mirrored(material, options.environment, normal, toward_eye)) * (pictured ? shaded : 1.0f);
         sent = sent + shown_of_others(normal, place, toward_eye);
-        const auto highlight = [&](Vec3 toward_light, float facing) { return drawn ? reflected_drawn_out(material, normal, drawn_out, toward_eye, toward_light, facing) : reflected(material, normal, toward_eye, toward_light, facing); };
+        const auto highlight = [&](const Lamp& lamp, Vec3 toward_light, float facing) {
+            if (!lamp.highlight) return material.base * ((1.0f - std::clamp(material.metallic, 0.0f, 1.0f)) * (1.0f - std::clamp(material.transmission, 0.0f, 1.0f)) * facing);
+            return drawn ? reflected_drawn_out(material, normal, drawn_out, toward_eye, toward_light, facing) : reflected(material, normal, toward_eye, toward_light, facing);
+        };
         if (coated > 0) {
             if (!pictured) coat = math::scaled(math::scaled(reflected_ambient(layer), from_all_about(coat_normal)), reaching(open)) * shaded;
             if (options.environment.on) coat = coat + mirrored(layer, options.environment, coat_normal, toward_eye) * (pictured ? shaded : 1.0f);
@@ -521,9 +525,9 @@ struct Raster {
                 const float facing = -math::dot(normal, lamp.toward), coat_facing = coated > 0 ? -math::dot(coat_normal, lamp.toward) : 0.0f;
                 if (!(facing > 0) && !(coat_facing > 0)) continue;
                 if (options.shadows && !casters.empty() && hidden_from(lifted, -lamp.toward, std::numeric_limits<float>::max())) continue;
-                if (facing > 0) sent = sent + math::scaled(highlight(-lamp.toward, facing), lamp.colour);
+                if (facing > 0) sent = sent + math::scaled(highlight(lamp, -lamp.toward, facing), lamp.colour);
                 if (sheened && facing > 0) sheen = sheen + math::scaled(material.sheen, lamp.colour) * sheen_reflected(material.sheen_roughness, normal, toward_eye, -lamp.toward, facing);
-                if (coat_facing > 0) coat = coat + math::scaled(reflected(layer, coat_normal, toward_eye, -lamp.toward, coat_facing), lamp.colour);
+                if (coat_facing > 0 && lamp.highlight) coat = coat + math::scaled(reflected(layer, coat_normal, toward_eye, -lamp.toward, coat_facing), lamp.colour);
                 continue;
             }
             const Vec3 to = lamp.at - place;
@@ -536,9 +540,9 @@ struct Raster {
             if (options.shadows && !casters.empty() && hidden_from(lifted, along, apart)) continue;
             const float near = 1.0f - (apart / lamp.range) * (apart / lamp.range);
             const Vec3 arriving = lamp.colour * (lamp.physical ? lamp.physical_share(apart, along) : near * near);
-            if (facing > 0) sent = sent + math::scaled(highlight(along, facing), arriving);
+            if (facing > 0) sent = sent + math::scaled(highlight(lamp, along, facing), arriving);
             if (sheened && facing > 0) sheen = sheen + math::scaled(material.sheen, arriving) * sheen_reflected(material.sheen_roughness, normal, toward_eye, along, facing);
-            if (coat_facing > 0) coat = coat + math::scaled(reflected(layer, coat_normal, toward_eye, along, coat_facing), arriving);
+            if (coat_facing > 0 && lamp.highlight) coat = coat + math::scaled(reflected(layer, coat_normal, toward_eye, along, coat_facing), arriving);
         }
         if (!(coated > 0) && !sheened) return sent;
         if (sheened) {
@@ -1200,7 +1204,7 @@ void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, co
         if (lamp_count == lamps.size() || index >= scene.lights().size()) break;
         const scene::Light& light = scene.lights()[index];
         const LampShape shape = lamp_shape(light);
-        lamps[lamp_count++] = {light.kind, shape.colour, light.at, math::normalized(light.toward), std::max(light.range, 1e-6f), shape.cone_cosine, shape.physical, shape.inner_cosine};
+        lamps[lamp_count++] = {light.kind, shape.colour, light.at, math::normalized(light.toward), std::max(light.range, 1e-6f), shape.cone_cosine, shape.physical, shape.inner_cosine, light.highlight};
     }
     // What can cast a shadow: every instance of the scene with a tree, seen by this view or not.
     casters_.clear();

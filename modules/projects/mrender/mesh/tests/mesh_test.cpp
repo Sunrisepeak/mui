@@ -2492,4 +2492,27 @@ static UTest cases{"mrender.mesh", [] {
         expect(shown > 1 && middle > 52) << shown << middle << "to the right, as the wall is";
         expect(sent.reflected > 0 && sent.reflected < sent.reflection_rays && soft > 1) << soft;
     };
+
+    "a lamp no surface shows lights them as before and leaves no highlight"_test = [] {
+        const geom::ClusteredMesh floor = *geom::clustered(geom::box({8, 0.1f, 8}));
+        const std::array<const geom::ClusteredMesh*, 1> meshes{&floor};
+        const scene::View view{.view = math::look_at({0, 1.5f, 4}, {0, 0, 0}, {0, 1, 0}), .projection = math::perspective(0.7f, 1, 0.1f, 50.0f)};
+        const auto drawn = [&](bool highlight, float rough) {
+            const std::array<mesh::Material, 1> materials{mesh::Material{.base = {0.2f, 0.2f, 0.2f}, .roughness = rough}};
+            scene::Scene stage;
+            expect(stage.add(scene::Instance{.id = 1, .world = math::translation({0, -0.05f, 0}), .bounds = geom::bounds(floor.mesh)}).has_value());
+            expect(stage.add(scene::Light{.id = 2, .kind = scene::LightKind::point, .intensity = 2, .at = {0, 1.5f, -4}, .range = 20, .highlight = highlight}).has_value());
+            scene::Extracted seen;
+            scene::extract(stage, view, seen);
+            mesh::Targets targets;
+            targets.resize(64, 64);
+            mesh::Pass pass;
+            pass.draw(stage, seen, view, {.meshes = meshes, .materials = materials}, targets, {.background = {0, 0, 0}, .ambient = {0, 0, 0}});
+            float most = 0;
+            for (const math::Vec3& light : targets.light) most = std::max(most, light.x);
+            return most;
+        };
+        expect(drawn(true, 0.2f) > 4 * drawn(false, 0.2f)) << drawn(true, 0.2f) << drawn(false, 0.2f);
+        expect(eq(drawn(false, 0.2f), drawn(false, 0.6f)) && drawn(false, 0.2f) > 0.1f) << "what falls on it does not turn on how smooth it is";
+    };
 }};

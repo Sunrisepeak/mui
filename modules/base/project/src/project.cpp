@@ -53,7 +53,8 @@ Profile general() {
         constexpr std::array others{"CMakeLists.txt", "meson.build", "package.json", "Makefile", "xmake.lua", "BUILD.bazel", "BUILD", "conanfile.txt",
                                     "conanfile.py", "vcpkg.json", "premake5.lua", "SConstruct"};
         for (const auto& file : package.files)
-            if (std::ranges::contains(others, file))
+            // An npm package.json the package ships ([pack] include) is the product's own manifest, not a build's.
+            if (std::ranges::contains(others, file) && !(file == "package.json" && std::ranges::contains(package.packed, file)))
                 out.push_back({"general.manifest", where(package, file), std::format("{} is another build system's project file", file),
                                "describe the package in mcpp.toml alone (dependencies, targets, features); tools in [xlings.workspace]"});
     }});

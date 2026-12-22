@@ -84,6 +84,7 @@ UTest cases{"mlibs.project", [] {
         write(root / "mcpp.toml", "[workspace]\nmembers = [\"lib\"]\n");
         write(root / "lib" / "mcpp.toml", "[package]\nnamespace = \"demo\"\nname = \"other\"\n");
         write(root / "lib" / "CMakeLists.txt", "project(x)\n");
+        write(root / "lib" / "package.json", "{}\n");  // another build's: nothing ships it
         write(root / "lib" / "src" / "lib.cppm", "export module demo.lib;\n");
         write(root / "lib" / "src" / "lib_test.cpp", "int main() {}\n");
         write(root / "lib" / "tests" / "g_test.cpp", "#include <gtest/gtest.h>\n");
@@ -93,7 +94,13 @@ UTest cases{"mlibs.project", [] {
         const auto read = project::read(root);
         const std::array profiles{project::general(), project::workspace()};
         const auto findings = project::check(*read, profiles);
-        expect(has(findings, "general.manifest", "lib/CMakeLists.txt"));
+        expect(has(findings, "general.manifest", "lib/CMakeLists.txt") && has(findings, "general.manifest", "lib/package.json"));
+        // A package.json the package ships is an npm package's own manifest: the product, not another build's file.
+        const auto npm = temp_dir() / "npm";
+        write(npm / "mcpp.toml", "[package]\nname = \"npm\"\n[pack]\ninclude = [\"package.json\", \"js/**\"]\n");
+        write(npm / "package.json", "{\"name\": \"npm\"}\n");
+        const auto shipped = project::read(npm);
+        expect(shipped.has_value() && !has(project::check(*shipped, profiles), "general.manifest", "package.json"));
         expect(has(findings, "general.path-name", "lib/mcpp.toml"));
         expect(has(findings, "general.module-name", "lib/mcpp.toml"));
         expect(has(findings, "general.tests", "lib/src/lib_test.cpp") && has(findings, "general.tests", "lib/tests/g_test.cpp"));

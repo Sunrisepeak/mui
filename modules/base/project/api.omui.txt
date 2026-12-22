@@ -20,6 +20,7 @@ namespace mlibs::project {
     std::vector<std::string> dependencies;
     std::vector<std::string> path_dependencies;
     std::vector<std::string> files;
+    std::vector<std::string> packed;
     std::map<std::string, std::string> metadata;
     std::vector<std::string> domains;
     std::vector<Contribution> contributes;

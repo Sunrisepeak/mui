@@ -28,6 +28,11 @@ openmui = "0.5"
 kind = "bin"
 main = { from = "omui.entry.player/closure" }
 
+# What a package carries beside the program (omui package): the application as the player reads it, and the
+# manifest's JSON snapshot, which omui-launch reads. Files the scripts load from elsewhere are listed here.
+[pack]
+include = ["mcpp.toml", "mcpp.toml.json", "omui.config.ts", "app/**"]
+
 [dependencies]
 omui.entry.player = "{{self.version}}"
 

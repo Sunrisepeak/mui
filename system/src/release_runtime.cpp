@@ -3,6 +3,7 @@
 module meng.system.release;
 
 import std;
+import omui.cli;
 import omui.devtools.templates;
 import mcpplibs.os;
 import mlibs.hash;
@@ -271,6 +272,8 @@ int runtime(const fs::path& root, const RuntimeRelease& options) {
             fs::create_directories((apps / name / relative).parent_path(), error);
             if (auto made = os::fs::write(apps / name / relative, text); !made) return failed("apps", made.error().message());
         }
+        // As `omui package` leaves it: beside the manifest, its snapshot, which is what the launcher reads.
+        if (auto snapshot = omui::cli::write_snapshot(apps / name); !snapshot) return failed("apps", snapshot.error());
         const fs::path archive = apps / std::format("{}.tar.gz", name);
         if (auto made = run::output(root, "tar", {"-C", utf8(apps), "-czf", utf8(archive), name}); !made) return failed("apps", made.error());
         const auto bytes = fs::file_size(archive, error);

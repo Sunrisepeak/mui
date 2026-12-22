@@ -46,6 +46,7 @@ struct Package {
     std::vector<std::string> dependencies;  // every dependency's key, of every kind (dotted names as written)
     std::vector<std::string> path_dependencies;  // relative to the root, `/`-separated
     std::vector<std::string> files;      // the package's own files, from its directory, `/`-separated (not nested packages')
+    std::vector<std::string> packed;     // what `mcpp pack` carries beside its programs ([pack] include), as written
     std::map<std::string, std::string> metadata;  // [package.metadata.openmui]'s plain values; a table's as "table.key" (the table: "")
     // The domains it holds (`[package.metadata.openmui] domains = ["hanim", "ui"]`): what a workbench opening the
     // project activates its plugins for (a plugin's `activation.domains`).

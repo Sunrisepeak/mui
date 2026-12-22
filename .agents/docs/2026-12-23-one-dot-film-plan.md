@@ -97,15 +97,19 @@
 目录 `modules/projects/mstudio/examples/one-dot`：
 
 ```
-story.md                          故事与分镜
-one-dot.video.xdef.ts             成片：镜头的次序与长度、音乐的取段、音效的时刻
-shots/stage.ts                    共用的布景、灯光、人物与镜头语言
-shots/01-fall … 12-home.animation.xdef.ts   每个镜头一个模块，只写自己发生的事
-shots/figure.glb、wildflowers.weba          仅有的两个素材
-assets.md                         素材的来源与许可
+mcpp.toml          工程定义：入口 film = "src/film.ts"
+src/film.ts        成片：镜头的次序与长度、音乐的取段、音效的时刻
+src/stage.ts       共用的布景、灯光、人物与镜头语言
+src/shots/         每个镜头一个模块，只写自己发生的事
+src/sounds.ts      音效
+assets/            仅有的两个素材，与它们的来源和许可
+data/story.md      故事与分镜
+boards/            各阶段的样张
 ```
 
-每个文件都是 TypeScript 模块：可以用函数、循环与常量，可以互相引用；求值没有时钟、随机数与网络，同一份代码得到同一份数据，同一份数据画出同一幅画面。镜头的长度以音乐的小节为单位写一次，动画与剪辑都从那里取。整部片除两个素材外是约 25 KB 的代码，一条命令出片：`meng video render one-dot.video.xdef.ts`。
+目录是[标准布局](2026-12-23-project-code-data-design.md)的一个实例。
+
+每个文件都是 TypeScript 模块：可以用函数、循环与常量，可以互相引用；求值没有时钟、随机数与网络，同一份代码得到同一份数据，同一份数据画出同一幅画面。镜头的长度以音乐的小节为单位写一次，动画与剪辑都从那里取。整部片除两个素材外是约 25 KB 的代码，一条命令出片：`mstudio render`。`mstudio check` 先读完全部镜头、音效与剪辑，每个问题说出位置。
 
 每个镜头可以单独打开、修改、渲染，因此可以并行制作。人与 Agent 用同一套操作修改；每次修改可以预览、撤销，并记录是谁改的。
 
@@ -152,15 +156,15 @@ Meng Studio 要能完成一部片所需的全部工作：动画、场景、人�
 
 | 创作能力 | 归属 | 写成 | 编辑器 | 现状与缺口 |
 |---|---|---|---|---|
-| 平面动画、文字、公式 | `hanim` | `*.animation.xdef.ts` | 时间线、矢量、公式、状态机 | 已有，含物体之间的联动 |
+| 平面动画、文字、公式 | `hanim` | `animation({…})` | 时间线、矢量、公式、状态机 | 已有，含物体之间的联动 |
 | 三维场景 | `mrender`、`hanim.document` | 同上的 `world` | 三维场景 | 已有形体、立体文字、影子、日光与环境光；缺材质库与可复用的布景 |
 | 镜头 | `hanim` | 同上的步骤 | 三维场景、时间线 | 推、摇、环绕、跟随、平滑路径、变焦、移焦、手持已有 |
 | 人物动作 | `hanim.skeleton` | 同上的 `character` | 骨骼 | 动作、注视、触及、分层、沿路行走、呼吸、手指已有 |
 | 人物建模 | 新增，暂定 `mlibs.shape` 之上的参数化人体 | 待定 | 待定 | **没有**：目前只能导入 glTF |
 | 零件与硬表面建模 | `mlibs.shape` | `*.part.xdef.ts` | 零件设计器 | 实验 |
-| 音乐 | `meng.audio` | `*.music.xdef.ts` | **没有** | 作曲、合成与渲染已有 |
-| 音效 | `meng.audio` | `*.sound.xdef.ts` | **没有** | 合成与录音层已有 |
-| 剪辑 | `meng.video` | `*.video.xdef.ts` | **没有** | 本轮补上：多镜头、叠化、外部音乐取段与淡入淡出 |
+| 音乐 | `meng.audio` | `music({…})` | **没有** | 作曲、合成与渲染已有 |
+| 音效 | `meng.audio` | `sounds({…})` | **没有** | 合成与录音层已有 |
+| 剪辑 | `meng.video` | `film({…})` | **没有** | 本轮补上：多镜头、叠化、外部音乐取段与淡入淡出 |
 | 后处理 | `mrender.effect` | 镜头的 `look` | — | 辉光、快门、暗角、空气、调色与颗粒已有 |
 | 素材与许可 | `mstudio.assets` | `asset@1` | 素材 | 已有；缺音视频的导入 |
 | 制作过程 | `mstudio` 的回放 | `replay@1` | 回放 | 已有 |

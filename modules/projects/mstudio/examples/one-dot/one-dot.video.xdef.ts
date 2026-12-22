@@ -5,7 +5,7 @@ import { BAR, BARS } from "./shots/stage";
 const shots = Object.entries(BARS).map(([name, bars], index) => ({ animation: `shots/${String(index + 1).padStart(2, "0")}-${name}.animation.xdef.ts`, seconds: bars * BAR }));
 /** When a shot begins. */
 const begins = (name: keyof typeof BARS) => Object.keys(BARS).slice(0, Object.keys(BARS).indexOf(name)).reduce((sum, one) => sum + BARS[one as keyof typeof BARS] * BAR, 0);
-const silence = begins("flight") - 0.4;  // the light has left the hand
+const silence = begins("flight") - 1.15;  // the light has left the hand
 const lands = begins("light");
 
 /** A sound at a moment of a shot. */
@@ -31,7 +31,7 @@ export default defineVideo({
       heard("wake", "gathers", 0.4, { gain: 1.5 }),
       heard("touch", "shies", 1.35), heard("touch", "rests", 3.45, { gain: 0.34 }),
       ...steps("walk", 0.667, 1.7), heard("missing", "dark", 0, { gain: 0.5 }), ...steps("run", 0.333, 2.2, 0.1),
-      heard("throw", "leaves", 1.62), heard("flight", "soars", 0.15),
+      heard("throw", "leaves", 2.5), heard("flight", "soars", 0.15),
       heard("light", "lands", 0, { gain: 0.72 }), ...letters,
       heard("gone", "scatters", 0.95), heard("home", "gathers", 0.2, { gain: 1.2 }), heard("home", "rests", 2.4, { gain: 0.26 }),
     ],

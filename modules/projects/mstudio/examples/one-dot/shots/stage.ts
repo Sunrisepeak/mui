@@ -104,6 +104,8 @@ export const hand = (amount: number, rate: number, seconds = 0.5): Step => ({ do
 const NIGHT_SKY: [string, string] = ["#0b1430", "#02040a"];
 /** A sky the stones stand black against. */
 export const BEFORE_DAWN: [string, string] = ["#22357a", "#050a22"];
+/** The night the light goes up into: the stones still stand out from it. */
+export const DEEP_NIGHT: [string, string] = ["#101c48", "#03061a"];
 export const shot = (seconds: number, eye: NonNullable<NonNullable<Animation["world"]>["camera"]>, nodes: WorldNode[], steps: Step[], light: typeof MOON = MOON, sky: [string, string] = NIGHT_SKY): Animation => ({
   size: [1920, 804],
   background: sky,

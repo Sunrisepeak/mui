@@ -167,18 +167,16 @@ float world_length(const View& view, Viewport viewport, Vec3 world, float pixels
 
 std::optional<mlibs::geom::Ray> pointer_ray(const View& view, Viewport viewport, Point pixel) noexcept {
     if (!(viewport.width > 0) || !(viewport.height > 0)) return std::nullopt;
-    const auto back = mlibs::math::inverse(view.projection * view.view);
-    const auto eye_back = mlibs::math::inverse(view.view);
-    if (!back || !eye_back) return std::nullopt;
-    const float x = pixel.x / viewport.width * 2.0f - 1.0f, y = 1.0f - pixel.y / viewport.height * 2.0f;
-    // Two places of the pixel's line, at depths a quarter and three quarters of the way (either convention of depth has
-    // them between near and far); the way from the first to the second, turned to point away from the eye.
-    const Vec3 first = mlibs::math::point(*back, {x, y, 0.25f}), second = mlibs::math::point(*back, {x, y, 0.75f});
-    const Vec3 eye = mlibs::math::point(*eye_back, {0, 0, 0});
-    Vec3 along = mlibs::math::normalized(second - first);
-    if (mlibs::math::dot(along, first - eye) < 0) along = -along;
+    const auto unproject = mlibs::math::inverse(view.projection), camera = mlibs::math::inverse(view.view);
+    if (!unproject || !camera) return std::nullopt;
+    // A place of the pixel's line as the eye has it, the eye at 0: the way there is the ray's, whatever the depth. Not the way
+    // between two places in the world, which where the near end is a millionth of the way lose each other's figures.
+    const Vec3 there = mlibs::math::point(*unproject, {pixel.x / viewport.width * 2.0f - 1.0f, 1.0f - pixel.y / viewport.height * 2.0f, 0.5f});
+    const bool from_eye = view.projection.at(2, 3) != 0;  // a perspective's; without one every pixel looks straight ahead from its own place
+    const Vec3 ahead = from_eye ? mlibs::math::normalized(there.z > 0 ? -there : there) : Vec3{0, 0, -1};
+    const Vec3 along = mlibs::math::normalized(mlibs::math::direction(*camera, ahead));
     if (along == Vec3{} || !std::isfinite(along.x) || !std::isfinite(along.y) || !std::isfinite(along.z)) return std::nullopt;
-    return mlibs::geom::Ray{eye, along};
+    return mlibs::geom::Ray{mlibs::math::point(*camera, from_eye ? Vec3{} : Vec3{there.x, there.y, 0}), along};
 }
 
 bool Depth::hides(Point pixel, float z) const noexcept {

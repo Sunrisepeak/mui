@@ -128,7 +128,7 @@ static UTest cases{"host.sdl3.gpu.viewport.device", [] {
             }
         std::println("  depth: {} pixels both drew, worst {:.2e} of it, {} further than 1e-4; who drew: {} pixels name an object, {} name another than the reference's ({:.3f}%)", both, worst_depth, apart, named, other,
                      100.0 * static_cast<double>(other) / count);
-        expect(gt(both, std::size_t{10000}));
+        expect(gt(named, std::size_t{5000}) && eq(both, named)) << "a depth wherever something is drawn, and nowhere else";
         expect(lt(static_cast<double>(apart), 0.002 * static_cast<double>(both)));
         expect(lt(static_cast<double>(other), 0.001 * count)) << "an edge's pixels";
 

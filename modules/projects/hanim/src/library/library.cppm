@@ -38,7 +38,8 @@ struct MorphOptions {
     std::size_t max_route_segments = 4096;
     // First what goes, then what moves, then what comes (0: all of it through the whole course). Parts there at one end
     // alone (their fill's alpha 0 at the other) go within the first `apart` of the course and come within the last; what
-    // moves and changes shape does so from half of `apart` after the start to half of it before the end. At most 0.5.
+    // moves and changes shape does so from half of `apart` after the start to half of it before the end. At most 0.5;
+    // where nothing goes or comes, what moves has the whole course.
     double apart = 0;
 };
 // A typed partial target for one part. Empty part selects the object's unique

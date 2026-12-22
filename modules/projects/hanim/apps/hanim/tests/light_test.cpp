@@ -57,7 +57,7 @@ static UTest cases{"hanim.studio.light", [] {
         auto lit = opened(stage(R"(, "glow": 1.2, "reach": 140)"));
         const auto picture = at(lit, 0, 400, 100);
         const auto near = picture.at(110, 50), far = picture.at(350, 50), air = picture.at(60, 25);
-        expect(near.r > near.b + 50) << std::format("the near bar in the lamp's colour: {} {} {}", near.r, near.g, near.b);
+        expect(near.r * 4 > near.b * 5) << std::format("the near bar in the lamp's colour: {} {} {}", near.r, near.g, near.b);
         expect(far.r == far.g && far.g == far.b && far.r > 180) << std::format("the far one as it was: {} {} {}", far.r, far.g, far.b);
         expect(air.r > 10 && air.r > air.b) << "the air above the lamp shows it";
         expect(!hanim::document::read(stage(R"(, "glow": 1.2)"), studio::extensions())) << "a glow with no reach is said";

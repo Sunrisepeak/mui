@@ -251,7 +251,7 @@ public:
             problem(where, "a cloud is {\"form\": {\"sphere\": 1}, \"count\": 20000, \"size\": 0.012, \"color\": [\"#4488ff\", \"#ff66aa\"], \"light\": 1}");
             return result;
         }
-        keys(value, where, {"form", "count", "size", "color", "along", "light", "seed"});
+        keys(value, where, {"form", "count", "size", "color", "along", "light", "rim", "vary", "seed"});
         result.form = form(value["form"], where + "/form");
         if (value.contains("count")) result.count = static_cast<std::uint32_t>(number(value["count"], where + "/count", 1, 1'000'000).value_or(20000));
         if (value.contains("size")) result.size = number(value["size"], where + "/size", 1e-5, 1e3).value_or(0.012);

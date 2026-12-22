@@ -422,7 +422,6 @@ compile(Input from, Input to, MorphOptions options, bool property_only = false) 
     }
     auto result=std::make_shared<detail::ObjectMorphData>();
     result->translation_path=options.translation_path;
-    result->apart=options.apart;
     result->ids.reserve(count); result->parts.reserve(count); result->states.reserve(count);
     for (std::size_t i=0;i<count;++i) {
         const auto& x=from.parts[i]; const auto& y=to.parts[matched[i]];
@@ -441,6 +440,8 @@ compile(Input from, Input to, MorphOptions options, bool property_only = false) 
         result->ids.push_back(x.id);
         result->parts.push_back({{},x.ref,y.ref,x.parent,result->contours.size(),plans->size()});
         result->states.push_back({x.local,y.local,x.fill,y.fill,x.stroke,y.stroke,x.fill_rule,y.fill_rule});
+        // Something goes or comes: the course is shared out.
+        if(x.fill && y.fill && !x.contours.empty() && (x.fill->a>0)!=(y.fill->a>0))result->apart=options.apart;
         std::optional<bool> reversed;
         // Pairs first: a grown contour runs the way their targets were turned.
         for (std::size_t j=0;j<plans->size();++j) {

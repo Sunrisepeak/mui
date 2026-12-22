@@ -217,11 +217,6 @@ void SceneViewport::cut(const mrender::scene::View& view, int height) const {
     shapes_.cut(standing_, world_, view, height);
 }
 
-std::pair<math::Mat4, geom::Box3> SceneViewport::box_of(const Object& object) const {
-    const geom::Shape* shape = shape_of(object);
-    return {viewport::matrix_of(object, target()), shape ? shape->bounds() : geom::Box3{}};
-}
-
 void SceneViewport::ensure_picture(mlibs::rhi::Device* device) const {
     const int width = std::clamp(static_cast<int>(std::lround(drawn_.width * scale_)), 1, 4096);
     const int height = std::clamp(static_cast<int>(std::lround(drawn_.height * scale_)), 1, 4096);
@@ -230,7 +225,6 @@ void SceneViewport::ensure_picture(mlibs::rhi::Device* device) const {
     if (drawn_revision_ == revision_ && same_size && (by_device ? drawn_on_device() : (!pixels_.empty() && !drawn_on_device()))) return;
     rendered_ = {static_cast<float>(width), static_cast<float>(height)};
     cut(camera_view({static_cast<float>(width), static_cast<float>(height)}), height);
-    if (mask_.size() != static_cast<std::size_t>(width) * static_cast<std::size_t>(height)) mask_.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0);
     if (by_device && draw_on_device(*device, width, height)) {
         drawn_revision_ = revision_;
         ++drawn_count_;
@@ -391,55 +385,38 @@ Value SceneViewport::shown_at(Point local, Size) const {
 
 // ── The picture ──
 
-void SceneViewport::outline(mrender::DisplayList& out, const Object& object, const mrender::scene::View& view, Color colour, float width) const {
-    const std::uint64_t number = viewport::instance_number(object.id);
-    const ov::Viewport px{rendered_.width, rendered_.height};
-    const int wide = static_cast<int>(rendered_.width), high = static_cast<int>(rendered_.height);
-    // Only where the object can be: its box's corners on the picture, a margin about them (all of them in
-    // front of the eye; else the whole picture). What the silhouette costs is the object's size.
-    ov::Window window{0, 0, wide, high};
-    const auto [stands, box] = box_of(object);
-    {
-        float low_x = 1e9f, low_y = 1e9f, high_x = -1e9f, high_y = -1e9f;
-        bool ahead = !box.empty();
-        for (std::size_t corner = 0; corner < 8 && ahead; ++corner) {
-            const auto at = ov::project(view, px, math::point(stands, {(corner & 1) ? box.high.x : box.low.x, (corner & 2) ? box.high.y : box.low.y, (corner & 4) ? box.high.z : box.low.z}));
-            ahead = at.ahead;
-            low_x = std::min(low_x, at.at.x), low_y = std::min(low_y, at.at.y), high_x = std::max(high_x, at.at.x), high_y = std::max(high_y, at.at.y);
-        }
-        if (ahead) {
-            const int x0 = std::clamp(static_cast<int>(std::floor(low_x)) - 3, 0, wide), y0 = std::clamp(static_cast<int>(std::floor(low_y)) - 3, 0, high);
-            const int x1 = std::clamp(static_cast<int>(std::ceil(high_x)) + 3, 0, wide), y1 = std::clamp(static_cast<int>(std::ceil(high_y)) + 3, 0, high);
-            window = {x0, y0, x1 - x0, y1 - y0};
-        }
-    }
-    const std::size_t row_pixels = static_cast<std::size_t>(wide);
-    const auto marks = [&](std::uint8_t value) {
-        for (int y = window.y; y < window.y + window.height; ++y)
-            for (int x = window.x; x < window.x + window.width; ++x) {
-                const std::size_t index = static_cast<std::size_t>(y) * row_pixels + static_cast<std::size_t>(x);
-                if (value == 0) mask_[index] = 0;
-                else if (instance_at(index) == number) mask_[index] = 1;
-            }
-    };
-    marks(1);
-    ov::outline_mask(out, wide, high, mask_, colour, width, ov::outline_node(number), window);
-    marks(0);
-}
-
-void SceneViewport::outline_part(mrender::DisplayList& out, const Object& object, std::string_view part, const mrender::scene::View& view, Color colour, float width) const {
+void SceneViewport::outline(mrender::DisplayList& out, const Object& object, std::optional<std::string_view> part, const mrender::scene::View& view, Color colour, float width) const {
     const std::uint64_t number = viewport::instance_number(object.id);
     const geom::Shape* shape = shape_of(object);
-    const geom::Drawn* drawn = shapes_.drawn(number);
+    const auto drawn = shapes_.drawn(number);
     const auto* standing = world_.find(number);
-    if (!shape || !drawn || !standing) return;
-    const ov::Depth depth = depth_of_picture();
-    for (const std::uint32_t one : geom::parts_of(drawn->mesh)) {
-        if (shape->part_name(one) != part) continue;
-        for (const auto& side : geom::border_of(drawn->mesh, one))
-            ov::line(out, view, {rendered_.width, rendered_.height}, math::point(standing->world, drawn->mesh.mesh.positions[side[0]]), math::point(standing->world, drawn->mesh.mesh.positions[side[1]]),
-                     {.colour = colour, .width = width, .behind = 0.3f, .round = true}, depth);
+    const auto into = standing ? math::inverse(standing->world) : std::nullopt;
+    if (!shape || !drawn || !into) return;
+    if (joined_[0].mesh != drawn) {
+        std::swap(joined_[0], joined_[1]);
+        if (joined_[0].mesh != drawn) joined_[0] = {drawn, geom::places_of(drawn->mesh.mesh)};
     }
+    // The triangles it goes round: the part's, or those that face the eye.
+    const geom::Mesh& mesh = drawn->mesh.mesh;
+    std::vector<std::uint8_t> chosen(mesh.triangles());
+    const math::Vec3 eye = math::point(*into, math::narrowed(eye_place(props.yaw, props.pitch, props.distance)));
+    for (const geom::Cluster& cluster : drawn->mesh.clusters) {
+        const std::size_t first = cluster.first_index / 3;
+        if (part) {
+            if (shape->part_name(cluster.part) == *part) std::fill_n(chosen.begin() + static_cast<std::ptrdiff_t>(first), cluster.triangle_count, std::uint8_t{1});
+            continue;
+        }
+        for (std::size_t triangle = first; triangle < first + cluster.triangle_count; ++triangle) {
+            const math::Vec3 one = mesh.positions[mesh.indices[triangle * 3]], two = mesh.positions[mesh.indices[triangle * 3 + 1]], three = mesh.positions[mesh.indices[triangle * 3 + 2]];
+            chosen[triangle] = math::dot(math::cross(two - one, three - one), eye - one) > 0;
+        }
+    }
+    std::vector<std::vector<math::Vec3>> ways;
+    for (const std::vector<std::uint32_t>& rim : geom::rims_of(mesh, joined_[0].places, chosen)) {
+        std::vector<math::Vec3>& way = ways.emplace_back();
+        for (const std::uint32_t corner : rim) way.push_back(math::point(standing->world, mesh.positions[corner]));
+    }
+    ov::outline(out, view, {rendered_.width, rendered_.height}, ways, {.colour = colour, .width = width, .behind = 0.25f}, depth_of_picture(), ov::outline_node(number));
 }
 
 void SceneViewport::paint(PaintContext& ctx) const {
@@ -461,7 +438,6 @@ void SceneViewport::paint(PaintContext& ctx) const {
     out.push_transform(mlibs::geom::Affine::scale(1.0f / scale_, 1.0f / scale_));
     const mrender::scene::View view = camera_view({rendered_.width, rendered_.height});
     const ov::Viewport px{rendered_.width, rendered_.height};
-    const ov::Depth depth = depth_of_picture();
     // The grid is in the picture (the pass over it: `mrender.overlay`'s `paint_grid`, on the device `mrender.overlay.gpu`'s),
     // hidden by the depth where it was drawn; its part is here for the references of the node's parts.
     if (props.grid) ctx.part({.role = "grid", .reference = "grid", .allocation = whole}, [] {});
@@ -471,19 +447,13 @@ void SceneViewport::paint(PaintContext& ctx) const {
     if (const Object* under = pointed ? model_.find(*pointed) : nullptr; under && !under->hidden)
         ctx.part({.role = "outline", .id = "pointed", .reference = under->id, .allocation = whole}, [&] {
             const Color faint = theme.color("accent").with_alpha(0.6f);
-            if (const auto part = viewport::parse_part(pointed_)) outline_part(out, *under, part->second, view, faint, 1.5f * scale_);
-            else outline(out, *under, view, faint, 1.5f * scale_);
+            const auto part = viewport::parse_part(pointed_);
+            outline(out, *under, part ? std::optional<std::string_view>(part->second) : std::nullopt, view, faint, 1.5f * scale_);
         });
-    if (const auto part = viewport::parse_part(props.selected); part && object && !object->hidden) {
-        ctx.part({.role = "outline", .id = props.selected, .reference = object->id, .allocation = whole}, [&] { outline_part(out, *object, part->second, view, theme.color("accent"), 2.5f * scale_); });
-    } else if (object && !object->hidden) {
-        // The silhouette of what was drawn there, in the accent; the box round it, fainter, and dimmer behind a surface.
-        const Color accent = theme.color("accent");
-        ctx.part({.role = "outline", .id = props.selected, .reference = object->id, .allocation = whole}, [&] {
-            outline(out, *object, view, accent, 2 * scale_);
-            const auto [stands, box] = box_of(*object);
-            if (!box.empty()) ov::outline_box(out, view, px, stands, box, {.colour = accent.with_alpha(0.7f), .width = scale_, .behind = 0.25f}, depth);
-        });
+    if (object && !object->hidden) {
+        const auto part = viewport::parse_part(props.selected);
+        ctx.part({.role = "outline", .id = props.selected, .reference = object->id, .allocation = whole},
+                 [&] { outline(out, *object, part ? std::optional<std::string_view>(part->second) : std::nullopt, view, theme.color("accent"), 2 * scale_); });
         if (props.handles && !props.disabled) {
             ctx.part({.role = "handle", .id = props.selected, .reference = object->id, .allocation = whole}, [&] {
                 manipulator_ = manipulator_for(*object);

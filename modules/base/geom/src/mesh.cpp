@@ -137,34 +137,92 @@ std::vector<std::uint32_t> parts_of(const ClusteredMesh& mesh) {
     return out;
 }
 
-std::vector<std::array<std::uint32_t, 2>> border_of(const ClusteredMesh& mesh, std::uint32_t part) {
-    // A side by its two places, the lower first, with how it goes round: two triangles that share it go along it opposite
-    // ways, whichever of a place's corners they name it by.
-    using Place = std::array<float, 3>;
-    struct Side {
-        Place                        low, high;
-        std::array<std::uint32_t, 2> named;
-        int                          way = 1;
-    };
-    const auto place = [&](std::uint32_t index) { const Vec3 at = mesh.mesh.positions[index]; return Place{at.x, at.y, at.z}; };
-    std::vector<Side> sides;
-    for (const Cluster& cluster : mesh.clusters) {
-        if (cluster.part != part) continue;
-        for (std::size_t first = cluster.first_index; first < cluster.first_index + static_cast<std::size_t>(cluster.triangle_count) * 3; first += 3)
-            for (std::size_t side = 0; side < 3; ++side) {
-                const std::array<std::uint32_t, 2> named{mesh.mesh.indices[first + side], mesh.mesh.indices[first + (side + 1) % 3]};
-                const Place from = place(named[0]), to = place(named[1]);
-                if (from != to) sides.push_back(from < to ? Side{from, to, named, 1} : Side{to, from, named, -1});
-            }
+namespace {
+
+// A table of numbers by a key, open addressing, no more than half full: the same order of asking, the same table.
+class Table {
+public:
+    static constexpr std::uint64_t none = ~std::uint64_t{0};
+    explicit Table(std::size_t most) : keys_(std::bit_ceil(most * 2 + 2), none), values_(keys_.size()) {}
+    // Where the key is or would be.
+    [[nodiscard]] std::size_t slot(std::uint64_t key) const noexcept {
+        std::size_t at = static_cast<std::size_t>((key * 0x9E3779B97F4A7C15u) >> 20) & (keys_.size() - 1);
+        while (keys_[at] != none && keys_[at] != key) at = (at + 1) & (keys_.size() - 1);
+        return at;
     }
-    std::ranges::sort(sides, {}, [](const Side& one) { return std::tie(one.low, one.high); });
-    std::vector<std::array<std::uint32_t, 2>> out;
-    for (std::size_t first = 0; first < sides.size();) {
-        std::size_t next = first;
-        int open = 0;
-        for (; next < sides.size() && sides[next].low == sides[first].low && sides[next].high == sides[first].high; ++next) open += sides[next].way;
-        if (open != 0) out.push_back(sides[first].named);
-        first = next;
+    std::vector<std::uint64_t> keys_;
+    std::vector<std::uint32_t> values_;
+};
+
+}  // namespace
+
+std::vector<std::uint32_t> places_of(const Mesh& mesh) {
+    std::vector<std::uint32_t> out(mesh.positions.size());
+    // The first corner of each kind of place, those of one key one after another.
+    std::vector<std::uint32_t> next(mesh.positions.size(), 0xffffffffu);
+    Table first(mesh.positions.size());
+    for (std::uint32_t corner = 0; corner < out.size(); ++corner) {
+        const Vec3 at = mesh.positions[corner];
+        const auto bits = [](float value) { return std::bit_cast<std::uint32_t>(value + 0.0f); };  // −0 as 0
+        std::uint64_t key = (static_cast<std::uint64_t>(bits(at.x)) * 0x9E3779B97F4A7C15u) ^ (static_cast<std::uint64_t>(bits(at.y)) * 0xC2B2AE3D27D4EB4Fu) ^ (static_cast<std::uint64_t>(bits(at.z)) << 21);
+        if (key == Table::none) --key;
+        const std::size_t slot = first.slot(key);
+        out[corner] = corner;
+        if (first.keys_[slot] == Table::none) {
+            first.keys_[slot] = key, first.values_[slot] = corner;
+            continue;
+        }
+        std::uint32_t other = first.values_[slot];
+        while (!(mesh.positions[other] == at) && next[other] != 0xffffffffu) other = next[other];
+        if (mesh.positions[other] == at) out[corner] = other;
+        else next[other] = corner;
+    }
+    return out;
+}
+
+std::vector<std::vector<std::uint32_t>> rims_of(const Mesh& mesh, std::span<const std::uint32_t> places, std::span<const std::uint8_t> chosen) {
+    // Each side as it goes round its triangle; met the other way by a neighbour, neither is on the rim.
+    const auto count = static_cast<std::size_t>(std::ranges::count_if(chosen, [](std::uint8_t one) { return one != 0; }));
+    Table open(count * 3);
+    std::vector<std::uint8_t> live(open.keys_.size());
+    for (std::uint32_t triangle = 0; triangle < mesh.triangles() && triangle < chosen.size(); ++triangle) {
+        if (!chosen[triangle]) continue;
+        const std::array<std::uint32_t, 3> at{places[mesh.indices[triangle * 3]], places[mesh.indices[triangle * 3 + 1]], places[mesh.indices[triangle * 3 + 2]]};
+        if (at[0] == at[1] || at[1] == at[2] || at[2] == at[0]) continue;
+        for (std::size_t side = 0; side < 3; ++side) {
+            const std::uint64_t from = at[side], to = at[(side + 1) % 3];
+            const std::size_t back = open.slot(to << 32 | from);
+            if (open.keys_[back] != Table::none && live[back]) {
+                live[back] = 0;
+                continue;
+            }
+            const std::size_t slot = open.slot(from << 32 | to);
+            open.keys_[slot] = from << 32 | to, live[slot] = 1;
+        }
+    }
+    // What is left, by where each begins; then end to end from the lowest corner on.
+    std::vector<std::array<std::uint32_t, 2>> sides;
+    for (std::size_t slot = 0; slot < open.keys_.size(); ++slot)
+        if (live[slot]) sides.push_back({static_cast<std::uint32_t>(open.keys_[slot] >> 32), static_cast<std::uint32_t>(open.keys_[slot])});
+    std::ranges::sort(sides);
+    std::vector<std::uint8_t> used(sides.size());
+    std::vector<std::vector<std::uint32_t>> out;
+    for (std::size_t first = 0; first < sides.size(); ++first) {
+        if (used[first]) continue;
+        std::vector<std::uint32_t>& rim = out.emplace_back();
+        for (std::size_t side = first; side < sides.size() && !used[side];) {
+            used[side] = 1;
+            rim.push_back(sides[side][0]);
+            const std::uint32_t to = sides[side][1];
+            if (to == rim.front()) break;
+            auto on = std::ranges::lower_bound(sides, to, {}, [](const auto& one) { return one[0]; });
+            while (on != sides.end() && (*on)[0] == to && used[static_cast<std::size_t>(on - sides.begin())]) ++on;
+            if (on == sides.end() || (*on)[0] != to) {
+                rim.push_back(to);
+                break;
+            }
+            side = static_cast<std::size_t>(on - sides.begin());
+        }
     }
     return out;
 }

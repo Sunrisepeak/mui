@@ -83,9 +83,9 @@ void Shapes::cut(std::span<const Standing> standing, scene::Scene& scene, const 
     for (const auto& one : places_) meshes_.push_back(one ? &one->mesh : &nothing());
 }
 
-const geom::Drawn* Shapes::drawn(scene::Id id) const noexcept {
+std::shared_ptr<const geom::Drawn> Shapes::drawn(scene::Id id) const noexcept {
     const auto kept = kept_.find(id);
-    return kept == kept_.end() ? nullptr : kept->second.drawn.get();
+    return kept == kept_.end() ? nullptr : kept->second.drawn;
 }
 
 std::optional<std::uint32_t> Shapes::part(const scene::Scene& scene, scene::Id id, const geom::Ray& ray) const {

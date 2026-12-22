@@ -201,6 +201,34 @@ static UTest cases{"mlibs.geom form", [] {
         expect(eq(names.size(), std::size_t{3}));
     };
 
+    "the rim of some triangles: a face's four sides, the six a box is seen by from a corner, a post's two circles"_test = [] {
+        const auto along = [](const geom::Drawn& drawn, const std::vector<std::uint32_t>& rim) {
+            double sum = 0;
+            for (std::size_t at = 0; at < rim.size(); ++at) sum += length(corner(drawn, rim[(at + 1) % rim.size()]) - corner(drawn, rim[at]));
+            return sum;
+        };
+        for (const double away : {50.0, 1.5}) {  // cut nowhere, and cut closely about a corner
+            const Vec3d eye{away, away * 0.9, away * 0.8};
+            const auto box = geom::shape_of(Form::box)->drawn_for({.eye = eye, .pixels = 900, .nearest = 1e-6}, nullptr);
+            const auto& mesh = box->mesh.mesh;
+            const auto places = geom::places_of(mesh);
+            std::vector<std::uint8_t> top(mesh.triangles()), facing(mesh.triangles());
+            for (std::uint32_t triangle = 0; triangle < mesh.triangles(); ++triangle) {
+                const std::uint32_t part = geom::part_of(box->mesh, triangle);
+                top[triangle] = part == 2, facing[triangle] = part == 0 || part == 2 || part == 4;  // right, top, front
+            }
+            const auto one = geom::rims_of(mesh, places, top), seen = geom::rims_of(mesh, places, facing);
+            expect(fatal(one.size() == 1 && seen.size() == 1)) << one.size() << " " << seen.size();
+            expect(std::abs(along(*box, one[0]) - 4) < 1e-5 && std::abs(along(*box, seen[0]) - 6) < 1e-5) << along(*box, seen[0]);
+            const auto post = geom::shape_of(Form::cylinder)->drawn_for({.eye = eye, .pixels = 900, .nearest = 1e-6}, nullptr);
+            std::vector<std::uint8_t> side(post->mesh.mesh.triangles());
+            for (std::uint32_t triangle = 0; triangle < side.size(); ++triangle) side[triangle] = geom::part_of(post->mesh, triangle) == 0;
+            const auto circles = geom::rims_of(post->mesh.mesh, geom::places_of(post->mesh.mesh), side);
+            expect(eq(circles.size(), std::size_t{2}));
+            for (const auto& circle : circles) expect(std::abs(along(*post, circle) - std::numbers::pi) < 0.02);
+        }
+    };
+
     "a shape someone else keeps is asked the same: a saddle, cut as its keeper knows how; and a mesh is one, the same for every view"_test = [] {
         // y = x² − z² over a square: its keeper cuts it by its own bend.
         struct Saddle final : geom::Shape {

@@ -119,10 +119,9 @@ private:
     [[nodiscard]] const mlibs::geom::Shape* shape_of(const viewport::Object& object) const noexcept;  // none: the owner gave no such one
     [[nodiscard]] std::shared_ptr<const mlibs::geom::Shape> kept_shape_of(const viewport::Object& object) const noexcept;
     [[nodiscard]] std::optional<std::size_t> pixel_at(Point local) const noexcept;  // of the picture, none outside it
-    // An object's silhouette as it was drawn, a line of `width` physical pixels about it.
-    void outline(mrender::DisplayList& out, const viewport::Object& object, const mrender::scene::View& view, Color colour, float width) const;
-    // An object's own box, wherever the view ends: where it stands, and how large it is.
-    [[nodiscard]] std::pair<mlibs::math::Mat4, mlibs::geom::Box3> box_of(const viewport::Object& object) const;
+    // A line round an object's silhouette, or, with `part`, round that part of it by the name its shape gives it: from the
+    // mesh that is drawn, `width` physical pixels wide; fainter where something else stands before it.
+    void outline(mrender::DisplayList& out, const viewport::Object& object, std::optional<std::string_view> part, const mrender::scene::View& view, Color colour, float width) const;
     // The picture drawn on `device` (false: it could not be, and the reference draws it); `width` × `height` physical pixels.
     [[nodiscard]] bool draw_on_device(mlibs::rhi::Device& device, int width, int height) const;
     [[nodiscard]] bool wants_device(mlibs::rhi::Device* device) const;  // there is one, and what the frame asks of it is what it does
@@ -132,8 +131,6 @@ private:
     [[nodiscard]] mrender::mesh::Options options_of_frame() const;
     [[nodiscard]] std::uint64_t instance_at(std::size_t pixel) const noexcept;  // the instance's number that drew a pixel: 0 for none
     [[nodiscard]] const viewport::Object* chosen() const;           // the object chosen, or the one a part of which is
-    // The border of a part of an object, by the name its shape gives it: a line of `width` physical pixels along it.
-    void outline_part(mrender::DisplayList& out, const viewport::Object& object, std::string_view part, const mrender::scene::View& view, Color colour, float width) const;
     // What a press at a place would choose: the object there, or, where parts are picked, the part of it that has a name.
     [[nodiscard]] std::string address_at(Point local) const;
     // Applies one edit, gives the scene out (the property, `edited`) and answers how it is taken back.
@@ -194,7 +191,12 @@ private:
     struct OnDevice;
     mutable std::unique_ptr<OnDevice> device_;               // the host's device and what is made on it, once there is one
     mutable std::uint64_t      device_number_ = 0;     // its picture's number (Services::add_device_picture)
-    mutable std::vector<std::uint8_t> mask_;           // the chosen object's silhouette, only ever marked inside its window
+    // What an outline is worked out from, for the mesh it was last made of: which of its corners are one place.
+    struct Joined {
+        std::shared_ptr<const mlibs::geom::Drawn> mesh;
+        std::vector<std::uint32_t>                places;
+    };
+    mutable std::array<Joined, 2> joined_;             // of the chosen object and of the one under the pointer, the latest first
     mutable std::uint64_t      drawn_revision_ = 0, drawn_count_ = 0;
     mutable Size               drawn_{};
     mutable float              scale_ = 1;

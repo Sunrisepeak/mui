@@ -27,13 +27,13 @@ export default defineVideo({
     sounds: "one-dot.sound.xdef.ts",
     effects: [{ kind: "reverb", size: 0.92, damping: 0.3, predelay: 0.02, wet: 0.35, dry: 0.9 }],  // one wide place, all water
     cues: [
-      heard("fall", "falls", 0.5), heard("fall", "strikes", 2.3),
-      heard("wake", "gathers", 0.4),
-      heard("touch", "shies", 1.35), heard("touch", "rests", 3.45),
-      ...steps("walk", 0.667, 0.8), heard("missing", "dark", 0), ...steps("run", 0.333, 1.1, 0.1),
+      heard("fall", "falls", 0.5), heard("fall", "strikes", 2.3, { gain: 0.36 }),
+      heard("wake", "gathers", 0.4, { gain: 1.5 }),
+      heard("touch", "shies", 1.35), heard("touch", "rests", 3.45, { gain: 0.34 }),
+      ...steps("walk", 0.667, 1.7), heard("missing", "dark", 0, { gain: 0.5 }), ...steps("run", 0.333, 2.2, 0.1),
       heard("throw", "leaves", 1.62), heard("flight", "soars", 0.15),
-      heard("light", "lands", 0), ...letters,
-      heard("gone", "scatters", 0.95), heard("home", "gathers", 0.2, { gain: 0.7 }), heard("home", "rests", 2.4, { gain: 0.8 }),
+      heard("light", "lands", 0, { gain: 0.72 }), ...letters,
+      heard("gone", "scatters", 0.95), heard("home", "gathers", 0.2, { gain: 1.2 }), heard("home", "rests", 2.4, { gain: 0.26 }),
     ],
     // "Wildflowers" by Scott Buckley, released under CC-BY 4.0, www.scottbuckley.com.au: four parts of it (assets.md).
     laid: [

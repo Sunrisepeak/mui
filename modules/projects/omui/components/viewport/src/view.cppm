@@ -16,12 +16,15 @@ import :model;
 
 export namespace omui {
 
-// What an owner gives the viewport beyond the four unit meshes the scene's objects name: its own meshes and
-// materials (an object's `mesh` and `material` numbers count from the first of them), the textures they name, and
-// how its frame is lit (the background, the light from everywhere, fog). Kept by the owner while the viewport shows it.
+// What an owner gives the viewport beyond the four forms the scene's objects name: its own shapes and materials (an
+// object's `mesh` and `material` numbers count from the first of them), the textures they name, and how its frame is
+// lit (the background, the light from everywhere, fog). A shape is a mesh (`geom::shape_of(mesh)`) or anything that
+// cuts itself for the view: a kernel's solid (`mlibs::geom::Shape`). Kept by the owner while the viewport shows it.
 struct SceneViewportSource {
-    mrender::mesh::Assets  assets;
-    mrender::mesh::Options options;
+    std::vector<std::shared_ptr<const mlibs::geom::Shape>> shapes;
+    std::span<const mrender::mesh::Material>               materials;
+    std::span<const mrender::mesh::Texture* const>         textures;
+    mrender::mesh::Options                                 options;
 };
 
 class SceneViewport : public SceneViewportContract<SceneViewport> {
@@ -41,7 +44,8 @@ public:
     [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
     [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
     ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
-    // What is at a pixel of the picture (`frame.at`): the object that drew it, or the handle over it.
+    // What is at a pixel of the picture (`frame.at`): the object that drew it and the part of its shape there ("top",
+    // "side", or what its kernel calls it), or the handle over it.
     [[nodiscard]] Value shown_at(Point local, Size size) const;
 
     ActResult select(ActContext& ctx, const Value& item);
@@ -63,7 +67,7 @@ public:
     ActResult pan(ActContext& ctx, const PanArgs& args);
     ActResult frame_selected(ActContext& ctx);
 
-    // The owner's meshes and materials, or none (the four unit meshes alone). Not owned: it outlives its use.
+    // The owner's shapes and materials, or none (the four forms alone). Not owned: it outlives its use.
     void use(const SceneViewportSource* source);
 
     // The scene as it is now, and what its value said was wrong (empty: nothing).
@@ -78,6 +82,9 @@ public:
     [[nodiscard]] mlibs::math::Vec3d target() const noexcept { return {props.x, props.y, props.z}; }
     // The object whose pixel this is (its id), none for the background.
     [[nodiscard]] std::optional<std::string> object_at(Point local) const;
+    // The part of that object's shape there: its number, which its shape gives a name (`Shape::part_name`) and which is the
+    // same for every view.
+    [[nodiscard]] std::optional<std::uint32_t> part_at(Point local) const;
     // The handle of the chosen object under a point, and where the middle of a handle or object is (`object.<id>`,
     // `handle.<name>`) in the node's coordinates.
     [[nodiscard]] mrender::overlay::Handle handle_at(Point local) const;
@@ -106,7 +113,12 @@ private:
     void changed_picture();   // the picture changes too
     void rebuild_world();
     void ensure_picture(mlibs::rhi::Device* device) const;
-    void fit(const mrender::scene::View& view, int height) const;  // each form's mesh for this view
+    void fit(const mrender::scene::View& view, int height) const;  // each shape's mesh for this view
+    [[nodiscard]] const mlibs::geom::Shape* shape_of(const viewport::Object& object) const noexcept;  // none: the owner gave no such one
+    [[nodiscard]] std::shared_ptr<const mlibs::geom::Shape> kept_shape_of(const viewport::Object& object) const noexcept;
+    [[nodiscard]] std::optional<std::size_t> pixel_at(Point local) const noexcept;  // of the picture, none outside it
+    // An object's silhouette as it was drawn, a line of `width` physical pixels about it.
+    void outline(mrender::DisplayList& out, const viewport::Object& object, const mrender::scene::View& view, Color colour, float width) const;
     // An object's own box, wherever the view ends: where it stands, and how large it is.
     [[nodiscard]] std::pair<mlibs::math::Mat4, mlibs::geom::Box3> box_of(const viewport::Object& object) const;
     // The picture drawn on `device` (false: it could not be, and the reference draws it); `width` × `height` physical pixels.
@@ -169,8 +181,8 @@ private:
     std::string                problem_;
     Drag                       drag_;
     mrender::overlay::Handle   hovered_ = mrender::overlay::Handle::none;
+    std::string                pointed_;               // the object under the pointer, its id
     const SceneViewportSource* source_ = nullptr;
-    std::vector<mlibs::geom::Box3> source_bounds_;  // its meshes', each worked out once
     std::uint64_t              number_ = 0;            // the picture's number (Services::add_picture)
     std::uint64_t              revision_ = 1;          // what the picture shows changed
     struct OnDevice;
@@ -186,20 +198,16 @@ private:
     mutable std::vector<mrender::raster::Rgba8> pixels_;
     mutable mrender::scene::Scene      world_;
     mutable mrender::scene::Extracted  seen_;
-    mutable std::vector<const mlibs::geom::ClusteredMesh*> meshes_;
-    // The forms' meshes as the view needs them: those a whole form alike in its patches shares, by the form and the
-    // patches; and the ones of a form of which the view has a part, by its object's id. A mesh made again has another stamp.
-    struct Fitted {
-        mlibs::geom::Formed        formed;
-        mlibs::geom::Patches        patches;
-        mlibs::geom::ClusteredMesh mesh;
-        mlibs::geom::Box3          bounds;
-        std::uint64_t              stamp = 0;
+    // Each object's shape and the mesh it was last drawn by (its id's), and the meshes of the picture: `meshes_[n]` is
+    // `slots_[n]`'s, several objects' where they are drawn alike. A mesh keeps its slot while anything is drawn by it, so
+    // the device is given a slot again only where another mesh came into it.
+    struct Seen {
+        std::shared_ptr<const mlibs::geom::Shape> shape;
+        std::shared_ptr<const mlibs::geom::Drawn> drawn;
     };
-    mutable std::map<std::pair<int, std::array<std::uint32_t, 2>>, Fitted> shared_;
-    mutable std::map<std::string, Fitted, std::less<>>                     own_;
-    mutable std::vector<std::uint64_t>                                     stamps_;  // of `meshes_`
-    mutable std::uint64_t                                                  stamp_ = 1ull << 32;
+    mutable std::map<std::string, Seen, std::less<>>              shown_;
+    mutable std::vector<std::shared_ptr<const mlibs::geom::Drawn>> slots_;
+    mutable std::vector<const mlibs::geom::ClusteredMesh*>        meshes_;
     mutable std::vector<mrender::mesh::Material>           materials_;
     mutable mrender::overlay::Gizmo        gizmo_;
     mutable mrender::overlay::Manipulator  manipulator_;

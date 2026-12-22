@@ -17,7 +17,7 @@
 // Flat faces need no cuts for their shape; near the eye they have them all the same, closer and closer to the place the
 // eye is nearest to, so that no corner far away decides where a place close by is drawn.
 //
-// A mesh is always the whole form, closed: what a view does not have is coarse, not absent. Two faces that meet are cut at
+// A mesh is always the whole form, closed: what a view does not have, or the form itself hides, is coarse, not absent. Two faces that meet are cut at
 // the same places. The cuts are a function of the form and the view alone, whatever was seen before, and are made at
 // halves of halves: one mesh does for the views of a zoom until the next halving, and both are within the tenth of a
 // pixel, so the step from one to the other is not seen. Corners are worked out in doubles and given from a middle where
@@ -73,7 +73,7 @@ public:
     [[nodiscard]] virtual std::string part_name(std::uint32_t part) const { static_cast<void>(part); return {}; }
 };
 // A mesh as a shape: the same for every view.
-[[nodiscard]] std::shared_ptr<const Shape> shape_of(std::shared_ptr<const ClusteredMesh> mesh);
+[[nodiscard]] std::shared_ptr<const Shape> shape_of(const ClusteredMesh& mesh);
 
 // One across in each direction, about its middle; a sheet lies in x–z and faces +Y.
 enum class Form : std::uint8_t { box, sphere, cylinder, sheet };

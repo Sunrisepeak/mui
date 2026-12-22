@@ -6,6 +6,7 @@ export import :measure;
 export import :arc;
 export import :sample;
 export import :rounded;
+export import :combine;
 export import :solid;
 export import :mesh;
 export import :form;

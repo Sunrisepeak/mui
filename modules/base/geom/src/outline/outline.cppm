@@ -1,7 +1,7 @@
 // mlibs.geom.outline — outlines of the plane combined: union, difference, intersection and
 // exclusive or, under the nonzero and even-odd rules.
 //
-//     const auto both = geom::combine(circle.view(), square.view(), geom::Combine2D::unite);
+//     const auto both = geom::combine(circle.view(), square.view(), geom::Combine::unite);
 //     // both->path: the outline of both; both->origins[i]: where its point i came from
 //
 // Each curve is flattened with marks — every point it becomes remembers its operand, its verb and
@@ -16,13 +16,6 @@ import std;
 export import mlibs.geom;
 
 export namespace mlibs::geom {
-
-enum class Combine2D : std::uint8_t {
-    unite,      // what is in either
-    subtract,   // what is in the first and not in the second
-    intersect,  // what is in both
-    exclude,    // what is in one and not both
-};
 
 struct OutlineOptions {
     float tolerance = 1.0f / 64;  // how far a flattened curve may stray from the curve
@@ -55,7 +48,7 @@ struct Combined {
 // The two outlines combined. Each is closed contour by contour (an open one is closed by a line).
 // Refused, with why: an outline that is not a valid path, a coordinate too large for the grid.
 [[nodiscard]] std::expected<Combined, std::string> combine(PathView first, PathView second,
-                                                           Combine2D how,
+                                                           Combine how,
                                                            FillRule rule = FillRule::nonzero,
                                                            OutlineOptions options = {});
 
@@ -109,7 +102,7 @@ struct Restored {
 
 // combine, then restore_curves.
 [[nodiscard]] std::expected<Restored, std::string> combine_curves(PathView first, PathView second,
-                                                                  Combine2D how,
+                                                                  Combine how,
                                                                   FillRule rule = FillRule::nonzero,
                                                                   OutlineOptions options = {});
 

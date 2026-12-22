@@ -140,15 +140,15 @@ clip::FillRule rule_of(FillRule rule) noexcept {
     return rule == FillRule::even_odd ? clip::FillRule::EvenOdd : clip::FillRule::NonZero;
 }
 
-clip::ClipType type_of(Combine2D how) noexcept {
+clip::ClipType type_of(Combine how) noexcept {
     switch (how) {
-        case Combine2D::unite:
+        case Combine::unite:
             return clip::ClipType::Union;
-        case Combine2D::subtract:
+        case Combine::subtract:
             return clip::ClipType::Difference;
-        case Combine2D::intersect:
+        case Combine::intersect:
             return clip::ClipType::Intersection;
-        case Combine2D::exclude:
+        case Combine::exclude:
             return clip::ClipType::Xor;
     }
     return clip::ClipType::Union;
@@ -205,7 +205,7 @@ Combined combined_of(const clip::Paths64& result, const Marked& marked,
 
 }  // namespace
 
-std::expected<Combined, std::string> combine(PathView first, PathView second, Combine2D how,
+std::expected<Combined, std::string> combine(PathView first, PathView second, Combine how,
                                              FillRule rule, OutlineOptions options) {
     if (!(options.tolerance > 0) || !(options.grid > 0))
         return std::unexpected(std::string("a tolerance and a grid above 0"));

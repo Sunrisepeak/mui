@@ -27,22 +27,10 @@ constexpr double pi = 3.14159265358979323846;
 [[nodiscard]] double degrees(double radians_) noexcept { return radians_ * 180.0 / pi; }
 [[nodiscard]] float distance_between(Point a, Point b) { return std::hypot(a.x - b.x, a.y - b.y); }
 
-// The four unit forms every scene may name: 1 across (a sphere's diameter, a cylinder's height and diameter, a plane's
-// side). What is drawn of them is made for the view (`fit`); here they are with the fewest patches, for one no view has yet.
-struct Library {
-    std::vector<mlibs::geom::ClusteredMesh> made;
-    std::vector<geom::Box3>                 bounds;
-    Library() {
-        for (const geom::Form form : forms) {
-            made.push_back(geom::mesh_of({.form = form}, geom::patches_for({.form = form}, {.eye = {0, 0, 1e3}, .pixels = 1})));
-            bounds.push_back(form == geom::Form::sheet ? geom::Box3{{-0.5f, 0, -0.5f}, {0.5f, 0, 0.5f}} : geom::Box3{{-0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, 0.5f}});
-        }
-    }
-    static constexpr std::array forms{geom::Form::box, geom::Form::sphere, geom::Form::cylinder, geom::Form::sheet};  // by `Builtin`'s numbers
-};
-const Library& library() {
-    static const Library once;
-    return once;
+// The four forms every scene may name: 1 across (a sphere's diameter, a cylinder's height and diameter, a plane's side).
+[[nodiscard]] const std::shared_ptr<const geom::Shape>& form_of(viewport::Builtin which) {
+    static const std::array forms{geom::shape_of(geom::Form::box), geom::shape_of(geom::Form::sphere), geom::shape_of(geom::Form::cylinder), geom::shape_of(geom::Form::sheet)};
+    return forms[static_cast<std::size_t>(which) % forms.size()];
 }
 
 [[nodiscard]] std::size_t axis_index(Handle handle) noexcept {
@@ -68,9 +56,6 @@ constexpr double nearest_away = 1e-5, farthest_away = 1e7;
 
 void SceneViewport::use(const SceneViewportSource* source) {
     source_ = source;
-    source_bounds_.clear();
-    if (source_)
-        for (const auto* one : source_->assets.meshes) source_bounds_.push_back(geom::bounds(one->mesh));
     rebuild_world();
     changed_picture();
 }
@@ -169,29 +154,16 @@ void SceneViewport::rebuild_world() {
     const viewport::Scene& shown = drag_.kind == Drag::Kind::handle ? preview_ : model_;
     world_ = {};
     ids_.clear();
-    meshes_.clear();
     materials_.clear();
-    const auto& unit = library();
-    for (const auto& one : unit.made) meshes_.push_back(&one);
-    std::size_t owner_meshes = 0;
-    if (source_) {
-        for (const auto* one : source_->assets.meshes) meshes_.push_back(one);
-        owner_meshes = source_->assets.meshes.size();
-        materials_.assign(source_->assets.materials.begin(), source_->assets.materials.end());
-    }
+    if (source_) materials_.assign(source_->materials.begin(), source_->materials.end());
     const std::uint32_t owner_materials = static_cast<std::uint32_t>(materials_.size());
     for (const Object& object : shown.objects) {
+        const geom::Shape* shape = shape_of(object);
+        if (!shape) continue;  // one the owner did not give: nothing to draw
         mrender::scene::Instance instance;
         instance.id = viewport::instance_number(object.id);
         instance.hidden = object.hidden;
-        if (object.builtin) {
-            instance.mesh = static_cast<std::uint32_t>(*object.builtin);
-            instance.bounds = unit.bounds[instance.mesh];
-        } else {
-            if (object.mesh >= owner_meshes) continue;  // a mesh the owner did not give: nothing to draw
-            instance.mesh = static_cast<std::uint32_t>(unit.made.size()) + object.mesh;
-            instance.bounds = source_bounds_[object.mesh];
-        }
+        instance.bounds = shape->bounds();  // its mesh, and that mesh's box, are the view's (`fit`)
         if (object.material && source_ && *object.material < owner_materials) {
             instance.material = *object.material;
         } else {
@@ -227,68 +199,73 @@ mrender::mesh::Options SceneViewport::options_of_frame() const {
     return options;
 }
 
-// Each form's mesh for this view: near enough to the form that a tenth of a pixel would not show it, and only where the
-// view has it (`geom::patches_for`). Forms alike and whole share one; one that is large in the picture has its own, its
-// corners given from a middle near what is seen. A function of the scene and the view alone: what was drawn before is kept
-// where it is what would be made again.
+std::shared_ptr<const geom::Shape> SceneViewport::kept_shape_of(const Object& object) const noexcept {
+    if (object.builtin) return form_of(*object.builtin);
+    return source_ && object.mesh < source_->shapes.size() ? source_->shapes[object.mesh] : nullptr;
+}
+const geom::Shape* SceneViewport::shape_of(const Object& object) const noexcept { return kept_shape_of(object).get(); }
+
+// Each shape's mesh for this view, as the shape itself cuts it (`geom::Shape::drawn_for`): so near the shape that a tenth
+// of a pixel would not show the difference. A function of the scene and the view alone.
 void SceneViewport::fit(const mrender::scene::View& view, int height) const {
-    const auto& unit = library();
-    const std::size_t given = unit.made.size() + (source_ ? source_->assets.meshes.size() : 0);
-    meshes_.resize(given), stamps_.resize(given);
-    for (std::size_t index = 0; index < given; ++index) stamps_[index] = index + 1;  // these never change while the source stays
     const geom::Frustum seen = geom::Frustum::of(view.projection * view.view);
     const math::Vec3d eye = eye_place(props.yaw, props.pitch, props.distance);
     const double half = radians(std::clamp(props.fov, 5.0, 150.0)) * 0.5, pixels = height * 0.5 * math::det::cos(half) / math::det::sin(half);
-    std::map<std::pair<int, std::array<std::uint32_t, 2>>, std::uint32_t> places;  // of the shared ones in `meshes_`
-    const auto add = [&](const Fitted& one) {
-        meshes_.push_back(&one.mesh), stamps_.push_back(one.stamp);
-        return static_cast<std::uint32_t>(meshes_.size() - 1);
-    };
     const viewport::Scene& shown = drag_.kind == Drag::Kind::handle ? preview_ : model_;
-    std::erase_if(own_, [&](const auto& one) { return shown.find(one.first) == nullptr; });
+    std::erase_if(shown_, [&](const auto& one) { return shown.find(one.first) == nullptr; });
+    std::vector<const Object*> drawn;
+    std::unordered_map<const geom::Drawn*, std::uint32_t> places;  // the slots this picture draws from
     for (const Object& object : shown.objects) {
-        const auto* standing = object.builtin && !object.hidden ? world_.find(viewport::instance_number(object.id)) : nullptr;
-        if (!standing) continue;
+        auto shape = kept_shape_of(object);
+        if (!shape || object.hidden) continue;
         const math::Vec3d middle = object.position - target();
-        const geom::Formed formed{Library::forms[static_cast<std::size_t>(*object.builtin)], math::widened(object.scale), object.rotation};
-        geom::Asked asked{.eye = eye - middle, .pixels = pixels, .bounds = {}, .nearest = std::clamp(props.distance, nearest_away, farthest_away) * 1e-3};
+        geom::Asked asked{.size = math::widened(object.scale), .turn = object.rotation, .eye = eye - middle, .pixels = pixels, .bounds = {}, .nearest = std::clamp(props.distance, nearest_away, farthest_away) * 1e-3};
         for (std::uint32_t side = 0; side < seen.count; ++side) {
             const geom::Plane& plane = seen.planes[side];
             const math::Vec3d inward = math::widened(plane.normal);
             asked.bounds.push_back({inward, static_cast<double>(plane.distance) + inward.x * middle.x + inward.y * middle.y + inward.z * middle.z});
         }
-        const geom::Patches patches = geom::patches_for(formed, asked);
+        Seen& kept = shown_[object.id];
+        if (kept.shape != shape) kept = {.shape = std::move(shape), .drawn = nullptr};  // another shape: what the last one made is not its
+        kept.drawn = kept.shape->drawn_for(asked, std::move(kept.drawn));
+        drawn.push_back(&object);
+        places.try_emplace(kept.drawn.get(), 0xffffffffu);
+    }
+    // A mesh drawn before stays in its slot; a new one takes a slot nothing is drawn from now, or one more.
+    static const geom::ClusteredMesh nothing;
+    for (std::size_t slot = 0; slot < slots_.size(); ++slot) {
+        const auto found = places.find(slots_[slot].get());
+        if (found != places.end()) found->second = static_cast<std::uint32_t>(slot);
+        else slots_[slot] = nullptr;
+    }
+    std::size_t next = 0;
+    for (const Object* object : drawn) {
+        const auto& mesh = shown_.find(object->id)->second.drawn;
+        std::uint32_t& place = places.find(mesh.get())->second;
+        if (place != 0xffffffffu) continue;
+        while (next < slots_.size() && slots_[next]) ++next;
+        if (next == slots_.size()) slots_.emplace_back();
+        slots_[next] = mesh, place = static_cast<std::uint32_t>(next);
+    }
+    while (!slots_.empty() && !slots_.back()) slots_.pop_back();
+    meshes_.clear();
+    for (const auto& one : slots_) meshes_.push_back(one ? &one->mesh : &nothing);
+    for (const Object* object : drawn) {
+        const geom::Drawn& mesh = *shown_.find(object->id)->second.drawn;
+        const auto* standing = world_.find(viewport::instance_number(object->id));
+        if (!standing) continue;
         mrender::scene::Instance instance = *standing;
-        if (patches.whole || patches.seen.empty()) {
-            instance.bounds = unit.bounds[static_cast<std::size_t>(*object.builtin)];
-            instance.world = viewport::matrix_of(object, target());
-            instance.mesh = static_cast<std::uint32_t>(*object.builtin);
-            if (patches.whole) {
-                const std::pair key{static_cast<int>(*object.builtin), std::array{patches.seen.front().across, patches.seen.front().along}};
-                auto [kept, fresh] = shared_.try_emplace(key);
-                if (fresh) kept->second = {.patches = patches, .mesh = geom::mesh_of({.form = formed.form}, patches), .stamp = ++stamp_};
-                const auto [place, first] = places.try_emplace(key, 0);
-                if (first) place->second = add(kept->second);
-                instance.mesh = place->second;
-            }
-        } else {
-            Fitted& kept = own_[object.id];
-            if (!(kept.formed == formed) || !(kept.patches == patches)) {
-                kept = {.formed = formed, .patches = patches, .mesh = geom::mesh_of(formed, patches), .stamp = ++stamp_};
-                kept.bounds = geom::bounds(kept.mesh.mesh);
-            }
-            instance.bounds = kept.bounds;
-            instance.world = math::translation(math::narrowed(middle + patches.middle));
-            instance.mesh = add(kept);
-        }
+        instance.mesh = places.find(&mesh)->second;
+        instance.bounds = mesh.bounds;
+        instance.world = mesh.own ? math::translation(math::narrowed(object->position - target() + mesh.middle)) : viewport::matrix_of(*object, target()) * math::translation(math::narrowed(mesh.middle));
         static_cast<void>(world_.set(instance));
         static_cast<void>(world_.move(instance.id, instance.world));
     }
 }
 
 std::pair<math::Mat4, geom::Box3> SceneViewport::box_of(const Object& object) const {
-    const geom::Box3 box = object.builtin ? library().bounds[static_cast<std::size_t>(*object.builtin)] : object.mesh < source_bounds_.size() ? source_bounds_[object.mesh] : geom::Box3{};
-    return {viewport::matrix_of(object, target()), box};
+    const geom::Shape* shape = shape_of(object);
+    return {viewport::matrix_of(object, target()), shape ? shape->bounds() : geom::Box3{}};
 }
 
 void SceneViewport::ensure_picture(mlibs::rhi::Device* device) const {
@@ -312,7 +289,7 @@ void SceneViewport::ensure_picture(mlibs::rhi::Device* device) const {
     mrender::mesh::Assets assets;
     assets.meshes = meshes_;
     assets.materials = materials_;
-    if (source_) assets.textures = source_->assets.textures;
+    if (source_) assets.textures = source_->textures;
     // Four looks a pixel, as the device takes; one while something is dragged, five times sooner, and four again as it is let go.
     mrender::mesh::Options options = options_of_frame();
     options.samples = drag_.kind == Drag::Kind::none ? 4 : 1;
@@ -355,15 +332,41 @@ std::uint64_t SceneViewport::instance_at(std::size_t pixel) const noexcept {
     return id.draw != mrender::mesh::none && id.draw < targets_.draws.size() ? targets_.draws[id.draw].id : 0;
 }
 
-std::optional<std::string> SceneViewport::object_at(Point local) const {
+std::optional<std::size_t> SceneViewport::pixel_at(Point local) const noexcept {
     if (rendered_.width <= 0 || (targets_.ids.empty() && !drawn_on_device())) return std::nullopt;
     const int x = static_cast<int>(std::floor(local.x * scale_)), y = static_cast<int>(std::floor(local.y * scale_));
     if (x < 0 || y < 0 || x >= static_cast<int>(rendered_.width) || y >= static_cast<int>(rendered_.height)) return std::nullopt;
-    const std::uint64_t number = instance_at(static_cast<std::size_t>(y) * static_cast<std::size_t>(rendered_.width) + static_cast<std::size_t>(x));
-    if (number == 0) return std::nullopt;
-    const auto found = ids_.find(number);
+    return static_cast<std::size_t>(y) * static_cast<std::size_t>(rendered_.width) + static_cast<std::size_t>(x);
+}
+
+std::optional<std::string> SceneViewport::object_at(Point local) const {
+    const auto pixel = pixel_at(local);
+    const std::uint64_t number = pixel ? instance_at(*pixel) : 0;
+    const auto found = number ? ids_.find(number) : ids_.end();
     if (found == ids_.end()) return std::nullopt;
     return found->second;
+}
+
+// The part where the pixel's ray first meets the object's mesh: the same way for the device's picture, which says who drew
+// a pixel and not by which triangle, and the reference's. Asked at a click or by an agent, never in a frame.
+std::optional<std::uint32_t> SceneViewport::part_at(Point local) const {
+    const auto pixel = pixel_at(local);
+    const auto id = object_at(local);
+    const auto kept = id ? shown_.find(*id) : shown_.end();
+    const auto* standing = id ? world_.find(viewport::instance_number(*id)) : nullptr;
+    if (!pixel || kept == shown_.end() || !kept->second.drawn || !standing) return std::nullopt;
+    // The middle of the pixel, as it was looked at.
+    const auto across = static_cast<float>(*pixel % static_cast<std::size_t>(rendered_.width)) + 0.5f, down = static_cast<float>(*pixel / static_cast<std::size_t>(rendered_.width)) + 0.5f;
+    const auto ray = ov::pointer_ray(camera_view({rendered_.width, rendered_.height}), {rendered_.width, rendered_.height}, {across, down});
+    if (!ray) return std::nullopt;
+    const geom::ClusteredMesh& drawn = kept->second.drawn->mesh;
+    const auto corner = [&](std::uint32_t index) { return math::point(standing->world, drawn.mesh.positions[index]); };
+    std::optional<std::uint32_t> part;
+    float nearest = std::numeric_limits<float>::infinity();
+    for (std::uint32_t triangle = 0; triangle < drawn.mesh.triangles(); ++triangle)
+        if (const auto met = geom::meet(*ray, corner(drawn.mesh.indices[triangle * 3]), corner(drawn.mesh.indices[triangle * 3 + 1]), corner(drawn.mesh.indices[triangle * 3 + 2])); met && met->distance < nearest)
+            nearest = met->distance, part = geom::part_of(drawn, triangle);
+    return part;
 }
 
 Handle SceneViewport::handle_at(Point local) const {
@@ -412,17 +415,54 @@ Value SceneViewport::shown_at(Point local, Size) const {
     if (const auto id = object_at(local)) {
         Value said;
         said.set("object", *id).set("instance", static_cast<double>(viewport::instance_number(*id)));
-        const int x = static_cast<int>(std::floor(local.x * scale_)), y = static_cast<int>(std::floor(local.y * scale_));
-        const std::size_t at = static_cast<std::size_t>(y) * static_cast<std::size_t>(rendered_.width) + static_cast<std::size_t>(x);
-        // The triangle is the reference's to say (the device names the draw, not the triangle).
-        if (!drawn_on_device() && at < targets_.ids.size()) said.set("triangle", static_cast<double>(targets_.ids[at].triangle));
-        if (const auto depth = depth_values(); at < depth.size()) said.set("depth", static_cast<double>(depth[at]));
+        const Object* object = (drag_.kind == Drag::Kind::handle ? preview_ : model_).find(*id);
+        const geom::Shape* shape = object ? shape_of(*object) : nullptr;
+        if (const auto part = part_at(local); part && shape)
+            if (std::string name = shape->part_name(*part); !name.empty()) said.set("part", std::move(name));
+        const auto depth = depth_values();
+        if (const auto at = pixel_at(local); at && *at < depth.size()) said.set("depth", static_cast<double>(depth[*at]));
         return said;
     }
     return {};
 }
 
 // ── The picture ──
+
+void SceneViewport::outline(mrender::DisplayList& out, const Object& object, const mrender::scene::View& view, Color colour, float width) const {
+    const std::uint64_t number = viewport::instance_number(object.id);
+    const ov::Viewport px{rendered_.width, rendered_.height};
+    const int wide = static_cast<int>(rendered_.width), high = static_cast<int>(rendered_.height);
+    // Only where the object can be: its box's corners on the picture, a margin about them (all of them in
+    // front of the eye; else the whole picture). What the silhouette costs is the object's size.
+    ov::Window window{0, 0, wide, high};
+    const auto [stands, box] = box_of(object);
+    {
+        float low_x = 1e9f, low_y = 1e9f, high_x = -1e9f, high_y = -1e9f;
+        bool ahead = !box.empty();
+        for (std::size_t corner = 0; corner < 8 && ahead; ++corner) {
+            const auto at = ov::project(view, px, math::point(stands, {(corner & 1) ? box.high.x : box.low.x, (corner & 2) ? box.high.y : box.low.y, (corner & 4) ? box.high.z : box.low.z}));
+            ahead = at.ahead;
+            low_x = std::min(low_x, at.at.x), low_y = std::min(low_y, at.at.y), high_x = std::max(high_x, at.at.x), high_y = std::max(high_y, at.at.y);
+        }
+        if (ahead) {
+            const int x0 = std::clamp(static_cast<int>(std::floor(low_x)) - 3, 0, wide), y0 = std::clamp(static_cast<int>(std::floor(low_y)) - 3, 0, high);
+            const int x1 = std::clamp(static_cast<int>(std::ceil(high_x)) + 3, 0, wide), y1 = std::clamp(static_cast<int>(std::ceil(high_y)) + 3, 0, high);
+            window = {x0, y0, x1 - x0, y1 - y0};
+        }
+    }
+    const std::size_t row_pixels = static_cast<std::size_t>(wide);
+    const auto marks = [&](std::uint8_t value) {
+        for (int y = window.y; y < window.y + window.height; ++y)
+            for (int x = window.x; x < window.x + window.width; ++x) {
+                const std::size_t index = static_cast<std::size_t>(y) * row_pixels + static_cast<std::size_t>(x);
+                if (value == 0) mask_[index] = 0;
+                else if (instance_at(index) == number) mask_[index] = 1;
+            }
+    };
+    marks(1);
+    ov::outline_mask(out, wide, high, mask_, colour, width, ov::outline_node(number), window);
+    marks(0);
+}
 
 void SceneViewport::paint(PaintContext& ctx) const {
     drawn_ = ctx.size;
@@ -448,42 +488,15 @@ void SceneViewport::paint(PaintContext& ctx) const {
     // hidden by the depth where it was drawn; its part is here for the references of the node's parts.
     if (props.grid) ctx.part({.role = "grid", .reference = "grid", .allocation = whole}, [] {});
     const Object* object = chosen();
+    // What a click would choose, in a fainter line than what is chosen.
+    if (const Object* under = pointed_.empty() || drag_.kind != Drag::Kind::none ? nullptr : model_.find(pointed_); under && under != object && !under->hidden)
+        ctx.part({.role = "outline", .id = "pointed", .reference = under->id, .allocation = whole}, [&] { outline(out, *under, view, theme.color("accent").with_alpha(0.6f), 1.5f * scale_); });
     if (object && !object->hidden) {
         // The silhouette of what was drawn there, in the accent; the box round it, fainter, and dimmer behind a surface.
         const Color accent = theme.color("accent");
         ctx.part({.role = "outline", .id = props.selected, .reference = object->id, .allocation = whole}, [&] {
-            const std::uint64_t number = viewport::instance_number(object->id);
-            const int wide = static_cast<int>(rendered_.width), high = static_cast<int>(rendered_.height);
-            // Only where the object can be: its box's corners on the picture, a margin about them (all of them in
-            // front of the eye; else the whole picture). What the silhouette costs is the object's size.
-            ov::Window window{0, 0, wide, high};
+            outline(out, *object, view, accent, 2 * scale_);
             const auto [stands, box] = box_of(*object);
-            {
-                float low_x = 1e9f, low_y = 1e9f, high_x = -1e9f, high_y = -1e9f;
-                bool ahead = !box.empty();
-                for (std::size_t corner = 0; corner < 8 && ahead; ++corner) {
-                    const auto at = ov::project(view, px, math::point(stands, {(corner & 1) ? box.high.x : box.low.x, (corner & 2) ? box.high.y : box.low.y, (corner & 4) ? box.high.z : box.low.z}));
-                    ahead = at.ahead;
-                    low_x = std::min(low_x, at.at.x), low_y = std::min(low_y, at.at.y), high_x = std::max(high_x, at.at.x), high_y = std::max(high_y, at.at.y);
-                }
-                if (ahead) {
-                    const int x0 = std::clamp(static_cast<int>(std::floor(low_x)) - 3, 0, wide), y0 = std::clamp(static_cast<int>(std::floor(low_y)) - 3, 0, high);
-                    const int x1 = std::clamp(static_cast<int>(std::ceil(high_x)) + 3, 0, wide), y1 = std::clamp(static_cast<int>(std::ceil(high_y)) + 3, 0, high);
-                    window = {x0, y0, x1 - x0, y1 - y0};
-                }
-            }
-            const std::size_t row_pixels = static_cast<std::size_t>(wide);
-            const auto marks = [&](std::uint8_t value) {
-                for (int y = window.y; y < window.y + window.height; ++y)
-                    for (int x = window.x; x < window.x + window.width; ++x) {
-                        const std::size_t index = static_cast<std::size_t>(y) * row_pixels + static_cast<std::size_t>(x);
-                        if (value == 0) mask_[index] = 0;
-                        else if (instance_at(index) == number) mask_[index] = 1;
-                    }
-            };
-            marks(1);
-            ov::outline_mask(out, wide, high, mask_, accent, 2 * scale_, ov::outline_node(number), window);
-            marks(0);
             if (!box.empty()) ov::outline_box(out, view, px, stands, box, {.colour = accent.with_alpha(0.7f), .width = scale_, .behind = 0.25f}, depth);
         });
         if (props.handles && !props.disabled) {
@@ -656,11 +669,16 @@ bool SceneViewport::on_event(EventContext& ctx, const InputEvent& e) {
         ctx.handled = true;
         return true;
     }
+    if (pointer->kind == PointerKind::leave && !pointed_.empty()) {
+        pointed_.clear();
+        changed();
+    }
     if (pointer->kind == PointerKind::move) {
         if (drag_.kind == Drag::Kind::none) {
             const Handle over = handle_at(at);
-            if (over != hovered_) {
-                hovered_ = over;
+            std::string under = over == Handle::none && !props.disabled ? object_at(at).value_or("") : "";
+            if (over != hovered_ || under != pointed_) {
+                hovered_ = over, pointed_ = std::move(under);
                 changed();
             }
             return false;
@@ -764,7 +782,7 @@ std::optional<spec::SemanticNode> SceneViewport::virtual_item(std::string_view p
         if (!object) return std::nullopt;
         item.role = Role::group;
         item.name = object->name.empty() ? object->id : object->name;
-        item.description = std::format("{}{}; at {:.3g}, {:.3g}, {:.3g}", object->builtin ? "a unit mesh" : "the owner's mesh", object->hidden ? ", hidden" : "", object->position.x, object->position.y, object->position.z);
+        item.description = std::format("{}{}; at {:.3g}, {:.3g}, {:.3g}", object->builtin ? "a form" : "the owner's shape", object->hidden ? ", hidden" : "", object->position.x, object->position.y, object->position.z);
         item.states.set(State::selected, props.selected == key);
         if (const auto at = position_of(key)) item.bounds = spec::Rect{box.x + at->x - 10, box.y + at->y - 10, 20, 20};
         if (props.disabled) item.states.set(State::disabled, true);

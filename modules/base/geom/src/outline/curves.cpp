@@ -506,7 +506,7 @@ Restored restore_curves(const Combined& combined, PathView first, PathView secon
     return Restorer(combined, first, second).run();
 }
 
-std::expected<Restored, std::string> combine_curves(PathView first, PathView second, Combine2D how,
+std::expected<Restored, std::string> combine_curves(PathView first, PathView second, Combine how,
                                                     FillRule rule, OutlineOptions options) {
     auto combined = combine(first, second, how, rule, options);
     if (!combined)

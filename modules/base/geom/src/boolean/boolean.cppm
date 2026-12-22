@@ -2,8 +2,8 @@
 //
 //     const geom::Mesh block = geom::box({1, 1, 1});
 //     const geom::Mesh bore = geom::cylinder(0.5f, 4, 48);
-//     const auto drilled = geom::without(block, bore);          // the block with a hole through it — or why not
-//     const auto both = geom::united(block, moved(block, {1, 0, 0}));
+//     const auto drilled = geom::combine(block, bore, geom::Combine::subtract);  // the block with a hole through it — or why not
+//     const auto both = geom::combine(block, moved(block, {1, 0, 0}), geom::Combine::unite);
 //
 // The two meshes are solids: closed, each edge shared by two triangles, fronts outward (`closed` says whether one
 // is, and why not). What comes back is a solid again — never a surface with a gap, an edge three faces share, or a
@@ -25,20 +25,12 @@ export import mlibs.geom;
 
 export namespace mlibs::geom {
 
-enum class Combine : std::uint8_t {
-    united,   // what is in either
-    without,  // what is in the first and not in the second
-    common,   // what is in both
-};
-
 // The two solids combined, or why they cannot be (one is not a mesh, or not a solid — which, and what is wrong).
-// Nothing in common, or everything cut away: a mesh of no triangles.
-[[nodiscard]] std::expected<Mesh, std::string> combined(const Mesh& one, const Mesh& other, Combine how);
-[[nodiscard]] inline std::expected<Mesh, std::string> united(const Mesh& one, const Mesh& other) { return combined(one, other, Combine::united); }
-[[nodiscard]] inline std::expected<Mesh, std::string> without(const Mesh& one, const Mesh& other) { return combined(one, other, Combine::without); }
-[[nodiscard]] inline std::expected<Mesh, std::string> common(const Mesh& one, const Mesh& other) { return combined(one, other, Combine::common); }
+// Nothing in common, or everything cut away: a mesh of no triangles. `exclude` is refused: what is in one of two solids
+// and not in both are two solids that touch along edges, and those are not one; subtract each from the other instead.
+[[nodiscard]] std::expected<Mesh, std::string> combine(const Mesh& one, const Mesh& other, Combine how);
 
-// Whether a mesh is a solid — what `combined` takes — or why it is not.
+// Whether a mesh is a solid — what `combine` takes — or why it is not.
 [[nodiscard]] std::expected<void, std::string> closed(const Mesh& mesh);
 
 }  // namespace mlibs::geom

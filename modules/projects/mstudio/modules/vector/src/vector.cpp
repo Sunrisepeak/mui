@@ -112,14 +112,6 @@ void pen(Answer& answer, const Request& request) {
     answered(answer, geom::pen(points, request["closed"].boolean().value_or(false)));
 }
 
-std::optional<geom::Combine2D> combine_of(std::string_view how) {
-    if (how == "unite") return geom::Combine2D::unite;
-    if (how == "subtract") return geom::Combine2D::subtract;
-    if (how == "intersect") return geom::Combine2D::intersect;
-    if (how == "exclude") return geom::Combine2D::exclude;
-    return std::nullopt;
-}
-
 }  // namespace
 
 void Paths::operate(std::string_view operation, const Request& request, Answer& answer) {
@@ -176,7 +168,7 @@ void Paths::operate(std::string_view operation, const Request& request, Answer& 
     if (operation == "vector.combine") {
         auto other = path_of(request, "with");
         if (!other) return wrong(answer, other.error());
-        const auto how = combine_of(request["how"].text().value_or(""));
+        const auto how = geom::combine_named(request["how"].text().value_or(""));
         if (!how) return wrong(answer, "`how` is unite, subtract, intersect or exclude");
         const std::string rule = request["rule"].text().value_or("nonzero");
         if (rule != "nonzero" && rule != "even_odd") return wrong(answer, "`rule` is nonzero or even_odd");

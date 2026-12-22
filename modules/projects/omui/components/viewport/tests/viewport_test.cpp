@@ -165,9 +165,9 @@ UTest cases{"ui.viewport", [] {
         expect(v.picks.size() == 1 && v.picks[0] == "object.crate");
         v.click(*ball);
         expect(eq(v.view().props.selected, std::string("object.ball")) && v.picks.size() == 2);
-        // frame.at on the pixel: the object, the triangle and the depth that drew it.
+        // frame.at on the pixel: the object, the part of its shape and the depth that drew it.
         const Value said = v.view().shown_at(*crate, {640, 400});
-        expect(said.get("object") && said.get("object")->as_string() == "crate" && said.get("triangle") && said.get("depth")) << said.json();
+        expect(said.get("object") && said.get("object")->as_string() == "crate" && said.get("part") && said.get("depth")) << said.json();
         // The chosen object's own handle over a pixel is what that pixel shows.
         const Value handle = v.view().shown_at(*ball, {640, 400});
         expect(handle.get("handle") && handle.get("handle")->as_string() == "free" && handle.get("object")->as_string() == "ball") << handle.json();

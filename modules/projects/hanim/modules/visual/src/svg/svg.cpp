@@ -300,7 +300,7 @@ std::expected<std::vector<Contour>, std::string> cut_to(const std::vector<Contou
     sheet.verbs.push_back(geom::PathVerb::close);
     // Curves within a ten-thousandth of the viewport, on a grid sixteen times finer.
     const geom::OutlineOptions fine{.tolerance = static_cast<float>(size * 1e-4), .grid = size * 1e-4 / 16};
-    const auto shown = geom::combine(whole.view(), sheet.view(), geom::Combine2D::intersect, rule, fine);
+    const auto shown = geom::combine(whole.view(), sheet.view(), geom::Combine::intersect, rule, fine);
     if (!shown) return std::unexpected(shown.error());
     if (shown->path.verbs.empty()) return std::vector<Contour>{};
     const auto taken = import_path(shown->path.view());

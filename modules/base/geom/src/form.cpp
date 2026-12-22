@@ -112,22 +112,30 @@ std::vector<double> finer_in(double coarse, double fine, double from, double to)
     return out;
 }
 
-// What of a round form's one bent face a view has: how near it comes, and from where to where of its two numbers.
+// What of a round form's one bent face a view has and the form does not itself hide: how near it comes, and from where to where of its two numbers.
 struct Seen {
     double                                 near = std::numeric_limits<double>::infinity();
     std::vector<std::pair<double, double>> about;               // each from … to
     double                                 above = 1, below = 0;  // of the second number
 };
-void look(const Formed& formed, const Asked& asked, double large, double u, double v, double wide, double tall, int depth, Seen& out) {
-    const auto [bend_u, bend_v] = bend_of(formed.form);
+void look(Form form, const Asked& asked, Vec3d eye, double large, double u, double v, double wide, double tall, int depth, Seen& out) {
+    const auto [bend_u, bend_v] = bend_of(form);
+    const double stands_out = (bend_u * wide * wide + bend_v * tall * tall) / 16;  // beyond the nine places, on the unit form
     std::array<Vec3d, 9> places;
+    double toward = -1;
     for (int row = 0; row < 3; ++row)
-        for (int column = 0; column < 3; ++column)
-            places[static_cast<std::size_t>(row * 3 + column)] = rotated(formed.turn, scaled(place_at(formed.form, 0, u + wide * 0.5 * column, v + tall * 0.5 * row).at, formed.size));
+        for (int column = 0; column < 3; ++column) {
+            const Vec3d at = place_at(form, 0, u + wide * 0.5 * column, v + tall * 0.5 * row).at;
+            toward = std::max(toward, form == Form::sphere ? dot(at, eye) : at.x * eye.x + at.z * eye.z);
+            places[static_cast<std::size_t>(row * 3 + column)] = rotated(asked.turn, scaled(at, asked.size));
+        }
+    // What faces away from the eye the form itself hides: a place q of a ball (of a post, its x and z) faces the eye e where
+    // q·e > ¼, both on the unit form.
+    if (toward + stands_out * (form == Form::sphere ? length(eye) : std::hypot(eye.x, eye.z)) < 0.25) return;
     const Vec3d middle = places[4];
     double radius = 0;
     for (const Vec3d& place : places) radius = std::max(radius, length(place - middle));
-    radius = (radius + large * (bend_u * wide * wide + bend_v * tall * tall) / 16) * 1.001;  // and what may stand out beyond the nine
+    radius = (radius + large * stands_out) * 1.001;
     if (std::ranges::any_of(asked.bounds, [&](const Bounding& side) { return dot(side.inward, middle) + side.offset < -radius; })) return;
     const double away = length(middle - asked.eye);
     if (radius > 0.2 * away && radius > 0.25 * asked.nearest && depth < 50) {
@@ -135,7 +143,7 @@ void look(const Formed& formed, const Asked& asked, double large, double u, doub
         const bool across = wide * std::sqrt(bend_u) >= 0.5 * tall * std::sqrt(bend_v) || bend_v == 0, along = bend_v > 0 ? !across || tall * std::sqrt(bend_v) >= 0.5 * wide * std::sqrt(bend_u) : length(places[7] - places[1]) >= 0.5 * length(places[5] - places[3]);
         const int columns = across ? 2 : 1, rows = along ? 2 : 1;
         for (int row = 0; row < rows; ++row)
-            for (int column = 0; column < columns; ++column) look(formed, asked, large, u + wide / columns * column, v + tall / rows * row, wide / columns, tall / rows, depth + 1, out);
+            for (int column = 0; column < columns; ++column) look(form, asked, eye, large, u + wide / columns * column, v + tall / rows * row, wide / columns, tall / rows, depth + 1, out);
         return;
     }
     out.near = std::min(out.near, std::max(away - radius, asked.nearest));
@@ -157,10 +165,10 @@ std::pair<double, double> stretch(std::vector<std::pair<double, double>> parts) 
 
 }  // namespace
 
-Cuts cuts_for(const Formed& formed, const Asked& asked) {
+Cuts cuts_for(Form form, const Asked& asked) {
     Cuts out;
-    const Vec3d extent{std::abs(formed.size.x), std::abs(formed.size.y), std::abs(formed.size.z)};
-    const double large = std::max({extent.x, extent.y, extent.z}), reach = length(formed.size) / 2, away = length(asked.eye) - reach;
+    const Vec3d extent{std::abs(asked.size.x), std::abs(asked.size.y), std::abs(asked.size.z)};
+    const double large = std::max({extent.x, extent.y, extent.z}), reach = length(asked.size) / 2, away = length(asked.eye) - reach;
     // One that is not large in the picture is cut alike all over: its cuts are few, and do for all of its kind.
     constexpr double large_in_picture = 1024;
     out.own = !(away > 0 && asked.pixels * reach <= large_in_picture * away);
@@ -168,7 +176,7 @@ Cuts cuts_for(const Formed& formed, const Asked& asked) {
     // How far the mesh may be from a form of size 1, seen from `near`; and the step of a number that leaves it so: a flat
     // piece `step` long is at most bend × step² ÷ 8 from the shape. A ball bends both ways, and has half for each.
     const auto step_for = [&](double bend, double near, double share) { return bend > 0 ? std::sqrt(share * asked.apart * near / (std::max(asked.pixels, 1e-12) * large * bend)) : 1.0; };
-    const auto [bend_u, bend_v] = bend_of(formed.form);
+    const auto [bend_u, bend_v] = bend_of(form);
     const double share = bend_v > 0 ? 4 : 8;
     constexpr double coarse_u = 1.0 / 16, coarse_v = 1.0 / 8;
     if (!out.own) {
@@ -178,13 +186,13 @@ Cuts cuts_for(const Formed& formed, const Asked& asked) {
         return out;
     }
     // The eye in the form's own axes, the form 1 across.
-    const Vec3d eye = divided(rotated({-formed.turn.x, -formed.turn.y, -formed.turn.z, formed.turn.w}, asked.eye), formed.size);
+    const Vec3d eye = divided(rotated({-asked.turn.x, -asked.turn.y, -asked.turn.z, asked.turn.w}, asked.eye), asked.size);
     const auto held = [](double value) { return std::clamp(value, -0.5, 0.5); };
     Vec3d nearest{held(eye.x), held(eye.y), held(eye.z)};
     if (bend_u > 0) {
         Seen seen;
         for (int column = 0; column < 8; ++column)
-            for (int row = 0; row < 4; ++row) look(formed, asked, large, column / 8.0, row / 4.0, 1.0 / 8, 1.0 / 4, 0, seen);
+            for (int row = 0; row < 4; ++row) look(form, asked, eye, large, column / 8.0, row / 4.0, 1.0 / 8, 1.0 / 4, 0, seen);
         if (seen.about.empty()) {  // none of it is in the view: as few cuts as it is a form with
             out.at[0] = finer_in(coarse_u, coarse_u, 0, 1);
             if (bend_v > 0) out.at[1] = finer_in(coarse_v, coarse_v, 0, 1);
@@ -197,34 +205,34 @@ Cuts cuts_for(const Formed& formed, const Asked& asked) {
             if (bend_v > 0) out.at[1] = finer_in(coarse_v, halving(step_for(bend_v, seen.near, share)), seen.above, seen.below);
         }
     }
-    if (formed.form == Form::sphere) {
+    if (form == Form::sphere) {
         const double off = length(eye);
         if (off > 0) nearest = eye * (0.5 / off);
-    } else if (formed.form == Form::cylinder) {
+    } else if (form == Form::cylinder) {
         const double off = std::hypot(eye.x, eye.z);
         if (off > 0.5) nearest.x = eye.x * (0.5 / off), nearest.z = eye.z * (0.5 / off);
         else nearest.x = eye.x, nearest.z = eye.z;
     }
-    const double near = std::max(length(scaled(eye - nearest, formed.size)), asked.nearest);
+    const double near = std::max(length(scaled(eye - nearest, asked.size)), asked.nearest);
     const auto close = [&](double about, double across) { return closing_on(about, halving(across > 0 ? near / across : 1)); };
-    if (formed.form == Form::box || formed.form == Form::sheet) {
+    if (form == Form::box || form == Form::sheet) {
         out.at[0] = close(nearest.x + 0.5, extent.x), out.at[2] = close(nearest.z + 0.5, extent.z);
-        if (formed.form == Form::box) out.at[1] = close(nearest.y + 0.5, extent.y);
-    } else if (formed.form == Form::cylinder) {
+        if (form == Form::box) out.at[1] = close(nearest.y + 0.5, extent.y);
+    } else if (form == Form::cylinder) {
         out.at[1] = close(0.5 - nearest.y, extent.y), out.at[2] = close(2 * std::hypot(nearest.x, nearest.z), std::max(extent.x, extent.z) / 2);
     }
     // The middle: that place, as closely as a step of the cuts has it, so that it moves no more often than they do.
     const double step = halving(near / large);
     const auto whole = [&](double value) { return std::round(value / step) * step; };
-    out.middle = rotated(formed.turn, scaled(Vec3d{whole(nearest.x), whole(nearest.y), whole(nearest.z)}, formed.size));
+    out.middle = rotated(asked.turn, scaled(Vec3d{whole(nearest.x), whole(nearest.y), whole(nearest.z)}, asked.size));
     return out;
 }
 
-ClusteredMesh mesh_of(const Formed& formed, const Cuts& cuts) {
+ClusteredMesh mesh_of(Form form, const Cuts& cuts, Vec3d size, mlibs::math::Quat turned_by) {
     Mesh mesh;
-    std::vector<std::uint32_t> runs;
+    std::vector<std::uint32_t> runs, parts;
     // A mirrored size turns every triangle over: given the other way round, they face out again.
-    const bool mirrored = formed.size.x * formed.size.y * formed.size.z < 0;
+    const bool mirrored = size.x * size.y * size.z < 0;
     const auto backwards = [](const std::vector<double>& cut) {
         std::vector<double> out;
         for (const double at : std::views::reverse(cut)) out.push_back(1 - at);
@@ -233,14 +241,14 @@ ClusteredMesh mesh_of(const Formed& formed, const Cuts& cuts) {
     const auto lay = [&](int face, const std::vector<double>& across, const std::vector<double>& along) {
         const auto first = static_cast<std::uint32_t>(mesh.positions.size());
         std::vector<std::pair<double, double>> about, down;
-        for (const double u : across) about.push_back(about_of(formed.form, u));
-        for (const double v : along) down.push_back(down_of(formed.form, v));
+        for (const double u : across) about.push_back(about_of(form, u));
+        for (const double v : along) down.push_back(down_of(form, v));
         for (std::size_t row = 0; row < along.size(); ++row)
             for (std::size_t column = 0; column < across.size(); ++column) {
-                const Place place = place_of(formed.form, face, about[column], down[row], across[column], along[row]);
-                const Vec3d out = rotated(formed.turn, divided(place.out, formed.size)), side = rotated(formed.turn, scaled(place.along, formed.size));
+                const Place place = place_of(form, face, about[column], down[row], across[column], along[row]);
+                const Vec3d out = rotated(turned_by, divided(place.out, size)), side = rotated(turned_by, scaled(place.along, size));
                 const Vec3 tangent = mlibs::math::normalized(mlibs::math::narrowed(side * (1 / std::max(length(side), 1e-300))));
-                mesh.positions.push_back(mlibs::math::narrowed(rotated(formed.turn, scaled(place.at, formed.size)) - cuts.middle));
+                mesh.positions.push_back(mlibs::math::narrowed(rotated(turned_by, scaled(place.at, size)) - cuts.middle));
                 mesh.normals.push_back(mlibs::math::normalized(mlibs::math::narrowed(out * (1 / std::max(length(out), 1e-300)))));
                 mesh.tangents.push_back({tangent.x, tangent.y, tangent.z, mirrored ? -1.0f : 1.0f});
                 mesh.uvs.push_back({static_cast<float>(across[column]), static_cast<float>(along[row])});
@@ -253,7 +261,7 @@ ClusteredMesh mesh_of(const Formed& formed, const Cuts& cuts) {
             return 1u;
         };
         // An end's first number goes round as it is seen from above: the lower one is seen from below.
-        const bool turned = formed.form == Form::cylinder && face == 2;
+        const bool turned = form == Form::cylinder && face == 2;
         // Clusters of 7 × 7 pieces: near each other, and few enough triangles.
         constexpr std::uint32_t block = 7;
         const auto rows = static_cast<std::uint32_t>(along.size()) - 1, columns = stride - 1;
@@ -267,10 +275,10 @@ ClusteredMesh mesh_of(const Formed& formed, const Cuts& cuts) {
                         if (turned) count += triangle(four[0], four[3], four[1]) + triangle(four[3], four[2], four[1]);
                         else count += triangle(four[0], four[1], four[3]) + triangle(four[3], four[1], four[2]);
                     }
-                if (count) runs.push_back(count);
+                if (count) runs.push_back(count), parts.push_back(static_cast<std::uint32_t>(face));
             }
     };
-    switch (formed.form) {
+    switch (form) {
     case Form::sphere: lay(0, cuts.at[0], cuts.at[1]); break;
     case Form::cylinder: lay(0, cuts.at[0], cuts.at[1]), lay(1, cuts.at[0], cuts.at[2]), lay(2, cuts.at[0], cuts.at[2]); break;
     case Form::sheet: lay(0, cuts.at[0], cuts.at[2]); break;
@@ -282,7 +290,82 @@ ClusteredMesh mesh_of(const Formed& formed, const Cuts& cuts) {
         break;
     }
     }
-    return clustered(std::move(mesh), runs).value_or(ClusteredMesh{});
+    ClusteredMesh out = clustered(std::move(mesh), runs).value_or(ClusteredMesh{});
+    for (std::size_t which = 0; which < out.clusters.size(); ++which) out.clusters[which].part = parts[which];
+    return out;
 }
+
+namespace {
+
+// A form's mesh, with where it was cut and how the form stood.
+struct CutForm final : Drawn {
+    Cuts              cuts;
+    Vec3d             size{1, 1, 1};
+    mlibs::math::Quat turn;
+};
+
+class FormShape final : public Shape {
+public:
+    explicit FormShape(Form form) : form_(form) {}
+    Box3 bounds() const override { return form_ == Form::sheet ? Box3{{-0.5f, 0, -0.5f}, {0.5f, 0, 0.5f}} : Box3{{-0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, 0.5f}}; }
+    std::shared_ptr<const Drawn> drawn_for(const Asked& asked, std::shared_ptr<const Drawn> before) const override {
+        Cuts cuts = cuts_for(form_, asked);
+        if (cuts.own) {
+            // (Only what this shape made is `own` and its maker's: `before` is of the shape it is given back to.)
+            if (const auto* last = before && before->own ? static_cast<const CutForm*>(before.get()) : nullptr; last && last->cuts == cuts && last->size == asked.size && last->turn == asked.turn) return before;
+            return made(std::move(cuts), asked.size, asked.turn);
+        }
+        // One for every form of this kind cut alike: there are no more of them than halvings.
+        const std::scoped_lock lock(mutex_);
+        for (const auto& one : alike_)
+            if (one->cuts == cuts) return one;
+        return alike_.emplace_back(made(std::move(cuts), {1, 1, 1}, {}));
+    }
+    std::string part_name(std::uint32_t part) const override {
+        constexpr std::array<std::string_view, 6> box{"right", "left", "top", "bottom", "front", "back"};
+        constexpr std::array<std::string_view, 3> post{"side", "top", "bottom"};
+        if (form_ == Form::box && part < box.size()) return std::string(box[part]);
+        if (form_ == Form::cylinder && part < post.size()) return std::string(post[part]);
+        return {};
+    }
+
+private:
+    std::shared_ptr<const CutForm> made(Cuts cuts, Vec3d size, mlibs::math::Quat turn) const {
+        auto out = std::make_shared<CutForm>();
+        out->mesh = mesh_of(form_, cuts, size, turn);
+        out->bounds = geom::bounds(out->mesh.mesh);
+        out->middle = cuts.middle, out->own = cuts.own;
+        out->size = size, out->turn = turn, out->cuts = std::move(cuts);
+        return out;
+    }
+
+    Form                                                form_;
+    mutable std::mutex                                  mutex_;
+    mutable std::vector<std::shared_ptr<const CutForm>> alike_;
+};
+
+class MeshShape final : public Shape {
+public:
+    explicit MeshShape(const ClusteredMesh& mesh) {
+        auto made = std::make_shared<Drawn>();
+        made->mesh = mesh;
+        made->bounds = geom::bounds(mesh.mesh);
+        drawn_ = std::move(made);
+    }
+    Box3 bounds() const override { return drawn_->bounds; }
+    std::shared_ptr<const Drawn> drawn_for(const Asked&, std::shared_ptr<const Drawn>) const override { return drawn_; }
+
+private:
+    std::shared_ptr<const Drawn> drawn_;
+};
+
+}  // namespace
+
+std::shared_ptr<const Shape> shape_of(Form form) {
+    static const std::array<std::shared_ptr<const Shape>, 4> once{std::make_shared<FormShape>(Form::box), std::make_shared<FormShape>(Form::sphere), std::make_shared<FormShape>(Form::cylinder),
+                                                                  std::make_shared<FormShape>(Form::sheet)};
+    return once[static_cast<std::size_t>(form) % once.size()];
+}
+std::shared_ptr<const Shape> shape_of(const ClusteredMesh& mesh) { return std::make_shared<MeshShape>(mesh); }
 
 }  // namespace mlibs::geom

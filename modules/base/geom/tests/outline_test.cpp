@@ -58,11 +58,11 @@ std::uint64_t digest(const geom::Combined& combined) {
 
 UTest outline_four_ways{"two squares, the four ways: areas exact on the grid", [] {
                             const auto one = rectangle(0, 0, 2, 2), other = rectangle(1, 1, 2, 2);
-                            const std::pair<geom::Combine2D, double> cases[] =
-                                {{geom::Combine2D::unite, 7},
-                                 {geom::Combine2D::subtract, 3},
-                                 {geom::Combine2D::intersect, 1},
-                                 {geom::Combine2D::exclude, 6}};
+                            const std::pair<geom::Combine, double> cases[] =
+                                {{geom::Combine::unite, 7},
+                                 {geom::Combine::subtract, 3},
+                                 {geom::Combine::intersect, 1},
+                                 {geom::Combine::exclude, 6}};
                             for (const auto& [how, expected] : cases) {
                                 const auto result = geom::combine(one.view(), other.view(), how);
                                 expect(result.has_value()) << (result ? "" : result.error());
@@ -88,18 +88,18 @@ UTest
                            << std::format("the disc flattened: {} (pi r^2 {}, within {})",
                                           disc_area, pi * 100, bound);
                        const auto common =
-                           geom::combine(disc.view(), square.view(), geom::Combine2D::intersect);
+                           geom::combine(disc.view(), square.view(), geom::Combine::intersect);
                        expect(common && std::abs(area(*common) - disc_area / 4) < 0.01)
                            << "a quarter of the disc";
                        const auto united =
-                           geom::combine(disc.view(), square.view(), geom::Combine2D::unite);
+                           geom::combine(disc.view(), square.view(), geom::Combine::unite);
                        expect(united && std::abs(area(*united) - (400 + disc_area * 3 / 4)) < 0.01)
                            << "the square and three quarters of the disc";
                        // A square whose edges cross the arc away from the curves' ends: two
                        // crossings.
                        const auto offset = rectangle(5, 5, 20, 20);
                        const auto crossed =
-                           geom::combine(disc.view(), offset.view(), geom::Combine2D::intersect);
+                           geom::combine(disc.view(), offset.view(), geom::Combine::intersect);
                        expect(crossed.has_value());
                        if (!crossed)
                            return;
@@ -158,10 +158,10 @@ UTest outline_rules{"one outline over itself: nonzero and even-odd differ", [] {
                                             second.points.end());
                         const geom::PathData nothing;
                         const auto nonzero =
-                            geom::combine(twice.view(), nothing.view(), geom::Combine2D::unite,
+                            geom::combine(twice.view(), nothing.view(), geom::Combine::unite,
                                           geom::FillRule::nonzero);
                         const auto even_odd =
-                            geom::combine(twice.view(), nothing.view(), geom::Combine2D::unite,
+                            geom::combine(twice.view(), nothing.view(), geom::Combine::unite,
                                           geom::FillRule::even_odd);
                         expect(nonzero && area(*nonzero) == 6)
                             << "nonzero: the overlap counted once";
@@ -176,8 +176,8 @@ UTest outline_deterministic{"the same outlines give the same bytes; what is refu
                                 const auto disc = circle(3.25f, -1.5f, 7.75f),
                                            other = circle(-2, 4, 6);
                                 for (const auto how :
-                                     {geom::Combine2D::unite, geom::Combine2D::subtract,
-                                      geom::Combine2D::intersect, geom::Combine2D::exclude}) {
+                                     {geom::Combine::unite, geom::Combine::subtract,
+                                      geom::Combine::intersect, geom::Combine::exclude}) {
                                     const auto one = geom::combine(disc.view(), other.view(), how,
                                                                    geom::FillRule::even_odd);
                                     const auto again = geom::combine(disc.view(), other.view(), how,
@@ -186,7 +186,7 @@ UTest outline_deterministic{"the same outlines give the same bytes; what is refu
                                         << "twice the same";
                                 }
                                 const auto pinned = geom::combine(disc.view(), other.view(),
-                                                                  geom::Combine2D::exclude);
+                                                                  geom::Combine::exclude);
                                 expect(pinned.has_value());
                                 // Pinned: the result on this build is the result on every build
                                 // (the grid decides exactly).
@@ -200,11 +200,11 @@ UTest outline_deterministic{"the same outlines give the same bytes; what is refu
                                 broken.verbs = {geom::PathVerb::line};
                                 broken.points = {{1, 1}};
                                 expect(!geom::combine(broken.view(), disc.view(),
-                                                      geom::Combine2D::unite))
+                                                      geom::Combine::unite))
                                     << "a path without its move";
                                 const auto huge = rectangle(0, 0, 3e30f, 1);
                                 const auto refused =
-                                    geom::combine(huge.view(), disc.view(), geom::Combine2D::unite);
+                                    geom::combine(huge.view(), disc.view(), geom::Combine::unite);
                                 expect(!refused &&
                                        refused.error().find("too large") != std::string::npos)
                                     << "a coordinate the grid cannot hold";
@@ -252,15 +252,15 @@ UTest
                             // chords'.
                             const geom::OutlineOptions coarse{.tolerance = 0.25f};
                             const auto chords = geom::combine(disc.view(), square.view(),
-                                                              geom::Combine2D::intersect,
+                                                              geom::Combine::intersect,
                                                               geom::FillRule::nonzero, coarse);
                             const auto curves =
                                 geom::combine_curves(disc.view(), square.view(),
-                                                     geom::Combine2D::intersect,
+                                                     geom::Combine::intersect,
                                                      geom::FillRule::nonzero, coarse);
                             const auto fine =
                                 geom::combine(disc.view(), square.view(),
-                                              geom::Combine2D::intersect, geom::FillRule::nonzero,
+                                              geom::Combine::intersect, geom::FillRule::nonzero,
                                               {.tolerance = 1.0f / 4096});
                             expect(chords && curves && fine);
                             if (!chords || !curves || !fine)
@@ -326,7 +326,7 @@ UTest
                             }
                             const auto again =
                                 geom::combine_curves(disc.view(), square.view(),
-                                                     geom::Combine2D::intersect,
+                                                     geom::Combine::intersect,
                                                      geom::FillRule::nonzero, coarse);
                             expect(again && digest(*again) == digest(*curves)) << "twice the same";
                         }};
@@ -336,8 +336,8 @@ UTest
                             const auto one = circle(3.25f, -1.5f, 7.75f), other = circle(-2, 4, 6);
                             const geom::OutlineOptions coarse{.tolerance = 0.25f};
                             for (const auto how :
-                                 {geom::Combine2D::unite, geom::Combine2D::subtract,
-                                  geom::Combine2D::intersect, geom::Combine2D::exclude}) {
+                                 {geom::Combine::unite, geom::Combine::subtract,
+                                  geom::Combine::intersect, geom::Combine::exclude}) {
                                 const auto curves =
                                     geom::combine_curves(one.view(), other.view(), how,
                                                          geom::FillRule::nonzero, coarse);

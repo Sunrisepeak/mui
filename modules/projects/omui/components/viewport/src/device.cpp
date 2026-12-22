@@ -29,7 +29,7 @@ struct SceneViewport::OnDevice {
     std::optional<mrender::overlay::gpu::GridPass>  ground;
     std::optional<rhi::Texture>                     colour, depth, ids, deep;
     std::uint32_t                                   width = 0, height = 0;
-    std::vector<std::uint64_t>                      loaded;     // the stamps of the meshes it holds
+    std::vector<std::shared_ptr<const mlibs::geom::Drawn>> loaded;  // the meshes it holds, slot by slot
     std::span<const mrender::mesh::Texture* const>  pictures;
     bool                                            textured = false;
     std::vector<float>                              depths;     // the last picture's depth, as the projection gives it
@@ -136,20 +136,15 @@ bool SceneViewport::draw_on_device(rhi::Device& device, int width, int height) c
         if (!made) return fail();
         on.ground.emplace(std::move(*made));
     }
-    // What it holds already stays; a mesh made for this view goes in its place, before the frame that draws it.
+    // What it holds already stays; a mesh made for this view goes in its slot, before the frame that draws it.
     rhi::CommandList list;
-    if (on.loaded.empty()) {
-        if (!on.pass->load(meshes_)) return fail();
-        on.loaded = stamps_;
-    } else {
-        on.loaded.resize(meshes_.size(), 0);
-        for (std::size_t which = 0; which < meshes_.size(); ++which)
-            if (on.loaded[which] != stamps_[which]) {
-                if (!on.pass->load(list, static_cast<std::uint32_t>(which), *meshes_[which])) return fail();
-                on.loaded[which] = stamps_[which];
-            }
-    }
-    const std::span<const mrender::mesh::Texture* const> pictures = source_ ? source_->assets.textures : std::span<const mrender::mesh::Texture* const>{};
+    on.loaded.resize(slots_.size());
+    for (std::size_t slot = 0; slot < slots_.size(); ++slot)
+        if (slots_[slot] && on.loaded[slot] != slots_[slot]) {
+            if (!on.pass->load(list, static_cast<std::uint32_t>(slot), slots_[slot]->mesh)) return fail();
+            on.loaded[slot] = slots_[slot];
+        }
+    const std::span<const mrender::mesh::Texture* const> pictures = source_ ? source_->textures : std::span<const mrender::mesh::Texture* const>{};
     if (!on.textured || on.pictures.data() != pictures.data() || on.pictures.size() != pictures.size()) {
         if (!pictures.empty() && !on.pass->load_textures(pictures)) return fail();
         on.pictures = pictures;
@@ -188,7 +183,7 @@ mrender::mesh::Targets SceneViewport::reference() const {
     mrender::mesh::Assets assets;
     assets.meshes = meshes_;
     assets.materials = materials_;
-    if (source_) assets.textures = source_->assets.textures;
+    if (source_) assets.textures = source_->textures;
     mrender::mesh::Options options = options_of_frame();
     options.samples = device_ && device_->pass ? device_->pass->samples() : 4;
     // As the device keeps a corner's place on the screen, so that the same pixels are covered.

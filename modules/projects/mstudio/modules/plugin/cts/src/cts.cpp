@@ -10,6 +10,7 @@ import mlibs.json;
 import omui.viewdoc;
 import omui.ui.base;
 import omui.lang.ts;
+import mlibs.ts;
 import mcpplibs.os;
 
 namespace mstudio::plugin::cts {
@@ -419,7 +420,7 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                          if (view.ends_with(".json")) {
                              json = mcpplibs::os::fs::read(path).value_or("");
                          } else {
-                             auto data = omui::lang::ts::evaluate(path);
+                             auto data = mlibs::ts::evaluate(path, omui::lang::ts::data_options({}));  // a tool in a page too
                              if (!check.that(data.has_value(), std::format("`{}` evaluates: {}", view, data ? std::string() : data.error().text()))) continue;
                              if (!check.that(data->kind == "view", std::format("`{}`'s default export is defineView(…) from \"openmui/define\", not a {}", view, data->kind))) continue;
                              json = data->json;

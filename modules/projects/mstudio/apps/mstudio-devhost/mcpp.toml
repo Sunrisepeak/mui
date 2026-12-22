@@ -39,7 +39,7 @@ mcpplibs.cmdline = "0.7.0"
 
 [dev-dependencies]
 # Tests are mtest's (D-147); the end-to-end case reads the host as an agent does.
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 
 # The end-to-end case runs `mcpp build` in this workspace several times (`mcpp test` lets go of the build
 # directory before its tests run, mcpp#915): `mcpp test -p mstudio.devhost`; CI's workspace run leaves it

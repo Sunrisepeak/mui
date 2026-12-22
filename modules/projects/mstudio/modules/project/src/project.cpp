@@ -1,0 +1,285 @@
+module mstudio.project;
+
+import std;
+import openas;
+import meng.agent;
+import mlibs.json;
+import mcpplibs.os;
+import omui.view;
+import hanim.studio;
+import hanim.timeline.tool;
+import hanim.machine.tool;
+import hanim.rig.tool;
+
+namespace mstudio {
+
+namespace {
+
+// hanim's documents as a built-in domain plugin: what the workbench's editors open.
+struct AnimationDomain final : Plugin {
+    hanim::studio::Documents documents;
+    hanim::timeline::tool::Timelines timelines;  // the project's timelines, designed (`timeline`)
+    hanim::machine::tool::Machines machines;     // the project's state machines, designed (`machine`)
+    hanim::rig::tool::Rigs rigs;                 // the project's two-dimensional rigs, designed (`rig`)
+    explicit AnimationDomain(const std::filesystem::path& directory) : documents(directory), timelines(directory), machines(directory), rigs(directory) {
+        documents.write_behind(true);  // a window's frame does not wait for the disk
+    }
+    std::vector<meng::agent::Subject*> subjects() override { return {&documents, &timelines, &machines, &rigs}; }
+};
+
+}  // namespace
+
+Manifest domain_manifest(std::string name) {
+    Manifest manifest;
+    manifest.name = std::move(name);
+    manifest.version = {0, 1, 0};
+    manifest.role = Role::domain;
+    manifest.tier = Tier::builtin;
+    manifest.design = std::string(meng::agent::design_protocol);
+    manifest.effects = {"read", "reversible"};
+    return manifest;
+}
+
+Domain animation() {
+    return {.manifest = domain_manifest("hanim.documents"),
+            .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AnimationDomain>(project); },
+            // hanim's moments in vectors: what the preview draws on the window's device (its display list, no picture read back).
+            .draws = Domain::Drawer{"document", [](Plugin& served) -> editors::Drawer {
+                                        auto& documents = static_cast<AnimationDomain&>(served).documents;
+                                        return [&documents](std::string_view of, double time) -> std::expected<editors::Drawing, std::string> {
+                                            auto drawn = documents.drawn(of, time);
+                                            if (!drawn) return std::unexpected(drawn.error());
+                                            return editors::Drawing{.list = drawn->list, .width = drawn->width, .height = drawn->height, .background = drawn->background, .world = std::move(drawn->world)};
+                                        };
+                                    }},
+            .unsaved = [](Plugin& served) -> Unsaved {
+                auto waiting = static_cast<AnimationDomain&>(served).documents.waiting();
+                return {.files = waiting.files, .why = std::move(waiting.why)};
+            },
+            .save = [](Plugin& served) { static_cast<AnimationDomain&>(served).documents.flush(); }};
+}
+
+struct Project::Impl {
+    std::filesystem::path directory;
+    // What each domain serves while it is active, by its name: a drawer asks it, or says it is not active.
+    std::map<std::string, Plugin*, std::less<>> served;
+    std::unique_ptr<PluginHost> plugins;
+    std::unique_ptr<Workbench> workbench;
+    std::unique_ptr<editors::Studio> studio;
+    std::vector<Domain> domains;
+    std::optional<Keeping> store;
+    // What was laid over the project, as its file has it, as it was a moment ago, and why it was not written.
+    std::string personal, resting, personal_why;
+    std::shared_ptr<int> alive = std::make_shared<int>(0);  // what the runtime's timer checks
+
+    [[nodiscard]] std::filesystem::path personal_file() const { return directory / ".mstudio" / "workbench.json"; }
+    // Written once two looks find it the same (a drag, a moment that plays, is one write when it ends), or now.
+    void keep_personal(bool now) {
+        std::string text = write_personal(workbench->personal());
+        const bool rests = text == resting;
+        resting = text;
+        if (text == personal || !(rests || now)) return;
+        std::error_code error;
+        std::string why;
+        if (text.empty()) std::filesystem::remove(personal_file(), error);
+        else std::filesystem::create_directories(personal_file().parent_path(), error);
+        if (error) why = error.message();
+        else if (!text.empty())
+            if (const auto written = mcpplibs::os::fs::write_atomic(personal_file(), text); !written) why = written.error().message();
+        personal_why = why.empty() ? std::string() : std::format("workbench.json: {}", why);
+        if (why.empty()) personal = std::move(text);
+    }
+    void follow(omui::Runtime& runtime) {
+        keep_personal(false);
+        runtime.ambient_after(omui::seconds(0.25), [this, &runtime, still = std::weak_ptr<int>(alive)] {
+            if (!still.expired()) follow(runtime);
+        });
+    }
+    [[nodiscard]] Unsaved unsaved() const {
+        Unsaved out{.files = personal_why.empty() ? 0u : 1u, .why = personal_why};
+        const auto add = [&out](Unsaved one) {
+            out.files += one.files;
+            if (out.why.empty()) out.why = std::move(one.why);
+        };
+        for (const Domain& domain : domains)
+            if (const auto active = served.find(domain.manifest.name); active != served.end() && domain.unsaved) add(domain.unsaved(*active->second));
+        if (store && store->unsaved) add(store->unsaved());
+        return out;
+    }
+    void save() {
+        keep_personal(true);
+        for (const Domain& domain : domains)
+            if (const auto active = served.find(domain.manifest.name); active != served.end() && domain.save) domain.save(*active->second);
+        if (store && store->save) store->save();
+    }
+
+    // What a script plugin asks of the workbench is answered by a session over what the window holds now (the
+    // workbench and the active plugins' subjects, asked at each request: a stopped plugin's are gone), as its author.
+    [[nodiscard]] std::string answered(const Manifest& plugin, std::string_view request) const {
+        const auto author = plugin.author.empty() ? std::nullopt : openas::parse(plugin.author);
+        std::vector<meng::agent::Subject*> held;
+        if (workbench) held.push_back(workbench.get());
+        if (plugins) std::ranges::copy(plugins->subjects(), std::back_inserter(held));
+        std::string data, code, text;
+        meng::agent::SubjectSession(held, {.actor = author.value_or(openas::Actor{openas::Kind::program, plugin.name, {}})}).request(request, [&](std::string_view record) {
+            auto parsed = mlibs::json::Document::parse(record, "record");
+            if (!parsed) return;
+            const auto root = parsed->root();
+            if (root["kind"].text() == "data" && data.empty()) data = root["data"].dump();
+            if (root["kind"].text() == "error") {
+                code = root["code"].text().value_or("");
+                text = root["text"].text().value_or("");
+            }
+        });
+        if (!code.empty()) return std::format(R"({{"error":{{"code":{},"text":{}}}}})", mlibs::json::quote(code), mlibs::json::quote(text));
+        return std::format(R"({{"data":{}}})", data.empty() ? std::string("null") : data);
+    }
+};
+
+Project::Project(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+Project::~Project() {
+    impl_->alive.reset();
+    // The studio names the workbench, and it the plugins.
+    impl_->studio.reset();
+    impl_->workbench.reset();
+}
+
+const std::filesystem::path& Project::directory() const noexcept { return impl_->directory; }
+PluginHost& Project::plugins() noexcept { return *impl_->plugins; }
+Workbench& Project::workbench() noexcept { return *impl_->workbench; }
+editors::Studio& Project::studio() noexcept { return *impl_->studio; }
+
+std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening opening) {
+    const std::filesystem::path& dir = opening.directory;
+    std::error_code error;
+    if (!std::filesystem::is_directory(dir, error)) return std::unexpected(std::format("`{}` is no directory: name a project's (`--dir`)", mcpplibs::os::fs::utf8(dir)));
+    const auto told = [&opening](std::string_view what) {
+        if (opening.told) opening.told(what);
+    };
+    std::unique_ptr<Project> out(new Project(std::make_unique<Impl>()));
+    Impl& impl = *out->impl_;
+    impl.directory = dir;
+    impl.plugins = std::make_unique<PluginHost>(HostOptions{.workbench_major = workbench_major,
+                                                                  .request = [&impl](const Manifest& plugin, std::string_view request) { return impl.answered(plugin, request); },
+                                                                  .limits = {},
+                                                                  .told = {},
+                                                                  .author_cap = {}});
+    PluginHost& plugins = *impl.plugins;
+    plugins.on_change([&impl](std::string_view what, const PluginEntry& plugin) {
+        if (what == "deactivated" || what == "disabled") impl.served.erase(plugin.manifest.name);
+    });
+    // The domains, enabled as they come (nothing in particular activates one: at once).
+    for (const Domain& domain : opening.domains) {
+        const std::string name = domain.manifest.name;
+        plugins.add_builtin(domain.manifest, [&impl, dir, make = domain.make, name](const Manifest&) {
+            auto made = make(dir);
+            impl.served[name] = made.get();
+            return made;
+        });
+        if (auto enabled = plugins.enable(name); !enabled) return std::unexpected(enabled.error());
+    }
+    // Script plugins: a directory's, each enabled (what activates it, activates it); those installed in the project
+    // (`mstudio install`, held to the suite as they were installed), the ones its record says are enabled.
+    const auto discover = [&](const std::filesystem::path& directory) {
+        for (const Problem& problem : plugins.discover(directory)) told(problem.text);
+    };
+    const auto enable = [&](const std::string& name) {
+        if (auto enabled = plugins.enable(name); !enabled) told(enabled.error());
+    };
+    for (const std::filesystem::path& directory : opening.plugins) {
+        discover(directory);
+        std::vector<std::string> found;
+        for (const PluginEntry* entry : plugins.plugins())
+            if (!entry->builtin) found.push_back(entry->manifest.name);
+        for (const std::string& name : found) enable(name);
+    }
+    if (const auto installed = dir / ".mstudio" / "plugins"; std::filesystem::is_directory(installed, error)) {
+        discover(installed);
+        for (const std::string& name : opening.installed) enable(name);
+    }
+    if (!opening.carried.empty())
+        for (const auto& folder : std::filesystem::directory_iterator(opening.carried, error)) {
+            if (!folder.is_directory()) continue;
+            const bool there = std::ranges::any_of(std::filesystem::directory_iterator(folder.path()), [&](const auto& file) {
+                const std::string name = mcpplibs::os::fs::utf8(file.path().filename());
+                const auto end = name.find(".plugin.xdef.");
+                return end != std::string::npos && plugins.find(name.substr(0, end)) != nullptr;
+            });
+            if (there) continue;
+            if (auto found = plugins.discover_plugin(folder.path())) enable(*found);
+            else
+                for (const Problem& problem : found.error()) told(problem.text);
+        }
+    // The domains the project declares (its mcpp.toml's `[package.metadata.openmui] domains`): each activates the
+    // plugins that serve it.
+    if (std::filesystem::exists(dir / "mcpp.toml", error))
+        if (auto activated = plugins.open_project(dir); !activated) told(activated.error());
+    std::vector<meng::agent::Subject*> domains = plugins.subjects();
+    meng::agent::Design* design = domains.empty() ? nullptr : domains.front()->design();
+    // The layout: the project's, or one made for its first document (or the one named).
+    Layout layout;
+    if (const auto kept = dir / "studio.workbench.xdef.json"; std::filesystem::exists(kept, error)) {
+        auto loaded = load_layout(kept);
+        if (!loaded) return std::unexpected(to_text(loaded.error()));
+        layout = std::move(*loaded);
+    } else {
+        std::string document = opening.document;
+        if (document.empty() && design)
+            if (auto first = design->children(""); first && !first->empty()) document = first->front().address;
+        layout = editors::first_layout(document);
+    }
+    // What was laid over it the last time; a document asked for is what the preview shows of it.
+    Personal personal;
+    if (const auto text = mcpplibs::os::fs::read(impl.personal_file())) {
+        if (auto read = read_personal(std::string(*text), ".mstudio/workbench.json")) personal = std::move(*read);
+        else told(std::format("the layout and settings kept here are left out, they do not read: {}", read.error()));
+    }
+    if (!opening.document.empty()) {
+        Layout arranged = overlay(layout, personal);
+        for (const Area* area : areas_of(arranged))
+            if (area->editor == "preview") {
+                Area& preview = *find_area(arranged, area->id);
+                if (preview.of != opening.document) preview.of = opening.document, preview.state.clear();
+                break;
+            }
+        auto settings = std::move(personal.settings);
+        personal = personal_of(layout, arranged);
+        personal.settings = std::move(settings);
+    }
+    impl.workbench = std::make_unique<Workbench>(std::move(layout), plugins);
+    editors::add_editors(*impl.workbench);
+    impl.workbench->personalize(personal);
+    impl.personal = impl.resting = write_personal(impl.workbench->personal());
+    impl.store = std::move(opening.store);
+    impl.workbench->keep({.where = impl.store ? impl.store->where : std::string("disk"), .unsaved = [&impl] { return impl.unsaved(); }, .save = [&impl] { impl.save(); }});
+    impl.studio = std::make_unique<editors::Studio>(*impl.workbench, std::move(domains));
+    for (const Domain& domain : opening.domains) {
+        if (!domain.draws) continue;
+        // Asked of what serves the domain then: a plugin stopped and started again is another.
+        impl.studio->draws(domain.draws->subject, [&impl, name = domain.manifest.name, of = domain.draws->of](std::string_view what, double time) -> std::expected<editors::Drawing, std::string> {
+            const auto served = impl.served.find(name);
+            if (served == impl.served.end()) return std::unexpected(std::format("`{}` is not active (workbench.plugin.enable {})", name, name));
+            return of(*served->second)(what, time);
+        });
+    }
+    impl.domains = std::move(opening.domains);
+    return out;
+}
+
+void Project::attach(omui::Runtime& runtime) {
+    runtime.kernel_books().facts = meng::agent::Facts::kept_in(impl_->directory / ".mstudio" / "facts.jsonl");
+    editors::attach(*impl_->studio, runtime);
+    std::error_code ignored;
+    for (const auto& entry : std::filesystem::directory_iterator(impl_->directory / "roles", ignored))
+        if (mcpplibs::os::fs::utf8(entry.path().filename()).ends_with(".role.xdef.json"))
+            if (const auto text = mcpplibs::os::fs::read(entry.path())) (void)impl_->studio->ask(std::format(R"({{"op":"workbench.role.define","role":{}}})", std::string(*text)));
+    impl_->follow(runtime);
+}
+
+void Project::detach(omui::Runtime& runtime) {
+    impl_->alive = std::make_shared<int>(0);
+    impl_->save();
+    editors::detach(*impl_->studio, runtime);
+}
+
+}  // namespace mstudio

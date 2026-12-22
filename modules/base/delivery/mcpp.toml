@@ -49,5 +49,5 @@ mlibs.json   = { path = "../json" }
 features = ["cts", "bundle"]  # tests/assets_test.cpp runs the suite on a pack; tests/bundle_test.cpp signs and reads bundles
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.crypto   = { path = "../crypto" }  # tests/bundle_test.cpp: a publisher's key

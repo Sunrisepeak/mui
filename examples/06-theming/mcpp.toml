@@ -39,7 +39,7 @@ sources = ["src/*.cpp"]
 omui.entry.player = { path = "../../modules/projects/omui/entry/player" }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.utils       = { path = "../../modules/base/utils" }
 omui.player        = { path = "../../modules/projects/omui/player" }
 omui.lang.js       = { path = "../../modules/projects/omui/lang/js" }

@@ -65,7 +65,7 @@ features = ["hanim"]
 [dev-dependencies]
 mlibs.text.harfbuzz = { path = "../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
 # Tests are mtest's (D-147).
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.cts = { path = "../../../base/cts" }
 
 # Optional native adapter. Ordinary views do not force the full Hanim player.

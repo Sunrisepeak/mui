@@ -66,7 +66,7 @@ mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 features = ["session", "remote", "documents"]  # tests/session_test.cpp, tests/remote_test.cpp, tests/documents_test.cpp
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from (none: only tools write it).

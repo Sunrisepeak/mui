@@ -233,6 +233,19 @@
         "linux-arm64": {"status": "real", "evidence": "CI row ubuntu-24.04-arm (gcc 16.1), mcpplibs/os CI run 50749524380: os process_limits_test (a unit past its memory ceiling is ended, a ceiling without a unit is refused, a unit says what it uses; a program past its processor time is ended with limit_kind::processor, one under it ends as it ends); both supervised"},
         "android": {"status": "unverified", "needs": "a run of os's process tests on the Android row (openkal-linux's supervisor, as on Linux)"}
       }
+    },
+    {
+      "id": "workbench",
+      "name": "Meng Studio's workbench on a project (mstudio.project: its domains, script plugins, designers, what is kept between openings)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "mstudio's suites on the development machine, 2026-12-22 (core 54, project 5, editors 24, command 60, plugin suite 97) and its window on the RTX 4080 (three agents at 119.9 fps)"},
+        "web": {"status": "real", "evidence": "mstudio.page's page_test in headless Chromium, 2026-12-22 (found, edited, saved and loaded again through its endpoint); the core's, project's, editors' and plugin suites as WebAssembly under node; by hand in headless Firefox 159 and WebKit 27.2 (its private browsing keeps no files). A shared workspace is hosted from a window: a page takes no connections"},
+        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with mstudio.project and mstudio.cli's suites"},
+        "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mstudio.project and mstudio.cli's suites"},
+        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with mstudio.project and mstudio.cli's suites"},
+        "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
+      }
     }
   ]
 }

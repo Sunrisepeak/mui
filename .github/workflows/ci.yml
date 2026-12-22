@@ -11,6 +11,7 @@ name: CI
 #             cross-platform determinism gate
 #   web       the members that say they run on the Web pass their tests on
 #             wasm32-emscripten under node, with the same pinned hashes
+#   workbench Meng Studio's workbench as a page: its suites as WebAssembly, the page opened in Chrome
 
 # When it runs (D-248, D-254): a checkpoint is verified on the developer's
 # machine (`meng-system local`, the members it touches); this workflow is
@@ -66,6 +67,7 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       rows: ${{ steps.plan.outputs.rows }}
       web: ${{ steps.plan.outputs.web }}
+      workbench: ${{ steps.plan.outputs.workbench }}
       android: ${{ steps.plan.outputs.android }}
       split: ${{ steps.plan.outputs.split }}
       repositories: ${{ steps.plan.outputs.repositories }}
@@ -212,6 +214,52 @@ jobs:
           mcpp pack -p modules/projects/hanim/apps/player --target wasm32-emscripten --profile web -o "$RUNNER_TEMP/hanim-player.tar.gz"
           HANIM_PLAYER_PACKAGE="$RUNNER_TEMP/hanim-player.tar.gz" mcpp test -p modules/projects/hanim/apps/player --profile ci package
           mcpp run mlibs-devtools -p tools/devtools --profile ci -- check size -p modules/projects/hanim/apps/player --budget modules/projects/hanim/apps/player/size.budget.xdef.json
+        env:
+          OMUI_REQUIRE_BROWSER: '1'
+
+  # Meng Studio's workbench in a page (WB2, D-409): the same suites a desktop runs, as WebAssembly under node — the
+  # core with its script plugins, the editors, a project opened —, then the page packed, opened in the runner's Chrome
+  # by an agent that knows only its endpoint, edited, and loaded again.
+  workbench:
+    name: test web workbench
+    needs: lint
+    if: ${{ !cancelled() && needs.lint.outputs.workbench == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install xlings
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh \
+            | bash -s "$XLINGS_VERSION"
+          echo "$HOME/.xlings/subos/current/bin" >> "$GITHUB_PATH"
+      - name: Install mcpp
+        run: |
+          # The mcpp every row builds with is the project's (.xlings.json), the one
+          # the work is checked with locally; in the project, xlings runs that one.
+          MCPP_VERSION="$(sed -n 's/.*"mcpp": *"\([^"]*\)".*/\1/p' .xlings.json)"
+          for attempt in 1 2 3 4 5 6; do
+            xlings update > /dev/null 2>&1 || true
+            if xlings install "mcpp@$MCPP_VERSION" -y -g; then break; fi
+            [ "$attempt" = 6 ] && { echo "::error::mcpp could not be installed"; exit 1; }
+            sleep 60
+          done
+          version="$(mcpp --version)"
+          echo "$version"
+          case "$version" in *"$MCPP_VERSION"*) ;; *) echo "::error::not mcpp $MCPP_VERSION"; exit 1 ;; esac
+          mcpp self config --mirror GLOBAL
+      - name: The workbench's suites, as WebAssembly
+        run: |
+          for member in modules/projects/mstudio modules/projects/mstudio/modules/editors modules/projects/mstudio/modules/project; do
+            mcpp test -p "$member" --target wasm32-emscripten --profile wasm-test
+          done
+      - name: The page, packed, opened, edited and loaded again
+        run: |
+          mcpp pack -p modules/projects/mstudio/apps/mstudio-page --target wasm32-emscripten --profile web --pkg-format dist-toy
+          MSTUDIO_PAGE="$(ls -dt "$PWD"/target/.build-mcpp/out/*/mstudio.page/toy/mstudio-page | head -1)" \
+            mcpp test -p modules/projects/mstudio/apps/mstudio-page --profile ci
         env:
           OMUI_REQUIRE_BROWSER: '1'
 

@@ -84,7 +84,8 @@ Layout first_layout(std::string_view document) {
     return layout;
 }
 
-// The status bar: the agents' level and what waits for the person, always in sight (D-345), and the stop for all.
+// The status bar: the agents' level and what waits for the person, always in sight (D-345), whether the project is
+// saved (pressing it saves now), and the stop for all.
 omui::Element status_bar(Studio& studio) {
     return omui::row({.id = "workbench.status", .padding = omui::Edges(4, 10), .gap = 10, .align = "center", .background = "surface_variant"},
                      {omui::text({.id = "workbench.status.policy",
@@ -95,6 +96,17 @@ omui::Element status_bar(Studio& studio) {
                                   .style = "caption",
                                   .color = "text_muted"}),
                       omui::spacer(),
+                      omui::when([&studio] { return studio.unsaved.get().has_value(); },
+                                 [&studio] {
+                                     return omui::button({.id = "workbench.save",
+                                                          .text = omui::derive([&studio] {
+                                                              const Unsaved left = studio.unsaved.get().value_or(Unsaved{});
+                                                              if (!left.why.empty()) return words("window.unsaved_why", omui::Value{}.set("files", static_cast<double>(left.files)).set("why", left.why));
+                                                              return left.files == 0 ? words("window.saved") : words("window.unsaved", omui::Value{}.set("files", static_cast<double>(left.files)));
+                                                          }),
+                                                          .variant = omui::ButtonVariant::ghost,
+                                                          .on_activated = [&studio] { (void)studio.ask(R"({"op":"workbench.save"})"); }});
+                                 }),
                       omui::button({.id = "workbench.stop", .text = spoken("window.stop"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio] {
                                         (void)studio.ask(R"({"op":"workbench.stop"})");
                                     }})});

@@ -45,6 +45,7 @@ namespace mstudio::editors {
     omui::Signal<std::uint64_t> plugins = omui::signal<std::uint64_t>(0);
     omui::Signal<std::uint64_t> domains = omui::signal<std::uint64_t>(0);
     omui::Signal<std::string> policy = omui::signal<std::string>("");
+    omui::Signal<std::optional<Unsaved>> unsaved = omui::signal<std::optional<Unsaved>>(std::nullopt);
     omui::Signal<std::vector<omui::PresenceMark>> presence = omui::signal<std::vector<omui::PresenceMark>>({…});
     omui::Signal<std::uint64_t> remarks = omui::signal<std::uint64_t>(0);
     omui::Signal<std::uint64_t> governed = omui::signal<std::uint64_t>(0);

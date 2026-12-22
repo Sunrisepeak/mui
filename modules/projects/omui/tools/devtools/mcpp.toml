@@ -47,7 +47,7 @@ mcpplibs.mpal    = { path = "../../../../base/mpal" }  # its D-Bus: atspi speaks
 programs = "directory"  # tests/devtools/: one program, each file run and filtered as before
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.http     = { path = "../../../../base/http", features = ["tls"] }  # cdp_test: a real Chromium on an https page and its wss
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major version.

@@ -44,7 +44,7 @@ sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
 mcpplibs.os = "0.4.21"
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major

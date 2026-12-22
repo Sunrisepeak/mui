@@ -28,6 +28,13 @@ kind = "lib"
 [build]
 sources = ["src/*.cppm", "src/*.cpp"]
 
+# An application's page is given its data evaluated: there `evaluate` says so, and the page carries no engine for it.
+[target.'cfg(not(os = "emscripten"))'.build]
+sources = ["src/evaluate/*.cpp"]
+
+[target.'cfg(os = "emscripten")'.build]
+sources = ["src/native/web/*.cpp"]
+
 [dependencies]
 mlibs.ts    = { path = "../../../../base/ts" }  # the tool kernel's TypeScript: blanking, evaluation
 mlibs.utils = { path = "../../../../base/utils" }  # mlibs.error: why a call cannot be edited
@@ -36,7 +43,7 @@ sunrisepeak.hanim = { path = "../../../hanim", default-features = false, feature
 
 [dev-dependencies]
 # Tests are mtest's (D-147).
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.cts = { path = "../../../../base/cts" }
 mlibs.xdef.tool = { path = "../../../../base/xdef/tool" }  # registry_test: the manifest registers what the define modules define
 

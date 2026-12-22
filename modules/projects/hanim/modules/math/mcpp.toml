@@ -32,7 +32,7 @@ mlibs.geom        = { path = "../../../../base/geom" }
 mlibs.utils       = { path = "../../../../base/utils" }
 
 [dev-dependencies]
-mcpplibs.mtest           = "0.11.6"
+mcpplibs.mtest           = "0.11.7"
 sunrisepeak.hanim.visual = { path = "../visual" }
 mrender.raster           = { path = "../../../mrender/raster" }
 mlibs.image              = { path = "../../../../base/image" }

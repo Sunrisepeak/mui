@@ -40,4 +40,4 @@ mlibs.json = { path = "../json" }
 features = ["json"]  # tests/json_test.cpp
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"

@@ -26,7 +26,6 @@ struct Endpoint::Impl {
     public:
         TreeSession(Impl& owner, Runtime& runtime, const ProtocolOptions& options) : owner_(owner), session_(runtime, options) {
             owner_.live.push_back(&session_.protocol());
-            session_.keep_facts_in(owner_.facts);  // one book for the endpoint: `log` reads what any connection asked
         }
         ~TreeSession() override { std::erase(owner_.live, &session_.protocol()); }
         void request(std::string_view line, const kernel::Reply& reply) override { session_.request(line, reply); }
@@ -40,11 +39,10 @@ struct Endpoint::Impl {
     Runtime&               runtime;
     EndpointOptions        options;
     std::vector<Protocol*> live;  // the sessions' protocols, for the input they hold; outlives the endpoint below
-    std::shared_ptr<kernel::Facts> facts;  // what was asked of the application's subjects, by any connection: the runtime's book
     kernel::Endpoint       endpoint;
 
     Impl(Runtime& given, EndpointOptions asked)
-        : runtime(given), options(std::move(asked)), facts(given.kernel_books().facts),
+        : runtime(given), options(std::move(asked)),
           endpoint({.name = options.name,
                     .directory = options.directory,
                     .app = options.protocol.app,

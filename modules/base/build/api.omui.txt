@@ -49,6 +49,14 @@ namespace mlibs::build {
   };
   [[nodiscard]] std::vector<edge> plan_embed(const embed_options& opt);
   bool embed(embed_options opt);
+  struct tree_options {
+    std::string module;
+    std::string ns;
+    std::string dir;
+    std::string name;
+    std::vector<std::string> left_out;
+  };
+  bool embed_tree(const tree_options& options);
 }
 == mlibs.build.plan
 namespace mlibs::build {

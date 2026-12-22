@@ -27,14 +27,6 @@ mlibs::ts::DataOptions data_options(mlibs::ts::DataOptions options) {
     return options;
 }
 
-std::expected<mlibs::ts::Data, mlibs::ts::TsFailure> evaluate(const std::filesystem::path& file, mlibs::ts::DataOptions options) {
-    return mlibs::ts::evaluate(file, data_options(std::move(options)));
-}
-
-std::expected<mlibs::ts::Data, mlibs::ts::TsFailure> evaluate_source(std::string_view source, std::string_view name, mlibs::ts::DataOptions options) {
-    return mlibs::ts::evaluate_source(source, name, data_options(std::move(options)));
-}
-
 std::expected<std::string, std::string> data_text(const std::filesystem::path& file) {
     if (file.filename().generic_u8string().ends_with(u8".xdef.ts")) {
         auto data = evaluate(file);

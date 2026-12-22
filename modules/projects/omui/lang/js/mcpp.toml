@@ -44,14 +44,14 @@ mcpplibs.os       = "0.4.21"
 nlohmann.json     = "3.12.0"
 
 [target.'cfg(not(os = "emscripten"))'.dependencies]
-mcpplibs.mwrap.quickjs_ng = "0.17.0"
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["quickjs_ng"] }
 
 [test]
 programs = "directory"  # tests/js/: one program, each file run and filtered as before
 
 [dev-dependencies]
 # Tests are mtest's (D-147).
-mcpplibs.mtest     = "0.11.6"
+mcpplibs.mtest     = "0.11.7"
 mlibs.utils       = { path = "../../../../base/utils" }
 omui.cts           = { path = "../../cts" }
 omui.native = { path = "../../native" }  # with its modules (fuzzy, store)

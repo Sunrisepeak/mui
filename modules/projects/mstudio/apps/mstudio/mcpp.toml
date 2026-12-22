@@ -35,7 +35,6 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 [dependencies]
 # The tool kernel (T0): the subject `mstudio`, its command line and MCP entries.
 meng.agent      = { path = "../../../magent", features = ["remote"] }  # mstudio join | relay (CO1)
-"meng.agent.control"    = { path = "../../../magent/modules/control" }
 openlifa.openas  = "0.2.8"
 # The development player found as omui dev finds it (design film).
 mlibs.project    = { path = "../../../../base/project" }
@@ -45,19 +44,13 @@ omui.core        = { path = "../../../omui/core" }
 # The designer's catalog (design.ops.xdef.ts): the design.* verbs as declared.
 mstudio.designer = { path = "../../modules/designer" }
 mcpplibs.os      = "0.4.21"
-# mstudio open: the workbench's window (its editors) over hanim's documents, the application omui runs.
+# mstudio open: a project opened (its domains, plugins, layout) in the workbench's window, the application omui runs.
 mstudio.editors  = { path = "../../modules/editors" }
-mstudio.assets   = { path = "../../modules/assets" }  # the project's assets, served beside the documents
-mstudio.vector   = { path = "../../modules/vector" }  # the vector operations the vector tools compute with (ED9)
+mstudio.project  = { path = "../../modules/project", features = ["worlds", "behaviors", "assets", "vector", "designers"] }
+mstudio.assets   = { path = "../../modules/assets" }  # mstudio pack: what a bundle takes from the project's assets
 # mstudio plugin new | check | dev: the plugin suite, and through it the core's template and host.
 mstudio.plugin.cts = { path = "../../modules/plugin/cts" }
 omui.sdk         = { path = "../../../omui/sdk" }
-omui.ui.canvas   = { path = "../../../omui/components/canvas", features = ["design"] }  # the project's canvas behaviours, designed (CV1.9)
-sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
-# meng's worlds (the world plan's WO15): designed and played as the one subject `world`.
-meng.runtime     = { path = "../../../meng/game/runtime", features = ["world"] }
-# A project's material lab (`matter/`, the world plan's WO12): designed in the same workspace as its worlds.
-meng.matter.lab  = { path = "../../../meng/kernel/matter/lab" }
 mlibs.json       = { path = "../../../../base/json" }
 # mstudio pack | install (the plan 2026-12-21's WB4): bundles signed by their publisher's key.
 mlibs.delivery   = { path = "../../../../base/delivery", features = ["bundle"] }
@@ -67,8 +60,15 @@ mlibs.crypto     = { path = "../../../../base/crypto" }
 programs = "directory"  # tests/cli/: one program, each file run and filtered as before
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 omui.mcp       = { path = "../../../omui/tools/mcp" }
+"meng.agent.control" = { path = "../../../magent/modules/control" }
+# The domains themselves, where a test looks at one beside the window: documents, worlds, a material lab, behaviours, vector operations.
+sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
+meng.runtime    = { path = "../../../meng/game/runtime", features = ["world"] }
+meng.matter.lab = { path = "../../../meng/kernel/matter/lab" }
+omui.ui.canvas  = { path = "../../../omui/components/canvas", features = ["design"] }
+mstudio.vector  = { path = "../../modules/vector" }
 # acceptance_test: the workbench's window headless, over hanim's documents (the design 2026-12-20 §20).
 omui.host.headless = { path = "../../../omui/host/headless" }
 omui.agent     = { path = "../../../omui/agent" }  # item 14: two agents over the window's endpoint

@@ -132,7 +132,7 @@ meng.matter   = { path = "../matter" }
 features = ["agent", "matter", "rigid", "rigid3", "rigid3-agent", "rigid3-matter", "rigid3-scene", "cts", "design"]
 
 [dev-dependencies]
-mcpplibs.mtest   = "0.11.6"
+mcpplibs.mtest   = "0.11.7"
 # tests/agent_test.cpp: the agent contract's suite on a body (meng.agent.cts), then kicks, seeks and branches.
 meng.agent.cts  = { path = "../../../magent/modules/cts" }
 mlibs.json       = { path = "../../../../base/json" }

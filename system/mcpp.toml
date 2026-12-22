@@ -47,4 +47,4 @@ mcpplibs.os      = "0.4.21"
 programs = "directory"  # tests/system/: one program, each file run and filtered
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"

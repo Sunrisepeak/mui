@@ -79,8 +79,16 @@ struct Personal {
     std::optional<std::vector<Window>> windows;
     std::optional<Canvas> canvas;
     std::map<std::string, std::string> states;
+    std::map<std::string, std::string> settings;  // `<plugin>.<setting>` → its value as JSON
 };
+// A `home` the result has no area for is the project's.
 [[nodiscard]] Layout overlay(Layout project, const Personal& personal);
+// What `layout` has that the project's has not: the members that differ, and of those that do not, the states. So a
+// project whose canvas changes shows it to a person who arranged only their windows.
+[[nodiscard]] Personal personal_of(const Layout& project, const Layout& layout);
+// It as JSON, the members it has alone (none: ""), and read again. Error: what does not read, and where.
+[[nodiscard]] std::string write_personal(const Personal& personal);
+[[nodiscard]] std::expected<Personal, std::string> read_personal(std::string_view text, std::string_view file);
 
 // What a layout's editors must be: the editor types known (built in, and contributed by enabled plugins). An area or
 // card of another type is a problem at its place.

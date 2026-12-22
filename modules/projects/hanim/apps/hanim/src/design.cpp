@@ -357,12 +357,16 @@ Documents::Documents(std::filesystem::path directory) : held_(std::make_unique<H
 Documents::~Documents() = default;
 
 void Documents::write_behind(bool on) {
+    // A page has no thread to write on, and needs none: its files are memory, kept by the page's store behind it.
+    if constexpr (mcpplibs::os::is_emscripten) on = false;
     if (held_->directory.empty() || on == static_cast<bool>(held_->writes)) return;
     if (held_->writes) held_->writes->flush();
     held_->sources.reset();
     held_->writes = on ? std::make_unique<DocumentWrites>() : nullptr;
     held_->sources.emplace(held_->directory, held_->writes.get());
 }
+
+DocumentWrites::Waiting Documents::waiting() const { return held_->writes ? held_->writes->waiting() : DocumentWrites::Waiting{}; }
 
 void Documents::flush() {
     if (held_->writes) held_->writes->flush();

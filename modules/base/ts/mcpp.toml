@@ -10,6 +10,7 @@ name        = "ts"
 version     = "0.1.0"
 description = "TypeScript with no tool: types blanked to JavaScript, declared data modules evaluated to JSON"
 license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows", "emscripten"]
 repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]
@@ -22,26 +23,20 @@ agent = { library = "TypeScript erased to JavaScript and data evaluated to JSON:
 kind = "lib"
 
 [build]
-sources = ["src/*.cppm", "src/*.cpp"]
-
-# Data modules are evaluated by QuickJS-ng where its wrap builds; a page
-# (wasm32) reads TypeScript, it does not evaluate data (src/native/web).
-[target.'cfg(not(os = "emscripten"))'.build]
-sources = ["src/native/quickjs/*.cpp"]
-
-[target.'cfg(os = "emscripten")'.build]
-sources = ["src/native/web/*.cpp"]
+sources = ["src/*.cppm", "src/*.cpp", "src/native/quickjs/*.cpp"]  # native/: the one unit that speaks QuickJS
 
 [dependencies]
 mcpplibs.os = "0.4.21"
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["quickjs_ng"] }
 mlibs.utils = { path = "../utils" }  # mlibs.error: why a source cannot be read or run
 
-[target.'cfg(not(os = "emscripten"))'.dependencies]
-mcpplibs.mwrap.quickjs_ng = "0.17.0"
+# strip_test holds the stripper to esbuild, a process: not in a page.
+[target.'cfg(os = "emscripten")'.test]
+discover = ["!tests/strip_test.cpp"]
 
 [dev-dependencies]
 # Tests are mtest's (D-147).
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.cts = { path = "../cts" }
 
 # esbuild is the oracle of the stripper's tests (strip_test), nothing else:

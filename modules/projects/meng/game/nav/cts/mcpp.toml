@@ -32,6 +32,6 @@ mlibs.cts   = { path = "../../../../../base/cts" }
 mlibs.utils = { path = "../../../../../base/utils" }
 
 [dev-dependencies]
-mcpplibs.mtest  = "0.11.6"
+mcpplibs.mtest  = "0.11.7"
 meng.agent.cts = { path = "../../../../magent/modules/cts" }
 mlibs.json      = { path = "../../../../../base/json" }

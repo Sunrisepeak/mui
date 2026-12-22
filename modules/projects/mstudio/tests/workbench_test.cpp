@@ -388,4 +388,15 @@ static UTest cases{"mstudio.workbench", [] {
         expect(said.contains("\"exitCode\":0")) << "its own: " << said;
         expect(rule.access->given().size() == 1u && rule.access->given()[0].number == 2u);
     };
+    test("whether the project is saved: how many files are not, why one was not, and saving now; without a keeper, said") = [] {
+        Desk bench;
+        expect(!bench.ask(R"({"op":"workbench.saved"})").done && !bench.workbench->unsaved().has_value()) << "nothing told how its files are kept";
+        std::size_t files = 2;
+        std::string why;
+        bench.workbench->keep({.where = "opfs", .unsaved = [&] { return mstudio::Unsaved{.files = files, .why = why}; }, .save = [&] { files = 0; }});
+        expect(bench.ask(R"({"op":"workbench.saved"})").data == R"({"where":"opfs","unsaved":2})") << bench.ask(R"({"op":"workbench.saved"})").data;
+        expect(bench.ask(R"({"op":"workbench.save"})").data == R"({"where":"opfs","unsaved":0})");
+        files = 1, why = "the store is full";
+        expect(bench.ask(R"({"op":"workbench.saved"})").data.contains(R"("why":"the store is full")"));
+    };
 }};

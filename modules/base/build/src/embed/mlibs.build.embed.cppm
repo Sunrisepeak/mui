@@ -31,4 +31,17 @@ struct embed_options {
 // The edges planned and submitted; false (and why, on stderr) when nothing could be.
 bool embed(embed_options opt);
 
+struct tree_options {
+    std::string module;  // the partition that has them: "acme.templates:files"
+    std::string ns;      // its namespace
+    std::string dir;     // the directory, relative to the package (it may lie beside it: "../templates")
+    std::string name;    // the table's
+    std::vector<std::string> left_out;  // names of files and directories not carried, and endings ("*.png")
+};
+
+// A directory's files carried by path: one partition with `name`, a table of (the path below `dir` with `/`, the
+// file's bytes), sorted, written by the build program itself; the program lays them out or reads them as they are.
+// False (and why, on stderr) when the directory has none.
+bool embed_tree(const tree_options& options);
+
 }  // namespace mlibs::build

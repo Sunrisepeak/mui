@@ -13,6 +13,8 @@
       "what": "GCC 16, dev and release: C++26 reflection, the showcases' README media, the independent consumers, the benchmarks against their budgets" },
     { "name": "web", "job": "web", "minutes": 71,
       "what": "the members that run on the Web, wasm32-emscripten under node; the games packed for Toy; hanim's player packed for npm, installed and played" },
+    { "name": "workbench", "job": "workbench", "minutes": 100,
+      "what": "Meng Studio's workbench in a page: its suites as WebAssembly under node, the page packed, opened in Chrome, edited and loaded again" },
     { "name": "android", "job": "android", "minutes": 15,
       "what": "example 01 as an APK on Android 7.0's emulator" },
     { "name": "split", "job": "split", "minutes": 520, "rows_named": "repository",
@@ -29,7 +31,7 @@
       "what": "mpal's services on each system" }
   ],
   "groups": [
-    { "name": "all", "lanes": ["linux", "arm", "macos", "windows", "web", "android", "split"],
+    { "name": "all", "lanes": ["linux", "arm", "macos", "windows", "web", "workbench", "android", "split"],
       "what": "the matrix a node runs: every lane of this workflow but the GCC rows" },
     { "name": "desktop", "lanes": ["linux", "macos", "windows"],
       "what": "the three desktop rows of tier 1" },

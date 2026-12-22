@@ -45,5 +45,5 @@ mrender.vector          = { path = "../../../mrender/vector" }
 mcpplibs.os             = "0.4.21"
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.utils    = { path = "../../../../base/utils" }  # mlibs.testing's scratch directories

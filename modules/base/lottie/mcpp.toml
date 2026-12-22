@@ -32,4 +32,4 @@ mlibs.json = { path = "../json" }  # documents with pointers; problems at line a
 mlibs.build = { path = "../build", host-module = true }  # the schema embedded (build.mcpp, D-231)
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"

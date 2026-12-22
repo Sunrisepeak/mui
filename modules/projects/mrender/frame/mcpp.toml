@@ -45,7 +45,7 @@ meng.agent     = { path = "../../magent" }
 openlifa.openas = "0.2.8"
 
 [dev-dependencies]
-mcpplibs.mtest  = "0.11.6"
+mcpplibs.mtest  = "0.11.7"
 meng.agent.cts = { path = "../../magent/modules/cts" }
 # tests/frame_test.cpp: a 3D layer, the mesh pass's picture under a display list, a pixel traced to the triangle.
 mrender.mesh    = { path = "../mesh" }

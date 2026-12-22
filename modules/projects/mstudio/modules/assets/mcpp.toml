@@ -8,7 +8,6 @@ name        = "assets"
 version     = "0.1.0"
 description = "Meng Studio's assets: asset@1 descriptions, a content-addressed store, importers of images, fonts, drawings, animations and scenes"
 license     = "Apache-2.0"
-platforms   = ["linux", "macos", "windows"]
 repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]
@@ -36,7 +35,7 @@ mlibs.delivery  = { path = "../../../../base/delivery" }  # blocks by hash and t
 mlibs.image     = { path = "../../../../base/image" }  # images read and written as PNG
 # The formats others own, dispatched (AS1): SVG drawings and Lottie animations mapped by hanim.visual (mlibs.svg's and
 # mlibs.lottie's models), glTF scenes read by mrender.asset; their pictures drawn by mrender's CPU renderer.
-"sunrisepeak.hanim.visual" = { path = "../../../hanim/modules/visual", features = ["svg", "lottie"] }
+sunrisepeak.hanim.visual = { path = "../../../hanim/modules/visual", features = ["svg", "lottie"] }
 mlibs.svg       = { path = "../../../../base/svg" }
 mlibs.lottie    = { path = "../../../../base/lottie" }
 mrender.asset   = { path = "../../../mrender/asset" }
@@ -46,7 +45,7 @@ mlibs.signal    = { path = "../../../../base/signal" }
 mcpplibs.os     = "0.4.21"
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 meng.agent.cts = { path = "../../../magent/modules/cts" }
 # The resolver's contract a release's pack keeps too (mlibs.delivery.resolver@1, WO5): the project's store held to it.
 mlibs.delivery = { path = "../../../../base/delivery", features = ["cts"] }

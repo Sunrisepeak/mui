@@ -163,11 +163,9 @@ static UTest cases{"agent.interface-subject", [] {
     "at an application's endpoint the kernel's own requests are reached: `log`, `find` in words, `help` — and the protocol's `find` is still its own"_test = [] {
         register_base_components();
         Page page;
-        // Two connections of one endpoint: a session each, one book of what was asked.
-        const auto book = std::make_shared<meng::agent::Facts>();
+        // Two connections: a session each, one book of what was asked, the runtime's.
         agent::ProcessSession first(page.rt, agent::ProtocolOptions{.app = "settings", .default_actor = "agent:reviewer"});
         agent::ProcessSession second(page.rt, agent::ProtocolOptions{.app = "settings", .default_actor = "agent:reviewer"});
-        first.keep_facts_in(book), second.keep_facts_in(book);
         const auto ask_of = [](agent::ProcessSession& session, std::string_view line) {
             Answered out;
             session.request(line, [&](std::string_view record) {
@@ -192,6 +190,10 @@ static UTest cases{"agent.interface-subject", [] {
         // What the first connection did, read by the second.
         const auto logged = ask_of(second, R"({"op":"log"})");
         expect(logged.error().empty() && logged.data().dump().contains("ui.act") && logged.data().dump().contains("main/dark")) << logged.data().dump();
+        // The application keeps its book elsewhere from now on (a project opened after a connection was made): followed.
+        page.rt.kernel_books().facts = std::make_shared<meng::agent::Facts>();
+        expect(eq(ask_of(first, R"({"op":"ui.act","node":"main/dark","action":"toggle"})").exit_code(), std::int64_t{0}));
+        expect(eq(page.rt.kernel_books().facts->last(), std::uint64_t{1})) << "on the new book";
     };
 
     "a shape's outline is a `path` property; in Live Design every property of a script's node is written through `design.set` (ED9)"_test = [] {

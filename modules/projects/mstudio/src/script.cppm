@@ -18,6 +18,7 @@
 export module mstudio:script;
 
 import std;
+import mlibs.ts;
 
 export namespace mstudio {
 
@@ -27,6 +28,7 @@ using ScriptRequest = std::function<std::string(std::string_view request)>;
 
 struct ScriptLimits {
     std::size_t memory_bytes = 32 * 1024 * 1024;
+    std::size_t stack_bytes = mlibs::ts::script_stack();
     std::chrono::milliseconds time{500};  // a call's: its module's evaluation, one operation
 };
 

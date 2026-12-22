@@ -11,6 +11,7 @@ import mrender.raster;
 import openas;
 import omui.viewdoc;
 import omui.lang.ts;
+import mlibs.ts;
 import omui.ui.base;
 import omui.ui.viewport;
 import omui.ui.graph;
@@ -257,7 +258,8 @@ std::expected<std::string, std::string> view_json(const std::filesystem::path& f
         if (!text) return std::unexpected(std::format("{} cannot be read", name));
         return std::move(*text);
     }
-    auto data = omui::lang::ts::evaluate(file);
+    // A workbench in a page evaluates a view as one in a window does: mlibs.ts's evaluator, omui's define modules.
+    auto data = mlibs::ts::evaluate(file, omui::lang::ts::data_options({}));
     if (!data) return std::unexpected(data.error().text());
     if (data->kind != "view") return std::unexpected(std::format("{}: its default export is defineView(…) from \"openmui/define\", not a {}", name, data->kind));
     return std::move(data->json);
@@ -589,6 +591,7 @@ void Studio::refresh(std::string_view operation) {
         if (rule.approvals)
             if (const std::size_t waiting = rule.approvals->list({}, true).size(); waiting > 0) said += std::format(" · {} waiting for you", waiting);
         policy.set(said);
+        unsaved.set(impl_->workbench->unsaved());
         remarks.set(rule.annotations ? rule.annotations->revision() : 0);
         {
             std::string given;

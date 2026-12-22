@@ -102,14 +102,10 @@ public:
     void request(std::string_view line, const meng::agent::Reply& reply) override;
     void poll() override { protocol_.poll(); }
     [[nodiscard]] Protocol& protocol() noexcept { return protocol_; }
-    // Where what is asked goes on record (`log`): the connection's own book, or the one its host gives every
-    // connection, so that a request a connection (`omui agent call`) reads what the ones before it did.
-    void keep_facts_in(std::shared_ptr<meng::agent::Facts> facts) { facts_ = std::move(facts); }
 
 private:
     Runtime&         runtime_;
     std::string      default_actor_;
-    std::shared_ptr<meng::agent::Facts> facts_ = std::make_shared<meng::agent::Facts>();
     // The connection's latest answer from the kernel's side, kept across its requests (a kernel session is made
     // for each): what `{"$last": pointer}` reads.
     std::shared_ptr<std::string> last_ = std::make_shared<std::string>();

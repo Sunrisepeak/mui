@@ -1,0 +1,38 @@
+# mstudio.project
+
+A project opened as Meng Studio's workbench: the built-in domains over its directory, its plugins, its layout, and the
+studio a window draws. `mstudio open` is this library in a window, [the page](../../apps/mstudio-page) this library in a
+browser.
+
+```cpp
+auto project = mstudio::Project::open({.directory = dir, .domains = {animation(), project_assets(), vector_operations()}});
+spec.view  = [&] { return editors::window((*project)->studio()); };
+spec.setup = [&](omui::Runtime& runtime) { (*project)->attach(runtime); };
+```
+
+`Project::open` enables each domain in the order given, then the script plugins (`plugins` by directory, `installed` by
+name in `.mstudio/plugins`), and arranges the project's own layout or a first one: the outline beside the preview. A
+plugin that does not load is told (`told`) and the project opens without it; a domain that does not start is an error.
+`attach` keeps the workbench's facts with the project (`.mstudio/facts.jsonl`), serves the studio's operations and
+defines the project's roles.
+
+| Module, by feature | Domain | Subjects |
+|---|---|---|
+| `mstudio.project` | `animation()` | hanim's documents, timelines, state machines and rigs |
+| `mstudio.project.worlds` (`worlds`) | `worlds()`, `material_lab()` | `world`; `lab`, `matter`, `field`, `frame` (where the project has a `matter/`) |
+| `mstudio.project.behaviors` (`behaviors`) | `behaviors()` | `behavior` |
+| `mstudio.project.assets` (`assets`) | `project_assets()` | `asset` |
+| `mstudio.project.vector` (`vector`) | `vector_operations()` | `vector` |
+
+The feature `designers` carries the workbench's own script plugins ([modules/plugins](../plugins)) in the program;
+`mstudio::designers(cache)` lays them in a directory once, `Opening::carried` enables them. A plugin of the same name
+found in the project is the person's and is kept instead.
+
+A program names its domains and carries those alone. A domain of a program's own is a `Domain`: a manifest
+(`domain_manifest`), what serves it over a directory, and how the preview draws a subject of it.
+
+**Why a package of its own (D-99).** The editors (`mstudio.editors`) know no domain, and the two programs that open a
+workbench would each repeat this composition.
+
+**Evidence.** [tests/project_test.cpp](tests/project_test.cpp), natively and as WebAssembly: a project opened with its
+documents and drawn, a domain that does not start, a plugin that does not load.

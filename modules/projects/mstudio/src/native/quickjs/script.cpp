@@ -172,7 +172,7 @@ std::expected<std::unique_ptr<ScriptContext>, std::string> ScriptContext::open(c
     impl->limits = limits;
     impl->runtime = JS_NewRuntime();
     JS_SetMemoryLimit(impl->runtime, limits.memory_bytes);
-    JS_SetMaxStackSize(impl->runtime, 512 * 1024);
+    JS_SetMaxStackSize(impl->runtime, limits.stack_bytes);
     JS_SetInterruptHandler(impl->runtime, interrupt, impl.get());
     JS_SetModuleLoaderFunc(impl->runtime, nullptr, load, impl.get());
     JSContext* context = impl->context = JS_NewContextRaw(impl->runtime);

@@ -1,0 +1,11 @@
+// The workbench's own designers carried in the program that asks for them (the feature `designers`): modules/plugins'
+// files by path, without what only their reader or their suite needs.
+import std;
+import mcpp;
+import mlibs.build.embed;
+
+int main() {
+    if (!mcpp::has_feature("designers")) return 0;
+    return mlibs::build::embed_tree({.module = "mstudio.project.designers:files", .ns = "mstudio", .dir = "../plugins", .name = "designer_files",
+                                     .left_out = {"README.md", "media", "fixtures", "*.cases.xdef.ts"}}) ? 0 : 1;
+}

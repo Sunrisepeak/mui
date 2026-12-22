@@ -37,7 +37,7 @@ mlibs.compose = { path = "../../../base/compose" }
 # 149); and without the APIs this shaper never calls (`harfbuzz-no-unused-api`: buffer serialisation, verification
 # and messages, the MATH and meta tables, the layout API no shaper uses, glyph names, style queries): its 57 `hb_*`
 # calls answer as before (the Web-program size design §14).
-mcpplibs.mwrap = { version = "2026.12.21.2", features = ["harfbuzz-no-freetype", "harfbuzz-no-unused-api"] }
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["harfbuzz-no-freetype", "harfbuzz-no-unused-api"] }
 
 [features]
 # A reduction (omui.sdk's `no-aat-text` forwards to it; mcpp-index#929's `no-aat-vertical`): HarfBuzz without Apple's AAT
@@ -52,7 +52,7 @@ math = { forward = ["mlibs.text/math", "mcpplibs.mwrap/harfbuzz-math"] }
 features = ["math"]  # tests/formula_test.cpp
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.utils = { path = "../../../base/utils" }
 mlibs.text.fonts = { path = "../fonts" }  # the fixed set the tests draw with (D-214)
 "mlibs.text.fonts.math" = { path = "../fonts/math" }  # Latin Modern Math: its MATH table (math_test)

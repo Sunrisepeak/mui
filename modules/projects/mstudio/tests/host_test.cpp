@@ -182,6 +182,15 @@ static UTest cases{"mstudio.host", [] {
         if (!loop) return;
         const auto spun = (*loop)->call("spin", "{}");
         expect(!spun && spun.error().contains("ran out of its time")) << (spun ? *spun : spun.error());
+        // A call that calls itself without end is out of its stack, said; the script serves what is asked next.
+        write("deep.ts", R"(import { operation } from "mstudio/plugin"; const down = (n) => 1 + down(n + 1); operation("dive", () => down(0)); operation("float", () => 1);)");
+        auto deep = mstudio::ScriptContext::open(directory / "deep.ts", {});
+        expect(fatal(deep.has_value())) << (deep ? "" : deep.error());
+        for (int time = 0; time < 2; ++time) {
+            const auto dived = (*deep)->call("dive", "{}");
+            expect(!dived && dived.error().contains("Maximum call stack size exceeded")) << (dived ? *dived : dived.error());
+        }
+        expect((*deep)->call("float", "{}").has_value());
         write("clock.ts", R"(export const now = typeof Date;)");
         expect(mstudio::ScriptContext::open(directory / "clock.ts", {}).has_value()) << "no clock, and no failure for asking";
     };

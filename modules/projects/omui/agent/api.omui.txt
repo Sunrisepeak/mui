@@ -335,6 +335,5 @@ namespace omui::agent {
     void request(std::string_view line, const meng::agent::Reply& reply) override;
     void poll() override;
     [[nodiscard]] Protocol& protocol() noexcept;
-    void keep_facts_in(std::shared_ptr<meng::agent::Facts> facts);
   };
 }

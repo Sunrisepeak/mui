@@ -89,7 +89,7 @@ kinds = { timeline = 1, direction = 1, machine = 1 }
 modules = { "hanim/define" = ["timeline", "machine"] }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.utils = { path = "../../base/utils" }
 mlibs.cts   = { path = "../../base/cts" }
 mcpplibs.os = "0.4.21"

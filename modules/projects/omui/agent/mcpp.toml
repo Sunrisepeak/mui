@@ -57,7 +57,7 @@ programs = "directory"
 [dev-dependencies]
 mlibs.text.harfbuzz = { path = "../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
 # Tests are mtest's (D-147).
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 # contract_test: the agent contract's suite on the interface as a subject (D-174).
 meng.agent.cts = { path = "../../magent/modules/cts" }
 # state_test, contract_test: pages of the official components (text_box, toggle, slider).

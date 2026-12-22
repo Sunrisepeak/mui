@@ -7,7 +7,6 @@ name        = "mstudio"
 version     = "0.1.0"
 description = "Meng Studio's core: plugins' manifests, the workbench's layout, the plugin host and the workbench every editor is a plugin of"
 license     = "Apache-2.0"
-platforms   = ["linux", "macos", "windows"]
 repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]
@@ -40,9 +39,9 @@ mlibs.ops      = { path = "../../base/ops" }   # a script plugin's catalog, read
 mlibs.project  = { path = "../../base/project" }  # a project's declared domains, which activate the plugins that serve them
 mcpplibs.os    = "0.4.21"
 # A script plugin's context: QuickJS-ng with the language alone (mstudio:script).
-mcpplibs.mwrap.quickjs_ng = "0.17.0"
+mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["quickjs_ng"] }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 # host_test: a built-in plugin serving the suite's sample design (meng.agent.cts's Poster).
 meng.agent.cts = { path = "../magent/modules/cts" }

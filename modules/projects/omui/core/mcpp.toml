@@ -50,5 +50,5 @@ mcpplibs.os                    = "0.4.21"
 programs = "directory"
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.cts = { path = "../../../base/cts" }

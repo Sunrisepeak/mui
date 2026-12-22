@@ -1,0 +1,140 @@
+// The workbench's page as a person's browser and an agent have it: the packed page served to a headless Chromium. An
+// agent that knows nothing finds what is there by the page's own endpoint (window.omui), edits the first document, and
+// reads that it is saved; the page is loaded again and what was saved is there — the document, the layout, the book of
+// facts; one loaded again in the middle of a write has each file whole, as it was or as it was made.
+//
+//     mcpp pack -p modules/projects/mstudio/apps/mstudio-page --target wasm32-emscripten --profile web --pkg-format dist-toy
+//     MSTUDIO_PAGE=<the packed directory> mcpp test -p modules/projects/mstudio/apps/mstudio-page
+import std;
+import mcpplibs.mtest;
+import mcpplibs.os;
+import omui.devtools.browser;
+import omui.devtools.cdp;
+
+using namespace mcpplibs::mtest;
+namespace cdp = omui::devtools::cdp;
+using cdp::json;
+
+namespace {
+
+// The page open in a browser of its own profile, its errors kept.
+struct Page {
+    std::unique_ptr<cdp::Server> server;
+    std::unique_ptr<cdp::Browser> browser;
+    std::shared_ptr<std::vector<std::string>> thrown = std::make_shared<std::vector<std::string>>();
+
+    // Loaded (again): until the workbench answers. How long that took; or none within a minute.
+    std::optional<std::chrono::milliseconds> load(bool again = false) {
+        const auto began = std::chrono::steady_clock::now();
+        const auto sent = again ? browser->call("Page.reload") : browser->call("Page.navigate", {{"url", server->url()}});
+        if (!sent) return std::nullopt;
+        while (std::chrono::steady_clock::now() - began < std::chrono::seconds(60)) {
+            const auto there = browser->value("(async () => { try { return !!window.omui && (await window.omui.request({ op: 'workbench.saved' })).exitCode === 0; } catch { return false; } })()");
+            if (there && cdp::truthy(*there)) return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began);
+            browser->pump(std::chrono::milliseconds(20));
+        }
+        return std::nullopt;
+    }
+    // A request as an agent sends it: its whole answer.
+    json ask(const json& request) {
+        const auto said = browser->value(std::format("window.omui.request({})", request.dump()));
+        return said ? *said : json{{"exitCode", -1}, {"errors", {said.error()}}};
+    }
+    json data(const json& request) { return cdp::at(ask(request), "data"); }
+    // Until nothing is left to save.
+    bool saved() {
+        for (int turn = 0; turn < 200; ++turn) {
+            if (cdp::number(cdp::at(data({{"op", "workbench.saved"}}), "unsaved")) == 0) return true;
+            browser->pump(std::chrono::milliseconds(50));
+        }
+        return false;
+    }
+};
+
+std::optional<std::filesystem::path> packed() {
+    const auto directory = mcpplibs::os::env::get("MSTUDIO_PAGE");
+    if (!directory || directory->empty()) return std::nullopt;
+    return mcpplibs::os::fs::from_utf8(*directory);
+}
+
+Page opened(const std::filesystem::path& directory) {
+    Page page;
+    auto server = cdp::Server::start(cdp::pages(directory));
+    expect(fatal(server.has_value())) << (server ? "" : server.error());
+    page.server = std::move(*server);
+    const auto chrome = omui::devtools::browser::chromium();
+    expect(fatal(chrome.has_value())) << "no Chromium here (OMUI_CHROME, or one on PATH)";
+    auto browser = cdp::Browser::launch(*chrome, {.flags = {"--enable-unsafe-swiftshader"}});
+    expect(fatal(browser.has_value())) << (browser ? "" : browser.error());
+    page.browser = std::move(*browser);
+    page.browser->on([thrown = page.thrown](const std::string& method, const json& params) {
+        if (method == "Runtime.exceptionThrown") thrown->push_back(cdp::stringify(cdp::at(params, "exceptionDetails")));
+    });
+    return page;
+}
+
+constexpr std::string_view ball = "welcome/objects/ball";
+json fill(std::string_view colour) { return {{"op", "document.set"}, {"node", ball}, {"property", "fill"}, {"value", colour}}; }
+
+}  // namespace
+
+UTest cases{"mstudio.page", [] {
+    "an agent finds what the page has, edits its first document and saves; loaded again, what was saved is there"_test = [] {
+        const auto directory = packed();
+        if (!directory) return void(skip("MSTUDIO_PAGE names no packed page"));
+        Page page = opened(*directory);
+        const auto cold = page.load();
+        expect(fatal(cold.has_value())) << "the workbench did not open within a minute: " << (page.thrown->empty() ? "" : page.thrown->front());
+        metric("cold start", static_cast<double>(cold->count()), "ms");
+        // Cold: what is here, by the endpoint alone.
+        const json subjects = page.data({{"op", "subjects"}});
+        for (const std::string_view subject : {"workbench", "document", "timeline", "machine", "rig", "asset", "vector", "ui"}) expect(subjects.dump().contains(std::format("\"{}\"", subject))) << subject << " in " << subjects.dump();
+        const json tree = page.data({{"op", "tree"}, {"subject", "document"}});
+        expect(tree.dump().contains("welcome")) << tree.dump();
+        // The designers come with the page; one opened runs its plugin in it, and its operations answer.
+        const std::string editors = page.data({{"op", "workbench.editors"}}).dump();
+        for (const std::string_view editor : {"animation-timeline", "machine-designer", "skeleton-designer", "vector-tools"}) expect(editors.contains(editor)) << editor << " in " << editors;
+        expect(cdp::number(cdp::at(page.ask({{"op", "workbench.area.open"}, {"editor", "vector-tools"}, {"beside", "preview"}}), "exitCode")) == 0);
+        const std::string plugin = page.data({{"op", "workbench.plugin.describe"}, {"name", "vector.tools"}}).dump();
+        expect(plugin.contains("\"active\"")) << plugin;
+        // An edit, and a layout arranged; saved.
+        const json edited = page.ask(fill("#2266ff"));
+        expect(cdp::number(cdp::at(edited, "exitCode")) == 0) << edited.dump();
+        expect(cdp::number(cdp::at(page.ask({{"op", "workbench.area.open"}, {"editor", "history"}, {"side", "right"}}), "exitCode")) == 0);
+        page.browser->pump(std::chrono::seconds(1));  // the layout rests
+        expect(cdp::text(cdp::at(page.data({{"op", "workbench.save"}}), "where")) == "opfs");
+        expect(page.saved());
+        const auto again = page.load(true);
+        expect(fatal(again.has_value()));
+        metric("reload", static_cast<double>(again->count()), "ms");
+        const std::string properties = page.data({{"op", "props"}, {"subject", "document"}, {"at", ball}}).dump();
+        expect(properties.contains("#2266ff")) << "the edit: " << properties;
+        expect(page.data({{"op", "workbench.layout.get"}}).dump().contains("\"history\"")) << "the layout as arranged";
+        expect(page.data({{"op", "log"}, {"limit", 50}}).dump().contains("document.set")) << "the book of facts goes on";
+        expect(page.thrown->empty()) << (page.thrown->empty() ? "" : page.thrown->front());
+    };
+
+    "loaded again in the middle of its writes: what was saved stays, a file is whole, only what was not saved yet is lost"_test = [] {
+        const auto directory = packed();
+        if (!directory) return void(skip("MSTUDIO_PAGE names no packed page"));
+        Page page = opened(*directory);
+        expect(fatal(page.load().has_value()));
+        expect(cdp::number(cdp::at(page.ask(fill("#000001")), "exitCode")) == 0);
+        (void)page.ask({{"op", "workbench.save"}});
+        expect(fatal(page.saved()));
+        std::string kept = "#000001";
+        for (int turn = 0; turn < 6; ++turn) {
+            // Saved up to `kept`; then edits, the page gone a moment after the last.
+            const std::string next = std::format("#0000{:02x}", 16 + turn);
+            expect(cdp::number(cdp::at(page.ask(fill(next)), "exitCode")) == 0);
+            page.browser->pump(std::chrono::milliseconds(60 * turn));
+            expect(fatal(page.load(true).has_value()));
+            const json read = page.data({{"op", "props"}, {"subject", "document"}, {"at", ball}});
+            const bool was = read.dump().contains(kept), made = read.dump().contains(next);
+            expect(was || made) << "neither " << kept << " nor " << next << ": " << read.dump();
+            if (made) kept = next;
+            expect(page.saved());
+        }
+        expect(page.thrown->empty()) << (page.thrown->empty() ? "" : page.thrown->front());
+    };
+}};

@@ -34,7 +34,7 @@ mlibs.utils     = { path = "../../../modules/base/utils" }
 gongfu.rules = { path = "../../../modules/projects/gongfu/rules", host-module = true }
 
 [dev-dependencies]
-mcpplibs.mtest  = "0.11.6"
+mcpplibs.mtest  = "0.11.7"
 meng.agent     = { path = "../../../modules/projects/magent" }
 "meng.agent.cts" = { path = "../../../modules/projects/magent/modules/cts" }
 mlibs.json      = { path = "../../../modules/base/json" }

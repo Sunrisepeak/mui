@@ -41,4 +41,4 @@ mcpplibs.os = "0.4.21"
 mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"

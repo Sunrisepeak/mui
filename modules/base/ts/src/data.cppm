@@ -24,9 +24,14 @@ struct NamedModule {
     std::string source;
 };
 
+// The stack a script's calls may use here: less than the program has under it, so a call that calls itself without end
+// is the script's problem and not the program's end.
+[[nodiscard]] std::size_t script_stack() noexcept;
+
 struct DataOptions {
     std::filesystem::path root;                   // imports by path stay inside it (empty: the module's directory)
     std::size_t memory_bytes = 64 * 1024 * 1024;  // the heap it may use
+    std::size_t stack_bytes = script_stack();     // the stack its calls may use, deeper is a problem
     std::chrono::milliseconds time{2000};         // how long it may run
     std::vector<NamedModule> modules;             // what it may import by name
 };

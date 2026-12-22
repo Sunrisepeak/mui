@@ -113,6 +113,13 @@ std::map<std::filesystem::path, std::optional<std::string>> DocumentWrites::pend
     return out;
 }
 
+DocumentWrites::Waiting DocumentWrites::waiting() const {
+    const std::scoped_lock lock(state_->mutex);
+    Waiting out{.files = state_->pending.size(), .why = {}};
+    if (!state_->failed.empty()) out.why = std::format("{}: {}", mcpplibs::os::fs::utf8(state_->failed.begin()->first.filename()), state_->failed.begin()->second);
+    return out;
+}
+
 void DocumentWrites::flush() {
     std::unique_lock lock(state_->mutex);
     // Done when nothing is queued, nothing is being written, and what stays pending is only what could not be written.

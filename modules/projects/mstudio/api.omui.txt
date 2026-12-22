@@ -78,8 +78,9 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_enable{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_disable{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_plugin_reload{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_save{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_settings_set{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 42> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 44> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{…};
   inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};
@@ -198,8 +199,12 @@ namespace mstudio {
     std::optional<std::vector<Window>> windows;
     std::optional<Canvas> canvas;
     std::map<std::string, std::string> states;
+    std::map<std::string, std::string> settings;
   };
   [[nodiscard]] Layout overlay(Layout project, const Personal& personal);
+  [[nodiscard]] Personal personal_of(const Layout& project, const Layout& layout);
+  [[nodiscard]] std::string write_personal(const Personal& personal);
+  [[nodiscard]] std::expected<Personal, std::string> read_personal(std::string_view text, std::string_view file);
   [[nodiscard]] std::vector<Problem> check_editors(const Layout& layout, std::span<const std::string> editors);
 }
 == mstudio:plugin
@@ -425,6 +430,7 @@ namespace mstudio {
   using ScriptRequest = std::function<std::string(std::string_view request)>;
   struct ScriptLimits {
     std::size_t memory_bytes = 32 * 1024 * 1024;
+    std::size_t stack_bytes = mlibs::ts::script_stack();
     std::chrono::milliseconds time{…};
   };
   class ScriptContext {
@@ -462,6 +468,16 @@ namespace mstudio {
     std::function<double()> clock;
     std::shared_ptr<Roles> roles;
   };
+  struct Unsaved {
+    std::size_t files = 0;
+    std::string why;
+    bool operator==(const Unsaved&) const = default;
+  };
+  struct Keeping {
+    std::string where = "disk";
+    std::function<Unsaved()> unsaved;
+    std::function<void()> save;
+  };
   struct View {
     std::string area;
     double x = 0, y = 0, zoom = 1;
@@ -485,6 +501,10 @@ namespace mstudio {
     void on_change(std::function<void(std::string_view operation)> told);
     void govern(Governance governance);
     [[nodiscard]] const Governance& governance() const noexcept;
+    void keep(Keeping keeping);
+    [[nodiscard]] std::optional<Unsaved> unsaved() const;
+    [[nodiscard]] Personal personal() const;
+    void personalize(const Personal& personal);
     [[nodiscard]] meng::agent::Sources& sources() noexcept;
     [[nodiscard]] std::string_view name() const noexcept override;
     [[nodiscard]] std::string_view interface_name() const noexcept override;

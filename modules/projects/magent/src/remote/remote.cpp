@@ -897,6 +897,9 @@ Authority::Authority(std::unique_ptr<State> state) : state_(std::move(state)) {}
 Authority::~Authority() { close(); }
 
 std::expected<std::unique_ptr<Authority>, std::string> Authority::start(std::vector<Subject*> subjects, AuthorityOptions options) {
+    // A browser lets no page take connections; what it may do is make them (a participant).
+    if constexpr (mcpplibs::os::is_emscripten)
+        return std::unexpected("a page takes no connections: host the workspace from a window or a command line, and join it from here");
     auto state = std::make_unique<State>();
     state->options = std::move(options);
     state->owner = state->options.owner.value_or(state->options.identity.public_key());

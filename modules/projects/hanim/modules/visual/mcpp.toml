@@ -63,7 +63,7 @@ programs = "directory"
 features = ["svg", "lottie"]  # tests/visual/svg_test.cpp, lottie_test.cpp
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.cts = { path = "../../../../base/cts" }  # tests/errors_test.cpp: the bridge's error codes
 mrender.raster  = { path = "../../../mrender/raster" }
 # shape_morph_test: a prepared morph drawn by the renderer, written out as pictures.

@@ -156,7 +156,7 @@ mlibs.build = { path = "../../../base/build", host-module = true }  # compose: t
 # SDK startup CTS exercise the actual generated profile and AppSpec run path.
 [dev-dependencies]
 # Tests are mtest's (D-147).
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 omui.theme     = { path = "../theme" }  # quality_lab_test: the controls in the theme's style packs
 
 [test]

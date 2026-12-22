@@ -50,7 +50,7 @@ kinds = { effect = 1 }
 modules = { "omui/define" = ["effect"] }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.geom    = { path = "../../../base/geom" }
 mrender.rhi.sdl = { path = "../rhi/sdl" }
 mcpplibs.os     = "0.4.21"

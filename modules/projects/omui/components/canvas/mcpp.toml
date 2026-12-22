@@ -70,6 +70,6 @@ omui.build = { path = "../../../../../mcpp/build", host-module = true }
 openlifa.openmui = { path = "../../../../../spec" }  # its registry/: what the contracts are generated against
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 omui.host.headless = { path = "../../host/headless" }
 meng.agent.cts = { path = "../../../magent/modules/cts" }  # tests/design_test.cpp: the design service's suite

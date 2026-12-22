@@ -199,6 +199,12 @@ std::expected<Data, TsFailure> evaluate(const std::filesystem::path& file, const
     return evaluate_source(source, mcpplibs::os::fs::generic_utf8(error ? file : absolute), options);
 }
 
+// On the Web a call takes the engine's own stack too, which a program cannot read, and running out of that ends the
+// page. Measured (2026-12-22, Chromium and node, a release program): the deepest recursions — a call, a callback, an
+// accessor, JSON nested without end — stay within it at 96 KiB of the program's stack and not at 128. Half the way,
+// since a page calls a script from a frame of its own.
+std::size_t script_stack() noexcept { return mcpplibs::os::is_emscripten ? 64 * 1024 : 1024 * 1024; }
+
 std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::string_view name, const DataOptions& options) {
     auto code = compile_source(source, name);
     if (!code) return std::unexpected(code.error());
@@ -207,7 +213,7 @@ std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::str
                           std::chrono::steady_clock::now() + options.time};
     JSRuntime* runtime = JS_NewRuntime();
     JS_SetMemoryLimit(runtime, options.memory_bytes);
-    JS_SetMaxStackSize(runtime, 1024 * 1024);
+    JS_SetMaxStackSize(runtime, options.stack_bytes);
     JS_SetInterruptHandler(runtime, interrupt, &evaluation);
     JS_SetModuleLoaderFunc(runtime, nullptr, load, &evaluation);
     JSContext* context = JS_NewContextRaw(runtime);

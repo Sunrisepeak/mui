@@ -141,6 +141,11 @@ export default defineContract({
         const auto start = std::chrono::steady_clock::now();
         const auto endless = problem_of(dir, "while (true) {}\nexport default 1;", {.time = std::chrono::milliseconds(100)});
         expect(endless.contains("ran out of its time")) << endless;
+        // A call that calls itself without end, and a value nested without end: out of its stack, said, the program well.
+        const auto deep = problem_of(dir, "const down = (n: number): number => 1 + down(n + 1);\nexport default down(0);");
+        expect(deep.contains("Maximum call stack size exceeded")) << deep;
+        const auto nested = problem_of(dir, "const nested: string = \"[\".repeat(200000);\nexport default JSON.parse(nested);");
+        expect(!nested.empty()) << "a text nested deeper than a value is read";
         expect(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
         const auto thrown = problem_of(dir, "import { defineContract } from \"test/define\";\n\nthrow new Error(\"no view yet\");\n");
         expect(thrown.contains("case.ts") && thrown.contains("no view yet") && thrown.contains(":3")) << thrown;

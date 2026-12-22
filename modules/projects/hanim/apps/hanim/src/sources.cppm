@@ -27,6 +27,12 @@ public:
     [[nodiscard]] std::optional<std::string> read(const std::filesystem::path& file) const;
     // What waits to be written below `directory`, by file (none: to be taken away).
     [[nodiscard]] std::map<std::filesystem::path, std::optional<std::string>> pending(const std::filesystem::path& directory) const;
+    // How many files' latest texts are not on disk yet, and why the last write of one failed ("" none did).
+    struct Waiting {
+        std::size_t files = 0;
+        std::string why;
+    };
+    [[nodiscard]] Waiting waiting() const;
     // Until every write so far is on disk.
     void flush();
     // The files below `directory` whose last write failed written again now, in order with the rest. Error: the first

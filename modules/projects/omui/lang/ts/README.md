@@ -6,7 +6,7 @@ TypeScript is the one upper-level language of omui: code, config and data at onc
 
 ## Data formats (`:define`)
 
-`evaluate(file)` is mlibs.ts's with three define modules, by layer (D-157, D-209): `"openmui/define"` has the spec's formats (`defineContract`, `defineNative`, `defineView`), `"omui/define"` the implementation's (`defineConfig`, `defineTheme`, `defineStyle`, `defineMotion`, `defineMatter`, `defineKeymap` — omui.ui.base's key bindings, keymap@1 …), `"mlibs/define"` the foundation's that omui's tools read too (`defineOps`, mlibs.ops's; `defineProject` and `defineProfile`, mlibs.project's). `omui_define_types()` and `foundation_define_types()` give the TypeScript declarations of `"omui/define"` and of `"mlibs/define"`'s catalogs and identities; `"openmui/define"`'s are the spec's (`spec/stubs/define.d.ts`).
+`evaluate(file)` is mlibs.ts's with three define modules, by layer (D-157, D-209): `"openmui/define"` has the spec's formats (`defineContract`, `defineNative`, `defineView`), `"omui/define"` the implementation's (`defineConfig`, `defineTheme`, `defineStyle`, `defineMotion`, `defineMatter`, `defineKeymap` — omui.ui.base's key bindings, keymap@1 …), `"mlibs/define"` the foundation's that omui's tools read too (`defineOps`, mlibs.ops's; `defineProject` and `defineProfile`, mlibs.project's). `omui_define_types()` and `foundation_define_types()` give the TypeScript declarations of `"omui/define"` and of `"mlibs/define"`'s catalogs and identities; `"openmui/define"`'s are the spec's (`spec/stubs/define.d.ts`). In an application's page `evaluate(file)` says it is the build's to do; a tool in a page calls `mlibs::ts::evaluate(file, data_options())`.
 
 
 ## Declarations (`:declare`)

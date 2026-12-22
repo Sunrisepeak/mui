@@ -156,6 +156,7 @@ static UTest cases{"studio.design", [] {
         writes.write(file, std::string("{}"));
         writes.flush();
         expect(writes.read(file) == std::optional<std::string>("{}")) << "its readers have the text";
+        expect(writes.waiting().files == 1u && writes.waiting().why.contains("held.animation.xdef.json")) << writes.waiting().why;
         const auto refused = writes.settle(directory);
         expect(!refused.has_value() && refused.error().contains("held.animation.xdef.json") && refused.error().contains("not on disk yet"))
             << (refused ? std::string("settled") : refused.error());

@@ -121,6 +121,8 @@ public:
     omui::Signal<std::uint64_t> domains = omui::signal<std::uint64_t>(0);
     // The agents' level and how many requests wait for the person ("" the workbench governs none): the status bar's.
     omui::Signal<std::string> policy = omui::signal<std::string>("");
+    // What of the project is not saved yet (none: nothing told how its files are kept): the status bar's.
+    omui::Signal<std::optional<Unsaved>> unsaved = omui::signal<std::optional<Unsaved>>(std::nullopt);
     // Who else is where (the design 2026-12-20, O2): every other participant's selection and every claim held, by
     // address, each actor in the colour of the order it came in. What shows an address marks it (presence_at).
     omui::Signal<std::vector<omui::PresenceMark>> presence = omui::signal<std::vector<omui::PresenceMark>>({});

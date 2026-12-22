@@ -238,7 +238,9 @@ void ProcessSession::request(std::string_view line, const meng::agent::Reply& re
     options.access = runtime_.agent_access().control_binding();
     if (session) options.session = session->control_session();
     if (const auto actor = Actor::parse(default_actor_)) options.actor = to_openas(*actor);
-    options.facts = facts_;
+    // The runtime's books, as they are now: every connection's requests go on one record (`log`), and an application
+    // that keeps them elsewhere (a project opened) is followed from then on.
+    options.facts = runtime_.kernel_books().facts;
     options.changes = runtime_.kernel_books().changes;
     options.claims = runtime_.kernel_books().claims;
     options.approvals = runtime_.kernel_books().approvals;

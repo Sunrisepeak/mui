@@ -23,7 +23,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | 例子 | 11 | 0 | 0 |
 | magent | 4 | 0 | 0 |
 | 构建插件（mcpp） | 1 | 0 | 0 |
-| mstudio | 2 | 9 | 1 |
+| mstudio | 2 | 10 | 2 |
 | oweb | 0 | 5 | 0 |
 | 作品（showcase） | 0 | 11 | 5 |
 | 官网 | 0 | 2 | 0 |
@@ -254,11 +254,13 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `mstudio.assets` | [modules/projects/mstudio/modules/assets](../../modules/projects/mstudio/modules/assets) | 预览 |
 | `mstudio.vector` | [modules/projects/mstudio/modules/vector](../../modules/projects/mstudio/modules/vector) | 预览 |
 | `mstudio.editors` | [modules/projects/mstudio/modules/editors](../../modules/projects/mstudio/modules/editors) | 预览 |
+| `mstudio.project` | [modules/projects/mstudio/modules/project](../../modules/projects/mstudio/modules/project) | 预览 |
 | `mstudio.plugin.cts` | [modules/projects/mstudio/modules/plugin/cts](../../modules/projects/mstudio/modules/plugin/cts) | 预览 |
 | `mstudio.workspace` | [modules/projects/mstudio/modules/workspace](../../modules/projects/mstudio/modules/workspace) | 实验 |
 | `mstudio.cli` | [modules/projects/mstudio/apps/mstudio](../../modules/projects/mstudio/apps/mstudio) | 预览 |
 | `mstudio.devhost` | [modules/projects/mstudio/apps/mstudio-devhost](../../modules/projects/mstudio/apps/mstudio-devhost) | 稳定 |
 | `mstudio.player` | [modules/projects/mstudio/apps/mstudio-player](../../modules/projects/mstudio/apps/mstudio-player) | 预览 |
+| `mstudio.page` | [modules/projects/mstudio/apps/mstudio-page](../../modules/projects/mstudio/apps/mstudio-page) | 实验 |
 | `mstudio.example.live_design` | [modules/projects/mstudio/examples/live-design](../../modules/projects/mstudio/examples/live-design) | 稳定 |
 | `mstudio.devtools` | [modules/projects/mstudio/tools/devtools](../../modules/projects/mstudio/tools/devtools) | 预览 |
 

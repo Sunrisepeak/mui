@@ -8,7 +8,6 @@ name        = "vector"
 version     = "0.1.0"
 description = "Meng Studio's vector operations: shapes and pen paths made, anchors edited, paths combined and offset, as SVG path data"
 license     = "Apache-2.0"
-platforms   = ["linux", "macos", "windows"]
 repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]
@@ -33,6 +32,6 @@ mlibs.math      = { path = "../../../../base/math" }  # the deterministic sine a
 nlohmann.json   = "3.12.0"
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 meng.agent.cts = { path = "../../../magent/modules/cts" }
 mlibs.json     = { path = "../../../../base/json" }

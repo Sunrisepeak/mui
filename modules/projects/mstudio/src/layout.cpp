@@ -185,6 +185,32 @@ Area* find_in(LayoutNode& node, std::string_view id) {
     return nullptr;
 }
 
+std::string windows_text(const std::vector<Window>& windows) {
+    std::string out = "[";
+    for (std::size_t index = 0; index < windows.size(); ++index) {
+        const Window& window = windows[index];
+        out += std::format("{}{{\"id\":{}{},\"root\":{}}}", index ? "," : "", json_text(window.id), window.title.empty() ? std::string() : std::format(",\"title\":{}", json_text(window.title)),
+                           node_text(window.root));
+    }
+    return out + "]";
+}
+
+std::string canvas_text(const Canvas& canvas) {
+    std::string out = "{\"cards\":[";
+    for (std::size_t index = 0; index < canvas.cards.size(); ++index) {
+        const Card& card = canvas.cards[index];
+        out += std::format("{}{{\"id\":{},\"editor\":{}{}{},\"x\":{},\"y\":{},\"w\":{},\"h\":{}}}", index ? "," : "", json_text(card.id), json_text(card.editor),
+                           card.of.empty() ? std::string() : std::format(",\"of\":{}", json_text(card.of)), card.state.empty() ? std::string() : std::format(",\"state\":{}", card.state),
+                           number_text(card.x), number_text(card.y), number_text(card.w), number_text(card.h));
+    }
+    return out + std::format("],\"x\":{},\"y\":{},\"zoom\":{}}}", number_text(canvas.x), number_text(canvas.y), number_text(canvas.zoom));
+}
+
+void clear_states(LayoutNode& node) {
+    node.area.state.clear();
+    for (LayoutNode& child : node.children) clear_states(child);
+}
+
 }  // namespace
 
 std::vector<const Area*> areas_of(const Layout& layout) {
@@ -246,30 +272,78 @@ std::expected<Layout, std::vector<Problem>> load_layout(const std::filesystem::p
 }
 
 std::string write_layout(const Layout& layout) {
-    std::string out = std::format("{{\"$format\":\"workbench@1\",\"workbench\":{{\"home\":{},\"windows\":[", json_text(layout.home));
-    for (std::size_t index = 0; index < layout.windows.size(); ++index) {
-        const Window& window = layout.windows[index];
-        out += std::format("{}{{\"id\":{}{},\"root\":{}}}", index ? "," : "", json_text(window.id), window.title.empty() ? std::string() : std::format(",\"title\":{}", json_text(window.title)),
-                           node_text(window.root));
-    }
-    out += "],\"canvas\":{\"cards\":[";
-    for (std::size_t index = 0; index < layout.canvas.cards.size(); ++index) {
-        const Card& card = layout.canvas.cards[index];
-        out += std::format("{}{{\"id\":{},\"editor\":{}{}{},\"x\":{},\"y\":{},\"w\":{},\"h\":{}}}", index ? "," : "", json_text(card.id), json_text(card.editor),
-                           card.of.empty() ? std::string() : std::format(",\"of\":{}", json_text(card.of)), card.state.empty() ? std::string() : std::format(",\"state\":{}", card.state),
-                           number_text(card.x), number_text(card.y), number_text(card.w), number_text(card.h));
-    }
-    return out + std::format("],\"x\":{},\"y\":{},\"zoom\":{}}}}}}}\n", number_text(layout.canvas.x), number_text(layout.canvas.y), number_text(layout.canvas.zoom));
+    return std::format("{{\"$format\":\"workbench@1\",\"workbench\":{{\"home\":{},\"windows\":{},\"canvas\":{}}}}}\n", json_text(layout.home), windows_text(layout.windows),
+                       canvas_text(layout.canvas));
 }
 
 Layout overlay(Layout project, const Personal& personal) {
+    const std::string home = project.home;
     if (personal.home) project.home = *personal.home;
     if (personal.windows) project.windows = *personal.windows;
     if (personal.canvas) project.canvas = *personal.canvas;
     for (Window& window : project.windows) set_states(window.root, personal.states);
     for (Card& card : project.canvas.cards)
         if (const auto found = personal.states.find(card.id); found != personal.states.end()) card.state = found->second;
+    if (project.home != "canvas" && !find_area(project, project.home)) project.home = find_area(project, home) ? home : "canvas";
     return project;
+}
+
+Personal personal_of(const Layout& project, const Layout& layout) {
+    const auto bare = [](Layout of) {
+        for (Window& window : of.windows) clear_states(window.root);
+        for (Card& card : of.canvas.cards) card.state.clear();
+        return of;
+    };
+    Personal out;
+    const Layout was = bare(project), is = bare(layout);
+    if (layout.home != project.home) out.home = layout.home;
+    if (windows_text(was.windows) != windows_text(is.windows)) {
+        out.windows = layout.windows;
+    } else {
+        const auto before = areas_of(project), now = areas_of(layout);
+        for (std::size_t index = 0; index < now.size(); ++index)
+            if (now[index]->state != before[index]->state) out.states[now[index]->id] = now[index]->state;
+    }
+    if (canvas_text(was.canvas) != canvas_text(is.canvas)) {
+        out.canvas = layout.canvas;
+    } else {
+        for (std::size_t index = 0; index < layout.canvas.cards.size(); ++index)
+            if (const Card& card = layout.canvas.cards[index]; card.state != project.canvas.cards[index].state) out.states[card.id] = card.state;
+    }
+    return out;
+}
+
+std::string write_personal(const Personal& personal) {
+    std::string out;
+    const auto member = [&](std::string_view name, const std::string& value) { out += std::format("{}\"{}\":{}", out.empty() ? "" : ",", name, value); };
+    const auto object = [](const std::map<std::string, std::string>& values) {
+        std::string text;
+        for (const auto& [name, value] : values) text += std::format("{}{}:{}", text.empty() ? "" : ",", json_text(name), value.empty() ? "null" : value);
+        return std::format("{{{}}}", text);
+    };
+    if (personal.home) member("home", json_text(*personal.home));
+    if (personal.windows) member("windows", windows_text(*personal.windows));
+    if (personal.canvas) member("canvas", canvas_text(*personal.canvas));
+    if (!personal.states.empty()) member("states", object(personal.states));
+    if (!personal.settings.empty()) member("settings", object(personal.settings));
+    return out.empty() ? out : std::format("{{{}}}\n", out);
+}
+
+std::expected<Personal, std::string> read_personal(std::string_view text, std::string_view file) {
+    auto document = mlibs::json::Document::parse(text, std::string(file));
+    if (!document) return std::unexpected(document.error().text());
+    const auto root = document->root();
+    // Its windows and canvas read as a layout's are.
+    const auto windows = root["windows"], canvas = root["canvas"];
+    auto layout = read_layout(std::format(R"({{"$format":"workbench@1","workbench":{{"windows":{},"canvas":{}}}}})", windows ? windows.dump() : "[]", canvas ? canvas.dump() : R"({"cards":[]})"), file);
+    if (!layout) return std::unexpected(to_text(layout.error()));
+    Personal out;
+    out.home = root["home"].text();
+    if (windows) out.windows = std::move(layout->windows);
+    if (canvas) out.canvas = std::move(layout->canvas);
+    for (const auto& [id, state] : root["states"].members()) out.states[std::string(id)] = state.is_null() ? std::string() : state.dump();
+    for (const auto& [name, value] : root["settings"].members()) out.settings[std::string(name)] = value.dump();
+    return out;
 }
 
 std::vector<Problem> check_editors(const Layout& layout, std::span<const std::string> editors) {

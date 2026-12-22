@@ -30,7 +30,7 @@ mlibs.math      = { path = "../../../base/math" }
 mlibs.geom      = { path = "../../../base/geom" }
 
 [dev-dependencies]
-mcpplibs.mtest  = "0.11.6"
+mcpplibs.mtest  = "0.11.7"
 mlibs.utils     = { path = "../../../base/utils" }
 mrender.mesh    = { path = "../mesh" }
 mrender.raster  = { path = "../raster" }

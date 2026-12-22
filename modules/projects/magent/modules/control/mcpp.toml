@@ -29,4 +29,4 @@ mlibs.json = { path = "../../../../base/json" }  # policy@1's snapshot
 kinds = { policy = 1 }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"

@@ -45,6 +45,20 @@ struct Governance {
     std::shared_ptr<Roles> roles;
 };
 
+// What of a project's files is not yet where they last, and why a write of them failed ("" none did).
+struct Unsaved {
+    std::size_t files = 0;
+    std::string why;
+    bool operator==(const Unsaved&) const = default;
+};
+// How a project's files are kept, as the program that opened it says: where they last ("disk", or a page's own store:
+// "opfs"), what is not there yet, and writing it now.
+struct Keeping {
+    std::string where = "disk";
+    std::function<Unsaved()> unsaved;
+    std::function<void()> save;
+};
+
 // Where a participant looks: the area in front of them ("" the canvas) and the canvas's view as they see it.
 struct View {
     std::string area;
@@ -84,6 +98,14 @@ public:
     // Until given, the workbench governs nothing (those operations say so).
     void govern(Governance governance);
     [[nodiscard]] const Governance& governance() const noexcept;
+    // How the project's files are kept: what `workbench.saved` and `workbench.save` answer from (until given, they say
+    // that nothing told). None: not told.
+    void keep(Keeping keeping);
+    [[nodiscard]] std::optional<Unsaved> unsaved() const;
+    // What was laid over the project here — its layout as arranged, the settings set — as it stands now; and put back,
+    // as a program does that opens the project again.
+    [[nodiscard]] Personal personal() const;
+    void personalize(const Personal& personal);
     // The layout as a design's sources: `studio.workbench.xdef.json`.
     [[nodiscard]] meng::agent::Sources& sources() noexcept;
 

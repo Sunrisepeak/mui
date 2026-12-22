@@ -1,0 +1,69 @@
+# mstudio.project — a project opened as a workbench: the built-in domains over its directory, its plugins, its layout,
+# and the studio a window draws. `mstudio open` is this in a window, the workbench's page this in a page (the plan's WB2).
+[package]
+namespace   = "mstudio"
+name        = "project"
+version     = "0.1.0"
+description = "A project opened as Meng Studio's workbench: its domains, its plugins, its layout, and the studio a window or a page draws"
+license     = "Apache-2.0"
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "closure: the two programs that open a workbench — the mstudio command and its page — take their domains here, each by feature; the editors know no domain and carry none"
+kind = "tool"
+reexports = ["mstudio.editors"]  # what its interface re-exports (lint module-closure; mstudio is its family): what a project opens to is a workbench and its studio
+agent = { library = "what a project opens to, as a value; the workbench it holds is the subject" }
+
+[targets.mstudio-project]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm", "src/*.cpp"]
+
+# What a workbench may open beside hanim's documents, a module each (`mstudio.project.worlds` …): a program names the
+# domains it opens, and carries those alone.
+[features]
+worlds    = { sources = ["src/worlds/*.cppm", "src/worlds/*.cpp"], description = "meng's worlds and a project's material lab" }
+behaviors = { sources = ["src/behaviors/*.cppm", "src/behaviors/*.cpp"], description = "canvas behaviours, the subject `behavior`" }
+assets    = { sources = ["src/assets/*.cppm", "src/assets/*.cpp"], description = "the project's assets and their browser" }
+designers = { sources = ["src/designers/*.cppm", "src/designers/*.cpp"], description = "the workbench's own designers (modules/plugins), carried in the program" }
+vector    = { sources = ["src/vector/*.cppm", "src/vector/*.cpp"], description = "the vector operations the vector tools compute with" }
+
+[feature-deps.worlds]
+meng.runtime    = { path = "../../../meng/game/runtime", features = ["world"] }
+meng.matter.lab = { path = "../../../meng/kernel/matter/lab" }
+mstudio.assets  = { path = "../assets" }  # what a world's entities look like: the project's store
+
+[feature-deps.behaviors]
+omui.ui.canvas = { path = "../../../omui/components/canvas", features = ["design"] }
+
+[feature-deps.assets]
+mstudio.assets = { path = "../assets" }
+
+[feature-deps.vector]
+mstudio.vector = { path = "../vector" }
+
+[feature-deps.designers]
+mlibs.utils = { path = "../../../../base/utils" }  # mlibs.hash: a version's directory named by its files
+
+[build-dependencies]
+mlibs.build = { path = "../../../../base/build", host-module = true }  # embed_tree
+
+[test]
+features = ["worlds", "behaviors", "assets", "vector", "designers"]
+
+[dependencies]
+mstudio         = { path = "../.." }
+"mstudio.editors" = { path = "../editors" }
+meng.agent      = { path = "../../../magent" }
+openlifa.openas = "0.2.8"
+sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
+omui.view       = { path = "../../../omui/view" }
+mlibs.json      = { path = "../../../../base/json" }
+mcpplibs.os     = "0.4.21"
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"
+omui.host.headless = { path = "../../../omui/host/headless" }
+mlibs.utils    = { path = "../../../../base/utils" }  # mlibs.hash: a window's pixels hashed

@@ -1,6 +1,6 @@
 # Meng Studio's plugins
 
-Plugins of the workbench written in the plugin framework (the design 2026-12-20 §17): each a directory of its own holding `<name>.plugin.xdef.ts`, found by `mstudio open --plugins modules/plugins` and checked by `mstudio plugin check`. They are no packages: a script plugin is its manifest, its catalog, its code and its views; one that requires a domain (`requires: ["hanim.documents@^0.1"]`) carries `fixtures/`, the project its examples and cases are asked in.
+Plugins of the workbench written in the plugin framework (the design 2026-12-20 §17): each a directory of its own holding `<name>.plugin.xdef.ts`, carried in the workbench (the feature `designers` of [mstudio.project](../project): there when a project opens, active once what one designs is opened) and checked by `mstudio plugin check`; while one is written, `mstudio open --plugins modules/plugins` finds it here instead. They are no packages: a script plugin is its manifest, its catalog, its code and its views; one that requires a domain (`requires: ["hanim.documents@^0.1"]`) carries `fixtures/`, the project its examples and cases are asked in.
 
 | Plugin | |
 |---|---|

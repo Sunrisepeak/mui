@@ -1,0 +1,43 @@
+# mstudio-page
+
+Meng Studio in a browser: the workbench `mstudio open` opens in a window, over a project the page keeps. The editors, the
+domains and the plugins are the same code ([mstudio.project](../../modules/project)); this program holds the project's
+store and its first document.
+
+```sh
+mcpp pack -p modules/projects/mstudio/apps/mstudio-page --target wasm32-emscripten --profile web --pkg-format dist-toy
+mcpp run mstudio-page -p modules/projects/mstudio/apps/mstudio-page    # the same window on a desktop, over ./mstudio-project
+```
+
+- **The project** is a directory in memory whose files are written behind to the browser's private store
+  (`mcpplibs.os`'s `fs::keep`). A first visit gets one animation, `welcome.animation.xdef.json`.
+- **Data modules and script plugins** run in the QuickJS the desktop runs, compiled into the page: a plugin has no
+  files, network, clock or randomness, and its memory and time are bounded, which the page's own engine does not offer.
+
+The state of the store is the status bar's and an agent's (`workbench.saved`: how many files are not kept yet, and why
+one was not; `workbench.save` writes now). What a page closed loses is what was not kept yet, each file whole.
+
+**Size.** 16,515,174 B of WebAssembly (5.7 MB compressed) with every domain, the designers and QuickJS. By part, of the
+measured build's code: omui 23%, hanim 14%, meng's worlds 12%, mstudio 7%, text 5%, the agent kernel 5%, QuickJS 3%, the
+vector operations less than 1%. A program that names fewer domains carries fewer; the most that saves is the worlds'.
+Held by [size.budget.xdef.json](size.budget.xdef.json).
+
+**Time.** The packed page from its address to its first answered request, in a headless Chromium on the development
+machine with the files on the same machine: 287 and 319 ms in two runs, 116 ms loaded again (the test's `cold start`
+and `reload`).
+
+**Evidence.** [tests/page_test.cpp](tests/page_test.cpp), the packed page in a headless Chromium: found and edited through
+its endpoint alone, saved, loaded again with the document, the layout and the book of facts there, a designer's plugin
+run in it; loaded again in the middle of its writes six times, each file whole. The workbench's own suites run as
+WebAssembly under node (CI's lane `workbench`). By hand on Linux (2026-12-22): the same path — opened, edited, saved,
+loaded again — in headless Firefox 159 and WebKit 27.2.
+
+## Experimental
+
+- **Target**: the desktop workbench's acceptance cases, in Chromium, Firefox and WebKit.
+- **Gap**: one program with every domain; Firefox and WebKit are looked at by hand, no test runs them.
+- **Limits**: a browser that keeps no files (WebKit's private browsing) opens the project for the visit alone, and the
+  status bar says what is not saved and why; one project a page; sharing (`mstudio open --share`) is a window's, since a page takes no connections; no
+  plugin is installed in a page yet.
+- **Graduation**: the page's test in the three engines, an agent without a skill doing a task through its endpoint, and
+  the frame bound of the weaker machines (D-187) held in Chromium.

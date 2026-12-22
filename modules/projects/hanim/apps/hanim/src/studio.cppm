@@ -225,6 +225,8 @@ public:
     // read as its latest edit left it; off: written at once (the command line, tests). Kept until it goes, then every
     // write waited for. A directory's alone.
     void write_behind(bool on);
+    // How many edited files are not on disk yet, and why a write failed.
+    [[nodiscard]] DocumentWrites::Waiting waiting() const;
     // Until every edit is on disk.
     void flush();
 

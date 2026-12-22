@@ -62,7 +62,7 @@ programs = "directory"  # tests/designer/: one program, each file run and filter
 omui.entry.player = { path = "../../../omui/entry/player" }
 omui.sdk          = { path = "../../../omui/sdk" }
 # Tests are mtest's (D-147).
-mcpplibs.mtest     = "0.11.6"
+mcpplibs.mtest     = "0.11.7"
 # view_sources_test: the design adapter's contract on the view documents' sources.
 meng.agent.cts    = { path = "../../../magent/modules/cts" }
 mlibs.image        = { path = "../../../../base/image" }

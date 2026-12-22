@@ -192,6 +192,11 @@ export default defineOps({
       name: "workbench.plugin.reload", effect: "reversible", summary: "Read a plugin again from where it was found and serve its change at once", result: "json", cost: "bounded",
       params: [{ name: "name", type: "string" }], undo: "none: what it reads is its files; their history takes it back", examples: [{ op: "workbench.plugin.reload", name: "notes" }],
     },
+    { name: "workbench.saved", effect: "read", summary: "Whether the project's files are where they last: where that is (the disk, a page's own store), how many changed files are not there yet, and why a write failed", result: "json", cost: "instant", keywords: "unsaved written persist store flush" },
+    {
+      name: "workbench.save", effect: "reversible", summary: "Write what is not saved yet now, without waiting for its turn; answers as `workbench.saved` does (a page's store finishes a little later: ask it again)", result: "json", cost: "bounded", keywords: "flush persist store",
+      undo: "none needed: what was edited is taken back by `undo`", examples: [{ op: "workbench.save" }],
+    },
     {
       name: "workbench.settings.get", effect: "read", summary: "The settings: each plugin's typed settings with their values (`<plugin>.<name>`)", result: "json",
       params: [{ name: "name", type: "string", optional: true }],

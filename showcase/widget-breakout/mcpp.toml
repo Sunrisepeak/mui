@@ -65,7 +65,7 @@ openlifa.openmui = { path = "../../spec" }  # its registry/: what the contracts 
 programs = "directory"  # tests/game/: one program (not named for the game: its executable has that name), each file run and filtered as before
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from (none: only tools write it).

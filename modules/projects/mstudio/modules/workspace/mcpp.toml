@@ -29,7 +29,7 @@ mstudio.designer         = { path = "../designer" }
 sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
 
 [dev-dependencies]
-mcpplibs.mtest  = "0.11.6"
+mcpplibs.mtest  = "0.11.7"
 mcpplibs.os     = "0.4.21"
 # workspace_test: the adapters' contract (meng.agent.sources@1) on the composition.
 meng.agent.cts = { path = "../../../magent/modules/cts" }

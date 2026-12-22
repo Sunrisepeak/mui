@@ -66,6 +66,6 @@ openlifa.openas  = "0.2.8"
 features = ["net", "world"]  # tests/net_test.cpp, tests/world_test.cpp
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.utils    = { path = "../../../../base/utils" }
 meng.agent.cts = { path = "../../../magent/modules/cts" }

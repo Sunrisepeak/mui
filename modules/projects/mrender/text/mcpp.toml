@@ -41,7 +41,7 @@ mrender.vector = { path = "../vector" }
 
 [dev-dependencies]
 mlibs.text.harfbuzz = { path = "../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.utils = { path = "../../../base/utils" }
 mlibs.image = { path = "../../../base/image" }
 mlibs.text.fonts.math = { path = "../../../content/text/fonts/math" }  # Latin Modern Math (math_render_test)

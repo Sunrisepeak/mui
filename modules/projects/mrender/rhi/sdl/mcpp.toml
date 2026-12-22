@@ -28,7 +28,7 @@ mlibs.memory = { path = "../../../../base/memory" }
 mcpplibs.mwrap.sdl3 = "3.4.18.2"  # one version of the wrap in the graph (omui.host.sdl3's; its switches as features)
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.utils = { path = "../../../../base/utils" }
 mlibs.rhi.cts = { path = "../../../../gfx/rhi/cts" }
 mrender.cts = { path = "../../cts" }

@@ -35,7 +35,7 @@ export default defineContract({
 - **Imports** are the named modules the options give and the module's own files by path, inside its directory (or `DataOptions::root`).
 - **It stops.** Memory, stack and time are bounded; a loop that does not end runs out of its time.
 - **Data only.** The default export must be a `{ kind, value }` (what a define function gives) holding objects, arrays, strings, finite numbers, booleans and `null`. A function, `undefined`, `NaN`, a `Map` or a cycle is a problem at its JSON pointer (`/props/kind/default: undefined is not data`).
-- **Not on the Web.** A page reads TypeScript but does not evaluate data modules: they belong to a build or a tool, and the page gets their JSON.
+- **On the Web too**, by the same engine compiled into the page: a tool that runs there (the workbench) reads a project's data modules as it does in a window. An application's page gets their JSON from its build and carries no engine: nothing in it calls `evaluate`.
 
 ## Where a value is written (`:source`)
 

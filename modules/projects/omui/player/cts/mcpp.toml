@@ -32,7 +32,7 @@ mlibs.utils = { path = "../../../../base/utils" }  # a refusal's kind (mlibs.err
 mcpplibs.os = "0.4.21"
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 # Its own run: the stand-in over a language of view documents, drawn headless.
 omui.abi           = { path = "../../abi" }
 omui.ui.base       = { path = "../../components/base" }

@@ -337,6 +337,11 @@ static UTest cases{"mstudio.editors", [] {
                                                                    if (key != ben.public_key()) return std::unexpected(std::string("an unknown key"));
                                                                    return remote::Participant{.actor = {openas::Kind::agent, "ben", {}}, .restrictions = {}};
                                                                }});
+        if constexpr (mcpplibs::os::is_emscripten) {
+            expect(fatal(!authority.has_value()));
+            expect(authority.error().contains("a page takes no connections")) << "refused, with what to do: " << authority.error();
+            return;
+        }
         expect(fatal(authority.has_value())) << (authority ? "" : authority.error());
         remote::Authority& host = **authority;
         // What a participant asks is served at the owner's safe point (the window's frame; here, this loop).

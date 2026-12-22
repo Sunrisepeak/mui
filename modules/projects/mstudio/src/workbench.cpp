@@ -194,6 +194,7 @@ struct Workbench::Impl {
     std::map<std::string, std::vector<std::string>> selections;  // by participant
     std::map<std::string, View> views;                          // by participant: where each looks
     Governance governance;
+    std::optional<Keeping> keeping;                              // how the files are kept, once told
     std::map<std::string, std::string> settings;                 // `<plugin>.<name>` → its value as JSON, once set
     std::vector<std::function<void(std::string_view)>> told;
     std::unique_ptr<LayoutSources> sources;
@@ -297,6 +298,23 @@ void Workbench::govern(Governance governance) {
     });
 }
 const Governance& Workbench::governance() const noexcept { return impl_->governance; }
+
+void Workbench::keep(Keeping keeping) { impl_->keeping = std::move(keeping); }
+std::optional<Unsaved> Workbench::unsaved() const {
+    if (!impl_->keeping) return std::nullopt;
+    return impl_->keeping->unsaved ? impl_->keeping->unsaved() : Unsaved{};
+}
+
+Personal Workbench::personal() const {
+    Personal out = personal_of(impl_->project, impl_->layout);
+    out.settings = impl_->settings;
+    return out;
+}
+void Workbench::personalize(const Personal& personal) {
+    impl_->layout = overlay(impl_->project, personal);
+    impl_->settings = personal.settings;
+    impl_->changed("workbench.layout.set");
+}
 
 PluginHost& Workbench::plugins() noexcept { return *impl_->plugins; }
 
@@ -914,6 +932,13 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         answer.data(std::format(R"({{"name":{},"state":{},"undo":{}}})", json_text(name), json_text(state_name(impl.plugins->find(name)->state)), undo));
         answer.result();
         return impl.changed(operation);
+    }
+    if (operation == "workbench.saved" || operation == "workbench.save") {
+        if (!impl.keeping) return answer.fail(openas::error_code::not_found, "nothing here says how this workbench's files are kept (the program that opened it did not)", openas::exit_code::failed);
+        if (operation == "workbench.save" && impl.keeping->save) impl.keeping->save();
+        const Unsaved left = impl.keeping->unsaved ? impl.keeping->unsaved() : Unsaved{};
+        answer.data(std::format(R"({{"where":{},"unsaved":{}{}}})", json_text(impl.keeping->where), left.files, left.why.empty() ? std::string() : std::format(",\"why\":{}", json_text(left.why))));
+        return answer.result();
     }
     if (operation == "workbench.settings.get") {
         const auto wanted = request["name"].text();

@@ -32,7 +32,7 @@ mcpplibs.os   = "0.4.21"
 mlibs.utils   = { path = "../../../base/utils" }  # mlibs.error: why the scenarios cannot be read
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): each kind and its major
 # version, and the define module a data module imports each from (none: only tools write it).

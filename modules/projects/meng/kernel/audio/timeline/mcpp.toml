@@ -26,4 +26,4 @@ sunrisepeak.hanim = { path = "../../../../hanim", default-features = false, feat
 mlibs.utils = { path = "../../../../../base/utils" }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"

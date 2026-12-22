@@ -67,7 +67,7 @@ nlohmann.json       = "3.12.0"
 mcpplibs.cmdline    = { version = "0.7.0", features = ["agent-skills"] }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 # tests/matter_test.cpp: the standard definition, read, with the pack of acoustics over it.
 meng.matter = { path = "../matter" }
 # tests/bodies_test.cpp: bodies land and are heard by their material (M6.5 T5.4).

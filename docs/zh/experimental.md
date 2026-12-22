@@ -92,6 +92,15 @@
 - **局限**：two domains only, both of documents on disk; the interface's domain is its view documents, not a running application's scripts.
 - **毕业条件**：the workspace served as operations in the development player, with a headless case that designs a UI and an animation through them.
 
+## mstudio-page
+
+包：`mstudio.page` · [README](../../modules/projects/mstudio/apps/mstudio-page/README.md)
+
+- **目标**：the desktop workbench's acceptance cases, in Chromium, Firefox and WebKit.
+- **差距**：one program with every domain; Firefox and WebKit are looked at by hand, no test runs them.
+- **局限**：a browser that keeps no files (WebKit's private browsing) opens the project for the visit alone, and the status bar says what is not saved and why; one project a page; sharing (`mstudio open --share`) is a window's, since a page takes no connections; no plugin is installed in a page yet.
+- **毕业条件**：the page's test in the three engines, an agent without a skill doing a task through its endpoint, and the frame bound of the weaker machines (D-187) held in Chromium.
+
 ## 格斗游戏 — the fighting game
 
 包：`showcase.fighting`, `showcase.fighting.headless` · [README](../../showcase/fighting/README.md)

@@ -236,6 +236,7 @@ namespace hanim::studio {
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignAsset>, std::string> assets() override;
     [[nodiscard]] std::expected<std::unique_ptr<meng::agent::Design>, std::string> version(const std::map<std::string, std::string>& texts) override;
     void write_behind(bool on);
+    [[nodiscard]] DocumentWrites::Waiting waiting() const;
     void flush();
     struct Held;
   };
@@ -291,6 +292,11 @@ namespace hanim::studio {
     void write(const std::filesystem::path& file, std::optional<std::string> text);
     [[nodiscard]] std::optional<std::string> read(const std::filesystem::path& file) const;
     [[nodiscard]] std::map<std::filesystem::path, std::optional<std::string>> pending(const std::filesystem::path& directory) const;
+    struct Waiting {
+      std::size_t files = 0;
+      std::string why;
+    };
+    [[nodiscard]] Waiting waiting() const;
     void flush();
     std::expected<void, std::string> settle(const std::filesystem::path& directory);
     struct State;

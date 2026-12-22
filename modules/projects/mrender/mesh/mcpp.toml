@@ -38,6 +38,6 @@ mlibs.math    = { path = "../../../base/math" }
 mlibs.geom    = { path = "../../../base/geom" }
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 mlibs.utils    = { path = "../../../base/utils" }
 mlibs.image    = { path = "../../../base/image" }

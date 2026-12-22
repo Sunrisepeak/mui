@@ -26,4 +26,4 @@ sources = ["src/*.cpp"]
 mlibs.devtools = { path = "../../../../../tools/devtools" }  # the common commands
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"

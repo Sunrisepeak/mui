@@ -46,7 +46,7 @@ openlifa.openas = "0.2.8"
 mcpplibs.os   = "0.4.21"  # raw keys, the terminal's size, the standard streams
 
 [dev-dependencies]
-mcpplibs.mtest = "0.11.6"
+mcpplibs.mtest = "0.11.7"
 meng.agent.cts = { path = "../../../magent/modules/cts" }  # the agent contract's suite on the terminal's subject
 omui.ui.base  = { path = "../../components/base" }         # the components a window shows, in cells
 mlibs.image   = { path = "../../../../base/image" }         # its decoder's slot, absent here as in a terminal's program

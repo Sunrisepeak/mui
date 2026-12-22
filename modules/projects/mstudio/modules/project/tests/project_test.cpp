@@ -1,0 +1,200 @@
+// A project opened as a workbench, as the command and the page both open one: the domains a program names over the
+// project's directory, its first document in a first layout, a script plugin of its own asking the workbench through the
+// host; an edit, its undo and what was asked kept with the project; what stops it and what does not, said.
+import std;
+import mcpplibs.mtest;
+import mcpplibs.os;
+import mlibs.hash;
+import mlibs.json;
+import meng.agent;
+import omui.host.headless;
+import mstudio.project;
+import mstudio.project.worlds;
+import mstudio.project.behaviors;
+import mstudio.project.assets;
+import mstudio.project.vector;
+import mstudio.project.designers;
+
+using namespace mcpplibs::mtest;
+namespace editors = mstudio::editors;
+
+namespace {
+
+constexpr std::string_view bounce = R"json({
+  "version": 1,
+  "size": [240, 160],
+  "objects": [{ "id": "ball", "shape": { "circle": 20 }, "fill": "#ff6600", "at": [40, 80] }],
+  "program": { "do": "move_to", "object": "ball", "to": [200, 80], "duration": 1 }
+})json";
+
+std::filesystem::path made() {
+    const auto directory = temp_dir() / "project";
+    std::filesystem::create_directories(directory);
+    expect(fatal(mcpplibs::os::fs::write_atomic(directory / "bounce.animation.xdef.json", bounce).has_value()));
+    return directory;
+}
+std::string read(const std::filesystem::path& file) { return mcpplibs::os::fs::read(file).value_or(""); }
+
+// A file as it comes to be: a window's writes are made behind it.
+bool comes_to(const std::filesystem::path& file, const std::function<bool(const std::string&)>& holds) {
+    for (int turn = 0; turn < 200; ++turn) {
+        if (holds(read(file))) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return false;
+}
+
+// Whether a node of this id is in the window (a path's last segment).
+bool shows(omui::Runtime& runtime, std::string_view id) {
+    std::vector<omui::NodeId> left{runtime.root()};
+    while (!left.empty()) {
+        const omui::NodeId at = left.back();
+        left.pop_back();
+        if (runtime.path(at).ends_with(std::format("/{}", id))) return true;
+        std::ranges::copy(runtime.children(at), std::back_inserter(left));
+    }
+    return false;
+}
+
+std::vector<mstudio::Domain> every_domain() {
+    return {mstudio::animation(), mstudio::behaviors(), mstudio::worlds(), mstudio::material_lab(), mstudio::project_assets(), mstudio::vector_operations()};
+}
+
+}  // namespace
+
+UTest cases{"mstudio.project", [] {
+    "a project opens with the domains a program names, its first document shown; an edit is drawn, undone to the byte, and on record with the project"_test = [] {
+        const auto directory = made();
+        auto opened = mstudio::Project::open({.directory = directory, .domains = every_domain()});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        mstudio::Project& project = **opened;
+        for (const char* subject : {"document", "timeline", "machine", "rig", "behavior", "world", "asset", "vector"})
+            expect(project.studio().ask(std::format(R"({{"op":"describe","subject":"{}"}})", subject)).done) << subject;
+        omui::Headless headless{[] {
+            omui::HeadlessOptions options;
+            options.size = {900, 600};
+            return options;
+        }()};
+        project.attach(headless.runtime());
+        headless.mount("main", editors::window(project.studio()));
+        headless.settle();
+        const auto pixels = [&] {
+            mlibs::hash::Fnv1a hash;
+            const auto& drawn = headless.pixels();
+            for (int y = 0; y < drawn.height(); ++y) hash.bytes(std::as_bytes(std::span(drawn.row(y), static_cast<std::size_t>(drawn.width()))));
+            return hash.value();
+        };
+        const auto before = pixels();
+        expect(project.studio().ask(R"({"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#2266ff"})").done);
+        headless.settle();
+        expect(pixels() != before) << "drawn";
+        expect(comes_to(directory / "bounce.animation.xdef.json", [](const std::string& text) { return text.contains("#2266ff"); })) << "and written";
+        expect(project.studio().ask(R"({"op":"undo"})").done);
+        headless.settle();
+        expect(comes_to(directory / "bounce.animation.xdef.json", [](const std::string& text) { return text == bounce; })) << "undone to the byte";
+        expect(read(directory / ".mstudio" / "facts.jsonl").contains("document.set")) << "on record with the project";
+        project.detach(headless.runtime());
+    };
+
+    "the layout as arranged and the settings are kept with the project and there when it is opened again; whether it is saved is said"_test = [] {
+        const auto directory = made();
+        const auto file = directory / ".mstudio" / "workbench.json";
+        const auto open = [&](std::string document = {}) {
+            auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .document = std::move(document)});
+            expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+            return std::move(*opened);
+        };
+        std::string arranged;
+        {
+            const auto project = open();
+            omui::Headless headless{[] {
+                omui::HeadlessOptions options;
+                options.size = {900, 600};
+                return options;
+            }()};
+            project->attach(headless.runtime());
+            headless.mount("main", editors::window(project->studio()));
+            headless.settle();
+            expect(shows(headless.runtime(), "workbench.save")) << "the status bar says whether it is saved";
+            expect(project->studio().ask(R"({"op":"workbench.saved"})").data.contains(R"("where":"disk")"));
+            expect(project->studio().ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right"})").done);
+            expect(!std::filesystem::exists(file)) << "written once it rests, not at each change";
+            headless.advance(omui::seconds(1));
+            expect(read(file).contains("properties")) << "written once it rests: " << read(file);
+            arranged = mstudio::write_layout(project->workbench().layout());
+            project->detach(headless.runtime());
+        }
+        expect(mstudio::write_layout(open()->workbench().layout()) == arranged) << "there when the project is opened again";
+        {
+            const auto project = open();
+            expect(project->studio().ask(R"({"op":"workbench.layout.reset"})").done);
+            expect(project->studio().ask(R"({"op":"workbench.save"})").data.contains(R"("unsaved":0)"));
+            expect(!std::filesystem::exists(file)) << "the project's own again: nothing laid over it is kept";
+        }
+        expect(mcpplibs::os::fs::write_atomic(file, "{").has_value());
+        std::vector<std::string> told;
+        const auto unread = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .told = [&](std::string_view what) { told.emplace_back(what); }});
+        expect(unread.has_value() && !told.empty() && told.front().contains("left out")) << "what does not read is told, the project opens";
+    };
+
+    "the workbench's own designers come with the program: laid once, there when a project opens, each active once asked for; the project's own of the same name is kept"_test = [] {
+        const auto directory = made();
+        const auto carried = mstudio::designers(temp_dir() / "cache");
+        expect(fatal(carried.has_value())) << (carried ? "" : carried.error());
+        const auto laid = std::filesystem::last_write_time(*carried / "whole");
+        expect(mstudio::designers(temp_dir() / "cache") == carried && std::filesystem::last_write_time(*carried / "whole") == laid) << "laid once";
+        const std::vector<std::string> names{"animation.timeline", "formula.designer", "machine.designer", "scene.designer", "skeleton.designer", "vector.tools", "world.panel"};
+        std::vector<std::string> told;
+        const auto open = [&](std::vector<std::filesystem::path> plugins = {}) {
+            told.clear();
+            const auto began = std::chrono::steady_clock::now();
+            auto opened = mstudio::Project::open({.directory = directory, .domains = every_domain(), .plugins = std::move(plugins), .carried = *carried, .told = [&](std::string_view what) { told.emplace_back(what); }});
+            metric("open", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count(), "ms");
+            expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+            return std::move(*opened);
+        };
+        {
+            const auto project = open();
+            for (const std::string& name : names) {
+                const mstudio::PluginEntry* entry = project->plugins().find(name);
+                expect(fatal(entry != nullptr)) << name;
+                expect(entry->state == mstudio::PluginState::enabled || entry->state == mstudio::PluginState::active) << name << ": " << entry->why;
+            }
+            expect(told.empty()) << (told.empty() ? "" : told.front());
+            const auto editors = project->studio().ask(R"({"op":"workbench.editors"})").data;
+            expect(editors.contains("animation-timeline") && editors.contains("skeleton-designer")) << editors;
+            expect(project->studio().ask(R"({"op":"workbench.area.open","editor":"vector-tools","side":"right"})").done);
+            expect(project->plugins().find("vector.tools")->state == mstudio::PluginState::active) << "active once an area shows it";
+        }
+        // The person's own of the same name, found first.
+        const auto own = directory / "plugins" / "vector";
+        std::filesystem::create_directories(own.parent_path());
+        std::filesystem::copy(*carried / "vector", own, std::filesystem::copy_options::recursive);
+        const auto project = open({directory / "plugins"});
+        expect(told.empty() && project->plugins().find("vector.tools")->directory == own) << (told.empty() ? "" : told.front());
+    };
+
+    "a domain a program does not name is not there; one stopped says how it starts again"_test = [] {
+        const auto directory = made();
+        auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        editors::Studio& studio = (*opened)->studio();
+        expect(!studio.ask(R"({"op":"describe","subject":"world"})").done && studio.ask(R"({"op":"describe","subject":"document"})").done);
+        expect((*opened)->plugins().disable("hanim.documents").has_value());
+        expect(!studio.ask(R"({"op":"tree","subject":"document","at":"bounce"})").done);
+    };
+
+    "what stops it is its error, what does not is told"_test = [] {
+        const auto nowhere = mstudio::Project::open({.directory = temp_dir() / "nowhere", .domains = {mstudio::animation()}});
+        expect(!nowhere && nowhere.error().contains("is no directory"));
+        const auto directory = made();
+        std::filesystem::create_directories(directory / "plugins" / "broken");
+        expect(mcpplibs::os::fs::write_atomic(directory / "plugins" / "broken" / "broken.plugin.xdef.json", R"({"$format":"plugin@1","plugin":{"name":"broken"}})").has_value());
+        std::vector<std::string> told;
+        const auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .plugins = {directory / "plugins"}, .told = [&](std::string_view what) { told.emplace_back(what); }});
+        expect(opened.has_value()) << (opened ? "" : opened.error());
+        expect(!told.empty() && told.front().contains("broken.plugin.xdef.json")) << (told.empty() ? "nothing" : told.front());
+        expect(mcpplibs::os::fs::write_atomic(directory / "studio.workbench.xdef.json", "{").has_value());
+        expect(!mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}}).has_value()) << "a layout that does not read";
+    };
+}};

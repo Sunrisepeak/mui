@@ -58,7 +58,9 @@ UTest cases{"hanim.skeleton", [] {
         // Again with HA8.1 (was 93a22a980cd77ea2): a clip that stays where it is counts in how far a mix moves, so a
         // walk faded in from standing no longer slides at its full speed from its first step; with that rule put back
         // the crowd gave the earlier number, blend spaces and all.
-        expect(eq(hashes[0], 0xbb08c3497bbf373eull)) << std::format("pinned: {:016x}", hashes[0]);
+        // And with HA8.2 (was bb08c3497bbf373e, given with inertial transitions in and the machine as it was): a state
+        // passed through in no time leaves no entry in a fade, and the disturbance's chain goes through several.
+        expect(eq(hashes[0], 0x1b9667e2b03ae04bull)) << std::format("pinned: {:016x}", hashes[0]);
     };
 
     "a clip is a pure function of time: its keys where they are, the same pose for the same time"_test = [] {

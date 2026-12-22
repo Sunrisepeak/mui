@@ -260,6 +260,7 @@ struct Choice {
     static constexpr std::size_t most = 24;  // hanim's machine fades eight states at a time; a blend space plays three
     std::array<Playing, most> playing{};
     std::uint32_t             count = 0;
+    float                     inertial = 0;  // above 0: the pose is cut at this step's start, and goes over to what plays by its own inertia in so many seconds
     void push(const Playing& item) noexcept {
         if (count < most) playing[count++] = item;
     }
@@ -268,7 +269,8 @@ struct Choice {
 // The step that chooses the next pose: given the rig and how long a step is, it moves on and says what plays. The
 // state machine below is the first; motion matching (a pose found nearest to where the character is going) and
 // learned controllers implement the same, and any clip at any time is theirs to choose. A stage's state is part of
-// the character's: it saves, restores and fingerprints with it.
+// the character's: it saves, restores and fingerprints with it. One that cuts (`Choice::inertial`) says so by a member
+// `bool inertial() const`: its character then keeps the two poses last shown, to go on from.
 template <typename Stage>
 concept PoseStage = requires(Stage& stage, const Stage& held, const Rig& rig, float seconds, Choice& choice, Image& image, Reading& reading) {
     stage.advance(rig, seconds, choice);
@@ -288,13 +290,43 @@ struct Layer {
     float                        time = 0;
 };
 
+// A pose cut from, gone over to the one that plays by its own inertia: at the cut each joint is where it was and moves
+// as fast as it did, and a critically damped spring takes the difference to nothing (Bollo's inertialisation; the
+// spring in its exact step, so it is the same however time is cut up). Only what plays now is sampled, and another cut
+// at any moment starts from what is shown. Within 1 % of the way after the time asked when it started at rest.
+class Inertia {
+public:
+    // What was shown at the cut and `gap` seconds before it; what plays from the cut on, at it and `step` seconds after
+    // it; how long to take. Poses of one skeleton; a gap or a step of 0: that one stood still.
+    void start(std::span<const Transform> earlier, std::span<const Transform> shown, float gap, std::span<const Transform> next, std::span<const Transform> after, float step, float seconds);
+    void advance(float seconds) noexcept;
+    // The pose that plays, moved by what is left.
+    void apply(std::span<Transform> pose) const noexcept;
+    [[nodiscard]] bool running() const noexcept { return running_; }
+    void stop() noexcept { running_ = false; }
+
+    void save(Image& image) const;
+    [[nodiscard]] bool restore(Reading& reading, std::size_t joints);
+
+private:
+    // A joint's distance from the pose that plays and how fast it changes; a turn as half of its rotation vector.
+    struct Apart {
+        Vec3 moved, turned, scaled;
+        Vec3 moving, turning, scaling;
+    };
+    std::vector<Apart> apart_;
+    float              pull_ = 0;
+    bool               running_ = false;
+};
+
 // The pose a character is in, made each step from what its stage chose and its layers, and where root motion has
 // taken it.
 class Player {
 public:
     static constexpr std::size_t layers = 4;
 
-    explicit Player(std::shared_ptr<const Rig> rig);
+    // `inertial`: its stage cuts between poses (`Choice::inertial`), so the two last shown are kept to go on from.
+    explicit Player(std::shared_ptr<const Rig> rig, bool inertial = false);
 
     // Move on by `seconds`: the layers' times; the pose made of `choice` and the layers; root motion applied to
     // where the character is.
@@ -313,6 +345,8 @@ public:
     // A joint in the world: the character's place, then the joint in the model's space.
     [[nodiscard]] Mat4 world(std::uint32_t joint) const noexcept;
     [[nodiscard]] const Choice& chosen() const noexcept { return chosen_; }
+    // Still going over from a pose cut from (`Choice::inertial`).
+    [[nodiscard]] bool settling() const noexcept { return inertia_.running(); }
 
     void save(Image& image) const;
     // The pose made again from what was restored: the same bits as when it was saved.
@@ -321,6 +355,10 @@ public:
 private:
     void evaluate();
     void prepare(std::size_t layer);
+    // What a choice's clips mix to at their times, or a step before them (`scratch_` written over).
+    void mixed(const Choice& choice, float Playing::* at, std::span<Transform> out);
+    // The character's own way over a step: the clips', and what is left of its speed before a cut.
+    [[nodiscard]] Motion carried(const Motion& moved, float seconds) noexcept;
 
     std::shared_ptr<const Rig> rig_;
     std::array<Layer, layers>  layers_{};
@@ -331,6 +369,18 @@ private:
     Pose                       pose_, scratch_, other_;
     std::vector<float>         weights_;
     std::vector<Mat4>          model_, skin_;
+    // Kept for a stage that cuts: the mix last shown and the one before it, how far apart in time, how many there are;
+    // the speed the character went at (a second's move, half of a second's turn), and what of it a cut left over.
+    struct Speed {
+        Vec3 along, turning;
+    };
+    bool          inertial_ = false;
+    Pose          shown_, earlier_;
+    float         gap_ = 0;
+    std::uint32_t kept_ = 0;
+    Inertia       inertia_;
+    Speed         went_, left_, slowing_;
+    float         braking_ = 0;  // the spring its left speed goes by; 0: none left
 };
 
 // ── blend spaces ─────────────────────────────────────────────────────────
@@ -410,6 +460,7 @@ struct Transition {
     float                  fade = 0.2f;  // seconds the next state fades in over
     Ease                   ease = ease::smoothstep;
     std::vector<Condition> when;  // every one
+    bool                   inertial = false;  // the next state at once, the pose gone over to it by its own inertia in `fade` seconds (no ease); else the two mixed
 };
 struct Machine {
     std::vector<State>       states;
@@ -419,6 +470,7 @@ struct Machine {
     std::vector<BlendSpace>  spaces;
     // Refused: a clip the rig has not, a state, parameter, space or transition that names what is not there.
     [[nodiscard]] std::expected<void, Error> check(const Rig& rig) const;
+    [[nodiscard]] bool inertial() const noexcept;  // a transition of it is
     [[nodiscard]] std::optional<std::uint32_t> state(std::string_view name) const noexcept;
     [[nodiscard]] std::optional<std::uint32_t> parameter(std::string_view name) const noexcept;
 };
@@ -444,13 +496,15 @@ public:
 
     // A parameter's value (a trigger: 1 sets it); refused: a name the machine has not.
     std::expected<void, Error> set(std::string_view parameter, float value);
-    // To a state now, fading over `fade` seconds (an agent's or a game's own choice: no condition asked).
-    std::expected<void, Error> go(std::string_view state, float fade = 0.2f);
+    // To a state now, over `fade` seconds (an agent's or a game's own choice: no condition asked), mixed or `inertial`;
+    // refused: inertial where no transition of the machine is (its characters keep no pose to go on from).
+    std::expected<void, Error> go(std::string_view state, float fade = 0.2f, bool inertial = false);
+    [[nodiscard]] bool inertial() const noexcept { return machine_->inertial(); }
 
     [[nodiscard]] const Machine& machine() const noexcept { return *machine_; }
     [[nodiscard]] std::uint32_t current() const noexcept;
     [[nodiscard]] std::span<const float> parameters() const noexcept { return values_; }
-    // Seconds the current state has played, and how far its fade in is (1: done).
+    // Seconds the current state has played, and how far its fade in is (1: done, as an inertial one is at once).
     [[nodiscard]] float played() const noexcept;
     [[nodiscard]] float faded() const noexcept;
     // The last transition taken (its index; any_state: none yet, or `go`), and the step count when.
@@ -487,6 +541,7 @@ private:
     std::uint32_t                            seen_count_ = 0;
     std::uint64_t                            steps_ = 0;
     Taken                                    last_;
+    float                                    cut_ = 0;  // an inertial transition taken since the last step: its seconds
 };
 
 // A character: a stage and a player.
@@ -494,7 +549,11 @@ template <PoseStage Stage>
 struct Actor {
     Stage  stage;
     Player player;
-    Actor(std::shared_ptr<const Rig> rig, Stage chooser) : stage(std::move(chooser)), player(std::move(rig)) {}
+    Actor(std::shared_ptr<const Rig> rig, Stage chooser) : stage(std::move(chooser)), player(std::move(rig), cuts(stage)) {}
+    [[nodiscard]] static bool cuts(const Stage& stage) noexcept {
+        if constexpr (requires { { stage.inertial() } -> std::same_as<bool>; }) return stage.inertial();
+        else return false;
+    }
     void step(float seconds) {
         Choice choice;
         stage.advance(player.rig(), seconds, choice);

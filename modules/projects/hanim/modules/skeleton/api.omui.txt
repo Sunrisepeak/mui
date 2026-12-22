@@ -126,6 +126,7 @@ namespace hanim::skeleton {
     static constexpr std::size_t most = 24;
     std::array<Playing, most> playing{…};
     std::uint32_t count = 0;
+    float inertial = 0;
     void push(const Playing& item) noexcept;
   };
   template <typename Stage> concept PoseStage = requires(Stage& stage, const Stage& held, const Rig& rig, float seconds, Choice& choice, Image& image, Reading& reading) {…};
@@ -138,9 +139,18 @@ namespace hanim::skeleton {
     std::optional<std::uint32_t> mask;
     float time = 0;
   };
+  class Inertia {
+    void start(std::span<const Transform> earlier, std::span<const Transform> shown, float gap, std::span<const Transform> next, std::span<const Transform> after, float step, float seconds);
+    void advance(float seconds) noexcept;
+    void apply(std::span<Transform> pose) const noexcept;
+    [[nodiscard]] bool running() const noexcept;
+    void stop() noexcept;
+    void save(Image& image) const;
+    [[nodiscard]] bool restore(Reading& reading, std::size_t joints);
+  };
   class Player {
     static constexpr std::size_t layers = 4;
-    explicit Player(std::shared_ptr<const Rig> rig);
+    explicit Player(std::shared_ptr<const Rig> rig, bool inertial = false);
     void apply(const Choice& choice, float seconds);
     std::expected<void, Error> layer(std::size_t index, const Layer& layer);
     [[nodiscard]] const std::array<Layer, layers>& layered() const noexcept;
@@ -152,6 +162,7 @@ namespace hanim::skeleton {
     void place(const Motion& at) noexcept;
     [[nodiscard]] Mat4 world(std::uint32_t joint) const noexcept;
     [[nodiscard]] const Choice& chosen() const noexcept;
+    [[nodiscard]] bool settling() const noexcept;
     void save(Image& image) const;
     [[nodiscard]] bool restore(Reading& reading);
   };
@@ -200,6 +211,7 @@ namespace hanim::skeleton {
     float fade = 0.2f;
     Ease ease = ease::smoothstep;
     std::vector<Condition> when;
+    bool inertial = false;
   };
   struct Machine {
     std::vector<State> states;
@@ -208,6 +220,7 @@ namespace hanim::skeleton {
     std::uint32_t initial = 0;
     std::vector<BlendSpace> spaces;
     [[nodiscard]] std::expected<void, Error> check(const Rig& rig) const;
+    [[nodiscard]] bool inertial() const noexcept;
     [[nodiscard]] std::optional<std::uint32_t> state(std::string_view name) const noexcept;
     [[nodiscard]] std::optional<std::uint32_t> parameter(std::string_view name) const noexcept;
   };
@@ -220,7 +233,8 @@ namespace hanim::skeleton {
     void save(Image& image) const;
     [[nodiscard]] bool restore(Reading& reading);
     std::expected<void, Error> set(std::string_view parameter, float value);
-    std::expected<void, Error> go(std::string_view state, float fade = 0.2f);
+    std::expected<void, Error> go(std::string_view state, float fade = 0.2f, bool inertial = false);
+    [[nodiscard]] bool inertial() const noexcept;
     [[nodiscard]] const Machine& machine() const noexcept;
     [[nodiscard]] std::uint32_t current() const noexcept;
     [[nodiscard]] std::span<const float> parameters() const noexcept;
@@ -236,7 +250,8 @@ namespace hanim::skeleton {
   template <PoseStage Stage> struct Actor {
     Stage stage;
     Player player;
-    Actor(std::shared_ptr<const Rig> rig, Stage chooser) : stage(std::move(chooser)), player(std::move(rig));
+    Actor(std::shared_ptr<const Rig> rig, Stage chooser) : stage(std::move(chooser)), player(std::move(rig), cuts(stage));
+    [[nodiscard]] static bool cuts(const Stage& stage) noexcept;
     void step(float seconds);
     void save(Image& image) const;
     [[nodiscard]] bool restore(Reading& reading);
@@ -288,6 +303,7 @@ namespace hanim::skeleton::agent {
       std::uint32_t character = 0;
       std::string name;
       float value = 0;
+      bool inertial = false;
       std::size_t layer = 0;
       Layer blend;
     };
@@ -296,7 +312,7 @@ namespace hanim::skeleton::agent {
 == hanim.skeleton.agent:catalog
 namespace hanim::skeleton::agent {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_skeleton_observe{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_skeleton_play{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_skeleton_play{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_skeleton_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_skeleton_blend{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_skeleton_joint{…};
@@ -348,6 +364,8 @@ namespace hanim::skeleton::gltf {
   class Bent {
     [[nodiscard]] static std::expected<Bent, Error> of(const mrender::asset::Imported& asset, const Made& made, std::uint32_t skin = 0);
     void bend(std::span<const Mat4> skin);
+    [[nodiscard]] std::span<const Mat4> matrices(std::span<const Mat4> skin) noexcept;
+    [[nodiscard]] std::vector<const mlibs::geom::ClusteredMesh*> rests() const;
     [[nodiscard]] std::span<const mlibs::geom::ClusteredMesh* const> meshes() const noexcept;
     [[nodiscard]] std::span<const mlibs::geom::ClusteredMesh* const> before() const noexcept;
     [[nodiscard]] std::span<const std::uint32_t> changed() const noexcept;

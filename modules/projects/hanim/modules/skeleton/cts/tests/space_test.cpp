@@ -143,8 +143,8 @@ UTest cases{"hanim.skeleton.space", [] {
     };
 
     "the world contract on characters that blend, on one thread and on four"_test = [] {
-        mlibs::cts::against({.subject = "hanim.skeleton (blend spaces)"}, [] { skeleton::cts::declare(skeleton::cts::Family{.blends = true}); });
-        mlibs::cts::against({.subject = "hanim.skeleton (blend spaces, 4 workers)"}, [] { skeleton::cts::declare(skeleton::cts::Family{.workers = 4, .blends = true}); });
+        mlibs::cts::against({.subject = "hanim.skeleton (blend spaces)"}, [] { skeleton::cts::declare(skeleton::cts::Family{.on = skeleton::cts::Family::On::blends}); });
+        mlibs::cts::against({.subject = "hanim.skeleton (blend spaces, 4 workers)"}, [] { skeleton::cts::declare(skeleton::cts::Family{.workers = 4, .on = skeleton::cts::Family::On::blends}); });
     };
 
     "refused with its place and the way out"_test = [] {

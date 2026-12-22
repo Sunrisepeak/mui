@@ -12,7 +12,7 @@ Each layer is a compound state (the chart's root when none is named) that crossf
 
   w_k · Π_{j>k} (1 − w_j),  w_j = ease((t − at_j) / fade_j),
 
-so the weights sum to one, an interrupted fade blends on from the mix as it was (continuous in value, and in rate where the ease starts flat), and the whole is a function of the entries' instants and t. A layer keeps at most eight entries; the oldest gives its weight to the next.
+so the weights sum to one, an interrupted fade blends on from the mix as it was (continuous in value, and in rate where the ease starts flat), and the whole is a function of the entries' instants and t. A state passed through in no time — a chain of transitions in one instant — leaves no entry: it showed nothing. A layer keeps at most eight entries; when a ninth comes, the one that shows least at that instant goes, its weight to the one before it (the first's, to the next).
 
 ## Bindings
 

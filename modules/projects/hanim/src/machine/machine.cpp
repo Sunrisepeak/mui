@@ -183,16 +183,29 @@ void Machine::hand(Layer& layer, sc::StateId child, sc::Flicks at, const Blend& 
         layer.count = 1;
         return;
     }
-    // The entries a finished fade has covered go; a full layer lets its oldest go.
+    // A state passed through in no time showed nothing: its fade is where it began, and it leaves no trace.
+    while (layer.count > 1 && layer.entries[layer.count - 1u].at == at && layer.entries[layer.count - 1u].fade > 0) --layer.count;
+    // The entries a finished fade has covered go; a full layer lets the one go that shows least now, so what shows
+    // most — the oldest, where a fade is interrupted again and again — stays.
     std::size_t keep_from = 0;
     for (std::size_t index = layer.count; index-- > 1;)
         if (progress(layer.entries[index], at) >= 1) {
             keep_from = index;
             break;
         }
-    if (layer.count - keep_from == most) ++keep_from;
     std::copy(layer.entries.begin() + static_cast<std::ptrdiff_t>(keep_from), layer.entries.begin() + layer.count, layer.entries.begin());
     layer.count = static_cast<std::uint8_t>(layer.count - keep_from);
+    if (layer.count == most) {
+        std::size_t least = 0;
+        double rest = 1, smallest = std::numeric_limits<double>::infinity();
+        for (std::size_t index = layer.count; index-- > 0;) {
+            const double share = index == 0 ? 1.0 : layer.entries[index].ease(progress(layer.entries[index], at));
+            if (share * rest < smallest) smallest = share * rest, least = index;
+            rest *= 1 - share;
+        }
+        std::copy(layer.entries.begin() + static_cast<std::ptrdiff_t>(least) + 1, layer.entries.begin() + layer.count, layer.entries.begin() + static_cast<std::ptrdiff_t>(least));
+        --layer.count;
+    }
     const sc::Flicks fade = fade_of(blend, at);
     layer.entries[layer.count++] = {.state = child, .at = at, .fade = fade, .ease = blend.ease};
     if (fade <= 0) {  // a cut: the new entry alone

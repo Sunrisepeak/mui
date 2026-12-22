@@ -40,16 +40,120 @@ bool take_choice(Reading& reading, Choice& choice) {
     return true;
 }
 
+// Field by field: no padding in what is fingerprinted.
+void put_pose(Image& image, std::span<const Transform> pose) {
+    for (const Transform& joint : pose) image.put(joint.translation), image.put(joint.rotation), image.put(joint.scale);
+}
+bool take_pose(Reading& reading, std::span<Transform> pose) {
+    for (Transform& joint : pose)
+        if (!reading.take(joint.translation) || !reading.take(joint.rotation) || !reading.take(joint.scale)) return false;
+    return true;
+}
+
+// ── a critically damped spring ───────────────────────────────────────────
+
+constexpr float settles = 6.64f;  // of the spring's own time: what started at rest is within 1 % of where it goes
+
+// Its exact step from any distance and speed: d(t) = (d + (v + d·y)·t)·e^(−y·t).
+struct Decay {
+    float left, pull, seconds;
+    double exact;
+    Decay(float pull_, float seconds_) noexcept : left(static_cast<float>(mlibs::math::det::exp(-static_cast<double>(pull_) * seconds_))), pull(pull_), seconds(seconds_), exact(mlibs::math::det::exp(-static_cast<double>(pull_) * seconds_)) {}
+    void step(Vec3& distance, Vec3& speed) const noexcept {
+        const Vec3 both = speed + distance * pull;
+        distance = (distance + both * seconds) * left;
+        speed = (speed - both * (pull * seconds)) * left;
+    }
+    // What the distance adds up to over the step (a speed left over: how far it takes).
+    [[nodiscard]] Vec3 over(Vec3 distance, Vec3 speed) const noexcept {
+        const Vec3 both = speed + distance * pull;
+        const double y = pull, first = (1 - exact) / y, second = (1 - exact * (1 + y * seconds)) / (y * y);
+        return distance * static_cast<float>(first) + both * static_cast<float>(second);
+    }
+};
+// Too little to see: a hundredth of a millimetre, of a milliradian.
+constexpr float nothing = 1e-5f;
+bool still(Vec3 what) noexcept { return std::abs(what.x) < nothing && std::abs(what.y) < nothing && std::abs(what.z) < nothing; }
+
 }  // namespace
+
+// ── a pose gone over by its own inertia ──────────────────────────────────
+
+void Inertia::start(std::span<const Transform> earlier, std::span<const Transform> shown, float gap, std::span<const Transform> next, std::span<const Transform> after, float step, float seconds) {
+    apart_.resize(shown.size());
+    running_ = seconds > 0;
+    if (!running_) return;
+    pull_ = settles / seconds;
+    const bool moved = gap > 0, moves = step > 0;
+    const float back = moves ? gap / step : 0.0f;  // the next pose's own step, taken back over the gap
+    for (std::size_t joint = 0; joint < shown.size(); ++joint) {
+        const Transform &was = earlier[joint], &here = shown[joint], &there = next[joint], &then = after[joint];
+        Apart& apart = apart_[joint];
+        const Quat turn = aligned(mlibs::math::normalized(here.rotation * conjugate(there.rotation)), Quat{});
+        apart = {.moved = here.translation - there.translation, .turned = mlibs::math::log(turn), .scaled = here.scale - there.scale};
+        if (!moved) {
+            // Nothing is known of how it moved: it goes with what plays from here.
+            continue;
+        }
+        // How far apart they were `gap` seconds ago, the next pose going as it goes now: the change since is the speed.
+        const Vec3 half = moves ? mlibs::math::log(aligned(mlibs::math::normalized(then.rotation * conjugate(there.rotation)), Quat{})) * -back : Vec3{};
+        const Quat before = mlibs::math::normalized(mlibs::math::exp(half) * there.rotation);
+        const Vec3 moved_then = was.translation - (there.translation - (then.translation - there.translation) * back);
+        const Vec3 scaled_then = was.scale - (there.scale - (then.scale - there.scale) * back);
+        const Vec3 turned_then = mlibs::math::log(aligned(mlibs::math::normalized(was.rotation * conjugate(before)), turn));
+        const float rate = 1 / gap;
+        apart.moving = (apart.moved - moved_then) * rate, apart.turning = (apart.turned - turned_then) * rate, apart.scaling = (apart.scaled - scaled_then) * rate;
+    }
+}
+
+void Inertia::advance(float seconds) noexcept {
+    if (!running_ || !(seconds > 0)) return;
+    const Decay decay(pull_, seconds);
+    bool left = false;
+    for (Apart& apart : apart_) {
+        decay.step(apart.moved, apart.moving), decay.step(apart.turned, apart.turning), decay.step(apart.scaled, apart.scaling);
+        left = left || !still(apart.moved) || !still(apart.turned) || !still(apart.scaled) || !still(apart.moving) || !still(apart.turning) || !still(apart.scaling);
+    }
+    running_ = left;
+}
+
+void Inertia::apply(std::span<Transform> pose) const noexcept {
+    if (!running_) return;
+    for (std::size_t joint = 0; joint < std::min(pose.size(), apart_.size()); ++joint) {
+        const Apart& apart = apart_[joint];
+        Transform& one = pose[joint];
+        one = {.translation = one.translation + apart.moved, .rotation = mlibs::math::normalized(mlibs::math::exp(apart.turned) * one.rotation), .scale = one.scale + apart.scaled};
+    }
+}
+
+void Inertia::save(Image& image) const {
+    image.put(static_cast<std::uint8_t>(running_));
+    if (!running_) return;
+    image.put(pull_);
+    for (const Apart& apart : apart_) image.put(apart);
+}
+
+bool Inertia::restore(Reading& reading, std::size_t joints) {
+    std::uint8_t running = 0;
+    if (!reading.take(running) || running > 1) return false;
+    running_ = running == 1;
+    if (!running_) return true;
+    apart_.resize(joints);
+    if (!reading.take(pull_)) return false;
+    for (Apart& apart : apart_)
+        if (!reading.take(apart)) return false;
+    return true;
+}
 
 // ── the player ───────────────────────────────────────────────────────────
 
-Player::Player(std::shared_ptr<const Rig> rig) : rig_(std::move(rig)) {
+Player::Player(std::shared_ptr<const Rig> rig, bool inertial) : rig_(std::move(rig)), inertial_(inertial) {
     const std::size_t joints = rig_->skeleton.size();
     pose_.assign(rig_->skeleton.rest().begin(), rig_->skeleton.rest().end());
     scratch_.resize(joints), other_.resize(joints);
     weights_.resize(joints);
     model_.resize(joints), skin_.resize(joints);
+    if (inertial_) shown_.resize(joints), earlier_.resize(joints);
     evaluate();
 }
 
@@ -87,39 +191,73 @@ void Player::apply(const Choice& choice, float seconds) {
     // stays where it is (an idle) moves it by nothing, by its own.
     Motion moved;
     float total = 0;
-    bool carried = false;
+    bool moves = false;
     for (std::uint32_t index = 0; index < choice.count; ++index) {
         const Playing& playing = choice.playing[index];
         if (playing.weight <= 0) continue;
         const Clip& clip = rig_->clips[playing.clip];
         const Motion step = motion(clip, rig_->skeleton, playing.before, playing.time, playing.laps);
-        carried = carried || clip.root_motion.has_value();
+        moves = moves || clip.root_motion.has_value();
         total += playing.weight;
         const float share = playing.weight / total;
         moved = {.moved = mlibs::math::mix(moved.moved, step.moved, share), .turned = mlibs::math::mix(moved.turned, step.turned, share)};
     }
-    if (carried) placed_ = placed_.then(moved);
+    if (inertial_) {
+        if (choice.inertial > 0 && kept_ > 0) {
+            mixed(choice, &Playing::before, other_), mixed(choice, &Playing::time, pose_);
+            inertia_.start(earlier_, shown_, kept_ > 1 ? gap_ : 0.0f, other_, pose_, seconds, choice.inertial);
+            // The speed it went at, over the one it goes at now, slows down to nothing as the pose goes over.
+            const Speed now = seconds > 0 ? Speed{moved.moved * (1 / seconds), mlibs::math::log(aligned(moved.turned, Quat{})) * (1 / seconds)} : Speed{};
+            left_ = {went_.along - now.along, went_.turning - now.turning}, slowing_ = {};
+            braking_ = settles / choice.inertial;
+        }
+        if (braking_ > 0 && seconds > 0) moved = carried(moved, seconds), moves = true;
+        if (seconds > 0) {
+            went_ = {moved.moved * (1 / seconds), mlibs::math::log(aligned(moved.turned, Quat{})) * (1 / seconds)};
+            inertia_.advance(seconds);
+            std::swap(earlier_, shown_);  // `evaluate` writes what is shown now
+            gap_ = seconds, kept_ = std::min(kept_ + 1, 2u);
+        }
+    }
+    if (moves) placed_ = placed_.then(moved);
     evaluate();
+}
+
+Motion Player::carried(const Motion& moved, float seconds) noexcept {
+    const Decay decay(braking_, seconds);
+    const Vec3 along = decay.over(left_.along, slowing_.along), turning = decay.over(left_.turning, slowing_.turning);
+    decay.step(left_.along, slowing_.along), decay.step(left_.turning, slowing_.turning);
+    if (still(left_.along) && still(left_.turning) && still(slowing_.along) && still(slowing_.turning)) braking_ = 0;
+    return {.moved = moved.moved + along, .turned = mlibs::math::normalized(moved.turned * mlibs::math::exp(turning))};
+}
+
+// Each by its weight over the weights so far, in order.
+void Player::mixed(const Choice& choice, float Playing::* at, std::span<Transform> out) {
+    const Skeleton& skeleton = rig_->skeleton;
+    float total = 0;
+    bool any = false;
+    for (std::uint32_t index = 0; index < choice.count; ++index) {
+        const Playing& playing = choice.playing[index];
+        if (playing.weight <= 0 || playing.clip >= rig_->clips.size()) continue;
+        total += playing.weight;
+        if (!any) {
+            sample(rig_->clips[playing.clip], skeleton, playing.*at, out);
+            any = true;
+            continue;
+        }
+        sample(rig_->clips[playing.clip], skeleton, playing.*at, scratch_);
+        blend(out, scratch_, playing.weight / total, out);
+    }
+    if (!any) std::ranges::copy(skeleton.rest(), out.begin());
 }
 
 void Player::evaluate() {
     const Skeleton& skeleton = rig_->skeleton;
-    // What the stage chose, mixed in order: each by its weight over the weights so far.
-    float total = 0;
-    bool any = false;
-    for (std::uint32_t index = 0; index < chosen_.count; ++index) {
-        const Playing& playing = chosen_.playing[index];
-        if (playing.weight <= 0 || playing.clip >= rig_->clips.size()) continue;
-        total += playing.weight;
-        if (!any) {
-            sample(rig_->clips[playing.clip], skeleton, playing.time, pose_);
-            any = true;
-            continue;
-        }
-        sample(rig_->clips[playing.clip], skeleton, playing.time, scratch_);
-        blend(pose_, scratch_, playing.weight / total, pose_);
+    mixed(chosen_, &Playing::time, pose_);
+    if (inertial_) {
+        inertia_.apply(pose_);
+        std::ranges::copy(pose_, shown_.begin());
     }
-    if (!any) std::ranges::copy(skeleton.rest(), pose_.begin());
     for (std::size_t index = 0; index < layers; ++index) {
         const Layer& layer = layers_[index];
         if (layer.weight <= 0) continue;
@@ -151,6 +289,11 @@ void Player::save(Image& image) const {
     }
     put_choice(image, chosen_);
     image.put(placed_);
+    if (!inertial_) return;
+    image.put(kept_), image.put(gap_);
+    put_pose(image, earlier_);  // the one shown is made again from what is here
+    image.put(went_), image.put(left_), image.put(slowing_), image.put(braking_);
+    inertia_.save(image);
 }
 
 bool Player::restore(Reading& reading) {
@@ -163,6 +306,9 @@ bool Player::restore(Reading& reading) {
         if (layer.weight > 0 && (layer.clip >= rig_->clips.size() || (layer.mask && *layer.mask >= rig_->skeleton.size()))) return false;
     }
     if (!take_choice(reading, chosen_) || !reading.take(placed_)) return false;
+    if (inertial_ && (!reading.take(kept_) || !reading.take(gap_) || !take_pose(reading, earlier_) || !reading.take(went_) || !reading.take(left_) || !reading.take(slowing_) || !reading.take(braking_) ||
+                      !inertia_.restore(reading, rig_->skeleton.size())))
+        return false;
     for (std::size_t index = 0; index < layers; ++index) prepare(index);
     for (std::uint32_t index = 0; index < chosen_.count; ++index)
         if (chosen_.playing[index].clip >= rig_->clips.size()) return false;
@@ -197,6 +343,8 @@ std::expected<void, Error> Machine::check(const Rig& rig) const {
     }
     return {};
 }
+
+bool Machine::inertial() const noexcept { return std::ranges::any_of(transitions, &Transition::inertial); }
 
 std::optional<std::uint32_t> Machine::state(std::string_view name) const noexcept {
     for (std::size_t index = 0; index < states.size(); ++index)
@@ -295,7 +443,8 @@ std::expected<std::shared_ptr<const Compiled>, Error> compile(const Machine& mac
             }
             chart.transition(built);
             made->of_chart.push_back(static_cast<std::uint32_t>(index));
-            description->blends.push_back({.fade = hanim::seconds{transition.fade}, .ease = transition.ease});
+            // An inertial one hands over at once: what is left of the pose before is the player's.
+            description->blends.push_back({.fade = hanim::seconds{transition.inertial ? 0.0f : transition.fade}, .ease = transition.ease});
         }
     }
     // A cut to a state, from any other (and from itself: it starts again).
@@ -353,6 +502,7 @@ void MachineStage::took(std::uint64_t step) {
             if (which == not_a_machine_transition) continue;
             const sc::Transition& moved = chart.transitions()[taken.transition];
             last_ = {.transition = which, .from = moved.from.index - 1u, .to = moved.to.index - 1u, .step = step};
+            if (machine_->transitions[which].inertial) cut_ = machine_->transitions[which].fade;
             for (const std::uint32_t parameter : compiled_->triggers[which])
                 if (count < cleared.size()) cleared[count++] = parameter;
         }
@@ -379,12 +529,14 @@ std::expected<void, Error> MachineStage::set(std::string_view parameter, float v
     return {};
 }
 
-std::expected<void, Error> MachineStage::go(std::string_view state, float fade) {
+std::expected<void, Error> MachineStage::go(std::string_view state, float fade, bool inertial) {
     const auto index = machine_->state(state);
     if (!index) return std::unexpected(Error{std::format("no state {}", state)});
     if (!(fade >= 0) || !std::isfinite(fade)) return std::unexpected(Error{"a fade is 0 seconds or more"});
+    if (inertial && !machine_->inertial()) return std::unexpected(Error{"an inertial change goes on from the poses last shown, and a character keeps them where a transition of its machine is inertial: make one so, or mix"});
     if (!run_) return {};
     last_ = {.transition = any_state, .from = current(), .to = *index, .step = steps_};
+    if (inertial) cut_ = std::exchange(fade, 0.0f);
     if (run_->run().value(compiled_->fade) != static_cast<double>(fade)) static_cast<void>(run_->set(compiled_->fade, static_cast<double>(fade)));
     static_cast<void>(run_->send(compiled_->go[*index]));
     took(steps_);
@@ -396,6 +548,7 @@ void MachineStage::advance(const Rig& rig, float step, Choice& choice) {
     ++steps_;
     run_->advance(hanim::seconds{step});
     took(steps_);
+    choice.inertial = std::exchange(cut_, 0.0f);
     std::array<Seen, sources> now{};
     std::uint32_t count = 0;
     for (const hm::Source& source : run_->sources()) {
@@ -453,6 +606,7 @@ void MachineStage::save(Image& image) const {
     for (const float value : values_) image.put(value);
     image.put(steps_);
     image.put(last_.transition), image.put(last_.from), image.put(last_.to), image.put(last_.step);
+    if (inertial()) image.put(cut_);
     image.put(seen_count_);
     // Field by field: no padding in what is fingerprinted.
     for (std::uint32_t index = 0; index < seen_count_; ++index) {
@@ -479,6 +633,7 @@ bool MachineStage::restore(Reading& reading) {
     for (float& value : values_)
         if (!reading.take(value)) return false;
     if (!reading.take(steps_) || !reading.take(last_.transition) || !reading.take(last_.from) || !reading.take(last_.to) || !reading.take(last_.step)) return false;
+    if (inertial() && !reading.take(cut_)) return false;
     if (!reading.take(seen_count_) || seen_count_ > sources) return false;
     for (std::uint32_t index = 0; index < seen_count_; ++index) {
         Seen& seen = seen_[index];

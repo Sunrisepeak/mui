@@ -4,13 +4,14 @@ namespace hanim::skeleton::cts {
   inline constexpr std::string_view contract = "hanim.skeleton@1";
   [[nodiscard]] Skeleton biped(std::size_t joints = 23);
   [[nodiscard]] std::shared_ptr<Rig> rig(std::size_t joints = 23, bool compressed = true);
-  [[nodiscard]] std::shared_ptr<Machine> machine(const Rig& rig);
+  [[nodiscard]] std::shared_ptr<Machine> machine(const Rig& rig, bool inertial = false);
   [[nodiscard]] std::shared_ptr<Machine> strides(const Rig& rig);
   [[nodiscard]] Crowd crowd(std::size_t characters = 8, unsigned workers = 0);
   [[nodiscard]] Crowd striders(std::size_t characters = 8, unsigned workers = 0);
+  [[nodiscard]] Crowd cutters(std::size_t characters = 8, unsigned workers = 0);
   struct Family {
     unsigned workers = 0;
-    bool blends = false;
+    enum class On : std::uint8_t { fades, blends, cuts } on = On::fades;
     using State = Crowd;
     [[nodiscard]] std::unique_ptr<State> make() const;
     void step(State& state) const;

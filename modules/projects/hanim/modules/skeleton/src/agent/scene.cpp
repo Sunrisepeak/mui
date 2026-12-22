@@ -56,8 +56,8 @@ std::string character_json(const Crowd& crowd, std::size_t index) {
         playing += std::format("{}{{\"clip\":{},\"time\":{},\"weight\":{}}}", item ? "," : "", json_text(rig.clips[chosen.playing[item].clip].name), chosen.playing[item].time, chosen.playing[item].weight);
     playing += "]";
     const Motion& placed = character.player.placed();
-    return std::format("{{\"character\":{},\"state\":{},\"played\":{},\"faded\":{},\"playing\":{},\"last\":{},\"parameters\":{},\"layers\":{},\"at\":{},\"turned\":{}}}", index,
-                       json_text(machine.states[stage.current()].name), stage.played(), stage.faded(), playing, last, parameters, layers, triple(placed.moved), quad(placed.turned));
+    return std::format("{{\"character\":{},\"state\":{},\"played\":{},\"faded\":{},\"settling\":{},\"playing\":{},\"last\":{},\"parameters\":{},\"layers\":{},\"at\":{},\"turned\":{}}}", index,
+                       json_text(machine.states[stage.current()].name), stage.played(), stage.faded(), character.player.settling(), playing, last, parameters, layers, triple(placed.moved), quad(placed.turned));
 }
 
 }  // namespace
@@ -71,7 +71,7 @@ std::expected<void, Error> Scene::give(Crowd& crowd, const Input& input) {
     if (input.character >= crowd.characters().size()) return std::unexpected(Error{std::format("no character {}", input.character)});
     Character& character = crowd.characters()[input.character];
     switch (input.kind) {
-        case Input::Kind::play: return character.stage.go(input.name, input.value);
+        case Input::Kind::play: return character.stage.go(input.name, input.value, input.inertial);
         case Input::Kind::set: return character.stage.set(input.name, input.value);
         case Input::Kind::blend: return character.player.layer(input.layer, input.blend);
     }
@@ -172,8 +172,9 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
         if (!character) return invalid(no_character);
         const auto state = request["state"].text();
         if (!state) return invalid("`state`: a state of the machine (skeleton.observe lists them)");
-        const auto played = apply({.kind = Input::Kind::play, .character = *character, .name = std::string(*state), .value = static_cast<float>(request["fade"].number().value_or(0.2))});
-        if (!played) return invalid(played.error().text + ": skeleton.observe lists the states");
+        const auto played = apply({.kind = Input::Kind::play, .character = *character, .name = std::string(*state), .value = static_cast<float>(request["fade"].number().value_or(0.2)),
+                                   .inertial = request["inertial"].boolean().value_or(false)});
+        if (!played) return invalid(played.error().text + (crowd_.machine()->state(*state) ? "" : ": skeleton.observe lists the states"));
         return answer.data(character_json(crowd_, *character));
     }
     if (operation == "skeleton.set") {

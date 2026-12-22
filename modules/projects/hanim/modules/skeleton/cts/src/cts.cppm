@@ -20,22 +20,24 @@ inline constexpr std::string_view contract = "hanim.skeleton@1";
 [[nodiscard]] Skeleton biped(std::size_t joints = 23);
 // The biped with its five clips (idle, walk, run, wave, lean), compressed by ACL when `compressed`.
 [[nodiscard]] std::shared_ptr<Rig> rig(std::size_t joints = 23, bool compressed = true);
-// idle, walk, run; parameters speed (m/s) and halt (a trigger).
-[[nodiscard]] std::shared_ptr<Machine> machine(const Rig& rig);
+// idle, walk, run; parameters speed (m/s) and halt (a trigger); `inertial`: every transition of it is.
+[[nodiscard]] std::shared_ptr<Machine> machine(const Rig& rig, bool inertial = false);
 // One state, `move`: a blend space of idle, walk and run by `speed` (m/s), their feet down together.
 [[nodiscard]] std::shared_ptr<Machine> strides(const Rig& rig);
 // `characters` characters, in rows, each given a speed of its own (some idle, some walking, some running).
 [[nodiscard]] Crowd crowd(std::size_t characters = 8, unsigned workers = 0);
 // … the same characters on `strides`.
 [[nodiscard]] Crowd striders(std::size_t characters = 8, unsigned workers = 0);
+// … the same characters on `machine`'s inertial transitions.
+[[nodiscard]] Crowd cutters(std::size_t characters = 8, unsigned workers = 0);
 
 // The world contract's adapter: the crowd, stepped; a disturbance is every character sent to run, a wave layered on
 // the even ones and a halt on every third.
 struct Family {
     unsigned workers = 0;
-    bool     blends = false;  // the characters on a blend space
+    enum class On : std::uint8_t { fades, blends, cuts } on = On::fades;  // `crowd`, `striders` or `cutters`
     using State = Crowd;
-    [[nodiscard]] std::unique_ptr<State> make() const { return std::make_unique<State>(blends ? striders(8, workers) : crowd(8, workers)); }
+    [[nodiscard]] std::unique_ptr<State> make() const { return std::make_unique<State>(on == On::blends ? striders(8, workers) : on == On::cuts ? cutters(8, workers) : crowd(8, workers)); }
     void step(State& state) const { state.step(); }
     void disturb(State& state) const;
     [[nodiscard]] std::uint64_t hash(const State& state) const { return state.state_hash(); }

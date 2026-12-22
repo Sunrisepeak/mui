@@ -60,6 +60,7 @@ public:
         std::uint32_t character = 0;
         std::string   name;  // play: the state; set: the parameter
         float         value = 0;  // play: the fade; set: the value
+        bool          inertial = false;  // play: cut, the pose gone over by its own inertia
         std::size_t   layer = 0;
         Layer         blend;
     };

@@ -94,6 +94,7 @@ UTest cases{"hanim.skeleton.agent", [] {
         expect(little["more"].integer().value_or(0) > 0) << "within a budget, the rest counted";
 
         expect(ask(session, R"({"op":"skeleton.play","character":9,"state":"run"})").error == "invalid-argument") << "no such character";
+        expect(ask(session, R"({"op":"skeleton.play","character":0,"state":"run","inertial":true})").error == "invalid-argument") << "no transition of this machine is inertial";
         expect(ask(session, R"({"op":"skeleton.play","character":0,"state":"fly"})").error == "invalid-argument") << "no such state";
         expect(ask(session, R"({"op":"skeleton.set","character":0,"parameter":"mood","value":1})").error == "invalid-argument");
         expect(ask(session, R"({"op":"skeleton.blend","character":0,"clip":"dance","weight":1})").error == "invalid-argument");

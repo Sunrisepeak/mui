@@ -144,7 +144,7 @@ std::shared_ptr<Rig> rig(std::size_t joints, bool compressed) {
     return made;
 }
 
-std::shared_ptr<Machine> machine(const Rig& rig) {
+std::shared_ptr<Machine> machine(const Rig& rig, bool inertial) {
     auto made = std::make_shared<Machine>();
     made->states = {{.name = "idle", .clip = *rig.clip("idle")}, {.name = "walk", .clip = *rig.clip("walk")}, {.name = "run", .clip = *rig.clip("run")}};
     made->parameters = {"speed", "halt"};
@@ -156,6 +156,7 @@ std::shared_ptr<Machine> machine(const Rig& rig) {
         {.from = 2, .to = 1, .fade = 0.25f, .when = {{.kind = Kind::below, .parameter = 0, .value = 2.5f}}},
         {.from = 1, .to = 0, .fade = 0.3f, .when = {{.kind = Kind::below, .parameter = 0, .value = 0.5f}}},
     };
+    for (Transition& transition : made->transitions) transition.inertial = inertial;
     return made;
 }
 
@@ -190,6 +191,12 @@ Crowd crowd(std::size_t characters, unsigned workers) {
 Crowd striders(std::size_t characters, unsigned workers) {
     static const std::shared_ptr<const Rig> shared_rig = rig();
     static const std::shared_ptr<const Machine> shared_machine = strides(*shared_rig);
+    return rows(shared_rig, shared_machine, characters, workers);
+}
+
+Crowd cutters(std::size_t characters, unsigned workers) {
+    static const std::shared_ptr<const Rig> shared_rig = rig();
+    static const std::shared_ptr<const Machine> shared_machine = machine(*shared_rig, true);
     return rows(shared_rig, shared_machine, characters, workers);
 }
 

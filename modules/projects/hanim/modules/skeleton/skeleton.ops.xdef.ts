@@ -17,7 +17,7 @@ export default defineOps({
     {
       name: "skeleton.observe",
       effect: "read",
-      summary: "The frame, the state's hash, the rig (joints; clips with their length, raw and compressed bytes and compression error; the machine's states and parameters) and each character: its state, how far its fade is, the last transition and why, its parameters, layers and where it stands",
+      summary: "The frame, the state's hash, the rig (joints; clips with their length, raw and compressed bytes and compression error; the machine's states and parameters) and each character: its state, how far its fade is, whether its pose still settles after a cut, the last transition and why, its parameters, layers and where it stands",
       params: [
         { name: "budget", type: "integer", doc: "the most bytes of answer; characters are left out from the last, and `more` says how many", optional: true },
       ],
@@ -33,6 +33,7 @@ export default defineOps({
         { name: "character", type: "integer" },
         { name: "state", type: "string", doc: "a state of the machine (skeleton.observe lists them)" },
         { name: "fade", type: "number", doc: "seconds (0.2 when none is given)", optional: true },
+        { name: "inertial", type: "boolean", doc: "the state at once, the pose gone over to it by its own inertia in those seconds, where a transition of the machine is inertial (false when none is given: the two mixed)", optional: true },
       ],
       result: "json",
       cost: "bounded",

@@ -97,6 +97,46 @@ UTest cases{"hanim machine", [] {
         expect(eq(machine.sources().size(), std::size_t{3}) && std::abs(sum_of(machine) - 1) < 1e-12);
     };
 
+    "states passed through in one instant show nothing; interrupted more often than a layer keeps entries, what shows most stays"_test = [] {
+        // Four states round and round while `on`, a write turning them all the way about and more.
+        sc::Builder chart;
+        const sc::InputId place = chart.number("place");
+        std::array<sc::StateId, 4> states{};
+        for (std::size_t each = 0; each < states.size(); ++each) states[each] = chart.state(std::format("s{}", each));
+        auto description = std::make_shared<hm::Description>();
+        description->plays = {std::nullopt};
+        for (std::uint32_t each = 0; each < states.size(); ++each) {
+            // Up to the place asked, one state after another, and back down.
+            if (each + 1 < states.size()) chart.transition({.from = states[each], .to = states[each + 1], .when = sc::Condition::compare(place, sc::Compare::greater, each + 0.5)}), description->blends.push_back({.fade = seconds{0.25}});
+            if (each > 0) chart.transition({.from = states[each], .to = states[each - 1], .when = sc::Condition::compare(place, sc::Compare::less, each - 0.5)}), description->blends.push_back({.fade = seconds{0.25}});
+            description->plays.push_back(hm::Play{.source = each});
+        }
+        auto built = chart.build();
+        expect(fatal(built.has_value())) << (built ? "" : built.error().text());
+        description->chart = std::move(*built);
+        auto machine = hm::Machine::start(description);
+        expect(fatal(machine.has_value())) << (machine ? "" : machine.error().text());
+        machine->advance(seconds{1.0});
+        expect(machine->set(place, 3).has_value());
+        machine->advance(seconds{0.125});
+        expect(eq(machine->sources().size(), std::size_t{2}) && std::abs(weight_of(*machine, 0) - 0.5) < 1e-9 && std::abs(weight_of(*machine, 3) - 0.5) < 1e-9)
+            << "0 → 1 → 2 → 3 at once: the first fades into the last, those between show nothing";
+        // Turned back and forth every frame for a second: at the instant of a write nothing that shows jumps. What a
+        // full layer lets go is the least of its eight shares, so no more than an eighth.
+        machine->advance(seconds{1.0});
+        double furthest = 0;
+        for (int frame = 0; frame < 60; ++frame) {
+            std::array<double, 4> before{};
+            for (std::uint32_t each = 0; each < before.size(); ++each) before[each] = weight_of(*machine, each);
+            expect(machine->set(place, frame % 2 == 0 ? 2 : 3).has_value());
+            for (std::uint32_t each = 0; each < before.size(); ++each) furthest = std::max(furthest, std::abs(weight_of(*machine, each) - before[each]));
+            expect(machine->sources().size() <= hm::Machine::most && std::abs(sum_of(*machine) - 1) < 1e-12);
+            machine->advance(seconds{1.0 / 60});
+        }
+        std::println("interrupted every frame for a second, a share jumps by {:.4f} at most at a write", furthest);
+        expect(furthest < 0.125);
+    };
+
     "a cut, a dwell, a play held at its end"_test = [] {
         const Button m = button();
         auto machine = *hm::Machine::start(m.description);

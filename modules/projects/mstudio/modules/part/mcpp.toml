@@ -13,7 +13,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 
 [package.metadata.openmui]
 maturity = "experimental"  # release plan §2.1: stable, preview or experimental (lint maturity)
-reexports = ["mlibs.shape"]  # what its interface re-exports (lint module-closure): the subject it is, and the part it holds
+reexports = ["meng.agent", "mlibs.shape"]  # what its interface re-exports (lint module-closure): the subject it is, and the part it holds
 separate = "dependency: mlibs.shape (the sketch's solver and the writers), which the core (`mstudio`) and the editors do not take"
 kind = "tool"
 agent = { library = "the subject `part`: its catalog (part.ops.xdef.ts)" }

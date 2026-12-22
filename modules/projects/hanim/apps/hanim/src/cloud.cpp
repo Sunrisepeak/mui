@@ -15,6 +15,7 @@ namespace {
 
 using mlibs::math::Vec3;
 using mlibs::math::Vec4;
+using mlibs::math::normalized;
 namespace det = mlibs::math::det;
 
 constexpr double turn = 6.283185307179586;
@@ -32,6 +33,15 @@ Placed of(std::uint32_t index, std::uint64_t seed) noexcept {
     return {part(number * spread_a), part(number * spread_b), unit(seed * 2654435761u + index * 2ull), unit(seed * 2654435761u + index * 2ull + 1)};
 }
 Vec3 at(double x, double y, double z) noexcept { return {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)}; }
+// Which way a surface of that height faces, by its slopes.
+Vec3 up(const std::function<double(double, double)>& height, double x, double z) {
+    constexpr double step = 1e-3;
+    return normalized(at((height(x - step, z) - height(x + step, z)) / (2 * step), 1, (height(x, z - step) - height(x, z + step)) / (2 * step)));
+}
+float smooth(float from, float to, float value) noexcept {
+    const float part = std::clamp((value - from) / (to - from), 0.0f, 1.0f);
+    return part * part * (3 - 2 * part);
+}
 
 // Places along words: the pixels their outlines cover, drawn once at 256 pixels a line, one unit of height a line.
 std::expected<std::vector<Vec3>, std::string> along(const FormSpec& spec, std::uint32_t count, std::uint64_t seed) {
@@ -106,11 +116,12 @@ std::expected<Cloud::Form, std::string> Cloud::form_of(const FormSpec& spec, std
     }
     default: break;
     }
-    out.still.resize(count);
+    out.still.resize(count), out.out.resize(count);
     const double sides = spec.size.x * spec.size.y + spec.size.y * spec.size.z + spec.size.x * spec.size.z;
     for (std::uint32_t index = 0; index < count; ++index) {
         const Placed one = of(index, seed);
         Vec3& place = out.still[index];
+        Vec3& faces = out.out[index];
         switch (spec.kind) {
         case Kind::sphere:
         case Kind::ball: {
@@ -118,11 +129,13 @@ std::expected<Cloud::Form, std::string> Cloud::form_of(const FormSpec& spec, std
             // In a ball, evenly through it: the cube root by its logarithm.
             const double radius = spec.kind == Kind::sphere ? spec.radius : spec.radius * det::exp(det::log(std::max(one.u, 1e-9)) / 3);
             place = at(radius * across * det::cos(turn * one.b), radius * y, radius * across * det::sin(turn * one.b));
+            if (spec.kind == Kind::sphere) faces = at(across * det::cos(turn * one.b), y, across * det::sin(turn * one.b));
             break;
         }
         case Kind::torus: {
             const double round = turn * one.a, about = turn * one.b, out_to = spec.radius + spec.tube * det::cos(about);
             place = at(out_to * det::cos(round), spec.tube * det::sin(about), out_to * det::sin(round));
+            faces = at(det::cos(about) * det::cos(round), det::sin(about), det::cos(about) * det::sin(round));
             break;
         }
         case Kind::ring: {
@@ -133,14 +146,15 @@ std::expected<Cloud::Form, std::string> Cloud::form_of(const FormSpec& spec, std
         case Kind::box: {
             // A side by its area, one of the two that face each other, a place on it.
             const double which = one.u * sides, near = one.v < 0.5 ? -0.5 : 0.5, x = one.a - 0.5, y = one.b - 0.5;
-            if (which < spec.size.x * spec.size.y) place = at(x * spec.size.x, y * spec.size.y, near * spec.size.z);
-            else if (which < spec.size.x * spec.size.y + spec.size.y * spec.size.z) place = at(near * spec.size.x, x * spec.size.y, y * spec.size.z);
-            else place = at(x * spec.size.x, near * spec.size.y, y * spec.size.z);
+            if (which < spec.size.x * spec.size.y) place = at(x * spec.size.x, y * spec.size.y, near * spec.size.z), faces = at(0, 0, 2 * near);
+            else if (which < spec.size.x * spec.size.y + spec.size.y * spec.size.z) place = at(near * spec.size.x, x * spec.size.y, y * spec.size.z), faces = at(2 * near, 0, 0);
+            else place = at(x * spec.size.x, near * spec.size.y, y * spec.size.z), faces = at(0, 2 * near, 0);
             break;
         }
         default: {
             const double x = spec.x.from + (spec.x.to - spec.x.from) * one.a, z = spec.z.from + (spec.z.to - spec.z.from) * one.b;
             place = at(x, out.height(x, z), z);
+            faces = up(out.height, x, z);
         }
         }
     }
@@ -158,6 +172,10 @@ std::expected<Cloud, std::string> Cloud::make(const CloudSpec& spec) {
 }
 
 std::expected<void, std::string> Cloud::send(Flow flow) {
+    if (flow.burst) {
+        flows_.emplace_back(std::move(flow), Form{});
+        return {};
+    }
     if (flow.form.kind == FormSpec::Kind::character) bodies_.insert(flow.form.data);
     auto form = form_of(flow.form, spec_.count, spec_.seed);
     if (!form) return std::unexpected(form.error());
@@ -165,12 +183,60 @@ std::expected<void, std::string> Cloud::send(Flow flow) {
     return {};
 }
 
-void Cloud::place(const Form& form, double time, const mlibs::math::Mat4& world, const std::function<const Body*(std::string_view)>& body, std::vector<Vec3>& out) const {
-    out.resize(spec_.count);
-    if (form.spec.kind == FormSpec::Kind::character) {
+Cover::Cover(const Body& body, const mlibs::math::Mat4& seen) : seen_(seen), near_(static_cast<std::size_t>(side_ * side_), std::numeric_limits<float>::infinity()) {
+    // The corners as the eye has them: across and up by how far off they are, and how far off that is.
+    std::vector<Vec3> flat;
+    flat.reserve(body.corners.size());
+    Vec3 low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};
+    for (const Vec3& corner : body.corners) {
+        const Vec3 in = mlibs::math::point(seen, corner);
+        const float off = std::max(-in.z, 1e-3f);
+        const Vec3 one{in.x / off, in.y / off, off};
+        low = {std::min(low.x, one.x), std::min(low.y, one.y), std::min(low.z, one.z)}, high = {std::max(high.x, one.x), std::max(high.y, one.y), std::max(high.z, one.z)};
+        flat.push_back(one);
+    }
+    const float wide = std::max({high.x - low.x, high.y - low.y, 1e-6f});
+    left_ = low.x, top_ = low.y, scale_ = static_cast<float>(side_ - 1) / wide;
+    slack_ = 0.012f * wide * low.z;  // a hundredth of its size: a point is on its own triangle
+    for (std::size_t corner = 0; corner + 2 < body.indices.size(); corner += 3) {
+        const auto of = [&](std::size_t which) {
+            const Vec3 one = flat[body.indices[corner + which]];
+            return Vec3{(one.x - left_) * scale_, (one.y - top_) * scale_, one.z};
+        };
+        const Vec3 a = of(0), b = of(1), c = of(2);
+        const float area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+        if (std::abs(area) < 1e-9f) continue;
+        const int first_x = std::max(0, static_cast<int>(std::floor(std::min({a.x, b.x, c.x})))), last_x = std::min(side_ - 1, static_cast<int>(std::ceil(std::max({a.x, b.x, c.x}))));
+        const int first_y = std::max(0, static_cast<int>(std::floor(std::min({a.y, b.y, c.y})))), last_y = std::min(side_ - 1, static_cast<int>(std::ceil(std::max({a.y, b.y, c.y}))));
+        for (int y = first_y; y <= last_y; ++y)
+            for (int x = first_x; x <= last_x; ++x) {
+                const float px = static_cast<float>(x), py = static_cast<float>(y);
+                const float u = ((b.x - px) * (c.y - py) - (c.x - px) * (b.y - py)) / area, v = ((c.x - px) * (a.y - py) - (a.x - px) * (c.y - py)) / area, w = 1 - u - v;
+                if (u < 0 || v < 0 || w < 0) continue;
+                float& near = near_[static_cast<std::size_t>(y * side_ + x)];
+                near = std::min(near, u * a.z + v * b.z + w * c.z);
+            }
+    }
+}
+
+bool Cover::hides(Vec3 at) const noexcept {
+    const Vec3  in = mlibs::math::point(seen_, at);
+    const float off = std::max(-in.z, 1e-3f);
+    const int   x = static_cast<int>((in.x / off - left_) * scale_ + 0.5f), y = static_cast<int>((in.y / off - top_) * scale_ + 0.5f);
+    return x >= 0 && y >= 0 && x < side_ && y < side_ && off > near_[static_cast<std::size_t>(y * side_ + x)] + slack_;
+}
+
+void Cloud::place(const Form& form, double time, const mlibs::math::Mat4& world, const Around& around, Set& out) const {
+    using Kind = FormSpec::Kind;
+    out.at.resize(spec_.count);
+    out.out.assign(spec_.count, Vec3{});
+    out.closed = form.spec.kind == Kind::sphere || form.spec.kind == Kind::torus || form.spec.kind == Kind::box || form.spec.kind == Kind::character;
+    out.body = nullptr;
+    if (form.spec.kind == Kind::character) {
         // On its triangles, each point by the area it has among them: where its pose has them now, in the world already.
-        const Body* held = body(form.spec.data);
-        if (!held || held->indices.empty()) return void(std::ranges::fill(out, Vec3{0, 0, 0}));
+        const Body* held = around.body(form.spec.data);
+        if (!held || held->indices.empty()) return void(std::ranges::fill(out.at, Vec3{0, 0, 0}));
+        out.body = held;
         std::vector<double> until;
         until.reserve(held->indices.size() / 3);
         double area = 0;
@@ -183,62 +249,120 @@ void Cloud::place(const Form& form, double time, const mlibs::math::Mat4& world,
             const auto triangle = std::min(until.size() - 1, static_cast<std::size_t>(std::ranges::upper_bound(until, one.a * area) - until.begin())) * 3;
             const double root = std::sqrt(one.u);
             const auto first = static_cast<float>(1 - root), second = static_cast<float>(root * (1 - one.v)), third = static_cast<float>(root * one.v);
-            out[index] = held->corners[held->indices[triangle]] * first + held->corners[held->indices[triangle + 1]] * second + held->corners[held->indices[triangle + 2]] * third;
+            const Vec3 a = held->corners[held->indices[triangle]], b = held->corners[held->indices[triangle + 1]], c = held->corners[held->indices[triangle + 2]];
+            out.at[index] = a * first + b * second + c * third;
+            out.out[index] = normalized(mlibs::math::cross(b - a, c - a));
         }
         return;
     }
+    const auto faced = [&](Vec3 way) { return normalized(mlibs::math::point(world, way) - mlibs::math::point(world, Vec3{0, 0, 0})); };
     const bool still = !form.still.empty();
     for (std::uint32_t index = 0; index < spec_.count; ++index) {
-        Vec3 place;
+        Vec3 place, faces;
         if (still) {
             place = form.still[index];
+            if (!form.out.empty()) faces = form.out[index];
         } else {
             const Placed one = of(index, spec_.seed);
             const FormSpec& spec = form.spec;
             const double x = spec.x.from + (spec.x.to - spec.x.from) * one.a, z = spec.z.from + (spec.z.to - spec.z.from) * one.b;
             place = at(x, form.height(x + spec.travel.x * time, z + spec.travel.y * time), z);
+            faces = up(form.height, x + spec.travel.x * time, z + spec.travel.y * time);
         }
-        out[index] = mlibs::math::point(world, place);
+        out.at[index] = mlibs::math::point(world, place);
+        if (faces.x != 0 || faces.y != 0 || faces.z != 0) out.out[index] = faced(faces);
     }
 }
 
-std::span<const mrender::particle::Particle> Cloud::points(double time, const mlibs::math::Mat4& world, Vec3 tint, const std::function<const Body*(std::string_view node)>& body) {
-    // Only what is on its way is worked out: the last form reached, and those begun after it.
+void Cloud::shade(const Set& set, const Eye& eye, std::vector<float>& out) const {
+    out.assign(spec_.count, 1.0f);
+    const auto rim = static_cast<float>(spec_.rim);
+    std::optional<Cover> cover;
+    if (set.body) cover.emplace(*set.body, eye.seen);
+    for (std::uint32_t point = 0; point < spec_.count; ++point) {
+        const Vec3 faces = set.out[point];
+        if (faces.x == 0 && faces.y == 0 && faces.z == 0) continue;
+        // Its edge is bright, where the eye looks along it through more of it; a closed form's far side is behind it.
+        const float facing = mlibs::math::dot(faces, normalized(eye.at - set.at[point])), away = 1 - std::abs(facing);
+        out[point] = 1 - rim + rim * (0.3f + 2.7f * away * away * away);
+        if (set.closed) out[point] *= 0.06f + 0.94f * smooth(-0.15f, 0.2f, facing);
+        if (cover && cover->hides(set.at[point])) out[point] = 0;
+    }
+}
+
+std::span<const mrender::particle::Particle> Cloud::points(double time, const mlibs::math::Mat4& world, Vec3 tint, const Around& around, const Eye& eye) {
+    // Only what is on its way is worked out: the last form reached, and those begun after it (a burst reaches none).
     std::size_t from = 0;
     const Form* reached = &first_;
     for (std::size_t index = 0; index < flows_.size(); ++index)
-        if (time >= flows_[index].first.start + flows_[index].first.duration) reached = &flows_[index].second, from = index + 1;
-    place(*reached, time, world, body, now_);
-    std::vector<float> lit(spec_.count, 1.0f);
+        if (!flows_[index].first.burst && time >= flows_[index].first.start + flows_[index].first.duration) reached = &flows_[index].second, from = index + 1;
+    place(*reached, time, world, around, now_);
+    shade(now_, eye, shade_);
+    std::vector<float> lit(spec_.count, 1.0f), hot(spec_.count, 0.0f);
+    Vec3 heat;
     const Vec3 middle = mlibs::math::point(world, Vec3{0, 0, 0});
     for (std::size_t index = from; index < flows_.size() && time >= flows_[index].first.start; ++index) {
         const Flow& flow = flows_[index].first;
-        place(flows_[index].second, time, world, body, next_);
+        if (flow.burst) {
+            // Out from where it is struck: what is nearest goes first, each its own way, falling, glowing and going out.
+            const Flow::Burst& burst = *flow.burst;
+            const Vec3 source = burst.node.empty() ? burst.from : around.place(burst.node).value_or(burst.from);
+            if (burst.color) heat = at(srgb_to_linear(burst.color->r), srgb_to_linear(burst.color->g), srgb_to_linear(burst.color->b));
+            float farthest = 1e-6f;
+            for (const Vec3& each : now_.at) farthest = std::max(farthest, mlibs::math::length(each - source));
+            for (std::uint32_t point = 0; point < spec_.count; ++point) {
+                const Placed one = of(point, spec_.seed);
+                const Vec3 off = now_.at[point] - source;
+                const double late = 0.22 * flow.duration * (0.8 * mlibs::math::length(off) / farthest + 0.2 * one.v), gone = time - flow.start - late;
+                if (gone <= 0) continue;
+                const double way = std::clamp(gone / std::max(flow.duration - late, 1e-6), 0.0, 1.0);
+                const double round = turn * one.b, high = 2 * one.a - 1, across = std::sqrt(std::max(0.0, 1 - high * high));
+                const Vec3 out = normalized(normalized(off) + at(across * det::cos(round), high, across * det::sin(round)) * 0.7f);
+                // Slowed by the air: as far as its speed carries it in 0.55 of a second, and no farther.
+                const double carried = 0.55 * (1 - det::exp(-gone / 0.55)), speed = std::max(0.0, burst.speed + burst.spread * (2 * one.u - 1));
+                now_.at[point] = now_.at[point] + out * static_cast<float>(speed * carried) + at(0, -0.5 * burst.gravity * gone * gone, 0);
+                now_.out[point] = Vec3{};
+                const auto left = static_cast<float>((1 - way) * (1 - way));
+                shade_[point] += (1 - shade_[point]) * std::min(1.0f, static_cast<float>(gone * 12));
+                lit[point] *= left * (1 + 2.5f * left * left);
+                hot[point] = burst.color ? std::min(1.0f, static_cast<float>(gone * 10)) : 0.0f;
+            }
+            now_.closed = false, now_.body = nullptr;
+            continue;
+        }
+        place(flows_[index].second, time, world, around, next_);
+        shade(next_, eye, shade_next_);
         float low = std::numeric_limits<float>::infinity(), high = -low;
-        for (const Vec3& each : now_) low = std::min(low, each.y), high = std::max(high, each.y);
+        for (const Vec3& each : now_.at) low = std::min(low, each.y), high = std::max(high, each.y);
         const double through = flow.duration > 0 ? std::clamp((time - flow.start) / flow.duration, 0.0, 1.0) : 1.0;
         for (std::uint32_t point = 0; point < spec_.count; ++point) {
             // The top sets out first, a little by chance: a form comes apart along its height.
             const Placed one = of(point, spec_.seed);
-            const double late = flow.sweep * (0.75 * (high > low ? (high - now_[point].y) / (high - low) : 0) + 0.25 * one.v);
+            const double late = flow.sweep * (0.75 * (high > low ? (high - now_.at[point].y) / (high - low) : 0) + 0.25 * one.v);
             const double way = std::clamp((through - late) / std::max(1 - flow.sweep, 1e-6), 0.0, 1.0);
             const auto eased = static_cast<float>(flow.ease(way));
-            Vec3 now = now_[point] + (next_[point] - now_[point]) * eased;
+            Vec3 now = now_.at[point] + (next_.at[point] - now_.at[point]) * eased;
             const double swing = det::sin(way * turn / 2);
             if (flow.swirl != 0 && way > 0 && way < 1) {
                 const double angle = flow.swirl * swing * swing * (0.4 + 1.2 * one.u), wide = 1 + 0.35 * std::abs(flow.swirl) * swing * one.v;
                 const double x = (now.x - middle.x) * wide, z = (now.z - middle.z) * wide, cosine = det::cos(angle), sine = det::sin(angle);
                 now = at(middle.x + x * cosine - z * sine, now.y + flow.swirl * 0.15 * swing * (one.b - 0.5), middle.z + x * sine + z * cosine);
             }
-            now_[point] = now;
-            lit[point] += static_cast<float>(1.5 * swing);  // brighter on its way
+            now_.at[point] = now;
+            now_.out[point] = way >= 1 ? next_.out[point] : now_.out[point] * static_cast<float>(1 - way);
+            const float part = std::clamp(eased, 0.0f, 1.0f);
+            shade_[point] += (shade_next_[point] - shade_[point]) * part;
+            lit[point] += (1 - lit[point]) * part + static_cast<float>(1.5 * swing);  // whole again, and brighter on its way
+            hot[point] *= 1 - part;
         }
+        now_.closed = next_.closed;
     }
     // How far along its colours' direction each is, from the first to the last.
     const auto way = at(spec_.along.x, spec_.along.y, spec_.along.z);
     const auto reach = [&](const Vec3& each) { return each.x * way.x + each.y * way.y + each.z * way.z; };
     float low = std::numeric_limits<float>::infinity(), high = -low;
-    for (const Vec3& each : now_) low = std::min(low, reach(each)), high = std::max(high, reach(each));
+    for (std::uint32_t point = 0; point < spec_.count; ++point)
+        if (hot[point] <= 0) low = std::min(low, reach(now_.at[point])), high = std::max(high, reach(now_.at[point]));
     out_.resize(spec_.count);
     constexpr std::size_t steps = 128;
     std::array<Vec3, steps + 1> colours;  // from each to the next through OKLab
@@ -248,12 +372,36 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
         const Rgba mixed = hanim::lerp(spec_.colors[from_color], spec_.colors[from_color + 1], through - static_cast<double>(from_color));
         colours[step] = at(srgb_to_linear(mixed.r), srgb_to_linear(mixed.g), srgb_to_linear(mixed.b));
     }
-    const auto light = static_cast<float>(spec_.light);
+    const auto light = static_cast<float>(spec_.light), size = static_cast<float>(spec_.size), vary = static_cast<float>(spec_.vary);
     for (std::uint32_t point = 0; point < spec_.count; ++point) {
-        const float along = high > low ? (reach(now_[point]) - low) / (high - low) : 0.5f;
-        const Vec3 colour = colours[static_cast<std::size_t>(std::clamp(along, 0.0f, 1.0f) * steps)];
-        const float bright = light * lit[point];
-        out_[point] = {.at = now_[point], .size = static_cast<float>(spec_.size), .colour = {colour.x * tint.x * bright, colour.y * tint.y * bright, colour.z * tint.z * bright, 1}, .turn = 0, .id = point};
+        const Placed one = of(point, spec_.seed);
+        const Vec3 here = now_.at[point];
+        const float along = high > low ? std::clamp((reach(here) - low) / (high - low), 0.0f, 1.0f) : 0.5f;
+        Vec3 colour = colours[static_cast<std::size_t>(along * steps)];
+        colour = colour + (heat - colour) * hot[point];
+        // A few large and bright among many small and faint, as much light in all.
+        const auto  chance = static_cast<float>(one.u * one.u);
+        const float bright = light * lit[point] * shade_[point] * (1 + vary * (3 * chance - 1));
+        Vec3        shown{colour.x * tint.x * bright, colour.y * tint.y * bright, colour.z * tint.z * bright};
+        for (const Lamp& lamp : eye.lamps) {
+            const Vec3  off = lamp.at - here;
+            const float away = mlibs::math::length(off), left = 1 - away * away / (lamp.reach * lamp.reach);
+            if (left <= 0) continue;
+            // A surface takes what it faces, and a little of what it does not (its points are light, not paint).
+            const Vec3  faces = now_.out[point];
+            const float toward = faces.x == 0 && faces.y == 0 && faces.z == 0 ? 1.0f : 0.25f + 0.75f * std::max(0.0f, mlibs::math::dot(faces, off) / std::max(away, 1e-6f));
+            shown = shown + lamp.colour * (light * std::min(lit[point], 1.0f) * std::max(shade_[point], 0.3f) * (shade_[point] > 0 ? 1.0f : 0.0f) * left * left * toward);
+        }
+        float wide = size * (1 + vary * (1.2f * static_cast<float>(one.v) - 0.6f));
+        const float off = mlibs::math::length(here - eye.at);
+        if (eye.fade > 0 && off > eye.clear) shown = shown * static_cast<float>(det::exp(-(off - eye.clear) / eye.fade));
+        if (eye.aperture > 0 && eye.sharp > 0) {
+            // Out of focus: as much light over a wider disc.
+            const float spread = static_cast<float>(eye.aperture) * std::abs(off - static_cast<float>(eye.sharp)) / static_cast<float>(eye.sharp);
+            const float now = std::sqrt(wide * wide + spread * spread);
+            shown = shown * (wide * wide / (now * now)), wide = now;
+        }
+        out_[point] = {.at = here, .size = wide, .colour = {shown.x, shown.y, shown.z, 1}, .turn = 0, .id = point};
     }
     return out_;
 }

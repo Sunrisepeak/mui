@@ -19,6 +19,36 @@ struct Body {
     std::vector<std::uint32_t>     indices;
 };
 
+// Which of a character's points are in the open: its triangles as the eye has them, the nearest kept. What stands inside
+// another part of it (a joint in its socket) or behind it is not seen.
+class Cover {
+public:
+    Cover(const Body& body, const mlibs::math::Mat4& seen);
+    [[nodiscard]] bool hides(mlibs::math::Vec3 at) const noexcept;
+
+private:
+    static constexpr int   side_ = 320;
+    mlibs::math::Mat4      seen_;
+    float                  left_ = 0, top_ = 0, scale_ = 0, slack_ = 0;
+    std::vector<float>     near_;
+};
+
+// A glowing node that lights what is near it: its light where it is, nothing at its reach — (1 − (d / reach)²)², as
+// mrender's lamps fall.
+struct Lamp {
+    mlibs::math::Vec3 at, colour;
+    float             reach = 1;
+};
+
+// The eye the points are seen by, and what is between it and them.
+struct Eye {
+    mlibs::math::Vec3     at;
+    mlibs::math::Mat4     seen;                     // the world to the camera, which looks down −z
+    std::span<const Lamp> lamps;
+    double                clear = 0, fade = 0;      // so far off, they begin to go into the air; so much farther they are down to a third
+    double                sharp = 0, aperture = 0;  // where the lens is sharp, and how wide it is open
+};
+
 class Cloud {
 public:
     // A step that sends the points to a form.
@@ -27,14 +57,25 @@ public:
         Ease     ease;
         FormSpec form;
         double   swirl = 0, sweep = 0.4;
+        // Thrown out and gone rather than sent to a form.
+        struct Burst {
+            std::string       node;  // from where this node is; empty: from `from`
+            mlibs::math::Vec3 from;
+            double            speed = 2.5, spread = 1.5, gravity = 2;
+            std::optional<Rgba> color;
+        };
+        std::optional<Burst> burst = std::nullopt;
     };
     // Error: a surface or words that do not read; of a flow too, each sent in the order they begin.
     [[nodiscard]] static std::expected<Cloud, std::string> make(const CloudSpec& spec);
     [[nodiscard]] std::expected<void, std::string> send(Flow flow);
 
-    // The points at `time`, the cloud's node standing at `world`, each character's body by its node's name.
-    [[nodiscard]] std::span<const mrender::particle::Particle> points(double time, const mlibs::math::Mat4& world, mlibs::math::Vec3 tint,
-                                                                      const std::function<const Body*(std::string_view node)>& body);
+    // The points at `time`, the cloud's node standing at `world`: each character's body, and where a node is, by its name.
+    struct Around {
+        std::function<const Body*(std::string_view node)>                      body;
+        std::function<std::optional<mlibs::math::Vec3>(std::string_view node)> place;
+    };
+    [[nodiscard]] std::span<const mrender::particle::Particle> points(double time, const mlibs::math::Mat4& world, mlibs::math::Vec3 tint, const Around& around, const Eye& eye);
     // The characters its forms are of.
     [[nodiscard]] const std::set<std::string>& bodies() const noexcept { return bodies_; }
 
@@ -43,15 +84,26 @@ private:
         FormSpec                                               spec;
         std::function<double(double, double)>                  height;  // a surface's
         std::vector<mlibs::math::Vec3>                         still;   // a form that does not move: each point's place
+        std::vector<mlibs::math::Vec3>                         out;     // … and which way its surface faces there
+    };
+    // Points as they are placed: where, which way the surface under each faces (none: 0, a point in the open), and whether
+    // the form is closed about them (its far side is behind it).
+    struct Set {
+        std::vector<mlibs::math::Vec3> at, out;
+        bool                           closed = false;
+        const Body*                    body = nullptr;
     };
     static std::expected<Form, std::string> form_of(const FormSpec& spec, std::uint32_t count, std::uint64_t seed);
-    void place(const Form& form, double time, const mlibs::math::Mat4& world, const std::function<const Body*(std::string_view)>& body, std::vector<mlibs::math::Vec3>& out) const;
+    void place(const Form& form, double time, const mlibs::math::Mat4& world, const Around& around, Set& out) const;
+    // How bright each of a set's points is by its place on the form, from the eye.
+    void shade(const Set& set, const Eye& eye, std::vector<float>& out) const;
 
     CloudSpec                                 spec_;
     Form                                      first_;
     std::vector<std::pair<Flow, Form>>        flows_;
     std::set<std::string>                     bodies_;
-    std::vector<mlibs::math::Vec3>            now_, next_;
+    Set                                       now_, next_;
+    std::vector<float>                        shade_, shade_next_;
     std::vector<mrender::particle::Particle>  out_;
 };
 

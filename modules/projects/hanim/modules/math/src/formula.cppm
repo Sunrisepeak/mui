@@ -80,16 +80,21 @@ struct WriteOptions {
 // outline is left. `object` is the formula's object (made from `formula.object`, which has outlines).
 [[nodiscard]] std::expected<Program, FormulaFailure> write_terms(ObjectInput object, const Typeset& formula, WriteOptions options = {});
 
-// Two formulas as objects with the same parts in the same order and hierarchy — the union of their nodes by
-// address — so hanim morphs one into the other: a term at both ends morphs its glyphs and moves its box; a term at
-// one end only is there at the other with its fill transparent, where it stands (moved as its parent moves). A
-// group of one that is a group of more at the other end (`\frac{a}{b}` → `\frac{a}{b+c}`) is that group's first:
-// b keeps its part, `formula.0.den.0`. No outlines: a morph is of fills.
+// Two formulas as objects with the same parts in the same order and hierarchy — the union of their terms — so hanim
+// morphs one into the other: a term at both ends morphs its glyphs and moves its box; a term at one end only is there
+// at the other with its fill transparent, where it stands (moved as its parent moves). A row's terms are the same by
+// what they say, not by their place in it: the two rows are aligned so that the most of them, a relation before all,
+// stay themselves (`e^{i\pi} + 1 = 0` → `e^{i\theta} = \cos\theta`: the = moves, + and 1 go); what is left of one
+// length between two that stay turns one into the other (2 → 3). A term alone that is one of a group at the other end
+// (`\frac{a}{b}` → `\frac{a}{b+c}`) is that one: b keeps its part, `formula.0.den.0`. No outlines: a morph is of fills.
 struct Matched {
     ObjectDescription from, to;
-    // By key (the address, or the group's first): the same glyphs and place; other glyphs or another place; only
-    // in `to`; only in `from`.
+    // By key — the address in `from`, or its place in the group it joins; of a term only in `to`, its address there, an
+    // `n` after its number where `from` has another at it: the same glyphs and place; other glyphs or another place;
+    // only in `to`; only in `from`.
     std::vector<std::string> kept, changed, added, removed;
+    // Of a key at both ends, its address at each.
+    std::map<std::string, std::pair<std::string, std::string>, std::less<>> addresses;
 };
 [[nodiscard]] std::expected<Matched, FormulaFailure> match(const Typeset& from, const Typeset& to);
 // `formula` moved so that its node at `address` stands where `anchor`'s node at `anchor_address` does (their

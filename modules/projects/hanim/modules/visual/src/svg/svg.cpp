@@ -145,9 +145,8 @@ void cut_into_dashes(const ShapeContour& shape, const sv::Dashes& dashes, double
 
 Stroked stroked(const ImportedPath& outline, const sv::Dashes& dashes, const PartStroke& stroke) {
     Stroked out;
-    // Gaps of no length: nothing is cut.
-    bool gaps = false;
-    for (std::size_t index = 0; index < dashes.lengths.size(); ++index) gaps |= index % 2 == 1 && dashes.lengths[index] > 0;
+    // A gap of no length cuts too: each dash ends in its own caps, and no join is drawn where one meets the next.
+    const bool gaps = !dashes.lengths.empty();
     for (const ImportedContour& contour : outline.contours) {
         const auto shape = contour.geometry.view();
         if (!shape) continue;
@@ -439,7 +438,7 @@ Imported to_object(const sv::Document& document, const Options& options) {
             };
             const double x = document.length_of(holder, "x", 'x') + (symbol ? document.length_of(element, "x", 'x') : 0);
             const double y = document.length_of(holder, "y", 'y') + (symbol ? document.length_of(element, "y", 'y') : 0);
-            const Viewport viewport{space[drawn.parent], {x, y, size("width", 'x'), size("height", 'y')}};
+            const Viewport viewport{space[drawn.parent] * written.transform, {x, y, size("width", 'x'), size("height", 'y')}};
             if (!viewport.holds(*boxes[node])) cut_by[node].push_back(viewport);
         }
 

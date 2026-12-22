@@ -85,17 +85,27 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 5> departure
     {"paint-servers.radialGradient/focal-point-correction", "a focal point outside the circle is moved onto it (SVG 1.1, as the file's own comment asks); resvg draws a cone from where it was given"},
 }};
 
+// Dashes along a curve: resvg measures it by its chords, and its dashes run ahead by a third of a unit in one turn of a
+// circle (measured from its pictures); ours stand where the arc length says (a case below). Held to two in a thousand.
+constexpr std::array<std::string_view, 12> dashed_curves{
+    "painting.stroke-dasharray/comma-ws-separator", "painting.stroke-dasharray/even-count",     "painting.stroke-dasharray/mm-units",
+    "painting.stroke-dasharray/odd-count",          "painting.stroke-dasharray/on-a-circle",    "painting.stroke-dasharray/ws-separator",
+    "painting.stroke-dashoffset/default",           "painting.stroke-dashoffset/em-units",      "painting.stroke-dashoffset/mm-units",
+    "painting.stroke-dashoffset/negative-value",    "painting.stroke-dashoffset/percent-units", "painting.stroke-dashoffset/px-units"};
+
 // Why the mapping refuses a file of the suite, by what the refusal says, and how many files each reason holds back.
-constexpr std::array<std::pair<std::string_view, std::size_t>, 9> reasons{{
-    {"<text>", 16},                  // needs a setter (Options::set_text), which knows its fonts
-    {"pattern", 5},                  // a tile is a picture; hanim's parts are paths
-    {"opacity", 5},                  // over overlapping things: parts have no layer of their own
-    {"stroke its viewport cuts", 0},
-    {"focal radius", 3},             // two circles; mrender's radial gradient has a point and a circle
-    {"linear RGB", 3},               // color-interpolation
-    {"stretched into an ellipse", 1},
+constexpr std::array<std::pair<std::string_view, std::size_t>, 11> reasons{{
+    {"<text>", 15},                 // needs a setter (Options::set_text), which knows its fonts
+    {"clip-path", 6},               // parts are not clipped by one another
+    {"opacity", 5},                 // over overlapping things: parts have no layer of their own
+    {"pattern", 4},                 // a tile is a picture; hanim's parts are paths
+    {"focal radius", 3},            // two circles; mrender's radial gradient has a point and a circle
+    {"linear RGB", 3},              // color-interpolation
+    {"stroke its viewport cuts", 2},
     {"cannot be inverted", 2},
     {"miter-clip", 2},
+    {"stretched into an ellipse", 1},
+    {"an <image>", 1},
 }};
 
 }  // namespace
@@ -130,7 +140,8 @@ static UTest cases_svg{"hanim.svg", [] {
             expect(fatal(reference.has_value())) << one.title();
             const auto mine = drawn(imported, reference->width, reference->height);
             const auto distance = apart(mine, *reference, 64);
-            const bool close = distance.pixels * 1000 <= static_cast<std::size_t>(mine.width() * mine.height());
+            const std::size_t most = std::ranges::contains(dashed_curves, one.title()) ? 2 : 1;
+            const bool close = distance.pixels * 1000 <= most * static_cast<std::size_t>(mine.width() * mine.height());
             agree += close;
             exact += distance.most == 0;
             expect(close) << std::format("{}: {} pixels more than 64 apart, at most {}", one.title(), distance.pixels, distance.most);
@@ -211,6 +222,23 @@ static UTest cases_svg{"hanim.svg", [] {
         expect(eq(part("line.dots")->contours.size(), std::size_t{8})) << "a dot every ten of eighty";
         expect(part("flat.flat") && part("flat.flat")->stroke->cap == hanim::StrokeCap::round && part("flat")->contours.empty());
         expect(imported.object.parts[1].id.ends_with(".background") && imported.object.parts[1].fill->r == 1);
+    };
+
+    "dashes along a circle stand where its arc length says"_test = [] {
+        const auto document = mlibs::svg::read(
+            R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><circle id="c" cx="100" cy="100" r="60" fill="none" stroke="black" stroke-dasharray="10 20"/></svg>)", "circle.svg");
+        expect(fatal(document.has_value()));
+        const auto imported = svg::to_object(*document);
+        const auto part = std::ranges::find(imported.object.parts, std::string_view("c"), &hanim::PartDescription::id);
+        expect(fatal(part != imported.object.parts.end() && part->contours.size() == 13)) << "a dash every 30 of 377, the last from 360 to 370";
+        double furthest = 0;
+        for (std::size_t index = 0; index < part->contours.size(); ++index) {
+            const auto   dash = part->contours[index].view();
+            const double angle = 30.0 * static_cast<double>(index) / 60;  // from three o'clock, clockwise
+            furthest = std::max(furthest, std::hypot(dash->start.x - (100 + 60 * std::cos(angle)), dash->start.y - (100 + 60 * std::sin(angle))));
+        }
+        // Four cubics are a circle within 0.03 %: the last dash, 360 along, is within a tenth.
+        expect(furthest < 0.12) << furthest;
     };
 
     "a text set by the caller is a part a glyph, filled as the text is"_test = [] {

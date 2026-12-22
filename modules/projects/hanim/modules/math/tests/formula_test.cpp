@@ -278,6 +278,50 @@ UTest cases{"hanim.math.formula", [] {
         keep(strip_of(morph, moments), "formula-bar-stretch");
     };
 
+    "a row's terms are the same by what they say: the = stays itself, what goes is gone before what comes is seen"_test = [] {
+        const auto matched = math::match(set(R"(e^{i\pi} + 1 = 0)"), set(R"(e^{i\theta} = \cos\theta + i \sin\theta)"));
+        expect(fatal(matched.has_value()));
+        const auto from = set(R"(e^{i\pi} + 1 = 0)");
+        const auto said = [&](std::string_view key) { return from.tree.find(key) ? from.tree.find(key)->text : std::u32string(); };
+        const auto equals = std::ranges::find_if(matched->addresses, [&](const auto& one) { return said(one.first) == U"="; });
+        expect(fatal(equals != matched->addresses.end())) << "the = is at both ends";
+        const auto to = set(R"(e^{i\theta} = \cos\theta + i \sin\theta)");
+        expect(to.tree.find(equals->second.second)->text == U"=");
+        std::u32string gone;
+        for (const auto& key : matched->removed) gone += said(key);
+        expect(gone.contains(U'+') && gone.contains(U'1') && gone.contains(U'0')) << "+ 1 and 0 go";
+        // Every part of one id at both ends, a parent before its children.
+        for (std::size_t part = 0; part < matched->from.parts.size(); ++part) {
+            expect(matched->from.parts[part].id == matched->to.parts[part].id && matched->from.parts[part].parent == matched->to.parts[part].parent);
+            const auto& parent = matched->from.parts[part].parent;
+            expect(parent.empty() || std::ranges::contains(std::span(matched->from.parts).first(part), parent, &hanim::PartDescription::id)) << matched->from.parts[part].id;
+        }
+    };
+
+    "a morph's fades have their share: what goes is gone by 1 − apart, what comes begins at apart"_test = [] {
+        auto registry = hanim::ObjectRegistry::make();
+        const auto matched = math::match(set("a + 1 = 0"), set("a = x + y + z"));
+        expect(fatal(matched && registry));
+        const auto from = registry->capture(*registry->create(matched->from)), to = registry->capture(*registry->create(matched->to));
+        const auto plan = hanim::PreparedObjectAnimation::prepare(*from, *to, {.apart = 0.4});
+        expect(fatal(plan.has_value()));
+        const auto needs = plan->requirements();
+        std::vector<hanim::FramePart> parts(needs.parts);
+        std::vector<hanim::ShapeCubic> cubics(needs.cubics);
+        std::vector<double> values(needs.values);
+        const auto alphas = [&](double progress) {
+            const auto frame = plan->sample(progress, {parts, cubics, values});
+            double going = 0, coming = 0;
+            for (std::size_t part = 0; part < frame->parts.size(); ++part) {
+                const auto &a = matched->from.parts[part].fill, &b = matched->to.parts[part].fill;
+                if (!a || !b || (a->a > 0) == (b->a > 0)) continue;
+                (a->a > 0 ? going : coming) = std::max<double>(a->a > 0 ? going : coming, frame->parts[part].fill->a);
+            }
+            return std::pair{going, coming};
+        };
+        expect(alphas(0.39).second == 0 && alphas(0.61).first == 0 && alphas(1).second == 1);
+    };
+
     "aligned by structure: the second equation's = where the first's is"_test = [] {
         const auto anchor = set("2x = 4");
         const auto other = math::aligned(anchor, set("x = 2", {.size = 64, .origin = {0, 0}}));

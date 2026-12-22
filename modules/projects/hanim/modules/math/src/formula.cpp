@@ -85,7 +85,8 @@ bool address_before(std::string_view left, std::string_view right) {
         const bool b_number = std::ranges::all_of(b[at], [](char c) { return c >= '0' && c <= '9'; });
         if (a_number && b_number) return std::stoul(std::string(a[at])) < std::stoul(std::string(b[at]));
         if (a_number != b_number) return a_number;
-        return role_rank(a[at]) < role_rank(b[at]);
+        const int a_rank = role_rank(a[at]), b_rank = role_rank(b[at]);
+        return a_rank != b_rank ? a_rank < b_rank : a[at] < b[at];
     }
     return a.size() < b.size();
 }
@@ -176,31 +177,147 @@ std::expected<Program, FormulaFailure> write_terms(ObjectInput object, const Typ
     return parallel(tracks);
 }
 
+namespace {
+
+// Which terms of two formulas are the same term, as a key each: two nodes of one key are one part (`match`).
+class Pairing {
+public:
+    Pairing(const text_math::Formula& from, const text_math::Formula& to) : from_(from), to_(to) {
+        for (const auto& node : from.nodes) from_keys_.push_back(node.address);
+        to_keys_.resize(to.nodes.size());
+        if (!from.nodes.empty() && !to.nodes.empty()) pair(0, 0);
+    }
+    [[nodiscard]] std::pair<std::vector<std::string>, std::vector<std::string>> keys() && { return {std::move(from_keys_), std::move(to_keys_)}; }
+
+private:
+    using Kind = text_math::Kind;
+    using Node = text_math::Node;
+
+    // A child's place in its parent: "2", "sup", "cell.1.0".
+    static std::string_view role(const text_math::Formula& of, std::uint32_t child) {
+        const Node&            node = of.nodes[child];
+        const std::string_view at = node.address, above = of.nodes[node.parent].address;
+        return above.empty() ? at : at.substr(above.size() + 1);
+    }
+    static std::string under(const std::string& key, std::string_view role) { return key.empty() ? std::string(role) : std::format("{}.{}", key, role); }
+
+    static bool relation(const Node& node) { return node.kind == Kind::atom && node.atom == text_math::AtomClass::rel; }
+    bool alike(std::uint32_t left, std::uint32_t right) const {
+        const Node &a = from_.nodes[left], &b = to_.nodes[right];
+        if (a.kind != b.kind || a.text != b.text || a.upright != b.upright || a.space != b.space || a.children.size() != b.children.size()) return false;
+        for (std::size_t child = 0; child < a.children.size(); ++child)
+            if (!alike(a.children[child], b.children[child])) return false;
+        return true;
+    }
+    // How much two terms are the same one: a relation most, then what is written the same, then what has the same base.
+    double same(std::uint32_t left, std::uint32_t right) const {
+        const Node &a = from_.nodes[left], &b = to_.nodes[right];
+        if (a.kind != b.kind) return 0;
+        if (alike(left, right)) return a.kind == Kind::space ? 0.25 : relation(a) ? 8 : 3;
+        if (a.kind == Kind::atom || a.kind == Kind::space || a.kind == Kind::operator_ || a.text != b.text || a.children.empty() || b.children.empty()) return 0;
+        return alike(a.children.front(), b.children.front()) ? 2 : 0.5;
+    }
+
+    // One of `to` that `from` has not, and all under it.
+    void arrive(std::uint32_t node, std::string key) {
+        for (const std::uint32_t child : to_.nodes[node].children) arrive(child, under(key, role(to_, child)));
+        to_keys_[node] = std::move(key);
+    }
+    std::string fresh(const std::string& key, std::string_view role) const {
+        std::string made = under(key, role);
+        return std::ranges::contains(from_keys_, made) ? made + "n" : made;
+    }
+    // One of `from`, and all under it, by another key.
+    void rename(std::uint32_t node, const std::string& key) {
+        for (const std::uint32_t child : from_.nodes[node].children) rename(child, under(key, role(from_, child)));
+        from_keys_[node] = key;
+    }
+
+    void pair(std::uint32_t left, std::uint32_t right) {
+        const Node &a = from_.nodes[left], &b = to_.nodes[right];
+        const std::string key = from_keys_[left];
+        if (a.kind == Kind::row && b.kind == Kind::row) {
+            to_keys_[right] = key;
+            rows(key, a.children, b.children);
+        } else if (b.kind == Kind::row) {
+            // Alone here, one of a group there: the group is new, and holds it.
+            const auto one = best(b.children, [&](std::uint32_t child) { return same(left, child); });
+            if (!one) return arrive(right, key + "n");
+            to_keys_[right] = key;
+            rename(left, under(key, role(to_, *one)));
+            pair(left, *one);
+            for (const std::uint32_t child : b.children)
+                if (child != *one) arrive(child, fresh(key, role(to_, child)));
+        } else if (a.kind == Kind::row) {
+            const auto one = best(a.children, [&](std::uint32_t child) { return same(child, right); });
+            if (one) pair(*one, right);
+            else arrive(right, key + "n");
+        } else if (a.kind == b.kind) {
+            to_keys_[right] = key;
+            for (const std::uint32_t child : b.children) {
+                const auto there = std::ranges::find_if(a.children, [&](std::uint32_t other) { return role(from_, other) == role(to_, child); });
+                if (there != a.children.end()) pair(*there, child);
+                else arrive(child, fresh(key, role(to_, child)));
+            }
+        } else {
+            arrive(right, key + "n");
+        }
+    }
+    template <class Score>
+    static std::optional<std::uint32_t> best(const std::vector<std::uint32_t>& among, const Score& score) {
+        std::optional<std::uint32_t> found;
+        double most = 0;
+        for (const std::uint32_t one : among)
+            if (const double now = score(one); now > most) most = now, found = one;
+        return found;
+    }
+
+    // Two rows: the most of their terms kept themselves, in the order both have them.
+    void rows(const std::string& key, const std::vector<std::uint32_t>& left, const std::vector<std::uint32_t>& right) {
+        const std::size_t wide = right.size() + 1;
+        std::vector<double> best((left.size() + 1) * wide, 0);
+        for (std::size_t i = left.size(); i-- > 0;)
+            for (std::size_t j = right.size(); j-- > 0;) {
+                const double both = same(left[i], right[j]);
+                best[i * wide + j] = std::max({best[(i + 1) * wide + j], best[i * wide + j + 1], both > 0 ? both + best[(i + 1) * wide + j + 1] : 0});
+            }
+        std::vector<std::uint32_t> gone, come;
+        // What is left between two that stay: as many of the same kind on each side turn one into the other.
+        const auto between = [&] {
+            const bool turns = gone.size() == come.size() && std::ranges::equal(gone, come, [&](std::uint32_t one, std::uint32_t other) {
+                const Node &a = from_.nodes[one], &b = to_.nodes[other];
+                return a.kind == b.kind && a.atom == b.atom && a.kind != Kind::space;
+            });
+            for (std::size_t index = 0; index < come.size(); ++index)
+                if (turns) pair(gone[index], come[index]);
+                else arrive(come[index], fresh(key, role(to_, come[index])));
+            gone.clear(), come.clear();
+        };
+        std::size_t i = 0, j = 0;
+        while (i < left.size() && j < right.size()) {
+            const double both = same(left[i], right[j]);
+            if (both > 0 && best[i * wide + j] == both + best[(i + 1) * wide + j + 1]) {
+                between();
+                pair(left[i++], right[j++]);
+            } else if (best[(i + 1) * wide + j] >= best[i * wide + j + 1]) {
+                gone.push_back(left[i++]);
+            } else {
+                come.push_back(right[j++]);
+            }
+        }
+        while (i < left.size()) gone.push_back(left[i++]);
+        while (j < right.size()) come.push_back(right[j++]);
+        between();
+    }
+
+    const text_math::Formula &from_, &to_;
+    std::vector<std::string>  from_keys_, to_keys_;
+};
+
+}  // namespace
+
 std::expected<Matched, FormulaFailure> match(const Typeset& from, const Typeset& to) {
-    // Each node's key: its address, except where a group of one at one end is a group of more at the other (b →
-    // b+c: `0.den` is b, then the row whose `0.den.0` is b): the lone one takes its place in the group, so the same
-    // term keeps its part.
-    const auto keys_of = [](const Typeset& mine, const Typeset& other) {
-        std::vector<std::string> keys;
-        std::vector<std::pair<std::string, std::string>> moves;  // an address prefix, the one it becomes
-        for (const auto& node : mine.tree.nodes) {
-            const auto* there = other.tree.find(node.address);
-            if (node.kind == text_math::Kind::row || !there || there->kind != text_math::Kind::row || there->children.empty()) continue;
-            const auto& first = other.tree.nodes[there->children.front()];
-            if (first.kind == node.kind && first.text == node.text) moves.emplace_back(node.address, first.address);
-        }
-        for (const auto& node : mine.tree.nodes) {
-            std::string key = node.address;
-            for (const auto& [prefix, becomes] : moves)
-                if (key == prefix || (key.starts_with(prefix) && key.size() > prefix.size() && key[prefix.size()] == '.' && !prefix.empty())) {
-                    key = becomes + key.substr(prefix.size());
-                    break;
-                }
-            keys.push_back(std::move(key));
-        }
-        return keys;
-    };
-    const auto from_keys = keys_of(from, to), to_keys = keys_of(to, from);
+    const auto [from_keys, to_keys] = Pairing(from.tree, to.tree).keys();
     const auto index_in = [](const std::vector<std::string>& keys, std::string_view key) -> std::optional<std::size_t> {
         const auto found = std::ranges::find(keys, key);
         if (found == keys.end()) return std::nullopt;
@@ -265,6 +382,7 @@ std::expected<Matched, FormulaFailure> match(const Typeset& from, const Typeset&
         start.local = {.tx = at_start[k].x - start_parent.x, .ty = at_start[k].y - start_parent.y};
         end.local = {.tx = at_end[k].x - end_parent.x, .ty = at_end[k].y - end_parent.y};
         if (in_from && in_to) {
+            out.addresses.emplace(key, std::pair{from.tree.nodes[*in_from].address, to.tree.nodes[*in_to].address});
             const bool same = start.local == end.local && same_contours(from.object.parts[*in_from].contours, to.object.parts[*in_to].contours);
             (same ? out.kept : out.changed).push_back(key);
         } else {
@@ -325,14 +443,15 @@ std::expected<Derivation, FormulaFailure> derive(std::span<const std::string> st
             const auto& box = formula.layout.nodes[static_cast<std::size_t>(node - formula.tree.nodes.data())];
             return Vec2{formula.options.origin.x + box.x, formula.options.origin.y + box.y};
         };
-        const auto drawn = terms(from);
+        const auto drawn = terms(from), drawn_next = terms(to);
         std::vector<std::string> moved;
         for (const auto* keys : {&matched->kept, &matched->changed})
             for (const std::string& key : *keys) {
-                if (!std::ranges::contains(drawn, key) && !std::ranges::contains(terms(to), key)) continue;  // a group: its terms say
-                const auto start = stage(from, key), end = stage(to, key);
-                const auto* before = from.tree.find(key);
-                const auto* after = to.tree.find(key);
+                const auto& [was, is] = matched->addresses.at(key);
+                if (!std::ranges::contains(drawn, was) && !std::ranges::contains(drawn_next, is)) continue;  // a group: its terms say
+                const auto start = stage(from, was), end = stage(to, is);
+                const auto* before = from.tree.find(was);
+                const auto* after = to.tree.find(is);
                 const bool same_glyphs = before && after &&
                     same_contours(from.object.parts[static_cast<std::size_t>(before - from.tree.nodes.data())].contours,
                                   to.object.parts[static_cast<std::size_t>(after - to.tree.nodes.data())].contours);
@@ -357,7 +476,7 @@ std::expected<Program, FormulaFailure> play(const Derivation& derivation, Object
         auto end = registry.capture(*to);
         if (!start || !end) return std::unexpected(failure(FormulaError::outline, "a step's object could not be captured"));
         parts.push_back(wait(options.hold));
-        parts.push_back(Program(anim::morph(*start, *end).duration(options.change).easing(options.easing)));
+        parts.push_back(Program(anim::morph(*start, *end, {.apart = 0.4}).duration(options.change).easing(options.easing)));
     }
     parts.push_back(wait(options.hold));
     return sequence(parts);

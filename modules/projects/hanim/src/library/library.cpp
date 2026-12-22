@@ -21,6 +21,7 @@ struct ObjectMorphData {
     std::vector<ShapeCubic> static_cubics;
     std::size_t cubic_count = 0;
     PointPath translation_path;
+    double apart=0;
     std::vector<PropertyChannelInfo> channels;
     std::vector<PropertyEndpoints> channel_values;
     std::vector<ChannelRun> channel_runs;
@@ -64,6 +65,7 @@ bool valid(MorphOptions options) noexcept {
         options.max_contours && options.max_contours <= (1u<<16) &&
         options.max_cubics && options.max_cubics <= (1u<<20) &&
         options.shape.point_path.valid() && options.translation_path.valid() && options.max_route_segments<=(1u<<20) &&
+        std::isfinite(options.apart) && options.apart>=0 && options.apart<1 &&
         std::isfinite(options.match.distance) && options.match.distance>=0 && std::isfinite(options.match.size) && options.match.size>=0;
 }
 struct CurveInput { ShapeContour view; std::vector<ShapeSegment> owned; };
@@ -420,6 +422,7 @@ compile(Input from, Input to, MorphOptions options, bool property_only = false) 
     }
     auto result=std::make_shared<detail::ObjectMorphData>();
     result->translation_path=options.translation_path;
+    result->apart=options.apart;
     result->ids.reserve(count); result->parts.reserve(count); result->states.reserve(count);
     for (std::size_t i=0;i<count;++i) {
         const auto& x=from.parts[i]; const auto& y=to.parts[matched[i]];
@@ -964,11 +967,17 @@ std::expected<FrameView,MorphFailure> PreparedObjectAnimation::sample_at(double 
     // core shape plans have already proved the numeric geometry domain.
     for (std::size_t i=0;i<data_->states.size();++i)
         if (!finite(transform(data_->states[i]))) return std::unexpected(failure(MorphError::nonfinite_transform,i));
+    // How far a part's fill is along: one that only comes or goes has its share of the course (MorphOptions::apart).
+    const auto filled=[&](const detail::MorphEndpoints& state) {
+        const bool from=state.from_fill && state.from_fill->a>0,to=state.to_fill && state.to_fill->a>0;
+        if(data_->apart<=0 || from==to)return u;
+        return std::clamp((from?u:u-data_->apart)/(1-data_->apart),0.,1.);
+    };
     for (std::size_t i=0;i<needed.parts;++i) {
         const auto& state=data_->states[i];
         // Caps, joins and the fill rule are the source's until the target is reached.
         const bool reached=u>=1;
-        output.parts[i]={data_->parts[i],transform(state),state.from_fill ? std::optional<Rgba>(lerp(*state.from_fill,*state.to_fill,u)) : std::nullopt,
+        output.parts[i]={data_->parts[i],transform(state),state.from_fill ? std::optional<Rgba>(lerp(*state.from_fill,*state.to_fill,filled(state))) : std::nullopt,
                          state.from_stroke ? std::optional<PartStroke>(PartStroke{lerp(state.from_stroke->color,state.to_stroke->color,u),
                                                                                   lerp(state.from_stroke->width,state.to_stroke->width,u),
                                                                                   (reached?state.to_stroke:state.from_stroke)->cap,

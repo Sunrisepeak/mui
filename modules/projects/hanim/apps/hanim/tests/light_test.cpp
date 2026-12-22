@@ -121,6 +121,17 @@ static UTest cases{"hanim.studio.light", [] {
         expect(std::ranges::equal(std::as_bytes(out.pixels()), std::as_bytes(back.pixels()))) << "sought back, the same bytes";
     };
 
+    "light that falls off slowly in the dark shows no bands: each level gives way to the next pixel by pixel"_test = [] {
+        auto film = opened(R"({"version": 1, "size": [512, 64], "background": ["#0a0e1a", "#000000"], "look": {"vignette": 0.2}, "objects": [{"id": "a", "shape": {"circle": 1}, "fill": "#000", "hidden": true, "at": [0, 0]}], "program": {"do": "wait", "duration": 1}})");
+        const auto picture = at(film, 0, 512, 64);
+        // Along a row a level that has no dither runs on for tens of pixels; the mean of a column still falls evenly.
+        int longest = 0, run = 1;
+        for (int x = 257; x < 480; ++x) run = picture.at(x, 32).b == picture.at(x - 1, 32).b ? run + 1 : 1, longest = std::max(longest, run);
+        expect(longest <= 12) << "one level for " << longest << " pixels";
+        const auto mean = [&](int left) { return light(picture, left, 0, left + 32, 64).blue / (32 * 64); };
+        for (int left = 256; left + 64 <= 480; left += 32) expect(mean(left + 32) < mean(left) + 0.05);
+    };
+
     "a look by its name is one look; the rest changed from it"_test = [] {
         const auto of = [](std::string_view look) {
             return hanim::document::read(std::format(R"({{"version": 1, "objects": [{{"id": "a", "shape": {{"circle": 4}}, "fill": "#fff"}}], "look": {}, "program": {{"do": "wait", "duration": 1}}}})", look), studio::extensions());

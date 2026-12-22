@@ -609,6 +609,9 @@ struct Tone {
     float exposure = 1;
     bool  filmic = false;
     bool  neutral = false;
+    // `Glow::show` alone: the step from one of the display's 256 levels to the next broken up by a pattern that stays where
+    // it is (interleaved gradient noise), so light that falls off slowly in the dark shows no bands. At most one level.
+    bool  dithered = false;
     [[nodiscard]] constexpr Vec3 of(Vec3 light) const noexcept {
         const Vec3 scaled = light * exposure;
         if (neutral) {

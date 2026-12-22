@@ -88,6 +88,26 @@ std::uint8_t encoded(float linear) noexcept {
     return table[static_cast<std::size_t>(held * 4095.0f + 0.5f)];
 }
 
+// Linear light to sRGB, 0 to 255, by a table over the light's root — fine where the curve is steep.
+float shown_as(float linear) noexcept {
+    static const std::array<float, 4097> table = [] {
+        std::array<float, 4097> made{};
+        for (std::size_t index = 0; index < made.size(); ++index) {
+            const double root = static_cast<double>(index) / 4096.0, value = root * root;
+            made[index] = static_cast<float>(255 * (value <= 0.0031308 ? 12.92 * value : 1.055 * math::det::pow(value, 1.0 / 2.4) - 0.055));
+        }
+        return made;
+    }();
+    const float place = std::sqrt(linear >= 0 ? (linear <= 1 ? linear : 1) : 0) * 4096.0f;
+    const auto  index = std::min(static_cast<std::size_t>(place), std::size_t{4095});
+    return table[index] + (table[index + 1] - table[index]) * (place - static_cast<float>(index));
+}
+// Interleaved gradient noise (Jimenez, 2014): 0 to 1, as unlike its neighbours as it can be, the same at a pixel in every frame.
+float unevenly(int x, int y) noexcept {
+    const float along = 0.06711056f * static_cast<float>(x) + 0.00583715f * static_cast<float>(y), part = 52.9829189f * (along - std::floor(along));
+    return part - std::floor(part);
+}
+
 // A light as the pixels use it.
 struct Lamp {
     scene::LightKind kind = scene::LightKind::sun;
@@ -1716,6 +1736,12 @@ Glow::Told Glow::show(std::span<const Vec3> light, int width, int height, const 
         Vec3 shown = light[pixel];
         if (spreads) shown = shown + spread_[pixel] * bloom.strength;
         if (tone.filmic || tone.neutral || tone.exposure != 1) shown = tone.of(shown);
+        if (tone.dithered) {
+            const float step = unevenly(static_cast<int>(pixel % static_cast<std::size_t>(width)), static_cast<int>(pixel / static_cast<std::size_t>(width)));
+            const auto level = [&](float linear) { return static_cast<std::uint8_t>(std::min(255.0f, shown_as(linear) + step)); };
+            colour[pixel * 4] = level(shown.x), colour[pixel * 4 + 1] = level(shown.y), colour[pixel * 4 + 2] = level(shown.z), colour[pixel * 4 + 3] = 255;
+            continue;
+        }
         colour[pixel * 4] = encoded(shown.x), colour[pixel * 4 + 1] = encoded(shown.y), colour[pixel * 4 + 2] = encoded(shown.z), colour[pixel * 4 + 3] = 255;
     }
     return told;

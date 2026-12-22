@@ -1034,7 +1034,7 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
                 }
         std::vector<std::uint8_t> shown;
         // What spreads falls away as light in a lens does: near it, about it and far from it, each wider and fainter.
-        const mrender::mesh::Tone tone{.exposure = static_cast<float>(look.exposure), .neutral = d.stage.has_value()};
+        const mrender::mesh::Tone tone{.exposure = static_cast<float>(look.exposure), .neutral = d.stage.has_value(), .dithered = true};
         if (look.bloom_radius > 0) {
             const std::vector<mlibs::math::Vec3> sharp = light;
             for (const auto& [wide, share] : {std::pair{0.35, 0.5}, std::pair{1.0, 0.32}, std::pair{2.8, 0.18}}) {

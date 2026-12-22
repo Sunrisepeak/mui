@@ -238,6 +238,8 @@ struct CharacterSpec {
         Goal at;
         double mix = 1, most = 1.2217304763960306;  // radians (the document says degrees: 70)
         Vec3 facing{0, 0, 1};               // which way it looks at rest, in the file's space
+        std::optional<double> start, until;  // from when, and until when (none: always)
+        double fade = 0.4;                   // the seconds it is come to and left in
     };
     struct Reach {
         std::string name, joint;
@@ -245,6 +247,8 @@ struct CharacterSpec {
         Goal to;
         double mix = 1;
         Vec3 pole{0, 0, 1};                 // which way a straight limb bends, in the file's space
+        std::optional<double> start, until;  // from when, and until when (none: always)
+        double fade = 0.4;                   // the seconds it is come to and left in
     };
     std::vector<Play> plays;
     std::vector<Turn> turns;

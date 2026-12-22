@@ -238,9 +238,8 @@ void SceneViewport::ensure_picture(mlibs::rhi::Device* device) const {
     assets.meshes = shapes_.meshes();
     assets.materials = materials_;
     if (source_) assets.textures = source_->textures;
-    // Four looks a pixel, as the device takes; one while something is dragged, five times sooner, and four again as it is let go.
     mrender::mesh::Options options = options_of_frame();
-    options.samples = drag_.kind == Drag::Kind::none ? 4 : 1;
+    options.samples = 4;  // as the device takes; while something is dragged too (D-415: nothing is drawn roughly first)
     pass_.draw(world_, seen_, view, assets, targets_, options);
     if (props.grid) ov::paint_grid(targets_.colour, width, height, view, grid_of_frame(), {.width = width, .height = height, .values = targets_.depth, .reversed = true});
     pixels_.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
@@ -674,7 +673,6 @@ bool SceneViewport::on_event(EventContext& ctx, const InputEvent& e) {
     }
     if ((pointer->kind == PointerKind::up || pointer->kind == PointerKind::cancel) && drag_.kind != Drag::Kind::none) {
         const Drag done = std::exchange(drag_, {});
-        if (!drawn_on_device()) ++revision_;  // looked at once a pixel while it was held: again, four times
         services().release_pointer();
         if (done.kind == Drag::Kind::orbit && pointer->kind == PointerKind::up && distance_between(at, done.from) < 3 && chosen()) choose("");
         if (done.kind == Drag::Kind::handle) {

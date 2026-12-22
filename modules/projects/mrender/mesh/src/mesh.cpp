@@ -149,6 +149,7 @@ struct Raster {
     const Texture* thick = nullptr;
     Material       own;         // the draw's material as it says, before any picture
     std::vector<Laid>* laid = nullptr;  // the draw is seen through: its samples are kept here, to be laid over the frame
+    Looks*         looks = nullptr;     // each pixel looked at in four places: what each of them has, or none
     float          shaded = 1;  // the share of the light from everywhere the shade picture lets through here
     bool           turned_over = false;  // the instance's place mirrors it: its triangles go round the other way as seen
     bool           coloured = false;     // the mesh has a colour at each corner
@@ -517,21 +518,53 @@ struct Raster {
         const auto edge = [&](int a, int b, double px, double py) { return (x[b] - x[a]) * (py - y[a]) - (y[b] - y[a]) * (px - x[a]); };
         const auto owns = [&](int a, int b) { return y[b] < y[a] || (y[b] == y[a] && x[b] > x[a]); };
         const std::array<bool, 3> owned{owns(1, 2), owns(2, 0), owns(0, 1)};
+        const auto covers = [&](const std::array<double, 3>& weight) {
+            return (weight[0] > 0 || (weight[0] == 0 && owned[0])) && (weight[1] > 0 || (weight[1] == 0 && owned[1])) && (weight[2] > 0 || (weight[2] == 0 && owned[2]));
+        };
+        const auto depth_of = [&](const std::array<double, 3>& weight) {
+            return static_cast<float>(weight[0] / area) * z[0] + static_cast<float>(weight[1] / area) * z[1] + static_cast<float>(weight[2] / area) * z[2];
+        };
+        const auto nearer = [&](float depth, float there) { return options.reversed_depth ? depth > there : depth < there; };
+        // How each edge's weight at a pixel's four places differs from its middle's.
+        std::array<std::array<double, 3>, 4> beside{};
+        if (looks)
+            for (std::size_t place = 0; place < 4; ++place) {
+                const double dx = looks_of_four[place].x * 256.0, dy = looks_of_four[place].y * 256.0;
+                const auto differs = [&](int a, int b) { return (x[b] - x[a]) * dy - (y[b] - y[a]) * dx; };
+                beside[place] = {differs(1, 2), differs(2, 0), differs(0, 1)};
+            }
         for (int row = top; row <= bottom; ++row) {
-            const double py = row * 256.0 + 128.0;
+            const double middle_y = row * 256.0 + 128.0;
             for (int column = left; column <= right; ++column) {
-                const double px = column * 256.0 + 128.0;
-                const std::array<double, 3> weight{edge(1, 2, px, py), edge(2, 0, px, py), edge(0, 1, px, py)};
-                bool in = true;
-                for (int index = 0; index < 3; ++index) in = in && (weight[index] > 0 || (weight[index] == 0 && owned[index]));
-                if (!in) continue;
-                const std::array<float, 3> share{static_cast<float>(weight[0] / area), static_cast<float>(weight[1] / area), static_cast<float>(weight[2] / area)};
-                const float depth = share[0] * z[0] + share[1] * z[1] + share[2] * z[2];
+                const double middle_x = column * 256.0 + 128.0;
+                std::array<double, 3> weight{edge(1, 2, middle_x, middle_y), edge(2, 0, middle_x, middle_y), edge(0, 1, middle_x, middle_y)};
                 const std::size_t pixel = static_cast<std::size_t>(row) * out.width + column;
-                if (options.reversed_depth ? !(depth > out.depth[pixel]) : !(depth < out.depth[pixel])) {
-                    ++stats.hidden;
+                const bool in = covers(weight);
+                if (!in && !looks) continue;
+                // Whose the pixel is, how deep and which way it faces is its middle's to say; its light, that of the places in it.
+                const bool middle = in && nearer(depth_of(weight), out.depth[pixel]);
+                std::uint8_t places = 0;
+                std::array<float, 4> depths{};
+                if (looks)
+                    for (std::size_t place = 0; place < 4; ++place) {
+                        const std::array<double, 3> there{weight[0] + beside[place][0], weight[1] + beside[place][1], weight[2] + beside[place][2]};
+                        if (!covers(there)) continue;
+                        depths[place] = depth_of(there);
+                        if (nearer(depths[place], looks->depth[pixel][place])) places = static_cast<std::uint8_t>(places | 1u << place);
+                    }
+                if (!middle && places == 0) {
+                    stats.hidden += in;
                     continue;
                 }
+                // Worked out once, at the middle; where the triangle has not got it, at the first of the places it has.
+                double px = middle_x, py = middle_y;
+                if (!in) {
+                    const auto first_place = static_cast<std::size_t>(std::countr_zero(places));
+                    for (std::size_t index = 0; index < 3; ++index) weight[index] += beside[first_place][index];
+                    px += looks_of_four[first_place].x * 256.0, py += looks_of_four[first_place].y * 256.0;
+                }
+                const std::array<float, 3> share{static_cast<float>(weight[0] / area), static_cast<float>(weight[1] / area), static_cast<float>(weight[2] / area)};
+                const float depth = share[0] * z[0] + share[1] * z[1] + share[2] * z[2];
                 // What varies across the surface varies with 1/w across the screen.
                 const std::array<float, 3> scaled{share[0] * inverse[0], share[1] * inverse[1], share[2] * inverse[2]};
                 const float whole = 1.0f / (scaled[0] + scaled[1] + scaled[2]);
@@ -708,10 +741,18 @@ struct Raster {
                 }
                 if (laid) {
                     ++stats.through;
-                    laid->push_back({{static_cast<std::uint32_t>(pixel), id, depth, std::min(hides, 1.0f)}, colour});
+                    // (Of a pixel it covers in part, it hides so much less.)
+                    const float covered = looks ? 0.25f * static_cast<float>(std::popcount(places)) : 1.0f;
+                    if (covered > 0) laid->push_back({{static_cast<std::uint32_t>(pixel), id, depth, std::min(hides, 1.0f) * covered}, colour});
                     continue;
                 }
-                out.depth[pixel] = depth, out.normal[pixel] = normal, out.velocity[pixel] = moved, out.ids[pixel] = id, out.light[pixel] = colour, out.clear[pixel] = clear;
+                if (middle) out.depth[pixel] = depth, out.normal[pixel] = normal, out.velocity[pixel] = moved, out.ids[pixel] = id;
+                if (looks) {
+                    for (std::size_t place = 0; place < 4; ++place)
+                        if (places >> place & 1u) looks->depth[pixel][place] = depths[place], looks->light[pixel][place] = colour, looks->clear[pixel][place] = clear;
+                    continue;
+                }
+                out.light[pixel] = colour, out.clear[pixel] = clear;
                 out.colour[pixel * 4] = encoded(colour.x), out.colour[pixel * 4 + 1] = encoded(colour.y), out.colour[pixel * 4 + 2] = encoded(colour.z), out.colour[pixel * 4 + 3] = 255;
             }
         }
@@ -1035,44 +1076,12 @@ std::optional<geom::RayHit> meet(const geom::Ray& ray, const geom::Mesh& mesh, c
 }
 
 void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, const Assets& assets, Targets& out, const Options& options) {
-    if (options.samples < 4) return look(scene, extracted, view, assets, out, options);
-    // The looks beside the middle first: what is told of the frame, and kept for the next one's velocity, is the middle's.
-    Options one = options;
-    one.samples = 1;
-    beside_.resize(out.width, out.height);
-    std::vector<std::array<std::uint16_t, 4>> colour(static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.height));
-    std::vector<Vec3> light(colour.size());
-    std::vector<float> clear(colour.size());
-    const std::vector<Id> before_ids = before_ids_;
-    const std::vector<Mat4> before_world = before_world_;
-    const Mat4 before_clip = before_clip_;
-    const bool remembered = remembered_;
-    for (const Vec2 place : looks_of_four) {
-        one.jitter = {options.jitter.x + place.x, options.jitter.y + place.y};
-        look(scene, extracted, view, assets, beside_, one);
-        for (std::size_t pixel = 0; pixel < colour.size(); ++pixel) {
-            for (std::size_t channel = 0; channel < 4; ++channel) colour[pixel][channel] = static_cast<std::uint16_t>(colour[pixel][channel] + beside_.colour[pixel * 4 + channel]);
-            light[pixel] = light[pixel] + beside_.light[pixel] * 0.25f;
-            clear[pixel] += beside_.clear[pixel] * 0.25f;
-        }
-    }
-    before_ids_ = before_ids, before_world_ = before_world, before_clip_ = before_clip, remembered_ = remembered;
-    one.jitter = options.jitter;
-    look(scene, extracted, view, assets, out, one);
-    for (std::size_t pixel = 0; pixel < colour.size(); ++pixel) {
-        // As a device's own mean of four, to the nearest.
-        for (std::size_t channel = 0; channel < 4; ++channel) out.colour[pixel * 4 + channel] = static_cast<std::uint8_t>((colour[pixel][channel] + 2) / 4);
-        out.light[pixel] = light[pixel];
-        out.clear[pixel] = clear[pixel];
-    }
-}
-
-void Pass::look(const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, const Assets& assets, Targets& out, const Options& options) {
     last_ = {};
     out.draws.assign(extracted.draws.begin(), extracted.draws.end());
     const std::size_t pixels = static_cast<std::size_t>(out.width) * out.height;
     if (out.depth.size() != pixels) out.resize(out.width, out.height);
-    std::ranges::fill(out.depth, options.reversed_depth ? 0.0f : 1.0f);
+    const float empty_depth = options.reversed_depth ? 0.0f : 1.0f;  // nothing drawn there
+    std::ranges::fill(out.depth, empty_depth);
     std::ranges::fill(out.normal, Vec3{}), std::ranges::fill(out.velocity, Vec2{0, 0}), std::ranges::fill(out.ids, Pixel{}), std::ranges::fill(out.light, options.background);
     out.through.clear(), laid_.clear();
     std::ranges::fill(out.clear, options.environment.on && options.environment.behind && options.environment.picture ? 0.0f : 1.0f);
@@ -1111,39 +1120,74 @@ void Pass::look(const scene::Scene& scene, const scene::Extracted& extracted, co
     Raster raster{out, options, last_, std::span(lamps).first(lamp_count), casters_, {}, {}, true, aside};
     raster.fog = options.fog.density > 0 && camera.has_value();
     if (camera) raster.eye = math::point(*camera, {0, 0, 0});
+    if (options.samples >= 4) {
+        looks_.depth.assign(pixels, {empty_depth, empty_depth, empty_depth, empty_depth});
+        looks_.light.resize(pixels), looks_.clear.resize(pixels);
+        raster.looks = &looks_;
+    }
 
     // Everything whole first; then what lets light through, over the light of what is behind it; then the surfaces
     // seen through, their samples kept to be laid over it.
     raster.clip = clip, raster.behind = nullptr;
     const auto stage_of = [](const Material& material) { return material.see_through ? 2 : material.transmission > 0 ? 1 : 0; };
-    // The background through the fog: a surface infinitely far along each pixel's own ray — the picture of the
-    // surroundings there, where that is what is behind.
-    const auto paint_background = [&] {
+    // The background at a pixel: the frame's own, or through the fog a surface infinitely far along the pixel's ray — the
+    // picture of the surroundings there, where that is what is behind.
     const bool pictured_behind = options.environment.on && options.environment.picture && options.environment.behind;
-    if (const std::optional<Mat4> back = raster.fog || pictured_behind ? math::inverse(clip) : std::nullopt) {
+    const std::optional<Mat4> back_from = raster.fog || pictured_behind ? math::inverse(clip) : std::nullopt;
+    const float open = pictured_behind ? 0.0f : 1.0f;  // how much of the background shows where nothing is drawn (`Targets::clear`)
+    const auto background_at = [&](int column, int row) {
+        if (!back_from) return options.background;
+        const Vec3 through_pixel = math::point(*back_from, {(static_cast<float>(column) + 0.5f) / static_cast<float>(out.width) * 2 - 1, 1 - (static_cast<float>(row) + 0.5f) / static_cast<float>(out.height) * 2, 0.5f});
+        const Vec3 to = through_pixel - raster.eye;
+        const float apart = math::length(to);
+        if (!(apart > 0)) return options.background;
+        const Vec3 way = to * (1.0f / apart);
+        const Vec3 far = pictured_behind ? options.environment.picture->toward(way) : options.background;
+        const float share = raster.fog ? through(options.fog, raster.eye, way, std::numeric_limits<float>::infinity()) : 1.0f;
+        return raster.fog ? options.fog.colour + (far - options.fog.colour) * share : far;
+    };
+    // What is drawn so far as a picture: the background where nothing is, and of a pixel's four places the mean — of the
+    // colours as the display takes them for the colour, to the nearest, as a device's own mean of four.
+    const auto shown_so_far = [&](bool first_time) {
         for (int row = 0; row < out.height; ++row)
             for (int column = 0; column < out.width; ++column) {
                 const std::size_t pixel = static_cast<std::size_t>(row) * out.width + column;
-                if (out.ids[pixel].draw != none) continue;
-                const Vec3 through_pixel = math::point(*back, {(static_cast<float>(column) + 0.5f) / static_cast<float>(out.width) * 2 - 1,
-                                                               1 - (static_cast<float>(row) + 0.5f) / static_cast<float>(out.height) * 2, 0.5f});
-                const Vec3 to = through_pixel - raster.eye;
-                const float apart = math::length(to);
-                if (!(apart > 0)) continue;
-                const Vec3 way = to * (1.0f / apart);
-                const Vec3 far = pictured_behind ? options.environment.picture->toward(way) : options.background;
-                const float share = raster.fog ? through(options.fog, raster.eye, way, std::numeric_limits<float>::infinity()) : 1.0f;
-                const Vec3 colour = raster.fog ? options.fog.colour + (far - options.fog.colour) * share : far;
-                out.light[pixel] = colour;
-                out.colour[pixel * 4] = encoded(colour.x), out.colour[pixel * 4 + 1] = encoded(colour.y), out.colour[pixel * 4 + 2] = encoded(colour.z);
-                if (raster.fog) ++last_.fogged;
+                const auto put = [&](std::size_t channel, int level) { out.colour[pixel * 4 + channel] = static_cast<std::uint8_t>(level); };
+                if (!raster.looks) {
+                    if (!back_from || out.ids[pixel].draw != none || !first_time) continue;
+                    const Vec3 colour = background_at(column, row);
+                    out.light[pixel] = colour;
+                    put(0, encoded(colour.x)), put(1, encoded(colour.y)), put(2, encoded(colour.z));
+                    if (raster.fog) ++last_.fogged;
+                    continue;
+                }
+                const std::array<float, 4>& depth = looks_.depth[pixel];
+                const std::array<Vec3, 4>& lights = looks_.light[pixel];
+                if (depth[0] != empty_depth && depth[1] != empty_depth && depth[2] != empty_depth && depth[3] != empty_depth && lights[0] == lights[1] && lights[1] == lights[2] && lights[2] == lights[3]) {
+                    out.light[pixel] = lights[0], out.clear[pixel] = looks_.clear[pixel][0];  // one surface has it whole
+                    put(0, encoded(lights[0].x)), put(1, encoded(lights[0].y)), put(2, encoded(lights[0].z));
+                    continue;
+                }
+                Vec3 light{}, behind{};
+                float clear = 0;
+                std::array<int, 3> level{};
+                bool worked_out = false;
+                for (std::size_t place = 0; place < 4; ++place) {
+                    const bool drawn = depth[place] != empty_depth;
+                    if (!drawn && !worked_out) behind = background_at(column, row), worked_out = true, last_.fogged += raster.fog && first_time;
+                    const Vec3 colour = drawn ? lights[place] : behind;
+                    light = light + colour * 0.25f, clear += (drawn ? looks_.clear[pixel][place] : open) * 0.25f;
+                    level[0] += encoded(colour.x), level[1] += encoded(colour.y), level[2] += encoded(colour.z);
+                }
+                out.light[pixel] = light, out.clear[pixel] = clear;
+                for (std::size_t channel = 0; channel < 3; ++channel) put(channel, (level[channel] + 2) / 4);
             }
-    }
     };
 
     for (const int stage : {0, 1, 2}) {
     // What is whole is drawn: the background behind it now, so that what lets light through sees it.
-    if (stage == 1) paint_background();
+    if (stage == 1) shown_so_far(true);
+    if (stage == 2 && raster.looks && raster.behind) shown_so_far(false);  // with what lets light through
     for (std::uint32_t number = 0; number < extracted.draws.size() && pixels; ++number) {
         const scene::Draw& draw = extracted.draws[number];
         if (draw.instance >= instances.size() || draw.mesh >= assets.meshes.size() || !assets.meshes[draw.mesh] || draw.material >= assets.materials.size()) {

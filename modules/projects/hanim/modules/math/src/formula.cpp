@@ -221,7 +221,8 @@ private:
         if (a.kind != b.kind) return 0;
         if (alike(left, right)) return a.kind == Kind::space ? 0.25 : relation(a) ? 8 : 3;
         if (a.kind == Kind::atom || a.kind == Kind::space || a.kind == Kind::operator_ || a.text != b.text || a.children.empty() || b.children.empty()) return 0;
-        return alike(a.children.front(), b.children.front()) ? 2 : 0.5;
+        const std::uint32_t base = a.children.front(), other = b.children.front();
+        return base != text_math::no_node && other != text_math::no_node && alike(base, other) ? 2 : 0.5;
     }
 
     // One of `to` that `from` has not, and all under it.

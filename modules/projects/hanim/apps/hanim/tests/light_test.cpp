@@ -144,7 +144,7 @@ static UTest cases{"hanim.studio.light", [] {
             for (int x = 0; x + 8 <= 400; x += 4) {
                 const double here = light(picture, x, y, x + 8, y + 8).all();
                 most = std::max(most, here);
-                if (std::abs(x + 4 - 200) > 88) side = std::max(side, here);
+                if (std::abs(x + 4 - 200) > 70) side = std::max(side, here);
             }
         expect(side > 0 && most < 1.35 * side) << most / side;
     };

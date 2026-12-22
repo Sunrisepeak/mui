@@ -63,7 +63,23 @@ std::string rule_json(const meng::agent::control::Rule& rule) {
                        rule.good.empty() ? std::string() : std::format(",\"good\":{}", rule.good));
 }
 
-// Briefly: what it is and the tasks to begin with (its catalog's guide), then each operation's name, effect and a line.
+std::string describing_task(std::string_view task) { return std::format("{{\"op\":\"describe\",\"task\":{}}}", json_text(task)); }
+
+// A summary's first clause: what an index says of an operation. The rest is told with the operation whole.
+std::string_view clause_of(std::string_view summary) {
+    std::size_t end = summary.size();
+    for (const std::string_view at : {": ", "; ", " (", " — ", ". "}) end = std::min(end, summary.find(at, 12));
+    return summary.substr(0, end);
+}
+
+// A task: its doc with the first of a subject, which a reader begins with, and with one asked for by its name.
+std::string task_json(const meng::agent::control::Task& task, bool with_doc) {
+    return std::format("{{\"name\":{},\"summary\":{},{}\"steps\":{}}}", json_text(task.name), json_text(task.summary),
+                       with_doc && !task.doc.empty() ? std::format("\"doc\":{},", json_text(task.doc)) : std::string(), requests(task.steps));
+}
+
+// Briefly, for a reader that knows nothing yet: what it is, the tasks to begin with (its catalog's guide; the first one
+// told whole), each operation's name, effect and first clause — and the requests that tell a task or an operation whole.
 std::string brief(Subject& subject) {
     const meng::agent::control::Guide guide = subject.guide();
     std::string out = "{";
@@ -73,9 +89,7 @@ std::string brief(Subject& subject) {
     if (!guide.tasks.empty()) {
         out += "\"tasks\":[";
         for (std::size_t index = 0; index < guide.tasks.size(); ++index) {
-            const meng::agent::control::Task& task = guide.tasks[index];
-            out += std::format("{}{{\"name\":{},\"summary\":{},{}\"steps\":{}}}", index ? "," : "", json_text(task.name), json_text(task.summary),
-                               task.doc.empty() ? std::string() : std::format("\"doc\":{},", json_text(task.doc)), requests(task.steps));
+            out += (index ? "," : "") + task_json(guide.tasks[index], index == 0);
         }
         out += "],";
     }
@@ -90,9 +104,13 @@ std::string brief(Subject& subject) {
         if (!first) out += ',';
         first = false;
         out += std::format("{{\"name\":{},\"effect\":{},\"summary\":{}{}}}", json_text(entry.operation.name), json_text(openas::name(entry.operation.effect)),
-                           json_text(entry.summary), entry.terminal ? ",\"terminal\":true" : "");
+                           json_text(clause_of(entry.summary)), entry.terminal ? ",\"terminal\":true" : "");
     }
-    out += "]}";
+    out += "],\"next\":[";
+    if (guide.tasks.size() > 1) out += way_out("a task told whole: how it is done, and what to look at", describing_task(guide.tasks[1].name)) + ",";
+    const auto operations = subject.operations();
+    if (!operations.empty()) out += way_out("an operation told whole: its parameters, what it answers, its examples", std::format("{{\"op\":\"describe\",\"operation\":{}}}", json_text(operations.front().operation.name))) + ",";
+    out += way_out("what answers an intent, in words", R"({"op":"find","q":"what you want to do"})") + "]}";
     return out;
 }
 
@@ -590,12 +608,27 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         answer.result();
         return;
     }
-    // `describe`: what one of ours can do, in tiers — a subject briefly, one operation whole, the whole listing.
+    // `describe`: what one of ours can do, in tiers — a subject briefly, one task or one operation whole, the whole listing.
     if (request.op == "describe") {
         const auto operation = request["operation"].text();
         const auto named = request["subject"].text();
         Subject* candidate = nullptr;
         const std::vector<Subject*> all = reachable();
+        if (const auto wanted = request["task"].text()) {
+            std::string names;
+            for (Subject* each : all) {
+                if (named && each->name() != *named) continue;
+                for (const meng::agent::control::Task& task : each->guide().tasks) {
+                    if (task.name == *wanted) {
+                        answer.data(with_member(with_member(task_json(task, true), "subject", each->name()), "through", through(*each, "<operation>")));
+                        return answer.result();
+                    }
+                    names += std::format("{}{}", names.empty() ? "" : ", ", task.name);
+                }
+            }
+            return answer.fail(openas::error_code::not_found, std::format("no task here is named `{}` (those there are: {})", *wanted, names), openas::exit_code::failed,
+                               ways({way_out("who is here, each with its tasks", who_is_here), way_out("what answers an intent, in words", R"({"op":"find","q":"what you want to do"})")}));
+        }
         // An operation is found by its whole name in whichever subject lists it (as one is run); a subject by its name.
         for (Subject* each : all) {
             if (named) {
@@ -617,7 +650,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
             if (operation)
                 return answer.fail(openas::error_code::not_found, std::format("no subject here has an operation `{}` (ask `subjects`)", *operation),
                                    openas::exit_code::failed, nearest(all, *operation));
-            return answer.fail(openas::error_code::invalid_argument, "`describe` says which: a `subject`, or an `operation` by its whole name", openas::exit_code::failed, here);
+            return answer.fail(openas::error_code::invalid_argument, "`describe` says which: a `subject`, a `task`, or an `operation` by its whole name", openas::exit_code::failed, here);
         }
         if (operation) {
             const auto entries = candidate->operations();

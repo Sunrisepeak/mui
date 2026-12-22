@@ -579,7 +579,12 @@ int headless(AppSpec app, const RunOptions& o, const std::shared_ptr<AgentAccess
 
 }  // namespace
 
-int run(AppSpec app, const RunOptions& o) {
+int run(AppSpec given, const RunOptions& o) {
+    // A page's loop leaves main by unwinding its stack (omui.host.web's Web::run), and native wasm exceptions run every
+    // destructor on the way: the application is held off the stack, and on a page never destroyed.
+    auto held = std::make_unique<AppSpec>(std::move(given));
+    AppSpec& app = *held;
+    if constexpr (mcpplibs::os::is_emscripten) (void)held.release();
     // What this program was built with, installed before any host is made — a window, the page, or none (the
     // generated unit: build.mcpp; a second run in one process installs nothing more).
     hosting::install_services();

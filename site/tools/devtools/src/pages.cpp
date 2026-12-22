@@ -170,6 +170,7 @@ int split(const fs::path& root, const fs::path& given, const std::vector<std::st
     // What Emscripten's wasm32 output uses: wasm-split must read and write the same features (and
     // none newer, as compact imports, that browsers reject).
     const std::vector<std::string> features{"--enable-bulk-memory",
+                                            "--enable-exception-handling",
                                             "--enable-bulk-memory-opt",
                                             "--enable-nontrapping-float-to-int",
                                             "--enable-sign-ext",

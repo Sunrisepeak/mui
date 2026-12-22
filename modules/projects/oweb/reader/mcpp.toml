@@ -52,6 +52,11 @@ debug      = false
 ndebug     = true
 trim_paths = true
 
+# The page's exceptions are WebAssembly's own (Chrome 95, Firefox 100, Safari 15.2): no `invoke_*` trampoline in
+# JavaScript around a call that may throw, a smaller program and launcher.
+[target.'cfg(os = "emscripten")'.abi]
+exceptions = "wasm"
+
 [dependencies]
 omui.sdk   = { path = "../../omui/sdk", default-features = false, features = ["app", "no-aat-text"] }  # no runtime generation: it draws documents; its three faces carry OpenType layout
 omui.core  = { path = "../../omui/core" }

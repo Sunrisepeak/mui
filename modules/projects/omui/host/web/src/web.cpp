@@ -710,8 +710,10 @@ void Web::quit(int code) {
 
 int Web::run() {
     Impl& d = *impl_;
-    // The page's loop: on the Web this does not return (the stack, and this
-    // host on it, stay as they are while the page runs).
+    // The page's loop: on the Web this does not return. Emscripten leaves main
+    // by unwinding it with a JavaScript exception, which runs no destructor
+    // with JavaScript exceptions and every one with native wasm exceptions: what
+    // a page keeps is held off main's stack (omui::run, the player).
     if (d.opened && page::loop(&tick, &d)) return d.exit_code;
     while (!d.quitting) {
         if (!d.step(true)) std::this_thread::sleep_for(std::chrono::milliseconds(4));

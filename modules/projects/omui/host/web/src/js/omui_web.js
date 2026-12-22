@@ -1389,10 +1389,11 @@ addToLibrary({
     return stringToNewUTF8(v);
   },
   // The program's arguments as the page's loader gave them (the switches of its address, #/dark), without their
-  // dashes, a space apart.
+  // dashes, a space apart. `main`'s caller puts the program's name first in that same array: not a switch.
   omui_web_switches__deps: ['$stringToNewUTF8'],
   omui_web_switches: function () {
-    return stringToNewUTF8(programArgs.map(function (a) { return String(a).replace(/^--/, ''); }).join(' '));
+    var given = programArgs.slice(programArgs[0] === thisProgram ? 1 : 0);
+    return stringToNewUTF8(given.map(function (a) { return String(a).replace(/^--/, ''); }).join(' '));
   },
   omui_web_matches__deps: ['$UTF8ToString'],
   omui_web_matches: function (media) {

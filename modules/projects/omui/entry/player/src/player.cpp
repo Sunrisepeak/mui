@@ -638,8 +638,17 @@ int player_main(int argc, char** argv, void (*components)()) {
             return design(*verb, std::move(args));
         }
     }
-    std::optional<player::Player> p;
-    std::optional<Watch> linking;  // a release's designer, waiting for the person's agent
+    // The player and a release's designer waiting for the person's agent. A page's loop leaves main by unwinding its
+    // stack, and native wasm exceptions run every destructor on the way: they are held off the stack, on a page never
+    // destroyed (omui::run holds the application so).
+    struct Held {
+        std::optional<player::Player> p;
+        std::optional<Watch>          linking;
+    };
+    auto held = std::make_unique<Held>();
+    auto& p = held->p;
+    auto& linking = held->linking;
+    if constexpr (mcpplibs::os::is_emscripten) (void)held.release();
     AppSpec app{.components = nullptr};  // registered above (not the default's, which would carry every component)
     app.id = m->id;
     app.title = m->title;

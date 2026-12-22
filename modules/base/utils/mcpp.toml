@@ -40,13 +40,19 @@ sources = ["src/*/*.cppm", "src/*/*.cpp"]
 # time's conversions are the same bits everywhere (lint `determinism`).
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
-# What the target can do, as constants (mlibs.testing:target): the Web row runs
-# no threads.
+# What the target can do, as constants (mlibs.testing:target), and a thread with a stack of its own size: the Web row
+# runs no threads.
 [target.'cfg(not(os = "emscripten"))'.build]
 sources = ["src/testing/targets/threads.cppm"]
 
+[target.'cfg(any(os = "linux", os = "macos", os = "android"))'.build]
+sources = ["src/testing/native/posix/stack.cpp"]
+
+[target.'cfg(os = "windows")'.build]
+sources = ["src/testing/native/windows/stack.cpp"]
+
 [target.'cfg(os = "emscripten")'.build]
-sources = ["src/testing/targets/web.cppm"]
+sources = ["src/testing/targets/web.cppm", "src/testing/native/web/stack.cpp"]
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

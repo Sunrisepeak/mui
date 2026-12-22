@@ -3,13 +3,14 @@
 // and what a test checks.
 //
 // An object is its id (a word without `.` or `/`), a mesh (`box`, `sphere`, `cylinder`, `plane`: unit-sized; or a
-// number: the owner's own, `Viewport::use`), a colour or the owner's material number, and its place `position`, its
+// number: the owner's own, `Viewport::use`; or a region of the plane by its outline, so thick: `Given`), a colour or the owner's material number, and its place `position`, its
 // turn `rotation` (a quaternion x, y, z, w) and its size `scale`. A turn is a quaternion so that a turn made and taken
 // back is the very bits it was.
 export module omui.ui.viewport:model;
 
 import std;
 import omui.core;
+import mlibs.geom;
 import mlibs.math;
 
 export namespace omui::viewport {
@@ -22,10 +23,20 @@ using mlibs::math::Vec3d;
 enum class Builtin : std::uint8_t { box, sphere, cylinder, plane };
 inline constexpr std::size_t builtin_meshes = 4;
 
+// A shape said in the scene itself: a region of the x–y plane as text (`mlibs.geom`'s `text_of` and `names_of`: SVG path
+// data, its arcs circles, and the part each edge is of), `thickness` along +z; 0: flat.
+struct Given {
+    std::string              path;
+    std::vector<std::string> parts;
+    double                   thickness = 0;
+    std::shared_ptr<const mlibs::geom::Shape> shape;  // what it says, made once as it is read
+};
+
 struct Object {
     std::string  id, name;
-    // One of the four unit meshes (`builtin`), or the owner's mesh number (`mesh` when `builtin` is not set).
+    // One of the four forms (`builtin`), else the shape said here (`given`), else the owner's number (`mesh`).
     std::optional<Builtin>       builtin = Builtin::box;
+    std::optional<Given>         given;
     std::uint32_t                mesh = 0;
     std::optional<std::uint32_t> material;          // the owner's; none: `colour`
     Vec3         colour{0.72f, 0.72f, 0.74f};
@@ -52,7 +63,8 @@ struct Scene {
 
 // A scene from a value, a problem coming with its place (`objects[2].position: three numbers`); an empty or null value
 // is no objects. And the value of a scene (read, written, read: the same).
-[[nodiscard]] std::expected<Scene, std::string> read(const Value& value);
+// `before`: the scene it was, whose shapes said in the same words are taken over, not made again.
+[[nodiscard]] std::expected<Scene, std::string> read(const Value& value, const Scene* before = nullptr);
 [[nodiscard]] Value                             write(const Scene& scene);
 
 // Where an object is, seen from `from`: its place less that, its turn, its size, as one matrix.
@@ -62,6 +74,10 @@ struct Scene {
 
 [[nodiscard]] std::optional<std::string> parse_address(std::string_view text);  // `object.<id>`: its id
 [[nodiscard]] std::string                address_of(std::string_view id);
+// A part of an object: `object.<id>/<part>`, by the name its shape gives it.
+[[nodiscard]] std::optional<std::pair<std::string, std::string>> parse_part(std::string_view text);
+[[nodiscard]] std::optional<std::string> object_of(std::string_view text);  // the object's id, of either
+[[nodiscard]] std::string                address_of(std::string_view id, std::string_view part);
 
 // Three numbers (x, y, z) and four (x, y, z, w, a quaternion of length 1) as values, and back: none where the value is
 // not a list of that many finite numbers.

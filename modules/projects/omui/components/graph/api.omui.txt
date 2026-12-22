@@ -63,15 +63,24 @@ namespace omui::graph {
   [[nodiscard]] std::vector<Vec> layered(const Graph& graph, const LayoutOptions& options = {…});
   [[nodiscard]] std::size_t crossings(const Graph& graph, Direction direction);
   [[nodiscard]] Vec port_position(const Node& node, std::string_view port, bool output, Direction direction) noexcept;
-  [[nodiscard]] std::array<Vec, 4> edge_curve(const Graph& graph, const Edge& edge, Direction direction) noexcept;
   [[nodiscard]] Vec cubic_point(const std::array<Vec, 4>& curve, double t) noexcept;
-  [[nodiscard]] double distance_to(const std::array<Vec, 4>& curve, Vec point) noexcept;
+  struct Route {
+    std::array<std::array<Vec, 4>, 3> pieces{…};
+    std::size_t count = 0;
+    Vec label{…};
+    Vec side{…};
+    [[nodiscard]] std::span<const std::array<Vec, 4>> cubics() const noexcept;
+    [[nodiscard]] Vec middle() const noexcept;
+  };
+  [[nodiscard]] Route route_of(const Graph& graph, const Edge& edge, Direction direction) noexcept;
+  [[nodiscard]] double distance_to(const Route& route, Vec point) noexcept;
   struct Bounds {
     Vec low{…};
     Vec high{…};
     [[nodiscard]] bool empty() const noexcept;
   };
   [[nodiscard]] Bounds bounds_of(const Graph& graph) noexcept;
+  [[nodiscard]] Bounds extent_of(const Graph& graph, Direction direction) noexcept;
   [[nodiscard]] double snap(double value, double step) noexcept;
 }
 == omui.ui.graph:view

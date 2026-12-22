@@ -12,6 +12,7 @@ A general-purpose renderer whose CPU and GPU paths share one source, the Web amo
 | **Fast on the CPU**: all five scenes 1.32–5.99× the faster of Skia and resvg on the development machine (2026-12-22); CI's 4-thread runner, measured 2026-11-17 and not since, had strokes at 0.92× <!-- claim:mrender.throughput --> | stable | [raster_test](raster/tests/raster_test.cpp) |
 | **The Web**: a submission crosses the Wasm boundary as one byte stream, one call | stable | [wire_test](vector/tests/vector/wire_test.cpp) |
 | **Pixels an agent reviews**: every pixel traced to what drew it (`frame.at`), and readable as SVG | stable | [frame](frame/README.md), [svg_test](vector/tests/vector/svg_test.cpp) |
+| **3D that zooms without loss**: a shape says what it is and is asked for each view — a mesh within a tenth of a pixel of it, its parts named, less where it is far; edges by four looks a pixel, places in doubles; a ball filling the picture a hundred thousand times over keeps its edge | preview | [shapes_test](mesh/tests/shapes_test.cpp) |
 
 ## Start
 

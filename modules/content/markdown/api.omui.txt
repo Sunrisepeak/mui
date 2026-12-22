@@ -54,6 +54,7 @@ namespace mlibs::markdown {
     std::vector<Block> children;
     std::uint64_t hash = 0;
   };
+  inline constexpr std::size_t max_nesting = 100;
   struct Document {
     Block root{…};
     std::vector<Link> links;

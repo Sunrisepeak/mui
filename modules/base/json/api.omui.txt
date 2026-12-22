@@ -17,6 +17,7 @@ namespace mlibs::json {
     std::string hint;
     [[nodiscard]] std::string text() const;
   };
+  inline constexpr int max_depth = 512;
   class Scan {
     [[nodiscard]] static std::expected<Scan, Problem> read(std::string_view text, std::string file);
     [[nodiscard]] std::optional<std::string> text(std::string_view pointer) const;

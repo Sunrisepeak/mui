@@ -65,7 +65,7 @@ namespace omui::agent {
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_explain{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_drew{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_inspect{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_stats{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_frames{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_profile{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_ui_logs{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_ui_debug{…};
@@ -91,7 +91,7 @@ namespace omui::agent {
   inline constexpr std::array<std::string_view, 1> examples_ui_timeline{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_explain{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_drew{…};
-  inline constexpr std::array<std::string_view, 1> examples_ui_stats{…};
+  inline constexpr std::array<std::string_view, 1> examples_ui_frames{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_profile{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_logs{…};
   inline constexpr std::array<std::string_view, 1> examples_ui_clock{…};

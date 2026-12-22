@@ -94,6 +94,7 @@ namespace omui {
     [[nodiscard]] std::optional<Point> position_of(std::string_view address) const;
     [[nodiscard]] std::uint64_t pictures_drawn() const noexcept;
     [[nodiscard]] bool drawn_on_device() const noexcept;
+    void device_leaves();
     [[nodiscard]] std::vector<std::uint8_t> picture_pixels() const;
     [[nodiscard]] mrender::mesh::Targets reference() const;
     [[nodiscard]] std::span<const float> depth_values() const noexcept;

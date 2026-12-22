@@ -16,6 +16,7 @@
 module showcase.devtools.bench;
 
 import std;
+import mlibs.stats;
 import mlibs.devtools.repos;
 import mcpplibs.os;
 import mcpplibs.cmdline;
@@ -33,6 +34,7 @@ namespace x11 = omui::devtools::x11;
 
 namespace gpu = mlibs::devtools::gpu;
 namespace lead = mlibs::devtools::lead;
+namespace stats = mlibs::stats;
 namespace run = mlibs::devtools::run;
 
 namespace {
@@ -1684,16 +1686,6 @@ double median_of(std::vector<double> values) {
     return lead::median(std::move(values));
 }
 
-double percentile(std::vector<double> values, double share) {
-    if (values.empty())
-        return 0;
-    std::ranges::sort(values);
-    const double at = share * static_cast<double>(values.size() - 1);
-    const auto low = static_cast<std::size_t>(at);
-    const std::size_t high = std::min(low + 1, values.size() - 1);
-    return values[low] + (values[high] - values[low]) * (at - static_cast<double>(low));
-}
-
 std::optional<int> number(const std::optional<std::string>& text) {
     if (!text)
         return std::nullopt;
@@ -2397,8 +2389,8 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                     if (!run.failure.empty()) sample["failure"] = run.failure;
                     if (!run.shot.empty()) sample["picture"] = run.shot;
                     if (!lead::append(samples_path, std::vector{sample.dump()})) return failed("the samples cannot be written");
-                    std::cout << std::format("  {:<6} {:<14} saved to shown p50 {:.2f} ms, p99 {:.2f} ms ({} saves, {} not seen, {} aside: the pointer on the window){}\n", side.series, scenario.name, percentile(run.shown_ms, 0.5),
-                                             percentile(run.shown_ms, 0.99), run.shown_ms.size(), run.unseen, run.aside, run.failure.empty() ? "" : "  (" + run.failure + ")")
+                    std::cout << std::format("  {:<6} {:<14} saved to shown p50 {:.2f} ms, p99 {:.2f} ms ({} saves, {} not seen, {} aside: the pointer on the window){}\n", side.series, scenario.name, stats::quantile_of(run.shown_ms, 0.5),
+                                             stats::quantile_of(run.shown_ms, 0.99), run.shown_ms.size(), run.unseen, run.aside, run.failure.empty() ? "" : "  (" + run.failure + ")")
                               << std::flush;
                     std::vector<double>& all = saved_to_shown[{side.series, scenario.name}];
                     all.insert(all.end(), run.shown_ms.begin(), run.shown_ms.end());
@@ -2417,9 +2409,9 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                 sample["frames_per_s"] = fps;
                 sample["cpu_percent"] = run.cpu_percent;
                 if (!run.presents.empty()) {
-                    sample["present_p50_ms"] = percentile(run.presents, 0.5);
-                    sample["present_p95_ms"] = percentile(run.presents, 0.95);
-                    sample["present_p99_ms"] = percentile(run.presents, 0.99);
+                    sample["present_p50_ms"] = stats::quantile_of(run.presents, 0.5);
+                    sample["present_p95_ms"] = stats::quantile_of(run.presents, 0.95);
+                    sample["present_p99_ms"] = stats::quantile_of(run.presents, 0.99);
                     sample["present_max_ms"] = std::ranges::max(run.presents);
                     json intervals = json::array();
                     for (const double gap : run.presents)
@@ -2427,14 +2419,14 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                     sample["present_intervals_ms"] = std::move(intervals);
                 }
                 if (!run.frame_cpu.empty()) {
-                    sample["frame_cpu_p50_ms"] = percentile(run.frame_cpu, 0.5);
-                    sample["frame_cpu_p95_ms"] = percentile(run.frame_cpu, 0.95);
-                    sample["frame_cpu_p99_ms"] = percentile(run.frame_cpu, 0.99);
+                    sample["frame_cpu_p50_ms"] = stats::quantile_of(run.frame_cpu, 0.5);
+                    sample["frame_cpu_p95_ms"] = stats::quantile_of(run.frame_cpu, 0.95);
+                    sample["frame_cpu_p99_ms"] = stats::quantile_of(run.frame_cpu, 0.99);
                     sample["frame_cpu_max_ms"] = std::ranges::max(run.frame_cpu);
                     json phases = json::object();
                     for (const auto& [key, values] : run.spans)
                         if (key == "frame/frame" || key == "frame/timers" || key == "simulation/simulation.step" || key == "host/render" || key == "host/present")
-                            phases[key] = {{"count", values.size()}, {"p50_ms", percentile(values, 0.5)}, {"p99_ms", percentile(values, 0.99)}, {"max_ms", std::ranges::max(values)}};
+                            phases[key] = {{"count", values.size()}, {"p50_ms", stats::quantile_of(values, 0.5)}, {"p99_ms", stats::quantile_of(values, 0.99)}, {"max_ms", std::ranges::max(values)}};
                     sample["phases"] = std::move(phases);
                 }
                 sample["gpu_busy_percent"] = run.gpu_busy;
@@ -2448,19 +2440,19 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                     sample["agent_refused"] = run.agent_refused;
                     sample["agent_failed"] = run.agent_failed;
                     if (!run.agent_ms.empty()) {
-                        sample["agent_p50_ms"] = percentile(run.agent_ms, 0.5);
-                        sample["agent_p99_ms"] = percentile(run.agent_ms, 0.99);
+                        sample["agent_p50_ms"] = stats::quantile_of(run.agent_ms, 0.5);
+                        sample["agent_p99_ms"] = stats::quantile_of(run.agent_ms, 0.99);
                         if (!run.shown_ms.empty()) {
-                            sample["agent_shown_p50_ms"] = percentile(run.shown_ms, 0.5);
-                            sample["agent_shown_p99_ms"] = percentile(run.shown_ms, 0.99);
+                            sample["agent_shown_p50_ms"] = stats::quantile_of(run.shown_ms, 0.5);
+                            sample["agent_shown_p99_ms"] = stats::quantile_of(run.shown_ms, 0.99);
                         }
                     }
                     std::cout << std::format("  {:<6} {:<14} agents: {} sent, {} answered (p50 {:.2f} ms, p99 {:.2f} ms), {} refused, {} failed\n", side.series, scenario.name,
-                                             run.agent_sent, run.agent_ms.size(), percentile(run.agent_ms, 0.5), percentile(run.agent_ms, 0.99), run.agent_refused,
+                                             run.agent_sent, run.agent_ms.size(), stats::quantile_of(run.agent_ms, 0.5), stats::quantile_of(run.agent_ms, 0.99), run.agent_refused,
                                              run.agent_failed);
                     if (!run.shown_ms.empty())
-                        std::cout << std::format("  {:<6} {:<14} agents: sent to presented p50 {:.2f} ms, p99 {:.2f} ms ({} seen from outside)\n", side.series, scenario.name, percentile(run.shown_ms, 0.5),
-                                                 percentile(run.shown_ms, 0.99), run.shown_ms.size());
+                        std::cout << std::format("  {:<6} {:<14} agents: sent to presented p50 {:.2f} ms, p99 {:.2f} ms ({} seen from outside)\n", side.series, scenario.name, stats::quantile_of(run.shown_ms, 0.5),
+                                                 stats::quantile_of(run.shown_ms, 0.99), run.shown_ms.size());
                     if (!run.agent_error.empty()) {
                         sample["agent_error"] = run.agent_error;
                         std::cout << std::format("  {:<6} {:<14} agents: the first error: {}\n", side.series, scenario.name, run.agent_error);
@@ -2485,8 +2477,8 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                 mine.driver = run.driver;
                 mine.seconds += run.span_s;
                 std::cout << std::format("  {:<6} {:<14} {:6.1f} frames/s  present p50 {:6.2f} p99 {:6.2f} max {:6.2f} ms  frame cpu p99 {} ms  process cpu {:6.1f} %  gpu {:5.1f} %  load {:.1f}→{:.1f}{}\n",
-                                         side.series, scenario.name, fps, percentile(run.presents, 0.5), percentile(run.presents, 0.99),
-                                         run.presents.empty() ? 0.0 : std::ranges::max(run.presents), run.frame_cpu.empty() ? std::string("  —") : std::format("{:5.2f}", percentile(run.frame_cpu, 0.99)), run.cpu_percent,
+                                         side.series, scenario.name, fps, stats::quantile_of(run.presents, 0.5), stats::quantile_of(run.presents, 0.99),
+                                         run.presents.empty() ? 0.0 : std::ranges::max(run.presents), run.frame_cpu.empty() ? std::string("  —") : std::format("{:5.2f}", stats::quantile_of(run.frame_cpu, 0.99)), run.cpu_percent,
                                          run.gpu_busy.empty() ? -1.0 : median_of(run.gpu_busy), run.load_before, run.load_after,
                                          run.failure.empty() ? "" : "  (" + run.failure + ")")
                           << std::flush;
@@ -2508,28 +2500,28 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
             const std::int64_t missed = std::ranges::count_if(mine.presents, [&](double gap) { return gap >= 1.5 * cadence; });
             const double cpu = median_of(mine.cpu_percent), gpu = mine.gpu_busy.empty() ? -1.0 : median_of(mine.gpu_busy);
             const double cpu_ms = fps > 0 ? cpu * 10.0 / fps : 0, gpu_ms = fps > 0 && gpu >= 0 ? gpu * 10.0 / fps : -1.0;
-            const auto traced_ms = [&](double share) { return mine.frame_cpu.empty() ? std::string("—") : std::format("{:.2f}", percentile(mine.frame_cpu, share)); };
+            const auto traced_ms = [&](double share) { return mine.frame_cpu.empty() ? std::string("—") : std::format("{:.2f}", stats::quantile_of(mine.frame_cpu, share)); };
             std::cout << std::format("| {} | {} | {:.1f} | {:.2f} | {:.2f} | {:.2f} | {:.2f} | {} of {} | {} | {} | {} | {} | {:.1f} | {:.2f} | {:.1f} | {:.2f} | {:.0f} |\n",
-                                     side.series, scenario.name, fps, percentile(mine.presents, 0.5), percentile(mine.presents, 0.95),
-                                     percentile(mine.presents, 0.99), std::ranges::max(mine.presents), missed, mine.presents.size(), traced_ms(0.5),
+                                     side.series, scenario.name, fps, stats::quantile_of(mine.presents, 0.5), stats::quantile_of(mine.presents, 0.95),
+                                     stats::quantile_of(mine.presents, 0.99), std::ranges::max(mine.presents), missed, mine.presents.size(), traced_ms(0.5),
                                      traced_ms(0.95), traced_ms(0.99), mine.frame_cpu.empty() ? std::string("—") : std::format("{:.2f}", std::ranges::max(mine.frame_cpu)),
                                      cpu, cpu_ms, gpu, gpu_ms, mine.clock.empty() ? 0.0 : median_of(mine.clock));
-            report.push_back({{"series", side.series}, {"scenario", scenario.name}, {"frames_per_s", fps}, {"present_p50_ms", percentile(mine.presents, 0.5)},
-                              {"present_p95_ms", percentile(mine.presents, 0.95)}, {"present_p99_ms", percentile(mine.presents, 0.99)},
+            report.push_back({{"series", side.series}, {"scenario", scenario.name}, {"frames_per_s", fps}, {"present_p50_ms", stats::quantile_of(mine.presents, 0.5)},
+                              {"present_p95_ms", stats::quantile_of(mine.presents, 0.95)}, {"present_p99_ms", stats::quantile_of(mine.presents, 0.99)},
                               {"present_max_ms", std::ranges::max(mine.presents)}, {"missed", missed}, {"presents", mine.presents.size()},
-                              {"frame_cpu_p50_ms", percentile(mine.frame_cpu, 0.5)}, {"frame_cpu_p95_ms", percentile(mine.frame_cpu, 0.95)},
-                              {"frame_cpu_p99_ms", percentile(mine.frame_cpu, 0.99)}, {"frame_cpu_max_ms", mine.frame_cpu.empty() ? 0.0 : std::ranges::max(mine.frame_cpu)},
+                              {"frame_cpu_p50_ms", stats::quantile_of(mine.frame_cpu, 0.5)}, {"frame_cpu_p95_ms", stats::quantile_of(mine.frame_cpu, 0.95)},
+                              {"frame_cpu_p99_ms", stats::quantile_of(mine.frame_cpu, 0.99)}, {"frame_cpu_max_ms", mine.frame_cpu.empty() ? 0.0 : std::ranges::max(mine.frame_cpu)},
                               {"cpu_percent", cpu}, {"cpu_ms_per_frame", cpu_ms}, {"gpu_sm_percent", gpu}, {"gpu_ms_per_frame", gpu_ms}});
             for (const std::string& key : {"frame/timers", "simulation/simulation.step", "host/render", "host/present"})
                 if (const auto found = mine.spans.find(key); found != mine.spans.end() && !found->second.empty())
                     std::cout << std::format("  {} {}: {} p50 {:.3f} p95 {:.3f} p99 {:.3f} max {:.3f} ms ({} spans)\n", side.series, scenario.name, key,
-                                             percentile(found->second, 0.5), percentile(found->second, 0.95), percentile(found->second, 0.99),
+                                             stats::quantile_of(found->second, 0.5), stats::quantile_of(found->second, 0.95), stats::quantile_of(found->second, 0.99),
                                              std::ranges::max(found->second), found->second.size());
         }
     for (const auto& [of, shown] : saved_to_shown) {
-        std::cout << std::format("{} {}: a file saved to the window showing it: p50 {:.2f}, p95 {:.2f}, p99 {:.2f}, max {:.2f} ms ({} saves)\n", of.first, of.second, percentile(shown, 0.5),
-                                 percentile(shown, 0.95), percentile(shown, 0.99), shown.empty() ? 0.0 : std::ranges::max(shown), shown.size());
-        report.push_back({{"series", of.first}, {"scenario", of.second}, {"saves", shown.size()}, {"saved_to_shown_p50_ms", percentile(shown, 0.5)}, {"saved_to_shown_p99_ms", percentile(shown, 0.99)}});
+        std::cout << std::format("{} {}: a file saved to the window showing it: p50 {:.2f}, p95 {:.2f}, p99 {:.2f}, max {:.2f} ms ({} saves)\n", of.first, of.second, stats::quantile_of(shown, 0.5),
+                                 stats::quantile_of(shown, 0.95), stats::quantile_of(shown, 0.99), shown.empty() ? 0.0 : std::ranges::max(shown), shown.size());
+        report.push_back({{"series", of.first}, {"scenario", of.second}, {"saves", shown.size()}, {"saved_to_shown_p50_ms", stats::quantile_of(shown, 0.5)}, {"saved_to_shown_p99_ms", stats::quantile_of(shown, 0.99)}});
     }
     std::vector<double> loads;
     for (const auto& [key, mine] : pooled)
@@ -3202,11 +3194,11 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
                 mine.frames.push_back(*cold.idle_frames);
             if (!cold.presents.empty()) {
                 const double fps = cold.idle_frames.value_or(0);
-                sample["present_p50_ms"] = percentile(cold.presents, 0.5),
-                sample["present_p95_ms"] = percentile(cold.presents, 0.95);
-                sample["present_p99_ms"] = percentile(cold.presents, 0.99);
+                sample["present_p50_ms"] = stats::quantile_of(cold.presents, 0.5),
+                sample["present_p95_ms"] = stats::quantile_of(cold.presents, 0.95);
+                sample["present_p99_ms"] = stats::quantile_of(cold.presents, 0.99);
                 sample["present_max_ms"] = std::ranges::max(cold.presents);
-                sample["present_p1_ms"] = percentile(cold.presents, 0.01);
+                sample["present_p1_ms"] = stats::quantile_of(cold.presents, 0.01);
                 // Refreshes missed, for a side that asks for every refresh (the scrolled list; the board asks for
                 // 60): an interval of one and a half refreshes or more is a frame the display did not get in time —
                 // the others' spread is when the server carried each draw out, around its refresh.
@@ -3224,7 +3216,7 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
             }
             if (!cold.notch_to_frame.empty()) {
                 sample["notch_to_frame_ms"] = median_of(cold.notch_to_frame);
-                sample["notch_to_frame_p95_ms"] = percentile(cold.notch_to_frame, 0.95);
+                sample["notch_to_frame_p95_ms"] = stats::quantile_of(cold.notch_to_frame, 0.95);
                 mine.notches.insert(mine.notches.end(), cold.notch_to_frame.begin(), cold.notch_to_frame.end());
             }
             if (!cold.clicks.empty()) {
@@ -3282,7 +3274,7 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
     const auto ms = [](const std::vector<double>& values) {
         return values.empty()
                    ? std::string("—")
-                   : std::format("{:.1f} (p90 {:.1f})", median_of(values), percentile(values, 0.9));
+                   : std::format("{:.1f} (p90 {:.1f})", median_of(values), stats::quantile_of(values, 0.9));
     };
     std::cout << "\n| side | app | driver | programs (B, stripped) | package (B, tar.gz) | start "
                  "cold ms | start warm ms | private dirty MiB | USS | PSS | RSS | "
@@ -3309,14 +3301,14 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
             std::cout << std::format("  {} {} in motion: {:.1f} frames/s, present interval p50 "
                                      "{:.2f} ms, p95 {:.2f}, p99 {:.2f}, max {:.2f}; cpu {:.1f} %, {:.2f} ms a frame\n",
                                      side.series, side.app, median_of(mine.frames),
-                                     percentile(mine.presents, 0.5),
-                                     percentile(mine.presents, 0.95),
-                                     percentile(mine.presents, 0.99), std::ranges::max(mine.presents),
+                                     stats::quantile_of(mine.presents, 0.5),
+                                     stats::quantile_of(mine.presents, 0.95),
+                                     stats::quantile_of(mine.presents, 0.99), std::ranges::max(mine.presents),
                                      median_of(mine.cpu),
                                      median_of(mine.frames) > 0 ? median_of(mine.cpu) * 10.0 / median_of(mine.frames) : 0.0);
         if (!mine.notches.empty())
             std::cout << std::format("  {} {} a notch (agent endpoint) to its frame: p50 {:.2f} ms, p95 {:.2f}, max {:.2f} ({} notches)\n",
-                                     side.series, side.app, percentile(mine.notches, 0.5), percentile(mine.notches, 0.95),
+                                     side.series, side.app, stats::quantile_of(mine.notches, 0.5), stats::quantile_of(mine.notches, 0.95),
                                      std::ranges::max(mine.notches), mine.notches.size());
         for (const auto& failure : mine.failures)
             std::cout << std::format("  {} {}: {}\n", side.series, side.app, failure);

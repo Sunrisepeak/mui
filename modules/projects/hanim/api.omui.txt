@@ -1316,6 +1316,13 @@ namespace hanim {
     std::span<ShapeCubic> cubics;
     std::span<double> values = {…};
   };
+  struct ContourEnds {
+    struct End {
+      Vec2 start{…};
+      std::vector<ShapeSegment> segments;
+    };
+    End from, to;
+  };
   struct FrameView {
     std::span<const FramePart> parts;
     std::span<const MorphContourInfo> contours;
@@ -1326,6 +1333,7 @@ namespace hanim {
     const void* preparation = nullptr;
     std::span<const double> values = {…};
     std::span<const ValueSlot> value_slots = {…};
+    std::span<const ContourEnds> ends = {…};
     [[nodiscard]] std::optional<std::span<const double>> value(std::size_t part, ch::Id channel) const noexcept;
     template <Animatable T> [[nodiscard]] std::optional<T> value(std::size_t part, const ch::Channel<T>& channel) const noexcept;
   };

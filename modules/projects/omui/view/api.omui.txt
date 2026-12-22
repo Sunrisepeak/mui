@@ -175,6 +175,7 @@ namespace omui {
   struct ShownFrame {
     hanim::seconds at{…};
     double cost_ms = -1;
+    double device_ms = -1;
   };
   struct ShownFrames {
     static constexpr std::size_t capacity = 120;
@@ -470,6 +471,7 @@ namespace omui {
     ActResult (*act_item)(void*, ActContext&, std::string_view key, std::string_view action) = nullptr;
     void (*laid_out)(void*) = nullptr;
     void (*retimed)(void*, hanim::seconds) = nullptr;
+    void (*device_leaves)(void*) = nullptr;
     void (*set_item)(void*, std::function<Element(const Row&, std::size_t)>) = nullptr;
     const void* context = nullptr;
     void* (*create_in)(const void* context) = nullptr;
@@ -1011,6 +1013,23 @@ namespace omui {
     std::size_t animating = 0;
     FrameTimings timings;
   };
+  struct SlowFrame {
+    std::uint64_t number = 0;
+    seconds at{…};
+    double interval_ms = 0;
+    std::size_t missed = 0;
+    double cost_ms = -1;
+    double device_ms = -1;
+    std::uint64_t cause = 0;
+    std::string reason;
+    FrameStats stats;
+  };
+  struct FramePacing {
+    mlibs::stats::Pacing steady;
+    std::uint64_t stretches = 0;
+    double longest_at_start_ms = 0;
+    std::size_t missed_at_start = 0;
+  };
   struct FrameOutput {
     const mrender::DisplayList* list = nullptr;
     bool repainted = false;
@@ -1142,6 +1161,8 @@ namespace omui {
     [[nodiscard]] std::vector<FrameStats> frame_history() const;
     void frame_shown(ShownFrame f) noexcept;
     [[nodiscard]] const ShownFrames& shown_frames() const noexcept override;
+    [[nodiscard]] FramePacing frame_pacing() const;
+    [[nodiscard]] std::vector<SlowFrame> slow_frames() const;
     void set_renderer(std::string name);
     void set_input_actor(std::optional<Actor> actor, std::shared_ptr<const AgentSession> session = {…});
     void set_agent_access(std::shared_ptr<AgentAccess> access);
@@ -1292,7 +1313,7 @@ namespace omui {
     void remove_picture(std::uint64_t number) override;
     [[nodiscard]] std::optional<mrender::raster::ImageView> picture(std::uint64_t number) const;
     [[nodiscard]] std::optional<mlibs::rhi::Texture> device_picture(std::uint64_t number) const;
-    void set_device(mlibs::rhi::Device* device) noexcept;
+    void set_device(mlibs::rhi::Device* device);
     [[nodiscard]] mlibs::rhi::Device* device() const override;
     [[nodiscard]] bool motion_reduced() const override;
     [[nodiscard]] float pixel_scale() const override;

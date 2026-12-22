@@ -166,6 +166,7 @@ namespace mlibs::rhi {
     virtual void destroy(Sampler s) noexcept = 0;
     virtual void destroy(GraphicsPipeline p) noexcept = 0;
     virtual void destroy(ComputePipeline p) noexcept = 0;
+    [[nodiscard]] virtual std::size_t live() const noexcept = 0;
     [[nodiscard]] virtual std::optional<BufferDesc> describe(Buffer b) const noexcept = 0;
     [[nodiscard]] virtual std::optional<TextureDesc> describe(Texture t) const noexcept = 0;
     [[nodiscard]] virtual bool exists(Sampler s) const noexcept = 0;

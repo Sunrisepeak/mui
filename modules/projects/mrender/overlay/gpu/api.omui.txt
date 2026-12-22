@@ -10,6 +10,5 @@ namespace mrender::overlay::gpu {
     ~GridPass();
     void record(mlibs::rhi::CommandList& list, mlibs::rhi::Texture colour, mlibs::rhi::Texture deep, const View& view, const Grid& grid, std::uint32_t width, std::uint32_t height, const Depth& depth = {…});
     [[nodiscard]] static mlibs::rhi::ShaderFormats shader_formats() noexcept;
-    void lost() noexcept;
   };
 }

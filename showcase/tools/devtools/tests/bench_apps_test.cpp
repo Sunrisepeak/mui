@@ -2,7 +2,8 @@
 // header's names (private dirty, USS = private clean + dirty, PSS, RSS), pidstat's context switches
 // a second summed over the threads — and the pictures' hash and uniformity the start is judged by.
 // Launching real windows is the command's own run (it needs an X server and the competitors'
-// builds), not this test's.
+// builds), not this test's. And the borrowing of a desktop's pointer (GP3), with a pointer and a
+// clock of the test's own: waited for, given back, left where its person moved it.
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
@@ -49,6 +50,40 @@ constexpr std::string_view pidstat_output =
     "Average:     1000      4242         -      2.00      0.20  omui\n"
     "Average:     1000         -      4242      2.00      0.20  |__omui\n"
     "Average:     1000         -      4250      1.00      0.40  |__omui-render\n";
+
+// A pointer and a clock of the test's own: `person` is what its person does as the clock passes.
+struct Desk {
+    bench::PointerAt at{.x = 100, .y = 200};
+    std::chrono::steady_clock::time_point time{};
+    std::function<void(Desk&, std::chrono::milliseconds)> person;
+    std::chrono::milliseconds passed{0};
+    std::vector<std::pair<std::int32_t, std::int32_t>> moves;
+    std::vector<bool> presses;
+
+    bench::Hand hand() {
+        return {.at = [this] { return std::optional{at}; },
+                .move =
+                    [this](std::int32_t x, std::int32_t y) {
+                        at.x = x, at.y = y;
+                        moves.emplace_back(x, y);
+                    },
+                .button =
+                    [this](bool down) {
+                        at.held = down ? at.held | 1u : at.held & ~1u;
+                        presses.push_back(down);
+                    },
+                .now = [this] { return time; },
+                .pause =
+                    [this](std::chrono::milliseconds span) {
+                        time += span;
+                        passed += span;
+                        if (person)
+                            person(*this, passed);
+                    }};
+    }
+};
+
+using Moves = std::vector<std::pair<std::int32_t, std::int32_t>>;
 
 }  // namespace
 
@@ -104,6 +139,105 @@ static UTest cases{
             expect(!share.contains("main")) << "the main thread did not run";
             expect(std::abs(share.at("omui") - 0.4) < 1e-9) << "20 ms in 5 s";
             expect(std::abs(share.at("[vkrt]") - 0.1) < 1e-9) << "a thread started meanwhile, all of its time";
+        };
+
+        "the pointer is waited for until it has lain still off the window, and not moved"_test =
+            [] {
+                using namespace std::chrono_literals;
+                Desk desk;
+                // Its person moves it for 500 ms, then lets it lie.
+                desk.person = [](Desk& on, std::chrono::milliseconds passed) {
+                    if (passed <= 500ms)
+                        on.at.x += 3;
+                };
+                const auto hand = desk.hand();
+                bench::Stillness stillness;
+                const auto from = bench::wait_still(hand, stillness, 0, 1000ms, 10s);
+                expect(fatal(from.has_value()));
+                expect(desk.passed >= 1500ms && desk.passed <= 1600ms)
+                    << desk.passed.count() << "a second of stillness after the last motion";
+                expect(desk.moves.empty()) << "waiting moves nothing";
+                // Still already, and looked at: the next borrowing does not wait again.
+                desk.passed = 0ms;
+                expect(bench::wait_still(hand, stillness, 0, 1000ms, 10s).has_value() &&
+                       desk.passed == 0ms);
+            };
+
+        "… and given up where its person holds a button, never stops or has it on the window"_test =
+            [] {
+                using namespace std::chrono_literals;
+                Desk held;
+                held.at.held = 1;
+                bench::Stillness first;
+                expect(!bench::wait_still(held.hand(), first, 0, 100ms, 2s).has_value());
+                expect(held.passed >= 2000ms);
+                Desk restless;
+                restless.person = [](Desk& on, std::chrono::milliseconds) { on.at.y += 1; };
+                bench::Stillness second;
+                expect(!bench::wait_still(restless.hand(), second, 0, 100ms, 2s).has_value());
+                Desk over;
+                over.at.over = 42;
+                bench::Stillness third;
+                expect(!bench::wait_still(over.hand(), third, 42, 100ms, 2s).has_value())
+                    << "it lies on the window";
+                expect(bench::wait_still(over.hand(), third, 7, 100ms, 2s).has_value());
+                expect(held.moves.empty() && restless.moves.empty() && over.moves.empty());
+            };
+
+        "a borrowed pointer goes back to where it lay, with the button it pressed let go"_test =
+            [] {
+                Desk desk;
+                const auto hand = desk.hand();
+                {
+                    bench::Borrowed borrowed(hand, desk.at);
+                    borrowed.put(400, 109);
+                    desk.at.over = 42;
+                    expect(borrowed.untouched(42) && !borrowed.untouched(7));
+                    borrowed.press();
+                    expect(borrowed.untouched(42)) << "its own press is not the person's";
+                    // … left early, as on an error
+                }
+                expect(desk.presses == std::vector<bool>{true, false});
+                expect(desk.moves == Moves{{400, 109}, {100, 200}});
+            };
+
+        "… and stays where its person moved it, or while they hold a button"_test = [] {
+            Desk moved;
+            const auto first = moved.hand();
+            {
+                bench::Borrowed borrowed(first, moved.at);
+                borrowed.put(400, 109);
+                moved.at.x = 403;
+                expect(!borrowed.untouched());
+            }
+            expect(moved.moves == Moves{{400, 109}}) << "not warped back under the person's hand";
+            Desk dragging;
+            const auto second = dragging.hand();
+            {
+                bench::Borrowed borrowed(second, dragging.at);
+                borrowed.put(400, 109);
+                dragging.at.held = 2;
+                expect(!borrowed.untouched());
+            }
+            expect(dragging.moves == Moves{{400, 109}});
+            Desk never;
+            const auto third = never.hand();
+            { bench::Borrowed borrowed(third, never.at); }
+            expect(never.moves.empty()) << "never moved: nothing to give back";
+        };
+
+        "a span watched says whether the pointer moved or was on the window"_test = [] {
+            bench::Sight sight;
+            sight.look({.x = 10, .y = 10, .over = 3}, 42);
+            sight.look({.x = 10, .y = 10, .over = 3}, 42);
+            expect(!sight.moved && !sight.on_window);
+            sight.look({.x = 11, .y = 10, .over = 3}, 42);
+            expect(sight.moved && !sight.on_window);
+            sight.look({.x = 11, .y = 10, .over = 42}, 42);
+            expect(sight.on_window);
+            bench::Sight none;
+            none.look({.x = 1, .y = 1, .over = 0}, 0);
+            expect(!none.on_window) << "no window yet: not on it";
         };
 
         "a picture's hash ignores the unused byte; a cleared window is uniform, a drawn one is not"_test =

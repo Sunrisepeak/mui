@@ -96,10 +96,12 @@ public:
     // The biggest window (at least 64 × 64) a process says is its (_NET_WM_PID), at the top or in
     // a window manager's frame there; 0 when it has none.
     [[nodiscard]] std::expected<std::uint32_t, std::string> window_of(std::uint64_t process);
-    // Where the pointer is on the screen, and the root's child under it (0: none).
+    // Where the pointer is on the screen, the root's child under it (0: none) and the buttons held
+    // (bit 0: the first, bit 1: the second, bit 2: the third; a wheel's notches are not held).
     struct Pointer {
         std::int32_t x = 0, y = 0;
         std::uint32_t over = 0;
+        std::uint32_t held = 0;
     };
     [[nodiscard]] std::expected<Pointer, std::string> where_pointer();
     // The X resource database the desktop set on the root (RESOURCE_MANAGER: "Xft.dpi:\t120\n…");

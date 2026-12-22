@@ -442,7 +442,11 @@ std::expected<Display::Pointer, std::string> Display::where_pointer() {
     auto answer = state.ask(Request(query_pointer, 0).u32(state.root).done());
     if (!answer)
         return std::unexpected(answer.error());
-    return Pointer{.x = i16_at(*answer, 16), .y = i16_at(*answer, 18), .over = u32_at(*answer, 12)};
+    // The reply's mask: Button1Mask is bit 8.
+    return Pointer{.x = i16_at(*answer, 16),
+                   .y = i16_at(*answer, 18),
+                   .over = u32_at(*answer, 12),
+                   .held = (static_cast<std::uint32_t>(u16_at(*answer, 24)) >> 8) & 0x7u};
 }
 
 std::expected<std::string, std::string> Display::resources() {

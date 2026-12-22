@@ -1306,6 +1306,7 @@ namespace omui {
       std::shared_ptr<meng::agent::Annotations> annotations;
       std::function<std::vector<meng::agent::Subject*>(std::string_view operation)> wake;
       std::function<std::shared_ptr<const meng::agent::Role>(const openas::Actor& actor)> role_of;
+      std::shared_ptr<meng::agent::Presence> presence;
     };
     [[nodiscard]] KernelBooks& kernel_books() noexcept;
     std::uint64_t add_picture(std::function<std::optional<mrender::raster::ImageView>()> pixels) override;

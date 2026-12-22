@@ -375,7 +375,8 @@ void Runtime::Impl::move_by_morphs() {
         std::uint64_t changes = n.changes, states = state_bits(n);
         // `states` folds the children in (a hash), so whether a press is held here is kept apart: the press's
         // own test, a node or what it contains under the pointer's press.
-        const bool held_now = held && alive(pressed) && (pressed == id || contains(id, pressed));
+        const ParticipantInput& in = system_input;
+        const bool held_now = in.held && alive(in.pressed) && (in.pressed == id || contains(id, in.pressed));
         for (std::size_t i = b; i < e; ++i) {
             // Reference-driven allocation is live, while contents and state
             // retain their own animation. Position changes do not rebuild a
@@ -572,8 +573,8 @@ void Runtime::Impl::move_by_morphs() {
         if (spec->press > 0 && n.screen.width > 0 && n.screen.height > 0) {
             // Pressed in about the finger while it is held (whatever the press changed); let go (pressed before,
             // not now), it springs out a little. A hover or a focus alone presses nothing.
-            const Point at{std::clamp((pressed_at.x - n.screen.x) / n.screen.width, 0.0f, 1.0f),
-                           std::clamp((pressed_at.y - n.screen.y) / n.screen.height, 0.0f, 1.0f)};
+            const Point at{std::clamp((in.pressed_at.x - n.screen.x) / n.screen.width, 0.0f, 1.0f),
+                           std::clamp((in.pressed_at.y - n.screen.y) / n.screen.height, 0.0f, 1.0f)};
             if (held_now) press = std::pair{at, 1.0f};
             else if (slot == 3 && was_held) press = std::pair{at, -0.5f};  // a state's change, not an order or a replacement
         }
@@ -586,7 +587,7 @@ void Runtime::Impl::move_by_morphs() {
             continue;
         }
         // Held by the pointer (dragged), moving by itself, or motion off: shown as it is.
-        const bool held = alive(capture) && (capture == id || contains(id, capture));
+        const bool held = alive(in.capture) && (in.capture == id || contains(id, in.capture));
         const bool rebase_held = morphs && external_layout && !reduce_motion && level != MotionLevel::off;
         // A press recipe asks for the press itself: held, it still moves (the hand does not move it).
         if ((off && !rebase_held) || (held && !(spec->press > 0)) || by_itself) {

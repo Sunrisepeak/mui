@@ -505,20 +505,47 @@ struct Runtime::Impl {
     std::uint32_t                         next_picture = 1;
     mlibs::rhi::Device*                   device = nullptr;  // the host's, where it draws on one (Runtime::set_device)
 
-    // input
-    NodeId               capture;
-    NodeId               pressed;
-    NodeId               file_over;  // what files dragged from the system are over now
-    // What a person (not an agent's input) operates now (S-14): the node they
-    // hold with the pointer, and the one they last typed into and when.
+    // input (D-419): each participant has a pointer and a focus of its own. The system's devices' — the person at the
+    // machine, or who drives them — are always there, with the system's input method, cursor shape and tooltips; another
+    // participant's, its virtual devices', appear with its first input. `dispatching` is the one whose event is being
+    // delivered; outside a dispatch, the system's.
+    // The text selection: where it began and where it reaches (a node, a byte offset in its text), and each node's part
+    // of it, in document order.
+    struct TextSelection {
+        NodeId      anchor_node, focus_node;
+        std::size_t anchor = 0, focus = 0;
+        bool        dragging = false;
+    };
+    struct ParticipantInput {
+        Actor         actor{"person", "user", {}};  // whose input it last took (the system's: the person, or who drives it)
+        Point         pointer;
+        bool          pointer_inside = false;  // the pointer in the window
+        Modifiers     mods;                    // as its last event had them
+        NodeId        capture, pressed;
+        NodeId        file_over;  // what files dragged from the system are over now
+        NodeId        locked;     // the node the pointer is kept to
+        bool          held = false;  // a pointer is held
+        std::uint64_t press = 0;     // the press under way, or the last one (pointer_gesture)
+        Point         pressed_at;    // where the press began: moved further than a click's slop, it was a drag
+        std::uint64_t long_press = 0;  // the timer by which a touch held still asks for a context menu
+        std::vector<NodeId> hover_chain;  // the hovered node and its ancestors
+        NodeId        focus;
+        bool          focus_visible = false;
+        TextSelection selection;
+        std::vector<std::pair<NodeId, std::pair<std::size_t, std::size_t>>> selected;
+        NodeId        typed;  // the node it last typed into, and when
+        double        typed_at = -1e9;
+        std::optional<Rect> text_input;  // where its caret is, in `text_input_node` (the input method's: the system's)
+        NodeId        text_input_node;
+    };
+    ParticipantInput     system_input;
+    ParticipantInput*    dispatching = &system_input;
+    std::uint64_t        presses = 0;  // pointer presses so far, everyone's (pointer_gesture)
     bool                 taken_over = false;  // the person has taken over from every agent (S-14)
     std::vector<AgentNote> agent_notes;      // one an actor (Runtime::note), oldest first
     meng::agent::Claims   held_claims;      // D-160: who holds which part while designing it — the agent kernel's book, on this runtime's clock
     // The web pages open (D-141), by the host's number: whom to tell of a change (gone once closed).
     std::map<std::uint64_t, std::function<void(const WebPage&)>> web_pages;
-    NodeId               person_holds;
-    NodeId               person_typed;
-    double               person_typed_at = -1e9;
     // Seconds until an agent may act on `id` (S-14), or none: no person operates it.
     [[nodiscard]] std::optional<double> person_operating(NodeId id) const;
     // While the person has taken over (S-14): an agent's (or any remote)
@@ -526,37 +553,19 @@ struct Runtime::Impl {
     [[nodiscard]] std::optional<Envelope> held_by_person(const Invocation& call, Effect effect, std::string_view what) const;
     // An agent's change to a node another holds (D-160): refused, `conflict`, with the claim.
     [[nodiscard]] std::optional<Envelope> held_by_claim(const Invocation& call, Effect effect, NodeId node, std::string_view what) const;
-    std::uint64_t        presses = 0;  // pointer presses so far (pointer_gesture)
-    bool                 held = false;  // a pointer is held
-    Point                pressed_at;  // where the press began: moved further than a click's slop, it was a drag
-    std::uint64_t        long_press = 0;  // the timer by which a touch held still asks for a context menu
-    std::vector<NodeId>  hover_chain;   // the hovered node and its ancestors
-    NodeId               focus;
-    bool                 focus_visible = false;
-    Point                pointer;
-    bool                 pointer_inside = false;      // the pointer in the window
-    // The text selection: where it began and where it reaches (a node, a byte
-    // offset in its text), and each node's part of it, in document order.
-    struct TextSelection {
-        NodeId      anchor_node, focus_node;
-        std::size_t anchor = 0, focus = 0;
-        bool        dragging = false;
-    };
-    TextSelection                                            selection;
-    std::vector<std::pair<NodeId, std::pair<std::size_t, std::size_t>>> selected;
+    // A node gone (or going): nothing any participant focuses, captures, presses or hovers points at it.
+    void forget(NodeId id);
+    void unfocus(NodeId id);
     void                       select(NodeId anchor_node, std::size_t anchor, NodeId focus_node, std::size_t focus);
     void                       clear_selection();
     [[nodiscard]] std::optional<std::size_t> text_offset_at(NodeId node, Point window) const;
-    std::vector<NodeId>  pointer_watchers;            // drawn again as the pointer moves
-    std::optional<Rect>  text_input;
-    NodeId               text_input_node;
+    std::vector<NodeId>  pointer_watchers;            // drawn again as the system's pointer moves
     std::string          clipboard;
     std::function<std::string()>            clipboard_read;
     std::function<void(std::string_view)>   clipboard_write;
     std::function<bool(std::string_view)>   url_opener;
     bool                                    url_relative = false;  // the host resolves an address without a scheme
     std::function<bool(bool)>               pointer_lock;  // the host's (Runtime::set_pointer_lock)
-    NodeId                                  locked;        // the node the pointer is kept to
     void unlock();
     Runtime::NativeSurfaces                 native_surfaces;
     std::vector<std::string>                opened;

@@ -371,7 +371,7 @@ Envelope Runtime::Impl::perform(NodeId id, std::string_view action, const Invoca
         return env;
     }
     if (action == "blur") {
-        if (focus == id) set_focus({}, false);
+        if (dispatching->focus == id) set_focus({}, false);
         env.result(spec::exit_code::success);
         return env;
     }

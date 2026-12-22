@@ -484,7 +484,21 @@ struct Runtime::Impl {
     std::vector<NodeId>                   overlays;   // overlay nodes, bottom to top
     std::vector<NodeId>                   watchers;   // nodes whose type has laid_out()
     std::vector<NodeId>                   watching;   // the bounds stage's copy of them (kept: no allocation a frame)
-    std::vector<std::pair<NodeId, NodeId>> modal_focus;
+    // Who asked for what goes on: a participant other than the person (its actions, and the timers they leave).
+    struct Asker {
+        Actor                               actor;
+        std::shared_ptr<const AgentSession> session;
+    };
+    // A modal overlay, whose focus it took — the person's (none), or that of the participant who opened it — and where
+    // that focus was.
+    struct Trapped {
+        NodeId                       modal;
+        NodeId                       before;
+        std::shared_ptr<const Asker> whose;
+    };
+    std::vector<Trapped> modal_focus;
+    // The participant who last did what may have opened one (an action, a press or a key of its own); none: the person.
+    std::shared_ptr<const Asker> modal_asker;
     std::map<std::string, std::unique_ptr<Model>, std::less<>> models;  // a modal overlay, and the focus before it opened
     Size                                  size;
     float                                 scale = 1;
@@ -556,6 +570,15 @@ struct Runtime::Impl {
     // The participant whose input an event is: the system's where it is the person's or its devices' (input_from);
     // else the actor's own virtual devices' — none while it has given no input (`arrive`).
     [[nodiscard]] ParticipantInput* participant(const Actor* actor);
+    // Whose focus moves (D-419): the one whose input is being delivered; outside input, the asker's — an agent's action,
+    // or a timer it left — and the person's otherwise. Another participant is here from its first focus on.
+    bool                         delivering = false;  // an input event is being delivered
+    std::shared_ptr<const Asker> timer_asker;         // who left the timer running now
+    [[nodiscard]] const Actor* asker() const;         // none: the person, or the application itself
+    [[nodiscard]] std::shared_ptr<const Asker> asked_by() const;
+    [[nodiscard]] ParticipantInput* focus_owner(bool arrives);  // none: one not here yet, and not to arrive
+    void as_owner(ParticipantInput& who, mlibs::memory::FunctionRef<void()> run);  // focus and its like are theirs while it runs
+    void note_opener();  // what was just done may open a modal: whose focus it takes
     ParticipantInput& arrive(const Actor& actor, std::shared_ptr<const AgentSession> session);
     void expire_participants();                  // the ended and the idle let go
     void depart(ParticipantInput& participant);  // what it presses or drags cancelled, its hover and focus left
@@ -564,6 +587,7 @@ struct Runtime::Impl {
     void unpress();                            // the dispatching participant's press let go
     [[nodiscard]] NodeId keyed_to() const;     // where its keys and text go
     void blur_everywhere(NodeId id);           // whoever focuses it (disabled)
+    [[nodiscard]] bool moves_anothers(NodeId id) const;  // scrolling to it would move what another holds
     [[nodiscard]] Value heard(Value args) const;  // a handler's arguments: `virtual` where the devices are
     // What the participants together do to a node (NodeState is their union).
     [[nodiscard]] bool others_hover(NodeId id, const ParticipantInput& but) const;
@@ -657,6 +681,7 @@ struct Runtime::Impl {
         std::uint64_t         token;
         std::function<void()> fn;
         bool                  ambient = false;  // goes on by itself: no work a run waits for
+        std::shared_ptr<const Asker> asker;    // who left it (none: the person, or the application itself)
     };
     std::vector<Timer>          timers;
     // The nodes an ambient motion moved in the last paint (a breath), and the ambient timer that draws them again:

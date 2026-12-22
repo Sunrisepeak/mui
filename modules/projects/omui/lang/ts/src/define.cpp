@@ -338,7 +338,13 @@ export interface Video {
     fps?: number | string;
     seconds?: number;
     frames?: number;
-    from?: { card: "sync" } | { png: string } | { view: string } | { animation: string };
+    from?:
+        | { card: "sync" }
+        | { png: string }
+        | { view: string }
+        | { animation: string }
+        /** Shots one after another: each an animation document, from `start`, `seconds` long (none: to its end), come to through `dissolve` seconds. */
+        | { cut: { animation: string; seconds?: number; start?: number; dissolve?: number }[] };
     audio?: {
         rate?: number;
         /** A piece (`theme.music.xdef.ts`), relative to the description. */
@@ -347,6 +353,10 @@ export interface Video {
         intensity?: number | { at: number; value: number }[];
         sounds?: string;
         recordings?: { [name: string]: string };
+        /** Recordings laid under the film (a WAV, or a WebM's Opus): from `from` to `to` in each, heard from `at` on. */
+        laid?: { file: string; at?: number; from?: number; to?: number; gain?: number; fade_in?: number; fade_out?: number }[];
+        /** What the sounds are heard through, in order: a room, an echo, a filter. */
+        effects?: { kind: "lowpass" | "highpass" | "bandpass" | "echo" | "reverb" | "chorus"; [setting: string]: number | boolean | string }[];
         /** A sound on a frame's first sample, or at a time (seconds): one of `frame` and `at`. */
         cues?: { sound: string; frame?: number; at?: number; gain?: number; pan?: number; pitch?: number }[];
         /** The sync card's. */

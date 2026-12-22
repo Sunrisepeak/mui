@@ -4,6 +4,8 @@ module meng.video;
 import std;
 import mlibs.image;
 import meng.audio;
+import mlibs.math;
+import mlibs.signal;
 import mlibs.trace;
 import hanim.timeline;
 
@@ -43,7 +45,108 @@ private:
     mlibs::image::Image        image_;
 };
 
+// Shots one after another, those of a dissolve over one another.
+class CutFrames final : public FrameSource {
+public:
+    CutFrames(const Description& description, ShotOpener open) : film_(description), open_(std::move(open)) {
+        double end = 0;
+        for (const Shot& shot : film_.cut) {
+            const double begin = end - shot.dissolve;
+            end = begin + shot.seconds;
+            const Timing timing = film_.format().timing;
+            placed_.push_back({.first = timing.frames_in(begin), .last = timing.frames_in(end), .whole = timing.frames_in(begin + shot.dissolve), .skipped = timing.frames_in(shot.start)});
+        }
+        for (std::size_t value = 0; value < linear_.size(); ++value) linear_[value] = static_cast<float>(mlibs::math::det::pow(static_cast<double>(value) / 255, 2.2));
+        for (std::size_t light = 0; light < shown_.size(); ++light)
+            shown_[light] = static_cast<std::uint8_t>(std::lround(255 * mlibs::math::det::pow(static_cast<double>(light) / static_cast<double>(shown_.size() - 1), 1 / 2.2)));
+    }
+    std::expected<mlibs::image::View, std::string> frame(std::int64_t index) override {
+        std::optional<mlibs::image::View> shown;
+        for (std::size_t which = 0; which < placed_.size(); ++which) {
+            Placed& shot = placed_[which];
+            if (index >= shot.last || index < shot.first) {
+                if (index >= shot.last) shot.frames.reset();
+                continue;
+            }
+            if (!shot.frames) {
+                Description alone = film_;
+                alone.cut.clear(), alone.from = FramesFrom::animation, alone.source = film_.cut[which].animation;
+                alone.seconds = 0, alone.frames = shot.skipped + shot.last - shot.first;
+                auto opened = open_(alone);
+                if (!opened) return std::unexpected(std::format("{}: {}", alone.source, opened.error()));
+                shot.frames = std::move(*opened);
+            }
+            const auto drawn = shot.frames->frame(shot.skipped + index - shot.first);
+            if (!drawn) return std::unexpected(std::format("{}: {}", film_.cut[which].animation, drawn.error()));
+            if (!shown || index >= shot.whole) {
+                shown = *drawn;
+                continue;
+            }
+            const float share = static_cast<float>(index - shot.first + 1) / static_cast<float>(shot.whole - shot.first + 1);
+            shown = mixed(*shown, *drawn, share);
+        }
+        if (!shown) return std::unexpected(std::format("no shot has frame {}", index));
+        return *shown;
+    }
+
+private:
+    struct Placed {
+        std::int64_t                 first = 0, last = 0, whole = 0, skipped = 0;  // `whole`: from here on it is seen alone
+        std::unique_ptr<FrameSource> frames;
+    };
+    // The light of the two together, as a film's double exposure has it.
+    mlibs::image::View mixed(const mlibs::image::View& before, const mlibs::image::View& after, float share) {
+        both_.resize(static_cast<std::size_t>(film_.width) * static_cast<std::size_t>(film_.height) * 4);
+        for (std::int32_t y = 0; y < film_.height; ++y) {
+            const std::uint8_t *one = before.rgba + static_cast<std::ptrdiff_t>(y) * before.stride, *other = after.rgba + static_cast<std::ptrdiff_t>(y) * after.stride;
+            std::uint8_t* into = both_.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(film_.width) * 4;
+            for (std::int32_t at = 0; at < film_.width * 4; ++at)
+                into[at] = at % 4 == 3 ? 255 : shown_[static_cast<std::size_t>(std::lround((linear_[one[at]] * (1 - share) + linear_[other[at]] * share) * static_cast<float>(shown_.size() - 1)))];
+        }
+        return {both_.data(), film_.width, film_.height, film_.width * 4, mlibs::image::Alpha::premultiplied};
+    }
+
+    Description               film_;
+    ShotOpener                open_;
+    std::vector<Placed>       placed_;
+    std::array<float, 256>    linear_{};       // the light of a value, and the value of a light
+    std::array<std::uint8_t, 4096> shown_{};
+    std::vector<std::uint8_t> both_;
+};
+
+// The whole held under `ceiling`: a gain that comes down over the hundredth of a second before a peak and goes back over a
+// fifth after it.
+void held_under(std::vector<float>& samples, std::int32_t rate, float ceiling) {
+    const std::size_t count = samples.size() / 2;
+    std::vector<float> gain(count);
+    for (std::size_t at = 0; at < count; ++at) {
+        const float loud = std::max(std::abs(samples[2 * at]), std::abs(samples[2 * at + 1]));
+        gain[at] = loud > ceiling ? ceiling / loud : 1;
+    }
+    const float down = 1 / (0.01f * static_cast<float>(rate)), up = 1 / (0.2f * static_cast<float>(rate));
+    for (std::size_t at = count; at-- > 1;) gain[at - 1] = std::min(gain[at - 1], gain[at] + down);
+    for (std::size_t at = 1; at < count; ++at) gain[at] = std::min(gain[at], gain[at - 1] + up);
+    for (std::size_t at = 0; at < count; ++at) samples[2 * at] *= gain[at], samples[2 * at + 1] *= gain[at];
+}
+
+std::expected<Heard, std::string> read_recording(const std::filesystem::path& file, const SoundReader& sound) {
+    if (sound) return sound(file);
+    const auto text = read_text(file);
+    if (!text) return std::unexpected(std::string("cannot be read"));
+    auto read = mlibs::signal::read_wav(std::as_bytes(std::span(text->data(), text->size())));
+    if (!read) return std::unexpected(read.error());
+    return Heard{static_cast<std::int32_t>(read->rate), read->channels, std::move(read->samples)};
+}
+
 }  // namespace
+
+std::int64_t cut_frames(const Description& description) {
+    double end = 0;
+    for (const Shot& shot : description.cut) end += shot.seconds - shot.dissolve;
+    return description.format().timing.frames_in(end);
+}
+
+std::unique_ptr<FrameSource> cut_source(const Description& description, ShotOpener open) { return std::make_unique<CutFrames>(description, std::move(open)); }
 
 std::optional<std::string> frame_name(std::string_view pattern, std::int64_t index) {
     const auto open = pattern.find('{');
@@ -75,7 +178,8 @@ std::expected<std::unique_ptr<FrameSource>, std::vector<Problem>> frame_source(c
             if (!frame_name(d.source, 0)) return std::unexpected(std::vector{problem(d.source, "not a frame pattern", "png = \"shots/{:05}.png\"")});
             return std::make_unique<PngFrames>(base, d.source, d.width, d.height);
         case FramesFrom::view:
-        case FramesFrom::animation: break;
+        case FramesFrom::animation:
+        case FramesFrom::cut: break;
     }
     return std::unexpected(std::vector{problem(d.source, "a view's frames and an animation's are drawn by a composition", "meng video render (omui's views and hanim's documents composed in)")});
 }
@@ -126,12 +230,13 @@ std::expected<Description, std::vector<Problem>> with_timeline(Description d, co
     return d;
 }
 
-std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Description& described, const std::filesystem::path& base, const DataReader& read) {
+std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Description& described, const std::filesystem::path& base, const DataReader& read, const SoundReader& sound) {
     auto written = with_timeline(described, base, read);
     if (!written) return std::unexpected(std::move(written.error()));
     const Description& d = *written;
     // Music and sounds as their JSON: a module through `read`.
-    const auto data = [&](std::string_view name) -> std::expected<std::string, std::string> {
+    const auto data = [&](std::string_view kind, std::string_view name) -> std::expected<std::string, std::string> {
+        if (is_content(name)) return content_snapshot(kind, name);
         const auto file = base / path_of(name);
         if (read) return read(file);
         if (name.ends_with(".xdef.ts"))
@@ -156,19 +261,30 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
         else mixer.add_recording(name, r->samples, r->rate);
     }
     if (!d.sounds.empty()) {
-        const auto text = data(d.sounds);
-        if (!text) problems.push_back(problem(d.sounds, std::format("the sounds: {}", text.error())));
-        else if (auto sounds = audio::read_sounds(*text, d.sounds); !sounds) problems.insert(problems.end(), sounds.error().begin(), sounds.error().end());
+        const auto text = data("sound", d.sounds);
+        const std::string named = source_name("sound", d.sounds);
+        if (!text) problems.push_back(problem(named, std::format("the sounds: {}", text.error())));
+        else if (auto sounds = audio::read_sounds(*text, named); !sounds) problems.insert(problems.end(), sounds.error().begin(), sounds.error().end());
         else
             for (const audio::Sound& s : *sounds) mixer.add(s);
     }
+    for (const audio::EffectSpec& one : d.effects) mixer.add_effect("sfx", audio::effect(one, d.rate));
     std::shared_ptr<audio::Sequencer> sequencer;
     if (!d.music.empty()) {
-        const auto text = data(d.music);
-        if (!text) problems.push_back(problem(d.music, std::format("the music: {}", text.error())));
-        else if (auto music = audio::read_music(*text, d.music); !music) problems.insert(problems.end(), music.error().begin(), music.error().end());
+        const auto text = data("music", d.music);
+        const std::string named = source_name("music", d.music);
+        if (!text) problems.push_back(problem(named, std::format("the music: {}", text.error())));
+        else if (auto music = audio::read_music(*text, named); !music) problems.insert(problems.end(), music.error().begin(), music.error().end());
         else if (auto s = audio::Sequencer::attach(*music, mixer); !s) problems.insert(problems.end(), s.error().begin(), s.error().end());
         else sequencer = std::move(*s);
+    }
+    std::vector<Heard> laid;
+    for (const Laid& one : d.laid) {
+        auto heard = read_recording(base / path_of(one.file), sound);
+        if (heard && heard->rate != d.rate) heard = std::unexpected(std::format("{} samples a second, the film's sound {}: write it at that rate, or say `rate: {}`", heard->rate, d.rate, heard->rate));
+        if (heard && heard->channels != 1 && heard->channels != 2) heard = std::unexpected(std::format("{} channels: one or two", heard->channels));
+        if (!heard) problems.push_back(problem(one.file, std::format("the recording laid: {}", heard.error())));
+        else laid.push_back(std::move(*heard));
     }
     // Every cue on its sample.
     struct Play {
@@ -180,7 +296,7 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
     for (const SoundCue& c : d.cues) {
         const std::int32_t id = mixer.find(c.sound);
         if (id < 0) {
-            problems.push_back(problem(d.sounds.empty() ? std::string_view("audio") : std::string_view(d.sounds), std::format("no sound `{}` to cue", c.sound),
+            problems.push_back(problem(d.sounds.empty() ? std::string("audio") : source_name("sound", d.sounds), std::format("no sound `{}` to cue", c.sound),
                                        d.sounds.empty() ? "sounds: \"<file>.sound.xdef.ts\"" : ""));
             continue;
         }
@@ -211,6 +327,22 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
         mixer.render(std::span(out).subspan(static_cast<std::size_t>(2 * done), static_cast<std::size_t>(2 * (until - done))));
         done = until;
     }
+    // What is laid under it, each part on its sample; the sum held under the mix's ceiling: as much quieter as its loudest
+    // moment asks, the moments about it too, so that nothing is cut off.
+    for (std::size_t which = 0; which < laid.size(); ++which) {
+        const Laid& one = d.laid[which];
+        const Heard& heard = laid[which];
+        const auto channels = static_cast<std::int64_t>(heard.channels), held = static_cast<std::int64_t>(heard.samples.size()) / channels;
+        const std::int64_t from = std::llround(one.from * d.rate), until = one.to > 0 ? std::min<std::int64_t>(held, std::llround(one.to * d.rate)) : held, at = std::llround(one.at * d.rate);
+        for (std::int64_t sample = from; sample < until; ++sample) {
+            const std::int64_t into = at + sample - from;
+            if (into >= total) break;
+            const auto faded = [&](std::int64_t gone, double seconds) { return seconds > 0 ? static_cast<float>(std::min(1.0, static_cast<double>(gone) / (seconds * d.rate))) : 1.0f; };
+            const float level = one.gain * faded(sample - from, one.fade_in) * faded(until - 1 - sample, one.fade_out);
+            for (std::int64_t side = 0; side < 2; ++side) out[static_cast<std::size_t>(2 * into + side)] += level * heard.samples[static_cast<std::size_t>(sample * channels + std::min(side, channels - 1))];
+        }
+    }
+    if (!laid.empty()) held_under(out, d.rate, 0.89f);
     if (d.beeps) {
         const std::vector<float> beeps = card_track({.width = d.width, .height = d.height, .timing = f.timing, .frames = f.frames, .channels = 2});
         for (std::size_t i = 0; i < out.size(); ++i) out[i] += beeps[i];

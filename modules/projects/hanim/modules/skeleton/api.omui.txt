@@ -7,6 +7,7 @@ export import :standing;
 export import :player;
 export import :machine;
 export import :matching;
+export import :going;
 export import :performance;
 export import :flat;
 == hanim.skeleton.agent
@@ -222,6 +223,7 @@ namespace hanim::skeleton {
     float time = 0;
   };
   [[nodiscard]] Fidelity measure(const Clip& clip, const Skeleton& skeleton, float per_second = 120) noexcept;
+  [[nodiscard]] Clip fitted(const Clip& clip, const Skeleton& from, const Skeleton& to, std::vector<std::string>& unmatched);
   void blend(std::span<const Transform> from, std::span<const Transform> to, float weight, std::span<Transform> out) noexcept;
   void blend(std::span<const Transform> from, std::span<const Transform> to, std::span<const float> weights, std::span<Transform> out) noexcept;
   void difference(std::span<const Transform> pose, std::span<const Transform> reference, std::span<Transform> out) noexcept;
@@ -464,6 +466,39 @@ namespace hanim::skeleton::flat {
     void sample(const Rig& rig, double time, Pose& pose, bool loop = false) const;
   };
 }
+== hanim.skeleton:going
+namespace hanim::skeleton {
+  struct Going {
+    struct Go {
+      double start = 0;
+      Vec3 to{…};
+      std::uint32_t gait = 0;
+    };
+    std::vector<std::uint32_t> gaits;
+    std::optional<std::uint32_t> standing;
+    std::vector<Go> goes;
+    std::array<Limb, 2> legs{…};
+    std::uint32_t hips = 0;
+    float gaining = 1.6f;
+    float turning = 4.0f;
+  };
+  class Way {
+    [[nodiscard]] static std::expected<Way, Error> plan(const Rig& rig, Going going);
+    [[nodiscard]] Motion placed(double time) const noexcept;
+    [[nodiscard]] float moving(double time) const noexcept;
+    [[nodiscard]] float speed(double time) const noexcept;
+    void sample(const Rig& rig, double time, std::span<Transform> out, std::span<Transform> room) const noexcept;
+    void plant(const Skeleton& skeleton, double time, std::span<Transform> pose) const noexcept;
+    struct Down {
+      Vec3 at{…};
+      bool toe = false;
+    };
+    [[nodiscard]] std::optional<Down> down(std::size_t foot, double time) const noexcept;
+    [[nodiscard]] std::uint32_t toe(std::size_t foot) const noexcept;
+    [[nodiscard]] std::span<const float> speeds() const noexcept;
+    [[nodiscard]] double arrived() const noexcept;
+  };
+}
 == hanim.skeleton:machine
 namespace hanim::skeleton {
   struct BlendSpace {
@@ -676,6 +711,9 @@ namespace hanim::skeleton {
       bool loop = true;
       double fade = 0.3;
       Ease ease = ease::smoothstep;
+      std::optional<std::uint32_t> on;
+      float mix = 1;
+      double until = std::numeric_limits<double>::infinity();
     };
     struct Key {
       double time = 0;
@@ -690,6 +728,9 @@ namespace hanim::skeleton {
       double start = -std::numeric_limits<double>::infinity(), until = std::numeric_limits<double>::infinity(), fade = 0.4;
       [[nodiscard]] float share(double time) const noexcept;
     };
+    struct Own {
+      std::vector<std::uint32_t> by;
+    };
     struct Reach {
       std::uint32_t joint = 0;
       std::uint32_t bends = 2;
@@ -697,6 +738,7 @@ namespace hanim::skeleton {
       float mix = 1;
       Vec3 pole{…};
       When when;
+      std::optional<Own> own;
     };
     struct Look {
       std::uint32_t joint = 0;
@@ -706,16 +748,31 @@ namespace hanim::skeleton {
       float most = 1.2f;
       Vec3 facing{…};
       When when;
+      std::optional<Own> own;
+    };
+    struct Grip {
+      std::vector<Posed> posed;
+      When when;
+    };
+    struct Still {
+      std::optional<std::uint32_t> chest, hips;
+      std::vector<Limb> legs;
+      float amount = 1;
+      std::uint64_t seed = 1;
     };
     std::vector<Play> plays;
     std::vector<Turn> turns;
     std::vector<Look> looks;
     std::vector<Reach> reaches;
+    std::optional<Going> going;
+    std::vector<Grip> grips;
+    std::optional<Still> still;
     [[nodiscard]] std::size_t places() const noexcept;
   };
+  using Found = std::function<Vec3(std::uint32_t place, std::span<const Mat4> model)>;
   class Performer {
     [[nodiscard]] static std::expected<Performer, Error> make(std::shared_ptr<const Rig> rig, Performance performance);
-    void pose(double time, std::span<const Vec3> places = {…});
+    void pose(double time, std::span<const Vec3> places = {…}, const Found& found = {…});
     [[nodiscard]] const Rig& rig() const noexcept;
     [[nodiscard]] const Performance& performance() const noexcept;
     [[nodiscard]] std::span<const Transform> local() const noexcept;
@@ -723,6 +780,8 @@ namespace hanim::skeleton {
     [[nodiscard]] std::span<const Mat4> skin() const noexcept;
     [[nodiscard]] std::span<const float> apart() const noexcept;
     [[nodiscard]] std::span<const float> unseen() const noexcept;
+    [[nodiscard]] Motion placed(double time) const noexcept;
+    [[nodiscard]] const std::optional<Way>& way() const noexcept;
   };
   [[nodiscard]] Quat turned(const Performance::Turn& turn, double time) noexcept;
 }
@@ -804,6 +863,11 @@ namespace hanim::skeleton {
     float most = 1.2f;
   };
   float look(const Skeleton& skeleton, std::span<Transform> pose, const Look& look, Vec3 target, float weight = 1);
+  struct Posed {
+    std::uint32_t joint = 0;
+    Quat rotation{…};
+  };
+  [[nodiscard]] std::expected<std::vector<Posed>, Error> curled(const Skeleton& skeleton, std::uint32_t hand, const std::array<float, 5>& curls);
 }
 == hanim.skeleton:standing
 namespace hanim::skeleton {

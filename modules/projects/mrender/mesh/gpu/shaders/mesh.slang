@@ -43,7 +43,7 @@ struct Lamp {
     float4 at_range;     // where; w: how far it reaches
     float4 toward_cone;  // the way it shines (of length 1); w: the cone's cosine
     float4 shadow;       // x: its row of the lamps' map (−1: it has none)
-    float4 shape;        // x: over 0.5 — physical (mrender.mesh's `LampShape`); y: a spot's inner cosine (above 1: a hard edge)
+    float4 shape;        // x: over 0.5 — physical (mrender.mesh's `LampShape`); y: a spot's inner cosine (above 1: a hard edge); z: over 0.5 — no surface shows it
 };
 // What of a physical lamp's light comes `apart` away along `along` (mrender.mesh's `physical_reach`, `soft_edge`).
 float physical_share(Lamp lamp, float apart, float3 along) {
@@ -758,7 +758,7 @@ float3 coated<A : IAbout>(float3 coat_normal, float3 normal, float3 toward_eye, 
             if (lamp.shadow.x >= 0 && dot(coat_normal, along) > 0 && lamp_hidden(lamp, place, normal, apart)) continue;
         }
         const float facing = dot(coat_normal, along);
-        if (facing > 0) sent += reflected(coat_normal, toward_eye, along, facing) * arriving;
+        if (facing > 0 && lamp.shape.z < 0.5) sent += reflected(coat_normal, toward_eye, along, facing) * arriving;
     }
     base_colour = was_base, head_here = was_head, rough_here = was_rough, metal_here = was_metal, lets_here = was_lets, edge_here = was_edge;
     return sent;
@@ -906,6 +906,7 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
         const float facing = dot(normal, along);
         if (!(facing > 0)) continue;
         if (matt) light += arriving * facing;
+        else if (lamp.shape.z > 0.5) sent += base_colour * ((1.0 - metal_here) * (1.0 - lets_here) * facing) * arriving;
         else sent += (drawn ? reflected_drawn_out(normal, drawn_way, toward_eye, along, facing) : reflected(normal, toward_eye, along, facing)) * arriving;
         if (sheened) sheen += sheen_here * arriving * sheen_reflected(normal, toward_eye, along, facing);
     }

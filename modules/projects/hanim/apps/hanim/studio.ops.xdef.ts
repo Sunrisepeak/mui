@@ -32,7 +32,7 @@ export default defineOps({
       effect: "read",
       summary: "What a document is made of, a part at a time: without `part` the parts, a line each; with one, that part whole and an example of it that reads",
       params: [
-        { name: "part", type: "string", doc: "shapes, combine, text, fill, composing, moves, entrances, cues, ease, emitters, look, stage, world, cloud, character, document", optional: true },
+        { name: "part", type: "string", doc: "shapes, combine, links, text, fill, composing, moves, entrances, cues, ease, emitters, look, stage, world, cloud, character, document", optional: true },
       ],
       result: "json",
       cost: "instant",
@@ -72,6 +72,20 @@ export default defineOps({
       ],
       result: "json",
       cost: "bounded",
+    },
+    {
+      name: "character.pack",
+      effect: "reversible",
+      summary: "A body and named clips of glTF files with the same skeleton (joints' names alike) made into one small .glb, each file's name, SHA-256, author and licence written in it (asset.copyright, asset.extras)",
+      params: [
+        { name: "from", type: "json", doc: "a list, the body first: {file, clips (none: all), author, licence}" },
+        { name: "out", type: "path", doc: "the .glb written" },
+        { name: "textures", type: "bool", doc: "keep the body's textures (left out by default)", optional: true },
+      ],
+      result: "json",
+      cost: "heavy",
+      undo: "delete the written file",
+      examples: [{ op: "character.pack", out: "figure.glb", from: [{ file: "body.glb", clips: ["Idle_Loop"], author: "Quaternius", licence: "CC0-1.0" }] }],
     },
     {
       name: "document.character",
@@ -268,7 +282,7 @@ export default defineOps({
     {
       name: "check-and-look",
       summary: "Check a document, then look at five of its frames",
-      doc: "Start from an example close to the task (`document.example`): each composed from hanim's recipe library. Write `<name>.animation.xdef.json`: the stage, and objects each with a stable id, a shape (`rect`, `circle`, `ellipse`, `polygon`, `star`, SVG `path` data, `combine` (others' outlines, live), a `formula` in LaTeX — its terms nodes by address, a term's LaTeX written through `props` — or a `graph` of functions of x on axes); a `world` behind them is a 3D stage of nodes (box, sphere, cylinder, surface, axes or a glTF file) moved by `place_to`, `turn_to`, `turn_through`, `scale3_to`, `color3_to` and seen by a camera (`camera_orbit`, `camera_dolly`, `camera_look`), a fill or a stroke and where it stands. The program is steps: the recipes (entrances, exits, cues, idle loops, moves) for the common motions, `move_to`, `scale_to`, `morph` and the like with an ease or a spring for the rest, composed in `sequence`, `parallel`, `stagger` and `loop`. Put a `marker` at each moment the task names. `document.check` answers the plan, or every problem at its JSON pointer: fix them all, then check again; a composition hanim refuses (two recipes with effects on one object at once) is said there too. `document.render` with `frames` (8 is a good strip) gives the frames, a strip of them and a report with each frame's pixel hash: look at the whole course, not only its ends, as entrances appear only when they begin and later objects draw over earlier ones in the document's order. With `svg` each frame is written as SVG too: vectors at any size, to read exact positions, paths and colours rather than estimate them from pixels, and a frame's `islands` counts what had to stay pixels (none in the examples). The strip shows the motion asked for; keep the document, its samples and its strip's frame hashes as the record.",
+      doc: "Start from an example close to the task (`document.example`): each composed from hanim's recipe library. Write `<name>.animation.xdef.json`: the stage, and objects each with a stable id, a shape (`rect`, `circle`, `ellipse`, `polygon`, `star`, SVG `path` data, `combine` (others' outlines, live), `line` and `trace` (between others, the way one has gone), a `formula` in LaTeX — its terms nodes by address, a term's LaTeX written through `props` — or a `graph` of functions of x on axes); a `world` behind them is a 3D stage of nodes (box, sphere, cylinder, surface, axes or a glTF file) moved by `place_to`, `turn_to`, `turn_through`, `scale3_to`, `color3_to` and seen by a camera (`camera_to`, `camera_through`, `camera_orbit`, `camera_dolly`, `camera_hand`, `focus_to`; its points places or followed nodes and joints), a fill or a stroke and where it stands. The program is steps: the recipes (entrances, exits, cues, idle loops, moves) for the common motions, `move_to`, `scale_to`, `morph` and the like with an ease or a spring for the rest, composed in `sequence`, `parallel`, `stagger` and `loop`. Put a `marker` at each moment the task names. `document.check` answers the plan, or every problem at its JSON pointer: fix them all, then check again; a composition hanim refuses (two recipes with effects on one object at once) is said there too. `document.render` with `frames` (8 is a good strip) gives the frames, a strip of them and a report with each frame's pixel hash: look at the whole course, not only its ends, as entrances appear only when they begin and later objects draw over earlier ones in the document's order. With `svg` each frame is written as SVG too: vectors at any size, to read exact positions, paths and colours rather than estimate them from pixels, and a frame's `islands` counts what had to stay pixels (none in the examples). The strip shows the motion asked for; keep the document, its samples and its strip's frame hashes as the record.",
       steps: [
         { op: "document.check", file: "studio/examples/bounce.animation.xdef.json" },
         { op: "document.render", file: "studio/examples/bounce.animation.xdef.json", out: "bounce", frames: 5 },

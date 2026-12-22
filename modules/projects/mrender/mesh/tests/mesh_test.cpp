@@ -537,6 +537,50 @@ static UTest cases{"mrender.mesh", [] {
         expect(gt(frame.targets.colour[middle], std::uint8_t{200}) && gt(frame.targets.colour[middle + 1], std::uint8_t{150}));
         expect(eq(bits(frame.targets), std::uint64_t{0xf29a9acc7a4440f9})) << std::format("{:016x}", bits(frame.targets));
     };
+    "the picture, its counts and what is seen through are the same on one thread and on as many as the machine has, frame after frame"_test = [] {
+        scene::Scene world = harbour();
+        std::vector<mesh::Material> materials = library().materials;
+        const auto pane = static_cast<std::uint32_t>(materials.size());
+        materials.push_back({.base = {0.3f, 0.8f, 0.5f}, .roughness = 0.2f, .opacity = 0.4f, .two_sided = true, .see_through = true});
+        const auto glass = static_cast<std::uint32_t>(materials.size());
+        materials.push_back({.base = {0.9f, 0.9f, 1.0f}, .roughness = 0.05f, .transmission = 1, .thickness = 1});
+        put(world, 90, sheet, pane, math::Transform{{0.5f, 0.4f, 3.0f}, math::Quat::about({1, 0, 0}, 1.5707964f), {0.5f, 0.5f, 0.5f}}.matrix());
+        put(world, 91, ball, glass, math::Transform{{-1.2f, -0.3f, 2.4f}, {}, {0.6f, 0.6f, 0.6f}}.matrix());
+        mesh::Assets assets = library().assets(true);
+        assets.materials = materials;
+        mesh::Options options = harbour_night;
+        options.samples = 4, options.reflection_rays = 3, options.occlusion_rays = 2;
+        const auto frames = [&](std::uint32_t workers) {
+            options.workers = workers;
+            mesh::Pass pass;
+            std::vector<Frame> out(2);
+            for (std::size_t number = 0; number < out.size(); ++number) {
+                Camera camera = harbour_camera;
+                camera.eye.x += 0.3f * static_cast<float>(number);  // moved: the second has its velocities
+                out[number].targets.resize(317, 181);
+                scene::Extracted seen;
+                scene::extract(world, camera.view(), seen);
+                pass.draw(world, seen, camera.view(), assets, out[number].targets, options);
+                out[number].stats = pass.last();
+            }
+            return out;
+        };
+        const std::vector<Frame> one = frames(1), many = frames(0);
+        for (std::size_t number = 0; number < one.size(); ++number) {
+            const mesh::Targets &first = one[number].targets, &other = many[number].targets;
+            const auto same = [](const auto& left, const auto& right) { return std::ranges::equal(std::as_bytes(std::span(left)), std::as_bytes(std::span(right))); };
+            expect(same(first.colour, other.colour) && same(first.light, other.light) && same(first.depth, other.depth)) << "frame" << number;
+            expect(same(first.normal, other.normal) && same(first.velocity, other.velocity) && same(first.ids, other.ids) && same(first.clear, other.clear)) << "frame" << number;
+            expect(fatal(eq(first.through.size(), other.through.size())));
+            for (std::size_t at = 0; at < first.through.size(); ++at)
+                expect(first.through[at].pixel == other.through[at].pixel && first.through[at].share == other.through[at].share && first.through[at].depth == other.through[at].depth);
+            const mesh::Stats &counted = one[number].stats, &again = many[number].stats;
+            expect(eq(counted.written, again.written) && eq(counted.hidden, again.hidden) && eq(counted.filled, again.filled) && eq(counted.through, again.through));
+            expect(eq(counted.rays, again.rays) && eq(counted.shadowed, again.shadowed) && eq(counted.reflection_rays, again.reflection_rays) && eq(counted.reflected, again.reflected));
+            expect(eq(counted.occlusion_rays, again.occlusion_rays) && eq(counted.occluded, again.occluded) && eq(counted.textured, again.textured) && eq(counted.fogged, again.fogged));
+            expect(gt(counted.through, 0u) && gt(counted.rays, 0u) && gt(counted.reflected, 0u));
+        }
+    };
     "a shadow is where something stands between a surface and the light: a ball's on the floor is where the sun's rays through the ball land, by a ray through the meshes' trees"_test = [] {
         scene::Scene world;
         put(world, 1, floor_mesh, 1, math::translation({0, -1, 0}));
@@ -2427,5 +2471,92 @@ static UTest cases{"mrender.mesh", [] {
         (void)glow.show(dim, 4, 4, {}, plain);
         (void)glow.show(dim, 4, 4, {}, same, {});
         expect(plain == same);
+    };
+
+    "a grade moves light and dark apart about a middle grey and leans their colours; a grain is each frame's own and lightens nothing"_test = [] {
+        std::vector<math::Vec3> light{{0.18f, 0.18f, 0.18f}, {0.02f, 0.02f, 0.02f}, {0.9f, 0.9f, 0.9f}, {0.4f, 0.1f, 0.05f}};
+        const auto as_it_was = light;
+        mesh::graded(light, {});
+        expect(light == as_it_was) << "none asked: none";
+        mesh::graded(light, {.contrast = 1.2f});
+        expect(lt(std::abs(light[0].x - 0.18f), 1e-4f) && lt(light[1].x, 0.02f) && gt(light[2].x, 0.9f));
+        light = as_it_was;
+        mesh::graded(light, {.saturation = 0});
+        expect(light[3].x == light[3].y && lt(std::abs(light[3].x - (0.2126f * 0.4f + 0.7152f * 0.1f + 0.0722f * 0.05f)), 1e-5f)) << "grey, as light as it was";
+        light = as_it_was;
+        mesh::graded(light, {.shadows = {0.5f, 0.6f, 1}, .lights = {1, 0.85f, 0.6f}});
+        expect(gt(light[1].z, light[1].x) && gt(light[2].x, light[2].z)) << "the dark leans to blue, the light to orange";
+        constexpr int wide = 96, high = 64;
+        std::vector<math::Vec3> grey(wide * high, {0.18f, 0.18f, 0.18f}), black(wide * high), next = grey;
+        mesh::grained(grey, wide, high, 0.05f, 7), mesh::grained(black, wide, high, 0.05f, 7), mesh::grained(next, wide, high, 0.05f, 8);
+        double mean = 0, spread = 0;
+        for (const math::Vec3& one : grey) mean += one.x;
+        mean /= wide * high;
+        for (const math::Vec3& one : grey) spread += (one.x - mean) * (one.x - mean);
+        spread = std::sqrt(spread / (wide * high));
+        expect(lt(std::abs(mean - 0.18), 0.001) && gt(spread, 0.004) && lt(spread, 0.02)) << mean << spread;
+        expect(grey != next && std::ranges::all_of(black, [](const math::Vec3& one) { return one.x == 0; }));
+        std::vector<math::Vec3> again(wide * high, {0.18f, 0.18f, 0.18f});
+        mesh::grained(again, wide, high, 0.05f, 7);
+        expect(again == grey) << "the same frame, the same grain";
+    };
+
+    "a smooth floor shows what stands on it, upside down and the right way across; a rough one and one not asked do not"_test = [] {
+        // A red wall that gives off its colour, standing on a black floor; the eye before it, low.
+        const geom::ClusteredMesh wall = *geom::clustered(geom::box({1, 1, 0.1f})), floor = *geom::clustered(geom::box({8, 0.1f, 8}));
+        const geom::Bvh wall_tree = geom::bvh_of(wall.mesh), floor_tree = geom::bvh_of(floor.mesh);
+        std::array<mesh::Material, 2> materials;
+        materials[0].base = {0, 0, 0}, materials[0].emissive = {2, 0, 0};
+        materials[1].base = {0, 0, 0}, materials[1].roughness = 0.05f, materials[1].metallic = 0;
+        scene::Scene stage;
+        expect(fatal(stage.add(scene::Instance{.id = 1, .mesh = 0, .material = 0, .world = math::translation({0.5f, 0.55f, 0}), .bounds = geom::bounds(wall.mesh)}).has_value()));
+        expect(fatal(stage.add(scene::Instance{.id = 2, .mesh = 1, .material = 1, .world = math::translation({0, -0.05f, 0}), .bounds = geom::bounds(floor.mesh)}).has_value()));
+        const scene::View view = {.view = math::look_at({0, 0.6f, 4}, {0, 0.2f, 0}, {0, 1, 0}), .projection = math::perspective(0.7f, 1, 0.1f, 50.0f)};
+        scene::Extracted seen;
+        scene::extract(stage, view, seen);
+        const std::array<const geom::ClusteredMesh*, 2> meshes{&wall, &floor};
+        const std::array<const geom::Bvh*, 2> trees{&wall_tree, &floor_tree};
+        const auto drawn = [&](std::uint32_t rays, float rough) {
+            materials[1].roughness = rough;
+            mesh::Targets targets;
+            targets.resize(96, 96);
+            mesh::Pass pass;
+            pass.draw(stage, seen, view, {.meshes = meshes, .materials = materials, .trees = trees}, targets, {.background = {0, 0, 0}, .ambient = {0, 0, 0}, .reflection_rays = rays});
+            // How much red the floor shows, and where across its middle is.
+            float red = 0, across = 0;
+            for (std::size_t pixel = 0; pixel < targets.light.size(); ++pixel)
+                if (targets.ids[pixel].draw != mesh::none && targets.draws[targets.ids[pixel].draw].instance == 1) red += targets.light[pixel].x, across += targets.light[pixel].x * static_cast<float>(pixel % 96);
+            return std::tuple{red, red > 0 ? across / red : 0.0f, pass.last()};
+        };
+        const auto [none, nowhere, still] = drawn(0, 0.05f);
+        const auto [shown, middle, sent] = drawn(8, 0.05f);
+        const auto [soft, soft_middle, spread] = drawn(8, 0.4f);
+        const auto [rough, unsaid, refused] = drawn(8, 0.8f);
+        expect(eq(none, 0.0f) && eq(rough, 0.0f) && still.reflection_rays == 0 && refused.reflection_rays == 0);
+        expect(shown > 1 && middle > 52) << shown << middle << "to the right, as the wall is";
+        expect(sent.reflected > 0 && sent.reflected < sent.reflection_rays && soft > 1) << soft;
+    };
+
+    "a lamp no surface shows lights them as before and leaves no highlight"_test = [] {
+        const geom::ClusteredMesh floor = *geom::clustered(geom::box({8, 0.1f, 8}));
+        const std::array<const geom::ClusteredMesh*, 1> meshes{&floor};
+        const scene::View view{.view = math::look_at({0, 1.5f, 4}, {0, 0, 0}, {0, 1, 0}), .projection = math::perspective(0.7f, 1, 0.1f, 50.0f)};
+        const auto drawn = [&](bool highlight, float rough) {
+            const std::array<mesh::Material, 1> materials{mesh::Material{.base = {0.2f, 0.2f, 0.2f}, .roughness = rough}};
+            scene::Scene stage;
+            expect(stage.add(scene::Instance{.id = 1, .world = math::translation({0, -0.05f, 0}), .bounds = geom::bounds(floor.mesh)}).has_value());
+            expect(stage.add(scene::Light{.id = 2, .kind = scene::LightKind::point, .intensity = 2, .at = {0, 1.5f, -4}, .range = 20, .highlight = highlight}).has_value());
+            scene::Extracted seen;
+            scene::extract(stage, view, seen);
+            mesh::Targets targets;
+            targets.resize(64, 64);
+            mesh::Pass pass;
+            pass.draw(stage, seen, view, {.meshes = meshes, .materials = materials}, targets, {.background = {0, 0, 0}, .ambient = {0, 0, 0}});
+            float most = 0;
+            for (const math::Vec3& light : targets.light) most = std::max(most, light.x);
+            return most;
+        };
+        expect(drawn(true, 0.2f) > 4 * drawn(false, 0.2f)) << drawn(true, 0.2f) << drawn(false, 0.2f);
+        expect(eq(drawn(false, 0.2f), drawn(false, 0.6f)) && drawn(false, 0.2f) > 0.1f) << "what falls on it does not turn on how smooth it is";
     };
 }};

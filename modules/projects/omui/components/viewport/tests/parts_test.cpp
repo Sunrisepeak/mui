@@ -109,6 +109,17 @@ static UTest cases{"ui.viewport parts", [] {
         expect(wrong(Value{}.set("path", "M0 0 L10 0 L10 10")).starts_with("objects[0].mesh.path:")) << wrong(Value{}.set("path", "M0 0 L10 0 L10 10"));
         expect(wrong(plate().set("parts", Value(Value::List{Value("one")}))).starts_with("objects[0].mesh.path:"));
         expect(wrong(plate(-1)).starts_with("objects[0].mesh.thickness:"));
+        // Turned about the y axis: a capsule, round at its ends, its parts named.
+        const auto capsule = [](std::string_view path) {
+            return Value{}.set("path", std::string(path)).set("parts", Value(Value::List{Value("lower-cap"), Value("side"), Value("upper-cap"), Value("axis")})).set("turned", true);
+        };
+        const auto turned = vp::read(scene_of(capsule("M0 -3 A1 1 0 0 1 1 -2 L1 2 A1 1 0 0 1 0 3 Z")));
+        expect(fatal(turned.has_value())) << (turned ? "" : turned.error());
+        const auto box = turned->find("plate")->given->shape->bounds();
+        expect(std::abs(box.high.y - 3) < 1e-9 && std::abs(box.high.x - 1) < 1e-9 && std::abs(box.low.z + 1) < 1e-9);
+        expect(eq(vp::write(*vp::read(vp::write(*turned))).json(), vp::write(*turned).json()));
+        expect(wrong(capsule("M0 -3 A1 1 0 0 1 1 -2 L1 2 A1 1 0 0 1 0 3 Z").set("thickness", 2.0)).contains("turned or has a thickness"));
+        expect(wrong(Value{}.set("path", "M-2 0 L2 0 L2 1 L-2 1 Z").set("turned", true)).contains("x ≥ 0"));
     };
 
     "its faces are named under the pointer, chosen by a press, outlined with no other picture; an agent chooses them by address"_test = [] {

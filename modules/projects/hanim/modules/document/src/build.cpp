@@ -46,6 +46,12 @@ std::expected<std::pair<std::vector<Contour>, double>, std::string> contour_of(c
         segments = {ShapeSegment::line({0.5, -0.5}), ShapeSegment::line({0.5, 0.5}), ShapeSegment::line({-0.5, 0.5})};
         bottom = 0.5;
         break;
+    case ShapeKind::line:
+    case ShapeKind::trace:
+        // … and of a line and a trace, an open one.
+        start = {-0.5, 0};
+        segments = {ShapeSegment::line({0.5, 0})};
+        break;
     case ShapeKind::rect: {
         const double w = shape.size.x / 2, h = shape.size.y / 2, r = shape.radius, k = r * (1 - circle_handle);
         bottom = h;
@@ -86,7 +92,7 @@ std::expected<std::pair<std::vector<Contour>, double>, std::string> contour_of(c
         }
         break;
     }
-    auto contour = Contour::copy({start, segments, true});
+    auto contour = Contour::copy({start, segments, shape.kind != ShapeKind::line && shape.kind != ShapeKind::trace});
     if (!contour) return std::unexpected(std::string("its outline could not be made"));
     return std::pair{std::vector<Contour>{std::move(*contour)}, bottom};
 }
@@ -226,11 +232,16 @@ struct Builder {
         case StepKind::scale3_to: return timed(anim::to(part(*world, step.node), ch::node_scale = step.point), step);
         case StepKind::color3_to: return timed(anim::to(part(*world, step.node), ch::base_colour = linear_of(step.color.value_or(Rgba{1, 1, 1, 1}))), step);
         case StepKind::turn_through: return anim::turn_through(part(*world, step.node), step.turns, step.duration.value_or(seconds(1)));
+        // Held where it is, then where its way ends: the way between is the studio's.
+        case StepKind::place_through:
+            return anim::to(part(*world, step.node), ch::node_translation = step.moves->keys.back().at->plus).duration(step.duration.value_or(seconds(0))).easing(Ease::stepped(1));
         // The camera's course is the studio's (Studio::camera): the program holds its time.
         case StepKind::camera_orbit: return wait(step.duration.value_or(seconds(4)));
+        case StepKind::camera_through: return wait(step.duration.value_or(seconds(0)));
+        case StepKind::camera_hand: return wait(step.duration.value_or(seconds(0.5)));
         case StepKind::camera_to:
         case StepKind::camera_dolly:
-        case StepKind::camera_look:
+        case StepKind::focus_to:
         // … as are a cloud's points; the plane's view and time turned back are the stage's (`Stage`).
         case StepKind::flow_to:
         case StepKind::burst:
@@ -276,15 +287,6 @@ bool entrance(StepKind kind) {
 }
 
 }  // namespace
-
-std::vector<std::size_t> objects_of(const std::vector<ObjectSpec>& objects, std::string_view name) {
-    std::vector<std::size_t> found;
-    for (std::size_t index = 0; index < objects.size(); ++index) {
-        const std::string_view id = objects[index].id;
-        if (id == name || (id.size() > name.size() && id.starts_with(name) && id[name.size()] == '.')) found.push_back(index);
-    }
-    return found;
-}
 
 std::expected<Built, Problems> build(Engine& engine, const Document& document, const Extensions& extensions) {
     std::set<std::string> moving, falling, hiding;
@@ -389,18 +391,15 @@ std::expected<Built, Problems> build(Engine& engine, const Document& document, c
         built.world = made->object;
         world_start = std::move(made->start);
     }
-    // What stands still is held where it is, behind what moves; a hidden one is drawn only while it moves. What a
-    // combination is made of is held too, hidden or not: its outline is asked for.
-    std::set<std::size_t> operands;
-    for (const auto& spec : document.objects)
-        if (spec.shape.kind == ShapeKind::combine)
-            for (const auto& name : spec.shape.of)
-                for (const std::size_t one : objects_of(document.objects, name)) operands.insert(one);
+    // What stands still is held where it is, behind what moves; a hidden one is drawn only while it moves. What others
+    // are found from is held too, hidden or not (Document::held): where it is and its outline are asked for.
     Builder builder{document, refs, hiding, {}, built.world};
     std::vector<Program> scene;
-    for (std::size_t index = 0; const auto& spec : document.objects)
-        if (const bool operand = operands.contains(index++); !moving.contains(spec.id) && (!spec.hidden || operand))
-            scene.push_back(anim::move_to(refs.at(spec.id), spec.at).duration(seconds(0)));
+    for (std::size_t index = 0; index < document.objects.size(); ++index) {
+        const ObjectSpec& spec = document.objects[index];
+        const bool held = !document.held.empty() && document.held[index];
+        if (!moving.contains(spec.id) && (!spec.hidden || held)) scene.push_back(anim::move_to(refs.at(spec.id), spec.at).duration(seconds(0)));
+    }
     scene.push_back(builder.program(document.program));
     Program program = scene.size() == 1 ? scene.front() : parallel(std::span<const Program>(scene));
     if (!world_start.empty()) program = sequence({parallel(std::span<const Program>(world_start)), program});
@@ -414,18 +413,7 @@ Cast Cast::of(const Document& document, std::span<const ObjectRef> refs, const P
     const auto tracks = plan.tracks();
     cast.track_of.assign(document.objects.size(), std::nullopt);
     cast.enters_at.assign(document.objects.size(), -std::numeric_limits<double>::infinity());
-    // What a combination is made of is not drawn itself, unless one that names it keeps it — and a hidden one that no
-    // step moves was never drawn.
-    cast.stood_for.assign(document.objects.size(), 0);
-    std::set<std::string> moving;
-    animated(document.program, moving);
-    std::vector<char> kept(document.objects.size(), 0), used(document.objects.size(), 0);
-    for (const ObjectSpec& object : document.objects)
-        if (object.shape.kind == ShapeKind::combine)
-            for (const auto& name : object.shape.of)
-                for (const std::size_t one : objects_of(document.objects, name)) used[one] = 1, kept[one] |= object.shape.keep;
-    for (std::size_t index = 0; index < document.objects.size(); ++index)
-        cast.stood_for[index] = used[index] && (!kept[index] || (document.objects[index].hidden && !moving.contains(document.objects[index].id)));
+    cast.stood_for = document.stood_for.empty() ? std::vector<char>(document.objects.size(), 0) : document.stood_for;
     std::map<std::string, StepKind> first;
     first_steps(document.program, first);
     for (std::size_t index = 0; index < document.objects.size() && index < refs.size(); ++index)

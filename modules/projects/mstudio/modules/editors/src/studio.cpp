@@ -78,6 +78,8 @@ struct Studio::Impl {
         // it — a plugin never reads a person's selection for itself (D-148).
         omui::Signal<omui::Value> selection = omui::signal<omui::Value>(omui::Value(omui::Value::List{}));
         std::string read;  // what the rows were read for: the plugin's code, the domains' states, of, moment, selection
+        // Why rows are not shown, said in the area with what to do; empty: every row is.
+        omui::Signal<std::string> refused = omui::signal(std::string());
     };
     // Reads a plugin view's models again when what they were read for changed (or always, `again`).
     void fill(std::string_view area, PluginShown& shown, Studio& studio, bool again);
@@ -475,6 +477,7 @@ void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studi
     if (!again && read == shown.read) return;
     shown.read = read;
     // Each model it declares: the rows of the plugin's read of that name, asked with what the area shows.
+    std::string refused;
     for (const auto& [model, type] : shown.view->document().models) {
         const std::string nodes = wants ? std::format(R"(,"nodes":[{}])", chosen) : std::string();
         const Reply rows = studio.ask(std::format(R"({{"op":{},"of":{},"time":{}{}}})", mlibs::json::quote(std::format("{}.{}", shown.plugin, model)), mlibs::json::quote(of), time, nodes));
@@ -483,13 +486,19 @@ void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studi
         if (parsed) {
             const omui::Value* list = parsed->get("rows") ? parsed->get("rows") : &*parsed;
             if (list->list())
-                for (const omui::Value& row : *list->list())
+                for (const omui::Value& row : *list->list()) {
                     if (const omui::Value* key = row.get("key"); key && key->type() == omui::Value::Type::text) made.push_back({std::string(key->as_string()), row});
+                    else refused = std::format("`{}.{}` gives a row without a `key` (a text): give each row one, its name in the list", shown.plugin, model);
+                }
         }
         omui::Model& target = services->model(area_model(area, model));
         target.clear();
-        if (!made.empty()) (void)target.push(std::move(made));
+        // A key a list cannot take (an address with `/` is one) refuses the rows: said here, never an empty list in silence.
+        if (!made.empty())
+            if (auto pushed = target.push(std::move(made)); !pushed)
+                refused = std::format("`{}.{}` gives rows this list cannot show: {}", shown.plugin, model, pushed.error().message);
     }
+    shown.refused.set(refused);
 }
 
 omui::Element Studio::plugin_view(const Area& area) {
@@ -573,7 +582,13 @@ omui::Element Studio::plugin_element(const Area& area) {
         shown.view.emplace(std::move(*loaded));
     }
     impl_->fill(area.id, shown, *this, false);
-    return omui::column({.id = id, .min_height = 0, .grow = 1}, {shown.view->element()});
+    const omui::Signal<std::string> refused = shown.refused;
+    return omui::column({.id = id, .min_height = 0, .grow = 1},
+                        {omui::when([refused] { return !refused.get().empty(); },
+                                    [refused, area = id_of(area.id)] {
+                                        return omui::text({.id = "area." + area + ".refused", .text = omui::derive([refused] { return refused.get(); }), .style = "caption", .color = "text_muted"});
+                                    }),
+                         shown.view->element()});
 }
 
 void Studio::Impl::read_states(const std::set<std::string, std::less<>>* only) {

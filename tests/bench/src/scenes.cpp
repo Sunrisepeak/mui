@@ -1227,6 +1227,28 @@ void add_framework_benchmarks() {
                 s.items(InputPage::events);
             }
         });
+    add("ui/input/events-10k-two-participants",
+        "the same 10,000 events of the system's devices with an agent's 10,000 among them, its own pointer and focus on the same page: per event of the 20,000",
+        [](State& s) {
+            InputPage page;
+            // The agent's: the same walk, a row and a box further on, so that the two rarely meet.
+            const Actor agent{"agent", "walker", {}};
+            std::vector<FrameInput> frames = page.frames;
+            std::vector<InputAttribution> theirs(frames.size());
+            for (std::size_t f = 0; f < frames.size(); ++f) {
+                for (std::size_t i = 0; i < InputPage::a_frame; ++i) {
+                    InputEvent event = page.frames[(f + 37) % frames.size()].events[i];
+                    if (auto* pointer = std::get_if<PointerEvent>(&event)) pointer->position.y += 30;
+                    frames[f].events.push_back(std::move(event));
+                }
+                theirs[f] = {InputPage::a_frame, 2 * InputPage::a_frame, agent, {}, InputFrom::virtual_devices};
+                frames[f].attribution = std::span(&theirs[f], 1);
+            }
+            while (s.next()) {
+                for (const FrameInput& frame : frames) (void)page.rt.frame(frame);
+                s.items(2 * InputPage::events);
+            }
+        });
     add("ui/layout/resize", "the window's width changes: the whole dashboard is laid out again (no raster)", [](State& s) {
         Dashboard d;
         Headless h(scene_options(HeadlessLevel::layout));

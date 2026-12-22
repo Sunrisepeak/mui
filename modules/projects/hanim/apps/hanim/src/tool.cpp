@@ -13,6 +13,7 @@ import mlibs.names;
 import mcpplibs.os;
 import nlohmann.json;
 import mrender.vector.svg;
+import mrender.asset;
 import :examples;
 import :format;
 
@@ -96,6 +97,44 @@ bool written(Answer& answer, const std::string& name, std::string_view bytes) {
 
 mlibs::image::View view(const mrender::raster::Surface& surface) {
     return {reinterpret_cast<const std::uint8_t*>(surface.pixels().data()), surface.width(), surface.height(), surface.width() * 4, mlibs::image::Alpha::premultiplied};
+}
+
+// character.pack: a body and the clips of files with the same skeleton made into one small .glb, where each came from
+// written in it (mrender.asset's `packed`).
+void pack(Answer& answer, const std::filesystem::path& directory, const Request& request) {
+    const std::string out = request["out"].text().value_or("");
+    if (!out.ends_with(".glb")) return wrong(answer, "character.pack takes --out FILE.glb");
+    if (!request["from"].is_array() || request["from"].items().empty())
+        return wrong(answer, "`from` is a list, the body first: [{\"file\": \"ual2.glb\", \"clips\": [\"LayToIdle\"], \"author\": \"…\", \"licence\": \"CC0-1.0\"}, {\"file\": \"ual1.glb\", \"clips\": [\"Walk_Loop\"]}]");
+    // (A designed directory's files are named alone; a command's are paths.)
+    const auto path_of = [&](const std::string& name) -> std::expected<std::filesystem::path, std::string> {
+        if (name.empty()) return std::unexpected(std::string("a file of `from` has no name"));
+        if (directory.empty()) return os::fs::from_utf8(name);
+        if (name.contains('/') || name.contains('\\') || name.starts_with('.')) return std::unexpected(std::format("`{}`: a file of this directory, by its name", name));
+        return directory / os::fs::from_utf8(name);
+    };
+    mrender::asset::Packing packing{.textures = request["textures"].boolean().value_or(false)};
+    bool first = true;
+    for (const mlibs::json::Node& each : request["from"].items()) {
+        const auto file = path_of(each["file"].text().value_or(""));
+        if (!file) return wrong(answer, file.error());
+        mrender::asset::Taken taken{.file = *file, .clips = {}, .author = each["author"].text().value_or(""), .licence = each["licence"].text().value_or("")};
+        for (const mlibs::json::Node& clip : each["clips"].items()) taken.clips.emplace_back(clip.text().value_or(""));
+        if (std::exchange(first, false)) packing.body = std::move(taken);
+        else packing.more.push_back(std::move(taken));
+    }
+    const auto made = mrender::asset::packed(packing);
+    if (!made) return wrong(answer, made.error());
+    const auto target = path_of(out);
+    if (!target) return wrong(answer, target.error());
+    if (!written(answer, os::fs::utf8(*target), std::string_view(reinterpret_cast<const char*>(made->glb.data()), made->glb.size()))) return;
+    Json sources = Json::array(), clips = Json::array();
+    for (const auto& source : made->sources) {
+        sources.push_back({{"file", source.file}, {"sha256", source.sha256}, {"author", source.author}, {"licence", source.licence}, {"clips", source.clips}});
+        for (const std::string& clip : source.clips) clips.push_back(clip);
+    }
+    answer.data(Json{{"ok", true}, {"out", out}, {"bytes", made->glb.size()}, {"clips", std::move(clips)}, {"sources", std::move(sources)}, {"unmatched", made->unmatched}}.dump());
+    answer.result();
 }
 
 // document.vary: alternatives a person picks from by looking — one value set several ways, every variant drawn at
@@ -350,6 +389,8 @@ void export_lottie(Answer& answer, const std::string& file, Studio& opened, cons
     if (!std::isfinite(length) || length < 0) return wrong(answer, "a program that loops forever is exported for a length: --duration S");
     Json refused = Json::array();
     if (document.world) refused.push_back("the world (3D) behind the objects: Lottie draws in the plane; render it as frames");
+    if (std::ranges::any_of(document.objects, [](const ObjectSpec& object) { return object.gradient || object.stroke_gradient; }))
+        refused.push_back("a fill or a stroke between colours: written as its first colour");
     auto baked = lottie::bake(
         [&](seconds time) -> std::expected<std::vector<lottie::BakedPart>, std::string> {
             auto parts = opened.baked(time);
@@ -452,6 +493,7 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
     if (operation == "document.set" || operation == "document.insert" || operation == "document.remove" || operation == "document.move" || operation == "document.edit")
         return change(operation, request, answer);
     if (operation == "document.character") return character(request, answer);
+    if (operation == "character.pack") return pack(answer, directory(), request);
     if (operation == "document.key") return key(request, answer);
     const auto where = file_of(request["file"].text().value_or(""));
     if (!where) return wrong(answer, where.error());
@@ -471,7 +513,7 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
     const auto fps = request["fps"].integer().value_or(request["webp"].integer().value_or(formats.empty() ? 0 : 30));
     if (request["frames"] && (frames < 1 || frames > static_cast<std::int64_t>(most_frames))) return wrong(answer, std::format("`frames` takes 1 … {}", most_frames));
     if ((request["fps"] || request["webp"]) && (fps < 1 || fps > 120)) return wrong(answer, "frames a second (`fps`, `webp`) are 1 … 120");
-    const auto text = read_file(*where);
+    const auto text = file.ends_with(".ts") ? Studio::text_of(*where) : read_file(*where);
     if (!text) return failed(answer, {{"", std::format("cannot read {}: {}", file, text.error())}});
     auto document = read(*text, extensions());
     if (!document) return failed(answer, document.error());

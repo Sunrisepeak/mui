@@ -72,6 +72,9 @@ class Studio {
 public:
     // Every step that moves what another still moves is told, each with the other's pointer and when it ends.
     [[nodiscard]] static std::expected<Studio, Problems> open(const Document& document);
+    // A document's file as the text `hanim::document::read` takes: the JSON as it is; code (`<name>.animation.xdef.ts`,
+    // `export default defineAnimation({…})` from "hanim/define") evaluated — no clock, no random, no files but its own imports.
+    [[nodiscard]] static std::expected<std::string, std::string> text_of(const std::filesystem::path& file);
     // A document's text read and opened, the files it names (a glTF) found in `directory`.
     [[nodiscard]] static std::expected<Studio, Problems> open(std::string_view text, const std::filesystem::path& directory);
     Studio(Studio&&) noexcept;
@@ -147,6 +150,8 @@ public:
         std::vector<Joint> joints;  // parents first
         std::vector<Clip> clips;
         std::vector<Held> looks, reaches;
+        double speed = 0;                   // metres a second it goes at (0: it stands)
+        std::vector<std::string> unfitted;  // joints of its other files' clips that its skeleton has not
     };
     [[nodiscard]] std::expected<std::vector<CharacterState>, Problems> characters(seconds time);
     // The world at `time` drawn on a device: the mesh pass's GPU path (mrender.mesh.gpu, the contract the CPU
@@ -246,6 +251,8 @@ public:
 private:
     // Where a request's `file` is: given a directory, one of its documents by name; otherwise as written.
     [[nodiscard]] std::expected<std::filesystem::path, std::string> file_of(std::string_view file) const;
+    // The directory designed (empty: none, a request's files are paths as written).
+    [[nodiscard]] const std::filesystem::path& directory() const noexcept;
     // `document.set`, `insert`, `remove`, `move`.
     // `document.character`: a character at a moment; `document.key`: a joint of it keyed there, one change.
     void character(const meng::agent::Request& request, meng::agent::Answer& answer);

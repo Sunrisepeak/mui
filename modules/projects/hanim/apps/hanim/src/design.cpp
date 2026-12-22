@@ -92,13 +92,13 @@ std::string term_label(const mlibs::text::math::Node& node) {
 }
 // ── a character in the world: its file's joints, and what it does by them ──
 
-constexpr std::array<std::string_view, 5> character_sections{"joints", "plays", "turns", "looks", "reaches"};
+constexpr std::array<std::string_view, 6> character_sections{"joints", "plays", "goes", "turns", "looks", "reaches"};
 std::string_view item_kind(std::string_view section) {
-    return section == "joints" ? "joint" : section == "plays" ? "play" : section == "turns" ? "turn" : section == "looks" ? "look" : "reach";
+    return section == "joints" ? "joint" : section == "plays" ? "play" : section == "goes" ? "go" : section == "turns" ? "turn" : section == "looks" ? "look" : "reach";
 }
 // What an item of a list is called in its address: a turn by its joint, a look and a reach by their names, a play by its place.
 std::string item_name(std::string_view section, mlibs::json::Node item, std::size_t index) {
-    if (section == "plays") return std::to_string(index);
+    if (section == "plays" || section == "goes") return std::to_string(index);
     return item[section == "turns" ? "joint" : "name"].text().value_or("?");
 }
 // Inside a world's node: `joints`, a joint of its file; a list of what its character does, an item of one.
@@ -108,7 +108,7 @@ std::expected<Located, std::string> locate_character(mlibs::json::Node node, con
         return std::unexpected(node["mesh"]["gltf"] ? std::format("`{}` has no character: write its property `character` ({{}} is one at rest)", name)
                                                     : std::format("`{}` has no nodes inside it: a glTF file's skeleton has", name));
     const std::string& section = inside[0];
-    if (!std::ranges::contains(character_sections, section)) return std::unexpected(std::format("`{}` is no part of a character (joints, plays, turns, looks, reaches)", section));
+    if (!std::ranges::contains(character_sections, section)) return std::unexpected(std::format("`{}` is no part of a character (joints, plays, goes, turns, looks, reaches)", section));
     const std::string at = std::format("{}/character/{}", pointer, section);
     if (inside.size() == 1) return Located{at, section};
     if (inside.size() > 2) return std::unexpected(std::format("a {} has no nodes inside it", item_kind(section)));
@@ -121,6 +121,7 @@ std::expected<Located, std::string> locate_character(mlibs::json::Node node, con
 std::string item_label(std::string_view section, mlibs::json::Node item) {
     const auto text = [&](std::string_view key) { return item[key].text().value_or(item[key] ? item[key].dump() : "?"); };
     if (section == "plays") return std::format("{} from {} s", text("clip"), item["start"].number().value_or(0));
+    if (section == "goes") return std::format("to {} from {} s", text("to"), item["start"].number().value_or(0));
     if (section == "turns") return std::format("{} · {} {}", text("joint"), item["keys"].size(), item["keys"].size() == 1 ? "key" : "keys");
     if (section == "looks") return std::format("{}: {} looks at {}", text("name"), text("joint"), text("at"));
     return std::format("{}: {} reaches for {}", text("name"), text("joint"), text("to"));
@@ -272,7 +273,7 @@ constexpr std::string_view step_names =
     "sequence parallel stagger wait loop marker move_to move_by rotate_to rotate_by scale_to scale_by fill_to fade_to morph drop pulse shake wobble "
     "fade_in rise_in sink_in slide_in settle_in pop_in zoom_in spin_in unfold_in write_in drop_in fade_out rise_out sink_out slide_out settle_out "
     "pop_out zoom_out spin_out fold_out unwrite bounce flash heartbeat rubber_band swing tada nudge bob breathe spin sway orbit blink arc_to swap reorder turn "
-    "place_to turn_to turn_through scale3_to color3_to camera_orbit camera_dolly camera_look";
+    "place_to turn_to turn_through scale3_to color3_to camera_to camera_orbit camera_dolly camera_through camera_hand focus_to place_through";
 
 bool container(std::string_view kind) { return kind == "sequence" || kind == "parallel" || kind == "stagger" || kind == "loop"; }
 
@@ -442,6 +443,8 @@ std::expected<std::unique_ptr<agent::Design>, std::string> Documents::version(co
     return std::unique_ptr<agent::Design>(std::move(out));
 }
 
+const std::filesystem::path& Documents::directory() const noexcept { return held_->directory; }
+
 std::expected<std::filesystem::path, std::string> Documents::file_of(std::string_view file) const {
     if (file.empty()) return std::unexpected(std::string("no `file` given"));
     if (held_->directory.empty()) return mcpplibs::os::fs::from_utf8(file);
@@ -564,6 +567,11 @@ std::vector<agent::NodeKind> Documents::kinds() const {
         {.kind = "play", .summary = "a clip of the file from its start on, gone over to in `fade` seconds",
          .remove = R"({"op":"document.remove","node":{"$address":{}}})",
          .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})"},
+        {.kind = "goes", .summary = "where a character goes, on which gaits (`gaits`: clips that walk, jog, run)",
+         .insert = R"({"op":"document.insert","node":{"$parent":{}},"index":{"$index":{}},"value":{"to":[0,2],"start":0}})"},
+        {.kind = "go", .summary = "from its start on, to a place of the ground [x, z] on a gait; its feet stay where they are put",
+         .remove = R"({"op":"document.remove","node":{"$address":{}}})",
+         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})"},
         {.kind = "turns", .summary = "the joints a character turns beyond what plays, each by its keys",
          .insert = R"({"op":"document.insert","node":{"$parent":{}},"index":{"$index":{}},"value":{"joint":"head","keys":[{"time":0,"to":[0,0,0,1]}]}})"},
         {.kind = "turn", .summary = "a joint's keys: how it is turned at each time, eased from one to the next",
@@ -620,6 +628,10 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::properties(st
         for (const auto& [key, property] : std::array<std::pair<std::string_view, std::string_view>, 4>{
                  {{"at", "camera/at"}, {"look", "camera/look"}, {"fov", "camera/fov"}, {"light", "light"}}}) {
             const auto value = key == "light" ? node["light"] : node["camera"][std::string(key)];
+            if (value && value.is_object() && key != "light") {  // a camera that follows a node
+                out.push_back({.name = std::string(key), .type = ValueType::json, .value = value.dump(), .write = set_request(address, property)});
+                continue;
+            }
             DesignProperty one = member_property(address, key, property, value);
             one.unit = key == "fov" ? "deg" : "";
             if (!value) one.optional = true, one.type = key == "fov" ? ValueType::number : ValueType::vector;
@@ -633,6 +645,10 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::properties(st
         if (node["mesh"]["gltf"])
             out.push_back({.name = "character", .type = ValueType::json, .value = node["character"] ? node["character"].dump() : std::string("null"), .optional = !node["character"], .write = set_request(address, "character")});
         for (const std::string_view key : {"color", "roughness", "metallic", "at", "scale"}) {
+            if (key == "at" && node[key].is_object()) {
+                out.push_back({.name = "at", .type = ValueType::json, .value = node[key].dump(), .write = set_request(address, "at")});
+                continue;
+            }
             DesignProperty one = member_property(address, key, key, node[key]);
             if (key == "at" || key == "scale") one.unit = "";
             if (key == "roughness" || key == "metallic") one.minimum = 0.0, one.maximum = 1.0;
@@ -1278,14 +1294,16 @@ void Documents::character(const agent::Request& request, agent::Answer& answer) 
     if (!node || !(time >= 0)) return answer.fail(openas::error_code::invalid_argument, "`document.character` names the character (`node`: `<doc>/world/<node>`) and the `time`, 0 or more");
     const auto state = held_->character_of(split(*node), time);
     if (!state) return answer.fail(openas::error_code::not_found, state.error());
-    std::string joints, clips, looks, reaches;
+    std::string joints, clips, looks, reaches, unfitted;
     for (const auto& joint : state->joints)
         joints += std::format(R"({}{{"name":{},"parent":{},"at":{},"rotation":{},"turned":{}}})", joints.empty() ? "" : ",", agent::json_text(joint.name), agent::json_text(joint.parent),
                               text_of(joint.world.translation), text_of(joint.world.rotation), text_of(joint.turned));
     for (const auto& clip : state->clips) clips += std::format(R"({}{{"name":{},"duration":{}}})", clips.empty() ? "" : ",", agent::json_text(clip.name), tidy(clip.duration));
     for (const auto& look : state->looks) looks += std::format(R"({}{{"name":{},"left":{}}})", looks.empty() ? "" : ",", agent::json_text(look.name), tidy(look.off * 180 / std::numbers::pi));
     for (const auto& reach : state->reaches) reaches += std::format(R"({}{{"name":{},"apart":{}}})", reaches.empty() ? "" : ",", agent::json_text(reach.name), tidy(reach.off));
-    answer.data(std::format(R"({{"node":{},"time":{},"joints":[{}],"clips":[{}],"looks":[{}],"reaches":[{}]}})", agent::json_text(*node), tidy(time), joints, clips, looks, reaches));
+    for (const auto& joint : state->unfitted) unfitted += std::format("{}{}", unfitted.empty() ? "" : ",", agent::json_text(joint));
+    answer.data(std::format(R"({{"node":{},"time":{},"speed":{},"joints":[{}],"clips":[{}],"looks":[{}],"reaches":[{}],"unfitted":[{}]}})", agent::json_text(*node), tidy(time), tidy(state->speed), joints, clips,
+                            looks, reaches, unfitted));
     answer.result();
 }
 

@@ -157,6 +157,8 @@ static UTest cases{"ui.base.navigating", [] {
         expect(eq(act(h, "main/palette", "show"), 0));
         expect(eq(act(h, "main/palette", "set_query", Value{}.set("query", "")), 0));
         expect(focused(h, "main/palette/field")) << "its field takes the words";
+        // The person's own focus there: an agent's opening moved the agent's, not theirs (D-419).
+        h.runtime().focus(h.runtime().find("main/palette/field"));
         h.type("share");
         h.key(Key::enter);
         expect(ran.size() == 2 && ran.back() == "share.post") << "what reaches outside: the person's choice is their answer";

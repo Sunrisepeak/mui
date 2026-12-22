@@ -228,6 +228,35 @@ static UTest cases{"mstudio.editors.plugin", [] {
         expect(mcpplibs::os::fs::read(cases).value_or("").contains("// tried") && mcpplibs::os::fs::read(file).value_or("").contains("Notes, retitled"));
     };
 
+    "rows whose key a list cannot take (an address with `/`) are refused where they would show, with what to do — never an empty list in silence"_test = [] {
+        const auto root = temp_dir() / "plugin-view-keys";
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+        expect(fatal(mstudio::write_plugin(root / "lister", {.name = "lister", .role = mstudio::Role::view, .tier = mstudio::Tier::script, .author = {}}).has_value()));
+        // The template's view, with a list of the notes: a model `list` filled from `lister.list`, a text a row.
+        const auto edit = [&](const std::filesystem::path& file, std::string_view find, std::string_view put) {
+            std::string text = mcpplibs::os::fs::read(root / "lister" / file).value_or("");
+            const auto at = text.find(find);
+            expect(fatal(at != std::string::npos)) << std::string(find);
+            text.replace(at, find.size(), put);
+            expect(mcpplibs::os::fs::write_atomic(root / "lister" / file, text).has_value());
+        };
+        edit("ui/lister.view.xdef.ts", R"(signals: { shown: { type: "int", value: 0 } },)", R"(signals: { shown: { type: "int", value: 0 } }, models: { list: "note" },)");
+        edit("ui/lister.view.xdef.ts", R"(        {
+          type: "row",)", R"(        { type: "column", id: "lister.rows", children: [{ for: "note", in: "list", body: [{ type: "text", props: { text: { expr: "note.text" } } }] }] },
+        {
+          type: "row",)");
+        edit("main.ts", "({ notes: Object.keys", "({ rows: Object.keys");
+        Window window(root / "lister");
+        expect(window.studio->ask(R"({"op":"lister.set","key":"first","text":"One"})").done);
+        window.headless.settle();
+        expect(window.text("lister.rows/first") == "One") << window.text("lister.rows/first") << " / " << window.text("area.lister.refused");
+        expect(window.studio->ask(R"({"op":"lister.set","key":"a/b","text":"Two"})").done);
+        window.headless.settle();
+        const std::string said = window.text("area.lister.refused");
+        expect(said.contains("`a/b` is not a key") && said.contains("lister.list") && said.contains("last step")) << said;
+    };
+
     "the view's button sends the plugin's operation as the person's request"_test = [] {
         const auto root = temp_dir() / "plugin-view-button";
         std::error_code error;

@@ -1064,6 +1064,8 @@ Cases suite_of() {
         expect(yard.world.add(scene::Light{.id = 4, .kind = scene::LightKind::spot, .colour = {1, 0.9f, 0.7f}, .intensity = 40, .at = {-2.2f, 3, 0.5f}, .toward = {0, -1, -0.1f}, .range = 12, .cone = 0.7f,
                                            .falloff = scene::Falloff::physical, .inner_cone = 0.3f})
                    .has_value());
+        // And one that no surface shows: its light on them, no highlight.
+        expect(yard.world.add(scene::Light{.id = 5, .kind = scene::LightKind::point, .colour = {0.5f, 0.7f, 1}, .intensity = 1.5f, .at = {1.5f, 2, 2.5f}, .range = 9, .highlight = false}).has_value());
         const auto drawn = both(*device, yard, {.environment = {.on = true}});
         if (!drawn) return;
         keep(drawn->device, "yard-coat");

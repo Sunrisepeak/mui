@@ -35,6 +35,48 @@ struct Contribution {
     std::filesystem::path dir;       // its manifest's directory, absolute
 };
 
+// ── The layout: where things are in any project (D-420, D-422) ──
+//
+//     src/      code        assets/  material, each with where it is from      tests/  cases and what they are held to
+//     data/     definitions, configuration, tables, texts      plugins/  its own plugins, each a project like this one
+//     out/      what is made from the rest, kept nowhere      .mstudio/  the workbench's own
+//
+// Every source file is one of two: code, which runs, or data, which is itself what it says. A project says what it
+// starts from and what its other directories hold in its manifest:
+//
+//     [package.metadata.openmui.entries]
+//     film = "src/film.ts"                 # a name, and the file; `#teaser` names one of what it exports
+//     [package.metadata.openmui.directories]
+//     shots = { holds = "code", doc = "one module a shot" }
+//
+// A directory nobody said stays what it is: tools list it as another's and do not read it.
+enum class Holds : std::uint8_t {
+    code,  // it runs: TypeScript, C++, a shader
+    data,  // it is what it says: a definition, a record, a text, material
+    made,  // made from the others, and made again at any time
+    own,   // a workbench's: its layout, its history
+};
+[[nodiscard]] constexpr std::string_view to_string(Holds holds) noexcept {
+    constexpr std::array<std::string_view, 4> names{"code", "data", "made", "own"};
+    return names[static_cast<std::size_t>(holds)];
+}
+struct Directory {
+    std::string          name;   // from the package's directory: "src", "shots"
+    std::optional<Holds> holds;  // none: a manifest's that does not say, or says another word
+    std::string          doc;
+};
+// The directories every project may have, and what each holds.
+[[nodiscard]] std::span<const Directory> layout();
+// What a file is by its name: code when it is a program's or a shader's text, and not a definition (`.xdef.`); data
+// otherwise.
+[[nodiscard]] Holds kind_of(std::string_view file) noexcept;
+// What a project starts from, by name (`mstudio render film`).
+struct Entry {
+    std::string name;   // "film"
+    std::string file;   // "src/film.ts", from the package's directory
+    std::string value;  // which of what it exports ("teaser"); empty: its default
+};
+
 struct Package {
     std::filesystem::path dir;           // absolute
     std::string relative;                // from the project's root, `/`-separated ("" for the root package)
@@ -53,7 +95,15 @@ struct Package {
     std::vector<std::string> domains;
     // What it offers each front end (`[package.metadata.<frontend>.contributes]`), as `contributions` finds it.
     std::vector<Contribution> contributes;
+    std::vector<Entry>        entries;      // what it starts from, by name
+    std::vector<Directory>    directories;  // its own directories beside the layout's
 };
+
+// The directory of the layout, or of the package's own, that `file` (from the package's directory) is in; none: one
+// nobody said, or the package's root.
+[[nodiscard]] const Directory* directory_of(const Package& package, std::string_view file);
+// An entry by its name, or the file itself (`src/film.ts`, `src/film.ts#teaser`); refused with the names there are.
+[[nodiscard]] std::expected<Entry, std::string> entry_of(const Package& package, std::string_view wanted);
 
 struct Project {
     std::filesystem::path root;
@@ -90,7 +140,8 @@ struct Profile {
 
 // The rules every project keeps (D-207): one project file (mcpp.toml), a package's directory is its name, its module
 // is its name, tests in tests/ with mtest, data files named <name>.<kind>.xdef.<ts|json|jsonl>, domains named as
-// names (lower case, dotted), each contribution filled by a program or a file that is there.
+// names (lower case, dotted), each contribution filled by a program or a file that is there, and the layout: what
+// its entries and its own directories say is so, code is not kept among data nor material among code.
 [[nodiscard]] Profile general();
 // A workspace's: every member listed has a manifest, and every manifest under the root is listed.
 [[nodiscard]] Profile workspace();

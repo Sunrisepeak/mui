@@ -150,20 +150,26 @@ std::expected<Scene, std::string> read(const Value& value, const Scene* before) 
                     if (!number || *number < 0) return std::unexpected(std::format("{}.mesh.thickness: a number, 0 (flat) or above", where));
                     given.thickness = *number;
                 }
+                if (const Value* turned = mesh->get("turned")) {
+                    if (turned->type() != Value::Type::boolean) return std::unexpected(std::format("{}.mesh.turned: true or false", where));
+                    given.turned = turned->as_bool();
+                    if (given.turned && given.thickness > 0) return std::unexpected(std::format("{}.mesh: a region is turned or has a thickness, not both", where));
+                }
                 const Object* was = before ? before->find(object.id) : nullptr;
-                if (was && was->given && was->given->path == given.path && was->given->parts == given.parts && was->given->thickness == given.thickness) {
+                if (was && was->given && was->given->path == given.path && was->given->parts == given.parts && was->given->thickness == given.thickness && was->given->turned == given.turned) {
                     given.shape = was->given->shape;
                 } else {
                     const auto region = mlibs::geom::region_of(given.path, given.parts);
                     if (!region) return std::unexpected(std::format("{}.mesh.path: {}", where, region.error()));
                     if (const auto right = mlibs::geom::check(*region); !right) return std::unexpected(std::format("{}.mesh.path: {}", where, right.error()));
                     if (region->contours.empty()) return std::unexpected(std::format("{}.mesh.path: it goes round nothing", where));
-                    given.shape = mlibs::geom::shape_of(*region, given.thickness);
+                    given.shape = given.turned ? mlibs::geom::turned(*region) : mlibs::geom::shape_of(*region, given.thickness);
+                    if (const auto box = given.shape->bounds(); !(box.high.x > box.low.x)) return std::unexpected(std::format("{}.mesh.path: turned about the y axis, it lies on x ≥ 0", where));
                 }
                 object.builtin.reset();
                 object.given = std::move(given);
             } else {
-                return std::unexpected(std::format("{}.mesh: a name (box, sphere, cylinder, plane), {{ path, parts, thickness }}, or the owner's mesh number", where));
+                return std::unexpected(std::format("{}.mesh: a name (box, sphere, cylinder, plane), {{ path, parts, thickness }}, {{ path, parts, turned }}, or the owner's mesh number", where));
             }
         }
         if (const Value* material = one.get("material")) {
@@ -234,7 +240,10 @@ Value write(const Scene& scene) {
         else if (object.given) {
             Value::List parts;
             for (const std::string& part : object.given->parts) parts.emplace_back(part);
-            one.set("mesh", Value{}.set("path", object.given->path).set("parts", Value(std::move(parts))).set("thickness", object.given->thickness));
+            Value mesh = Value{}.set("path", object.given->path).set("parts", Value(std::move(parts)));
+            if (object.given->turned) mesh.set("turned", true);
+            else mesh.set("thickness", object.given->thickness);
+            one.set("mesh", std::move(mesh));
         } else one.set("mesh", static_cast<double>(object.mesh));
         if (object.material) one.set("material", static_cast<double>(*object.material));
         else one.set("colour", vec_value(object.colour));

@@ -23,7 +23,7 @@ A capability below its package's label is marked in its project's feature table 
 | examples | 11 | 0 | 0 |
 | magent | 4 | 0 | 0 |
 | build plugins (mcpp) | 1 | 0 | 0 |
-| mstudio | 2 | 11 | 2 |
+| mstudio | 2 | 11 | 3 |
 | oweb | 0 | 5 | 0 |
 | works (showcase) | 0 | 11 | 5 |
 | site | 0 | 2 | 0 |
@@ -255,6 +255,7 @@ A capability below its package's label is marked in its project's feature table 
 | `mstudio.designer` | [modules/projects/mstudio/modules/designer](../../modules/projects/mstudio/modules/designer) | preview |
 | `mstudio.assets` | [modules/projects/mstudio/modules/assets](../../modules/projects/mstudio/modules/assets) | preview |
 | `mstudio.vector` | [modules/projects/mstudio/modules/vector](../../modules/projects/mstudio/modules/vector) | preview |
+| `mstudio.part` | [modules/projects/mstudio/modules/part](../../modules/projects/mstudio/modules/part) | experimental |
 | `mstudio.editors` | [modules/projects/mstudio/modules/editors](../../modules/projects/mstudio/modules/editors) | preview |
 | `mstudio.project` | [modules/projects/mstudio/modules/project](../../modules/projects/mstudio/modules/project) | preview |
 | `mstudio.plugin.cts` | [modules/projects/mstudio/modules/plugin/cts](../../modules/projects/mstudio/modules/plugin/cts) | preview |

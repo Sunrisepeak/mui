@@ -207,6 +207,31 @@ UTest cases{"accessibility", [] {
         expect(renamed);
     };
 
+    "a screen reader follows the person's focus, not another participant's (D-419)"_test = [] {
+        Runtime rt(options());
+        App app;
+        rt.mount("main", app.view());
+        app.extra.set(true);
+        (void)rt.frame({});
+        rt.set(rt.find("main/more"), "focusable", Value(true));
+        (void)rt.frame({});
+        a11y::Mirror mirror(rt);
+        (void)mirror.refresh();
+        const Actor agent{"agent", "ada", {}};
+        Invocation call;
+        call.actor = agent;
+        call.remote = true;
+        expect(rt.act(rt.find("main/more"), "focus", call).exit_code() == spec::exit_code::success);
+        (void)rt.frame({});
+        expect(mirror.refresh().focus == mirror.root()) << "the agent's focus: the person has none";
+        rt.focus(rt.find("main/add"));
+        (void)rt.frame({});
+        expect(mirror.refresh().focus == a11y::key_of("main/add")) << "the person's";
+        rt.focus(rt.find("main/more"));
+        (void)rt.frame({});
+        expect(mirror.refresh().focus == a11y::key_of("main/more")) << "moved to what the agent had focused already";
+    };
+
     "a scroll is one node told: each node placed in its parent, a scroll view's content moved back by its offset"_test = [] {
         Runtime rt(options());
         auto y = signal(0.0);

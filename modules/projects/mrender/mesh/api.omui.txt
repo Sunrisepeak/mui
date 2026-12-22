@@ -176,6 +176,8 @@ namespace mrender::mesh {
   [[nodiscard]] Vec3 sheen_about(const Surroundings& picture, float roughness, Vec3 normal, Vec3 toward_eye) noexcept;
   [[nodiscard]] std::span<const float> sheen_table() noexcept;
   [[nodiscard]] Vec3 kept(const Material& material, float seen) noexcept;
+  void share_among(std::size_t count, unsigned workers, void (*work)(const void*, std::size_t), const void* with);
+  template <class Work> void in_parallel(std::size_t count, unsigned workers, const Work& work);
   struct Options {
     Vec3 background{…};
     Vec3 ambient{…};
@@ -189,7 +191,10 @@ namespace mrender::mesh {
     std::uint32_t occlusion_rays = 0;
     float occlusion_reach = 4;
     std::uint64_t occlusion_seed = 1;
+    std::uint32_t reflection_rays = 0;
+    float reflection_rough = 0.5f;
     Environment environment;
+    std::uint32_t workers = 0;
   };
   [[nodiscard]] inline bool mirrors(const Mat4& world) noexcept;
   inline constexpr std::array<Vec2, 4> looks_of_four{…};
@@ -223,6 +228,7 @@ namespace mrender::mesh {
     std::uint64_t written = 0, hidden = 0;
     std::uint64_t cut = 0;
     std::uint64_t through = 0;
+    std::uint64_t reflection_rays = 0, reflected = 0;
     std::uint64_t rays = 0, shadowed = 0;
     std::uint64_t occlusion_rays = 0, occluded = 0;
     std::uint64_t textured = 0;
@@ -244,11 +250,12 @@ namespace mrender::mesh {
     };
     std::vector<std::array<float, 4>> depth;
     std::vector<std::uint32_t> met;
-    std::vector<Apart> apart;
+    std::vector<std::vector<Apart>> apart;
   };
   struct Laid {
     Through what;
     Vec3 light;
+    std::uint32_t order = 0;
   };
   class Pass {
     void draw(const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, const Assets& assets, Targets& out, const Options& options = {…});
@@ -280,7 +287,15 @@ namespace mrender::mesh {
     float threshold = 1;
     float radius = 0;
     float strength = 0.5f;
+    std::uint32_t workers = 0;
   };
+  struct Grade {
+    float contrast = 1, saturation = 1;
+    Vec3 shadows{…}, lights{…};
+    friend constexpr bool operator==(const Grade& one, const Grade& other) noexcept;
+  };
+  void graded(std::span<Vec3> light, const Grade& grade);
+  void grained(std::span<Vec3> light, int width, int height, float amount, std::uint64_t frame);
   struct Tone {
     float exposure = 1;
     bool filmic = false;

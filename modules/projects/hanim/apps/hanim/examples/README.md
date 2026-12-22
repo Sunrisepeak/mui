@@ -1,6 +1,6 @@
 # hanim.studio examples
 
-Twenty-four animations to take away: each a document (`<name>.animation.xdef.json`) composed from hanim's recipe library, checked and drawn by the tests (`studio_test`: each reads, opens, has an end and moves through it). Copy one, change its shapes and timings, check it with `hanim document.check --file …`, look at it with `hanim document.render --file … --out … --frames 8`. Each strip is that command's output. A film with everything the format has: [One dot](../films/README.md).
+Twenty-eight animations to take away: each a document (`<name>.animation.xdef.json`) composed from hanim's recipe library, checked and drawn by the tests (`studio_test`: each reads, opens, has an end and moves through it). Copy one, change its shapes and timings, check it with `hanim document.check --file …`, look at it with `hanim document.render --file … --out … --frames 8`. Each strip is that command's output. A film with everything the format has: [One dot](../films/README.md).
 
 ### attention-button
 
@@ -67,6 +67,18 @@ A like: the heart pops in and beats, sparks pop around it and rise away (`pop_in
 The four ways two outlines make one, side by side and live: a disc crosses a card, turns into a star, comes back, grows and shrinks to nothing, while each card turns (`combine` with `keep`, `morph`, `rotate_to`, `scale_to`).
 
 ![live-shapes](media/live-shapes.strip.png)
+
+### sine-draws-itself
+
+A dot goes round a circle; a pen takes its height while it goes across; the way the pen has gone is the sine. Nothing is computed by hand: `at` [280, {"y": "dot"}], two `line`s, a `trace` with a gradient, `orbit` and `move_by`.
+
+![sine-draws-itself](media/sine-draws-itself.strip.png)
+
+### spark-and-label
+
+A spark flies through a 3D scene while the camera goes round: a ring and its name stand where it is seen, as near as it is; a line runs to it from the foot of the picture; grains follow it, and the way it has gone in the world glows behind it, seen anew as the camera moves (`at` {"node"}, `line`, `trace` of a node with `glow`, an emitter `on` the ring).
+
+![spark-and-label](media/spark-and-label.strip.png)
 
 ### loader-dots
 
@@ -139,6 +151,18 @@ A toast rises in, its icon pulses, it waits, and sinks away (`rise_in`, `pulse`,
 A figure walks in and stops, its head following a ball and its hand pointing at it as the ball moves (a node's `character`: `plays`, `turns`, `looks`, `reaches`; `place_to`). The figure is `mannequin.glb`, which hanim.skeleton.cts makes from code (`cts::mannequin`, its test holds the file to it).
 
 ![character-reach](media/character-reach.strip.png)
+
+### following-camera
+
+A figure walks, then runs, and the camera goes with it: one smooth way through keys from wide to close and out again, following the figure a little late (`lag`), held by a hand (`camera_through`, `camera_hand`, a point that follows a node; `goes`).
+
+![following-camera](media/following-camera.strip.png)
+
+### throw-and-catch
+
+A figure holds a light in its right hand, throws it up, catches it with the other and sets it on a stand: a node held at a joint (`at` a point), taken through a place to the other hand (`place_through`) and let go onto the stand (`place_to`), its head following all the way.
+
+![throw-and-catch](media/throw-and-catch.strip.png)
 
 ### world-orbit
 

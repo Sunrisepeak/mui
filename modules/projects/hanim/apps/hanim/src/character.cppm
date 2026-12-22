@@ -17,15 +17,28 @@ using namespace hanim::document;
 
 class Character {
 public:
-    // Of a file read, kept here; `where`: the node's pointer in its document, for what is wrong.
-    [[nodiscard]] static std::expected<Character, Problems> make(const CharacterSpec& spec, mrender::asset::Imported imported, const std::string& where);
+    // Of a file read, kept here; `more`: the other files its `clips` names, read, each with its name; `placed`: where the
+    // node stands (its goals are of the world); `own`: the nodes it ever holds, each with the joints it holds them by;
+    // `where`: the node's pointer in its document, for what is wrong.
+    [[nodiscard]] static std::expected<Character, Problems> make(const CharacterSpec& spec, mrender::asset::Imported imported,
+                                                                 std::span<const std::pair<std::string, mrender::asset::Imported>> more, const mlibs::math::Mat4& placed,
+                                                                 std::span<const std::pair<std::string, std::vector<std::string>>> own, const std::string& where);
+    // A joint's place in the file's space at this pose, by name (nowhere: the skeleton has none).
+    [[nodiscard]] std::optional<std::uint32_t> joint(std::string_view name) const noexcept { return performer_->rig().skeleton.find(name); }
 
     // What it looks at (its looks, in order) and then reaches for: whose places `pose` is given.
     [[nodiscard]] std::span<const CharacterSpec::Goal> goals() const noexcept { return goals_; }
+    // Whether a goal is what it holds itself: its place is found on the pose (`found`), not given.
+    [[nodiscard]] bool own(std::size_t goal) const noexcept { return own_[goal] != 0; }
     // Its pose at a time, the goals' places in the file's space.
-    void pose(double time, std::span<const mlibs::math::Vec3> places) { performer_->pose(time, places); }
+    void pose(double time, std::span<const mlibs::math::Vec3> places, const skeleton::Found& found) { performer_->pose(time, places, found); }
     // Its meshes bent to the pose, for the renderer that draws from corners; a device bends by `matrices`.
     void bend() { bent_.bend(performer_->skin()); }
+    // Where it has gone by a time, in the file's space (the identity where it does not go).
+    [[nodiscard]] mlibs::math::Mat4 moved(double time) const noexcept;
+    [[nodiscard]] bool goes() const noexcept { return performer_->way().has_value(); }
+    // Joints of the other files' clips that this skeleton has not.
+    [[nodiscard]] std::span<const std::string> unfitted() const noexcept { return unfitted_; }
 
     [[nodiscard]] const mrender::asset::Imported& file() const noexcept { return *file_; }
     [[nodiscard]] const skeleton::Performer& performer() const noexcept { return *performer_; }
@@ -45,8 +58,10 @@ private:
     std::optional<skeleton::Performer>        performer_;
     skeleton::gltf::Bent                      bent_;
     std::vector<CharacterSpec::Goal>          goals_;
+    std::vector<char>                         own_;  // by goal
     std::vector<std::uint32_t>                skinned_;
     std::vector<Carried>                      carried_;
+    std::vector<std::string>                  unfitted_;
 };
 
 }  // namespace hanim::studio

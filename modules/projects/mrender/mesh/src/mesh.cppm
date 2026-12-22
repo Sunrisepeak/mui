@@ -422,6 +422,17 @@ inline constexpr int share_table_side = 32;
 // mirrors 4% is all but as it was. In `reflected`, in `mirrored` under a picture, and along the tracer's rays.
 [[nodiscard]] Vec3 kept(const Material& material, float seen) noexcept;
 
+// Work shared among threads: `work(index)` once for each index below `count`, on `workers` threads at most (0: as many
+// as the machine runs at once), the caller one of them. The helpers are the process's, one a hardware thread less one,
+// started the first time they are wanted and kept: however many frames are drawn at once share them, and sharing
+// allocates nothing. Each index is taken by the next thread free, so work that depends on its index alone comes to the
+// same on any number of threads. The Web build runs no threads: the caller does it all.
+void share_among(std::size_t count, unsigned workers, void (*work)(const void*, std::size_t), const void* with);
+template <class Work>
+void in_parallel(std::size_t count, unsigned workers, const Work& work) {
+    share_among(count, workers, [](const void* with, std::size_t index) { (*static_cast<const Work*>(with))(index); }, std::addressof(work));
+}
+
 struct Options {
     Vec3 background{0.02f, 0.02f, 0.03f};
     // Light from everywhere: the one implementation there is of the indirect light (a constant), behind which
@@ -453,7 +464,16 @@ struct Options {
     std::uint32_t occlusion_rays = 0;
     float         occlusion_reach = 4;
     std::uint64_t occlusion_seed = 1;
+    // What a smooth surface shows of the others: that many rays leave each sample the ways the eye's look is thrown back
+    // (spread as the surface is rough), and each brings the light of what it meets there — what that gives off and what
+    // the lights send it, taken as matt: a thing seen in a mirror mirrors nothing itself. Through the assets' trees, as
+    // shadows are; `reflection_rough`: a surface rougher than this shows nothing. A pixel's own rays, as `occlusion_seed`'s.
+    std::uint32_t reflection_rays = 0;
+    float         reflection_rough = 0.5f;
     Environment environment;
+    // Threads the frame's rows are shared among (0: as many as the machine runs at once). Every pixel and every count is
+    // the same whatever this is.
+    std::uint32_t workers = 0;
 };
 
 // Whether a place turns a mesh into its mirror image (an odd number of its sizes below 0): its triangles then go round the
@@ -504,6 +524,7 @@ struct Stats {
     std::uint64_t written = 0, hidden = 0;                  // pixels that passed the depth, and that did not
     std::uint64_t cut = 0;                                  // samples a cut-out left out (`Material::cutout`): before the depth, so not in either
     std::uint64_t through = 0;                              // samples of surfaces seen through, laid over what is behind them (not in `written`)
+    std::uint64_t reflection_rays = 0, reflected = 0;       // rays a smooth surface sent, and those that met something
     std::uint64_t rays = 0, shadowed = 0;                   // rays sent toward a light, and those that met something
     std::uint64_t occlusion_rays = 0, occluded = 0;         // rays sent for the light from everywhere, and those that met something
     std::uint64_t textured = 0;                             // samples whose colour was looked up in a texture
@@ -535,13 +556,14 @@ struct Looks {
         std::array<float, 4> clear;  // how much of the background shows through it
     };
     std::vector<std::array<float, 4>> depth;
-    std::vector<std::uint32_t>        met;
-    std::vector<Apart>                apart;
+    std::vector<std::uint32_t>        met;    // where the pixel's places differ: its place in its band's `apart`, and one
+    std::vector<std::vector<Apart>>   apart;  // a band of rows' each
 };
 // A sample of a surface seen through, as a frame keeps it until the pixel's are laid over one another.
 struct Laid {
-    Through what;   // `share`: how much it hides, until then
-    Vec3    light;
+    Through       what;   // `share`: how much it hides, until then
+    Vec3          light;
+    std::uint32_t order = 0;  // among its band's: of two otherwise alike, the one drawn first
 };
 class Pass {
 public:
@@ -564,6 +586,10 @@ private:
     Texture             behind_;       // a frame's light of what is whole, at every size, where something lets light through
     std::vector<float>  there_;        // how much is drawn at each pixel, for it
     bool              remembered_ = false;
+    // What the bands of rows are worked in, kept between frames so that a frame allocates nothing; a copy of the pass
+    // takes its own the first time it draws.
+    struct Rows;
+    std::shared_ptr<Rows> rows_;
 };
 
 // Where frame `number`'s samples are taken, for `Options::jitter`: a sequence that fills a pixel evenly (Halton's,
@@ -627,6 +653,7 @@ struct Bloom {
     float threshold = 1;     // of a pixel's brightest part: what is above this spreads
     float radius = 0;        // pixels, about a third of how far it reaches; below 1: none
     float strength = 0.5f;   // how much of what spread is added
+    std::uint32_t workers = 0;  // threads the rows are shared among (`in_parallel`): the same light whatever it is
 };
 // How light becomes what a display can show. `exposure` scales it first. With neither curve what is above the
 // display's white is cut off there, each part by itself — a bright lamp goes flat and its colour with it.
@@ -635,6 +662,21 @@ struct Bloom {
 // too. `neutral` (taken where both are said): Khronos' PBR Neutral (2024), what a viewer of products shows by —
 // light up to 0.76 is as it is but for a small lift off black, so a colour is the material's own; above, the
 // brightest part is drawn toward 1 without reaching it and the colour toward white by how much was taken.
+// What a colourist does to a frame's light before it is shown: how far apart light and dark are (about a middle grey of
+// 0.18), how much of the colour is kept, and a colour each for the dark and for the light, by how light a place is — a
+// colour leans, it does not lighten.
+struct Grade {
+    float contrast = 1, saturation = 1;
+    Vec3  shadows{1, 1, 1}, lights{1, 1, 1};
+    // (Written out: GCC 16.1 crashes on a defaulted comparison here once an importer uses it.)
+    friend constexpr bool operator==(const Grade& one, const Grade& other) noexcept { return one.contrast == other.contrast && one.saturation == other.saturation && one.shadows == other.shadows && one.lights == other.lights; }
+};
+// A frame's light graded, in place.
+void graded(std::span<Vec3> light, const Grade& grade);
+// A film's grain, one pattern a frame (`frame` seeds it), most in the middle greys, none in black: `amount` is how far a
+// middle grey goes, as a share of it (0.05: seen when looked for).
+void grained(std::span<Vec3> light, int width, int height, float amount, std::uint64_t frame);
+
 struct Tone {
     float exposure = 1;
     bool  filmic = false;

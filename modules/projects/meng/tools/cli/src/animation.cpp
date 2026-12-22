@@ -17,12 +17,15 @@ namespace {
 namespace vid = meng::video;
 using vid::tool::AnimationSource;
 
-std::expected<hanim::document::Document, std::string> document_of(const std::filesystem::path& file) {
-    const auto text = mcpplibs::os::fs::read(file);
-    if (!text) return std::unexpected(std::format("cannot read {}: {}", mcpplibs::os::fs::utf8(file), text.error().message()));
+std::expected<hanim::document::Document, std::string> document_of(std::string_view source, const std::filesystem::path& base) {
+    const bool        held = vid::is_content(source);
+    const auto        file = held ? base : base / mcpplibs::os::fs::from_utf8(std::string(source));
+    const std::string name = held ? std::string("an animation of the film's") : mcpplibs::os::fs::utf8(file.filename());
+    const auto        text = held ? std::expected<std::string, std::string>(vid::content_snapshot("animation", source)) : hanim::studio::Studio::text_of(file);
+    if (!text) return std::unexpected(std::format("cannot read {}: {}", mcpplibs::os::fs::utf8(file), text.error()));
     auto read = hanim::document::read(*text, hanim::studio::extensions());
-    if (!read) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::utf8(file.filename()), hanim::document::to_text(read.error())));
-    read->directory = file.parent_path();
+    if (!read) return std::unexpected(std::format("{}: {}", name, hanim::document::to_text(read.error())));
+    read->directory = held ? base : file.parent_path();
     return std::move(*read);
 }
 
@@ -107,15 +110,15 @@ private:
 }  // namespace
 
 AnimationSource animation_source() {
-    return {.extent = [](const std::filesystem::path& file) -> std::expected<AnimationSource::Extent, std::string> {
-                auto document = document_of(file);
+    return {.extent = [](std::string_view source, const std::filesystem::path& base) -> std::expected<AnimationSource::Extent, std::string> {
+                auto document = document_of(source, base);
                 if (!document) return std::unexpected(document.error());
                 auto studio = hanim::studio::Studio::open(*document);
                 if (!studio) return std::unexpected(hanim::document::to_text(studio.error()));
                 return AnimationSource::Extent{static_cast<int>(document->width), static_cast<int>(document->height), studio->duration().count()};
             },
-            .frames = [](const vid::Description& description, const std::filesystem::path& file) -> std::expected<std::unique_ptr<vid::FrameSource>, std::string> {
-                auto document = document_of(file);
+            .frames = [](const vid::Description& description, const std::filesystem::path& base) -> std::expected<std::unique_ptr<vid::FrameSource>, std::string> {
+                auto document = document_of(description.source, base);
                 if (!document) return std::unexpected(document.error());
                 if (std::abs(description.width * document->height - description.height * document->width) > document->width)
                     return std::unexpected(std::format("a film of {} x {} is not the animation's shape ({:.0f} x {:.0f})", description.width, description.height, document->width, document->height));

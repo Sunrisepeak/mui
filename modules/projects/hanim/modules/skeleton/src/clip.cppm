@@ -184,6 +184,11 @@ struct Fidelity {
 };
 [[nodiscard]] Fidelity measure(const Clip& clip, const Skeleton& skeleton, float per_second = 120) noexcept;
 
+// A clip of another skeleton as one of `to`'s, joint by joint by name: what each joint of the other does, the joint of
+// that name does. A joint of `to` the other has not stays at rest; joints of the other that `to` has not are named in
+// `unmatched` (each once).
+[[nodiscard]] Clip fitted(const Clip& clip, const Skeleton& from, const Skeleton& to, std::vector<std::string>& unmatched);
+
 // ── blending ─────────────────────────────────────────────────────────────
 
 // `from` toward `to` by `weight`, each joint.

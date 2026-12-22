@@ -122,6 +122,24 @@ Package package_of(const toml::table& manifest, const std::filesystem::path& dir
     if (const auto* domains = manifest.at_path("package.metadata.openmui.domains").as_array())
         for (const auto& domain : *domains)
             if (const auto text = domain.value<std::string>()) package.domains.push_back(*text);
+    // What it starts from (`film = "src/film.ts#teaser"`), and what its own directories hold.
+    if (const auto* entries = manifest.at_path("package.metadata.openmui.entries").as_table())
+        for (const auto& [key, value] : *entries)
+            if (const auto text = value.value<std::string>()) {
+                const auto mark = text->find('#');
+                package.entries.push_back({.name = std::string(key.str()), .file = text->substr(0, mark), .value = mark == std::string::npos ? std::string() : text->substr(mark + 1)});
+            }
+    if (const auto* directories = manifest.at_path("package.metadata.openmui.directories").as_table())
+        for (const auto& [key, value] : *directories) {
+            Directory one{.name = std::string(key.str())};
+            if (const auto* said = value.as_table()) {
+                const std::string holds = (*said)["holds"].value<std::string>().value_or("");
+                for (const Holds each : {Holds::code, Holds::data})
+                    if (holds == to_string(each)) one.holds = each;
+                one.doc = (*said)["doc"].value<std::string>().value_or("");
+            }
+            package.directories.push_back(std::move(one));
+        }
     // What it offers each front end.
     if (const auto* metadata = manifest.at_path("package.metadata").as_table())
         for (const auto& [frontend, table] : *metadata)
@@ -194,7 +212,8 @@ std::expected<Project, std::string> read(const std::filesystem::path& given) {
                 const bool nested = package_dirs.contains(walker->path()) || std::filesystem::exists(walker->path() / "mcpp.toml", error) ||
                                     std::filesystem::exists(walker->path() / ".git", error);
                 // A dot-directory is a tool's state (.openmui, .mcpp, .git), not the package's sources.
-                if (nested || leaf.starts_with('.') || std::ranges::contains(build_trees, leaf)) walker.disable_recursion_pending();
+                const bool made = leaf == "out" && walker.depth() == 0;  // the layout's: made from the rest
+                if (nested || made || leaf.starts_with('.') || std::ranges::contains(build_trees, leaf)) walker.disable_recursion_pending();
                 continue;
             }
             package.files.push_back(generic(walker->path().lexically_relative(package.dir)));

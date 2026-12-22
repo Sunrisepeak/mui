@@ -318,13 +318,17 @@ void Runtime::Impl::run_timers() {
         }
     }
     std::ranges::sort(due, [](const Timer& a, const Timer& b) { return a.due != b.due ? a.due < b.due : a.token < b.token; });
-    for (Timer& x : due) batch([&] { x.fn(); });
+    for (Timer& x : due) {
+        timer_asker = x.asker;
+        batch([&] { x.fn(); });
+        timer_asker.reset();
+    }
 }
 
 std::uint64_t Runtime::after(seconds delay, std::function<void()> fn) {
     Impl& d = *impl_;
     const std::uint64_t token = d.next_token++;
-    d.timers.push_back({d.now() + std::max(delay, seconds(0)), token, std::move(fn)});
+    d.timers.push_back({d.now() + std::max(delay, seconds(0)), token, std::move(fn), false, d.asked_by()});
     d.frame_requested = true;
     return token;
 }
@@ -422,19 +426,30 @@ NodeId Runtime::Impl::topmost_modal() const {
 void Runtime::Impl::trap_focus() {
     // A modal overlay that opened takes focus (its first focusable node);
     // one that closed gives it back to where it was.
+    // The participant a trapped focus is: none when it has left since.
+    const auto owner_of = [&](const std::shared_ptr<const Asker>& whose) -> ParticipantInput* {
+        if (!whose) return &system_input;
+        for (const auto& one : others)
+            if (one->actor.kind == whose->actor.kind && one->actor.name == whose->actor.name) return one.get();
+        return nullptr;
+    };
     while (!modal_focus.empty()) {
-        const NodeId m = modal_focus.back().first;
-        if (alive(m) && displayed(m)) break;
-        const NodeId before = modal_focus.back().second;
+        const Trapped held = modal_focus.back();
+        if (alive(held.modal) && displayed(held.modal)) break;
         modal_focus.pop_back();
-        if (alive(before)) set_focus(before, system_input.focus_visible);
+        if (ParticipantInput* whose = owner_of(held.whose); whose && alive(held.before))
+            as_owner(*whose, [&] { set_focus(held.before, whose->focus_visible); });
     }
     const NodeId modal = topmost_modal();
-    if (!modal || (!modal_focus.empty() && modal_focus.back().first == modal)) return;
-    modal_focus.emplace_back(modal, system_input.focus);
-    if (!contains(modal, system_input.focus)) {
+    if (!modal || (!modal_focus.empty() && modal_focus.back().modal == modal)) return;
+    // Its focus is taken into it for whoever opened it (D-419): the person's is left where it is when another did.
+    const std::shared_ptr<const Asker> opener = std::exchange(modal_asker, nullptr);
+    ParticipantInput* whose = owner_of(opener);
+    if (!whose) whose = &arrive(opener->actor, opener->session);
+    modal_focus.push_back({modal, whose->focus, opener});
+    if (!contains(modal, whose->focus)) {
         const std::vector<NodeId> order = focus_order();
-        set_focus(order.empty() ? NodeId{} : order.front(), system_input.focus_visible);
+        as_owner(*whose, [&] { set_focus(order.empty() ? NodeId{} : order.front(), whose->focus_visible); });
     }
 }
 

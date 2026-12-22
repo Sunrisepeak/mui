@@ -105,6 +105,22 @@ static UTest cases{"mstudio.plugin_design", [] {
         expect(read(directory / "ui" / "notes.view.xdef.ts") == before) << "the bytes back";
     };
 
+    "a file that is no text — a picture — is told by its size, put in and taken out by its bytes, and a change of it taken back to them"_test = [] {
+        const auto directory = made("design-bytes", "notes");
+        const std::string picture("\x89PNG\r\n\x1a\n\0\0\xff\xfe", 12), other("\0\x01\x02", 3);
+        expect(mcpplibs::os::fs::write_atomic(directory / "mark.png", picture).has_value());
+        Held held(directory);
+        agent::SubjectSession helper(held.subjects(), {.actor = {openas::Kind::agent, "helper", {}}, .changes = std::make_shared<agent::Changes>()});
+        const Reply props = ask(helper, R"({"op":"props","subject":"plugin","at":"mark.png"})");
+        expect(props.done && props.data.contains(R"("name":"bytes")") && props.data.contains(R"("value":12)") && !props.data.contains("plugin.edit")) << props.data << props.text;
+        expect(ask(helper, R"({"op":"plugin.edit","path":"mark.png","text":{"base64":"AAEC"}})").done && read(directory / "mark.png") == other);
+        expect(ask(helper, R"({"op":"undo"})").done && read(directory / "mark.png") == picture) << "the very bytes";
+        expect(ask(helper, R"({"op":"plugin.edit","path":"mark.png","text":null})").done && !std::filesystem::exists(directory / "mark.png"));
+        expect(ask(helper, R"({"op":"undo"})").done && read(directory / "mark.png") == picture);
+        expect(ask(helper, R"({"op":"plugin.edit","path":"mark.png","text":{"base64":"?"}})").code == "invalid-argument");
+        expect(ask(helper, R"({"op":"plugin.edit","path":"mark.png","text":7})").text.contains("base64")) << "neither text nor bytes";
+    };
+
     "an edit that does not load is refused, its files as they were; the history keeps commits, branches and a switch"_test = [] {
         const auto directory = made("design-history", "notes");
         Held held(directory);

@@ -7,6 +7,7 @@ export import :standing;
 export import :player;
 export import :machine;
 export import :matching;
+export import :performance;
 export import :flat;
 == hanim.skeleton.agent
 export import :catalog;
@@ -111,6 +112,7 @@ namespace hanim::skeleton::gltf {
     [[nodiscard]] std::span<const mlibs::geom::ClusteredMesh* const> before() const noexcept;
     [[nodiscard]] std::span<const std::uint32_t> changed() const noexcept;
     [[nodiscard]] std::uint64_t frames() const noexcept;
+    [[nodiscard]] mlibs::geom::Box3 box(std::span<const Mat4> model) const noexcept;
   };
 }
 == hanim.skeleton.rig
@@ -664,6 +666,59 @@ namespace hanim::skeleton {
     [[nodiscard]] const Searched& last() const noexcept;
     [[nodiscard]] std::vector<Considered> considered(std::size_t count = 5) const;
   };
+}
+== hanim.skeleton:performance
+namespace hanim::skeleton {
+  struct Performance {
+    struct Play {
+      std::uint32_t clip = 0;
+      double start = 0, speed = 1;
+      bool loop = true;
+      double fade = 0.3;
+      Ease ease = ease::smoothstep;
+    };
+    struct Key {
+      double time = 0;
+      Quat turn{…};
+      Ease ease = ease::linear;
+    };
+    struct Turn {
+      std::uint32_t joint = 0;
+      std::vector<Key> keys;
+    };
+    struct Reach {
+      std::uint32_t joint = 0;
+      std::uint32_t bends = 2;
+      std::uint32_t place = 0;
+      float mix = 1;
+      Vec3 pole{…};
+    };
+    struct Look {
+      std::uint32_t joint = 0;
+      std::uint32_t shared = 2;
+      std::uint32_t place = 0;
+      float mix = 1;
+      float most = 1.2f;
+      Vec3 facing{…};
+    };
+    std::vector<Play> plays;
+    std::vector<Turn> turns;
+    std::vector<Look> looks;
+    std::vector<Reach> reaches;
+    [[nodiscard]] std::size_t places() const noexcept;
+  };
+  class Performer {
+    [[nodiscard]] static std::expected<Performer, Error> make(std::shared_ptr<const Rig> rig, Performance performance);
+    void pose(double time, std::span<const Vec3> places = {…});
+    [[nodiscard]] const Rig& rig() const noexcept;
+    [[nodiscard]] const Performance& performance() const noexcept;
+    [[nodiscard]] std::span<const Transform> local() const noexcept;
+    [[nodiscard]] std::span<const Mat4> model() const noexcept;
+    [[nodiscard]] std::span<const Mat4> skin() const noexcept;
+    [[nodiscard]] std::span<const float> apart() const noexcept;
+    [[nodiscard]] std::span<const float> unseen() const noexcept;
+  };
+  [[nodiscard]] Quat turned(const Performance::Turn& turn, double time) noexcept;
 }
 == hanim.skeleton:player
 namespace hanim::skeleton {

@@ -19,6 +19,19 @@ inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_docum
     {"at", "number", "the moment in seconds", false},
     {"object", "string", "only the steps that move this object", true},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_document_character{{
+    {"node", "string", "the character's node: <doc>/world/<node>", false},
+    {"time", "number", "the moment in seconds (none: 0)", true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_document_key{{
+    {"node", "string", "the character's node: <doc>/world/<node>", false},
+    {"joint", "string", "the joint, by its name", false},
+    {"time", "number", "seconds", false},
+    {"to", "json", "the turn beyond what plays, in the joint's own space: [x, y, z, w], or {\"axis\": [x, y, z], \"degrees\": d}", true},
+    {"by", "json", "more than it is turned there now, in its own space", true},
+    {"world", "json", "the turn it is to have in the world: what a hand on a 3D handle asks", true},
+    {"ease", "string", "from this key to the next (none: as it is)", true},
+}};
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_document_vary{{
     {"file", "path", "", false},
     {"set", "string", "the JSON pointer of the value to vary (a key the step lacks is added)", false},
@@ -83,6 +96,12 @@ inline constexpr std::array<std::string_view, 1> examples_document_sample{{
 inline constexpr std::array<std::string_view, 1> examples_document_at{{
     "{\"op\":\"document.at\",\"file\":\"studio/examples/bounce.animation.xdef.json\",\"at\":0.5,\"object\":\"ball\"}",
 }};
+inline constexpr std::array<std::string_view, 1> examples_document_character{{
+    "{\"op\":\"document.character\",\"node\":\"character-reach/world/figure\",\"time\":1.5}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_document_key{{
+    "{\"op\":\"document.key\",\"node\":\"character-reach/world/figure\",\"joint\":\"spine\",\"time\":2.4,\"by\":{\"axis\":[0,1,0],\"degrees\":12}}",
+}};
 inline constexpr std::array<std::string_view, 1> examples_document_vary{{
     "{\"op\":\"document.vary\",\"file\":\"studio/examples/bounce.animation.xdef.json\",\"set\":\"/program/items/0/duration\",\"value\":[0.8,1.2,1.6],\"out\":\"bounce-duration\"}",
 }};
@@ -107,10 +126,12 @@ inline constexpr std::array<std::string_view, 1> examples_document_edit{{
 }};
 
 // Check, sample, point into, vary and render hanim animation documents (<name>.animation.xdef.json) headless, as the `hanim` command by each operation's name (`hanim document.check --file FILE`) or a tool of `hanim mcp`: a line of record each, exit 0 done, 1 the document's problems, 2 arguments that make no request. Operating a running host's Engine is hanim's own catalog; authoring in code is hanim's C++ API.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 11> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 13> catalog{{
     {{"document.check", openas::Effect::read, false}, "The document's plan (duration, tracks, segments, markers, stage size) and the operations it took, or every problem at its JSON pointer (syntax at line and column)", parameters_document_check, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_document_check},
     {{"document.sample", openas::Effect::read, false}, "Every object at given moments: drawn or not, position, scale, rotation, fill, group opacity and the bounds it covers", parameters_document_sample, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_document_sample},
     {{"document.at", openas::Effect::read, false}, "What governs a moment someone points at: the steps that run then (of one object, if given), innermost first — each one's JSON pointer, start, end, how far through it is, the objects it moves and its own JSON: what to change to change what is seen", parameters_document_at, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_document_at},
+    {{"document.character", openas::Effect::read, false}, "A character of a document's world at a moment: each joint's place and turn in the world and how it is turned beyond what plays, the file's clips, how much of each look is left (degrees) and how far each reach ended from its place (metres)", parameters_document_character, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_document_character},
+    {{"document.key", openas::Effect::reversible, false}, "Key a character's joint at a moment: how it is turned beyond what plays; the key there changed, or one put in its place in time (going on by the ease it divides), the joint's keys made when it has none; without a rotation, as it is turned there; one change", parameters_document_key, "json", meng::agent::control::Cost::bounded, "the key before, or the key or the joint's keys taken out", false, false, false, examples_document_key},
     {{"document.vary", openas::Effect::reversible, false}, "Alternatives a person picks from by looking: one value (at a JSON pointer) set several ways, every variant drawn at the same moments, a row each under the document as written — a sheet, each variant's document, and a report with each one's duration, frame hashes or problems", parameters_document_vary, "json", meng::agent::control::Cost::heavy, "delete the written files", false, false, false, examples_document_vary},
     {{"document.export", openas::Effect::reversible, false}, "The stage as a Lottie animation, baked at a rate: every part a shape layer with its place, outline, fill and stroke keyed where they change, the background a solid under them; the keyframes and bytes it took beside the document's", parameters_document_export, "json", meng::agent::control::Cost::heavy, "delete the written file", false, false, false, {}},
     {{"document.render", openas::Effect::reversible, false}, "The stage drawn at evenly spaced or given moments: PNG frames (and SVG), a strip of them, animations in the formats asked for (WebP and PNG lossless, GIF) and a report with each frame's pixel hash and objects", parameters_document_render, "json", meng::agent::control::Cost::heavy, "delete the written files", false, false, false, examples_document_render},
@@ -125,6 +146,12 @@ inline constexpr std::array<std::string_view, 2> steps_check_and_look{{
     "{\"op\":\"document.check\",\"file\":\"studio/examples/bounce.animation.xdef.json\"}",
     "{\"op\":\"document.render\",\"file\":\"studio/examples/bounce.animation.xdef.json\",\"out\":\"bounce\",\"frames\":5}",
 }};
+inline constexpr std::array<std::string_view, 4> steps_pose_a_character{{
+    "{\"op\":\"document.character\",\"node\":\"character-reach/world/figure\",\"time\":0}",
+    "{\"op\":\"document.insert\",\"node\":\"character-reach/world/figure/plays\",\"value\":{\"clip\":\"wave\",\"start\":2.4}}",
+    "{\"op\":\"document.key\",\"node\":\"character-reach/world/figure\",\"joint\":\"chest\",\"time\":2.6,\"by\":{\"axis\":[1,0,0],\"degrees\":10}}",
+    "{\"op\":\"document.character\",\"node\":\"character-reach/world/figure\",\"time\":2.6}",
+}};
 inline constexpr std::array<std::string_view, 1> steps_sample_the_moments{{
     "{\"op\":\"document.sample\",\"file\":\"studio/examples/bounce.animation.xdef.json\",\"at\":[0.6,1.2,1.8]}",
 }};
@@ -138,8 +165,9 @@ inline constexpr std::array<std::string_view, 2> steps_change_a_value{{
     "{\"op\":\"document.check\",\"file\":\"studio/examples/bounce.animation.xdef.json\"}",
     "{\"op\":\"document.at\",\"file\":\"studio/examples/bounce.animation.xdef.json\",\"at\":0.5,\"object\":\"ball\"}",
 }};
-inline constexpr std::array<meng::agent::control::Task, 5> guide_tasks{{
+inline constexpr std::array<meng::agent::control::Task, 6> guide_tasks{{
     {"check-and-look", "Check a document, then look at five of its frames", steps_check_and_look, "Start from an example close to the task: twenty, each composed from hanim's recipe library (`studio/examples/README.md`). Write `<name>.animation.xdef.json`: the stage, and objects each with a stable id, a shape (`rect`, `circle`, `ellipse`, `polygon`, `star`, SVG `path` data, a `formula` in LaTeX — its terms nodes by address, a term's LaTeX written through `props` — or a `graph` of functions of x on axes); a `world` behind them is a 3D stage of nodes (box, sphere, cylinder, surface, axes or a glTF file) moved by `place_to`, `turn_to`, `turn_through`, `scale3_to`, `color3_to` and seen by a camera (`camera_orbit`, `camera_dolly`, `camera_look`), a fill or a stroke and where it stands. The program is steps: the recipes (entrances, exits, cues, idle loops, moves) for the common motions, `move_to`, `scale_to`, `morph` and the like with an ease or a spring for the rest, composed in `sequence`, `parallel`, `stagger` and `loop`. Put a `marker` at each moment the task names. `document.check` answers the plan, or every problem at its JSON pointer: fix them all, then check again; a composition hanim refuses (two recipes with effects on one object at once) is said there too. `document.render` with `frames` (8 is a good strip) gives the frames, a strip of them and a report with each frame's pixel hash: look at the whole course, not only its ends, as entrances appear only when they begin and later objects draw over earlier ones in the document's order. With `svg` each frame is written as SVG too: vectors at any size, to read exact positions, paths and colours rather than estimate them from pixels, and a frame's `islands` counts what had to stay pixels (none in the examples). The strip shows the motion asked for; keep the document, its samples and its strip's frame hashes as the record."},
+    {"pose-a-character", "Give a glTF file's character something to do: a clip, something to look at, a joint turned at a moment", steps_pose_a_character, "A world's node whose mesh is a skinned glTF has a `character`: `plays` (the file's clips one after another, each gone over to in `fade` seconds), `turns` (joints turned beyond them by keys), `looks` and `reaches` (a joint that looks at, or is brought to, another node or a place). Its lists are nodes: insert into `<doc>/world/<node>/plays`, `turns`, `looks`, `reaches`. `document.character` reads the pose at any moment — the joints' names, the clips, how far each reach ended — and `document.key` turns a joint there. The pose is a function of the time, so moments may be asked in any order."},
     {"sample-the-moments", "Read every object's numbers at the moments that matter and between them", steps_sample_the_moments, "`document.sample` at the markers and between them gives positions, scales, rotations, fills, opacity and bounds: the numbers to hold against the task (where things end, how high, when, how many times). Every object stays where the task allows: compare the bounds at many moments against the stage."},
     {"find-the-step-at-a-moment", "Name the steps that govern a moment the person points at", steps_find_the_step_at_a_moment, "When the person points at a moment (and an object), such as \"here it is too slow\" or \"this bounce is too high\", `document.at` names the steps that govern it, innermost first. Change the innermost one's numbers at its JSON pointer, not a guess at which step it is; check, sample and render again, and show the person the same moment before and after."},
     {"try-values-side-by-side", "Draw one value set several ways, a row each, for the person to choose from", steps_try_values_side_by_side, "When the right value is a matter of taste (how high, how long, which ease), it is not picked for the person: `document.vary` draws each beside the document as written, a row each at the same moments. Show them the sheet, and apply the row they choose (its document is written beside it)."},
@@ -151,7 +179,7 @@ inline constexpr meng::agent::control::Guide guide{"Check, sample, point into, v
 // The listing (studio.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace hanim::studio::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "16800\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "20120\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "studio",
@@ -166,6 +194,12 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "16800\0" "" R"li
     {"name": "document.at", "description": "What governs a moment someone points at: the steps that run then (of one object, if given), innermost first — each one's JSON pointer, start, end, how far through it is, the objects it moves and its own JSON: what to change to change what is seen", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"document.at","file":"studio/examples/bounce.animation.xdef.json","at":0.5,"object":"ball"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "at": {"type": "number", "description": "the moment in seconds"}, "object": {"type": "string", "description": "only the steps that move this object"}}, "required": ["file", "at"]}},
+    {"name": "document.character", "description": "A character of a document's world at a moment: each joint's place and turn in the world and how it is turned beyond what plays, the file's clips, how much of each look is left (degrees) and how far each reach ended from its place (metres)", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"document.character","node":"character-reach/world/figure","time":1.5}],
+     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "the character's node: <doc>/world/<node>"}, "time": {"type": "number", "description": "the moment in seconds (none: 0)"}}, "required": ["node"]}},
+    {"name": "document.key", "description": "Key a character's joint at a moment: how it is turned beyond what plays; the key there changed, or one put in its place in time (going on by the ease it divides), the joint's keys made when it has none; without a rotation, as it is turned there; one change", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the key before, or the key or the joint's keys taken out", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"document.key","node":"character-reach/world/figure","joint":"spine","time":2.4,"by":{"axis":[0,1,0],"degrees":12}}],
+     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "the character's node: <doc>/world/<node>"}, "joint": {"type": "string", "description": "the joint, by its name"}, "time": {"type": "number", "description": "seconds"}, "to": {"description": "the turn beyond what plays, in the joint's own space: [x, y, z, w], or {\"axis\": [x, y, z], \"degrees\": d}"}, "by": {"description": "more than it is turned there now, in its own space"}, "world": {"description": "the turn it is to have in the world: what a hand on a 3D handle asks"}, "ease": {"type": "string", "description": "from this key to the next (none: as it is)"}}, "required": ["node", "joint", "time"]}},
     {"name": "document.vary", "description": "Alternatives a person picks from by looking: one value (at a JSON pointer) set several ways, every variant drawn at the same moments, a row each under the document as written — a sheet, each variant's document, and a report with each one's duration, frame hashes or problems", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "delete the written files", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"document.vary","file":"studio/examples/bounce.animation.xdef.json","set":"/program/items/0/duration","value":[0.8,1.2,1.6],"out":"bounce-duration"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "set": {"type": "string", "description": "the JSON pointer of the value to vary (a key the step lacks is added)"}, "value": {"description": "each value, as JSON, one --value each (15 at most)"}, "out": {"type": "string", "description": "a file or directory path: the prefix of the files written"}, "frames": {"type": "integer", "description": "evenly spaced over the longest variant (8 by default)"}, "at": {"description": "given moments instead"}}, "required": ["file", "set", "value", "out"]}},
@@ -196,6 +230,12 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "16800\0" "" R"li
       {"op":"document.check","file":"studio/examples/bounce.animation.xdef.json"},
       {"op":"document.render","file":"studio/examples/bounce.animation.xdef.json","out":"bounce","frames":5}
     ]},
+    {"name": "pose-a-character", "summary": "Give a glTF file's character something to do: a clip, something to look at, a joint turned at a moment", "doc": "A world's node whose mesh is a skinned glTF has a `character`: `plays` (the file's clips one after another, each gone over to in `fade` seconds), `turns` (joints turned beyond them by keys), `looks` and `reaches` (a joint that looks at, or is brought to, another node or a place). Its lists are nodes: insert into `<doc>/world/<node>/plays`, `turns`, `looks`, `reaches`. `document.character` reads the pose at any moment — the joints' names, the clips, how far each reach ended — and `document.key` turns a joint there. The pose is a function of the time, so moments may be asked in any order.", "steps": [
+      {"op":"document.character","node":"character-reach/world/figure","time":0},
+      {"op":"document.insert","node":"character-reach/world/figure/plays","value":{"clip":"wave","start":2.4}},
+      {"op":"document.key","node":"character-reach/world/figure","joint":"chest","time":2.6,"by":{"axis":[1,0,0],"degrees":10}},
+      {"op":"document.character","node":"character-reach/world/figure","time":2.6}
+    ]},
     {"name": "sample-the-moments", "summary": "Read every object's numbers at the moments that matter and between them", "doc": "`document.sample` at the markers and between them gives positions, scales, rotations, fills, opacity and bounds: the numbers to hold against the task (where things end, how high, when, how many times). Every object stays where the task allows: compare the bounds at many moments against the stage.", "steps": [
       {"op":"document.sample","file":"studio/examples/bounce.animation.xdef.json","at":[0.6,1.2,1.8]}
     ]},
@@ -215,5 +255,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "16800\0" "" R"li
 }  // namespace hanim::studio::carried
 
 export namespace hanim::studio {
-inline constexpr std::string_view listing{carried::listing + 23, 16800};
+inline constexpr std::string_view listing{carried::listing + 23, 20120};
 }  // namespace hanim::studio

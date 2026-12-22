@@ -1,0 +1,169 @@
+// Characters in a document's world (the plan's DS5, its three-dimensional part): a skinned glTF file's figure plays its
+// clips, turns its joints by keys, looks at one node and reaches for it as both move; its pose the same bytes however a
+// moment is reached, on the reference and on a device; its joints and what it does design nodes, a joint keyed at a
+// moment as one change taken back to the byte; what a document asks of a file that has it not refused where it is.
+import std;
+import hanim.studio;
+import mlibs.hash;
+import mlibs.json;
+import mlibs.math;
+import mcpplibs.mtest;
+import mcpplibs.os;
+
+using namespace mcpplibs::mtest;
+namespace agent = meng::agent;
+namespace studio = hanim::studio;
+using hanim::seconds;
+
+namespace {
+
+const std::filesystem::path examples = std::filesystem::path(__FILE__).parent_path().parent_path() / "examples";
+constexpr std::string_view file_name = "character-reach.animation.xdef.json";
+
+std::string read_text(const std::filesystem::path& file) { return mcpplibs::os::fs::read(file).value_or(""); }
+
+struct Project {
+    std::filesystem::path directory, document;
+    explicit Project(std::string_view name) : directory(temp_dir() / std::format("character-{}", name)), document(directory / file_name) {
+        std::error_code error;
+        std::filesystem::remove_all(directory, error);
+        std::filesystem::create_directories(directory);
+        std::filesystem::copy_file(examples / file_name, document);
+        std::filesystem::copy_file(examples / "mannequin.glb", directory / "mannequin.glb");
+    }
+};
+std::expected<studio::Studio, hanim::document::Problems> opened(std::string_view text) {
+    auto document = hanim::document::read(text, studio::extensions());
+    if (!document) return std::unexpected(document.error());
+    document->directory = examples;
+    return studio::Studio::open(*document);
+}
+std::uint64_t picture(studio::Studio& stage, double time) {
+    mrender::raster::Surface surface(480, 300);
+    expect(fatal(stage.render(seconds(time), surface).has_value()));
+    mlibs::hash::Fnv1a hash;
+    for (const auto byte : surface.bytes()) hash.le(static_cast<std::uint8_t>(byte), 1);
+    return hash.value();
+}
+const studio::Studio::CharacterState::Joint& joint(const studio::Studio::CharacterState& state, std::string_view name) { return *std::ranges::find(state.joints, name, &studio::Studio::CharacterState::Joint::name); }
+
+struct Answered {
+    std::string data, error;
+};
+Answered ask(agent::Session& session, std::string_view line) {
+    Answered out;
+    session.request(line, [&](std::string_view record) {
+        const auto parsed = mlibs::json::Document::parse(record, "record");
+        if (parsed && parsed->root()["kind"].text() == "data") out.data = parsed->root()["data"].dump();
+        if (parsed && parsed->root()["kind"].text() == "error") out.error = parsed->root()["text"].text().value_or("?");
+    });
+    return out;
+}
+
+}  // namespace
+
+UTest cases{"hanim.studio.character", [] {
+
+    "a figure walks in, watches a ball and points at it as both move; the same bytes whatever order the moments are asked in"_test = [] {
+        auto stage = opened(read_text(examples / file_name));
+        expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+        std::map<double, std::uint64_t> kept;
+        for (const double time : {0.0, 0.6, 1.2, 1.8, 2.4, 3.0}) kept[time] = picture(*stage, time);
+        std::set<std::uint64_t> different;
+        for (const auto& [time, hash] : kept) different.insert(hash);
+        expect(different.size() == kept.size()) << "each moment another picture";
+        for (const double time : {2.4, 0.0, 3.0, 0.6, 1.8, 1.2}) expect(picture(*stage, time) == kept[time]) << time;
+        // Its feet where the node is, its head toward the ball, its hand most of the way to it.
+        for (const double time : {0.3, 1.6, 2.7}) {
+            const auto states = stage->characters(seconds(time));
+            expect(fatal(states.has_value() && states->size() == 1u));
+            const auto& figure = states->front();
+            const auto nodes = stage->world_nodes(seconds(time));
+            const auto ball = std::ranges::find(*nodes, std::string("ball"), &studio::Studio::NodePlace::node)->world.translation;
+            const auto head = joint(figure, "head").world;
+            const mlibs::math::Vec3 ahead = rotate(head.rotation, mlibs::math::Vec3{0, 0, 1}), toward = mlibs::math::normalized(ball - head.translation);
+            expect(figure.looks.front().off > 0 || mlibs::math::length(ahead - toward) < 0.002f) << time << ": " << mlibs::math::length(ahead - toward);
+            const float apart = mlibs::math::length(joint(figure, "hand_r").world.translation - ball);
+            expect(std::abs(apart - figure.reaches.front().off) < 1e-4) << "said as it is: " << apart << " and " << figure.reaches.front().off;
+        }
+    };
+
+    "its joints and what it does are nodes with typed properties; read at a moment as the picture has them"_test = [] {
+        const Project project("design");
+        studio::Documents documents(project.directory);
+        agent::SubjectSession session({&documents}, {.actor = {openas::Kind::person, "you", {}}, .changes = std::make_shared<agent::Changes>()});
+        const std::string sections = ask(session, R"({"op":"tree","at":"character-reach/world/figure"})").data;
+        for (const char* section : {"joints", "plays", "turns", "looks", "reaches"}) expect(sections.contains(std::format("character-reach/world/figure/{}", section))) << sections;
+        const std::string joints = ask(session, R"({"op":"tree","at":"character-reach/world/figure/joints"})").data;
+        expect(joints.contains(R"("label":"hand_r ← forearm_r")")) << joints;
+        const std::string play = ask(session, R"({"op":"props","at":"character-reach/world/figure/plays/1"})").data;
+        expect(play.contains(R"("values":"idle walk run wave")") && play.contains(R"("name":"fade")")) << play;
+        const std::string reach = ask(session, R"({"op":"props","at":"character-reach/world/figure/reaches/point"})").data;
+        expect(reach.contains(R"("type":"reference","value":"ball")")) << reach;
+        const Answered read = ask(session, R"({"op":"document.character","node":"character-reach/world/figure","time":2.7})");
+        expect(read.data.contains(R"("clips":[{"duration":2,"name":"idle"})") || read.data.contains(R"("clips":[{"name":"idle")")) << read.data.substr(read.data.size() > 400 ? read.data.size() - 400 : 0) << read.error;
+        expect(ask(session, R"({"op":"document.character","node":"character-reach/world/ball"})").error.contains("no character there"));
+    };
+
+    "a joint keyed at a moment: a key changed, one put in its place, a joint's first; toward a turn in the world; each taken back to the byte"_test = [] {
+        const Project project("key");
+        studio::Documents documents(project.directory);
+        agent::SubjectSession session({&documents}, {.actor = {openas::Kind::person, "you", {}}, .changes = std::make_shared<agent::Changes>()});
+        const std::string before = read_text(project.document);
+        const auto keyed = [&](std::string_view members) {
+            const Answered made = ask(session, std::format(R"({{"op":"document.key","node":"character-reach/world/figure",{}}})", members));
+            expect(made.error.empty()) << made.error;
+            std::string now = read_text(project.document);
+            expect(ask(session, R"({"op":"undo"})").error.empty() && read_text(project.document) == before) << "undone to the very bytes";
+            return now;
+        };
+        // Half way by its smoothstep the spine is turned 9 of the 18 degrees; the key there says so and goes on by it.
+        const std::string middle = keyed(R"("joint":"spine","time":1.6)");
+        expect(middle.contains(R"({ "time": 1.6, "to": [0, -0.07846, 0, 0.99692], "ease": "smoothstep" })")) << middle;
+        expect(keyed(R"("joint":"spine","time":2,"to":[0,0,0,1])").contains(R"("time": 2, "to": [0, 0, 0, 1])")) << "the key there, changed";
+        expect(keyed(R"("joint":"chest","time":0.5,"by":{"axis":[1,0,0],"degrees":20})").contains(R"({ "joint": "chest", "keys": [{ "time": 0.5, "to": [0.17365, 0, 0, 0.98481] }] })")) << "a joint's first key";
+        // Asked by how it is to be turned in the world, it is turned so there.
+        const auto asked = ask(session, R"({"op":"document.key","node":"character-reach/world/figure","joint":"arm_l","time":2.5,"world":{"axis":[0,0,1],"degrees":35}})");
+        expect(asked.error.empty()) << asked.error;
+        auto stage = opened(read_text(project.document));
+        expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+        const auto turned = joint(stage->characters(seconds(2.5))->front(), "arm_l").world.rotation;
+        const auto wanted = mlibs::math::Quat::about({0, 0, 1}, 35 * std::numbers::pi_v<float> / 180);
+        expect(std::abs(dot(turned, wanted)) > 0.99999f) << dot(turned, wanted);
+        expect(ask(session, R"({"op":"undo"})").error.empty() && read_text(project.document) == before);
+        expect(ask(session, R"({"op":"document.key","node":"character-reach/world/figure","joint":"tail","time":1})").error.contains("no joint `tail`"));
+    };
+
+    "a file's figure given its first things to do: its lists made with their first items and gone with them"_test = [] {
+        const Project project("first");
+        studio::Documents documents(project.directory);
+        agent::SubjectSession session({&documents}, {.actor = {openas::Kind::person, "you", {}}, .changes = std::make_shared<agent::Changes>()});
+        expect(ask(session, R"({"op":"document.set","node":"character-reach/world/figure","property":"character","value":{}})").error.empty());
+        const std::string before = read_text(project.document);
+        const auto made = ask(session, R"({"op":"document.insert","node":"character-reach/world/figure/plays","value":{"clip":"run"}})");
+        expect(made.error.empty()) << made.error;
+        expect(read_text(project.document).contains(R"("plays": [{ "clip": "run" }])")) << read_text(project.document);
+        const auto look = ask(session, R"({"op":"document.insert","node":"character-reach/world/figure/looks","value":{"name":"watch","joint":"head","at":"ball"}})");
+        expect(look.error.empty()) << look.error;
+        expect(ask(session, R"({"op":"undo"})").error.empty() && ask(session, R"({"op":"undo"})").error.empty() && read_text(project.document) == before);
+    };
+
+    "what a file has not, and what a character cannot do, are refused where they are asked"_test = [] {
+        const std::string text = read_text(examples / file_name);
+        const auto says = [&](std::string_view from, std::string_view to, std::string_view where, std::string_view what) {
+            std::string changed = text;
+            const auto at = changed.find(from);
+            expect(fatal(at != std::string::npos)) << from;
+            changed.replace(at, from.size(), to);
+            const auto made = opened(changed);
+            const std::string problems = made ? "opened" : hanim::document::to_text(made.error());
+            expect(!made && problems.contains(where) && problems.contains(what)) << problems;
+        };
+        says(R"("clip": "walk")", R"("clip": "wlak")", "/world/nodes/2/character/plays/0/clip", "`walk`");
+        says(R"("joint": "hand_r")", R"("joint": "hand")", "/world/nodes/2/character/reaches/0/joint", "no joint `hand`");
+        says(R"("to": "ball", "mix")", R"("to": "bell", "mix")", "/world/nodes/2/character/reaches/0/to", "no node `bell`");
+        says(R"("to": "ball", "mix")", R"("to": "figure", "mix")", "/world/nodes/2/character/reaches/0/to", "the character itself");
+        says(R"("start": 1.2, "fade")", R"("start": -1, "fade")", "/world/nodes/2/character/plays/1/start", "outside");
+        says(R"("mesh": { "sphere": 0.09 })", R"("mesh": { "sphere": 0.09 }, "character": {})", "/world/nodes/1/character", "a glTF file's");
+    };
+}};

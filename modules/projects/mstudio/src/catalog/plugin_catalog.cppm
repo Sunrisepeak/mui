@@ -9,8 +9,8 @@ export namespace mstudio::plugin_catalog {
 
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_plugin_edit{{
     {"path", "string", "the file, inside the plugin's directory (ui/notes.view.xdef.ts)", true},
-    {"text", "string", "its whole new text; null takes the file out", true},
-    {"files", "json", "several files at once, path → text (null takes one out): a catalog and the code that defines it change together", true},
+    {"text", "string", "its whole new text; null takes the file out; {\"base64\": …} where its bytes are no text (a picture)", true},
+    {"files", "json", "several files at once, path → text (null takes one out; {\"base64\": …} where the bytes are no text): a catalog and the code that defines it change together", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history{{
     {"branch", "string", "whose commits (the one designed on when absent)", true},
@@ -112,7 +112,7 @@ inline constexpr meng::agent::control::Guide guide{"A plugin of Meng Studio desi
 // The listing (plugin.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::plugin_catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8820\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8926\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "plugin",
@@ -123,7 +123,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8820\0" "" R"lis
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "plugin.edit", "description": "Writes one of the plugin's files (or several at once) and reloads the plugin, its state kept — or, when it does not load, puts the file back and says why, nothing changed. The editor becomes its author", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the answer's `undo`: plugin.edit with the text it had", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"plugin.edit","path":"notes.cases.xdef.ts","text":"// …"}],
-     "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "the file, inside the plugin's directory (ui/notes.view.xdef.ts)"}, "text": {"type": "string", "description": "its whole new text; null takes the file out"}, "files": {"description": "several files at once, path → text (null takes one out): a catalog and the code that defines it change together"}}, "required": []}},
+     "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "the file, inside the plugin's directory (ui/notes.view.xdef.ts)"}, "text": {"type": "string", "description": "its whole new text; null takes the file out; {\"base64\": …} where its bytes are no text (a picture)"}, "files": {"description": "several files at once, path → text (null takes one out; {\"base64\": …} where the bytes are no text): a catalog and the code that defines it change together"}}, "required": []}},
     {"name": "plugin.history", "description": "The plugin's history: the branch designed on, every branch and tag at its commit, a branch's commits newest first (message, who, when), and whether its files have changes not committed", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"plugin.history"}],
      "inputSchema": {"type": "object", "properties": {"branch": {"type": "string", "description": "whose commits (the one designed on when absent)"}, "limit": {"type": "integer", "description": "at most this many (50)"}}, "required": []}},
@@ -165,5 +165,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8820\0" "" R"lis
 }  // namespace mstudio::plugin_catalog::carried
 
 export namespace mstudio::plugin_catalog {
-inline constexpr std::string_view listing{carried::listing + 22, 8820};
+inline constexpr std::string_view listing{carried::listing + 22, 8926};
 }  // namespace mstudio::plugin_catalog

@@ -93,6 +93,7 @@ public:
     const Extensions& extensions;
     Problems problems;
     std::set<std::string> nodes;  // the world's node ids, for its steps
+    std::vector<std::pair<std::string, std::string>> goals;  // where a character names a node, and which
 
     void problem(std::string where, std::string text) { problems.push_back({std::move(where), std::move(text)}); }
 
@@ -234,6 +235,99 @@ public:
         return result;
     }
 
+    // A list's items, each an object, read in turn; what is not one is said.
+    template <class Read>
+    void each(const Json& value, std::string_view key, const std::string& where, std::string_view shape, const Read& read_one) {
+        if (!value.contains(key)) return;
+        const std::string at = std::format("{}/{}", where, key);
+        if (!value[key].is_array() || value[key].size() > 256) return problem(at, std::format("a list of at most 256: [{}, …]", shape));
+        for (std::size_t index = 0; index < value[key].size(); ++index) {
+            const std::string item = std::format("{}/{}", at, index);
+            if (value[key][index].is_object()) read_one(value[key][index], item);
+            else problem(item, std::string(shape));
+        }
+    }
+    std::string named(const Json& value, std::string_view key, const std::string& where, std::string_view what) {
+        if (value.contains(key)) return text(value[key], std::format("{}/{}", where, key)).value_or("");
+        problem(where, std::format("{} names its `{}`", what, key));
+        return {};
+    }
+    // Another node of the world by its id, or a place [x, y, z].
+    CharacterSpec::Goal goal(const Json& value, std::string_view key, const std::string& where) {
+        CharacterSpec::Goal out;
+        const std::string at = std::format("{}/{}", where, key);
+        if (!value.contains(key)) problem(where, std::format("`{}` is a node of the world by its id, or a place [x, y, z]", key));
+        else if (value[key].is_string()) out.node = text(value[key], at).value_or(""), goals.push_back({at, out.node});
+        else out.at = triple(value[key], at, -1e5, 1e5).value_or(Vec3{});
+        return out;
+    }
+    CharacterSpec character(const Json& value, const std::string& where) {
+        CharacterSpec out;
+        if (!value.is_object()) {
+            problem(where, "a character is {\"plays\": [ … ], \"turns\": [ … ], \"looks\": [ … ], \"reaches\": [ … ]}");
+            return out;
+        }
+        keys(value, where, {"plays", "turns", "looks", "reaches"});
+        each(value, "plays", where, "{\"clip\": \"Walk\", \"start\": 0}", [&](const Json& one, const std::string& at) {
+            keys(one, at, {"clip", "start", "speed", "loop", "fade"});
+            CharacterSpec::Play play{.clip = named(one, "clip", at, "a play")};
+            if (one.contains("start")) play.start = number(one["start"], at + "/start", 0, 1e5).value_or(0);
+            if (one.contains("speed")) play.speed = number(one["speed"], at + "/speed", -100, 100).value_or(1);
+            if (one.contains("fade")) play.fade = number(one["fade"], at + "/fade", 0, 60).value_or(0.3);
+            if (one.contains("loop")) {
+                if (one["loop"].is_boolean()) play.loop = one["loop"].get<bool>();
+                else problem(at + "/loop", "true or false");
+            }
+            if (!out.plays.empty() && play.start < out.plays.back().start) problem(at + "/start", std::format("plays are in the order they start: the one before starts at {} s", out.plays.back().start));
+            out.plays.push_back(std::move(play));
+        });
+        std::set<std::string> turned, constraints;
+        each(value, "turns", where, "{\"joint\": \"neck\", \"keys\": [{\"time\": 0, \"to\": {\"axis\": [0, 1, 0], \"degrees\": 30}}]}", [&](const Json& one, const std::string& at) {
+            keys(one, at, {"joint", "keys"});
+            CharacterSpec::Turn turn{.joint = named(one, "joint", at, "a turn"), .keys = {}};
+            if (!turn.joint.empty() && !turned.insert(turn.joint).second) problem(at + "/joint", std::format("`{}` is turned by another already: one list of keys a joint", turn.joint));
+            each(one, "keys", at, "{\"time\": 0, \"to\": [0, 0, 0, 1]}", [&](const Json& key, const std::string& place) {
+                keys(key, place, {"time", "to", "ease"});
+                CharacterSpec::Key made;
+                if (key.contains("time")) made.time = number(key["time"], place + "/time", 0, 1e5).value_or(0);
+                else problem(place, "a key has its `time`, in seconds");
+                if (key.contains("to")) made.to = rotation(key["to"], place + "/to").value_or(Rotation{});
+                else problem(place, "a key has `to`: a rotation");
+                if (key.contains("ease")) {
+                    if (key["ease"].is_string() && parse_ease(key["ease"].get<std::string>())) made.ease = key["ease"].get<std::string>();
+                    else problem(place + "/ease", "an ease: \"smoothstep\", \"out_cubic\", \"cubic-bezier(.2, 0, 0, 1)\" …");
+                }
+                if (!turn.keys.empty() && made.time <= turn.keys.back().time) problem(place + "/time", std::format("keys rise in time: the one before is at {} s", turn.keys.back().time));
+                turn.keys.push_back(std::move(made));
+            });
+            if (turn.keys.empty()) problem(at, "a turn has a key at least");
+            out.turns.push_back(std::move(turn));
+        });
+        const auto constraint = [&](const Json& one, const std::string& at, std::string_view what, auto& made) {
+            made.name = named(one, "name", at, what), made.joint = named(one, "joint", at, what);
+            if (!made.name.empty() && !constraints.insert(made.name).second) problem(at + "/name", std::format("`{}` twice: what a character looks at and reaches for is told apart by name", made.name));
+            if (one.contains("joints")) made.joints = static_cast<int>(number(one["joints"], at + "/joints", 1, 31).value_or(2));
+            if (one.contains("mix")) made.mix = number(one["mix"], at + "/mix", 0, 1).value_or(1);
+        };
+        each(value, "looks", where, "{\"name\": \"watch\", \"joint\": \"head\", \"at\": \"ball\"}", [&](const Json& one, const std::string& at) {
+            keys(one, at, {"name", "joint", "joints", "at", "mix", "most", "facing"});
+            CharacterSpec::Look look;
+            constraint(one, at, "a look", look);
+            look.at = goal(one, "at", at);
+            if (one.contains("most")) look.most = number(one["most"], at + "/most", 0, 180).value_or(70) * degrees;
+            if (one.contains("facing")) look.facing = triple(one["facing"], at + "/facing", -1e5, 1e5).value_or(look.facing);
+            out.looks.push_back(std::move(look));
+        });
+        each(value, "reaches", where, "{\"name\": \"hold\", \"joint\": \"hand_l\", \"to\": \"ball\"}", [&](const Json& one, const std::string& at) {
+            keys(one, at, {"name", "joint", "joints", "to", "mix", "pole"});
+            CharacterSpec::Reach reach;
+            constraint(one, at, "a reach", reach);
+            reach.to = goal(one, "to", at);
+            if (one.contains("pole")) reach.pole = triple(one["pole"], at + "/pole", -1e5, 1e5).value_or(reach.pole);
+            out.reaches.push_back(std::move(reach));
+        });
+        return out;
+    }
     std::optional<WorldSpec> world(const Json& value, const std::string& where) {
         if (!value.is_object()) {
             problem(where, "a world is {\"camera\": {…}, \"light\": [x, y, z], \"nodes\": [ … ]}");
@@ -266,7 +360,7 @@ public:
                 problem(at, "a node is {\"id\": …, \"mesh\": …, \"color\": …, \"at\": [x, y, z]}");
                 continue;
             }
-            keys(node, at, {"id", "mesh", "color", "roughness", "metallic", "at", "rotation", "scale"});
+            keys(node, at, {"id", "mesh", "character", "color", "roughness", "metallic", "at", "rotation", "scale"});
             NodeSpec made;
             if (node.contains("id")) {
                 made.id = text(node["id"], at + "/id").value_or("");
@@ -279,6 +373,16 @@ public:
             }
             if (node.contains("mesh")) made.mesh = mesh(node["mesh"], at + "/mesh");
             else problem(at, "a node has a mesh");
+            if (node.contains("character")) {
+                if (extensions.character) {
+                    auto read = extensions.character(node["character"].dump(), at + "/character");
+                    made.character = std::move(read.character);
+                    std::ranges::move(read.problems, std::back_inserter(problems)), std::ranges::move(read.nodes, std::back_inserter(goals));
+                } else {
+                    problem(at + "/character", "characters are played by a host with a 3D scene (hanim.studio): here a node stands as its file has it, without `character`");
+                }
+                if (made.mesh.kind != MeshKind::gltf) problem(at + "/character", "a character is a glTF file's: {\"mesh\": {\"gltf\": \"fox.glb\"}}");
+            }
             if (node.contains("color")) made.color = color(node["color"], at + "/color").value_or(made.color);
             if (node.contains("roughness")) made.roughness = number(node["roughness"], at + "/roughness", 0, 1).value_or(0.6);
             if (node.contains("metallic")) made.metallic = number(node["metallic"], at + "/metallic", 0, 1).value_or(0);
@@ -287,6 +391,12 @@ public:
             if (node.contains("scale")) made.scale = scale3(node["scale"], at + "/scale").value_or(Vec3{1, 1, 1});
             result.nodes.push_back(std::move(made));
         }
+        // What characters look at and reach for, once every node is read; never what they are part of.
+        for (const auto& [place, node] : goals)
+            if (!node.empty() && !nodes.contains(node)) problem(place, std::format("no node `{}` in the world", node));
+        for (std::size_t index = 0; index < result.nodes.size(); ++index)
+            for (const auto& [place, node] : goals)
+                if (node == result.nodes[index].id && place.starts_with(std::format("{}/nodes/{}/", where, index))) problem(place, std::format("`{}` is the character itself: name another node, or a place [x, y, z]", node));
         return result;
     }
 
@@ -802,6 +912,14 @@ std::string_view step_name(StepKind kind) noexcept {
 std::string to_text(const Problems& problems) {
     std::string out;
     for (const auto& [where, text] : problems) out += std::format("{}{}: {}", out.empty() ? "" : "\n", where.empty() ? "/" : where, text);
+    return out;
+}
+
+CharacterReading read_character(std::string_view json, const std::string& where) {
+    static const Extensions none;
+    Reader reader{none};
+    CharacterReading out{.character = reader.character(Json::parse(json, nullptr, false), where)};
+    out.problems = std::move(reader.problems), out.nodes = std::move(reader.goals);
     return out;
 }
 

@@ -37,8 +37,9 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 # `agent`: the stage as an agent's subject — this package's tests hold it to the agent contract (stage_test);
 # `timeline`: the subject `timeline` edits hanim.timeline's files; `machine`: the subject `machine` hanim.machine's.
 sunrisepeak.hanim = { path = "../..", features = ["agent", "timeline", "machine"] }
-# Two-dimensional rigs (the subject `rig`, HX7): hanim.skeleton's rig documents, posed and drawn.
-"sunrisepeak.hanim.skeleton" = { path = "../../modules/skeleton", features = ["rig"] }
+# Two-dimensional rigs (the subject `rig`, HX7): hanim.skeleton's rig documents, posed and drawn; `gltf`: a document's
+# characters, a glTF file's skeleton and clips (DS5).
+"sunrisepeak.hanim.skeleton" = { path = "../../modules/skeleton", features = ["rig", "gltf"] }
 # An animation's document: its reader and what it makes; this command adds its extensions (formulas, graphs, a world).
 "sunrisepeak.hanim.document" = { path = "../../modules/document" }
 # hanim.render.vector, the bridge to mrender (modules/visual); `lottie`: documents exported as Lottie (document.export)

@@ -128,6 +128,12 @@ A toast rises in, its icon pulses, it waits, and sinks away (`rise_in`, `pulse`,
 
 ![toast](media/toast.strip.png)
 
+### character-reach
+
+A figure walks in and stops, its head following a ball and its hand pointing at it as the ball moves (a node's `character`: `plays`, `turns`, `looks`, `reaches`; `place_to`). The figure is `mannequin.glb`, which hanim.skeleton.cts makes from code (`cts::mannequin`, its test holds the file to it).
+
+![character-reach](media/character-reach.strip.png)
+
 ### world-orbit
 
 A 3D stage behind the plane: a crate turns through four keys by squad (`turn_through`), a ball rises, whitens and shrinks (`place_to`, `color3_to`, `scale3_to`) beside a surface y = 0.15 sin 3x cos 3z and the axes, while the camera orbits (`camera_orbit`); the plane's caption stays over it (`world` with box, sphere, surface and axes nodes).

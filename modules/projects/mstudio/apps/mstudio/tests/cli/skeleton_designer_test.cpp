@@ -1,5 +1,5 @@
 // The skeleton designer's acceptance (the plan's DS5, its two-dimensional part) over modules/plugins/skeleton: the
-// designer's view in the editors over hanim's rigs, headless — the arm's bones a row each in tree order; a child added at
+// designer's view in the editors over hanim's rigs, headless — the arm's bones a tree, a row each; a child added at
 // the lower arm's tip by its button, the rig's own insert, the person's undo giving the file its bytes back; the upper
 // arm's weight painted by a stroke over the hand's picture; a bone made to reach and keyed at the area's moment; and
 // `mstudio plugin check` passes.
@@ -68,6 +68,7 @@ struct Project {
                 std::filesystem::copy(entry.path(), plugin / entry.path().filename(), std::filesystem::copy_options::recursive, error);
         document = root / "arm.rig.xdef.json";
         std::filesystem::copy_file(plugin_source / "fixtures" / "arm.rig.xdef.json", document, error);
+        for (const char* beside : {"walker.animation.xdef.json", "mannequin.glb"}) std::filesystem::copy_file(plugin_source / "fixtures" / beside, root / beside, error);
     }
 };
 
@@ -100,11 +101,11 @@ struct Window {
     std::unique_ptr<editors::Studio> studio;
     omui::Headless headless{[] {
         omui::HeadlessOptions options;
-        options.size = {900, 640};
+        options.size = {900, 1100};  // a character's joints, their viewport and what they do, in one look
         return options;
     }()};
 
-    explicit Window(const Project& project) : documents(project.root), rigs(project.root) {
+    explicit Window(const Project& project, std::string of = "arm") : documents(project.root), rigs(project.root) {
         host.add_builtin(manifest_of("hanim.documents", mstudio::Role::domain), [this](const mstudio::Manifest&) {
             auto made = std::make_unique<Lent>();
             made->lent = {&documents, &rigs};
@@ -116,7 +117,7 @@ struct Window {
         mstudio::Layout layout;
         mstudio::LayoutNode area;
         area.kind = mstudio::LayoutNode::Kind::area;
-        area.area = mstudio::Area{.id = "skeleton", .editor = "skeleton-designer", .of = "arm", .state = R"({"time":0})"};
+        area.area = mstudio::Area{.id = "skeleton", .editor = "skeleton-designer", .of = std::move(of), .state = R"({"time":0})"};
         layout.home = "skeleton";
         layout.windows.push_back({.id = "main", .title = "Meng Studio", .root = std::move(area)});
         workbench = std::make_unique<mstudio::Workbench>(std::move(layout), host);
@@ -160,7 +161,7 @@ struct Window {
         const omui::NodeId found = node(tail);
         if (!headless.runtime().valid(found)) return false;
         const omui::Rect box = headless.runtime().drawn_bounds(found);
-        if (box.width <= 0 || box.height <= 0 || box.x + box.width / 2 >= 900 || box.y + box.height / 2 >= 640) return false;
+        if (box.width <= 0 || box.height <= 0 || box.x + box.width / 2 >= 900 || box.y + box.height / 2 >= 1100) return false;
         const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
         headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1}});
         headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = at, .button = omui::MouseButton::left}});
@@ -168,9 +169,9 @@ struct Window {
         return true;
     }
     // One of the viewport's actions on the view, as an agent on the interface sends it: empty when done, else what it said.
-    std::string act(std::string_view action, omui::Value args) {
-        const omui::NodeId view = node("/view");
-        if (!headless.runtime().valid(view)) return "no viewport";
+    std::string act(std::string_view action, omui::Value args, std::string_view on = "/view") {
+        const omui::NodeId view = node(on);
+        if (!headless.runtime().valid(view)) return std::format("no {}", on);
         omui::Invocation call;
         call.actor = {"person", "you", {}};
         call.args = std::move(args);
@@ -180,6 +181,14 @@ struct Window {
         std::string said = std::string(action) + ":";
         for (const auto& record : answer.records()) said += " " + record.json();
         return said;
+    }
+    // A bone chosen in the tree, as a press or an arrow does.
+    std::string choose(std::string_view bone) { return act("set_value", omui::Value{}.set("value", std::string(bone)), "/bones"); }
+    // What the tree says of a bone.
+    std::string row(std::string_view bone) {
+        for (const auto& item : headless.tree().snapshot({}).nodes)
+            if (item.id.ends_with(std::format("/bones/{}", bone))) return item.name;
+        return "(none)";
     }
     // A node of the world as the document has it now.
     std::string world_node(const Project& project, std::string_view id) {
@@ -194,14 +203,14 @@ struct Window {
 }  // namespace
 
 static UTest cases{"mstudio.skeleton_designer", [] {
-    "the arm's bones a row each in tree order; a child added at the lower arm's tip, the person's undo giving the bytes back"_test = [] {
+    "the arm's bones a tree, a row each; a child added at the lower arm's tip, the person's undo giving the bytes back"_test = [] {
         const Project project("bones");
         Window window(project);
-        expect(window.get("upper/bone.name", "text").starts_with("· upper · 40 long")) << window.get("upper/bone.name", "text") << " — " << window.get("area.skeleton.missing", "text");
-        expect(window.get("lower/bone.name", "text").starts_with("· · lower")) << window.get("lower/bone.name", "text");
+        expect(eq(window.row("upper"), std::string("upper · 40 long · 0°"))) << " — " << window.get("area.skeleton.missing", "text");
+        expect(window.row("lower").starts_with("lower · 36 long")) << window.row("lower");
         const std::string before = read(project.document);
-        expect(fatal(window.click("lower/bone.name")));
-        expect(fatal(window.click("chosen/lower/child")));
+        expect(fatal(window.choose("lower").empty())) << window.choose("lower");
+        expect(fatal(window.click("/child")));
         expect(read(project.document).contains(R"("name": "lower-2")")) << read(project.document);
         expect(window.studio->ask(R"({"op":"undo"})").done);
         expect(read(project.document) == before) << "taken back to the byte";
@@ -211,7 +220,7 @@ static UTest cases{"mstudio.skeleton_designer", [] {
         const Project project("stroke");
         Window window(project);
         const std::string before = read(project.document);
-        expect(fatal(window.click("upper/bone.name")));
+        expect(fatal(window.choose("upper").empty())) << window.choose("upper");
         const omui::NodeId brush = window.node("/weights");
         expect(fatal(window.headless.runtime().valid(brush)));
         auto* painter = window.headless.runtime().component<omui::PointBrush>(brush);
@@ -240,15 +249,43 @@ static UTest cases{"mstudio.skeleton_designer", [] {
     "the spare bone made to reach, its elbowless constraint's mix written; keyed at the area's moment and unkeyed"_test = [] {
         const Project project("reach");
         Window window(project);
-        expect(fatal(window.click("spare/bone.name")));
-        expect(fatal(window.click("chosen/spare/reach")));
+        expect(fatal(window.choose("spare").empty())) << window.choose("spare");
+        expect(fatal(window.click("/reach")));
         expect(read(project.document).contains(R"("name": "spare-reach")") && read(project.document).contains(R"("name": "spare-target")")) << read(project.document);
         expect(window.get("arm_ik_spare-reach/constraint.name", "text").contains("spare reaches spare-target · mix 1")) << window.get("arm_ik_spare-reach/constraint.name", "text");
         const std::string before = read(project.document);
-        expect(fatal(window.click("chosen/spare/on")));
+        expect(fatal(window.click("/on")));
         expect(read(project.document).contains(R"("bone": "spare", "channel": "rotate")") && read(project.document).contains(R"({ "time": 0, "value": 15 })")) << read(project.document);
-        expect(fatal(window.click("chosen/spare/unkey")));
+        expect(fatal(window.click("/unkey")));
         expect(read(project.document) == before) << read(project.document);
+    };
+
+    "a character's joint turned by the viewport's handle is keyed so at the moment; put elsewhere, it reaches for there; each the person's one change"_test = [] {
+        const Project project("figure");
+        const auto document = project.root / "walker.animation.xdef.json";
+        Window window(project, "walker/world/figure/joints");
+        const std::string before = read(document);
+        expect(eq(window.row("head"), std::string("head"))) << " — " << window.get("area.skeleton.missing", "text");
+        const auto acted = [&](std::string_view action, omui::Value args) { return window.act(action, std::move(args)); };
+        // The left arm chosen by its joint in the viewport, turned 30 degrees about its own z.
+        expect(fatal(window.choose("arm_l").empty())) << window.choose("arm_l");
+        expect(eq(window.get("/view", "selected"), std::string("object.joint-arm_l")));
+        const auto out = std::filesystem::temp_directory_path() / "mstudio-skeleton-designer";
+        const std::string turned = acted("drag_handle", omui::Value{}.set("handle", "z").set("by", 30.0).set("then", 0.0));
+        expect(turned.empty()) << turned;
+        const std::string keyed = read(document);
+        expect(keyed.contains(R"({ "joint": "arm_l", "keys": [{ "time": 0, "to": [0, 0, 0.2588)")) << "sin 15°, about z: " << keyed;
+        expect(window.headless.save_png(out / "figure.png").has_value());
+        expect(window.studio->ask(R"({"op":"undo"})").done && read(document) == before) << "one change, taken back to the byte";
+        window.headless.settle();
+        // The handles put joints elsewhere: the hand dragged up reaches for where it was left.
+        expect(fatal(window.click("/tool")));
+        expect(fatal(window.choose("hand_l").empty())) << window.choose("hand_l");
+        const std::string placed = acted("nudge", omui::Value{}.set("dx", 0.0).set("dy", 0.25).set("dz", 0.0));
+        expect(placed.empty()) << placed;
+        expect(read(document).contains(R"("name": "hand_l-reach", "joint": "hand_l", "to": [)")) << read(document);
+        expect(window.get("walker_world_figure_reaches_hand_l-reach/constraint.name", "text").contains("hand_l reaches for")) << window.get("walker_world_figure_reaches_hand_l-reach/constraint.name", "text");
+        expect(window.studio->ask(R"({"op":"undo"})").done && read(document) == before);
     };
 
     "mstudio plugin check passes on the designer as it is in the repository"_test = [] {

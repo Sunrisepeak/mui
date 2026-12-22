@@ -1,0 +1,101 @@
+// hanim.skeleton:performance — what a character does over a stretch of time, written down: clips one after another,
+// joints turned by keys, heads that look and limbs that reach for places. The pose at a time is a function of the time
+// and the places alone, so any moment is sought as it is played — what a document, a film and a preview need, where a
+// stage (a machine, motion matching) needs the steps before it.
+//
+//     Performance does{.plays = {{.clip = walk}, {.clip = run, .start = 2, .fade = 0.3f}}};
+//     does.reaches.push_back({.joint = hand, .place = 0});
+//     auto performer = Performer::make(rig, does);
+//     performer->pose(1.25, std::array{ball});                 // the ball in the model's space
+//     bent.bend(performer->skin());
+export module hanim.skeleton:performance;
+
+import std;
+import mlibs.math;
+import hanim.core;
+import :clip;
+import :reach;
+
+export namespace hanim::skeleton {
+
+struct Performance {
+    // A clip from `start` on, gone over to from what played before in `fade` seconds; before the first one's start, its first moment.
+    struct Play {
+        std::uint32_t clip = 0;
+        double        start = 0, speed = 1;
+        bool          loop = true;  // else held at its end
+        double        fade = 0.3;
+        Ease          ease = ease::smoothstep;
+    };
+    // A joint turned beyond what plays, in its own space: by keys, each way the shorter arc, eased from one to the next.
+    struct Key {
+        double time = 0;
+        Quat   turn{};
+        Ease   ease = ease::linear;
+    };
+    struct Turn {
+        std::uint32_t    joint = 0;
+        std::vector<Key> keys;  // rising
+    };
+    // A joint brought to a place by the joints above it: two, a limb; more, a chain.
+    struct Reach {
+        std::uint32_t joint = 0;
+        std::uint32_t bends = 2;  // how many joints above it turn
+        std::uint32_t place = 0;  // which of the places given
+        float         mix = 1;    // how much of the way
+        Vec3          pole{0, 0, 1};  // the way a straight limb bends, in the model's space
+    };
+    // A joint turned to look at a place, the joints above it sharing the turn.
+    struct Look {
+        std::uint32_t joint = 0;
+        std::uint32_t shared = 2;  // how many joints turn, it among them
+        std::uint32_t place = 0;
+        float         mix = 1;
+        float         most = 1.2f;       // radians it may turn from where the clip has it
+        Vec3          facing{0, 0, 1};   // which way it looks at rest, in the model's space
+    };
+    std::vector<Play>  plays;    // by rising start
+    std::vector<Turn>  turns;    // one a joint
+    std::vector<Look>  looks;    // made before the limbs reach, in order
+    std::vector<Reach> reaches;  // in order
+    // How many places it is given: one past the last named.
+    [[nodiscard]] std::size_t places() const noexcept;
+};
+
+// A character that does what its performance says.
+class Performer {
+public:
+    // Refused: a clip or a joint the rig has not; starts or keys that do not rise; more joints asked to turn than are above one; a number out of range.
+    [[nodiscard]] static std::expected<Performer, Error> make(std::shared_ptr<const Rig> rig, Performance performance);
+
+    // The pose at a time, `places` in the model's space (one missing: what looks or reaches for it is left out). The same for the same time and places,
+    // whatever was asked before; nothing allocated.
+    void pose(double time, std::span<const Vec3> places = {});
+
+    [[nodiscard]] const Rig& rig() const noexcept { return *rig_; }
+    [[nodiscard]] const Performance& performance() const noexcept { return performance_; }
+    [[nodiscard]] std::span<const Transform> local() const noexcept { return pose_; }
+    [[nodiscard]] std::span<const Mat4> model() const noexcept { return model_; }
+    [[nodiscard]] std::span<const Mat4> skin() const noexcept { return skin_; }
+    // How far each reach ended from its place (metres), and how much each look could not turn (radians).
+    [[nodiscard]] std::span<const float> apart() const noexcept { return apart_; }
+    [[nodiscard]] std::span<const float> unseen() const noexcept { return unseen_; }
+
+private:
+    Performer(std::shared_ptr<const Rig> rig, Performance performance);
+    // What a play shows at a time.
+    void sample(const Performance::Play& play, double time, std::span<Transform> out) const noexcept;
+
+    std::shared_ptr<const Rig>    rig_;
+    Performance                   performance_;
+    std::vector<Chain>            chains_;  // by reach: its joints, from the first that turns to the one brought
+    std::vector<skeleton::Look>   eyes_;    // by look
+    Pose                          pose_, other_;
+    std::vector<Mat4>             model_, skin_;
+    std::vector<float>            apart_, unseen_;
+};
+
+// A turn's value at a time: its first key's before it, its last one's after.
+[[nodiscard]] Quat turned(const Performance::Turn& turn, double time) noexcept;
+
+}  // namespace hanim::skeleton

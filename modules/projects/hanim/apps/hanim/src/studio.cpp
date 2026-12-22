@@ -14,6 +14,7 @@ import mlibs.geom;
 import mrender.asset;
 import mrender.frame;
 import mrender.mesh.gpu;
+import :character;
 import mlibs.rhi;
 
 namespace hanim::studio {
@@ -99,6 +100,14 @@ struct WorldScene {
     mrender::scene::Scene scene;
     std::vector<scene::NodeBinding> bindings;
     std::map<mrender::scene::Id, std::string> node_of;  // an instance's node
+    // The nodes with a character: its file's meshes are its own, bent at each moment.
+    struct Placed {
+        std::string            node;
+        mrender::scene::Id     anchor = 0;
+        std::uint32_t          mesh_base = 0;
+        Character              character;
+    };
+    std::vector<Placed> characters;
 };
 std::expected<mlibs::geom::Mesh, std::string> mesh_of(const MeshSpec& spec) {
     switch (spec.kind) {
@@ -138,13 +147,26 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
             }
             const auto mesh_base = static_cast<std::uint32_t>(out.meshes.size()), material_base = static_cast<std::uint32_t>(out.materials.size()),
                        texture_base = static_cast<std::uint32_t>(out.textures.size());
-            for (auto& made : imported->meshes) out.meshes.push_back(std::move(made));
             for (auto made : imported->materials) {
                 for (std::uint32_t* picture : {&made.texture, &made.surface, &made.normal, &made.glow, &made.shade})
                     if (*picture != 0xffffffffu) *picture += texture_base;
                 out.materials.push_back(made);
             }
             for (auto& made : imported->textures) out.textures.push_back(std::move(made));
+            // A character keeps its file's meshes, which the scene draws bent; any other file gives them.
+            const std::vector<mrender::scene::Instance> instances = imported->instances;
+            const std::size_t file_meshes = imported->meshes.size();
+            if (node.character) {
+                auto made = Character::make(*node.character, std::move(*imported), std::format("/world/nodes/{}", index));
+                if (!made) {
+                    std::ranges::move(made.error(), std::back_inserter(problems));
+                    continue;
+                }
+                out.characters.push_back({.node = node.id, .anchor = id, .mesh_base = mesh_base, .character = std::move(*made)});
+                out.meshes.resize(out.meshes.size() + file_meshes);
+            } else {
+                for (auto& made : imported->meshes) out.meshes.push_back(std::move(made));
+            }
             auto anchor = mlibs::geom::clustered(mlibs::geom::box({0.001f, 0.001f, 0.001f}));
             out.meshes.push_back(std::move(*anchor));
             const auto anchor_mesh = static_cast<std::uint32_t>(out.meshes.size() - 1);
@@ -154,8 +176,8 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
             }
             out.bindings.push_back({.part = node.id, .node = id});
             out.node_of[id] = node.id;
-            for (std::size_t inner = 0; inner < imported->instances.size(); ++inner) {
-                auto instance = imported->instances[inner];
+            for (std::size_t inner = 0; inner < instances.size(); ++inner) {
+                auto instance = instances[inner];
                 const auto rest = mlibs::math::decompose(instance.world).value_or(mlibs::math::Transform{});
                 instance.mesh += mesh_base, instance.material += material_base;
                 if (auto added = out.scene.add(instance); !added) {
@@ -191,6 +213,8 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
     if (auto added = out.scene.add(mrender::scene::Light{.id = 1, .toward = toward}); !added) problems.push_back({"/world/light", "the sun was not added"});
     if (!problems.empty()) return std::unexpected(std::move(problems));
     for (const auto& mesh : out.meshes) out.mesh_list.push_back(&mesh);
+    // A device loads a character's meshes at rest, and is given its joints a frame.
+    for (WorldScene::Placed& one : out.characters) std::ranges::copy(one.character.bent().rests(), out.mesh_list.begin() + one.mesh_base);
     for (const auto& texture : out.textures) out.texture_list.push_back(&texture);
     return out;
 }
@@ -287,6 +311,42 @@ struct Studio::Data {
 
     [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept { return cast.on_stage(index, time); }
 
+    // The world at `time` as the frame has it: the nodes placed on the scene, then each character posed where its node
+    // is — toward the nodes it looks at and reaches for, where they are now —, what hangs on its joints carried.
+    std::expected<void, Problems> place_world(seconds time) {
+        const auto frame = engine.frame(playback, *world_track);
+        if (!frame) return std::unexpected(Problems{{"/world", frame.error().text()}});
+        auto placed = binding->apply(frame->geometry, stage->scene, stage->materials);
+        if (!placed) return std::unexpected(Problems{{"/world", placed.error().text()}});
+        applied = std::move(*placed);
+        for (WorldScene::Placed& one : stage->characters) {
+            const auto* anchor = stage->scene.find(one.anchor);
+            const auto into = anchor ? mlibs::math::inverse(anchor->world) : std::nullopt;
+            if (!into) continue;  // scaled to nothing: nothing of it is seen
+            std::vector<mlibs::math::Vec3> places;
+            for (const CharacterSpec::Goal& goal : one.character.goals()) {
+                mlibs::math::Vec3 at = point_of(goal.at);
+                if (!goal.node.empty()) {
+                    const auto found = std::ranges::find(stage->node_of, goal.node, &std::pair<const mrender::scene::Id, std::string>::second);
+                    if (const auto* target = found == stage->node_of.end() ? nullptr : stage->scene.find(found->first)) at = {target->world.at(3, 0), target->world.at(3, 1), target->world.at(3, 2)};
+                }
+                places.push_back(mlibs::math::point(*into, at));
+            }
+            one.character.pose(time.count(), places);
+            const auto box = one.character.bounds();
+            const mrender::asset::Imported& file = one.character.file();
+            for (const std::uint32_t instance : one.character.skinned())
+                if (const auto* drawn = stage->scene.find(file.instances[instance].id)) {
+                    auto now = *drawn;
+                    now.bounds = box;
+                    static_cast<void>(stage->scene.set(now));
+                }
+            for (const Character::Carried& held : one.character.carried())
+                static_cast<void>(stage->scene.move(file.instances[held.instance].id, anchor->world * one.character.performer().model()[held.joint] * held.from_joint));
+        }
+        return {};
+    }
+
     explicit Data(Engine made) : engine(std::move(made)) {}
 
     template <class T>
@@ -319,6 +379,7 @@ const Extensions& extensions() {
             const auto read = math::function2_of(function);
             return read ? std::nullopt : std::optional(read.error().where);
         },
+        .character = read_character,
         .formula = [](const ObjectSpec& spec) { return typeset_of(spec).transform([](math::Typeset made) { return std::move(made.object); }); },
         .graph = graph_of,
         .formulas = formulas_of,
@@ -578,14 +639,37 @@ std::expected<std::vector<Studio::NodePlace>, Problems> Studio::world_nodes(seco
     auto& d = *data_;
     if (!d.stage || !d.world_track) return std::vector<NodePlace>{};
     if (auto sought = d.seek(time); !sought) return std::unexpected(sought.error());
-    const auto frame = d.engine.frame(d.playback, *d.world_track);
-    if (!frame) return std::unexpected(Problems{{"/world", frame.error().text()}});
-    auto applied = d.binding->apply(frame->geometry, d.stage->scene, d.stage->materials);
-    if (!applied) return std::unexpected(Problems{{"/world", applied.error().text()}});
+    if (auto placed = d.place_world(time); !placed) return std::unexpected(std::move(placed.error()));
     std::vector<NodePlace> out;
     for (const NodeSpec& node : d.document.world->nodes)
-        for (const auto& state : applied->nodes)
+        for (const auto& state : d.applied.nodes)
             if (state.part == node.id) out.push_back({node.id, state.world});
+    return out;
+}
+
+std::expected<std::vector<Studio::CharacterState>, Problems> Studio::characters(seconds time) {
+    auto& d = *data_;
+    std::vector<CharacterState> out;
+    if (!d.stage || !d.world_track) return out;
+    if (auto sought = d.seek(time); !sought) return std::unexpected(sought.error());
+    if (auto placed = d.place_world(time); !placed) return std::unexpected(std::move(placed.error()));
+    for (WorldScene::Placed& one : d.stage->characters) {
+        const skeleton::Performer& performer = one.character.performer();
+        const skeleton::Skeleton& bones = performer.rig().skeleton;
+        const auto* anchor = d.stage->scene.find(one.anchor);
+        CharacterState& state = out.emplace_back(CharacterState{.node = one.node});
+        for (std::size_t joint = 0; joint < bones.size(); ++joint) {
+            const std::int32_t parent = bones.parents()[joint];
+            CharacterState::Joint& made = state.joints.emplace_back(CharacterState::Joint{.name = bones.names()[joint], .parent = parent < 0 ? std::string() : bones.names()[static_cast<std::size_t>(parent)]});
+            if (const auto placed = mlibs::math::decompose((anchor ? anchor->world : mlibs::math::Mat4{}) * performer.model()[joint])) made.world = *placed;
+            for (const skeleton::Performance::Turn& turn : performer.performance().turns)
+                if (turn.joint == joint) made.turned = skeleton::turned(turn, time.count());
+        }
+        for (const skeleton::Clip& clip : performer.rig().clips) state.clips.push_back({clip.name, clip.duration});
+        const auto spec = std::ranges::find(d.document.world->nodes, one.node, &NodeSpec::id);
+        for (std::size_t index = 0; index < spec->character->looks.size(); ++index) state.looks.push_back({spec->character->looks[index].name, performer.unseen()[index]});
+        for (std::size_t index = 0; index < spec->character->reaches.size(); ++index) state.reaches.push_back({spec->character->reaches[index].name, performer.apart()[index]});
+    }
     return out;
 }
 
@@ -597,11 +681,7 @@ std::expected<void, Problems> Studio::draw_world(seconds time, mlibs::rhi::Devic
     if (auto sought = d.seek(time); !sought) return std::unexpected(sought.error());
     if (!d.world_track) return std::unexpected(Problems{{"/world", "the world has no track"}});
     // The frame's node channels placed on the scene, seen from the camera: as `render` does for the reference.
-    const auto frame = d.engine.frame(d.playback, *d.world_track);
-    if (!frame) return std::unexpected(Problems{{"/world", frame.error().text()}});
-    auto applied = d.binding->apply(frame->geometry, d.stage->scene, d.stage->materials);
-    if (!applied) return std::unexpected(Problems{{"/world", applied.error().text()}});
-    d.applied = std::move(*applied);
+    if (auto placed = d.place_world(time); !placed) return placed;
     const auto view = scene::view_of(camera(time), static_cast<float>(width) / static_cast<float>(height), 0.05f, 200.0f);
     mrender::scene::Extracted seen;
     mrender::scene::extract(d.stage->scene, view, seen);
@@ -617,6 +697,11 @@ std::expected<void, Problems> Studio::draw_world(seconds time, mlibs::rhi::Devic
         d.pass_device = &device;
     }
     mlibs::rhi::CommandList list;
+    // A device moves the characters' corners itself: their joints' matrices are all it is given.
+    for (WorldScene::Placed& one : d.stage->characters)
+        for (const std::uint32_t mesh : one.character.bent().changed())
+            if (auto posed = d.device_pass->pose(list, one.mesh_base + mesh, {}, one.character.bent().matrices(one.character.performer().skin())); !posed)
+                return std::unexpected(Problems{{"/world", std::format("a character on the device: {}", posed.error().message)}});
     d.device_pass->record(list, d.stage->scene, seen, view, d.stage->materials, colour, depth, width, height, {.background = point_of(linear_of(d.document.background))});
     if (auto submitted = device.submit(list); !submitted) return std::unexpected(Problems{{"/world", std::format("the device: {}", submitted.error().message)}});
     return {};
@@ -638,18 +723,20 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
     // The world at this moment: the frame's node channels placed on the scene, seen from the camera, drawn by the
     // mesh pass; the plane's objects over it, both composed by the frame (a pixel says which drew it).
     if (!d.world_track) return std::unexpected(Problems{{"/world", "the world has no track"}});
-    const auto frame = d.engine.frame(d.playback, *d.world_track);
-    if (!frame) return std::unexpected(Problems{{"/world", frame.error().text()}});
-    auto applied = d.binding->apply(frame->geometry, d.stage->scene, d.stage->materials);
-    if (!applied) return std::unexpected(Problems{{"/world", applied.error().text()}});
-    d.applied = std::move(*applied);
+    if (auto placed = d.place_world(time); !placed) return placed;
+    // The reference draws corners: the characters' bent for it.
+    std::vector<const mlibs::geom::ClusteredMesh*> meshes = d.stage->mesh_list;
+    for (WorldScene::Placed& one : d.stage->characters) {
+        one.character.bend();
+        std::ranges::copy(one.character.bent().meshes(), meshes.begin() + one.mesh_base);
+    }
     const int width = surface.width(), height = surface.height();
     const auto view = scene::view_of(camera(time), static_cast<float>(width) / static_cast<float>(height), 0.05f, 200.0f);
     mrender::scene::Extracted seen;
     mrender::scene::extract(d.stage->scene, view, seen);
     d.targets.resize(width, height);
     mrender::mesh::Pass pass;  // a pass of its own each time: a moment is drawn the same however it was reached
-    pass.draw(d.stage->scene, seen, view, {.meshes = d.stage->mesh_list, .materials = d.stage->materials, .textures = d.stage->texture_list}, d.targets,
+    pass.draw(d.stage->scene, seen, view, {.meshes = meshes, .materials = d.stage->materials, .textures = d.stage->texture_list}, d.targets,
               {.background = point_of(linear_of(background))});
     mrender::mesh::objects(d.targets, d.world_objects);
     d.world_picture = {.rgba = d.targets.colour, .width = width, .height = height, .objects = d.world_objects};

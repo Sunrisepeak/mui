@@ -5,6 +5,7 @@ import std;
 import openas;
 import meng.agent;
 import meng.agent.control;
+import mlibs.base64;
 import mlibs.hash;
 import mlibs.json;
 import mcpplibs.os;
@@ -26,6 +27,39 @@ std::string kind_of(std::string_view path) {
 }
 
 // A path a plugin's file may have: inside its directory, none of its parts hidden or climbing out.
+// Whether a file's bytes are text: UTF-8 with no NUL (a picture, a glTF's buffer: no).
+bool is_text(std::string_view bytes) noexcept {
+    for (std::size_t at = 0; at < bytes.size();) {
+        const auto first = static_cast<unsigned char>(bytes[at]);
+        const std::size_t length = first < 0x80 ? 1 : first >= 0xC2 && first < 0xE0 ? 2 : first >= 0xE0 && first < 0xF0 ? 3 : first >= 0xF0 && first < 0xF5 ? 4 : 0;
+        if (first == 0 || length == 0 || at + length > bytes.size()) return false;
+        char32_t code = length == 1 ? first : first & (0x7Fu >> length);
+        for (std::size_t more = 1; more < length; ++more) {
+            const auto next = static_cast<unsigned char>(bytes[at + more]);
+            if ((next & 0xC0) != 0x80) return false;
+            code = (code << 6) | (next & 0x3F);
+        }
+        if ((length == 3 && code < 0x800) || (length == 4 && (code < 0x10000 || code > 0x10FFFF)) || (code >= 0xD800 && code < 0xE000)) return false;
+        at += length;
+    }
+    return true;
+}
+// A file as a request carries it: its text, or its bytes where they are none.
+std::string carried(std::string_view bytes) {
+    if (is_text(bytes)) return json_text(bytes);
+    return std::format(R"({{"base64":{}}})", json_text(mlibs::base64::encode(std::span(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()))));
+}
+// What a request puts in a file: nothing (null, or left out: the file taken out), its text, its bytes.
+std::expected<std::optional<std::string>, std::string> put_in(const mlibs::json::Node& value) {
+    if (!value || value.is_null()) return std::nullopt;
+    if (const auto text = value.text()) return std::string(*text);
+    const auto coded = value["base64"].text();
+    if (!coded) return std::unexpected(std::string("a file is its text, {\"base64\": …} where its bytes are no text, or null to take it out"));
+    const auto bytes = mlibs::base64::decode(*coded);
+    if (!bytes) return std::unexpected(bytes.error());
+    return std::string(bytes->begin(), bytes->end());
+}
+
 bool inside(std::string_view path) {
     if (path.empty() || path.front() == '/' || path.contains('\\') || path.contains(':')) return false;
     for (const auto part : std::views::split(path, '/')) {
@@ -196,6 +230,8 @@ std::expected<std::vector<meng::agent::DesignProperty>, std::string> PluginDesig
         if (std::ranges::any_of(texts, [&](const auto& each) { return each.first.starts_with(std::format("{}/", address)); })) return std::vector<meng::agent::DesignProperty>{};
         return std::unexpected(std::format("`{}` is no file of `{}`: ask plugin.sources", address, impl_->name));
     }
+    // What is no text is told by its size: a picture is not edited as words.
+    if (!is_text(found->second)) return std::vector<meng::agent::DesignProperty>{{.name = "bytes", .type = meng::agent::ValueType::integer, .value = std::to_string(found->second.size())}};
     return std::vector<meng::agent::DesignProperty>{
         {.name = "text",
          .type = meng::agent::ValueType::text,
@@ -227,10 +263,17 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
         // One file (`path`, `text`) or several at once (`files`: path → text, null taking one out): what has to change
         // together — a catalog and the code that defines it — put in by one reload, one change, one undo.
         std::vector<std::pair<std::string, std::optional<std::string>>> wanted;
+        const auto want = [&](const std::string& path, const mlibs::json::Node& value) {
+            auto read = put_in(value);
+            if (!read) answer.fail(openas::error_code::invalid_argument, std::format("`{}`: {}", path, read.error()));
+            else wanted.emplace_back(path, std::move(*read));
+            return read.has_value();
+        };
         if (request["files"].is_object()) {
-            for (const auto& [path, text] : request["files"].members()) wanted.emplace_back(path, text.is_null() ? std::nullopt : text.text());
-        } else {
-            wanted.emplace_back(request["path"].text().value_or(""), request["text"].text());
+            for (const auto& [path, value] : request["files"].members())
+                if (!want(path, value)) return;
+        } else if (!want(request["path"].text().value_or(""), request["text"])) {
+            return;
         }
         if (wanted.empty())
             return answer.fail(openas::error_code::invalid_argument, "`plugin.edit` names a file (`path`, `text`) or several (`files`)", openas::exit_code::failed,
@@ -243,7 +286,7 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
         std::string befores;
         for (const auto& [path, text] : wanted) {
             const auto found = texts.find(path);
-            befores += std::format("{}{}:{}", befores.empty() ? "" : ",", json_text(path), found == texts.end() ? std::string("null") : json_text(found->second));
+            befores += std::format("{}{}:{}", befores.empty() ? "" : ",", json_text(path), found == texts.end() ? std::string("null") : carried(found->second));
             if (text) texts[path] = *text;
             else if (found != texts.end()) texts.erase(found);
         }
@@ -257,7 +300,7 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
         const std::string undo = std::format(R"({{"op":"plugin.edit","files":{{{}}}}})", befores);
         std::string paths;
         for (const auto& [path, text] : wanted) {
-            answer.changed(path, "text", text ? "set" : "remove", text ? json_text(*text) : std::string("null"));
+            answer.changed(path, "text", text ? "set" : "remove", text ? carried(*text) : std::string("null"));
             paths += std::format("{}{}", paths.empty() ? "" : ",", json_text(path));
         }
         answer.undo(undo);
@@ -283,7 +326,7 @@ void PluginDesign::operate(std::string_view operation, const meng::agent::Reques
         const auto after = impl.read();
         std::string files;
         const auto restore = [&](const std::string& path, const std::string* text) {
-            files += std::format("{}{}:{}", files.empty() ? "" : ",", json_text(path), text ? json_text(*text) : std::string("null"));
+            files += std::format("{}{}:{}", files.empty() ? "" : ",", json_text(path), text ? carried(*text) : std::string("null"));
         };
         for (const auto& [path, text] : before)
             if (const auto now = after.find(path); now == after.end() || now->second != text) restore(path, &text);

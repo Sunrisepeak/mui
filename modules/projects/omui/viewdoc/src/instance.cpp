@@ -345,7 +345,15 @@ Element build(const Node& n, const Env& env) {
     e.id = n.id;
     e.built_at = n.built_at;
     const spec::ContractInfo* contract = e.type ? e.type->contract : nullptr;
-    for (const auto& [name, b] : n.props) e.prop(name, source(env, name, b, contract ? contract->prop(name) : nullptr));
+    for (const auto& [name, b] : n.props) {
+        // A component that takes its rows from a model by name is given the model the document's one of that name is.
+        if (name == "model" && b.kind == Binding::Kind::constant && b.value.type() == Value::Type::text &&
+            std::ranges::contains(env.doc->models, b.value.as_string(), &std::pair<std::string, std::string>::first)) {
+            e.prop(name, Source{Value(model_of(*env.st, b.value.as_string())), {}, {}});
+            continue;
+        }
+        e.prop(name, source(env, name, b, contract ? contract->prop(name) : nullptr));
+    }
     for (const Reaction& h : n.on) {
         const bool activation = h.event == "activate" || h.event == "activated" || h.event == "press";
         std::vector<const Op*> ops;

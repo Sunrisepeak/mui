@@ -27,4 +27,5 @@ export import :standing;
 export import :player;
 export import :machine;
 export import :matching;
+export import :performance;
 export import :flat;

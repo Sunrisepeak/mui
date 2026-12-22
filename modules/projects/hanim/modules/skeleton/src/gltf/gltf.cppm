@@ -63,6 +63,9 @@ public:
     [[nodiscard]] std::span<const mlibs::geom::ClusteredMesh* const> before() const noexcept { return before_; }
     [[nodiscard]] std::span<const std::uint32_t> changed() const noexcept { return changed_; }  // the meshes bent: the asset's numbers
     [[nodiscard]] std::uint64_t frames() const noexcept { return frames_; }
+    // A box in the model's space that holds every bent corner, the skeleton's joints as in `model`: about each joint,
+    // as far as what it holds reaches — what a scene leaves out by, before any corner is moved.
+    [[nodiscard]] mlibs::geom::Box3 box(std::span<const Mat4> model) const noexcept;
 
 private:
     struct Kept {
@@ -75,6 +78,7 @@ private:
     std::vector<std::uint32_t>                     changed_, skin_joints_;
     std::vector<Mat4>                              matrices_;
     std::vector<Vec3>                              room_;
+    std::vector<float>                             holds_;  // by joint of the skeleton: how far from it the furthest corner it holds is, at rest
     std::uint64_t                                  frames_ = 0;
 };
 

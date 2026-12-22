@@ -287,6 +287,8 @@ meng::agent::control::Guide Documents::guide() const noexcept {
 void Documents::operate(std::string_view operation, const Request& request, Answer& answer) {
     if (operation == "document.set" || operation == "document.insert" || operation == "document.remove" || operation == "document.move" || operation == "document.edit")
         return change(operation, request, answer);
+    if (operation == "document.character") return character(request, answer);
+    if (operation == "document.key") return key(request, answer);
     const auto where = file_of(request["file"].text().value_or(""));
     if (!where) return wrong(answer, where.error());
     const std::string file = request["file"].text().value_or("");

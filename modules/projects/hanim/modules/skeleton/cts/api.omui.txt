@@ -4,6 +4,7 @@ namespace hanim::skeleton::cts {
   inline constexpr std::string_view contract = "hanim.skeleton@1";
   [[nodiscard]] Skeleton biped(std::size_t joints = 23);
   [[nodiscard]] std::shared_ptr<Rig> rig(std::size_t joints = 23, bool compressed = true);
+  [[nodiscard]] std::vector<std::uint8_t> mannequin();
   [[nodiscard]] std::shared_ptr<Machine> machine(const Rig& rig, bool inertial = false);
   [[nodiscard]] std::shared_ptr<Machine> strides(const Rig& rig);
   [[nodiscard]] Crowd crowd(std::size_t characters = 8, unsigned workers = 0);

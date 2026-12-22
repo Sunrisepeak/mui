@@ -120,6 +120,28 @@ public:
         Placement world{};
     };
     [[nodiscard]] std::expected<std::vector<NodePlace>, Problems> world_nodes(seconds time);
+    // The world's characters at `time`: each joint's place in the world and how it is turned beyond what plays, the
+    // file's clips, and how far each look (radians) and reach (metres) ended from what was asked.
+    struct CharacterState {
+        struct Joint {
+            std::string name, parent;  // parent empty: a root
+            Placement world{};
+            Rotation turned{};
+        };
+        struct Clip {
+            std::string name;
+            double duration = 0;
+        };
+        struct Held {
+            std::string name;
+            double off = 0;
+        };
+        std::string node;
+        std::vector<Joint> joints;  // parents first
+        std::vector<Clip> clips;
+        std::vector<Held> looks, reaches;
+    };
+    [[nodiscard]] std::expected<std::vector<CharacterState>, Problems> characters(seconds time);
     // The world at `time` drawn on a device: the mesh pass's GPU path (mrender.mesh.gpu, the contract the CPU
     // reference that `render` uses draws by) into `colour` (rgba8_unorm, a colour target that can be sampled) and
     // `depth` (d32_float, a depth target), both `width` × `height`, cleared to the document's background — what a
@@ -212,6 +234,9 @@ private:
     // Where a request's `file` is: given a directory, one of its documents by name; otherwise as written.
     [[nodiscard]] std::expected<std::filesystem::path, std::string> file_of(std::string_view file) const;
     // `document.set`, `insert`, `remove`, `move`.
+    // `document.character`: a character at a moment; `document.key`: a joint of it keyed there, one change.
+    void character(const meng::agent::Request& request, meng::agent::Answer& answer);
+    void key(const meng::agent::Request& request, meng::agent::Answer& answer);
     void change(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer);
     // A document file's text as its latest edit left it (written yet or not). Error: why it does not read.
     [[nodiscard]] std::expected<std::string, std::string> read_file(const std::filesystem::path& file) const;

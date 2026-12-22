@@ -2,7 +2,9 @@
 // upper and a lower arm and a target, its hand a weighted mesh) with hanim's rigs beside it: the bones read as a tree
 // and the meshes; a finger added under the lower arm and taken back; the upper arm turned and taken back; the upper
 // arm's weight painted on the hand and taken back, by a place and by a stroke over the picture; a bone made to reach,
-// a constraint's mix and elbow; a clip added, a bone keyed and unkeyed; what cannot be done refused.
+// a constraint's mix and elbow; a clip added, a bone keyed and unkeyed; what cannot be done refused. And over a
+// character in a document's world (`walker`: hanim's mannequin walking up to a ball): its clips, what it looks at and
+// reaches for, a joint turned and one put elsewhere.
 import { defineCases } from "mstudio/define";
 
 export default defineCases({
@@ -91,6 +93,43 @@ export default defineCases({
         { ask: { op: "skeleton.designer.clip", of: "arm", name: "nod", duration: 2 }, gives: { added: "nod" } },
         { ask: { op: "skeleton.designer.clips", of: "arm" }, gives: { rows: [{ name: "wave" }, { name: "nod", duration: 2, chosen: false }] } },
         { ask: { op: "undo" } },
+      ],
+    },
+    {
+      name: "read-a-character",
+      steps: [
+        { ask: { op: "skeleton.designer.choose", bone: "hand_r" } },
+        { ask: { op: "skeleton.designer.constraints", of: "walker/world/figure/joints", time: 2 }, gives: { rows: [{ node: "walker/world/figure/looks/watch" }, { node: "walker/world/figure/reaches/point", mix: 0.9 }] } },
+        { ask: { op: "skeleton.designer.clips", of: "walker/world/figure/joints" }, gives: { rows: [{ name: "idle", duration: 2 }, { name: "walk" }, { name: "run" }, { name: "wave" }] } },
+        { ask: { op: "skeleton.designer.tracks", of: "walker/world/figure/joints" }, gives: { rows: [{ name: "walk from 0 s" }, { name: "idle from 1.2 s", times: [1.2] }, { times: [1.2, 2] }] } },
+        { ask: { op: "skeleton.designer.meshes", of: "walker/world/figure/joints" }, gives: { rows: [] } },
+        { ask: { op: "undo" } },
+      ],
+    },
+    {
+      name: "a-character-looks-plays-and-is-keyed",
+      steps: [
+        { ask: { op: "skeleton.designer.play", of: "walker/world/figure/joints", clip: "run", time: 0.6 }, gives: { plays: "run", start: 0.6 } },
+        { ask: { op: "skeleton.designer.look", of: "walker/world/figure/joints", bone: "chest", target: "ball" }, gives: { added: "chest-look", target: "ball" } },
+        { ask: { op: "skeleton.designer.key", of: "walker/world/figure/joints", bone: "neck", time: 0.5, degrees: 20 }, gives: { keyed: "neck" } },
+        { ask: { op: "skeleton.designer.tracks", of: "walker/world/figure/joints" }, gives: { rows: [{ name: "walk from 0 s" }, { name: "run from 0.6 s" }, { name: "idle from 1.2 s" }, {}, { node: "walker/world/figure/turns/neck", times: [0.5] }] } },
+        { ask: { op: "skeleton.designer.unkey", of: "walker/world/figure/joints", bone: "neck", time: 0.5 }, gives: { unkeyed: "neck" } },
+        { ask: { op: "skeleton.designer.unkey", of: "walker/world/figure/joints", bone: "neck", time: 0.5 }, fails: "failed" },
+        { ask: { op: "undo" } },
+        { ask: { op: "undo" } },
+        { ask: { op: "undo" } },
+        { ask: { op: "undo" } },
+      ],
+    },
+    {
+      name: "a-joint-put-elsewhere-reaches-for-there",
+      steps: [
+        { ask: { op: "skeleton.designer.posed", of: "walker/world/figure/joints", item: "object.joint-hand_l", scene: { objects: [{ id: "joint-hand_l", position: [0.3, 1.2, -1.2], rotation: [0, 0, 0, 1] }] } }, gives: { keyed: "hand_l" } },
+        { ask: { op: "undo" } },
+        { ask: { op: "skeleton.designer.reach", of: "walker/world/figure/joints", bone: "hand_l", place: [0.3, 1.2, -1.2] }, gives: { added: "hand_l-reach" } },
+        { ask: { op: "skeleton.designer.constraints", of: "walker/world/figure/joints" }, gives: { rows: [{}, {}, { shown: "hand_l-reach: hand_l reaches for [0.3,1.2,-1.2] · mix 1 · 0 mm from it" }] } },
+        { ask: { op: "undo" } },
+        { ask: { op: "skeleton.designer.add", of: "walker/world/figure/joints", parent: "hand_l" }, fails: "failed" },
       ],
     },
     {

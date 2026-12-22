@@ -31,7 +31,7 @@ The archive is the npm package as it stands: `package.json` at its top, `js/` (w
 
 | 2026-12-22, bytes (gzip) | WebAssembly | JavaScript |
 |---|---:|---:|
-| `hanim-player` 0.1.0 | 1,702,208 (625,433) | 33,452 (7,306) |
+| `hanim-player` 0.1.0 | 1,706,756 (627,965) | 33,452 (7,306) |
 | Rive 2.61.0, its lite runtime | 939,774 (387,563) | 49,201 (18,810) |
 
 Behind: 1.8 times Rive's program. About an eighth is the standard library's `std::format` with its locales, 75 KB the text of GPU shaders the page's CPU drawing never compiles; both are the framework's, and what brings them down is there. [`size.budget.xdef.json`](size.budget.xdef.json) holds what is measured.

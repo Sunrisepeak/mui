@@ -443,7 +443,8 @@ UTest cases{"viewdoc", [] {
         Host h(options({320, 400}));
         const std::string text = view_of(R"j({"type": "column", "children": [
             {"for": "note", "in": "notes", "body": [{"type": "text", "props": {"text": {"expr": "note.title"}}}]},
-            {"type": "text", "id": "count", "props": {"text": {"expr": "format('{}', len(notes))"}}}
+            {"type": "text", "id": "count", "props": {"text": {"expr": "format('{}', len(notes))"}}},
+            {"type": "list", "id": "rows", "props": {"model": "notes"}}
         ]})j", R"j("models": {"notes": "note"}, )j");
         const auto mapped = [](std::string prefix) {
             return vd::LoadOptions{.model = [prefix](std::string_view name) { return std::format("{}/{}", prefix, name); }};
@@ -461,6 +462,8 @@ UTest cases{"viewdoc", [] {
         expect(eq(name_of(h, "left/count"), std::string("1")));
         expect(eq(name_of(h, "right/count"), std::string("2")));
         expect(eq(h.runtime().model("notes").size(), std::size_t{0})) << "the document's own name is not used";
+        expect(h.runtime().get(h.runtime().find("left/rows"), "model").as_string() == "left/notes" && h.runtime().get(h.runtime().find("right/rows"), "model").as_string() == "right/notes")
+            << "nor by a component that takes a model by its name";
     };
 
     "provided signals are the host's, shared by every view; events forward to the host"_test = [] {

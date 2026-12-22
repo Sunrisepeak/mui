@@ -129,9 +129,52 @@ struct MeshSpec {
     GraphRange x{-1, 1, 0}, z{-1, 1, 0};  // surface's ranges
     int cells = 32;               // surface's quads along each side
 };
+// What the character in a node's glTF file does (hanim.skeleton's `Performance`, by the file's names): its clips one
+// after another, joints turned beyond them by keys, what it looks at and what its limbs reach for — other nodes, or
+// places in the world. Times are the document's; the pose at one is a function of it, so a moment is sought as played.
+struct CharacterSpec {
+    struct Play {
+        std::string clip;
+        double start = 0, speed = 1, fade = 0.3;  // a clip's start, how fast, the seconds it is gone over to in
+        bool loop = true;
+    };
+    struct Key {
+        double time = 0;
+        Rotation to{};
+        std::string ease;  // to the next key (empty: linear)
+    };
+    struct Turn {
+        std::string joint;
+        std::vector<Key> keys;
+    };
+    // Where something is asked to be or to look: a node, or a place.
+    struct Goal {
+        std::string node;  // empty: `at`
+        Vec3 at{};
+    };
+    struct Look {
+        std::string name, joint;
+        int joints = 2;                     // how many turn, the one that looks among them
+        Goal at;
+        double mix = 1, most = 1.2217304763960306;  // radians (the document says degrees: 70)
+        Vec3 facing{0, 0, 1};               // which way it looks at rest, in the file's space
+    };
+    struct Reach {
+        std::string name, joint;
+        int joints = 2;                     // how many above it turn: 2, a limb
+        Goal to;
+        double mix = 1;
+        Vec3 pole{0, 0, 1};                 // which way a straight limb bends, in the file's space
+    };
+    std::vector<Play> plays;
+    std::vector<Turn> turns;
+    std::vector<Look> looks;
+    std::vector<Reach> reaches;
+};
 struct NodeSpec {
     std::string id;
     MeshSpec mesh;
+    std::optional<CharacterSpec> character;  // of a glTF with a skeleton
     Rgba color{0.8f, 0.8f, 0.8f, 1};
     double roughness = 0.6, metallic = 0;
     Vec3 at{};
@@ -179,12 +222,23 @@ struct World {
     ObjectRef object;            // the object whose parts are the world's nodes (the steps of the world move them)
     std::vector<Program> start;  // played first, at once: each node at its rest
 };
+// A character as a host that shows one reads it: what it does, what is wrong with it, and where it names another node
+// of its world and which (whether there is one is the document's to say).
+struct CharacterReading {
+    CharacterSpec character;
+    Problems problems;
+    std::vector<std::pair<std::string, std::string>> nodes;
+};
+[[nodiscard]] CharacterReading read_character(std::string_view json, const std::string& where);
 struct Extensions {
     // Reading: the reason a formula's LaTeX, a graph's function of x or a surface's function of x and z does not
     // read (nothing: it reads).
     std::function<std::optional<std::string>(std::string_view latex)> formula_reads;
     std::function<std::optional<std::string>(std::string_view function)> function_reads;
     std::function<std::optional<std::string>(std::string_view function)> surface_reads;
+    // … and what a character of the world does: `read_character`, of a host that has a 3D scene (a page's player has
+    // none, and does not carry its reading).
+    std::function<CharacterReading(std::string_view json, const std::string& where)> character;
     // Making: a formula's object and a graph's (many parts, the root `shape`); two formulas a morph pairs, made as
     // their match (the same parts at both ends) — a refusal's `where` is `from` or `into` (that object's shape) or
     // empty (the morph step).

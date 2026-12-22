@@ -82,6 +82,32 @@ omui::Element console(Studio& studio, const Area& area) {
                                      send(text);
                                      line.set(std::string());
                                  }}),
+             // A trace of the window while it records: each span's name, how many, how long in all and at most. Under the
+             // line, above what grows: the answers and the log push it nowhere.
+             omui::dynamic([base, recording, traced] {
+                 const bool on = recording.get();
+                 std::vector<omui::Element> out;
+                 out.push_back(omui::button({.id = base + ".trace",
+                                             .text = words(on ? "console.stop" : "console.trace"),
+                                             .variant = on ? omui::ButtonVariant::primary : omui::ButtonVariant::secondary,
+                                             .on_activated =
+                                                 [recording, traced] {
+                                                     if (!recording.peek()) {
+                                                         traced->clear();
+                                                         mlibs::trace::start();
+                                                         recording.set(true);
+                                                         return;
+                                                     }
+                                                     *traced = mlibs::trace::stop().summary();
+                                                     recording.set(false);
+                                                 }}));
+                 for (std::size_t index = 0; index < traced->size() && index < 40; ++index) {
+                     const mlibs::trace::Stat& stat = (*traced)[index];
+                     out.push_back(caption(words("console.stat", omui::Value{}.set("name", stat.name).set("count", static_cast<std::int64_t>(stat.count)).set("total", std::format("{:.3f}", stat.total_ms)).set("most", std::format("{:.3f}", stat.max_ms))),
+                                           std::format("{}.trace.{}", base, index), "text"));
+                 }
+                 return out;
+             }),
              omui::dynamic([sent, said, base] {
                  (void)said.get();
                  std::vector<omui::Element> out;
@@ -108,31 +134,6 @@ omui::Element console(Studio& studio, const Area& area) {
                  const auto lines = log_lines(studio, subject.get(), failed.get(), 50);
                  if (lines.empty()) out.push_back(caption(words("console.empty"), base + ".log.empty"));
                  for (std::size_t index = 0; index < lines.size(); ++index) out.push_back(caption(lines[index], std::format("{}.log.{}", base, index), "text"));
-                 return out;
-             }),
-             // A trace of the window while it records: each span's name, how many, how long in all and at most.
-             omui::dynamic([base, recording, traced] {
-                 const bool on = recording.get();
-                 std::vector<omui::Element> out;
-                 out.push_back(omui::button({.id = base + ".trace",
-                                             .text = words(on ? "console.stop" : "console.trace"),
-                                             .variant = on ? omui::ButtonVariant::primary : omui::ButtonVariant::secondary,
-                                             .on_activated =
-                                                 [recording, traced] {
-                                                     if (!recording.peek()) {
-                                                         traced->clear();
-                                                         mlibs::trace::start();
-                                                         recording.set(true);
-                                                         return;
-                                                     }
-                                                     *traced = mlibs::trace::stop().summary();
-                                                     recording.set(false);
-                                                 }}));
-                 for (std::size_t index = 0; index < traced->size() && index < 40; ++index) {
-                     const mlibs::trace::Stat& stat = (*traced)[index];
-                     out.push_back(caption(words("console.stat", omui::Value{}.set("name", stat.name).set("count", static_cast<std::int64_t>(stat.count)).set("total", std::format("{:.3f}", stat.total_ms)).set("most", std::format("{:.3f}", stat.max_ms))),
-                                           std::format("{}.trace.{}", base, index), "text"));
-                 }
                  return out;
              })})});
 }

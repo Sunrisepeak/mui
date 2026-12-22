@@ -48,6 +48,38 @@ export default defineOps({
       cost: "bounded",
     },
     {
+      name: "document.character",
+      effect: "read",
+      summary: "A character of a document's world at a moment: each joint's place and turn in the world and how it is turned beyond what plays, the file's clips, how much of each look is left (degrees) and how far each reach ended from its place (metres)",
+      params: [
+        { name: "node", type: "string", doc: "the character's node: <doc>/world/<node>" },
+        { name: "time", type: "number", doc: "the moment in seconds (none: 0)", optional: true },
+      ],
+      result: "json",
+      cost: "bounded",
+      examples: [{ op: "document.character", node: "character-reach/world/figure", time: 1.5 }],
+      keywords: "skeleton joints pose clips figure animation reach look",
+    },
+    {
+      name: "document.key",
+      effect: "reversible",
+      summary: "Key a character's joint at a moment: how it is turned beyond what plays; the key there changed, or one put in its place in time (going on by the ease it divides), the joint's keys made when it has none; without a rotation, as it is turned there; one change",
+      params: [
+        { name: "node", type: "string", doc: "the character's node: <doc>/world/<node>" },
+        { name: "joint", type: "string", doc: "the joint, by its name" },
+        { name: "time", type: "number", doc: "seconds" },
+        { name: "to", type: "json", doc: "the turn beyond what plays, in the joint's own space: [x, y, z, w], or {\"axis\": [x, y, z], \"degrees\": d}", optional: true },
+        { name: "by", type: "json", doc: "more than it is turned there now, in its own space", optional: true },
+        { name: "world", type: "json", doc: "the turn it is to have in the world: what a hand on a 3D handle asks", optional: true },
+        { name: "ease", type: "string", doc: "from this key to the next (none: as it is)", optional: true },
+      ],
+      result: "json",
+      cost: "bounded",
+      undo: "the key before, or the key or the joint's keys taken out",
+      examples: [{ op: "document.key", node: "character-reach/world/figure", joint: "spine", time: 2.4, by: { axis: [0, 1, 0], degrees: 12 } }],
+      keywords: "keyframe joint turn pose rotate skeleton animate",
+    },
+    {
       name: "document.vary",
       effect: "reversible",
       summary: "Alternatives a person picks from by looking: one value (at a JSON pointer) set several ways, every variant drawn at the same moments, a row each under the document as written — a sheet, each variant's document, and a report with each one's duration, frame hashes or problems",
@@ -202,6 +234,17 @@ export default defineOps({
       steps: [
         { op: "document.check", file: "studio/examples/bounce.animation.xdef.json" },
         { op: "document.render", file: "studio/examples/bounce.animation.xdef.json", out: "bounce", frames: 5 },
+      ],
+    },
+    {
+      name: "pose-a-character",
+      summary: "Give a glTF file's character something to do: a clip, something to look at, a joint turned at a moment",
+      doc: "A world's node whose mesh is a skinned glTF has a `character`: `plays` (the file's clips one after another, each gone over to in `fade` seconds), `turns` (joints turned beyond them by keys), `looks` and `reaches` (a joint that looks at, or is brought to, another node or a place). Its lists are nodes: insert into `<doc>/world/<node>/plays`, `turns`, `looks`, `reaches`. `document.character` reads the pose at any moment — the joints' names, the clips, how far each reach ended — and `document.key` turns a joint there. The pose is a function of the time, so moments may be asked in any order.",
+      steps: [
+        { op: "document.character", node: "character-reach/world/figure", time: 0 },
+        { op: "document.insert", node: "character-reach/world/figure/plays", value: { clip: "wave", start: 2.4 } },
+        { op: "document.key", node: "character-reach/world/figure", joint: "chest", time: 2.6, by: { axis: [1, 0, 0], degrees: 10 } },
+        { op: "document.character", node: "character-reach/world/figure", time: 2.6 },
       ],
     },
     {

@@ -1,5 +1,5 @@
 {
-  "about": "What a page downloads to play hanim's animations (check size): sunrisepeak.hanim.player built for wasm32-emscripten as the measure is (-O2, its functions named; the names section left out). The npm package ships the web profile's -Oz and LTO: 1,702,208 B, 625,433 B gzip, against 939,774 and 387,563 B for Rive's lite runtime (2.61.0) — behind. Bytes.",
+  "about": "What a page downloads to play hanim's animations (check size): sunrisepeak.hanim.player built for wasm32-emscripten as the measure is (-O2, its functions named; the names section left out). The npm package ships the web profile's -Oz and LTO: 1,706,756 B, 627,965 B gzip, against 939,774 and 387,563 B for Rive's lite runtime (2.61.0) — behind. Bytes.",
   "budgets": [
     {
       "metric": "wasm.shipped",

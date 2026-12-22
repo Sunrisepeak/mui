@@ -65,6 +65,8 @@ UTest cases{"hanim.document", [] {
         expect(!formula && says(formula.error(), "/objects/0/shape/formula/latex", "draw it as a path")) << (formula ? "read" : document::to_text(formula.error()));
         const auto graph = document::read(R"json({"version": 1, "objects": [{"id": "g", "shape": {"graph": {"functions": [{"y": "x^2"}]}}}]})json", {});
         expect(!graph && says(graph.error(), "/objects/0/shape/graph/functions/0/y", "draw it as paths")) << (graph ? "read" : document::to_text(graph.error()));
+        const auto character = document::read(R"json({"version": 1, "objects": [], "world": {"nodes": [{"id": "n", "mesh": {"gltf": "fox.glb"}, "character": {"plays": [{"clip": "Walk"}]}}]}, "program": {"do": "wait", "duration": 1}})json", {});
+        expect(!character && says(character.error(), "/world/nodes/0/character", "a host with a 3D scene")) << (character ? "read" : document::to_text(character.error()));
         const auto world = document::read(R"json({"version": 1, "objects": [], "world": {"nodes": [{"id": "n", "mesh": {"box": [1, 1, 1]}}]}, "program": {"do": "wait", "duration": 1}})json", {});
         expect(fatal(world.has_value())) << (world ? "" : document::to_text(world.error()));
         auto engine = hanim::Engine::make();

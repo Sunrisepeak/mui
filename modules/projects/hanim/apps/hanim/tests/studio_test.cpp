@@ -166,9 +166,10 @@ UTest cases{"hanim.studio", [] {
             const auto name = entry.path().filename().string();
             std::ifstream in(entry.path(), std::ios::binary);
             const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-            const auto document = hanim::document::read(text, studio::extensions());
+            auto document = hanim::document::read(text, studio::extensions());
             expect(document.has_value()) << std::format("{}: {}", name, document ? "" : hanim::document::to_text(document.error()));
             if (!document) continue;
+            document->directory = dir;  // the files it names (a glTF) beside it
             auto opened = studio::Studio::open(*document);
             expect(opened.has_value()) << std::format("{}: {}", name, opened ? "" : hanim::document::to_text(opened.error()));
             if (!opened) continue;

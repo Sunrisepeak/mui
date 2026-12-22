@@ -20,6 +20,9 @@ inline constexpr std::string_view contract = "hanim.skeleton@1";
 [[nodiscard]] Skeleton biped(std::size_t joints = 23);
 // The biped with its five clips (idle, walk, run, wave, lean), compressed by ACL when `compressed`.
 [[nodiscard]] std::shared_ptr<Rig> rig(std::size_t joints = 23, bool compressed = true);
+// The biped (23 joints) with a body of round limbs its skin bends, and idle, walk, run and wave in place: a .glb's bytes,
+// the same on every machine — the character the documents' examples and tests show (hanim's `examples/mannequin.glb`).
+[[nodiscard]] std::vector<std::uint8_t> mannequin();
 // idle, walk, run; parameters speed (m/s) and halt (a trigger); `inertial`: every transition of it is.
 [[nodiscard]] std::shared_ptr<Machine> machine(const Rig& rig, bool inertial = false);
 // One state, `move`: a blend space of idle, walk and run by `speed` (m/s), their feet down together.

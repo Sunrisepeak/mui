@@ -3,10 +3,13 @@
 // rig.remove, rig.edit, rig.paint, rig.key) and taken back by the answer's `undo`.
 import { defineOps } from "mlibs/define";
 
-const of = { name: "of", type: "string", doc: "the rig's name, as an area of the view names it (`arm`)", optional: true };
+const of = { name: "of", type: "string", doc: "what an area of the view names: a rig (`arm`), or the joints of a character in a document's world (`walker/world/figure/joints`)", optional: true };
 const rig = { ...of, optional: false };
 const bone = { name: "bone", type: "string", doc: "the bone, by its name" };
 const node = { name: "node", type: "string", doc: "the constraint, as skeleton.designer.constraints gives it" };
+const moment = { name: "time", type: "number", doc: "the moment, in seconds (none: 0)", optional: true };
+const place = { name: "place", type: "json", doc: "a character's: [x, y, z] in the world", optional: true };
+const walker = "walker/world/figure/joints";
 const time = { name: "time", type: "number", doc: "the moment, in seconds; past the clip's end, taken round it" };
 const clip = { name: "clip", type: "string", doc: "the clip, by its name (none: the one shown)", optional: true };
 const brush = [
@@ -14,17 +17,19 @@ const brush = [
   { name: "strength", type: "number", optional: true },
   { name: "erase", type: "boolean", optional: true },
 ];
-const read = (name: string, summary: string) => ({ name, effect: "read" as const, summary, params: [of], result: "json", examples: [{ op: name, of: "arm" }] });
+const read = (name: string, summary: string, example = "arm") => ({ name, effect: "read" as const, summary, params: [of, moment], result: "json", examples: [{ op: name, of: example }] });
 
 export default defineOps({
   product: "skeleton.designer",
   module: "skeleton.designer",
   namespace: "skeleton_designer",
-  doc: "The skeleton designer over a rig: its bones as a tree (`bones`), its meshes (`meshes`) and the chosen one's weights as a brush meets them (`weights`), its constraints, its clips and the chosen one's tracks. `choose` says which bone, mesh and clip the view works on. A bone is added at another's tip, turned, removed; a bone's weight painted by a stroke; a bone made to reach a target, a constraint's mix and elbow changed, a constraint taken out; a clip added, a bone keyed at a moment and unkeyed. Each change is the rig's own request and answers the one that takes it back (`undo`).",
+  doc: "The skeleton designer over a rig in the plane, and over a character in a document's world (a skinned glTF; `of` is its `<doc>/world/<node>/joints`). Of a rig: its bones as a tree (`bones`), its meshes (`meshes`) and the chosen one's weights as a brush meets them (`weights`), its constraints, its clips and the chosen one's tracks. `choose` says which bone, mesh and clip the view works on. A bone is added at another's tip, turned, removed; a bone's weight painted by a stroke; a bone made to reach a target, a constraint's mix and elbow changed, a constraint taken out; a clip added, a bone keyed at a moment and unkeyed. Of a character: its joints in the world (`figure`), one turned or put elsewhere by hand (`posed`), made to look at or reach for a node or a place, keyed; the file's clips played one after another (`play`). Each change is the rig's own request and answers the one that takes it back (`undo`).",
   operations: [
     read("skeleton.designer.bones", "A rig's bones as a tree, a row each: its name, depth, parent, length and turn (degrees)"),
+    read("skeleton.designer.working", "What the view works on: the bone chosen, the bones that have others under them, and whether it is a rig in the plane (`flat`)"),
     read("skeleton.designer.meshes", "A rig's mesh attachments, a row each: its address, skin, slot and name"),
     read("skeleton.designer.weights", "The chosen mesh at the bind pose as the brush draws it (y down): each vertex with what it has of the chosen bone, the triangles, the bones"),
+    read("skeleton.designer.figure", "A character's joints as a viewport's scene at a moment, each turned as it is, with what else stands in its world", walker),
     read("skeleton.designer.constraints", "A rig's constraints, a row each: what reaches, follows or lies along what, and how much of the way (`mix`)"),
     read("skeleton.designer.clips", "A rig's clips, a row each: its address, name and length"),
     read("skeleton.designer.tracks", "The chosen clip's tracks, a row each: whose, of what, and the times of its keys"),
@@ -37,10 +42,47 @@ export default defineOps({
         { name: "mesh", type: "string", optional: true },
         { name: "clip", type: "string", optional: true },
         { name: "erase", type: "boolean", optional: true },
+        { name: "tool", type: "string", doc: "what the viewport's handles do: `rotate` turns a joint, `translate` places it", optional: true },
       ],
       result: "json",
       undo: "the choice before (the answer's `undo`)",
       examples: [{ op: "skeleton.designer.choose", bone: "upper" }],
+    },
+    {
+      name: "skeleton.designer.pick",
+      effect: "reversible",
+      summary: "The joint a click in the viewport chose, by the object it names",
+      params: [rig, { name: "item", type: "string", doc: "the viewport's `picked` item (`object.joint-<name>`)" }],
+      result: "json",
+      undo: "the choice before (the answer's `undo`)",
+      examples: [{ op: "skeleton.designer.pick", of: walker, item: "object.joint-head" }],
+    },
+    {
+      name: "skeleton.designer.posed",
+      effect: "reversible",
+      summary: "A character's joint as a hand in the viewport left it: turned, it is keyed so at the moment (document.key); put elsewhere, it reaches for that place (the reach it has for one moved, else one added)",
+      params: [rig, { name: "item", type: "string", doc: "the viewport's `edited` item" }, { name: "scene", type: "json", doc: "the viewport's scene after the edit" }, moment],
+      result: "json",
+      undo: "the key or the reach before (the answer's `undo`)",
+      examples: [{ op: "skeleton.designer.posed", of: walker, item: "object.joint-head", scene: { objects: [{ id: "joint-head", position: [0, 1.62, 0], rotation: [0, 0.2588, 0, 0.9659] }] }, time: 0.5 }],
+    },
+    {
+      name: "skeleton.designer.look",
+      effect: "reversible",
+      summary: "A character's joint made to look at a node of its world or a place (none: ahead of it), the joint above sharing the turn",
+      params: [rig, bone, { name: "target", type: "string", doc: "a node of the world, by its id", optional: true }, place, { name: "bones", type: "integer", doc: "how many joints turn (none: 2)", optional: true }, moment],
+      result: "json",
+      undo: "the look taken out (the answer's `undo`)",
+      examples: [{ op: "skeleton.designer.look", of: walker, bone: "head", target: "ball" }],
+    },
+    {
+      name: "skeleton.designer.play",
+      effect: "reversible",
+      summary: "A clip of the character's file played from a moment on, gone over to in `fade` seconds (none: 0.3)",
+      params: [rig, { name: "clip", type: "string", doc: "the clip, by its name" }, moment, { name: "fade", type: "number", optional: true }],
+      result: "json",
+      undo: "the clip taken out (the answer's `undo`)",
+      examples: [{ op: "skeleton.designer.play", of: walker, clip: "run", time: 1.5 }],
     },
     {
       name: "skeleton.designer.add",
@@ -95,8 +137,8 @@ export default defineOps({
     {
       name: "skeleton.designer.reach",
       effect: "reversible",
-      summary: "A bone made to reach a target by IK, with the one above it (`bones`: 1, alone); without a `target`, a bone added at its tip under the root, so nothing moves until that does; one change",
-      params: [rig, bone, { name: "target", type: "string", doc: "the bone to reach (none: a new one at the tip)", optional: true }, { name: "bones", type: "integer", doc: "1 or 2 (none: 2, when the bone above has a length)", optional: true }],
+      summary: "A bone made to reach a target by IK, with the one above it (`bones`: 1, alone); without a `target`, a bone added at its tip under the root (a character's joint: the place it is at), so nothing moves until that does; one change",
+      params: [rig, bone, { name: "target", type: "string", doc: "the bone to reach (none: a new one at the tip)", optional: true }, { name: "bones", type: "integer", doc: "1 or 2 (none: 2, when the bone above has a length); a character's, up to 31", optional: true }, place, moment],
       result: "json",
       undo: "the constraint and its target taken out (the answer's `undo`)",
       examples: [{ op: "skeleton.designer.reach", of: "arm", bone: "lower" }],
@@ -122,7 +164,7 @@ export default defineOps({
     {
       name: "skeleton.designer.release",
       effect: "reversible",
-      summary: "A constraint taken out; its bones and its target stay",
+      summary: "A constraint or a track taken out (of a character: a look, a reach, a clip it plays, a joint's keys); its bones and its target stay",
       params: [node],
       result: "json",
       undo: "the constraint put back (the answer's `undo`)",
@@ -140,8 +182,8 @@ export default defineOps({
     {
       name: "skeleton.designer.key",
       effect: "reversible",
-      summary: "A bone's turn keyed at a moment of a clip (rig.key), `degrees` more than the clip has there (none: as it is)",
-      params: [rig, bone, time, { name: "degrees", type: "number", optional: true }, clip],
+      summary: "A bone's turn keyed at a moment of a clip (rig.key; a character's joint: document.key), `degrees` more than it is turned there (none: as it is)",
+      params: [rig, bone, time, { name: "degrees", type: "number", optional: true }, { name: "axis", type: "json", doc: "a character's: what it turns about, in the joint's own space (none: [0, 1, 0])", optional: true }, clip],
       result: "json",
       undo: "the key before, or the key or the track taken out (the answer's `undo`)",
       examples: [{ op: "skeleton.designer.key", of: "arm", bone: "root", time: 0.5, degrees: 15 }],

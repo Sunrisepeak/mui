@@ -68,7 +68,7 @@ export default defineView({
                 { type: "text", id: "name", props: { text: { expr: "dimension.shown" }, style: "caption" } },
                 {
                   type: "number_input",
-                  id: "value",
+                  id: "dimension.value",
                   props: { value: { expr: "dimension.value" }, min: 0, step: 1, digits: 2, suffix: "mm", label: { expr: "dimension.shown" } },
                   on: { committed: [{ verb: "part.designer.dimension", args: { of: "of", step: "dimension.step", constraint: "dimension.constraint", value: "event.value" } }] },
                 },
@@ -88,7 +88,7 @@ export default defineView({
                 { type: "text", id: "name", props: { text: { expr: "parameter.name" }, style: "caption" } },
                 {
                   type: "number_input",
-                  id: "value",
+                  id: "parameter.value",
                   props: { value: { expr: "parameter.value" }, step: 1, digits: 2, label: { expr: "parameter.name" } },
                   on: { committed: [{ verb: "part.designer.parameter", args: { of: "of", parameter: "parameter.name", value: "event.value" } }] },
                 },

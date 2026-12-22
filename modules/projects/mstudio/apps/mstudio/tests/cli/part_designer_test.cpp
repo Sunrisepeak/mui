@@ -192,7 +192,7 @@ static UTest cases{"mstudio.part_designer", [] {
     "the plate in the viewport, a hole chosen and named with its radius, the radius changed and undone"_test = [] {
         const Project project("chosen");
         Window window(project);
-        expect(window.get("title", "text").starts_with("plate · 6 mm")) << window.get("title", "text") << " — " << window.get("area.design.missing", "text");
+        expect(window.get("shown/title", "text").starts_with("plate · 6 mm")) << window.get("shown/title", "text") << " — " << window.get("area.design.missing", "text");
         const std::string scene = window.get("/view", "scene");
         expect(scene.contains("\"path\"") && scene.contains("hole-1") && scene.contains("\"thickness\":6")) << scene;
         expect(fatal(window.choose("hole-"))) << "no click named a hole";
@@ -200,7 +200,7 @@ static UTest cases{"mstudio.part_designer", [] {
         expect(face.ends_with("· radius 4 mm")) << face;
         expect(window.get("/view", "selected").starts_with("object.plate/hole-")) << window.get("/view", "selected");
         const std::string before = read(project.document);
-        expect(window.act("value", "set_value", omui::Value{}.set("value", 5.0)).empty()) << "the dimension's field";
+        expect(window.act("dimension.value", "set_value", omui::Value{}.set("value", 5.0)).empty()) << "the dimension's field";
         expect(window.get("face.shown", "text").ends_with("· radius 5 mm")) << window.get("face.shown", "text");
         expect(read(project.document).contains("\"hole-radius\": 5"));
         expect(window.get("/view", "scene").contains("A5 5 ")) << "the plate on screen is cut with the new radius";
@@ -223,7 +223,7 @@ static UTest cases{"mstudio.part_designer", [] {
         for (const omui::Value& each : *parsed->list())
             if (each.get("id") && each.get("id")->as_string() == "p1") {
                 omui::Value item = each;
-                item.set("x", each.get("x")->as_f64() + 10).set("y", each.get("y")->as_f64() - 10);
+                item.set("x", each.get("x")->as_double() + 10).set("y", each.get("y")->as_double() - 10);
                 moved.push_back(std::move(item));
             }
         expect(window.act("sketch.points", "transform", omui::Value{}.set("items", omui::Value(std::move(moved))).set("what", "move")).empty());

@@ -93,30 +93,10 @@ inline constexpr std::string_view agent_presence_slot = "omui.presence";
 // An actor's colour: the theme's `agent` for the first, then hues apart from it, each readable on light and dark.
 [[nodiscard]] Color agent_ink(const Theme& theme, std::size_t hue);
 
-// Another participant at an address of any subject (D-160; the design 2026-12-20, O2): not only an interface node —
-// a document's object (`bounce/objects/ball`), a timeline's step, an asset. What shows that address (an outline's
-// row, a canvas's card, an editor's header) marks it, as the presence marks an interface node: in the actor's ink,
-// filled where it holds the place (a claim, what for said), a ring where it only has it selected.
-struct PresenceMark {
-    std::string actor;     // "agent:helper", as openas writes it
-    std::string address;   // where
-    std::string property;  // held: one property of it ("" all of it)
-    std::string intent;    // what for, as the claim says ("" not said)
-    bool        holds = false;
-    bool        subtree = false;  // held: the address and everything inside it
-    std::size_t hue = 0;   // its colour (agent_ink): the order it came in
-    friend bool operator==(const PresenceMark&, const PresenceMark&) = default;
-};
-// A mark in words: "helper holds value · tuning", "helper is here".
-[[nodiscard]] std::string mark_text(const PresenceMark& mark);
-// The marks of one address beside what shows it: a dot an actor in its ink (drawn with the theme in force), the
-// first one's words after them, "+N" for the rest; its label says every mark (what agents and screen readers read).
-// No marks: an empty element.
-[[nodiscard]] Element presence_marks(std::vector<PresenceMark> marks, std::string id = {});
-
 // ── Participants' marks (D-419) ──
 // Where another participant points, what they have selected, what they hold and where they type, as marks in the
-// coordinates of what draws them. How each looks is the theme's (`Theme::mark`, by participant, role and part), so an
+// coordinates of what draws them, or at an address of any subject (a document's object, a timeline's step, an asset)
+// beside what shows it. How each looks is the theme's (`Theme::mark`, by participant, role and part), so an
 // application changes it without a line of drawing; one that draws its own reads the same model.
 enum class MarkKind : std::uint8_t { pointer, selection, claim, focus };
 struct ParticipantMark {
@@ -125,16 +105,23 @@ struct ParticipantMark {
     std::string role;         // as the application gave it ("": none)
     std::size_t hue = 0;      // its colour (agent_ink): the order it came in
     Rect        box;          // a frame's; a pointer's hot spot is at its origin, at its middle when it has no size
-    std::string doing;        // what they are doing there, as its label says it
+    std::string address;      // where, in its subject
+    std::string property;     // held: one property of it ("" all of it)
+    bool        subtree = false;  // held: the address and everything inside it
+    std::string doing;        // what they are doing there (a claim's intent), as its label says it
     double      rested = 0;   // seconds since it last moved
     friend bool operator==(const ParticipantMark&, const ParticipantMark&) noexcept;  // defaulted in actors.cpp: GCC 16.1
 };
-// A mark in words: "ada points here · drag", "ada has this selected".
+// A mark in words: "ada points here · drag", "helper holds fill · a warmer roof", "ada has this selected".
 [[nodiscard]] std::string mark_said(const ParticipantMark& mark);
 // The theme's part for a mark's kind: "pointer", "selection", "claim", "focus".
 [[nodiscard]] std::string_view mark_part(MarkKind kind) noexcept;
 // Draws one mark (nothing where its part is hidden), its name by it and clear of the pointer's hot spot.
 void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label);
+// The marks of one address beside what shows it: a dot a participant in its ink, filled where it holds the place, a
+// ring where it only has it selected, the first one's words after them, "+N" for the rest; its label says every mark
+// (what agents and screen readers read). No marks: an empty element.
+[[nodiscard]] Element presence_marks(std::vector<ParticipantMark> marks, std::string id = {});
 // Where a drawer shows a target, in its own coordinates; none: not shown there.
 using MarkPlace = std::function<std::optional<Rect>(const meng::agent::Target& target, const meng::agent::Place* place)>;
 // Everyone else's than `self`'s: each one's pointer, selection and focus from the presence book at `now` (its clock),

@@ -82,7 +82,7 @@ omui::Element outline(Studio& studio, const Area& area) {
                                                                         // Pressing a node selects it: the request an agent would send.
                                                                         .on_activated =
                                                                             [&studio, address] {
-                                                                                (void)studio.ask(std::format(R"({{"op":"workbench.selection.set","addresses":[{}]}})",
+                                                                                (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::json::quote(studio.domain()),
                                                                                                              mlibs::json::quote(address)));
                                                                             },
                                                                         .label = std::format("{} {}", row.kind, row.label)}),
@@ -257,7 +257,7 @@ omui::Element manipulation(Studio& studio, const std::string& area_id, const std
              // A gesture began: what it takes is the person's selection, and its properties are held meanwhile.
              .on_grab =
                  [&studio, domain, placed, addresses, properties_of, grabbed](std::vector<std::string> ids, std::string what) {
-                     (void)studio.ask(std::format(R"({{"op":"workbench.selection.set","addresses":[{}]}})", addresses(ids)));
+                     (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::json::quote(domain), addresses(ids)));
                      *grabbed = what == "marquee" ? std::vector<std::string>{} : ids;
                      for (const std::string& id : *grabbed)
                          for (const std::string& property : properties_of(id))
@@ -270,7 +270,7 @@ omui::Element manipulation(Studio& studio, const std::string& area_id, const std
                          for (const std::string& property : properties_of(id))
                              (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{},"property":{}}})", mlibs::json::quote(domain),
                                                           mlibs::json::quote(placed->at(id).address), mlibs::json::quote(property)));
-                     if (what == "marquee") (void)studio.ask(std::format(R"({{"op":"workbench.selection.set","addresses":[{}]}})", addresses(chosen.peek())));
+                     if (what == "marquee") (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::json::quote(domain), addresses(chosen.peek())));
                  }}));
         return out;
     });
@@ -469,7 +469,7 @@ omui::Element preview(Studio& studio, const Area& area) {
                  auto parsed = mlibs::json::Document::parse(found.data.empty() ? std::string_view("{}") : std::string_view(found.data), "at");
                  if (!found.done || !parsed) return false;
                  const auto address = parsed->root()["address"].text();
-                 (void)studio.ask(std::format(R"({{"op":"workbench.selection.set","addresses":[{}]}})", address ? mlibs::json::quote(*address) : std::string()));
+                 (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::json::quote(studio.domain()), address ? mlibs::json::quote(*address) : std::string()));
                  context.stop();
                  return true;
              }});

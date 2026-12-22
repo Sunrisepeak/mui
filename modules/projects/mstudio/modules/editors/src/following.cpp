@@ -448,7 +448,7 @@ struct Following::Impl {
             selection = chosen;
             std::string addresses;
             for (const std::string& address : chosen) addresses += std::format("{}{}", addresses.empty() ? "" : ",", json_text(address));
-            ask(std::format(R"({{"op":"workbench.selection.set","addresses":[{}]}})", addresses), [](const Gathered&) {});
+            ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", json_text(studio.domain()), addresses), [](const Gathered&) {});
         }
         if (rule().claims && rule().clock) {
             const double at = rule().clock();
@@ -481,14 +481,10 @@ struct Following::Impl {
                 const auto actor = openas::parse(who);
                 if (!actor || who == me) continue;
                 others.insert(who);
-                std::vector<std::string> addresses;
-                std::string listed;
-                for (const auto& address : each["selection"].items()) {
-                    addresses.push_back(address.text().value_or(""));
-                    listed += std::format("{}{}", listed.empty() ? "" : ",", json_text(addresses.back()));
-                }
-                if (studio.workbench().selection(who) != addresses)
-                    agent::SubjectSession({&studio.workbench()}, {.actor = *actor}).request(std::format(R"({{"op":"workbench.selection.set","addresses":[{}]}})", listed), [](std::string_view) {});
+                // Their selection as the authority has it, into the book here.
+                std::vector<agent::Target> chosen;
+                for (const auto& address : each["selection"].items()) chosen.push_back({studio.domain(), address.text().value_or("")});
+                rule().presence->select(who, std::move(chosen), rule().clock ? rule().clock() : 0);
                 if (!rule().claims || !rule().clock) continue;
                 for (const auto& claim : each["claims"].items())
                     (void)rule().claims->claim({.part = claim["part"].text().value_or(""), .property = claim["property"].text().value_or(""), .subtree = claim["subtree"].boolean().value_or(false),

@@ -1021,6 +1021,8 @@ bool session_request(std::string_view op) noexcept {
 }
 
 void SubjectSession::pointed_by(Subject& subject, const Request& request) {
+    // A person points where their editor says they do (`point`): their tools read for them what they are not looking at.
+    if (options_.actor.kind == openas::Kind::person) return;
     // The place a design's facet or write reaches, else the `node` or `at` the request names (a word, not a position).
     std::string address;
     if (design_request(request.op)) address = request["at"].text().value_or(request["of"].text().value_or(""));

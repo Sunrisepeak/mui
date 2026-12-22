@@ -195,7 +195,7 @@ omui::Element viewport(Studio& studio, const Area& area) {
             const omui::Value* item = event.get("item");
             const std::string object = item && item->type() == omui::Value::Type::text ? std::string(item->as_string()) : std::string();
             const auto found = shown->find(object.starts_with("object.") ? std::string_view(object).substr(7) : std::string_view(object));
-            (void)studio.ask(std::format(R"({{"op":"workbench.selection.set","addresses":[{}]}})",
+            (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::json::quote(studio.domain()),
                                          found == shown->end() ? std::string() : mlibs::json::quote(found->second.address)));
         });
         out.push_back(omui::box({.id = std::format("viewport.{}.frame", id_of(area_id)), .min_height = 160, .grow = 1}, {std::move(view)}));

@@ -112,5 +112,7 @@ static UTest cases{"meng.agent.presence", [] {
         expect(ask(bo, R"({"op":"presence","actor":"person:alice","answer":"yes"})").contains("a1"));
         agent::SubjectSession alice({&board}, {.actor = {openas::Kind::person, "alice", {}}, .presence = book});
         expect(ask(alice, R"({"op":"presence"})").contains("a1")) << "their own";
+        expect(ask(alice, R"({"op":"board.set","at":"z9","value":"y"})").contains("\"exitCode\":0"));
+        expect(book->of("person:alice")->pointer->target.at == "a1") << "a person's pointer is where their editor says they point";
     };
 }};

@@ -156,6 +156,8 @@ struct AuthorityOptions {
     std::shared_ptr<Approvals> approvals;
     std::shared_ptr<control::Levels> levels;
     std::function<double()> clock;
+    // Where the participants are (meng.agent:presence), the owner's book: a remote one points and selects in it.
+    std::shared_ptr<Presence> presence;
     // How long a handshake may take before the connection is given up.
     std::chrono::milliseconds wait{5000};
 };

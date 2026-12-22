@@ -1,7 +1,7 @@
 import { defineOps } from "mlibs/define";
 
 const of = { name: "of", type: "string", doc: "the picture they are in: a document (none: the first node's)", optional: true } as const;
-const nodes = { name: "nodes", type: "json", doc: "their addresses (none: what the person at the window has selected)", optional: true } as const;
+const nodes = { name: "nodes", type: "json", doc: "their addresses (the align view hands the person's selection; none: nothing to line up)", optional: true } as const;
 const subject = { name: "subject", type: "string", doc: "the domain (none: `document`)", optional: true } as const;
 
 export default defineOps({

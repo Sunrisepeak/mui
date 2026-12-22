@@ -10,7 +10,7 @@ export default defineOps({
       examples: [{ op: "audit.run", of: "poster" }],
     },
     {
-      name: "audit.show", effect: "reversible", summary: "Select a finding's node, so that every editor shows it", result: "json", undo: "the answer's `undo`",
+      name: "audit.show", effect: "read", summary: "Point a finding out: its node selected as the plugin's own, so that every editor marks it", result: "json",
       params: [{ name: "at", type: "string", doc: "the node" }],
       examples: [{ op: "audit.show", at: "poster/objects/faint" }],
     },

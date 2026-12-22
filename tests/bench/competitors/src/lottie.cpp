@@ -18,6 +18,7 @@ import mcpplibs.cmdline;
 import mlibs.math;
 import mlibs.geom;
 import hanim.lottie;
+import mlibs.image;
 import mlibs.json;
 import mrender.raster;
 import mrender.vector;
@@ -146,11 +147,36 @@ int compare(const std::filesystem::path& dir) {
     return 0;
 }
 
+// One picture of three: hanim's, the other player's and, white, the pixels further apart than the corpus allows.
+std::expected<void, std::string> beside(const mrender::raster::Surface& ours, std::span<const std::uint8_t> theirs, const std::filesystem::path& path) {
+    const int width = ours.width(), height = ours.height();
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(width) * 3 * height * 4, 255);
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x) {
+            const auto mine = ours.at(x, y);
+            const std::uint8_t* given = theirs.data() + (static_cast<std::size_t>(y) * width + x) * 4;
+            const std::array<int, 4> own{mine.r, mine.g, mine.b, mine.a};
+            int difference = 0;
+            for (int channel = 0; channel < 4; ++channel) difference = std::max(difference, std::abs(own[channel] - given[channel]));
+            std::uint8_t* row = pixels.data() + static_cast<std::size_t>(y) * width * 3 * 4;
+            // Over a middle grey, so what either leaves transparent shows.
+            for (int channel = 0; channel < 3; ++channel) {
+                row[x * 4 + channel] = static_cast<std::uint8_t>(own[channel] + 128 * (255 - own[3]) / 255);
+                row[(width + x) * 4 + channel] = static_cast<std::uint8_t>(given[channel] + 128 * (255 - given[3]) / 255);
+                row[(2 * width + x) * 4 + channel] = difference > 64 ? 255 : 0;
+            }
+        }
+    if (const auto saved = mlibs::image::save_png(path, {pixels.data(), width * 3, height, width * 3 * 4, mlibs::image::Alpha::straight}); !saved)
+        return std::unexpected(std::format("cannot write {}", path.string()));
+    return {};
+}
+
 // A Lottie corpus beside ThorVG (py/lottie_corpus.py wrote DIR: each file's frames as ThorVG draws them and a manifest):
 // each file read by mlibs.lottie, mapped by hanim.lottie and drawn at the same frames and size by mrender's CPU
-// renderer. A frame agrees when at most 1 % of its pixels have a premultiplied channel more than 64 of 255 from
+// renderer. With `pictures`, each frame apart is written there: hanim's, ThorVG's and where they differ, side by side.
+// A frame agrees when at most 1 % of its pixels have a premultiplied channel more than 64 of 255 from
 // ThorVG's. One JSON line a file (its frames' pixels apart, hanim's refusals), then the corpus's.
-int corpus(const std::filesystem::path& thorvg, const std::filesystem::path& files) {
+int corpus(const std::filesystem::path& thorvg, const std::filesystem::path& files, const std::filesystem::path& pictures) {
     const auto manifest_text = read(thorvg / "manifest.json");
     if (!manifest_text) {
         std::println(std::cerr, "omui-bench-lottie: no {}", (thorvg / "manifest.json").string());
@@ -195,6 +221,9 @@ int corpus(const std::filesystem::path& thorvg, const std::filesystem::path& fil
                 }
             const bool agrees = off * 100 <= static_cast<std::size_t>(width) * height;
             ++frames, within += agrees, agreeing += agrees;
+            if (!agrees && !pictures.empty())
+                if (const auto kept = beside(surface, *theirs, pictures / std::format("{}.{}.png", std::filesystem::path(file).stem().string(), index - 1)); !kept)
+                    std::println(std::cerr, "omui-bench-lottie: {}", kept.error());
             apart += std::format("{}{:.3f}", apart.empty() ? "" : ",", 100.0 * off / (static_cast<double>(width) * height));
         }
         std::println(R"({{"file":"{}","frames_within":{},"percent_apart":[{}],"refusals":{}}})", file, agreeing, apart, scene.refused.size());
@@ -210,7 +239,7 @@ int main(int argc, char** argv) {
     using mcpplibs::cmdline::App, mcpplibs::cmdline::Option;
     const auto line = App("omui-bench-lottie")
         .description("hanim playing the animation Lottie's players play")
-        .option(Option("out").takes_value().value_name("DIR").help("where the animation, the document and frame 60 go"))
+        .option(Option("out").takes_value().value_name("DIR").help("where the animation, the document and frame 60 go; with --corpus: the frames apart as pictures"))
         .option(Option("runs").value_type<int>().help("passes over the 120 frames, after one to warm up (default 3)"))
         .option(Option("compare").takes_value().value_name("DIR").help("frame 60 of each player beside hanim's"))
         .option(Option("corpus").takes_value().value_name("DIR").help("a corpus's frames as ThorVG drew them (py/lottie_corpus.py) beside hanim.lottie's"))
@@ -223,7 +252,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     if (const auto dir = parsed->value("compare")) return compare(*dir);
-    if (const auto dir = parsed->value("corpus")) return corpus(*dir, parsed->value("files").value_or("."));
+    if (const auto dir = parsed->value("corpus")) return corpus(*dir, parsed->value("files").value_or("."), parsed->value("out").value_or(""));
     const std::filesystem::path out = parsed->value("out").value_or("");
     if (out.empty()) {
         std::println(std::cerr, "omui-bench-lottie: --out DIR (omui-bench-lottie --help)");

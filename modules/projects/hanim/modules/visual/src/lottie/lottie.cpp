@@ -506,7 +506,7 @@ struct Mapper {
                         item.transform = transform(kind.transform);
                         item.start_opacity = scalar(kind.start_opacity, "the first copy's opacity", 100);
                         item.end_opacity = scalar(kind.end_opacity, "the last copy's opacity", 100);
-                        item.above = kind.composite.value_or(1) != 2;
+                        item.above = kind.composite.value_or(1) == 2;
                     } else {
                         refuse(shape.at, std::format("a shape of type `{}` ({})", shape.type, shape.name.empty() ? "unnamed" : shape.name),
                                "hanim draws groups, paths, rectangles, ellipses, stars, fills, strokes, gradients, trims and repeaters: "
@@ -860,7 +860,9 @@ std::vector<Op> plan(const Group& group, double frame, std::vector<PathContour>&
                 repeater.growth = {growth[0] / 100, growth[1] / 100};
                 repeater.anchor = {anchor[0], anchor[1]};
                 repeater.first_opacity = at(item.start_opacity, frame) / 100;
-                repeater.last_opacity = at(item.end_opacity, frame) / 100;
+                // The end's opacity is the one after the last copy's, as After Effects fades them (Skottie's note).
+                const double count = std::max(1.0, std::ceil(repeater.copies));
+                repeater.last_opacity = repeater.first_opacity + (at(item.end_opacity, frame) / 100 - repeater.first_opacity) * (count - 1) / count;
                 repeater.later_above = item.above;
                 Op op{.item = &item, .child = std::move(ops), .copies = repeat(repeater)};
                 // What comes after sees every copy's geometry.
@@ -997,22 +999,28 @@ std::size_t paints(const std::vector<Op>& ops) {
     return count;
 }
 
+void draw_ops(const std::vector<Op>& ops, double frame, double opacity, mrender::DisplayList& list);
+
+// A group's or a copy's drawing at `opacity`. Its opacity is the whole's, not each paint's (the shapes of a group at
+// one half do not show one another): several paints are laid apart and composited at it, one takes it on itself.
+void draw_together(const std::vector<Op>& ops, const mrender::Affine& matrix, double frame, double opacity, mrender::DisplayList& list) {
+    if (opacity <= 0) return;
+    const bool layered = opacity < 1 && paints(ops) > 1;
+    if (layered) list.push_layer(static_cast<float>(opacity), mrender::BlendMode::normal);
+    list.push_transform(matrix);
+    draw_ops(ops, frame, layered ? 1 : opacity, list);
+    list.pop_transform();
+    if (layered) list.pop_layer();
+}
+
 void draw_ops(const std::vector<Op>& ops, double frame, double opacity, mrender::DisplayList& list) {
     // The last item is drawn first: the first in the list is on top.
     for (std::size_t index = ops.size(); index-- > 0;) {
         const Op& op = ops[index];
         switch (op.item->kind) {
-            case Kind::group:
-                list.push_transform(single(op.matrix));
-                draw_ops(op.child, frame, opacity * op.opacity, list);
-                list.pop_transform();
-                break;
+            case Kind::group: draw_together(op.child, single(op.matrix), frame, opacity * op.opacity, list); break;
             case Kind::repeater:
-                for (const RepeatedCopy& copy : op.copies) {
-                    list.push_transform(visual::copy_matrix(copy));
-                    draw_ops(op.child, frame, opacity * copy.opacity, list);
-                    list.pop_transform();
-                }
+                for (const RepeatedCopy& copy : op.copies) draw_together(op.child, visual::copy_matrix(copy), frame, opacity * copy.opacity, list);
                 break;
             default: paint(op, frame, opacity, list); break;
         }

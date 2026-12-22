@@ -706,7 +706,7 @@ public:
                 return std::nullopt;
             if (!required_property(node, "o", "the copies' offset", repeater.offset))
                 return std::nullopt;
-            repeater.composite = integer(node["m"], "`m` (1 above, 2 below)");
+            repeater.composite = integer(node["m"], "`m` (1 the later copies below, 2 above)");
             if (const Node each = node["tr"]) {
                 if (!object(each, "`tr` (each copy's transform)"))
                     return std::nullopt;

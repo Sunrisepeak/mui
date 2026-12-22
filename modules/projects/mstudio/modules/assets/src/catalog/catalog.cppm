@@ -5,22 +5,28 @@ export module mstudio.assets:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace mstudio::assets::catalog::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "2039\0" "" R"words(the file: PNG, WebP or JPEG for an image; OpenType (.otf, .ttf) for a font; SVG for a drawing; Lottie (.json) for an animation; glTF (.glb, or a .gltf holding its buffers) for a scene; WAV for a sound; WebM (VP9) for a film, in Meng Studio's programits licence, an SPDX identifier (CC0-1.0, OFL-1.1, LicenseRef-…)its id: letters, digits, '-' and '_' (none: the file's name without its extension)who made itthe importer's settings, kept with the origin (none: {})a generator's output: {model, prompt, seed, request} — kept as its origin, with the agent that asked; it waits for a person's reviewan image's `max_side` (its longer side at most, halved until within); `platforms`: each platform's (desktop, web, mobile) `max_side` and `format` (png, webp) for an image{"$format":"asset@1","asset":{…}}, as asset.get answers itwhose commits (the one worked on when absent)at most this many (50)what this state of the assets isletters, digits, - _ . /a branch, a tag, a commita branch, a tag or a commitdrop changes not committedwith a branch: the commit to put it at (what the undo of a merge asks)changes not committed to have there besides, path → text (what an undo puts back)path → the hash its text has now, as an answer gave it; refused as a conflict where one is another by nowa commit (the branch's last when absent)a commit (none: the project as it is)letters, digits, - _ . /a branch, a tag, a committhe rules, in order, the first a branch matches its own: [{"branches":"main"},{"branches":"*","days":30}] (none: read it)list what would be taken, take nothingAn import answers the description and `undo`. The same file with the same settings gives the same content hash and the same description, wherever it is imported.asset.history.retention with `keep` sets the policy (the commits it retains are counted); asset.collect with `dry_run` lists the blocks no retained history names and their bytes; without it they are taken out and the collection recorded. Every retained commit still switches in, its blocks byte for byte.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace mstudio::assets::catalog::carried
+
 export namespace mstudio::assets::catalog {
 
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_get{{
     {"id", "string", "", false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_asset_import{{
-    {"file", "path", "the file: PNG, WebP or JPEG for an image; OpenType (.otf, .ttf) for a font; SVG for a drawing; Lottie (.json) for an animation; glTF (.glb, or a .gltf holding its buffers) for a scene; WAV for a sound; WebM (VP9) for a film, in Meng Studio's program", false},
-    {"license", "string", "its licence, an SPDX identifier (CC0-1.0, OFL-1.1, LicenseRef-…)", false},
-    {"id", "string", "its id: letters, digits, '-' and '_' (none: the file's name without its extension)", true},
-    {"author", "string", "who made it", true},
-    {"settings", "json", "the importer's settings, kept with the origin (none: {})", true},
-    {"generated", "json", "a generator's output: {model, prompt, seed, request} — kept as its origin, with the agent that asked; it waits for a person's review", true},
+    {"file", "path", std::string_view{carried::words + 0, 249}, false},
+    {"license", "string", std::string_view{carried::words + 249, 66}, false},
+    {"id", "string", std::string_view{carried::words + 315, 82}, true},
+    {"author", "string", std::string_view{carried::words + 397, 11}, true},
+    {"settings", "json", std::string_view{carried::words + 408, 56}, true},
+    {"generated", "json", std::string_view{carried::words + 464, 134}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_settings{{
     {"id", "string", "", false},
-    {"settings", "json", "an image's `max_side` (its longer side at most, halved until within); `platforms`: each platform's (desktop, web, mobile) `max_side` and `format` (png, webp) for an image", false},
+    {"settings", "json", std::string_view{carried::words + 598, 170}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_derive{{
     {"id", "string", "", false},
@@ -39,42 +45,42 @@ inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset
     {"id", "string", "", false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_put{{
-    {"description", "json", "{\"$format\":\"asset@1\",\"asset\":{…}}, as asset.get answers it", false},
+    {"description", "json", std::string_view{carried::words + 768, 60}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_references{{
     {"id", "string", "", false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history{{
-    {"branch", "string", "whose commits (the one worked on when absent)", true},
-    {"limit", "integer", "at most this many (50)", true},
+    {"branch", "string", std::string_view{carried::words + 828, 45}, true},
+    {"limit", "integer", std::string_view{carried::words + 873, 22}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_history_commit{{
-    {"message", "string", "what this state of the assets is", false},
+    {"message", "string", std::string_view{carried::words + 895, 32}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_branch{{
-    {"name", "string", "letters, digits, - _ . /", false},
-    {"at", "string", "a branch, a tag, a commit", true},
+    {"name", "string", std::string_view{carried::words + 927, 24}, false},
+    {"at", "string", std::string_view{carried::words + 951, 25}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_asset_history_switch{{
-    {"to", "string", "a branch, a tag or a commit", false},
-    {"force", "bool", "drop changes not committed", true},
-    {"at", "string", "with a branch: the commit to put it at (what the undo of a merge asks)", true},
-    {"texts", "json", "changes not committed to have there besides, path → text (what an undo puts back)", true},
-    {"expects", "json", "path → the hash its text has now, as an answer gave it; refused as a conflict where one is another by now", true},
+    {"to", "string", std::string_view{carried::words + 976, 27}, false},
+    {"force", "bool", std::string_view{carried::words + 1003, 26}, true},
+    {"at", "string", std::string_view{carried::words + 1029, 70}, true},
+    {"texts", "json", std::string_view{carried::words + 1099, 83}, true},
+    {"expects", "json", std::string_view{carried::words + 1182, 107}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_diff{{
-    {"from", "string", "a commit (the branch's last when absent)", true},
-    {"to", "string", "a commit (none: the project as it is)", true},
+    {"from", "string", std::string_view{carried::words + 1289, 40}, true},
+    {"to", "string", std::string_view{carried::words + 1329, 37}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_asset_history_tag{{
-    {"name", "string", "letters, digits, - _ . /", false},
-    {"at", "string", "a branch, a tag, a commit", true},
+    {"name", "string", std::string_view{carried::words + 1366, 24}, false},
+    {"at", "string", std::string_view{carried::words + 1390, 25}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_history_retention{{
-    {"keep", "json", "the rules, in order, the first a branch matches its own: [{\"branches\":\"main\"},{\"branches\":\"*\",\"days\":30}] (none: read it)", true},
+    {"keep", "json", std::string_view{carried::words + 1415, 121}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_asset_collect{{
-    {"dry_run", "bool", "list what would be taken, take nothing", true},
+    {"dry_run", "bool", std::string_view{carried::words + 1536, 38}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_asset_list{{
     "{\"op\":\"asset.list\"}",
@@ -162,8 +168,8 @@ inline constexpr std::array<std::string_view, 3> steps_keep_and_collect{{
     "{\"op\":\"asset.collect\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{{
-    {"import-an-image", "Import an image with its licence, read its description back, and see that it is not reviewed yet", steps_import_an_image, "An import answers the description and `undo`. The same file with the same settings gives the same content hash and the same description, wherever it is imported."},
-    {"keep-and-collect", "Say which branches the assets' history keeps, see what a collection would take, then take it", steps_keep_and_collect, "asset.history.retention with `keep` sets the policy (the commits it retains are counted); asset.collect with `dry_run` lists the blocks no retained history names and their bytes; without it they are taken out and the collection recorded. Every retained commit still switches in, its blocks byte for byte."},
+    {"import-an-image", "Import an image with its licence, read its description back, and see that it is not reviewed yet", steps_import_an_image, std::string_view{carried::words + 1574, 161}},
+    {"keep-and-collect", "Say which branches the assets' history keeps, see what a collection would take, then take it", steps_keep_and_collect, std::string_view{carried::words + 1735, 304}},
 }};
 inline constexpr meng::agent::control::Guide guide{"A project's assets: images, fonts, drawings, animations and scenes imported into their working form (PNG, OpenType, SVG, Lottie, glTF), each described by `asset@1` — its identity, its content's hash, where it came from, its licence and author, whether a person has looked at it — with the content kept once, by its hash, beside the history.", guide_tasks};
 }  // namespace mstudio::assets::catalog

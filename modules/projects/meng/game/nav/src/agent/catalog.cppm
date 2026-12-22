@@ -5,67 +5,73 @@ export module meng.nav.agent:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace meng::nav::agent::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "2812\0" "" R"words(the walker's id (every one when none is given)every walker: the most bytes of answer; walkers are left out from the last, and `more` says how many[x, y, z][x, y, z][x, y, z][x, y, z], how far to look each way (2, 4, 2 when none is given)[x, y, z][x, y, z][[x, y, z], …][i, j, k, …], three indices of points a trianglethe walker's radius (0.4 m when none is given)its height (1.8 m)the highest step it climbs (0.4 m)the steepest slope it walks, radians (0.785: 45°)[x, y, z]m (0.4 when none is given)m/s (3.5 when none is given)the walker's idthe walker's id[x, y, z]; none: stop where it iscylinder (the default: `at` its base) or box (`at` its centre)[x, y, z]cylinder: m (0.5)cylinder: m (2)box: [x, y, z], its half extentsan obstacle's id: taken away[x, y, z][x, y, z]how near the mesh each end is (0.5 m)true when none is givena link's id: taken awayhow many (1 when none is given)the frame to return tohow far ahead (1 when none is given)Ask `subjects` first: the subject `nav` says what it can do (observation within a budget, control, time, preview) and what it cannot yet (causes, the source of what it puts out, history). `nav.observe` gives the frame, the mesh's tiles and polygons, how many walkers are going which way, and how many obstacles and links there are. Ask the way before sending anyone: `nav.path` says whether it reaches (or ends as near as it can), its corners and its length; `nav.ray` whether a straight walk gets there and where it stops. A place off the mesh is refused, and `nav.nearest` finds the mesh near it. A refusal says why and what to ask instead (a walker or obstacle that is not there, a place off the mesh, steps out of range): do not repeat it.`nav.add` a walker, then `nav.target` it: its path is planned whole at once, and the answer says how it is going (`walking`, or `unreachable` when it can only get near). `nav.step` plays the crowd on; `nav.where` reads each walker's place, how it is going and the corners it steers for next (within a `budget` for many walkers). `arrived` is within its radius of the target. A walker across a link reads `crossing`; one whose ground was built away reads `off_mesh` and waits. The same requests give the same hash: run a sequence twice and compare.To change the ground, `nav.obstacle` (a cylinder or a box; `remove` takes one away) or `nav.link` (a jump or a ladder between two places; `remove` too): only the tiles they touch are built again, and walkers whose way they cross plan again in the next step. Ask `nav.path` again to see the effect. Before changing anything, `nav.branch` says what would be some steps ahead (a walker sent first if one is given), the world itself untouched, and its hash is the hash of the same steps played.To try otherwise after the fact, `nav.seek` back to a frame within the history kept.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace meng::nav::agent::carried
+
 export namespace meng::nav::agent {
 
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_nav_where{{
-    {"walker", "integer", "the walker's id (every one when none is given)", true},
-    {"budget", "integer", "every walker: the most bytes of answer; walkers are left out from the last, and `more` says how many", true},
+    {"walker", "integer", std::string_view{carried::words + 0, 46}, true},
+    {"budget", "integer", std::string_view{carried::words + 46, 100}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_nav_path{{
-    {"from", "json", "[x, y, z]", false},
-    {"to", "json", "[x, y, z]", false},
+    {"from", "json", std::string_view{carried::words + 146, 9}, false},
+    {"to", "json", std::string_view{carried::words + 155, 9}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_nav_nearest{{
-    {"at", "json", "[x, y, z]", false},
-    {"reach", "json", "[x, y, z], how far to look each way (2, 4, 2 when none is given)", true},
+    {"at", "json", std::string_view{carried::words + 164, 9}, false},
+    {"reach", "json", std::string_view{carried::words + 173, 64}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_nav_ray{{
-    {"from", "json", "[x, y, z]", false},
-    {"to", "json", "[x, y, z]", false},
+    {"from", "json", std::string_view{carried::words + 237, 9}, false},
+    {"to", "json", std::string_view{carried::words + 246, 9}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_nav_build{{
-    {"points", "json", "[[x, y, z], …]", false},
-    {"corners", "json", "[i, j, k, …], three indices of points a triangle", false},
-    {"radius", "number", "the walker's radius (0.4 m when none is given)", true},
-    {"height", "number", "its height (1.8 m)", true},
-    {"climb", "number", "the highest step it climbs (0.4 m)", true},
-    {"slope", "number", "the steepest slope it walks, radians (0.785: 45°)", true},
+    {"points", "json", std::string_view{carried::words + 255, 16}, false},
+    {"corners", "json", std::string_view{carried::words + 271, 50}, false},
+    {"radius", "number", std::string_view{carried::words + 321, 46}, true},
+    {"height", "number", std::string_view{carried::words + 367, 18}, true},
+    {"climb", "number", std::string_view{carried::words + 385, 34}, true},
+    {"slope", "number", std::string_view{carried::words + 419, 50}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_nav_add{{
-    {"at", "json", "[x, y, z]", false},
-    {"radius", "number", "m (0.4 when none is given)", true},
-    {"speed", "number", "m/s (3.5 when none is given)", true},
+    {"at", "json", std::string_view{carried::words + 469, 9}, false},
+    {"radius", "number", std::string_view{carried::words + 478, 26}, true},
+    {"speed", "number", std::string_view{carried::words + 504, 28}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_nav_remove{{
-    {"walker", "integer", "the walker's id", false},
+    {"walker", "integer", std::string_view{carried::words + 532, 15}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_nav_target{{
-    {"walker", "integer", "the walker's id", false},
-    {"to", "json", "[x, y, z]; none: stop where it is", true},
+    {"walker", "integer", std::string_view{carried::words + 547, 15}, false},
+    {"to", "json", std::string_view{carried::words + 562, 33}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_nav_obstacle{{
-    {"shape", "string", "cylinder (the default: `at` its base) or box (`at` its centre)", true, "cylinder box"},
-    {"at", "json", "[x, y, z]", true},
-    {"radius", "number", "cylinder: m (0.5)", true},
-    {"height", "number", "cylinder: m (2)", true},
-    {"half", "json", "box: [x, y, z], its half extents", true},
-    {"remove", "integer", "an obstacle's id: taken away", true},
+    {"shape", "string", std::string_view{carried::words + 595, 62}, true, "cylinder box"},
+    {"at", "json", std::string_view{carried::words + 657, 9}, true},
+    {"radius", "number", std::string_view{carried::words + 666, 17}, true},
+    {"height", "number", std::string_view{carried::words + 683, 15}, true},
+    {"half", "json", std::string_view{carried::words + 698, 32}, true},
+    {"remove", "integer", std::string_view{carried::words + 730, 28}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_nav_link{{
-    {"from", "json", "[x, y, z]", true},
-    {"to", "json", "[x, y, z]", true},
-    {"radius", "number", "how near the mesh each end is (0.5 m)", true},
-    {"both_ways", "boolean", "true when none is given", true},
-    {"remove", "integer", "a link's id: taken away", true},
+    {"from", "json", std::string_view{carried::words + 758, 9}, true},
+    {"to", "json", std::string_view{carried::words + 767, 9}, true},
+    {"radius", "number", std::string_view{carried::words + 776, 37}, true},
+    {"both_ways", "boolean", std::string_view{carried::words + 813, 23}, true},
+    {"remove", "integer", std::string_view{carried::words + 836, 23}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_nav_step{{
-    {"steps", "integer", "how many (1 when none is given)", true},
+    {"steps", "integer", std::string_view{carried::words + 859, 31}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_nav_seek{{
-    {"frame", "integer", "the frame to return to", false},
+    {"frame", "integer", std::string_view{carried::words + 890, 22}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_nav_branch{{
-    {"steps", "integer", "how far ahead (1 when none is given)", true},
+    {"steps", "integer", std::string_view{carried::words + 912, 36}, true},
     {"walker", "integer", "", true},
     {"to", "json", "", true},
 }};
@@ -170,10 +176,10 @@ inline constexpr std::array<std::string_view, 3> steps_go_back_and_try_otherwise
     "{\"op\":\"nav.observe\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 4> guide_tasks{{
-    {"find-the-way", "Read the mesh, then the way between two places and how far a straight walk gets", steps_find_the_way, "Ask `subjects` first: the subject `nav` says what it can do (observation within a budget, control, time, preview) and what it cannot yet (causes, the source of what it puts out, history). `nav.observe` gives the frame, the mesh's tiles and polygons, how many walkers are going which way, and how many obstacles and links there are. Ask the way before sending anyone: `nav.path` says whether it reaches (or ends as near as it can), its corners and its length; `nav.ray` whether a straight walk gets there and where it stops. A place off the mesh is refused, and `nav.nearest` finds the mesh near it. A refusal says why and what to ask instead (a walker or obstacle that is not there, a place off the mesh, steps out of range): do not repeat it."},
-    {"send-a-walker", "Add a walker, send it, step the crowd and read where it got to", steps_send_a_walker, "`nav.add` a walker, then `nav.target` it: its path is planned whole at once, and the answer says how it is going (`walking`, or `unreachable` when it can only get near). `nav.step` plays the crowd on; `nav.where` reads each walker's place, how it is going and the corners it steers for next (within a `budget` for many walkers). `arrived` is within its radius of the target. A walker across a link reads `crossing`; one whose ground was built away reads `off_mesh` and waits. The same requests give the same hash: run a sequence twice and compare."},
-    {"block-and-see", "Ask what an obstacle would do before placing it: a branch ahead, then the obstacle and the path again", steps_block_and_see, "To change the ground, `nav.obstacle` (a cylinder or a box; `remove` takes one away) or `nav.link` (a jump or a ladder between two places; `remove` too): only the tiles they touch are built again, and walkers whose way they cross plan again in the next step. Ask `nav.path` again to see the effect. Before changing anything, `nav.branch` says what would be some steps ahead (a walker sent first if one is given), the world itself untouched, and its hash is the hash of the same steps played."},
-    {"go-back-and-try-otherwise", "Step on, return to an earlier frame and run from there as a new branch", steps_go_back_and_try_otherwise, "To try otherwise after the fact, `nav.seek` back to a frame within the history kept."},
+    {"find-the-way", "Read the mesh, then the way between two places and how far a straight walk gets", steps_find_the_way, std::string_view{carried::words + 948, 743}},
+    {"send-a-walker", "Add a walker, send it, step the crowd and read where it got to", steps_send_a_walker, std::string_view{carried::words + 1691, 547}},
+    {"block-and-see", "Ask what an obstacle would do before placing it: a branch ahead, then the obstacle and the path again", steps_block_and_see, std::string_view{carried::words + 2238, 490}},
+    {"go-back-and-try-otherwise", "Step on, return to an earlier frame and run from there as a new branch", steps_go_back_and_try_otherwise, std::string_view{carried::words + 2728, 84}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Build a navigation mesh from triangles, ask paths, rays and the nearest place on it, add walkers and send them, place obstacles and links, step the crowd, return to a frame, and ask what would be. A place is metres, `[x, y, z]` with y up. Why a walker went where it went as a record (who sent it, which walker made it step aside, why its path was planned again) comes with the kernels' record of causes. Bodies of a 3D rigid world are not seen by the crowd unless placed here as obstacles.", guide_tasks};
 }  // namespace meng::nav::agent

@@ -5,62 +5,68 @@ export module omui.agent:generate;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace omui::agent::generate::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "3298\0" "" R"words(a surface generate.surfaces namesa view document ({"omui": "0.1", "view": {…}})code that makes the document (limited, all), with languagethe code's language: tsa piece kept for reuse (generate.pieces), drafted again for this surfacerun it as a job: answered at once with its handle (job.status, job.cancel); the interface runs on meanwhilewith background: commit the draft as soon as it is prepared (decided as generate.commit is, then)a draft generate.draft answereda draft generate.draft answeredcommit though the surface has moved on since the draft was madea surface generate.surfaces namesa version generate.versions lists; 0 for nonea surface generate.surfaces namesA2UI messages: one, a list, or a string of JSON linesthe surface every A2UI surface goes into (default: the one named as its surfaceId)commit each draft at once (a stream shown as it comes)the last number already read (0: from the first kept)a surface generate.surfaces namesthe piece's name: lower-case words joined by _which version (default: the one shown)what it is fora piece generate.pieces listsa customization@1 document: {"$format": "customization@1", "customization": {"surfaces": {…}}}play on from the step shown (the first when none)play from this step (1 …)each step's time divided by this, ¼ to 4 (default 1)stay at the step shownshow this step (1 …) and stay therethe application as it ships againits show's sound on or off (off until turned on; where the application names one and its host plays it)a draft generate.draft answeredWhere an application lets generated interface in (D-144), `generate.surfaces` comes first: the places it may go, how open generation is (off, data, limited, all) and the limits. Off is an answer. Data means a view document and no verbs. Limited lists the components and verbs that may be used. These are the application's to decide: do not try to get around them.`generate.draft` takes a view document for a surface (or code, where the openness allows it). A refusal names every problem at its place: fix them all and draft again. When the person is to decide, `generate.preview` the draft and show them the pictures and the changes; nothing of it stays. `generate.commit` makes the draft the surface's next version, and `generate.versions` says who made each version. Undo takes a commit back to the version before.`generate.restore` goes to any version `generate.versions` lists (0 for none), as a new step that undo takes back.A node's id is how an agent, a test and the next edit name it (spec S-8); one taken from its text or place names another node, or none, once they change.generate.draft{"op":"generate.draft","surface":"extras","document":{"omui":"0.1","view":{"root":{"type":"button","props":{"text":"Go"}}}}}{"op":"generate.draft","surface":"extras","document":{"omui":"0.1","view":{"root":{"type":"button","id":"go","props":{"text":"Go"}}}}}A word outside the set is the default at run time: `justify: "space-between"` (CSS's spelling) lays a column out at its start.generate.draft{"op":"generate.draft","surface":"extras","document":{"omui":"0.1","view":{"root":{"type":"column","props":{"justify":"space-between"}}}}}{"op":"generate.draft","surface":"extras","document":{"omui":"0.1","view":{"root":{"type":"column","props":{"justify":"space_between"}}}}})words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace omui::agent::generate::carried
+
 export namespace omui::agent::generate {
 
 inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_generate_draft{{
-    {"surface", "string", "a surface generate.surfaces names", false},
-    {"document", "json", "a view document ({\"omui\": \"0.1\", \"view\": {…}})", true},
-    {"code", "string", "code that makes the document (limited, all), with language", true},
-    {"language", "string", "the code's language: ts", true},
-    {"piece", "string", "a piece kept for reuse (generate.pieces), drafted again for this surface", true},
-    {"background", "bool", "run it as a job: answered at once with its handle (job.status, job.cancel); the interface runs on meanwhile", true},
-    {"commit", "bool", "with background: commit the draft as soon as it is prepared (decided as generate.commit is, then)", true},
+    {"surface", "string", std::string_view{carried::words + 0, 33}, false},
+    {"document", "json", std::string_view{carried::words + 33, 48}, true},
+    {"code", "string", std::string_view{carried::words + 81, 58}, true},
+    {"language", "string", std::string_view{carried::words + 139, 23}, true},
+    {"piece", "string", std::string_view{carried::words + 162, 72}, true},
+    {"background", "bool", std::string_view{carried::words + 234, 107}, true},
+    {"commit", "bool", std::string_view{carried::words + 341, 97}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_preview{{
-    {"draft", "string", "a draft generate.draft answered", false},
+    {"draft", "string", std::string_view{carried::words + 438, 31}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_generate_commit{{
-    {"draft", "string", "a draft generate.draft answered", false},
-    {"over", "bool", "commit though the surface has moved on since the draft was made", true},
+    {"draft", "string", std::string_view{carried::words + 469, 31}, false},
+    {"over", "bool", std::string_view{carried::words + 500, 63}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_generate_restore{{
-    {"surface", "string", "a surface generate.surfaces names", false},
-    {"version", "integer", "a version generate.versions lists; 0 for none", false},
+    {"surface", "string", std::string_view{carried::words + 563, 33}, false},
+    {"version", "integer", std::string_view{carried::words + 596, 45}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_versions{{
-    {"surface", "string", "a surface generate.surfaces names", false},
+    {"surface", "string", std::string_view{carried::words + 641, 33}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_generate_a2ui{{
-    {"messages", "json", "A2UI messages: one, a list, or a string of JSON lines", false},
-    {"surface", "string", "the surface every A2UI surface goes into (default: the one named as its surfaceId)", true},
-    {"commit", "bool", "commit each draft at once (a stream shown as it comes)", true},
+    {"messages", "json", std::string_view{carried::words + 674, 53}, false},
+    {"surface", "string", std::string_view{carried::words + 727, 82}, true},
+    {"commit", "bool", std::string_view{carried::words + 809, 54}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_actions{{
-    {"since", "integer", "the last number already read (0: from the first kept)", true},
+    {"since", "integer", std::string_view{carried::words + 863, 53}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_generate_keep{{
-    {"surface", "string", "a surface generate.surfaces names", false},
-    {"name", "string", "the piece's name: lower-case words joined by _", false},
-    {"version", "integer", "which version (default: the one shown)", true},
-    {"doc", "string", "what it is for", true},
+    {"surface", "string", std::string_view{carried::words + 916, 33}, false},
+    {"name", "string", std::string_view{carried::words + 949, 46}, false},
+    {"version", "integer", std::string_view{carried::words + 995, 38}, true},
+    {"doc", "string", std::string_view{carried::words + 1033, 14}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_forget{{
-    {"name", "string", "a piece generate.pieces lists", false},
+    {"name", "string", std::string_view{carried::words + 1047, 29}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_import{{
-    {"document", "json", "a customization@1 document: {\"$format\": \"customization@1\", \"customization\": {\"surfaces\": {…}}}", false},
+    {"document", "json", std::string_view{carried::words + 1076, 96}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_generate_replay{{
-    {"play", "bool", "play on from the step shown (the first when none)", true},
-    {"from", "integer", "play from this step (1 …)", true},
-    {"speed", "number", "each step's time divided by this, ¼ to 4 (default 1)", true},
-    {"pause", "bool", "stay at the step shown", true},
-    {"at", "integer", "show this step (1 …) and stay there", true},
-    {"stop", "bool", "the application as it ships again", true},
-    {"sound", "bool", "its show's sound on or off (off until turned on; where the application names one and its host plays it)", true},
+    {"play", "bool", std::string_view{carried::words + 1172, 49}, true},
+    {"from", "integer", std::string_view{carried::words + 1221, 27}, true},
+    {"speed", "number", std::string_view{carried::words + 1248, 53}, true},
+    {"pause", "bool", std::string_view{carried::words + 1301, 22}, true},
+    {"at", "integer", std::string_view{carried::words + 1323, 37}, true},
+    {"stop", "bool", std::string_view{carried::words + 1360, 33}, true},
+    {"sound", "bool", std::string_view{carried::words + 1393, 103}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_generate_discard{{
-    {"draft", "string", "a draft generate.draft answered", false},
+    {"draft", "string", std::string_view{carried::words + 1496, 31}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_generate_surfaces{{
     "{\"op\":\"generate.surfaces\"}",
@@ -115,15 +121,15 @@ inline constexpr std::array<std::string_view, 2> steps_go_back_to_a_version{{
     "{\"op\":\"generate.restore\",\"surface\":\"extras\",\"version\":1}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{{
-    {"see-where-generation-may-go", "Read the places generated interface may go, how open generation is here and the limits", steps_see_where_generation_may_go, "Where an application lets generated interface in (D-144), `generate.surfaces` comes first: the places it may go, how open generation is (off, data, limited, all) and the limits. Off is an answer. Data means a view document and no verbs. Limited lists the components and verbs that may be used. These are the application's to decide: do not try to get around them."},
-    {"draft-preview-and-commit", "Draft a view document for a surface, show the person what it would make, and commit it as the surface's next version", steps_draft_preview_and_commit, "`generate.draft` takes a view document for a surface (or code, where the openness allows it). A refusal names every problem at its place: fix them all and draft again. When the person is to decide, `generate.preview` the draft and show them the pictures and the changes; nothing of it stays. `generate.commit` makes the draft the surface's next version, and `generate.versions` says who made each version. Undo takes a commit back to the version before."},
-    {"go-back-to-a-version", "Put a surface back to a version it had", steps_go_back_to_a_version, "`generate.restore` goes to any version `generate.versions` lists (0 for none), as a new step that undo takes back."},
+    {"see-where-generation-may-go", "Read the places generated interface may go, how open generation is here and the limits", steps_see_where_generation_may_go, std::string_view{carried::words + 1527, 363}},
+    {"draft-preview-and-commit", "Draft a view document for a surface, show the person what it would make, and commit it as the surface's next version", steps_draft_preview_and_commit, std::string_view{carried::words + 1890, 453}},
+    {"go-back-to-a-version", "Put a surface back to a version it had", steps_go_back_to_a_version, std::string_view{carried::words + 2343, 114}},
 }};
 inline constexpr std::array<std::string_view, 2> applies_explicit_ids{{"generate.draft", "generate.commit", }};
 inline constexpr std::array<std::string_view, 2> applies_closed_set_words{{"generate.draft", "generate.commit", }};
 inline constexpr std::array<meng::agent::control::Rule, 2> guide_rules{{
-    {"explicit-ids", "Every node a person or an agent operates has an explicit id.", "A node's id is how an agent, a test and the next edit name it (spec S-8); one taken from its text or place names another node, or none, once they change.", applies_explicit_ids, "generate.draft", "{\"op\":\"generate.draft\",\"surface\":\"extras\",\"document\":{\"omui\":\"0.1\",\"view\":{\"root\":{\"type\":\"button\",\"props\":{\"text\":\"Go\"}}}}}", "{\"op\":\"generate.draft\",\"surface\":\"extras\",\"document\":{\"omui\":\"0.1\",\"view\":{\"root\":{\"type\":\"button\",\"id\":\"go\",\"props\":{\"text\":\"Go\"}}}}}"},
-    {"closed-set-words", "A runtime property with a closed set takes its words only (spec V-5).", "A word outside the set is the default at run time: `justify: \"space-between\"` (CSS's spelling) lays a column out at its start.", applies_closed_set_words, "generate.draft", "{\"op\":\"generate.draft\",\"surface\":\"extras\",\"document\":{\"omui\":\"0.1\",\"view\":{\"root\":{\"type\":\"column\",\"props\":{\"justify\":\"space-between\"}}}}}", "{\"op\":\"generate.draft\",\"surface\":\"extras\",\"document\":{\"omui\":\"0.1\",\"view\":{\"root\":{\"type\":\"column\",\"props\":{\"justify\":\"space_between\"}}}}}"},
+    {"explicit-ids", "Every node a person or an agent operates has an explicit id.", std::string_view{carried::words + 2457, 153}, applies_explicit_ids, std::string_view{carried::words + 2610, 14}, std::string_view{carried::words + 2624, 124}, std::string_view{carried::words + 2748, 134}},
+    {"closed-set-words", "A runtime property with a closed set takes its words only (spec V-5).", std::string_view{carried::words + 2882, 126}, applies_closed_set_words, std::string_view{carried::words + 3008, 14}, std::string_view{carried::words + 3022, 138}, std::string_view{carried::words + 3160, 138}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Put generated interface into a running application: drafts checked against what it registers and how open it is, prepared, previewed as real pixels, committed as versions of a surface that undo takes back.", guide_tasks, guide_rules};
 }  // namespace omui::agent::generate

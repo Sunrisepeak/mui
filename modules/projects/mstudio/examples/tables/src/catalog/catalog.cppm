@@ -5,25 +5,31 @@ export module mstudio.example.tables:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace mstudio::example::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "447\0" "" R"words(the table: its file's name without .csvthe first row, from 0at most so many rows (100)the row, as `tree` gives it: `items/sword`the column's nametext, a number, true or falsethe table: its file's name without .csvwhere, from 0 (none: last)its cells by column; one not given is emptythe row`tree` lists the tables, then a table's rows; `props` a row's cells with the request that writes each. The answer's `undo` takes a change back, sent as it is.)words";
+inline constexpr const char* words = words_block + 21;
+}  // namespace mstudio::example::carried
+
 export namespace mstudio::example {
 
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_tables_read{{
-    {"table", "string", "the table: its file's name without .csv", false},
-    {"from", "integer", "the first row, from 0", true},
-    {"limit", "integer", "at most so many rows (100)", true},
+    {"table", "string", std::string_view{carried::words + 0, 39}, false},
+    {"from", "integer", std::string_view{carried::words + 39, 21}, true},
+    {"limit", "integer", std::string_view{carried::words + 60, 26}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_tables_set{{
-    {"at", "string", "the row, as `tree` gives it: `items/sword`", false},
-    {"column", "string", "the column's name", false},
-    {"value", "json", "text, a number, true or false", false},
+    {"at", "string", std::string_view{carried::words + 86, 42}, false},
+    {"column", "string", std::string_view{carried::words + 128, 17}, false},
+    {"value", "json", std::string_view{carried::words + 145, 29}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_tables_insert{{
-    {"table", "string", "the table: its file's name without .csv", false},
-    {"index", "integer", "where, from 0 (none: last)", true},
-    {"values", "json", "its cells by column; one not given is empty", true},
+    {"table", "string", std::string_view{carried::words + 174, 39}, false},
+    {"index", "integer", std::string_view{carried::words + 213, 26}, true},
+    {"values", "json", std::string_view{carried::words + 239, 43}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_tables_remove{{
-    {"at", "string", "the row", false},
+    {"at", "string", std::string_view{carried::words + 282, 7}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_tables_read{{
     "{\"op\":\"tables.read\",\"table\":\"items\"}",
@@ -50,7 +56,7 @@ inline constexpr std::array<std::string_view, 1> steps_change_a_value{{
     "{\"op\":\"tables.set\",\"at\":\"items/sword\",\"column\":\"price\",\"value\":150}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{{
-    {"change-a-value", "Find a row and change one of its cells", steps_change_a_value, "`tree` lists the tables, then a table's rows; `props` a row's cells with the request that writes each. The answer's `undo` takes a change back, sent as it is."},
+    {"change-a-value", "Find a row and change one of its cells", steps_change_a_value, std::string_view{carried::words + 289, 158}},
 }};
 inline constexpr meng::agent::control::Guide guide{"A project's tables, the CSV files in its directory: the first line names the columns, each line after it is a row. A row is addressed by its table and its first cell (`items/sword`) where that is a word no row before it has, else by its place (`items/row-3`). An edit changes the lines it names; the others keep their bytes.", guide_tasks};
 }  // namespace mstudio::example

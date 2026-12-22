@@ -5,36 +5,42 @@ export module meng.cellular.agent:catalog;
 import std;
 import meng.agent.control;
 
+// The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
+namespace meng::cellular::agent::carried {
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "2300\0" "" R"words([x, y, width, height] in cells (the whole field when none is given)the most bytes of answer: channels are left out from the last, and `more` says how manywhich channel[x, y, width, height] in cellswhich channel0 … 4294967295[x, y, width, height] in cellshow many (1 when none is given)the frame to return tohow far ahead (1 when none is given)with `value` and `place`: placed before the steps[x, y, width, height] in cellsthe region observed (the whole field when none is given)[x, y]Ask `subjects` first: the subject `field` says what it can do (observation within a budget, control, time, preview, causes) and what it cannot (the source of what it puts out, history). Read numbers before cells: `field.observe` with no region gives the shape, the frame, the steps run and each channel as numbers; over the region in question it gives least, most, sum and cells not zero, which tells where something is. Narrow the region, then `field.cells` reads the few cells that matter (4096 at most a request). With many channels, give a `budget`: channels are left out from the last and `more` says how many. A refusal says why (a region outside the field, more cells than a request reads, a budget below the least answer): ask for less, do not repeat it.`field.place` sets one channel over a region and is a frame of its own; `field.step` runs the program. Their answers give the frame and the hash, and the same requests give the same hash: run a sequence twice and compare. What must be conserved (a material's sum) is checked with `field.observe`'s `sum` before and after.Before changing the field, ask `field.branch` what would be: a value placed and some steps run on a copy, observed over the region that matters. It never changes the field, and its hash is the hash of the same frames played. Compare two branches rather than trying one and seeking back.`field.explain` names who changed a cell and what the last step did to it. Which rule wrote a cell of a field of plain rules is not here (a field of matter says which law, in the matter catalog). The record keeps the last so many things (`kept`); what is older is gone.To try otherwise, `field.seek` back to a frame within the history kept (`earliest` … `latest`): what is run from there is a new branch, and a seek back drops what came after.)words";
+inline constexpr const char* words = words_block + 22;
+}  // namespace meng::cellular::agent::carried
+
 export namespace meng::cellular::agent {
 
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_field_observe{{
-    {"region", "json", "[x, y, width, height] in cells (the whole field when none is given)", true},
-    {"budget", "integer", "the most bytes of answer: channels are left out from the last, and `more` says how many", true},
+    {"region", "json", std::string_view{carried::words + 0, 67}, true},
+    {"budget", "integer", std::string_view{carried::words + 67, 87}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_field_cells{{
-    {"channel", "integer", "which channel", false},
-    {"region", "json", "[x, y, width, height] in cells", false},
+    {"channel", "integer", std::string_view{carried::words + 154, 13}, false},
+    {"region", "json", std::string_view{carried::words + 167, 30}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_field_place{{
-    {"channel", "integer", "which channel", false},
-    {"value", "integer", "0 … 4294967295", false},
-    {"region", "json", "[x, y, width, height] in cells", false},
+    {"channel", "integer", std::string_view{carried::words + 197, 13}, false},
+    {"value", "integer", std::string_view{carried::words + 210, 16}, false},
+    {"region", "json", std::string_view{carried::words + 226, 30}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_field_step{{
-    {"steps", "integer", "how many (1 when none is given)", true},
+    {"steps", "integer", std::string_view{carried::words + 256, 31}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_field_seek{{
-    {"frame", "integer", "the frame to return to", false},
+    {"frame", "integer", std::string_view{carried::words + 287, 22}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_field_branch{{
-    {"steps", "integer", "how far ahead (1 when none is given)", true},
-    {"channel", "integer", "with `value` and `place`: placed before the steps", true},
+    {"steps", "integer", std::string_view{carried::words + 309, 36}, true},
+    {"channel", "integer", std::string_view{carried::words + 345, 49}, true},
     {"value", "integer", "", true},
-    {"place", "json", "[x, y, width, height] in cells", true},
-    {"region", "json", "the region observed (the whole field when none is given)", true},
+    {"place", "json", std::string_view{carried::words + 394, 30}, true},
+    {"region", "json", std::string_view{carried::words + 424, 56}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_field_explain{{
-    {"cell", "json", "[x, y]", false},
+    {"cell", "json", std::string_view{carried::words + 480, 6}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_field_observe{{
     "{\"op\":\"field.observe\"}",
@@ -102,11 +108,11 @@ inline constexpr std::array<std::string_view, 4> steps_go_back_and_try_otherwise
     "{\"op\":\"field.observe\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 5> guide_tasks{{
-    {"read-the-field", "Read the field's channels in brief, then one channel's cells in a region", steps_read_the_field, "Ask `subjects` first: the subject `field` says what it can do (observation within a budget, control, time, preview, causes) and what it cannot (the source of what it puts out, history). Read numbers before cells: `field.observe` with no region gives the shape, the frame, the steps run and each channel as numbers; over the region in question it gives least, most, sum and cells not zero, which tells where something is. Narrow the region, then `field.cells` reads the few cells that matter (4096 at most a request). With many channels, give a `budget`: channels are left out from the last and `more` says how many. A refusal says why (a region outside the field, more cells than a request reads, a budget below the least answer): ask for less, do not repeat it."},
-    {"place-step-and-look", "Place a value, step the rules, and read what became of it", steps_place_step_and_look, "`field.place` sets one channel over a region and is a frame of its own; `field.step` runs the program. Their answers give the frame and the hash, and the same requests give the same hash: run a sequence twice and compare. What must be conserved (a material's sum) is checked with `field.observe`'s `sum` before and after."},
-    {"ask-what-would-be", "See the field some steps ahead with a value placed first, the field itself untouched", steps_ask_what_would_be, "Before changing the field, ask `field.branch` what would be: a value placed and some steps run on a copy, observed over the region that matters. It never changes the field, and its hash is the hash of the same frames played. Compare two branches rather than trying one and seeking back."},
-    {"ask-who-changed-a-cell", "Place a value and ask who changed a cell, and what the last step did to it", steps_ask_who_changed_a_cell, "`field.explain` names who changed a cell and what the last step did to it. Which rule wrote a cell of a field of plain rules is not here (a field of matter says which law, in the matter catalog). The record keeps the last so many things (`kept`); what is older is gone."},
-    {"go-back-and-try-otherwise", "Step on, return to an earlier frame and run from there as a new branch", steps_go_back_and_try_otherwise, "To try otherwise, `field.seek` back to a frame within the history kept (`earliest` … `latest`): what is run from there is a new branch, and a seek back drops what came after."},
+    {"read-the-field", "Read the field's channels in brief, then one channel's cells in a region", steps_read_the_field, std::string_view{carried::words + 486, 762}},
+    {"place-step-and-look", "Place a value, step the rules, and read what became of it", steps_place_step_and_look, std::string_view{carried::words + 1248, 321}},
+    {"ask-what-would-be", "See the field some steps ahead with a value placed first, the field itself untouched", steps_ask_what_would_be, std::string_view{carried::words + 1569, 286}},
+    {"ask-who-changed-a-cell", "Place a value and ask who changed a cell, and what the last step did to it", steps_ask_who_changed_a_cell, std::string_view{carried::words + 1855, 269}},
+    {"go-back-and-try-otherwise", "Step on, return to an earlier frame and run from there as a new branch", steps_go_back_and_try_otherwise, std::string_view{carried::words + 2124, 176}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Read a field of cells as numbers, place values in it, step it, return to a frame, ask what would be, and who changed a cell. Where the field is of matter, a second subject, `matter`, is beside it: use that one for everything but time. What a channel means (a material, a temperature, a count) is the program's: read its owner's notes, do not guess from values. What the field looks like on screen is its presenter's (present) and the renderer's.", guide_tasks};
 }  // namespace meng::cellular::agent

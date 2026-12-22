@@ -68,6 +68,21 @@ void Steps::set(std::string_view parameter, double value) {
 std::expected<Evaluated, Unsolved> evaluate(const Steps& steps, const Evaluated* from) {
     Evaluated out;
     std::size_t sketched = 0;
+    // What the steps before made, then what a run of steps of one `how` draws: combined at once when the run ends, for
+    // what their edges cost, not once a step (a plate less forty holes is one combining, not forty).
+    std::vector<geom::Region> run{geom::Region{}};
+    geom::Combine how = geom::Combine::unite;
+    std::size_t first = 0;
+    const auto combined = [&](std::size_t end) -> std::expected<void, Unsolved> {
+        if (run.size() == 1) return {};
+        auto made = geom::combine(std::span<const geom::Region>(run), how);
+        if (!made) {
+            const std::string which = end == first + 1 ? text::format("step {}", end) : text::format("steps {} to {}", first + 1, end);
+            return std::unexpected(Unsolved{which + ": " + made.error(), {}});
+        }
+        run.assign(1, std::move(*made));
+        return {};
+    };
     for (std::size_t at = 0; at < steps.steps.size(); ++at) {
         const Step& step = steps.steps[at];
         const std::string where = step.name.empty() ? text::format("step {}", at + 1) : text::format("step {} ({})", at + 1, step.name);
@@ -87,10 +102,16 @@ std::expected<Evaluated, Unsolved> evaluate(const Steps& steps, const Evaluated*
         } else {
             drawn = std::get<geom::Region>(step.drawn);
         }
-        auto combined = geom::combine(out.region, drawn, at == 0 ? geom::Combine::unite : step.how);
-        if (!combined) return refused(combined.error());
-        out.region = std::move(*combined);
+        if (const auto good = geom::check(drawn); !good) return refused(good.error());
+        const geom::Combine mine = at == 0 ? geom::Combine::unite : step.how;
+        if (mine != how) {
+            if (auto done = combined(at); !done) return std::unexpected(done.error());
+            how = mine, first = at;
+        }
+        run.push_back(std::move(drawn));
     }
+    if (auto done = combined(steps.steps.size()); !done) return std::unexpected(done.error());
+    out.region = std::move(run.front());
     out.thickness = steps.thickness.number;
     if (!steps.thickness.parameter.empty()) {
         const auto found = std::ranges::find(steps.parameters, steps.thickness.parameter, &Parameter::name);

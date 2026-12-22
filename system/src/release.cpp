@@ -194,7 +194,44 @@ void collect_outside(std::string_view file, std::string_view text, std::vector<s
 
 }  // namespace
 
-std::expected<Closure, std::string> closure(const fs::path& root) {
+std::vector<std::pair<std::string, std::string>> member_versions(const fs::path& root) {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const auto& path : members::expanded(root)) try {
+            const auto  data = toml::parse(read(root / mcpplibs::os::fs::from_utf8(path) / "mcpp.toml"));
+            const auto* package = table_at(&data, "package");
+            const std::string name = string_at(package, "name"), space = string_at(package, "namespace");
+            if (!name.empty()) out.emplace_back(space.empty() ? name : std::format("{}.{}", space, name), string_at(package, "version"));
+        } catch (const toml::parse_error&) {}
+    return out;
+}
+
+std::vector<Consumer> consumers() {
+    return {{"hanim-core", "tools/ci/hanim-core-consumer", {}},
+            {"hanim-api", "tools/ci/hanim-api-probe", {}},
+            {"meng", "tools/ci/meng-consumer", {}},
+            {"omui-hanim", "tools/ci/omui-hanim-consumer", {"{out}"}}};
+}
+
+std::expected<ByVersion, std::string> by_version(std::string_view manifest, const std::map<std::string, std::string>& versions) {
+    ByVersion out;
+    for (const auto part : std::views::split(manifest, '\n')) {
+        std::string line(part.begin(), part.end());
+        if (const auto at = line.find("path = {{"); at != std::string::npos) {
+            std::string name = line.substr(0, line.find('='));
+            std::erase_if(name, [](char letter) { return letter == '"' || letter == ' '; });
+            const auto found = versions.find(name);
+            const auto end = line.find("}}", at);
+            if (found == versions.end() || end == std::string::npos) return std::unexpected(std::format("`{}` is no package of this tree", name));
+            line.replace(at, end + 2 - at, std::format("version = \"{}\"", found->second));
+            out.packages.push_back(std::move(name));
+        }
+        out.manifest += line + "\n";
+    }
+    if (out.manifest.ends_with("\n\n")) out.manifest.pop_back();
+    return out;
+}
+
+std::expected<Closure, std::string> closure(const fs::path& root, std::span<const std::string> also) {
     std::vector<Manifest> manifests;
     std::map<std::string, std::size_t> by_path, by_name;
     toml::table root_data;
@@ -270,6 +307,13 @@ std::expected<Closure, std::string> closure(const fs::path& root) {
                 external.insert(std::format("{}@{}", edge.name, edge.version()));
             }
         }
+    }
+
+    for (const std::string& name : also) {
+        const auto found = by_name.find(name);
+        if (found == by_name.end()) return std::unexpected(std::format("{} is no member", name));
+        if (!std::ranges::contains(out.roots, name)) out.roots.push_back(name);
+        pending.emplace_back(found->second, std::set<std::string>{}, true);
     }
 
     // What a template's project builds: the edges its features take.

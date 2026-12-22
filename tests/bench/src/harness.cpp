@@ -1,6 +1,7 @@
 module showcase.bench;
 
 import std;
+import mlibs.stats;
 import omui.core;
 import mcpplibs.mtest.bench;
 import mlibs.trace;
@@ -16,12 +17,6 @@ namespace measure = mcpplibs::mtest::bench;
 std::vector<Case>& registry() {
     static std::vector<Case> all;
     return all;
-}
-
-// The value at percentile `percent` of sorted samples, nearest rank: what the budgets were set against.
-double percentile(std::span<const double> sorted, double percent) {
-    const auto rank = static_cast<std::size_t>(std::ceil(percent / 100.0 * static_cast<double>(sorted.size())));
-    return sorted[std::clamp<std::size_t>(rank, 1, sorted.size()) - 1];
 }
 
 }  // namespace
@@ -154,9 +149,9 @@ Result run_one(const Case& c, const Options& options) {
     result.min_ms = ms.front();
     result.max_ms = ms.back();
     result.mean_ms = std::accumulate(ms.begin(), ms.end(), 0.0) / static_cast<double>(ms.size());
-    result.p50_ms = percentile(ms, 50);
-    result.p95_ms = percentile(ms, 95);
-    result.p99_ms = percentile(ms, 99);
+    result.p50_ms = mlibs::stats::quantile(ms, 0.5);
+    result.p95_ms = mlibs::stats::quantile(ms, 0.95);
+    result.p99_ms = mlibs::stats::quantile(ms, 0.99);
     result.items = d.items;
     if (result.items) result.ns_per_item = result.mean_ms * 1e6 / static_cast<double>(result.items);
     for (const measure::quantity& said : lie.values) {

@@ -13,6 +13,7 @@ Small domain-agnostic tools that are not libraries of their own yet, one directo
 | [message](src/message/README.md) | `mlibs.message` | A message's words and values (`{}` each) without a locale: what libraries a Web page links say their errors with, where `std::format` would bring `std::locale` (≈ 368 KB of a page) |
 | [log](src/log/README.md) | `mlibs.log` | Categories, filters, sinks, record history and invariants |
 | [trace](src/trace/README.md) | `mlibs.trace` | Spans, counters and marks; Chrome trace JSON; per-span statistics; near-free while off |
+| [stats](src/stats/README.md) | `mlibs.stats` | Quantiles by the nearest rank, a run's summary, frames as a display showed them (the lows, the refreshes missed) and their gate — the one implementation |
 | [testing](src/testing/README.md) | `mlibs.testing` | The checks test programs share: suites, `check*` with source locations, pinned hashes |
 
 Depends on: the standard library alone (an independent component, D-55); it is the bottom of the base layer, so any package may use it.

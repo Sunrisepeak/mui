@@ -2,6 +2,7 @@
 module omui.gallery.markdown_wall;
 
 import std;
+import mlibs.stats;
 import mlibs.hash;
 import omui;
 import omui.ui.canvas;
@@ -587,7 +588,7 @@ void hud(omui::Ui& ui, Model& model) {
     for (const auto& f : history) ms.push_back(f.timings.total);
     std::vector<double> sorted = ms;
     std::ranges::sort(sorted);
-    const double p50 = sorted.empty() ? 0 : sorted[sorted.size() / 2], p99 = sorted.empty() ? 0 : sorted[std::min(sorted.size() - 1, sorted.size() * 99 / 100)];
+    const double p50 = sorted.empty() ? 0 : mlibs::stats::quantile(sorted, 0.5), p99 = sorted.empty() ? 0 : mlibs::stats::quantile(sorted, 0.99);
     const auto& st = c->stats();
     const auto tx = c->texture_stats();
     const std::size_t drawn = st.textured;

@@ -9,6 +9,7 @@
 // A seek here is hanim.skeleton's `sample_raw`, the clip at a time: a pure function of the time, nothing advanced,
 // nothing kept between two seeks.
 import std;
+import mlibs.stats;
 import mcpplibs.cmdline;
 import hanim.skeleton;
 import mlibs.hash;
@@ -164,7 +165,7 @@ int main(int argc, char** argv) {
     const auto first = run(in_order), other = run(shuffled);
     const bool same = first == other;
     std::ranges::sort(spent);
-    const double median = spent[spent.size() / 2], p95 = spent[spent.size() * 95 / 100];
+    const double median = mlibs::stats::quantile(spent, 0.5), p95 = mlibs::stats::quantile(spent, 0.95);
     const std::uint64_t digest = mlibs::hash::fnv1a(std::as_bytes(std::span(first)));  // the same number on every platform
     if (parsed->is_flag_set("json"))
         std::println(R"({{"scene":"seek-64x121","seeks":{},"median_us":{:.4f},"p95_us":{:.4f},"same_bits":{},"digest":"{:016x}"}})", seeks, median, p95, same, digest);

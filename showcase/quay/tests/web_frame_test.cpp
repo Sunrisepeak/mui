@@ -7,6 +7,7 @@
 // its numbers are not performance (AGENTS §2.10). On a real GPU (omui-devtools browser --headed under omui-devtools gpu --real, where a display is) the
 // p99 is held to it.
 import std;
+import mlibs.stats;
 import mlibs.rhi;
 import mrender.rhi.webgpu;
 import showcase.quay.picture;
@@ -73,14 +74,14 @@ int main(int argc, char** argv) {
         // the frame is slow whenever), then in order.
         const std::vector<double> in_order = took;
         std::ranges::sort(took);
-        const auto at = [&](double share) { return took[std::min(took.size() - 1, static_cast<std::size_t>(share * static_cast<double>(took.size())))]; };
+        const auto at = [&](double share) { return mlibs::stats::quantile(took, share); };
         const double p50 = at(0.5), p95 = at(0.95), p99 = at(0.99), worst = took.back();
         const auto& last = played->drawn().last();
         std::println("Quay at {}×{} on {} ({}{}): {} frames, p50 {:.2f} ms, p95 {:.2f} ms, p99 {:.2f} ms, worst {:.2f} ms; {} draws, {} lights, {} views of lamps", width, height, caps.device, rhi::name(caps.backend),
                      caps.software ? ", software: not performance" : "", took.size(), p50, p95, p99, worst, last.draws, last.lamps, last.lamp_views);
         std::vector<double> cpu_sorted = cpu;
         std::ranges::sort(cpu_sorted);
-        const auto cpu_at = [&](double share) { return cpu_sorted[std::min(cpu_sorted.size() - 1, static_cast<std::size_t>(share * static_cast<double>(cpu_sorted.size())))]; };
+        const auto cpu_at = [&](double share) { return mlibs::stats::quantile(cpu_sorted, share); };
         std::println("CPU until submitted (step, the guide's choice, the picture, the recording; the program's, in WebAssembly): p50 {:.2f} ms, p95 {:.2f}, p99 {:.2f}, worst {:.2f}; the rest of a frame is the wait for the device",
                      cpu_at(0.5), cpu_at(0.95), cpu_at(0.99), cpu_sorted.back());
         std::vector<std::size_t> order(in_order.size());

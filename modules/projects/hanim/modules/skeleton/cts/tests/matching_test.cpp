@@ -2,6 +2,7 @@
 // by measuring every one; a character asked to go somewhere goes there, turning as it is asked, without a
 // jump of a joint; what a choice was made among, said; the world contract on characters that find their next pose; refusals.
 import std;
+import mlibs.stats;
 import mlibs.cts;
 import mlibs.geom;
 import mlibs.geom.nearest;
@@ -86,7 +87,7 @@ UTest cases{"hanim.skeleton.matching", [] {
         // Timed for what it says; the budget is held by tests/bench (motion/skeleton-match-10k), in a release build.
         const auto told = [](std::string_view name, std::vector<double>& took) {
             std::ranges::sort(took);
-            std::println("{}: p50 {:.1f} µs, p99 {:.1f} µs, {} searches", name, took[took.size() / 2], took[took.size() * 99 / 100], took.size());
+            std::println("{}: p50 {:.1f} µs, p99 {:.1f} µs, {} searches", name, mlibs::stats::quantile(took, 0.5), mlibs::stats::quantile(took, 0.99), took.size());
         };
         std::println("{} moments of 27 numbers", moments.size());
         told("by runs", by_runs), told("by a tree", by_tree), told("by every one", by_all), told("a character's choice", by_stage);

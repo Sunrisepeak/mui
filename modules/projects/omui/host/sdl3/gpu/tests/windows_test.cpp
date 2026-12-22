@@ -1,9 +1,10 @@
 // Several windows on devices (OM1): each window has a device of its own and draws on it; on a real display
 // (OMUI_REAL_WINDOW_AT=x,y, with OMUI_GPU_VIDEO_DRIVER the system's) two and three windows that all animate are paced
-// together: each window presents at the display's rate whatever the others do, and its frame interval's p99 stays within a
-// refresh and a half (no refresh missed in 99 of 100). On the machine's GPU (lavapipe in CI; required
+// together: each window holds the frames' gate whatever the others do (D-402: the average, the
+// 1% low, the 0.1% low). On the machine's GPU (lavapipe in CI; required
 // with OMUI_REQUIRE_GPU=1), the real display's cases only when asked.
 import std;
+import mlibs.stats;
 import mlibs.text.harfbuzz;
 import mcpplibs.os;
 import omui.host.sdl3;
@@ -53,13 +54,8 @@ View swatch(Signal<std::string> colour) {
                                          .background = Prop<Fill>(Source{std::nullopt, [colour] { return Value(colour.get()); }, {}})})});
 }
 
-struct Pace {
-    std::size_t frames = 0;
-    double      p50 = 0, p99 = 0, max = 0, fps = 0;  // milliseconds between a window's presented frames
-};
-
-// Steps the host for `seconds` with every window changing every turn, and says each window's frame intervals.
-std::vector<Pace> pace(Desktop& d, std::vector<DesktopWindow*> windows, std::vector<Signal<std::string>> colours, double seconds, double warm = 0.5) {
+// Steps the host for `seconds` with every window changing every turn, and says each window's pacing on a display of `hz`.
+std::vector<mlibs::stats::Pacing> pace(Desktop& d, std::vector<DesktopWindow*> windows, std::vector<Signal<std::string>> colours, double hz, double seconds, double warm = 0.5) {
     std::vector<std::size_t> shown(windows.size());
     std::vector<std::chrono::steady_clock::time_point> last(windows.size());
     std::vector<std::vector<double>> intervals(windows.size());
@@ -80,19 +76,8 @@ std::vector<Pace> pace(Desktop& d, std::vector<DesktopWindow*> windows, std::vec
             last[i] = now;
         }
     }
-    std::vector<Pace> out;
-    for (auto& ms : intervals) {
-        Pace p;
-        p.frames = ms.size();
-        if (!ms.empty()) {
-            std::ranges::sort(ms);
-            p.p50 = ms[ms.size() / 2];
-            p.p99 = ms[std::min(ms.size() - 1, ms.size() * 99 / 100)];
-            p.max = ms.back();
-            p.fps = 1000.0 * static_cast<double>(ms.size()) / std::accumulate(ms.begin(), ms.end(), 0.0);
-        }
-        out.push_back(p);
-    }
+    std::vector<mlibs::stats::Pacing> out;
+    for (const auto& between : intervals) out.push_back(mlibs::stats::pacing(between, hz));
     return out;
 }
 
@@ -144,7 +129,7 @@ static UTest cases{"host.sdl3.gpu.windows", [] {
         if (os::env::get("OMUI_PACE_LOG")) mlibs::log::set_log_level(mlibs::log::Level::debug);  // why a window's device did not take over, if it did not
         const double seconds = [] {
             const auto text = os::env::get("OMUI_PACE_SECONDS");
-            return text ? std::stod(*text) : 3.0;
+            return text ? std::stod(*text) : 90.0;  // what the 0.1% low takes (D-402)
         }();
         const double hz = [] {
             const auto text = os::env::get("OMUI_PACE_HZ");  // the display's refresh (screen 2 is 120 Hz)
@@ -186,17 +171,12 @@ static UTest cases{"host.sdl3.gpu.windows", [] {
             }
             for (DesktopWindow* window : windows)
                 if (!window->gpu()) std::println("  window {} is still drawn by the CPU after {:.1f} s", window->id(), std::chrono::duration<double>(std::chrono::steady_clock::now() - warming).count());
-            const auto paces = pace(d, windows, colours, seconds);
+            const auto paces = pace(d, windows, colours, hz, seconds);
             std::string line;
             for (std::size_t i = 0; i < paces.size(); ++i) {
-                const Pace& p = paces[i];
-                line += std::format("{}[{} frames, {:.1f} fps: p50 {:.2f} p99 {:.2f} max {:.2f} ms]", i ? " " : "", p.frames, p.fps, p.p50, p.p99, p.max);
-                // What a display that shows 120 frames a second can be held to: every window delivers its rate (D-187's 120)
-                // and 99 frames in 100 come at the next refresh or the one after at the latest — an interval cannot be
-                // below the refresh's own 8.33 ms, so the p99 of the *interval* is held to one refresh and a half, and a
-                // frame's own cost to the 8.3 ms of D-187 stays the benchmarks' (tests/bench).
-                expect(p.fps >= 0.99 * hz) << std::format("{} windows: window {} presents {:.1f} frames a second on a {:.0f} Hz display", count, i, p.fps, hz);
-                expect(p.p99 <= 1.5 * 1000.0 / hz) << std::format("{} windows: window {}'s frame interval p99 {:.2f} ms (at most {:.2f}, a refresh and a half)", count, i, p.p99, 1.5 * 1000.0 / hz);
+                line += std::format("\n    window {}: {}", i, paces[i].text());
+                // Each window holds the frames' gate (D-402) whatever the others do.
+                for (const std::string& wrong : paces[i].wrong()) expect(false) << std::format("{} windows, window {}: {}", count, i, wrong);
             }
             std::println("  {} window{} on the real display, {} drawn by the GPU: {}", count, count == 1 ? "" : "s", d.main().gpu() ? "all" : "not", line);
         }

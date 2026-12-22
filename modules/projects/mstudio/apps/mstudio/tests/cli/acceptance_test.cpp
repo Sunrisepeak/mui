@@ -11,6 +11,7 @@
 // Items 1, 12, 13 and 16 are the suites' (workbench_test, meng.agent's levels and governance tests, the editors'
 // governed and interface cases); items 5 and 14 are measured on the real window (the acceptance's ledger rows).
 import std;
+import mlibs.stats;
 import mcpplibs.mtest;
 import mcpplibs.os;
 import meng.agent;
@@ -336,7 +337,7 @@ static UTest cases{"mstudio.acceptance", [] {
         for (const Kept& each : kept) all.append_range(each.seconds);
         std::ranges::sort(all);
         expect(fatal(all.size() > 100)) << all.size() << " requests answered";
-        const double p50 = all[all.size() / 2], p99 = all[std::min(all.size() - 1, all.size() * 99 / 100)];
+        const double p50 = mlibs::stats::quantile(all, 0.5), p99 = mlibs::stats::quantile(all, 0.99);
         for (std::size_t which = 0; which < kept.size(); ++which) {
             expect(kept[which].seconds.size() >= frames / 4) << std::format("agent {} was answered {} times in {} frames", which, kept[which].seconds.size(), frames);
             expect(kept[which].applied > 0 && kept[which].refused > 0 && kept[which].other == 0)
@@ -347,11 +348,11 @@ static UTest cases{"mstudio.acceptance", [] {
         metric("agent.requests", static_cast<double>(all.size()), "1");
         // The headless frame here is the reference renderer's, in a debug build: what bounds the latency in this run.
         std::ranges::sort(frame_seconds);
-        metric("frame.p50", frame_seconds[frame_seconds.size() / 2], "s");
-        metric("frame.p99", frame_seconds[frame_seconds.size() * 99 / 100], "s");
+        metric("frame.p50", mlibs::stats::quantile(frame_seconds, 0.5), "s");
+        metric("frame.p99", mlibs::stats::quantile(frame_seconds, 0.99), "s");
         std::println("item 14: {} requests from two agents in {} frames while the person dragged; latency p50 {:.2f} ms, p99 {:.2f} ms; the frame p50 {:.2f} ms, "
                      "p99 {:.2f} ms (headless, the CPU reference renderer)",
-                     all.size(), frames, p50 * 1000, p99 * 1000, frame_seconds[frame_seconds.size() / 2] * 1000, frame_seconds[frame_seconds.size() * 99 / 100] * 1000);
+                     all.size(), frames, p50 * 1000, p99 * 1000, mlibs::stats::quantile(frame_seconds, 0.5) * 1000, mlibs::stats::quantile(frame_seconds, 0.99) * 1000);
     };
 
     test("the domain plugin disabled and enabled again while shown: the studio holds its subjects by its name, never the old ones") = [] {

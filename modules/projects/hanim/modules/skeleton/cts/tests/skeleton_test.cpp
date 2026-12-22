@@ -3,6 +3,7 @@
 // by weight, by joint and by difference, root motion carrying a walker forward, the machine's fades (interrupted
 // without a jump), and the skin's matrices at rest. The crowd's bits are pinned: the same on every platform CI runs.
 import std;
+import mlibs.stats;
 import mlibs.cts;
 import mlibs.math;
 import hanim.skeleton;
@@ -244,8 +245,8 @@ UTest cases{"hanim.skeleton", [] {
             crowd.step();
         }
         expect(eq(allocations.load() - living, 0u)) << "nor in two thousand steps with a speed written at each";
-        const auto median = [](std::vector<double> values) { std::ranges::sort(values); return values[values.size() / 2]; };
-        const auto p99 = [](std::vector<double> values) { std::ranges::sort(values); return values[values.size() * 99 / 100]; };
+        const auto median = [](std::vector<double> values) { return mlibs::stats::quantile_of(std::move(values), 0.5); };
+        const auto p99 = [](std::vector<double> values) { return mlibs::stats::quantile_of(std::move(values), 0.99); };
         const double each = static_cast<double>(characters * joints);
         std::println("sampling {} × {} joints: ACL {:.1f} ns a joint, raw channels {:.1f} ns a joint ({:.2f}×); a crowd's step {:.1f} µs median, {:.1f} µs p99 ({:.2f} µs a character)",
                      characters, joints, median(packed) / each, median(raw) / each, median(packed) / median(raw), median(stepped), p99(stepped), median(stepped) / characters);

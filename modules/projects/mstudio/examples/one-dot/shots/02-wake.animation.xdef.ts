@@ -10,11 +10,12 @@ export default defineAnimation(
         plays: [{ clip: "LayToIdle", start: 2.4, speed: 0.42, loop: false }, { clip: "Idle_Loop", start: 5.6, fade: 0.6 }],
         looks: [{ name: "watch", joint: "Head", joints: 3, at: "dot", start: 4.4, fade: 1, mix: 0.8 }],
       }, true),
-      grains(0.34, { surface: { y: "0.01*sin(3*x)-0.02", x: [-11, -3], z: [-2.5, 5.5] } }, 46000, true),
+      // Its grains lie on the water about where it will be, and turn about that place as they gather.
+      { ...grains(0.34, { surface: { y: "0.01*sin(3*x)-0.02", x: [-4, 4], z: [-4, 4] } }, 60000, true), at: here },
       spark([-6, 0.55, 2], 6, 9, 0.075)],
     [
       colour("grains", "#ffffff", 0.8),
-      sequence(wait(0.35), flow("grains", { character: "one" }, 2.3, { swirl: 1.4, sweep: 0.3 })),
-      sequence(move("dot", [-5.9, 1.25, 2.35], 4.5, "in_out_sine"), move("dot", [-5.95, 1.35, 2.2], 2.4, "in_out_sine")),
+      sequence(wait(0.35), flow("grains", { character: "one" }, 2.3, { swirl: 2.4, sweep: 0.35 })),
+      sequence(move("dot", [-6.05, 1.35, 1.35], 4.5, "in_out_sine"), move("dot", [-6.15, 1.5, 1.1], 2.4, "in_out_sine")),  // to its side, for it to look at
       camera([-3.9, 1.15, 3.6], [-6.6, 1, 1.7], BARS.wake * BAR),
     ]));

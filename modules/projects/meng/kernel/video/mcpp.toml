@@ -6,8 +6,8 @@
 # ⌊i·rate·den/num⌋ … ⌊(i+1)·rate·den/num⌋ − 1. Encoders are plugins; built
 # in, with no third-party code but openmui.image's PNG: a PNG sequence, Y4M
 # (raw YUV 4:2:0, BT.709, integer RGB→YUV) and WAV. Compressed output is a
-# plugin package (meng.video.webm). Descriptions are data
-# (`*.video.xdef.ts`, read as the JSON it evaluates to).
+# plugin package (meng.video.webm). A film is made in
+# code (`film({…})` of "meng/video") and read as the data it gives.
 # An independent component (D-55): the standard library, hanim.core (exact frame
 # rates, deterministic math), hanim.timeline (a timeline's sound), openmui.image, meng.audio, mlibs.trace
 # (spans in category "video") and mlibs.json.

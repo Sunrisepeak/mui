@@ -232,7 +232,7 @@ std::expected<Description, std::vector<Problem>> with_timeline(Description d, co
                     d.cues.push_back({.sound = clip.source.substr(6), .at = mlibs::time::to_seconds(clip.at), .gain = clip.level});
     }
     if (!d.cues.empty() && d.sounds.empty())
-        return std::unexpected(std::vector{problem(name, "its clips cue sounds and the description names no bank", "sounds: \"main.sound.xdef.ts\"")});
+        return std::unexpected(std::vector{problem(name, "its clips cue sounds and the description names no bank", "sounds: \"sounds.ts\"")});
     if (d.frames <= 0 && d.seconds <= 0) d.frames = Timing{d.fps, d.rate}.frames_in(mlibs::time::to_seconds(timeline->duration()));
     d.timeline.clear();
     return d;
@@ -304,7 +304,7 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
         const std::int32_t id = mixer.find(c.sound);
         if (id < 0) {
             problems.push_back(problem(d.sounds.empty() ? std::string("audio") : source_name("sound", d.sounds), std::format("no sound `{}` to cue", c.sound),
-                                       d.sounds.empty() ? "sounds: \"<file>.sound.xdef.ts\"" : ""));
+                                       d.sounds.empty() ? "sounds: \"src/sounds.ts\"" : ""));
             continue;
         }
         plays.push_back({c.frame >= 0 ? f.timing.sample_of(c.frame) : std::llround(c.at * d.rate), id, &c});

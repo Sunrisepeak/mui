@@ -3,9 +3,9 @@
 // recorded, doubled 14 ms behind by a muffled copy so it fills the arena, and
 // sent through the stage's hall like every other sound.
 
-import { defineSound } from "omui/define";
+import { sounds } from "meng/audio";
 
-export default defineSound({
+export default sounds({
   call_fight: {
     gain: 0.5,
 

@@ -481,7 +481,7 @@ int run(std::string_view operation, const meng::agent::Arguments& arguments, std
 }
 
 meng::agent::control::Guide Video::guide() const noexcept {
-    static constexpr std::array<std::string_view, 2> first{R"({"op":"video.timing","fps":"30000/1001","frames":3})", R"({"op":"video.check","file":"card.video.xdef.ts"})"};
+    static constexpr std::array<std::string_view, 2> first{R"({"op":"video.timing","fps":"30000/1001","frames":3})", R"({"op":"video.check","file":"src/film.ts"})"};
     static constexpr std::array<meng::agent::control::Task, 1> tasks{{{"a-first-film", "How frames and samples line up, then a description checked before it is rendered", first}}};
     return {"Films on exact frame and sample counts: rendered to WebM, Y4M, PNG or WAV, a still, a description checked, a file probed.", tasks};
 }

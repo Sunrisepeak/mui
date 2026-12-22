@@ -4,9 +4,9 @@
 // walks; a warden falling, its plates clanking; a hit taken; the beacon catching and roaring up; on the second night
 // a lookout's horn — two low reeds a little apart, long — and a fuse box thrown, a clunk and the line's hum.
 
-import { defineSound } from "omui/define";
+import { sounds } from "meng/audio";
 
-export default defineSound({
+export default sounds({
   rifle: {
     layers: [
       {

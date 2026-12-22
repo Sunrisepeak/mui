@@ -76,7 +76,7 @@ struct ShowFilm {
     double      seconds = 0;  // the show's
     Size        size;
     // Its sound as the show states it (silent when none): the score under it (its `music` track's clip), and each
-    // cue on its `sfx` track — the sound's name and its time — from the bank beside the show (<name>.sound.xdef.ts).
+    // cue on its `sfx` track — the sound's name and its time — from the bank beside the show (sounds.ts).
     std::filesystem::path                        score, sounds;
     std::vector<std::pair<std::string, double>> cues;
 };

@@ -1,6 +1,6 @@
-import { defineMusic } from "omui/define";
+import { music } from "meng/audio";
 
-export default defineMusic({
+export default music({
   doc: `璃 Li's greenhouse: a glass house in morning light, its panes bending the
 garden behind them. A glockenspiel states the theme in F-sharp minor, a harp
 answers it, glassy pads and a celesta-like arpeggio shimmer under it, and a

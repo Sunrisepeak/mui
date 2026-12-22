@@ -238,7 +238,7 @@ UTest cases{"meng.video", [] {
   "doc": "A test.",
   "width": 320, "height": 180, "fps": "30000/1001", "seconds": 3,
   "from": {"png": "shots/{:05}.png"},
-  "audio": {"music": "theme.music.xdef.ts", "intensity": [{"at": 0, "value": 0.3}, {"at": 2, "value": 1}], "sounds": "ui.sound.xdef.ts", "recordings": {"voice": "voice.wav"}, "cues": [
+  "audio": {"music": "theme.ts", "intensity": [{"at": 0, "value": 0.3}, {"at": 2, "value": 1}], "sounds": "ui.ts", "recordings": {"voice": "voice.wav"}, "cues": [
     {"sound": "click", "frame": 30},
     {"sound": "whoosh", "at": 1.25, "gain": 0.8, "pan": -0.5}
   ], "beeps": true}

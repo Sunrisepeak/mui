@@ -1,13 +1,13 @@
-import { defineMusic } from "omui/define";
+import { music } from "meng/audio";
 
-export default defineMusic({
+export default music({
   doc: `The site's show, scored: the page drawing itself. Ten bars at 100 beats a
 minute — a bar is 2.4 s, the show's usual beat — in C major: a soft pad
 opens; a pluck's eighths come in with the first parts (Cmaj7 Am7 Fmaj7
 G6); a bell, a bass and a light kit as the page fills (Cmaj7 Em7 Fmaj7
 G7); the chord it ends on. Each beat of the show that changes what is
 seen is a cue on its own first frame (the direction's \`cue\`,
-main.sound.xdef.ts's \`step\`), so the hits land on the picture's beats;
+sounds.ts's \`step\`), so the hits land on the picture's beats;
 the score is the bed under them. Played once (the arrangement's intro; its
 loop is a bar of rest, after the film).`,
   name: "site-show",

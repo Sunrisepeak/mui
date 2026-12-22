@@ -48,7 +48,7 @@ The data, every file carried in the program (`omui.build.embed`) and read from `
 
 - `promo.timeline.xdef.ts`, `short.timeline.xdef.ts` — the cuts (`hanim.timeline`): a picture track of `shot:<name>` and `film` clips whose keyed properties are each scene's camera and choreography; the lines' track (`line:<id>`); the music's clips; the sound cues; `chapter:` and `hit:` markers.
 - `promo.subtitles.xdef.ts` — every line in Chinese and English.
-- `music/promo.music.xdef.ts` — the score (`meng.audio`), 120 beats a minute, a section a chapter; `sounds/promo.sound.xdef.ts` — the picture's sounds.
+- `music/promo.ts` — the score (`meng.audio`), 120 beats a minute, a section a chapter; `sounds/promo.ts` — the picture's sounds.
 - `blueprint.style.xdef.ts` — the film's look, a style pack; `script/*.md` — the storyboard, a page a chapter, shown on the wall; `code/tally.*` — the counter's two versions.
 
 ## How it works

@@ -104,6 +104,7 @@ export default defineContract({
             {"const loop: any = {}; loop.self = loop; export default defineContract({ loop });", "/loop/self: the value holds itself"},
             {"export default defineContract({ when: new Map() });", "/when: a Map is not plain data"},
             {"export default { a: 1 };", "the default export is not a define…() result"},
+            {"import { defineOps } from \"mlibs/define\"; export const first = defineOps({}), last = 3;", "its default export holds no content: what it does export is first"},
         }};
         for (const auto& [body, says] : refused) {
             const auto problem = problem_of(dir, std::format("import {{ defineContract }} from \"test/define\";\n{}\n", body));

@@ -1,6 +1,6 @@
-import { defineMusic } from "omui/define";
+import { music } from "meng/audio";
 
-export default defineMusic({
+export default music({
   doc: `霓 Ni's street: rain at night, neon on wet asphalt. Drum and bass at 168 under
 synthwave colours in F minor: a detuned saw lead with a gliding hook, a reese
 bass rolling over a sine sub, wide pads pumping under the kick, a plucked

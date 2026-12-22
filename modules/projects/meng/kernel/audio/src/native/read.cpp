@@ -1,4 +1,4 @@
-// Reading and writing sounds: the JSON a `*.sound.xdef.ts` evaluates to
+// Reading and writing sounds: the JSON `sounds({…})` gives
 // (D-139), every problem at its JSON pointer and its line and column.
 module meng.audio;
 
@@ -165,7 +165,7 @@ std::expected<std::vector<Sound>, std::vector<Problem>> read_sounds(std::string_
     if (!doc) return std::unexpected(std::vector<Problem>{detail::problem_of(doc.error())});
     Reader r{*doc, {}};
     const Node root = doc->root();
-    constexpr std::string_view shape = "{ \"$format\": \"sound@1\", \"sound\": { <name>: { layers: [ … ] } } }, as defineSound({ … }) evaluates";
+    constexpr std::string_view shape = "{ \"$format\": \"sound@1\", \"sound\": { <name>: { layers: [ … ] } } }, as sounds({ … }) evaluates";
     // A reader's first check (D-209): the snapshot names its format.
     if (const auto wrong = mlibs::xdef::format_problem(root["$format"].text(), "sound", 1)) {
         r.error(root["$format"] ? root["$format"] : root, *wrong, std::string(shape));

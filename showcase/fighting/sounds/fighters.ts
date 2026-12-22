@@ -4,9 +4,9 @@
 // `<fighter>_ko` when they fall, `<fighter>_effort_<n>` with their own heavy
 // blows. Each fighter's takes are processed into their character.
 
-import { defineSound } from "omui/define";
+import { sounds } from "meng/audio";
 
-export default defineSound({
+export default sounds({
   // ── 墨: composed — the takes a touch slower and softened (lowpass 7 kHz) ────────
   mo_hurt_1: {
     gain: 0.5,

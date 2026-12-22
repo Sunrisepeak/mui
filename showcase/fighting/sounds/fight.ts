@@ -3,9 +3,9 @@
 // (the weight of it) and a tail (what rings after). Shared ones first, then each
 // fighter's own: ink, neon, glass, the mountain, the clock.
 
-import { defineSound } from "omui/define";
+import { sounds } from "meng/audio";
 
-export default defineSound({
+export default sounds({
   // ── shared ───────────────────────────────────────────────────────────────
   snap: {
     layers: [

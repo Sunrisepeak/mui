@@ -1,6 +1,6 @@
-import { defineMusic } from "omui/define";
+import { music } from "meng/audio";
 
-export default defineMusic({
+export default music({
   doc: `坤 Kun's rooftop: blue hour over the city, string lights, a chain-link fence, a
 worn hoop in the shadows. A late-night boom-bap beat at 92 in C minor, every
 sixteenth swung: a dusty kick and snare with a crisp rim, lazy hats, vinyl dust;

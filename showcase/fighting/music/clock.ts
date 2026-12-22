@@ -1,6 +1,6 @@
-import { defineMusic } from "omui/define";
+import { music } from "meng/audio";
 
-export default defineMusic({
+export default music({
   doc: `刻 Ke's clock tower: the inside of a great clock at dusk, its gears turning
 behind a glowing dial. The tower ticks — a steady woodblock and a clock's
 tock under everything — pizzicato strings turn like gears, a reedy lead

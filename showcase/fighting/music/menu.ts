@@ -1,6 +1,6 @@
-import { defineMusic } from "omui/define";
+import { music } from "meng/audio";
 
-export default defineMusic({
+export default music({
   doc: `拳意's main theme, under the title and the select screen: the game's three
 homes in one room. A dizi states the theme in E minor over a pad and a
 guzheng's arpeggio (墨's study); a sub bass and a boom-bap kit come in under

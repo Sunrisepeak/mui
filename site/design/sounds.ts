@@ -2,9 +2,9 @@
 // soft chime on its first frame (the show's `sfx` track, the direction's
 // `cue`) — in the score's C major, an E6 over its octave, under the score.
 
-import { defineSound } from "omui/define";
+import { sounds } from "meng/audio";
 
-export default defineSound({
+export default sounds({
   step: {
     layers: [
       {

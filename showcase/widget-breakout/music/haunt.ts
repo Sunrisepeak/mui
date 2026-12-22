@@ -1,6 +1,6 @@
-import { defineMusic } from "omui/define";
+import { music } from "meng/audio";
 
-export default defineMusic({
+export default music({
   doc: `The haunted panel's theme: a music box left on in an empty office, a
 little out of tune with the dark, and something that hums along. In F sharp
 minor — the chain's notes (an A major pentatonic, its pops rising a step a

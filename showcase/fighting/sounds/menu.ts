@@ -2,9 +2,9 @@
 // a step back, a player ready and the VS before a fight — pitched in the main
 // theme's E minor so they sit in its music.
 
-import { defineSound } from "omui/define";
+import { sounds } from "meng/audio";
 
-export default defineSound({
+export default sounds({
   // A cursor moving: a small pluck on B5 and a paper tick.
   menu_move: {
     layers: [

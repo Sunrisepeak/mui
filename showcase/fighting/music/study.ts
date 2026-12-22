@@ -1,6 +1,6 @@
-import { defineMusic } from "omui/define";
+import { music } from "meng/audio";
 
-export default defineMusic({
+export default music({
   doc: `墨 Mo's study: an ink-painter's room, bamboo outside a paper window.
 A guzheng carries the tune in D yu (the minor pentatonic: D F G A C, with E and Bb
 as passing colour), bending into its long notes the way a player presses a string;

@@ -15,8 +15,6 @@ namespace {
 constexpr std::string_view setup = R"js(
 Math.random = () => { throw new Error("Math.random is not here: a data module gives the same data every time"); };
 globalThis.__declaredData = (result) => {
-  if (result === null || typeof result !== "object" || typeof result.kind !== "string" || !("value" in result))
-    throw new TypeError("the default export is not a define…() result: export default defineContract({ … })");
   const seen = new Set();
   const place = (path) => (path === "" ? "/" : path);
   const walk = (value, path) => {
@@ -49,9 +47,16 @@ globalThis.__declaredData = (result) => {
   walk(result.value, "");
   return JSON.stringify(result.value);
 };
-// The default export as the host reads it: its kind, its format and its data, apart by NUL.
-globalThis.__declaredDefault = (exports) => {
-  const result = exports.default;
+// The export asked for as the host reads it: its kind, its format and its data, apart by NUL.
+globalThis.__declaredExport = (exports) => {
+  const made = (one) => one !== null && typeof one === "object" && typeof one.kind === "string" && "value" in one;
+  const asked = globalThis.__exported, result = exports[asked];
+  if (!made(result)) {
+    const names = Object.keys(exports).filter((name) => made(exports[name]));
+    throw new TypeError(names.length === 0
+      ? `the ${asked === "default" ? "default export" : `export \`${asked}\``} is not a define…() result: export default defineContract({ … })`
+      : `${asked === "default" ? "its default export holds no content" : `it exports no \`${asked}\``}: what it does export is ${names.join(", ")}`);
+  }
   const json = globalThis.__declaredData(result);
   return `${result.kind}\u0000${typeof result.format === "string" ? result.format : ""}\u0000${json}`;
 };
@@ -73,17 +78,28 @@ std::unexpected<TsFailure> failed(const ScriptError& error) {
     return std::unexpected(TsFailure{error.unfinished ? TsError::unfinished : TsError::evaluation_failed, error.text()});
 }
 
-std::expected<Data, TsFailure> run(Host& host, const std::string& code, const std::string& name) {
-    if (auto prepared = host.prepare(setup, "<setup>"); !prepared) return failed(prepared.error());
+bool identifier(std::string_view name) {
+    return !name.empty() && std::ranges::all_of(name, [](unsigned char c) { return std::isalnum(c) || c == '_' || c == '$'; });
+}
+
+std::expected<Data, TsFailure> run(Host& host, const std::string& code, const std::string& name, const std::string& exported) {
+    if (!identifier(exported)) return std::unexpected(TsFailure{TsError::evaluation_failed, std::format("`{}` names no export", exported)});
+    if (auto prepared = host.prepare(std::format("{}globalThis.__exported = \"{}\";\n", setup, exported), "<setup>"); !prepared) return failed(prepared.error());
     const auto module = host.run(code, name);
     if (!module) return failed(module.error());
-    const auto read = host.call_with_exports("__declaredDefault", *module);
+    const auto read = host.call_with_exports("__declaredExport", *module);
     if (!read) return failed(read.error());
     const std::size_t kind = read->find('\0'), format = read->find('\0', kind + 1);
     return Data{read->substr(0, kind), read->substr(format + 1), read->substr(kind + 1, format - kind - 1)};
 }
 
 }  // namespace
+
+Address address_of(std::string_view written) {
+    const auto mark = written.rfind('#');
+    if (mark == std::string_view::npos || !written.substr(0, mark).ends_with(".ts")) return {.file = mcpplibs::os::fs::from_utf8(written)};
+    return {.file = mcpplibs::os::fs::from_utf8(written.substr(0, mark)), .exported = std::string(written.substr(mark + 1))};
+}
 
 std::expected<Data, TsFailure> evaluate(const std::filesystem::path& file, const DataOptions& options) {
     // Opened in the long spelling (`extended`): on Windows a file deep in a project passes the 260 characters a name
@@ -105,7 +121,7 @@ std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::str
     Host host(Language::plain, {.time = options.time, .memory_bytes = options.memory_bytes, .stack_bytes = options.stack_bytes},
               inside(options.root.empty() ? path.parent_path() : options.root.lexically_normal(), options.modules));
     for (const auto& module : options.modules) host.module(module.name, module.source);
-    auto result = run(host, *code, mcpplibs::os::fs::generic_utf8(path));  // `/`-named: see evaluate()
+    auto result = run(host, *code, mcpplibs::os::fs::generic_utf8(path), options.exported);  // `/`-named: see evaluate()
     if (!result) {
         result.error().where = std::string(name);
         return std::unexpected(std::move(result.error()));

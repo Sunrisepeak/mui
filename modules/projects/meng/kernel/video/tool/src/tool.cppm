@@ -1,6 +1,6 @@
 // meng.video.tool — films without a GUI as an agent's subject, `video`: its catalog's operations
 // (video.ops.xdef.ts) — render, still, check, probe, timing. The `video` command is this subject behind the tool
-// kernel's entries (meng.agent:host): `video render card.video.xdef.ts --out card.webm`, `video mcp`.
+// kernel's entries (meng.agent:host): `video render src/film.ts --out film.webm`, `video mcp`.
 //
 // Frames come from the sync card or PNG files (meng.video's own sources). A description whose frames are a
 // view's (`frames: { view: … }`, or a view document given directly) needs a view source, which a composition adds

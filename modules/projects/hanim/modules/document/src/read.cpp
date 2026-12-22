@@ -1686,7 +1686,7 @@ std::expected<Document, Problems> read(std::string_view text, const Extensions& 
     }
     Json root = Json::parse(text, nullptr, false);
     Reader reader{extensions};
-    // What a data module made of `defineAnimation({…})` evaluates to: the document under its kind's name, by its format.
+    // What `animation({…})` of "hanim" gives: the document under its kind's name, by its format.
     if (root.is_object() && root.contains("$format")) {
         if (!root["$format"].is_string() || root["$format"].get<std::string>() != "animation@1" || !root.contains("animation"))
             return std::unexpected(Problems{{"/$format", "an animation's snapshot is {\"$format\": \"animation@1\", \"animation\": {…}}"}});

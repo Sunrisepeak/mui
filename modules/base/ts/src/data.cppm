@@ -8,7 +8,7 @@
 // The module runs on a script host of its own (:host) with the language alone, so it gives the same answer every time
 // and stops: no Date, no Math.random, no WeakRef, no I/O; memory and time are bounded. It imports the named modules its options give
 // (a kind's define module, written by the kind's owner: this package knows no kind) and its own files by path,
-// inside `root`. Its default export must be a `{ kind, value }` — what a define function gives — holding data
+// inside `root`. The export asked for (its default, or the one named) must be a `{ kind, value }` — what a define function gives — holding data
 // only (objects, arrays, strings, finite numbers, booleans, null): a function, undefined, NaN or a cycle is a
 // problem at its JSON pointer.
 export module mlibs.ts:data;
@@ -31,7 +31,15 @@ struct DataOptions {
     std::size_t stack_bytes = script_stack();     // the stack its calls may use, deeper is a problem
     std::chrono::milliseconds time{2000};         // how long it may run
     std::vector<NamedModule> modules;             // what it may import by name
+    std::string exported = "default";             // which of its exports is asked for
 };
+
+// What a module exports, as it is written: `src/film.ts` (its default export), `src/film.ts#teaser`.
+struct Address {
+    std::filesystem::path file;
+    std::string exported = "default";
+};
+[[nodiscard]] Address address_of(std::string_view written);
 
 // What a data module evaluated to: the define function's kind ("contract", "ops", "matter" …), its format
 // identifier ("ops@1", D-209: the kind's major version, which its define function writes) and the value as

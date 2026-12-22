@@ -1,6 +1,6 @@
-import { defineMusic } from "omui/define";
+import { music } from "meng/audio";
 
-export default defineMusic({
+export default music({
   doc: `岳 Yue's mountain gate: an ancient stone gateway above a sea of clouds at
 sunset. Horns carry a broad theme in D minor over a low string ostinato, taiko
 and a great drum shake the ground, a bell marks the sections — slow, heavy and

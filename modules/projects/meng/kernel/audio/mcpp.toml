@@ -1,6 +1,6 @@
 # meng.audio — sound for openmui and its games (D-86): sounds as data
-# (*.sound.xdef.ts: layered oscillators and noise, gliding pitch and
-# filters, envelopes) and music as data (*.music.xdef.ts: synthesised
+# (layered oscillators and noise, gliding pitch and
+# filters, envelopes) and music as data (synthesised
 # instruments, patterns as text, sections whose layers play by intensity, an
 # arrangement), voices mixed into buses through their effects into a limited
 # master, a block at a time with nothing allocated, every sample a function

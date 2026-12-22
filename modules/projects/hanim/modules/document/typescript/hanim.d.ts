@@ -54,7 +54,8 @@ export type Mesh =
 export type Form =
     | { sphere: number } | { box: Vec3 } | { torus: Vec2 } | { surface: { y: string; x?: Vec2; z?: Vec2 } }
     | { character: string } | { text: { text: string; height?: number } } | { [form: string]: unknown };
-/** A camera's point: a place, or a node's (a figure's joint's) as it is at the moment. */
+/** A place, or a node's (a figure's joint's) as it is at the moment, `plus` in the world's axes or, `turned`, in its own:
+ *  where a camera is or looks (it may `lag` behind), where a node is held or goes (no `lag`). */
 export type Point = Vec3 | { node: string; joint?: string; plus?: Vec3; turned?: boolean; lag?: number };
 export interface WorldNode {
     id: string;
@@ -65,7 +66,7 @@ export interface WorldNode {
     glow?: number;
     reach?: number;
     hidden?: boolean;
-    at?: unknown;
+    at?: Point;
     rotation?: Turn;
     scale?: number | Vec3;
     character?: {

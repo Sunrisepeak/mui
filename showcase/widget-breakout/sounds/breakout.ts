@@ -7,9 +7,9 @@
 // magnet's clunk, a capsule's chime and its catch, a ball lost, a room
 // cleared, a launch, a gate opening, a rewind, a scan, a refusal.
 
-import { defineSound } from "omui/define";
+import { sounds } from "meng/audio";
 
-export default defineSound({
+export default sounds({
   paddle: {
     layers: [
       {

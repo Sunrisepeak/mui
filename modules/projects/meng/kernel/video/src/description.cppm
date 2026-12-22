@@ -1,33 +1,30 @@
-// meng.video:description — a video as data, a TypeScript data module
-// (`*.video.xdef.ts`, D-139) read as the JSON it evaluates to: its size, rate
-// and length, where its frames come from and what its sound track is; read
-// with every problem at its JSON pointer, line and column, written back as
-// itself.
+// meng.video:description — a film as data: its size, rate and length, where its frames come from and what its sound
+// track is. Made in code by `film({…})` of "meng/video" (D-421) or written as JSON; read with every problem at its JSON
+// pointer, line and column, written back as itself.
 //
-//     export default defineVideo({
-//       doc: "Three seconds of the sync card.",
-//       width: 1280,
-//       height: 720,
-//       fps: 30,                     // or "30000/1001"
-//       seconds: 3,                  // or frames: 90
-//       from: { card: "sync" },      // or { png: "shots/{:05}.png" }, { view: "intro.view.xdef.json" }, { animation: "one-dot.animation.xdef.json" },
-//                                    // { cut: [{ animation: "01-fall.animation.xdef.json", seconds: 4 }, { animation: …, dissolve: 0.5 }] }
-//       audio: {                     // none: no sound track
-//         rate: 48000,
-//         music: "theme.music.xdef.ts",
+//     // src/film.ts
+//     import { film } from "meng/video";
+//     import { fall, wake } from "./shots";                 // animation({…}) of "hanim"
+//     import { theme, ui } from "./sound";                   // music({…}), sounds({…}) of "meng/audio"
+//     export default film({
+//       size: [1280, 720],
+//       fps: 30,                                             // or "30000/1001"
+//       cut: [{ animation: fall, seconds: 4 }, { animation: wake, dissolve: 0.5 }],
+//                                                            // or from: { card: "sync" }, { png: "shots/{:05}.png" }, { view: "intro.view.xdef.json" }
+//       audio: {                                             // none: no sound track
+//         music: theme,
 //         intensity: [{ at: 0, value: 0.3 }, { at: 2, value: 1 }],   // or one number
-//         sounds: "ui.sound.xdef.ts",
-//         recordings: { voice: "voice.wav" },   // for the sounds' recording layers
+//         sounds: ui,
+//         recordings: { voice: "assets/voice.wav" },         // for the sounds' recording layers
 //         cues: [{ sound: "click", frame: 30 }, { sound: "whoosh", at: 1.25, gain: 0.8, pan: -0.5 }],
-//         effects: [{ kind: "reverb", size: 0.9, wet: 0.3 }],     // what the sounds are heard through
-//         beeps: true,               // the sync card's
+//         effects: [{ kind: "reverb", size: 0.9, wet: 0.3 }],        // what the sounds are heard through
 //       },
 //     });
 //
-// Files are relative to the description; music and sounds are read as their
-// JSON (a `.xdef.ts` module through the caller's DataReader: the omui
-// command line evaluates it). A view's frames and an animation's are a composition's to render (`meng video`); this
-// package draws the card and reads PNGs. A film of an animation is as long as it when it says no length.
+// The film holds what those modules made. Where it names files, they are found from its project's directory (from its
+// own, written as JSON); a module among them is evaluated by the caller's DataReader. A view's frames and an animation's
+// are a composition's to render (`meng video`); this package draws the card and reads PNGs. A film of an animation is as
+// long as it when it says no length.
 export module meng.video:description;
 
 import std;

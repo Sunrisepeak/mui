@@ -117,6 +117,11 @@ std::vector<Problem> check(const std::filesystem::path& root, const Registry& re
                                                       name.kind, name.kind)});
             continue;
         }
+        // Declared data has a define module; what has none is made in code (`src/<name>.ts`) or written by tools (D-421).
+        if (name.extension == "ts" && kind->module.empty()) {
+            problems.push_back({relative, std::format("a {} is not declared data: {}'s module makes it in code, in a file of its own name (`{}.ts`)", name.kind, kind->owner, name.name)});
+            continue;
+        }
         if (name.extension == "json") {
             // A snapshot (`{"<kind>": value}`) names its format: the reader's first check, held for committed files too.
             std::ifstream in(file, std::ios::binary);

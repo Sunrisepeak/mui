@@ -490,8 +490,8 @@ static UTest cases{"site.show", [] {
         Stage stage(*site.manifest, site.replay, site.show);
         // Its sound, as the show states it (design/main.direction.xdef.json): the score under it and the chimes' bank,
         // beside the show; a `step` chime at the start of each beat that changes what is seen — not the still last one.
-        expect(filmed->score.filename() == "main.music.xdef.ts" && std::filesystem::exists(filmed->score)) << filmed->score.generic_string();
-        expect(filmed->sounds.filename() == "main.sound.xdef.ts" && std::filesystem::exists(filmed->sounds)) << filmed->sounds.generic_string();
+        expect(filmed->score.filename() == "score.ts" && std::filesystem::exists(filmed->score)) << filmed->score.generic_string();
+        expect(filmed->sounds.filename() == "sounds.ts" && std::filesystem::exists(filmed->sounds)) << filmed->sounds.generic_string();
         const std::vector<double> beats = stage.where().beats;
         expect(fatal(!beats.empty() && filmed->cues.size() == beats.size() - 1)) << std::format("{} chimes for {} beats", filmed->cues.size(), beats.size());
         double start = 0;

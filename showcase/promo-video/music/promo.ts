@@ -1,6 +1,6 @@
-import { defineMusic } from "omui/define";
+import { music } from "meng/audio";
 
-export default defineMusic({
+export default music({
   doc: `The film's score: 120 beats a minute, a bar every two seconds, so the
 picture's cuts and hits land on its beats (the timeline's markers are
 checked against them). A minor, blueprint-clean electronics: a sine pad

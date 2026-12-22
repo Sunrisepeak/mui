@@ -3,9 +3,9 @@
 // agent's touch and its warning, a brick, the tape running backwards. Pitched
 // in the score's A minor; each played on its frame's first sample.
 
-import { defineSound } from "omui/define";
+import { sounds } from "meng/audio";
 
-export default defineSound({
+export default sounds({
   // The pixel lights: a pure A6 with its octave, and a long tail.
   ping: {
     layers: [

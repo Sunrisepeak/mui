@@ -134,19 +134,20 @@ static UTest cases{"hanim.studio.light", [] {
         expect(uneven < 0.2) << "from patch to patch the fall changes by " << uneven << " of a level";
     };
 
-    "a ring's near side stands before its far one: where the two meet at the hole is no brighter than its outer edge"_test = [] {
+    "a ring's near side stands before its far one: where it does, at the two ends of the hole, it is dimmer than the ring's own edge"_test = [] {
         auto film = opened(R"json({"version": 1, "size": [400, 200], "background": "#000000", "objects": [], "world": {"camera": {"at": [0, 1.4, 4], "look": [0, 0, 0], "fov": 40}, "nodes": [
             {"id": "ring", "mesh": {"cloud": {"count": 60000, "size": 0.012, "light": 0.3, "color": ["#ffffff", "#ffffff"], "form": {"torus": [1, 0.32]}}}}]}, "program": {"do": "wait", "duration": 1}})json");
         const auto picture = at(film, 0, 400, 200);
-        // The light of each patch of 8 × 8: its brightest among the outer edge's, and the brightest there is.
-        double most = 0, side = 0;
+        // The brightest patch of the outer edge, right and left.
+        double edge = 0;
         for (int y = 0; y + 8 <= 200; y += 4)
-            for (int x = 0; x + 8 <= 400; x += 4) {
-                const double here = light(picture, x, y, x + 8, y + 8).all();
-                most = std::max(most, here);
-                if (std::abs(x + 4 - 200) > 70) side = std::max(side, here);
-            }
-        expect(side > 0 && most <= 1.1 * side) << most / side;
+            for (int x = 0; x + 8 <= 400; x += 4)
+                if (std::abs(x + 4 - 200) > 70) edge = std::max(edge, light(picture, x, y, x + 8, y + 8).all());
+        // Two layers of light there, one shining through the other, were a quarter brighter than any edge.
+        for (const int left : {156, 236}) {
+            const double overlap = light(picture, left, 99, left + 8, 107).all();
+            expect(overlap > 0 && overlap < edge) << overlap / edge;
+        }
     };
 
     "a look by its name is one look; the rest changed from it"_test = [] {

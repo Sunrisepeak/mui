@@ -179,7 +179,7 @@ int agent_e2e(const fs::path& root, const std::vector<std::string>& profile_args
 
     // Development: what the running application is doing.
     agent(0, {"inspect", id, "main/compose/add"}) && expect.has(R"("type":"button")") && expect.has(R"("source":"[^"]*notes)");
-    agent(0, {"stats", id}) && expect.has(R"("p95_ms")");
+    agent(0, {"frames", id}) && expect.has(R"("p95_ms")");
     agent(0, {"debug", id, "--bounds", "--hud", "--slow-frame-ms", "0.001", "--log", "frame=debug,*=info"});
     agent(0, {"act", id, "main/compose/draft", "set_value", "--args", R"({"value":"traced"})"});
     agent(0, {"wait", id, "--settled", "--timeout", "5"});

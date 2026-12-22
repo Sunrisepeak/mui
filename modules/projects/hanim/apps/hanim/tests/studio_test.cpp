@@ -191,6 +191,33 @@ UTest cases{"hanim.studio", [] {
         expect(count >= 20) << std::format("{} examples", count);
     };
 
+    "the film: read with its figure beside it, and every moment sought backwards is the moment played"_test = [] {
+        const auto dir = std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / "films";
+        auto document = hanim::document::read(mcpplibs::os::fs::read(dir / "one-dot.animation.xdef.json").value_or(""), studio::extensions());
+        expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+        document->directory = dir;
+        document->look.shutter.reset();
+        auto opened = studio::Studio::open(*document);
+        expect(fatal(opened.has_value())) << (opened ? "" : hanim::document::to_text(opened.error()));
+        const double length = opened->duration().count();
+        expect(length > 28 && length < 30) << length;
+        std::map<double, std::string> played;
+        for (double at = 0; at <= length; at += length / 40) {
+            const auto list = opened->display(hanim::seconds(at));
+            expect(fatal(list.has_value())) << at;
+            played.emplace(at, mrender::svg::write(**list, {}, {.view = {0, 0, 1280, 720}}).transform([](const auto& picture) { return picture.text; }).value_or("no picture"));
+        }
+        std::set<std::string_view> different;
+        for (const auto& [at, picture] : std::views::reverse(played)) {
+            const auto list = opened->display(hanim::seconds(at));
+            const auto again = list ? mrender::svg::write(**list, {}, {.view = {0, 0, 1280, 720}}).transform([](const auto& one) { return one.text; }).value_or("") : std::string();
+            expect(again == picture) << at;
+            different.insert(picture);
+        }
+        // (The plane's alone: while the sea and the figure have the stage, what moves is in the world, which world_test draws.)
+        expect(different.size() * 2 > played.size()) << different.size() << " of " << played.size() << " moments differ";
+    };
+
     "every problem, where it is"_test = [] {
         const auto broken = hanim::document::read(R"({"version": 1, "objects": [
             {"id": "a", "shape": {"circle": 10}, "fill": "#ff0000"},
@@ -273,14 +300,54 @@ UTest cases{"hanim.studio", [] {
             const auto given = asked(std::format(R"({{"op":"document.example","name":"{}"}})", name));
             const auto text = given.front().root()["data"]["text"].text();
             expect(fatal(text.has_value())) << name;
-            const auto read = hanim::document::read(*text, studio::extensions());
+            auto read = hanim::document::read(*text, studio::extensions());
             expect(fatal(read.has_value())) << name;
+            // One that names a file says so: it stands beside the document, here the examples' own.
+            read->directory = std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / "examples";
+            expect(eq(each["needs"].size() > 0u, name == "character-reach")) << name;
             expect(studio::Studio::open(*read).has_value() && each["uses"].size() > 0u) << name;
         }
         const auto staggered = asked(R"({"op":"document.example","uses":"stagger"})").front().root()["data"]["examples"].items();
         expect(!staggered.empty() && staggered.size() < examples.size());
         const auto mistyped = asked(R"({"op":"document.example","name":"bounse"})");
         expect(mistyped.front().root()["kind"].text() == "error" && mistyped.front().root()["text"].text().value_or("").contains("bounce")) << mistyped.front().root().dump();
+    };
+
+    "the format a part at a time: each part's example reads and opens, and between them they name every step there is"_test = [] {
+        studio::Documents documents(std::filesystem::path{});
+        meng::agent::SubjectSession session({&documents});
+        const auto asked = [&](const std::string& request) {
+            std::string answer;
+            session.request(request, [&](std::string_view record) { if (answer.empty()) answer = record; });
+            return mlibs::json::Document::parse(answer, "record").value();
+        };
+        const auto listed = asked(R"({"op":"document.format"})");
+        const auto parts = listed.root()["data"]["parts"].items();
+        expect(parts.size() >= 14u && listed.root().dump().size() < 2000u) << "a first reading: " << listed.root().dump().size();
+        std::string told;
+        for (const auto& each : parts) {
+            const std::string name = each["part"].text().value_or("");
+            const auto whole = asked(std::format(R"({{"op":"document.format","part":"{}"}})", name));
+            const auto data = whole.root()["data"];
+            told += data.dump();
+            expect(data["told"].text().value_or("").size() > 80u && data.dump().size() < 3600u) << name << ": " << data.dump().size();
+            const auto example = data["example"].text();
+            if (!example) continue;
+            const auto document = hanim::document::read(*example, studio::extensions());
+            expect(fatal(document.has_value())) << name << ": " << (document ? "" : hanim::document::to_text(document.error()));
+            const auto opened = studio::Studio::open(*document);
+            expect(opened.has_value()) << name << ": " << (opened ? "" : hanim::document::to_text(opened.error()));
+        }
+        for (int kind = 0; kind <= static_cast<int>(hanim::document::StepKind::rewind); ++kind) {
+            const std::string_view step = hanim::document::step_name(static_cast<hanim::document::StepKind>(kind));
+            expect(told.contains(step)) << step << " is told nowhere";
+        }
+        const auto mistyped = asked(R"({"op":"document.format","part":"shape"})");
+        expect(mistyped.root()["kind"].text() == "error" && mistyped.root()["text"].text().value_or("").contains("shapes")) << mistyped.root().dump();
+        // What an agent that knows nothing reads before it writes: the subject, the format's parts and an example — two screens.
+        const auto first = asked(R"({"op":"describe","subject":"document"})"), example = asked(R"({"op":"document.example","name":"bounce"})");
+        expect(first.root().dump().size() + listed.root().dump().size() + example.root().dump().size() < 11000u)
+            << first.root().dump().size() << " + " << listed.root().dump().size() << " + " << example.root().dump().size();
     };
 
     "at a rate, the frames of its length: two seconds at 30 are 60, one each 1/30 from the start"_test = [] {
@@ -406,5 +473,35 @@ UTest cases{"hanim.studio", [] {
         // The same shapes through two routes (hanim's prepared program, and Lottie's keys of its baked parts): edges
         // where a float rounds the other way.
         expect(worst * 1000 <= std::size_t{480 * 320}) << std::format("at most {} pixels more than 8 levels apart", worst);
+    };
+
+    "a letter's weight: from the thinnest through nine others to the heaviest, and halfway between two weights is the weight halfway"_test = [] {
+        const auto of = [](std::string_view objects, std::string_view program) {
+            return hanim::document::read(std::format(R"({{"version": 1, "size": [400, 200], "background": "#000000", "objects": [{}], "program": {}}})", objects, program), studio::extensions());
+        };
+        const auto letter = [](std::string_view id, int weight, bool hidden) {
+            return std::format(R"({{"id": "{}", "shape": {{"text": {{"text": "Ham", "size": 120, "weight": {}}}}}, "fill": "#ffffff", "at": [200, 100], "hidden": {}}})", id, weight, hidden);
+        };
+        std::string objects = letter("w0", 100, false), steps;
+        for (int step = 1; step <= 9; ++step) {
+            objects += "," + letter(std::format("w{}", step), 100 + step * 88, true);
+            steps += std::format(R"({}{{"do": "morph", "object": "w0", "into": "w{}", "duration": 0.1}})", steps.empty() ? "" : ",", step);
+        }
+        const auto chain = of(objects, std::format(R"({{"do": "sequence", "items": [{}]}})", steps));
+        expect(fatal(chain.has_value())) << (chain ? "" : hanim::document::to_text(chain.error()));
+        const auto opened = studio::Studio::open(*chain);
+        expect(opened.has_value()) << (opened ? "" : hanim::document::to_text(opened.error()));
+
+        const auto between = of(letter("from", 500, false) + "," + letter("into", 700, true), R"({"do": "morph", "object": "from", "into": "into", "duration": 1, "ease": "linear"})");
+        const auto weight = of(letter("own", 600, false), R"({"do": "wait", "duration": 1})");
+        expect(fatal(between.has_value() && weight.has_value()));
+        auto moving = studio::Studio::open(*between), still = studio::Studio::open(*weight);
+        expect(fatal(moving.has_value() && still.has_value()));
+        mrender::raster::Surface halfway(400, 200), own(400, 200);
+        expect(fatal(moving->render(hanim::seconds(0.5), halfway).has_value() && still->render(hanim::seconds(0.5), own).has_value()));
+        int worst = 0;
+        const auto one = std::as_bytes(halfway.pixels()), other = std::as_bytes(own.pixels());
+        for (std::size_t at = 0; at < one.size(); ++at) worst = std::max(worst, std::abs(std::to_integer<int>(one[at]) - std::to_integer<int>(other[at])));
+        expect(worst <= 48) << "of 255, at the antialiased edges: " << worst;
     };
 }};

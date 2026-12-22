@@ -1,0 +1,244 @@
+// What is of the stage and not of one object (hanim.document's Stage): the view of the plane, particles, time turned
+// back — and a moment recorded.
+module hanim.document;
+
+import std;
+import mlibs.geom;
+import mlibs.math;
+
+namespace hanim::document {
+
+namespace {
+
+void collect(const StepSpec& step, std::vector<const StepSpec*>& out) {
+    if (step.kind == StepKind::view_to || step.kind == StepKind::rewind) out.push_back(&step);
+    for (const auto& item : step.items) collect(item, out);
+}
+
+mlibs::geom::Point point_of(Vec2 at) { return {static_cast<float>(at.x), static_cast<float>(at.y)}; }
+mlibs::geom::Color colour_of(const Rgba& colour) { return {colour.r, colour.g, colour.b, colour.a}; }
+
+// Where an object's root stands in a frame of its track.
+Vec2 place_of(const FrameView& frame) { return frame.parts.empty() ? Vec2{} : Vec2{frame.parts.front().local.tx, frame.parts.front().local.ty}; }
+
+}  // namespace
+
+Stage::Pose Stage::View::value(double time) const noexcept {
+    const double part = duration > 0 ? ease(std::clamp((time - start) / duration, 0.0, 1.0)) : 1.0;
+    // A zoom is a factor: halfway from 1 to 4 is 2.
+    return {{from.at.x + (to.at.x - from.at.x) * part, from.at.y + (to.at.y - from.at.y) * part}, from.zoom * dm::exp(dm::log(to.zoom / from.zoom) * part),
+            from.turn + (to.turn - from.turn) * part};
+}
+
+Stage::Pose Stage::pose(double time) const noexcept {
+    Pose now{.at = middle_};
+    for (const View& view : views_)
+        if (time >= view.start) now = view.value(time);
+    return now;
+}
+
+mlibs::geom::Affine Stage::view(double time) const noexcept {
+    using mlibs::geom::Affine;
+    const Pose now = pose(time);
+    const auto zoom = static_cast<float>(now.zoom);
+    return Affine::translate(static_cast<float>(middle_.x), static_cast<float>(middle_.y)) * Affine::scale(zoom, zoom) *
+           Affine::rotation(static_cast<float>(dm::cos(now.turn)), static_cast<float>(-dm::sin(now.turn))) *
+           Affine::translate(static_cast<float>(-now.at.x), static_cast<float>(-now.at.y));
+}
+
+double Stage::turned_back(double time) const noexcept {
+    double at = time;
+    for (const Rewind& rewind : rewinds_) {
+        if (time < rewind.start) break;
+        const double part = rewind.duration > 0 ? rewind.ease(std::clamp((time - rewind.start) / rewind.duration, 0.0, 1.0)) : 1.0;
+        at = rewind.from + (rewind.to - rewind.from) * part;
+    }
+    return at;
+}
+
+std::expected<Stage, Problems> Stage::of(const Document& document, std::span<const ObjectRef> refs, const PreparedProgram& plan, Engine& engine,
+                                         PlaybackRef playback, const Seek& seek) {
+    Stage out;
+    Problems problems;
+    out.cast = Cast::of(document, refs, plan);
+    out.middle_ = {document.width / 2, document.height / 2};
+    for (const ObjectSpec& object : document.objects) out.pinned_.push_back(object.pinned);
+    const auto marker = [&](const std::string& name, const std::string& where) {
+        const auto found = std::ranges::find(plan.markers(), name, &ProgramMarker::name);
+        if (found == plan.markers().end()) problems.push_back({where, std::format("no marker `{}` in the program", name)});
+        return found == plan.markers().end() ? 0.0 : found->time.count();
+    };
+    // The view's courses and the rewinds, by the time each step begins.
+    std::vector<const StepSpec*> steps;
+    collect(document.program, steps);
+    std::vector<std::pair<double, const StepSpec*>> timed;
+    for (const StepSpec* step : steps)
+        for (const ProgramNodeInfo& node : plan.nodes())
+            if (node.label == step->where) timed.emplace_back(node.start.count(), step);
+    std::ranges::stable_sort(timed, {}, &std::pair<double, const StepSpec*>::first);
+    for (const auto& [start, step] : timed) {
+        const Ease easing = step->ease.value_or(ease::in_out_cubic);
+        if (step->kind == StepKind::view_to)
+            out.views_.push_back({start, step->duration.value_or(seconds(1.5)).count(), easing, out.pose(start), {step->vector, step->radius, step->number}});
+        else
+            out.rewinds_.push_back({start, step->duration.value_or(seconds(2)).count(), out.turned_back(start), step->name.empty() ? step->from : marker(step->name, step->where + "/to"), easing});
+    }
+    // The fills between colours: an object's own, from a morph on its target's — a colour alone is a gradient of one.
+    const auto index_of = [&](const std::string& id) {
+        return static_cast<std::size_t>(std::ranges::find(document.objects, id, &ObjectSpec::id) - document.objects.begin());
+    };
+    std::map<std::string, std::string> into;  // a morph's pointer → what it morphs into
+    const auto morphed = [&](this const auto& self, const StepSpec& step) -> void {
+        if (step.kind == StepKind::morph) into[step.where] = step.into;
+        for (const auto& item : step.items) self(item);
+    };
+    morphed(document.program);
+    const auto filled = [](const ObjectSpec& object) {
+        const Rgba colour = object.fill.value_or(Rgba{0, 0, 0, 0});
+        return object.gradient.value_or(GradientSpec{.from = {0, 0}, .to = {1, 0}, .stops = {{0, colour}, {1, colour}}});
+    };
+    for (std::size_t index = 0; index < out.cast.track_of.size(); ++index) {
+        if (!out.cast.track_of[index] || !document.objects[index].fill) continue;
+        const auto& track = plan.tracks()[*out.cast.track_of[index]];
+        const ObjectSpec* now = &document.objects[index];
+        for (std::size_t segment = track.first_segment; segment < track.first_segment + track.segment_count; ++segment) {
+            const ObjectSpec* next = now;
+            for (std::size_t node = plan.segments()[segment].node; node != invalid_program_index; node = plan.nodes()[node].parent)
+                if (const auto found = into.find(plan.nodes()[node].label); found != into.end()) {
+                    next = &document.objects[index_of(found->second)];
+                    break;
+                }
+            if (now->gradient || next->gradient) out.fills_[segment] = {filled(*now), filled(*next)};
+            now = next;
+        }
+    }
+    // An object a step begins to move once time turns back goes on; the others go back with it.
+    if (!out.rewinds_.empty()) {
+        out.goes_on_.assign(document.objects.size(), 0);
+        for (std::size_t index = 0; index < out.cast.track_of.size(); ++index)
+            if (out.cast.track_of[index]) {
+                const auto& track = plan.tracks()[*out.cast.track_of[index]];
+                const auto& last = plan.segments()[track.first_segment + track.segment_count - 1];
+                out.goes_on_[index] = last.start.count() >= out.rewinds_.front().start;
+            }
+    }
+    for (std::size_t index = 0; index < document.emitters.size(); ++index) {
+        const EmitterSpec& spec = document.emitters[index];
+        const std::string where = std::format("/emitters/{}", index);
+        Source source{.spec = spec};
+        if (!spec.marker.empty()) source.spec.emitter.start += marker(spec.marker, where + "/start");
+        if (!spec.under.empty()) source.under = index_of(spec.under);
+        if (!spec.on.empty()) {
+            const std::size_t carrier = index_of(spec.on);
+            const double end = std::isfinite(plan.duration().count()) ? plan.duration().count() : 60;
+            if (!out.cast.track_of[carrier]) {
+                source.carried = {document.objects[carrier].at};
+            } else {
+                for (std::size_t step = 0; static_cast<double>(step) <= end * source.rate + 1; ++step) {
+                    if (auto sought = seek(seconds(static_cast<double>(step) / source.rate)); !sought) return std::unexpected(Problems{{where, sought.error()}});
+                    const auto frame = engine.frame(playback, *out.cast.track_of[carrier]);
+                    if (!frame) return std::unexpected(Problems{{where, frame.error().text()}});
+                    source.carried.push_back(place_of(frame->geometry));
+                }
+            }
+        }
+        out.sources_.push_back(std::move(source));
+    }
+    if (!problems.empty()) return std::unexpected(std::move(problems));
+    return out;
+}
+
+void Stage::draw(const Source& source, double time, mrender::DisplayList& list, std::vector<EmittedParticle>& seen) const {
+    const Emitter& emitter = source.spec.emitter;
+    const double left = source.spec.until ? std::clamp((*source.spec.until - time) / 0.5, 0.0, 1.0) : 1.0;
+    if (left <= 0) return;
+    sample(emitter, time, seen);
+    if (seen.empty()) return;
+    if (source.spec.light) list.push_layer(1, mrender::BlendMode::plus);
+    for (const EmittedParticle& one : seen) {
+        Vec2 at{one.at.x, one.at.y};
+        if (!source.carried.empty()) {
+            // Born where its object was then.
+            const double place = std::clamp(birth(emitter, one.index).time * source.rate, 0.0, static_cast<double>(source.carried.size() - 1));
+            const auto before = static_cast<std::size_t>(place);
+            const Vec2 from = source.carried[before], to = source.carried[std::min(before + 1, source.carried.size() - 1)];
+            const double part = place - static_cast<double>(before);
+            at = {at.x + from.x + (to.x - from.x) * part, at.y + from.y + (to.y - from.y) * part};
+        }
+        const auto size = static_cast<float>(one.size);
+        if (!(size > 0) || !(one.color.a > 0)) continue;
+        const mlibs::geom::Point middle = point_of(at);
+        list.fill_round_rect({middle.x - size / 2, middle.y - size / 2, size, size}, mlibs::geom::CornerRadii::all(size / 2), mrender::Paint::solid(mlibs::geom::Color{one.color.r, one.color.g, one.color.b, one.color.a * static_cast<float>(left)}));
+    }
+    if (source.spec.light) list.pop_layer();
+}
+
+std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list) {
+    list.clear();
+    const double back = stage.turned_back(time.count());
+    std::optional<double> at;  // where the playback is
+    const auto seen_through = [&](bool pinned, double moment, const auto& drawn) -> std::expected<void, std::string> {
+        const bool moved = !pinned && !stage.views_.empty();
+        if (moved) list.push_transform(stage.view(moment));
+        auto done = drawn();
+        if (moved) list.pop_transform();
+        return done;
+    };
+    const auto emitters = [&](std::optional<std::size_t> under) {
+        for (const Stage::Source& source : stage.sources_)
+            if (source.under == under) {
+                // One that begins once time turns back goes on, as an object a later step moves does.
+                const double moment = stage.rewinds() && source.spec.emitter.start >= stage.rewinds_.front().start ? time.count() : back;
+                (void)seen_through(source.spec.pinned, back, [&]() -> std::expected<void, std::string> {
+                    stage.draw(source, moment, list, seen_);
+                    return {};
+                });
+            }
+    };
+    for (std::size_t index = 0; index < stage.cast.track_of.size(); ++index) {
+        emitters(index);
+        const double moment = stage.goes_on(index) ? time.count() : back;
+        if (!stage.cast.track_of[index] || !stage.cast.on_stage(index, seconds(moment))) continue;
+        if (at != moment) {
+            if (auto sought = seek(seconds(moment)); !sought) return sought;
+            at = moment;
+        }
+        const auto frame = engine.frame(playback, *stage.cast.track_of[index]);
+        if (!frame || !frame->animation) return std::unexpected(frame ? std::string("no frame") : frame.error().text());
+        auto bound = bindings_.find(frame->segment_index);
+        if (bound == bindings_.end()) {
+            std::vector<vector_render::MaterialBinding> materials;
+            std::array<std::vector<mrender::GradientStop>, 2> stops;
+            if (const auto found = stage.fills_.find(frame->segment_index); found != stage.fills_.end()) {
+                const auto paint = [](const GradientSpec& gradient, std::vector<mrender::GradientStop>& held) {
+                    for (const auto& [offset, colour] : gradient.stops) held.push_back({static_cast<float>(offset), colour_of(colour)});
+                    mrender::Paint made;
+                    made.kind = mrender::Paint::Kind::gradient;
+                    made.gradient = {.kind = gradient.radial ? mrender::GradientKind::radial : mrender::GradientKind::linear, .start = point_of(gradient.from),
+                                     .end = point_of(gradient.radial ? gradient.from : gradient.to), .radius = static_cast<float>(gradient.radius), .stops = held};
+                    return made;
+                };
+                materials.push_back({.part = "shape", .from = paint(found->second.from, stops[0]), .to = paint(found->second.to, stops[1])});
+            }
+            auto made = vector_render::PreparedVector::bind(*frame->animation, frame->effects ? *frame->effects : PreparedEffects{}, materials);
+            if (!made) return std::unexpected("it cannot be drawn: " + made.error().text());
+            bound = bindings_.emplace(frame->segment_index, std::move(*made)).first;
+        }
+        const auto needs = bound->second.requirements();
+        world_.resize(std::max(world_.size(), needs.world_transforms));
+        parameters_.resize(std::max(parameters_.size(), needs.backend_parameters));
+        layers_.resize(std::max(layers_.size(), needs.effect_layers));
+        auto drawn = seen_through(stage.pinned_[index], back, [&]() -> std::expected<void, std::string> {
+            list.begin_node(static_cast<std::uint32_t>(index + 1));
+            const auto recorded = bound->second.record(frame->geometry, frame->effect_values, list, {&recording_, world_, parameters_, layers_});
+            list.end_node();
+            if (!recorded) return std::unexpected("drawing failed: " + recorded.error().text());
+            return {};
+        });
+        if (!drawn) return drawn;
+    }
+    emitters(std::nullopt);
+    return {};
+}
+
+}  // namespace hanim::document

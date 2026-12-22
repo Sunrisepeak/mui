@@ -469,8 +469,49 @@ double Runtime::frame_rate() const noexcept {
 }
 
 void Runtime::frame_shown(ShownFrame f) noexcept {
-    impl_->shown.push(f);
-    if (f.cost_ms >= 0) impl_->govern(f.cost_ms);  // what the frame budget's governor weighs (when it is on)
+    Impl& d = *impl_;
+    d.shown.push(f);
+    FrameWatch::Slow frame{.cause = d.causes, .at = f.at, .cost_ms = f.cost_ms, .device_ms = f.device_ms, .stats = d.history.empty() ? FrameStats{} : d.history.back()};
+    std::ranges::copy(d.demand.reason | std::views::take(frame.reason.size() - 1), frame.reason.begin());
+    d.watch.push(frame, d.demand.idle() ? 0.0 : frame_interval(d.demand, d.display_hz), d.display_hz);
+    if (f.cost_ms >= 0) d.govern(f.cost_ms);  // what the frame budget's governor weighs (when it is on)
+}
+
+void FrameWatch::push(Slow frame, double every, double refresh) noexcept {
+    frame.number = ++shown;
+    const bool paced = stretch.has_value() && last.has_value();
+    if (paced) {
+        frame.interval_ms = (frame.at - *last).count() * 1000;
+        if (refresh > 0) frame.missed = static_cast<std::size_t>(std::max(std::llround(frame.interval_ms * refresh / 1000) - 1, 0ll));
+        if ((frame.at - *stretch).count() <= 0.5) {
+            longest_at_start = std::max(longest_at_start, frame.interval_ms);
+            missed_at_start += frame.missed;
+        } else {
+            intervals[next] = static_cast<float>(frame.interval_ms);
+            next = (next + 1) % kept, count = std::min(count + 1, kept);
+        }
+    }
+    last = frame.at;
+    // Only frames asked for at the display's own rate are held to it: one asked for at 30 a second misses no refresh.
+    if (every > 0 && refresh > 0 && every * refresh < 1.1) {
+        if (!stretch) stretch = frame.at, ++stretches;
+    } else stretch.reset();
+    if (slow_count < slowest.size()) slowest[slow_count++] = frame;
+    else if (const auto least = std::ranges::min_element(slowest, {}, &Slow::slowness); frame.slowness() > least->slowness()) *least = frame;
+}
+
+FramePacing Runtime::frame_pacing() const {
+    const FrameWatch& watch = impl_->watch;
+    std::vector<double> intervals(watch.intervals.begin(), watch.intervals.begin() + static_cast<std::ptrdiff_t>(watch.count));
+    return {mlibs::stats::pacing(intervals, impl_->display_hz), watch.stretches, watch.longest_at_start, watch.missed_at_start};
+}
+
+std::vector<SlowFrame> Runtime::slow_frames() const {
+    std::vector<SlowFrame> out;
+    for (const FrameWatch::Slow& frame : impl_->watch.slowest | std::views::take(impl_->watch.slow_count))
+        out.push_back({frame.number, frame.at, frame.interval_ms, frame.missed, frame.cost_ms, frame.device_ms, frame.cause, frame.reason.data(), frame.stats});
+    std::ranges::sort(out, std::greater{}, [](const SlowFrame& frame) { return std::max(frame.interval_ms, frame.cost_ms); });
+    return out;
 }
 
 const ShownFrames& Runtime::shown_frames() const noexcept { return impl_->shown; }
@@ -815,7 +856,19 @@ std::optional<mlibs::rhi::Texture> Runtime::device_picture(std::uint64_t number)
         if (one.handle == static_cast<std::uint32_t>(number >> 32)) return one.texture ? one.texture() : std::nullopt;
     return std::nullopt;
 }
-void Runtime::set_device(mlibs::rhi::Device* device) noexcept { impl_->device = device; }
+void Runtime::set_device(mlibs::rhi::Device* device) {
+    Impl& d = *impl_;
+    if (d.device == device) return;
+    if (d.device) {
+        std::vector<NodeId> told;  // first gathered: a component may build or remove nodes
+        for (std::size_t index = 1; index < d.by_index.size(); ++index)
+            if (const NodeId id = d.by_index[index]; d.alive(id) && d.at(id).type && d.at(id).type->device_leaves && d.at(id).instance) told.push_back(id);
+        for (const NodeId id : told)
+            if (d.alive(id) && d.at(id).instance) d.at(id).type->device_leaves(d.at(id).instance);
+        d.dirty |= dirty_paint;
+    }
+    d.device = device;
+}
 mlibs::rhi::Device* Runtime::device() const { return impl_->device; }
 bool Runtime::motion_reduced() const { return impl_->reduce_motion || impl_->motion_now() != MotionLevel::full; }
 bool Runtime::reduce_motion() const noexcept { return impl_->reduce_motion; }

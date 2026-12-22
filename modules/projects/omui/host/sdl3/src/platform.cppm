@@ -33,6 +33,9 @@ struct WindowOptions {
     // driver has no framebuffer of its own (Wayland, macOS), a renderer as asked. It shows a frame at once (no
     // vsync): the host's loop holds itself to the rate (held_to_refresh).
     bool        framebuffer = false;
+    // Opened without the keyboard: what the person types goes on where it went. Asked for by a run beside a person's work
+    // (`OMUI_OPEN_AT=x,y`: a window with no place of its own opens there, where a display has that place, and quietly).
+    bool        quiet = false;
     // A child of this window (closes and minimises with it where the system has the notion), and modal: the parent
     // takes no input while it is open.
     Window*     parent = nullptr;
@@ -61,6 +64,8 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& options);
 // The window's framebuffer let go, so that a GPU device claims the window: what it shows stays until the device
 // presents (no renderer was made for it).
 void release_framebuffer(Window& w);
+// And back, once the device let the window go: the CPU's next frame is shown in it. False: this window keeps none.
+bool take_framebuffer(Window& w);
 
 struct Polled {
     std::vector<InputEvent>    events;

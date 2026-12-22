@@ -147,6 +147,11 @@ struct Block {
     std::uint64_t hash = 0;           // of everything above but the anchor: equal blocks, equal hashes
 };
 
+// Containers (quotes, lists, tables in HTML) one inside another in a document read here, at most about this many: deeper
+// ones open nothing of their own, and what they hold is the innermost kept one's. A text from elsewhere may nest without
+// end, and a document is walked a call a level.
+inline constexpr std::size_t max_nesting = 100;
+
 struct Document {
     Block             root{.kind = Kind::document};
     std::vector<Link> links;

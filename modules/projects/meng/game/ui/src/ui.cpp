@@ -85,21 +85,26 @@ void Viewport::show(Shown what) {
     shown_ = std::move(what);
     if (!services_) return;
     if (shown_.subject) services_->add_subject(*shown_.subject);
-    if (shown_.texture && services_->device()) number_ = services_->add_device_picture(shown_.texture);
-    else if (shown_.pixels) number_ = services_->add_picture(shown_.pixels);
+    if (shown_.pixels) number_ = services_->add_picture(shown_.pixels);
     services_->invalidate_layout(node_);
 }
 void Viewport::clear() {
     let_go();
     if (services_) {
         if (shown_.subject) services_->remove_subject(*shown_.subject);
-        if (number_ != 0) services_->remove_picture(number_);
+        for (const std::uint64_t number : {number_, device_number_})
+            if (number != 0) services_->remove_picture(number);
         services_->invalidate_paint(node_);
     }
-    shown_ = {}, number_ = 0;
+    shown_ = {}, number_ = device_number_ = 0;
+}
+std::uint64_t Viewport::picture() const {
+    if (!shown_.texture || !services_ || !services_->device() || !shown_.texture()) return number_;
+    if (device_number_ == 0) device_number_ = services_->add_device_picture(shown_.texture);
+    return device_number_;
 }
 void Viewport::changed() {
-    number_ = omui::Services::picture_changed(number_);
+    number_ = omui::Services::picture_changed(number_), device_number_ = omui::Services::picture_changed(device_number_);
     if (services_) services_->invalidate_paint(node_);
 }
 std::optional<omui::Point> Viewport::within(omui::Point local) const {
@@ -145,7 +150,7 @@ void Viewport::paint(omui::PaintContext& ctx) const {
     const omui::Rect whole{0, 0, ctx.size.width, ctx.size.height};
     // Under the picture: what shows until there is one (and on a host that shows none).
     ctx.list.fill_rect(whole, mrender::Paint::solid(ctx.theme.color("surface")));
-    if (number_ != 0) ctx.list.external_texture(number_, whole, 1, shown_.pixels_stay ? mrender::Sampling::nearest : mrender::Sampling::linear);
+    if (const std::uint64_t number = picture(); number != 0) ctx.list.external_texture(number, whole, 1, shown_.pixels_stay ? mrender::Sampling::nearest : mrender::Sampling::linear);
 }
 void Viewport::semantics(omui::SemanticsContext&, omui::spec::SemanticNode& node) const {
     node.name = shown_.label;

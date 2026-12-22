@@ -79,6 +79,9 @@ struct ShapeMeasure {
     double area = 0;
     Vec2   centroid{};
 };
+// Whether a contour is one point (to a billionth of where it is): what a morph closes a contour that has no match into,
+// and grows one from. It draws nothing and pairs with nothing; a plan leaves it out.
+[[nodiscard]] bool is_point(ShapeContour contour) noexcept;
 [[nodiscard]] std::expected<ShapeMeasure, ShapeMorphError> measure(ShapeContour contour, std::size_t max_segments = 4096);
 
 // How two sets of contours correspond (convergence plan §6.8 ③ ⑤), the one

@@ -17,6 +17,7 @@ struct ObjectMorphData {
     std::vector<MorphContourInfo> contours;
     std::vector<MorphEndpoints> states;
     std::vector<PreparedShapeMorph> shapes;
+    std::vector<ContourEnds> ends;  // one a contour
     std::vector<ShapeCubic> static_cubics;
     std::size_t cubic_count = 0;
     PointPath translation_path;
@@ -310,7 +311,16 @@ std::expected<Input,MorphFailure> frame_input(FrameView frame, MorphOptions opti
                 return std::unexpected(failure(MorphError::invalid_frame,i,j));
             const auto cubics=undeformed ? info.base.subspan(first_cubic-part_first_cubic,range.cubic_count)
                                          : frame.cubics.subspan(first_cubic,range.cubic_count);
-            CurveInput curve; curve.owned.reserve(cubics.size());
+            // At an end of the animation before: that end's contour as it was given.
+            const ContourEnds::End* end=nullptr;
+            if (frame.ends.size()==frame.contours.size() && (frame.progress==0 || frame.progress==1) && (info.deformers.empty() || undeformed))
+                end=frame.progress==0 ? &frame.ends[first_contour+j].from : &frame.ends[first_contour+j].to;
+            CurveInput curve;
+            if (end && !end->segments.empty()) {
+                curve.owned=end->segments; curve.view={end->start,curve.owned,range.closed};
+                item.contours.push_back(std::move(curve)); first_cubic+=range.cubic_count; continue;
+            }
+            curve.owned.reserve(cubics.size());
             for (std::size_t k=0;k<cubics.size();++k) {
                 const auto& cubic=cubics[k];
                 // Connected: each cubic ends where the next begins (round to the first, when closed).
@@ -363,7 +373,9 @@ std::expected<std::vector<ContourPlan>,MorphFailure> pair_contours(const PartInp
     std::vector<ContourPlan> plans;
     if (pairing==ContourPairing::strict) {
         if (source.contours.size()!=target.contours.size()) return std::unexpected(failure(MorphError::contour_count_mismatch,part));
-        for (std::size_t index=0;index<source.contours.size();++index) plans.push_back({index,index});
+        // What a morph before closed into a point stays one: nothing to move, nothing drawn.
+        for (std::size_t index=0;index<source.contours.size();++index)
+            if (!is_point(source.contours[index].view) || !is_point(target.contours[index].view)) plans.push_back({index,index});
         return plans;
     }
     // hanim.core's pairing (shared with drawings' glyphs), with this part's pins.
@@ -449,6 +461,12 @@ compile(Input from, Input to, MorphOptions options, bool property_only = false) 
                 reversed=shape->target_reversed();
             }
             result->contours.push_back({static_cast<std::uint32_t>(i),j,result->cubic_count,shape->segment_count(),shape->closed()});
+            const auto given=[](const PartInput& part,std::size_t contour)->ContourEnds::End {
+                if (contour==none) return {};
+                const auto& view=part.contours[contour].view;
+                return {view.start,{view.segments.begin(),view.segments.end()}};
+            };
+            result->ends.push_back({given(x,plan.from),given(y,plan.to)});
             result->cubic_count+=shape->segment_count(); result->shapes.push_back(std::move(*shape));
         }
     }
@@ -928,7 +946,7 @@ std::expected<FrameView,MorphFailure> PreparedObjectAnimation::sample_at(double 
         std::ranges::copy(data_->static_cubics,output.cubics.begin());
         apply_deformers(*data_,output.cubics,output.values);
         return FrameView{output.parts.first(needed.parts),data_->contours,output.cubics.first(needed.cubics),u,source_,revision_,identity(),
-                         output.values.first(needed.values),data_->value_slots};
+                         output.values.first(needed.values),data_->value_slots,data_->ends};
     }
     // A property plan's transforms overshoot with the curve; a morph's geometry
     // and every fill stay within the ends.
@@ -968,6 +986,6 @@ std::expected<FrameView,MorphFailure> PreparedObjectAnimation::sample_at(double 
         // never a partially returned successful/failed frame.
         mlibs::log::invariant(sampled.has_value(),"prepared object morph shape invariant");
     }
-    return FrameView{output.parts.first(needed.parts),data_->contours,output.cubics.first(needed.cubics),u,source_,revision_,identity()};
+    return FrameView{output.parts.first(needed.parts),data_->contours,output.cubics.first(needed.cubics),u,source_,revision_,identity(),{},{},data_->ends};
 }
 } // namespace hanim

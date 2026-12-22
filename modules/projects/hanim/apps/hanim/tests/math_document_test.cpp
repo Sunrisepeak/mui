@@ -122,6 +122,33 @@ static UTest cases{"studio.math", [] {
         expect(read_text(directory / "graph-wave.animation.xdef.json").contains(R"("x": [-3, 3, 0.5])")) << read_text(directory / "graph-wave.animation.xdef.json");
     };
 
+    "a formula goes on after a morph that closed a letter's inner contour (θ into π, 0 into 1): it moves, fades, and is the target's picture"_test = [] {
+        for (const auto& [from, into] : {std::pair{R"(e^{i\\theta})", R"(e^{i\\pi})"}, std::pair{"x=0", "x=1"}}) {
+            const auto of = [&](std::string_view program) {
+                return hanim::document::read(std::format(R"({{"version": 1, "size": [360, 120], "objects": [
+                    {{"id": "f", "shape": {{"formula": {{"latex": "{}"}}}}, "fill": "#ffffff", "at": [40, 80]}},
+                    {{"id": "g", "shape": {{"formula": {{"latex": "{}"}}}}, "fill": "#ffffff", "at": [40, 80], "hidden": true}}], "program": {}}})", from, into, program), studio::extensions());
+            };
+            const auto document = of(R"({"do": "sequence", "items": [{"do": "morph", "object": "f", "into": "g", "duration": 1}, {"do": "move_by", "object": "f", "by": [60, 0], "duration": 0.5},
+                                                                    {"do": "rise_out", "object": "f", "duration": 0.5}]})");
+            expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+            auto opened = studio::Studio::open(*document);
+            expect(fatal(opened.has_value())) << (opened ? "" : hanim::document::to_text(opened.error()));
+            // After the morph, moved: the pixels of the target alone, standing there.
+            const auto alone = hanim::document::read(std::format(R"({{"version": 1, "size": [360, 120], "objects": [
+                {{"id": "g", "shape": {{"formula": {{"latex": "{}"}}}}, "fill": "#ffffff", "at": [100, 80]}}], "program": {{"do": "wait", "duration": 1}}}})", into), studio::extensions());
+            expect(fatal(alone.has_value())) << (alone ? "" : hanim::document::to_text(alone.error()));
+            auto target = studio::Studio::open(*alone);
+            expect(fatal(target.has_value())) << (target ? "" : hanim::document::to_text(target.error()));
+            mrender::raster::Surface moved(360, 120), set(360, 120);
+            expect(fatal(opened->render(hanim::seconds(1.5), moved).has_value() && target->render(hanim::seconds(0.5), set).has_value()));
+            int worst = 0;
+            const auto one = std::as_bytes(moved.pixels()), other = std::as_bytes(set.pixels());
+            for (std::size_t at = 0; at < one.size(); ++at) worst = std::max(worst, std::abs(std::to_integer<int>(one[at]) - std::to_integer<int>(other[at])));
+            expect(worst <= 40) << "one glyph's outline where another's was, to a level of antialiasing: " << worst;
+        }
+    };
+
     "a formula morphs into a formula only, and with one other"_test = [] {
         const auto mixed = hanim::document::read(R"({"version": 1, "objects": [
             {"id": "f", "shape": {"formula": {"latex": "x"}}, "fill": "#ffffff"},

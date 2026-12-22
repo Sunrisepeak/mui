@@ -112,8 +112,9 @@ inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_dr
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_inspect{{
     {"node", "node", "", true},
 }};
-inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_ui_stats{{
-    {"history", "integer", "the last frames, oldest first (up to 240)", true},
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_frames{{
+    {"slowest", "integer", "how many of the slowest since the start (5; up to 16)", true},
+    {"history", "integer", "the last frames' costs, oldest first (up to 240)", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_ui_profile{{
     {"action", "string", "start or stop", false, "start stop"},
@@ -206,8 +207,8 @@ inline constexpr std::array<std::string_view, 1> examples_ui_explain{{
 inline constexpr std::array<std::string_view, 1> examples_ui_drew{{
     "{\"op\":\"ui.drew\",\"at\":[24,24]}",
 }};
-inline constexpr std::array<std::string_view, 1> examples_ui_stats{{
-    "{\"op\":\"ui.stats\"}",
+inline constexpr std::array<std::string_view, 1> examples_ui_frames{{
+    "{\"op\":\"ui.frames\"}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_ui_profile{{
     "{\"op\":\"ui.profile\",\"action\":\"start\"}",
@@ -265,7 +266,7 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 32> catalog{{
     {{"ui.explain", openas::Effect::read, false}, "Why a press did what it did, or nothing: from press to release, what it hit, what stopped it, the actions it led to, and a sentence saying what happened. A press of the person's, outside development, once they say yes (answer)", parameters_ui_explain, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_explain, "why cause reason happened pressed nothing"},
     {{"ui.drew", openas::Effect::read, false}, "What drew a pixel: the node its colour came from, the nodes it sits in, and where in the program each was built; where the node shows something drawn elsewhere (a world in a viewport), `shows`: its subject, the place in its picture and what is there", parameters_ui_drew, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_drew, "pixel drawn source which node code where"},
     {{"ui.inspect", openas::Effect::read, false}, "A node's layout, style, state, bindings and motion, for development", parameters_ui_inspect, "json", meng::agent::control::Cost::instant, "", false, false, false, {}},
-    {{"ui.stats", openas::Effect::read, false}, "Frame times (mean, percentiles, phases) and the last frame's counts", parameters_ui_stats, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_stats},
+    {{"ui.frames", openas::Effect::read, false}, "How the frames go: what each costs (mean, percentiles, phases); as the display showed them where its rate was asked for (the average, the 1% low, refreshes missed); and the slowest, each with what asked for it and the input it came of (`cause`: ui.explain)", parameters_ui_frames, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_frames, "performance fps slow stutter jank low stats"},
     {{"ui.profile", openas::Effect::reversible, false}, "Start or stop recording a trace; stopping answers its summary (and Chrome's format)", parameters_ui_profile, "json", meng::agent::control::Cost::instant, "the other action", false, false, false, examples_ui_profile},
     {{"ui.logs", openas::Effect::read, false}, "Recent log records, by level and category", parameters_ui_logs, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_ui_logs},
     {{"ui.debug", openas::Effect::reversible, false}, "Debug overlays (bounds, repaints, inspector, HUD), the slow-frame threshold and the log filter", parameters_ui_debug, "json", meng::agent::control::Cost::instant, "ui.debug with the values it answered before", false, false, false, {}},
@@ -325,7 +326,7 @@ inline constexpr std::array<std::string_view, 6> steps_see_motion{{
     "{\"op\":\"ui.clock\",\"action\":\"release\"}",
 }};
 inline constexpr std::array<std::string_view, 4> steps_check_health{{
-    "{\"op\":\"ui.stats\"}",
+    "{\"op\":\"ui.frames\"}",
     "{\"op\":\"ui.logs\",\"level\":\"warning\"}",
     "{\"op\":\"ui.profile\",\"action\":\"start\"}",
     "{\"op\":\"ui.profile\",\"action\":\"stop\"}",
@@ -341,7 +342,7 @@ inline constexpr std::array<meng::agent::control::Task, 11> guide_tasks{{
     {"read-what-changed", "After acting, read the changes alone instead of the whole tree again", steps_read_what_changed, "`ui.changes` answers what moved in the tree since the last snapshot or changes."},
     {"see-what-it-looks-like", "See it as drawn, by the renderer that draws it: its pixels (PNG), then its vectors with each node's drawing marked (SVG) — not a screenshot of a browser or of the screen", steps_see_what_it_looks_like, "`ui.capture` takes the window, a node or a region, by the same renderer as on screen. Look at the parts the task touched. With `format` `svg` the same picture comes as vectors: each node's drawing is a group marked `data-node` with its path, so which node drew what and its exact geometry and colours can be read; `islands` lists what is still pixels (effects) and where."},
     {"see-motion", "Hold the application's time and capture several moments of a change", steps_see_motion, "A change that moves is checked over its time, not only at its ends: `ui.clock` pauses, steps and seeks the application's time, and a capture at each moment shows the middle states. `release` gives the time back to the host; it ends the check."},
-    {"check-health", "Read frame times, a trace and the warnings and errors logged", steps_check_health, "When performance or health matters: `ui.stats` gives frame times, `ui.profile` records a trace (stopping answers its summary), and `ui.logs` lists recent warnings and errors by level and category. The development controls (`ui.inspect`, `ui.debug`, `ui.pipeline`, `ui.clock`, `ui.profile`) change only how the application is shown and measured, never its data."},
+    {"check-health", "Read frame times, a trace and the warnings and errors logged", steps_check_health, "When performance or health matters: `ui.frames` gives what the frames cost, how evenly the display showed them, and the slowest with their causes, `ui.profile` records a trace (stopping answers its summary), and `ui.logs` lists recent warnings and errors by level and category. The development controls (`ui.inspect`, `ui.debug`, `ui.pipeline`, `ui.clock`, `ui.profile`) change only how the application is shown and measured, never its data."},
 }};
 inline constexpr meng::agent::control::Guide guide{"Read, find, act on, wait for, capture and inspect a running application's semantic tree. An application's own verbs and its nodes' actions are its contracts': `describe` and `snapshot` list them. Designing it live (Live Design's `design.*` verbs, D-149) is Meng Studio's designer: with Meng Studio in the project, `omui dev` starts its development player, whose catalog gives the procedure; without it, `omui dev` says how to add it.", guide_tasks};
 }  // namespace omui::agent
@@ -349,7 +350,7 @@ inline constexpr meng::agent::control::Guide guide{"Read, find, act on, wait for
 // The listing (omui.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace omui::agent::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "33018\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "33486\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "omui",
@@ -444,9 +445,10 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "33018\0" "" R"li
      "inputSchema": {"type": "object", "properties": {"at": {"description": "[x, y] in logical pixels"}}, "required": ["at"]}},
     {"name": "ui.inspect", "description": "A node's layout, style, state, bindings and motion, for development", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "a node (its id)"}}, "required": []}},
-    {"name": "ui.stats", "description": "Frame times (mean, percentiles, phases) and the last frame's counts", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
-     "examples": [{"op":"ui.stats"}],
-     "inputSchema": {"type": "object", "properties": {"history": {"type": "integer", "description": "the last frames, oldest first (up to 240)"}}, "required": []}},
+    {"name": "ui.frames", "description": "How the frames go: what each costs (mean, percentiles, phases); as the display showed them where its rate was asked for (the average, the 1% low, refreshes missed); and the slowest, each with what asked for it and the input it came of (`cause`: ui.explain)", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"ui.frames"}],
+     "keywords": ["performance", "fps", "slow", "stutter", "jank", "low", "stats"],
+     "inputSchema": {"type": "object", "properties": {"slowest": {"type": "integer", "description": "how many of the slowest since the start (5; up to 16)"}, "history": {"type": "integer", "description": "the last frames' costs, oldest first (up to 240)"}}, "required": []}},
     {"name": "ui.profile", "description": "Start or stop recording a trace; stopping answers its summary (and Chrome's format)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the other action", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"ui.profile","action":"start"}],
      "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["start", "stop"], "description": "start or stop"}, "chrome": {"type": "boolean"}}, "required": ["action"]}},
@@ -515,8 +517,8 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "33018\0" "" R"li
       {"op":"ui.capture","format":"png"},
       {"op":"ui.clock","action":"release"}
     ]},
-    {"name": "check-health", "summary": "Read frame times, a trace and the warnings and errors logged", "doc": "When performance or health matters: `ui.stats` gives frame times, `ui.profile` records a trace (stopping answers its summary), and `ui.logs` lists recent warnings and errors by level and category. The development controls (`ui.inspect`, `ui.debug`, `ui.pipeline`, `ui.clock`, `ui.profile`) change only how the application is shown and measured, never its data.", "steps": [
-      {"op":"ui.stats"},
+    {"name": "check-health", "summary": "Read frame times, a trace and the warnings and errors logged", "doc": "When performance or health matters: `ui.frames` gives what the frames cost, how evenly the display showed them, and the slowest with their causes, `ui.profile` records a trace (stopping answers its summary), and `ui.logs` lists recent warnings and errors by level and category. The development controls (`ui.inspect`, `ui.debug`, `ui.pipeline`, `ui.clock`, `ui.profile`) change only how the application is shown and measured, never its data.", "steps": [
+      {"op":"ui.frames"},
       {"op":"ui.logs","level":"warning"},
       {"op":"ui.profile","action":"start"},
       {"op":"ui.profile","action":"stop"}
@@ -527,5 +529,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "33018\0" "" R"li
 }  // namespace omui::agent::carried
 
 export namespace omui::agent {
-inline constexpr std::string_view listing{carried::listing + 23, 33018};
+inline constexpr std::string_view listing{carried::listing + 23, 33486};
 }  // namespace omui::agent

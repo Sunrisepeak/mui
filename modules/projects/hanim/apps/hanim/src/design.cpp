@@ -842,6 +842,7 @@ std::expected<Documents::Drawn, std::string> Documents::drawn(std::string_view o
     if (of.empty()) return std::unexpected(std::string("a directory draws a document at a time: `of` names one (ask `tree`)"));
     auto studio = held_->studio_of(split(of).document);
     if (!studio) return std::unexpected(studio.error());
+    if ((*studio)->developed()) return std::unexpected(std::string("seen through its look, or lit by points: a picture (`preview`), not a list a device draws"));
     auto list = (*studio)->display(seconds(time));
     if (!list) return std::unexpected(to_text(list.error()));
     const Document& document = (*studio)->document();
@@ -960,7 +961,8 @@ std::expected<std::vector<agent::DesignPlacement>, std::string> Documents::place
         case MeshKind::cylinder: size = {2 * mesh.radius, mesh.height, 2 * mesh.radius}, shape = "cylinder"; break;
         case MeshKind::surface: size = {mesh.x.to - mesh.x.from, 0, mesh.z.to - mesh.z.from}, shape = "plane"; break;
         case MeshKind::axes: size = {2 * mesh.length, 0, 2 * mesh.length}, shape = "plane"; break;
-        case MeshKind::gltf: break;
+        case MeshKind::gltf:
+        case MeshKind::cloud: break;
         }
         const auto& world = each.world;
         // A pose is in floats: each number as the float's shortest decimal (`-0.9`, not -0.8999999761581421).

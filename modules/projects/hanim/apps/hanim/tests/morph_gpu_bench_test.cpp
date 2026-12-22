@@ -11,6 +11,7 @@
 // `lead sample`); otherwise a small batch is held to the CPU's answer and the numbers are printed, nothing judged.
 // On the real GPU: `mlibs-devtools gpu --real -- mcpp test -p sunrisepeak.hanim.studio morph_gpu_bench`.
 import std;
+import mlibs.stats;
 import mlibs.rhi;
 import mrender.rhi.sdl;
 import hanim.core;
@@ -52,15 +53,6 @@ std::vector<PreparedShapeMorph> plans(std::size_t count) {
 }
 
 double milliseconds(std::chrono::steady_clock::duration span) { return std::chrono::duration<double, std::milli>(span).count(); }
-
-double median(std::vector<double> values) {
-    std::ranges::sort(values);
-    return values.empty() ? 0.0 : values[values.size() / 2];
-}
-double quantile(std::vector<double> values, double share) {
-    std::ranges::sort(values);
-    return values.empty() ? 0.0 : values[std::min(values.size() - 1, static_cast<std::size_t>(share * static_cast<double>(values.size())))];
-}
 
 }  // namespace
 
@@ -137,11 +129,11 @@ static UTest cases{"hanim.rhi.morph.bench", [] {
             if (a < 0 || b < 0 || c < 0) { expect(false) << "a sample was refused"; return; }
             if (round >= 0) gpu.push_back(a), gpu_read.push_back(b), cpu.push_back(c);
         }
-        std::println("  one sample of {} points, {} rounds alternating: device {:.3f} ms (p95 {:.3f}), device and read back {:.3f} ms (p95 {:.3f}), the CPU on one thread {:.3f} ms (p95 {:.3f})", points, rounds, median(gpu),
-                     quantile(gpu, 0.95), median(gpu_read), quantile(gpu_read, 0.95), median(cpu), quantile(cpu, 0.95));
+        std::println("  one sample of {} points, {} rounds alternating: device {:.3f} ms (p95 {:.3f}), device and read back {:.3f} ms (p95 {:.3f}), the CPU on one thread {:.3f} ms (p95 {:.3f})", points, rounds, mlibs::stats::quantile_of(gpu, 0.5),
+                     mlibs::stats::quantile_of(gpu, 0.95), mlibs::stats::quantile_of(gpu_read, 0.5), mlibs::stats::quantile_of(gpu_read, 0.95), mlibs::stats::quantile_of(cpu, 0.5), mlibs::stats::quantile_of(cpu, 0.95));
         if (full) {
             const auto line = [&](std::string_view series, const std::vector<double>& values) {
-                std::println("{{\"series\":\"{}\",\"scene\":\"morph-1m\",\"points\":{},\"median_ms\":{:.6f},\"p95_ms\":{:.6f},\"device\":\"{}\"}}", series, points, median(values), quantile(values, 0.95), caps.device);
+                std::println("{{\"series\":\"{}\",\"scene\":\"morph-1m\",\"points\":{},\"median_ms\":{:.6f},\"p95_ms\":{:.6f},\"device\":\"{}\"}}", series, points, mlibs::stats::quantile_of(values, 0.5), mlibs::stats::quantile_of(values, 0.95), caps.device);
             };
             line("hanim-gpu", gpu);
             line("hanim-gpu-read", gpu_read);

@@ -352,4 +352,20 @@ UTest problems{
         auto rate =
             case_of(R"json({ "fr": 0, "ip": 0, "op": 10, "w": 10, "h": 10, "layers": [] })json");
         expect(!rate && rate.error().front().at == "/fr") << "a frame rate of 0";
+
+        "groups one inside another without end are refused, not run out of stack"_test = [] {
+        const auto times = [](std::string_view piece, int count) {
+            std::string out;
+            for (int n = 0; n < count; ++n) out += piece;
+            return out;
+        };
+            const auto animation = [&](int depth) {
+                return lottie::read(R"json({"fr":30,"ip":0,"op":10,"w":10,"h":10,"layers":[{"ty":4,"ip":0,"op":10,"st":0,"ks":{},"shapes":[)json" + times(R"({"ty":"gr","it":[)", depth) +
+                                    times("]}", depth) + "]}]}");
+            };
+            expect(!animation(5000).has_value());
+            const auto deep = animation(65);
+            expect(!deep && std::ranges::any_of(deep.error(), [](const auto& problem) { return problem.message.contains("64 deep"); }));
+            expect(animation(60).has_value()) << "sixty groups";
+        };
     }};

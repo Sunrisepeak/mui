@@ -4,6 +4,8 @@ A composable, agent-native animation engine: one set of capabilities for UI anim
 
 ![A triangle morphing into a circle through its material, sampled as a pure function of time](media/triangle-circle-material.webp)
 
+[One dot](apps/hanim/films/README.md), a film of 29 seconds with no cut, is one document of 19 KB: type, a formula, particles, points in space, a walking figure, and time turned back.
+
 ## Signature features
 
 | Feature | Label | Evidence |

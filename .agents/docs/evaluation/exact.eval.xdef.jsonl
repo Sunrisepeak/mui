@@ -1,0 +1,8 @@
+{"tool":"hanim","scene":"disc","frames":60,"edge":2.97,"edge_worst":7.9,"off":0.0021,"off_most":0.0024,"amount":0.9994,"colour":3.0,"same":0,"date":"2026-12-22"}
+{"tool":"manim","scene":"disc","frames":60,"edge":8.2,"edge_worst":26.8,"off":0.0039,"off_most":0.0045,"amount":0.9984,"colour":5.0,"same":0,"date":"2026-12-22"}
+{"tool":"remotion","scene":"disc","frames":60,"edge":31.69,"edge_worst":72.8,"off":0.0271,"off_most":0.0347,"amount":0.9939,"colour":24.0,"same":0,"date":"2026-12-22"}
+{"tool":"rive","scene":"disc","frames":60,"edge":33.07,"edge_worst":63.6,"off":0.001,"off_most":0.002,"amount":0.9942,"colour":32.0,"same":0,"date":"2026-12-22"}
+{"tool":"hanim","scene":"needle","frames":60,"edge":0.68,"edge_worst":2.8,"off":0.0054,"off_most":0.0407,"amount":1.0003,"colour":1.0,"same":0,"date":"2026-12-22"}
+{"tool":"manim","scene":"needle","frames":60,"edge":3.68,"edge_worst":17.6,"off":0.0365,"off_most":0.3009,"amount":1.0002,"colour":5.0,"same":0,"date":"2026-12-22"}
+{"tool":"remotion","scene":"needle","frames":60,"edge":8.06,"edge_worst":36.5,"off":0.3676,"off_most":2.189,"amount":1.0007,"colour":24.0,"same":0,"date":"2026-12-22"}
+{"tool":"rive","scene":"needle","frames":60,"edge":16.64,"edge_worst":63.8,"off":0.0036,"off_most":0.0214,"amount":1.0007,"colour":4.0,"same":0,"date":"2026-12-22"}

@@ -2,7 +2,8 @@
 // header's names (private dirty, USS = private clean + dirty, PSS, RSS), pidstat's context switches
 // a second summed over the threads — and the pictures' hash and uniformity the start is judged by.
 // Launching real windows is the command's own run (it needs an X server and the competitors'
-// builds), not this test's.
+// builds), not this test's. And the borrowing of a desktop's pointer (GP3), with a pointer and a
+// clock of the test's own: waited for, given back, left where its person moved it.
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
@@ -49,6 +50,63 @@ constexpr std::string_view pidstat_output =
     "Average:     1000      4242         -      2.00      0.20  omui\n"
     "Average:     1000         -      4242      2.00      0.20  |__omui\n"
     "Average:     1000         -      4250      1.00      0.40  |__omui-render\n";
+
+// A pointer and a clock of the test's own: `person` is what its person does as the clock passes.
+// The server's idle counter is reset by any input, the harness's own among them.
+struct Desk {
+    bench::PointerAt at{.x = 100, .y = 200};
+    std::chrono::steady_clock::time_point time{}, last_input{};
+    std::optional<std::chrono::steady_clock::time_point> last_sent;
+    std::function<void(Desk&, std::chrono::milliseconds)> person;
+    std::chrono::milliseconds passed{0};
+    std::vector<std::pair<std::int32_t, std::int32_t>> moves;
+    std::vector<bool> presses;
+
+    // The person presses a key: input the server counts, nothing on the screen's pointer.
+    void types() {
+        last_input = time;
+    }
+    void passes(std::chrono::milliseconds span) {
+        time += span;
+        passed += span;
+    }
+    void sends() {
+        last_sent = last_input = time;
+    }
+
+    bench::Hand hand() {
+        return {.at = [this] { return std::optional{at}; },
+                .move =
+                    [this](std::int32_t x, std::int32_t y) {
+                        at.x = x, at.y = y;
+                        sends();
+                        moves.emplace_back(x, y);
+                    },
+                .button =
+                    [this](bool down) {
+                        at.held = down ? at.held | 1u : at.held & ~1u;
+                        sends();
+                        presses.push_back(down);
+                    },
+                .now = [this] { return time; },
+                .pause =
+                    [this](std::chrono::milliseconds span) {
+                        passes(span);
+                        if (person)
+                            person(*this, passed);
+                    },
+                .idle = [this]() -> std::optional<std::chrono::milliseconds> {
+                    return std::chrono::duration_cast<std::chrono::milliseconds>(time - last_input);
+                },
+                .since_sent = [this]() -> std::optional<std::chrono::milliseconds> {
+                    if (!last_sent)
+                        return std::nullopt;
+                    return std::chrono::duration_cast<std::chrono::milliseconds>(time - *last_sent);
+                }};
+    }
+};
+
+using Moves = std::vector<std::pair<std::int32_t, std::int32_t>>;
 
 }  // namespace
 
@@ -105,6 +163,193 @@ static UTest cases{
             expect(std::abs(share.at("omui") - 0.4) < 1e-9) << "20 ms in 5 s";
             expect(std::abs(share.at("[vkrt]") - 0.1) < 1e-9) << "a thread started meanwhile, all of its time";
         };
+
+        "the pointer is waited for until it has lain still off the window, and not moved"_test =
+            [] {
+                using namespace std::chrono_literals;
+                Desk desk;
+                // Its person moves it for 500 ms, then lets it lie.
+                desk.person = [](Desk& on, std::chrono::milliseconds passed) {
+                    if (passed <= 500ms)
+                        on.at.x += 3;
+                };
+                const auto hand = desk.hand();
+                bench::Stillness stillness;
+                const auto from = bench::wait_still(hand, stillness, 0, 1000ms, 10s);
+                expect(fatal(from.has_value()));
+                expect(desk.passed >= 1500ms && desk.passed <= 1600ms)
+                    << desk.passed.count() << "a second of stillness after the last motion";
+                expect(desk.moves.empty()) << "waiting moves nothing";
+                // Still already, and looked at: the next borrowing does not wait again.
+                desk.passed = 0ms;
+                expect(bench::wait_still(hand, stillness, 0, 1000ms, 10s).has_value() &&
+                       desk.passed == 0ms);
+            };
+
+        "… and given up where its person holds a button, never stops or has it on the window"_test =
+            [] {
+                using namespace std::chrono_literals;
+                Desk held;
+                held.at.held = 1;
+                bench::Stillness first;
+                expect(!bench::wait_still(held.hand(), first, 0, 100ms, 2s).has_value());
+                expect(held.passed >= 2000ms);
+                Desk restless;
+                restless.person = [](Desk& on, std::chrono::milliseconds) { on.at.y += 1; };
+                bench::Stillness second;
+                expect(!bench::wait_still(restless.hand(), second, 0, 100ms, 2s).has_value());
+                Desk over;
+                over.at.over = 42;
+                bench::Stillness third;
+                expect(!bench::wait_still(over.hand(), third, 42, 100ms, 2s).has_value())
+                    << "it lies on the window";
+                expect(bench::wait_still(over.hand(), third, 7, 100ms, 2s).has_value());
+                expect(held.moves.empty() && restless.moves.empty() && over.moves.empty());
+            };
+
+        "a borrowed pointer goes back to where it lay, with the button it pressed let go"_test =
+            [] {
+                Desk desk;
+                const auto hand = desk.hand();
+                {
+                    bench::Borrowed borrowed(hand, desk.at);
+                    borrowed.put(400, 109);
+                    desk.at.over = 42;
+                    expect(borrowed.untouched(42) && !borrowed.untouched(7));
+                    borrowed.press();
+                    expect(borrowed.untouched(42)) << "its own press is not the person's";
+                    // … left early, as on an error
+                }
+                expect(desk.presses == std::vector<bool>{true, false});
+                expect(desk.moves == Moves{{400, 109}, {100, 200}});
+            };
+
+        "… and stays where its person moved it, or while they hold a button"_test = [] {
+            Desk moved;
+            const auto first = moved.hand();
+            {
+                bench::Borrowed borrowed(first, moved.at);
+                borrowed.put(400, 109);
+                moved.at.x = 403;
+                expect(!borrowed.untouched());
+            }
+            expect(moved.moves == Moves{{400, 109}}) << "not warped back under the person's hand";
+            Desk dragging;
+            const auto second = dragging.hand();
+            {
+                bench::Borrowed borrowed(second, dragging.at);
+                borrowed.put(400, 109);
+                dragging.at.held = 2;
+                expect(!borrowed.untouched());
+            }
+            expect(dragging.moves == Moves{{400, 109}});
+            Desk never;
+            const auto third = never.hand();
+            { bench::Borrowed borrowed(third, never.at); }
+            expect(never.moves.empty()) << "never moved: nothing to give back";
+        };
+
+        "a borrowing needs the person away: no input for long enough, our own input not counted as theirs"_test =
+            [] {
+                using namespace std::chrono_literals;
+                Desk desk;
+                const auto hand = desk.hand();
+                bench::Away away;
+                desk.passes(5min);
+                expect(!away.look(hand, 10min)) << "five minutes are not ten";
+                desk.passes(5min);
+                expect(away.look(hand, 10min));
+                desk.sends();  // the harness clicks: the server's counter starts again
+                desk.passes(2s);
+                expect(away.look(hand, 10min)) << "our own input is not the person's";
+                desk.types();
+                desk.passes(1s);
+                expect(!away.look(hand, 10min)) << "a key they pressed, the pointer where it was";
+                desk.passes(10min);
+                expect(away.look(hand, 10min)) << "gone again";
+                away.back();
+                desk.sends();
+                expect(!away.look(hand, 10min)) << "seen back: ten minutes again";
+                expect(away.look(hand, 0ms)) << "the harness's own server has no person";
+            };
+
+        "… waited for, saying how long it has been, and never taken where the server cannot say"_test =
+            [] {
+                using namespace std::chrono_literals;
+                Desk desk;
+                desk.person = [](Desk& on, std::chrono::milliseconds passed) {
+                    if (passed <= 3min)
+                        on.types();
+                };
+                const auto hand = desk.hand();
+                bench::Away away;
+                std::vector<std::chrono::milliseconds> said;
+                expect(bench::wait_away(hand, away, 10min, [&](std::chrono::milliseconds idle) {
+                    said.push_back(idle);
+                }));
+                expect(desk.passed >= 13min && desk.passed < 13min + 5s) << desk.passed.count();
+                expect(said.size() == 2) << said.size() << "at the first look, and ten minutes on";
+                expect(desk.moves.empty() && desk.presses.empty()) << "waiting sends nothing";
+                bench::Hand silent = desk.hand();
+                silent.idle = [] { return std::optional<std::chrono::milliseconds>{}; };
+                bench::Away unknown;
+                expect(!unknown.look(silent, 10min));
+                expect(!bench::wait_away(silent, unknown, 10min, [](std::chrono::milliseconds) {}));
+            };
+
+        "input we did not send ends a borrowing: the sample is not taken, the pointer goes back where it was"_test =
+            [] {
+                using namespace std::chrono_literals;
+                Desk desk;
+                const auto hand = desk.hand();
+                {
+                    bench::Borrowed borrowed(hand, desk.at);
+                    borrowed.put(400, 109);
+                    desk.passes(500ms);
+                    expect(borrowed.untouched()) << "only time has passed";
+                    desk.types();
+                    desk.passes(20ms);
+                    expect(!borrowed.untouched()) << "a key is input too";
+                    expect(bench::other_input(hand));
+                }
+                expect(desk.moves == Moves{{400, 109}, {100, 200}})
+                    << "they did not move it: it goes back";
+            };
+
+        "a span watched says whether the pointer moved or was on the window"_test = [] {
+            bench::Sight sight;
+            sight.look({.x = 10, .y = 10, .over = 3}, 42);
+            sight.look({.x = 10, .y = 10, .over = 3}, 42);
+            expect(!sight.moved && !sight.on_window);
+            sight.look({.x = 11, .y = 10, .over = 3}, 42);
+            expect(sight.moved && !sight.on_window);
+            sight.look({.x = 11, .y = 10, .over = 42}, 42);
+            expect(sight.on_window);
+            bench::Sight none;
+            none.look({.x = 1, .y = 1, .over = 0}, 0);
+            expect(!none.on_window) << "no window yet: not on it";
+        };
+
+        "the keyboard goes back to the person's window, the one time the program takes it"_test =
+            [] {
+                bench::Keyboard keyboard;
+                expect(!keyboard.look(0x10, false).has_value()) << "the person's: watched";
+                expect(!keyboard.look(0x11, false).has_value()) << "they moved to another";
+                const auto back = keyboard.look(0x20, true);
+                expect(fatal(back.has_value()));
+                expect(eq(*back, std::uint32_t{0x11})) << "the window that had it last";
+                expect(!keyboard.look(0x20, true).has_value()) << "once";
+                expect(keyboard.given_back());
+                bench::Keyboard nobody;
+                (void)nobody.look(0, false);
+                expect(!nobody.look(0x20, true).has_value() && !nobody.given_back())
+                    << "no window had it: nothing to give it to";
+                bench::Keyboard shell;
+                (void)shell.look(0x10, false);
+                (void)shell.look(0, false);
+                expect(eq(shell.look(0x20, true).value_or(0), std::uint32_t{0x10}))
+                    << "nothing active for a moment does not forget whose it was";
+            };
 
         "a picture's hash ignores the unused byte; a cleared window is uniform, a drawn one is not"_test =
             [] {

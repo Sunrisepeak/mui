@@ -96,6 +96,7 @@ struct FrameDemand {
 struct ShownFrame {
     hanim::seconds at{0};
     double         cost_ms = -1;
+    double         device_ms = -1;  // of it, waiting for the device to draw (a host that measures it: DesktopOptions::time_device)
 };
 
 // The last frames shown, oldest first: a ring that never allocates — what a
@@ -710,6 +711,10 @@ struct ComponentType {
     // the component animates on its own (a canvas's camera) is shown as it
     // was at `t`, as the runtime does for the animations it holds.
     void (*retimed)(void*, hanim::seconds) = nullptr;
+    // The host's device is about to go, or another to take its place (a window closes, a device is lost or let go at
+    // rest): what the component made on it is destroyed before this returns; `Services::device()` still answers it.
+    // A later frame may have a device again. A component that makes nothing on the device has nothing to say.
+    void (*device_leaves)(void*) = nullptr;
     // A component that shows a model's rows (a list) takes the view of a row
     // from whoever builds it: a builder, or a view document's `for`.
     void (*set_item)(void*, std::function<Element(const Row&, std::size_t)>) = nullptr;
@@ -750,6 +755,8 @@ template <class C>
             x.laid_out = [](void* p) { static_cast<C*>(p)->laid_out(); };
         if constexpr (requires(C& c, hanim::seconds t) { c.retimed(t); })
             x.retimed = [](void* p, hanim::seconds t) { static_cast<C*>(p)->retimed(t); };
+        if constexpr (requires(C& c) { c.device_leaves(); })
+            x.device_leaves = [](void* p) { static_cast<C*>(p)->device_leaves(); };
         if constexpr (requires(const C& c) { { c.placement() } -> std::same_as<Placement>; })
             x.placement = [](const void* p) { return static_cast<const C*>(p)->placement(); };
         if constexpr (requires { C::contract(); }) x.contract = &C::contract();

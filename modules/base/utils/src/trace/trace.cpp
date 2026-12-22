@@ -1,6 +1,7 @@
 module mlibs.trace.api;
 
 import std;
+import mlibs.stats;
 
 namespace mlibs::trace {
 
@@ -200,13 +201,9 @@ std::vector<Stat> Trace::summary() const {
         s.count = ds.size();
         for (double d : ds) s.total_ms += d;
         s.mean_ms = s.total_ms / static_cast<double>(ds.size());
-        auto pct = [&](double p) {
-            const std::size_t rank = static_cast<std::size_t>(std::ceil(p / 100.0 * static_cast<double>(ds.size())));
-            return ds[std::clamp<std::size_t>(rank, 1, ds.size()) - 1];
-        };
-        s.p50_ms = pct(50);
-        s.p95_ms = pct(95);
-        s.p99_ms = pct(99);
+        s.p50_ms = stats::quantile(ds, 0.5);
+        s.p95_ms = stats::quantile(ds, 0.95);
+        s.p99_ms = stats::quantile(ds, 0.99);
         s.max_ms = ds.back();
         out.push_back(std::move(s));
     }

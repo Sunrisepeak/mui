@@ -634,20 +634,19 @@ Web::Web(WebOptions options) : impl_(std::make_unique<Impl>()) {
 
 Web::~Web() {
     if (impl_->page_store && &omui::store() == impl_->page_store.get()) use_store(nullptr);
-    // The components drawn on the device (a world's targets) before the device: what reads the runtime, then an
-    // own runtime; a borrowed one is told there is no device any more.
+    // What the components made on the device before the device; then what reads the runtime, and an own runtime.
     Impl& d = *impl_;
     d.protocol = nullptr;
     d.process.reset();
     d.mirror.reset();
     if (d.device) d.shown_pictures.release(*d.device);
+    if (d.runtime) d.runtime->set_device(nullptr);
     if (d.own_runtime) {
         d.tree.reset();
         d.runtime = nullptr;
         d.own_runtime.reset();
     } else if (d.runtime) {
         d.runtime->queue().on_post({});
-        d.runtime->set_device(nullptr);
     }
 }
 

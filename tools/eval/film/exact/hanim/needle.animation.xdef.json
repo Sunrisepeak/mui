@@ -1,0 +1,3 @@
+{"version": 1, "size": [640, 360], "background": "#ffffff",
+ "objects": [{"id": "needle", "shape": {"rect": [240, 2]}, "fill": "#111111", "at": [320, 180]}],
+ "program": {"do": "rotate_by", "object": "needle", "degrees": 90, "duration": 2, "ease": "linear"}}

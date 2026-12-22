@@ -40,14 +40,6 @@ struct SceneViewport::OnDevice {
     OnDevice(const OnDevice&) = delete;
     OnDevice& operator=(const OnDevice&) = delete;
     ~OnDevice() { release_targets(); }
-    // The host's device went before the viewport (a window closing takes its device, then its components): what was
-    // made on it went with it, and asking it would be asking nothing.
-    void lost() {
-        if (pass) pass->lost();
-        if (ground) ground->lost();
-        for (std::optional<rhi::Texture>* one : {&colour, &depth, &ids, &deep}) one->reset();
-        device = nullptr;
-    }
     void release_targets() {
         if (!device) return;
         if (colour || depth || ids || deep) static_cast<void>(device->wait_idle());
@@ -84,12 +76,13 @@ struct SceneViewport::OnDevice {
 SceneViewport::SceneViewport() = default;
 
 SceneViewport::~SceneViewport() {
-    if (device_ && (!attached() || services().device() != device_->device)) device_->lost();
     if (attached()) {
         if (number_ != 0) services().remove_picture(number_);
         if (device_number_ != 0) services().remove_picture(device_number_);
     }
 }
+
+void SceneViewport::device_leaves() { device_.reset(); }
 
 bool SceneViewport::drawn_on_device() const noexcept { return device_ && device_->drawn; }
 
@@ -121,7 +114,7 @@ bool SceneViewport::wants_device(rhi::Device* device) const {
 }
 
 bool SceneViewport::draw_on_device(rhi::Device& device, int width, int height) const {
-    if (!device_ || device_->device != &device) {
+    if (!device_) {
         device_ = std::make_unique<OnDevice>();
         device_->device = &device;
     }

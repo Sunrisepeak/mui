@@ -14,6 +14,7 @@ import mcpplibs.os;
 import nlohmann.json;
 import mrender.vector.svg;
 import :examples;
+import :format;
 
 namespace hanim::studio {
 
@@ -308,9 +309,23 @@ void words_of(const mlibs::json::Node& node, std::set<std::string>& out) {
         for (const auto& item : node.items()) words_of(item, out);
     if (!node.is_object()) return;
     if (const auto step = node["do"].text()) out.insert(std::string(*step));
-    if (const auto shape = node["shape"]; shape.is_object())
-        for (const auto& [kind, value] : shape.members()) out.insert(std::string(kind));
+    for (const std::string_view thing : {"shape", "mesh"})
+        if (const auto made = node[thing]; made.is_object())
+            for (const auto& [kind, value] : made.members()) out.insert(std::string(kind));
     for (const auto& [name, value] : node.members()) words_of(value, out);
+}
+// The files a document names, which stand beside it.
+void files_of(const mlibs::json::Node& node, std::set<std::string>& out) {
+    if (node.is_array())
+        for (const auto& item : node.items()) files_of(item, out);
+    if (!node.is_object()) return;
+    if (const auto file = node["gltf"].text()) out.insert(std::string(*file));
+    for (const auto& [name, value] : node.members()) files_of(value, out);
+}
+std::string quoted(const std::set<std::string>& words) {
+    std::string said;
+    for (const std::string& word : words) said += std::format("{}{}", said.empty() ? "" : ",", mlibs::json::quote(word));
+    return std::format("[{}]", said);
 }
 void example(const Request& request, Answer& answer) {
     constexpr std::string_view ending = ".animation.xdef.json";
@@ -320,14 +335,15 @@ void example(const Request& request, Answer& answer) {
     for (const auto& [file, text] : example_files) {
         const std::string_view name = file.substr(0, file.size() - ending.size());
         names.push_back(name);
-        if (name == named) return answer.data(std::format(R"({{"name":{},"file":{},"text":{}}})", mlibs::json::quote(name), mlibs::json::quote(file), mlibs::json::quote(text)));
         const auto read = mlibs::json::Document::parse(text, std::string(file));
+        std::set<std::string> needs;
+        if (read) files_of(read->root(), needs);
+        const std::string beside = needs.empty() ? std::string() : std::format(R"(,"needs":{})", quoted(needs));  // files of your own, or of hanim's examples/
+        if (name == named) return answer.data(std::format(R"({{"name":{},"file":{}{},"text":{}}})", mlibs::json::quote(name), mlibs::json::quote(file), beside, mlibs::json::quote(text)));
         std::set<std::string> words;
         if (read) words_of(read->root(), words);
         if (!uses.empty() && std::ranges::none_of(words, [&](const std::string& word) { return word.contains(uses); })) continue;
-        std::string said;
-        for (const std::string& word : words) said += std::format("{}{}", said.empty() ? "" : ",", mlibs::json::quote(word));
-        listed += std::format("{}{{\"name\":{},\"uses\":[{}]}}", listed.empty() ? "" : ",", mlibs::json::quote(name), said);
+        listed += std::format("{}{{\"name\":{},\"uses\":{}{}}}", listed.empty() ? "" : ",", mlibs::json::quote(name), quoted(words), beside);
     }
     if (!named.empty()) {
         const auto near = mlibs::names::nearest(named, names);
@@ -337,10 +353,31 @@ void example(const Request& request, Answer& answer) {
     answer.data(std::format(R"({{"examples":[{}]}})", listed));
 }
 
+// document.format: the format's parts, a line each; or one whole.
+void format(const Request& request, Answer& answer) {
+    const std::string named = request["part"].text().value_or("");
+    std::string listed;
+    std::vector<std::string_view> names;
+    for (const FormatPart& part : format_parts()) {
+        if (part.name == named) {
+            Json told{{"part", part.name}, {"summary", part.line}, {"told", part.told}};
+            if (!part.example.empty()) told["example"] = std::format("{{\"version\": 1, {}}}", part.example);
+            return answer.data(told.dump());
+        }
+        names.push_back(part.name);
+        listed += std::format("{}{{\"part\":{},\"summary\":{}}}", listed.empty() ? "" : ",", meng::agent::json_text(part.name), meng::agent::json_text(part.line));
+    }
+    if (named.empty()) return answer.data(std::format(R"({{"parts":[{}]}})", listed));
+    const auto near = mlibs::names::nearest(named, names);
+    answer.fail(openas::error_code::not_found, std::format("no part `{}`{}", named, near.empty() ? std::string() : ": " + std::string(near)), openas::exit_code::failed,
+                std::format("[{}]", meng::agent::way_out("those there are", R"({"op":"document.format"})")));
+}
+
 }  // namespace
 
 void Documents::operate(std::string_view operation, const Request& request, Answer& answer) {
     if (operation == "document.example") return example(request, answer);
+    if (operation == "document.format") return format(request, answer);
     if (operation == "document.set" || operation == "document.insert" || operation == "document.remove" || operation == "document.move" || operation == "document.edit")
         return change(operation, request, answer);
     if (operation == "document.character") return character(request, answer);

@@ -271,6 +271,11 @@ void release_framebuffer(Window& w) {
     w.shown = false;  // nothing to read back from it any more
 }
 
+bool take_framebuffer(Window& w) {
+    if (!w.framebuffer) w.framebuffer = !w.renderer && own_framebuffer();
+    return w.framebuffer;
+}
+
 namespace {
 
 // Red 158: SDL's X11 driver asks the X server at its start for XInput2's raw motion, raw buttons and raw touches on
@@ -309,6 +314,44 @@ const RootSelection* root_selection() {
     return found.select && found.default_root && found.flush ? &found : nullptr;
 }
 
+// A window about to be shown says it does not want the keyboard (EWMH: _NET_WM_USER_TIME of 0 — "the window is not to be
+// focused when it is mapped"), which SDL's X11 driver leaves unsaid (SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN has no effect in
+// its X11_ShowWindow). Elsewhere SDL's hint does it (Windows, macOS), or the compositor decides (Wayland).
+void ask_no_keyboard(SDL_Window* window) {
+    if (video_driver() != "x11" || !window) return;
+    namespace library = mcpplibs::os::library;
+    static const auto x11 = library::open("libX11.so.6");
+    if (!x11) return;
+    const auto intern = reinterpret_cast<unsigned long (*)(void*, const char*, int)>(x11->symbol("XInternAtom"));
+    const auto change = reinterpret_cast<int (*)(void*, unsigned long, unsigned long, unsigned long, int, int, const unsigned char*, int)>(x11->symbol("XChangeProperty"));
+    const SDL_PropertiesID props = SDL_GetWindowProperties(window);
+    void* display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
+    const auto id = static_cast<unsigned long>(SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0));
+    if (!intern || !change || !display || !id) return;
+    constexpr unsigned long cardinal = 6;  // XA_CARDINAL
+    constexpr unsigned long never = 0;
+    change(display, id, intern(display, "_NET_WM_USER_TIME", 0), cardinal, 32, 0, reinterpret_cast<const unsigned char*>(&never), 1);
+}
+
+// Where a run beside a person's work puts its windows (`OMUI_OPEN_AT=x,y`), where a display has that place.
+std::optional<std::array<int, 2>> open_at() {
+    const auto asked = mcpplibs::os::env::get("OMUI_OPEN_AT");
+    if (!asked) return std::nullopt;
+    std::array<int, 2> at{};
+    const char* const end = asked->data() + asked->size();
+    const auto first = std::from_chars(asked->data(), end, at[0]);
+    if (first.ec != std::errc{} || first.ptr == end || *first.ptr != ',' || std::from_chars(first.ptr + 1, end, at[1]).ec != std::errc{}) return std::nullopt;
+    int count = 0;
+    bool there = false;
+    if (SDL_DisplayID* displays = SDL_GetDisplays(&count)) {
+        for (int index = 0; index < count; ++index)
+            if (SDL_Rect bounds; SDL_GetDisplayBounds(displays[index], &bounds))
+                there = there || (at[0] >= bounds.x && at[1] >= bounds.y && at[0] < bounds.x + bounds.w && at[1] < bounds.y + bounds.h);
+        SDL_free(displays);
+    }
+    return there ? std::optional(at) : std::nullopt;
+}
+
 // The root's XInput2 selection for the master devices: raw motion while `locked`, else none. Whether it was set.
 bool select_root_motion(SDL_Window* window, bool locked) {
     if (video_driver() != "x11" || !window) return false;
@@ -335,7 +378,10 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& o) {
     SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (o.resizable) flags |= SDL_WINDOW_RESIZABLE;
     if (o.framework) flags |= SDL_WINDOW_BORDERLESS | SDL_WINDOW_TRANSPARENT;
-    if (o.hidden) flags |= SDL_WINDOW_HIDDEN;
+    const auto beside = open_at();
+    const bool quiet = o.quiet || beside.has_value();
+    if (quiet) SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");
+    if (o.hidden || quiet) flags |= SDL_WINDOW_HIDDEN;  // (quiet: shown below, once it has said so)
     // The software renderer draws into the window's surface and needs no GPU
     // context; saying so stops SDL on macOS from implying OpenGL for any
     // driver that has it — the offscreen driver's is EGL, which macOS lacks.
@@ -347,9 +393,9 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& o) {
     SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, o.title.c_str());
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, static_cast<Sint64>(o.size.width));
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, static_cast<Sint64>(o.size.height));
-    if (o.position) {
-        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, static_cast<Sint64>((*o.position)[0]));
-        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, static_cast<Sint64>((*o.position)[1]));
+    if (const auto& at = o.position ? o.position : beside; at) {
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, static_cast<Sint64>((*at)[0]));
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, static_cast<Sint64>((*at)[1]));
     }
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, static_cast<Sint64>(flags));
     // The window's graphics are someone else's: the software renderer draws
@@ -363,6 +409,10 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& o) {
     if (o.parent && o.parent->window) {
         if (!SDL_SetWindowParent(w->window, o.parent->window)) mlibs::log::warn("the window's parent: {}", SDL_GetError());
         else if (o.modal && !SDL_SetWindowModal(w->window, true)) mlibs::log::warn("a modal window: {}", SDL_GetError());
+    }
+    if (quiet) {
+        ask_no_keyboard(w->window);
+        if (!o.hidden) SDL_ShowWindow(w->window);
     }
     // The pointer's movement elsewhere on the desktop not sent to this program (red 158).
     if (!root_quieted) root_quieted = select_root_motion(w->window, false);

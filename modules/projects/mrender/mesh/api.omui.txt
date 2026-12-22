@@ -279,6 +279,7 @@ namespace mrender::mesh {
       std::uint32_t bright = 0;
     };
     Told show(std::span<const Vec3> light, int width, int height, const Bloom& bloom, std::vector<std::uint8_t>& colour, const Tone& tone = {…});
+    Told gather(std::span<const Vec3> light, int width, int height, const Bloom& bloom);
     [[nodiscard]] std::span<const Vec3> spread() const noexcept;
   };
   struct Trace {

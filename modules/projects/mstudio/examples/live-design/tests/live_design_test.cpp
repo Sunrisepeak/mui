@@ -10,6 +10,7 @@
 // design's replay as design/main.replay.xdef.json is (OMUI_EXAMPLE_WRITE=1
 // writes the two instead of comparing them, for a change of the design that is meant).
 import std;
+import mlibs.stats;
 import mcpplibs.mtest;
 import omui;
 import omui.player;
@@ -241,7 +242,7 @@ UTest cases{"example.live-design", [] {
         // Each edit within a frame.
         expect(took.size() >= 7) << took.size();
         std::ranges::sort(took);
-        const double p95 = took[std::min(took.size() - 1, static_cast<std::size_t>(std::ceil(took.size() * 0.95)) - 1)];
+        const double p95 = mlibs::stats::quantile(took, 0.95);
         std::println("live design: {} edits, p95 {:.2f} ms, overshoot {:.0f}% then fixed", took.size(), p95, sprang * 100);
         expect(p95 <= 16.0) << p95;
     };

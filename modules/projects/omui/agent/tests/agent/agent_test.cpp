@@ -561,9 +561,9 @@ static UTest cases{"agent", [] {
         auto in = talk(p, R"({"op":"inspect","node":"notes/save"})");
         expect(exit_of(in) == 0 && in[0].get("data")->get("type")->as_string() == "box");
         expect(in[0].get("data")->get("handlers")->list()->size() == 1);
-        auto st = talk(p, R"({"op":"stats"})");
+        auto st = talk(p, R"({"op":"frames"})");
         expect(exit_of(st) == 0 && st[0].get("data")->get("frames")->as_int() >= 5 && st[0].get("data")->get("p95_ms"));
-        auto hist = talk(p, R"({"op":"stats","history":3})");
+        auto hist = talk(p, R"({"op":"frames","history":3})");
         expect(hist[0].get("data")->get("history") && hist[0].get("data")->get("history")->list()->size() == 3 &&
               (*hist[0].get("data")->get("history")->list())[2].get("total"));
         expect(exit_of(talk(p, R"({"op":"profile","action":"start"})")) == 0);
@@ -622,7 +622,7 @@ static UTest cases{"agent", [] {
             found = c->call(parse_json(R"({"op":"find","q":{"name":"Save"}})").value());
             acted = c->call(parse_json(R"({"op":"act","node":"notes/save","action":"activate","actor":"agent:test"})").value());
             waited = c->call(parse_json(R"({"op":"wait","q":{"id":"notes/status"},"settled":true})").value());
-            for (const char* r : {R"({"op":"stats","history":120})", R"({"op":"clock"})", R"({"op":"pipeline"})", R"({"op":"snapshot","depth":0})",
+            for (const char* r : {R"({"op":"frames","history":120})", R"({"op":"clock"})", R"({"op":"pipeline"})", R"({"op":"snapshot","depth":0})",
                                   R"({"op":"snapshot"})"})
                 more.push_back(c->call(parse_json(r).value(), std::chrono::seconds(5)));
             done = true;

@@ -196,7 +196,7 @@ UTest cases{"hanim.math", [] {
         const auto refused = math::function_of("sin(x");
         expect(!refused && refused.error().code == math::MathError::expression && refused.error().where.contains("character 5")) << (refused ? "" : refused.error().where);
         expect(!math::function_of("cot(x)") && !math::function_of("x +") && !math::function_of(""));
-        const auto ripple = math::function2_of("sin(x)*cos(y)");
+        const auto ripple = math::function2_of("sin(x)*cos(z)");
         expect(fatal(ripple.has_value()));
         expect(std::abs((*ripple)(0.5, 1.5) - std::sin(0.5) * std::cos(1.5)) < 1e-15);
         expect(!math::function_of("x*y") && math::function_of("x*y").error().where.contains("character 2")) << "y is not a variable of one";

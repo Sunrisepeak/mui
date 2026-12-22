@@ -5,7 +5,7 @@
 # locale), log
 # (categories, sinks, invariants), trace (spans, counters, Chrome trace),
 # error and time (the global contracts' shapes, §5.2), size (where a program's
-# bytes go: sections and code by owner) and testing (the checks
+# bytes go: sections and code by owner), stats (quantiles and frames' pacing) and testing (the checks
 # every test program shares). A tool keeps its module name
 # (`import mlibs.hash;`): one that grows into its own library moves out with no
 # import changed, only the dependency key.
@@ -21,7 +21,7 @@
 namespace   = "mlibs"
 name        = "utils"
 version     = "0.1.0"
-description = "Small tools: FNV-1a and SHA-256 hashes, base64, a program's bytes by owner, nearest names, versions compared, messages without a locale, logging and invariants, tracing, and the checks test programs share"
+description = "Small tools: FNV-1a and SHA-256 hashes, base64, a program's bytes by owner, nearest names, versions compared, messages without a locale, logging and invariants, tracing, a run's quantiles and pacing, and the checks test programs share"
 license     = "Apache-2.0"
 platforms   = ["linux", "macos", "windows", "emscripten"]
 repo        = "https://github.com/Sunrisepeak/mui"

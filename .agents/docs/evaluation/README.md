@@ -11,7 +11,8 @@
 | [`lead.ledger.xdef.jsonl`](lead.ledger.xdef.jsonl) | 领先度台账，只追加：`metric`（同一作业内交替测量，每轮一个比值，取中位数与 95% 区间，按区间下端判定 behind／par／ahead／far_ahead；没有设备的为 unverified）、`capability`（能力对照：竞品 none／partial／app-defined／full）、`task`（Agent 任务集） |
 | [`acceptance.eval.xdef.jsonl`](acceptance.eval.xdef.jsonl) | 验收的实测记录，只追加：一条一项（Meng Studio 第一验收的第 5、14 条等），写明测法、构建、机器、提交、数字、界限与判定 |
 | [`coldstart.eval.xdef.jsonl`](coldstart.eval.xdef.jsonl) | 冷启动，只追加：一个没有背景知识、没有技能的 Agent 只凭端点完成任务；步数、轮数、新增 token、时长、哪一项没有成立（`mstudio-devtools eval coldstart`） |
-| [`film.eval.xdef.jsonl`](film.eval.xdef.jsonl) | 冷启动的跨产品并排，只追加：同一句话交给 hanim、Manim、Remotion，留下的影片只按画面判分（`mstudio-devtools eval film`；[报告](reports/2026-12-22-films.md)） |
+| [`film.eval.xdef.jsonl`](film.eval.xdef.jsonl) | 冷启动的跨产品并排，只追加：同一句话交给 hanim、Manim、Remotion、Rive，留下的影片只按画面判分（`mstudio-devtools eval film`；[报告](reports/2026-12-22-films.md)） |
+| [`exact.eval.xdef.jsonl`](exact.eval.xdef.jsonl) | 画面精度，只追加：两个已知答案的场景，各工具的每一帧与逐像素的精确覆盖比较；边缘误差、位置、面积、颜色、重复的帧（`mstudio-devtools eval exact`） |
 | [`lead.md`](lead.md) | `mlibs-devtools lead docs` 从台账生成的最新判定，官网“领先度”页读同一份台账 |
 | `ledger.eval.xdef.jsonl` 中 `rubric: "compare-v1"` 的记录 | 并排对照评审：每个维度一条判定（behind／par／ahead），附对照材料；评审方是人（最终判定）和一个不带实现上下文的新 Claude 会话（盲比，材料只标 A／B） |
 

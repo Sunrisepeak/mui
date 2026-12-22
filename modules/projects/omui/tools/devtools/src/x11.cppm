@@ -96,10 +96,12 @@ public:
     // The biggest window (at least 64 × 64) a process says is its (_NET_WM_PID), at the top or in
     // a window manager's frame there; 0 when it has none.
     [[nodiscard]] std::expected<std::uint32_t, std::string> window_of(std::uint64_t process);
-    // Where the pointer is on the screen, and the root's child under it (0: none).
+    // Where the pointer is on the screen, the root's child under it (0: none) and the buttons held
+    // (bit 0: the first, bit 1: the second, bit 2: the third; a wheel's notches are not held).
     struct Pointer {
         std::int32_t x = 0, y = 0;
         std::uint32_t over = 0;
+        std::uint32_t held = 0;
     };
     [[nodiscard]] std::expected<Pointer, std::string> where_pointer();
     // The X resource database the desktop set on the root (RESOURCE_MANAGER: "Xft.dpi:\t120\n…");
@@ -110,6 +112,12 @@ public:
     // A window made the active one by its window manager (_NET_ACTIVE_WINDOW, asked as a pager
     // asks): it takes the keyboard's focus.
     [[nodiscard]] std::expected<void, std::string> activate(std::uint32_t window);
+    // How long since the server had input from any device, its own XTEST events among them
+    // (MIT-SCREEN-SAVER's ms_since_user_input); why not where the server cannot say.
+    [[nodiscard]] std::expected<std::chrono::milliseconds, std::string> idle();
+    // The window the window manager says is active (_NET_ACTIVE_WINDOW on the root), 0 for none or
+    // where no window manager says.
+    [[nodiscard]] std::expected<std::uint32_t, std::string> active_window();
     // The window with the keyboard's focus (GetInputFocus).
     [[nodiscard]] std::expected<std::uint32_t, std::string> input_focus();
     // The key that types `keysym` on the keyboard's first level (GetKeyboardMapping), 0 for none.

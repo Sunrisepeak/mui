@@ -42,7 +42,8 @@ int apart(const Pixel& one, const Pixel& other) { return std::max({std::abs(one[
 
 // A film's frames, as they are played.
 struct Film {
-    int width = 0, height = 0;
+    int width = 0, height = 0;            // its frames' as they are looked at
+    int made_width = 0, made_height = 0;  // … as it was made
     double rate = 0, seconds = 0;  // its shortest frame's (one that does not change may be kept as one, longer), and how long it plays
     std::string frames;  // rgba, thirty a second as it plays
     [[nodiscard]] std::size_t frame_bytes() const { return static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4; }
@@ -56,7 +57,9 @@ struct Film {
     }
 };
 
-std::expected<Film, std::string> read_film(const fs::path& directory) {
+// `rate`: frames a second it is looked at; `wide`: its frames at most so wide (0: as they are) — a long film's, looked at for
+// how it moves and not for its pixels.
+std::expected<Film, std::string> read_film(const fs::path& directory, int rate, int wide) {
     std::optional<fs::path> file;
     std::error_code error;
     for (const char* name : {"out.mp4", "out.webm", "out.mov", "out.gif", "out.png", "out.apng"})
@@ -69,6 +72,7 @@ std::expected<Film, std::string> read_film(const fs::path& directory) {
     Film film;
     film.width = probed["streams"][0].value("width", 0);
     film.height = probed["streams"][0].value("height", 0);
+    film.made_width = film.width, film.made_height = film.height;
     std::vector<double> starts;
     double shortest = 1e9, last = 0;
     for (const auto& packet : probed.value("packets", json::array())) {
@@ -87,8 +91,9 @@ std::expected<Film, std::string> read_film(const fs::path& directory) {
     film.rate = shortest < 1e8 ? 1 / shortest : 0;
     film.seconds = starts.empty() ? 0 : last - starts.front();
     const fs::path raw = directory / "graded.rgba";
-    const auto made = run::program(directory, "ffmpeg", {"-v", "error", "-y", "-i", os::fs::utf8(*file), "-pix_fmt", "rgba", "-vf", "fps=30", "-f", "rawvideo", os::fs::utf8(raw)},
-                                   {.timeout = std::chrono::seconds(120)});
+    const auto made = run::program(directory, "ffmpeg", {"-v", "error", "-y", "-i", os::fs::utf8(*file), "-pix_fmt", "rgba", "-vf", wide > 0 ? std::format("fps={},scale={}:-2", rate, wide) : std::format("fps={}", rate), "-f", "rawvideo", os::fs::utf8(raw)},
+                                   {.timeout = std::chrono::seconds(600)});
+    if (wide > 0 && film.width > wide) film.height = (film.height * wide / film.width + 1) / 2 * 2, film.width = wide;
     film.frames = std::string(os::fs::read(raw).value_or(""));
     fs::remove(raw, error);
     if (!made || film.count() == 0) return std::unexpected(std::format("{} has no frames ffmpeg reads{}", os::fs::utf8(file->filename()), made ? ": " + made->out.substr(0, 200) : std::string()));
@@ -148,20 +153,50 @@ Seen seen_in(const Film& film, std::size_t frame, const Pixel& background, const
     return out;
 }
 
+// How a film moves, by its frames alone: how many are the same as the one before (a film that stands still, or drops its
+// frames), and how many are nothing like it (a cut, a jump) — the mean change of a channel, of 255.
+struct Motion {
+    double still = 0;       // of its frames
+    int jumps = 0;          // changes many times what its frames change by, and large
+    double change = 0;      // the median between two frames that differ
+};
+Motion motion_of(const Film& film) {
+    Motion out;
+    std::vector<double> changes;
+    std::size_t same = 0;
+    for (std::size_t frame = 1; frame < film.count(); ++frame) {
+        const char *before = film.frames.data() + (frame - 1) * film.frame_bytes(), *now = before + film.frame_bytes();
+        std::uint64_t sum = 0;
+        for (std::size_t byte = 0; byte < film.frame_bytes(); ++byte) sum += static_cast<std::uint64_t>(std::abs(static_cast<int>(static_cast<unsigned char>(before[byte])) - static_cast<int>(static_cast<unsigned char>(now[byte]))));
+        const double change = static_cast<double>(sum) / static_cast<double>(film.frame_bytes());
+        if (change < 0.002) ++same;
+        else changes.push_back(change);
+    }
+    if (film.count() > 1) out.still = static_cast<double>(same) / static_cast<double>(film.count() - 1);
+    if (changes.empty()) return out;
+    std::vector<double> sorted = changes;
+    std::ranges::sort(sorted);
+    out.change = sorted[sorted.size() / 2];
+    out.jumps = static_cast<int>(std::ranges::count_if(changes, [&](double change) { return change > 8 && change > 12 * out.change; }));
+    return out;
+}
+
 // What a film does not do of what its task asks, a line each.
 std::vector<std::string> wrong_in(const Film& film, const json& task, const json& set) {
     std::vector<std::string> out;
-    if (film.width != 480 || film.height != 270) out.push_back(std::format("{}×{}, asked 480×270", film.width, film.height));
-    if (std::abs(film.rate - 30) > 1.5) out.push_back(std::format("{:.2f} frames a second, asked 30", film.rate));
-    const double seconds = task.value("seconds", 2.0);
-    if (std::abs(film.seconds - seconds) > 0.12) out.push_back(std::format("{:.2f} s long, asked {:.0f}", film.seconds, seconds));
+    const std::array<int, 2> size{set.contains("size") ? set["size"][0].get<int>() : 480, set.contains("size") ? set["size"][1].get<int>() : 270};
+    const double rate = set.value("rate", 30);
+    if (film.made_width != size[0] || film.made_height != size[1]) out.push_back(std::format("{}×{}, asked {}×{}", film.made_width, film.made_height, size[0], size[1]));
+    if (std::abs(film.rate - rate) > 0.05 * rate) out.push_back(std::format("{:.2f} frames a second, asked {:.0f}", film.rate, rate));
+    const double seconds = task.value("seconds", 2.0), within = task.value("within_seconds", 0.12);
+    if (std::abs(film.seconds - seconds) > within) out.push_back(std::format("{:.2f} s long, asked {:.0f}", film.seconds, seconds));
     const Pixel background = colour_of(set.value("background", "#ffffff"));
     std::optional<Pixel> colour;
     for (const auto& sample : task.value("samples", json::array()))
         if (sample.contains("colour")) colour = colour_of(sample.value("colour", ""));
     for (const auto& sample : task.value("samples", json::array())) {
         const double at = sample.value("at", 0.0);
-        const auto frame = std::min(film.count() - 1, static_cast<std::size_t>(std::lround(at * 30)));
+        const auto frame = std::min(film.count() - 1, static_cast<std::size_t>(std::lround(at * set.value("rate", 30))));
         const Seen seen = seen_in(film, frame, background, colour);
         const auto say = [&](std::string what) { out.push_back(std::format("at {:.2f} s {}", at, what)); };
         if (sample.contains("centre")) {
@@ -197,7 +232,10 @@ std::string within_home(std::string text, const std::string& home) {
 
 int film(const fs::path& root, std::string_view set_name, const FilmTask& options) {
     const fs::path set_path = repos::in_tree(root, "mstudio", "tests/eval/film") / std::format("{}.filmtask.xdef.json", set_name);
-    const auto set = json::parse(os::fs::read(set_path).value_or(""), nullptr, false);
+    auto set = json::parse(os::fs::read(set_path).value_or(""), nullptr, false);
+    // The tools another set describes, by its name.
+    if (!set.is_discarded() && set.contains("tools") && set["tools"].is_string())
+        set["tools"] = json::parse(os::fs::read(set_path.parent_path() / std::format("{}.filmtask.xdef.json", set["tools"].get<std::string>())).value_or(""), nullptr, false).value("tools", json::object());
     if (set.is_discarded() || !set.contains("tools") || !set["tools"].contains(options.tool)) {
         std::cerr << std::format("mstudio-devtools eval film: {} has no tool `{}`\n", os::fs::utf8(set_path), options.tool);
         return 2;
@@ -223,7 +261,9 @@ int film(const fs::path& root, std::string_view set_name, const FilmTask& option
             std::error_code error;
             fs::create_directories(work);
             // What the tool comes with (its project, its skills), whole: without it the trial is of something else.
-            for (const auto& each : tool.value("files", json::array())) {
+            json files = tool.value("files", json::array());
+            for (const auto& each : set.value("assets", json::array())) files.push_back({{"from", os::fs::utf8(root / each.get<std::string>())}, {"to", "."}});  // … and what every tool is given
+            for (const auto& each : files) {
                 const fs::path from = os::fs::from_utf8(within_home(each.value("from", ""), home)), to = work / each.value("to", ".");
                 fs::create_directories(to, error);
                 if (!error) fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::copy_symlinks, error);
@@ -247,11 +287,17 @@ int film(const fs::path& root, std::string_view set_name, const FilmTask& option
                 record["outcome"] = "unavailable";
                 record["why"] = reply.error().substr(0, 300);
             } else {
-                const auto left = read_film(work);
+                // A task that names no moments is looked at for how it moves; what it is worth is for eyes to say.
+                const bool looked = task.value("samples", json::array()).empty();
+                const auto left = read_film(work, set.value("rate", 30), looked ? 320 : 0);
                 const std::vector<std::string> wrong = left ? wrong_in(*left, task, set) : std::vector{left.error()};
                 const Tokens tokens = tokens_of(reply->usage);
                 record["outcome"] = wrong.empty() ? "success" : "failure";
                 record["wrong"] = wrong;
+                if (left && looked) {
+                    const Motion motion = motion_of(*left);
+                    record["still"] = std::round(motion.still * 1000) / 1000, record["jumps"] = motion.jumps, record["film_seconds"] = std::round(left->seconds * 100) / 100;
+                }
                 record["steps"] = reply->tools.size();
                 record["turns"] = reply->turns;
                 record["model"] = reply->model;

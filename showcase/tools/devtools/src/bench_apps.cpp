@@ -8,9 +8,15 @@
 // whatever is drawn on the screen is the program's, and the server tells when (DAMAGE). A frame is
 // presented when the server has it. GL reaches Mesa there (llvmpipe: NVIDIA's EGL makes no context
 // on a server without DRI3), Vulkan this machine's GPU; each run says which its process mapped.
+//
+// On this machine's own display (`--screen`) the pointer is its person's: omui's sides are told
+// where their windows open, another's window is moved to the monitor once it is mapped, and the
+// pointer is borrowed only for a click and for the wheel over another's list (GP3; the declarations
+// in bench.cppm).
 module showcase.devtools.bench;
 
 import std;
+import mlibs.stats;
 import mlibs.devtools.repos;
 import mcpplibs.os;
 import mcpplibs.cmdline;
@@ -28,6 +34,7 @@ namespace x11 = omui::devtools::x11;
 
 namespace gpu = mlibs::devtools::gpu;
 namespace lead = mlibs::devtools::lead;
+namespace stats = mlibs::stats;
 namespace run = mlibs::devtools::run;
 
 namespace {
@@ -74,7 +81,15 @@ struct Settings {
     // on the pointer's monitor), and input goes to the window only while it is under the pointer.
     bool desktop = false;
     x11::Rect monitor{0, 0, 1920, 1080};
-    std::array<int, 2> park{1916, 1076};  // the pointer between cases: on the monitor, off the window
+    std::vector<x11::Monitor> monitors;  // a desktop's: which a window opened on is said
+    std::array<int, 2>
+        park{1916, 1076};  // the harness's own server: the pointer between cases, off the window
+    // Whether the pointer is used at all (`--no-pointer`: no click, no wheel). On a desktop it is
+    // borrowed once it has lain still for `still`, waited for at most `still_limit`; on the
+    // harness's own server no one has it.
+    bool pointer = true;
+    milliseconds still{0}, still_limit{30000};
+    milliseconds away{0};  // a desktop's: no input for this long before the pointer is borrowed
     // Draws further apart than this are two presents (half a refresh of the display: 60 Hz here,
     // the monitor's rate on a desktop).
     Clock::duration frame_gap = std::chrono::duration_cast<Clock::duration>(
@@ -108,8 +123,34 @@ struct Launch {
     // Scrolled by its agent endpoint: from a single notch sent to the first frame presented after it (ms), each.
     std::vector<double> notch_to_frame;
     bool moved = false;  // on a desktop: opened on another monitor, moved onto the one asked for
+    std::string opened_on;  // … and the monitor it opened on
+    // Samples not taken because the person had the pointer on the window or moved it ("click: …"),
+    // one each.
+    std::vector<std::string> left_out;
+    // A desktop's active window: before the launch, after the program ended, and each one seen
+    // while its window was watched (whether it was the program's).
+    std::uint32_t active_before = 0, active_after = 0;
+    std::vector<std::pair<std::uint32_t, bool>> active_seen;
+    std::optional<double> keyboard_back_ms;  // the keyboard taken and given back, after the launch
+    int borrows = 0;         // times the desktop's pointer was borrowed…
+    double borrowed_ms = 0;  // … and for how long in all
     std::string failure;
 };
+
+// The desktop's pointer as a run sees it: how it is read and moved, and since when it has lain
+// still.
+struct Person {
+    Hand hand;
+    Stillness stillness;
+    Away away;
+    std::optional<Clock::time_point> sent;  // when the harness last sent input to the display
+};
+
+// Where a desktop's omui window is told to open (OMUI_OPEN_AT): in the monitor, 60 px from its
+// corner.
+std::string open_at(const Settings& settings) {
+    return std::format("{},{}", settings.monitor.x + 60, settings.monitor.y + 60);
+}
 
 // The environment both sides' programs run in, and the PATH their builds see.
 struct Environment {
@@ -623,6 +664,70 @@ public:
     void expect(std::string of_class) {
         class_ = std::move(of_class);
     }
+    // A desktop's: the window, mapped outside `monitor` (its window manager opens it where it
+    // will), is moved there.
+    void bring_to(const x11::Rect& monitor) {
+        bring_ = monitor;
+    }
+    // Where its window opened when it was brought; none where it opened on the monitor.
+    [[nodiscard]] std::optional<std::array<std::int32_t, 2>> brought_from() const noexcept {
+        return brought_;
+    }
+    // A desktop's keyboard: looked at while the window is, and given back to the person's window
+    // the one time the program takes it.
+    void keep(Keyboard& keyboard) {
+        keyboard_ = &keyboard;
+    }
+    // The instant of a borrowed click: the keyboard is the click's, given back by its end.
+    void lend_keyboard(bool lent) {
+        lent_ = lent;
+    }
+    [[nodiscard]] const std::vector<std::pair<std::uint32_t, bool>>& active_seen() const noexcept {
+        return active_seen_;
+    }
+    [[nodiscard]] std::optional<Clock::time_point> keyboard_back() const noexcept {
+        return keyboard_back_;
+    }
+    // Whether `window` is one of the program's: its watched window, or one that names its process
+    // (or, where the program is known by its class, says that class).
+    [[nodiscard]] bool programs(std::uint32_t window) {
+        if (window == 0)
+            return false;
+        if (window == main_)
+            return true;
+        if (!class_.empty()) {
+            const auto said = display_.class_of(window);
+            return said && *said == class_;
+        }
+        const auto owner = display_.process_of(window);
+        return owner && process_ && *owner == process_;
+    }
+    // Called every 20 ms while the window is watched: a desktop's pointer looked at.
+    void look_with(std::function<void()> look) {
+        look_ = std::move(look);
+    }
+    // … and at once.
+    void glance() {
+        glanced_ = Clock::now();
+        if (look_)
+            look_();
+        if (keyboard_ && !lent_)
+            keys();
+    }
+    // The root's child that holds the window (the window itself, or its window manager's frame):
+    // what the pointer is over when it is on the window; 0 with no window.
+    [[nodiscard]] std::uint32_t top() {
+        if (!main_)
+            return 0;
+        if (topped_ != main_) {
+            const auto above = display_.top_level(main_);
+            if (!above)
+                return main_;
+            top_ = *above;
+            topped_ = main_;
+        }
+        return top_;
+    }
 
     // Events until the window has a picture and nothing was drawn for `quiet` since this call or
     // the last draw (a live window: until it has a picture), or the deadline.
@@ -631,6 +736,7 @@ public:
         const auto called = Clock::now();  // quiet from here at least: what was just asked of it
                                            // may not be drawn yet
         while (Clock::now() < deadline) {
+            glance_when_due();
             auto event = display_.next(dirty_ ? milliseconds{0} : milliseconds{10});
             if (!event)
                 return std::unexpected(event.error());
@@ -694,12 +800,11 @@ public:
     // run of draws on the window that do not overlap one another, each within half a refresh of
     // the display after the last — a frame's rectangles, or the strips one image is sent in where
     // it is not shared (an X server without MIT-SHM takes a big image as many requests) — and it
-    // is presented when its last draw is: `times` gets that. With `wheel`, a notch down every
-    // 1/120 s, turning back every 400 notches.
-    // `turn`, where given, turns the wheel instead of the X server (the program's own agent endpoint): the pointer
-    // is not needed for it.
+    // is presented when its last draw is: `times` gets that.
+    // With `turn`, a notch of the wheel every 1/120 s, turning back every 400 notches: the real
+    // wheel under the pointer, or the program's own agent endpoint.
     std::expected<int, std::string>
-    count(milliseconds span, std::vector<Clock::time_point>* times = nullptr, bool wheel = false,
+    count(milliseconds span, std::vector<Clock::time_point>* times = nullptr,
           const std::function<std::expected<void, std::string>(bool down)>& turn = {}) {
         const auto until = Clock::now() + span;
         int presents = 0, notches = 0;
@@ -717,28 +822,19 @@ public:
         const auto step =
             std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / 120.0));
         while (Clock::now() < until) {
-            if (wheel && Clock::now() >= next_notch) {
-                if (turn) {
-                    if (auto turned = turn(notches++ / 400 % 2 == 0); !turned)
-                        return std::unexpected(turned.error());
-                } else {
-                    // A desktop's pointer may be moved away by its person: the wheel turns only over
-                    // the program's own window.
-                    if (auto under = pointer_on_window(); !under || !*under)
-                        return std::unexpected(
-                            under ? std::string("the window was no longer under the pointer: the "
-                                                "wheel stopped")
-                                  : under.error());
-                    if (auto turned = display_.wheel(notches++ / 400 % 2 == 0); !turned)
-                        return std::unexpected(turned.error());
-                }
+            if (turn && Clock::now() >= next_notch) {
+                if (auto turned = turn(notches++ / 400 % 2 == 0); !turned)
+                    return std::unexpected(turned.error());
                 next_notch += step;
             }
+            glance_when_due();
             auto wait = std::chrono::duration_cast<milliseconds>(until - Clock::now());
-            if (wheel)
+            if (turn)
                 wait = std::min(wait,
                                 std::max(milliseconds{0}, std::chrono::duration_cast<milliseconds>(
                                                               next_notch - Clock::now())));
+            if (look_ || keyboard_)
+                wait = std::min(wait, milliseconds{20});
             auto event = display_.next(wait);
             if (!event)
                 return std::unexpected(event.error());
@@ -925,6 +1021,15 @@ private:
             return false;
         main_ = window;
         rect_ = {0, 0, exact->width, exact->height};
+        if (bring_) {
+            const auto corner = display_.origin(window);
+            if (corner && ((*corner)[0] < bring_->x || (*corner)[1] < bring_->y ||
+                           (*corner)[0] >= bring_->x + bring_->width ||
+                           (*corner)[1] >= bring_->y + bring_->height)) {
+                brought_ = *corner;
+                (void)display_.move(window, bring_->x + 60, bring_->y + 60);
+            }
+        }
         if (!mapped_at_)
             mapped_at_ = at;
         // What it drew before its damage was asked for is dated now, when it is known to be there
@@ -998,9 +1103,36 @@ private:
         }
     }
 
+    void glance_when_due() {
+        if ((look_ || keyboard_) && Clock::now() - glanced_ >= milliseconds{20})
+            glance();
+    }
+
+    void keys() {
+        const auto active = display_.active_window();
+        if (!active)
+            return;
+        const std::pair seen{*active, programs(*active)};
+        if (active_seen_.empty() || active_seen_.back() != seen)
+            active_seen_.push_back(seen);
+        if (const auto back = keyboard_->look(seen.first, seen.second)) {
+            (void)display_.activate(*back);
+            keyboard_back_ = Clock::now();
+        }
+    }
+
     x11::Display& display_;
     const Settings& settings_;
     bool live_ = false;
+    std::optional<x11::Rect> bring_;
+    std::optional<std::array<std::int32_t, 2>> brought_;
+    std::function<void()> look_;
+    Keyboard* keyboard_ = nullptr;
+    bool lent_ = false;
+    std::vector<std::pair<std::uint32_t, bool>> active_seen_;
+    std::optional<Clock::time_point> keyboard_back_;
+    Clock::time_point glanced_{};
+    std::uint32_t top_ = 0, topped_ = 0;
     std::uint64_t process_ = 0;
     std::string class_;
     std::map<std::uint32_t, x11::Rect> windows_;
@@ -1011,36 +1143,6 @@ private:
     bool dirty_ = false;
     std::vector<Batch> batches_;
     std::uint64_t final_ = 0;
-};
-
-// The real pointer, borrowed where a measurement cannot do without it and given back where its person had it as soon as
-// that part is done (on a desktop the person is using it): while a window opens (the window manager opens a new window on
-// the pointer's monitor), for a click through the X server, while the wheel turns over the list. On the harness's own
-// server no one else uses it: nothing is given back there.
-class Borrowed {
-public:
-    Borrowed(x11::Display& display, bool desktop) : display_(display) {
-        if (!desktop)
-            return;
-        if (auto where = display_.where_pointer()) {
-            from_ = *where;
-            ++taken;
-        }
-    }
-    // How many times a run borrowed the desktop's pointer: none, and it is not put back at the end either.
-    static inline int taken = 0;
-    Borrowed(const Borrowed&) = delete;
-    Borrowed& operator=(const Borrowed&) = delete;
-    ~Borrowed() { give_back(); }
-    void give_back() {
-        if (from_)
-            (void)display_.pointer(from_->x, from_->y);
-        from_.reset();
-    }
-
-private:
-    x11::Display& display_;
-    std::optional<x11::Display::Pointer> from_;
 };
 
 // An omui side's agent endpoint (meng.agent's local connection, openmui.tree@0.1's lines): a notch of the wheel
@@ -1151,17 +1253,29 @@ private:
 // One launch of a side: to its first settled frame; with `whole`, then rest, memory, the processor
 // and the frames at rest, and the clicks.
 Launch launch(const fs::path& root, x11::Display& display, Side& side, const Settings& settings,
-              const Environment& environment, bool cold, bool whole, const fs::path& shot = {}) {
+              const Environment& environment, Person& person, bool cold, bool whole,
+              const fs::path& shot = {}) {
     Launch out;
-    // The pointer out of every window (on a desktop: on the monitor the window is to open on, borrowed until the window
-    // is there); nothing left over from the last program. An omui side on a desktop is told where its window opens
-    // (`--position`, the window's own placement): the pointer stays its person's, untouched.
+    // Nothing left over from the last program. On the harness's own server the pointer is parked
+    // out of every window; on a desktop it is not touched here: an omui side is told where its
+    // window opens (`--position`, the window's own placement), another's window is moved to the
+    // monitor once it is mapped.
     const bool places_itself = settings.desktop && side.build == "omui";
-    std::optional<Borrowed> placing;
-    if (!places_itself) {
-        placing.emplace(display, settings.desktop);
+    if (!settings.desktop)
         (void)display.pointer(settings.park[0], settings.park[1]);
-    }
+    const bool agent_scrolls = (settings.scroll_by_agent || !settings.pointer) &&
+                               side.build == "omui" && side.motion == "scroll";
+    // A launch that will borrow the pointer waits for the person to be away before it opens a
+    // window, so that none of its stands on their screen while it waits.
+    if (settings.desktop && settings.pointer && whole &&
+        (side.click || (side.motion == "scroll" && !agent_scrolls)))
+        (void)wait_away(person.hand, person.away, settings.away, [&](milliseconds idle) {
+            std::cout << std::format("    {} {} borrows the pointer: waiting for the person to be "
+                                     "away ({} min without input; {:.1f} min so far)\n",
+                                     side.series, side.app, settings.away.count() / 60000,
+                                     static_cast<double>(idle.count()) / 60000.0)
+                      << std::flush;
+        });
     while (true) {
         auto pending = display.next(milliseconds{0});
         if (!pending || !*pending)
@@ -1176,8 +1290,9 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
     if (side.build == "omui")
         variables.insert(variables.end(), environment.omui.begin(), environment.omui.end());
     variables.insert(variables.end(), side.env.begin(), side.env.end());
+    if (places_itself)
+        variables.emplace_back("OMUI_OPEN_AT", open_at(settings));
     std::vector<std::string> args = side.args;
-    const bool agent_scrolls = settings.scroll_by_agent && side.build == "omui" && side.motion == "scroll";
     const fs::path agents = settings.agents / std::format("{}-{}", side.series, side.app);
     if (agent_scrolls) {
         std::error_code error;
@@ -1201,6 +1316,14 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
     options.in = process::stdio::null;
     options.own_unit = true;
     Watch watch(display, settings, side.motion == "live");
+    Keyboard keyboard;
+    if (settings.desktop) {
+        if (const auto active = display.active_window()) {
+            out.active_before = *active;
+            (void)keyboard.look(*active, false);
+        }
+        watch.keep(keyboard);
+    }
     const auto started = Clock::now();
     auto program = process::process::spawn(options);
     if (!program) {
@@ -1209,6 +1332,39 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
         return out;
     }
     watch.expect(program->id());
+    if (settings.desktop && !places_itself)
+        watch.bring_to(settings.monitor);
+    // A desktop's pointer, looked at while the window is: where it is over the program's window,
+    // its person has it there, and what is drawn may be their doing.
+    Sight sight;
+    // The pointer while it is ours: where it is says nothing of its person's, and any input of
+    // theirs ends the borrowing at once.
+    Borrowed* lent = nullptr;
+    bool interrupted = false;
+    if (settings.desktop)
+        watch.look_with([&] {
+            if (lent) {
+                if (!interrupted && !lent->untouched()) {
+                    interrupted = true;
+                    lent->give_back();  // a button let go; back where it lay unless they moved it
+                    person.away.back();
+                }
+                return;
+            }
+            if (const auto at = person.hand.at()) {
+                person.stillness.look(*at, person.hand.now());
+                sight.look(*at, watch.top());
+            }
+        });
+    // The window the pointer must be over for input to reach the program (a desktop's: others'
+    // windows are there). With the program's window gone nothing is under the pointer that may be
+    // pressed: no window has the id.
+    const auto own = [&]() -> std::uint32_t {
+        if (!settings.desktop)
+            return 0;
+        const std::uint32_t top = watch.top();
+        return top != 0 ? top : ~std::uint32_t{0};
+    };
     const auto end = [&] {
         program->terminate();
         if (auto ended = program->wait_for(std::chrono::seconds{3}); !ended || !*ended)
@@ -1221,29 +1377,48 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
         end();
         return out;
     }
-    if (placing) placing->give_back();  // the window is where it opened: the pointer is its person's again
+    watch.glance();
+    out.active_seen = watch.active_seen();
+    if (const auto back = watch.keyboard_back())
+        out.keyboard_back_ms = ms_between(started, *back);
     const auto frames = watch.frames();
     if (!frames) {
         out.failure = frames.error();
         end();
         return out;
     }
-    if (frames->complete)
-        out.start_ms = ms_between(started, *frames->complete);
-    if (frames->painted)
-        out.paint_ms = ms_between(started, *frames->painted);
-    if (frames->mapped)
-        out.mapped_ms = ms_between(started, *frames->mapped);
+    if (const auto from = watch.brought_from()) {
+        out.moved = true;
+        for (const x11::Monitor& monitor : settings.monitors)
+            if ((*from)[0] >= monitor.area.x && (*from)[0] < monitor.area.x + monitor.area.width &&
+                (*from)[1] >= monitor.area.y && (*from)[1] < monitor.area.y + monitor.area.height)
+                out.opened_on = monitor.name;
+    }
+    if (sight.on_window) {
+        out.left_out.push_back(
+            std::format("start {}: the pointer on the window", cold ? "cold" : "warm"));
+    } else {
+        if (frames->complete)
+            out.start_ms = ms_between(started, *frames->complete);
+        if (frames->painted)
+            out.paint_ms = ms_between(started, *frames->painted);
+        if (frames->mapped)
+            out.mapped_ms = ms_between(started, *frames->mapped);
+    }
     if (!whole) {
         end();
+        if (settings.desktop) {
+            std::this_thread::sleep_for(milliseconds{300});
+            out.active_after = display.active_window().value_or(0);
+        }
         return out;
     }
     const std::uint64_t pid = program->id();
     if (!shot.empty())
         (void)watch.save(shot);
-    // On a desktop, on the monitor asked for (a window manager may have opened it on another) and
-    // above its person's windows for the rest of the case (where they overlap the monitor, the
-    // clicks and the wheel would not reach it); gone with it at the end.
+    // On a desktop, on the monitor asked for (a window manager may have opened it on another).
+    // Nothing keeps it above its person's windows: where they cover it, a click raises it for its
+    // own instant, and the wheel over another's list is left out.
     if (settings.desktop) {
         if (const auto where = watch.on_screen();
             where && (where->x < settings.monitor.x || where->y < settings.monitor.y ||
@@ -1253,7 +1428,6 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
             (void)watch.settle(Clock::now() + std::chrono::seconds{5}, settings.quiet, &*program);
             out.moved = true;
         }
-        (void)display.keep_above(watch.window());
     }
     // The same size for everyone (most open at it already), then rest.
     const x11::Rect placed = watch.area();
@@ -1273,25 +1447,17 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
     }
     out.memory = memory_now(root, pid);
     out.memory_parts = memory_parts(root, pid, utf8(side.executable.filename()));
-    // At rest: the processor (mcpplibs.os), the switches a second (pidstat), the frames drawn.
-    const auto before = process::describe(pid);
-    const auto threads_before = process::threads(pid);
-    std::optional<process::process> switches;
-    if (const auto pidstat = mcpplibs::os::env::find_executable("pidstat")) {
-        process::spawn_options watching{.program = *pidstat,
-                                        .args = {"-w", "-t", "-p", std::to_string(pid),
-                                                 std::to_string(settings.idle.count() / 1000), "1"},
-                                        .env = {{"LC_ALL", "C"}}};
-        watching.err = process::stdio::null;
-        if (auto started_watch = process::process::spawn(watching))
-            switches = std::move(*started_watch);
-    }
-    // The wheel turns over the list: the pointer borrowed for the span — or, scrolled by its agent endpoint, the
-    // pointer untouched.
+    // Then the span at rest, or in motion. A list is turned by its own agent endpoint, or by the
+    // real wheel, for which the pointer is borrowed for the span and no longer; without the pointer
+    // such a list is not measured in motion.
+    const bool by_wheel = side.motion == "scroll" && !agent_scrolls;
     std::optional<Borrowed> scrolling;
+    std::optional<Clock::time_point> scrolling_from;
     std::optional<Endpoint> endpoint;
     std::function<std::expected<void, std::string>(bool)> turn;
+    bool taken_back = false;  // the person took the pointer during the wheel
     const x11::Rect area = watch.area();
+    bool span = true;
     if (agent_scrolls) {
         auto opened = Endpoint::open(agents, milliseconds{5000});
         if (!opened) {
@@ -1301,50 +1467,113 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
         }
         endpoint.emplace(std::move(*opened));
         turn = [&](bool down) { return endpoint->notch(down, area.width / 2, area.height / 2); };
-    } else if (side.motion == "scroll") {
-        scrolling.emplace(display, settings.desktop);
-        if (const auto where = watch.on_screen())
-            (void)display.pointer(where->x + where->width / 2, where->y + where->height / 2);
-    }
-    std::vector<Clock::time_point> presented;
-    const auto idle_from = Clock::now();
-    const auto drawn = watch.count(settings.idle, &presented, side.motion == "scroll", turn);
-    const double idle_seconds = ms_between(idle_from, Clock::now()) / 1000.0;
-    for (std::size_t at = 1; at < presented.size(); ++at)
-        out.presents.push_back(ms_between(presented[at - 1], presented[at]));
-    if (scrolling) {
-        if (settings.desktop) scrolling->give_back();
-        else (void)display.pointer(settings.park[0], settings.park[1]);
-    }
-    if (!drawn) {  // a part of the span is no measurement of it
-        out.failure = drawn.error();
-        out.presents.clear();
-        presented.clear();
-    }
-    if (!side.motion.empty() && drawn)
-        out.idle_frames = static_cast<double>(presented.size()) / idle_seconds;
-    const auto after = process::describe(pid);
-    if (before && after)
-        out.idle_cpu_percent =
-            static_cast<double>(after->cpu_ns - before->cpu_ns) / 1e9 / idle_seconds * 100.0;
-    out.idle_cpu_by_thread = cpu_by_thread(threads_before, process::threads(pid), pid, idle_seconds);
-    if (drawn && side.motion.empty())
-        out.idle_frames = *drawn / idle_seconds;
-    if (switches) {
-        std::string said;
-        while (auto chunk = switches->read_output()) {
-            if (chunk->empty())
-                break;
-            said += *chunk;
+    } else if (by_wheel && !settings.pointer) {
+        span = false;
+    } else if (by_wheel && !person.away.look(person.hand, settings.away)) {
+        span = false;
+        out.left_out.push_back("motion: the person was back before the pointer was borrowed");
+    } else if (by_wheel) {
+        const auto from =
+            wait_still(person.hand, person.stillness, own(), settings.still, settings.still_limit);
+        const auto where = watch.on_screen();
+        if (from && where) {
+            scrolling.emplace(person.hand, *from);
+            scrolling_from = Clock::now();
+            scrolling->put(where->x + where->width / 2, where->y + where->height / 2);
+            interrupted = false;
+            lent = &*scrolling;
+            turn = [&](bool down) -> std::expected<void, std::string> {
+                if (!taken_back && !scrolling->untouched(own()))
+                    taken_back = true;  // no notch reaches another's window
+                if (taken_back)
+                    return {};
+                auto turned = display.wheel(down);
+                person.sent = Clock::now();
+                return turned;
+            };
+        } else {
+            span = false;
+            out.left_out.push_back("motion: the pointer never lay still off the window");
         }
-        (void)switches->wait();
-        out.idle_wakeups = switches_of(said);
-        out.idle_waking = waking_of(said);
+    }
+    if (span) {
+        // At rest: the processor (mcpplibs.os), the switches a second (pidstat), the frames drawn.
+        sight = {};
+        watch.glance();
+        const auto before = process::describe(pid);
+        const auto threads_before = process::threads(pid);
+        std::optional<process::process> switches;
+        if (const auto pidstat = mcpplibs::os::env::find_executable("pidstat")) {
+            process::spawn_options watching{.program = *pidstat,
+                                            .args = {"-w", "-t", "-p", std::to_string(pid),
+                                                     std::to_string(settings.idle.count() / 1000),
+                                                     "1"},
+                                            .env = {{"LC_ALL", "C"}}};
+            watching.err = process::stdio::null;
+            if (auto started_watch = process::process::spawn(watching))
+                switches = std::move(*started_watch);
+        }
+        std::vector<Clock::time_point> presented;
+        const auto idle_from = Clock::now();
+        const auto drawn = watch.count(settings.idle, &presented, turn);
+        const double idle_seconds = ms_between(idle_from, Clock::now()) / 1000.0;
+        const auto after = process::describe(pid);
+        const auto threads_after = process::threads(pid);
+        watch.glance();
+        if (scrolling) {
+            taken_back = taken_back || !scrolling->untouched(own());
+            lent = nullptr;
+            scrolling.reset();  // given back, at once
+            ++out.borrows;
+            out.borrowed_ms += ms_between(*scrolling_from, Clock::now());
+        }
+        std::string said;
+        if (switches) {
+            while (auto chunk = switches->read_output()) {
+                if (chunk->empty())
+                    break;
+                said += *chunk;
+            }
+            (void)switches->wait();
+        }
+        // What the person did meanwhile: at rest any motion of the pointer is the program's to hear
+        // (SDL takes the raw motion of the whole desktop), in motion only what reaches its window.
+        std::string touched;
+        if (by_wheel && taken_back)
+            touched =
+                "motion: the pointer was moved, or the window covered, while it turned the wheel";
+        else if (!by_wheel && settings.desktop && sight.on_window)
+            touched = std::format("{}: the pointer on the window",
+                                  side.motion.empty() ? "rest" : "motion");
+        else if (!by_wheel && settings.desktop && side.motion.empty() && sight.moved)
+            touched = "rest: the pointer moved";
+        if (!drawn) {  // a part of the span is no measurement of it
+            out.failure = drawn.error();
+            presented.clear();
+        } else if (!touched.empty()) {
+            out.left_out.push_back(std::move(touched));
+        } else {
+            for (std::size_t at = 1; at < presented.size(); ++at)
+                out.presents.push_back(ms_between(presented[at - 1], presented[at]));
+            out.idle_frames = side.motion.empty()
+                                  ? *drawn / idle_seconds
+                                  : static_cast<double>(presented.size()) / idle_seconds;
+            if (before && after)
+                out.idle_cpu_percent = static_cast<double>(after->cpu_ns - before->cpu_ns) / 1e9 /
+                                       idle_seconds * 100.0;
+            out.idle_cpu_by_thread =
+                cpu_by_thread(threads_before, threads_after, pid, idle_seconds);
+            if (switches) {
+                out.idle_wakeups = switches_of(said);
+                out.idle_waking = waking_of(said);
+            }
+        }
     }
     // From a notch to its frame (scrolled by the agent endpoint): the list at rest, a single notch sent, the first
     // frame presented after it; 30 of them, each once the list is still again, alternating down and up.
-    if (endpoint && drawn) {
+    if (endpoint && out.failure.empty()) {
         (void)watch.count(milliseconds{300});
+        sight = {};
         for (int notch = 0; notch < 30; ++notch) {
             endpoint->drain();
             const auto sent = Clock::now();
@@ -1365,6 +1594,10 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
                     break;
         }
         endpoint->drain();
+        if (settings.desktop && sight.on_window && !out.notch_to_frame.empty()) {
+            out.notch_to_frame.clear();
+            out.left_out.push_back("notch: the pointer on the window");
+        }
     }
     // At rest while the pointer moves elsewhere on the screen (red 158): in the corner it is parked in, never over the
     // window, 120 steps a second, as a hand moves a mouse — what the program's threads do with motion that is not
@@ -1395,59 +1628,101 @@ Launch launch(const fs::path& root, x11::Display& display, Side& side, const Set
         }
     }
     // The clicks: pointer onto the button, pressed, let go; from letting go to the next frame on
-    // the window.
-    if (side.click) {
-        Borrowed clicking(display, settings.desktop);  // the clicks go through the X server: the real pointer, for them
-        const auto where = watch.on_screen();
-        for (int click = 0; where && click < settings.clicks; ++click) {
-            (void)display.pointer(where->x + (*side.click)[0], where->y + (*side.click)[1]);
-            (void)watch.settle(Clock::now() + std::chrono::seconds{5}, milliseconds{300},
-                               &*program);
-            // On a desktop, pressed only where the program's window is under the pointer.
-            if (const auto under = watch.pointer_on_window(); !under || !*under) {
-                out.click_changed = false;
-                out.failure = "the window was not under the pointer: no click pressed";
-                break;
+    // the window. Each is one borrowing of the pointer: taken once it lies still off the window,
+    // given back as soon as the change is seen.
+    if (side.click && settings.pointer) {
+        for (int click = 0; click < settings.clicks; ++click) {
+            if (!person.away.look(person.hand, settings.away)) {
+                out.left_out.push_back(
+                    "click: the person was back before the pointer was borrowed");
+                continue;
             }
-            (void)display.button(true);
-            (void)watch.settle(Clock::now() + std::chrono::seconds{5}, milliseconds{300},
-                               &*program);
-            // What the click changes (the count's label), or the whole window where none is named.
-            const auto held = watch.picture(side.label);
-            if (!held)
+            const auto from = wait_still(person.hand, person.stillness, own(), settings.still,
+                                         settings.still_limit);
+            if (!from) {
+                out.left_out.push_back("click: the pointer never lay still off the window");
+                continue;
+            }
+            const auto where = watch.on_screen();
+            if (!where)
                 break;
-            const auto let_go = Clock::now();
-            (void)display.button(false);
-            const auto shown = watch.changed(side.label, *held, std::chrono::seconds{2});
-            if (shown && *shown)
-                out.clicks.push_back(ms_between(let_go, **shown));
-            else
+            bool kept = true, changed = true;
+            std::optional<double> took;
+            const auto taken = Clock::now();
+            // The window that has the keyboard: a click gives it to the program's window, and it is
+            // given back as soon as the click is done.
+            const std::uint32_t persons =
+                settings.desktop ? display.active_window().value_or(0) : 0;
+            watch.lend_keyboard(true);
+            {
+                Borrowed clicking(person.hand, *from);
+                interrupted = false;
+                lent = &clicking;
+                clicking.put(where->x + (*side.click)[0], where->y + (*side.click)[1]);
+                (void)watch.settle(Clock::now() + std::chrono::seconds{5}, milliseconds{100},
+                                   &*program);
+                // Covered by the person's windows: raised for this click alone.
+                if (settings.desktop && clicking.untouched() && !clicking.untouched(own())) {
+                    (void)display.activate(watch.window());
+                    (void)watch.settle(Clock::now() + std::chrono::seconds{5}, milliseconds{100},
+                                       &*program);
+                }
+                // Pressed only where the program's window is under the pointer, untouched.
+                kept = clicking.untouched(own());
+                if (kept) {
+                    clicking.press();
+                    (void)watch.settle(Clock::now() + std::chrono::seconds{5}, milliseconds{100},
+                                       &*program);
+                    // What the click changes (the count's label), or the whole window where none is
+                    // named.
+                    const auto held = watch.picture(side.label);
+                    if (!held) {
+                        lent = nullptr;
+                        watch.lend_keyboard(false);
+                        break;
+                    }
+                    kept = clicking.untouched(own());
+                    const auto let_go = Clock::now();
+                    clicking.release();
+                    const auto shown = watch.changed(side.label, *held, std::chrono::seconds{2});
+                    kept = kept && clicking.untouched(own());
+                    if (shown && *shown)
+                        took = ms_between(let_go, **shown);
+                    else
+                        changed = false;
+                }
+                lent = nullptr;
+            }
+            kept = kept && !interrupted;
+            if (persons != 0 && watch.programs(display.active_window().value_or(0)))
+                (void)display.activate(persons);
+            watch.lend_keyboard(false);
+            ++out.borrows;
+            out.borrowed_ms += ms_between(taken, Clock::now());
+            if (!kept)
+                out.left_out.push_back(
+                    "click: the person was back, or the window covered, meanwhile");
+            else if (took)
+                out.clicks.push_back(*took);
+            else if (!changed)
                 out.click_changed = false;
             (void)watch.settle(Clock::now() + std::chrono::seconds{5}, milliseconds{300},
                                &*program);
         }
-        if (settings.desktop) clicking.give_back();
-        else (void)display.pointer(settings.park[0], settings.park[1]);
     }
     auto [files, driver] = mapped_files(root, pid);
     side.mapped = std::move(files);
     side.driver = std::move(driver);
     end();
+    if (settings.desktop) {
+        std::this_thread::sleep_for(milliseconds{300});  // the window manager's next choice
+        out.active_after = display.active_window().value_or(0);
+    }
     return out;
 }
 
 double median_of(std::vector<double> values) {
     return lead::median(std::move(values));
-}
-
-double percentile(std::vector<double> values, double share) {
-    if (values.empty())
-        return 0;
-    std::ranges::sort(values);
-    const double at = share * static_cast<double>(values.size() - 1);
-    const auto low = static_cast<std::size_t>(at);
-    const std::size_t high = std::min(low + 1, values.size() - 1);
-    return values[low] + (values[high] - values[low]) * (at - static_cast<double>(low));
 }
 
 std::optional<int> number(const std::optional<std::string>& text) {
@@ -1755,6 +2030,7 @@ SavesRun saves_run(const fs::path& root, x11::Display& display, const WindowSide
     if (side.home.empty()) {
         args.insert(args.end(), {"--position", std::format("{},{}", settings.monitor.x + 60, settings.monitor.y + 60)});
         variables.insert(variables.end(), environment.omui.begin(), environment.omui.end());
+        variables.emplace_back("OMUI_OPEN_AT", open_at(settings));
     }
     process::spawn_options options{.program = side.executable, .args = std::move(args), .cwd = copies->front(), .env = std::move(variables)};
     options.out = process::stdio::null;
@@ -1762,6 +2038,12 @@ SavesRun saves_run(const fs::path& root, x11::Display& display, const WindowSide
     options.in = process::stdio::null;
     options.own_unit = true;
     Watch watch(display, settings, true);
+    Keyboard keyboard;
+    if (const auto active = display.active_window())
+        (void)keyboard.look(*active, false);
+    watch.keep(keyboard);
+    if (!side.home.empty())
+        watch.bring_to(settings.monitor);
     const auto started = Clock::now();
     auto program = process::process::spawn(options);
     if (!program) {
@@ -1837,6 +2119,7 @@ WindowRun window_run(const fs::path& root, x11::Display& display, const WindowSi
         args.insert(args.end(), {"--profile", utf8(trace)});
     auto variables = environment.run;
     variables.insert(variables.end(), environment.omui.begin(), environment.omui.end());
+    variables.emplace_back("OMUI_OPEN_AT", open_at(settings));
     process::spawn_options options{.program = side.executable, .args = std::move(args), .cwd = work / "run", .env = std::move(variables)};
     options.out = process::stdio::null;
     options.err = process::stdio::inherit;
@@ -1844,6 +2127,10 @@ WindowRun window_run(const fs::path& root, x11::Display& display, const WindowSi
     options.own_unit = true;
     fs::create_directories(work / "run", error);
     Watch watch(display, settings, true);
+    Keyboard keyboard;
+    if (const auto active = display.active_window())
+        (void)keyboard.look(*active, false);
+    watch.keep(keyboard);
     const auto started = Clock::now();
     auto program = process::process::spawn(options);
     if (!program) {
@@ -1962,7 +2249,7 @@ WindowRun window_run(const fs::path& root, x11::Display& display, const WindowSi
         return {};
     };
     std::vector<Clock::time_point> presented;
-    const auto drawn = watch.count(span, &presented, true, turn);
+    const auto drawn = watch.count(span, &presented, turn);
     out.span_s = ms_between(span_begin, Clock::now()) / 1000.0;
     const auto after = process::describe(pid);
     out.cpu_by_thread = cpu_by_thread(threads_before, process::threads(pid), pid, out.span_s);
@@ -2141,8 +2428,8 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                     if (!run.failure.empty()) sample["failure"] = run.failure;
                     if (!run.shot.empty()) sample["picture"] = run.shot;
                     if (!lead::append(samples_path, std::vector{sample.dump()})) return failed("the samples cannot be written");
-                    std::cout << std::format("  {:<6} {:<14} saved to shown p50 {:.2f} ms, p99 {:.2f} ms ({} saves, {} not seen, {} aside: the pointer on the window){}\n", side.series, scenario.name, percentile(run.shown_ms, 0.5),
-                                             percentile(run.shown_ms, 0.99), run.shown_ms.size(), run.unseen, run.aside, run.failure.empty() ? "" : "  (" + run.failure + ")")
+                    std::cout << std::format("  {:<6} {:<14} saved to shown p50 {:.2f} ms, p99 {:.2f} ms ({} saves, {} not seen, {} aside: the pointer on the window){}\n", side.series, scenario.name, stats::quantile_of(run.shown_ms, 0.5),
+                                             stats::quantile_of(run.shown_ms, 0.99), run.shown_ms.size(), run.unseen, run.aside, run.failure.empty() ? "" : "  (" + run.failure + ")")
                               << std::flush;
                     std::vector<double>& all = saved_to_shown[{side.series, scenario.name}];
                     all.insert(all.end(), run.shown_ms.begin(), run.shown_ms.end());
@@ -2161,9 +2448,9 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                 sample["frames_per_s"] = fps;
                 sample["cpu_percent"] = run.cpu_percent;
                 if (!run.presents.empty()) {
-                    sample["present_p50_ms"] = percentile(run.presents, 0.5);
-                    sample["present_p95_ms"] = percentile(run.presents, 0.95);
-                    sample["present_p99_ms"] = percentile(run.presents, 0.99);
+                    sample["present_p50_ms"] = stats::quantile_of(run.presents, 0.5);
+                    sample["present_p95_ms"] = stats::quantile_of(run.presents, 0.95);
+                    sample["present_p99_ms"] = stats::quantile_of(run.presents, 0.99);
                     sample["present_max_ms"] = std::ranges::max(run.presents);
                     json intervals = json::array();
                     for (const double gap : run.presents)
@@ -2171,14 +2458,14 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                     sample["present_intervals_ms"] = std::move(intervals);
                 }
                 if (!run.frame_cpu.empty()) {
-                    sample["frame_cpu_p50_ms"] = percentile(run.frame_cpu, 0.5);
-                    sample["frame_cpu_p95_ms"] = percentile(run.frame_cpu, 0.95);
-                    sample["frame_cpu_p99_ms"] = percentile(run.frame_cpu, 0.99);
+                    sample["frame_cpu_p50_ms"] = stats::quantile_of(run.frame_cpu, 0.5);
+                    sample["frame_cpu_p95_ms"] = stats::quantile_of(run.frame_cpu, 0.95);
+                    sample["frame_cpu_p99_ms"] = stats::quantile_of(run.frame_cpu, 0.99);
                     sample["frame_cpu_max_ms"] = std::ranges::max(run.frame_cpu);
                     json phases = json::object();
                     for (const auto& [key, values] : run.spans)
                         if (key == "frame/frame" || key == "frame/timers" || key == "simulation/simulation.step" || key == "host/render" || key == "host/present")
-                            phases[key] = {{"count", values.size()}, {"p50_ms", percentile(values, 0.5)}, {"p99_ms", percentile(values, 0.99)}, {"max_ms", std::ranges::max(values)}};
+                            phases[key] = {{"count", values.size()}, {"p50_ms", stats::quantile_of(values, 0.5)}, {"p99_ms", stats::quantile_of(values, 0.99)}, {"max_ms", std::ranges::max(values)}};
                     sample["phases"] = std::move(phases);
                 }
                 sample["gpu_busy_percent"] = run.gpu_busy;
@@ -2192,19 +2479,19 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                     sample["agent_refused"] = run.agent_refused;
                     sample["agent_failed"] = run.agent_failed;
                     if (!run.agent_ms.empty()) {
-                        sample["agent_p50_ms"] = percentile(run.agent_ms, 0.5);
-                        sample["agent_p99_ms"] = percentile(run.agent_ms, 0.99);
+                        sample["agent_p50_ms"] = stats::quantile_of(run.agent_ms, 0.5);
+                        sample["agent_p99_ms"] = stats::quantile_of(run.agent_ms, 0.99);
                         if (!run.shown_ms.empty()) {
-                            sample["agent_shown_p50_ms"] = percentile(run.shown_ms, 0.5);
-                            sample["agent_shown_p99_ms"] = percentile(run.shown_ms, 0.99);
+                            sample["agent_shown_p50_ms"] = stats::quantile_of(run.shown_ms, 0.5);
+                            sample["agent_shown_p99_ms"] = stats::quantile_of(run.shown_ms, 0.99);
                         }
                     }
                     std::cout << std::format("  {:<6} {:<14} agents: {} sent, {} answered (p50 {:.2f} ms, p99 {:.2f} ms), {} refused, {} failed\n", side.series, scenario.name,
-                                             run.agent_sent, run.agent_ms.size(), percentile(run.agent_ms, 0.5), percentile(run.agent_ms, 0.99), run.agent_refused,
+                                             run.agent_sent, run.agent_ms.size(), stats::quantile_of(run.agent_ms, 0.5), stats::quantile_of(run.agent_ms, 0.99), run.agent_refused,
                                              run.agent_failed);
                     if (!run.shown_ms.empty())
-                        std::cout << std::format("  {:<6} {:<14} agents: sent to presented p50 {:.2f} ms, p99 {:.2f} ms ({} seen from outside)\n", side.series, scenario.name, percentile(run.shown_ms, 0.5),
-                                                 percentile(run.shown_ms, 0.99), run.shown_ms.size());
+                        std::cout << std::format("  {:<6} {:<14} agents: sent to presented p50 {:.2f} ms, p99 {:.2f} ms ({} seen from outside)\n", side.series, scenario.name, stats::quantile_of(run.shown_ms, 0.5),
+                                                 stats::quantile_of(run.shown_ms, 0.99), run.shown_ms.size());
                     if (!run.agent_error.empty()) {
                         sample["agent_error"] = run.agent_error;
                         std::cout << std::format("  {:<6} {:<14} agents: the first error: {}\n", side.series, scenario.name, run.agent_error);
@@ -2229,8 +2516,8 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
                 mine.driver = run.driver;
                 mine.seconds += run.span_s;
                 std::cout << std::format("  {:<6} {:<14} {:6.1f} frames/s  present p50 {:6.2f} p99 {:6.2f} max {:6.2f} ms  frame cpu p99 {} ms  process cpu {:6.1f} %  gpu {:5.1f} %  load {:.1f}→{:.1f}{}\n",
-                                         side.series, scenario.name, fps, percentile(run.presents, 0.5), percentile(run.presents, 0.99),
-                                         run.presents.empty() ? 0.0 : std::ranges::max(run.presents), run.frame_cpu.empty() ? std::string("  —") : std::format("{:5.2f}", percentile(run.frame_cpu, 0.99)), run.cpu_percent,
+                                         side.series, scenario.name, fps, stats::quantile_of(run.presents, 0.5), stats::quantile_of(run.presents, 0.99),
+                                         run.presents.empty() ? 0.0 : std::ranges::max(run.presents), run.frame_cpu.empty() ? std::string("  —") : std::format("{:5.2f}", stats::quantile_of(run.frame_cpu, 0.99)), run.cpu_percent,
                                          run.gpu_busy.empty() ? -1.0 : median_of(run.gpu_busy), run.load_before, run.load_after,
                                          run.failure.empty() ? "" : "  (" + run.failure + ")")
                           << std::flush;
@@ -2252,28 +2539,28 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
             const std::int64_t missed = std::ranges::count_if(mine.presents, [&](double gap) { return gap >= 1.5 * cadence; });
             const double cpu = median_of(mine.cpu_percent), gpu = mine.gpu_busy.empty() ? -1.0 : median_of(mine.gpu_busy);
             const double cpu_ms = fps > 0 ? cpu * 10.0 / fps : 0, gpu_ms = fps > 0 && gpu >= 0 ? gpu * 10.0 / fps : -1.0;
-            const auto traced_ms = [&](double share) { return mine.frame_cpu.empty() ? std::string("—") : std::format("{:.2f}", percentile(mine.frame_cpu, share)); };
+            const auto traced_ms = [&](double share) { return mine.frame_cpu.empty() ? std::string("—") : std::format("{:.2f}", stats::quantile_of(mine.frame_cpu, share)); };
             std::cout << std::format("| {} | {} | {:.1f} | {:.2f} | {:.2f} | {:.2f} | {:.2f} | {} of {} | {} | {} | {} | {} | {:.1f} | {:.2f} | {:.1f} | {:.2f} | {:.0f} |\n",
-                                     side.series, scenario.name, fps, percentile(mine.presents, 0.5), percentile(mine.presents, 0.95),
-                                     percentile(mine.presents, 0.99), std::ranges::max(mine.presents), missed, mine.presents.size(), traced_ms(0.5),
+                                     side.series, scenario.name, fps, stats::quantile_of(mine.presents, 0.5), stats::quantile_of(mine.presents, 0.95),
+                                     stats::quantile_of(mine.presents, 0.99), std::ranges::max(mine.presents), missed, mine.presents.size(), traced_ms(0.5),
                                      traced_ms(0.95), traced_ms(0.99), mine.frame_cpu.empty() ? std::string("—") : std::format("{:.2f}", std::ranges::max(mine.frame_cpu)),
                                      cpu, cpu_ms, gpu, gpu_ms, mine.clock.empty() ? 0.0 : median_of(mine.clock));
-            report.push_back({{"series", side.series}, {"scenario", scenario.name}, {"frames_per_s", fps}, {"present_p50_ms", percentile(mine.presents, 0.5)},
-                              {"present_p95_ms", percentile(mine.presents, 0.95)}, {"present_p99_ms", percentile(mine.presents, 0.99)},
+            report.push_back({{"series", side.series}, {"scenario", scenario.name}, {"frames_per_s", fps}, {"present_p50_ms", stats::quantile_of(mine.presents, 0.5)},
+                              {"present_p95_ms", stats::quantile_of(mine.presents, 0.95)}, {"present_p99_ms", stats::quantile_of(mine.presents, 0.99)},
                               {"present_max_ms", std::ranges::max(mine.presents)}, {"missed", missed}, {"presents", mine.presents.size()},
-                              {"frame_cpu_p50_ms", percentile(mine.frame_cpu, 0.5)}, {"frame_cpu_p95_ms", percentile(mine.frame_cpu, 0.95)},
-                              {"frame_cpu_p99_ms", percentile(mine.frame_cpu, 0.99)}, {"frame_cpu_max_ms", mine.frame_cpu.empty() ? 0.0 : std::ranges::max(mine.frame_cpu)},
+                              {"frame_cpu_p50_ms", stats::quantile_of(mine.frame_cpu, 0.5)}, {"frame_cpu_p95_ms", stats::quantile_of(mine.frame_cpu, 0.95)},
+                              {"frame_cpu_p99_ms", stats::quantile_of(mine.frame_cpu, 0.99)}, {"frame_cpu_max_ms", mine.frame_cpu.empty() ? 0.0 : std::ranges::max(mine.frame_cpu)},
                               {"cpu_percent", cpu}, {"cpu_ms_per_frame", cpu_ms}, {"gpu_sm_percent", gpu}, {"gpu_ms_per_frame", gpu_ms}});
             for (const std::string& key : {"frame/timers", "simulation/simulation.step", "host/render", "host/present"})
                 if (const auto found = mine.spans.find(key); found != mine.spans.end() && !found->second.empty())
                     std::cout << std::format("  {} {}: {} p50 {:.3f} p95 {:.3f} p99 {:.3f} max {:.3f} ms ({} spans)\n", side.series, scenario.name, key,
-                                             percentile(found->second, 0.5), percentile(found->second, 0.95), percentile(found->second, 0.99),
+                                             stats::quantile_of(found->second, 0.5), stats::quantile_of(found->second, 0.95), stats::quantile_of(found->second, 0.99),
                                              std::ranges::max(found->second), found->second.size());
         }
     for (const auto& [of, shown] : saved_to_shown) {
-        std::cout << std::format("{} {}: a file saved to the window showing it: p50 {:.2f}, p95 {:.2f}, p99 {:.2f}, max {:.2f} ms ({} saves)\n", of.first, of.second, percentile(shown, 0.5),
-                                 percentile(shown, 0.95), percentile(shown, 0.99), shown.empty() ? 0.0 : std::ranges::max(shown), shown.size());
-        report.push_back({{"series", of.first}, {"scenario", of.second}, {"saves", shown.size()}, {"saved_to_shown_p50_ms", percentile(shown, 0.5)}, {"saved_to_shown_p99_ms", percentile(shown, 0.99)}});
+        std::cout << std::format("{} {}: a file saved to the window showing it: p50 {:.2f}, p95 {:.2f}, p99 {:.2f}, max {:.2f} ms ({} saves)\n", of.first, of.second, stats::quantile_of(shown, 0.5),
+                                 stats::quantile_of(shown, 0.95), stats::quantile_of(shown, 0.99), shown.empty() ? 0.0 : std::ranges::max(shown), shown.size());
+        report.push_back({{"series", of.first}, {"scenario", of.second}, {"saves", shown.size()}, {"saved_to_shown_p50_ms", stats::quantile_of(shown, 0.5)}, {"saved_to_shown_p99_ms", stats::quantile_of(shown, 0.99)}});
     }
     std::vector<double> loads;
     for (const auto& [key, mine] : pooled)
@@ -2288,6 +2575,127 @@ int windows_run(const fs::path& root, const mcpplibs::cmdline::ParsedArgs& given
 }
 
 }  // namespace
+
+void Stillness::look(const PointerAt& at, std::chrono::steady_clock::time_point now) {
+    if (!last_ || last_->x != at.x || last_->y != at.y || at.held != 0)
+        since_ = now;
+    last_ = at;
+}
+
+bool Stillness::lasted(std::chrono::milliseconds span,
+                       std::chrono::steady_clock::time_point now) const {
+    return last_ && last_->held == 0 && now - since_ >= span;
+}
+
+std::optional<PointerAt> wait_still(const Hand& hand, Stillness& stillness, std::uint32_t window,
+                                    std::chrono::milliseconds still,
+                                    std::chrono::milliseconds limit) {
+    const auto until = hand.now() + limit;
+    while (true) {
+        const auto at = hand.at();
+        const auto now = hand.now();
+        if (at) {
+            stillness.look(*at, now);
+            if (stillness.lasted(still, now) && (window == 0 || at->over != window))
+                return at;
+        }
+        if (now >= until)
+            return std::nullopt;
+        hand.pause(std::chrono::milliseconds{20});
+    }
+}
+
+Borrowed::~Borrowed() {
+    give_back();
+}
+
+void Borrowed::put(std::int32_t x, std::int32_t y) {
+    hand_.move(x, y);
+    put_ = {x, y};
+}
+
+void Borrowed::press() {
+    hand_.button(true);
+    pressed_ = true;
+}
+
+void Borrowed::release() {
+    if (!pressed_)
+        return;
+    hand_.button(false);
+    pressed_ = false;
+}
+
+bool Borrowed::untouched(std::uint32_t window) const {
+    const auto at = hand_.at();
+    const std::uint32_t ours = pressed_ ? 1u : 0u;
+    return at && put_ && at->x == put_->first && at->y == put_->second && (at->held & ~ours) == 0 &&
+           (window == 0 || at->over == window) && !other_input(hand_);
+}
+
+void Borrowed::give_back() {
+    release();
+    const auto at = put_ ? hand_.at() : std::nullopt;
+    if (at && at->x == put_->first && at->y == put_->second && at->held == 0)
+        hand_.move(from_.x, from_.y);
+    put_.reset();
+}
+
+std::optional<std::uint32_t> Keyboard::look(std::uint32_t active, bool programs) {
+    if (!programs) {
+        if (active != 0)
+            persons_ = active;
+        return std::nullopt;
+    }
+    if (given_ || persons_ == 0)
+        return std::nullopt;
+    given_ = true;
+    return persons_;
+}
+
+bool other_input(const Hand& hand) {
+    const auto idle = hand.idle ? hand.idle() : std::nullopt;
+    const auto ours = hand.since_sent ? hand.since_sent() : std::nullopt;
+    return idle && ours && *idle + std::chrono::milliseconds{100} < *ours;
+}
+
+bool Away::look(const Hand& hand, std::chrono::milliseconds needed) {
+    if (needed <= std::chrono::milliseconds::zero())
+        return true;
+    const auto idle = hand.idle ? hand.idle() : std::nullopt;
+    if (!idle)
+        return false;
+    if (other_input(hand))
+        away_ = false;
+    if (*idle >= needed)
+        away_ = true;
+    return away_;
+}
+
+bool wait_away(const Hand& hand, Away& away, std::chrono::milliseconds needed,
+               const std::function<void(std::chrono::milliseconds idle)>& say) {
+    std::optional<std::chrono::steady_clock::time_point> said;
+    while (!away.look(hand, needed)) {
+        const auto idle = hand.idle ? hand.idle() : std::nullopt;
+        if (!idle)
+            return false;
+        if (!said || hand.now() - *said >= std::chrono::minutes{10}) {
+            say(*idle);
+            said = hand.now();
+        }
+        hand.pause(std::chrono::seconds{1});
+    }
+    return true;
+}
+
+void Sight::look(const PointerAt& at, std::uint32_t window) {
+    if (!first)
+        first = at;
+    else if (at.x != first->x || at.y != first->y || at.held != 0)
+        moved = true;
+    if (window != 0 && at.over == window)
+        on_window = true;
+}
 
 std::optional<Memory> memory_of(std::string_view pmap_output) {
     std::vector<std::string> header, totals;
@@ -2416,10 +2824,18 @@ mcpplibs::cmdline::App apps_command_line() {
         .option(Option("dry-run").help("print the verdicts; write the samples, not the ledger"))
         .option(Option("trace").takes_value().value_name("DIR").help(
             "each omui side's measured run records its trace into DIR (Chrome / Perfetto JSON)"))
-        .option(Option("scroll-by").takes_value().value_name("HOW").help(
-            "wheel (default: the X server's wheel under the real pointer) or agent (an omui side's list scrolled "
-            "by its own agent endpoint, a 40 px notch a frame, and 30 single notches timed to their frames; the "
-            "pointer untouched; the other sides' lists are not scrolled)"));
+        .option(Option("no-pointer")
+                    .help("the pointer is not used: no clicks and no wheel over another's list "
+                          "(start, memory, rest and size are "
+                          "measured; omui's lists are scrolled by their agent endpoints)"))
+        .option(Option("scroll-by")
+                    .takes_value()
+                    .value_name("HOW")
+                    .help("wheel (default: the X server's wheel under the real pointer) or agent "
+                          "(an omui side's list scrolled "
+                          "by its own agent endpoint, a 40 px notch a frame, and 30 single notches "
+                          "timed to their frames; the "
+                          "pointer untouched; the other sides' lists are not scrolled)"));
 }
 
 int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
@@ -2451,9 +2867,15 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
         settings.scroll_by_agent = *how == "agent";
     }
     settings.clicks = catalogue.value("clicks", 5);
+    settings.pointer = !given.is_flag_set("no-pointer");
     const int rounds = number(given.value("rounds")).value_or(10);
     const std::optional<std::string> screen_name = given.value("screen");
     settings.desktop = screen_name.has_value();
+    if (settings.desktop) {
+        settings.still = milliseconds{catalogue.value("pointer_still_ms", 3000)};
+        settings.still_limit = milliseconds{catalogue.value("pointer_wait_ms", 30000)};
+        settings.away = milliseconds{catalogue.value("away_ms", 600000)};
+    }
     // A desktop's display is $DISPLAY's (":1", ":1.0"); the harness's own is 97 unless named.
     std::optional<int> desktop_number;
     if (const auto named = mcpplibs::os::env::get("DISPLAY"); named && named->starts_with(':'))
@@ -2608,10 +3030,8 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
     std::string shown = std::format("Xvfb :{} {}x{} (the harness's own: no window manager, no "
                                     "compositor)",
                                     display_number, settings.screen_width, settings.screen_height);
-    // On a desktop: the monitor named; the pointer parked on it only while a window opens (a window manager opens a new
-    // window on the pointer's monitor), for the clicks and while the wheel turns, given back each time (Borrowed), and
-    // put back where its person left it when the run ends.
-    std::optional<x11::Display::Pointer> left;
+    // On a desktop: the monitor named. The pointer is its person's: never parked, borrowed only for
+    // a click and for the wheel over another's list, each time given back at once (Borrowed).
     if (settings.desktop) {
         const auto monitors = display->monitors();
         if (!monitors)
@@ -2624,6 +3044,7 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
             return failed(std::format("display :{} has no monitor {} (it has {})", display_number,
                                       *screen_name, names.empty() ? "none RANDR names" : names));
         }
+        settings.monitors = *monitors;
         settings.monitor = chosen->area;
         settings.screen_width = chosen->area.width;
         settings.screen_height = chosen->area.height;
@@ -2631,26 +3052,60 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
         if (chosen->hertz > 0)
             settings.frame_gap = std::chrono::duration_cast<Clock::duration>(
                 std::chrono::duration<double>(0.5 / chosen->hertz));
-        if (auto pointer = display->where_pointer())
-            left = *pointer;
-        shown = std::format("{} {}x{} at {:.2f} Hz on this machine's X server :{} (its window "
-                            "manager and compositor){}; {}",
-                            chosen->name, chosen->area.width, chosen->area.height, chosen->hertz,
-                            display_number, graphics_here(root),
-                            settings.scroll_by_agent
-                                ? "omui's lists scrolled by their own agent endpoints (the real pointer untouched for "
-                                  "them); the pointer borrowed only while another side's window opens and for the clicks"
-                                : "the real pointer borrowed only while a window opens, for the clicks and while the "
-                                  "wheel turns, and given back each time");
+        shown =
+            std::format("{} {}x{} at {:.2f} Hz on this machine's X server :{} (its window "
+                        "manager and compositor){}; omui's sides told where their windows "
+                        "open, the others' "
+                        "moved there once mapped; {}",
+                        chosen->name, chosen->area.width, chosen->area.height, chosen->hertz,
+                        display_number, graphics_here(root),
+                        !settings.pointer
+                            ? std::string("the real pointer not used (no clicks, no wheel)")
+                            : std::format("the real pointer borrowed only while the person was "
+                                          "away ({} min without input), for a click{}, once "
+                                          "it had lain still "
+                                          "for {} ms, and given back at once",
+                                          settings.scroll_by_agent
+                                              ? " (lists scrolled by their agent endpoints)"
+                                              : " and for the wheel over another's list",
+                                          settings.away.count() / 60000, settings.still.count()));
     }
-    struct PutBack {
-        x11::Display& display;
-        std::optional<x11::Display::Pointer> left;
-        ~PutBack() {
-            if (left && Borrowed::taken > 0)  // never borrowed: never moved
-                (void)display.pointer(left->x, left->y);
-        }
-    } put_back{*display, left};
+    Person person;
+    person.hand = {.at = [&]() -> std::optional<PointerAt> {
+                       const auto where = display->where_pointer();
+                       if (!where)
+                           return std::nullopt;
+                       return PointerAt{.x = where->x,
+                                        .y = where->y,
+                                        .over = where->over,
+                                        .held = where->held};
+                   },
+                   .move =
+                       [&](std::int32_t x, std::int32_t y) {
+                           (void)display->pointer(x, y);
+                           person.sent = Clock::now();
+                       },
+                   .button =
+                       [&](bool down) {
+                           (void)display->button(down);
+                           person.sent = Clock::now();
+                       },
+                   .now = [] { return Clock::now(); },
+                   .pause = [](milliseconds span) { std::this_thread::sleep_for(span); },
+                   // The harness's own server has no person: nothing is asked of it.
+                   .idle = [&]() -> std::optional<std::chrono::milliseconds> {
+                       if (!settings.desktop)
+                           return std::nullopt;
+                       const auto idle = display->idle();
+                       if (!idle)
+                           return std::nullopt;
+                       return *idle;
+                   },
+                   .since_sent = [&]() -> std::optional<std::chrono::milliseconds> {
+                       if (!person.sent)
+                           return std::nullopt;
+                       return std::chrono::duration_cast<milliseconds>(Clock::now() - *person.sent);
+                   }};
     const std::string power = power_preference();
     std::vector<double> loads{load_average(root)};
     const fs::path bus = environment.work / "session-bus";
@@ -2717,12 +3172,15 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
     std::cout << std::format("display: {}\n", shown) << std::flush;
 
     // A first launch of each, warming nothing in particular but learning which files it maps
-    // (evicted from then on).
+    // (evicted from then on); nothing in it needs the pointer.
+    Settings learning = settings;
+    learning.pointer = false;
     for (auto& side : sides) {
         const fs::path shot =
             environment.work / "shots" / std::format("{}-{}.png", side.series, side.app);
         fs::create_directories(shot.parent_path(), error);
-        const Launch first = launch(root, *display, side, settings, environment, false, true, shot);
+        const Launch first =
+            launch(root, *display, side, learning, environment, person, false, true, shot);
         std::cout << std::format("{} {}: {}\n", side.series, side.app,
                                  first.failure.empty() ? "runs (" + side.driver + ")"
                                                        : first.failure)
@@ -2736,13 +3194,18 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
             clicks, presents, notches;
         bool changed = true;
         std::vector<std::string> failures;
+        std::map<std::string, int> left_out;  // why a sample was left out → how many
     };
     std::map<std::pair<std::string, std::string>, Seen> seen;
+    int borrows = 0, keyboard_taken = 0;
+    double borrowed_ms = 0;
     for (int round = 1; round <= rounds; ++round) {
         std::cout << std::format("round {} of {}\n", round, rounds) << std::flush;
         for (auto& side : sides) {
-            const Launch cold = launch(root, *display, side, settings, environment, true, true);
-            const Launch warm = launch(root, *display, side, settings, environment, false, false);
+            const Launch cold =
+                launch(root, *display, side, settings, environment, person, true, true);
+            const Launch warm =
+                launch(root, *display, side, settings, environment, person, false, false);
             Seen& mine = seen[{side.series, side.app}];
             loads.push_back(load_average(root));
             json sample{{"series", side.series},
@@ -2754,6 +3217,46 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
                         {"load_1m", loads.back()}};
             if (cold.moved)
                 sample["moved_to_monitor"] = true;
+            if (!cold.opened_on.empty())
+                sample["opened_on"] = cold.opened_on;
+            {
+                std::vector<std::string> left_out = cold.left_out;
+                left_out.append_range(warm.left_out);
+                if (!left_out.empty())
+                    sample["left_out"] = left_out;
+                for (const std::string& why : left_out)
+                    ++mine.left_out[why];
+            }
+            if (settings.desktop) {
+                // The active window around each launch: ids only, the person's or the program's.
+                const auto said = [](const Launch& one) {
+                    std::string during;
+                    for (const auto& [window, programs] : one.active_seen)
+                        during += std::format("{}{:#x} ({})", during.empty() ? "" : ", ", window,
+                                              programs ? "the program's" : "the person's");
+                    return std::format("before {:#x} · while watched {} · after {:#x}{}",
+                                       one.active_before, during.empty() ? "nothing seen" : during,
+                                       one.active_after,
+                                       one.keyboard_back_ms
+                                           ? std::format(" · given back {:.0f} ms after the launch",
+                                                         *one.keyboard_back_ms)
+                                           : std::string{});
+                };
+                std::cout << std::format("    active window, cold: {}\n", said(cold))
+                          << std::format("    active window, warm: {}\n", said(warm));
+                for (const Launch* one : {&cold, &warm})
+                    if (one->keyboard_back_ms) {
+                        ++keyboard_taken;
+                        sample[one == &cold ? "keyboard_back_cold_ms" : "keyboard_back_warm_ms"] =
+                            *one->keyboard_back_ms;
+                    }
+            }
+            if (cold.borrows != 0) {
+                sample["pointer_borrows"] = cold.borrows;
+                sample["pointer_borrowed_ms"] = cold.borrowed_ms;
+                borrows += cold.borrows;
+                borrowed_ms += cold.borrowed_ms;
+            }
             if (!cold.failure.empty())
                 mine.failures.push_back("cold: " + cold.failure);
             if (!warm.failure.empty())
@@ -2790,11 +3293,11 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
                 mine.frames.push_back(*cold.idle_frames);
             if (!cold.presents.empty()) {
                 const double fps = cold.idle_frames.value_or(0);
-                sample["present_p50_ms"] = percentile(cold.presents, 0.5),
-                sample["present_p95_ms"] = percentile(cold.presents, 0.95);
-                sample["present_p99_ms"] = percentile(cold.presents, 0.99);
+                sample["present_p50_ms"] = stats::quantile_of(cold.presents, 0.5),
+                sample["present_p95_ms"] = stats::quantile_of(cold.presents, 0.95);
+                sample["present_p99_ms"] = stats::quantile_of(cold.presents, 0.99);
                 sample["present_max_ms"] = std::ranges::max(cold.presents);
-                sample["present_p1_ms"] = percentile(cold.presents, 0.01);
+                sample["present_p1_ms"] = stats::quantile_of(cold.presents, 0.01);
                 // Refreshes missed, for a side that asks for every refresh (the scrolled list; the board asks for
                 // 60): an interval of one and a half refreshes or more is a frame the display did not get in time —
                 // the others' spread is when the server carried each draw out, around its refresh.
@@ -2812,7 +3315,7 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
             }
             if (!cold.notch_to_frame.empty()) {
                 sample["notch_to_frame_ms"] = median_of(cold.notch_to_frame);
-                sample["notch_to_frame_p95_ms"] = percentile(cold.notch_to_frame, 0.95);
+                sample["notch_to_frame_p95_ms"] = stats::quantile_of(cold.notch_to_frame, 0.95);
                 mine.notches.insert(mine.notches.end(), cold.notch_to_frame.begin(), cold.notch_to_frame.end());
             }
             if (!cold.clicks.empty()) {
@@ -2870,7 +3373,7 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
     const auto ms = [](const std::vector<double>& values) {
         return values.empty()
                    ? std::string("—")
-                   : std::format("{:.1f} (p90 {:.1f})", median_of(values), percentile(values, 0.9));
+                   : std::format("{:.1f} (p90 {:.1f})", median_of(values), stats::quantile_of(values, 0.9));
     };
     std::cout << "\n| side | app | driver | programs (B, stripped) | package (B, tar.gz) | start "
                  "cold ms | start warm ms | private dirty MiB | USS | PSS | RSS | "
@@ -2897,18 +3400,29 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
             std::cout << std::format("  {} {} in motion: {:.1f} frames/s, present interval p50 "
                                      "{:.2f} ms, p95 {:.2f}, p99 {:.2f}, max {:.2f}; cpu {:.1f} %, {:.2f} ms a frame\n",
                                      side.series, side.app, median_of(mine.frames),
-                                     percentile(mine.presents, 0.5),
-                                     percentile(mine.presents, 0.95),
-                                     percentile(mine.presents, 0.99), std::ranges::max(mine.presents),
+                                     stats::quantile_of(mine.presents, 0.5),
+                                     stats::quantile_of(mine.presents, 0.95),
+                                     stats::quantile_of(mine.presents, 0.99), std::ranges::max(mine.presents),
                                      median_of(mine.cpu),
                                      median_of(mine.frames) > 0 ? median_of(mine.cpu) * 10.0 / median_of(mine.frames) : 0.0);
         if (!mine.notches.empty())
             std::cout << std::format("  {} {} a notch (agent endpoint) to its frame: p50 {:.2f} ms, p95 {:.2f}, max {:.2f} ({} notches)\n",
-                                     side.series, side.app, percentile(mine.notches, 0.5), percentile(mine.notches, 0.95),
+                                     side.series, side.app, stats::quantile_of(mine.notches, 0.5), stats::quantile_of(mine.notches, 0.95),
                                      std::ranges::max(mine.notches), mine.notches.size());
         for (const auto& failure : mine.failures)
             std::cout << std::format("  {} {}: {}\n", side.series, side.app, failure);
+        for (const auto& [why, count] : mine.left_out)
+            std::cout << std::format("  {} {}: {} samples left out ({})\n", side.series, side.app,
+                                     count, why);
     }
+    if (settings.desktop)
+        std::cout << std::format("the desktop's pointer: borrowed {} times, {:.1f} s in all\n",
+                                 borrows, borrowed_ms / 1000.0);
+    if (settings.desktop)
+        std::cout
+            << std::format("the desktop's keyboard: taken by a side's window and given back {} "
+                           "times\n",
+                           keyboard_taken);
     // Where and under what it ran, on every record: the display, what each side drew with, the
     // machine's state.
     loads.push_back(load_average(root));
@@ -2930,6 +3444,15 @@ int apps(const fs::path& where, const mcpplibs::cmdline::ParsedArgs& given) {
         "energy_performance_preference {}; 1-minute load {:.1f} at the start, {:.1f} at the end, "
         "{:.1f}–{:.1f} over the rounds",
         power, loads.front(), loads.back(), std::ranges::min(loads), std::ranges::max(loads));
+    int left_out = 0;
+    for (const auto& [key, mine] : seen)
+        for (const auto& [why, count] : mine.left_out)
+            left_out += count;
+    if (settings.desktop)
+        context.conditions +=
+            std::format("; {} samples left out (the person's pointer on the window or moved); the "
+                        "keyboard taken and given back {} times",
+                        left_out, keyboard_taken);
     std::cout << std::format("conditions: {}\n", context.conditions) << std::flush;
 
     std::vector<std::string> skipped;

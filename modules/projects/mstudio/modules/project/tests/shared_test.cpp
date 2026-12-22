@@ -4,6 +4,7 @@
 // own; a change refused there is taken back here; the link cut, both go on, and what was made meanwhile is merged when
 // it is back — or, where both changed one place, offered as a branch and merged by a person.
 import std;
+import mlibs.stats;
 import mcpplibs.mtest;
 import mcpplibs.os;
 import openas;
@@ -399,14 +400,10 @@ UTest cases{"mstudio.project.shared", connections, [] {
             there.push_back(timed(*shared.ben, *shared.owner, 2 * turn));
             back.push_back(timed(*shared.owner, *shared.ben, 2 * turn + 1));
         }
-        const auto rank = [](std::vector<double> values, double part) {
-            std::ranges::sort(values);
-            return values[std::min(values.size() - 1, static_cast<std::size_t>(part * static_cast<double>(values.size())))];
-        };
-        metric("a participant's change at the authority, p50", rank(there, 0.5), "ms");
-        metric("a participant's change at the authority, p99", rank(there, 0.99), "ms");
-        metric("the authority's change at a participant, p50", rank(back, 0.5), "ms");
-        metric("the authority's change at a participant, p99", rank(back, 0.99), "ms");
+        metric("a participant's change at the authority, p50", mlibs::stats::quantile_of(there, 0.5), "ms");
+        metric("a participant's change at the authority, p99", mlibs::stats::quantile_of(there, 0.99), "ms");
+        metric("the authority's change at a participant, p50", mlibs::stats::quantile_of(back, 0.5), "ms");
+        metric("the authority's change at a participant, p99", mlibs::stats::quantile_of(back, 0.99), "ms");
         expect(shared.same());
     };
 

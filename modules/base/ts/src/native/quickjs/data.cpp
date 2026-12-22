@@ -203,7 +203,7 @@ std::expected<Data, TsFailure> evaluate(const std::filesystem::path& file, const
 // page. Measured (2026-12-22, Chromium and node, a release program): the deepest recursions — a call, a callback, an
 // accessor, JSON nested without end — stay within it at 96 KiB of the program's stack and not at 128. Half the way,
 // since a page calls a script from a frame of its own.
-std::size_t script_stack() noexcept { return mcpplibs::os::is_emscripten ? 64 * 1024 : 1024 * 1024; }
+std::size_t script_stack() noexcept { return mcpplibs::os::is_emscripten ? 64 * 1024 : 256 * 1024; }  // a thread's own may be 512 KB (macOS)
 
 std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::string_view name, const DataOptions& options) {
     auto code = compile_source(source, name);

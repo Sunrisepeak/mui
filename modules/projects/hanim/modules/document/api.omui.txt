@@ -22,6 +22,24 @@ namespace hanim::document {
     std::vector<GraphFunction> functions;
     bool grid = false;
   };
+  struct TextSpec {
+    enum class Split : std::uint8_t { none, letters, words };
+    enum class Align : std::uint8_t { centre, left, right };
+    std::string text;
+    double size = 48, weight = 600, spacing = 0;
+    Split split = Split::none;
+    Align align = Align::centre;
+  };
+  struct TextPiece {
+    std::string path;
+    Vec2 at{…};
+  };
+  struct GradientSpec {
+    bool radial = false;
+    Vec2 from{…}, to{…};
+    double radius = 1;
+    std::vector<std::pair<double, Rgba>> stops;
+  };
   struct ShapeSpec {
     ShapeKind kind = ShapeKind::rect;
     Vec2 size{…};
@@ -37,14 +55,39 @@ namespace hanim::document {
     std::string id;
     ShapeSpec shape;
     std::optional<Rgba> fill;
+    std::optional<GradientSpec> gradient;
     std::optional<PartStroke> stroke;
     Vec2 at{…};
     double rotation = 0;
     Vec2 scale{…};
     bool hidden = false;
+    bool pinned = false;
   };
-  enum class StepKind : std::uint8_t { sequence, parallel, stagger, wait, loop, marker, move_to, move_by, rotate_to, rotate_by, scale_to, scale_by, fill_to, fade_to, morph, drop, pulse, shake, wobble, fade_in, rise_in, sink_in, slide_in, settle_in, pop_in, zoom_in, spin_in, unfold_in, write_in, drop_in, fade_out, rise_out, sink_out, slide_out, settle_out, pop_out, zoom_out, spin_out, fold_out, unwrite, bounce, flash, heartbeat, rubber_band, swing, tada, nudge, bob, breathe, spin, sway, orbit, blink, arc_to, swap, reorder, turn, place_to, turn_to, turn_through, scale3_to, color3_to, camera_orbit, camera_dolly, camera_look };
+  struct EmitterSpec {
+    std::string id;
+    Emitter emitter;
+    std::string on, marker, under;
+    std::optional<double> until;
+    bool light = true;
+    bool pinned = false;
+  };
+  struct LookSpec {
+    double bloom_threshold = 0.8, bloom_radius = 0, bloom_strength = 0.6;
+    double exposure = 1;
+    std::optional<Shutter> shutter;
+    double rate = 60;
+    double vignette = 0;
+  };
+  enum class StepKind : std::uint8_t { sequence, parallel, stagger, wait, loop, marker, move_to, move_by, rotate_to, rotate_by, scale_to, scale_by, fill_to, fade_to, morph, drop, pulse, shake, wobble, fade_in, rise_in, sink_in, slide_in, settle_in, pop_in, zoom_in, spin_in, unfold_in, write_in, drop_in, fade_out, rise_out, sink_out, slide_out, settle_out, pop_out, zoom_out, spin_out, fold_out, unwrite, bounce, flash, heartbeat, rubber_band, swing, tada, nudge, bob, breathe, spin, sway, orbit, blink, arc_to, swap, reorder, turn, place_to, turn_to, turn_through, scale3_to, color3_to, camera_to, camera_orbit, camera_dolly, camera_look, flow_to, view_to, rewind };
   [[nodiscard]] std::string_view step_name(StepKind kind) noexcept;
+  struct FormSpec {
+    enum class Kind : std::uint8_t { sphere, ball, torus, box, ring, surface, text, character } kind = Kind::sphere;
+    double radius = 1, tube = 0.35;
+    Vec3 size{…};
+    std::string data;
+    GraphRange x{…}, z{…};
+    Vec2 travel{…};
+  };
   struct StepSpec {
     StepKind kind = StepKind::sequence;
     std::string where;
@@ -70,8 +113,20 @@ namespace hanim::document {
     std::vector<Rotation> turns;
     double radius = 3, from = 0, around = 6.283185307179586, height = 0, distance = 1;
     bool keep_framing = false;
+    std::optional<Vec3> look;
+    std::optional<double> field_of_view;
+    FormSpec form;
+    double swirl = 0, sweep = 0.4;
   };
-  enum class MeshKind : std::uint8_t { box, sphere, cylinder, surface, axes, gltf };
+  enum class MeshKind : std::uint8_t { box, sphere, cylinder, surface, axes, gltf, cloud };
+  struct CloudSpec {
+    std::uint32_t count = 20000;
+    double size = 0.012;
+    Rgba low{…}, high{…};
+    double light = 1;
+    std::uint64_t seed = 1;
+    FormSpec form;
+  };
   struct MeshSpec {
     MeshKind kind = MeshKind::box;
     Vec3 size{…};
@@ -81,6 +136,7 @@ namespace hanim::document {
     std::string data;
     GraphRange x{…}, z{…};
     int cells = 32;
+    CloudSpec cloud;
   };
   struct CharacterSpec {
     struct Play {
@@ -126,6 +182,8 @@ namespace hanim::document {
     std::optional<CharacterSpec> character;
     Rgba color{…};
     double roughness = 0.6, metallic = 0;
+    double glow = 0;
+    bool hidden = false;
     Vec3 at{…};
     Rotation rotation{…};
     Vec3 scale{…};
@@ -143,6 +201,8 @@ namespace hanim::document {
     std::optional<WorldSpec> world;
     std::filesystem::path directory;
     std::vector<ObjectSpec> objects;
+    std::vector<EmitterSpec> emitters;
+    LookSpec look;
     StepSpec program;
   };
   struct Extensions;
@@ -167,6 +227,7 @@ namespace hanim::document {
     std::function<std::optional<std::string>(std::string_view latex)> formula_reads;
     std::function<std::optional<std::string>(std::string_view function)> function_reads;
     std::function<std::optional<std::string>(std::string_view function)> surface_reads;
+    std::function<std::expected<std::vector<TextPiece>, std::string>(const TextSpec& spec)> text;
     std::function<CharacterReading(std::string_view json, const std::string& where)> character;
     std::function<std::expected<ObjectDescription, std::string>(const ObjectSpec& spec)> formula;
     std::function<std::expected<ObjectDescription, std::string>(const ObjectSpec& spec)> graph;
@@ -186,8 +247,17 @@ namespace hanim::document {
     [[nodiscard]] static Cast of(const Document& document, std::span<const ObjectRef> refs, const PreparedProgram& plan);
     [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept;
   };
+  class Stage {
+    using Seek = std::function<std::expected<void, std::string>(seconds)>;
+    [[nodiscard]] static std::expected<Stage, Problems> of(const Document& document, std::span<const ObjectRef> refs, const PreparedProgram& plan, Engine& engine, PlaybackRef playback, const Seek& seek);
+    Cast cast;
+    [[nodiscard]] double turned_back(double time) const noexcept;
+    [[nodiscard]] bool goes_on(std::size_t object) const noexcept;
+    [[nodiscard]] bool rewinds() const noexcept;
+    [[nodiscard]] mlibs::geom::Affine view(double time) const noexcept;
+  };
   class Recorder {
-    [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Cast& cast, seconds time, mrender::DisplayList& list);
+    [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list);
   };
   class Player {
     [[nodiscard]] static std::expected<Player, Problems> open(Document document, const Extensions& extensions = {…});

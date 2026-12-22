@@ -152,4 +152,17 @@ export default defineContract({
         const auto typed = problem_of(dir, "enum E { A }\nexport default 1;");
         expect(typed.contains("case.ts:1:1: `enum` is not erasable")) << typed;
     };
+
+    "nested without end: brackets and calls in a data module are refused, not run out of stack"_test = [] {
+        const auto times = [](std::string_view piece, int count) {
+            std::string out;
+            for (int n = 0; n < count; ++n) out += piece;
+            return out;
+        };
+        for (const std::string& source : {"export default " + times("[", 100000) + times("]", 100000) + ";", "export default " + times("(", 100000) + "1" + times(")", 100000) + ";",
+                                          std::string("const down = (n) => down(n + 1);\nexport default down(0);")}) {
+            const auto read = ts::evaluate_source(source, "deep.ts");
+            expect(!read.has_value()) << source.substr(0, 60);
+        }
+    };
 }};

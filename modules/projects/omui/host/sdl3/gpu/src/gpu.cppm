@@ -6,9 +6,13 @@
 //     omui::host::sdl3::gpu::install();   // once, before a host is made
 export module omui.host.sdl3.gpu;
 
+import omui.host.sdl3;
+
 export namespace omui::host::sdl3::gpu {
 
 // Installs the GPU path in the process's composition.
 void install();
+// The provider itself, not installed: for a composition that stands between the host and it.
+[[nodiscard]] const GpuService& service();
 
 }  // namespace omui::host::sdl3::gpu

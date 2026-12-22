@@ -315,10 +315,14 @@ export default defineOps({
       result: "json",
     },
     {
-      name: "ui.stats",
+      name: "ui.frames",
+      keywords: ["performance", "fps", "slow", "stutter", "jank", "low", "stats"],
       effect: "read",
-      summary: "Frame times (mean, percentiles, phases) and the last frame's counts",
-      params: [{ name: "history", type: "integer", doc: "the last frames, oldest first (up to 240)", optional: true }],
+      summary: "How the frames go: what each costs (mean, percentiles, phases); as the display showed them where its rate was asked for (the average, the 1% low, refreshes missed); and the slowest, each with what asked for it and the input it came of (`cause`: ui.explain)",
+      params: [
+        { name: "slowest", type: "integer", doc: "how many of the slowest since the start (5; up to 16)", optional: true },
+        { name: "history", type: "integer", doc: "the last frames' costs, oldest first (up to 240)", optional: true },
+      ],
       result: "json",
     },
     {
@@ -489,9 +493,9 @@ export default defineOps({
     {
       name: "check-health",
       summary: "Read frame times, a trace and the warnings and errors logged",
-      doc: "When performance or health matters: `ui.stats` gives frame times, `ui.profile` records a trace (stopping answers its summary), and `ui.logs` lists recent warnings and errors by level and category. The development controls (`ui.inspect`, `ui.debug`, `ui.pipeline`, `ui.clock`, `ui.profile`) change only how the application is shown and measured, never its data.",
+      doc: "When performance or health matters: `ui.frames` gives what the frames cost, how evenly the display showed them, and the slowest with their causes, `ui.profile` records a trace (stopping answers its summary), and `ui.logs` lists recent warnings and errors by level and category. The development controls (`ui.inspect`, `ui.debug`, `ui.pipeline`, `ui.clock`, `ui.profile`) change only how the application is shown and measured, never its data.",
       steps: [
-        { op: "ui.stats" },
+        { op: "ui.frames" },
         { op: "ui.logs", level: "warning" },
         { op: "ui.profile", action: "start" },
         { op: "ui.profile", action: "stop" },

@@ -521,6 +521,9 @@ public:
         return out;
     }
 
+    static constexpr int most_groups = 64;
+    int groups_ = 0;  // the groups open as a shape is read
+
     std::optional<Shape> shape(const Node& node) {
         if (!object(node, "a shape"))
             return std::nullopt;
@@ -550,7 +553,14 @@ public:
             if (const Node count = node["np"])
                 group.property_count = number(count, "`np` (the number of properties)");
             if (const Node items = node["it"]) {
+                // A file from elsewhere may nest without end, and a shape is a call on a thread's stack that may be 512 KB.
+                if (groups_ == most_groups) {
+                    problem(node, std::format("groups nest {} deep at most", most_groups));
+                    return std::nullopt;
+                }
+                ++groups_;
                 auto children = shapes(items, "a group's items");
+                --groups_;
                 if (!children)
                     return std::nullopt;
                 group.items = std::move(*children);

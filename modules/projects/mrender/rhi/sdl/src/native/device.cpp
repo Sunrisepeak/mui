@@ -294,6 +294,8 @@ public:
         if (auto* s = compute_.get(p)) SDL_ReleaseGPUComputePipeline(device_, s->pipeline), compute_.erase(p);
     }
 
+    std::size_t live() const noexcept override { return buffers_.size() + textures_.size() + samplers_.size() + graphics_.size() + compute_.size(); }
+
     std::optional<BufferDesc> describe(Buffer b) const noexcept override {
         const auto* s = buffers_.get(b);
         return s ? std::optional(s->desc) : std::nullopt;

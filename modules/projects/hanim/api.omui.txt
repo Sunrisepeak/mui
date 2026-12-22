@@ -656,6 +656,7 @@ namespace hanim {
     double area = 0;
     Vec2 centroid{…};
   };
+  [[nodiscard]] bool is_point(ShapeContour contour) noexcept;
   [[nodiscard]] std::expected<ShapeMeasure, ShapeMorphError> measure(ShapeContour contour, std::size_t max_segments = 4096);
   struct ContourPin {
     std::size_t from = 0, to = 0;
@@ -1315,6 +1316,13 @@ namespace hanim {
     std::span<ShapeCubic> cubics;
     std::span<double> values = {…};
   };
+  struct ContourEnds {
+    struct End {
+      Vec2 start{…};
+      std::vector<ShapeSegment> segments;
+    };
+    End from, to;
+  };
   struct FrameView {
     std::span<const FramePart> parts;
     std::span<const MorphContourInfo> contours;
@@ -1325,6 +1333,7 @@ namespace hanim {
     const void* preparation = nullptr;
     std::span<const double> values = {…};
     std::span<const ValueSlot> value_slots = {…};
+    std::span<const ContourEnds> ends = {…};
     [[nodiscard]] std::optional<std::span<const double>> value(std::size_t part, ch::Id channel) const noexcept;
     template <Animatable T> [[nodiscard]] std::optional<T> value(std::size_t part, const ch::Channel<T>& channel) const noexcept;
   };
@@ -1692,6 +1701,7 @@ namespace hanim {
   struct ProgramWhere {
     std::size_t node = invalid_program_index, track = invalid_program_index, segment = invalid_program_index;
     std::size_t scope = invalid_program_index;
+    std::string label;
   };
   [[nodiscard]] std::string describe_where(const ProgramWhere& where);
   using ProgramFailure = mlibs::error::Error<ProgramError, ProgramWhere>;

@@ -36,8 +36,8 @@ Kind: R regression, E environment, F flaky or time, T test expectation; goal: a 
 |---|---|---|---|---|
 | 2 | `hanim.render.vector.pcm` has no rule (view's `hanim` feature) | Web build | E (mcpp) | to see at the next Web build whether mcpp still needs the workaround |
 | 50 | Android: `ld.lld` cannot find `-lpthread` | Android | E | worked round: an empty libpthread.a; mcpp-index#750 |
-| 145 | `omui-launch` 419,704 B at -Oz against ≤ 200 KB | `check size --native`; 2026-11-27 | goal (size) | open: openkal-linux's tables 141,824 B (#61), toml++ 76,998; how the launcher reads the manifest's declaration (a JSON snapshot written by `omui`) |
-| 152 | the smallest terminal application over 1 MB at -Oz | `check size --native`; 2026-11-27 | goal (size) | open: 1,042,666 B; unwind tables 139 KB, std::format ~49 KB, the theme's motion defaults ~16 KB |
+| 145 | `omui-launch` 300,544 B at -Oz against ≤ 200 KB | `check size --native`; 2026-12-22 | goal (size) | open: std 87.8 KiB, mcpplibs.cmdline 58.8, mcpplibs.os 31.2, its own 17.3, unwind tables 43 KB |
+| 152 | the smallest terminal application over 1 MB at -Oz | `check size --native`; 2026-12-22 | goal (size) | in work: 1,087,821 B; without exceptions and RTTI, its unwind tables kept, 1,006,479 |
 | 153 | a GPU window started slower than the strongest (Slint) | `bench apps`, RTX 4080; 2026-11-27 | goal (start) | fixed by UI9: 86.3 ms cold, 45.8 warm; owed: the ledger rerun beside the competitors |
 | 154 | a GPU window at rest is not at rest: 0.43% CPU, 113 wakeups a second | `bench apps`; 2026-11-27 | goal (idle) | narrowed (UI10): no device, no driver threads; a window with one keeps the driver's |
 | 155 | a list scrolled on the real display: p99 9.8 ms (bar 8.3); click to frame 7.5 ms (Slint 6.7) | `bench apps`, 120 Hz; 2026-11-27 | goal (frame) | narrowed: by its endpoint 0 refreshes missed in 2,988, p99 9.42 ms. Open: what the bar reads for an interval seen from outside; click to frame |

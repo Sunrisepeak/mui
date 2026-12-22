@@ -47,6 +47,8 @@ public:
         if (compute_.contains(p)) page::destroy(page::Kind::compute, p.index), compute_.erase(p);
     }
 
+    std::size_t live() const noexcept override { return buffers_.size() + textures_.size() + samplers_.size() + graphics_.size() + compute_.size(); }
+
     std::optional<BufferDesc> describe(Buffer b) const noexcept override {
         const auto* d = buffers_.get(b);
         return d ? std::optional(*d) : std::nullopt;

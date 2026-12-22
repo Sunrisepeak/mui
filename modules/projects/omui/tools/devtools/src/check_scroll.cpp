@@ -12,6 +12,7 @@
 module omui.devtools.check;
 
 import std;
+import mlibs.stats;
 import mcpplibs.os;
 import omui.devtools.browser;
 import omui.devtools.cdp;
@@ -201,13 +202,6 @@ json gpu_load(const fs::path& root) {
     return {{"busy_percent", busy}, {"clock_mhz", clock}, {"state", fields[2]}};
 }
 
-double percentile(std::vector<double> values, double share) {
-    if (values.empty()) return 0;
-    std::ranges::sort(values);
-    const auto rank = static_cast<std::size_t>(std::ceil(share * static_cast<double>(values.size())));
-    return values[std::clamp<std::size_t>(rank, 1, values.size()) - 1];
-}
-
 double round2(double value) { return std::round(value * 100.0) / 100.0; }
 
 // Frame intervals (ms) as a row: how many, the median, p95, p99, the longest, how many took two intervals or more.
@@ -215,9 +209,9 @@ json intervals_row(const std::vector<double>& gaps, double interval) {
     int doubled = 0;
     for (const double gap : gaps) doubled += gap >= 1.5 * interval;
     return {{"frames", gaps.size()},
-            {"median_ms", round2(percentile(gaps, 0.5))},
-            {"p95_ms", round2(percentile(gaps, 0.95))},
-            {"p99_ms", round2(percentile(gaps, 0.99))},
+            {"median_ms", round2(mlibs::stats::quantile_of(gaps, 0.5))},
+            {"p95_ms", round2(mlibs::stats::quantile_of(gaps, 0.95))},
+            {"p99_ms", round2(mlibs::stats::quantile_of(gaps, 0.99))},
             {"most_ms", round2(gaps.empty() ? 0 : std::ranges::max(gaps))},
             {"two_or_more", doubled}};
 }

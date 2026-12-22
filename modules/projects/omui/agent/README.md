@@ -25,8 +25,9 @@ and the reference in `src/catalog/`; how an Agent works with it is
   `undo`, `redo` and `transaction` answers what would happen — `outcome`,
   `effect`, `undoable`, the value before and after — and changes nothing.
 - Development operations (D-59): `inspect` (a node's type, source line,
-  props, layout and state), `stats` (frame-time mean and percentiles, the
-  phases, node counts), `profile` (`start`, then `stop` returns the per-span
+  props, layout and state), `frames` (what the frames cost, how evenly the
+  display showed them where its rate was asked for, and the slowest, each with
+  the input it came of), `profile` (`start`, then `stop` returns the per-span
   summary and, with `"chrome":true`, the Chrome trace), `logs` (recent
   records by level and category) and `debug` (the runtime's overlays, the
   slow-frame threshold and the log filter, while it runs), and `pipeline`
@@ -69,7 +70,7 @@ Its operations are [omui.ops.xdef.ts](omui.ops.xdef.ts); how to use them, [omui.
 |---|---|
 | Subject and addresses | `ui`, interface `openmui.tree@0.1`. A node is its id path (`main/compose/draft`); a place is `[x, y]` in logical pixels |
 | State | What was set in the interface — text, switches, values, scroll, focus (`ui.state`; `ui.restore` puts it into another instance); the hash is that, hashed |
-| Observation | `ui.snapshot` (by root, depth, interactive only, paged), `ui.changes` since the last, `ui.find` by role, name and state, `ui.capture` (a node or a region, PNG or SVG), `ui.inspect`, `ui.stats`, `ui.logs` |
+| Observation | `ui.snapshot` (by root, depth, interactive only, paged), `ui.changes` since the last, `ui.find` by role, name and state, `ui.capture` (a node or a region, PNG or SVG), `ui.inspect`, `ui.frames`, `ui.logs` |
 | Control | `ui.act` (a node's action, with its effect's rules: a dry run, `needs-answer`), `ui.invoke` (an application's verb), `ui.transaction` (steps as one), `ui.input` (as a person's devices give it) |
 | Time | The interface's clock is held, stepped and sought by `ui.clock`; a session recorded (`ui.record`) replays in a fresh instance to the same bytes. Not as the suite's replayed requests: see "Not here" |
 | Preview | `ui.preview`: steps performed on a branch — what would change, with pictures where a host draws — and nothing done |

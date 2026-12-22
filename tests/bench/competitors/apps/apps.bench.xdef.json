@@ -1,12 +1,15 @@
 {
   "format": "showcase.bench.apps@0.1",
-  "about": "The application comparisons (C1, N2; lead design §2a.1), run by `showcase-devtools bench apps`: every side built at its pin, launched in an 800 × 600 window of an X server the harness starts (1920 × 1080, no window manager), measured from outside its process — start to the first presented frame equal to the settled picture (cold: its files dropped from the page cache; warm: at once again), memory at rest (pmap: private dirty, USS, PSS, RSS) `rest_ms` after that frame, the processor (mcpplibs.os), context switches (pidstat) and frames drawn over `idle_ms` at rest, and `clicks` clicks (XTEST) from letting go to the first frame that changes `label`. A side in `motion` is measured over the same span while it moves — `live` by itself (the market board: omui's tests/bench core/live-dashboard, NSH's Stocks), `scroll` with the wheel turned every 1/120 s (10,000 rows): the frames presented a second, the interval between them (p50, p95, p99), the processor per frame. `click` is the button's centre in the window, `label` the part of it the click changes (x, y, width, height). Their builds use the system's compilers; NSH's as its report builds its hello worlds (LTO fat, one unit, stripped), Slint's the same (slint/Cargo.toml).",
+  "about": "The application comparisons (C1, N2; lead design §2a.1), run by `showcase-devtools bench apps`: every side built at its pin, launched in an 800 × 600 window of an X server the harness starts (1920 × 1080, no window manager), measured from outside its process — start to the first presented frame equal to the settled picture (cold: its files dropped from the page cache; warm: at once again), memory at rest (pmap: private dirty, USS, PSS, RSS) `rest_ms` after that frame, the processor (mcpplibs.os), context switches (pidstat) and frames drawn over `idle_ms` at rest, and `clicks` clicks (XTEST) from letting go to the first frame that changes `label`. On a desktop's display (`--screen`) the pointer is its person's: borrowed for each click, and for the wheel over another program's list, only while the person is away (the server has had no input for `away_ms`; the run waits for that before a launch that borrows opens its window), once it has lain still for `pointer_still_ms` (waited for at most `pointer_wait_ms`), and given back at once; any input the harness did not send ends a borrowing; a sample taken while its person had it on the window or moved it is left out and counted; `--no-pointer` does without it. A side in `motion` is measured over the same span while it moves — `live` by itself (the market board: omui's tests/bench core/live-dashboard, NSH's Stocks), `scroll` with the wheel turned every 1/120 s (10,000 rows): the frames presented a second, the interval between them (p50, p95, p99), the processor per frame. `click` is the button's centre in the window, `label` the part of it the click changes (x, y, width, height). Their builds use the system's compilers; NSH's as its report builds its hello worlds (LTO fat, one unit, stripped), Slint's the same (slint/Cargo.toml).",
   "window": {"width": 800, "height": 600},
   "rest_ms": 5000,
   "idle_ms": 5000,
   "quiet_ms": 600,
   "timeout_ms": 30000,
   "clicks": 5,
+  "pointer_still_ms": 3000,
+  "pointer_wait_ms": 30000,
+  "away_ms": 600000,
   "pins": {
     "flutter": {
       "version": "3.50.0",
@@ -22,8 +25,8 @@
     {"series": "omui-app-cpu", "app": "hello", "build": "omui", "world": "app", "program": "omui-bench-hello", "args": ["--cpu"]},
     {"series": "omui-lean", "app": "hello", "build": "omui", "world": "lean", "program": "omui-bench-hello"},
     {"series": "omui-minimal", "app": "hello", "build": "omui", "world": "minimal", "program": "omui-bench-hello"},
-    {"series": "omui-app", "app": "counter", "build": "omui", "world": "app", "program": "omui-bench-counter", "click": [400, 109], "label": [20, 20, 220, 42]},
-    {"series": "omui-minimal", "app": "counter", "build": "omui", "world": "minimal", "program": "omui-bench-counter", "click": [400, 109], "label": [20, 20, 220, 42]},
+    {"series": "omui-app", "app": "counter", "build": "omui", "world": "app", "program": "omui-bench-counter", "click": [400, 87], "label": [20, 20, 220, 42]},
+    {"series": "omui-minimal", "app": "counter", "build": "omui", "world": "minimal", "program": "omui-bench-counter", "click": [400, 87], "label": [20, 20, 220, 42]},
     {"series": "omui-app", "app": "market", "build": "omui", "world": "app", "program": "omui-bench-market", "window": [1896, 1030], "motion": "live"},
     {"series": "omui-app", "app": "list", "build": "omui", "world": "app", "program": "omui-bench-list", "window": [1896, 1030], "motion": "scroll"},
     {"series": "omui-app-cpu", "app": "list", "build": "omui", "world": "app", "program": "omui-bench-list", "window": [1896, 1030], "motion": "scroll", "args": ["--cpu"]},

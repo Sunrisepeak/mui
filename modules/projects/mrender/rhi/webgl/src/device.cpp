@@ -44,6 +44,8 @@ public:
     }
     void destroy(ComputePipeline) noexcept override {}  // none are made
 
+    std::size_t live() const noexcept override { return buffers_.size() + textures_.size() + samplers_.size() + graphics_.size(); }
+
     std::optional<BufferDesc> describe(Buffer b) const noexcept override {
         const auto* d = buffers_.get(b);
         return d ? std::optional(*d) : std::nullopt;

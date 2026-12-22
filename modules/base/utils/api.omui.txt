@@ -232,6 +232,33 @@ namespace mlibs::size {
   [[nodiscard]] std::string to_json(const SizeReport& report);
   [[nodiscard]] std::string to_markdown(const SizeReport& report, std::size_t owners = 40);
 }
+== mlibs.stats
+namespace mlibs::stats {
+  [[nodiscard]] double quantile(std::span<const double> sorted, double share) noexcept;
+  [[nodiscard]] double quantile_of(std::vector<double> values, double share);
+  struct Summary {
+    std::size_t count = 0;
+    double total = 0, mean = 0, min = 0, p50 = 0, p90 = 0, p95 = 0, p99 = 0, p999 = 0, max = 0;
+  };
+  [[nodiscard]] Summary summary(std::vector<double> values);
+  struct Pacing {
+    double refresh = 0;
+    std::size_t intervals = 0;
+    double seconds = 0;
+    double average = 0;
+    double p99_ms = 0, worst_ms = 0;
+    double p1 = 0;
+    std::optional<double> low1, low01;
+    std::size_t missed = 0;
+    double missed_share = 0;
+    std::size_t missed_in_a_row = 0;
+    [[nodiscard]] std::vector<std::string> wrong() const;
+    [[nodiscard]] std::string text() const;
+  };
+  inline constexpr std::size_t frames_for_low1 = 1000, frames_for_low01 = 10000;
+  [[nodiscard]] Pacing pacing(std::span<const double> intervals_ms, double refresh);
+  [[nodiscard]] double drift(std::span<const double> pictured_ms, std::span<const double> shown_ms);
+}
 == mlibs.testing
 export import mlibs.testing.api;
 == mlibs.testing.api

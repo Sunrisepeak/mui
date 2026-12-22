@@ -108,7 +108,30 @@ bool List::update_window() {
     return changed;
 }
 
+Element List::row_element(std::size_t i) {
+    const Row& row = model_->at(i);
+    Element e;
+    e.type = &component_type<ListItem>();
+    e.id = row.key;
+    e.key = row.key;
+    e.prop("key", Source{Value(row.key), {}, {}});
+    e.prop("label", Source{Value(Model::label_of(row)), {}, {}});
+    const bool sel = std::ranges::find(props.selected, row.key) != props.selected.end();
+    e.prop("selected", Source{Value(sel), {}, {}});
+    // A roving focus: Tab enters at one item; arrows walk the rest.
+    e.prop("focusable", Source{Value(row.key == current_), {}, {}});
+    e.prop("current", Source{Value(row.key == current_), {}, {}});
+    e.prop("built", Source{Value(static_cast<double>(epoch_)), {}, {}});
+    e.on("activate", [this, key = row.key](const Value&) { activate_row(key); });
+    e.on("focus", [this, key = row.key](const Value&) { current_ = key; });
+    e.children.push_back(item ? item(row, i) : text({.text = Model::label_of(row)}));
+    return e;
+}
+
 std::vector<Element> List::compose() {
+    const bool moved_only = std::exchange(moved_only_, false);
+    if (!moved_only)
+        ++epoch_;
     std::vector<Element> out;
     auto spacer = [](std::string id, float h) {
         Element e = box({.height = h});
@@ -118,26 +141,40 @@ std::vector<Element> List::compose() {
     };
     if (!model_) return out;
     if (current_.empty() || !model_->find(current_)) current_ = rows() > 0 ? model_->at(std::min(first_, rows() - 1)).key : std::string{};
+    // The rows that are nodes already, for a window that only moved.
+    std::unordered_map<std::string, NodeId> have;
+    if (moved_only)
+        for (NodeId c : services().children(node()))
+            if (std::string key(services().get(c, "key").as_string()); !key.empty())
+                have.emplace(std::move(key), c);
     out.push_back(spacer("before", top_of(first_)));
     for (std::size_t i = first_; i < last_ && i < rows(); ++i) {
-        const Row& row = model_->at(i);
-        Element e;
-        e.type = &component_type<ListItem>();
-        e.id = row.key;
-        e.key = row.key;
-        e.prop("key", Source{Value(row.key), {}, {}});
-        e.prop("label", Source{Value(Model::label_of(row)), {}, {}});
-        const bool sel = std::ranges::find(props.selected, row.key) != props.selected.end();
-        e.prop("selected", Source{Value(sel), {}, {}});
-        // A roving focus: Tab enters at one item; arrows walk the rest.
-        e.prop("focusable", Source{Value(row.key == current_), {}, {}});
-        e.on("activate", [this, key = row.key](const Value&) { activate_row(key); });
-        e.on("focus", [this, key = row.key](const Value&) { current_ = key; });
-        e.children.push_back(item ? item(row, i) : text({.text = Model::label_of(row)}));
-        out.push_back(std::move(e));
+        const std::string& key = model_->at(i).key;
+        if (const auto at = have.find(key); at != have.end()) {
+            const bool sel = std::ranges::find(props.selected, key) != props.selected.end();
+            if (services().get(at->second, "built").as_double() == static_cast<double>(epoch_) &&
+                services().get(at->second, "selected").as_bool() == sel &&
+                services().get(at->second, "current").as_bool() == (key == current_)) {
+                Element e;
+                e.key = key;
+                e.kept = [this, key] {
+                    const auto found = model_->find(key);
+                    return found ? row_element(*found) : Element{};
+                };
+                out.push_back(std::move(e));
+                continue;
+            }
+        }
+        out.push_back(row_element(i));
     }
     out.push_back(spacer("after", std::max(0.0f, total() - top_of(last_))));
     return out;
+}
+
+void List::recompose_moved() {
+    moved_only_ = true;
+    services().recompose(node());
+    moved_only_ = false;
 }
 
 void List::scroll(float to) {
@@ -145,7 +182,8 @@ void List::scroll(float to) {
     to = std::clamp(to, 0.0f, limit);
     if (to == offset_) return;
     offset_ = to;
-    if (update_window()) services().recompose(node());
+    if (update_window())
+        recompose_moved();
     services().invalidate_paint(node());
     services().invalidate_semantics(node());
 }
@@ -178,7 +216,7 @@ void List::laid_out() {
     }
     // A viewport that changed (the first layout) changes the window too.
     if (update_window() || moved) {
-        services().recompose(node());
+        recompose_moved();
         services().request_frame();
     }
 }
@@ -242,7 +280,7 @@ bool List::reveal(std::string_view key) {
         first_ = *i > overscan ? *i - overscan : 0;
         last_ = std::min(rows(), *i + overscan + 1);
     }
-    services().recompose(node());
+    recompose_moved();
     return true;
 }
 
@@ -298,6 +336,10 @@ void List::activate_row(const std::string& key) {
 bool ListItem::set_prop(std::string_view k, const Value& v) {
     if (k == "key") key_ = std::string(v.as_string());
     else if (k == "selected") selected_ = v.as_bool();
+    else if (k == "current")
+        current_ = v.as_bool();
+    else if (k == "built")
+        built_ = static_cast<std::uint64_t>(v.as_double());
     else return false;
     return true;
 }
@@ -305,6 +347,10 @@ bool ListItem::set_prop(std::string_view k, const Value& v) {
 Value ListItem::get_prop(std::string_view k) const {
     if (k == "key") return Value(key_);
     if (k == "selected") return Value(selected_);
+    if (k == "current")
+        return Value(current_);
+    if (k == "built")
+        return Value(static_cast<double>(built_));
     return {};
 }
 

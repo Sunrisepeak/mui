@@ -59,6 +59,27 @@ mstudio-devtools eval animate --trials 3
 mstudio-devtools eval animate --agent codex --only bounce,spring
 ```
 
+## film
+
+The same film asked of a fresh agent with each of four tools — hanim's command, which teaches itself; Manim, Remotion and Rive's command line, each installed and with its own public skill in the agent's directory (closing design's EV1, EV9). A set (`film/<set>.filmtask.xdef.json`) holds the words; what the agent leaves is graded by its frames alone, read back by ffmpeg. `moves`: three animations of two seconds, the colour, the middle, the area and the count of what is there at named moments. `reel`: one storyboard of twenty seconds — type, a formula, particles, space, a character, time turned back; here only the size, the rate and the length are graded and how it moves is counted (the frames that repeat the last, the changes that are jumps), and what it is worth is seen blind, side by side. Each trial is a line of `film.eval.xdef.jsonl`.
+
+```text
+mstudio-devtools eval film moves --with manim --trials 3
+mstudio-devtools eval film reel --with rive --keep
+```
+
+## exact
+
+How right a tool's pictures are, where the right picture is known: a disc that crosses the stage and a bar two pixels wide that turns, sixty frames of each, drawn by each tool from its own source (`film/exact/<tool>`) and held to the shape's exact coverage of every pixel (a pixel looked at in 32 × 32 places). A line of `exact.eval.xdef.jsonl` says the error at the edges (of 255), how far the middle is from where it was to be, how much of the shape is there, its colour, and the frames that repeat the last.
+
+```text
+hanim document.render --file film/exact/hanim/disc.animation.xdef.json --out OUT/f --at "[0,0.033333,…]"
+manim render --disable_caching --media_dir OUT film/exact/manim/exact.py disc       # its frames: ./frames
+npx remotion render src/index.ts disc OUT --sequence --image-format=png              # film/exact/remotion/Composition.tsx in a project's src/
+rive film/exact/rive/disc --commands=film/exact/rive/frames.txt                      # its frames: the project's directory
+mstudio-devtools eval exact OUT --scene disc --with manim
+```
+
 ## duel
 
 Two codex agents play the fighting game against each other by turns (`fighting --fight P1,P2 --turns N`: the stage's `turn` action says what a player holds for the next N frames), each its own actor (`agent:codex-p1`, `agent:codex-p2`). Every turn is recorded — the stage's state as the semantic tree says it, and its picture — and a third codex, read-only, gets contact sheets of the recording, the log and the players' notes, and writes `reports/<date>-fighting-duel-<p1>-<p2>.md`.

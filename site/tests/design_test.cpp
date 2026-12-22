@@ -13,6 +13,7 @@
 // (generate.replay, omui.config.ts names it); OMUI_EXAMPLE_WRITE=1 writes the two instead of comparing them, for a
 // change of the design that is meant.
 import std;
+import mlibs.stats;
 import mcpplibs.mtest;
 import mcpplibs.os;
 import omui;
@@ -270,6 +271,6 @@ static UTest cases{"site.design", [] {
         std::ranges::sort(took);
         if (!took.empty())
             std::println("site design: {} steps, {} edits, p95 {:.2f} ms", exported.get("steps") ? exported.get("steps")->as_int() : 0, took.size(),
-                         took[std::min(took.size() - 1, static_cast<std::size_t>(std::ceil(took.size() * 0.95)) - 1)]);
+                         mlibs::stats::quantile(took, 0.95));
     };
 }};

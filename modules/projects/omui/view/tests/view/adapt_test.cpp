@@ -104,6 +104,33 @@ static UTest cases{"view.adapt", [] {
         expect(rt.adaptation().motion == MotionLevel::full && rt.adaptation().reason == "recorded") << "a replay's adaptation holds";
     };
 
+    "the frames shown, watched: a stretch where the display's rate is asked for, its first half second apart, a late frame among the slowest with what it came of"_test = [] {
+        Runtime rt(options());
+        double at = 0;
+        const auto show = [&](double interval_ms, double cost_ms = 2) {
+            at += interval_ms / 1000;
+            rt.frame({.time = seconds(at), .display_hz = 120});
+            rt.frame_shown({seconds(at), cost_ms});
+        };
+        for (int frame = 0; frame < 20; ++frame) show(50);  // nothing asks for frames: gaps are no lows
+        expect(rt.frame_pacing().stretches == 0u && rt.frame_pacing().steady.intervals == 0u);
+        {
+            const FrameDemandLease asked = rt.demand_frames(FrameDemand::fastest("camera"));
+            show(1000.0 / 120);
+            show(3 * 1000.0 / 120);  // the first half second's: a pipeline made
+            for (int frame = 0; frame < 1500; ++frame) show(frame == 1000 ? 4 * 1000.0 / 120 : 1000.0 / 120, frame == 1000 ? 31 : 2);
+        }
+        const FramePacing pacing = rt.frame_pacing();
+        expect(pacing.stretches == 1u && pacing.missed_at_start == 2u && std::abs(pacing.longest_at_start_ms - 25) < 0.01) << pacing.missed_at_start;
+        expect(pacing.steady.missed == 3u && pacing.steady.missed_in_a_row == 3u && pacing.steady.low1.has_value()) << pacing.steady.text();
+        show(1000.0 / 120), show(400);  // let go: the gap after it is no frame's
+        expect(rt.frame_pacing().steady.missed == 3u);
+        const std::vector<SlowFrame> slow = rt.slow_frames();
+        expect(fatal(slow.size() == 16u));
+        expect(slow[0].missed == 3u && slow[0].cost_ms == 31 && slow[0].reason == "camera" && std::abs(slow[0].interval_ms - 4 * 1000.0 / 120) < 0.01) << slow[0].reason << " " << slow[0].interval_ms;
+        expect(slow[1].missed == 2u);
+    };
+
     "the governor's motion level is a ceiling over the person's own: reduced by either is reduced"_test = [] {
         Runtime rt(options());
         rt.set_adaptation({.motion = MotionLevel::reduced});

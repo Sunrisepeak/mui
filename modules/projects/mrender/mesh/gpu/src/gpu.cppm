@@ -182,9 +182,6 @@ public:
     // sampled) — which way it faces and how far from the eye it is (to 250; further is as nothing there).
     void record_surface(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, mlibs::rhi::Texture surface,
                         mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height, const Options& options = {});
-    // The device is gone (a window closed under what was drawn on it): what was made on it went with it, so the pass
-    // lets go of the handles without asking the device, and may only be destroyed.
-    void lost() noexcept { device_ = Held{}; }
     // After a cut: nothing is remembered, and the next frame's velocity is 0.
     void forget() noexcept { remembered_ = false; }
     [[nodiscard]] const Stats& last() const noexcept { return last_; }

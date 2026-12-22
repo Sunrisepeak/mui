@@ -4,6 +4,7 @@
 module omui.view;
 
 import std;
+import mlibs.stats;
 import omui.core;
 import mlibs.layout;
 import mrender.vector;
@@ -118,7 +119,7 @@ void Runtime::Impl::paint_debug() {
         double mean = 0;
         for (double v : totals) mean += v;
         mean /= static_cast<double>(totals.size());
-        const double p95 = totals[std::min(totals.size() - 1, static_cast<std::size_t>(std::ceil(0.95 * static_cast<double>(totals.size()))) - 1)];
+        const double p95 = mlibs::stats::quantile(totals, 0.95);
         const FrameStats& last = history.back();
         const std::string text = std::format("{:.2f} ms  p95 {:.2f}  ·  {} nodes  ·  {} laid out  ·  {} painted", mean, p95, last.nodes,
                                              last.laid_out, last.painted);

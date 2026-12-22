@@ -1,0 +1,94 @@
+module hanim.studio;
+
+import std;
+import :format;
+
+namespace hanim::studio {
+
+namespace {
+
+constexpr std::array parts{
+    FormatPart{"document", "the whole of it: the stage, its objects, one program",
+        "`version` 1; `size` [width, height] in pixels, x to the right, y down; `background`; `objects`, drawn in their order; `program`, one step. Beside them, each optional: `emitters`, `look`, `world`. "
+        "Every moment is a function of the document and the time. Names are lowercase letters, digits, - and _; colours \"#rrggbb\" or \"#rrggbbaa\"; angles degrees; times seconds.",
+        R"json("objects": [{"id": "ball", "shape": {"circle": 24}, "fill": "#ff8a3d", "at": [120, 160]}], "program": {"do": "move_to", "object": "ball", "to": [360, 160], "duration": 1})json"},
+    FormatPart{"shapes", "what an object is: rect, circle, ellipse, polygon, star, path, text, formula, graph",
+        "One key says the shape, about the object's own origin, which stands `at` [x, y]. `rect` [w, h], or {\"size\", \"radius\"}; `circle` r; `ellipse` [rx, ry]; `polygon` its points; `star` {\"points\", \"outer\", \"inner\"}; "
+        "`path` SVG path data; `formula` {\"latex\", \"size\"}, its origin the start of its baseline; `graph` functions of x on axes, its origin the top left. An object may have `rotation` (degrees), `scale`, `stroke`; "
+        "`hidden`: drawn only while a step moves it, as a morph's target is; `pinned`: `view_to` does not move it.",
+        R"json("objects": [{"id": "card", "shape": {"rect": {"size": [160, 90], "radius": 12}}, "fill": "#223", "stroke": {"color": "#8af", "width": 2}, "at": [120, 80], "rotation": 5},
+  {"id": "oval", "shape": {"ellipse": [40, 20]}, "fill": "#4c8"}, {"id": "arrow", "shape": {"polygon": [[0, -10], [20, 0], [0, 10]]}, "fill": "#fff"},
+  {"id": "star", "shape": {"star": {"points": 5, "outer": 30, "inner": 13}}, "fill": "#fc4"}, {"id": "tick", "shape": {"path": "M0 0L10 12L30 -14"}, "stroke": {"color": "#4c8", "width": 5}},
+  {"id": "euler", "shape": {"formula": {"latex": "e^{i\\pi}+1=0", "size": 48}}, "fill": "#fff"},
+  {"id": "plot", "shape": {"graph": {"x": [-4, 4, 1], "y": [-1, 1, 1], "size": [300, 120], "functions": [{"y": "sin(x)", "color": "#fc4"}]}}, "stroke": {"color": "#888", "width": 1}}],
+  "program": {"do": "wait", "duration": 1})json"},
+    FormatPart{"text", "words, whole or a letter at a time",
+        "`text` words, or {\"text\", \"size\": pixels an em, \"weight\": 100 … 900, \"spacing\", \"align\": centre | left | right}. Its origin is the middle of the line (its left or right end by `align`). Whole, it is one outline: it morphs into and out of any shape. "
+        "`split`: \"letters\" or \"words\": a step on it is taken by each in turn, `each` seconds apart. A gradient lies over all of it.",
+        R"json("objects": [{"id": "title", "shape": {"text": {"text": "hello", "size": 90, "weight": 800, "split": "letters"}}, "fill": {"linear": [[-120, 0], [120, 0]], "stops": ["#ffb35c", "#8a5cff"]}, "at": [240, 160]}],
+  "program": {"do": "sequence", "items": [{"do": "pop_in", "object": "title", "each": 0.05}, {"do": "sink_out", "object": "title", "each": 0.03}]})json"},
+    FormatPart{"fill", "one colour, or a gradient along a line or out from a centre",
+        "`fill` \"#rrggbb\", or {\"linear\": [[x, y], [x, y]], \"stops\": […]}, or {\"radial\": [x, y, r], \"stops\": […]}, in the object's own coordinates. `stops`: colours evenly apart, or each with its place [0 … 1, colour].",
+        R"json("objects": [{"id": "sun", "shape": {"circle": 40}, "fill": {"radial": [-10, -12, 60], "stops": [[0, "#fff3d0"], [0.6, "#ff8a3d"], [1, "#c43"]]}, "at": [100, 100]}], "program": {"do": "wait", "duration": 1})json"},
+    FormatPart{"composing", "sequence, parallel, stagger, loop, wait, marker",
+        "`sequence` and `parallel` have `items`; `stagger` starts each `step` seconds after the one before; `loop` repeats its one `item`, `count` times, `alternate` to and fro; `wait` a `duration`; `marker` names a moment, for `document.at`, an emitter's `start`, a `rewind`. They nest.",
+        R"json("objects": [{"id": "a", "shape": {"circle": 9}, "fill": "#fff"}, {"id": "b", "shape": {"circle": 9}, "fill": "#8af"}],
+  "program": {"do": "sequence", "items": [{"do": "stagger", "step": 0.1, "items": [{"do": "fade_in", "object": "a"}, {"do": "fade_in", "object": "b"}]}, {"do": "marker", "name": "both"},
+    {"do": "loop", "count": 3, "alternate": true, "item": {"do": "parallel", "items": [{"do": "move_by", "object": "a", "by": [30, 0]}, {"do": "wait", "duration": 0.2}]}}]})json"},
+    FormatPart{"moves", "from where it is to somewhere: move, rotate, scale, fill, fade, morph, drop, arc_to, swap, reorder, turn",
+        "Each names its `object`, and a `duration` with an `ease`, or a `spring` {\"stiffness\", \"damping\", \"mass\"} that takes as long as it settles. `move_to` `to`, `move_by` `by`; `rotate_to` and `rotate_by` `degrees`; `scale_to` `to`, `scale_by` `by`: a factor or [x, y]; `fill_to` `color`; `fade_to` `opacity`; "
+        "`morph` `into` another object (a formula into a formula, term by term); `drop` `by`, with `bounces`, `restitution`, `squash`, `stretch`; `arc_to` `to` with `bend` (−2 … 2: how far to the side); `swap` `with` another `by` [x, y]; `reorder` `objects` `by` an offset each; `turn` `degrees` about its middle.",
+        R"json("objects": [{"id": "a", "shape": {"rect": [40, 40]}, "fill": "#fff", "at": [60, 60]}, {"id": "b", "shape": {"circle": 24}, "fill": "#8af", "at": [200, 60]}, {"id": "c", "shape": {"star": {"points": 5, "outer": 26, "inner": 12}}, "fill": "#fc4", "hidden": true, "at": [60, 60]}],
+  "program": {"do": "sequence", "items": [{"do": "move_to", "object": "a", "to": [90, 60], "spring": {"stiffness": 170, "damping": 14}}, {"do": "move_by", "object": "a", "by": [-30, 0], "ease": "out_cubic"},
+    {"do": "rotate_to", "object": "a", "degrees": 45}, {"do": "rotate_by", "object": "a", "degrees": -45}, {"do": "scale_to", "object": "a", "to": 1.2}, {"do": "scale_by", "object": "a", "by": [0.9, 0.9]},
+    {"do": "fill_to", "object": "a", "color": "#f55"}, {"do": "fade_to", "object": "b", "opacity": 0.4}, {"do": "morph", "object": "a", "into": "c", "duration": 0.8}, {"do": "drop", "object": "b", "by": [0, 120], "bounces": 2},
+    {"do": "arc_to", "object": "b", "to": [80, 180], "bend": 0.4}, {"do": "swap", "object": "a", "with": "b", "by": [140, 120]}, {"do": "reorder", "objects": ["a", "b"], "by": [[10, 0], [-10, 0]]}, {"do": "turn", "object": "a", "degrees": 90}]})json"},
+    FormatPart{"entrances", "how a thing comes and goes, by name",
+        "In: fade_in, rise_in, sink_in (`distance`), slide_in (`from` [x, y]), settle_in (`scale`), pop_in, zoom_in, spin_in (`degrees`), unfold_in, write_in, drop_in (`height`). Out: fade_out, rise_out, sink_out, slide_out (`to`), settle_out, pop_out, zoom_out, spin_out, fold_out, unwrite. "
+        "Each has its own duration and ease unless it is given one. An object whose first step comes in is not there before it.",
+        R"json("objects": [{"id": "a", "shape": {"circle": 24}, "fill": "#fff", "at": [80, 80]}], "program": {"do": "sequence", "items": [{"do": "fade_in", "object": "a"}, {"do": "fade_out", "object": "a"}, {"do": "rise_in", "object": "a", "distance": 30}, {"do": "rise_out", "object": "a"},
+    {"do": "sink_in", "object": "a"}, {"do": "sink_out", "object": "a"}, {"do": "slide_in", "object": "a", "from": [-60, 0]}, {"do": "slide_out", "object": "a", "to": [60, 0]}, {"do": "settle_in", "object": "a"}, {"do": "settle_out", "object": "a"}, {"do": "pop_in", "object": "a"}, {"do": "pop_out", "object": "a"},
+    {"do": "zoom_in", "object": "a"}, {"do": "zoom_out", "object": "a"}, {"do": "spin_in", "object": "a"}, {"do": "spin_out", "object": "a"}, {"do": "unfold_in", "object": "a"}, {"do": "fold_out", "object": "a"}, {"do": "write_in", "object": "a"}, {"do": "unwrite", "object": "a"}, {"do": "drop_in", "object": "a"}]})json"},
+    FormatPart{"cues", "to draw the eye, and to keep alive: pulse, shake, bounce …; bob, breathe, orbit …",
+        "Once: pulse (`scale`), shake (`amplitude` [x, y]), wobble (`degrees`), bounce (`height`), flash (`times`), heartbeat (`scale`), rubber_band, swing (`degrees`), tada, nudge (`by`). Again and again, each with a `period` and a `count`: bob (`amplitude`), breathe (`scale`), spin, sway (`degrees`), orbit (`radius`: round a point that far above where it is), blink.",
+        R"json("objects": [{"id": "a", "shape": {"circle": 24}, "fill": "#fff", "at": [80, 80]}], "program": {"do": "sequence", "items": [{"do": "pulse", "object": "a", "scale": 1.2}, {"do": "shake", "object": "a"}, {"do": "wobble", "object": "a"}, {"do": "bounce", "object": "a"}, {"do": "flash", "object": "a"}, {"do": "heartbeat", "object": "a"},
+    {"do": "rubber_band", "object": "a"}, {"do": "swing", "object": "a"}, {"do": "tada", "object": "a"}, {"do": "nudge", "object": "a"}, {"do": "bob", "object": "a", "period": 1, "count": 2}, {"do": "breathe", "object": "a"}, {"do": "spin", "object": "a"}, {"do": "sway", "object": "a"}, {"do": "orbit", "object": "a", "radius": 30, "period": 1.6}, {"do": "blink", "object": "a"}]})json"},
+    FormatPart{"ease", "how a step goes from its start to its end",
+        "`linear`; `in_`, `out_`, `in_out_` with quad, cubic, quart, quint, sine, expo, circ, back, elastic, bounce; `smoothstep`; `cubic-bezier(x1, y1, x2, y2)`; `steps(n)`; `spring(stiffness, damping, mass)` over the step's duration. What falls: in_quad. What arrives: out_cubic.",
+        R"json("objects": [{"id": "a", "shape": {"circle": 9}, "fill": "#fff"}], "program": {"do": "sequence", "items": [{"do": "move_to", "object": "a", "to": [90, 0], "ease": "out_back"}, {"do": "move_to", "object": "a", "to": [0, 0], "ease": "cubic-bezier(0.2, 0, 0, 1)"}, {"do": "move_to", "object": "a", "to": [90, 0], "ease": "spring(170, 14, 1)"}]})json"},
+    FormatPart{"emitters", "particles: sparks, a trail, dust",
+        "Each is somewhere: `at` [x, y], or `on` an object as it moves. A burst of `count` at `start` (seconds, or a marker's name), or a `rate` a second `for` so long; none seen after `until`. `speed` and `life`: a number, or [mean, ±]; `direction` (−90 is up) and `cone` (180: every way); `gravity` [x, y], `drag`, `scatter`; `size` and `color`: [born, at the end]; "
+        "`light` false: laid over, not added; `under` an object. A grain's place is found from the time alone: a sought moment is the one played.",
+        R"json("objects": [{"id": "dot", "shape": {"circle": 9}, "fill": "#ff8a3d", "at": [60, 100]}], "emitters": [{"on": "dot", "rate": 200, "for": 1, "life": [0.6, 0.2], "speed": [40, 30], "size": [6, 0], "color": ["#ffd28a", "#ff4d6d00"]},
+    {"at": [300, 100], "start": "there", "count": 60, "speed": [300, 200], "gravity": [0, 900], "drag": 1}], "program": {"do": "sequence", "items": [{"do": "move_to", "object": "dot", "to": [300, 100], "duration": 1}, {"do": "marker", "name": "there"}, {"do": "wait", "duration": 1}]})json"},
+    FormatPart{"look", "what the picture is seen through: bloom, a shutter, a vignette",
+        "`bloom` {\"threshold\": light above it spreads, \"radius\": pixels, \"strength\"}; `shutter` {\"angle\": of a frame's 360, 180 is film's, \"samples\"}: motion blur by looking at the frame that many times; `rate` the frames a second the shutter is of; `exposure`; `vignette` 0 … 1. Bright things on a dark stage bloom.",
+        R"json("objects": [{"id": "a", "shape": {"circle": 20}, "fill": "#ffcc88", "at": [80, 80]}], "look": {"bloom": {"threshold": 0.6, "radius": 16, "strength": 0.7}, "shutter": {"angle": 180, "samples": 8}, "vignette": 0.3, "rate": 60}, "program": {"do": "move_to", "object": "a", "to": [400, 80]})json"},
+    FormatPart{"stage", "the view of the plane, and time turned back: view_to, rewind",
+        "`view_to` looks `at` [x, y] with a `zoom` and `degrees`, all but what is `pinned`. `rewind` takes time back `to` a marker or a moment: everything goes the way it came, grains and camera with it, but what a later step moves, for which time goes on.",
+        R"json("objects": [{"id": "a", "shape": {"circle": 20}, "fill": "#fff", "at": [80, 80]}, {"id": "word", "shape": {"rect": [80, 8]}, "fill": "#8af", "at": [240, 290], "pinned": true}], "program": {"do": "sequence", "items": [{"do": "drop", "object": "a", "by": [0, 160]}, {"do": "view_to", "at": [80, 240], "zoom": 2},
+    {"do": "parallel", "items": [{"do": "rewind", "to": 0, "duration": 1.5}, {"do": "fade_in", "object": "word"}]}]})json"},
+    FormatPart{"world", "a stage in space behind the plane: meshes, light, a camera",
+        "`camera` {\"at\", \"look\", \"fov\"}, `light` the sun's direction, `nodes`, y up. A node's `mesh`: `box` [w, h, d], `sphere` r, `cylinder` {\"radius\", \"height\"}, `surface` {\"y\": \"0.3*sin(2x)*cos(2z)\"} (its height over x and z; \"x\", \"z\": [from, to]), `axes` length, `gltf` a file beside the document, `cloud`. `color`, `roughness`, `metallic`, `glow` (light it gives off), `at`, `rotation`, `scale`, `hidden`. "
+        "Steps name a `node`: place_to, turn_to, scale3_to, color3_to `to`; turn_through `keys`. The camera: camera_to `at` and `look`; camera_orbit `around` `radius` `from` `turn` `height`; camera_dolly `subject` `distance`; camera_look `subject`.",
+        R"json("objects": [], "world": {"camera": {"at": [0, 1.5, 4], "look": [0, 0.5, 0], "fov": 40}, "light": [-0.5, -1, -0.4], "nodes": [{"id": "floor", "mesh": {"box": [6, 0.05, 6]}, "color": "#334"}, {"id": "lamp", "mesh": {"sphere": 0.2}, "color": "#ff8a3d", "glow": 5, "at": [0, 1, 0]},
+    {"id": "tin", "mesh": {"cylinder": {"radius": 0.3, "height": 0.6}}, "metallic": 1, "roughness": 0.3, "at": [1, 0.3, 0]}, {"id": "hill", "mesh": {"surface": {"y": "0.2*sin(3x)*cos(3z)"}}, "at": [-1, 0.2, 0]}, {"id": "frame", "mesh": {"axes": 0.5}}]},
+  "program": {"do": "sequence", "items": [{"do": "place_to", "node": "lamp", "to": [0, 1.5, 0]}, {"do": "turn_to", "node": "tin", "to": {"axis": [0, 1, 0], "degrees": 90}}, {"do": "turn_through", "node": "tin", "keys": [[0, 0, 0, 1], {"axis": [1, 0, 0], "degrees": 60}]}, {"do": "scale3_to", "node": "lamp", "to": 2}, {"do": "color3_to", "node": "tin", "to": "#4c8"},
+    {"do": "camera_to", "at": [3, 2, 3], "look": [0, 0.5, 0]}, {"do": "camera_orbit", "around": [0, 0.5, 0], "radius": 4, "turn": 90, "height": 1}, {"do": "camera_dolly", "subject": [0, 1, 0], "distance": 1}, {"do": "camera_look", "subject": [1, 0, 0]}]})json"},
+    FormatPart{"cloud", "tens of thousands of points of light that flow from form to form",
+        "A node's mesh `cloud`: `count`, `size`, `light` (each point's; they add up), `color` [low, high] by height, `form`. A form: `sphere` r, `ball` r, `torus` [r, tube], `box` [w, h, d], `ring` [r, width], `surface` {\"y\", \"x\", \"z\", \"travel\": [a second, x and z]}, `text` words, `character` a node that has one: the points ride its skin. "
+        "`flow_to` sends them to another `form`: `swirl` how far they swing out, `sweep` how much later the last sets out. `color3_to` lights and puts out a cloud.",
+        R"json("objects": [], "world": {"camera": {"at": [0, 0, 4], "look": [0, 0, 0]}, "nodes": [{"id": "dust", "mesh": {"cloud": {"count": 3000, "size": 0.02, "light": 0.2, "color": ["#2b5cff", "#ff7ad9"], "form": {"sphere": 1}}}}]},
+  "program": {"do": "sequence", "items": [{"do": "flow_to", "node": "dust", "form": {"torus": [1, 0.3]}, "swirl": 2, "duration": 1.5}, {"do": "flow_to", "node": "dust", "form": {"text": {"text": "hi", "height": 1}}}, {"do": "flow_to", "node": "dust", "form": {"surface": {"y": "0.3*sin(2x+z)", "x": [-3, 3], "z": [-2, 2], "travel": [0.5, 0]}}},
+    {"do": "flow_to", "node": "dust", "form": {"ball": 1}}, {"do": "flow_to", "node": "dust", "form": {"box": [1, 1, 1]}}, {"do": "flow_to", "node": "dust", "form": {"ring": [1, 0.2]}}]})json"},
+    FormatPart{"character", "a glTF's figure that walks, looks and reaches",
+        "On a node whose mesh is a skinned `gltf`: `character` {\"plays\": the file's clips [{\"clip\", \"start\", \"fade\", \"speed\", \"loop\"}], \"turns\": [{\"joint\", \"keys\": [{\"time\", \"to\": a rotation}]}], \"looks\": [{\"name\", \"joint\", \"at\": a node or [x, y, z], \"joints\": how many turn with it, \"mix\": 0 … 1}], \"reaches\": [{\"name\", \"joint\", \"to\": a node or [x, y, z], \"mix\"}]}. `document.character` tells the file's joints and clips, and the pose at a moment. "
+        "The example `character-reach` is one whole (`document.example`).",
+        ""},
+};
+
+}  // namespace
+
+std::span<const FormatPart> format_parts() noexcept { return parts; }
+
+}  // namespace hanim::studio

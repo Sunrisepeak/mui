@@ -270,6 +270,21 @@
         "path": "modules/ui/core/src/rule.cpp",
         "text": "static constexpr std::array operators{{{\">=\", Compare::greater_equal}, {\"<=\", Compare::less_equal}}};"
       }
+    },
+    {
+      "name": "quantile",
+      "owner": "mlibs.stats",
+      "use": "mlibs::stats::quantile, quantile_of, summary, pacing",
+      "paths": [
+        "mlibs:modules/base/utils/src/stats/",
+        "mlibs:modules/base/utils/tests/stats/"
+      ],
+      "pattern": "\\b(percentile|quantile)\\s*\\(\\s*(const\\s+)?std::(vector|span)<|size\\(\\)\\s*\\*\\s*9[059]\\s*/\\s*100|0?\\.9[59]\\s*\\*\\s*static_cast<double>\\([\\w.]+size\\(\\)|size\\(\\)\\s*\\*\\s*0?\\.9[59]",
+      "pattern_doc": "A quantile worked out in place: a function named so over values, or a sample taken by a share of their count. One algorithm (the nearest rank, D-403), so that two tools' p99 are the same number.",
+      "sample": {
+        "path": "modules/ui/core/src/pace.cpp",
+        "text": "const double p99 = values[std::min(values.size() - 1, values.size() * 99 / 100)];"
+      }
     }
   ]
 }

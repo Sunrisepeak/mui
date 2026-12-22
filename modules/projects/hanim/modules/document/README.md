@@ -13,6 +13,7 @@ player->record(seconds(0.5), list);                          // the stage at 0.5
 - **Read whole or refused whole.** Every problem is reported at once with where it is: a JSON pointer, or the line and column where the syntax breaks. `vary` reads the same text with one value changed, for alternatives side by side.
 - **One reading, two hosts.** The studio ([apps/hanim](../../apps/hanim)) writes and renders documents with it; a page's player plays them with it. What a document means is not written twice.
 - **A host's extensions.** Formulas, graphs and a 3D world with its characters need a text engine, a mesh pass and a skeleton. A host that has them gives them (`Extensions`; the studio gives all three); in one that does not, a document that asks for them is refused at its place, saying what to do instead.
+- **More than its objects.** `Stage` holds what is of the whole picture at a moment: the view (`view_to`), the emitters' grains, a gradient on its way to another, and time turned back (`rewind`: the time an object is seen at is a function of the time asked for, so a sought moment is the played one).
 - **Any moment, in any order.** `Player` holds a document made in an engine of its own and records any moment into a display list, a node an object, so a pixel says who drew it. `Cast` (which track draws each object, and from when) and `Recorder` are its parts, for a host that drives the engine itself.
 
 ## Agent surface

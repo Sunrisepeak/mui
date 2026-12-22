@@ -21,6 +21,7 @@ import mlibs.devtools.lanes;
 import mlibs.devtools.lead;
 import mlibs.devtools.lint;
 import mlibs.devtools.members;
+import mlibs.devtools.preflight;
 import mlibs.devtools.rename;
 import mlibs.devtools.repos;
 import mlibs.devtools.run;
@@ -303,6 +304,18 @@ std::expected<std::vector<std::string>, std::string> git_lines(const fs::path& r
     return lines;
 }
 
+// What a request lacks of this machine's own record (D-406), a line each; empty: nothing.
+std::string unchecked(const fs::path& root, const lanes::Before& before) {
+    if (before.steps.empty()) return {};
+    const auto tree = preflight::tree(root);
+    if (!tree) return std::format("  {}\n", tree.error());
+    const auto record = preflight::recorded(root);
+    if (!record) return std::format("  {}\n", record.error());
+    std::string out;
+    for (const std::string& line : preflight::lacking(*record, *tree, before.steps)) out += std::format("  {}\n", line);
+    return out;
+}
+
 // ci plan | request (D-254): which of CI's lanes a run tests, from .github/ci.lanes.xdef.json.
 int ci_lanes(const cmd::ParsedArgs& given, std::string_view command, const fs::path& root) {
     const auto text = mcpplibs::os::fs::read(root / ".github/ci.lanes.xdef.json");
@@ -366,6 +379,12 @@ int ci_lanes(const cmd::ParsedArgs& given, std::string_view command, const fs::p
     }
     if (const auto summary = given.value("summary"); summary) append(std::string(*summary), described);
     if (!request && !given.is_flag_set("dispatch")) return 0;
+    if (request && planned->minutes >= catalogue->before.minutes)
+        if (const auto refused = unchecked(root, catalogue->before); !refused.empty()) {
+            std::cerr << std::format("{} ci request: {} runner minutes are asked for and this machine has not checked what they would test:\n{}  run: {}\n",
+                                     run::program_name(), planned->minutes, refused, catalogue->before.run);
+            return 2;
+        }
     std::string ref(given.value("ref").value_or(""));
     if (ref.empty()) {
         const auto branch = git_lines(root, {"rev-parse", "--abbrev-ref", "HEAD"});
@@ -879,7 +898,7 @@ std::vector<Command> generic() {
                             .option(Option("github-output").takes_value().value_name("FILE").help("append the step's outputs: matrix, rows, each job's lane and the split's repositories"))
                             .option(Option("summary").takes_value().value_name("FILE").help("append the plan in Markdown")))
             .subcommand(cmd::App("request")
-                            .description("Request lanes on GitHub (gh workflow run): ci.yml's as one run, each workflow its own; prints the runner minutes")
+                            .description("Request lanes on GitHub (gh workflow run): ci.yml's as one run, each workflow its own; prints the runner minutes. A matrix is refused until this machine has checked the same tree (the catalogue's `before`, D-406)")
                             .option(Option("ref").takes_value().value_name("BRANCH").help("the branch (default: the current one)"))
                             .arg(Arg("selection").required().help("lanes and groups, -name takes one away (ci plan --lanes … says what they are)")))
             .subcommand(cmd::App("test")

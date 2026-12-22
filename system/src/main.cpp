@@ -611,12 +611,15 @@ int release_command(const cmd::ParsedArgs& asked, const fs::path& root) {
     return release_index(asked.subcommand()->get(), root);
 }
 
-// `local [MEMBER…]`: CI's matrix on this one Linux machine, for when hosted runners are unavailable (wine for the
-// Windows row): the system's acceptance steps over the whole tree.
+// `local [MEMBER…] [--steps A,B]`: CI's matrix on this one Linux machine (wine for the Windows row), recorded for the tree:
+// what `ci request` asks before a matrix (D-406).
 int local_command(const cmd::ParsedArgs& given, const fs::path& root) {
     std::vector<std::string> members;
     for (std::size_t index = 0; index < given.positional_count(); ++index) members.push_back(given.positional(index));
-    return omui::devtools::check::matrix(root, members);
+    std::vector<std::string> steps;
+    for (const auto part : std::views::split(std::string_view(given.value("steps").value_or("")), ','))
+        if (!part.empty()) steps.emplace_back(part.begin(), part.end());
+    return omui::devtools::check::matrix(root, members, steps);
 }
 
 std::vector<Command> commands() {
@@ -692,7 +695,8 @@ std::vector<Command> commands() {
         .option(Option("check").help("only say whether the pages are current (exit 1 when not)"))
                        .action([](const cmd::ParsedArgs& given) { return platforms(given, root()); })});
     out.push_back({.app = cmd::App("local")
-            .description("CI's matrix on this one Linux machine, for when hosted runners are unavailable (wine for the Windows row)")
+            .description("CI's matrix on this one Linux machine (wine for the Windows row): each step's outcome recorded for the committed tree, which `ci request` asks for before a matrix (D-406)")
+            .option(Option("steps").takes_value().value_name("A,B").help("only these: lint, tests, stack, budgets, reflect, release, llvm, features, templates, agent, windows"))
             .arg(Arg("member").help("these members (default: the workspace)"))
                        .action([](const cmd::ParsedArgs& given) { return local_command(given, root()); })});
     return out;

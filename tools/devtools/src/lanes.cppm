@@ -33,8 +33,18 @@ struct Group {
     std::string what;
 };
 
+// What this machine checks itself before a matrix is asked for (D-406): the steps its record names as passed on the
+// tree the runs would test (mlibs.devtools.preflight), and the command that runs them. A request of fewer runner
+// `minutes` needs none: one lane confirmed again after its fix.
+struct Before {
+    std::vector<std::string> steps;    // "lint", "tests", …; none: nothing is asked
+    std::string              run;      // "meng-system local"
+    int                      minutes = 0;
+};
+
 struct Catalogue {
     std::vector<Lane> lanes;
+    Before before;
     std::vector<Group> groups;
     std::map<std::string, std::string, std::less<>> events;  // an event's selection when it is given none
     const Lane* lane(std::string_view name) const;

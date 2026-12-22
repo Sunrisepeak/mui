@@ -11,5 +11,14 @@
 //           sequencer that plays them, adaptive by intensity
 export module meng.audio;
 
+import std;
 export import :mix;
 export import :music;
+
+export namespace meng::audio {
+
+// The module "meng/audio" as scripts import it (typescript/audio.js), for a program that evaluates one where no workspace
+// offers it (D-426).
+[[nodiscard]] std::string_view typescript() noexcept;
+
+}  // namespace meng::audio

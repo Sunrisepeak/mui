@@ -20,8 +20,11 @@ kind = "module"
 agent = { part = "sunrisepeak.hanim" }
 
 [package.metadata.openmui.xdef]
-kinds = { animation = 1 }
-modules = { "hanim/define" = ["animation"] }  # a document written as code: `<name>.animation.xdef.ts`
+kinds = { animation = 1 }  # a document as tools write it, and what an animation made in code gives
+
+# An animation made in code (D-421): `import { animation } from "hanim"`; its types beside it (hanim.d.ts).
+[package.metadata.typescript.contributes]
+module = { name = "hanim", file = "typescript/hanim.js" }
 
 [targets.hanim-document]
 kind = "lib"
@@ -37,6 +40,9 @@ sunrisepeak.hanim        = { path = "../.." }
 mrender.vector           = { path = "../../../mrender/vector" }
 mlibs.geom               = { path = "../../../../base/geom" }  # a shape's path data; outlines combined
 nlohmann.json            = "3.12.0"
+
+[build-dependencies]
+mlibs.build = { path = "../../../../base/build", host-module = true }  # typescript/ carried
 
 [dev-dependencies]
 mlibs.utils = { path = "../../../../base/utils" }  # mlibs.testing: a thread's stack

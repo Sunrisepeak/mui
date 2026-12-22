@@ -30,15 +30,19 @@ struct Kind {
 
 struct Registry {
     std::vector<Kind> kinds;
-    std::vector<std::string> problems;  // a kind with two owners, a registration that is not one
+    // The modules owners offer by name (D-426), each its JavaScript: `[package.metadata.typescript.contributes]
+    // module = { name = "hanim", file = "typescript/hanim.js" }`.
+    std::vector<mlibs::ts::NamedModule> offered;
+    std::vector<std::string> problems;  // a kind or a module with two owners, a registration that is not one
 
     // The registries of a workspace's members (the root manifest's `[workspace] members`, the root when it is a
     // package) and of every package they reach outside it: by `path`, or by git where its checkout is beside the
     // workspace (a repository's lower repositories, `beside`).
     [[nodiscard]] static std::expected<Registry, std::string> read(const std::filesystem::path& workspace);
     [[nodiscard]] const Kind* find(std::string_view kind) const;
-    // A define module for each registered one: `define<Kind>` giving `{ kind, value }`.
-    [[nodiscard]] std::vector<mlibs::ts::NamedModule> define_modules() const;
+    // What a module imports by name: those offered, and a define module for each registered one (`define<Kind>`
+    // giving `{ kind, value }`).
+    [[nodiscard]] std::vector<mlibs::ts::NamedModule> modules() const;
 };
 
 // The workspace a path is in: the nearest directory above it whose mcpp.toml has `[workspace]`.
@@ -59,6 +63,22 @@ struct Registry {
 // object `{"<kind>": value}`, the module's key order, UTF-8, compact, a line break at its end. The same
 // declaration gives the same bytes.
 [[nodiscard]] std::expected<std::string, mlibs::ts::TsFailure> snapshot(const std::filesystem::path& file, const Registry& registry);
+
+// ── content (D-421) ────────────────────────────────────────────────────────
+
+// What a file holds, and the directory the paths in it start from.
+struct Content {
+    mlibs::ts::Data data;        // a module's export: its kind, its value; any other file: its text as `json`, no kind
+    std::filesystem::path base;  // a module's: its project's directory; any other file's: its own
+    // What its reader takes: `{"$format":"animation@1","animation":…}`, or the file as it is.
+    [[nodiscard]] std::string text() const { return data.kind.empty() ? data.json : data.snapshot(); }
+};
+// The content at an address: a module's export (`src/film.ts`, `src/film.ts#teaser`) or a data module evaluated, any
+// other file as it is. What a module imports by name is `built_in` first (a program's own), then what the workspace
+// the file is in offers, else the one the program runs in; its other imports are its project's files.
+[[nodiscard]] std::expected<Content, std::string> content(std::string_view address, std::span<const mlibs::ts::NamedModule> built_in = {});
+// The project a file is in: the nearest directory above it with a mcpp.toml; else its own directory.
+[[nodiscard]] std::filesystem::path project_of(const std::filesystem::path& file);
 
 // ── the checker ────────────────────────────────────────────────────────────
 

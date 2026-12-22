@@ -20,8 +20,17 @@
 //                 its sound track rendered
 export module meng.video;
 
+import std;
 export import :timing;
 export import :picture;
 export import :encode;
 export import :card;
 export import :description;
+
+export namespace meng::video {
+
+// The module "meng/video" as scripts import it (typescript/video.js), for a program that evaluates one where no workspace
+// offers it (D-426).
+[[nodiscard]] std::string_view typescript() noexcept;
+
+}  // namespace meng::video

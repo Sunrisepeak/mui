@@ -184,13 +184,21 @@ std::expected<std::unique_ptr<FrameSource>, std::vector<Problem>> frame_source(c
     return std::unexpected(std::vector{problem(d.source, "a view's frames and an animation's are drawn by a composition", "meng video render (omui's views and hanim's documents composed in)")});
 }
 
+namespace {
+
+// A module's address (`src/theme.ts`, `src/theme.ts#chorus`): evaluated by a tool, not by this package.
+bool is_module(std::string_view name) { return name.substr(0, name.find('#')).ends_with(".ts"); }
+constexpr std::string_view evaluated_elsewhere = "code: the video command evaluates it (`meng video`), or name its JSON (`xdef snapshot`)";
+
+}  // namespace
+
 std::expected<Description, std::vector<Problem>> with_timeline(Description d, const std::filesystem::path& base, const DataReader& read) {
     if (d.timeline.empty()) return d;
     const std::string name = d.timeline;
     const auto file = base / path_of(name);
     std::expected<std::string, std::string> text = read ? read(file) : std::expected<std::string, std::string>(std::unexpected(std::string()));
     if (!read) {
-        if (name.ends_with(".xdef.ts")) text = std::unexpected(std::string("a TypeScript data module: the video command evaluates it, or name its JSON (xdef snapshot)"));
+        if (is_module(name)) text = std::unexpected(std::string(evaluated_elsewhere));
         else if (auto plain = read_text(file)) text = std::move(*plain);
         else text = std::unexpected(std::string("cannot be read"));
     }
@@ -239,8 +247,7 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
         if (is_content(name)) return content_snapshot(kind, name);
         const auto file = base / path_of(name);
         if (read) return read(file);
-        if (name.ends_with(".xdef.ts"))
-            return std::unexpected(std::string("a TypeScript data module: the video command evaluates it, or name its JSON (xdef snapshot)"));
+        if (is_module(name)) return std::unexpected(std::string(evaluated_elsewhere));
         auto text = read_text(file);
         if (!text) return std::unexpected(std::string("cannot be read"));
         return std::move(*text);

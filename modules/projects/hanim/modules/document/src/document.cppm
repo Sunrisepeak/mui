@@ -41,6 +41,10 @@ struct Problem {
 using Problems = std::vector<Problem>;
 [[nodiscard]] std::string to_text(const Problems& problems);
 
+// The module "hanim" as scripts import it (typescript/hanim.js), for a program that evaluates one where no workspace
+// offers it (D-426).
+[[nodiscard]] std::string_view typescript() noexcept;
+
 enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine, line, trace };
 // A graph's numbers along an axis: from, to, a tick every step.
 struct GraphRange {

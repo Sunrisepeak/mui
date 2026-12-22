@@ -8,6 +8,8 @@ import meng.agent;
 import mlibs.image;
 import mlibs.signal;
 import mlibs.xdef.tool;
+import mlibs.ts;
+import meng.audio;
 import mcpplibs.os;
 import openas;
 import nlohmann.json;
@@ -39,26 +41,19 @@ std::string utf8(const std::filesystem::path& path) {
     return {reinterpret_cast<const char*>(u.data()), u.size()};
 }
 
-// A data file's JSON: a `.xdef.ts` module evaluated through a workspace's registry of kinds (mlibs.xdef) — its own,
-// else the one the command runs in, else the composition's evaluator (the kinds it was built with) — else the file
-// as it is. A workspace comes first: it knows every kind its packages register, the composition only its own.
-std::expected<std::string, std::string> data_text(const std::filesystem::path& file, const Sources& sources) {
-    if (utf8(file.filename()).ends_with(".xdef.ts")) {
-        auto workspace = mlibs::xdef::workspace_of(std::filesystem::absolute(file));
-        if (!workspace) workspace = mlibs::xdef::workspace_of(std::filesystem::current_path());
-        if (!workspace && sources.data) return sources.data(file);
-        if (!workspace)
-            return std::unexpected(std::format("{}: a data module is evaluated with a workspace's kinds, and neither it nor this directory is in one "
-                                               "(run it from a workspace, or give its .json)", utf8(file)));
-        auto registry = mlibs::xdef::Registry::read(*workspace);
-        if (!registry) return std::unexpected(registry.error());
-        auto snapshot = mlibs::xdef::snapshot(file, *registry);
-        if (!snapshot) return std::unexpected(snapshot.error().text());
-        return std::move(*snapshot);
-    }
-    auto text = mcpplibs::os::fs::read(file);
-    if (!text) return std::unexpected(std::format("{}: {}", utf8(file), text.error().message()));
-    return std::move(*text);
+// What a program of films offers a module by name where no workspace does: this subject's own, and the composition's.
+std::vector<mlibs::ts::NamedModule> modules_of(const Sources& sources) {
+    std::vector<mlibs::ts::NamedModule> out{{"meng/video", std::string(vid::typescript())}, {"meng/audio", std::string(meng::audio::typescript())}};
+    out.insert(out.end(), sources.modules.begin(), sources.modules.end());
+    return out;
+}
+// A file a description names, as its reader takes it.
+vid::DataReader reader(const Sources& sources) {
+    return [&sources](const std::filesystem::path& file) -> std::expected<std::string, std::string> {
+        auto content = mlibs::xdef::content(mcpplibs::os::fs::utf8(file), modules_of(sources));
+        if (!content) return std::unexpected(content.error());
+        return content->text();
+    };
 }
 
 // A number that is the whole word (`5x` and `abc` are none).
@@ -134,25 +129,31 @@ std::expected<Loaded, int> load(const meng::agent::Arguments& p, Record& report,
     l.base = l.file.parent_path();
     report.set("file", utf8(l.file));
     const std::string name = utf8(l.file.filename());
+    std::expected<mlibs::xdef::Content, std::string> content;
+    if (!name.ends_with(".view.xdef.json") && !name.ends_with(".animation.xdef.json")) {
+        content = mlibs::xdef::content(utf8(l.file), modules_of(sources));
+        if (!content) return std::unexpected(failed(out, report, std::format("cannot read the file: {}", content.error())));
+        l.base = content->base;
+    }
+    bool animation = false;  // an animation itself, not a film that shows one
     if (name.ends_with(".view.xdef.json")) {
         l.d.from = vid::FramesFrom::view;
         l.d.source = name;
         l.d.seconds = 3;
-    } else if ((name.ends_with(".animation.xdef.json") || name.ends_with(".animation.xdef.ts"))) {
+    } else if (name.ends_with(".animation.xdef.json") || content->data.kind == "animation") {
+        animation = true;
         l.d.from = vid::FramesFrom::animation;
-        l.d.source = name;
+        l.d.source = content->data.kind.empty() ? name : content->data.json;
         l.d.fps = {60, 1};
     } else {
-        // A description module (`*.video.xdef.ts`) evaluated, or its JSON (D-139).
-        auto text = data_text(l.file, sources);
-        if (!text) return std::unexpected(failed(out, report, std::format("cannot read the file: {}", text.error())));
-        auto d = vid::read_description(*text, name);
+        // A film made in code (`film({…})` of "meng/video"), or a description's JSON.
+        auto d = vid::read_description(content->text(), name);
         if (!d) {
             report.set("ok", false).set("problems", problems_value(d.error()));
             return std::unexpected(print(out, report, 1));
         }
         // Its sound a timeline's (a show's): written out, and as long as it when it says no length.
-        auto written = vid::with_timeline(std::move(*d), l.base, [&sources](const std::filesystem::path& file) { return data_text(file, sources); });
+        auto written = vid::with_timeline(std::move(*d), l.base, reader(sources));
         if (!written) {
             report.set("ok", false).set("problems", problems_value(written.error()));
             return std::unexpected(print(out, report, 1));
@@ -164,7 +165,7 @@ std::expected<Loaded, int> load(const meng::agent::Arguments& p, Record& report,
         const auto extent = sources.animation.extent(l.d.source, l.base);
         if (!extent) return std::unexpected(failed(out, report, extent.error()));
         if (l.d.seconds <= 0 && l.d.frames <= 0) l.d.seconds = extent->seconds;
-        if (l.d.source == name) l.d.width = extent->width, l.d.height = extent->height;
+        if (animation) l.d.width = extent->width, l.d.height = extent->height;
     }
     // A film cut from shots: a shot that says no length is as long as its document from where it starts.
     if (l.d.from == vid::FramesFrom::cut) {
@@ -329,7 +330,7 @@ int render(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err
         if (l->d.audio) encoders.push_back(vid::wav_encoder("audio.wav"));
     }
     const auto t0 = std::chrono::steady_clock::now();
-    auto track = vid::soundtrack(l->d, l->base, [&sources](const std::filesystem::path& file) { return data_text(file, sources); }, recording);
+    auto track = vid::soundtrack(l->d, l->base, reader(sources), recording);
     if (!track) {
         report.set("ok", false).set("problems", problems_value(track.error()));
         return print(out, report, 1);

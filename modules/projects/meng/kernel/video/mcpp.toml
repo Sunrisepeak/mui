@@ -27,6 +27,14 @@ reexports = ["mlibs.image"]  # what its interface re-exports (lint module-closur
 kind = "runtime"
 agent = { library = "encodes and decodes: a function of the frames and bytes given; what plays is its consumer state" }
 
+# The declared data kind this package owns (mlibs.xdef registry, D-209): what a film made in code gives.
+[package.metadata.openmui.xdef]
+kinds = { video = 1 }
+
+# A film made in code (D-421): `import { film } from "meng/video"`; its types beside it (video.d.ts).
+[package.metadata.typescript.contributes]
+module = { name = "meng/video", file = "typescript/video.js" }
+
 [targets.openmui-video]
 kind = "lib"
 
@@ -43,6 +51,9 @@ mlibs.math          = { path = "../../../../base/math" }  # a dissolve's light
 mlibs.signal        = { path = "../../../../base/signal" }  # a recording laid under a film
 mlibs.json          = { path = "../../../../base/json" }
 mlibs.xdef = { path = "../../../../base/xdef" }  # a snapshot's format checked first (D-209)
+
+[build-dependencies]
+mlibs.build = { path = "../../../../base/build", host-module = true }  # typescript/ carried
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

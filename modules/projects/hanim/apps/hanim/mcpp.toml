@@ -70,6 +70,7 @@ meng.agent    = { path = "../../../magent", features = ["documents", "host"] }
 mlibs.json     = { path = "../../../../base/json" }
 # Documents changed where their values are written (mlibs.ts:source, D-389): the rest byte for byte.
 mlibs.ts       = { path = "../../../../base/ts" }
+mlibs.xdef.tool = { path = "../../../../base/xdef/tool" }  # an animation made in code: what its module exports
 mlibs.image    = { path = "../../../../base/image", features = ["gif"] }  # frames as PNG; animations as WebP, PNG and GIF
 mlibs.utils    = { path = "../../../../base/utils" }
 openlifa.openas = "0.2.8"

@@ -56,6 +56,8 @@ private:
     [[nodiscard]] float total() const { return top_of(rows()); }
     [[nodiscard]] float viewport() const;
     [[nodiscard]] std::size_t index_at(float y) const;
+    void sum_heights() const;                  // the tree made, where the rows or the estimate changed
+    void add_over(std::size_t i, double by) const;  // row `i` that much higher than the tree has it
     bool update_window();  // the window follows the offset and the viewport
     void scroll(float to);
     // Scrolls the least that shows row i; true when it moved.
@@ -77,8 +79,10 @@ private:
     std::string                            current_;  // the item Tab enters at
     std::string                            revealing_;  // kept in view while measured heights settle
     std::unordered_map<std::string, float> heights_;
-    mutable std::vector<float>             prefix_;
-    mutable bool                           prefix_dirty_ = true;
+    // Where the rows are: each the estimate high but where it measured otherwise, those differences summed in a
+    // Fenwick tree (1-based), so a row measured and a row's top asked for cost the logarithm of the rows.
+    mutable std::vector<double>            over_;
+    mutable bool                           tops_stale_ = true;
     // Rows are built in an epoch, said on each of them; a compose that is not for a moved window
     // alone begins another.
     std::uint64_t epoch_ = 0;

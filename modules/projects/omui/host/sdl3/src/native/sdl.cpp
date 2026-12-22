@@ -893,6 +893,28 @@ void present(Window& w, const mrender::raster::Surface& frame, std::optional<std
     SDL_RenderPresent(w.renderer);
 }
 
+void present_band(Window& w, const mrender::raster::Surface& frame, mrender::RowSpan band) {
+    if (!w.framebuffer) return;
+    SDL_Surface* surface = SDL_GetWindowSurface(w.window);
+    if (!surface) return;
+    const int width = std::min(surface->w, frame.width()), height = std::min(surface->h, frame.height());
+    const int top = std::clamp(band.top, 0, height), bottom = std::clamp(band.bottom, top, height);
+    if (bottom <= top) return;
+    const bool locked = SDL_MUSTLOCK(surface) && SDL_LockSurface(surface);
+    (void)SDL_ConvertPixels(width, bottom - top, SDL_PIXELFORMAT_RGBA32, frame.row(top), frame.width() * 4, surface->format,
+                            static_cast<std::uint8_t*>(surface->pixels) + static_cast<std::ptrdiff_t>(top) * surface->pitch, surface->pitch);
+    if (locked) SDL_UnlockSurface(surface);
+    const SDL_Rect sent{0, top, width, bottom - top};
+    (void)SDL_UpdateWindowSurfaceRects(w.window, &sent, 1);
+    w.shown = bottom == height && surface->w == frame.width() && surface->h == frame.height();
+    if (w.shown) w.surface = surface;
+}
+
+bool input_waiting() {
+    SDL_PumpEvents();
+    return SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+}
+
 void text_input(Window& w, std::optional<Rect> caret) {
     if (!caret) {
         if (w.typing) SDL_StopTextInput(w.window);

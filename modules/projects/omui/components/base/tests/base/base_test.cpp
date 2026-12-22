@@ -8,6 +8,7 @@ import omui.ui.base;
 import omui.host.headless;
 import mlibs.image;
 import mlibs.testing;
+import mlibs.trace;
 import mcpplibs.mtest;
 
 using namespace mlibs::testing;
@@ -860,6 +861,37 @@ static UTest cases{"ui.base", [] {
             walked.settle();
             jumped.settle();
             expect(walked.pixels().hash() == jumped.pixels().hash());
+        };
+
+    "list: a row measured while it scrolls changes one term of the rows' tops, which are never summed again, and the frame is the one a jump draws"_test =
+        [] {
+            HeadlessOptions still = options({320, 400});
+            still.reduce_motion = true;  // nothing glides: the frames are the scroll's
+            const auto mounted = [](Headless& h) {
+                std::vector<Row> rows;
+                for (int i = 0; i < 10000; ++i) rows.push_back({std::format("n{}", i), Value{}.set("title", std::format("Note {}", i))});
+                expect(h.runtime().model("notes").push(std::move(rows)).has_value());
+                // Rows higher than the estimate: every row that comes into view measures otherwise.
+                h.mount("main", column({.id = "page", .background = "background"},
+                                       {list_view({.id = "notes", .estimate = 24.0, .model = "notes", .height = 400},
+                                                  [](const Row& r, std::size_t) { return row({.id = "line", .height = 36}, {text({.text = Model::label_of(r)})}); })}));
+                h.settle();
+                (void)h.pixels();
+            };
+            Headless walked(still);
+            mounted(walked);
+            const Point at{160, 200};
+            mlibs::trace::start();
+            for (int notch = 0; notch < 20; ++notch) walked.scroll(at, {0, 40}), walked.step();
+            const auto spans = mlibs::trace::stop().summary();
+            expect(std::ranges::none_of(spans, [](const mlibs::trace::Stat& stat) { return stat.name == "list.tops"; }))
+                << "the tops summed again for a row measured";
+            walked.settle();
+            Headless jumped(still);
+            mounted(jumped);
+            jumped.scroll(at, {0, 800});
+            jumped.settle();
+            expect(walked.pixels().hash() == jumped.pixels().hash()) << "a scrolled frame is the frame drawn whole";
         };
 
     "immediate mode uses the real components"_test = [] {

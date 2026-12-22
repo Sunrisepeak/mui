@@ -119,6 +119,11 @@ std::vector<Polled> poll(std::span<Window* const> windows, bool wait, std::optio
 // The frame shown. `rows`: only those bands changed since the frame shown last (a window's own framebuffer copies
 // and sends no more: what the CPU's frame costs is its change, not its size); none: the whole frame.
 void present(Window& w, const mrender::raster::Surface& frame, std::optional<std::span<const mrender::RowSpan>> rows = std::nullopt);
+// The frame the window already shows, sent into its own framebuffer one band of rows at a time, top to bottom: the
+// framebuffer is whole, as after `present`, once the band ending at the last row is sent.
+void present_band(Window& w, const mrender::raster::Surface& frame, mrender::RowSpan band);
+// Whether events wait to be polled: asked between slices of work that is given up for them.
+[[nodiscard]] bool input_waiting();
 void text_input(Window& w, std::optional<Rect> caret);
 void cursor(Window& w, std::string_view shape);
 [[nodiscard]] std::string clipboard();

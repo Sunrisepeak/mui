@@ -92,6 +92,31 @@ private:
 // waiting for the display or not: what Options::window does at creation, later.
 [[nodiscard]] Result<void> claim(Device& device, std::uint32_t window, bool vsync = true);
 
+// A device being ended (`end_async`): what was made on it destroyed and the device after it, on a thread of its own —
+// the driver's teardown holds a thread for tens to hundreds of ms (NVIDIA under X11: 43–225) — while the caller goes on.
+class Ending {
+public:
+    Ending() = default;
+    Ending(Ending&&) noexcept;
+    Ending& operator=(Ending&&) noexcept;
+    ~Ending();  // `finish`
+    [[nodiscard]] bool done() const;  // without waiting
+    // Waited for, and SDL's video given back, on the thread that asked for the end (as SDL asks): how many things were
+    // still made on the device when it came to go — it is then kept to the program's end.
+    std::size_t finish() noexcept;
+
+private:
+    friend Ending end_async(std::unique_ptr<Device> device, std::move_only_function<void()> before);
+    std::future<std::size_t> ended_;
+    std::size_t              left_ = 0;
+    bool                     video_held_ = false;
+};
+// A device this module made, ended on a thread of its own. Called on the thread of the window it claimed, which is let go
+// here and now (SDL claims a window on its thread, and lets it go there); `before` then runs on the ending thread — what
+// the caller made on the device, destroyed there — and the device goes after it. A device made next waits for this one's
+// end (devices are made and ended one at a time). A device not made by this module is ended here and now.
+[[nodiscard]] Ending end_async(std::unique_ptr<Device> device, std::move_only_function<void()> before = {});
+
 // The options this machine's environment gives a device, over `base`: the Vulkan loader and SDL's video driver
 // named by OMUI_VULKAN_LIBRARY and OMUI_GPU_VIDEO_DRIVER when they are set (`omui-devtools gpu` sets them: CI's
 // software device, this machine's GPU without a display). Every program and test that opens a device as the

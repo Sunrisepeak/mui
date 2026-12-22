@@ -256,9 +256,20 @@ public:
         }
     }
 
+    // The claimed window let go, on the window's thread.
+    void release_window() {
+        if (!window_) return;
+        mlibs::trace::Span span("device.release_window", "rhi");  // the swapchain and the surface
+        SDL_WaitForGPUIdle(device_);
+        SDL_ReleaseWindowFromGPUDevice(device_, window_);
+        window_ = nullptr;
+    }
+    // SDL's video is given back by whoever ends the device, on its own thread (end_async), not by the destructor.
+    void keep_video() noexcept { keeps_video_ = true; }
+
     ~SdlDevice() override {
         SDL_WaitForGPUIdle(device_);
-        if (window_) SDL_ReleaseWindowFromGPUDevice(device_, window_);
+        release_window();
         for (auto& [id, fence] : fences_) SDL_ReleaseGPUFence(device_, fence);
         buffers_.for_each([&](Buffer, BufferSlot& b) { SDL_ReleaseGPUBuffer(device_, b.buffer); });
         textures_.for_each([&](Texture, TextureSlot& t) { SDL_ReleaseGPUTexture(device_, t.texture); });
@@ -271,7 +282,7 @@ public:
             const std::scoped_lock loading(loader_mutex());
             SDL_DestroyGPUDevice(device_);
         }
-        video_release();
+        if (!keeps_video_) video_release();
         std::scoped_lock lock(made_mutex);
         std::erase(made_devices, static_cast<const Device*>(this));
     }
@@ -537,6 +548,7 @@ protected:
 private:
     SDL_Window* window_ = nullptr;  // claimed (Options::window)
     bool        displayless_ = false;  // made for an offscreen window it could not claim
+    bool        keeps_video_ = false;  // SDL's video is its ender's to give back
 
     struct BufferSlot {
         SDL_GPUBuffer* buffer = nullptr;
@@ -1029,6 +1041,54 @@ Result<void> claim(Device& device, std::uint32_t window, bool vsync) {
             return fail(Errc::invalid, "the device was not made by mrender.rhi.sdl (create or create_async): it cannot claim an SDL window");
     }
     return static_cast<SdlDevice&>(device).claim(sdl_window, vsync);
+}
+
+Ending::Ending(Ending&& other) noexcept : ended_(std::move(other.ended_)), left_(other.left_), video_held_(std::exchange(other.video_held_, false)) {}
+
+Ending& Ending::operator=(Ending&& other) noexcept {
+    if (this != &other) {
+        finish();
+        ended_ = std::move(other.ended_);
+        left_ = other.left_;
+        video_held_ = std::exchange(other.video_held_, false);
+    }
+    return *this;
+}
+
+Ending::~Ending() { finish(); }
+
+bool Ending::done() const { return !ended_.valid() || ended_.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }
+
+std::size_t Ending::finish() noexcept {
+    if (ended_.valid()) left_ = ended_.get();
+    if (std::exchange(video_held_, false) && left_ == 0) video_release();
+    return left_;
+}
+
+Ending end_async(std::unique_ptr<Device> device, std::move_only_function<void()> before) {
+    Ending ending;
+    bool ours = false;
+    {
+        std::scoped_lock lock(made_mutex);
+        ours = std::ranges::contains(made_devices, static_cast<const Device*>(device.get()));
+    }
+    if (!ours) {
+        if (before) before();
+        return ending;
+    }
+    auto* made = static_cast<SdlDevice*>(device.get());
+    made->release_window();
+    made->keep_video();
+    ending.video_held_ = true;
+    ending.ended_ = std::async(std::launch::async, [gone = std::move(device), first = std::move(before)]() mutable -> std::size_t {
+        mlibs::trace::Span span("device.end", "rhi");
+        if (first) first();
+        const std::size_t left = gone->live();
+        if (left > 0) static_cast<void>(gone.release());
+        else gone.reset();
+        return left;
+    });
+    return ending;
 }
 
 std::vector<Backend> backends() {

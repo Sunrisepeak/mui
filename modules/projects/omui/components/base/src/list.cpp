@@ -3,6 +3,7 @@ module omui.ui.base;
 import std;
 import omui.core;
 import omui.view;
+import mlibs.trace;
 
 namespace omui {
 
@@ -16,12 +17,12 @@ constexpr std::size_t overscan = 3;  // rows materialised beyond each edge
 
 void List::bind_model() {
     model_ = props.model.empty() ? nullptr : &services().model(props.model);
-    prefix_dirty_ = true;
+    tops_stale_ = true;
     // The model's revision is a signal: a change of the rows recomposes the window.
     watch_ = Watch([this] {
         if (model_) (void)model_->revision();
         untracked([this] {
-            prefix_dirty_ = true;
+            tops_stale_ = true;
             update_window();
             services().recompose(node());
             services().invalidate_semantics(node());
@@ -54,7 +55,7 @@ void List::prop_changed(ListProp p) {
     if (!attached()) return;
     if (p == ListProp::model) bind_model();
     if (p == ListProp::model || p == ListProp::selected) items_revision_ = 0;
-    if (p == ListProp::estimate) prefix_dirty_ = true;
+    if (p == ListProp::estimate) tops_stale_ = true;
     if (p == ListProp::selected || p == ListProp::estimate || p == ListProp::selectable) services().recompose(node());
     services().invalidate_semantics(node());
 }
@@ -69,14 +70,28 @@ float List::height_of(std::size_t i) const {
     return it == heights_.end() ? static_cast<float>(props.estimate) : it->second;
 }
 
+// The tree of what rows measured over or under the estimate, made again where the rows or the estimate changed; every
+// other change is one row's, added as it is measured (`laid_out`).
+void List::sum_heights() const {
+    if (!tops_stale_ && over_.size() == rows() + 1) return;
+    mlibs::trace::Span span("list.tops", "view");
+    over_.assign(rows() + 1, 0.0);
+    tops_stale_ = false;
+    for (const auto& [key, height] : heights_)
+        if (const auto i = model_->find(key)) add_over(*i, static_cast<double>(height) - props.estimate);
+}
+
+void List::add_over(std::size_t i, double by) const {
+    for (std::size_t k = i + 1; k < over_.size(); k += k & (~k + 1)) over_[k] += by;
+}
+
 float List::top_of(std::size_t i) const {
     if (!model_) return 0;
-    if (prefix_dirty_ || prefix_.size() != rows() + 1) {
-        prefix_.assign(rows() + 1, 0.0f);
-        for (std::size_t k = 0; k < rows(); ++k) prefix_[k + 1] = prefix_[k] + height_of(k);
-        prefix_dirty_ = false;
-    }
-    return prefix_[std::min(i, rows())];
+    sum_heights();
+    i = std::min(i, rows());
+    double over = 0;
+    for (std::size_t k = i; k > 0; k &= k - 1) over += over_[k];
+    return static_cast<float>(static_cast<double>(i) * props.estimate + over);
 }
 
 float List::viewport() const {
@@ -87,10 +102,16 @@ float List::viewport() const {
 
 std::size_t List::index_at(float y) const {
     if (rows() == 0) return 0;
-    (void)top_of(0);
-    auto it = std::upper_bound(prefix_.begin(), prefix_.end(), y);
-    const auto i = static_cast<std::size_t>(std::max<std::ptrdiff_t>(0, (it - prefix_.begin()) - 1));
-    return std::min(i, rows() - 1);
+    sum_heights();
+    // The last row whose top is at or above `y`: the tree walked down from its widest node.
+    std::size_t at = 0;
+    double over = 0;
+    for (std::size_t step = std::bit_floor(rows()); step > 0; step /= 2) {
+        if (at + step > rows() || static_cast<float>(static_cast<double>(at + step) * props.estimate + over + over_[at + step]) > y) continue;
+        at += step;
+        over += over_[at];
+    }
+    return std::min(at, rows() - 1);
 }
 
 bool List::update_window() {
@@ -205,11 +226,13 @@ void List::laid_out() {
         if (key.empty()) continue;
         const float h = services().bounds(c).height;
         if (h <= 0) continue;
-        auto it = heights_.find(key);
-        if (it == heights_.end() ? std::abs(h - static_cast<float>(props.estimate)) > 0.5f : std::abs(it->second - h) > 0.5f) moved = true;
+        const auto it = heights_.find(key);
+        const float before = it == heights_.end() ? static_cast<float>(props.estimate) : it->second;
+        if (std::abs(before - h) > 0.5f) moved = true;
         heights_[key] = h;
+        if (before != h && !tops_stale_)
+            if (const auto i = model_ ? model_->find(key) : std::nullopt; i && *i + 1 < over_.size()) add_over(*i, static_cast<double>(h) - before);
     }
-    if (moved) prefix_dirty_ = true;
     if (!revealing_.empty() && model_) {
         if (auto i = model_->find(revealing_); i && show(*i)) moved = true;
         else if (!moved) revealing_.clear();  // in place, with its real height

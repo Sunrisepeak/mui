@@ -82,6 +82,7 @@ private:
         Kind        kind = Kind::none;
         std::string id, port;
         bool        output = false;
+        bool        operator==(const Hit&) const = default;
     };
     [[nodiscard]] Hit hit(Point at) const;
 
@@ -99,7 +100,9 @@ private:
     graph::Graph               graph_, preview_;
     std::string                problem_;
     Drag                       drag_;
-    bool                       laid_out_ = false;  // unplaced nodes placed once, and the view fitted
+    Hit                        hovered_;  // what is under the pointer
+    bool                       laid_out_ = false;  // unplaced nodes have been placed
+    bool                       held_ = false;      // the view is where `x`, `y` and `zoom` say (camera())
     mutable Size               drawn_{};
     mutable std::vector<parts::Label> labels_;
 };

@@ -453,6 +453,6 @@ UTest cases{"ui.manipulate", [] {
         expect(e.h.save_png(out / "chosen.png").has_value());
         const std::uint64_t chosen = e.pixels();
         std::println("    manipulator {:016x} {:016x}", dragging, chosen);
-        expect(eq(dragging, std::uint64_t{0x7e2594fb27504e53}) && eq(chosen, std::uint64_t{0xd64df30222cf557e}));  // pinned on GCC here; the matrix checks the other compilers
+        expect(eq(dragging, std::uint64_t{0x0112f64e4b23e9df}) && eq(chosen, std::uint64_t{0xd64df30222cf557e}));  // pinned on GCC here; the matrix checks the other compilers
     };
 }};

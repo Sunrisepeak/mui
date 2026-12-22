@@ -1,7 +1,7 @@
 // The plugin suite on the plugins `mstudio plugin new` writes (the plan's P1: "a template-generated plugin passes the
 // suite"): the three roles' templates, and one an agent wrote, declared as mtest's conformance cases — every case
-// passed, or unsupported for what the template has not. Then the suite's teeth: a view without ids, a write that
-// says no undo, a write that does not take back what it changed, a plugin beyond its budget, each failing the case
+// passed, or unsupported for what the template has not. Then the suite's teeth: a view without ids, a catalog
+// that says nothing to begin with, a write that says no undo, a write that does not take back what it changed, a plugin beyond its budget, each failing the case
 // that checks it; a manifest that does not read failing the first; a requirement held only when it is provided.
 import std;
 import mstudio;
@@ -75,6 +75,21 @@ static UTest cases{"mstudio.plugin.cts", [] {
         const auto tally = plugin_cts::check(directory);
         expect(status(tally, "plugin.views.ids") == "failed") << tally.text();
         expect(tally.text().contains("explicit id") || tally.text().contains("no id")) << tally.text();
+    };
+
+    "a catalog with no task to begin with, and a task whose step is refused, fail `plugin.guide`"_test = [] {
+        const auto lost = made(root() / "faults", "lost", mstudio::Role::view);
+        rewrite(lost / "lost.ops.xdef.ts", "  tasks: [", "  // tasks: [");
+        std::string text = mcpplibs::os::fs::read(lost / "lost.ops.xdef.ts").value_or("");
+        const auto from = text.find("  // tasks: [");
+        text.replace(from, text.rfind("});") - from, "");
+        (void)mcpplibs::os::fs::write_atomic(lost / "lost.ops.xdef.ts", text);
+        const auto silent = plugin_cts::check(lost);
+        expect(status(silent, "plugin.guide") == "failed" && silent.text().contains("a task to begin with")) << silent.text();
+        const auto stray = made(root() / "faults", "stray", mstudio::Role::view);
+        rewrite(stray / "stray.ops.xdef.ts", R"(steps: [{ op: "stray.set", key: "first")", R"(steps: [{ op: "stray.set", key: "")");
+        const auto stopped = plugin_cts::check(stray);
+        expect(status(stopped, "plugin.guide") == "failed" && stopped.text().contains("keep-a-note")) << stopped.text();
     };
 
     "a write that says no undo, and one that takes back less than it changed, fail `plugin.undo.restores`"_test = [] {

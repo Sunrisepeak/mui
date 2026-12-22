@@ -69,4 +69,17 @@ export default defineOps({
       examples: [{ op: "animation.timeline.snap", frames: 5 }],
     },
   ],
+  tasks: [
+    {
+      name: "look-at-the-timing",
+      summary: "See what plays when: the clips as they stand at a moment, and the curves behind them",
+      doc: "`animation.timeline.clips` gives a row a clip, with its address, start and end; `animation.timeline.choose` shows one, and `animation.timeline.curves` its keys. A clip is moved by the document's own `timeline.edit`, on the grid `animation.timeline.snap` sets.",
+      steps: [
+        { op: "animation.timeline.clips", of: "promo", time: 1 },
+        { op: "animation.timeline.choose", clip: "promo/0/1" },
+        { op: "animation.timeline.curves", of: "promo" },
+        { op: "animation.timeline.snap", frames: 5 },
+      ],
+    },
+  ],
 });

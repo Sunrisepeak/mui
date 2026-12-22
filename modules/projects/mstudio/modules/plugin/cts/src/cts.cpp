@@ -321,8 +321,9 @@ void registered() {
     std::call_once(once, [] { omui::register_base_components(); });
 }
 
-constexpr std::array<std::string_view, 11> ids{"plugin.manifest",     "plugin.activate", "plugin.operations.decided", "plugin.commands.headless", "plugin.undo.restores",
-                                               "plugin.views.ids",    "plugin.budget",   "plugin.reload.state",       "plugin.service.protocol", "plugin.author.excess", "plugin.cases"};
+constexpr std::array<std::string_view, 12> ids{"plugin.manifest",      "plugin.activate",  "plugin.guide",  "plugin.operations.decided", "plugin.commands.headless",
+                                               "plugin.undo.restores", "plugin.views.ids", "plugin.budget", "plugin.reload.state",       "plugin.service.protocol",
+                                               "plugin.author.excess", "plugin.cases"};
 
 }  // namespace
 
@@ -394,6 +395,29 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                                      check.evidence("subject", subject->name());
                                  }},
                                 at);
+            mlibs::cts::declare(
+                {.id = "plugin.guide", .contract = of, .level = Level::semantic, .needs = {"code"}, .body = [directory, provided](Check& check) {
+                     Desk desk(directory, provided);
+                     if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
+                     agent::Subject* subject = desk.plugin();
+                     if (subject->operations().empty()) return check.evidence("tasks", "none: it has no operation");
+                     const control::Guide guide = subject->guide();
+                     check.that(!guide.about.empty(), "it says what it is (its catalog's `doc`)");
+                     check.that(!guide.tasks.empty(), "it gives a task to begin with (its catalog's `tasks`)");
+                     for (const control::Task& task : guide.tasks) {
+                         check.that(!task.steps.empty(), std::format("the task `{}` has steps", task.name));
+                         // Each task from the start, its steps in order, as they are written.
+                         Desk fresh(directory, provided);
+                         if (!check.that(fresh.held(), std::format("held: {}", fresh.why))) return;
+                         auto person = fresh.session();
+                         for (const std::string_view step : task.steps) {
+                             const Reply reply = ask(*person, std::string(step));
+                             if (!check.that(reply.done, std::format("the task `{}`: {} is done as it is written: {}", task.name, step, reply.text))) break;
+                         }
+                     }
+                     check.evidence("tasks", std::to_string(guide.tasks.size()));
+                 }},
+                at);
             mlibs::cts::declare(
                 {.id = "plugin.operations.decided", .contract = of, .level = Level::semantic, .needs = {"code"}, .body = [directory, provided](Check& check) {
                      Desk desk(directory, provided);

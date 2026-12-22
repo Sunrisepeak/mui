@@ -28,4 +28,12 @@ export default defineOps({
       examples: [{ op: "contrast.fix", ink: "#ff7a3d", paper: "#ffffff" }],
     },
   ],
+  tasks: [
+    {
+      name: "make-it-readable",
+      summary: "Find the nearest ink that reads on a paper",
+      doc: "contrast.fix keeps the ink's hue and colourfulness and moves its lightness the least that is enough; the contrast it reaches is in its answer.",
+      steps: [{ op: "contrast.fix", ink: "#ff7a3d", paper: "#ffffff" }],
+    },
+  ],
 });

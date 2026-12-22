@@ -21,7 +21,7 @@ constexpr std::array parts{
     FormatPart{"shapes", "what an object is: rect, circle, ellipse, polygon, star, path, text, formula, graph",
         "One key says the shape, about the object's own origin, which stands `at` [x, y]. `rect` [w, h], or {\"size\", \"radius\"}; `circle` r; `ellipse` [rx, ry]; `polygon` its points; `star` {\"points\", \"outer\", \"inner\"}; "
         "`path` SVG path data; `formula` {\"latex\", \"size\"}, its origin the start of its baseline, a term in a colour of its own by `\\textcolor{#ff8a3d}{\\theta}`; `graph` functions of x on axes, its origin the top left. An object may have `rotation` (degrees), `scale`, `stroke`; "
-        "`hidden`: drawn only while a step moves it, as a morph's target is; `pinned`: `view_to` does not move it. An outline made of others' is `combine`, a part of its own.",
+        "`hidden`: drawn only while a step moves it, as a morph's target is; `pinned`: `view_to` does not move it. An outline made of others' is `combine`, a part of its own; `line` and `trace` are in `links`.",
         R"json("objects": [{"id": "card", "shape": {"rect": {"size": [160, 90], "radius": 12}}, "fill": "#223", "stroke": {"color": "#8af", "width": 2}, "at": [120, 80], "rotation": 5},
   {"id": "oval", "shape": {"ellipse": [40, 20]}, "fill": "#4c8"}, {"id": "arrow", "shape": {"polygon": [[0, -10], [20, 0], [0, 10]]}, "fill": "#fff"},
   {"id": "star", "shape": {"star": {"points": 5, "outer": 30, "inner": 13}}, "fill": "#fc4"}, {"id": "tick", "shape": {"path": "M0 0L10 12L30 -14"}, "stroke": {"color": "#4c8", "width": 5}},
@@ -34,13 +34,22 @@ constexpr std::array parts{
         "A morph from it starts at its outline of that moment, one into it arrives at its outline as it ends.",
         R"json("objects": [{"id": "card", "shape": {"rect": {"size": [220, 130], "radius": 18}}, "fill": "#000", "at": [240, 160]}, {"id": "lens", "shape": {"circle": 48}, "fill": "#000", "at": [60, 160]},
     {"id": "window", "shape": {"combine": {"how": "subtract", "of": ["card", "lens"]}}, "fill": "#5ac8fa", "stroke": {"color": "#fff", "width": 2}}], "program": {"do": "move_to", "object": "lens", "to": [420, 160], "duration": 2})json"},
+    FormatPart{"links", "said by relation: a place taken from another, a line between two, the way one has gone",
+        "Found at every moment from the others. `at` may be taken: {\"node\": id, \"size\": 0 … 1, \"plus\": [x, y]}, where a node of the world is seen through the camera (`size`: how much as near as it is it shows; 1 as a thing in space), "
+        "or one coordinate or both: [520, {\"y\": \"dot\", \"plus\": 0}], an object's or a node's. Its own steps move what is not taken (`move_by` [dx, 0]); it may glow, carry emitters and morph. "
+        "Shape {\"line\": [a, b]}: a stroke between two ends, each an object, a node or [x, y]. Shape {\"trace\": {\"of\": id, \"from\": s or a marker, \"until\": …}}: the way that object has gone, growing, smooth. "
+        "A line and a trace have no `at`, turn or scale and are not moved: fade them, `write_in`, `morph` into an open `path`. A `stroke` may be a gradient.",
+        R"json("objects": [{"id": "dot", "shape": {"circle": 8}, "fill": "#ff8a3d", "at": [120, 250]},
+    {"id": "pen", "shape": {"circle": 5}, "fill": "#fff", "at": [240, {"y": "dot"}]}, {"id": "reach", "shape": {"line": ["dot", "pen"]}, "stroke": {"color": "#8af8", "width": 1}},
+    {"id": "wave", "shape": {"trace": {"of": "pen"}}, "stroke": {"color": {"linear": [[240, 0], [440, 0]], "stops": ["#ffd23d", "#ff6b6b"]}, "width": 3}}],
+  "program": {"do": "parallel", "items": [{"do": "orbit", "object": "dot", "radius": 70, "period": 2}, {"do": "move_by", "object": "pen", "by": [200, 0], "duration": 2, "ease": "linear"}]})json"},
     FormatPart{"text", "words, whole or a letter at a time",
         "`text` words, or {\"text\", \"size\": pixels an em, \"weight\": 100 … 900, \"spacing\", \"align\": centre | left | right}. Its origin is the middle of the line (its left or right end by `align`). Whole, it is one outline: it morphs into and out of any shape. "
         "`split`: \"letters\" or \"words\": a step on it is taken by each in turn, `each` seconds apart. A gradient lies over all of it.",
         R"json("objects": [{"id": "title", "shape": {"text": {"text": "hello", "size": 90, "weight": 800, "split": "letters"}}, "fill": {"linear": [[-120, 0], [120, 0]], "stops": ["#ffb35c", "#8a5cff"]}, "at": [240, 160]}],
   "program": {"do": "sequence", "items": [{"do": "pop_in", "object": "title", "each": 0.05}, {"do": "sink_out", "object": "title", "each": 0.03}]})json"},
     FormatPart{"fill", "one colour, or a gradient along a line or out from a centre",
-        "`fill` \"#rrggbb\", or {\"linear\": [[x, y], [x, y]], \"stops\": […]}, or {\"radial\": [x, y, r], \"stops\": […]}, in the object's own coordinates. `stops`: colours evenly apart, or each with its place [0 … 1, colour].",
+        "`fill` \"#rrggbb\" (a `stroke`'s `color` alike), or {\"linear\": [[x, y], [x, y]], \"stops\": […]}, or {\"radial\": [x, y, r], \"stops\": […]}, in the object's own coordinates. `stops`: colours evenly apart, or each with its place [0 … 1, colour].",
         R"json("objects": [{"id": "sun", "shape": {"circle": 40}, "fill": {"radial": [-10, -12, 60], "stops": [[0, "#fff3d0"], [0.6, "#ff8a3d"], [1, "#c43"]]}, "at": [100, 100]}], "program": {"do": "wait", "duration": 1})json"},
     FormatPart{"composing", "sequence, parallel, stagger, loop, wait, marker",
         "`sequence` and `parallel` have `items`; `stagger` starts each `step` seconds after the one before; `loop` repeats its one `item`, `count` times, `alternate` to and fro; `wait` a `duration`; `marker` names a moment, for `document.at`, an emitter's `start`, a `rewind`. They nest.",

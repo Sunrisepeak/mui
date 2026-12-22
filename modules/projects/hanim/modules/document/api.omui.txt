@@ -8,7 +8,7 @@ namespace hanim::document {
   };
   using Problems = std::vector<Problem>;
   [[nodiscard]] std::string to_text(const Problems& problems);
-  enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine };
+  enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine, line, trace };
   struct GraphRange {
     double from = -5, to = 5, step = 1;
   };
@@ -40,6 +40,16 @@ namespace hanim::document {
     double radius = 1;
     std::vector<std::pair<double, Rgba>> stops;
   };
+  struct LineEnd {
+    std::string name;
+    Vec2 at{…};
+  };
+  struct TraceSpec {
+    std::string of;
+    double from = 0;
+    std::optional<double> until;
+    std::string from_marker, until_marker;
+  };
   struct ShapeSpec {
     ShapeKind kind = ShapeKind::rect;
     Vec2 size{…};
@@ -56,6 +66,16 @@ namespace hanim::document {
     Vec2 origin{…};
     bool placed = false;
     std::size_t written = 0;
+    std::array<LineEnd, 2> ends{…};
+    TraceSpec trace;
+  };
+  struct Taken {
+    std::string node;
+    double size = 0;
+    std::array<std::string, 2> of{…};
+    std::array<std::uint8_t, 2> axis{…};
+    Vec2 plus{…};
+    [[nodiscard]] bool takes(std::size_t coordinate) const noexcept;
   };
   struct ObjectSpec {
     std::string id;
@@ -63,6 +83,8 @@ namespace hanim::document {
     std::optional<Rgba> fill;
     std::optional<GradientSpec> gradient;
     std::optional<PartStroke> stroke;
+    std::optional<GradientSpec> stroke_gradient;
+    std::optional<Taken> taken;
     Vec2 at{…};
     double rotation = 0;
     Vec2 scale{…};
@@ -216,9 +238,9 @@ namespace hanim::document {
     Vec3 light{…};
     std::vector<NodeSpec> nodes;
   };
-  class Combining;
-  struct CombineContext;
-  using Combines = std::function<std::expected<std::shared_ptr<Combining>, std::vector<Problem>>(const CombineContext&)>;
+  class Linked;
+  struct LinkContext;
+  using Linking = std::function<std::expected<std::shared_ptr<Linked>, std::vector<Problem>>(const LinkContext&)>;
   struct Document {
     int version = 1;
     double width = 480, height = 320;
@@ -230,15 +252,23 @@ namespace hanim::document {
     std::vector<EmitterSpec> emitters;
     LookSpec look;
     StepSpec program;
-    Combines combines;
+    Linking linking;
   };
-  struct Outlines {
-    std::function<Problems(std::string_view json, const std::string& where, ShapeSpec& shape)> read;
+  struct Sight {
+    Vec2 at{…};
+    double depth = 1, first = 1;
+    bool seen = true;
+  };
+  using Sights = std::function<std::expected<Sight, std::string>(std::string_view node, double moment)>;
+  struct Links {
+    std::function<Problems(std::string_view kind, std::string_view json, const std::string& where, ShapeSpec& shape)> shape;
+    std::function<Problems(std::string_view json, const std::string& where, Taken& taken, Vec2& at)> at;
     std::function<Problems(Document& document)> check;
-    Combines make;
+    Linking make;
   };
-  [[nodiscard]] Outlines outlines();
+  [[nodiscard]] Links links();
   [[nodiscard]] std::vector<std::size_t> objects_of(const std::vector<ObjectSpec>& objects, std::string_view name);
+  [[nodiscard]] std::vector<std::string> found_from(const ObjectSpec& object);
   struct Extensions;
   [[nodiscard]] std::expected<Document, Problems> read(std::string_view text, const Extensions& extensions);
   struct Variant {
@@ -267,7 +297,7 @@ namespace hanim::document {
     std::function<std::expected<ObjectDescription, std::string>(const ObjectSpec& spec)> graph;
     std::function<std::expected<std::pair<ObjectDescription, ObjectDescription>, Problem>(const ObjectSpec& from, const ObjectSpec& into)> formulas;
     std::function<std::expected<World, Problems>(Engine& engine, const Document& document)> world;
-    Outlines combine;
+    Links links;
   };
   struct Built {
     std::vector<ObjectRef> refs;
@@ -288,7 +318,7 @@ namespace hanim::document {
   };
   class Stage {
     using Seek = std::function<std::expected<void, std::string>(seconds)>;
-    [[nodiscard]] static std::expected<Stage, Problems> of(const Document& document, std::span<const ObjectRef> refs, const PreparedProgram& plan, Engine& engine, PlaybackRef playback, const Seek& seek);
+    [[nodiscard]] static std::expected<Stage, Problems> of(const Document& document, std::span<const ObjectRef> refs, const PreparedProgram& plan, Engine& engine, PlaybackRef playback, const Seek& seek, const Sights& sights = {…});
     Cast cast;
     [[nodiscard]] double turned_back(double time) const noexcept;
     [[nodiscard]] bool goes_on(std::size_t object) const noexcept;

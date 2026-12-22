@@ -35,6 +35,7 @@ A stage (`size` in pixels, `background`), its `objects` (each an `id`, a `shape`
 |---|---|
 | `shapes` | `rect`, `circle`, `ellipse`, `polygon`, `star`, `path` (SVG path data, holes included), `text`, `formula` (LaTeX, its terms matched by structure in a `morph`), `graph` (axes and functions of x) |
 | `combine` | One outline from others' at every moment (`unite`, `subtract`, `intersect`, `exclude`): a window cut by a disc that goes on moving, letters knocked out of a card; the result is an object like any other. `sample` tells the objects it is made of (not drawn: `drawn` false), and `at` the steps that move them. A page's player does not play it yet (its size budget) |
+| `links` | Said by relation, found at every moment: `at` taken from a node of the world as the camera sees it (with its size) or a coordinate of another object's, a `line` between two, the `trace` of the way one has gone. A page's player does not play them (its size budget) |
 | `text` | A line in one weight of a variable font, whole (one outline: it morphs into any shape) or `split` in letters or words, each an object a step takes in turn (`each` seconds apart) |
 | `fill` | A colour, or a gradient along a line (`linear`) or out from a centre (`radial`); a morph carries one gradient into the other |
 | `composing` | `sequence`, `parallel`, `stagger`, `wait`, `loop` (`alternate`), `marker` |

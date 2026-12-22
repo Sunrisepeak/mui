@@ -405,6 +405,31 @@ UTest cases{"hanim.document", [] {
         expect(!way.at(70, 100) && way.at(250, 160)) << "and morphs into the flat one";
     };
 
+    "what takes its place is still an object: it morphs where it stands, is part of a combination there, and its grains are born there"_test = [] {
+        auto player = opened(R"json({"version": 1, "size": [320, 200], "objects": [
+            {"id": "dot", "shape": {"circle": 8}, "fill": "#ff8800", "at": [60, 40]},
+            {"id": "pen", "shape": {"circle": 14}, "fill": "#ffffff", "at": [200, {"y": "dot", "plus": 10}]},
+            {"id": "square", "shape": {"rect": [40, 40]}, "fill": "#ffffff", "at": [20, 20], "hidden": true},
+            {"id": "card", "shape": {"rect": [60, 60]}, "fill": "#2288ff", "at": [100, 150]},
+            {"id": "hole", "shape": {"circle": 10}, "fill": "#ff8800", "at": [100, {"y": "dot"}]},
+            {"id": "window", "shape": {"combine": {"how": "subtract", "of": ["card", "hole"]}}, "fill": "#ff0000"}],
+          "emitters": [{"on": "pen", "rate": 0, "count": 30, "start": 0.5, "life": 2, "speed": 0, "size": 6, "color": "#00ff00"}],
+          "program": {"do": "parallel", "items": [{"do": "move_to", "object": "dot", "to": [60, 150], "duration": 1, "ease": "linear"},
+                                                  {"do": "morph", "object": "pen", "into": "square", "duration": 1, "ease": "linear"}]}})json");
+        expect(fatal(player.has_value()));
+        const Picture start(*player, 0), end(*player, 1);
+        expect(start.at(200, 50)) << "it stands ten below the dot";
+        expect(end.at(20, 160) && end.at(38, 178) && !end.at(20, 20)) << "morphed into the square: across to its place, the height still the dot's";
+        expect(start.at(100, 150) && !end.at(100, 150)) << "the hole has come down into the card";
+        mrender::DisplayList list;
+        expect(player->record(seconds(1.0), list).has_value());
+        std::size_t born = 0;
+        for (const mrender::Command& command : list.commands())
+            if (const auto* grain = std::get_if<mrender::FillRoundRect>(&command))
+                born += std::abs(grain->rect.x + 3 - 110) < 2 && std::abs(grain->rect.y + 3 - 105) < 2;  // where it was at 0.5 s: half way across
+        expect(eq(born, std::size_t{30})) << "born where the object stood then";
+    };
+
     "what is taken is not moved by its own steps, and each refusal says what to do"_test = [] {
         const auto refused = [](std::string_view objects, std::string_view program = R"({"do": "wait", "duration": 1})", std::string_view more = "") {
             const auto read = document::read(std::format(R"json({{"version": 1, "objects": [{{"id": "a", "shape": {{"circle": 9}}, "fill": "#fff"}},

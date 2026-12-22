@@ -11,10 +11,17 @@ struct VectorEffects {
     std::vector<vector_render::BoundImageEffect> bindings;
     std::vector<VectorParameter> parameters;
 };
+// A material that is one gradient at both ends: drawn as that gradient itself, which what reads a list (SVG) can say,
+// where a mix of two equal ends it cannot.
+struct Still {
+    mrender::Paint paint;
+    std::vector<mrender::GradientStop> stops;  // what the paint's gradient borrows
+};
 struct VectorData {
     PreparedObjectAnimation geometry;
     VectorEffects effects;
     std::vector<std::optional<mrender::PreparedPaintMix>> materials, stroke_materials;  // by part: its fill's, its stroke's
+    std::vector<std::optional<Still>> stills, stroke_stills;
 };
 struct VectorProgramData {
     PreparedProgram program;
@@ -61,6 +68,16 @@ geom::Point point(Vec2 p) noexcept { return {static_cast<float>(p.x), static_cas
 // A part of the same preparation, wherever its outline lies.
 bool same_part(const MorphPartInfo& a, const MorphPartInfo& b) noexcept {
     return a.id == b.id && a.from_ref == b.from_ref && a.to_ref == b.to_ref && a.parent == b.parent;
+}
+// The same gradient, to the bit.
+bool same_gradient(const render::Paint& a, const render::Paint& b) noexcept {
+    if (a.kind != render::Paint::Kind::gradient || b.kind != render::Paint::Kind::gradient) return false;
+    const auto &one = a.gradient, &other = b.gradient;
+    const auto point = [](const auto& p, const auto& q) { return p.x == q.x && p.y == q.y; };
+    return one.kind == other.kind && one.spread == other.spread && one.radius == other.radius && point(one.start, other.start) && point(one.end, other.end) &&
+        std::ranges::equal(one.stops, other.stops, [](const auto& p, const auto& q) {
+            return p.offset == q.offset && p.color.r == q.color.r && p.color.g == q.color.g && p.color.b == q.color.b && p.color.a == q.color.a;
+        });
 }
 bool same(const MorphPartInfo& a, const MorphPartInfo& b) noexcept {
     return same_part(a, b) && a.first_contour == b.first_contour && a.contour_count == b.contour_count;
@@ -240,7 +257,9 @@ std::expected<void,VectorFailure> emit(const detail::VectorData& data,FrameView 
         output.push_transform(scratch.world[i]);
         const auto& drawn = frame.parts[i];
         std::optional<render::Paint> material;
-        if (data.materials[i]) {
+        if (data.stills[i]) {
+            material = data.stills[i]->paint;
+        } else if (data.materials[i]) {
             const auto current = data.materials[i]->record(frame.progress, output);
             if (!current) return refuse(VectorError::recording_failed, i);
             material = *current;
@@ -288,7 +307,9 @@ std::expected<void,VectorFailure> emit(const detail::VectorData& data,FrameView 
                                             .trim_end = trim(ch::trim_end),
                                             .trim_offset = trim(ch::trim_offset)};
             render::Paint stroked = render::Paint::solid({ink.r, ink.g, ink.b, ink.a});
-            if (data.stroke_materials[i]) {
+            if (data.stroke_stills[i]) {
+                stroked = data.stroke_stills[i]->paint;
+            } else if (data.stroke_materials[i]) {
                 const auto current = data.stroke_materials[i]->record(frame.progress, output);
                 if (!current) return refuse(VectorError::recording_failed, i);
                 stroked = *current;
@@ -334,14 +355,21 @@ std::expected<PreparedVector, VectorFailure> PreparedVector::bind(
     if (parts.empty()) return refuse(VectorError::unprepared);
     auto data = std::make_shared<detail::VectorData>();
     data->geometry = geometry; data->materials.resize(parts.size()); data->stroke_materials.resize(parts.size());
+    data->stills.resize(parts.size()); data->stroke_stills.resize(parts.size());
     for (std::size_t i = 0; i < materials.size(); ++i) {
         const auto& material = materials[i];
         const auto it = std::ranges::find(parts, std::string_view(material.part), &MorphPartInfo::id);
         if (it == parts.end()) return refuse(VectorError::unknown_part, i);
         const auto index = static_cast<std::size_t>(it - parts.begin());
         auto& bound = (material.stroke ? data->stroke_materials : data->materials)[index];
-        if (bound) return refuse(VectorError::duplicate_material, i);
+        auto& still = (material.stroke ? data->stroke_stills : data->stills)[index];
+        if (bound || still) return refuse(VectorError::duplicate_material, i);
         if (!it->contour_count || !paint(material.from) || !paint(material.to)) return refuse(VectorError::invalid_material, i);
+        if (same_gradient(material.from, material.to)) {
+            still.emplace(material.from, std::vector<render::GradientStop>(material.from.gradient.stops.begin(), material.from.gradient.stops.end()));
+            still->paint.gradient.stops = still->stops;
+            continue;
+        }
         auto plan = render::PreparedPaintMix::prepare(material.from, material.to);
         if (!plan) return refuse(VectorError::invalid_material, i);
         bound = std::move(*plan);

@@ -480,6 +480,12 @@ struct Studio::Data {
     std::expected<void, Problems> place_world(seconds shown) {
         const seconds time = moment(shown);
         if (auto sought = seek(time); !sought) return sought;
+        return arrange(time);
+    }
+    // The nodes, lamps and characters as they are at `time`, the playback being there.
+    std::optional<double> arranged;  // the moment the scene is arranged for
+    std::expected<void, Problems> arrange(seconds time) {
+        arranged.reset();
         const auto frame = engine.frame(playback, *world_track);
         if (!frame) return std::unexpected(Problems{{"/world", frame.error().text()}});
         auto placed = binding->apply(frame->geometry, stage->scene, stage->materials);
@@ -524,7 +530,33 @@ struct Studio::Data {
             for (const Character::Carried& held : one.character.carried())
                 static_cast<void>(stage->scene.move(file.instances[held.instance].id, anchor->world * one.character.performer().model()[held.joint] * held.from_joint));
         }
+        arranged = time.count();
         return {};
+    }
+
+    // Where a node is seen at a moment of the program, for what takes its place from it (hanim.document's Sights). Looked
+    // through, not played, as the stage's own looking is.
+    std::expected<Sight, std::string> sight(std::string_view node, double when) {
+        if (!stage || !world_track) return std::unexpected(std::string("the document has no world"));
+        if (arranged != when) {
+            const seconds end = plan.duration();
+            const seconds sought = std::isfinite(end.count()) ? std::clamp(seconds(when), seconds(0), end) : std::max(seconds(when), seconds(0));
+            if (auto went = engine.seek(playback, sought); !went) return std::unexpected(went.error().text());
+            if (auto done = arrange(seconds(when)); !done) return std::unexpected(to_text(done.error()));
+        }
+        const auto found = std::ranges::find(stage->node_of, node, &std::pair<const mrender::scene::Id, std::string>::second);
+        const auto* placed = found == stage->node_of.end() ? nullptr : stage->scene.find(found->first);
+        if (!placed) return std::unexpected(std::format("no node `{}` in the world", node));
+        const CameraPose pose = pose_at(first_camera, cameras, seconds(when));
+        const auto view = scene::view_of(pose, static_cast<float>(document.width / document.height), nearest, farthest);
+        const mlibs::math::Vec3 in = mlibs::math::point(view.view, {placed->world.at(3, 0), placed->world.at(3, 1), placed->world.at(3, 2)});
+        const Vec3 off{document.world->look.x - document.world->camera.x, document.world->look.y - document.world->camera.y, document.world->look.z - document.world->camera.z};
+        Sight out{.at = {}, .depth = -in.z, .first = std::sqrt(off.x * off.x + off.y * off.y + off.z * off.z), .seen = -in.z > nearest};
+        if (out.seen) {
+            const double across = view.projection.at(0, 0) * in.x / -in.z, down = view.projection.at(1, 1) * in.y / -in.z;
+            out.at = {(across * 0.5 + 0.5) * document.width, (0.5 - down * 0.5) * document.height};
+        }
+        return out;
     }
 
     explicit Data(Engine made) : engine(std::move(made)) {}
@@ -565,7 +597,7 @@ const Extensions& extensions() {
         .graph = graph_of,
         .formulas = formulas_of,
         .world = {},
-        .combine = hanim::document::outlines(),
+        .links = hanim::document::links(),
     };
     return made;
 }
@@ -738,7 +770,9 @@ std::expected<Studio, Problems> Studio::open_once(const Document& document, std:
         const auto sought = data->engine.seek(data->playback, std::isfinite(end.count()) ? std::clamp(at, seconds(0), end) : std::max(at, seconds(0)));
         return sought ? std::expected<void, std::string>{} : std::unexpected(sought.error().text());
     };
-    auto on = hanim::document::Stage::of(document, data->refs, data->plan, data->engine, data->playback, seek);
+    hanim::document::Sights sights;
+    if (data->stage) sights = [seen_from = data.get()](std::string_view node, double when) { return seen_from->sight(node, when); };
+    auto on = hanim::document::Stage::of(document, data->refs, data->plan, data->engine, data->playback, seek, sights);
     if (!on) return std::unexpected(std::move(on.error()));
     data->on = std::move(*on);
     return Studio(std::move(data));
@@ -755,14 +789,22 @@ std::vector<Governing> Studio::at(seconds time, std::string_view object) const {
     for (std::size_t index = 0; index < data.on.cast.track_of.size(); ++index)
         if (data.on.cast.track_of[index] && *data.on.cast.track_of[index] < track_object.size())
             track_object[*data.on.cast.track_of[index]] = data.document.objects[index].id;
-    // The object asked about, and what it is made of: a step that moves a combination's part changes what it shows.
+    // The object asked about, and what it is found from (objects and nodes): a step that moves one of those changes what it
+    // shows.
     std::vector<std::string> wanted{std::string(object)};
+    const auto want = [&](const std::string& name) {
+        if (std::ranges::find(wanted, name) == wanted.end()) wanted.push_back(name);
+    };
     for (std::size_t next = 0; next < wanted.size(); ++next)
         for (const ObjectSpec& spec : data.document.objects)
-            if (spec.id == wanted[next] && spec.shape.kind == ShapeKind::combine)
-                for (const auto& name : spec.shape.of)
-                    for (const std::size_t one : objects_of(data.document.objects, name))
-                        if (std::ranges::find(wanted, data.document.objects[one].id) == wanted.end()) wanted.push_back(data.document.objects[one].id);
+            if (spec.id == wanted[next]) {
+                if (spec.taken && !spec.taken->node.empty()) want(spec.taken->node);
+                for (const std::string& name : found_from(spec)) {
+                    const auto parts = objects_of(data.document.objects, name);
+                    if (parts.empty()) want(name);
+                    for (const std::size_t one : parts) want(std::string(data.document.objects[one].id));
+                }
+            }
     std::vector<Governing> out;
     const double moment = time.count();
     for (std::size_t node = 0; node < nodes.size(); ++node) {

@@ -130,6 +130,18 @@ What it says: in quality mrender's CPU reference is as close to Skia as resvg is
 
 What it says: mrender's coverage is exact area (FreeType's cells) on geometry flattened to 1/32 px, and where the reference resolves it that shows: on strokes it is 3.5× nearer the picture than resvg, with a tenth of the pixels off; on small triangles 5.5×. On fills, gradients and joins the two references are further apart than the renderers (the 8-bit compositing of hundreds of translucent layers rounds differently in Skia and tiny-skia, at any size): there no lead is claimed, only fewer pixels off. The `strokes-500.error` row above (behind resvg against Skia) measured closeness to Skia's approximation, which resvg — Skia's port — shares. What it does not hide: mrender's largest single differences are where a stroke turns tighter than its half-width (the inside of a hairpin): there the stroker's pivots overlap and the cells add what supersampling counts once — 73 pixels of the million more than 40 off on `strokes-500`, 71 of them darker. The fix is the stroker's (the inner side of a tight run collapsed to where its offsets cross), next to land with the pixel references it moves.
 
+**Which reference judges quality (2026-12-22, GP2).** A scene's quality row in the ledger is the distance to `exact`, where the two 8× references resolve it: their difference is smaller than the margin between the renderers. The errors and the references' gaps of this date are those of 2026-11-15.
+
+| scene | references apart | mrender, resvg against `exact` | judged quality row |
+|---|---:|---|---|
+| `small-5000` | 0.024 | 0.034, 0.187 | `raster.small-5000.exact_error` |
+| `strokes-500` | 0.150 | 0.238, 0.839 | `raster.strokes-500.exact_error` |
+| `fills-1000` | 0.522 | 0.252, 0.328 | none: not resolved |
+| `gradients-200` | 0.143 | 0.147, 0.171 | none: not resolved |
+| `joins-300` | 0.308 | 0.255, 0.390 | none: not resolved |
+
+The five `raster.<scene>.error` rows are the distance to Skia's 1× picture. They were counted as the scenes' quality rows. They stay in the metric list, the ledger and the lead page as reported numbers (`core: false`) and judge nothing: on `small-5000` and `strokes-500` the `exact_error` row replaces them; the other three scenes have no judged quality row until a reference resolves them.
+
 Next: where large fills spend their time in mrender's rasterizer (cells sorted per shape, 64-bit divisions per crossing) and its compositing; the same scenes on the GPU renderer beside Vello; the Web, as WebAssembly, beside Skia's CanvasKit.
 
 ## Markdown to HTML: 1 MiB of what people wrote here

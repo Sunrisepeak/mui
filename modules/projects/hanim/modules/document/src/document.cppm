@@ -12,8 +12,12 @@
 //
 // An object may be what others' outlines make together (`combine`: united, one taken from another, what they share, what
 // only one of them has), found at each moment from where and how those are then: a window cut by a disc that goes on
-// moving. The outline keeps the others' curves; it is combined again only when one of them has changed. The geometry is a
-// host's extension (`outlines()`), as a formula's setting is: a page's player carries none of it.
+// moving. The outline keeps the others' curves; it is combined again only when one of them has changed.
+//
+// What is said by relation is found the same way, at every moment from the others: an object may stand where another does
+// (`at` taken: a coordinate of an object's, or where a node of the world is seen), be a `line` between two of them, or the
+// `trace` of the way one has gone. All of it is a host's extension (`links()`), as a formula's setting is: a page's player
+// carries none of it.
 //
 //     auto document = hanim::document::read(text, {});              // or every problem
 //     auto built = hanim::document::build(engine, *document, {});   // its objects and program
@@ -37,7 +41,7 @@ struct Problem {
 using Problems = std::vector<Problem>;
 [[nodiscard]] std::string to_text(const Problems& problems);
 
-enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine };
+enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine, line, trace };
 // A graph's numbers along an axis: from, to, a tick every step.
 struct GraphRange {
     double from = -5, to = 5, step = 1;
@@ -60,7 +64,8 @@ struct GraphSpec {
 // start of its baseline: a part a term, `shape.<address>`); a graph (axes or a
 // number plane and functions of x, hanim.math's: parts `shape.axes…`, `shape.function.<k>`);
 // or what other objects' outlines make together (`combine`), its origin where the first of them stands as written —
-// `at` elsewhere sets it down there, the others staying where they are.
+// `at` elsewhere sets it down there, the others staying where they are; a stroke between two places (`line`); or the way
+// an object has gone since a moment (`trace`). A line and a trace lie where what they are found from does.
 // Words set in a font of the host's, a line each. Read, they are outlines: a path about the middle of its line — or,
 // split, an object a letter (a word), each about its own middle, which the text's steps move one after another (`each`).
 struct TextSpec {
@@ -82,6 +87,18 @@ struct GradientSpec {
     double radius = 1;
     std::vector<std::pair<double, Rgba>> stops;
 };
+// An end of a line: where an object or a node is, or a place [x, y] of the plane.
+struct LineEnd {
+    std::string name;  // empty: `at`
+    Vec2 at{};
+};
+// The way an object has gone: from a moment on, to now or to another moment. Each a time or a marker's name.
+struct TraceSpec {
+    std::string of;
+    double from = 0;
+    std::optional<double> until;
+    std::string from_marker, until_marker;
+};
 struct ShapeSpec {
     ShapeKind kind = ShapeKind::rect;
     Vec2 size{};                // rect: width, height; ellipse: the two radii
@@ -102,6 +119,18 @@ struct ShapeSpec {
     Vec2 origin{};
     bool placed = false;
     std::size_t written = 0;
+    std::array<LineEnd, 2> ends{};  // line
+    TraceSpec trace;                // trace
+};
+// Where an object's place is taken from, at every moment.
+struct Taken {
+    std::string node;  // both coordinates: where this node of the world is seen through the camera
+    double size = 0;   // … and how much as near as it is it is (0: as written; 1: as a thing in space)
+    // x, y: whose coordinate (an object's or a node's id; empty: its own), and which of its two.
+    std::array<std::string, 2> of{};
+    std::array<std::uint8_t, 2> axis{0, 1};
+    Vec2 plus{};
+    [[nodiscard]] bool takes(std::size_t coordinate) const noexcept { return !node.empty() || !of[coordinate].empty(); }
 };
 struct ObjectSpec {
     std::string id;
@@ -109,6 +138,8 @@ struct ObjectSpec {
     std::optional<Rgba> fill;   // of a gradient, its first colour
     std::optional<GradientSpec> gradient;
     std::optional<PartStroke> stroke;
+    std::optional<GradientSpec> stroke_gradient;  // the stroke between colours; its colour, the first
+    std::optional<Taken> taken;  // its place, or a coordinate of it, another's at every moment
     Vec2 at{};                  // where its origin stands
     double rotation = 0;        // radians
     Vec2 scale{1, 1};
@@ -298,9 +329,9 @@ struct WorldSpec {
     Vec3 light{-0.4, -1, -0.3};                 // the sun's direction
     std::vector<NodeSpec> nodes;
 };
-class Combining;          // the outlines of a stage's combinations (below)
-struct CombineContext;    // what they are made from
-using Combines = std::function<std::expected<std::shared_ptr<Combining>, std::vector<Problem>>(const CombineContext&)>;
+class Linked;          // what a stage finds from others (below)
+struct LinkContext;    // what it is found from
+using Linking = std::function<std::expected<std::shared_ptr<Linked>, std::vector<Problem>>(const LinkContext&)>;
 
 struct Document {
     int version = 1;
@@ -313,21 +344,34 @@ struct Document {
     std::vector<EmitterSpec> emitters;
     LookSpec look;
     StepSpec program;
-    Combines combines;  // of a document with combinations: its reader's extension, which its stage asks
+    Linking linking;  // of a document with relations: its reader's extension, which its stage asks
 };
+// Where a node of the world is seen at a moment, as a host with a camera tells it: in the stage's pixels; how far ahead of
+// the eye; how far ahead what the camera first looked at is (what a size is told against); whether it is in front at all.
+struct Sight {
+    Vec2 at{};
+    double depth = 1, first = 1;
+    bool seen = true;
+};
+using Sights = std::function<std::expected<Sight, std::string>(std::string_view node, double moment)>;
 
-// Objects made of others' outlines (`combine`), as a host with the geometry reads, checks and finds them — `outlines()`,
-// an extension like a formula's setting. Without it they are refused, and none of the geometry is carried.
-struct Outlines {
-    // A combination's words into its shape, and what is wrong with them.
-    std::function<Problems(std::string_view json, const std::string& where, ShapeSpec& shape)> read;
-    // The whole document: what each names is there and has an outline, none is made of itself; where each stands.
+// What is found from other things (`combine`, a `line`, a `trace`, a taken `at`), as a host reads, checks and finds it —
+// `links()`, an extension like a formula's setting. Without it these are refused, and none of their code is carried.
+struct Links {
+    // The words of a shape — `kind`: combine, line or trace —, and what is wrong with them.
+    std::function<Problems(std::string_view kind, std::string_view json, const std::string& where, ShapeSpec& shape)> shape;
+    // The words of an `at` taken from others: what is taken into `taken`, the numbers written beside it into `at`.
+    std::function<Problems(std::string_view json, const std::string& where, Taken& taken, Vec2& at)> at;
+    // The whole document: what each names is there, none is found from itself, nothing moves what is taken.
     std::function<Problems(Document& document)> check;
-    Combines make;
+    Linking make;
 };
-[[nodiscard]] Outlines outlines();
+[[nodiscard]] Links links();
 // The objects a name of a combination's `of` stands for: the one of that id, or a split text's letters or words.
 [[nodiscard]] std::vector<std::size_t> objects_of(const std::vector<ObjectSpec>& objects, std::string_view name);
+// The names of what an object is found from (a combination's parts, a line's ends, what a trace is of, whose coordinates
+// it takes): objects', and nodes' of the world where a line or a coordinate names one.
+[[nodiscard]] std::vector<std::string> found_from(const ObjectSpec& object);
 
 struct Extensions;
 // The document in `text`, checked whole: every problem, each where it is. A formula, a graph's function and a
@@ -381,7 +425,7 @@ struct Extensions {
     std::function<std::expected<std::pair<ObjectDescription, ObjectDescription>, Problem>(const ObjectSpec& from, const ObjectSpec& into)> formulas;
     // The world, made in the engine once the plane's objects are.
     std::function<std::expected<World, Problems>(Engine& engine, const Document& document)> world;
-    Outlines combine;
+    Links links;
 };
 
 // A document made in an Engine: its objects (in the document's order), the world's object when it has one, and
@@ -417,9 +461,9 @@ class Stage {
 public:
     using Seek = std::function<std::expected<void, std::string>(seconds)>;
     // Of a document prepared and played: `seek` puts the playback at a moment (an emitter carried by an object is told
-    // where the object was). Error: a marker nothing sets.
+    // where the object was); `sights`, of a host with a world, says where its nodes are seen. Error: a marker nothing sets.
     [[nodiscard]] static std::expected<Stage, Problems> of(const Document& document, std::span<const ObjectRef> refs, const PreparedProgram& plan,
-                                                           Engine& engine, PlaybackRef playback, const Seek& seek);
+                                                           Engine& engine, PlaybackRef playback, const Seek& seek, const Sights& sights = {});
 
     Cast cast;
     // The moment of the program that what no later step moves is at (`time`, until a `rewind`).
@@ -431,10 +475,10 @@ public:
     [[nodiscard]] mlibs::geom::Affine view(double time) const noexcept;
     // The moment an object is seen at, at `time` of the program.
     [[nodiscard]] double moment_of(std::size_t object, double time) const noexcept { return goes_on(object) ? time : turned_back(time); }
-    // An object's frame at `time` of the program: as its track has it, its outline the one a combination makes where it
-    // is one (or has become one by a morph). The playback is at `at` (none: not known) and is left at the object's
-    // moment; the frame borrows the engine and the stage until the next call of either. No allocation when nothing a
-    // combination is made of has changed.
+    // An object's frame at `time` of the program: as its track has it, its outline and place those its relations make them
+    // where it has any (or has become one by a morph). The playback is at `at` (none: not known) and is left at the
+    // object's moment; the frame borrows the engine and the stage until the next call of either. No allocation when nothing
+    // a combination is made of has changed.
     [[nodiscard]] std::expected<EngineFrame, std::string> frame(Engine& engine, PlaybackRef playback, std::size_t object, double time, const Seek& seek,
                                                                 std::optional<double>& at) const;
     // How many times outlines have been combined since the stage was made.
@@ -476,7 +520,8 @@ private:
     };
     std::map<std::size_t, Filled> fills_;
     std::vector<char> pinned_;
-    std::shared_ptr<Combining> combining_;  // none: no object is a combination
+    std::map<std::size_t, Filled> strokes_;  // … and how it is stroked, likewise
+    std::shared_ptr<Linked> linked_;        // none: nothing is found from others
 };
 
 // A playback's moment recorded into a display list: the objects on the stage in the document's order (its z order),
@@ -535,19 +580,20 @@ private:
 }  // namespace hanim::document
 
 namespace hanim::document {
-// The combining of a stage whose document has combinations: made with it (Outlines::make), and asked for a frame's
-// outline. Asked through this, so that a program which gives no `outlines()` links none of the geometry.
-struct CombineContext {
+// What a stage whose document has relations finds from them: made with it (Links::make), and asked for a frame. Asked
+// through this, so that a program which gives no `links()` carries none of it.
+struct LinkContext {
     const Document& document;
     const PreparedProgram& plan;
     Engine& engine;
     PlaybackRef playback;
     const Stage& stage;
     const Stage::Seek& seek;
+    const Sights& sights;
 };
-class Combining {
+class Linked {
 public:
-    virtual ~Combining() = default;
+    virtual ~Linked() = default;
     [[nodiscard]] virtual std::expected<EngineFrame, std::string> frame(const Stage& stage, Engine& engine, PlaybackRef playback, std::size_t object, double time,
                                                                         const Stage::Seek& seek, std::optional<double>& at) = 0;
     [[nodiscard]] virtual std::size_t combined() const noexcept = 0;

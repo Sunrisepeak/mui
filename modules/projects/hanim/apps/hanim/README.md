@@ -9,6 +9,7 @@ hanim document.at     --file examples/bounce.animation.xdef.json --at 1.9 --obje
                                                                    # the steps that govern that moment: JSON pointers, timing, JSON
 hanim document.vary   --file examples/bounce.animation.xdef.json --set /program/items/0/bounces --value 0 --value 4 --out /tmp/bounce
                                                                    # each variant a row at the same moments: /tmp/bounce.variants.png
+hanim document.format  --part emitters    # a part of the format, with an example of it; without a part, the list
 hanim document.example --name bounce      # a whole document to begin from; without a name, the list
 hanim document.render --file examples/bounce.animation.xdef.json --out /tmp/bounce --to webp --to apng --to gif --fps 30
                                                                    # /tmp/bounce-000.png …, .strip.png, .webp, .png, .gif, .report.xdef.json
@@ -26,18 +27,27 @@ Its operations are four catalogs: the documents' ([`studio.ops.xdef.ts`](studio.
 
 ## The document (`<name>.animation.xdef.json`, version 1)
 
-- `size` `[w, h]` and `background` `"#rrggbb"`: the stage.
-- `objects`: each an `id` (lowercase, digits, `-`, `_`), a `shape` — `{"rect": {"size": [w, h], "radius": r}}` (or `{"rect": [w, h]}`), `{"circle": r}`, `{"ellipse": [rx, ry]}`, `{"polygon": [[x, y], …]}`, `{"star": {"points": 5, "outer": r, "inner": r}}`, `{"path": "M0 30 C-42 6 … Z"}` (SVG path data, arcs included, several contours for holes), about its origin; `{"formula": {"latex": "x^2 + 1", "size": 56}}` (mlibs.text's LaTeX subset set in Latin Modern Math, its origin the start of its baseline, its `fill` the ink: a part a term, and a `morph` into another formula matches their terms by structure, hanim.math's `match`), `{"graph": {"x": [from, to, step], "y": […], "size": [w, h], "grid": true, "functions": [{"y": "3*sin(x)", "color": "#ffd23d"}]}}` (hanim.math's axes or number plane and functions of x, its origin the plane's top left, its `stroke` the axes') — a `fill` and/or a `stroke` (`{"color", "width"}`), where it stands (`at`), `rotation` (degrees), `scale` (a factor or `[x, y]`). `hidden`: drawn only while it moves (a morph's target).
-- `program`: one step. `{"do": …}` is one of
-  - `sequence`, `parallel` (`items`), `stagger` (`items`, `step` seconds), `wait` (`duration`), `loop` (`item`, `count`, `alternate`), `marker` (`name`);
-  - `move_to` / `move_by` (`to` / `by` `[x, y]`), `rotate_to` / `rotate_by` (`degrees`), `scale_to` / `scale_by` (`to` / `by`), `fill_to` (`color`), `fade_to` (`opacity`), `morph` (`into` another object's shape) — each with `duration` (default 0.5 s) and `ease` (`"in_out_cubic"` default, `"out_back"`, `"cubic-bezier(.2, 0, 0, 1)"`, `"steps(4, jump-end)"` …) or a `spring` (`stiffness`, `damping`, `mass`: as long as it takes to settle);
-  - `drop` (`by` `[x, y]`, `duration`, `bounces`, `restitution`, `squash`, `stretch`): falls, bounces lower each time, squashes as it lands;
-  - `pulse` (`scale`), `shake` (`amplitude` `[x, y]`), `wobble` (`degrees`);
-  - hanim's recipe library, each with `object`, `duration`, `ease` and its one parameter: entrances `fade_in`, `rise_in` / `sink_in` (`distance`), `slide_in` (`from` `[x, y]`), `settle_in` (`scale`), `pop_in`, `zoom_in`, `spin_in` (`degrees`), `unfold_in`, `write_in` (a stroked object drawn along), `drop_in` (`height`); exits `fade_out`, `rise_out` / `sink_out` (`distance`), `slide_out` (`to`), `settle_out` (`scale`), `pop_out`, `zoom_out`, `spin_out` (`degrees`), `fold_out`, `unwrite`; cues `bounce` (`height`), `flash` (`times`), `heartbeat` (`scale`), `rubber_band`, `swing` (`degrees`), `tada`, `nudge` (`by`); idle loops `bob` (`amplitude`), `breathe` (`scale`), `spin`, `sway` (`degrees`), `orbit` (`radius`), `blink` — each with `period` and `count` (1 by default); moves `arc_to` (`to`, `bend`), `swap` (`with` another object, `by` the way from one to the other, `bend`), `reorder` (`objects`, `by` an offset each, `step`), `turn` (`degrees`: turned about its pivot and left there).
+A stage (`size` in pixels, `background`), its `objects` (each an `id`, a `shape` about its origin, a `fill` and/or a `stroke`, where it stands: `at`, `rotation` in degrees, `scale`; `hidden`: drawn only while it moves) and one `program`: a step, or steps composed. The command tells the format a part at a time, each with an example the tests read (`hanim document.format`, then `--part text`):
+
+| Part | What it holds |
+|---|---|
+| `shapes` | `rect`, `circle`, `ellipse`, `polygon`, `star`, `path` (SVG path data, holes included), `text`, `formula` (LaTeX, its terms matched by structure in a `morph`), `graph` (axes and functions of x) |
+| `text` | A line in one weight of a variable font, whole (one outline: it morphs into any shape) or `split` in letters or words, each an object a step takes in turn (`each` seconds apart) |
+| `fill` | A colour, or a gradient along a line (`linear`) or out from a centre (`radial`); a morph carries one gradient into the other |
+| `composing` | `sequence`, `parallel`, `stagger`, `wait`, `loop` (`alternate`), `marker` |
+| `moves` | `move_to`/`by`, `rotate_to`/`by`, `scale_to`/`by`, `fill_to`, `fade_to`, `morph`, `drop`, `arc_to`, `swap`, `reorder`, `turn` |
+| `entrances`, `cues` | hanim's recipes by name: `fade_in`, `rise_in`, `pop_in`, `write_in` … and their exits; `pulse`, `shake`, `bounce`, `nudge` …; the idle `bob`, `breathe`, `orbit`, `sway` … |
+| `ease` | A curve by name, a `cubic-bezier`, `steps`, or a `spring` that takes as long as it takes to settle |
+| `emitters` | Particles at a place or on an object as it moves, from a moment or a marker on: a burst or a rate, a life, a cone, gravity, drag, a size and a colour over the life; a sought moment has the grains a played one has |
+| `look` | What the picture is seen through: `bloom`, a `shutter` (its angle and samples), `exposure`, `vignette` |
+| `stage` | `view_to` (the plane moved, scaled and turned under the eye), `rewind` (time turned back for everything but what a later step moves) |
+| `world` | A 3D stage behind the plane: meshes, light, a camera and its steps |
+| `cloud` | Tens of thousands of points of light as one node: a sphere, a box, a torus, a surface that travels, a text, a character; `flow_to` takes each point from one form to the next |
+| `character` | A glTF's figure that walks, looks and reaches |
 
 A sample says each object's `opacity` (a recipe's fade) beside its fill. `read` checks the whole document and reports every problem at its JSON pointer (`/program/items/2/ease: …`), or a syntax error at its line and column. Objects that do not move stand still behind those that do.
 
-**Examples to take away**: [twenty documents](examples/README.md) — a loader, a toast, a success check, a like, a badge, an error shake, a card shuffle, a menu, a page transition, confetti, a logo reveal … — each composed from the recipe library, each kept valid and moving by the tests.
+**Examples to take away**: [the documents](examples/README.md) — a loader, a toast, a success check, a like, a badge, an error shake, a card shuffle, a menu, a page transition, confetti, a logo reveal … — each composed from the recipe library, each kept valid and moving by the tests.
 
 An object whose first step is an entrance is not on the stage before that entrance begins; objects are drawn in the document's order (its z order) whatever the program's order.
 

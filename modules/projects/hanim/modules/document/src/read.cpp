@@ -81,6 +81,8 @@ constexpr std::array step_names{
     std::pair{StepKind::turn_through, std::string_view("turn_through")}, std::pair{StepKind::scale3_to, std::string_view("scale3_to")},
     std::pair{StepKind::color3_to, std::string_view("color3_to")}, std::pair{StepKind::camera_orbit, std::string_view("camera_orbit")},
     std::pair{StepKind::camera_dolly, std::string_view("camera_dolly")}, std::pair{StepKind::camera_look, std::string_view("camera_look")},
+    std::pair{StepKind::camera_to, std::string_view("camera_to")}, std::pair{StepKind::flow_to, std::string_view("flow_to")},   std::pair{StepKind::view_to, std::string_view("view_to")},
+    std::pair{StepKind::rewind, std::string_view("rewind")},
 };
 
 // The recipes' one parameter each, their defaults and loops' courses: hanim's
@@ -93,6 +95,10 @@ public:
     const Extensions& extensions;
     Problems problems;
     std::set<std::string> nodes;  // the world's node ids, for its steps
+    std::set<std::string> clouds, characters;  // … those that are clouds, and those that have a character
+    std::vector<std::pair<std::string, std::string>> bodies;  // where a form is a character's, and whose
+    // A text split into letters or words: its pieces' objects, and where each stands from the text's origin.
+    std::map<std::string, std::vector<std::pair<std::string, Vec2>>> groups;
     std::vector<std::pair<std::string, std::string>> goals;  // where a character names a node, and which
 
     void problem(std::string where, std::string text) { problems.push_back({std::move(where), std::move(text)}); }
@@ -175,7 +181,7 @@ public:
     MeshSpec mesh(const Json& value, const std::string& where) {
         MeshSpec result;
         if (!value.is_object() || value.size() != 1) {
-            problem(where, "one mesh: {\"box\": [w, h, d]}, {\"sphere\": r}, {\"cylinder\": {\"radius\", \"height\"}}, {\"surface\": {\"y\": …}}, {\"axes\": length} or {\"gltf\": \"file.glb\"}");
+            problem(where, "one mesh: {\"box\": [w, h, d]}, {\"sphere\": r}, {\"cylinder\": {\"radius\", \"height\"}}, {\"surface\": {\"y\": …}}, {\"axes\": length}, {\"gltf\": \"file.glb\"} or {\"cloud\": {\"form\": …}}");
             return result;
         }
         const auto first = value.begin();
@@ -229,8 +235,77 @@ public:
                 range("z", result.z);
                 if (body.contains("cells")) result.cells = static_cast<int>(number(body["cells"], at + "/cells", 1, 256).value_or(32));
             }
+        } else if (kind == "cloud") {
+            result.kind = MeshKind::cloud;
+            result.cloud = cloud(body, at);
         } else {
-            problem(at, std::format("`{}` is not a mesh (box, sphere, cylinder, surface, axes, gltf)", kind));
+            problem(at, std::format("`{}` is not a mesh (box, sphere, cylinder, surface, axes, gltf, cloud)", kind));
+        }
+        return result;
+    }
+
+    // Points of light on a form.
+    CloudSpec cloud(const Json& value, const std::string& where) {
+        CloudSpec result;
+        if (!value.is_object() || !value.contains("form")) {
+            problem(where, "a cloud is {\"form\": {\"sphere\": 1}, \"count\": 20000, \"size\": 0.012, \"color\": [\"#4488ff\", \"#ff66aa\"], \"light\": 1}");
+            return result;
+        }
+        keys(value, where, {"form", "count", "size", "color", "light", "seed"});
+        result.form = form(value["form"], where + "/form");
+        if (value.contains("count")) result.count = static_cast<std::uint32_t>(number(value["count"], where + "/count", 1, 1'000'000).value_or(20000));
+        if (value.contains("size")) result.size = number(value["size"], where + "/size", 1e-5, 1e3).value_or(0.012);
+        if (value.contains("light")) result.light = number(value["light"], where + "/light", 0, 1e3).value_or(1);
+        if (value.contains("seed")) result.seed = static_cast<std::uint64_t>(number(value["seed"], where + "/seed", 0, 9e15).value_or(1));
+        if (value.contains("color")) {
+            const Json& both = value["color"];
+            if (both.is_array() && both.size() == 2) {
+                result.low = color(both[0], where + "/color/0").value_or(result.low);
+                result.high = color(both[1], where + "/color/1").value_or(result.high);
+            } else if (const auto one = color(both, where + "/color")) {
+                result.low = result.high = *one;
+            }
+        }
+        return result;
+    }
+    FormSpec form(const Json& value, const std::string& where) {
+        FormSpec result;
+        if (!value.is_object() || value.size() != 1) {
+            problem(where, "one form: {\"sphere\": r}, {\"ball\": r}, {\"torus\": [r, tube]}, {\"box\": [w, h, d]}, {\"ring\": [r, width]}, {\"surface\": {\"y\": …}}, {\"text\": \"…\"} or {\"character\": \"node\"}");
+            return result;
+        }
+        const std::string kind = value.begin().key();
+        const Json& body = value.begin().value();
+        const std::string at = where + "/" + kind;
+        using Kind = FormSpec::Kind;
+        if (kind == "sphere" || kind == "ball") {
+            result.kind = kind == "sphere" ? Kind::sphere : Kind::ball;
+            result.radius = number(body, at, 1e-4, 1e4).value_or(1);
+        } else if (kind == "torus" || kind == "ring") {
+            result.kind = kind == "torus" ? Kind::torus : Kind::ring;
+            if (const auto both = pair(body, at, 0, 1e4)) result.radius = both->x, result.tube = both->y;
+        } else if (kind == "box") {
+            result.kind = Kind::box;
+            result.size = triple(body, at, 1e-4, 1e4).value_or(Vec3{1, 1, 1});
+        } else if (kind == "surface") {
+            result.kind = Kind::surface;
+            if (body.is_object() && body.contains("travel")) result.travel = pair(body["travel"], at + "/travel", -1e3, 1e3).value_or(Vec2{});
+            Json still = body;
+            if (still.is_object()) still.erase("travel");
+            const MeshSpec made = mesh(Json{{"surface", std::move(still)}}, where);
+            result.data = made.data, result.x = made.x, result.z = made.z;
+        } else if (kind == "text") {
+            result.kind = Kind::text;
+            const bool whole = body.is_object();
+            if (whole) keys(body, at, {"text", "height"});
+            if (auto words = text(whole && body.contains("text") ? body["text"] : body, at)) result.data = *words;
+            if (whole && body.contains("height")) result.size.y = number(body["height"], at + "/height", 1e-3, 1e4).value_or(1);
+            if (!extensions.text) problem(at, "words are set by a host with fonts (hanim.studio: `hanim document.check`)");
+        } else if (kind == "character") {
+            result.kind = Kind::character;
+            if (auto node = text(body, at)) result.data = *node, bodies.emplace_back(at, *node);
+        } else {
+            problem(at, std::format("`{}` is not a form (sphere, ball, torus, box, ring, surface, text, character)", kind));
         }
         return result;
     }
@@ -360,7 +435,7 @@ public:
                 problem(at, "a node is {\"id\": …, \"mesh\": …, \"color\": …, \"at\": [x, y, z]}");
                 continue;
             }
-            keys(node, at, {"id", "mesh", "character", "color", "roughness", "metallic", "at", "rotation", "scale"});
+            keys(node, at, {"id", "mesh", "character", "color", "roughness", "metallic", "glow", "hidden", "at", "rotation", "scale"});
             NodeSpec made;
             if (node.contains("id")) {
                 made.id = text(node["id"], at + "/id").value_or("");
@@ -385,6 +460,13 @@ public:
             }
             if (node.contains("color")) made.color = color(node["color"], at + "/color").value_or(made.color);
             if (node.contains("roughness")) made.roughness = number(node["roughness"], at + "/roughness", 0, 1).value_or(0.6);
+            if (node.contains("glow")) made.glow = number(node["glow"], at + "/glow", 0, 1000).value_or(0);
+            if (node.contains("hidden")) made.hidden = flag(node["hidden"], at + "/hidden");
+            if (made.mesh.kind == MeshKind::cloud) {
+                clouds.insert(made.id);
+                if (!node.contains("color")) made.color = {1, 1, 1, 1};  // what its own colours are lit by
+            }
+            if (made.character) characters.insert(made.id);
             if (node.contains("metallic")) made.metallic = number(node["metallic"], at + "/metallic", 0, 1).value_or(0);
             if (node.contains("at")) made.at = triple(node["at"], at + "/at", -1e5, 1e5).value_or(Vec3{});
             if (node.contains("rotation")) made.rotation = rotation(node["rotation"], at + "/rotation").value_or(Rotation{});
@@ -394,6 +476,8 @@ public:
         // What characters look at and reach for, once every node is read; never what they are part of.
         for (const auto& [place, node] : goals)
             if (!node.empty() && !nodes.contains(node)) problem(place, std::format("no node `{}` in the world", node));
+        for (const auto& [place, node] : bodies)
+            if (!characters.contains(node)) problem(place, std::format("no node `{}` with a character in the world", node));
         for (std::size_t index = 0; index < result.nodes.size(); ++index)
             for (const auto& [place, node] : goals)
                 if (node == result.nodes[index].id && place.starts_with(std::format("{}/nodes/{}/", where, index))) problem(place, std::format("`{}` is the character itself: name another node, or a place [x, y, z]", node));
@@ -420,7 +504,7 @@ public:
     ShapeSpec shape(const Json& value, const std::string& where) {
         ShapeSpec result;
         if (!value.is_object() || value.size() != 1) {
-            problem(where, "one shape: {\"rect\": [w, h]}, {\"circle\": r}, {\"ellipse\": [rx, ry]}, {\"polygon\": [[x, y], …]}, {\"star\": {…}}, {\"path\": \"M…\"}, {\"formula\": {…}} or {\"graph\": {…}}");
+            problem(where, "one shape: {\"rect\": [w, h]}, {\"circle\": r}, {\"ellipse\": [rx, ry]}, {\"polygon\": [[x, y], …]}, {\"star\": {…}}, {\"path\": \"M…\"}, {\"text\": \"words\"}, {\"formula\": {…}} or {\"graph\": {…}}");
             return result;
         }
         const auto first = value.begin();
@@ -541,7 +625,7 @@ public:
                 }
             }
         } else {
-            problem(at, std::format("`{}` is not a shape (rect, circle, ellipse, polygon, star, path, formula, graph)", kind));
+            problem(at, std::format("`{}` is not a shape (rect, circle, ellipse, polygon, star, path, text, formula, graph)", kind));
         }
         return result;
     }
@@ -552,7 +636,7 @@ public:
             problem(where, "an object: {\"id\": …, \"shape\": …, \"fill\": …}");
             return result;
         }
-        keys(value, where, {"id", "shape", "fill", "stroke", "at", "rotation", "scale", "hidden"});
+        keys(value, where, {"id", "shape", "fill", "stroke", "at", "rotation", "scale", "hidden", "pinned"});
         if (value.contains("id")) {
             result.id = text(value["id"], where + "/id").value_or("");
             if (!result.id.empty() && !std::ranges::all_of(result.id, [](char c) {
@@ -562,9 +646,17 @@ public:
         } else {
             problem(where, "an object has an id");
         }
-        if (value.contains("shape")) result.shape = shape(value["shape"], where + "/shape");
-        else problem(where, "an object has a shape");
-        if (value.contains("fill")) result.fill = color(value["fill"], where + "/fill");
+        if (!value.contains("shape")) problem(where, "an object has a shape");
+        else if (value["shape"].is_object() && value["shape"].size() == 1 && value["shape"].contains("text")) result.shape.kind = ShapeKind::path;  // its outlines: `pieces`
+        else result.shape = shape(value["shape"], where + "/shape");
+        if (value.contains("fill")) {
+            if (value["fill"].is_object()) {
+                result.gradient = gradient(value["fill"], where + "/fill");
+                if (!result.gradient->stops.empty()) result.fill = result.gradient->stops.front().second;
+            } else {
+                result.fill = color(value["fill"], where + "/fill");
+            }
+        }
         if (value.contains("stroke")) {
             const auto& stroke = value["stroke"];
             if (!stroke.is_object() || !stroke.contains("color")) {
@@ -586,6 +678,200 @@ public:
             if (!value["hidden"].is_boolean()) problem(where + "/hidden", "true or false");
             else result.hidden = value["hidden"].get<bool>();
         }
+        if (value.contains("pinned")) result.pinned = flag(value["pinned"], where + "/pinned");
+        if (result.gradient && (result.shape.kind == ShapeKind::formula || result.shape.kind == ShapeKind::graph)) problem(where + "/fill", "a formula and a graph are filled with a colour");
+        return result;
+    }
+    bool flag(const Json& value, const std::string& where) {
+        if (!value.is_boolean()) problem(where, "true or false");
+        return value.is_boolean() && value.get<bool>();
+    }
+    GradientSpec gradient(const Json& value, const std::string& where) {
+        GradientSpec result;
+        keys(value, where, {"linear", "radial", "stops"});
+        if (value.contains("linear") == value.contains("radial")) {
+            problem(where, "a fill between colours: {\"linear\": [[x, y], [x, y]], \"stops\": [\"#ff6600\", \"#ff2266\"]}, or {\"radial\": [x, y, r], …}");
+        } else if (value.contains("linear")) {
+            const Json& ends = value["linear"];
+            if (!ends.is_array() || ends.size() != 2) problem(where + "/linear", "its two ends: [[x, y], [x, y]]");
+            else result.from = pair(ends[0], where + "/linear/0", -1e5, 1e5).value_or(Vec2{}), result.to = pair(ends[1], where + "/linear/1", -1e5, 1e5).value_or(Vec2{1, 0});
+        } else if (const auto about = triple(value["radial"], where + "/radial", -1e5, 1e5)) {
+            result.radial = true, result.from = {about->x, about->y}, result.radius = std::max(about->z, 1e-3);
+        }
+        const Json stops = value.contains("stops") ? value["stops"] : Json::array();
+        if (!stops.is_array() || stops.size() < 2 || stops.size() > 16) {
+            problem(where + "/stops", "two colours or more (16 at most): [\"#ff6600\", \"#ff2266\"], or each with its place: [[0, \"#ff6600\"], [1, \"#ff2266\"]]");
+            return result;
+        }
+        for (std::size_t index = 0; index < stops.size(); ++index) {
+            const std::string at = std::format("{}/stops/{}", where, index);
+            const bool placed = stops[index].is_array() && stops[index].size() == 2;
+            const double offset = placed ? number(stops[index][0], at + "/0", 0, 1).value_or(0) : static_cast<double>(index) / static_cast<double>(stops.size() - 1);
+            result.stops.emplace_back(offset, color(placed ? stops[index][1] : stops[index], placed ? at + "/1" : at).value_or(Rgba{1, 1, 1, 1}));
+        }
+        return result;
+    }
+    // An object as it is made: itself, or a text's outlines — one path, or one object a letter or a word.
+    std::vector<ObjectSpec> pieces(const Json& value, const std::string& where) {
+        ObjectSpec whole = object(value, where);
+        if (!value.is_object() || !value.contains("shape") || !value["shape"].is_object() || !value["shape"].contains("text") || value["shape"].size() != 1) return {std::move(whole)};
+        const Json& body = value["shape"]["text"];
+        const std::string at = where + "/shape/text";
+        TextSpec spec;
+        if (body.is_object()) {
+            keys(body, at, {"text", "size", "weight", "spacing", "split", "align"});
+            if (body.contains("text")) spec.text = text(body["text"], at + "/text").value_or("");
+            else problem(at, "a text has its `text`");
+            if (body.contains("size")) spec.size = number(body["size"], at + "/size", 1, 4000).value_or(48);
+            if (body.contains("weight")) spec.weight = number(body["weight"], at + "/weight", 100, 900).value_or(600);
+            if (body.contains("spacing")) spec.spacing = number(body["spacing"], at + "/spacing", -1e3, 1e3).value_or(0);
+            const auto one_of = [&](const char* key, std::span<const std::string_view> words) -> std::size_t {
+                const std::string said = body[key].is_string() ? body[key].get<std::string>() : std::string();
+                const auto found = std::ranges::find(words, std::string_view(said));
+                if (found == words.end()) problem(std::format("{}/{}", at, key), std::format("one of {}", words));
+                return found == words.end() ? 0 : static_cast<std::size_t>(found - words.begin());
+            };
+            constexpr std::array<std::string_view, 3> splits{"none", "letters", "words"}, aligns{"centre", "left", "right"};
+            if (body.contains("split")) spec.split = static_cast<TextSpec::Split>(one_of("split", splits));
+            if (body.contains("align")) spec.align = static_cast<TextSpec::Align>(one_of("align", aligns));
+        } else {
+            spec.text = text(body, at).value_or("");
+        }
+        if (spec.text.empty()) return {std::move(whole)};
+        if (!extensions.text) {
+            problem(at, "words are set by a host with fonts (hanim.studio: `hanim document.check`); here, draw them as a path");
+            return {std::move(whole)};
+        }
+        auto set = extensions.text(spec);
+        if (!set || set->empty()) {
+            problem(at, set ? std::string("the text draws nothing") : set.error());
+            return {std::move(whole)};
+        }
+        whole.shape = {};
+        whole.shape.kind = ShapeKind::path;
+        if (spec.split == TextSpec::Split::none) {
+            whole.shape.data = std::move(set->front().path);
+            return {std::move(whole)};
+        }
+        std::vector<ObjectSpec> out;
+        auto& group = groups[whole.id];
+        const double cosine = std::cos(whole.rotation), sine = std::sin(whole.rotation);
+        for (std::size_t index = 0; index < set->size(); ++index) {
+            ObjectSpec one = whole;
+            one.id = std::format("{}.{}", whole.id, index);
+            one.shape.data = std::move((*set)[index].path);
+            const Vec2 scaled{(*set)[index].at.x * whole.scale.x, (*set)[index].at.y * whole.scale.y};
+            const Vec2 offset{scaled.x * cosine - scaled.y * sine, scaled.x * sine + scaled.y * cosine};
+            one.at = {whole.at.x + offset.x, whole.at.y + offset.y};
+            // One gradient over the text: each piece has its part of it.
+            if (one.gradient)
+                for (Vec2* point : {&one.gradient->from, &one.gradient->to}) *point = {point->x - (*set)[index].at.x, point->y - (*set)[index].at.y};
+            group.emplace_back(one.id, offset);
+            out.push_back(std::move(one));
+        }
+        return out;
+    }
+    EmitterSpec emitter(const Json& value, const std::string& where, const std::set<std::string>& objects) {
+        EmitterSpec result;
+        if (!value.is_object()) {
+            problem(where, "an emitter: {\"at\": [x, y], \"count\": 60, \"speed\": 400, \"life\": 0.8, …}");
+            return result;
+        }
+        keys(value, where, {"id", "at", "on", "start", "for", "until", "count", "rate", "life", "speed", "direction", "cone", "gravity", "drag", "scatter", "size", "color", "seed", "light", "under", "pinned"});
+        Emitter& made = result.emitter;
+        made = {.seed = 1, .cone = std::numbers::pi, .speed = 300, .count = 40, .life = 0.8, .gravity = {0, 0, 0}, .size_from = 5, .size_to = 0};
+        const auto named = [&](const char* key, std::string& into) {
+            if (!value.contains(key)) return;
+            into = text(value[key], std::format("{}/{}", where, key)).value_or("");
+            if (!into.empty() && (!objects.contains(into) || groups.contains(into))) problem(std::format("{}/{}", where, key), std::format("no object `{}`", into));
+        };
+        if (value.contains("id")) result.id = text(value["id"], where + "/id").value_or("");
+        named("on", result.on), named("under", result.under);
+        if (value.contains("at"))
+            if (const auto at = pair(value["at"], where + "/at", -1e5, 1e5)) made.at = {at->x, at->y, 0};
+        if (value.contains("scatter"))
+            if (const auto box = pair(value["scatter"], where + "/scatter", 0, 1e5)) made.scatter = {box->x, box->y, 0};
+        if (value.contains("start")) {
+            if (value["start"].is_string()) result.marker = value["start"].get<std::string>();
+            else made.start = number(value["start"], where + "/start", 0, 3600).value_or(0);
+        }
+        if (value.contains("until")) result.until = number(value["until"], where + "/until", 0, 3600);
+        // A number, or a number and how far it varies.
+        const auto spread = [&](const char* key, double low, double high, double& mean, double& varies) {
+            if (!value.contains(key)) return;
+            const std::string at = std::format("{}/{}", where, key);
+            if (value[key].is_array()) {
+                if (const auto both = pair(value[key], at, low, high)) mean = both->x, varies = both->y;
+            } else if (const auto one = number(value[key], at, low, high)) {
+                mean = *one, varies = 0;
+            }
+        };
+        spread("life", 0, 600, made.life, made.life_spread), spread("speed", 0, 1e5, made.speed, made.speed_spread);
+        if (value.contains("size")) {
+            if (value["size"].is_array()) {
+                if (const auto both = pair(value["size"], where + "/size", 0, 1e4)) made.size_from = both->x, made.size_to = both->y;
+            } else {
+                made.size_from = made.size_to = number(value["size"], where + "/size", 0, 1e4).value_or(5);
+            }
+        }
+        const double way = (value.contains("direction") ? number(value["direction"], where + "/direction", -36000, 36000).value_or(-90) : -90) * degrees;
+        made.direction = {std::cos(way), std::sin(way), 0};
+        if (value.contains("cone")) made.cone = number(value["cone"], where + "/cone", 0, 180).value_or(180) * degrees;
+        if (value.contains("gravity"))
+            if (const auto pull = pair(value["gravity"], where + "/gravity", -1e5, 1e5)) made.gravity = {pull->x, pull->y, 0};
+        if (value.contains("drag")) made.drag = number(value["drag"], where + "/drag", 0, 100).value_or(0);
+        if (value.contains("seed")) made.seed = static_cast<std::uint64_t>(number(value["seed"], where + "/seed", 0, 9e15).value_or(1));
+        if (value.contains("rate")) made.rate = number(value["rate"], where + "/rate", 0, 1e5).value_or(0), made.count = 0;
+        if (value.contains("for")) made.count = static_cast<std::uint32_t>(std::lround(made.rate * number(value["for"], where + "/for", 0, 3600).value_or(1)));
+        if (value.contains("count")) made.count = static_cast<std::uint32_t>(number(value["count"], where + "/count", 0, 100000).value_or(40));
+        if (value.contains("color")) {
+            const Json& both = value["color"];
+            if (both.is_array() && both.size() == 2) {
+                made.color_from = color(both[0], where + "/color/0").value_or(made.color_from);
+                made.color_to = color(both[1], where + "/color/1").value_or(made.color_to);
+            } else if (const auto one = color(both, where + "/color")) {
+                made.color_from = made.color_to = *one;
+                made.color_to.a = 0;
+            }
+        }
+        if (value.contains("light")) result.light = flag(value["light"], where + "/light");
+        if (value.contains("pinned")) result.pinned = flag(value["pinned"], where + "/pinned");
+        if (!value.contains("at") && !value.contains("on")) problem(where, "an emitter is somewhere: `at` [x, y], or `on` an object");
+        return result;
+    }
+    LookSpec look(const Json& value, const std::string& where) {
+        LookSpec result;
+        if (!value.is_object()) {
+            problem(where, "a look: {\"bloom\": {\"threshold\": 0.8, \"radius\": 24, \"strength\": 0.6}, \"shutter\": {\"angle\": 180, \"samples\": 8}, \"exposure\": 1, \"vignette\": 0.2, \"rate\": 60}");
+            return result;
+        }
+        keys(value, where, {"bloom", "shutter", "exposure", "vignette", "rate"});
+        if (value.contains("bloom")) {
+            const Json& bloom = value["bloom"];
+            if (!bloom.is_object()) problem(where + "/bloom", "{\"threshold\": 0.8, \"radius\": 24, \"strength\": 0.6}");
+            else {
+                keys(bloom, where + "/bloom", {"threshold", "radius", "strength"});
+                result.bloom_radius = bloom.contains("radius") ? number(bloom["radius"], where + "/bloom/radius", 0, 400).value_or(24) : 24;
+                if (bloom.contains("threshold")) result.bloom_threshold = number(bloom["threshold"], where + "/bloom/threshold", 0, 100).value_or(0.8);
+                if (bloom.contains("strength")) result.bloom_strength = number(bloom["strength"], where + "/bloom/strength", 0, 10).value_or(0.6);
+            }
+        }
+        if (value.contains("shutter")) {
+            const Json& shutter = value["shutter"];
+            Shutter made{.angle = 180, .samples = 8};
+            if (!shutter.is_object()) problem(where + "/shutter", "{\"angle\": 180, \"samples\": 8}: open for half a frame, looked at eight times");
+            else {
+                keys(shutter, where + "/shutter", {"angle", "samples", "softness", "phase"});
+                if (shutter.contains("angle")) made.angle = number(shutter["angle"], where + "/shutter/angle", 0, 720).value_or(180);
+                if (shutter.contains("samples")) made.samples = static_cast<std::uint32_t>(number(shutter["samples"], where + "/shutter/samples", 1, 64).value_or(8));
+                if (shutter.contains("softness")) made.softness = number(shutter["softness"], where + "/shutter/softness", 0, 0.5).value_or(0);
+                if (shutter.contains("phase")) made.phase = number(shutter["phase"], where + "/shutter/phase", -720, 720).value_or(0);
+            }
+            result.shutter = made;
+        }
+        if (value.contains("exposure")) result.exposure = number(value["exposure"], where + "/exposure", 0.01, 100).value_or(1);
+        if (value.contains("vignette")) result.vignette = number(value["vignette"], where + "/vignette", 0, 1).value_or(0);
+        if (value.contains("rate")) result.rate = number(value["rate"], where + "/rate", 1, 1000).value_or(60);
         return result;
     }
     // A scale: one factor for both axes, or [x, y].
@@ -617,6 +903,28 @@ public:
             return result;
         }
         result.kind = found->first;
+        // A text split into letters or words: the step each takes, one after another.
+        if (const auto group = value.contains("object") && value["object"].is_string() ? groups.find(value["object"].get<std::string>()) : groups.end(); group != groups.end()) {
+            if (result.kind == StepKind::morph || result.kind == StepKind::swap) {
+                problem(where, std::format("`{}` is of one shape: a text that is not split", name));
+                return result;
+            }
+            Json one = value;
+            result.kind = StepKind::stagger;
+            result.step = seconds(one.contains("each") ? number(one["each"], where + "/each", 0, 10).value_or(0.04) : 0.04);
+            one.erase("each");
+            const std::size_t said = problems.size();
+            for (const auto& [id, offset] : group->second) {
+                one["object"] = id;
+                StepSpec made = step(one, where, objects, depth + 1);
+                if (made.kind == StepKind::move_to || made.kind == StepKind::arc_to) made.vector = {made.vector.x + offset.x, made.vector.y + offset.y};
+                made.where.clear();  // the text's step is the document's
+                result.items.push_back(std::move(made));
+                if (problems.size() > said) break;  // the same of every letter
+            }
+            return result;
+        }
+        if (value.contains("each")) problem(where + "/each", "`each` is how long after one another a text's letters take a step: its shape says `split`: \"letters\" or \"words\"");
         const auto object_of = [&](std::string_view key) {
             if (!value.contains(key)) {
                 problem(where, std::format("`{}` names its {}", name, key));
@@ -624,6 +932,7 @@ public:
             }
             auto id = text(value[key], std::format("{}/{}", where, key)).value_or("");
             if (!id.empty() && !objects.contains(id)) problem(std::format("{}/{}", where, key), std::format("no object `{}`", id));
+            else if (groups.contains(id)) problem(std::format("{}/{}", where, key), std::format("`{}` is a text split into letters: many objects", id));
             return id;
         };
         const auto timing = [&] {
@@ -823,6 +1132,15 @@ public:
             timing();
             break;
         }
+        case StepKind::camera_to:
+            keys(value, where, {"do", "at", "look", "fov", "duration", "ease"});
+            if (!value.contains("at")) problem(where, "`camera_to` says where the camera goes: `at` [x, y, z], and what it looks at there: `look`");
+            else result.point = triple(value["at"], where + "/at", -1e5, 1e5).value_or(Vec3{});
+            if (value.contains("look")) result.look = triple(value["look"], where + "/look", -1e5, 1e5);
+            if (value.contains("fov"))
+                if (const auto angle = number(value["fov"], where + "/fov", 1, 170)) result.field_of_view = *angle * degrees;
+            timing();
+            break;
         case StepKind::camera_orbit:
             keys(value, where, {"do", "around", "radius", "from", "turn", "height", "duration", "ease"});
             if (value.contains("around")) result.point = triple(value["around"], where + "/around", -1e5, 1e5).value_or(Vec3{});
@@ -843,6 +1161,35 @@ public:
                 if (!value["keep_framing"].is_boolean()) problem(where + "/keep_framing", "true or false");
                 else result.keep_framing = value["keep_framing"].get<bool>();
             }
+            timing();
+            break;
+        case StepKind::flow_to:
+            keys(value, where, {"do", "node", "form", "swirl", "sweep", "duration", "ease"});
+            if (!value.contains("node") || !value.contains("form")) {
+                problem(where, "`flow_to` names a cloud's `node` and the `form` its points flow to");
+            } else {
+                result.node = text(value["node"], where + "/node").value_or("");
+                if (!result.node.empty() && !clouds.contains(result.node)) problem(where + "/node", std::format("no cloud `{}` in the world", result.node));
+                result.form = form(value["form"], where + "/form");
+                if (result.form.kind == FormSpec::Kind::character && !characters.contains(result.form.data)) problem(where + "/form", std::format("no node `{}` with a character in the world", result.form.data));
+            }
+            if (value.contains("swirl")) result.swirl = number(value["swirl"], where + "/swirl", -100, 100).value_or(0);
+            if (value.contains("sweep")) result.sweep = number(value["sweep"], where + "/sweep", 0, 0.95).value_or(0.4);
+            timing();
+            break;
+        case StepKind::view_to:
+            keys(value, where, {"do", "at", "zoom", "degrees", "duration", "ease"});
+            if (!value.contains("at")) problem(where, "`view_to` says what it looks at: `at` [x, y], and its `zoom`");
+            else result.vector = pair(value["at"], where + "/at", -1e5, 1e5).value_or(Vec2{});
+            result.radius = value.contains("zoom") ? number(value["zoom"], where + "/zoom", 1e-3, 1e3).value_or(1) : 1;
+            if (value.contains("degrees")) result.number = number(value["degrees"], where + "/degrees", -36000, 36000).value_or(0) * degrees;
+            timing();
+            break;
+        case StepKind::rewind:
+            keys(value, where, {"do", "to", "duration", "ease"});
+            if (!value.contains("to")) problem(where, "`rewind` says how far back time goes: `to` a marker, or a moment in seconds");
+            else if (value["to"].is_string()) result.name = value["to"].get<std::string>();
+            else result.from = number(value["to"], where + "/to", 0, 3600).value_or(0);
             timing();
             break;
         case StepKind::reorder:
@@ -932,7 +1279,7 @@ std::expected<Document, Problems> read(std::string_view text, const Extensions& 
     Reader reader{extensions};
     Document document;
     if (!root.is_object()) return std::unexpected(Problems{{"", "a document is an object: {\"version\": 1, \"objects\": […], \"program\": {…}}"}});
-    reader.keys(root, "", {"$schema", "version", "size", "background", "objects", "world", "program"});
+    reader.keys(root, "", {"$schema", "version", "size", "background", "objects", "emitters", "look", "world", "program"});
     if (!root.contains("version") || !root["version"].is_number_integer() || root["version"].get<int>() != 1)
         reader.problem("/version", "this reads version 1");
     if (root.contains("size")) {
@@ -950,11 +1297,22 @@ std::expected<Document, Problems> read(std::string_view text, const Extensions& 
         reader.problem("/objects", "256 objects at most");
     } else {
         for (std::size_t index = 0; index < root["objects"].size(); ++index) {
-            auto object = reader.object(root["objects"][index], std::format("/objects/{}", index));
-            if (!object.id.empty() && !ids.insert(object.id).second) reader.problem(std::format("/objects/{}/id", index), std::format("`{}` twice", object.id));
-            document.objects.push_back(std::move(object));
+            for (ObjectSpec& object : reader.pieces(root["objects"][index], std::format("/objects/{}", index))) {
+                if (!object.id.empty() && !ids.insert(object.id).second) reader.problem(std::format("/objects/{}/id", index), std::format("`{}` twice", object.id));
+                document.objects.push_back(std::move(object));
+            }
         }
+        for (const auto& [id, letters] : reader.groups)
+            if (!ids.insert(id).second) reader.problem("/objects", std::format("`{}` twice", id));
+        if (document.objects.size() > 1024) reader.problem("/objects", std::format("{} objects, the letters of its texts among them: 1024 at most", document.objects.size()));
     }
+    if (root.contains("emitters")) {
+        if (!root["emitters"].is_array() || root["emitters"].size() > 64) reader.problem("/emitters", "a list of emitters, 64 at most");
+        else
+            for (std::size_t index = 0; index < root["emitters"].size(); ++index)
+                document.emitters.push_back(reader.emitter(root["emitters"][index], std::format("/emitters/{}", index), ids));
+    }
+    if (root.contains("look")) document.look = reader.look(root["look"], "/look");
     if (!root.contains("program")) reader.problem("/program", "a document has its program: one step");
     else document.program = reader.step(root["program"], "/program", ids, 0);
     if (!reader.problems.empty()) return std::unexpected(std::move(reader.problems));

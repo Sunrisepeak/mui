@@ -78,6 +78,7 @@ enum class ProgramError : std::uint8_t {
 struct ProgramWhere {
     std::size_t node = invalid_program_index, track = invalid_program_index, segment = invalid_program_index;
     std::size_t scope = invalid_program_index;
+    std::string label;  // the author's name for that node, or for the nearest above it that has one (`labelled`)
 };
 [[nodiscard]] std::string describe_where(const ProgramWhere& where);
 using ProgramFailure = mlibs::error::Error<ProgramError, ProgramWhere>;

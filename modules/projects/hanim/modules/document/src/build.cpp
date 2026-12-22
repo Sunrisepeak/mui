@@ -178,8 +178,13 @@ struct Builder {
         case StepKind::turn_through: return anim::turn_through(part(*world, step.node), step.turns, step.duration.value_or(seconds(1)));
         // The camera's course is the studio's (Studio::camera): the program holds its time.
         case StepKind::camera_orbit: return wait(step.duration.value_or(seconds(4)));
+        case StepKind::camera_to:
         case StepKind::camera_dolly:
-        case StepKind::camera_look: return wait(step.duration.value_or(seconds(1.5)));
+        case StepKind::camera_look:
+        // … as are a cloud's points; the plane's view and time turned back are the stage's (`Stage`).
+        case StepKind::flow_to:
+        case StepKind::view_to: return wait(step.duration.value_or(seconds(1.5)));
+        case StepKind::rewind: return wait(step.duration.value_or(seconds(2)));
         case StepKind::reorder: {
             std::vector<ObjectInput> moving;
             for (const auto& id : step.objects) moving.emplace_back(ref(id));
@@ -355,30 +360,6 @@ Cast Cast::of(const Document& document, std::span<const ObjectRef> refs, const P
     return cast;
 }
 
-std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef playback, const Cast& cast, seconds time, mrender::DisplayList& list) {
-    list.clear();
-    for (std::size_t index = 0; index < cast.track_of.size(); ++index) {
-        if (!cast.track_of[index] || !cast.on_stage(index, time)) continue;
-        const auto frame = engine.frame(playback, *cast.track_of[index]);
-        if (!frame || !frame->animation) return std::unexpected(frame ? std::string("no frame") : frame.error().text());
-        auto bound = bindings_.find(frame->segment_index);
-        if (bound == bindings_.end()) {
-            auto made = frame->effects ? vector_render::PreparedVector::bind(*frame->animation, *frame->effects) : vector_render::PreparedVector::bind(*frame->animation);
-            if (!made) return std::unexpected("it cannot be drawn: " + made.error().text());
-            bound = bindings_.emplace(frame->segment_index, std::move(*made)).first;
-        }
-        const auto needs = bound->second.requirements();
-        world_.resize(std::max(world_.size(), needs.world_transforms));
-        parameters_.resize(std::max(parameters_.size(), needs.backend_parameters));
-        layers_.resize(std::max(layers_.size(), needs.effect_layers));
-        list.begin_node(static_cast<std::uint32_t>(index + 1));
-        const auto recorded = bound->second.record(frame->geometry, frame->effect_values, list, {&recording_, world_, parameters_, layers_});
-        if (!recorded) return std::unexpected("drawing failed: " + recorded.error().text());
-        list.end_node();
-    }
-    return {};
-}
-
 std::expected<Player, Problems> Player::open(Document document, const Extensions& extensions) {
     auto engine = Engine::make();
     if (!engine) return std::unexpected(Problems{{"", "no engine: " + engine.error().text()}});
@@ -392,15 +373,22 @@ std::expected<Player, Problems> Player::open(Document document, const Extensions
     if (!playback) return std::unexpected(Problems{{"/program", playback.error().text()}});
     player.playback_ = *playback;
     if (auto paused = player.engine_.pause(player.playback_); !paused) return std::unexpected(Problems{{"/program", paused.error().text()}});
-    player.cast_ = Cast::of(player.document_, built->refs, player.plan_);
+    const Stage::Seek seek = [&player](seconds at) { return player.seek(at); };
+    auto stage = Stage::of(player.document_, built->refs, player.plan_, player.engine_, player.playback_, seek);
+    if (!stage) return std::unexpected(std::move(stage.error()));
+    player.stage_ = std::move(*stage);
     return player;
 }
 
-std::expected<void, std::string> Player::record(seconds time, mrender::DisplayList& list) {
+std::expected<void, std::string> Player::seek(seconds time) {
     const seconds end = plan_.duration();
     const seconds at = std::isfinite(end.count()) ? std::clamp(time, seconds(0), end) : std::max(time, seconds(0));
     if (auto sought = engine_.seek(playback_, at); !sought) return std::unexpected(sought.error().text());
-    return recorder_.record(engine_, playback_, cast_, at, list);
+    return {};
+}
+
+std::expected<void, std::string> Player::record(seconds time, mrender::DisplayList& list) {
+    return recorder_.record(engine_, playback_, stage_, time, [this](seconds at) { return seek(at); }, list);
 }
 
 }  // namespace hanim::document

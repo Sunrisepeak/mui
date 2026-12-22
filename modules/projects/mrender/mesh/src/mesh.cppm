@@ -641,6 +641,9 @@ public:
     };
     // `colour` becomes rgba8, sRGB, `width` × `height`. With no radius it is the light through the curve.
     Told show(std::span<const Vec3> light, int width, int height, const Bloom& bloom, std::vector<std::uint8_t>& colour, const Tone& tone = {});
+    // What of the light spreads, and nothing shown: `spread()` until the next call — for a caller that adds several, each
+    // wider and fainter, before one `show` with no radius.
+    Told gather(std::span<const Vec3> light, int width, int height, const Bloom& bloom);
     [[nodiscard]] std::span<const Vec3> spread() const noexcept { return spread_; }  // the last frame's, before `strength`
 
 private:

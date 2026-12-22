@@ -28,6 +28,19 @@ export default defineOps({
       keywords: "new create template start sample format schema",
     },
     {
+      name: "document.format",
+      effect: "read",
+      summary: "What a document is made of, a part at a time: without `part` the parts, a line each; with one, that part whole and an example of it that reads",
+      params: [
+        { name: "part", type: "string", doc: "shapes, text, fill, composing, moves, entrances, cues, ease, emitters, look, stage, world, cloud, character, document", optional: true },
+      ],
+      result: "json",
+      cost: "instant",
+      examples: [{ op: "document.format" }, { op: "document.format", part: "moves" }],
+      keywords: "schema reference syntax fields steps recipes shapes easing help language",
+      next: [{ why: "a whole document to begin from", request: { op: "document.example", name: "bounce" } }],
+    },
+    {
       name: "document.check",
       effect: "read",
       summary: "The document's plan (duration, tracks, segments, markers, stage size) and the operations it took, or every problem at its JSON pointer (syntax at line and column)",
@@ -243,7 +256,7 @@ export default defineOps({
     {
       name: "make-an-animation",
       summary: "Make an animation: begin from an example, write the document, check it, render it to a file",
-      doc: "A document is JSON: `version` 1, `size` [width, height], `background`, `objects` (each an `id`, a `shape`, a `fill` or a `stroke`, `at` its centre in pixels) and one `program` of steps: `{\"do\":\"sequence\",\"items\":[…]}` one after another, `parallel` together, `stagger` one start after another; `move_to`, `fade_out` and the rest each with an `object`, a `duration` in seconds and an `ease`. `document.example` gives a whole one to change; `document.check` says every problem at its place and what is there instead; `document.render` with `to` and `fps` writes the animation, `<out>.png` for apng, `<out>.webp`, `<out>.gif`.",
+      doc: "A document is JSON: `version` 1, `size` [width, height], `background`, `objects` (each an `id`, a `shape`, a `fill` or a `stroke`, `at` its centre in pixels) and one `program` of steps: `{\"do\":\"sequence\",\"items\":[…]}` one after another, `parallel` together, `stagger` one start after another; `move_to`, `fade_out` and the rest each with an `object`, a `duration` in seconds and an `ease`. `document.example` gives a whole one to change; `document.format` lists what else a document can say (text, particles, bloom, a world in space, time turned back), each told when asked for; `document.check` says every problem at its place and what is there instead; `document.render` with `to` and `fps` writes the animation, `<out>.png` for apng, `<out>.webp`, `<out>.gif`.",
       steps: [
         { op: "document.example", name: "bounce" },
         { op: "document.check", file: "bounce.animation.xdef.json" },

@@ -283,6 +283,43 @@ UTest cases{"hanim.studio", [] {
         expect(mistyped.front().root()["kind"].text() == "error" && mistyped.front().root()["text"].text().value_or("").contains("bounce")) << mistyped.front().root().dump();
     };
 
+    "the format a part at a time: each part's example reads and opens, and between them they name every step there is"_test = [] {
+        studio::Documents documents(std::filesystem::path{});
+        meng::agent::SubjectSession session({&documents});
+        const auto asked = [&](const std::string& request) {
+            std::string answer;
+            session.request(request, [&](std::string_view record) { if (answer.empty()) answer = record; });
+            return mlibs::json::Document::parse(answer, "record").value();
+        };
+        const auto listed = asked(R"({"op":"document.format"})");
+        const auto parts = listed.root()["data"]["parts"].items();
+        expect(parts.size() >= 14u && listed.root().dump().size() < 2000u) << "a first reading: " << listed.root().dump().size();
+        std::string told;
+        for (const auto& each : parts) {
+            const std::string name = each["part"].text().value_or("");
+            const auto whole = asked(std::format(R"({{"op":"document.format","part":"{}"}})", name));
+            const auto data = whole.root()["data"];
+            told += data.dump();
+            expect(data["told"].text().value_or("").size() > 80u && data.dump().size() < 3600u) << name << ": " << data.dump().size();
+            const auto example = data["example"].text();
+            if (!example) continue;
+            const auto document = hanim::document::read(*example, studio::extensions());
+            expect(fatal(document.has_value())) << name << ": " << hanim::document::to_text(document.error());
+            const auto opened = studio::Studio::open(*document);
+            expect(opened.has_value()) << name << ": " << (opened ? "" : hanim::document::to_text(opened.error()));
+        }
+        for (int kind = 0; kind <= static_cast<int>(hanim::document::StepKind::rewind); ++kind) {
+            const std::string_view step = hanim::document::step_name(static_cast<hanim::document::StepKind>(kind));
+            expect(told.contains(step)) << step << " is told nowhere";
+        }
+        const auto mistyped = asked(R"({"op":"document.format","part":"shape"})");
+        expect(mistyped.root()["kind"].text() == "error" && mistyped.root()["text"].text().value_or("").contains("shapes")) << mistyped.root().dump();
+        // What an agent that knows nothing reads before it writes: the subject, the format's parts and an example — two screens.
+        const auto first = asked(R"({"op":"describe","subject":"document"})"), example = asked(R"({"op":"document.example","name":"bounce"})");
+        expect(first.root().dump().size() + listed.root().dump().size() + example.root().dump().size() < 11000u)
+            << first.root().dump().size() << " + " << listed.root().dump().size() << " + " << example.root().dump().size();
+    };
+
     "at a rate, the frames of its length: two seconds at 30 are 60, one each 1/30 from the start"_test = [] {
         const auto directory = std::filesystem::temp_directory_path() / "hanim-render-rate";
         std::filesystem::remove_all(directory);

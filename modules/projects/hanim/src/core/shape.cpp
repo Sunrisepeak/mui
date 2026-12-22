@@ -285,6 +285,14 @@ std::expected<ShapeMeasure, ShapeMorphError> measure(ShapeContour contour, std::
     return ShapeMeasure{measured.area, {measured.centroid_x, measured.centroid_y}};
 }
 
+bool is_point(ShapeContour contour) noexcept {
+    const double near = 1e-9 * (1 + std::max(std::abs(contour.start.x), std::abs(contour.start.y)));
+    const auto here = [&](Vec2 at) { return std::abs(at.x - contour.start.x) <= near && std::abs(at.y - contour.start.y) <= near; };
+    return std::ranges::all_of(contour.segments, [&](const ShapeSegment& segment) {
+        return here(segment.end) && (segment.verb == ShapeVerb::line || here(segment.control1)) && (segment.verb != ShapeVerb::cubic || here(segment.control2));
+    });
+}
+
 std::expected<std::vector<ContourPair>, ContourPairFailure>
 pair_contours(std::span<const ShapeContour> from, std::span<const ShapeContour> to, const ContourRules& rules) {
     constexpr auto none = ContourPair::none;
@@ -303,11 +311,7 @@ pair_contours(std::span<const ShapeContour> from, std::span<const ShapeContour> 
                 continue;
             }
             // A contour that is one point (a grown contour's first frame) is no contour.
-            if (std::ranges::all_of(view.segments, [&](const ShapeSegment& segment) {
-                    return segment.end == view.start && (segment.verb == ShapeVerb::line || segment.control1 == view.start) &&
-                        (segment.verb != ShapeVerb::cubic || segment.control2 == view.start);
-                }))
-                continue;
+            if (is_point(view)) continue;
             const auto value = measure(view);
             if (!value) return std::unexpected(ContourPairFailure{ContourPairError::measure, from_end, index, value.error()});
             measured.push_back({index, *value, true});

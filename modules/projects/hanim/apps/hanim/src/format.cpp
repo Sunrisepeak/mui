@@ -12,14 +12,20 @@ constexpr std::array parts{
         "`version` 1; `size` [width, height] in pixels, x to the right, y down; `background`; `objects`, drawn in their order; `program`, one step. Beside them, each optional: `emitters`, `look`, `world`. "
         "Every moment is a function of the document and the time. Names are lowercase letters, digits, - and _; colours \"#rrggbb\" or \"#rrggbbaa\"; angles degrees; times seconds.",
         R"json("objects": [{"id": "ball", "shape": {"circle": 24}, "fill": "#ff8a3d", "at": [120, 160]}], "program": {"do": "move_to", "object": "ball", "to": [360, 160], "duration": 1})json"},
+    FormatPart{"film", "what holds a film together: found by looking at films side by side, not known",
+        "One light goes through it — a lamp, `glow` and `reach` — and things answer: letters, points, the air (`look`). A stage in space has a ground, a faint second `cloud` on a low `surface`: what stands on it stands. "
+        "The subject is large: a figure two thirds of the stage high, a word over half of it wide, nothing cut by an edge. A colour says one thing: the term θ in the colour of what is θ (`\\textcolor`), its lines in the picture too. "
+        "A strike is three things: what comes before it, the contact (squashed, a flash, sparks), and what it moves a few frames later. What changes has a shape at every moment: draw the moments between (`document render --at`), five to a change, not its ends. "
+        "The next scene begins in what is left of the last: no empty stage between. A beat still before the next; the last picture held a second.",
+        ""},
     FormatPart{"shapes", "what an object is: rect, circle, ellipse, polygon, star, path, text, formula, graph",
         "One key says the shape, about the object's own origin, which stands `at` [x, y]. `rect` [w, h], or {\"size\", \"radius\"}; `circle` r; `ellipse` [rx, ry]; `polygon` its points; `star` {\"points\", \"outer\", \"inner\"}; "
-        "`path` SVG path data; `formula` {\"latex\", \"size\"}, its origin the start of its baseline; `graph` functions of x on axes, its origin the top left. An object may have `rotation` (degrees), `scale`, `stroke`; "
+        "`path` SVG path data; `formula` {\"latex\", \"size\"}, its origin the start of its baseline, a term in a colour of its own by `\\textcolor{#ff8a3d}{\\theta}`; `graph` functions of x on axes, its origin the top left. An object may have `rotation` (degrees), `scale`, `stroke`; "
         "`hidden`: drawn only while a step moves it, as a morph's target is; `pinned`: `view_to` does not move it.",
         R"json("objects": [{"id": "card", "shape": {"rect": {"size": [160, 90], "radius": 12}}, "fill": "#223", "stroke": {"color": "#8af", "width": 2}, "at": [120, 80], "rotation": 5},
   {"id": "oval", "shape": {"ellipse": [40, 20]}, "fill": "#4c8"}, {"id": "arrow", "shape": {"polygon": [[0, -10], [20, 0], [0, 10]]}, "fill": "#fff"},
   {"id": "star", "shape": {"star": {"points": 5, "outer": 30, "inner": 13}}, "fill": "#fc4"}, {"id": "tick", "shape": {"path": "M0 0L10 12L30 -14"}, "stroke": {"color": "#4c8", "width": 5}},
-  {"id": "euler", "shape": {"formula": {"latex": "e^{i\\pi}+1=0", "size": 48}}, "fill": "#fff"},
+  {"id": "euler", "shape": {"formula": {"latex": "\\textcolor{#ff8a3d}{e^{i\\pi}}+1=0", "size": 48}}, "fill": "#fff"},
   {"id": "plot", "shape": {"graph": {"x": [-4, 4, 1], "y": [-1, 1, 1], "size": [300, 120], "functions": [{"y": "sin(x)", "color": "#fc4"}]}}, "stroke": {"color": "#888", "width": 1}}],
   "program": {"do": "wait", "duration": 1})json"},
     FormatPart{"text", "words, whole or a letter at a time",
@@ -36,8 +42,9 @@ constexpr std::array parts{
   "program": {"do": "sequence", "items": [{"do": "stagger", "step": 0.1, "items": [{"do": "fade_in", "object": "a"}, {"do": "fade_in", "object": "b"}]}, {"do": "marker", "name": "both"},
     {"do": "loop", "count": 3, "alternate": true, "item": {"do": "parallel", "items": [{"do": "move_by", "object": "a", "by": [30, 0]}, {"do": "wait", "duration": 0.2}]}}]})json"},
     FormatPart{"moves", "from where it is to somewhere: move, rotate, scale, fill, fade, morph, drop, arc_to, swap, reorder, turn",
-        "Each names its `object`, and a `duration` with an `ease`, or a `spring` {\"stiffness\", \"damping\", \"mass\"} that takes as long as it settles. `move_to` `to`, `move_by` `by`; `rotate_to` and `rotate_by` `degrees`; `scale_to` `to`, `scale_by` `by`: a factor or [x, y]; `fill_to` `color`; `fade_to` `opacity`; "
-        "`morph` `into` another object (a formula into a formula, term by term); `drop` `by`, with `bounces`, `restitution`, `squash`, `stretch`; `arc_to` `to` with `bend` (−2 … 2: how far to the side); `swap` `with` another `by` [x, y]; `reorder` `objects` `by` an offset each; `turn` `degrees` about its middle.",
+        "Each names its `object`, and a `duration` with an `ease`, or a `spring` {\"stiffness\", \"damping\", \"mass\"} that takes as long as it settles. `move_to` `to`, `move_by` `by`; `rotate_to` and `rotate_by` `degrees`; `scale_to` `to`, `scale_by` `by`: a factor or [x, y]; `fill_to` `color`; `fade_to` `opacity`, the whole object's, until another fade or an entrance; "
+        "`morph` `into` another object (a formula into a formula, term by term); `drop` `by`, with `bounces`, `restitution`, `squash`, `stretch`; `arc_to` `to` with `bend` (−2 … 2: how far to the side); `swap` `with` another `by` [x, y]; `reorder` `objects` `by` an offset each; `turn` `degrees` about its middle. "
+        "Place, turn, size, fill and opacity are apart: steps on different ones may overlap, two on the same one may not; a morph is all of them at once.",
         R"json("objects": [{"id": "a", "shape": {"rect": [40, 40]}, "fill": "#fff", "at": [60, 60]}, {"id": "b", "shape": {"circle": 24}, "fill": "#8af", "at": [200, 60]}, {"id": "c", "shape": {"star": {"points": 5, "outer": 26, "inner": 12}}, "fill": "#fc4", "hidden": true, "at": [60, 60]}],
   "program": {"do": "sequence", "items": [{"do": "move_to", "object": "a", "to": [90, 60], "spring": {"stiffness": 170, "damping": 14}}, {"do": "move_by", "object": "a", "by": [-30, 0], "ease": "out_cubic"},
     {"do": "rotate_to", "object": "a", "degrees": 45}, {"do": "rotate_by", "object": "a", "degrees": -45}, {"do": "scale_to", "object": "a", "to": 1.2}, {"do": "scale_by", "object": "a", "by": [0.9, 0.9]},
@@ -45,7 +52,7 @@ constexpr std::array parts{
     {"do": "arc_to", "object": "b", "to": [80, 180], "bend": 0.4}, {"do": "swap", "object": "a", "with": "b", "by": [140, 120]}, {"do": "reorder", "objects": ["a", "b"], "by": [[10, 0], [-10, 0]]}, {"do": "turn", "object": "a", "degrees": 90}]})json"},
     FormatPart{"entrances", "how a thing comes and goes, by name",
         "In: fade_in, rise_in, sink_in (`distance`), slide_in (`from` [x, y]), settle_in (`scale`), pop_in, zoom_in, spin_in (`degrees`), unfold_in, write_in, drop_in (`height`). Out: fade_out, rise_out, sink_out, slide_out (`to`), settle_out, pop_out, zoom_out, spin_out, fold_out, unwrite. "
-        "Each has its own duration and ease unless it is given one. An object whose first step comes in is not there before it.",
+        "Each has its own duration and ease unless it is given one. An object whose first step comes in is not there before it; one that has gone out stays unseen until it comes in again.",
         R"json("objects": [{"id": "a", "shape": {"circle": 24}, "fill": "#fff", "at": [80, 80]}], "program": {"do": "sequence", "items": [{"do": "fade_in", "object": "a"}, {"do": "fade_out", "object": "a"}, {"do": "rise_in", "object": "a", "distance": 30}, {"do": "rise_out", "object": "a"},
     {"do": "sink_in", "object": "a"}, {"do": "sink_out", "object": "a"}, {"do": "slide_in", "object": "a", "from": [-60, 0]}, {"do": "slide_out", "object": "a", "to": [60, 0]}, {"do": "settle_in", "object": "a"}, {"do": "settle_out", "object": "a"}, {"do": "pop_in", "object": "a"}, {"do": "pop_out", "object": "a"},
     {"do": "zoom_in", "object": "a"}, {"do": "zoom_out", "object": "a"}, {"do": "spin_in", "object": "a"}, {"do": "spin_out", "object": "a"}, {"do": "unfold_in", "object": "a"}, {"do": "fold_out", "object": "a"}, {"do": "write_in", "object": "a"}, {"do": "unwrite", "object": "a"}, {"do": "drop_in", "object": "a"}]})json"},
@@ -84,7 +91,7 @@ constexpr std::array parts{
   "program": {"do": "sequence", "items": [{"do": "flow_to", "node": "dust", "form": {"torus": [1, 0.3]}, "swirl": 2, "duration": 1.5}, {"do": "flow_to", "node": "dust", "form": {"text": {"text": "hi", "height": 1}}}, {"do": "flow_to", "node": "dust", "form": {"surface": {"y": "0.3*sin(2x+z)", "x": [-3, 3], "z": [-2, 2], "travel": [0.5, 0]}}},
     {"do": "flow_to", "node": "dust", "form": {"ball": 1}}, {"do": "flow_to", "node": "dust", "form": {"box": [1, 1, 1]}}, {"do": "flow_to", "node": "dust", "form": {"ring": [1, 0.2]}}, {"do": "burst", "node": "dust", "from": [1, 0, 0], "speed": [2.5, 1.5], "gravity": 2, "color": "#ff8a3d", "duration": 1.4}]})json"},
     FormatPart{"character", "a glTF's figure that walks, looks and reaches",
-        "On a node whose mesh is a skinned `gltf`: `character` {\"plays\": the file's clips [{\"clip\", \"start\", \"fade\", \"speed\", \"loop\"}], \"turns\": [{\"joint\", \"keys\": [{\"time\", \"to\": a rotation}]}], \"looks\": [{\"name\", \"joint\", \"at\": a node or [x, y, z], \"joints\": how many turn with it, \"mix\": 0 … 1}], \"reaches\": [{\"name\", \"joint\", \"to\": a node or [x, y, z], \"mix\"}]}. `document.character` tells the file's joints and clips, and the pose at a moment. "
+        "On a node whose mesh is a skinned `gltf`: `character` {\"plays\": the file's clips [{\"clip\", \"start\", \"fade\", \"speed\", \"loop\"}], \"turns\": [{\"joint\", \"keys\": [{\"time\", \"to\": a rotation}]}], \"looks\": [{\"name\", \"joint\", \"at\": a node or [x, y, z], \"joints\": how many turn with it, \"mix\": 0 … 1, \"start\", \"until\": from when to when, \"fade\": the seconds it is come to and left in}], \"reaches\": [{\"name\", \"joint\", \"to\": a node or [x, y, z], \"mix\", \"start\", \"until\", \"fade\"}]}. `document.character` tells the file's joints and clips, and the pose at a moment. "
         "The example `character-reach` is one whole (`document.example`).",
         ""},
 };

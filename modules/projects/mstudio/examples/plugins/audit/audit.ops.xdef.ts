@@ -15,4 +15,12 @@ export default defineOps({
       examples: [{ op: "audit.show", at: "poster/objects/faint" }],
     },
   ],
+  tasks: [
+    {
+      name: "look-at-a-finding",
+      summary: "List what is likely wrong in a document, and select one finding's node",
+      doc: "audit.run gives a row a finding, with the node it is at; audit.show selects that node, so that every editor shows it. Whether it is a fault is for whoever looks.",
+      steps: [{ op: "audit.run", of: "poster" }, { op: "audit.show", at: "poster/objects/faint" }],
+    },
+  ],
 });

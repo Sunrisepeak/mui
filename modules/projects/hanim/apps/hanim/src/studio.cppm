@@ -69,6 +69,7 @@ struct Operation {
 // any moment, in any order, the same each time.
 class Studio {
 public:
+    // Every step that moves what another still moves is told, each with the other's pointer and when it ends.
     [[nodiscard]] static std::expected<Studio, Problems> open(const Document& document);
     // A document's text read and opened, the files it names (a glTF) found in `directory`.
     [[nodiscard]] static std::expected<Studio, Problems> open(std::string_view text, const std::filesystem::path& directory);
@@ -158,6 +159,8 @@ public:
 private:
     struct Data;
     explicit Studio(std::unique_ptr<Data> data) noexcept;
+    // Opened, or why not; `meets` the step refused, when it is that it moves what another still does.
+    [[nodiscard]] static std::expected<Studio, Problems> open_once(const Document& document, std::optional<std::string>& meets);
     std::unique_ptr<Data> data_;
 };
 

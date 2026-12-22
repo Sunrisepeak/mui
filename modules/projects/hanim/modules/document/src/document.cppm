@@ -238,6 +238,8 @@ struct CharacterSpec {
         Goal at;
         double mix = 1, most = 1.2217304763960306;  // radians (the document says degrees: 70)
         Vec3 facing{0, 0, 1};               // which way it looks at rest, in the file's space
+        std::optional<double> start, until;  // from when, and until when (none: always)
+        double fade = 0.4;                   // the seconds it is come to and left in
     };
     struct Reach {
         std::string name, joint;
@@ -245,6 +247,8 @@ struct CharacterSpec {
         Goal to;
         double mix = 1;
         Vec3 pole{0, 0, 1};                 // which way a straight limb bends, in the file's space
+        std::optional<double> start, until;  // from when, and until when (none: always)
+        double fade = 0.4;                   // the seconds it is come to and left in
     };
     std::vector<Play> plays;
     std::vector<Turn> turns;
@@ -353,6 +357,11 @@ struct Built {
 };
 [[nodiscard]] std::expected<Built, Problems> build(Engine& engine, const Document& document, const Extensions& extensions);
 
+// How much of an object is seen, whole: its fill, its stroke and its parts as one picture (`fade_to`; what an exit leaves
+// at 0 and an entrance puts back to 1). It holds through every step that says nothing of it, a morph too; a recipe's own
+// fade is beside it.
+inline constexpr ch::Channel<double> object_opacity = ch::define<double>("object.opacity", 1);
+[[nodiscard]] double seen_of(const FrameView& frame);
 // What a prepared document draws: each object's track (none: it stands still unanimated), and from when it is on
 // the stage — an object whose first step is an entrance is not there before that entrance begins.
 struct Cast {

@@ -101,6 +101,45 @@
 
 缺口按归属分到 hanim、mstudio 与其下的基础库，全部列入 [终级方案](2026-12-21-hanim-mstudio-completion-design.md)，不设延期；方案同时补齐 §2、§3 中“未并排”的各项实测。
 
+## 6. 复核：每一格与台账的行（2026-12-23）
+
+§2、§3 写于方案之前；本节按同样的行给出现在的结论，每一行指向台账或用例（验收 27）。台账：`lead` 是 [lead.md](evaluation/lead.md)，`acceptance`、`film`、`exact`、`coldstart` 是 `evaluation/` 下的同名文件。
+
+### 6.1 hanim
+
+| 维度 | 现在的结论 | 台账的行 |
+|---|---|---|
+| 确定性 | 领先：同一输入时间线在本机与 Web 上逐位相同，可寻址到任意更早的时刻 | `lead` hanim.one-engine（2026-12-21） |
+| Agent 的修改粒度 | 机制领先；同一任务的结果不全领先：三个短动画各九次，四家都完成，用时最短，新增 token 多于 Manim | `acceptance` EV1；`film` moves |
+| 公式与公式动画 | 领先：一帧快 13.7–14.7 倍，排版与 XeLaTeX 的平均差 0.0003 em，KaTeX 的支持表覆盖 95.9% | `lead` playback.formula-morph、playback.formula-segments；声明 text.formula-layout |
+| 状态机与数据绑定 | 领先：一千台状态机一帧的驱动快 13 倍 | `lead` machine.switch-1000.web |
+| Web 上的动画驱动 | 领先：4.7–5.0 倍 | `lead` motion.drive-1000.web |
+| 同一段动画的播放 | 领先：1.30–1.45 倍 | `lead` playback.lottie-200 |
+| Lottie 互操作 | 读写都有；与 ThorVG 或 Skottie 的一致率见该行 | `acceptance` HX1、HX2 |
+| 三维动画 | 寻址领先 three.js 2.9 倍；广度仍落后 Unreal 与 Blender（没有布料、面部捕捉与资产市场） | `lead` scene3d.seek-64x121.web |
+| 二维骨骼 | 有：骨骼、带权重的网格、约束、骨骼设计器；没有与 Spine 同机并排，不写结论 | hanim `body_test`、`deform_test`、`constraint_test` |
+| 运动模糊、遮罩、逐字形的文字 | 都有；快速横移的圆离解析解更近（32 次取样 0.63，Blender Cycles 256 个样本 1.97） | `exact` streak |
+| 影片的画面与动作 | 离精确覆盖最近；盲看的结论见报告 | `exact`；`film` reel；[2026-12-22-films](evaluation/reports/2026-12-22-films.md) |
+| 制作工具 | 五个设计器与三维视口（预览）；作者生态落后 | 平台表 widgets.editing、workbench |
+| 运行时的分发 | 页面的 npm 包已有，体积是 Rive 精简版的 1.8 倍；没有 iOS、Flutter、Unity 的运行时，落后 | `acceptance` HX5；`lead` machine.switch-1000.web.runtime_bytes |
+
+### 6.2 Meng Studio
+
+| 维度 | 现在的结论 | 台账的行 |
+|---|---|---|
+| 领域接入 | 架构领先：同一组编辑器不改代码，编辑 hanim 文档与界面文档 | `acceptance` 第 16、2 项 |
+| 人与 Agent 对等 | 领先：同一操作、同一事实、同一逆操作 | `acceptance` 第 11、3 项 |
+| 多 Agent 并发 | 三个 Agent 下 119.9 帧、无一错过；经网络的两个窗口 p50 61–63 ms（两端各 20 ms 的链路）。Figma 需要付费席位，未并排 | `acceptance` 第 5、14 项与 CO1 |
+| 授权与审计 | 机制领先：四档、全停、签名的授予与哈希链；远程参与者同样受约束 | `acceptance` 第 12、13 项；`mlibs.crypto`、`meng.agent.remote` 的套件 |
+| 历史 | 领先：分支、结构化合并、回放成片 | `acceptance` 第 1、7 项 |
+| 编辑到上屏 | 领先：保存文件到上屏 p50 14.1 ms，Rive 的预览 243.9 ms | `acceptance` EV5 |
+| Agent 的观察 | 领先：语义树加像素溯源 | `lead` omui 的 B |
+| Agent 冷启动 | 不装技能完成任务的比例见该行 | `coldstart` workbench-desktop、-connector、-page |
+| 编辑器的功能深度 | 曲线、节点图、时间线、三维视口、多窗口、直接操作已有；广度仍落后 Unity 与 Blender | 平台表 widgets.editing、multi-window |
+| 平台 | 桌面之外有 Web 版，能编辑、保存、加入他人的工程 | 平台表 workbench、workbench.shared |
+| 插件生态 | 框架、模板、签名的包与安装已有；没有第三方插件，落后 | 平台表 plugins.packaged |
+| Agent 当场做出编辑器插件 | 未见同类 | `acceptance` 第 6、7、15 项 |
+
 ## 来源
 
 - Rive：[Release Notes](https://releasebot.io/updates/rive)、[CLI 1.10.0](https://hireriveanimator.com/rive-cli-1-10/)、[Editor Changes (2026)](https://www.rivemasterclass.com/blog/what-changed-in-rive-editor)、[Features](https://rive.app/features)

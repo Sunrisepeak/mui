@@ -395,6 +395,9 @@ struct Studio::Data {
         const int left = std::max(0, static_cast<int>(at.x - reach)), right = std::min(width, static_cast<int>(at.x + reach) + 1);
         const int top = std::max(0, static_cast<int>(at.y - reach)), bottom = std::min(height, static_cast<int>(at.y + reach) + 1);
         const auto shows = static_cast<float>(document.look.haze);
+        // Light that has gone through air is paler than its lamp.
+        const float pale = 0.2126f * colour.x + 0.7152f * colour.y + 0.0722f * colour.z;
+        colour = colour * 0.75f + mlibs::math::Vec3{pale, pale, pale} * 0.25f;
         for (int y = top; y < bottom; ++y)
             for (int x = left; x < right; ++x) {
                 const auto  dx = static_cast<float>(x + 0.5 - at.x), dy = static_cast<float>(y + 0.5 - at.y);
@@ -514,7 +517,37 @@ std::expected<Studio, Problems> Studio::open(std::string_view text, const std::f
     return open(*document);
 }
 
+namespace {
+// The step a pointer names, made a wait as long as it: what is left of the program is looked at without it.
+bool stilled(StepSpec& step, std::string_view where) {
+    if (step.where == where) {
+        StepSpec wait;
+        wait.kind = StepKind::wait;
+        wait.where = step.where;
+        wait.duration = step.spring ? seconds(spring_ease(*step.spring).settle()) : step.duration.value_or(seconds(0));
+        step = std::move(wait);
+        return true;
+    }
+    return std::ranges::any_of(step.items, [&](StepSpec& item) { return stilled(item, where); });
+}
+constexpr std::size_t most_told = 24;  // the conflicts one answer names
+}  // namespace
+
 std::expected<Studio, Problems> Studio::open(const Document& document) {
+    std::optional<std::string> meets;
+    auto opened = open_once(document, meets);
+    if (opened || !meets) return opened;
+    // Steps that meet others: each is taken out and the rest looked at again, so that one answer names them all.
+    Problems all = std::move(opened.error());
+    Document rest = document;
+    while (meets && all.size() < most_told && stilled(rest.program, *meets)) {
+        meets.reset();
+        if (auto again = open_once(rest, meets); !again && meets) std::ranges::move(again.error(), std::back_inserter(all));
+    }
+    return std::unexpected(std::move(all));
+}
+
+std::expected<Studio, Problems> Studio::open_once(const Document& document, std::optional<std::string>& meets) {
     auto engine = Engine::make();
     if (!engine) return std::unexpected(Problems{{"", "no engine: " + engine.error().text()}});
     auto data = std::make_unique<Data>(std::move(*engine));
@@ -563,11 +596,20 @@ std::expected<Studio, Problems> Studio::open(const Document& document) {
         if (prepared || !prepared.error().engine) return std::unexpected(Problems{{"/program", prepared ? "it could not be prepared" : "refused"}});
         // Where the document says it: the steps are labelled with their pointers.
         const EngineFailure& failure = *prepared.error().engine;
-        std::string where = "/program";
-        for (const auto& cause : failure.causes)
+        std::string where = "/program", met;
+        for (const auto& cause : failure.causes) {
             if (constexpr std::string_view step = "step "; cause.where.starts_with(step)) where = cause.where.substr(step.size(), cause.where.find(',') - step.size());
-        const bool twice = std::ranges::any_of(failure.causes, [](const auto& cause) { return cause.code == "hanim.program.binding-conflict"; });
-        return std::unexpected(Problems{{where, (twice ? "it moves what another step still moves then: begin it when that one has ended (`document.at` tells which steps govern a moment) — " : "") + failure.text()}});
+            if (cause.code == "hanim.program.binding-conflict")
+                if (constexpr std::string_view from = ", from "; cause.where.contains(from)) met = cause.where.substr(cause.where.find(from) + from.size());
+        }
+        // Two steps move one thing at once: which other, and until when — the rest of the chain is the engine's.
+        if (!met.empty()) {
+            meets = where;
+            return std::unexpected(Problems{{where, std::format("it moves what another step still moves: this begins at {}. Begin it then or later, or end the other sooner; what an object's "
+                                                                "place, turn, size, fill and opacity do are apart, and may overlap; a morph is all of them",
+                                                                met.replace(met.find(", while step "), std::string_view(", while step ").size(), ", while "))}});
+        }
+        return std::unexpected(Problems{{where, failure.text()}});
     }
     data->plan = *prepared->value;
     const auto played = data->controller->play(data->call, data->plan);
@@ -709,11 +751,12 @@ std::expected<std::vector<ObjectState>, Problems> Studio::state(seconds time) {
             state.rotation = local.rotate;
             state.fill = view.parts[0].fill;
             std::tie(state.low, state.high) = bounds_of(view, 0);
-            // Its group opacity: the opacity effect's amount, when the segment it is in has one.
+            // How much of it is seen: as its steps left it, and the opacity effect's amount, when the segment it is in has one.
+            state.opacity = hanim::document::seen_of(view);
             const auto& track_view = frame->scene.tracks[track];
             if (track_view.segment_index < data_->plan.segments().size())
                 for (const auto& effect : data_->plan.segments()[track_view.segment_index].effects.effects())
-                    if (effect.id == "opacity" && effect.offset < track_view.effect_values.size()) state.opacity = track_view.effect_values[effect.offset];
+                    if (effect.id == "opacity" && effect.offset < track_view.effect_values.size()) state.opacity *= track_view.effect_values[effect.offset];
         }
         states.push_back(std::move(state));
     }
@@ -730,11 +773,11 @@ std::expected<std::vector<lottie::BakedPart>, Problems> Studio::baked(seconds ti
         if (auto sought = data_->seek(moment); !sought) return std::unexpected(sought.error());
         const auto frame = d.engine.frame(d.playback, *d.on.cast.track_of[index]);
         if (!frame) return std::unexpected(Problems{{"", frame.error().text()}});
-        // Its fade: the opacity effect's amount, when the segment it is in has one.
-        double opacity = 1;
+        // How much of it is seen: as its steps left it, and the opacity effect's amount, when the segment it is in has one.
+        double opacity = hanim::document::seen_of(frame->geometry);
         if (frame->segment_index < d.plan.segments().size())
             for (const auto& effect : d.plan.segments()[frame->segment_index].effects.effects())
-                if (effect.id == "opacity" && effect.offset < frame->effect_values.size()) opacity = frame->effect_values[effect.offset];
+                if (effect.id == "opacity" && effect.offset < frame->effect_values.size()) opacity *= frame->effect_values[effect.offset];
         const FrameView& view = frame->geometry;
         const std::size_t base = out.size();
         for (std::size_t part = 0; part < view.parts.size(); ++part) {
@@ -1034,7 +1077,7 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
                 }
         std::vector<std::uint8_t> shown;
         // What spreads falls away as light in a lens does: near it, about it and far from it, each wider and fainter.
-        const mrender::mesh::Tone tone{.exposure = static_cast<float>(look.exposure), .neutral = d.stage.has_value()};
+        const mrender::mesh::Tone tone{.exposure = static_cast<float>(look.exposure), .neutral = d.stage.has_value(), .dithered = true};
         if (look.bloom_radius > 0) {
             const std::vector<mlibs::math::Vec3> sharp = light;
             for (const auto& [wide, share] : {std::pair{0.35, 0.5}, std::pair{1.0, 0.32}, std::pair{2.8, 0.18}}) {

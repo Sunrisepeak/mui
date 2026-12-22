@@ -78,7 +78,7 @@ export default defineOps({
       effect: "read",
       summary: "A character of a document's world at a moment: each joint's place and turn in the world and how it is turned beyond what plays, the file's clips, how much of each look is left (degrees) and how far each reach ended from its place (metres)",
       params: [
-        { name: "node", type: "string", doc: "the character's node: <doc>/world/<node>" },
+        { name: "node", type: "string", doc: "the character's node: <doc>/world/<node>; `<doc>` is the file `<doc>.animation.xdef.json`, where the command runs" },
         { name: "time", type: "number", doc: "the moment in seconds (none: 0)", optional: true },
       ],
       result: "json",
@@ -139,12 +139,14 @@ export default defineOps({
     {
       name: "document.render",
       effect: "reversible",
-      summary: "The stage drawn at evenly spaced or given moments: PNG frames (and SVG), a strip of them, animations in the formats asked for (WebP and PNG lossless, GIF; `held` counts the frames the same as the one before, which WebP and PNG store once and show longer) and a report with each frame's pixel hash and objects (up to 24 are in the answer too)",
+      summary: "The stage drawn at evenly spaced or given moments, on every core: PNG frames (and SVG), a strip of them (up to 64, on one sheet that can be looked at whole), animations in the formats asked for (WebP and PNG lossless, GIF; `held` counts the frames the same as the one before, which WebP and PNG store once and show longer) and a report with each frame's pixel hash and objects (up to 24 are in the answer too)",
       params: [
         { name: "file", type: "path" },
         { name: "out", type: "path", doc: "the prefix of the files written" },
         { name: "frames", type: "integer", doc: "1 … 7200 evenly spaced (9 by default)", optional: true },
         { name: "at", type: "json", doc: "given moments instead", optional: true },
+        { name: "from", type: "number", doc: "seconds: only what is from here on; with `fps`, the whole's own frames, numbered as they are in it, so that a part drawn again takes its place", optional: true },
+        { name: "until", type: "number", doc: "seconds: … and before here", optional: true },
         { name: "to", type: "json", doc: "the animations written beside the frames: \"webp\" (lossless), \"apng\" (`<out>.png`, lossless), \"gif\" (one palette), or a list of them; \"frames\" alone (the default) writes none", optional: true },
         { name: "fps", type: "integer", doc: "frames a second of the animations (30 by default); with no `frames` or `at`, the frames of the length at this rate, one each 1/fps from the start: two seconds at 30 are 60", optional: true },
         { name: "webp", type: "integer", doc: "frames a second of an animated WebP: the same as `to: \"webp\"` with `fps`", optional: true },

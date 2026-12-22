@@ -61,4 +61,16 @@ export default defineOps({
       examples: [{ op: "scene.designer.look", of: "yard/world", at: "yard/world/ball" }],
     },
   ],
+  tasks: [
+    {
+      name: "put-a-thing-in-the-world",
+      summary: "Put a sphere in a world, give one of its things another surface, and look at it",
+      doc: "`scene.designer.add` puts a node in the document and answers its address; `scene.designer.paint` writes a surface; `scene.designer.look` turns the view to what is at an address.",
+      steps: [
+        { op: "scene.designer.add", of: "yard/world", shape: "sphere", at: [0, 1, 0] },
+        { op: "scene.designer.paint", at: "yard/world/crate", colour: "#3db8ff", roughness: 0.3 },
+        { op: "scene.designer.look", of: "yard/world", at: "yard/world/ball" },
+      ],
+    },
+  ],
 });

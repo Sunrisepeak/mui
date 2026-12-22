@@ -23,4 +23,16 @@ export default defineOps({
       examples: [{ op: "align.spread", along: "x", nodes: ["row/objects/one", "row/objects/two", "row/objects/three"] }],
     },
   ],
+  tasks: [
+    {
+      name: "make-a-row",
+      summary: "Put three nodes on one line, the same gap between them",
+      doc: "align.boxes tells where they are drawn; align.to brings their middles to one line, and align.spread makes the gaps equal. Each answers one `undo` for all it moved.",
+      steps: [
+        { op: "align.boxes", nodes: ["row/objects/one", "row/objects/two", "row/objects/three"] },
+        { op: "align.to", edge: "middle", nodes: ["row/objects/one", "row/objects/two", "row/objects/three"] },
+        { op: "align.spread", along: "x", nodes: ["row/objects/one", "row/objects/two", "row/objects/three"] },
+      ],
+    },
+  ],
 });

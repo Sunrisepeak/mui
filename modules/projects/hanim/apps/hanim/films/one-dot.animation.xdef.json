@@ -739,7 +739,9 @@
        "name": "touch",
        "joint": "hand_r",
        "to": "spark",
-       "mix": 0.92
+       "mix": 0.92,
+       "start": 17.57,
+       "fade": 0.8
       }
      ]
     }
@@ -1971,12 +1973,12 @@
           "node": "sea",
           "from": "spark",
           "speed": [
-           3.4,
-           2.6
+           2.6,
+           1.8
           ],
-          "gravity": 1.6,
+          "gravity": 1.1,
           "color": "#ff7a2e",
-          "duration": 0.9
+          "duration": 0.72
          },
          {
           "do": "flow_to",
@@ -1987,7 +1989,7 @@
             "height": 0.62
            }
           },
-          "duration": 1.25,
+          "duration": 1.4,
           "swirl": 0.5,
           "sweep": 0.35,
           "ease": "in_out_cubic"

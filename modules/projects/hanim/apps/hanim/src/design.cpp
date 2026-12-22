@@ -315,6 +315,10 @@ struct Documents::Held {
         std::optional<std::string> text;
         if (fixed) {
             if (const auto found = fixed->find(file); found != fixed->end()) text = found->second;
+        } else if (directory.empty()) {
+            // A command run alone keeps no directory: a document is the file of its name beside whoever asks.
+            if (auto read = mcpplibs::os::fs::read(mcpplibs::os::fs::from_utf8(file))) text = std::move(*read);
+            else return std::unexpected(std::format("no document `{}` here: {} is not in the directory this runs in", stem, file));
         } else if (sources) {
             text = sources->text(file);
         }
@@ -689,6 +693,7 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::properties(st
             joints.minimum = 1.0, joints.maximum = 31.0;
             DesignProperty& mix = add("mix", ValueType::number);
             mix.minimum = 0.0, mix.maximum = 1.0;
+            for (const std::string_view key : {"start", "until", "fade"}) add(key, ValueType::duration, {}, "s").minimum = 0.0;
         };
         if (located->kind == "play") {
             add("clip", ValueType::choice, names(character->clips), {}, false);

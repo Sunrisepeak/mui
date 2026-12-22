@@ -20,6 +20,10 @@ export namespace omui::semantic {
 
 struct TreeOptions {
     bool compact = true;
+    // For a reader that places each node in what the views around it scroll (the Web's mirror, whose views scroll by
+    // one value of the page's): `changes` says a node changed where its place there changed, or whether it is in sight —
+    // not where a view's scroll alone moved it (its bounds are current all the same), nor how far a view is scrolled.
+    bool scrolled_places = false;
 };
 
 struct SnapshotOptions {
@@ -131,6 +135,7 @@ private:
         bool          touched = false; // changed since
         NodeId        node{};          // the runtime's node it was read from (none: an item)
         bool          own_place = false;  // its component states where it is (not the runtime's geometry): read whole
+        std::optional<spec::Rect> placed;  // where it was in what the views above it scroll (scrolled_places)
     };
     // A virtualising node's items as last read, kept while their revision says they are the same.
     struct Items {
@@ -145,6 +150,10 @@ private:
     // views that scroll read again whole, every other node's place and whether it is in sight. False where it cannot
     // tell (items its holders state, a node animating, one gone): refresh reads all.
     bool moved();
+    // What the views above each node have scrolled, as this layout has it (scrolled_places).
+    void carry();
+    // A box in the window with what the views above node `at` have scrolled added back.
+    [[nodiscard]] std::optional<spec::Rect> placed_at(std::size_t at, const std::optional<spec::Rect>& bounds) const;
     // `expect` read after a still frame (the state the steps made): the first that does not hold, its index and why.
     std::optional<std::pair<std::size_t, std::string>> unmet(std::span<const Condition> expect);
     // Marks a node changed since the last `changes`.
@@ -159,6 +168,8 @@ private:
     std::uint64_t                                pass_ = 0;   // refreshes made
     std::vector<spec::SemanticNode>              nodes_;
     std::vector<spec::SemanticNode>              spare_;      // the last but one's, emptied: room for the next
+    std::vector<std::size_t>                     parents_;    // each node's parent's place in nodes_ (none: itself)
+    std::vector<Point>                           carried_;    // what the views above each have scrolled (carry)
     std::unordered_map<std::string, Entry>       index_;
     std::unordered_map<std::string, Items>       items_;      // by holder
     std::vector<std::string>                     touched_;    // changed since the last `changes` (their entries say so)

@@ -55,7 +55,7 @@ hanim::lottie::Scene keyed(std::string_view name, const hanim::lottie::Options& 
 // A 200 × 100 animation of one shape layer that holds `shapes`.
 hanim::lottie::Scene layer_of(std::string_view shapes) {
     const std::string text = std::format(
-        R"({{"v":"5.7.0","fr":10,"ip":0,"op":10,"w":200,"h":100,"layers":[{{"ty":4,"ind":1,"ip":0,"op":10,"st":0,"ks":{{}},"shapes":[{}]}}]}})", shapes);
+        R"({{"v":"5.7.0","fr":10,"ip":0,"op":10,"w":200,"h":100,"layers":[{{"ty":4,"ind":1,"ip":0,"op":10,"st":0,"ks":{{}},"shapes":[{}]}}]}})", shapes);  // OWNER-OK: a file as a player is given it, not read here
     const auto model = mlibs::lottie::read(text, "shapes.json");
     expect(fatal(model.has_value())) << (model ? "" : model.error().front().text());
     auto scene = hanim::lottie::import(*model);
@@ -195,8 +195,18 @@ static UTest cases_lottie{"hanim.lottie", [] {
             << std::format("the red on top at one half, nothing of the blue under it: {} {} {}", pixel.r, pixel.b, pixel.a);
     };
 
+    "a trim after a group trims what the group's own stroke paints, and one after a stroke what it paints"_test = [] {
+        const std::string line = R"({"ty":"sh","ks":{"a":0,"k":{"c":false,"v":[[10,50],[110,50]],"i":[[0,0],[0,0]],"o":[[0,0],[0,0]]}}})";  // OWNER-OK: a file as a player is given it, not read here
+        const std::string stroke = R"({"ty":"st","c":{"a":0,"k":[1,0,0,1]},"o":{"a":0,"k":100},"w":{"a":0,"k":4},"lc":1,"lj":1,"ml":4})";
+        const std::string half = R"({"ty":"tm","s":{"a":0,"k":0},"e":{"a":0,"k":50},"o":{"a":0,"k":0},"m":1})";
+        for (const std::string& shapes : {std::format(R"({{"ty":"gr","it":[{},{},{{"ty":"tr","o":{{"a":0,"k":100}}}}]}},{})", line, stroke, half), std::format("{},{},{}", line, stroke, half)}) {
+            const auto trimmed = picture(layer_of(shapes), 0);
+            expect(trimmed.at(40, 50).a > 250 && trimmed.at(90, 50).a == 0) << shapes.substr(0, 40);
+        }
+    };
+
     "shapes trimmed one after another follow in the order of the list (m 2)"_test = [] {
-        const auto line = [](int y) { return std::format(R"({{"ty":"sh","ks":{{"a":0,"k":{{"c":false,"v":[[10,{0}],[110,{0}]],"i":[[0,0],[0,0]],"o":[[0,0],[0,0]]}}}}}})", y); };
+        const auto line = [](int y) { return std::format(R"({{"ty":"sh","ks":{{"a":0,"k":{{"c":false,"v":[[10,{0}],[110,{0}]],"i":[[0,0],[0,0]],"o":[[0,0],[0,0]]}}}}}})", y); };  // OWNER-OK: a file as a player is given it, not read here
         const auto trimmed = picture(layer_of(std::format(R"({},{},{{"ty":"tm","s":{{"a":0,"k":0}},"e":{{"a":0,"k":75}},"o":{{"a":0,"k":0}},"m":2}},)"
                                                           R"({{"ty":"st","c":{{"a":0,"k":[1,0,0,1]}},"o":{{"a":0,"k":100}},"w":{{"a":0,"k":4}},"lc":1,"lj":1,"ml":4}})", line(20), line(60))), 0);
         expect(trimmed.at(100, 20).a > 250 && trimmed.at(40, 60).a > 250 && trimmed.at(80, 60).a == 0) << "all of the first, half of the second";

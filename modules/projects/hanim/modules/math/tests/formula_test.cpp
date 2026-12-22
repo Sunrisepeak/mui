@@ -298,6 +298,21 @@ UTest cases{"hanim.math.formula", [] {
         }
     };
 
+    "a term has its own colour where the LaTeX gives it one, through a morph too"_test = [] {
+        const auto formula = set(R"(\textcolor{#ff8000}{\theta} + 1)");
+        const auto ink = [](const std::vector<hanim::PartDescription>& parts, std::string_view id) {
+            const auto found = std::ranges::find_if(parts, [&](const auto& part) { return part.id.starts_with(id) && !part.contours.empty(); });
+            return found == parts.end() ? hanim::Rgba{} : *found->fill;
+        };
+        const auto theta = ink(formula.object.parts, "formula.0"), one = ink(formula.object.parts, "formula.2");
+        expect(theta.r == 1 && std::abs(theta.g - 128 / 255.0f) < 1e-6 && theta.b == 0) << std::format("{} {} {}", theta.r, theta.g, theta.b);
+        expect(one.r == formula.options.ink.r && one.g == formula.options.ink.g && one.b == formula.options.ink.b) << "the rest in the formula's ink";
+        const auto matched = math::match(formula, set("1"));
+        expect(fatal(matched.has_value()));
+        const auto gone = ink(matched->to.parts, "formula.0");
+        expect(gone.a == 0 && gone.r == 1 && gone.b == 0) << "gone in its own colour";
+    };
+
     "a morph a part at a time: what goes is gone by `apart`, what comes begins `apart` before the end"_test = [] {
         auto registry = hanim::ObjectRegistry::make();
         const auto matched = math::match(set("a + 1 = 0"), set("a = x + y + z"));

@@ -12,6 +12,7 @@ None of its own: it is the suite an agent's work is held to. An agent that write
 |---|---|---|
 | `plugin.manifest` | — | One manifest in the directory, read without a problem; the files it names (its entry, its catalogs, its views) are there |
 | `plugin.activate` | code | Enabled and activated in a host beside a workbench (`workbench@1`): its subject served, named as its catalog's product |
+| `plugin.guide` | code | What an agent that knows nothing of it is told (D-186): its catalog says what it is and gives a task to begin with; each task's steps, sent in order as they are written, are done |
 | `plugin.operations.decided` | code | Every operation is decided: an agent held to reading has each read answered and each write refused with the ways out; every write says how it is taken back (its catalog's `undo`) |
 | `plugin.commands.headless` | code | Every operation has an example, and each example, sent as it is through a session, is done — no window, no person |
 | `plugin.undo.restores` | writes | After each write's example, the session's `undo` takes it back: the plugin's state, the workbench's sources and the documents of what it requires byte for byte as before |

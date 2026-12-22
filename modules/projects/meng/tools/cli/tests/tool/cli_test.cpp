@@ -133,7 +133,7 @@ static UTest cases{"meng", [] {
         constexpr std::string_view text = R"({"version": 1, "size": [96, 64], "background": "#102030", "objects": [{"id": "ball", "shape": {"circle": 12}, "fill": "#ff8800", "at": [16, 32]}],
             "look": {"shutter": {"angle": 180, "samples": 2}, "rate": 30}, "program": {"do": "move_to", "object": "ball", "to": [80, 32], "duration": 0.5, "ease": "linear"}})";
         std::ofstream(dir / "ball.animation.xdef.json", std::ios::binary) << text;
-        std::ofstream(dir / "large.video.xdef.json", std::ios::binary) << R"({"width": 192, "height": 128, "fps": 30, "from": {"animation": "ball.animation.xdef.json"}})";
+        std::ofstream(dir / "large.video.xdef.json", std::ios::binary) << R"({"$format": "video@1", "video": {"width": 192, "height": 128, "fps": 30, "from": {"animation": "ball.animation.xdef.json"}}})";
         const Ran film = run({"video", "render", (dir / "ball.animation.xdef.json").string(), "--fps", "30", "--out", (dir / "shots/{:03}.png").string()});
         expect(eq(film.code, 0) && film.out.contains(R"("frames":15)") && film.out.contains(R"("width":96)")) << film.out << film.err;
         const auto document = hanim::document::read(text, hanim::studio::extensions());

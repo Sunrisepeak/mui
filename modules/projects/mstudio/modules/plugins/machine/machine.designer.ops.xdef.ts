@@ -82,4 +82,16 @@ export default defineOps({
       examples: [{ op: "machine.designer.scope", state: "" }],
     },
   ],
+  tasks: [
+    {
+      name: "try-an-input",
+      summary: "See which state a machine is in, try an input at a moment, and read what plays then",
+      doc: "`machine.designer.machine` marks the active states at the moment; `machine.designer.input` writes an input into the trial there; `machine.designer.sources` says what each layer plays after it.",
+      steps: [
+        { op: "machine.designer.machine", of: "button", time: 0.6 },
+        { op: "machine.designer.input", of: "button", time: 1.6, name: "press" },
+        { op: "machine.designer.sources", of: "button", time: 1.7 },
+      ],
+    },
+  ],
 });

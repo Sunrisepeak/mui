@@ -60,6 +60,7 @@ std::expected<Performer, Error> Performer::make(std::shared_ptr<const Rig> rig, 
         }
     }
     const auto share = [](float value) { return value >= 0 && value <= 1; };
+    const auto timed = [](const Performance::When& when) { return when.until > when.start && std::isfinite(when.fade) && when.fade >= 0; };
     std::vector<Chain> chains;
     for (std::size_t index = 0; index < performance.reaches.size(); ++index) {
         const Performance::Reach& reach = performance.reaches[index];
@@ -67,6 +68,7 @@ std::expected<Performer, Error> Performer::make(std::shared_ptr<const Rig> rig, 
         if (reach.joint >= skeleton.size()) return refused(std::format("{}: joint {}: the skeleton has {}", who, reach.joint, skeleton.size()));
         if (reach.bends < 1 || reach.bends >= Chain::most) return refused(std::format("{}: 1 to {} joints turn", who, Chain::most - 1));
         if (!share(reach.mix)) return refused(std::format("{}: its mix is 0 to 1", who));
+        if (!timed(reach.when)) return refused(std::format("{}: it ends after it starts, its fade 0 s or longer", who));
         auto joints = line_to(skeleton, reach.joint, reach.bends, who);
         if (!joints) return std::unexpected(std::move(joints.error()));
         chains.push_back({.joints = std::move(*joints)});
@@ -77,6 +79,7 @@ std::expected<Performer, Error> Performer::make(std::shared_ptr<const Rig> rig, 
         const std::string who = std::format("look {}", index);
         if (look.joint >= skeleton.size()) return refused(std::format("{}: joint {}: the skeleton has {}", who, look.joint, skeleton.size()));
         if (look.shared < 1 || !share(look.mix) || !(look.most >= 0)) return refused(std::format("{}: 1 joint or more turns, its mix is 0 to 1, and it turns 0 radians or more", who));
+        if (!timed(look.when)) return refused(std::format("{}: it ends after it starts, its fade 0 s or longer", who));
         if (mlibs::math::length(look.facing) < 1e-6f) return refused(std::format("{}: it faces some way", who));
         auto joints = line_to(skeleton, look.joint, look.shared - 1, who);
         if (!joints) return std::unexpected(std::move(joints.error()));
@@ -130,7 +133,7 @@ void Performer::pose(double time, std::span<const Vec3> places) {
     for (const Performance::Turn& turn : performance_.turns) pose_[turn.joint].rotation = mlibs::math::normalized(pose_[turn.joint].rotation * turned(turn, time));
     for (std::size_t index = 0; index < eyes_.size(); ++index) {
         const Performance::Look& look = performance_.looks[index];
-        unseen_[index] = look.place < places.size() ? hanim::skeleton::look(skeleton, pose_, eyes_[index], places[look.place], look.mix) : 0.0f;
+        unseen_[index] = look.place < places.size() ? hanim::skeleton::look(skeleton, pose_, eyes_[index], places[look.place], look.mix * look.when.share(time)) : 0.0f;
     }
     for (std::size_t index = 0; index < chains_.size(); ++index) {
         const Performance::Reach& reach = performance_.reaches[index];
@@ -139,9 +142,9 @@ void Performer::pose(double time, std::span<const Vec3> places) {
             apart_[index] = 0;
         } else if (reach.bends == 2) {
             // A limb: exact, by the law of cosines.
-            static_cast<void>(hanim::skeleton::reach(skeleton, pose_, Limb{.root = joints[0], .middle = joints[1], .end = joints[2], .pole = reach.pole}, places[reach.place], reach.mix));
+            static_cast<void>(hanim::skeleton::reach(skeleton, pose_, Limb{.root = joints[0], .middle = joints[1], .end = joints[2], .pole = reach.pole}, places[reach.place], reach.mix * reach.when.share(time)));
         } else {
-            static_cast<void>(hanim::skeleton::reach(skeleton, pose_, chains_[index], places[reach.place], reach.mix));
+            static_cast<void>(hanim::skeleton::reach(skeleton, pose_, chains_[index], places[reach.place], reach.mix * reach.when.share(time)));
         }
     }
     hanim::skeleton::model(skeleton, pose_, model_);

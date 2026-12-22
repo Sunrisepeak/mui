@@ -79,6 +79,10 @@ struct ProgramWhere {
     std::size_t node = invalid_program_index, track = invalid_program_index, segment = invalid_program_index;
     std::size_t scope = invalid_program_index;
     std::string label;  // the author's name for that node, or for the nearest above it that has one (`labelled`)
+    // Of a binding conflict: the step that still writes what this one does, until when, and when this one begins.
+    std::size_t rival = invalid_program_index;
+    std::string rival_label;
+    seconds     begins{0}, until{0};
 };
 [[nodiscard]] std::string describe_where(const ProgramWhere& where);
 using ProgramFailure = mlibs::error::Error<ProgramError, ProgramWhere>;

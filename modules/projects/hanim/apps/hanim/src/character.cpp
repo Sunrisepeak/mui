@@ -72,14 +72,20 @@ std::expected<Character, Problems> Character::make(const CharacterSpec& spec, mr
         for (const CharacterSpec::Key& key : turn.keys) keyed.keys.push_back({key.time, key.to, key.ease.empty() ? ease::linear : parse_ease(key.ease).value_or(ease::linear)});
         does.turns.push_back(std::move(keyed));
     });
+    const auto when_of = [](const auto& one) {
+        skeleton::Performance::When when{.fade = one.fade};
+        if (one.start) when.start = *one.start;
+        if (one.until) when.until = *one.until;
+        return when;
+    };
     each("looks", spec.looks, [&](const CharacterSpec::Look& look, const std::string& place) {
         does.looks.push_back({.joint = joint(look.joint, place), .shared = static_cast<std::uint32_t>(look.joints), .place = static_cast<std::uint32_t>(out.goals_.size()),
-                              .mix = static_cast<float>(look.mix), .most = static_cast<float>(look.most), .facing = vector_of(look.facing)});
+                              .mix = static_cast<float>(look.mix), .most = static_cast<float>(look.most), .facing = vector_of(look.facing), .when = when_of(look)});
         out.goals_.push_back(look.at);
     });
     each("reaches", spec.reaches, [&](const CharacterSpec::Reach& reach, const std::string& place) {
         does.reaches.push_back({.joint = joint(reach.joint, place), .bends = static_cast<std::uint32_t>(reach.joints), .place = static_cast<std::uint32_t>(out.goals_.size()),
-                                .mix = static_cast<float>(reach.mix), .pole = vector_of(reach.pole)});
+                                .mix = static_cast<float>(reach.mix), .pole = vector_of(reach.pole), .when = when_of(reach)});
         out.goals_.push_back(reach.to);
     });
     if (!problems.empty()) return std::unexpected(std::move(problems));

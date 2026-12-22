@@ -89,6 +89,36 @@ constexpr std::string_view state_script = R"js((() => {
            width: innerWidth, height: innerHeight, ratio: devicePixelRatio, drawn };
 })())js";
 
+// Whether process `pid` was started by this one, or by what it started.
+bool started_here(std::uint64_t pid) {
+    const std::uint64_t here = mcpplibs::os::process::self().transform([](const auto& me) { return me.id; }).value_or(0);
+    for (int step = 0; step < 16 && pid > 1 && here != 0; ++step) {
+        if (pid == here) return true;
+        // "pid (name) state ppid …": the name may hold spaces and parentheses, so read from the last one.
+        const std::string stat = mcpplibs::os::fs::read(fs::path("/proc") / std::to_string(pid) / "stat").value_or("");
+        const auto after = stat.rfind(')');
+        if (after == std::string::npos || after + 4 >= stat.size()) return false;
+        std::uint64_t parent = 0;
+        std::from_chars(stat.data() + after + 4, stat.data() + stat.size(), parent);
+        pid = parent;
+    }
+    return false;
+}
+
+// The keyboard given back to `person`, the window that had it, where a window of the browser this check started took it
+// (a run beside a person's work asks nothing of them: AGENTS §4).
+void give_keyboard_back(x11::Display& display, std::uint32_t person) {
+    for (int look = 0; look < 40; ++look) {
+        if (const auto active = display.active_window(); active && *active != person && *active != 0)
+            if (const auto pid = display.process_of(*active); pid && started_here(*pid)) {
+                static_cast<void>(display.activate(person));
+                static_cast<void>(display.sync());
+                return;
+            }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+}
+
 // The browser's own ceiling on this display: a page of nothing but a canvas whose picture changes at every frame,
 // served by the check beside the site — how often this browser, this GPU and this monitor show a new frame at all.
 // With ?webgl the canvas is a WebGL2 context made and shown as mrender.rhi.webgl makes and shows one (the same
@@ -363,6 +393,8 @@ int scroll(const fs::path& root, const Scroll& asked) {
     x11::Rect monitor{0, 0, asked.width, asked.height};
     double hertz = 60;
     std::string monitor_name = "headless";
+    std::optional<x11::Display> desktop;  // the desktop's display, and the window that had the keyboard
+    std::uint32_t persons = 0;
     if (!asked.headless) {
         const auto named = mcpplibs::os::env::get("DISPLAY");
         if (!named || !named->starts_with(':')) return failed("no desktop display ($DISPLAY) for a headed window; --headless measures without one");
@@ -377,6 +409,8 @@ int scroll(const fs::path& root, const Scroll& asked) {
         monitor = found->area;
         hertz = found->hertz > 0 ? found->hertz : 60;
         monitor_name = found->name;
+        persons = display->active_window().value_or(0);
+        desktop.emplace(std::move(*display));
     }
     const double interval = 1000.0 / hertz;
     const auto chrome = asked.headless ? browser::chromium() : headed_chromium();
@@ -391,6 +425,7 @@ int scroll(const fs::path& root, const Scroll& asked) {
     auto launched = cdp::Browser::launch(*chrome, {.width = asked.width, .height = asked.height, .flags = flags, .headed = !asked.headless});
     if (!launched) return failed(launched.error());
     auto& page = **launched;
+    if (desktop && persons != 0) give_keyboard_back(*desktop, persons);
     // The trace's events as they come; the end of a trace.
     std::vector<json> collected;
     bool complete = false;

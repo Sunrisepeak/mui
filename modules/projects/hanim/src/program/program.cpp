@@ -384,7 +384,15 @@ std::string_view part_name(const Leaf& leaf,const PropertyTargets& target) {
 std::expected<PreparedSegment,ProgramFailure> compile_property_group(std::span<const Leaf> leaves,
     const PreparedSegment* previous,std::size_t index,std::size_t channel_budget,EffectLimits effect_limits) {
     const auto& first=leaves.front();
-    auto conflict=[&](std::size_t i){return failure(ProgramError::binding_conflict,leaves[i].node,first.track,index);};
+    // Leaf `j` writes what `i` still writes: both told, and by how much.
+    auto conflict=[&](std::size_t j,std::size_t i){
+        auto error=failure(ProgramError::binding_conflict,leaves[j].node,first.track,index);
+        if(i!=j) {
+            error.where.rival=leaves[i].node;error.where.begins=leaves[j].start;
+            error.where.until=leaves[i].start+leaves[i].binding->options.duration;
+        }
+        return error;
+    };
     // Full geometry writes and explicit whole-object source resets retain the
     // old exclusive domain. Only actual property writers may share an output.
     const auto full=std::ranges::find_if(leaves,[](const Leaf& leaf){
@@ -394,10 +402,11 @@ std::expected<PreparedSegment,ProgramFailure> compile_property_group(std::span<c
         const auto at=static_cast<std::size_t>(full-leaves.begin());
         for(std::size_t k=0;k<leaves.size();++k)if(k!=at) {
             const auto i=std::min(at,k),j=std::max(at,k);
-            if(overlaps_time(leaves[i],leaves[j]))
-                return std::unexpected(failure(ProgramError::binding_conflict,leaves[j].node,first.track,index+j));
+            if(overlaps_time(leaves[i],leaves[j])) {
+                auto error=conflict(j,i);error.where.segment=index+j;return std::unexpected(error);
+            }
         }
-        return std::unexpected(conflict(at));
+        return std::unexpected(conflict(at,at));
     }
     std::vector<PropertyClip> clips;clips.reserve(leaves.size());
     std::vector<ProgramContribution> contributions;contributions.reserve(leaves.size());
@@ -408,7 +417,7 @@ std::expected<PreparedSegment,ProgramFailure> compile_property_group(std::span<c
     Effects merged;std::size_t effect_parameters=0;
     for(std::size_t i=0;i<leaves.size();++i) {
         const auto& leaf=leaves[i];const auto& binding=*leaf.binding;
-        if(!binding.properties || binding.source==ProgramSource::snapshot)return std::unexpected(conflict(i));
+        if(!binding.properties || binding.source==ProgramSource::snapshot)return std::unexpected(conflict(i,i));
         if(leaf.scope!=first.scope) {
             auto error=failure(ProgramError::scope_conflict,leaf.node,leaf.track,index);error.where.scope=leaf.scope;
             return std::unexpected(error);
@@ -448,7 +457,7 @@ std::expected<PreparedSegment,ProgramFailure> compile_property_group(std::span<c
         if(a.part!=b.part || a.channel!=b.channel || a.leaf==b.leaf)continue;
         const auto& before=leaves[a.leaf];const auto& after=leaves[b.leaf];
         if(!absolute_conflict && overlaps_time(before,after)) {
-            auto error=conflict(b.leaf);
+            auto error=conflict(b.leaf,a.leaf);
             error.because(MorphFailure{.code=MorphError::property_conflict,.where={.clip=b.leaf,
                 .channel=static_cast<PropertyChannel>(b.channel)}});
             absolute_conflict=error;
@@ -469,7 +478,13 @@ std::expected<PreparedSegment,ProgramFailure> compile_property_group(std::span<c
     if(!result) {
         const auto& cause=result.error();const auto c=cause.where.clip<leaves.size()?cause.where.clip:0;
         auto error=animation_failure(cause,leaves[c].node,first.track,index);
-        if(cause.code==MorphError::property_conflict)error.code=ProgramError::binding_conflict;
+        if(cause.code==MorphError::property_conflict) {
+            error.code=ProgramError::binding_conflict;
+            if(absolute_conflict) {
+                const auto& told=absolute_conflict->where;
+                error.where.node=told.node;error.where.rival=told.rival;error.where.begins=told.begins;error.where.until=told.until;
+            }
+        }
         if(cause.code==MorphError::channel_budget)error.code=ProgramError::channel_budget;
         return std::unexpected(error);
     }
@@ -588,6 +603,9 @@ std::string describe_where(const ProgramWhere& where) {
     if(!where.label.empty())out=std::format("step {}",where.label);
     const auto add=[&](std::string_view what,std::size_t at){if(at!=invalid_program_index)out+=std::format("{}{} {}",out.empty()?"":", ",what,at);};
     add("node",where.node);add("track",where.track);add("segment",where.segment);add("scope",where.scope);
+    if(where.rival!=invalid_program_index)
+        out+=std::format("{}from {:.6g} s, while {}{} goes on until {:.6g} s",out.empty()?"":", ",where.begins.count(),
+            where.rival_label.empty()?"node ":"step ",where.rival_label.empty()?std::to_string(where.rival):where.rival_label,where.until.count());
     return out;
 }
 std::expected<PreparedProgram,ProgramFailure> PreparedProgram::prepare(const Program& program,ProgramLimits limits) {
@@ -598,7 +616,12 @@ std::expected<PreparedProgram,ProgramFailure> PreparedProgram::prepare_with(cons
     auto data=std::make_shared<detail::ProgramData>();
     auto refuse=[&data](ProgramFailure error)->std::expected<PreparedProgram,ProgramFailure>{
         // Said by the author's own name for the step, where one is.
-        for(std::size_t node=error.where.node;node<data->nodes.size() && error.where.label.empty();node=data->nodes[node].parent)error.where.label=data->nodes[node].label;
+        const auto named=[&](std::size_t node) {
+            for(;node<data->nodes.size();node=data->nodes[node].parent)if(!data->nodes[node].label.empty())return data->nodes[node].label;
+            return std::string();
+        };
+        if(error.where.label.empty())error.where.label=named(error.where.node);
+        if(error.where.rival_label.empty())error.where.rival_label=named(error.where.rival);
         diagnostic.warn("prepare refused: {}",error.text());
         mlibs::trace::mark("refused","hanim.program");return std::unexpected(error);
     };

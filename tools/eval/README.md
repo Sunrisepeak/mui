@@ -70,14 +70,16 @@ mstudio-devtools eval film reel --with rive --keep
 
 ## exact
 
-How right a tool's pictures are, where the right picture is known: a disc that crosses the stage and a bar two pixels wide that turns, sixty frames of each, drawn by each tool from its own source (`film/exact/<tool>`) and held to the shape's exact coverage of every pixel (a pixel looked at in 32 × 32 places). A line of `exact.eval.xdef.jsonl` says the error at the edges (of 255), how far the middle is from where it was to be, how much of the shape is there, its colour, and the frames that repeat the last.
+How right a tool's pictures are, where the right picture is known: a disc that crosses the stage and a bar two pixels wide that turns, sixty frames of each, drawn by each tool from its own source (`film/exact/<tool>`) and held to the shape's exact coverage of every pixel (a pixel looked at in 32 × 32 places). A line of `exact.eval.xdef.jsonl` says the error at the edges (of 255), how far the middle is from where it was to be, how much of the shape is there, its colour, and the frames that repeat the last. `streak` is a disc that crosses the stage in half a second, seen through a shutter open for half of each frame: each pixel's right light is worked out (the share of the exposure the disc is over it), and the pictures are read as light; beside hanim, Blender's Cycles.
 
 ```text
 hanim document.render --file film/exact/hanim/disc.animation.xdef.json --out OUT/f --at "[0,0.033333,…]"
 manim render --disable_caching --media_dir OUT film/exact/manim/exact.py disc       # its frames: ./frames
 npx remotion render src/index.ts disc OUT --sequence --image-format=png              # film/exact/remotion/Composition.tsx in a project's src/
 rive film/exact/rive/disc --commands=film/exact/rive/frames.txt                      # its frames: the project's directory
+blender -b --python film/exact/blender/streak.py -- --out OUT
 mstudio-devtools eval exact OUT --scene disc --with manim
+mstudio-devtools eval exact OUT --scene streak --with blender
 ```
 
 ## duel

@@ -272,6 +272,7 @@ namespace mrender::mesh {
     float exposure = 1;
     bool filmic = false;
     bool neutral = false;
+    bool dithered = false;
     [[nodiscard]] constexpr Vec3 of(Vec3 light) const noexcept;
   };
   class Glow {

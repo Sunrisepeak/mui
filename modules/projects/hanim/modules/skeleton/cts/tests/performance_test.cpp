@@ -142,7 +142,21 @@ UTest cases{"hanim.skeleton.performance", [] {
         expect(performer->apart()[0] > 3 && performer->apart()[1] == 0) << performer->apart()[0];
     };
 
+    "a reach is come to from its start and left at its end, over its fade: before and after, as the character plays"_test = [&] {
+        Performance plain{.plays = {{.clip = clip("walk")}}}, does = plain;
+        does.reaches.push_back({.joint = joint("hand_l"), .place = 0, .when = {.start = 1, .until = 3, .fade = 0.5}});
+        auto playing = Performer::make(rig, plain), reaching = Performer::make(rig, does);
+        expect(fatal(playing.has_value() && reaching.has_value()));
+        const std::array rail{math::Vec3{0.3f, 1.15f, 0.3f}};
+        const auto hand = [&](Performer& one, double time) { return one.pose(time, rail), place_of(one, joint("hand_l")); };
+        for (const double time : {0.5, 1.0, 3.5, 5.0}) expect(hand(*playing, time) == hand(*reaching, time)) << time;
+        for (const double time : {1.5, 2.2, 3.0}) expect(math::length(hand(*reaching, time) - rail[0]) < 0.001f) << time;
+        const float whole = math::length(hand(*playing, 1.25) - rail[0]), halfway = math::length(hand(*reaching, 1.25) - rail[0]);
+        expect(halfway > 0.05f * whole && halfway < 0.95f * whole) << halfway << " m of " << whole;
+    };
+
     "what cannot be done is refused with why"_test = [&] {
+        expect(!Performer::make(rig, {.reaches = {{.joint = joint("hand_l"), .when = {.start = 2, .until = 1}}}})) << "over before it is begun";
         const auto why = [&](Performance does) {
             auto made = Performer::make(rig, std::move(does));
             return made ? std::string("made") : made.error().text;

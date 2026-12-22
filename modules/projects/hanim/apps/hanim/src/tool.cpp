@@ -174,6 +174,7 @@ void vary(Answer& answer, const std::string& file, const std::string& text, cons
 // document.render: frames as PNG (and SVG), a strip of them, an animation in the formats asked for (`to`: an animated
 // WebP or PNG, lossless, or a GIF on one palette), and a report. The answer lists as many frames as a reader takes in.
 constexpr std::size_t frames_told = 24, most_frames = 7200, most_in_strip = 64;
+constexpr int         strip_width = 1920;  // the widest a strip of them is: a picture that can be looked at whole
 constexpr double      most_kept = 2e9;  // bytes of frames held at once
 void render(Answer& answer, const std::string& file, Studio& opened, const Document& document, const Request& request, std::vector<double> times, int frames, int fps,
             const std::vector<std::string>& formats) {
@@ -181,13 +182,23 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
     if (out.empty()) return wrong(answer, "document.render takes --out PREFIX");
     const bool svg = request["svg"].boolean().value_or(false);
     const double length = opened.duration().count();
+    std::size_t first = 0;  // the number of the first frame drawn
     if (times.empty()) {
         if (!std::isfinite(length)) return wrong(answer, "a program that loops forever renders --at given times");
         // At a rate, its frames: one each 1/fps, so that the animation plays as long as the document does. A count, evenly
         // spaced from its start to its end.
+        // Of a part of it (`from`, `until`): at a rate the whole's own frames that are in it, numbered as they are there.
+        const double from = request["from"].number().value_or(0), until = std::min(request["until"].number().value_or(length), length);
+        if (!(from >= 0 && from < until)) return wrong(answer, std::format("`from` and `until` are a part of 0 … {:.6g} s, the one before the other", length));
+        const bool rated = !frames && fps;
         const int count = frames ? frames : (fps ? std::max(1, static_cast<int>(std::lround(length * fps))) : 9);
-        for (int index = 0; index < count; ++index) times.push_back(!frames && fps ? static_cast<double>(index) / fps : count == 1 ? 0 : length * index / (count - 1));
-    }
+        for (int index = 0; index < count; ++index) {
+            const double time = rated ? static_cast<double>(index) / fps : count == 1 ? from : from + (until - from) * index / (count - 1);
+            if (rated && time < from - 1e-9) first = static_cast<std::size_t>(index) + 1;
+            else if (!rated || time < until - 1e-9 || until == length) times.push_back(time);
+        }
+        if (times.empty()) return wrong(answer, std::format("no frame of {} a second is in {:.6g} … {:.6g} s", fps, from, until));
+    } else if (request["from"] || request["until"]) return wrong(answer, "`from` and `until` are of the frames evenly spaced: `at` names its moments");
     if (times.size() > most_frames) return wrong(answer, std::format("{} frames at most", most_frames));
     const int width = static_cast<int>(document.width), height = static_cast<int>(document.height);
     // Every picture is kept for an animation, and for a strip of them that can be looked at.
@@ -213,7 +224,7 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
         if (!at) return std::unexpected(at.error());
         const auto png = mlibs::image::encode_png(view(surface));
         if (!png) return std::unexpected(Problems{{"", "PNG encoding failed: " + png.error()}});
-        const std::string name = std::format("{}-{:03}.png", out, index);
+        const std::string name = std::format("{}-{:03}.png", out, first + index);
         if (auto saved = save(name, std::string_view(reinterpret_cast<const char*>(png->data()), png->size())); !saved) return saved;
         mlibs::hash::Fnv1a hash;
         hash.bytes(std::as_bytes(surface.pixels()));
@@ -230,7 +241,7 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
                     return mlibs::image::encode_png({rgba.data(), across, down, across * 4, mlibs::image::Alpha::premultiplied});
                 }});
             if (!picture) return std::unexpected(Problems{{"", "SVG: " + picture.error()}});
-            const std::string svg_name = std::format("{}-{:03}.svg", out, index);
+            const std::string svg_name = std::format("{}-{:03}.svg", out, first + index);
             if (auto saved = save(svg_name, picture->text); !saved) return saved;
             one.told["svg"] = svg_name;
             one.told["islands"] = picture->report.islands.size();
@@ -266,14 +277,32 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
     }
     Json outputs = Json::array();
     if (stripped) {
-        // The frames side by side, at most eight a row: the whole course at a glance.
-        const int columns = static_cast<int>(std::min<std::size_t>(8, drawn.size()));
-        const int rows = static_cast<int>((drawn.size() + columns - 1) / columns);
-        mrender::raster::Surface strip(columns * width, rows * height);
-        for (std::size_t index = 0; index < drawn.size(); ++index)
-            for (int y = 0; y < height; ++y)
-                std::copy_n(drawn[index].picture->row(y), width, strip.row(static_cast<int>(index) / columns * height + y) + static_cast<int>(index) % columns * width);
-        if (const auto png = mlibs::image::encode_png(view(strip));
+        // The frames side by side, the whole course at a glance: at most eight a row as large as they are drawn; where
+        // that is wider than can be looked at, so many a row that the sheet is about square, each made smaller to fit.
+        const int count = static_cast<int>(drawn.size());
+        int columns = std::min(8, count), across = width, down = height;
+        if (columns * width > strip_width) {
+            columns = std::clamp(static_cast<int>(std::ceil(std::sqrt(static_cast<double>(count) * height / width))), 1, count);
+            across = std::min(width, strip_width / columns);
+            down = std::max(1, static_cast<int>(std::lround(static_cast<double>(height) * across / width)));
+        }
+        const int rows = (count + columns - 1) / columns;
+        const std::size_t row_bytes = static_cast<std::size_t>(columns) * across * 4;
+        std::vector<std::uint8_t> strip(row_bytes * rows * down);
+        for (int index = 0; index < count; ++index) {
+            const auto whole = view(*drawn[index].picture);
+            std::optional<mlibs::image::Image> smaller;
+            if (across != width) {
+                mlibs::image::Image copied{.width = width, .height = height, .rgba = {}};
+                copied.rgba.reserve(static_cast<std::size_t>(width) * height * 4);
+                for (int y = 0; y < height; ++y) copied.rgba.append_range(std::span(whole.rgba + static_cast<std::ptrdiff_t>(y) * whole.stride, static_cast<std::size_t>(width) * 4));
+                smaller = mlibs::image::scaled_down(copied, across, down);
+            }
+            for (int y = 0; y < down; ++y)
+                std::copy_n(smaller ? smaller->rgba.data() + static_cast<std::size_t>(y) * across * 4 : whole.rgba + static_cast<std::ptrdiff_t>(y) * whole.stride, static_cast<std::size_t>(across) * 4,
+                            strip.data() + (static_cast<std::size_t>(index / columns) * down + y) * row_bytes + static_cast<std::size_t>(index % columns) * across * 4);
+        }
+        if (const auto png = mlibs::image::encode_png({strip.data(), columns * across, rows * down, static_cast<std::int32_t>(row_bytes), mlibs::image::Alpha::premultiplied});
             png && os::fs::write_atomic(os::fs::from_utf8(out + ".strip.png"), std::string_view(reinterpret_cast<const char*>(png->data()), png->size())))
             outputs.push_back(out + ".strip.png");
     }

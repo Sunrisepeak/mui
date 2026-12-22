@@ -441,3 +441,23 @@ omui 的文本只设一个轴（字重，`hb_variation_t` 里只有 `wght`）；
 - **红 148：** 首帧之前已在预算内（余 10.7 KB，不是余量：主会话每往页面加一点都会吃它）。`transfer.total` 的 1.8 MB 预算仍超（上）；D-247 的 1.1 MB 目标还差约 89 KB。还能拿的：Wasm 原生异常（mcpp-community/mcpp#1029，约 45 KB）、脚本类型在打包时擦掉（约 −9 KB，要先定）、设计回放按需取（约 −5.6 KB，主会话）、目录里其余的 Agent 文字（§13.6 第 4 项，没动）。
 - **红 166：** 阅读器 1,611,888，离 1.1 MB 差约 0.51 MB。最大的两项：阅读器的切分跟着 LTO（−86 KB，14.8，归 omui-gen 的 part 与阅读器）、Agent 面做成部分（约 −95 KB，14.6）；其后 Wasm 原生异常（约 −93 KB）、`mlibs.apart` 的清单标记在非 LTO 下丢了（约 −5 KB，14.8）。
 - 没动属主会话的文件（`omui.view` 的 motion、`DesignPresentation`、`Replayer`、`hanim.timeline`、`site/tests`、`site/design/*`、演示的文档）；改了的在别处不属在途：`mlibs.text.subset`、`omui.gen`（`part`、`dist_toy` 的两行）、`oweb/src/site.cpp` 的一行、`oweb/reader` 与 `site` 的清单、`omui.sdk`/`omui.entry.player` 的清单、工作区清单。
+
+## 15. 第五轮（2026-12-22/23，分支 `line-raster`）：合并后的树，分开数据的标记，Wasm 异常
+
+量法同 §14（官网：`mcpp pack --profile web`、`site-devtools site split`、`check site delivery`、`check site path`，首屏的静态 HTML 用 `ci` 构建写出；阅读器：`mcpp pack --profile web` 的文件 gzip -9）；本机 Linux x64，Chromium 159 无头，各跑一次，同时有别的会话在构建（负载 60–90，首帧时间与帧尾不作数）。
+
+**起点在合并后的树上**：官网首帧之前 **1,244,124**（§14.11 之后的 STATUS 是 1,190,677；这 53 KB 是主分支的），阅读器未单独量起点。
+
+**两处修。**
+- *`mrender.rhi.webgpu`、`.webgl` 在合并后的树上不能编译*：`rhi::Device` 的成员 `live()` 挡住了两个页面设备里同名的命名空间变量（改名 `alive`）。
+- *分开数据的标记落在数据段开头时认不出*（§14.8 末尾“另一个发现”的原因）：wasm 的内存打包去掉一串零，标记开头的 NUL 随前面的零走了，打包器认不出，两份操作清单（33,486 与 3,844 B）留在前一半里。`mlibs.apart::regions` 现在认数据开头缺这个 NUL 的标记（`mcpp test -p mlibs.utils apart`）。官网首帧之前 1,244,124 → **1,235,556**（−8,568），清单按需取回，页面里整份 `describe` 与之前相同（31,092 B）。
+
+**Wasm 原生异常：链接得上了，页面不对，没有取。** mcpp 2026.12.13.2 已给 C 单元加 `-sSUPPORT_LONGJMP=wasm`（三个文件的复现输出 `caught 3, jumped 7`，mcpp#1029）。官网与阅读器写 `exceptions = "wasm"` 后能打包、能切分（wasm-split 要加 `--enable-exception-handling`），但官网的页面起来后界面是空的（树里只有 `app` 与 `omui.presence`，画面空白，日志里没有错误，`check site path` 从“静止时的标记”起全红），不切分的整个程序同样；同一棵树用 JS 异常正常。原因没有查到。在页面空白时量到的首帧之前（929,765）不是可用的数。
+
+**量到的其他数。**
+- 阅读器（合并后的树，`web` profile、不带 LTO）：launcher 56,715 + 第一部分 1,734,550 = **1,791,265**（§14.11 是 1,611,888；本轮的改动只减不增，增长在主分支这 570 多个提交里，没有按归属拆开），示例的部分 346,244，清单 9,769 在旁边。
+- 官网首帧之前的构成：前一半 wasm 1,048,357、启动器 58,827、页面 23,476、两个首帧字体 62,123 与 40,552。
+- `mlibs.unicode` 的行、字素、词三张表并成一张（原样 52,992 → 24,000 B，gzip 11,403 → 6,689）：每个带排版的 Web 程序少约 4.7 KB。
+- `check site path` 在合并后的树上有四条与本轮无关的红（`design.sources`、`design.edit` 报没有这个操作；左上角的名字与右上角的 GitHub 标记；Mui 看指针），两条随负载的红（声音与画面同步、O 的呼吸），改动前后相同。
+
+**没到上限：离 1,100,000 还差，官网 135,556 B，阅读器 691,265 B。** 还没有花功能代价的几项，没有做：Wasm 异常查清页面为什么空（§14.11 前估约 45–93 KB）；打包时擦掉脚本类型（约 −9 KB）；阅读器的 Agent 面做成部分（约 −95 KB，§14.6）与切分跟着 LTO（约 −86 KB，§14.8）；阅读器这次的增长按归属拆开。要花功能代价的：页面的开关来自地址里的 `#/dark`、`#/gpu`（去掉命令行解析等于去掉它们）；HarfBuzz、无障碍与 Agent 面、首帧的两个字体都是页面现在做的事。

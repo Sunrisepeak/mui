@@ -1422,6 +1422,14 @@ void Runtime::agent_link_changed(AgentLink link) {
     d.frame_requested = true;
 }
 
+const meng::agent::Presence* Runtime::presence() const noexcept { return impl_->kernel_books.presence.get(); }
+
+void Runtime::follow_presence(NodeId node, bool follow) {
+    Impl& d = *impl_;
+    std::erase(d.presence_followers, node);
+    if (follow && d.alive(node)) d.presence_followers.push_back(node);
+}
+
 void Runtime::follow_actions(NodeId node, bool follow) {
     Impl& d = *impl_;
     std::erase(d.action_followers, node);

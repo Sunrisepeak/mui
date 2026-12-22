@@ -294,8 +294,9 @@ void Cloud::place(const Form& form, double time, const mlibs::math::Mat4& world,
             const double root = std::sqrt(one.u);
             const auto first = static_cast<float>(1 - root), second = static_cast<float>(root * (1 - one.v)), third = static_cast<float>(root * one.v);
             const Vec3 a = held->corners[held->indices[triangle]], b = held->corners[held->indices[triangle + 1]], c = held->corners[held->indices[triangle + 2]];
-            out.at[index] = a * first + b * second + c * third;
             out.out[index] = normalized(mlibs::math::cross(b - a, c - a));
+            // It lies on the skin, not in it: a body that is drawn as well does not hide the half of each.
+            out.at[index] = a * first + b * second + c * third + out.out[index] * static_cast<float>(spec_.size * 0.6);
         }
         return;
     }

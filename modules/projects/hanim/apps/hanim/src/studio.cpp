@@ -129,6 +129,7 @@ struct WorldScene {
     };
     std::vector<Lit>  lit;
     std::vector<Lamp> lamps;  // as they are now
+    std::vector<std::pair<std::uint32_t, float>> glowing;  // the materials that give off light, and how strong: in the colour they have now
     // The nodes with a character: its file's meshes are its own, bent at each moment.
     struct Placed {
         std::string            node;
@@ -138,13 +139,32 @@ struct WorldScene {
     };
     std::vector<Placed> characters;
 };
-// A node that is a shape, and how large; none: it is a mesh (`mesh_of`) or draws none.
-std::optional<std::pair<mlibs::geom::Form, mlibs::math::Vec3d>> form_of(const MeshSpec& spec) {
+// A node that is a shape, and how large; no shape: it is a mesh (`mesh_of`) or draws none.
+struct Sized {
+    std::shared_ptr<const mlibs::geom::Shape> shape;
+    mlibs::math::Vec3d                        size{1, 1, 1};
+};
+// An outline as SVG draws it, y down, as a region of the world's plane, y up.
+std::expected<mlibs::geom::Region, std::string> region_of(const MeshSpec& spec) {
+    const auto path = mlibs::geom::parse_path_data(spec.data);
+    if (!path) return std::unexpected(path.error().message);
+    auto region = mlibs::geom::region_of(path->view());
+    if (!region) return std::unexpected(region.error());
+    const auto place = [&](mlibs::geom::Vec2d at) { return mlibs::geom::Vec2d{(at.x - spec.origin.x) * spec.unit, (spec.origin.y - at.y) * spec.unit}; };
+    for (mlibs::geom::Contour& contour : region->contours) {
+        contour.from = place(contour.from);
+        for (mlibs::geom::Edge& edge : contour.edges) edge.to = place(edge.to), edge.first = place(edge.first), edge.second = place(edge.second), edge.clockwise = !edge.clockwise;
+    }
+    return region;
+}
+std::expected<Sized, std::string> shape_of(const MeshSpec& spec) {
+    using mlibs::geom::Form, mlibs::geom::shape_of;
     switch (spec.kind) {
-    case MeshKind::box: return std::pair{mlibs::geom::Form::box, mlibs::math::Vec3d{spec.size.x, spec.size.y, spec.size.z}};
-    case MeshKind::sphere: return std::pair{mlibs::geom::Form::sphere, mlibs::math::Vec3d{spec.radius * 2, spec.radius * 2, spec.radius * 2}};
-    case MeshKind::cylinder: return std::pair{mlibs::geom::Form::cylinder, mlibs::math::Vec3d{spec.radius * 2, spec.height, spec.radius * 2}};
-    default: return std::nullopt;
+    case MeshKind::box: return Sized{shape_of(Form::box), {spec.size.x, spec.size.y, spec.size.z}};
+    case MeshKind::sphere: return Sized{shape_of(Form::sphere), {spec.radius * 2, spec.radius * 2, spec.radius * 2}};
+    case MeshKind::cylinder: return Sized{shape_of(Form::cylinder), {spec.radius * 2, spec.height, spec.radius * 2}};
+    case MeshKind::plate: return region_of(spec).transform([&](const mlibs::geom::Region& region) { return Sized{shape_of(region, spec.thickness)}; });
+    default: return Sized{};
     }
 }
 std::expected<mlibs::geom::Mesh, std::string> mesh_of(const MeshSpec& spec) {
@@ -157,8 +177,7 @@ std::expected<mlibs::geom::Mesh, std::string> mesh_of(const MeshSpec& spec) {
                                     {static_cast<float>(spec.z.from), static_cast<float>(spec.z.to)}, static_cast<std::uint32_t>(spec.cells),
                                     static_cast<std::uint32_t>(spec.cells));
     }
-    case MeshKind::gltf:
-    case MeshKind::cloud: break;
+    default: break;
     }
     return std::unexpected(std::string("a glTF is read as its file's meshes"));
 }
@@ -174,6 +193,7 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
         mrender::mesh::Material material{.base = point_of(linear_of(node.color)), .roughness = static_cast<float>(node.roughness), .metallic = static_cast<float>(node.metallic)};
         if (node.glow > 0) material.emissive = point_of(linear_of(node.color)) * static_cast<float>(node.glow);
         const auto material_at = static_cast<std::uint32_t>(out.materials.size());
+        if (node.glow > 0) out.glowing.emplace_back(material_at, static_cast<float>(node.glow));
         out.materials.push_back(material);
         if (node.glow > 0 && node.reach > 0) {
             out.lit.push_back({.node = id, .material = material_at, .glow = static_cast<float>(node.glow), .reach = static_cast<float>(node.reach)});
@@ -250,9 +270,13 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
             }
             continue;
         }
-        if (const auto form = form_of(node.mesh)) {
-            const auto shape = mlibs::geom::shape_of(form->first);
-            const auto size = mlibs::math::narrowed(form->second);
+        const auto solid = shape_of(node.mesh);
+        if (!solid) {
+            problems.push_back({where, solid.error()});
+            continue;
+        }
+        if (const auto& shape = solid->shape) {
+            const auto size = mlibs::math::narrowed(solid->size);
             mlibs::geom::Box3 box;
             for (const mlibs::math::Vec3 corner : {shape->bounds().low, shape->bounds().high}) box.grow({corner.x * size.x, corner.y * size.y, corner.z * size.z});
             // Its mesh is each view's own (`Studio::Data::cut`).
@@ -260,7 +284,7 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
                 problems.push_back({where, "its instance was not added"});
                 continue;
             }
-            out.shapes.push_back({.id = id, .shape = shape, .size = form->second});
+            out.shapes.push_back({.id = id, .shape = shape, .size = solid->size});
             out.bindings.push_back({.part = node.id, .node = id, .material = material_at});
             out.node_of[id] = node.id;
             continue;
@@ -285,7 +309,7 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
         out.node_of[id] = node.id;
     }
     const auto toward = point_of(world.light);
-    if (auto added = out.scene.add(mrender::scene::Light{.id = 1, .toward = toward}); !added) problems.push_back({"/world/light", "the sun was not added"});
+    if (auto added = out.scene.add(mrender::scene::Light{.id = 1, .colour = point_of(linear_of(world.light_color)), .intensity = static_cast<float>(world.light_strength), .toward = toward}); !added) problems.push_back({"/world/light", "the sun was not added"});
     if (!problems.empty()) return std::unexpected(std::move(problems));
     for (const auto& mesh : out.meshes) out.mesh_list.push_back(&mesh);
     // A device loads a character's meshes at rest, and is given its joints a frame.
@@ -445,7 +469,22 @@ struct Studio::Data {
         shapes.cut(standing, cut_scene, view, height, static_cast<std::uint32_t>(stage->mesh_list.size()));
     }
     static constexpr float nearest = 0.05f, farthest = 200.0f;  // what the camera sees between
+    // What keeps a light from a surface (`WorldSpec::shadows`): a tree of each mesh's triangles, a mesh each as they are
+    // drawn. A lamp's own mesh keeps no light in. A shape's is kept while its mesh is; a character's is made as it stands.
+    struct Shade {
+        std::map<const mlibs::geom::ClusteredMesh*, mlibs::geom::Bvh> still;
+        std::map<std::uint32_t, std::pair<std::shared_ptr<const mlibs::geom::Drawn>, mlibs::geom::Bvh>> cut;  // by the node's id
+        std::vector<mlibs::geom::Bvh> bent;
+        std::vector<const mlibs::geom::Bvh*> trees;
+    } shade;
+    std::span<const mlibs::geom::Bvh* const> shaded(std::span<const mlibs::geom::ClusteredMesh* const> meshes);
     std::vector<std::shared_ptr<const mlibs::geom::Drawn>> loaded;  // the shapes' meshes the device holds, place by place
+    // How the world is drawn, by whichever way a frame is made: its background, the light from everywhere, four looks a
+    // pixel — or one, `aside` of its middle, where the instants of a shutter are the looks.
+    [[nodiscard]] mrender::mesh::Options drawn_with(mlibs::math::Vec3 background, std::optional<mlibs::math::Vec2> aside = {}) const noexcept {
+        return {.background = background, .ambient = from_everywhere(), .jitter = aside.value_or(mlibs::math::Vec2{}), .samples = aside ? 1u : 4u};
+    }
+    [[nodiscard]] mlibs::math::Vec3 from_everywhere() const noexcept { return document.world->ambient ? point_of(linear_of(*document.world->ambient)) : mrender::mesh::Options{}.ambient; }
     // The background at a pixel, in light: one colour, or from the middle's to the edges'.
     [[nodiscard]] mlibs::math::Vec3 backdrop(std::size_t x, std::size_t y, int width, int height) const {
         const auto middle = point_of(linear_of(document.background));
@@ -491,6 +530,7 @@ struct Studio::Data {
         auto placed = binding->apply(frame->geometry, stage->scene, stage->materials);
         if (!placed) return std::unexpected(Problems{{"/world", placed.error().text()}});
         applied = std::move(*placed);
+        for (const auto& [material, glow] : stage->glowing) stage->materials[material].emissive = stage->materials[material].base * glow;
         // Each lamp where its node is now, in the colour it has now; one scaled down gives as much less as it shows.
         stage->lamps.clear();
         for (const WorldScene::Lit& one : stage->lit) {
@@ -1028,7 +1068,7 @@ std::expected<void, Problems> Studio::draw_world(seconds time, mlibs::rhi::Devic
         for (const std::uint32_t mesh : one.character.bent().changed())
             if (auto posed = d.device_pass->pose(list, one.mesh_base + mesh, {}, one.character.bent().matrices(one.character.performer().skin())); !posed)
                 return std::unexpected(Problems{{"/world", std::format("a character on the device: {}", posed.error().message)}});
-    d.device_pass->record(list, d.cut_scene, seen, view, d.stage->materials, colour, depth, width, height, {.background = point_of(linear_of(d.document.background))});
+    d.device_pass->record(list, d.cut_scene, seen, view, d.stage->materials, colour, depth, width, height, {.background = point_of(linear_of(d.document.background)), .ambient = d.from_everywhere()});
     if (auto submitted = device.submit(list); !submitted) return std::unexpected(Problems{{"/world", std::format("the device: {}", submitted.error().message)}});
     return {};
 }
@@ -1037,6 +1077,30 @@ std::expected<void, Problems> Studio::draw_world(seconds time, mlibs::rhi::Devic
 // itself, and its edges are looked at four times.)
 // One instant of the stage as light (linear, not held to 1), a row after a row from the top: the world's, the points over
 // it, the plane's objects over both.
+std::span<const mlibs::geom::Bvh* const> Studio::Data::shaded(std::span<const mlibs::geom::ClusteredMesh* const> meshes) {
+    if (!document.world->shadows) return {};
+    shade.trees.assign(meshes.size(), nullptr), shade.bent.clear(), shade.bent.reserve(meshes.size());
+    const auto lamp = [&](mrender::scene::Id id) { return std::ranges::contains(stage->lit, id, &WorldScene::Lit::node); };
+    std::set<std::uint32_t> moving;  // a character's meshes: bent anew at each moment
+    for (const WorldScene::Placed& one : stage->characters)
+        for (const std::uint32_t instance : one.character.skinned()) moving.insert(one.mesh_base + one.character.file().instances[instance].mesh);
+    for (const mrender::scene::Instance& thing : cut_scene.instances()) {
+        if (thing.hidden || thing.mesh >= meshes.size() || !meshes[thing.mesh] || lamp(thing.id) || shade.trees[thing.mesh]) continue;
+        if (moving.contains(thing.mesh)) {
+            shade.trees[thing.mesh] = &shade.bent.emplace_back(mlibs::geom::bvh_of(meshes[thing.mesh]->mesh));
+        } else if (auto drawn = shapes.drawn(thing.id)) {
+            auto& kept = shade.cut[static_cast<std::uint32_t>(thing.id)];
+            if (kept.first != drawn) kept = {drawn, mlibs::geom::bvh_of(drawn->mesh.mesh)};
+            shade.trees[thing.mesh] = &kept.second;
+        } else {
+            const auto [kept, fresh] = shade.still.try_emplace(meshes[thing.mesh]);
+            if (fresh) kept->second = mlibs::geom::bvh_of(meshes[thing.mesh]->mesh);
+            shade.trees[thing.mesh] = &kept->second;
+        }
+    }
+    return shade.trees;
+}
+
 std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int height, float scale, std::vector<mlibs::math::Vec3>& light, std::optional<mlibs::math::Vec2> aside) {
     using mlibs::math::Vec3;
     static const std::array<float, 256> linear = [] {
@@ -1086,8 +1150,8 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
         else if (document.world->focus_at) eye.sharp = mlibs::math::length(point_of(*document.world->focus_at) - at);
         mrender::mesh::Pass pass;
         const Vec3 flat = point_of(linear_of(document.background));
-        pass.draw(cut_scene, seen, view, {.meshes = meshes, .materials = stage->materials, .textures = stage->texture_list}, targets,
-                  {.background = flat, .jitter = aside.value_or(mlibs::math::Vec2{}), .samples = aside ? 1u : 4u});
+        pass.draw(cut_scene, seen, view, {.meshes = meshes, .materials = stage->materials, .trees = shaded(meshes), .textures = stage->texture_list}, targets,
+                  drawn_with(flat, aside));
         // What is drawn goes into the air as the points do; behind it all, the background, by how much of it a pixel shows.
         if (document.edges || eye.fade > 0) {
             const auto wide = static_cast<std::size_t>(width);
@@ -1317,8 +1381,8 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
     mrender::scene::extract(d.cut_scene, view, seen);
     d.targets.resize(width, height);
     mrender::mesh::Pass pass;  // a pass of its own each time: a moment is drawn the same however it was reached
-    pass.draw(d.cut_scene, seen, view, {.meshes = meshes, .materials = d.stage->materials, .textures = d.stage->texture_list}, d.targets,
-              {.background = point_of(linear_of(background)), .samples = 4});
+    pass.draw(d.cut_scene, seen, view, {.meshes = meshes, .materials = d.stage->materials, .trees = d.shaded(meshes), .textures = d.stage->texture_list}, d.targets,
+              d.drawn_with(point_of(linear_of(background))));
     mrender::mesh::objects(d.targets, d.world_objects);
     d.world_picture = {.rgba = d.targets.colour, .width = width, .height = height, .objects = d.world_objects};
     const std::array layers{mrender::FrameLayer{.name = "world", .picture = &d.world_picture},

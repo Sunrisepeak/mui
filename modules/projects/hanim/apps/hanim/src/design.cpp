@@ -966,6 +966,7 @@ std::expected<std::vector<agent::DesignPlacement>, std::string> Documents::place
         case MeshKind::cylinder: size = {2 * mesh.radius, mesh.height, 2 * mesh.radius}, shape = "cylinder"; break;
         case MeshKind::surface: size = {mesh.x.to - mesh.x.from, 0, mesh.z.to - mesh.z.from}, shape = "plane"; break;
         case MeshKind::axes: size = {2 * mesh.length, 0, 2 * mesh.length}, shape = "plane"; break;
+        case MeshKind::plate:
         case MeshKind::gltf:
         case MeshKind::cloud: break;
         }

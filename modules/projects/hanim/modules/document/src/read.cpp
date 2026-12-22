@@ -4,6 +4,7 @@
 module hanim.document;
 
 import std;
+import mlibs.geom;
 import nlohmann.json;
 
 namespace hanim::document {
@@ -181,7 +182,7 @@ public:
     MeshSpec mesh(const Json& value, const std::string& where) {
         MeshSpec result;
         if (!value.is_object() || value.size() != 1) {
-            problem(where, "one mesh: {\"box\": [w, h, d]}, {\"sphere\": r}, {\"cylinder\": {\"radius\", \"height\"}}, {\"surface\": {\"y\": …}}, {\"axes\": length}, {\"gltf\": \"file.glb\"} or {\"cloud\": {\"form\": …}}");
+            problem(where, "one mesh: {\"box\": [w, h, d]}, {\"sphere\": r}, {\"cylinder\": {\"radius\", \"height\"}}, {\"text\": {\"text\", \"size\", \"thickness\"}}, {\"plate\": {\"path\", \"thickness\"}}, {\"surface\": {\"y\": …}}, {\"axes\": length}, {\"gltf\": \"file.glb\"} or {\"cloud\": {\"form\": …}}");
             return result;
         }
         const auto first = value.begin();
@@ -203,6 +204,39 @@ public:
                 if (body.contains("radius")) result.radius = number(body["radius"], at + "/radius", 1e-4, 1e4).value_or(0.5);
                 if (body.contains("height")) result.height = number(body["height"], at + "/height", 1e-4, 1e4).value_or(1);
             }
+        } else if (kind == "plate") {
+            result.kind = MeshKind::plate;
+            if (!body.is_object() || !body.contains("path")) {
+                problem(at, "a plate is {\"path\": SVG path data, \"thickness\": 0.1, \"unit\": how large one of its units is}");
+            } else {
+                keys(body, at, {"path", "thickness", "unit"});
+                if (auto path = text(body["path"], at + "/path")) result.data = *path;
+                if (const auto read = mlibs::geom::parse_path_data(result.data); !read) problem(at + "/path", std::format("at byte {}: {}", read.error().offset, read.error().message));
+                if (body.contains("thickness")) result.thickness = number(body["thickness"], at + "/thickness", 1e-4, 1e4).value_or(0.1);
+                if (body.contains("unit")) result.unit = number(body["unit"], at + "/unit", 1e-6, 1e4).value_or(1);
+            }
+        } else if (kind == "text") {
+            // Words as a plate of their outline, standing on their baseline.
+            result.kind = MeshKind::plate;
+            if (!body.is_object() || !body.contains("text")) {
+                problem(at, "words in space are {\"text\": \"hi\", \"size\": 1, \"weight\": 800, \"thickness\": 0.2}");
+                return result;
+            }
+            keys(body, at, {"text", "size", "weight", "spacing", "thickness"});
+            constexpr double drawn = 1000;  // the outline's own size: its numbers are to a hundredth
+            const double size = body.contains("size") ? number(body["size"], at + "/size", 1e-3, 1e4).value_or(1) : 1;
+            TextSpec spec{.text = text(body["text"], at + "/text").value_or(""), .size = drawn};
+            if (body.contains("weight")) spec.weight = number(body["weight"], at + "/weight", 100, 900).value_or(600);
+            if (body.contains("spacing")) spec.spacing = number(body["spacing"], at + "/spacing", -1e3, 1e3).value_or(0) * drawn / size;
+            result.thickness = body.contains("thickness") ? number(body["thickness"], at + "/thickness", 1e-4, 1e4).value_or(0.2) : size / 5;
+            result.unit = size / drawn;
+            if (spec.text.empty()) return result;
+            if (!extensions.text) {
+                problem(at, "words are set by a host with fonts (hanim.studio: `hanim document.check`); here, give their outline as a `plate`");
+                return result;
+            }
+            if (auto set = extensions.text(spec); set && !set->empty()) result.data = std::move(set->front().path), result.origin = {0, set->front().baseline};
+            else problem(at, set ? std::string("the text draws nothing") : set.error());
         } else if (kind == "axes") {
             result.kind = MeshKind::axes;
             result.length = number(body, at, 1e-3, 1e4).value_or(1.5);
@@ -239,7 +273,7 @@ public:
             result.kind = MeshKind::cloud;
             result.cloud = cloud(body, at);
         } else {
-            problem(at, std::format("`{}` is not a mesh (box, sphere, cylinder, surface, axes, gltf, cloud)", kind));
+            problem(at, std::format("`{}` is not a mesh (box, sphere, cylinder, text, plate, surface, axes, gltf, cloud)", kind));
         }
         return result;
     }
@@ -421,7 +455,7 @@ public:
             problem(where, "a world is {\"camera\": {…}, \"light\": [x, y, z], \"nodes\": [ … ]}");
             return std::nullopt;
         }
-        keys(value, where, {"camera", "light", "nodes"});
+        keys(value, where, {"camera", "light", "ambient", "shadows", "nodes"});
         WorldSpec result;
         if (value.contains("camera")) {
             const auto& camera = value["camera"];
@@ -441,7 +475,18 @@ public:
                 if (camera.contains("fov")) result.field_of_view = number(camera["fov"], at + "/fov", 1, 170).value_or(45) * degrees;
             }
         }
-        if (value.contains("light")) result.light = triple(value["light"], where + "/light", -1e5, 1e5).value_or(result.light);
+        if (value.contains("light") && value["light"].is_object()) {
+            const auto& light = value["light"];
+            const std::string at = where + "/light";
+            keys(light, at, {"toward", "color", "strength"});
+            if (light.contains("toward")) result.light = triple(light["toward"], at + "/toward", -1e5, 1e5).value_or(result.light);
+            if (light.contains("color")) result.light_color = color(light["color"], at + "/color").value_or(result.light_color);
+            if (light.contains("strength")) result.light_strength = number(light["strength"], at + "/strength", 0, 100).value_or(1);
+        } else if (value.contains("light")) {
+            result.light = triple(value["light"], where + "/light", -1e5, 1e5).value_or(result.light);
+        }
+        if (value.contains("ambient")) result.ambient = color(value["ambient"], where + "/ambient");
+        if (value.contains("shadows")) result.shadows = flag(value["shadows"], where + "/shadows");
         if (!value.contains("nodes") || !value["nodes"].is_array()) {
             problem(where, "a world has its nodes: [ {\"id\": …, \"mesh\": …}, … ]");
             return result;

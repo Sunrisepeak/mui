@@ -71,12 +71,12 @@ std::expected<void, PathDataError> read_commands(std::string_view text, Sink& si
     while (true) {
         reader.space();
         if (reader.at >= text.size()) break;
-        const char c = text[reader.at];
-        if (std::isalpha(static_cast<unsigned char>(c))) {
-            command = c;
+        const char letter = text[reader.at];
+        if (std::isalpha(static_cast<unsigned char>(letter))) {
+            command = letter;
             ++reader.at;
         } else if (!command || command == 'Z' || command == 'z') {
-            return fail(mlibs::message::format("`{}` where a command was due (M L H V C S Q T A Z)", c));
+            return fail(mlibs::message::format("`{}` where a command was due (M L H V C S Q T A Z)", letter));
         }
         if (!started && std::toupper(static_cast<unsigned char>(command)) != 'M') return fail("path data begins with a moveto (M or m)");
         char upper = 0;
@@ -111,10 +111,10 @@ std::expected<void, PathDataError> read_commands(std::string_view text, Sink& si
                 break;
             }
             case 'H': case 'V': {
-                const auto v = reader.number();
-                if (!v) return fail(mlibs::message::format("`{}` takes a coordinate", command));
-                if (upper == 'H') current.x = base.x + *v;
-                else current.y = base.y + *v;
+                const auto coordinate = reader.number();
+                if (!coordinate) return fail(mlibs::message::format("`{}` takes a coordinate", command));
+                if (upper == 'H') current.x = base.x + *coordinate;
+                else current.y = base.y + *coordinate;
                 last = current;
                 wrong = sink.line(current);
                 break;

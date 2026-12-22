@@ -476,6 +476,11 @@ public:
     // While followed, the node is laid out, painted and stated again when an
     // action is journaled or the agent link changes.
     virtual void follow_actions(NodeId node, bool follow) { (void)node, (void)follow; }
+    // Where each participant points, types and selects (meng.agent:presence, D-419): the kernel's book for this
+    // window's sessions, what their marks are drawn from (an address of subject `ui` is a node's path, a place is in
+    // that node's own box). While followed, the node is drawn again when anyone's changes.
+    [[nodiscard]] virtual const meng::agent::Presence* presence() const noexcept { return nullptr; }
+    virtual void follow_presence(NodeId node, bool follow) { (void)node, (void)follow; }
     // A node pointed out over the frame by another — the one an action's
     // record acted on, its record hovered — outlined until another is
     // (empty: none), or `by` goes. Not a cursor: the pixels show it, the

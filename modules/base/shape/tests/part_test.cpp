@@ -139,4 +139,29 @@ static UTest cases{"mlibs.shape part", [] {
         const auto refused = shape::evaluate({.steps = {{geom::disc({0, 0}, 5)}, {open, geom::Combine::unite, "slot"}}});
         expect(!refused && refused.error().reason.starts_with("step 2 (slot): ")) << refused.error().reason;
     };
+
+    "a plate less two hundred holes: a run of one kind combined at once, the same as one step after another"_test = [] {
+        shape::Steps steps{.steps = {{geom::rectangle({0, 0}, {400, 200})}}, .thickness = 6};
+        for (std::size_t each = 0; each < 200; ++each) {
+            const Vec2d middle{10 + 20.0 * static_cast<double>(each % 20), 10 + 20.0 * static_cast<double>(each / 20)};
+            steps.steps.push_back({geom::disc(middle, 4, std::format("hole-{}", each + 1)), geom::Combine::subtract});
+        }
+        // Another kind after them, and the first again: each run ends where the kind changes.
+        steps.steps.push_back({geom::disc({400, 100}, 30, "lug"), geom::Combine::unite});
+        steps.steps.push_back({geom::disc({410, 100}, 8, "eye"), geom::Combine::subtract});
+        const auto begun = std::chrono::steady_clock::now();
+        const auto part = shape::evaluate(steps);
+        const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begun).count();
+        expect(part.has_value()) << (part ? "" : part.error().reason);
+        if (!part) return;
+        geom::Region folded;
+        for (const shape::Step& step : steps.steps) folded = *geom::combine(folded, std::get<geom::Region>(step.drawn), folded.contours.empty() ? geom::Combine::unite : step.how);
+        const double after = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begun).count() - took;
+        std::println("    203 steps: {:.2f} ms combined in runs, {:.2f} ms one after another", took, after);
+        expect(part->region.parts == folded.parts) << part->region.parts.size() << " parts, " << folded.parts.size();
+        expect(part->region.contours.size() == folded.contours.size()) << part->region.contours.size();
+        expect(close_to(geom::area(part->region), geom::area(folded))) << geom::area(part->region) << " and " << geom::area(folded);
+        const Vec2d one = geom::centroid(part->region), other = geom::centroid(folded);
+        expect(close_to(one.x, other.x) && close_to(one.y, other.y));
+    };
 }};

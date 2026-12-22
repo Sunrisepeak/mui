@@ -784,10 +784,17 @@ std::vector<Element> ColorPicker::compose() {
     pane.id = "picker";
     pane.on("pick_start", [this](const Value&) { drag_from_ = props.value; });
     pane.on("picking", [this](const Value& v) { picking(std::string(v.get("value") ? v.get("value")->as_string() : ""), v.get("hue") ? v.get("hue")->as_double() : hue_); });
-    pane.on("picked", [this](const Value&) {
-        // The drag as one action of the person's (S-12).
-        if (props.value != drag_from_)
-            services().performed(node(), "set_value", Value{}.set("value", props.value), {{"set_value", Value{}.set("value", drag_from_)}});
+    pane.on("picked", [this](const Value& v) {
+        // The drag as one action of the person's (S-12); taken away, the colour goes back (parts::end_drag's rule).
+        PointerEvent end;
+        end.kind = v.get("cancelled") ? PointerKind::cancel : PointerKind::up;
+        parts::end_drag(
+            end, drag_from_, props.value,
+            [&] {
+                const auto hsv = picking::to_hsv(picking::parse_hex(drag_from_).value_or(Color{}));
+                picking(drag_from_, hsv.s > 0 ? hsv.h : hue_);
+            },
+            [&] { services().performed(node(), "set_value", Value{}.set("value", props.value), {{"set_value", Value{}.set("value", drag_from_)}}); });
     });
     return {std::move(pane)};
 }
@@ -1146,7 +1153,7 @@ bool ColorPanel::on_event(EventContext& ctx, const InputEvent& e) {
             if (dragging_) {
                 dragging_ = 0;
                 services_->release_pointer();
-                services_->emit(node_, "picked", {});
+                services_->emit(node_, "picked", p->kind == PointerKind::cancel ? Value{}.set("cancelled", true) : Value{});
                 return true;
             }
             if (p->kind != PointerKind::up || !primary(*p)) return false;

@@ -39,6 +39,7 @@ struct Endpoint::Impl {
     Runtime&               runtime;
     EndpointOptions        options;
     std::vector<Protocol*> live;  // the sessions' protocols, for the input they hold; outlives the endpoint below
+    std::string            turn;  // whose frame of input went last
     kernel::Endpoint       endpoint;
 
     Impl(Runtime& given, EndpointOptions asked)
@@ -87,9 +88,7 @@ void Endpoint::answer() {
 }
 
 std::optional<AgentInput> Endpoint::take_input() {
-    for (Protocol* protocol : impl_->live)
-        if (auto batch = protocol->take_input()) return batch;
-    return std::nullopt;
+    return Protocol::take_input(impl_->live, impl_->turn);
 }
 
 // ── client ─────────────────────────────────────────────────────────────

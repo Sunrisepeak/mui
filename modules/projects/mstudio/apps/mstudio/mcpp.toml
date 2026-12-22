@@ -49,7 +49,7 @@ mstudio.designer = { path = "../../modules/designer" }
 mcpplibs.os      = "0.4.21"
 # mstudio open: a project opened (its domains, plugins, layout) in the workbench's window, the application omui runs.
 mstudio.editors  = { path = "../../modules/editors" }
-mstudio.project  = { path = "../../modules/project", features = ["worlds", "behaviors", "assets", "films", "vector", "designers"] }
+mstudio.project  = { path = "../../modules/project", features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers"] }
 mstudio.assets   = { path = "../../modules/assets" }  # mstudio pack: what a bundle takes from the project's assets
 # mstudio plugin new | check | dev: the plugin suite, and through it the core's template and host.
 mstudio.plugin.cts = { path = "../../modules/plugin/cts" }
@@ -74,6 +74,7 @@ meng.runtime    = { path = "../../../meng/game/runtime", features = ["world"] }
 meng.matter.lab = { path = "../../../meng/kernel/matter/lab" }
 omui.ui.canvas  = { path = "../../../omui/components/canvas", features = ["design"] }
 mstudio.vector  = { path = "../../modules/vector" }
+mstudio.part    = { path = "../../modules/part" }
 # acceptance_test: the workbench's window headless, over hanim's documents (the design 2026-12-20 §20).
 omui.host.headless = { path = "../../../omui/host/headless" }
 omui.agent     = { path = "../../../omui/agent" }  # item 14: two agents over the window's endpoint

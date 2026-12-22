@@ -225,6 +225,7 @@ bool TimelineEditor::on_event(EventContext& ctx, const InputEvent& e) {
         if (at.y < ruler || at.x < header) {  // the ruler (or the headers): the playhead
             if (at.x >= header) {
                 drag_.grip = Grip::playhead;
+                drag_.from_frame = props.frame;
                 set_frame(model_.rate.frame_at(snapped(time_at(at.x))));
                 services().capture_pointer(node());
             }
@@ -262,6 +263,7 @@ bool TimelineEditor::on_event(EventContext& ctx, const InputEvent& e) {
     if ((p->kind == PointerKind::up || p->kind == PointerKind::cancel) && drag_.grip != Grip::none) {
         const Drag d = std::exchange(drag_, {});
         services().release_pointer();
+        if (p->kind == PointerKind::cancel && d.grip == Grip::playhead) set_frame(d.from_frame);  // taken away: back
         if (p->kind == PointerKind::up && d.grip != Grip::playhead && (d.shift != 0 || d.to_track != d.track)) {
             // The gesture's edit made as the person's action, so it joins the history (S-12) as a key's or an agent's would.
             const tl::Clip& c = model_.tracks[d.track].clips[d.clip];

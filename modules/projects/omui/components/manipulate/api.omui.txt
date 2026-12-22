@@ -138,6 +138,7 @@ namespace omui {
 }
 == omui.ui.manipulate:view
 namespace omui {
+  void register_manipulator();
   class Manipulator : public ManipulatorContract<Manipulator> {
     static constexpr bool focusable = true;
     void mounted();

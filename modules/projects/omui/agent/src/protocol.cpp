@@ -853,6 +853,16 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
         }
         const Value* events = req.get("events");
         if (!events) return invalid("`input` needs `events`", input_example);
+        const std::string_view device = text_of(req, "device");
+        if (!device.empty() && device != "virtual" && device != "system")
+            return invalid(std::format("`{}` is not a device: \"virtual\" (yours, the default) or \"system\" (the person's)", device), input_example);
+        // The system's devices move the person's pointer and focus: what an interface test does, in development.
+        if (device == "system" && !runtime_.agent_access().effective(session_.get()).development_grant) {
+            e.error(spec::error_code::refused, "input as the system's devices would give it is a development tool",
+                    helps(R"({"op":"input","events":[{"type":"click","node":"main/save"}]})", "your own pointer and focus, without `device`"))
+                .result(spec::exit_code::failure);
+            return e;
+        }
         auto frames = frames_of(*events, runtime_);
         if (!frames) return invalid(frames.error(), input_example);
         auto call = invocation(req);
@@ -861,7 +871,9 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
         Actor by = call->actor;
         by.via.emplace_back("service:input");
         deferred = true;
-        deliveries_.push_back({re, reply, std::move(by), std::move(*frames), 0, runtime_.action_journal().size(), {}, *call});
+        static std::atomic<std::uint64_t> orders{0};
+        deliveries_.push_back({re, reply, std::move(by), std::move(*frames), 0, runtime_.action_journal().size(), {}, *call,
+                               device == "system" ? InputFrom::system_devices : InputFrom::virtual_devices, ++orders, {}});
         runtime_.request_frame();
         return e;
     }
@@ -1261,21 +1273,50 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
 }
 
 std::optional<AgentInput> Protocol::take_input() {
-    for (auto it = deliveries_.begin(); it != deliveries_.end();) {
+    Protocol* const self = this;
+    return take_input(std::span<Protocol* const>(&self, 1), turn_);
+}
+
+std::optional<AgentInput> Protocol::take_input(std::span<Protocol* const> protocols, std::string& turn) {
+    // Each participant's oldest request with frames left; the participants take turns, a frame each.
+    struct Next {
+        std::string   who;
+        std::uint64_t order;
+        Protocol*     of;
+    };
+    std::vector<Next> next;
+    for (Protocol* protocol : protocols)
+        for (const Delivery& d : protocol->deliveries_) {
+            if (d.frames.empty()) continue;
+            const std::string who = d.actor.kind + ":" + d.actor.name;
+            const auto it = std::ranges::find(next, who, &Next::who);
+            if (it == next.end()) next.push_back({who, d.order, protocol});
+            else if (d.order < it->order) *it = {who, d.order, protocol};
+        }
+    if (next.empty()) return std::nullopt;
+    std::ranges::sort(next, {}, &Next::who);
+    auto at = std::ranges::upper_bound(next, turn, {}, &Next::who);
+    if (at == next.end()) at = next.begin();
+    turn = at->who;
+    return at->of->take_frame(at->order);
+}
+
+std::optional<AgentInput> Protocol::take_frame(std::uint64_t order) {
+    for (auto it = deliveries_.begin(); it != deliveries_.end(); ++it) {
         Delivery& d = *it;
-        if (d.frames.empty()) { ++it; continue; }
+        if (d.order != order) continue;
         // Grants, policy or binding may have changed while frames queued.
         // Refuse before dispatch, including text/key events whose component
         // may commit state directly rather than invoke a semantic action.
         if (auto stopped = denied(d.call, Effect::reversible)) {
             send(d.reply, *stopped, d.re);
             const bool began = d.delivered > 0;
-            AgentInput cleanup{{PointerEvent{.kind = PointerKind::cancel}}, d.actor, d.call.session};
-            it = deliveries_.erase(it);
+            AgentInput cleanup{{PointerEvent{.kind = PointerKind::cancel}}, d.actor, d.call.session, d.from};
+            deliveries_.erase(it);
             // No activation is synthesized. Cancel only releases capture and
             // the transient pressed state from a prior authorized down frame.
             if (began) return cleanup;
-            continue;
+            return std::nullopt;
         }
         std::vector<InputEvent> batch = std::move(d.frames.front());
         d.frames.pop_front();
@@ -1304,7 +1345,7 @@ std::optional<AgentInput> Protocol::take_input() {
             d.pressed.push_back(std::move(hit));
         }
         runtime_.request_frame();
-        return AgentInput{std::move(batch), d.actor, d.call.session};
+        return AgentInput{std::move(batch), d.actor, d.call.session, d.from};
     }
     return std::nullopt;
 }
@@ -1315,12 +1356,28 @@ std::optional<std::chrono::steady_clock::time_point> Protocol::next_deadline() c
 }
 
 void Protocol::poll() {
+    // What was refused or taken over ends the request: its later events were meant for where the pointer and focus
+    // are not. What it still presses is let go.
+    for (Delivery& d : deliveries_) {
+        if (d.delivered == 0 || !d.told.empty()) continue;
+        d.told = runtime_.take_input_notices(d.actor);
+        if (d.told.empty() || d.frames.empty()) continue;
+        d.frames.clear();
+        d.frames.push_back({PointerEvent{.kind = PointerKind::cancel}});
+    }
     // Input whose last frame has run: what it did.
-    while (!deliveries_.empty() && deliveries_.front().frames.empty() && deliveries_.front().delivered > 0) {
-        Delivery& d = deliveries_.front();
+    for (auto it = deliveries_.begin(); it != deliveries_.end();) {
+        Delivery& d = *it;
+        if (!d.frames.empty() || d.delivered == 0) {
+            ++it;
+            continue;
+        }
         const auto journal = runtime_.action_journal();
+        const std::string who = d.actor.kind + ":" + d.actor.name;
         Value::List actions;
         for (std::size_t i = std::min(d.journal, journal.size()); i < journal.size(); ++i) {
+            const std::string& by = journal[i].actor;
+            if (!by.starts_with(who) || (by.size() > who.size() && by[who.size()] != ';')) continue;  // another's meanwhile
             Value a;
             a.set("node", journal[i].path).set("action", journal[i].action).set("actor", journal[i].actor);
             a.set("exitCode", static_cast<std::int64_t>(journal[i].exit_code));
@@ -1329,12 +1386,29 @@ void Protocol::poll() {
         Value data;
         data.set("frames", static_cast<std::int64_t>(d.delivered)).set("pressed", Value(std::move(d.pressed)));
         data.set("actions", Value(std::move(actions)));
-        const NodeId f = runtime_.focused();
-        data.set("focused", runtime_.valid(f) ? Value(runtime_.path(f)) : Value{});
+        // Whose devices, and where that pointer and focus are now.
+        const bool system = d.from == InputFrom::system_devices;
+        data.set("device", system ? "system" : "virtual");
+        data.set("focused", Value{});
+        data.set("pointer", Value{});
+        for (const PointerFocus& here : runtime_.pointers_and_focuses()) {
+            if (system ? !here.system : here.system || here.actor.kind != d.actor.kind || here.actor.name != d.actor.name) continue;
+            if (runtime_.valid(here.focus)) data.set("focused", Value(runtime_.path(here.focus)));
+            if (here.pointer) data.set("pointer", Value(Value::List{Value(static_cast<double>(here.pointer->x)), Value(static_cast<double>(here.pointer->y))}));
+        }
         Envelope e;
-        e.data(std::move(data)).result(spec::exit_code::success);
+        e.data(std::move(data));
+        if (d.told.empty()) e.result(spec::exit_code::success);
+        else {
+            const InputNotice& said = d.told.front();
+            const std::string why = said.taken_over ? std::format("{} took over '{}' while you were {} it: what your gesture changed is put back", said.holder, said.node, said.doing)
+                                                    : std::format("{} is {} '{}' now (one control, one participant)", said.holder, said.doing, said.node);
+            Value extra = Value{}.set("holder", said.holder).set("node", said.node).set("doing", said.doing).set("taken_over", said.taken_over);
+            if (!said.taken_over) extra.set("retry_after", said.retry_after);
+            e.error(spec::error_code::conflict, why, std::move(extra)).result(spec::exit_code::failure);
+        }
         send(d.reply, e, d.re);
-        deliveries_.pop_front();
+        it = deliveries_.erase(it);
     }
     if (!deliveries_.empty()) runtime_.request_frame();
     poll_reloads();

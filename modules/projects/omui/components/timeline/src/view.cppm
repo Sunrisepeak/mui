@@ -58,6 +58,7 @@ private:
         float             from_x = 0, from_y = 0;
         mlibs::time::Flicks  shift = 0;       // how far the pointer has moved, in time, snapped to frames
         std::size_t       to_track = 0;
+        std::int64_t      from_frame = 0;  // the playhead where its drag began: put back if the drag is taken away
     };
 
     hanim::timeline::Timeline                 model_;

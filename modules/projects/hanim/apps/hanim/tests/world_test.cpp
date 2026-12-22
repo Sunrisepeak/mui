@@ -201,6 +201,65 @@ static UTest cases{"studio.world", [] {
         expect(!missing && hanim::document::to_text(missing.error()).contains("/world/nodes/0/mesh")) << (missing ? "opened" : hanim::document::to_text(missing.error()));
     };
 
+    "words and outlines stand in space, as thick as they are asked, and stay sharp however near"_test = [] {
+        // A frame 2 wide and high about a hole 1 wide, its lower edge on the ground, half a unit thick, back at z = 0.
+        auto stage = opened(R"json({"version": 1, "size": [480, 300], "background": "#000000", "objects": [], "world": {
+            "camera": {"at": [0, 1, 6], "look": [0, 1, 0], "fov": 40}, "light": [0, 0, -1], "nodes": [
+              {"id": "frame", "mesh": {"plate": {"path": "M-100 0V-200H100V0Z M-50 -50H50V-150H-50Z", "thickness": 0.5, "unit": 0.01}}, "color": "#ffffff"},
+              {"id": "word", "mesh": {"text": {"text": "I", "size": 2, "weight": 800, "thickness": 0.4}}, "color": "#ff0000", "roughness": 1, "at": [2, 0, 0]}]},
+            "program": {"do": "wait", "duration": 1}})json");
+        mrender::raster::Surface surface(480, 300);
+        expect(fatal(stage.render(seconds(0), surface).has_value()));
+        const auto at = [&](double x, double y, double z) {
+            const double scale = 150 / std::tan(20 * std::numbers::pi / 180) / (6 - z);
+            return surface.row(static_cast<int>(std::lround(150 - (y - 1) * scale)))[static_cast<int>(std::lround(240 + x * scale))];
+        };
+        expect(at(-0.75, 1, 0.5).r > 200) << "its side";
+        expect(at(0, 1.75, 0.5).r > 200) << "above the hole";
+        expect(at(0, 1, 0).r < 30) << "the hole";
+        expect(at(0, 2.1, 0.5).r < 30 && at(0, -0.1, 0.5).r < 30) << "no higher than drawn, and standing on the ground";
+        expect(at(2, 0.1, 0.4).r > 150 && at(2, 0.1, 0.4).g < 60) << "a word stands on its baseline";
+        expect(at(2, 1.35, 0.4).r > 150 && at(2, 1.55, 0.4).r < 30) << "as high as its capitals: 0.727 of its size";
+        const auto refused = [](std::string_view mesh) {
+            const auto read = hanim::document::read(std::format(R"json({{"version": 1, "objects": [], "world": {{"nodes": [{{"id": "a", "mesh": {}}}]}}, "program": {{"do": "wait", "duration": 1}}}})json", mesh), studio::extensions());
+            return read ? std::string() : hanim::document::to_text(read.error());
+        };
+        expect(refused(R"({"plate": {"path": "M0 0 L"}})").contains("/world/nodes/0/mesh/plate/path"));
+        expect(refused(R"({"text": {"size": 2}})").contains("words in space are"));
+    };
+
+    "what stands between a light and the ground keeps the light from it; a lamp's own ball does not"_test = [] {
+        const auto lit = [](bool shadows, std::string_view light, std::string_view lamp) {
+            auto stage = opened(std::format(R"json({{"version": 1, "size": [480, 300], "background": "#000000", "objects": [], "world": {{
+                "camera": {{"at": [0, 6, 0.01], "look": [0, 0, 0], "fov": 40}}, "light": {}, "ambient": "#000000", "shadows": {}, "nodes": [
+                  {{"id": "ground", "mesh": {{"box": [10, 0.1, 10]}}, "color": "#ffffff", "at": [0, -0.05, 0]}},
+                  {{"id": "roof", "mesh": {{"box": [1, 0.1, 1]}}, "color": "#ffffff", "at": [-1, 1, 0]}}{}]}},
+                "program": {{"do": "wait", "duration": 1}}}})json", light, shadows, lamp));
+            mrender::raster::Surface surface(480, 300);
+            expect(fatal(stage.render(seconds(0), surface).has_value()));
+            const double scale = 150 / std::tan(20 * std::numbers::pi / 180) / 6;
+            const auto ground = [&](double x) { return static_cast<int>(surface.row(150)[static_cast<int>(std::lround(240 + x * scale))].r); };
+            return std::array{ground(0), ground(1.6)};  // where the roof's shadow falls, and away from it
+        };
+        const std::string_view sun = R"({"toward": [1, -1, 0], "color": "#ffffff", "strength": 1})";
+        const auto open = lit(false, sun, ""), shaded = lit(true, sun, "");
+        expect(open[0] > 100 && std::abs(open[0] - open[1]) < 6) << open[0] << open[1];
+        expect(shaded[0] < 8 && std::abs(shaded[1] - open[1]) < 6) << shaded[0] << shaded[1];
+        const auto lamp = lit(true, R"({"toward": [0, -1, 0], "strength": 0})", R"(, {"id": "lamp", "mesh": {"sphere": 0.1}, "color": "#ffffff", "glow": 3, "reach": 6, "at": [-2, 2, 0]})");
+        expect(lamp[0] < 8 && lamp[1] > 12) << lamp[0] << lamp[1];
+    };
+
+    "what gives off light gives it off in the colour it has now"_test = [] {
+        auto stage = opened(R"json({"version": 1, "size": [480, 300], "background": "#000000", "objects": [], "world": {
+            "camera": {"at": [0, 0, 4], "look": [0, 0, 0], "fov": 40}, "light": {"strength": 0}, "ambient": "#000000", "nodes": [{"id": "ball", "mesh": {"sphere": 0.6}, "color": "#200000", "glow": 1}]},
+            "program": {"do": "color3_to", "node": "ball", "to": "#00c000", "duration": 1}})json");
+        mrender::raster::Surface surface(480, 300);
+        expect(fatal(stage.render(seconds(0), surface).has_value()));
+        expect(surface.row(150)[240].r > surface.row(150)[240].g);
+        expect(fatal(stage.render(seconds(1), surface).has_value()));
+        expect(surface.row(150)[240].g > 120 && surface.row(150)[240].r < 30) << static_cast<int>(surface.row(150)[240].g);
+    };
+
     "a world's problems where they are"_test = [] {
         const auto wrong = hanim::document::read(R"({"version": 1, "objects": [], "world": {"nodes": [{"id": "a", "mesh": {"cone": 1}}, {"id": "a", "mesh": {"surface": {"y": "sin(x"}}}]},
             "program": {"do": "turn_to", "node": "b", "to": [0, 0, 0, 0]}})", studio::extensions());

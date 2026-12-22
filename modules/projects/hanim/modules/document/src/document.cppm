@@ -77,8 +77,9 @@ struct TextSpec {
     Align align = Align::centre;                  // which part of a line stands at the object's origin
 };
 struct TextPiece {
-    std::string path;  // SVG path data about its own middle
-    Vec2 at{};         // where that is, from the text's origin
+    std::string path;     // SVG path data about its own middle
+    Vec2 at{};            // where that is, from the text's origin
+    double baseline = 0;  // how far below its middle its baseline is
 };
 // A fill between colours, along a line or out from a centre, in the object's own coordinates.
 struct GradientSpec {
@@ -235,7 +236,7 @@ struct StepSpec {
 };
 // The world (a 3D stage behind the plane's objects): its nodes' meshes made by code or read from a glTF file beside
 // the document, each placed (a rotation as a quaternion [x, y, z, w]), coloured and lit; a camera and a sun.
-enum class MeshKind : std::uint8_t { box, sphere, cylinder, surface, axes, gltf, cloud };
+enum class MeshKind : std::uint8_t { box, sphere, cylinder, plate, surface, axes, gltf, cloud };
 // Points of light: so many, so large, on a form; their colours from one to the other by their height on it.
 struct CloudSpec {
     std::uint32_t count = 20000;
@@ -254,6 +255,10 @@ struct MeshSpec {
     double radius = 0.5;          // sphere, cylinder
     double height = 1;            // cylinder
     double length = 1.5;          // axes: each rod from −length to +length
+    // plate: the outline in `data` (SVG path data, y down) given a thickness, its back at z = 0: how large one of the
+    // outline's units is in the world, and which place of the outline stands at the node's.
+    double thickness = 0.1, unit = 1;
+    Vec2 origin{};
     std::string data;             // surface: y of x and z (`0.3*sin(2x)*cos(2y)`, y reads as z); gltf: the file, beside the document
     GraphRange x{-1, 1, 0}, z{-1, 1, 0};  // surface's ranges
     int cells = 32;               // surface's quads along each side
@@ -326,7 +331,12 @@ struct WorldSpec {
     std::string focus;
     std::optional<Vec3> focus_at;
     double aperture = 0;
-    Vec3 light{-0.4, -1, -0.3};                 // the sun's direction
+    // The sun: the way its light goes, its colour and how strong; and the light that comes from everywhere.
+    Vec3 light{-0.4, -1, -0.3};
+    Rgba light_color{1, 1, 1, 1};
+    double light_strength = 1;
+    std::optional<Rgba> ambient;
+    bool shadows = false;                       // what stands between a light and a surface keeps the light from it
     std::vector<NodeSpec> nodes;
 };
 class Linked;          // what a stage finds from others (below)

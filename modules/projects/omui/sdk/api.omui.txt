@@ -204,6 +204,7 @@ namespace omui {
     std::optional<bool> agent_input;
     bool no_agent_player = false;
     bool accessibility = true;
+    bool devices = true;
     bool dark = false;
     std::optional<bool> gpu;
     bool reduce_transparency = false;

@@ -13,6 +13,7 @@ import mstudio.project.worlds;
 import mstudio.project.behaviors;
 import mstudio.project.assets;
 import mstudio.project.films;
+import mstudio.project.parts;
 import mstudio.project.vector;
 import mstudio.project.designers;
 import omui;
@@ -48,7 +49,7 @@ mstudio::ReplayOwner replay_owner(const std::filesystem::path& app, const std::f
 }
 
 // The domains `mstudio open` opens.
-std::vector<Domain> domains() { return {animation(), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations()}; }
+std::vector<Domain> domains() { return {animation(), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts()}; }
 
 }  // namespace
 
@@ -133,6 +134,7 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
         }
         options.position = std::array<int, 2>{x, y};
     }
+    options.devices = !arguments.flag("no_devices");
     if (const auto name = arguments.value("agent_name")) options.agent_name = *name;
     if (const auto directory = arguments.value("agent_dir")) options.agent_dir = mcpplibs::os::fs::from_utf8(*directory);
     if (const auto frames = arguments.value("frames")) {

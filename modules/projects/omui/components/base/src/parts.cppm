@@ -82,6 +82,17 @@ private:
 // `half` is half a step as a fraction; the value itself is always `snapped`.
 [[nodiscard]] double magnetic(double raw, double snapped, double half) noexcept;
 
+// How a drag that changed a value ends, one rule for every component that drags (D-419): released, what it changed is
+// one action of the history (`kept`); taken away (cancel: a scroll taking a touch, a person taking over another's
+// gesture), the value is put back as it was at the press (`back`, which tells of the change once where the drag had
+// told) and nothing is recorded. A drag that changed nothing is neither.
+template <class T, std::invocable Back, std::invocable Kept>
+void end_drag(const PointerEvent& e, const T& at_press, const T& now, Back&& back, Kept&& kept) {
+    if (now == at_press) return;
+    if (e.kind == PointerKind::cancel) std::forward<Back>(back)();
+    else std::forward<Kept>(kept)();
+}
+
 // One line (or a wrapped block) of text in a theme text style, shaped when
 // its text, style, colour or width changes and not otherwise.
 class Label {

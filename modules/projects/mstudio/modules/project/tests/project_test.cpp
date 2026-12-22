@@ -13,6 +13,7 @@ import mstudio.project;
 import mstudio.project.worlds;
 import mstudio.project.behaviors;
 import mstudio.project.assets;
+import mstudio.project.parts;
 import mstudio.project.vector;
 import mstudio.project.designers;
 
@@ -58,7 +59,7 @@ bool shows(omui::Runtime& runtime, std::string_view id) {
 }
 
 std::vector<mstudio::Domain> every_domain() {
-    return {mstudio::animation(), mstudio::behaviors(), mstudio::worlds(), mstudio::material_lab(), mstudio::project_assets(), mstudio::vector_operations()};
+    return {mstudio::animation(), mstudio::behaviors(), mstudio::worlds(), mstudio::material_lab(), mstudio::project_assets(), mstudio::vector_operations(), mstudio::parts()};
 }
 
 }  // namespace
@@ -206,7 +207,7 @@ UTest cases{"mstudio.project", [] {
         expect(fatal(carried.has_value())) << (carried ? "" : carried.error());
         const auto laid = std::filesystem::last_write_time(*carried / "whole");
         expect(mstudio::designers(temp_dir() / "cache") == carried && std::filesystem::last_write_time(*carried / "whole") == laid) << "laid once";
-        const std::vector<std::string> names{"animation.timeline", "formula.designer", "machine.designer", "scene.designer", "skeleton.designer", "vector.tools", "world.panel"};
+        const std::vector<std::string> names{"animation.timeline", "formula.designer", "machine.designer", "part.designer", "scene.designer", "skeleton.designer", "vector.tools", "world.panel"};
         std::vector<std::string> told;
         const auto open = [&](std::vector<std::filesystem::path> plugins = {}) {
             told.clear();

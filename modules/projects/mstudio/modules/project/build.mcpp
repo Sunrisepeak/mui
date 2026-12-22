@@ -6,6 +6,8 @@ import mlibs.build.embed;
 
 int main() {
     if (!mcpp::has_feature("designers")) return 0;
-    return mlibs::build::embed_tree({.module = "mstudio.project.designers:files", .ns = "mstudio", .dir = "../plugins", .name = "designer_files",
-                                     .left_out = {"README.md", "media", "fixtures", "*.cases.xdef.ts"}}) ? 0 : 1;
+    std::vector<std::string> left_out{"README.md", "media", "fixtures", "*.cases.xdef.ts"};
+    // The part designer needs the parts it designs: a program that does not open them (the page) does not carry it.
+    if (!mcpp::has_feature("parts")) left_out.push_back("part");
+    return mlibs::build::embed_tree({.module = "mstudio.project.designers:files", .ns = "mstudio", .dir = "../plugins", .name = "designer_files", .left_out = left_out}) ? 0 : 1;
 }

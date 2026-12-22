@@ -16,6 +16,7 @@ import mrender.frame;
 import mrender.mesh.gpu;
 import :character;
 import :cloud;
+import :filming;
 import :lettering;
 import mrender.particle;
 import mlibs.rhi;
@@ -398,16 +399,11 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
     return out;
 }
 
-// The camera at `time`: its first pose, then each course from its start on (the latest started governs).
-template <class Steps>
-CameraPose pose_at(const CameraPose& first, const Steps& steps, seconds time) {
-    CameraPose pose = first;
-    for (const auto& step : steps)
-        if (time.count() >= step.start) pose = step.at(time.count() - step.start);
-    return pose;
-}
+// The steps the studio carries out by itself: the camera's, a node's way, a cloud's flows.
 void camera_steps(const StepSpec& step, std::vector<const StepSpec*>& out) {
-    if (step.kind == StepKind::camera_to || step.kind == StepKind::camera_orbit || step.kind == StepKind::camera_dolly || step.kind == StepKind::camera_look || step.kind == StepKind::flow_to || step.kind == StepKind::burst) out.push_back(&step);
+    constexpr std::array ours{StepKind::camera_to, StepKind::camera_orbit, StepKind::camera_dolly, StepKind::camera_through, StepKind::camera_hand,
+                              StepKind::focus_to,  StepKind::place_through, StepKind::flow_to,     StepKind::burst};
+    if (std::ranges::find(ours, step.kind) != ours.end()) out.push_back(&step);
     for (const auto& item : step.items) camera_steps(item, out);
 }
 void world_steps(const StepSpec& step, std::map<std::string, std::string>& out) {
@@ -473,26 +469,16 @@ struct Studio::Data {
     std::optional<mrender::mesh::gpu::Pass> device_pass;
     mlibs::rhi::Device* pass_device = nullptr;
     std::map<std::string, std::string> world_steps;  // a step's pointer → the node it moves
-    struct CameraStep {
-        double start = 0;
-        std::optional<CameraCourse> course;
-        // camera_to: from one place to another, looking all the way at what lies between what each looks at.
-        struct Way {
-            CameraPose from;
-            Vec3 to, look_from, look_to;
-            double field_of_view = 0, duration = 1;
-            Ease ease;
-        } way;
-        [[nodiscard]] CameraPose at(double time) const {
-            if (course) return course->value(seconds(time));
-            const double part = way.ease(way.duration > 0 ? std::clamp(time / way.duration, 0.0, 1.0) : 1.0);
-            const auto between = [part](const Vec3& from, const Vec3& to) { return Vec3{from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part, from.z + (to.z - from.z) * part}; };
-            const Vec3 eye = between(way.from.eye, way.to);
-            return {.eye = eye, .orientation = facing(eye, between(way.look_from, way.look_to)), .field_of_view = way.from.field_of_view + (way.field_of_view - way.from.field_of_view) * part};
-        }
+    Filming filming;
+    double first_reach = 1;  // how far the first camera is from what it looks at
+    // The nodes' ways through places (`place_through`): which, when, through what.
+    struct Way {
+        std::string node;
+        double start = 0, duration = 0;
+        std::shared_ptr<const hanim::document::CameraWords> words;
     };
-    std::vector<CameraStep> cameras;
-    CameraPose first_camera{};
+    std::vector<Way> ways;
+    std::map<std::tuple<std::string, std::string, double>, mlibs::math::Mat4> followed;  // nodes' poses the camera has asked for
     // The last render with the world: its targets, what the frame placed, the frame composed.
     mrender::mesh::Targets targets;
     mrender::scene::Scene cut_scene;  // the stage's, its shapes given the meshes of the view it is seen by
@@ -613,6 +599,7 @@ struct Studio::Data {
         if (!placed) return std::unexpected(Problems{{"/world", placed.error().text()}});
         applied = std::move(*placed);
         for (const auto& [material, glow] : stage->glowing) stage->materials[material].emissive = stage->materials[material].base * glow;
+        go_ways(time.count());
         // Each that goes stands where it has come to, its file's parts with it, before any looks at where another is.
         for (const WorldScene::Placed& one : stage->characters) {
             if (!one.character.goes()) continue;
@@ -668,31 +655,124 @@ struct Studio::Data {
         return {};
     }
 
-    // Where a node is in the world at a moment, for what is found from it (hanim.document's Sights). Looked through, not
-    // played, as the stage's own looking is.
+    // Each node on its way at `time` — its channel holds where it set out, its step's end where it comes to — stands where
+    // the way through its keys has it, all of it moved alike.
+    void go_ways(double time) {
+        for (const Way& way : ways) {
+            if (time < way.start || time >= way.start + way.duration) continue;
+            const auto of_it = [&](std::string_view part) { return part == way.node || (part.starts_with(way.node) && part.substr(way.node.size()).starts_with('.')); };
+            const auto own = std::ranges::find(applied.nodes, way.node, &scene::NodeState::part);
+            if (own == applied.nodes.end()) continue;
+            const auto from = own->world.translation;
+            std::vector<double> times{0}, lane(way.words->keys.size() + 1);
+            for (const hanim::document::CameraKey& key : way.words->keys) times.push_back(key.time);
+            mlibs::math::Vec3 by{};
+            const std::array<float*, 3> moved{&by.x, &by.y, &by.z};
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                lane[0] = axis == 0 ? from.x : axis == 1 ? from.y : from.z;
+                for (std::size_t index = 0; index < way.words->keys.size(); ++index) {
+                    const Vec3& at = way.words->keys[index].at->plus;
+                    lane[index + 1] = axis == 0 ? at.x : axis == 1 ? at.y : at.z;
+                }
+                *moved[axis] = static_cast<float>(smooth_through(times, lane, time - way.start) - lane[0]);
+            }
+            const auto shift = [&](mrender::scene::Id id) {
+                const auto* placed = stage->scene.find(id);
+                if (!placed) return;
+                mlibs::math::Mat4 world = placed->world;
+                world.at(3, 0) += by.x, world.at(3, 1) += by.y, world.at(3, 2) += by.z;
+                static_cast<void>(stage->scene.move(id, world));
+            };
+            for (const auto& [id, node] : stage->node_of)
+                if (node == way.node) shift(id);
+            for (const WorldScene::Placed& one : stage->characters)
+                if (one.node == way.node && !stage->node_of.contains(one.anchor)) shift(one.anchor);
+            for (scene::NodeState& state : applied.nodes)
+                if (of_it(state.part)) state.world.translation = state.world.translation + by;
+        }
+    }
+
+    // The scene arranged as it is at a moment, unless it is already. Looked through, not played, as the stage's own looking is.
+    std::expected<void, std::string> bring(double when) {
+        if (arranged == when) return {};
+        const seconds end = plan.duration();
+        const seconds sought = std::isfinite(end.count()) ? std::clamp(seconds(when), seconds(0), end) : std::max(seconds(when), seconds(0));
+        if (auto went = engine.seek(playback, sought); !went) return std::unexpected(went.error().text());
+        if (auto done = arrange(seconds(when)); !done) return std::unexpected(to_text(done.error()));
+        return {};
+    }
+    // The scene's instance of a node.
+    const mrender::scene::Instance* placed_node(std::string_view node) const {
+        const auto found = std::ranges::find(stage->node_of, node, &std::pair<const mrender::scene::Id, std::string>::second);
+        return found == stage->node_of.end() ? nullptr : stage->scene.find(found->first);
+    }
+    // Where a node is in the world at a moment, for what is found from it (hanim.document's Sights).
     std::expected<Vec3, std::string> node_place(std::string_view node, double when) {
         if (!stage || !world_track) return std::unexpected(std::string("the document has no world"));
-        if (arranged != when) {
-            const seconds end = plan.duration();
-            const seconds sought = std::isfinite(end.count()) ? std::clamp(seconds(when), seconds(0), end) : std::max(seconds(when), seconds(0));
-            if (auto went = engine.seek(playback, sought); !went) return std::unexpected(went.error().text());
-            if (auto done = arrange(seconds(when)); !done) return std::unexpected(to_text(done.error()));
-        }
-        const auto found = std::ranges::find(stage->node_of, node, &std::pair<const mrender::scene::Id, std::string>::second);
-        const auto* placed = found == stage->node_of.end() ? nullptr : stage->scene.find(found->first);
+        if (auto brought = bring(when); !brought) return std::unexpected(brought.error());
+        const auto* placed = placed_node(node);
         if (!placed) return std::unexpected(std::format("no node `{}` in the world", node));
         return Vec3{placed->world.at(3, 0), placed->world.at(3, 1), placed->world.at(3, 2)};
+    }
+    // A node's pose — a joint's of its character — in the world at a moment (nothing there: the world's middle).
+    mlibs::math::Mat4 pose_of(const std::string& node, const std::string& joint, double when) {
+        const auto [known, made] = followed.try_emplace({node, joint, when});
+        if (!made) return known->second;
+        if (!stage || !world_track || !bring(when)) return known->second = {};
+        if (!joint.empty())
+            for (const WorldScene::Placed& one : stage->characters) {
+                if (one.node != node) continue;
+                const auto names = one.character.performer().rig().skeleton.names();
+                const auto found = std::ranges::find(names, joint);
+                const auto* anchor = stage->scene.find(one.anchor);
+                if (found != names.end() && anchor) return known->second = anchor->world * one.character.performer().model()[static_cast<std::size_t>(found - names.begin())];
+            }
+        const auto* placed = placed_node(node);
+        return known->second = placed ? placed->world : mlibs::math::Mat4{};
+    }
+    // The camera at a moment of the program's, the scene left as it was.
+    Shot filmed(double when) {
+        const std::optional<double> was = arranged;
+        const Shot shot = filming.at(when, [this](const std::string& node, const std::string& joint, double then) { return pose_of(node, joint, then); });
+        if (was && arranged != was) static_cast<void>(bring(*was));
+        return shot;
+    }
+    // A joint a camera's point names that its node's figure has not.
+    Problems unknown_joints(std::span<const std::shared_ptr<const hanim::document::CameraWords>> all) const {
+        Problems out;
+        const auto check = [&](const hanim::document::CameraPoint& point) {
+            if (point.joint.empty()) return;
+            const auto one = std::ranges::find(stage->characters, point.node, &WorldScene::Placed::node);
+            if (one == stage->characters.end()) {
+                out.push_back({point.where + "/joint", std::format("`{}` has no character: only a figure has joints", point.node)});
+                return;
+            }
+            const auto names = one->character.performer().rig().skeleton.names();
+            if (std::ranges::find(names, point.joint) != names.end()) return;
+            std::string listed;
+            for (const auto& name : names) listed += std::format("{}{}", listed.empty() ? "" : ", ", name);
+            out.push_back({point.where + "/joint", std::format("`{}` has no joint `{}`: its joints are {}", point.node, point.joint, listed)});
+        };
+        for (const auto& words : all) {
+            if (!words) continue;
+            for (const hanim::document::CameraKey& key : words->keys) {
+                if (key.at) check(*key.at);
+                if (key.look) check(*key.look);
+            }
+            if (words->focus) check(*words->focus);
+            check(words->subject);
+        }
+        return out;
     }
     // … and where a place of the world is seen from the camera of a moment.
     std::optional<std::pair<double, mrender::scene::View>> looked;  // the view last seen through, and its moment
     std::expected<Sight, std::string> see(const Vec3& point, double when) {
         if (!stage) return std::unexpected(std::string("the document has no world"));
         if (!looked || looked->first != when)
-            looked = {when, scene::view_of(pose_at(first_camera, cameras, seconds(when)), static_cast<float>(document.width / document.height), nearest, farthest)};
+            looked = {when, scene::view_of(filmed(when).pose, static_cast<float>(document.width / document.height), nearest, farthest)};
         const mrender::scene::View& view = looked->second;
         const mlibs::math::Vec3 in = mlibs::math::point(view.view, point_of(point));
-        const Vec3 off{document.world->look.x - document.world->camera.x, document.world->look.y - document.world->camera.y, document.world->look.z - document.world->camera.z};
-        Sight out{.at = {}, .depth = -in.z, .first = std::sqrt(off.x * off.x + off.y * off.y + off.z * off.z), .seen = -in.z > nearest};
+        Sight out{.at = {}, .depth = -in.z, .first = first_reach, .seen = -in.z > nearest};
         if (out.seen) {
             const double across = view.projection.at(0, 0) * in.x / -in.z, down = view.projection.at(1, 1) * in.y / -in.z;
             out.at = {(across * 0.5 + 0.5) * document.width, (0.5 - down * 0.5) * document.height};
@@ -730,6 +810,7 @@ struct Studio::Data {
 
 const Extensions& extensions() {
     static const Extensions made{
+        .camera = read_camera,
         .formula_reads = [](std::string_view latex) -> std::optional<std::string> {
             const auto read = mlibs::text::math::parse(latex);
             if (read) return std::nullopt;
@@ -833,8 +914,6 @@ std::expected<Studio, Problems> Studio::open_once(const Document& document, std:
     if (built->world) {
         data->world_object = *built->world;
         world_steps(document.program, data->world_steps);
-        data->first_camera = {.eye = document.world->camera, .orientation = facing(document.world->camera, document.world->look),
-                              .field_of_view = document.world->field_of_view};
     }
     const Program& program = built->program;
 
@@ -873,7 +952,7 @@ std::expected<Studio, Problems> Studio::open_once(const Document& document, std:
     if (data->stage)
         for (std::size_t track = 0; track < tracks.size(); ++track)
             if (tracks[track].object == data->world_object) data->world_track = track;
-    // The camera's courses, each from the pose the one before leaves at its start.
+    // The camera's steps and the nodes' ways, in the order they begin.
     if (data->stage) {
         std::vector<const StepSpec*> steps;
         camera_steps(document.program, steps);
@@ -882,11 +961,9 @@ std::expected<Studio, Problems> Studio::open_once(const Document& document, std:
             for (const ProgramNodeInfo& node : data->plan.nodes())
                 if (node.label == step->where) timed_steps.push_back({node.start.count(), step});
         std::ranges::stable_sort(timed_steps, {}, &std::pair<double, const StepSpec*>::first);
-        std::optional<Vec3> looked = document.world->look;  // what the camera is on, as the steps so far leave it
-        const Vec3 off{document.world->look.x - document.world->camera.x, document.world->look.y - document.world->camera.y, document.world->look.z - document.world->camera.z};
-        const double reach = std::sqrt(off.x * off.x + off.y * off.y + off.z * off.z);
+        data->filming = Filming(document.world->camera);
+        std::vector<std::shared_ptr<const hanim::document::CameraWords>> words{document.world->camera};
         for (const auto& [start, step] : timed_steps) {
-            const CameraPose from = pose_at(data->first_camera, data->cameras, seconds(start));
             const Ease easing = step->ease.value_or(ease::in_out_cubic);
             if (step->kind == StepKind::flow_to || step->kind == StepKind::burst) {
                 Cloud::Flow flow{start, step->duration.value_or(seconds(1.5)).count(), easing, step->form, step->swirl, step->sweep};
@@ -897,25 +974,16 @@ std::expected<Studio, Problems> Studio::open_once(const Document& document, std:
                             return std::unexpected(Problems{{step->where + "/form", sent.error()}});
                 continue;
             }
-            if (step->kind == StepKind::camera_to) {
-                // What it looked at: as far ahead as what the world's camera first looks at.
-                const Vec3 ahead = from.forward();
-                const Vec3 seen = looked.value_or(Vec3{from.eye.x + ahead.x * reach, from.eye.y + ahead.y * reach, from.eye.z + ahead.z * reach});
-                const Vec3 look = step->look.value_or(seen);
-                data->cameras.push_back({start, std::nullopt, {from, step->point, seen, look, step->field_of_view.value_or(from.field_of_view), step->duration.value_or(seconds(1.5)).count(), easing}});
-                looked = look;
+            if (step->kind == StepKind::place_through) {
+                if (step->camera) data->ways.push_back({step->node, start, step->duration.value_or(seconds(0)).count(), step->camera});
                 continue;
             }
-            looked = step->point;
-            CameraCourse course = step->kind == StepKind::camera_orbit
-                                      ? anim::camera::orbit(step->point, step->radius, {.from = step->from, .turn = step->around, .height = step->height,
-                                                                                        .duration = step->duration.value_or(seconds(4)), .ease = easing,
-                                                                                        .field_of_view = from.field_of_view})
-                                  : step->kind == StepKind::camera_dolly
-                                      ? anim::camera::dolly(from, step->point, step->distance, {.duration = step->duration.value_or(seconds(1.5)), .ease = easing, .keep_framing = step->keep_framing})
-                                      : anim::camera::look_at(from, still(step->point), {.duration = step->duration.value_or(seconds(1.5)), .ease = easing});
-            data->cameras.push_back({start, std::move(course), {}});
+            data->filming.add(start, *step, easing);
+            words.push_back(step->camera);
         }
+        if (auto unknown = data->unknown_joints(words); !unknown.empty()) return std::unexpected(std::move(unknown));
+        const Shot first = data->filmed(0);
+        data->first_reach = std::hypot(first.look.x - first.pose.eye.x, first.look.y - first.pose.eye.y, first.look.z - first.pose.eye.z);
     }
     // The clouds' flows, in the order they begin.
     // (Looked through, not played: these are no requests of the playback's, and are not on its record.)
@@ -1107,7 +1175,7 @@ std::optional<Studio::WorldHit> Studio::world_at(int x, int y) const {
     return hit;
 }
 
-CameraPose Studio::camera(seconds time) const { return pose_at(data_->first_camera, data_->cameras, data_->moment(time)); }
+CameraPose Studio::camera(seconds time) const { return data_->filmed(data_->moment(time).count()).pose; }
 
 std::expected<std::vector<Studio::NodePlace>, Problems> Studio::world_nodes(seconds time) {
     auto& d = *data_;
@@ -1261,7 +1329,8 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
                 for (const std::uint32_t index : mesh.indices) body.indices.push_back(base + index);
             }
         }
-        const CameraPose pose = pose_at(first_camera, cameras, moment(time));
+        const Shot shot = filmed(moment(time).count());
+        const CameraPose& pose = shot.pose;
         const auto view = scene::view_of(pose, static_cast<float>(width) / static_cast<float>(height), nearest, farthest);
         cut(view, height);
         std::ranges::copy(shapes.meshes(), std::back_inserter(meshes));
@@ -1269,15 +1338,13 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
         mrender::scene::extract(cut_scene, view, seen);
         targets.resize(width, height);
         // The eye the points are seen by: clear as far as what the camera first looks at, sharp where the lens is set.
-        const Vec3 at = point_of(pose.eye), first = point_of(document.world->look) - point_of(document.world->camera);
-        Eye eye{.at = at, .seen = view.view, .lamps = stage->lamps, .clear = mlibs::math::length(first), .fade = document.look.fade, .aperture = document.world->aperture};
+        const Vec3 at = point_of(pose.eye);
+        Eye eye{.at = at, .seen = view.view, .lamps = stage->lamps, .clear = first_reach, .fade = document.look.fade, .aperture = shot.aperture};
+        if (shot.sharp) eye.sharp = *shot.sharp;
         const auto place = [this](std::string_view node) -> std::optional<Vec3> {
-            const auto found = std::ranges::find(stage->node_of, node, &std::pair<const mrender::scene::Id, std::string>::second);
-            const auto* placed = found == stage->node_of.end() ? nullptr : stage->scene.find(found->first);
+            const auto* placed = placed_node(node);
             return placed ? std::optional(Vec3{placed->world.at(3, 0), placed->world.at(3, 1), placed->world.at(3, 2)}) : std::nullopt;
         };
-        if (!document.world->focus.empty()) eye.sharp = mlibs::math::length(place(document.world->focus).value_or(at) - at);
-        else if (document.world->focus_at) eye.sharp = mlibs::math::length(point_of(*document.world->focus_at) - at);
         mrender::mesh::Pass pass;
         const Vec3 flat = point_of(linear_of(document.background));
         pass.draw(cut_scene, seen, view, {.meshes = meshes, .materials = stage->materials, .trees = shaded(meshes), .textures = stage->texture_list}, targets,

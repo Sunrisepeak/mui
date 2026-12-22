@@ -120,6 +120,8 @@ UTest cases{"hanim.document", [] {
         auto engine = hanim::Engine::make();
         const auto built = document::build(*engine, *world, {});
         expect(!built && says(built.error(), "/world", "a host with a 3D scene")) << (built ? "made" : document::to_text(built.error()));
+        const auto camera = document::read(R"json({"version": 1, "objects": [], "world": {"camera": {"at": [0, 0, 4]}, "nodes": []}, "program": {"do": "camera_to", "at": [1, 0, 4]}})json", {});
+        expect(!camera && says(camera.error(), "/world/camera", "a host's with a 3D scene") && says(camera.error(), "/program", "a host's with a 3D scene")) << (camera ? "read" : document::to_text(camera.error()));
     };
 
     "a fill between colours, an emitter and a view are functions of time: the same lists in any order; the view moves all but what is pinned"_test = [] {

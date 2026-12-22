@@ -184,6 +184,8 @@ export type Mesh =
 export type Form =
     | { sphere: number } | { box: Vec3 } | { torus: Vec2 } | { surface: { y: string; x?: Vec2; z?: Vec2 } }
     | { character: string } | { text: { text: string; height?: number } } | { [form: string]: unknown };
+/** A camera's point: a place, or a node's (a figure's joint's) as it is at the moment. */
+export type Point = Vec3 | { node: string; joint?: string; plus?: Vec3; turned?: boolean; lag?: number };
 export interface WorldNode {
     id: string;
     mesh: Mesh;
@@ -217,7 +219,10 @@ export interface Animation {
     objects?: PlaneObject[];
     emitters?: { [setting: string]: unknown }[];
     world?: {
-        camera?: { at: Vec3; look: Vec3; fov?: number; focus?: string | Vec3; aperture?: number };
+        camera?: {
+            at?: Point; look?: Point; fov?: number; roll?: number; focus?: string | Point; aperture?: number;
+            hand?: { amount: number; rate?: number; seed?: number };
+        };
         light?: Vec3 | { toward?: Vec3; color?: Color; strength?: number };
         ambient?: Color;
         shadows?: boolean;

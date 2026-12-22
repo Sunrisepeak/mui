@@ -273,7 +273,7 @@ constexpr std::string_view step_names =
     "sequence parallel stagger wait loop marker move_to move_by rotate_to rotate_by scale_to scale_by fill_to fade_to morph drop pulse shake wobble "
     "fade_in rise_in sink_in slide_in settle_in pop_in zoom_in spin_in unfold_in write_in drop_in fade_out rise_out sink_out slide_out settle_out "
     "pop_out zoom_out spin_out fold_out unwrite bounce flash heartbeat rubber_band swing tada nudge bob breathe spin sway orbit blink arc_to swap reorder turn "
-    "place_to turn_to turn_through scale3_to color3_to camera_orbit camera_dolly camera_look";
+    "place_to turn_to turn_through scale3_to color3_to camera_to camera_orbit camera_dolly camera_through camera_hand focus_to place_through";
 
 bool container(std::string_view kind) { return kind == "sequence" || kind == "parallel" || kind == "stagger" || kind == "loop"; }
 
@@ -628,6 +628,10 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::properties(st
         for (const auto& [key, property] : std::array<std::pair<std::string_view, std::string_view>, 4>{
                  {{"at", "camera/at"}, {"look", "camera/look"}, {"fov", "camera/fov"}, {"light", "light"}}}) {
             const auto value = key == "light" ? node["light"] : node["camera"][std::string(key)];
+            if (value && value.is_object() && key != "light") {  // a camera that follows a node
+                out.push_back({.name = std::string(key), .type = ValueType::json, .value = value.dump(), .write = set_request(address, property)});
+                continue;
+            }
             DesignProperty one = member_property(address, key, property, value);
             one.unit = key == "fov" ? "deg" : "";
             if (!value) one.optional = true, one.type = key == "fov" ? ValueType::number : ValueType::vector;

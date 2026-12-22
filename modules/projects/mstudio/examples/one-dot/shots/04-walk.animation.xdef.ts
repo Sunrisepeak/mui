@@ -1,8 +1,8 @@
 // They walk. The rise and fall of the light stays behind them in the air: a curve no one drew.
 import { defineAnimation, type Vec3 } from "hanim/define";
-import { BAR, BARS, ORANGE, beside, camera, figure, grains, move, sea, sequence, shot, spark, wait, water, word } from "./stage";
+import { BAR, BARS, ORANGE, beside, figure, grains, move, sea, sequence, shot, spark, wait, water, word } from "./stage";
 
-const seconds = BARS.walk * BAR, pace = 0.94, from: Vec3 = [-13, 0, -3], far = pace * seconds;
+const seconds = BARS.walk * BAR, pace = 0.94, from: Vec3 = [-13, 0, -3];
 const swing = 1.45;  // seconds a rise and a fall
 const carried = (time: number): Vec3 => {
   const [x, y, z] = beside([from[0] + pace * time, 0, from[2]], 90, [0.3, 1.24, 0.5]);
@@ -11,7 +11,8 @@ const carried = (time: number): Vec3 => {
 // Half a swing a step, eased at its ends: the sine by its own nature.
 const steps = Array.from({ length: Math.ceil(seconds * 12) }, (_, index) => move("dot", carried((index + 1) / 12), 1 / 12));
 export default defineAnimation({
-  ...shot(seconds, { at: [-12.4, 1.05, 3.4], look: [-11.4, 1.15, -6], fov: 36 },
+  // The camera goes with them, a little after, held by someone who walks too.
+  ...shot(seconds, { at: { node: "one", plus: [0.6, 1.05, 6.4], lag: 0.4 }, look: { node: "one", plus: [1.6, 1.15, -3], lag: 0.4 }, fov: 36, hand: { amount: 0.015, rate: 0.8 } },
     [sea("sea", { x: [-40, 30], z: [-50, 6] }), water, ...word(),
       figure(from, 90, {
         plays: [{ clip: "Idle_Loop" }, { clip: "Idle_Lantern_Loop", on: "spine_01", mix: 0.6 }],
@@ -21,7 +22,6 @@ export default defineAnimation({
       grains(0.22), spark(carried(0), 7, 9)],
     [
       sequence(...steps),
-      camera([-12.4 + far, 1.05, 3.4], [-11.4 + far, 1.15, -6], seconds, "linear"),
       sequence(wait(2.2), { do: "write_in", object: "law", duration: 1.1 }, wait(2.2), { do: "fade_out", object: "law", duration: 0.9 }),
     ]),
   objects: [

@@ -85,9 +85,10 @@ operation("part.designer.pick", (asked_: { of: string; item: string }) => {
   const part = part_of(asked_.of);
   const item = text(asked_.item).replace(/^object\./, "");
   const slash = item.indexOf("/");
-  const before = chosen.part === part && chosen.face ? `object.${part}/${chosen.face}` : "";
+  // Taken back, what was chosen before is chosen again: of another part too, or nothing.
+  const before = { of: chosen.part, item: chosen.face ? `object.${chosen.part}/${chosen.face}` : "" };
   chosen = { part, face: slash < 0 ? "" : item.slice(slash + 1) };
-  return { chosen: chosen.face, undo: { op: "part.designer.pick", of: part, item: before } };
+  return { chosen: chosen.face, undo: { op: "part.designer.pick", ...before } };
 });
 
 operation("part.designer.face", (asked_: { of?: string }) => {
@@ -113,7 +114,8 @@ operation("part.designer.dimensions", (asked_: { of?: string }) => {
     if (!constraint || constraint.value === undefined) return [];
     const parameter = typeof constraint.value === "string" ? constraint.value : "";
     const value = parameter ? (made.parameters?.[parameter] ?? 0) : (constraint.value as number);
-    return [{ key: address, step: Number(step), constraint: constraint.id, value, shown: parameter ? `${constraint.relation} = ${parameter}` : constraint.relation }];
+    // (A row's key is its node's id: a word, with no `/`.)
+    return [{ key: `${step}-${constraint.id}`, step: Number(step), constraint: constraint.id, value, shown: parameter ? `${constraint.relation} = ${parameter}` : constraint.relation }];
   });
   return { rows };
 });

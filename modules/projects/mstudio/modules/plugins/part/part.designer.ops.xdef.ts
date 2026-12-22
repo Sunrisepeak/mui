@@ -47,4 +47,17 @@ export default defineOps({
       examples: [{ op: "part.designer.drag", of: "plate", step: 2, changes: [{ id: "p1", x: 18.5, y: 63.5, width: 3, height: 3 }], view: { left: 0, top: 80, size: 3 } }],
     },
   ],
+  tasks: [
+    {
+      name: "resize-a-hole",
+      summary: "Choose a hole of a part, read what holds it, give it another radius and look at the part",
+      doc: "`part.designer.pick` chooses a face by the name a viewport's click gives (`object.<part>/<face>`); `part.designer.dimensions` answers each dimension that holds it, with its step and constraint; `part.designer.dimension` writes one, and where it is a parameter every face that names it follows.",
+      steps: [
+        { op: "part.designer.pick", of: "plate", item: "object.plate/hole-1" },
+        { op: "part.designer.dimensions", of: "plate" },
+        { op: "part.designer.dimension", of: "plate", step: 2, constraint: 3, value: 5 },
+        { op: "part.designer.show", of: "plate" },
+      ],
+    },
+  ],
 });

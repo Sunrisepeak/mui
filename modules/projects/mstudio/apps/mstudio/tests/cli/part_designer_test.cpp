@@ -180,9 +180,11 @@ struct Window {
             }
         return false;
     }
+    // The person's own history: what the window's session takes back.
     bool undo() {
-        agent::SubjectSession person(held, {.actor = {openas::Kind::human, "you", {}}});
-        return ask(person, R"({"op":"undo"})").done;
+        const bool done = studio->ask(R"({"op":"undo"})").done;
+        headless.settle();
+        return done;
     }
 };
 
@@ -203,7 +205,12 @@ static UTest cases{"mstudio.part_designer", [] {
         expect(window.act("dimension.value", "set_value", omui::Value{}.set("value", 5.0)).empty()) << "the dimension's field";
         expect(window.get("face.shown", "text").ends_with("· radius 5 mm")) << window.get("face.shown", "text");
         expect(read(project.document).contains("\"hole-radius\": 5"));
-        expect(window.get("/view", "scene").contains("A5 5 ")) << "the plate on screen is cut with the new radius";
+        // (The arcs' radii in the path on screen, as the solver left them.)
+        const std::string shown = window.get("/view", "scene");
+        std::size_t arcs = 0, wrong = 0;
+        for (std::size_t at = shown.find('A'); at != std::string::npos; at = shown.find('A', at + 1), ++arcs)
+            wrong += std::abs(std::strtod(shown.c_str() + at + 1, nullptr) - 5) > 1e-9;
+        expect(arcs == 8u && wrong == 0u) << "the plate on screen is cut with the new radius: " << shown;
         expect(window.undo()) << "the person's one entry";
         expect(read(project.document) == before) << "byte for byte";
     };

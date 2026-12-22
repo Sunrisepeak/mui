@@ -13,7 +13,7 @@ export default defineView({
       of: { type: "string", provided: true },
       moment: { type: "double", provided: true },
     },
-    models: { show: "shown", face: "face", dimensions: "dimension", parameters: "parameter", sketch: "drawn" },
+    models: { show: "shown", face: "chosen", dimensions: "dimension", parameters: "parameter", sketch: "drawn" },
     root: {
       type: "column",
       id: "part",
@@ -53,9 +53,9 @@ export default defineView({
           ],
         },
         {
-          for: "face",
+          for: "chosen",
           in: "face",
-          body: [{ type: "text", id: "face.shown", props: { text: { expr: "face.shown" }, style: "label" } }],
+          body: [{ type: "column", children: [{ type: "text", id: "face.shown", props: { text: { expr: "chosen.shown" }, style: "label" } }] }],
         },
         {
           for: "dimension",
@@ -65,7 +65,7 @@ export default defineView({
               type: "row",
               props: { gap: 8 },
               children: [
-                { type: "text", id: "name", props: { text: { expr: "dimension.shown" }, style: "caption" } },
+                { type: "text", id: "dimension.name", props: { text: { expr: "dimension.shown" }, style: "caption" } },
                 {
                   type: "number_input",
                   id: "dimension.value",
@@ -85,7 +85,7 @@ export default defineView({
               type: "row",
               props: { gap: 8 },
               children: [
-                { type: "text", id: "name", props: { text: { expr: "parameter.name" }, style: "caption" } },
+                { type: "text", id: "parameter.title", props: { text: { expr: "parameter.name" }, style: "caption" } },
                 {
                   type: "number_input",
                   id: "parameter.value",

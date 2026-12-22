@@ -11,6 +11,7 @@ import hanim.core;
 import mlibs.image;
 import meng.audio;
 import meng.video;
+import mlibs.signal;
 import mlibs.testing;
 import mcpplibs.mtest;
 
@@ -396,7 +397,7 @@ UTest cases{"meng.video", [] {
         // A second of one level on the left and half of it on the right, then a second of nothing.
         std::vector<float> samples(2 * 2 * 48000, 0.0f);
         for (std::size_t at = 0; at < 48000; ++at) samples[2 * at] = 0.4f, samples[2 * at + 1] = 0.2f;
-        const auto bytes = meng::audio::write_wav(samples, 48000, true);
+        const auto bytes = mlibs::signal::write_wav(samples, 48000, 2, true);
         std::ofstream(dir / "tone.wav", std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
         const auto track_of = [&](std::string_view laid) {
             const auto read = video::read_description(std::format(R"({{"$format": "video@1", "video": {{"fps": 24, "seconds": 2, "from": {{"card": "sync"}}, "audio": {{"laid": [{}]}}}}}})", laid), "laid");

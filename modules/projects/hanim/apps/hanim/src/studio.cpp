@@ -139,7 +139,6 @@ struct WorldScene {
     };
     std::vector<Placed> characters;
 };
-<<<<<<< HEAD
 // A node that is a shape, and how large; no shape: it is a mesh (`mesh_of`) or draws none.
 struct Sized {
     std::shared_ptr<const mlibs::geom::Shape> shape;
@@ -165,18 +164,8 @@ std::expected<Sized, std::string> shape_of(const MeshSpec& spec) {
     case MeshKind::sphere: return Sized{shape_of(Form::sphere), {spec.radius * 2, spec.radius * 2, spec.radius * 2}};
     case MeshKind::cylinder: return Sized{shape_of(Form::cylinder), {spec.radius * 2, spec.height, spec.radius * 2}};
     case MeshKind::plate: return region_of(spec).transform([&](const mlibs::geom::Region& region) { return Sized{shape_of(region, spec.thickness)}; });
+    case MeshKind::axes: return Sized{math::axes_shape(spec.length, std::max(0.005, spec.length / 100))};
     default: return Sized{};
-=======
-// A node that is a shape, and how large; none: it is a mesh (`mesh_of`) or draws none.
-std::optional<std::pair<std::shared_ptr<const mlibs::geom::Shape>, mlibs::math::Vec3d>> shaped(const MeshSpec& spec) {
-    const auto form = [](mlibs::geom::Form which, mlibs::math::Vec3d size) { return std::pair{mlibs::geom::shape_of(which), size}; };
-    switch (spec.kind) {
-    case MeshKind::box: return form(mlibs::geom::Form::box, {spec.size.x, spec.size.y, spec.size.z});
-    case MeshKind::sphere: return form(mlibs::geom::Form::sphere, {spec.radius * 2, spec.radius * 2, spec.radius * 2});
-    case MeshKind::cylinder: return form(mlibs::geom::Form::cylinder, {spec.radius * 2, spec.height, spec.radius * 2});
-    case MeshKind::axes: return std::pair{math::axes_shape(spec.length, std::max(0.005, spec.length / 100)), mlibs::math::Vec3d{1, 1, 1}};
-    default: return std::nullopt;
->>>>>>> line-shape
     }
 }
 std::expected<mlibs::geom::Mesh, std::string> mesh_of(const MeshSpec& spec) {
@@ -281,7 +270,6 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
             }
             continue;
         }
-<<<<<<< HEAD
         const auto solid = shape_of(node.mesh);
         if (!solid) {
             problems.push_back({where, solid.error()});
@@ -289,11 +277,6 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
         }
         if (const auto& shape = solid->shape) {
             const auto size = mlibs::math::narrowed(solid->size);
-=======
-        if (const auto shaped_as = shaped(node.mesh)) {
-            const auto& shape = shaped_as->first;
-            const auto size = mlibs::math::narrowed(shaped_as->second);
->>>>>>> line-shape
             mlibs::geom::Box3 box;
             for (const mlibs::math::Vec3 corner : {shape->bounds().low, shape->bounds().high}) box.grow({corner.x * size.x, corner.y * size.y, corner.z * size.z});
             // Its mesh is each view's own (`Studio::Data::cut`).
@@ -301,11 +284,7 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
                 problems.push_back({where, "its instance was not added"});
                 continue;
             }
-<<<<<<< HEAD
             out.shapes.push_back({.id = id, .shape = shape, .size = solid->size});
-=======
-            out.shapes.push_back({.id = id, .shape = shape, .size = shaped_as->second});
->>>>>>> line-shape
             out.bindings.push_back({.part = node.id, .node = id, .material = material_at});
             out.node_of[id] = node.id;
             continue;

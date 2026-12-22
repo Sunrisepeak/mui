@@ -1410,8 +1410,16 @@ std::expected<Document, Problems> read(std::string_view text, const Extensions& 
     if (!Json::sax_parse(text, &probe) || probe.at) {
         return std::unexpected(Problems{{line_and_column(text, probe.at.value_or(text.size())), "the JSON breaks here"}});
     }
-    const Json root = Json::parse(text, nullptr, false);
+    Json root = Json::parse(text, nullptr, false);
     Reader reader{extensions};
+    // What a data module made of `defineAnimation({…})` evaluates to: the document under its kind's name, by its format.
+    if (root.is_object() && root.contains("$format")) {
+        if (!root["$format"].is_string() || root["$format"].get<std::string>() != "animation@1" || !root.contains("animation"))
+            return std::unexpected(Problems{{"/$format", "an animation's snapshot is {\"$format\": \"animation@1\", \"animation\": {…}}"}});
+        Json inner = std::move(root["animation"]);
+        root = std::move(inner);
+        if (root.is_object() && !root.contains("version")) root["version"] = 1;
+    }
     Document document;
     if (!root.is_object()) return std::unexpected(Problems{{"", "a document is an object: {\"version\": 1, \"objects\": […], \"program\": {…}}"}});
     reader.keys(root, "", {"$schema", "version", "size", "background", "objects", "emitters", "look", "world", "program"});

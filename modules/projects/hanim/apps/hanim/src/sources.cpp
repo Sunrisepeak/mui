@@ -7,6 +7,7 @@ import mcpplibs.os;
 import mlibs.hash;
 import mlibs.json;
 import mlibs.ts;
+import hanim.timeline;
 
 namespace hanim::studio {
 
@@ -426,6 +427,20 @@ std::string DocumentSources::state() {
         }
     }
     return std::format("{:016x}", hash.value());
+}
+
+std::expected<std::string, std::string> Studio::text_of(const std::filesystem::path& file) {
+    if (file.filename().generic_u8string().ends_with(u8".xdef.ts")) {
+        std::vector<mlibs::ts::DefinedKind> kinds;
+        for (const auto kind : hanim::timeline::define_kinds) kinds.push_back({kind, 1});
+        auto data = mlibs::ts::evaluate(file, {.modules = {{"hanim/define", mlibs::ts::define_module(kinds)}}});
+        if (!data) return std::unexpected(data.error().text());
+        if (data->kind != "animation") return std::unexpected(std::format("it defines a {}, not an animation (defineAnimation from \"hanim/define\")", data->kind));
+        return data->snapshot();
+    }
+    auto text = mcpplibs::os::fs::read(file);
+    if (!text) return std::unexpected(text.error().message());
+    return std::move(*text);
 }
 
 }  // namespace hanim::studio

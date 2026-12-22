@@ -138,7 +138,7 @@ std::expected<Loaded, int> load(const meng::agent::Arguments& p, Record& report,
         l.d.from = vid::FramesFrom::view;
         l.d.source = name;
         l.d.seconds = 3;
-    } else if (name.ends_with(".animation.xdef.json")) {
+    } else if ((name.ends_with(".animation.xdef.json") || name.ends_with(".animation.xdef.ts"))) {
         l.d.from = vid::FramesFrom::animation;
         l.d.source = name;
         l.d.fps = {60, 1};

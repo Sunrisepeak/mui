@@ -315,6 +315,10 @@ struct Documents::Held {
         std::optional<std::string> text;
         if (fixed) {
             if (const auto found = fixed->find(file); found != fixed->end()) text = found->second;
+        } else if (directory.empty()) {
+            // A command run alone keeps no directory: a document is the file of its name beside whoever asks.
+            if (auto read = mcpplibs::os::fs::read(mcpplibs::os::fs::from_utf8(file))) text = std::move(*read);
+            else return std::unexpected(std::format("no document `{}` here: {} is not in the directory this runs in", stem, file));
         } else if (sources) {
             text = sources->text(file);
         }

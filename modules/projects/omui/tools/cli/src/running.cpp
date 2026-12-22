@@ -77,11 +77,12 @@ void Running::operate(std::string_view op, const meng::agent::Request& request, 
     if (!ended) answer.fail("unavailable", "the application gave no answer");
 }
 
-// Whether the application answered that no operation of its is `name` (the protocol's own refusal).
+// Whether the application answered that no subject of its has the operation `name`: a `not-found` that quotes it. The
+// refusal's code and the name are what is read, not its sentence, which is the kernel's to word.
 bool unknown_operation(const std::vector<Value>& records, std::string_view name) {
     return std::ranges::any_of(records, [&](const Value& record) {
-        return record.get("kind") && record.get("kind")->as_string() == "error" && record.get("text") &&
-               record.get("text")->as_string().contains(std::format("no operation `{}`", name));
+        return record.get("kind") && record.get("kind")->as_string() == "error" && record.get("code") && record.get("code")->as_string() == "not-found" &&
+               record.get("text") && record.get("text")->as_string().contains(std::format("operation `{}`", name));
     });
 }
 

@@ -96,4 +96,16 @@ export default defineOps({
       examples: [{ op: "vector.tools.offset", subject: "document", node: "shapes/objects/square", distance: 4, join: "round" }],
     },
   ],
+  tasks: [
+    {
+      name: "draw-and-join",
+      summary: "Draw a star, then make one shape of two",
+      doc: "`vector.tools.draw` puts a shape where it is asked; `vector.tools.combine` unites two (or takes one from the other), curves kept as curves; `vector.tools.path` reads the outline that came out.",
+      steps: [
+        { op: "vector.tools.draw", subject: "document", into: "shapes/objects", shape: { shape: "star", radius: 30, inner: 12, points: 5 }, at: [160, 60] },
+        { op: "vector.tools.combine", subject: "document", node: "shapes/objects/square", with: "shapes/objects/disc", how: "unite" },
+        { op: "vector.tools.path", subject: "document", node: "shapes/objects/square" },
+      ],
+    },
+  ],
 });

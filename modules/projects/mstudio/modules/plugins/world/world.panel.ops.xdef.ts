@@ -35,4 +35,17 @@ export default defineOps({
       examples: [{ op: "world.panel.step", steps: 30 }],
     },
   ],
+  tasks: [
+    {
+      name: "play-and-check",
+      summary: "Play a world from its document, step it, and read what happened",
+      doc: "`world.panel.play` starts it; `world.panel.step` advances it by steps, the same each time; `world.panel.events` lists what touched what and whether the world's expectations held.",
+      steps: [
+        { op: "world.panel.play", of: "yard" },
+        { op: "world.panel.step", steps: 30 },
+        { op: "world.panel.events", of: "yard" },
+        { op: "world.panel.stop" },
+      ],
+    },
+  ],
 });

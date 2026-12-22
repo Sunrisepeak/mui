@@ -198,4 +198,16 @@ export default defineOps({
       examples: [{ op: "skeleton.designer.unkey", of: "arm", bone: "target", time: 0.5 }],
     },
   ],
+  tasks: [
+    {
+      name: "pose-and-key-a-bone",
+      summary: "Turn a bone of a rig, add one below it, and key a turn at a moment",
+      doc: "`skeleton.designer.turn` turns a bone in the rig's rest; `skeleton.designer.add` hangs another on it; `skeleton.designer.key` writes a turn into the clip shown, at a time.",
+      steps: [
+        { op: "skeleton.designer.turn", of: "arm", bone: "upper", degrees: 15 },
+        { op: "skeleton.designer.add", of: "arm", parent: "lower", name: "finger", length: 12 },
+        { op: "skeleton.designer.key", of: "arm", bone: "root", time: 0.5, degrees: 15 },
+      ],
+    },
+  ],
 });

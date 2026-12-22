@@ -347,16 +347,44 @@ PL1 ─► PL4 ─► SD3
 - **HA8、WB2、PL1 互不依赖。** 次序是 WB2、PL1、HA8：前两个各解锁后面的任务，HA8 只解锁 DS5 的一步。
 - **矩阵。** 阶段 1、3、5 结束时各一轮，发起后在后台等待，不停下。
 
-## 11. 未完全达成的 17 条验收
+## 11. 32 条验收的对账（2026-12-23，合入前重跑后定稿）
 
-| 状态 | 验收 | 由谁关闭 |
+三种状态：**已测**（本机的证据在手，阶段 5 随全量重跑）；**待测**（实现完成，差一次规定的测量）；**待矩阵**（差本机没有的平台或各仓库的 CI）。没有“基本达成”。
+
+| 验收 | 状态 | 证据，或还差什么 |
 |---|---|---|
-| 未开始 | 9、18、23 | HA8；WB2；PL1 |
-| 部分 | 11、14、17、19 | MR1；FM4；OM1 的平台与 FM4；CO1 |
-| 部分 | 27、29、30、31、32 | EV1、EV4–EV6；阶段 5；阶段 4 |
-| 基本达成 | 1、12、15、24、28 | CV1.9；阶段 4 的真实窗口图像；DS5 与设计器用例；EV1；阶段 5 的全组织 lint |
-
-已达成的 15 条在阶段 5 重跑一次，不沿用旧结论。
+| 1 状态机 | 已测 | `statechart_test`、hanim `machine_test`、画布的行为文件（CV1.9） |
+| 2 绑定 | 已测 | `machine_test`、`machine_tool_test` |
+| 3 弧线转动 | 已测 | `turn_test` |
+| 4 运动模糊 | 已测 | `shutter_test`、`shutter_blur_test`；`eval exact` 的 streak |
+| 5 Lottie 读写 | 待测 | `corpus_test`；修剪的修复合入后重跑语料，一致率入台账 |
+| 6 Lottie 导出 | 已测 | `studio_test` 的导出用例；台账 HX2 |
+| 7 SVG 与动图 | 已测 | `resvg_test`、`svg_test`、`gif_test`、`studio_test` 的动图用例 |
+| 8 二维骨骼 | 已测 | `body_test`、`deform_test`、`flat_test` |
+| 9 三维骨骼 | 已测 | `space_test`、`inertia_test`、`reach_test`、`matching_test` |
+| 10 公式 | 已测 | `math_test`、`formula_test`；声明 text.formula-layout |
+| 11 变形目标 | 已测 | `mrender.mesh.gpu.cts`：lavapipe、RTX 4080、WebGPU、WebGL2 |
+| 12 部件与编辑器 | 待测 | 用例已有；真实窗口上各态的图像在做 |
+| 13 直接操作 | 已测 | `manipulate_test`、`editors_test` |
+| 14 三维视口 | 待测 | 红灯 198：安静的机器上按 D-402 的门重测 |
+| 15 设计器 | 已测 | 五个设计器的用例、`designers_live_test`、`mstudio.plugin.cts` |
+| 16 回放编辑 | 已测 | `workbench_test`、`page_test` 的回放用例 |
+| 17 多窗口 | 待测、待矩阵 | 用例已有；每窗口的帧 p99 与 14 一起重测；macOS、Windows |
+| 18 Web 版 | 已测 | `page_test`、`join_test`（Chromium）；Firefox、WebKit 手工 |
+| 19 远程协作 | 已测 | `shared_test`、`remote_test`、`join_test`；台账 CO1 |
+| 20 认证与授予 | 已测 | `meng.agent.remote` 与 `mlibs.crypto` 的套件 |
+| 21 哈希链 | 已测 | `workbench_test`（CO3）、`subject_test` |
+| 22 结构化合并 | 已测 | `sources_test`、`shared_test` |
+| 23 外部服务档 | 已测、待矩阵 | `plugins_test`；平台表 process-limits |
+| 24 连接器与冷启动 | 待测 | 三个入口各 10 次，≥ 9 次成功 |
+| 25 打包与分发 | 已测 | `bundle_test`、`assets_test` |
+| 26 布局 | 已测 | `spread_test`、`layout_test` |
+| 27 证据 | 待测 | [对比报告 §6](2026-12-21-hanim-mstudio-comparison-report.md)：每格一行；差 5、14、24 的数 |
+| 28 一处实现与第三方 | 待矩阵 | 本仓库 lint 0；各仓库切出后重跑。mwrap 的发布在收尾时由维护者定 |
+| 29 工程 | 待矩阵 | 各仓库的 CI |
+| 30 双视角 | 待测 | 每个目录有任务，插件的任务进套件（`plugin.guide`）；差真实窗口的图像 |
+| 31 预算 | 待测 | 体积与帧的预算在全量里重跑；与 D-247 的十二项一起在安静的机器上量 |
+| 32 平台表 | 待矩阵 | 十项新能力各有一行；未验证的格由最终矩阵确认 |
 
 ## 12. 风险与退路
 

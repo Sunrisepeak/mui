@@ -51,6 +51,59 @@ void Tree::touch(const std::string& id, Entry& entry) {
     touched_.push_back(id);
 }
 
+namespace {
+
+// The same box, but for what adding a scrolled offset back leaves in the last bits.
+bool same_place(const std::optional<spec::Rect>& a, const std::optional<spec::Rect>& b) {
+    if (!a || !b) return !a && !b;
+    constexpr float within = 1.0f / 64;
+    return std::abs(a->x - b->x) < within && std::abs(a->y - b->y) < within && std::abs(a->width - b->width) < within && std::abs(a->height - b->height) < within;
+}
+
+// Whether two reads of a node are one to a reader of places in views: but for where in the window it is, and how far a
+// view that scrolls (its x and y; not how far it goes) is scrolled.
+bool alike(const spec::SemanticNode& was, spec::SemanticNode& now) {
+    const std::optional<spec::Rect> bounds = std::exchange(now.bounds, was.bounds);
+    std::optional<Value> value;
+    const auto extent = [](const Value& of, std::string_view key) { const Value* stated = of.get(key); return stated ? *stated : Value{}; };
+    if (was.role == Role::scroll_view && was.value.map() && now.value.map() && extent(was.value, "max_x") == extent(now.value, "max_x") &&
+        extent(was.value, "max_y") == extent(now.value, "max_y"))
+        value = std::exchange(now.value, was.value);
+    const bool same = was == now;
+    now.bounds = bounds;
+    if (value) now.value = std::move(*value);
+    return same;
+}
+
+}  // namespace
+
+void Tree::carry() {
+    carried_.assign(nodes_.size(), Point{});
+    std::unordered_map<std::size_t, Point> offsets;  // the views met: what each has scrolled
+    for (std::size_t i = 0; i < nodes_.size(); ++i) {
+        const std::size_t up = parents_[i];
+        if (up == i) continue;
+        const spec::SemanticNode& above = nodes_[up];
+        Point by = carried_[up];
+        if (above.role == Role::scroll_view && above.value.map()) {
+            auto [offset, met] = offsets.try_emplace(up);
+            if (met)
+                if (const auto entry = index_.find(above.id); entry != index_.end()) offset->second = runtime_.scroll_offset(entry->second.node).value_or(Point{});
+            by.x += offset->second.x;
+            by.y += offset->second.y;
+        }
+        carried_[i] = by;
+    }
+}
+
+std::optional<spec::Rect> Tree::placed_at(std::size_t at, const std::optional<spec::Rect>& bounds) const {
+    if (!bounds) return std::nullopt;
+    spec::Rect box = *bounds;
+    box.x += carried_[at].x;
+    box.y += carried_[at].y;
+    return box;
+}
+
 bool Tree::moved() {
     mlibs::trace::Span span("semantic.moved", "semantic");
     // What it cannot tell from places alone: items their holders state (their places are the holders' to say), a
@@ -61,6 +114,7 @@ bool Tree::moved() {
         const spec::SemanticNode& n = nodes_[entry.at];
         if (n.states.has(State::animating) && n.role != Role::scroll_view) return false;
     }
+    if (options_.scrolled_places) carry();
     for (auto& [id, entry] : index_) {
         spec::SemanticNode& n = nodes_[entry.at];
         if (n.role == Role::scroll_view || entry.own_place) {
@@ -68,15 +122,28 @@ bool Tree::moved() {
             // its children as this tree has them (what it lifts stays lifted).
             spec::SemanticNode now = runtime_.semantic_node(entry.node);
             now.children = n.children;
-            if (now == n) continue;
+            bool same = false;
+            if (options_.scrolled_places) {
+                const std::optional<spec::Rect> placed = placed_at(entry.at, now.bounds);
+                same = same_place(placed, entry.placed) && alike(n, now);
+                entry.placed = placed;
+            } else {
+                same = now == n;
+            }
             n = std::move(now);
-            touch(id, entry);
+            if (!same) touch(id, entry);
             continue;
         }
         const Runtime::SemanticGeometry at = runtime_.semantic_geometry(entry.node);
-        if (at.bounds == n.bounds && at.offscreen == n.states.has(State::offscreen)) continue;
+        const bool sight = at.offscreen != n.states.has(State::offscreen);  // it came into sight, or left it
+        if (!options_.scrolled_places && at.bounds == n.bounds && !sight) continue;
         n.bounds = at.bounds;
         n.states.set(State::offscreen, at.offscreen);
+        if (options_.scrolled_places) {
+            const std::optional<spec::Rect> placed = placed_at(entry.at, at.bounds);
+            if (!sight && same_place(placed, entry.placed)) continue;
+            entry.placed = placed;
+        }
         touch(id, entry);
     }
     return true;
@@ -95,6 +162,8 @@ void Tree::refresh() {
     std::vector<spec::SemanticNode> previous = std::exchange(nodes_, std::move(spare_));
     nodes_.clear();
     nodes_.reserve(previous.size());
+    parents_.clear();
+    parents_.reserve(previous.size());
     // The nodes read again, and where each was the last time (none: new): told apart from the last at the end, once
     // every item has said what it adds to the node standing for it.
     std::vector<std::pair<std::size_t, std::optional<std::size_t>>> read;
@@ -102,13 +171,18 @@ void Tree::refresh() {
     std::vector<std::size_t> carried_children;
     std::size_t placed = 0;  // entries of this pass
     bool items_held = false;  // some holder states items
-    // A node at the end of `nodes_`; its entry, and where it was the last time.
-    auto place = [&](spec::SemanticNode&& n, bool item) -> std::pair<Entry*, std::optional<std::size_t>> {
+    // A node at the end of `nodes_`, its parent's place in it (itself: the root).
+    const auto append = [&](spec::SemanticNode&& n, std::optional<std::size_t> under) {
+        parents_.push_back(under.value_or(nodes_.size()));
+        nodes_.push_back(std::move(n));
+    };
+    // The same, with its entry, and where it was the last time.
+    auto place = [&](spec::SemanticNode&& n, bool item, std::optional<std::size_t> under) -> std::pair<Entry*, std::optional<std::size_t>> {
         auto [at, added] = index_.try_emplace(n.id);
         Entry& entry = at->second;
         std::optional<std::size_t> before;
         if (!added && entry.pass == pass) {  // a second node of one id: the first keeps it
-            nodes_.push_back(std::move(n));
+            append(std::move(n), under);
             return {nullptr, std::nullopt};
         }
         if (!added && entry.pass == pass - 1) before = entry.at;
@@ -118,7 +192,7 @@ void Tree::refresh() {
         entry.node = NodeId{};  // a node read says which (below); an item has none
         entry.own_place = false;
         ++placed;
-        nodes_.push_back(std::move(n));
+        append(std::move(n), under);
         return {&entry, before};
     };
     // Pre-order; a lifted node's children are added to its nearest kept ancestor.
@@ -135,7 +209,7 @@ void Tree::refresh() {
             // Where its component places it, if not where the runtime's geometry does: read whole when places move.
             const Runtime::SemanticGeometry at = runtime_.semantic_geometry(id);
             const bool own_place = at.bounds != n.bounds || at.offscreen != n.states.has(State::offscreen);
-            const auto [entry, before] = place(std::move(n), false);
+            const auto [entry, before] = place(std::move(n), false, parent);
             if (entry) {
                 read.emplace_back(i, before);
                 entry->node = id;
@@ -217,13 +291,13 @@ void Tree::refresh() {
                 at->second.at = nodes_.size();
                 at->second.pass = pass;
                 ++placed;
-                nodes_.push_back(std::move(previous[from]));
+                append(std::move(previous[from]), holder);
                 continue;
             }
             spec::SemanticNode node = cache ? v : std::move(v);
             node.children.clear();
             const std::size_t i = nodes_.size();
-            const auto [entry, before] = place(std::move(node), true);
+            const auto [entry, before] = place(std::move(node), true, holder);
             if (entry) read.emplace_back(i, before);
         }
         std::vector<std::string> others;
@@ -259,19 +333,27 @@ void Tree::refresh() {
     // What differs from the last refresh: marked for `changes`. A holder whose children were carried over has the same
     // children by construction: the rest of it is compared.
     std::ranges::sort(carried_children);
+    if (options_.scrolled_places) carry();
     for (const auto& [i, before] : read) {
+        Entry& entry = index_.find(nodes_[i].id)->second;
+        const auto same_as = [&](const spec::SemanticNode& was) { return options_.scrolled_places ? alike(was, nodes_[i]) : was == nodes_[i]; };
         bool same = false;
         if (before) {
             if (std::ranges::binary_search(carried_children, i)) {
                 std::vector<std::string> children = std::move(nodes_[i].children);
                 nodes_[i].children.clear();
-                same = previous[*before] == nodes_[i];
+                same = same_as(previous[*before]);
                 nodes_[i].children = std::move(children);
             } else {
-                same = previous[*before] == nodes_[i];
+                same = same_as(previous[*before]);
             }
         }
-        if (!same) touch(nodes_[i].id, index_.find(nodes_[i].id)->second);
+        if (options_.scrolled_places) {
+            const std::optional<spec::Rect> placed = placed_at(i, nodes_[i].bounds);
+            same = same && same_place(placed, entry.placed);
+            entry.placed = placed;
+        }
+        if (!same) touch(nodes_[i].id, entry);
     }
     // What is gone: answered as removed if `changes` had answered it.
     if (placed != index_.size())

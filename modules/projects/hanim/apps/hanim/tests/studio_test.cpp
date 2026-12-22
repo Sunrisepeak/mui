@@ -260,6 +260,57 @@ UTest cases{"hanim.studio", [] {
         expect(opened->at(hanim::seconds(travel), "nobody").empty()) << "an object no step moves: nothing governs it";
     };
 
+    "an object's opacity is the whole of it and lasts: its stroke with its fill, through a move and a morph; gone out, unseen until it comes in"_test = [] {
+        const auto document = hanim::document::read(R"json({"version": 1, "size": [200, 100], "background": "#000000", "objects": [
+            {"id": "ring", "shape": {"circle": 20}, "stroke": {"color": "#ffffff", "width": 8}, "at": [50, 50]},
+            {"id": "star", "shape": {"star": {"points": 5, "outer": 24, "inner": 11}}, "fill": "#ffffff", "hidden": true, "at": [120, 50]}],
+          "program": {"do": "sequence", "items": [
+            {"do": "fade_to", "object": "ring", "opacity": 0.5, "duration": 1, "ease": "linear"}, {"do": "move_to", "object": "ring", "to": [80, 50], "duration": 1},
+            {"do": "morph", "object": "ring", "into": "star", "duration": 1}, {"do": "fade_out", "object": "ring", "duration": 1},
+            {"do": "move_to", "object": "ring", "to": [60, 50], "duration": 1}, {"do": "fade_in", "object": "ring", "duration": 1}]}})json", studio::extensions());
+        expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+        auto opened = studio::Studio::open(*document);
+        expect(fatal(opened.has_value())) << (opened ? "" : hanim::document::to_text(opened.error()));
+        const auto brightest = [&](double time) {
+            mrender::raster::Surface surface(200, 100);
+            expect(fatal(opened->render(hanim::seconds(time), surface).has_value()));
+            int most = 0;
+            for (const auto& pixel : surface.pixels()) most = std::max<int>(most, pixel.r);
+            return most;
+        };
+        const auto opacity = [&](double time) { return find(*opened->state(hanim::seconds(time)), "ring").opacity; };
+        expect(eq(brightest(0), 255) && std::abs(brightest(0.5) - 191) <= 1) << "a stroke alone fades: " << brightest(0.5);
+        for (const double time : {1.0, 1.5, 2.0, 2.5, 3.0}) expect(std::abs(opacity(time) - 0.5) < 1e-9 && std::abs(brightest(time) - 128) <= 1) << time << ": " << brightest(time);
+        for (const double time : {4.0, 4.5, 5.0}) expect(eq(opacity(time), 0.0) && eq(brightest(time), 0)) << time;
+        expect(eq(opacity(6), 1.0) && eq(brightest(6), 255)) << "it came in";
+        // The outline became a filled star: a morph's end is given what it lacks.
+        const auto centre = find(*opened->state(hanim::seconds(2.5)), "ring").fill;
+        expect(centre && centre->a > 0.2f && centre->a < 0.8f) << "its fill comes through the morph";
+    };
+
+    "steps that meet: every one in one answer, with the step it meets and until when; a fade beside a move is none"_test = [] {
+        const auto open = [](std::string_view items) {
+            const auto document = hanim::document::read(std::format(R"json({{"version": 1, "size": [200, 100], "objects": [
+                {{"id": "a", "shape": {{"circle": 9}}, "fill": "#fff", "at": [20, 50]}}, {{"id": "b", "shape": {{"rect": [20, 20]}}, "fill": "#fff", "at": [90, 50]}}],
+                "program": {{"do": "parallel", "items": [{}]}}}})json", items), studio::extensions());
+            expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+            return studio::Studio::open(*document);
+        };
+        for (const std::string_view both : {R"({"do": "fade_in", "object": "a", "duration": 1})", R"({"do": "fade_out", "object": "a", "duration": 1})", R"({"do": "fade_to", "object": "a", "opacity": 0.2, "duration": 1})"}) {
+            const auto beside = open(std::format(R"({}, {{"do": "move_to", "object": "a", "to": [120, 50], "duration": 2}}, {{"do": "scale_to", "object": "a", "to": 2, "duration": 1.5}})", both));
+            expect(beside.has_value()) << both << (beside ? "" : hanim::document::to_text(beside.error()));
+        }
+        const auto met = open(R"({"do": "move_to", "object": "a", "to": [120, 50], "duration": 1}, {"do": "sequence", "items": [{"do": "wait", "duration": 0.75}, {"do": "move_by", "object": "a", "by": [9, 0], "duration": 1}]},
+            {"do": "scale_to", "object": "b", "to": 2, "duration": 1}, {"do": "sequence", "items": [{"do": "wait", "duration": 0.5}, {"do": "scale_to", "object": "b", "to": 1, "duration": 1}, {"do": "morph", "object": "b", "into": "a", "duration": 1}]},
+            {"do": "sequence", "items": [{"do": "wait", "duration": 2}, {"do": "move_by", "object": "b", "by": [9, 0], "duration": 1}]})");
+        expect(fatal(!met.has_value()));
+        const auto text = hanim::document::to_text(met.error());
+        expect(eq(met.error().size(), std::size_t{3})) << text;
+        expect(says(met.error(), "/program/items/1/items/1", "from 0.75 s, while /program/items/0 goes on until 1 s") || says(met.error(), "/program/items/1/items/1", "begins at 0.75 s, while /program/items/0 goes on until 1 s")) << text;
+        expect(says(met.error(), "/program/items/3/items/1", "while /program/items/2 goes on until 1 s")) << text;
+        expect(text.contains("a morph is all of them")) << text;
+    };
+
     "variants: one value set several ways, each read again; a wrong one carries its problem, a pointer to nowhere refuses all"_test = [] {
         const std::string text = example();
         const std::vector<std::string> values{"0", "4", "\"x\""};
@@ -370,6 +421,36 @@ UTest cases{"hanim.studio", [] {
         // What was made is said, not sixty frames of it.
         expect(answer.contains(R"("animations":[{"file":)") && answer.contains(R"("fps":30,"frames":60,"held":0,"seconds":2.0,"size":[120,60])")) << answer;
         expect(!answer.contains(R"("pixels")") && answer.contains("slide.report.xdef.json")) << answer.size();
+        // A part of it: the whole's own frames, under their own numbers, the same bytes.
+        const auto whole = mcpplibs::os::fs::read(directory / "slide-030.png");
+        std::filesystem::remove(directory / "slide-029.png");
+        std::filesystem::remove(directory / "slide-030.png");
+        std::filesystem::remove(directory / "slide-045.png");
+        answer.clear();
+        session.request(std::format(R"({{"op":"document.render","file":"slide.animation.xdef.json","out":{},"fps":30,"from":1,"until":1.5}})", mlibs::json::quote((directory / "slide").string())),
+                        [&](std::string_view record) { answer += record; });
+        expect(whole && mcpplibs::os::fs::read(directory / "slide-030.png") == whole && std::filesystem::exists(directory / "slide-044.png")) << answer;
+        expect(!std::filesystem::exists(directory / "slide-029.png") && !std::filesystem::exists(directory / "slide-045.png")) << "those before and after are not drawn";
+    };
+
+    "a strip that can be looked at whole: frames of a film on a sheet no wider than 1920, each made smaller; a small stage's as large as they are"_test = [] {
+        const auto directory = std::filesystem::temp_directory_path() / "hanim-render-strip";
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory);
+        studio::Documents documents(directory);
+        meng::agent::SubjectSession session({&documents});
+        for (const auto& [width, height, count, across, down] : {std::array{1280, 720, 12, 1920, 1440}, std::array{120, 60, 9, 960, 120}}) {
+            const std::string name = std::format("s{}", width);
+            { std::ofstream(directory / (name + ".animation.xdef.json"), std::ios::binary) << std::format(R"({{"version":1,"size":[{},{}],"background":"#204060","objects":[],"program":{{"do":"wait","duration":1}}}})", width, height); }
+            std::string answer;
+            session.request(std::format(R"({{"op":"document.render","file":"{}.animation.xdef.json","out":{},"frames":{}}})", name, mlibs::json::quote((directory / name).string()), count),
+                            [&](std::string_view record) { answer += record; });
+            const auto strip = mlibs::image::load(directory / (name + ".strip.png"));
+            expect(fatal(strip.has_value())) << answer;
+            expect(eq(strip->width, across) && eq(strip->height, down)) << strip->width << " " << strip->height;
+            const auto last = strip->row(5).subspan(8, 4);
+            expect(last[0] == 0x20 && last[1] == 0x40 && last[2] == 0x60 && last[3] == 255) << "its colours as they are";
+        }
     };
 
     "rendered to animations: the WebP's and the PNG's frames decode to the pixels drawn; the GIF is the same bytes each time"_test = [] {

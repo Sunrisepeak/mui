@@ -226,6 +226,49 @@ UTest cases{"semantic", [] {
         expect(tree.snapshot({}).nodes == whole());
     };
 
+    "a view scrolled, to a reader of places in views: a scroll alone says nothing of a node that only moved — what comes into sight or leaves it, and its bounds current"_test = [] {
+        Runtime rt(options());
+        Signal<std::string> fifth{std::string("Row 5")};
+        std::vector<Element> rows;
+        for (int index = 0; index < 12; ++index)
+            rows.push_back(index == 5 ? text({.id = "r5", .text = derive([fifth] { return fifth.get(); })}) : text({.id = std::format("r{}", index), .text = std::format("Row {}", index)}));
+        rt.mount("main", column({}, {scroll({.id = "list", .width = 300, .height = 100}, {column({.id = "rows", .gap = 10}, std::move(rows))})}));
+        expect(rt.frame({seconds(0), {}}).failure.empty());
+        sem::Tree tree(rt, {.scrolled_places = true});
+        (void)tree.changes();
+        const auto offscreen = [&] {
+            sem::Tree fresh(rt);
+            std::map<std::string, bool> out;
+            for (const spec::SemanticNode& n : fresh.snapshot({}).nodes) out[n.id] = n.states.has(State::offscreen);
+            return out;
+        };
+        const auto before = offscreen();
+        WheelEvent wheel;
+        wheel.position = {50, 50};
+        wheel.delta = {0, 45};
+        wheel.precise = true;
+        expect(rt.frame({seconds(0), {wheel}}).failure.empty());
+        const auto scrolled = tree.changes();
+        const auto after = offscreen();
+        expect(scrolled.added.empty() && scrolled.removed.empty());
+        for (const spec::SemanticNode& n : scrolled.updated)
+            expect(before.at(n.id) != after.at(n.id)) << n.id << " only moved, or only scrolled";
+        std::size_t turned = 0;
+        for (const auto& [id, off] : after) turned += before.at(id) != off ? 1 : 0;
+        expect(eq(scrolled.updated.size(), turned) && turned > 0) << scrolled.updated.size() << " said, " << turned << " came into sight or left it";
+        // Every node where it is now all the same, as a whole read has it.
+        sem::Tree fresh(rt);
+        expect(tree.snapshot({}).nodes == fresh.snapshot({}).nodes);
+        // A row's words change while the view scrolls: that is said.
+        fifth.set("Row five");
+        wheel.delta = {0, 30};
+        expect(rt.frame({seconds(0), {wheel}}).failure.empty());
+        const auto renamed = tree.changes();
+        const auto five = std::ranges::find(renamed.updated, std::string("main/list/rows/r5"), &spec::SemanticNode::id);
+        expect(five != renamed.updated.end() && five->name == "Row five");
+        expect(std::ranges::none_of(renamed.updated, [](const spec::SemanticNode& n) { return n.id == "main/list/rows"; })) << "what scrolls only moved";
+    };
+
     "a holder's thousand items: read once while their revision stays, and only what changed is answered"_test = [] {
         Runtime rt(options());
         Signal<std::string> status{std::string("Ready")};

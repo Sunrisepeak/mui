@@ -259,6 +259,136 @@
         "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with mstudio.project's shared_test"},
         "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
       }
+    },
+    {
+      "id": "animation.machines",
+      "name": "State machines and bindings: one kernel for a figure, a canvas and a document (mlibs.statechart, hanim.core, `machines` of an animation document)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "statechart_test, hanim's machine_test and machine_allocation_test, the hanim command's machine_tool_test and mstudio's machine_designer_test on the development machine, 2026-12-23"},
+        "web": {"status": "unverified", "needs": "the next round of the wasm32-emscripten row with statechart's and hanim's machine suites"},
+        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with statechart's and hanim's machine suites"},
+        "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with statechart's and hanim's machine suites"},
+        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with statechart's and hanim's machine suites"},
+        "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
+      }
+    },
+    {
+      "id": "animation.formulas",
+      "name": "Formulas typeset and animated: LaTeX and MathML read, matched by content from one to the next (mlibs.text.math, hanim.math)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "mlibs.text's math_test, hanim.math's math_test and formula_test, the hanim command's math_document_test and mstudio's formula_designer_test on the development machine, 2026-12-23"},
+        "web": {"status": "unverified", "needs": "hanim.math and mlibs.text declare no Web platform: a page draws a formula already made into shapes"},
+        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with hanim.math's suites"},
+        "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with hanim.math's suites"},
+        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with hanim.math's suites"},
+        "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
+      }
+    },
+    {
+      "id": "animation.figures",
+      "name": "Figures: 2D rigs and weighted meshes, 3D skeletons, blend spaces, inverse kinematics, motion matching, morph targets (hanim.core, hanim.skeleton, mrender.mesh)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "hanim's body_test, deform_test and constraint_test, hanim.skeleton.cts (skeleton_test, matching_test), mrender.mesh's suite, the hanim command's rig_tool_test and character_test on the development machine, 2026-12-23; morph targets on the RTX 4080 against the CPU reference by mrender.mesh.gpu.cts"},
+        "web": {"status": "unverified", "needs": "the next round of the wasm32-emscripten row with hanim's, hanim.skeleton's and mrender.mesh's suites"},
+        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with hanim's, hanim.skeleton's and mrender.mesh's suites"},
+        "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with hanim's, hanim.skeleton's and mrender.mesh's suites"},
+        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with hanim's, hanim.skeleton's and mrender.mesh's suites"},
+        "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
+      }
+    },
+    {
+      "id": "animation.light",
+      "name": "A film's light and time: lamps, air, clouds, a shutter's blur (hanim.studio)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "the hanim command's light_test, world_test, shutter_blur_test and studio_test on the development machine, 2026-12-23; world_device_test on the RTX 4080"},
+        "web": {"status": "unsupported", "evidence": "no program: a page plays a document through hanim.player, which draws no 3D scene"},
+        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with the hanim command's suites"},
+        "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with the hanim command's suites"},
+        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with the hanim command's suites"},
+        "android": {"status": "unsupported", "evidence": "no program: the studio is a desktop's command"}
+      }
+    },
+    {
+      "id": "animation.interchange",
+      "name": "Lottie and SVG read and written, pictures that move (APNG, WebP, GIF) written (mlibs.lottie, mlibs.svg, mlibs.image, hanim.visual)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "corpus_test and lottie_test, svg_test and resvg_test, gif_test and image_test, hanim.visual's lottie_test and svg_test on the development machine, 2026-12-23; the corpus beside ThorVG and Skottie by hanim's bench"},
+        "web": {"status": "unverified", "needs": "the next round of the wasm32-emscripten row with the four packages' suites"},
+        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with mlibs.lottie's, mlibs.svg's, mlibs.image's and hanim.visual's suites"},
+        "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mlibs.lottie's, mlibs.svg's, mlibs.image's and hanim.visual's suites"},
+        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with mlibs.lottie's, mlibs.svg's, mlibs.image's and hanim.visual's suites"},
+        "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
+      }
+    },
+    {
+      "id": "animation.player",
+      "name": "hanim's player for a page: an npm package that plays a document (hanim.player)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "hanim.player's player_test and package_test on the development machine, 2026-12-23"},
+        "web": {"status": "unverified", "needs": "the next round of the wasm32-emscripten row, which packs, installs and plays it"},
+        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with hanim.player's suites"},
+        "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with hanim.player's suites"},
+        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with hanim.player's suites"},
+        "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
+      }
+    },
+    {
+      "id": "widgets.editing",
+      "name": "Widgets an editor is made of: curve, graph, timeline, handles and guides, 3D viewport (omui.components.curve, .graph, .timeline, .manipulate, .viewport)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "curve_test, graph_test, timeline_test and dope_test, manipulate_test, viewport_test on the development machine, 2026-12-23"},
+        "web": {"status": "unverified", "needs": "the next round of the wasm32-emscripten row with a page that holds them (mstudio.page's page_test)"},
+        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with the five packages' suites"},
+        "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with the five packages' suites"},
+        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with the five packages' suites"},
+        "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
+      }
+    },
+    {
+      "id": "network.trusted",
+      "name": "A connection between two machines: sockets, WebSocket, TLS, signed grants, an encrypted relay (mlibs.http, mlibs.crypto)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "server_test, websocket_test, link_test, tls_test and the Autobahn cases, sign_test, aead_test, noise_test and keyring_test on the development machine, 2026-12-23"},
+        "web": {"status": "unverified", "needs": "the next round of the wasm32-emscripten row with both packages' suites"},
+        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with mlibs.http's and mlibs.crypto's suites"},
+        "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mlibs.http's and mlibs.crypto's suites"},
+        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with mlibs.http's and mlibs.crypto's suites"},
+        "android": {"status": "unverified", "needs": "the android row builds and runs none of these suites"}
+      }
+    },
+    {
+      "id": "agent.connector",
+      "name": "`mstudio connect`: a client configured to work in an open project",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "mstudio.cli's cli_test and acceptance_test on the development machine, 2026-12-23"},
+        "web": {"status": "unsupported", "evidence": "no program: a page is reached by its own endpoint"},
+        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with mstudio.cli's suites"},
+        "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mstudio.cli's suites"},
+        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with mstudio.cli's suites"},
+        "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
+      }
+    },
+    {
+      "id": "plugins.packaged",
+      "name": "A plugin packed, signed, installed in a clean directory and enabled after its suite (mstudio.plugin.cts, `mstudio plugin`)",
+      "label": "preview",
+      "cells": {
+        "linux-x64": {"status": "real", "evidence": "mstudio.cli's bundle_test, plugin_test and plugins_test on the development machine, 2026-12-23"},
+        "web": {"status": "unverified", "needs": "a page installs no plugin of its own; it runs those its project holds (mstudio.page's page_test covers a script plugin)"},
+        "macos-arm64": {"status": "unverified", "needs": "the next round of the macos-15 row with mstudio.cli's suites"},
+        "windows-x64": {"status": "unverified", "needs": "the next round of the windows-2022 row with mstudio.cli's suites"},
+        "linux-arm64": {"status": "unverified", "needs": "the next round of the ubuntu-24.04-arm row with mstudio.cli's suites"},
+        "android": {"status": "unsupported", "evidence": "no program: the workbench is a desktop's window and a page"}
+      }
     }
   ]
 }

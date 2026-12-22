@@ -817,14 +817,35 @@ std::vector<PathContour> shape_geometry(const Item& item, double frame) {
     return out;
 }
 
-std::vector<Op> plan(const Group& group, double frame, std::vector<PathContour>& geometry) {
+// What of `geometry` a trim leaves at a frame.
+void trim(const Item& item, double frame, std::vector<PathContour>& geometry) {
+    const double start = at(item.start, frame) / 100, end = at(item.end, frame) / 100, offset = at(item.offset, frame) / 360;
+    const Trim by{start, end, offset, item.individually ? Trim::Contours::chained : Trim::Contours::each};
+    if (by.whole() && offset == 0) return;
+    std::vector<ShapeContour> views;
+    for (const auto& contour : geometry) views.push_back(contour.view());
+    geometry = trim_contours(views, by);
+}
+
+// A group's paints with what each lays its ink on. A modifier changes every shape before it, whoever paints it: a trim
+// after a stroke, or after a group whose strokes are its own, trims what they paint (the format's rendering model).
+// `later`: the modifiers that come after this group in those that hold it, the nearest first.
+std::vector<Op> plan(const Group& group, double frame, std::vector<PathContour>& geometry, std::span<const Item* const> later = {}) {
     std::vector<Op> ops;
-    for (const Item& item : group.items) {
+    for (std::size_t index = 0; index < group.items.size(); ++index) {
+        const Item& item = group.items[index];
+        const auto after = [&] {
+            std::vector<const Item*> out;
+            for (const Item& next : std::span(group.items).subspan(index + 1))
+                if (next.kind == Kind::trim) out.push_back(&next);
+            out.insert(out.end(), later.begin(), later.end());
+            return out;
+        };
         switch (item.kind) {
             case Kind::group: {
                 Op op{.item = &item};
                 std::vector<PathContour> held;
-                op.child = plan(*item.group, frame, held);
+                op.child = plan(*item.group, frame, held, after());
                 op.matrix = item.group->transform ? matrix_of(*item.group->transform, frame) : geom::AffineD{};
                 op.opacity = item.group->transform ? at(item.group->transform->opacity, frame) / 100 : 1;
                 for (auto& contour : held) {
@@ -838,17 +859,13 @@ std::vector<Op> plan(const Group& group, double frame, std::vector<PathContour>&
                 for (auto& contour : shape_geometry(item, frame)) geometry.push_back(std::move(contour));
                 break;
             case Kind::fill: case Kind::stroke: case Kind::gradient_fill: case Kind::gradient_stroke:
-                ops.push_back({.item = &item, .geometry = geometry});
-                break;
-            case Kind::trim: {
-                const double start = at(item.start, frame) / 100, end = at(item.end, frame) / 100, offset = at(item.offset, frame) / 360;
-                Trim trim{start, end, offset, item.individually ? Trim::Contours::chained : Trim::Contours::each};
-                if (trim.whole() && offset == 0) break;
-                std::vector<ShapeContour> views;
-                for (const auto& contour : geometry) views.push_back(contour.view());
-                geometry = trim_contours(views, trim);
+            {
+                Op op{.item = &item, .geometry = geometry};
+                for (const Item* modifier : after()) trim(*modifier, frame, op.geometry);
+                ops.push_back(std::move(op));
                 break;
             }
+            case Kind::trim: trim(item, frame, geometry); break;
             case Kind::repeater: {
                 Repeater repeater;
                 repeater.copies = at(item.copies, frame);

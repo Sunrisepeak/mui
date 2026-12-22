@@ -53,7 +53,8 @@ Program leave(const ObjectInput& object, const Timing& t, PropertyTargets away) 
 PropertyTargets offset(Vec2 by) { return {.offset = by}; }
 PropertyTargets scaled(Vec2 by) { return {.scale_factor = by}; }
 PropertyTargets turned(double by) { return {.rotation_offset = by}; }
-PropertyTargets still() { return {.offset = Vec2{0, 0}}; }
+// Nothing moved: a layer of nothing, added to where it is, so that another step may move it meanwhile.
+PropertyTargets still() { return {.offset = Vec2{0, 0}, .blend = Blend::add}; }
 
 // A pose relative to rest as the relative writes that reach it: only what
 // the pose changes (nothing: the still pose, an opacity-only course).
@@ -62,7 +63,7 @@ PropertyTargets targets_of(const PresencePose& pose) {
     if (pose.offset != Vec2{0, 0}) out.offset = pose.offset;
     if (pose.scale != Vec2{1, 1}) out.scale_factor = pose.scale;
     if (pose.rotation != 0) out.rotation_offset = pose.rotation;
-    if (!out.offset && !out.scale_factor && !out.rotation_offset) out.offset = Vec2{0, 0};
+    if (!out.offset && !out.scale_factor && !out.rotation_offset) return still();
     return out;
 }
 // The writes that come back from it.
@@ -71,7 +72,7 @@ PropertyTargets back_of(const PresencePose& pose) {
     if (pose.offset != Vec2{0, 0}) out.offset = Vec2{-pose.offset.x, -pose.offset.y};
     if (pose.scale != Vec2{1, 1}) out.scale_factor = Vec2{1 / pose.scale.x, 1 / pose.scale.y};
     if (pose.rotation != 0) out.rotation_offset = -pose.rotation;
-    if (!out.offset && !out.scale_factor && !out.rotation_offset) out.offset = Vec2{0, 0};
+    if (!out.offset && !out.scale_factor && !out.rotation_offset) return still();
     return out;
 }
 

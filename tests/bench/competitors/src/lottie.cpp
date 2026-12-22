@@ -173,7 +173,8 @@ std::expected<void, std::string> beside(const mrender::raster::Surface& ours, st
 
 // A Lottie corpus beside ThorVG (py/lottie_corpus.py wrote DIR: each file's frames as ThorVG draws them and a manifest):
 // each file read by mlibs.lottie, mapped by hanim.lottie and drawn at the same frames and size by mrender's CPU
-// renderer. With `pictures`, each frame apart is written there: hanim's, ThorVG's and where they differ, side by side.
+// renderer. Where js/skottie.mjs has drawn them too, the second player's: a frame that agrees with either is what one of
+// the format's own players shows. With `pictures`, each frame apart is written there: hanim's, ThorVG's and where they differ, side by side.
 // A frame agrees when at most 1 % of its pixels have a premultiplied channel more than 64 of 255 from
 // ThorVG's. One JSON line a file (its frames' pixels apart, hanim's refusals), then the corpus's.
 int corpus(const std::filesystem::path& thorvg, const std::filesystem::path& files, const std::filesystem::path& pictures) {
@@ -184,7 +185,7 @@ int corpus(const std::filesystem::path& thorvg, const std::filesystem::path& fil
     }
     const auto manifest = mlibs::json::Document::parse(std::string_view(reinterpret_cast<const char*>(manifest_text->data()), manifest_text->size()), "manifest.json");
     if (!manifest) return 1;
-    std::size_t frames = 0, within = 0, animations = 0, refused = 0;
+    std::size_t frames = 0, within = 0, either = 0, animations = 0, refused = 0;
     for (const auto& animation : manifest->root()["animations"].items()) {
         if (!animation["loaded"].boolean().value_or(false)) continue;
         const std::string file(animation["file"].text().value_or(""));
@@ -201,7 +202,7 @@ int corpus(const std::filesystem::path& thorvg, const std::filesystem::path& fil
         const auto scene = hanim::lottie::import(*model);
         ++animations, refused += !scene.refused.empty();
         const int width = static_cast<int>(animation["width"].integer().value_or(0)), height = static_cast<int>(animation["height"].integer().value_or(0));
-        std::string apart;
+        std::string apart, apart_second;
         std::size_t index = 0, agreeing = 0;
         for (const auto& frame : animation["frames"].items()) {
             mrender::DisplayList list;
@@ -209,27 +210,32 @@ int corpus(const std::filesystem::path& thorvg, const std::filesystem::path& fil
             mrender::raster::Surface surface(width, height);
             mrender::CpuRenderer renderer;
             (void)renderer.render(list, surface, {}, {.scale = static_cast<float>(width) / static_cast<float>(scene.width)});
-            const auto theirs = read(thorvg / std::format("{}.{}.rgba", std::filesystem::path(file).stem().string(), index++));
+            const std::string stem = std::format("{}.{}", std::filesystem::path(file).stem().string(), index++);
+            const auto theirs = read(thorvg / (stem + ".rgba")), second = read(thorvg / (stem + ".skottie.rgba"));
             if (!theirs || theirs->size() != static_cast<std::size_t>(width) * height * 4) continue;
-            std::size_t off = 0;
-            for (int y = 0; y < height; ++y)
-                for (int x = 0; x < width; ++x) {
-                    const auto ours = surface.at(x, y);
-                    const std::uint8_t* given = theirs->data() + (static_cast<std::size_t>(y) * width + x) * 4;
-                    const int difference = std::max({std::abs(ours.r - given[0]), std::abs(ours.g - given[1]), std::abs(ours.b - given[2]), std::abs(ours.a - given[3])});
-                    off += difference > 64;
-                }
-            const bool agrees = off * 100 <= static_cast<std::size_t>(width) * height;
-            ++frames, within += agrees, agreeing += agrees;
+            // The share of the pixels, a hundredth, further than 64 of 255 apart.
+            const auto percent = [&](std::span<const std::uint8_t> given) {
+                std::size_t off = 0;
+                for (int y = 0; y < height; ++y)
+                    for (int x = 0; x < width; ++x) {
+                        const auto ours = surface.at(x, y);
+                        const std::uint8_t* pixel = given.data() + (static_cast<std::size_t>(y) * width + x) * 4;
+                        off += std::max({std::abs(ours.r - pixel[0]), std::abs(ours.g - pixel[1]), std::abs(ours.b - pixel[2]), std::abs(ours.a - pixel[3])}) > 64;
+                    }
+                return 100.0 * static_cast<double>(off) / (static_cast<double>(width) * height);
+            };
+            const double from_first = percent(*theirs), from_second = second && second->size() == theirs->size() ? percent(*second) : 100;
+            const bool   agrees = from_first <= 1;
+            ++frames, within += agrees, agreeing += agrees, either += agrees || from_second <= 1;
             if (!agrees && !pictures.empty())
-                if (const auto kept = beside(surface, *theirs, pictures / std::format("{}.{}.png", std::filesystem::path(file).stem().string(), index - 1)); !kept)
-                    std::println(std::cerr, "omui-bench-lottie: {}", kept.error());
-            apart += std::format("{}{:.3f}", apart.empty() ? "" : ",", 100.0 * off / (static_cast<double>(width) * height));
+                if (const auto kept = beside(surface, *theirs, pictures / (stem + ".png")); !kept) std::println(std::cerr, "omui-bench-lottie: {}", kept.error());
+            apart += std::format("{}{:.3f}", apart.empty() ? "" : ",", from_first);
+            if (second) apart_second += std::format("{}{:.3f}", apart_second.empty() ? "" : ",", from_second);
         }
-        std::println(R"({{"file":"{}","frames_within":{},"percent_apart":[{}],"refusals":{}}})", file, agreeing, apart, scene.refused.size());
+        std::println(R"({{"file":"{}","frames_within":{},"percent_apart":[{}],"percent_apart_skottie":[{}],"refusals":{}}})", file, agreeing, apart, apart_second, scene.refused.size());
     }
-    std::println(R"({{"corpus":"{}","player":"{}","animations":{},"with_refusals":{},"frames":{},"within":{},"fraction":{:.4f}}})", files.filename().string(),
-                 manifest->root()["player"].text().value_or(""), animations, refused, frames, within, frames ? static_cast<double>(within) / frames : 0.0);
+    std::println(R"({{"corpus":"{}","player":"{}","animations":{},"with_refusals":{},"frames":{},"within":{},"fraction":{:.4f},"within_either":{},"fraction_either":{:.4f}}})", files.filename().string(),
+                 manifest->root()["player"].text().value_or(""), animations, refused, frames, within, frames ? static_cast<double>(within) / frames : 0.0, either, frames ? static_cast<double>(either) / frames : 0.0);
     return 0;
 }
 

@@ -77,6 +77,15 @@ export default defineOps({
       examples: [{ op: "{{name}}.list" }],
     },
   ],
+  // What an agent that knows nothing of it begins with: requests that do a whole thing, in order.
+  tasks: [
+    {
+      name: "keep-a-note",
+      summary: "Write a note, then read them all",
+      doc: "`{{name}}.set` answers `undo`: the request that takes the note back.",
+      steps: [{ op: "{{name}}.set", key: "first", text: "Hello" }, { op: "{{name}}.list" }],
+    },
+  ],
 });
 )ts";
 

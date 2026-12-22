@@ -25,10 +25,20 @@ constexpr std::string_view manifest_suffix = ".plugin.xdef";
 struct OwnedCatalog {
     std::deque<std::string> words;
     std::deque<std::vector<control::Parameter>> parameters;
-    std::deque<std::vector<std::string_view>> examples;
+    std::deque<std::vector<std::string_view>> lists;  // each operation's examples, each task's steps, what each rule applies to
     std::vector<control::CatalogEntry> entries;
+    std::string_view about;
+    std::vector<control::Task> tasks;
+    std::vector<control::Rule> rules;
 
     std::string_view keep(std::string text) { return words.emplace_back(std::move(text)); }
+    std::span<const std::string_view> keep(const std::vector<std::string>& texts) {
+        auto& list = lists.emplace_back();
+        for (const std::string& text : texts) list.push_back(keep(text));
+        return list;
+    }
+    // What it tells an agent that knows nothing of it (D-186): what it is, the tasks to begin with, its rules.
+    [[nodiscard]] control::Guide guide() const noexcept { return {.about = about, .tasks = tasks, .rules = rules}; }
 
     explicit OwnedCatalog(const mlibs::ops::Catalog& catalog) {
         for (const mlibs::ops::Operation& operation : catalog.operations) {
@@ -39,8 +49,6 @@ struct OwnedCatalog {
                 parameter_list.push_back({.name = keep(parameter.name), .type = keep(parameter.type), .doc = keep(parameter.doc), .optional = parameter.optional,
                                           .values = keep(std::move(values))});
             }
-            auto& example_list = examples.emplace_back();
-            for (const std::string& example : operation.examples) example_list.push_back(keep(example));
             std::string keywords;
             for (const std::string& keyword : operation.keywords) keywords += std::format("{}{}", keywords.empty() ? "" : " ", keyword);
             entries.push_back({.operation = {.name = keep(operation.name), .effect = openas::parse_effect(operation.effect).value_or(openas::Effect::external), .person = operation.person},
@@ -49,9 +57,15 @@ struct OwnedCatalog {
                                .result = keep(operation.result),
                                .undo = keep(operation.undo),
                                .undoable = operation.undoable,
-                               .examples = example_list,
+                               .examples = keep(operation.examples),
                                .keywords = keep(std::move(keywords))});
         }
+        about = keep(catalog.doc);
+        for (const mlibs::ops::Task& task : catalog.tasks)
+            tasks.push_back({.name = keep(task.name), .summary = keep(task.summary), .steps = keep(task.steps), .doc = keep(task.doc)});
+        for (const mlibs::ops::Rule& rule : catalog.rules)
+            rules.push_back({.name = keep(rule.name), .summary = keep(rule.summary), .why = keep(rule.why), .applies = keep(rule.applies), .check = keep(rule.check),
+                             .bad = keep(rule.bad), .good = keep(rule.good)});
     }
 };
 
@@ -85,6 +99,7 @@ public:
     [[nodiscard]] ScriptContext& script() noexcept { return *script_; }
     meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
     std::span<const control::CatalogEntry> operations() const noexcept override { return catalog_->entries; }
+    control::Guide guide() const noexcept override { return catalog_->guide(); }
     // Its state's hash: worked out again only after something may have changed it (an operation, a restore), not
     // each time it is asked (a window asks a few times a second).
     std::uint64_t state_hash() const override {
@@ -244,6 +259,7 @@ public:
     std::string_view interface_name() const noexcept override { return proxy_.interface_name(); }
     meng::agent::Capabilities capabilities() const noexcept override { return proxy_.capabilities(); }
     std::span<const control::CatalogEntry> operations() const noexcept override { return catalog_->entries; }
+    control::Guide guide() const noexcept override { return catalog_->guide(); }
     std::uint64_t state_hash() const override { return proxy_.state_hash(); }
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override {
         const auto entry = std::ranges::find(catalog_->entries, operation, [](const control::CatalogEntry& each) { return each.operation.name; });
@@ -276,6 +292,7 @@ public:
     std::string_view interface_name() const noexcept override { return inner_ ? inner_->interface_name() : std::string_view("mstudio.script@1"); }
     meng::agent::Capabilities capabilities() const noexcept override { return inner_ ? inner_->capabilities() : meng::agent::Capabilities{.observation = true, .control = true}; }
     std::span<const control::CatalogEntry> operations() const noexcept override { return inner_ ? inner_->operations() : std::span<const control::CatalogEntry>{}; }
+    control::Guide guide() const noexcept override { return inner_ ? inner_->guide() : control::Guide{}; }
     std::uint64_t state_hash() const override { return inner_ ? inner_->state_hash() : 0; }
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override {
         if (!inner_) return answer.fail(openas::error_code::failed, std::format("`{}` is not active: enable it (workbench.plugin.enable)", plugin_));

@@ -51,4 +51,16 @@ export default defineOps({
       examples: [{ op: "formula.designer.derive", at: "equation/objects/eq", steps: ["2x = 4", "x = 2"] }],
     },
   ],
+  tasks: [
+    {
+      name: "change-one-term",
+      summary: "Change one term of a formula and see that the picture changed",
+      doc: "`formula.designer.terms` lists a formula's terms with their addresses; `formula.designer.term` writes one, the rest of the source untouched; `formula.designer.preview` answers a hash of the picture, another one now.",
+      steps: [
+        { op: "formula.designer.terms", at: "equation/objects/eq" },
+        { op: "formula.designer.term", term: "equation/objects/eq/0", latex: "3" },
+        { op: "formula.designer.preview", of: "equation" },
+      ],
+    },
+  ],
 });

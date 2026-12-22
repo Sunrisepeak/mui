@@ -907,7 +907,7 @@ struct Studio::Data {
 
 const Extensions& extensions() {
     static const Extensions made{
-        .moves = read_moves,
+        .reads_world = world_reader,
         .formula_reads = [](std::string_view latex) -> std::optional<std::string> {
             const auto read = mlibs::text::math::parse(latex);
             if (read) return std::nullopt;
@@ -924,7 +924,6 @@ const Extensions& extensions() {
             return std::nullopt;
         },
         .text = [](const TextSpec& spec) { return lettering(spec); },
-        .character = read_character,
         .formula = [](const ObjectSpec& spec) { return typeset_of(spec).transform([](math::Typeset made) { return std::move(made.object); }); },
         .graph = graph_of,
         .formulas = formulas_of,

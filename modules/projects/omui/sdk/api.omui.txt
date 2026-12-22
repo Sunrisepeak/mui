@@ -231,6 +231,8 @@ namespace omui {
   };
   [[nodiscard]] std::expected<CommandLine, int> command_line(mcpplibs::cmdline::App line, int argc, char** argv);
   [[nodiscard]] std::expected<CommandLine, int> tool_command_line(mcpplibs::cmdline::App line, int argc, char** argv);
+  [[nodiscard]] std::vector<std::string> shown_switches();
+  [[nodiscard]] std::expected<RunOptions, int> page_switches(std::span<const std::string> switches, std::span<const std::string_view> more, std::vector<std::string_view>& given);
   int run(AppSpec app, const RunOptions& options);
   int run(AppSpec app, int argc, char** argv);
   [[nodiscard]] std::string shown_document();

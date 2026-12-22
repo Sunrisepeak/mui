@@ -41,6 +41,7 @@ int  omui_web_store_set(const char* key, const char* value);
 int  omui_web_store_remove(const char* key);
 char* omui_web_store_keys(const char* prefix);
 char* omui_web_query(const char* name);
+char* omui_web_switches();
 int  omui_web_matches(const char* media);
 int  omui_web_reload_with(const char* name, const char* value);
 char* omui_web_route();
@@ -411,6 +412,7 @@ bool loop(void (*tick)(void*), void* user) {
 }
 
 std::string query(std::string_view name) { return taken(omui_web_query(std::string(name).c_str())); }
+std::string switches() { return taken(omui_web_switches()); }
 
 bool matches(std::string_view media) { return omui_web_matches(std::string(media).c_str()) != 0; }
 

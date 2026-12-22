@@ -723,6 +723,14 @@ bool in_browser() noexcept { return page::exists(); }
 
 std::string page_query(std::string_view name) { return page::exists() ? page::query(name) : std::string(); }
 
+std::vector<std::string> browser_switches() {
+    std::vector<std::string> out;
+    const std::string said = page::switches();
+    for (const auto word : std::views::split(said, ' '))
+        if (!word.empty()) out.emplace_back(word.begin(), word.end());
+    return out;
+}
+
 bool page_prefers(std::string_view media) { return page::exists() && page::matches(media); }
 
 bool reload_page_with(std::string_view name, std::string_view value) { return page::exists() && page::reload_with(name, value); }

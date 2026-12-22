@@ -30,6 +30,8 @@ void install_services();
 
 // The person's languages as the host states them.
 [[nodiscard]] std::vector<std::string> host_locales();
+// The switches a page's address gave (without dashes); none on any other platform.
+[[nodiscard]] std::vector<std::string> host_switches();
 
 // The document the host showed before the program (a Web page's own, read back): its nodes, and one node's markup.
 // Empty on a host that shows none.

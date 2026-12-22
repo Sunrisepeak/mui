@@ -46,6 +46,35 @@ std::expected<AgentPolicy, Failure> application_agent_policy(const AppSpec& app,
     return policy;
 }
 
+namespace {
+
+// The switches without a value, the ones a page's address can give as well as a command line.
+constexpr std::array<std::string_view, 13> flags{"terminal",        "headless",         "serve",       "static-look", "no-agent",
+                                                 "agent-input",     "no-agent-input",   "no-agent-player", "no-accessibility",
+                                                 "dark",            "gpu",              "cpu",         "reduce-transparency"};
+
+// What those switches say, `given` telling each of them.
+RunOptions switched(const auto& given) {
+    RunOptions o;
+    o.headless = given("headless");
+    o.terminal = given("terminal") && !o.headless;
+    if (given("serve")) o.serve = o.headless = true;
+    o.agent = !given("no-agent");
+    if (given("agent-input")) o.agent_input = true;
+    if (given("no-agent-input")) o.agent_input = false;
+    o.no_agent_player = given("no-agent-player");
+    o.accessibility = !given("no-accessibility");
+    o.dark = given("dark");
+    if (given("gpu")) o.gpu = true;
+    if (given("cpu")) o.gpu = false;
+    o.reduce_transparency = given("reduce-transparency");
+    o.static_look = given("static-look");
+    if (o.serve) o.level = 3;
+    return o;
+}
+
+}  // namespace
+
 void RunOptions::declare(cmdline::App& app) {
     using cmdline::Option;
     (void)app
@@ -82,19 +111,7 @@ void RunOptions::declare(cmdline::App& app) {
 }
 
 std::expected<RunOptions, Failure> RunOptions::from(const cmdline::ParsedArgs& parsed) {
-    RunOptions o;
-    o.headless = parsed.is_flag_set("headless");
-    o.terminal = parsed.is_flag_set("terminal") && !o.headless;
-    if (parsed.is_flag_set("serve")) o.serve = o.headless = true;
-    o.agent = !parsed.is_flag_set("no-agent");
-    if (parsed.is_flag_set("agent-input")) o.agent_input = true;
-    if (parsed.is_flag_set("no-agent-input")) o.agent_input = false;
-    o.no_agent_player = parsed.is_flag_set("no-agent-player");
-    o.accessibility = !parsed.is_flag_set("no-accessibility");
-    o.dark = parsed.is_flag_set("dark");
-    if (parsed.is_flag_set("gpu")) o.gpu = true;
-    if (parsed.is_flag_set("cpu")) o.gpu = false;
-    o.reduce_transparency = parsed.is_flag_set("reduce-transparency");
+    RunOptions o = switched([&](std::string_view name) { return parsed.is_flag_set(name); });
     if (auto v = parsed.value("agent-mode")) {
         const auto mode = parse_agent_mode(*v);
         if (!mode) return std::unexpected(Failure{mlibs::error::Kind::invalid_argument, "--agent-mode is automatic, development or dual-user"});
@@ -162,7 +179,6 @@ std::expected<RunOptions, Failure> RunOptions::from(const cmdline::ParsedArgs& p
         o.static_html = std::filesystem::path(*v);
         o.headless = true;
     }
-    o.static_look = parsed.is_flag_set("static-look");
     if (auto v = parsed.value("profile")) o.profile = std::filesystem::path(*v);
     if (auto v = parsed.value("replay")) {
         o.replay = std::filesystem::path(*v);
@@ -184,6 +200,25 @@ std::expected<RunOptions, Failure> RunOptions::parse(std::span<const std::string
     auto parsed = app.parse_from(std::span<const std::string>(argv));
     if (!parsed) return std::unexpected(Failure{mlibs::error::Kind::invalid_argument, parsed.error().message});
     return from(*parsed);
+}
+
+std::vector<std::string> shown_switches() { return hosting::host_switches(); }
+
+std::expected<RunOptions, int> page_switches(std::span<const std::string> switches, std::span<const std::string_view> more,
+                                             std::vector<std::string_view>& given) {
+    for (const std::string& word : switches) {
+        if (std::ranges::contains(flags, word) || std::ranges::contains(more, word)) continue;
+        std::string read;
+        for (const std::string_view name : flags) read += std::format(" {}", name);
+        for (const std::string_view name : more) read += std::format(" {}", name);
+        const bool help = word == "help";
+        std::println(help ? std::cout : std::cerr, "{}this page's switches, each in its address (#/dark):{}",
+                     help ? std::string() : std::format("unknown switch `{}`; ", word), read);
+        return std::unexpected(help ? 0 : 2);
+    }
+    for (const std::string_view name : more)
+        if (std::ranges::contains(switches, name)) given.push_back(name);
+    return switched([&](std::string_view name) { return std::ranges::contains(switches, name); });
 }
 
 namespace {
@@ -659,9 +694,17 @@ std::string shown_link(std::string_view relation) { return hosting::host_link(re
 void shown_file(std::string_view address, std::function<void(std::expected<std::string, std::string>)> done) { hosting::host_file(address, std::move(done)); }
 
 int run(AppSpec app, int argc, char** argv) {
-    auto command = command_line(cmdline::App(app.id.empty() ? std::string("application") : app.id).description(app.title), argc, argv);
-    if (!command) return command.error();
-    return run(std::move(app), command->options);
+    // A page has no command line to parse: its switches come from its address, and it links no parser.
+    if constexpr (mcpplibs::os::is_emscripten) {
+        std::vector<std::string_view> given;
+        auto options = page_switches(shown_switches(), {}, given);
+        if (!options) return options.error();
+        return run(std::move(app), *options);
+    } else {
+        auto command = command_line(cmdline::App(app.id.empty() ? std::string("application") : app.id).description(app.title), argc, argv);
+        if (!command) return command.error();
+        return run(std::move(app), command->options);
+    }
 }
 
 }  // namespace omui

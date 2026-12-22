@@ -1388,6 +1388,12 @@ addToLibrary({
     try { v = new URLSearchParams(location.search).get(UTF8ToString(name)) || ''; } catch (e) {}
     return stringToNewUTF8(v);
   },
+  // The program's arguments as the page's loader gave them (the switches of its address, #/dark), without their
+  // dashes, a space apart.
+  omui_web_switches__deps: ['$stringToNewUTF8'],
+  omui_web_switches: function () {
+    return stringToNewUTF8(programArgs.map(function (a) { return String(a).replace(/^--/, ''); }).join(' '));
+  },
   omui_web_matches__deps: ['$UTF8ToString'],
   omui_web_matches: function (media) {
     try { return (typeof matchMedia === 'function' && matchMedia(UTF8ToString(media)).matches) ? 1 : 0; } catch (e) { return 0; }

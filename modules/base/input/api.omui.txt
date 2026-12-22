@@ -1,0 +1,137 @@
+== mlibs.input
+export import :keys;
+export import :events;
+export import :bindings;
+== mlibs.input:bindings
+namespace mlibs::input {
+  struct Button {
+    std::int32_t index = 0;
+  };
+  struct Axis {
+    std::int32_t index = 0;
+    std::int32_t sign = 1;
+  };
+  template <class Source> struct Bound {
+    Source source{…};
+    std::int32_t button = -1, axis = -1, sign = 0;
+  };
+  class Bindings {
+    void key(Key k, Button b);
+    void key(Key k, Axis a);
+    void pad_button(GamepadButton button, Button b);
+    void pad_button(GamepadButton button, Axis a);
+    void pad_axis(GamepadAxis axis, Axis a);
+    void mouse(MouseButton button, Button b);
+    void pointer_x(Axis a);
+    [[nodiscard]] std::span<const Bound<Key>> bound_keys() const noexcept;
+    [[nodiscard]] std::span<const Bound<GamepadButton>> bound_pad_buttons() const noexcept;
+    [[nodiscard]] std::span<const Bound<GamepadAxis>> bound_pad_axes() const noexcept;
+    [[nodiscard]] std::span<const Bound<MouseButton>> bound_mice() const noexcept;
+    [[nodiscard]] std::optional<Axis> bound_pointer_x() const noexcept;
+  };
+}
+== mlibs.input:events
+namespace mlibs::input {
+  enum class PointerKind : std::uint8_t { down, up, move, enter, leave, cancel };
+  enum class PointerType : std::uint8_t { mouse, touch, pen };
+  enum class MouseButton : std::uint8_t { none, left, right, middle, back, forward };
+  struct PointerEvent {
+    PointerKind kind = PointerKind::move;
+    mlibs::geom::Point position;
+    std::uint32_t pointer = 0;
+    PointerType type = PointerType::mouse;
+    MouseButton button = MouseButton::none;
+    std::uint32_t buttons = 0;
+    Modifiers mods;
+    std::uint8_t clicks = 1;
+    float pressure = 0.5f;
+    mlibs::geom::Point movement;
+    std::uint32_t device = 0;
+  };
+  struct WheelEvent {
+    mlibs::geom::Point position;
+    mlibs::geom::Point delta;
+    bool precise = false;
+    Modifiers mods;
+    std::uint32_t device = 0;
+  };
+  enum class KeyKind : std::uint8_t { down, up };
+  struct KeyEvent {
+    KeyKind kind = KeyKind::down;
+    Key key = Key::unknown;
+    Modifiers mods;
+    bool repeat = false;
+    std::uint32_t device = 0;
+  };
+  struct TextEvent {
+    std::string text;
+    std::uint32_t device = 0;
+  };
+  struct PreeditEvent {
+    std::string text;
+    std::int32_t cursor_begin = -1;
+    std::int32_t cursor_end = -1;
+    std::uint32_t device = 0;
+  };
+  enum class GamepadButton : std::uint8_t { south, east, west, north, back, guide, start, left_stick, right_stick, left_shoulder, right_shoulder, left_trigger, right_trigger, dpad_up, dpad_down, dpad_left, dpad_right, count_, };
+  enum class GamepadAxis : std::uint8_t { left_x, left_y, right_x, right_y, left_trigger, right_trigger, count_ };
+  enum class GamepadKind : std::uint8_t { connected, disconnected, down, up, axis };
+  inline constexpr std::size_t gamepad_buttons = static_cast<std::size_t>(GamepadButton::count_);
+  inline constexpr std::size_t gamepad_axes = static_cast<std::size_t>(GamepadAxis::count_);
+  struct GamepadEvent {
+    GamepadKind kind = GamepadKind::down;
+    std::uint32_t device = 0;
+    GamepadButton button = GamepadButton::south;
+    GamepadAxis axis = GamepadAxis::left_x;
+    float value = 0;
+    std::string name;
+  };
+  [[nodiscard]] std::string_view name(GamepadButton b) noexcept;
+  [[nodiscard]] std::string_view name(GamepadAxis a) noexcept;
+  [[nodiscard]] std::optional<GamepadButton> parse_gamepad_button(std::string_view text) noexcept;
+  [[nodiscard]] std::optional<GamepadAxis> parse_gamepad_axis(std::string_view text) noexcept;
+  class GamepadSink {
+    template <class Events> requires(!std::same_as<Events, GamepadSink>) && requires(Events& events, GamepadEvent event);
+    GamepadSink(Events& events) noexcept : to_(&events), take_([](void* to, GamepadEvent&& event) {…});
+    void push_back(GamepadEvent event) const;
+  };
+  class GamepadReader {
+    static constexpr float stick_dead_zone = 0.24f;
+    static constexpr float trigger_dead_zone = 0.06f;
+    static constexpr float trigger_press = 0.5f, trigger_release = 0.4f;
+    void connect(std::uint32_t device, std::string_view name, GamepadSink out);
+    void disconnect(std::uint32_t device, GamepadSink out);
+    void button(std::uint32_t device, GamepadButton b, bool down, GamepadSink out);
+    void axis(std::uint32_t device, GamepadAxis a, float raw, GamepadSink out);
+    void update(std::uint32_t device, std::string_view name, const std::array<bool, gamepad_buttons>& buttons, const std::array<float, gamepad_axes>& axes, GamepadSink out);
+    [[nodiscard]] bool connected(std::uint32_t device) const noexcept;
+    [[nodiscard]] std::vector<std::uint32_t> devices() const;
+  };
+}
+== mlibs.input:keys
+namespace mlibs::input {
+  enum class Key : std::uint16_t { unknown, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, digit0, digit1, digit2, digit3, digit4, digit5, digit6, digit7, digit8, digit9, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, enter, escape, backspace, tab, space, minus, equal, left_bracket, right_bracket, backslash, semicolon, apostrophe, grave, comma, period, slash, insert, delete_, home, end, page_up, page_down, left, right, up, down, caps_lock, print_screen, scroll_lock, pause, menu, shift, control, alt, meta, count_, };
+  enum class Modifier : std::uint8_t { none = 0, shift = 1, ctrl = 2, alt = 4, meta = 8 };
+  struct Modifiers {
+    std::uint8_t bits = 0;
+    constexpr Modifiers() = default;
+    constexpr Modifiers(Modifier m) : bits(static_cast<std::uint8_t>(m));
+    [[nodiscard]] constexpr bool has(Modifier m) const noexcept;
+    friend constexpr Modifiers operator|(Modifiers a, Modifiers b) noexcept;
+    friend constexpr bool operator==(Modifiers a, Modifiers b) noexcept;
+  };
+  [[nodiscard]] constexpr Modifiers operator|(Modifier a, Modifier b) noexcept;
+  [[nodiscard]] std::string_view name(Key k) noexcept;
+  [[nodiscard]] std::optional<Key> parse_key(std::string_view text) noexcept;
+  [[nodiscard]] Modifier primary_modifier() noexcept;
+  void set_primary_modifier(Modifier primary) noexcept;
+  struct Chord {
+    Key key = Key::unknown;
+    Modifiers mods;
+    [[nodiscard]] bool matches(Key k, Modifiers m) const noexcept;
+    [[nodiscard]] std::string text() const;
+    friend bool operator==(const Chord& a, const Chord& b) noexcept;
+  };
+  [[nodiscard]] std::optional<Chord> parse_chord(std::string_view text);
+  [[nodiscard]] std::optional<std::vector<Chord>> parse_chords(std::string_view text);
+}

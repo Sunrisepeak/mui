@@ -20,18 +20,18 @@ constexpr std::uint32_t rewind_hint = 1u << 8;
 // The rules, each said once in a run, when play first meets it (taught by what happens, not read first).
 constexpr std::uint32_t chain_hint = 1u << 9, bank_hint = 1u << 10, lost_hint = 1u << 11;
 
-meng::Bindings bindings() {
-    meng::Bindings b;
-    for (const Key k : {Key::left, Key::a}) b.key(meng::ui::code(k), meng::Axis{0, -1});
-    for (const Key k : {Key::right, Key::d}) b.key(meng::ui::code(k), meng::Axis{0, 1});
-    b.key(meng::ui::code(Key::space), meng::Button{launch_button});
-    b.key(meng::ui::code(Key::z), meng::Button{look_button});  // a tall room: all of it while held
-    b.mouse(1, meng::Button{launch_button});
+mlibs::input::Bindings bindings() {
+    mlibs::input::Bindings b;
+    for (const Key k : {Key::left, Key::a}) b.key(k, mlibs::input::Axis{0, -1});
+    for (const Key k : {Key::right, Key::d}) b.key(k, mlibs::input::Axis{0, 1});
+    b.key(Key::space, mlibs::input::Button{launch_button});
+    b.key(Key::z, mlibs::input::Button{look_button});  // a tall room: all of it while held
+    b.mouse(mlibs::input::MouseButton::left, mlibs::input::Button{launch_button});
     // Any gamepad: the left stick and the d-pad move the paddle, south (A, Cross) launches.
-    b.pad_axis(meng::ui::pad(GamepadAxis::left_x), meng::Axis{0, 1});
-    b.pad_button(meng::ui::pad(GamepadButton::dpad_left), meng::Axis{0, -1});
-    b.pad_button(meng::ui::pad(GamepadButton::dpad_right), meng::Axis{0, 1});
-    b.pad_button(meng::ui::pad(GamepadButton::south), meng::Button{launch_button});
+    b.pad_axis(GamepadAxis::left_x, mlibs::input::Axis{0, 1});
+    b.pad_button(GamepadButton::dpad_left, mlibs::input::Axis{0, -1});
+    b.pad_button(GamepadButton::dpad_right, mlibs::input::Axis{0, 1});
+    b.pad_button(GamepadButton::south, mlibs::input::Button{launch_button});
     return b;
 }
 

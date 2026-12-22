@@ -66,15 +66,23 @@ static UTest cases{"view.person_first", [] {
         expect(f.agent("main/card").exit_code() == spec::exit_code::success && f.edits == after_click + 1) << "after the person let go";
     };
 
-    "an agent's own pointer is its own: holding with it is no person's operation"_test = [] {
+    "one control, one participant: what an agent holds with its own pointer is its own — another agent's action on it is refused (conflict), naming the holder"_test = [] {
         Fixture f;
         const Point at = f.centre("main/card");
         f.rt.set_input_actor(Actor{"agent", "player", {}});
         (void)f.rt.frame({seconds(0.1), {PointerEvent{.position = at},
                                          PointerEvent{.kind = PointerKind::down, .position = at, .button = MouseButton::left, .buttons = 1}}});
         f.rt.set_input_actor(std::nullopt);
-        const Envelope e = f.agent("main/card");
-        expect(code_of(e) != "conflict") << "not a person's hold: " + code_of(e);
+        const Envelope other = f.agent("main/card");
+        expect(eq(code_of(other), std::string("conflict"))) << code_of(other);
+        std::string holder;
+        for (const spec::Record& r : other.records())
+            if (r.kind == spec::RecordKind::error && r.body.get("holder")) holder = std::string(r.body.get("holder")->as_string());
+        expect(eq(holder, std::string("agent:player")));
+        Invocation own;
+        own.actor = Actor{"agent", "player", {}};
+        own.remote = true;
+        expect(f.rt.act(f.rt.find("main/card"), "activate", own).exit_code() == spec::exit_code::success) << "the holder's own";
     };
 
     "a person's own call (not over the bus) is never held back"_test = [] {

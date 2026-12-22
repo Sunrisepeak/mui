@@ -225,9 +225,10 @@ bool Timeline::on_event(EventContext& ctx, const InputEvent& e) {
             if (!dragging_) return false;
             dragging_ = false;
             services().release_pointer();
-            // The drag as one action of the person's (S-12): undo takes it back whole.
-            if (props.value != drag_from_)
-                services().performed(node(), "set_value", Value{}.set("value", props.value), {{"set_value", Value{}.set("value", drag_from_)}});
+            // The drag as one action of the person's (S-12): undo takes it back whole. Taken away, the step goes back.
+            parts::end_drag(
+                *pointer, drag_from_, props.value, [&] { (void)change(drag_from_); },
+                [&] { services().performed(node(), "set_value", Value{}.set("value", props.value), {{"set_value", Value{}.set("value", drag_from_)}}); });
             services().invalidate_paint(node());
             return true;
         default:

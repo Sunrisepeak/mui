@@ -222,7 +222,7 @@ FrameOutput Headless::step(std::vector<InputEvent> events, std::optional<seconds
     in.events = std::move(events);
     std::array<InputAttribution, 1> attribution;
     if (given && in.events.size() > agent_begin) {
-        attribution[0] = {agent_begin, in.events.size(), given->actor, given->session};
+        attribution[0] = {agent_begin, in.events.size(), given->actor, given->session, given->from};
         in.attribution = attribution;
     }
     FrameOutput out = d.runtime->frame(in);

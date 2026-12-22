@@ -9,6 +9,7 @@
 export module oweb.reader;
 
 import std;
+import omui.agent;
 import omui.core;
 import omui.view;
 export import oweb.shell;
@@ -57,11 +58,16 @@ bool show_search(omui::Runtime& runtime, std::string_view query);
 // own), a page that says so.
 [[nodiscard]] omui::Element view(std::string_view projection, const std::function<std::string(std::string_view id)>& markup, shell::Layout layout);
 
+// What serves a page's agents (window.omui, a linked agent, the page's WebMCP tools): the site added to the page's
+// runtime as a subject beside the interface, then the process's session — made when one first asks.
+[[nodiscard]] std::unique_ptr<omui::agent::AgentPort> site_port(omui::Runtime& runtime, omui::agent::PageOptions options);
+
 // The program a site's pages load: the page the browser has, drawn — `view` over what the page wrote, its search
 // asking the site, a link pressed in its document followed by the runtime. `examples` runs a page's live examples
 // (shell::install_examples: the world's program, oweb-reader), or none (oweb-reader-reading: what a page that holds
-// none needs, the measure of the world's first part). The registry holds no base component by name until a page's
-// example asks for them. The process's exit code.
-[[nodiscard]] int program(int argc, char** argv, void (*examples)());
+// none needs). `agents`: what serves a page's agents (`site_port`), or none (oweb-reader-quiet: what every page needs
+// whether or not an agent asks, the measure of the world's first part). The registry holds no base component by
+// name until a page's example asks for them. The process's exit code.
+[[nodiscard]] int program(int argc, char** argv, void (*examples)(), omui::agent::PortFactory agents);
 
 }  // namespace oweb::reader

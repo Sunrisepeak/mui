@@ -91,7 +91,7 @@ void Runtime::Impl::paint_debug() {
         }
         if (!flashes.empty()) frame_requested = true;
     }
-    if (o.inspector && !hover_chain.empty() && alive(hover_chain.front())) {
+    if (const std::vector<NodeId>& hover_chain = system_input.hover_chain; o.inspector && !hover_chain.empty() && alive(hover_chain.front())) {
         const NodeId id = hover_chain.front();
         const Node& n = at(id);
         const mlibs::layout::Style& st = layout.style(n.layout);
@@ -109,7 +109,7 @@ void Runtime::Impl::paint_debug() {
         const std::string where = std::format("{}:{}", base, n.where.line());
         const std::string text = std::format("{}  {}  {:.0f}×{:.0f}  {}", self.path(id).empty() ? std::string("app") : self.path(id),
                                              n.type->name, b.width, b.height, where);
-        plate(list, *fonts, theme, text, {pointer.x + 12, pointer.y + 16}, size);
+        plate(list, *fonts, theme, text, {system_input.pointer.x + 12, system_input.pointer.y + 16}, size);
     }
     if (o.hud && !history.empty()) {
         std::array<double, FrameRing::capacity> ring{};

@@ -160,10 +160,11 @@ bool Slider::on_event(EventContext& ctx, const InputEvent& e) {
             // Let go: the thumb returns to its value (its update slot moves it).
             thumb_ = fraction(props.value);
             stretch_ = 0;
-            // The drag as one action of the person's (S-12): into the history,
-            // so undo takes the whole drag back.
-            if (props.value != drag_from_)
-                services().performed(node(), "set_value", Value{}.set("value", props.value), {{"set_value", Value{}.set("value", drag_from_)}});
+            // The drag as one action of the person's (S-12): into the history, so undo takes the whole drag back. Taken
+            // away, the value goes back.
+            parts::end_drag(
+                *p, drag_from_, props.value, [&] { (void)change(drag_from_, false, true); },
+                [&] { services().performed(node(), "set_value", Value{}.set("value", props.value), {{"set_value", Value{}.set("value", drag_from_)}}); });
             emit_committed(props.value);
             services().invalidate_paint(node());
             return true;  // handled: a drag is not an activation

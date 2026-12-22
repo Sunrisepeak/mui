@@ -15,28 +15,28 @@ constexpr double look_per_pixel = 0.0022;              // radians a logical pixe
 constexpr int    cpu_width = 320, cpu_height = 180;    // the reference's picture where the host has no device
 constexpr std::int32_t sound_lead = 2048;              // frames the output is kept ahead (43 ms at 48 kHz): a frame's wait and some
 
-meng::Bindings bindings() {
-    meng::Bindings made;
-    made.key(meng::ui::code(Key::w), meng::Axis{1, 1});
-    made.key(meng::ui::code(Key::s), meng::Axis{1, -1});
-    made.key(meng::ui::code(Key::d), meng::Axis{0, 1});
-    made.key(meng::ui::code(Key::a), meng::Axis{0, -1});
-    made.key(meng::ui::code(Key::space), meng::Button{jump_button});
-    made.key(meng::ui::code(Key::e), meng::Button{use_button});
-    made.key(meng::ui::code(Key::shift), meng::Button{run_button});
-    made.mouse(1, meng::Button{fire_button});
+mlibs::input::Bindings bindings() {
+    mlibs::input::Bindings made;
+    made.key(Key::w, mlibs::input::Axis{1, 1});
+    made.key(Key::s, mlibs::input::Axis{1, -1});
+    made.key(Key::d, mlibs::input::Axis{0, 1});
+    made.key(Key::a, mlibs::input::Axis{0, -1});
+    made.key(Key::space, mlibs::input::Button{jump_button});
+    made.key(Key::e, mlibs::input::Button{use_button});
+    made.key(Key::shift, mlibs::input::Button{run_button});
+    made.mouse(mlibs::input::MouseButton::left, mlibs::input::Button{fire_button});
     // A gamepad: the left stick walks (up is forward), the right stick looks — given with the mouse's look in
     // `input` — the right trigger or R1 fires, A jumps, X works the beacon or a fuse box, the left stick pressed runs.
     using omui::GamepadAxis, omui::GamepadButton;
-    made.pad_axis(meng::ui::pad(GamepadAxis::left_x), meng::Axis{0, 1});
-    made.pad_axis(meng::ui::pad(GamepadAxis::left_y), meng::Axis{1, -1});
-    made.pad_axis(meng::ui::pad(GamepadAxis::right_x), meng::Axis{2, 1});
-    made.pad_axis(meng::ui::pad(GamepadAxis::right_y), meng::Axis{3, -1});
-    made.pad_button(meng::ui::pad(GamepadButton::right_trigger), meng::Button{fire_button});
-    made.pad_button(meng::ui::pad(GamepadButton::right_shoulder), meng::Button{fire_button});
-    made.pad_button(meng::ui::pad(GamepadButton::south), meng::Button{jump_button});
-    made.pad_button(meng::ui::pad(GamepadButton::west), meng::Button{use_button});
-    made.pad_button(meng::ui::pad(GamepadButton::left_stick), meng::Button{run_button});
+    made.pad_axis(GamepadAxis::left_x, mlibs::input::Axis{0, 1});
+    made.pad_axis(GamepadAxis::left_y, mlibs::input::Axis{1, -1});
+    made.pad_axis(GamepadAxis::right_x, mlibs::input::Axis{2, 1});
+    made.pad_axis(GamepadAxis::right_y, mlibs::input::Axis{3, -1});
+    made.pad_button(GamepadButton::right_trigger, mlibs::input::Button{fire_button});
+    made.pad_button(GamepadButton::right_shoulder, mlibs::input::Button{fire_button});
+    made.pad_button(GamepadButton::south, mlibs::input::Button{jump_button});
+    made.pad_button(GamepadButton::west, mlibs::input::Button{use_button});
+    made.pad_button(GamepadButton::left_stick, mlibs::input::Button{run_button});
     return made;
 }
 

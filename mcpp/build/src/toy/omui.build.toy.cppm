@@ -91,8 +91,12 @@ struct toy_options {
     // cut in two by what that one carries: its functions are the first part, the rest a part of its own, fetched only
     // by a page whose document holds what `needs` selects (a CSS selector: "code.language-view"), where main waits for
     // it; elsewhere a function of it called brings it in then. Empty: one program, whole.
+    // `asked` names a third target, the same as `first` with the agent surface: what it adds to `first` is a part of
+    // its own, fetched when an agent first asks the page (window.omui, a linked agent, WebMCP's tools registered),
+    // which waits for it.
     struct part_options {
         std::string first;
+        std::string asked;
         std::string needs;
     };
     part_options             part;

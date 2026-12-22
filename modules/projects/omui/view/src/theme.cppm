@@ -174,6 +174,33 @@ static_assert(motion_slots.size() > ambient_slot && motion_slots[ambient_slot] =
 // line wavering on the way: wobble, from T2).
 [[nodiscard]] std::map<std::string, MotionSpec, std::less<>> default_motion_library();
 
+// How the marks of other participants look (D-419): the theme's parts `pointer`, `selection`, `claim`, `focus` and
+// `label`. A figure is data — a vector path or a picture —, so an arrow, a hand, a crosshair or a brand's mark are all
+// the same to draw; `hot` is the place in its box that points.
+struct MarkFigure {
+    std::string path;                 // SVG path data, in the box's units
+    std::string picture;              // or a picture's source, where there is no path
+    Size        box{20, 20};          // logical pixels
+    Point       hot{0, 0};            // an arrow's tip, a finger's, a crosshair's middle
+    float       edge = 1;             // a line about it, so that it is seen on any ground (0: none) …
+    std::string edge_color = "#ffffff";  // … and its colour, a token or a literal
+    friend bool operator==(const MarkFigure&, const MarkFigure&) noexcept;  // defaulted in theme.cpp: GCC 16.1 fails on it inline in an importer
+};
+struct MarkStyle {
+    std::string        color;         // a token or a literal; "": the participant's own ink
+    float              width = 1.5f;  // a frame's line
+    std::vector<float> dash;          // its dashes and gaps; empty: solid
+    float              radius = 4;    // a frame's or a label's corners
+    float              stay = 0;      // seconds a pointer rests before it becomes a dot (0: it stays)
+    MarkFigure         figure;        // the pointer's
+    bool               hidden = false;  // not drawn
+    friend bool operator==(const MarkStyle&, const MarkStyle&) noexcept;  // defaulted in theme.cpp: GCC 16.1 fails on it inline in an importer
+};
+
+// The framework's: an arrow that becomes a dot after 3 s at rest, a thin solid frame for a selection, a dashed one for
+// a claim, a ring for where another types; `pointer.hand` is a pointing hand an application may put in the arrow's place.
+[[nodiscard]] std::map<std::string, MarkStyle, std::less<>> default_marks();
+
 class Theme {
 public:
     std::string name = "light";
@@ -193,6 +220,9 @@ public:
     std::map<std::string, float, std::less<>>       spacing;
     std::map<std::string, float, std::less<>>       radius;
     std::map<std::string, ShadowToken, std::less<>> shadows;
+    // The marks' parts, and overrides for one participant (`pointer:agent:ada`) or a role (`pointer@reviewer`), each
+    // written whole.
+    std::map<std::string, MarkStyle, std::less<>>   marks = default_marks();
     std::map<std::string, Transition, std::less<>>  motion;
     // Defaults, style, targeted style, then application rules. Within a
     // layer a type beats a role, then "*"; the later equal match wins.
@@ -208,6 +238,8 @@ public:
     [[nodiscard]] Transition transition(std::string_view token) const;
     // A control's metric at this density, in whole pixels (exactly v at 1).
     [[nodiscard]] float scaled(float v) const noexcept { return density == 1 ? v : std::round(v * density); }
+    // A part's look for one participant: theirs, else their role's, else the part's (a part unknown here: the default).
+    [[nodiscard]] const MarkStyle& mark(std::string_view part, std::string_view participant = {}, std::string_view role = {}) const;
 
     // Its tokens as data, what a script, a view document or an agent may name
     // (the agent protocol's describe, W3): colours as #rrggbbaa, lengths in

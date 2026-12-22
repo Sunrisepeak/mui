@@ -1,12 +1,15 @@
-// `combine(Region, Region, …)` held to the polygon combining of the feature `outline` over 24,000 seeded cases: 6,000 pairs,
+// `combine(Region, Region, …)` held to polygons combined on an integer grid (Clipper2) over 24,000 seeded cases: 6,000 pairs,
 // each the four ways. The pairs are the ones that break such code — edges shared whole and in part, arcs of one circle over
 // one another, tangent circles, an edge through the other's corner, lines a hair from parallel, a contour equal to another,
 // holes that touch, results combined again — at sizes from 10⁻³ to 10⁴. Each result: closed bit for bit (`check`), no two
-// of its edges crossing, its area the polygons' within what flattening and floats leave, and the four ways adding up.
+// of its edges crossing, its area the polygons' within what flattening leaves, and the four ways adding up. Then beside
+// Skia's PathOps (tests/data/pathops.json, written by tests/bench/competitors/js/pathops.mjs): the same outlines combined
+// the same ways, both held to the polygons.
 import std;
 import mlibs.geom;
-import mlibs.geom.outline;
+import mlibs.json;
 import mlibs.math;
+import mcpplibs.mwrap.clipper2;  // the reference: another library's combining
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
@@ -190,16 +193,12 @@ double extent(const Region& one, const Region& other, Vec2d& low) {
         }
     return std::max({high.x - low.x, high.y - low.y, 1e-300});
 }
-// The region as polygons of floats, from `origin`, no further than `within` from it; and how long its edges are.
-geom::PathData flattened(const Region& region, Vec2d origin, double within, double& length) {
-    geom::PathData out;
+// The region as polygons on a grid, from `origin`, no further than `within` from it; and how long its edges are.
+Clipper2Lib::Paths64 flattened(const Region& region, Vec2d origin, double within, double grid, double& length) {
+    Clipper2Lib::Paths64 out;
     for (const Contour& contour : region.contours) {
         Vec2d from = contour.from;
-        const auto add = [&](geom::PathVerb verb, Vec2d at) {
-            out.verbs.push_back(verb);
-            out.points.push_back({static_cast<float>(at.x - origin.x), static_cast<float>(at.y - origin.y)});
-        };
-        add(geom::PathVerb::move, from);
+        Clipper2Lib::Path64& polygon = out.emplace_back();
         for (std::size_t index = 0; index < contour.edges.size(); ++index) {
             const Edge& edge = contour.edges[index];
             length += geom::length(contour, index);
@@ -210,12 +209,23 @@ geom::PathData flattened(const Region& region, Vec2d origin, double within, doub
             } else if (edge.kind != Edge::Kind::line) {
                 pieces = 1 + static_cast<int>(std::sqrt(geom::length(contour, index) / within));
             }
-            for (int piece = 1; piece <= pieces; ++piece) add(geom::PathVerb::line, geom::point_at(from, edge, static_cast<double>(piece) / pieces));
+            for (int piece = 1; piece <= pieces; ++piece) {
+                const Vec2d at = (geom::point_at(from, edge, static_cast<double>(piece) / pieces) - origin) * (1 / grid);
+                polygon.emplace_back(std::llround(at.x), std::llround(at.y));
+            }
             from = edge.to;
         }
-        out.verbs.push_back(geom::PathVerb::close);
     }
     return out;
+}
+// What the two enclose combined.
+double enclosed(const Clipper2Lib::Paths64& one, const Clipper2Lib::Paths64& other, Combine how, geom::FillRule rule, double grid) {
+    using Clipper2Lib::ClipType;
+    constexpr std::array ways{ClipType::Union, ClipType::Difference, ClipType::Intersection, ClipType::Xor};
+    double area = 0;
+    for (const auto& contour : Clipper2Lib::BooleanOp(ways[static_cast<std::size_t>(how)], rule == geom::FillRule::nonzero ? Clipper2Lib::FillRule::NonZero : Clipper2Lib::FillRule::EvenOdd, one, other))
+        area += Clipper2Lib::Area(contour);
+    return std::abs(area) * grid * grid;
 }
 // Two of its edges cross: they meet somewhere that is an end of neither, and not alongside.
 bool crosses(const Region& region, double within) {
@@ -306,8 +316,9 @@ void hold(const Region& one, const Region& other, double scale, Tally& tally, st
     Vec2d low;
     const double size = extent(one, other, low), fine = 2e-5 * size;
     double length = 0;
-    const geom::PathData first = flattened(one, low, fine, length), second = flattened(other, low, fine, length);
-    const double left = length * (fine + 4e-7 * size) + 1e-9 * size * size;
+    const double grid = 1e-8 * size;
+    const auto first = flattened(one, low, fine, grid, length), second = flattened(other, low, fine, grid, length);
+    const double left = length * (fine + grid) + 1e-9 * size * size;
     std::array<double, 4> area{};
     bool all = true;
     for (const Combine how : {Combine::unite, Combine::subtract, Combine::intersect, Combine::exclude}) {
@@ -325,9 +336,7 @@ void hold(const Region& one, const Region& other, double scale, Tally& tally, st
         // (At the fineness `combine` tells places apart: a ten thousand millionth of the size.)
         if (crosses(*out, 1e-10 * size)) ++tally.crossed, report("two edges cross");
         area[static_cast<std::size_t>(how)] = geom::area(*out);
-        const auto polygons = geom::combine(first.view(), second.view(), how, geom::FillRule::even_odd, {.tolerance = static_cast<float>(fine), .grid = 1e-7 * size});
-        if (!polygons) continue;
-        const double reference = geom::enclosed_area(polygons->path.view(), geom::FillRule::even_odd, static_cast<float>(fine));
+        const double reference = enclosed(first, second, how, geom::FillRule::even_odd, grid);
         const double apart = std::abs(area[static_cast<std::size_t>(how)] - reference);
         tally.worst = std::max(tally.worst, apart / left);
         if (apart > left) ++tally.off, report(std::format("area {:.12g}, the polygons' {:.12g}", area[static_cast<std::size_t>(how)], reference));
@@ -380,5 +389,43 @@ static UTest cases{"mlibs.geom region and polygons", [] {
         expect(eq(all.off, std::size_t{0}));
         expect(eq(all.unbalanced, std::size_t{0}));
         expect(eq(all.lost, std::size_t{0}));
+    };
+
+    "beside Skia's PathOps: the same cases, the areas against the polygons"_test = [] {
+        const std::filesystem::path file = std::filesystem::path(std::source_location::current().file_name()).parent_path() / "data" / "pathops.json";
+        std::ifstream in(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), {}};
+        const auto document = mlibs::json::Document::parse(text, "pathops.json");
+        expect(document.has_value()) << (document ? "" : document.error().text());
+        if (!document) return;
+        double ours_worst = 0, theirs_worst = 0;
+        std::size_t cases = 0;
+        for (const auto& item : document->root()["cases"].items()) {
+            const auto words = [&](std::string_view key) { return item[key].text().value_or(""); };
+            const auto rule_of = [&](std::string_view key) { return words(key) == "evenodd" ? geom::FillRule::even_odd : geom::FillRule::nonzero; };
+            const auto how = geom::combine_named(words("op"));
+            const auto drawn = [&](std::string_view key, geom::FillRule rule) {
+                const auto path = geom::parse_path_data(words(key));
+                return path ? geom::region_of(path->view(), rule) : std::unexpected(path.error().message);
+            };
+            const auto first = drawn("first", rule_of("rule")), second = drawn("second", rule_of("rule"));
+            const auto theirs = words("result").empty() ? std::expected<Region, std::string>{} : drawn("result", rule_of("result_rule"));  // (nothing is written for nothing)
+            expect(first && second && theirs && how) << words("name") << words("op");
+            if (!first || !second || !theirs || !how) continue;
+            const auto ours = geom::combine(*first, *second, *how);
+            expect(ours.has_value()) << words("name") << (ours ? "" : ours.error());
+            if (!ours) continue;
+            Vec2d low;
+            double length = 0;
+            const double size = extent(*first, *second, low), fine = 1e-7 * size, grid = 1e-9 * size;
+            const auto one = flattened(*first, low, fine, grid, length), other = flattened(*second, low, fine, grid, length);
+            const double truth = enclosed(one, other, *how, geom::FillRule::even_odd, grid), scale = std::max(truth, 1.0);
+            const double our_error = std::abs(geom::area(*ours) - truth) / scale, their_error = std::abs(geom::area(*theirs) - truth) / scale;
+            ours_worst = std::max(ours_worst, our_error), theirs_worst = std::max(theirs_worst, their_error);
+            expect(our_error <= (length * (fine + grid) + 1e-9 * size * size) / scale) << std::format("{} {} {}: off by {:.3e}, PathOps by {:.3e}", words("name"), words("op"), words("rule"), our_error, their_error);
+            ++cases;
+        }
+        expect(eq(cases, std::size_t{64}));
+        std::println("  {} cases: the worst relative error of the area {:.3e}, PathOps {:.3e}", cases, ours_worst, theirs_worst);
     };
 }};

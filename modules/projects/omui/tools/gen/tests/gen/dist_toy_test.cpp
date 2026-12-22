@@ -253,8 +253,8 @@ static UTest cases{"gen.dist_toy", [] {
                page.contains("f[3] = own ? new URL(own, document.baseURI).href : null; f[5] = true;"))
             << "the page's own cut of a face first, the world's whole face when a character wants it";
         expect(page.contains("function omuiArguments() {\n  return [];") && !page.contains("location.reload(); });")) << "what follows # is a place in the document: no flag, no reload";
-        expect(page.contains("fetch(omuiRoot + omuiDeferred.url, {") && page.contains("request.open('GET', omuiRoot + omuiDeferred.url, false);"))
-            << "the program's second part, where it is in parts, is a file of the world's too";
+        expect(page.contains("function omuiPartUrl(part) { return omuiRoot + part.about.url; }"))
+            << "the program's other parts, where it is in parts, are files of the world's too";
         expect(page.contains("window.omuiFontLanguage = document.documentElement.lang;")) << "a language's font by the document's language";
         expect(page.contains("document.querySelectorAll('[data-omui=static] img')") && page.contains("if (!left) return take();")) << "the program is taken once the document's pictures are there";
         expect(!page.contains("data-omui=\"faces\"") && !page.contains("user-scalable=no")) << "a page's look names its own faces; a reader may zoom a document";
@@ -289,6 +289,28 @@ static UTest cases{"gen.dist_toy", [] {
         expect(page.contains("if (omuiDeferred.needs) return !!document.querySelector(omuiDeferred.needs);") && page.contains("if (omuiDeferredNeeded()) {"))
             << "a page whose document holds an example waits for the part before main";
         expect(page.contains("if (omuiDeferred && !omuiDeferred.needs) omuiFetchDeferred()")) << "and no page fetches it after its first frame just because it is packed";
+    };
+
+    "a world in three parts: what serves an agent is a part of its own, fetched when one first asks"_test = [] {
+        Tree t;
+        auto p = t.package(); p.sdk = false; p.world = true; p.out = t.root / "out" / "world";
+        auto made = gen::package_for_toy(p);
+        expect(made.has_value()) << (made ? "" : made.error());
+        if (!made) return;
+        put(t.root / "first.wasm", std::string("\0asm\1\0\0\0quiet", 13));
+        put(t.root / "second.wasm", std::string("\0asm\1\0\0\0examples", 16));
+        put(t.root / "asked.wasm", std::string("\0asm\1\0\0\0agents", 14));
+        auto split = gen::adopt_split({.dir = p.out, .primary = t.root / "first.wasm", .deferred = t.root / "second.wasm", .lazy = {},
+                                       .needs = "code.language-view", .asked = t.root / "asked.wasm"});
+        expect(split.has_value()) << (split ? "" : split.error());
+        if (!split) return;
+        const std::string page = read(p.out / "index.html");
+        std::string asked;
+        for (const auto& f : split->files) if (f.path.ends_with(".asked.wasm")) asked = f.path;
+        expect(!asked.empty() && page.contains(std::format("\"asked\":{{\"bytes\":14,\"url\":\"{}\"}}", asked))) << "the page says where the agents' part is";
+        expect(page.contains("window.omuiAsked = function () {") && page.contains("name === 'placeholder.asked' ? agents"))
+            << "an agent's request waits for it, and a call into it before it is in brings that part";
+        expect(!page.contains("omuiFetchPart(omuiAgents).then(function () { Module")) << "no page fetches it before main";
     };
 
     "--lazy's routes: the bare page is a route, an empty field too"_test = [] {

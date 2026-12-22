@@ -9,23 +9,23 @@ namespace {
 using omui::Key;
 constexpr std::int32_t sound_lead = 2048;  // frames the output is kept ahead (43 ms at 48 kHz)
 
-meng::Bindings bindings() {
-    meng::Bindings made;
-    for (const Key left : {Key::a, Key::left}) made.key(meng::ui::code(left), meng::Axis{0, -1});
-    for (const Key right : {Key::d, Key::right}) made.key(meng::ui::code(right), meng::Axis{0, 1});
-    for (const Key up : {Key::w, Key::up, Key::space}) made.key(meng::ui::code(up), meng::Button{jump_button});
-    made.key(meng::ui::code(Key::q), meng::Button{next_spell_button});
-    made.mouse(1, meng::Button{cast_button});
-    made.mouse(2, meng::Button{next_spell_button});
+mlibs::input::Bindings bindings() {
+    mlibs::input::Bindings made;
+    for (const Key left : {Key::a, Key::left}) made.key(left, mlibs::input::Axis{0, -1});
+    for (const Key right : {Key::d, Key::right}) made.key(right, mlibs::input::Axis{0, 1});
+    for (const Key up : {Key::w, Key::up, Key::space}) made.key(up, mlibs::input::Button{jump_button});
+    made.key(Key::q, mlibs::input::Button{next_spell_button});
+    made.mouse(mlibs::input::MouseButton::left, mlibs::input::Button{cast_button});
+    made.mouse(mlibs::input::MouseButton::right, mlibs::input::Button{next_spell_button});
     // A gamepad: the left stick (or the d-pad) walks, A jumps, the right trigger or R1 casts, Y the next spell.
     using omui::GamepadAxis, omui::GamepadButton;
-    made.pad_axis(meng::ui::pad(GamepadAxis::left_x), meng::Axis{0, 1});
-    made.pad_button(meng::ui::pad(GamepadButton::dpad_left), meng::Axis{0, -1});
-    made.pad_button(meng::ui::pad(GamepadButton::dpad_right), meng::Axis{0, 1});
-    made.pad_button(meng::ui::pad(GamepadButton::south), meng::Button{jump_button});
-    made.pad_button(meng::ui::pad(GamepadButton::right_trigger), meng::Button{cast_button});
-    made.pad_button(meng::ui::pad(GamepadButton::right_shoulder), meng::Button{cast_button});
-    made.pad_button(meng::ui::pad(GamepadButton::north), meng::Button{next_spell_button});
+    made.pad_axis(GamepadAxis::left_x, mlibs::input::Axis{0, 1});
+    made.pad_button(GamepadButton::dpad_left, mlibs::input::Axis{0, -1});
+    made.pad_button(GamepadButton::dpad_right, mlibs::input::Axis{0, 1});
+    made.pad_button(GamepadButton::south, mlibs::input::Button{jump_button});
+    made.pad_button(GamepadButton::right_trigger, mlibs::input::Button{cast_button});
+    made.pad_button(GamepadButton::right_shoulder, mlibs::input::Button{cast_button});
+    made.pad_button(GamepadButton::north, mlibs::input::Button{next_spell_button});
     return made;
 }
 

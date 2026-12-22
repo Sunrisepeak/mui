@@ -50,6 +50,7 @@ export default defineTheme({
 - **Changes are checked.** A theme that extends another, and every overlay, may only change tokens the theme beneath already has, so `backgruond` is a typo (`did you mean background?`), not a new token.
 - **Text styles** change field by field: `body: { size: 13 }` keeps the weight.
 - **A motion token** is another token's name (`"motion.instant"`), a tween (`duration` in milliseconds, `easing`, `delay`) or a spring (`stiffness`, `damping`, `mass`).
+- **Marks** (`marks: { pointer: { figure: { path: "…", hot: [2, 1] } }, "pointer:agent:ada": { hidden: true }, "pointer@reviewer": { color: "danger" } }`) are how other participants' pointers, selections, claims, focuses and name labels look (D-419): a part, or one participant's or a role's, which starts from its part; each field on its own.
 
 Every mistake in a file is reported in one reading, at its JSON pointer (`/theme/dark/colors/backgruond`) and with the fix where there is one. A file added again replaces what it declared, all or nothing: the player reloads an application's theme files when they are saved, and a broken edit changes nothing. A name declared by another file is refused.
 

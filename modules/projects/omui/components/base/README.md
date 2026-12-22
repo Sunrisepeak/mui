@@ -73,6 +73,8 @@ made into code when the package builds — `build.mcpp`, omui.build.contracts):
 | `chart` | `figure` | numbers over labelled steps as lines, bars or areas, a scale in round numbers (1, 2, 2.5, 5 × 10ⁿ), a legend for more than one series; pointing shows a step's values; each point an item of its own (`<id>/<series>/<step>`: its name the series and the step, its value the number), its description says what it shows |
 | `carousel` | `region` | one of several slides at a time (each as wide as it, the rest clipped); its arrows, dots (`<id>/<index>`), the arrow keys and a swipe move between them, each a step taken back; how the move looks is its slot's |
 
+Participants' marks (D-419): `participant_marks(presence, claims, self, now, place)` turns everyone else's pointers, selections, focuses and holdings (the kernel's books) into `ParticipantMark`s where a drawer's `place` shows each address, and `paint_mark` draws one by the theme's part (`Theme::mark`: `pointer`, `selection`, `claim`, `focus`, `label`; an override for one participant, `pointer:agent:ada`, or a role, `pointer@reviewer`): an arrow with the name clear of its tip, a dot once it has rested `stay` seconds, a solid frame for a selection, a dashed one for a claim, a ring where another types, each in the participant's colour. A figure is data (path or picture, its box, the hot spot, an edge), so a hand (`pointer.hand`) or a brand's is a theme's line; an application that wants its own drawing reads the same model.
+
 They draw what they are now: how a change of them moves is their slots'
 (universal motion), never their own code. Their gallery (`tests/kit_test.cpp`)
 is pinned like the Core's.
@@ -110,3 +112,5 @@ its scripts' imports (`omui.build`'s `closure()`, B7b).
 
 The gallery test pins the pixels of every component in its states: the same
 bytes with GCC and LLVM, on Linux, macOS and Windows.
+
+A drag that changed a value and is taken away (`cancel`: a scroll taking a touch, the person taking over what an agent drags, D-419) puts the value back as it was at the press, tells `changed` of it where the drag had, and records nothing in the history — one rule for every component (`parts::end_drag`).

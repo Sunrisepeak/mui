@@ -1,0 +1,48 @@
+== meng.input
+export import mlibs.input;
+namespace meng {
+  struct Actions {
+    std::uint32_t held = 0, pressed = 0, released = 0;
+    std::array<std::int16_t, 4> axes{…};
+    std::int16_t pointer_x = -1, pointer_y = -1;
+    std::int16_t wheel = 0;
+    std::int16_t spare = 0;
+    [[nodiscard]] constexpr bool down(int button) const noexcept;
+    [[nodiscard]] constexpr bool went_down(int button) const noexcept;
+    [[nodiscard]] constexpr double axis(int i) const noexcept;
+    friend constexpr bool operator==(const Actions& a, const Actions& b) noexcept;
+  };
+  class Sampler {
+    explicit Sampler(mlibs::input::Bindings bindings) : b_(std::move(bindings));
+    void key(mlibs::input::Key k, bool down);
+    void pad_button(mlibs::input::GamepadButton button, bool down);
+    void pad_axis(mlibs::input::GamepadAxis axis, double value);
+    void pointer(double x, double y);
+    void wheel(std::int32_t notches);
+    void mouse(mlibs::input::MouseButton button, bool down);
+    void clear();
+    [[nodiscard]] Actions sample();
+  };
+  [[nodiscard]] std::string to_text(std::span<const Actions> frames);
+  [[nodiscard]] std::expected<std::vector<Actions>, std::string> from_text(std::string_view text);
+  struct Recording {
+    std::string heading;
+    std::vector<Actions> frames;
+  };
+  [[nodiscard]] std::string to_recording(std::string_view heading, std::span<const Actions> frames);
+  [[nodiscard]] std::expected<Recording, std::string> from_recording(std::string_view text);
+  struct PlayTier {
+    std::string_view name;
+    std::int32_t reaction_steps = 0;
+    std::int32_t actions_per_second = 0;
+    bool full_view = false;
+  };
+  class AgentLane {
+    enum class Refusal : std::uint8_t { unseen, too_often };
+    AgentLane(PlayTier tier, std::int32_t steps_per_second);
+    [[nodiscard]] std::expected<std::int64_t, Refusal> submit(std::int64_t now, std::int64_t seen, Actions actions);
+    [[nodiscard]] Actions take(std::int64_t step);
+    [[nodiscard]] const PlayTier& tier() const noexcept;
+    [[nodiscard]] std::size_t pending() const noexcept;
+  };
+}

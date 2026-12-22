@@ -4,7 +4,7 @@ module mstudio.vector;
 import std;
 import openas;
 import mlibs.geom;
-import mlibs.geom.outline;
+import mlibs.geom.offset;
 import mlibs.math;
 import nlohmann.json;
 
@@ -172,9 +172,12 @@ void Paths::operate(std::string_view operation, const Request& request, Answer& 
         if (!how) return wrong(answer, "`how` is unite, subtract, intersect or exclude");
         const std::string rule = request["rule"].text().value_or("nonzero");
         if (rule != "nonzero" && rule != "even_odd") return wrong(answer, "`rule` is nonzero or even_odd");
-        auto made = geom::combine_curves(path->view(), other->view(), *how, rule == "even_odd" ? geom::FillRule::even_odd : geom::FillRule::nonzero);
+        const geom::FillRule fill = rule == "even_odd" ? geom::FillRule::even_odd : geom::FillRule::nonzero;
+        const auto made = geom::region_of(path->view(), fill).and_then([&](const geom::Region& first) {
+            return geom::region_of(other->view(), fill).and_then([&](const geom::Region& second) { return geom::combine(first, second, *how); });
+        });
         if (!made) return wrong(answer, made.error());
-        return answered(answer, geom::top_left_starts(made->path.view()));
+        return answered(answer, geom::top_left_starts(geom::path_of(*made).view()));
     }
     if (operation == "vector.offset") {
         const auto distance = request["distance"].number();
@@ -190,9 +193,9 @@ void Paths::operate(std::string_view operation, const Request& request, Answer& 
         if (found_ends == end_kinds.end()) return wrong(answer, "`ends` is closed, joined, butt, square or round");
         options.join = found_join->second;
         options.ends = found_ends->second;
-        auto made = geom::offset(path->view(), *distance, options);
+        const auto made = geom::offset(path->view(), *distance, options);
         if (!made) return wrong(answer, made.error());
-        return answered(answer, geom::top_left_starts(made->path.view()));
+        return answered(answer, geom::top_left_starts(made->view()));
     }
     answer.fail(openas::error_code::not_found, std::format("`{}` is not one of the vector operations", operation));
 }

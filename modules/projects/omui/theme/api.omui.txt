@@ -17,6 +17,16 @@ namespace omui::theme {
     std::optional<float> letter_spacing;
     std::optional<std::vector<std::string>> families;
   };
+  struct MarkPatch {
+    std::optional<std::string> color;
+    std::optional<float> width, radius, stay;
+    std::optional<std::vector<float>> dash;
+    std::optional<bool> hidden;
+    std::optional<std::string> path, picture, edge_color;
+    std::optional<Size> box;
+    std::optional<Point> hot;
+    std::optional<float> edge;
+  };
   struct Layer {
     std::string name;
     std::string doc;
@@ -36,6 +46,7 @@ namespace omui::theme {
     std::map<std::string, float, std::less<>> radius;
     std::map<std::string, ShadowToken, std::less<>> shadows;
     std::map<std::string, Transition, std::less<>> motion;
+    std::map<std::string, MarkPatch, std::less<>> marks;
   };
   [[nodiscard]] std::expected<std::vector<Layer>, Diagnostics> read(std::string_view source, std::string_view file);
   struct StyleMotion {

@@ -73,6 +73,23 @@ The retained and immediate view runtime (plan §3–§5):
   drawn again. So a component's paint only records what is there: what it
   makes, schedules or remembers (its size, a simulation) belongs in
   `laid_out` or its timers, which run whether or not it is painted;
+- **participants, devices, pointers, focus** (D-419): each participant (an openas actor) has its own pointer and
+  focus in a window — the system's devices' (the person's, always there, with the input method, the cursor's shape and
+  tooltips) and, for another participant, its own virtual devices', there from its first input until its session ends or
+  it gives none for 60 s. Input says whose it is by its attribution (`FrameInput::attribution`, `set_input_actor`:
+  `InputFrom::virtual_devices` or `system_devices`); `Services::focus`, the captures, the pointer lock and `pointer`
+  act on the one whose input is being handled, so components are written for one and serve several. `NodeState`'s
+  hovered, pressed and focused are everyone's together; the focus ring a control draws is the system's. The kernel's
+  book of presence (`KernelBooks::presence`, `meng.agent:presence`) is told where each one's pointer and focus are.
+
+| One control, one participant (the control: the nearest node that takes input, the root never) | |
+|---|---|
+| Held while | a press or drag goes on in it, and for a second after it was typed into |
+| Another participant's press, keys, text or wheel there (or inside it, or — pointer and wheel — around it) | refused: `conflict`, with who holds it, what they do and when to try again (`take_input_notices`) |
+| The person's on what an agent holds | the agent's gesture is cancelled first, so its control puts back what it changed (`parts::end_drag`), then the person's goes on; the agent is told |
+| Another's pointer passing over | changes nothing held: no event of it reaches the control |
+| An agent's action (`ui.act`) there | refused: `conflict`, naming the holder; the holder's own goes through |
+
 - **history and transactions** (S-12, S-13): an action's implementation gives
   its inverse (`ActResult::undo_by("set_value", {value: old})`); the runtime
   keeps a history per scope (the window, or a node with `undo_scope`), whose

@@ -402,20 +402,20 @@ struct Studio::Data {
     bool composed_last = false;
 
     // An object's frame at `time`, a combination's outline found (Stage::frame); `at`: where the playback is.
-    std::expected<EngineFrame, Problems> frame_of(std::size_t object, seconds time, std::optional<double>& at, double pixels = 1) {
+    std::expected<EngineFrame, Problems> frame_of(std::size_t object, seconds time, std::optional<double>& at) {
         const auto seek_to = [this](seconds moment) -> std::expected<void, std::string> {
             return seek(moment).transform_error([](const Problems& problems) { return to_text(problems); });
         };
-        auto frame = on.frame(engine, playback, object, time.count(), seek_to, at, pixels);
+        auto frame = on.frame(engine, playback, object, time.count(), seek_to, at);
         if (!frame) return std::unexpected(Problems{{"", frame.error()}});
         return *frame;
     }
-    // The stage at `time` into `list`, `pixels` of the picture to a unit of the document.
-    std::expected<void, Problems> record(seconds time, double pixels) {
+    // The stage at `time` into `list`.
+    std::expected<void, Problems> record(seconds time) {
         const auto seek_to = [this](seconds moment) -> std::expected<void, std::string> {
             return seek(moment).transform_error([](const Problems& problems) { return to_text(problems); });
         };
-        if (auto recorded = recorder.record(engine, playback, on, time, seek_to, list, pixels); !recorded) return std::unexpected(Problems{{"", recorded.error()}});
+        if (auto recorded = recorder.record(engine, playback, on, time, seek_to, list); !recorded) return std::unexpected(Problems{{"", recorded.error()}});
         return {};
     }
     [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept { return on.cast.on_stage(index, time); }
@@ -872,7 +872,7 @@ std::expected<std::vector<lottie::BakedPart>, Problems> Studio::baked(seconds ti
 }
 
 std::expected<const mrender::DisplayList*, Problems> Studio::display(seconds time) {
-    if (auto recorded = data_->record(time, 1); !recorded) return std::unexpected(std::move(recorded.error()));
+    if (auto recorded = data_->record(time); !recorded) return std::unexpected(std::move(recorded.error()));
     return &data_->list;
 }
 
@@ -1097,7 +1097,7 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
         for (std::size_t pixel = 0; pixel < pixels; ++pixel) light[pixel] = backdrop(pixel % static_cast<std::size_t>(width), pixel / static_cast<std::size_t>(width), width, height);
     }
     // The plane's objects, drawn over nothing and laid over the light.
-    if (auto recorded = record(time, scale); !recorded) return recorded;
+    if (auto recorded = record(time); !recorded) return recorded;
     if (list.empty()) return {};
     mrender::raster::Surface plane(width, height);
     const auto report = renderer.render(list, plane, {}, {.scale = scale, .background = mlibs::geom::Color{0, 0, 0, 0}});
@@ -1246,7 +1246,7 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
         return {};
     }
     auto& d = *data_;
-    if (auto recorded = d.record(time, drawing.scale); !recorded) return recorded;
+    if (auto recorded = d.record(time); !recorded) return recorded;
     const mrender::DisplayList* list = &d.list;
     const auto& background = d.document.background;
     const mlibs::geom::Color behind{background.r, background.g, background.b, background.a};

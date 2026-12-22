@@ -344,6 +344,8 @@ namespace omui {
     [[nodiscard]] virtual std::span<const AgentNote> agent_notes() const noexcept;
     [[nodiscard]] virtual std::vector<meng::agent::Claim> claims() const;
     virtual void follow_actions(NodeId node, bool follow);
+    [[nodiscard]] virtual const meng::agent::Presence* presence() const noexcept;
+    virtual void follow_presence(NodeId node, bool follow);
     virtual void point_out(NodeId by, std::string_view path);
     virtual hanim::Engine& engine() = 0;
     virtual std::uint64_t after(seconds delay, std::function<void()> fn) = 0;
@@ -968,10 +970,29 @@ namespace omui {
     std::string selector;
     Value effect;
   };
+  enum class InputFrom : std::uint8_t { virtual_devices, system_devices };
+  struct PointerFocus {
+    Actor actor;
+    bool system = false;
+    std::optional<Point> pointer;
+    NodeId under;
+    NodeId pressed;
+    NodeId dragged;
+    NodeId focus;
+  };
+  struct InputNotice {
+    Actor participant;
+    std::string node;
+    std::string holder;
+    std::string doing;
+    double retry_after = 0;
+    bool taken_over = false;
+  };
   struct InputAttribution {
     std::size_t begin = 0, end = 0;
     Actor actor{…};
     std::shared_ptr<const AgentSession> session;
+    InputFrom from = InputFrom::virtual_devices;
   };
   struct FrameInput {
     std::optional<hanim::seconds> time;
@@ -1164,7 +1185,11 @@ namespace omui {
     [[nodiscard]] FramePacing frame_pacing() const;
     [[nodiscard]] std::vector<SlowFrame> slow_frames() const;
     void set_renderer(std::string name);
-    void set_input_actor(std::optional<Actor> actor, std::shared_ptr<const AgentSession> session = {…});
+    void set_input_actor(std::optional<Actor> actor, std::shared_ptr<const AgentSession> session = {…}, InputFrom from = InputFrom::virtual_devices);
+    [[nodiscard]] std::vector<PointerFocus> pointers_and_focuses() const;
+    [[nodiscard]] const meng::agent::Presence* presence() const noexcept override;
+    void follow_presence(NodeId node, bool follow) override;
+    [[nodiscard]] std::vector<InputNotice> take_input_notices(const Actor& participant);
     void set_agent_access(std::shared_ptr<AgentAccess> access);
     [[nodiscard]] AgentAccess& agent_access() noexcept;
     [[nodiscard]] const AgentAccess& agent_access() const noexcept;
@@ -1306,6 +1331,7 @@ namespace omui {
       std::shared_ptr<meng::agent::Annotations> annotations;
       std::function<std::vector<meng::agent::Subject*>(std::string_view operation)> wake;
       std::function<std::shared_ptr<const meng::agent::Role>(const openas::Actor& actor)> role_of;
+      std::shared_ptr<meng::agent::Presence> presence;
     };
     [[nodiscard]] KernelBooks& kernel_books() noexcept;
     std::uint64_t add_picture(std::function<std::optional<mrender::raster::ImageView>()> pixels) override;
@@ -1552,6 +1578,26 @@ namespace omui {
   inline constexpr std::size_t ambient_slot = 6;
   [[nodiscard]] std::vector<MotionRule> default_motion_rules();
   [[nodiscard]] std::map<std::string, MotionSpec, std::less<>> default_motion_library();
+  struct MarkFigure {
+    std::string path;
+    std::string picture;
+    Size box{…};
+    Point hot{…};
+    float edge = 1;
+    std::string edge_color = "#ffffff";
+    friend bool operator==(const MarkFigure&, const MarkFigure&) noexcept;
+  };
+  struct MarkStyle {
+    std::string color;
+    float width = 1.5f;
+    std::vector<float> dash;
+    float radius = 4;
+    float stay = 0;
+    MarkFigure figure;
+    bool hidden = false;
+    friend bool operator==(const MarkStyle&, const MarkStyle&) noexcept;
+  };
+  [[nodiscard]] std::map<std::string, MarkStyle, std::less<>> default_marks();
   class Theme {
     std::string name = "light";
     bool dark = false;
@@ -1564,6 +1610,7 @@ namespace omui {
     std::map<std::string, float, std::less<>> spacing;
     std::map<std::string, float, std::less<>> radius;
     std::map<std::string, ShadowToken, std::less<>> shadows;
+    std::map<std::string, MarkStyle, std::less<>> marks = default_marks();
     std::map<std::string, Transition, std::less<>> motion;
     std::vector<MotionRule> motion_rules = default_motion_rules();
     std::map<std::string, MotionSpec, std::less<>> motion_library = default_motion_library();
@@ -1573,6 +1620,7 @@ namespace omui {
     [[nodiscard]] float corner(std::string_view token, float fallback = 0) const;
     [[nodiscard]] Transition transition(std::string_view token) const;
     [[nodiscard]] float scaled(float v) const noexcept;
+    [[nodiscard]] const MarkStyle& mark(std::string_view part, std::string_view participant = {…}, std::string_view role = {…}) const;
     [[nodiscard]] Value describe() const;
     [[nodiscard]] static Theme light();
     [[nodiscard]] static Theme dark_theme();

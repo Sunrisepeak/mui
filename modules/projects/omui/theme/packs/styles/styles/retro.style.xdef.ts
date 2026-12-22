@@ -43,6 +43,15 @@ export default defineStyle({
       xl: 2,
     },
 
+    // Another participant's pointer stepped in pixels, with square labels and frames.
+    marks: {
+      pointer: { figure: { path: "M0 0 H2 V2 H4 V4 H6 V6 H8 V8 H10 V10 H12 V12 H8 V14 H10 V18 H8 V16 H6 V14 H4 V16 H0 Z", hot: [0, 0], edge_color: "#020d06" } },
+      label: { radius: 0 },
+      selection: { radius: 0 },
+      claim: { radius: 0 },
+      focus: { radius: 0 },
+    },
+
     effects: {
       // Gentle enough to read at a glance: the lines and the grille show, the corners dim a little.
       // Gentle enough that type stays crisp: the curve bends the edges more than the

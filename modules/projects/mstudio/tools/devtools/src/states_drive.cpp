@@ -107,7 +107,7 @@ public:
     // The events given as a person's, then the frames a transition takes to settle.
     std::expected<void, std::string> input(Value::List events) {
         events.push_back(Value{}.set("type", "wait").set("frames", 40));
-        auto answer = ask(Value{}.set("op", "input").set("events", Value(std::move(events))));
+        auto answer = ask(Value{}.set("op", "input").set("device", "system").set("events", Value(std::move(events))));
         if (!answer) return std::unexpected(answer.error());
         return {};
     }

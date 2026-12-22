@@ -433,11 +433,10 @@ public:
     [[nodiscard]] double moment_of(std::size_t object, double time) const noexcept { return goes_on(object) ? time : turned_back(time); }
     // An object's frame at `time` of the program: as its track has it, its outline the one a combination makes where it
     // is one (or has become one by a morph). The playback is at `at` (none: not known) and is left at the object's
-    // moment; the frame borrows the engine and the stage until the next call of either. `pixels`: how many of the picture
-    // a unit of the document is — how finely outlines are told apart where they nearly touch. No allocation when
-    // nothing a combination is made of has changed.
+    // moment; the frame borrows the engine and the stage until the next call of either. No allocation when nothing a
+    // combination is made of has changed.
     [[nodiscard]] std::expected<EngineFrame, std::string> frame(Engine& engine, PlaybackRef playback, std::size_t object, double time, const Seek& seek,
-                                                                std::optional<double>& at, double pixels = 1) const;
+                                                                std::optional<double>& at) const;
     // How many times outlines have been combined since the stage was made.
     [[nodiscard]] std::size_t combined() const noexcept;
 
@@ -495,7 +494,7 @@ public:
     };
     [[nodiscard]] std::span<const Shown> shown() const noexcept { return shown_; }
     [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek,
-                                                          mrender::DisplayList& list, double pixels = 1);
+                                                          mrender::DisplayList& list);
 
 private:
     std::map<std::size_t, vector_render::PreparedVector> bindings_;
@@ -550,7 +549,7 @@ class Combining {
 public:
     virtual ~Combining() = default;
     [[nodiscard]] virtual std::expected<EngineFrame, std::string> frame(const Stage& stage, Engine& engine, PlaybackRef playback, std::size_t object, double time,
-                                                                        const Stage::Seek& seek, std::optional<double>& at, double pixels) = 0;
+                                                                        const Stage::Seek& seek, std::optional<double>& at) = 0;
     [[nodiscard]] virtual std::size_t combined() const noexcept = 0;
 };
 }  // namespace hanim::document

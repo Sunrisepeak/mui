@@ -1,4 +1,4 @@
-// openmui's events for a game: a key by its code (held, released); the
+// openmui's events for a game: a key as it is (held, released); the
 // pointer within the game's area, across and down from 0 to 1; a click as
 // the mouse's button; focus lost lets everything go.
 import std;
@@ -12,11 +12,11 @@ using namespace mcpplibs::mtest;
 
 UTest cases{"meng.ui", [] {
 
-    "keys by code, the pointer within the area, a click, focus lost"_test = [] {
-        meng::Bindings b;
-        b.key(meng::ui::code(omui::Key::space), meng::Button{0});
-        b.key(meng::ui::code(omui::Key::left), meng::Axis{0, -1});
-        b.mouse(1, meng::Button{1});
+    "keys, the pointer within the area, a click, focus lost"_test = [] {
+        mlibs::input::Bindings b;
+        b.key(omui::Key::space, mlibs::input::Button{0});
+        b.key(omui::Key::left, mlibs::input::Axis{0, -1});
+        b.mouse(mlibs::input::MouseButton::left, mlibs::input::Button{1});
         meng::Sampler in(b);
         const omui::Rect area{100, 50, 400, 300};
         expect(meng::ui::feed(in, omui::KeyEvent{.kind = omui::KeyKind::down, .key = omui::Key::space}, area));
@@ -37,10 +37,10 @@ UTest cases{"meng.ui", [] {
 
     "a gamepad: its buttons and axes by their place in the standard set"_test = [] {
         using omui::GamepadAxis, omui::GamepadButton, omui::GamepadEvent, omui::GamepadKind;
-        meng::Bindings b;
-        b.pad_button(meng::ui::pad(GamepadButton::south), meng::Button{0});
-        b.pad_button(meng::ui::pad(GamepadButton::dpad_left), meng::Axis{0, -1});
-        b.pad_axis(meng::ui::pad(GamepadAxis::left_x), meng::Axis{1, 1});
+        mlibs::input::Bindings b;
+        b.pad_button(GamepadButton::south, mlibs::input::Button{0});
+        b.pad_button(GamepadButton::dpad_left, mlibs::input::Axis{0, -1});
+        b.pad_axis(GamepadAxis::left_x, mlibs::input::Axis{1, 1});
         meng::Sampler in(b);
         const omui::Rect area{0, 0, 100, 100};
         expect(meng::ui::feed(in, GamepadEvent{.kind = GamepadKind::connected, .device = 1}, area));

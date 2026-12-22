@@ -39,6 +39,7 @@ members = [
     "modules/base/crypto",
     "modules/base/signal",
     "modules/base/image",
+    "modules/base/input",
     "modules/base/json",
     "modules/base/lottie",
     "modules/base/project",

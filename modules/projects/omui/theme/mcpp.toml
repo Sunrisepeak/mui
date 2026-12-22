@@ -33,6 +33,7 @@ omui.view   = { path = "../view" }
 sunrisepeak.hanim          = { path = "../../hanim", default-features = false }
 mrender.vector = { path = "../../mrender/vector" }
 mlibs.json     = { path = "../../../base/json" }
+mlibs.geom     = { path = "../../../base/geom" }  # a mark's figure is path data, checked as it is read
 mlibs.xdef     = { path = "../../../base/xdef" }  # a snapshot's format checked first (D-209)
 mlibs.utils    = { path = "../../../base/utils" }  # mlibs.error: why a theme cannot be composed
 

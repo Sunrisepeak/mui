@@ -1032,7 +1032,18 @@
     {
       "project": "mlibs",
       "id": "geom.outline.area_error",
-      "about": "two outlines combined the four ways under both fill rules (64 cases: circles, rounded rectangles, stars, blobs, nested, touching, the same outline twice, a shared edge): the result's area against a reference flattened to 1e-5, mlibs.geom's combine_curves against Skia's PathOps (@napi-rs/canvas 1.1.0, its results a snapshot from tests/bench/competitors/js/pathops.mjs); held at par case by case in mlibs.geom's tests/pathops_test.cpp, the ledger's series not yet run",
+      "about": "two outlines combined the four ways under both fill rules (64 cases: circles, rounded rectangles, stars, blobs, nested, touching, the same outline twice, a shared edge): the result's area against a reference flattened to 1e-5, mlibs.geom's combine of the outlines' regions against Skia's PathOps (@napi-rs/canvas 1.1.0, its results a snapshot from tests/bench/competitors/js/pathops.mjs); held at par case by case in mlibs.geom's tests/region_polygons_test.cpp, the ledger's series not yet run",
+      "better": "lower",
+      "ours": "mlibs.geom",
+      "competitors": [
+        "skia-pathops"
+      ],
+      "status": "planned"
+    },
+    {
+      "project": "mlibs",
+      "id": "geom.outline.combine.ms",
+      "about": "one closed outline of 200 cubics cut by another that moves, the operation alone, the middle of 120 frames: mlibs.geom's combine of the outlines' regions, in doubles (region_combine_test, release) against Skia's PathOps, in floats (`node pathops.mjs --time`), one after the other on the same machine; the ledger's series not yet run on a quiet one",
       "better": "lower",
       "ours": "mlibs.geom",
       "competitors": [

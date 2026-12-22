@@ -13,7 +13,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 [package.metadata.openmui]
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
 reexports = ["meng.agent"]  # what its interface re-exports (lint module-closure): the subject it is
-separate = "dependency: Clipper2 (mlibs.geom's feature `outline`), which the core (`mstudio`) and the editors do not take"
+separate = "dependency: Clipper2 (mlibs.geom's feature `offset`), which the core (`mstudio`) and the editors do not take"
 kind = "tool"
 agent = { library = "the subject `vector`: its catalog (vector.ops.xdef.ts)" }
 
@@ -27,7 +27,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 meng.agent      = { path = "../../../magent" }
 "meng.agent.control" = { path = "../../../magent/modules/control" }
 openlifa.openas = "0.2.8"
-mlibs.geom      = { path = "../../../../base/geom", features = ["outline"] }
+mlibs.geom      = { path = "../../../../base/geom", features = ["offset"] }
 mlibs.math      = { path = "../../../../base/math" }  # the deterministic sine and cosine of a turn
 nlohmann.json   = "3.12.0"
 

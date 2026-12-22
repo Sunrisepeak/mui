@@ -435,9 +435,10 @@ struct Options {
     // velocity does not include it.
     Vec2 jitter{0, 0};
     // How many looks are taken at each pixel: 1, its middle, or 4, where a device's multisampling takes them
-    // (`looks_of_four`). The colour, the light and how clear it is are their mean, so an edge is as much as it covers;
-    // the depth, the normal, the velocity and who drew the pixel stay the middle's. A frame is a function of what is
-    // drawn, with nothing kept from the frame before.
+    // (`looks_of_four`). What covers each place and how deep is asked at each; a triangle's light is worked out once a
+    // pixel, at its middle, as a device does. The colour, the light and how clear it is are their mean, so an edge is as
+    // much as it covers; the depth, the normal, the velocity and who drew the pixel stay the middle's. A frame is a
+    // function of what is drawn, with nothing kept from the frame before.
     std::uint32_t samples = 1;
     // How finely a corner's place on the screen is kept: 1/2^bits of a pixel (1–8), as a device's
     // `subPixelPrecisionBits` says it rasterizes (rhi::Caps::subpixel_bits). 8: most devices; 4: Vulkan's least,
@@ -525,6 +526,18 @@ struct Caster {
 [[nodiscard]] std::optional<mlibs::geom::RayHit> meet(const mlibs::geom::Ray& ray, const mlibs::geom::Mesh& mesh, const mlibs::geom::Bvh& tree, const Material* material, const Texture* picture,
                                                       float farthest = std::numeric_limits<float>::max());
 
+// What a pixel's four places have, while a frame is drawn that looks at them (`Options::samples`): how deep each is, and
+// their light. Most pixels are one surface's whole, and have one light, the frame's own (`Targets::light`); only where
+// surfaces meet have the four one each (`apart`), by the pixel's number there and one more in `met`.
+struct Looks {
+    struct Apart {
+        std::array<Vec3, 4>  light;
+        std::array<float, 4> clear;  // how much of the background shows through it
+    };
+    std::vector<std::array<float, 4>> depth;
+    std::vector<std::uint32_t>        met;
+    std::vector<Apart>                apart;
+};
 // A sample of a surface seen through, as a frame keeps it until the pixel's are laid over one another.
 struct Laid {
     Through what;   // `share`: how much it hides, until then
@@ -540,11 +553,8 @@ public:
     void forget() noexcept { remembered_ = false; }
 
 private:
-    // The frame from one look a pixel.
-    void look(const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, const Assets& assets, Targets& out, const Options& options);
-
     Stats             last_;
-    Targets           beside_;         // one of several looks at a pixel
+    Looks             looks_;          // a frame's, where a pixel is looked at in four places
     std::vector<Id>   before_ids_;     // the last frame's instances, in id order
     std::vector<Mat4> before_world_;
     Mat4              before_clip_;    // its world to clip

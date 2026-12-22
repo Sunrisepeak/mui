@@ -7,9 +7,9 @@
 // The pacer wakes at the next step due on the runtime's clock (virtual
 // headless, so a headless second is exactly 120 steps), takes every step due
 // (a stall past its catch-up is not owed) and asks for frames while it runs.
-// Keys reach the sampler by their code (`code(Key)` for bindings), any
-// gamepad's buttons and axes by their place (`pad(GamepadButton)`); the
-// pointer within the game's area (0 … 1 across and down).
+// Keys and any gamepad's buttons and axes reach the sampler as they are (the
+// one input model, mlibs.input, which bindings name them by); the pointer
+// within the game's area (0 … 1 across and down).
 export module meng.ui;
 
 import std;
@@ -25,12 +25,7 @@ import mlibs.rhi;
 
 export namespace meng::ui {
 
-[[nodiscard]] constexpr std::uint32_t code(omui::Key k) noexcept { return static_cast<std::uint32_t>(k); }
-// A gamepad's button and axis by their place in the standard set (spec §6.1), for bindings.
-[[nodiscard]] constexpr std::int32_t pad(omui::GamepadButton b) noexcept { return static_cast<std::int32_t>(b); }
-[[nodiscard]] constexpr std::int32_t pad(omui::GamepadAxis a) noexcept { return static_cast<std::int32_t>(a); }
-
-// An openmui event for the game: a key by its code, the pointer within
+// An openmui event for the game: its keys and buttons as they are, the pointer within
 // `area` (window coordinates); focus lost lets everything go. Whether it took it.
 bool feed(Sampler& in, const omui::InputEvent& e, omui::Rect area);
 

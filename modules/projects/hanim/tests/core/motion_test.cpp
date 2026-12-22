@@ -178,8 +178,8 @@ UTest cases{"hanim.motion", [] {
 
     "a smooth way through values: at each at its time, stopping at none it passes, never past one, at rest at its ends"_test = [] {
         const std::array<double, 5> times{0, 1, 2, 3, 5}, values{0, 2, 5, 5, 1};
-        for (std::size_t index = 0; index < times.size(); ++index) expect(smooth_through(times, values, times[index]) == values[index]) << index;
-        const auto at = [&](double time) { return smooth_through(times, values, time); };
+        for (std::size_t index = 0; index < times.size(); ++index) expect(hanim::smooth_through(times, values, times[index]) == values[index]) << index;
+        const auto at = [&](double time) { return hanim::smooth_through(times, values, time); };
         const auto speed = [&](double time) { return (at(time + 1e-4) - at(time - 1e-4)) / 2e-4; };
         expect(speed(1) > 1.5) << speed(1);
         expect(std::abs(speed(2)) < 1e-2 && std::abs(speed(1e-3)) < 2e-2) << speed(2);

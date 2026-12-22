@@ -106,7 +106,7 @@ UTest cases{"hanim.studio", [] {
         auto stage = filmed(R"json({"at": [0, 0, 10], "look": [0, 0, 0]})json", R"json({"id": "ball", "mesh": {"sphere": 0.2}})json",
                             R"json({"do": "parallel", "items": [
                                 {"do": "sequence", "items": [{"do": "camera_through", "keys": [{"at": [2, 0, 10], "for": 1}, {"at": [5, 0, 10], "for": 1}, {"time": 3}, {"at": [5, 3, 10], "look": [0, 1, 0], "for": 1}]},
-                                                             {"do": "camera_hand", "amount": 0.1, "rate": 2, "duration": 0}, {"do": "wait", "duration": 2}, {"do": "camera_hand", "amount": 0, "duration": 0}, {"do": "wait", "duration": 1}]},
+                                                             {"do": "wait", "duration": 0.2}, {"do": "camera_hand", "amount": 0.1, "rate": 2, "duration": 0}, {"do": "wait", "duration": 2}, {"do": "camera_hand", "amount": 0, "duration": 0}, {"do": "wait", "duration": 1}]},
                                 {"do": "sequence", "items": [{"do": "wait", "duration": 0.5}, {"do": "place_through", "node": "ball", "keys": [{"at": [1, 2, 0], "for": 1}, {"at": [3, 0, 0], "for": 1}]}]}]})json");
         expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
         const auto eye = [&](double time) { return stage->camera(hanim::seconds(time)).eye; };
@@ -128,7 +128,7 @@ UTest cases{"hanim.studio", [] {
         expect(between.x > 0.1 && between.x < 1 && between.y > 0.3 && between.y < 2 && later.y <= 2 + 1e-6) << between.x << ", " << between.y;
         expect(apart(ball(1.0), between) == 0 && apart(ball(2.0), later) == 0) << "sought as played";
 
-        // Held by a hand from the fourth second to the sixth: about where it was said to be, the same bytes each time.
+        // Held by a hand from a little after the fourth second to a little after the sixth: about where it was said to be, the same bytes each time.
         double wandered = 0;
         for (const double time : {4.3, 4.9, 5.4, 5.9}) {
             const hanim::Vec3 held = eye(time);
@@ -531,7 +531,7 @@ UTest cases{"hanim.studio", [] {
             expect(fatal(read.has_value())) << name;
             // One that names a file says so: it stands beside the document, here the examples' own.
             read->directory = std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / "examples";
-            expect(eq(each["needs"].size() > 0u, name == "character-reach" || name == "character-walk")) << name;
+            expect(eq(each["needs"].size() > 0u, name == "character-reach" || name == "character-walk" || name == "following-camera")) << name;
             expect(studio::Studio::open(*read).has_value() && each["uses"].size() > 0u) << name;
         }
         const auto staggered = asked(R"({"op":"document.example","uses":"stagger"})").front().root()["data"]["examples"].items();

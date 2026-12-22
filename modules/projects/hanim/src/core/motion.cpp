@@ -220,7 +220,9 @@ double smooth_through(std::span<const double> times, std::span<const double> val
         return (first + second) / (first / before + second / after);
     };
     const double span = times[next] - times[from], u = (time - times[from]) / span, v = 1 - u;
-    return values[from] * (1 + 2 * u) * v * v + passes(from) * span * u * v * v + values[next] * u * u * (3 - 2 * u) - passes(next) * span * u * u * v;
+    const double low = std::min(values[from], values[next]), high = std::max(values[from], values[next]);
+    // (Between the two by its making; held there against the last bit of rounding, so that two alike are stood between.)
+    return std::clamp(values[from] + (values[next] - values[from]) * u * u * (3 - 2 * u) + (passes(from) * v - passes(next) * u) * span * u * v, low, high);
 }
 
 std::array<Rotation, 2> RotationCourse::controls(std::size_t segment) const noexcept {

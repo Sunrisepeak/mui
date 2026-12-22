@@ -167,13 +167,17 @@ std::expected<Loaded, int> load(const meng::agent::Arguments& p, Record& report,
         if (l.d.seconds <= 0 && l.d.frames <= 0) l.d.seconds = extent->seconds;
         if (animation) l.d.width = extent->width, l.d.height = extent->height;
     }
-    // A film cut from shots: a shot that says no length is as long as its document from where it starts.
+    // A film cut from shots: every shot is read before anything is drawn, so what is wrong in the last is said at once and
+    // not after the frames before it; one that says no length is as long as its document from where it starts.
     if (l.d.from == vid::FramesFrom::cut) {
         for (vid::Shot& shot : l.d.cut) {
-            if (shot.seconds > 0) continue;
-            if (!sources.animation.extent) return std::unexpected(failed(out, report, std::format("{}: say the shot's `seconds`; its own length is known through meng (`meng video.render …`)", vid::source_name("animation", shot.animation))));
+            if (!sources.animation.extent) {
+                if (shot.seconds > 0) continue;
+                return std::unexpected(failed(out, report, std::format("{}: say the shot's `seconds`; its own length is known through meng (`meng video.render …`)", vid::source_name("animation", shot.animation))));
+            }
             const auto extent = sources.animation.extent(shot.animation, l.base);
-            if (!extent) return std::unexpected(failed(out, report, extent.error()));
+            if (!extent) return std::unexpected(failed(out, report, std::format("shot {}: {}", &shot - l.d.cut.data() + 1, extent.error())));
+            if (shot.seconds > 0) continue;
             shot.seconds = extent->seconds - shot.start;
             if (!(shot.seconds > shot.dissolve)) return std::unexpected(failed(out, report, std::format("{}: {} seconds long, nothing of it left from {}", vid::source_name("animation", shot.animation), extent->seconds, shot.start)));
         }
@@ -399,6 +403,11 @@ int check_video(const meng::agent::Arguments& p, std::ostream& out, std::ostream
     report.set("command", "check");
     auto l = load(p, report, out, err, sources);
     if (!l) return l.error();
+    // And its sound: the piece, the bank and the cues, as `render` takes them.
+    if (const auto track = vid::soundtrack(l->d, l->base, reader(sources), recording); !track) {
+        report.set("ok", false).set("problems", problems_value(track.error()));
+        return print(out, report, 1);
+    }
     report.set("ok", true);
     report.json.update(describe(l->d).json);
     return print(out, report, 0);

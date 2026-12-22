@@ -46,6 +46,11 @@ public:
 
 namespace mstudio::cli {
 
+// mstudio new | check | render (project.cpp): a project's first files in the standard layout; its rules and every entry
+// read; an entry made into what it is (a film, an animation).
+int project_new(const meng::agent::Arguments& arguments, const openas::Actor& actor, std::ostream& out, std::ostream& err);
+int project_check(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+int project_render(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 // mstudio design sync (design.cpp): Live Design's history (.omui/design) carried into git as design/<branch>.
 int design_sync(const std::filesystem::path& app, bool json, std::ostream& out, std::ostream& err);
 // mstudio open (open.cpp): the workbench's window on a project's directory, until it closes.

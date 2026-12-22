@@ -47,6 +47,9 @@ omui.core        = { path = "../../../omui/core" }
 # The designer's catalog (design.ops.xdef.ts): the design.* verbs as declared.
 mstudio.designer = { path = "../../modules/designer" }
 mcpplibs.os      = "0.4.21"
+# mstudio new | check | render: an entry of a project read and made by the engine's films, with hanim's animations and omui's views.
+meng.cli         = { path = "../../../meng/tools/cli" }
+mlibs.xdef.tool  = { path = "../../../../base/xdef/tool" }  # the project a file is in
 # mstudio open: a project opened (its domains, plugins, layout) in the workbench's window, the application omui runs.
 mstudio.editors  = { path = "../../modules/editors" }
 mstudio.project  = { path = "../../modules/project", features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers"] }
@@ -60,6 +63,9 @@ mlibs.delivery   = { path = "../../../../base/delivery", features = ["bundle"] }
 mlibs.crypto     = { path = "../../../../base/crypto" }
 mlibs.http       = { path = "../../../../base/http", features = ["tls"] }  # open --share --tls, and joining one
 mlibs.utils      = { path = "../../../../base/utils" }  # mlibs.hash: a bundle's bytes as its catalogue says (PL4)
+
+[build-dependencies]
+mlibs.build = { path = "../../../../base/build", host-module = true }  # templates/ carried
 
 [test]
 programs = "directory"  # tests/cli/: one program, each file run and filtered as before

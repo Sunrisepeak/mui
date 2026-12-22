@@ -309,6 +309,7 @@ struct DesktopWindow::Impl final : WindowHost {
     std::unique_ptr<GpuRenderer>                    gpu;
     mlibs::rhi::Texture                             gpu_frame;
     std::size_t                                     devices_lost = 0;  // how many times the device was lost and made again
+    std::array<std::chrono::steady_clock::time_point, 3> lost_at{};    // the last three
     std::uint32_t                            gpu_w = 0, gpu_h = 0;
     std::unique_ptr<GpuEffects>                       effects;  // the GPU path's (gpu_slot)
 
@@ -551,17 +552,54 @@ struct DesktopWindow::Impl final : WindowHost {
         runtime->set_device_tier(tier, std::move(why));
     }
 
-    // The device lost (a driver reset, a resume from sleep, a GPU taken away): what it held is gone, and what the
-    // components made on it (a world's buffers, a viewport's textures) cannot be told so — the runtime has no way to
-    // hand them another device yet. Rather than draw with what was lost, or leave the window blank, the application
-    // ends once, saying why (exit code 3); nothing is presented again. Making the device again waits for the
-    // runtime to tell its components (README: Known limitations).
+    // The device let go: what the components made on it first (`Runtime::set_device`: each is told), then the host's, then
+    // the device. A component that made something there and says nothing of `device_leaves` would later destroy it on a
+    // device that is gone: the device is then kept to the program's end, and who wrote the component is told.
+    void drop_device() {
+        if (runtime) runtime->set_device(nullptr);
+        making.reset();  // one still being made: waited for, then let go
+        if (device && gpu_frame) device->destroy(gpu_frame);
+        gpu_frame = {};
+        gpu_w = gpu_h = 0;
+        if (device) shown_pictures.release(*device);
+        gpu.reset();
+        if (device && device->live() > 0) {
+            warn("{} things are still made on a device let go: a component destroys what it made there in device_leaves()", device->live());
+            static_cast<void>(device.release());
+        }
+        device.reset();
+    }
+
+    // The device lost (a driver reset, a resume from sleep, a GPU taken away): what was made on it is gone with it, and
+    // another is made. Where the window keeps a framebuffer the CPU draws the very next frame and the new device takes
+    // over at rest, as the first did; elsewhere, and where the GPU is insisted on, the new one is made here. Lost three
+    // times in a minute, the machine's GPU is not to be drawn with: the CPU goes on, or — where it may not — the
+    // application ends once, saying why (exit code 3).
     void lost(std::string_view where, std::string_view why) {
         if (host->quitting) return;
-        error("{}: the GPU device was lost ({}); the application ends rather than draw with it — start it again", where, why);
         ++devices_lost;
-        host->quitting = true;
-        host->exit_code = 3;
+        const auto now = std::chrono::steady_clock::now();
+        std::ranges::rotate(lost_at, lost_at.begin() + 1);
+        lost_at.back() = now;
+        const bool again = lost_at.front() == std::chrono::steady_clock::time_point{} || now - lost_at.front() > std::chrono::minutes(1);
+        warn("{}: the GPU device was lost ({}); {}", where, why, again ? "another is made" : "three times in a minute: no other is made");
+        drop_device();
+        shown = 0;
+        cpu_on_screen = false;
+        ready_at.reset();
+        if (cpu_first && platform::take_framebuffer(*window)) {
+            damage = mrender::DamageTracker();
+            taking_over = device_needed = again;
+            runtime->set_on_device(false);
+        } else if (const auto made = again ? open_gpu() : std::expected<void, ViewFailure>{}; !gpu) {
+            error("{}: the GPU device was lost and cannot be made again ({}); the application ends — start it again", where,
+                  made ? std::string("lost three times in a minute") : std::format("{}", made.error()));
+            host->quitting = true;
+            host->exit_code = 3;
+            return;
+        }
+        tell_renderer();
+        runtime->request_frame();
     }
 
     // The frame as shown, read back (the GPU's texture, or the CPU's surface).
@@ -712,15 +750,7 @@ struct DesktopWindow::Impl final : WindowHost {
         // The adapter lets go of the window before the window goes.
         access.reset();
         mirror.reset();
-        // The components drawn on the device (a world's targets) before the device.
-        if (runtime) runtime->set_device(nullptr);
-        // The GPU's before the window it claimed (one still being made: waited for, then let go).
-        making.reset();
-        if (device && gpu_frame) device->destroy(gpu_frame);
-        gpu_frame = {};
-        if (device) shown_pictures.release(*device);
-        gpu.reset();
-        device.reset();
+        drop_device();  // before the window it claimed
         window.reset();
         // SDL brought up for a device: its hold given back (and SDL let go when no window and no other host keeps it).
         if (holds_sdl) platform::release();

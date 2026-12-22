@@ -27,6 +27,7 @@ public:
     void destroy(Sampler s) noexcept override { samplers_.erase(s); }
     void destroy(GraphicsPipeline p) noexcept override { graphics_.erase(p); }
     void destroy(ComputePipeline p) noexcept override { compute_.erase(p); }
+    std::size_t live() const noexcept override { return buffers_.size() + textures_.size() + samplers_.size() + graphics_.size() + compute_.size(); }
     std::optional<BufferDesc> describe(Buffer b) const noexcept override {
         auto* d = buffers_.get(b);
         return d ? std::optional(*d) : std::nullopt;

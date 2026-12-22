@@ -60,7 +60,6 @@ Harbour::~Harbour() {
     pacer_.stop();
     output_.reset();  // the output's thread stops before what it drains goes
     view_.clear();
-    on_device_.reset();  // before the host's device goes
 }
 
 void Harbour::mount(omui::Services& services, omui::NodeId node) {
@@ -70,17 +69,11 @@ void Harbour::mount(omui::Services& services, omui::NodeId node) {
     game_.emplace(start(played), meng::runtime::Options{.stepping = meng::runtime::Stepping::owner, .seat = meng::runtime::Seat::owner, .keep = 600, .record = true});
     if (auto made = picture::Picture::make(played)) picture_.emplace(std::move(*made));
     meng::ui::Viewport::Shown shown{.label = "the harbour", .subject = &*game_, .width = 960, .height = 540, .look = true};
-    if (mlibs::rhi::Device* device = services.device(); device && picture_) {
-        if (auto made = picture::OnDevice::make(*device, *picture_, 960, 540)) {  // sized to the node at each frame
-            on_device_.emplace(std::move(*made));
-            shown.texture = [this]() -> std::optional<mlibs::rhi::Texture> { return on_device_ ? std::optional(on_device_->colour()) : std::nullopt; };
-        }
-    }
-    if (!on_device_)
-        shown.pixels = [this]() -> std::optional<mrender::raster::ImageView> {
-            if (!picture_ || picture_->shown().empty()) return std::nullopt;
-            return mrender::raster::ImageView{reinterpret_cast<const mrender::raster::Rgba8*>(picture_->shown().data()), cpu_width, cpu_height, cpu_width};
-        };
+    shown.texture = [this]() -> std::optional<mlibs::rhi::Texture> { return on_device_ ? std::optional(on_device_->colour()) : std::nullopt; };
+    shown.pixels = [this]() -> std::optional<mrender::raster::ImageView> {
+        if (!picture_ || picture_->shown().empty()) return std::nullopt;
+        return mrender::raster::ImageView{reinterpret_cast<const mrender::raster::Rgba8*>(picture_->shown().data()), cpu_width, cpu_height, cpu_width};
+    };
     view_.show(std::move(shown));
     if (const Hearing hearing = options().hearing; hearing != Hearing::none) {
         if (auto made = Sound::make(game_->state())) {
@@ -136,8 +129,16 @@ void Harbour::run(std::int32_t steps) {
     if (state.outcome != Outcome::playing) shown->said.set(std::format("{} — {}", state.outcome == Outcome::won ? "Lit" : "Lost", state.why));
 }
 
+void Harbour::take_device() {
+    mlibs::rhi::Device* device = services_->device();
+    if (on_device_ || !device || device == refused_) return;
+    if (auto made = picture::OnDevice::make(*device, *picture_, 960, 540)) on_device_.emplace(std::move(*made));  // sized to the node at each frame
+    else refused_ = device;
+}
+
 void Harbour::draw(double alpha) {
     if (!game_ || !picture_) return;
+    take_device();
     const State& state = game_->state();
     // Between the step before and this one; the state's own where none was taken or the game is over (nothing moves).
     const picture::Between between{stepped_ && !Play::over(state) ? &before_ : nullptr, static_cast<float>(alpha)};

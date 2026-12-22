@@ -271,6 +271,11 @@ void release_framebuffer(Window& w) {
     w.shown = false;  // nothing to read back from it any more
 }
 
+bool take_framebuffer(Window& w) {
+    if (!w.framebuffer) w.framebuffer = !w.renderer && own_framebuffer();
+    return w.framebuffer;
+}
+
 namespace {
 
 // Red 158: SDL's X11 driver asks the X server at its start for XInput2's raw motion, raw buttons and raw touches on

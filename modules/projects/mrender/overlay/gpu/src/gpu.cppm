@@ -36,9 +36,6 @@ public:
     // The formats the pass's shader was compiled to by this build: what a device is opened with.
     [[nodiscard]] static mlibs::rhi::ShaderFormats shader_formats() noexcept;
 
-    // The device is gone: what was made on it went with it; the pass may only be destroyed.
-    void lost() noexcept { device_ = nullptr; }
-
 private:
     GridPass() = default;
     void release() noexcept;

@@ -778,8 +778,10 @@ public:
     void remove_picture(std::uint64_t number) override;
     [[nodiscard]] std::optional<mrender::raster::ImageView> picture(std::uint64_t number) const;
     [[nodiscard]] std::optional<mlibs::rhi::Texture> device_picture(std::uint64_t number) const;
-    // The device the host draws on (none: the CPU) — the host's to say, once it has one; it outlives the runtime's components.
-    void set_device(mlibs::rhi::Device* device) noexcept;
+    // The device the host draws on (none: the CPU) — the host's to say, once it has one, and again before it lets it go
+    // (`nullptr`, or the next one): each component that made something on the one before destroys it in this call
+    // (`ComponentType::device_leaves`), so nothing of the interface is on a device when the host destroys it (D-404).
+    void set_device(mlibs::rhi::Device* device);
     [[nodiscard]] mlibs::rhi::Device* device() const override;
     [[nodiscard]] bool motion_reduced() const override;
     [[nodiscard]] float pixel_scale() const override { return scale(); }

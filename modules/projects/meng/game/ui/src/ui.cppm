@@ -124,7 +124,10 @@ private:
     omui::Services* services_ = nullptr;
     omui::NodeId    node_{};
     Shown           shown_;
-    std::uint64_t   number_ = 0;   // what the display list names the picture by
+    // What the display list names the picture by: the one on the host's device while there is one, else the pixels.
+    [[nodiscard]] std::uint64_t picture() const;
+    std::uint64_t   number_ = 0;                  // the pixels'
+    mutable std::uint64_t device_number_ = 0;     // the device's, once there was one
     mutable omui::Size size_{};
     omui::Point     looked_{};     // the hand's movement since it was last taken
 };

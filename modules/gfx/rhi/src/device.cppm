@@ -38,6 +38,10 @@ public:
     virtual void destroy(GraphicsPipeline p) noexcept = 0;
     virtual void destroy(ComputePipeline p) noexcept = 0;
 
+    // How many of the things made on it are not destroyed yet. A device outlives what is made on it: whoever owns it
+    // asks here before it lets it go.
+    [[nodiscard]] virtual std::size_t live() const noexcept = 0;
+
     // What a live handle was created as (nullopt: stale or never made). Labels
     // are not kept.
     [[nodiscard]] virtual std::optional<BufferDesc> describe(Buffer b) const noexcept = 0;

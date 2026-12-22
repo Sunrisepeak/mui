@@ -110,9 +110,10 @@ std::unique_ptr<GpuEffects> effects(const mlibs::rhi::Device* device, std::funct
 
 // Made when installed, not when the program starts (mlibs.compose: a table initialised at start-up would keep
 // the backend and the renderer in a program that never installs them).
-void install() {
-    static const GpuService service{"sdl-gpu", &begin, &create, &claim, &renderer, &effects};
-    (void)mlibs::compose::process().install(gpu_slot, service, service.name);
+const GpuService& service() {
+    static const GpuService made{"sdl-gpu", &begin, &create, &claim, &renderer, &effects};
+    return made;
 }
+void install() { (void)mlibs::compose::process().install(gpu_slot, service(), service().name); }
 
 }  // namespace omui::host::sdl3::gpu

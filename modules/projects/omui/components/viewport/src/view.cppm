@@ -86,6 +86,7 @@ public:
     // reference. A host with no device, and a source whose options ask what the device does not do (shadows by
     // rays, a picture of the surroundings), draws by the reference.
     [[nodiscard]] bool drawn_on_device() const noexcept;
+    void device_leaves();  // the next picture is the next device's, or the reference's
     // The picture as drawn now: the device's pixels read back (rgba, a row after a row from the top), or the
     // reference's own — what a test or an agent asks for; a frame never does. And the reference drawn again, for
     // the same scene and camera, whichever drew the picture shown.

@@ -44,7 +44,7 @@ public:
     std::optional<mlibs::rhi::ComputePipelineInfo> describe(mlibs::rhi::ComputePipeline) const noexcept override { return std::nullopt; }
     mlibs::rhi::Result<void> wait(mlibs::rhi::Submission) override { return {}; }
     mlibs::rhi::Result<void> wait_idle() override { return {}; }
-    [[nodiscard]] std::size_t live() const noexcept { return textures_.size(); }
+    [[nodiscard]] std::size_t live() const noexcept override { return textures_.size(); }
 
 protected:
     mlibs::rhi::Result<mlibs::rhi::Buffer> make(const mlibs::rhi::BufferDesc&) override { return mlibs::rhi::fail(mlibs::rhi::Errc::unsupported, "textures only"); }

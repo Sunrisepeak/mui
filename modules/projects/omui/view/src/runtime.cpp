@@ -815,7 +815,19 @@ std::optional<mlibs::rhi::Texture> Runtime::device_picture(std::uint64_t number)
         if (one.handle == static_cast<std::uint32_t>(number >> 32)) return one.texture ? one.texture() : std::nullopt;
     return std::nullopt;
 }
-void Runtime::set_device(mlibs::rhi::Device* device) noexcept { impl_->device = device; }
+void Runtime::set_device(mlibs::rhi::Device* device) {
+    Impl& d = *impl_;
+    if (d.device == device) return;
+    if (d.device) {
+        std::vector<NodeId> told;  // first gathered: a component may build or remove nodes
+        for (std::size_t index = 1; index < d.by_index.size(); ++index)
+            if (const NodeId id = d.by_index[index]; d.alive(id) && d.at(id).type && d.at(id).type->device_leaves && d.at(id).instance) told.push_back(id);
+        for (const NodeId id : told)
+            if (d.alive(id) && d.at(id).instance) d.at(id).type->device_leaves(d.at(id).instance);
+        d.dirty |= dirty_paint;
+    }
+    d.device = device;
+}
 mlibs::rhi::Device* Runtime::device() const { return impl_->device; }
 bool Runtime::motion_reduced() const { return impl_->reduce_motion || impl_->motion_now() != MotionLevel::full; }
 bool Runtime::reduce_motion() const noexcept { return impl_->reduce_motion; }

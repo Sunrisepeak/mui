@@ -64,6 +64,8 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& options);
 // The window's framebuffer let go, so that a GPU device claims the window: what it shows stays until the device
 // presents (no renderer was made for it).
 void release_framebuffer(Window& w);
+// And back, once the device let the window go: the CPU's next frame is shown in it. False: this window keeps none.
+bool take_framebuffer(Window& w);
 
 struct Polled {
     std::vector<InputEvent>    events;

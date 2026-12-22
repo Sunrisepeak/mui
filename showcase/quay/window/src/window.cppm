@@ -66,6 +66,7 @@ public:
     [[nodiscard]] const meng::ui::Viewport& viewport() const noexcept { return view_; }
     // Whether the picture is drawn on the host's device and shown as it is (else: the reference's pixels).
     [[nodiscard]] bool drawn_on_device() const noexcept { return on_device_.has_value(); }
+    void device_leaves() { on_device_.reset(); }  // drawn by the reference until there is a device again
     // What the window hears (none: not made, or no output opened) and the output it plays through.
     [[nodiscard]] const Sound* sound() const noexcept { return sound_ ? &*sound_ : nullptr; }
     [[nodiscard]] const meng::audio::Device* output() const noexcept { return output_ ? &*output_ : nullptr; }
@@ -76,6 +77,7 @@ private:
     void run(std::int32_t steps);
     // The picture at a frame, `alpha` of the way from the last step's poses to the state's own (the pacer's clock).
     void draw(double alpha);
+    void take_device();  // the picture made on the host's device, where there is one it can be made on
     [[nodiscard]] Input input();
 
     omui::Services*                          services_ = nullptr;
@@ -86,6 +88,7 @@ private:
     meng::ui::Pacer                       pacer_;
     std::optional<picture::Picture>          picture_;
     std::optional<picture::OnDevice>         on_device_;
+    const mlibs::rhi::Device*                refused_ = nullptr;  // the device it could not be made on
     mlibs::rhi::CommandList                  list_;
     std::optional<Sound>                     sound_;
     std::unique_ptr<meng::audio::Feed>    feed_;

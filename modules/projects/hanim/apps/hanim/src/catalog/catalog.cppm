@@ -57,7 +57,7 @@ inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_docum
 inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_document_render{{
     {"file", "path", "", false},
     {"out", "path", "the prefix of the files written", false},
-    {"frames", "integer", "1 … 240 evenly spaced (9 by default)", true},
+    {"frames", "integer", "1 … 7200 evenly spaced (9 by default)", true},
     {"at", "json", "given moments instead", true},
     {"to", "json", "the animations written beside the frames: \"webp\" (lossless), \"apng\" (`<out>.png`, lossless), \"gif\" (one palette), or a list of them; \"frames\" alone (the default) writes none", true},
     {"fps", "integer", "frames a second of the animations (30 by default); with no `frames` or `at`, the frames of the length at this rate, one each 1/fps from the start: two seconds at 30 are 60", true},
@@ -205,7 +205,7 @@ inline constexpr meng::agent::control::Guide guide{"Check, sample, point into, v
 // The listing (studio.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace hanim::studio::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "22958\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "22959\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "studio",
@@ -240,7 +240,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "22958\0" "" R"li
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "out": {"type": "string", "description": "a file or directory path: the Lottie file written (`.json`)"}, "to": {"type": "string", "description": "the format: \"lottie\" (the default and, for now, the only one)"}, "fps": {"type": "number", "description": "frames a second it is baked at (30 by default, 1 … 120): the animation agrees with the stage at every frame and is a line between"}, "duration": {"type": "number", "description": "seconds of a program that loops forever (its own length otherwise)"}}, "required": ["file", "out"]}},
     {"name": "document.render", "description": "The stage drawn at evenly spaced or given moments: PNG frames (and SVG), a strip of them, animations in the formats asked for (WebP and PNG lossless, GIF; `held` counts the frames the same as the one before, which WebP and PNG store once and show longer) and a report with each frame's pixel hash and objects (up to 24 are in the answer too)", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "delete the written files", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"document.render","file":"bounce.animation.xdef.json","out":"bounce","to":"apng","fps":30}],
-     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "out": {"type": "string", "description": "a file or directory path: the prefix of the files written"}, "frames": {"type": "integer", "description": "1 … 240 evenly spaced (9 by default)"}, "at": {"description": "given moments instead"}, "to": {"description": "the animations written beside the frames: \"webp\" (lossless), \"apng\" (`<out>.png`, lossless), \"gif\" (one palette), or a list of them; \"frames\" alone (the default) writes none"}, "fps": {"type": "integer", "description": "frames a second of the animations (30 by default); with no `frames` or `at`, the frames of the length at this rate, one each 1/fps from the start: two seconds at 30 are 60"}, "webp": {"type": "integer", "description": "frames a second of an animated WebP: the same as `to: \"webp\"` with `fps`"}, "svg": {"type": "boolean", "description": "each frame as SVG too (vectors at any size; what SVG cannot say kept as pixels, counted per frame)"}}, "required": ["file", "out"]}},
+     "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path"}, "out": {"type": "string", "description": "a file or directory path: the prefix of the files written"}, "frames": {"type": "integer", "description": "1 … 7200 evenly spaced (9 by default)"}, "at": {"description": "given moments instead"}, "to": {"description": "the animations written beside the frames: \"webp\" (lossless), \"apng\" (`<out>.png`, lossless), \"gif\" (one palette), or a list of them; \"frames\" alone (the default) writes none"}, "fps": {"type": "integer", "description": "frames a second of the animations (30 by default); with no `frames` or `at`, the frames of the length at this rate, one each 1/fps from the start: two seconds at 30 are 60"}, "webp": {"type": "integer", "description": "frames a second of an animated WebP: the same as `to: \"webp\"` with `fps`"}, "svg": {"type": "boolean", "description": "each frame as SVG too (vectors at any size; what SVG cannot say kept as pixels, counted per frame)"}}, "required": ["file", "out"]}},
     {"name": "document.set", "description": "Set one value of a document — by `file` and a JSON `pointer`, or by a designed subject's `node` and its `property` — the text changed there alone, the whole document read before it is written; null takes an optional member out", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "document.set with the answer's `before`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"document.set","file":"bounce.animation.xdef.json","pointer":"/objects/1/fill","value":"#3366ff"}, {"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#3366ff"}],
      "inputSchema": {"type": "object", "properties": {"value": {"description": "the new value (null: an optional member taken out)"}, "file": {"type": "string", "description": "a file or directory path: a <name>.animation.xdef.json (with `pointer`)"}, "pointer": {"type": "string", "description": "the value's JSON pointer: /objects/1/fill (with `file`)"}, "node": {"type": "string", "description": "a node's address, as `tree` gives it (with `property`)"}, "property": {"type": "string", "description": "the property's name, as `props` gives it (with `node`)"}}, "required": ["value"]}},
@@ -293,5 +293,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "22958\0" "" R"li
 }  // namespace hanim::studio::carried
 
 export namespace hanim::studio {
-inline constexpr std::string_view listing{carried::listing + 23, 22958};
+inline constexpr std::string_view listing{carried::listing + 23, 22959};
 }  // namespace hanim::studio

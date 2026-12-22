@@ -173,7 +173,8 @@ void vary(Answer& answer, const std::string& file, const std::string& text, cons
 
 // document.render: frames as PNG (and SVG), a strip of them, an animation in the formats asked for (`to`: an animated
 // WebP or PNG, lossless, or a GIF on one palette), and a report. The answer lists as many frames as a reader takes in.
-constexpr std::size_t frames_told = 24;
+constexpr std::size_t frames_told = 24, most_frames = 7200, most_in_strip = 64;
+constexpr double      most_kept = 2e9;  // bytes of frames held at once
 void render(Answer& answer, const std::string& file, Studio& opened, const Document& document, const Request& request, std::vector<double> times, int frames, int fps,
             const std::vector<std::string>& formats) {
     const std::string out = request["out"].text().value_or("");
@@ -187,60 +188,100 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
         const int count = frames ? frames : (fps ? std::max(1, static_cast<int>(std::lround(length * fps))) : 9);
         for (int index = 0; index < count; ++index) times.push_back(!frames && fps ? static_cast<double>(index) / fps : count == 1 ? 0 : length * index / (count - 1));
     }
-    if (times.size() > 240) return wrong(answer, "240 frames at most");
+    if (times.size() > most_frames) return wrong(answer, std::format("{} frames at most", most_frames));
     const int width = static_cast<int>(document.width), height = static_cast<int>(document.height);
-    std::vector<mrender::raster::Surface> pictures;
-    Json list = Json::array();
-    std::uint64_t before = 0;
-    std::size_t held = 0;  // frames the same as the one before: WebP and PNG store such a run once, shown longer
-    for (std::size_t index = 0; index < times.size(); ++index) {
+    // Every picture is kept for an animation, and for a strip of them that can be looked at.
+    const bool stripped = times.size() <= most_in_strip, keeps = stripped || !formats.empty();
+    if (!formats.empty() && static_cast<double>(times.size()) * width * height * 4 > most_kept)
+        return wrong(answer, std::format("{} frames of {} × {} are more than an animated picture holds: fewer (`fps`, `at`), smaller, or a film (`meng video render {} --out film.webm`)", times.size(), width, height, file));
+    struct Drawn {
+        std::optional<mrender::raster::Surface> picture;
+        std::uint64_t                           pixels = 0;
+        Json                                    told;
+        Problems                                problems;
+    };
+    std::vector<Drawn> drawn(times.size());
+    const auto draw_one = [&](Studio& stage, std::size_t index) -> std::expected<void, Problems> {
+        Drawn& one = drawn[index];
+        const auto save = [](const std::string& name, std::string_view bytes) -> std::expected<void, Problems> {
+            if (auto saved = os::fs::write_atomic(os::fs::from_utf8(name), bytes); !saved) return std::unexpected(Problems{{"", std::format("cannot write {}: {}", name, saved.error().message())}});
+            return {};
+        };
         mrender::raster::Surface surface(width, height);
-        if (auto drawn = opened.render(hanim::seconds(times[index]), surface); !drawn) return failed(answer, drawn.error());
-        const auto at = opened.state(hanim::seconds(times[index]));
-        if (!at) return failed(answer, at.error());
+        if (auto done = stage.render(hanim::seconds(times[index]), surface); !done) return done;
+        const auto at = stage.state(hanim::seconds(times[index]));
+        if (!at) return std::unexpected(at.error());
         const auto png = mlibs::image::encode_png(view(surface));
-        if (!png) return failed(answer, {{"", "PNG encoding failed: " + png.error()}});
+        if (!png) return std::unexpected(Problems{{"", "PNG encoding failed: " + png.error()}});
         const std::string name = std::format("{}-{:03}.png", out, index);
-        if (!written(answer, name, std::string_view(reinterpret_cast<const char*>(png->data()), png->size()))) return;
+        if (auto saved = save(name, std::string_view(reinterpret_cast<const char*>(png->data()), png->size())); !saved) return saved;
         mlibs::hash::Fnv1a hash;
         hash.bytes(std::as_bytes(surface.pixels()));
-        held += index > 0 && hash.value() == before;
-        before = hash.value();
-        Json frame{{"time", round3(times[index])}, {"file", name}, {"pixels", std::format("{:016x}", hash.value())}, {"objects", states(*at)}};
+        one.pixels = hash.value();
+        one.told = {{"time", round3(times[index])}, {"file", name}, {"pixels", std::format("{:016x}", hash.value())}, {"objects", states(*at)}};
         if (svg) {
             // The same frame as vectors: what SVG cannot say stays the reference's pixels, listed.
-            const auto drawn = opened.display(hanim::seconds(times[index]));
-            if (!drawn) return failed(answer, drawn.error());
+            const auto list = stage.display(hanim::seconds(times[index]));
+            if (!list) return std::unexpected(list.error());
             const auto& background = document.background;
-            const auto picture = mrender::svg::write(**drawn, {}, {.view = {0, 0, static_cast<float>(document.width), static_cast<float>(document.height)},
+            const auto picture = mrender::svg::write(**list, {}, {.view = {0, 0, static_cast<float>(document.width), static_cast<float>(document.height)},
                 .background = mlibs::geom::Color{background.r, background.g, background.b, background.a},
                 .encode_png = [](std::span<const std::uint8_t> rgba, int across, int down) {
                     return mlibs::image::encode_png({rgba.data(), across, down, across * 4, mlibs::image::Alpha::premultiplied});
                 }});
-            if (!picture) return failed(answer, {{"", "SVG: " + picture.error()}});
+            if (!picture) return std::unexpected(Problems{{"", "SVG: " + picture.error()}});
             const std::string svg_name = std::format("{}-{:03}.svg", out, index);
-            if (!written(answer, svg_name, picture->text)) return;
-            frame["svg"] = svg_name;
-            frame["islands"] = picture->report.islands.size();
+            if (auto saved = save(svg_name, picture->text); !saved) return saved;
+            one.told["svg"] = svg_name;
+            one.told["islands"] = picture->report.islands.size();
         }
-        list.push_back(std::move(frame));
-        pictures.push_back(std::move(surface));
+        if (keeps) one.picture = std::move(surface);
+        return {};
+    };
+    // Any moment is drawn by itself: as many stages of the document as there are cores to draw it, each taking the next
+    // frame that is left. The frames are the same however many draw them.
+    std::atomic<std::size_t> next = 0;
+    const auto draw_on = [&](Studio& stage) {
+        for (std::size_t index = next++; index < times.size(); index = next++)
+            if (auto done = draw_one(stage, index); !done) {
+                drawn[index].problems = std::move(done.error());
+                next = times.size();
+            }
+    };
+    {
+        const std::size_t cores = mcpplibs::os::is_emscripten ? 1 : std::max<std::size_t>(1, std::thread::hardware_concurrency() * 9 / 10);
+        std::vector<std::jthread> beside;
+        for (std::size_t worker = 1; worker < std::min(cores, times.size() / 2); ++worker)
+            beside.emplace_back([&] {
+                if (auto stage = Studio::open(document)) draw_on(*stage);  // it opened once: a stage fewer if it does not again
+            });
+        draw_on(opened);
     }
-    // The frames side by side, at most eight a row: the whole course at a glance.
-    const int columns = static_cast<int>(std::min<std::size_t>(8, pictures.size()));
-    const int rows = static_cast<int>((pictures.size() + columns - 1) / columns);
-    mrender::raster::Surface strip(columns * width, rows * height);
-    for (std::size_t index = 0; index < pictures.size(); ++index)
-        for (int y = 0; y < height; ++y)
-            std::copy_n(pictures[index].row(y), width, strip.row(static_cast<int>(index) / columns * height + y) + static_cast<int>(index) % columns * width);
+    Json list = Json::array();
+    std::size_t held = 0;  // frames the same as the one before: WebP and PNG store such a run once, shown longer
+    for (std::size_t index = 0; index < drawn.size(); ++index) {
+        if (!drawn[index].problems.empty()) return failed(answer, drawn[index].problems);
+        held += index > 0 && drawn[index].pixels == drawn[index - 1].pixels;
+        list.push_back(std::move(drawn[index].told));
+    }
     Json outputs = Json::array();
-    if (const auto png = mlibs::image::encode_png(view(strip));
-        png && os::fs::write_atomic(os::fs::from_utf8(out + ".strip.png"), std::string_view(reinterpret_cast<const char*>(png->data()), png->size())))
-        outputs.push_back(out + ".strip.png");
+    if (stripped) {
+        // The frames side by side, at most eight a row: the whole course at a glance.
+        const int columns = static_cast<int>(std::min<std::size_t>(8, drawn.size()));
+        const int rows = static_cast<int>((drawn.size() + columns - 1) / columns);
+        mrender::raster::Surface strip(columns * width, rows * height);
+        for (std::size_t index = 0; index < drawn.size(); ++index)
+            for (int y = 0; y < height; ++y)
+                std::copy_n(drawn[index].picture->row(y), width, strip.row(static_cast<int>(index) / columns * height + y) + static_cast<int>(index) % columns * width);
+        if (const auto png = mlibs::image::encode_png(view(strip));
+            png && os::fs::write_atomic(os::fs::from_utf8(out + ".strip.png"), std::string_view(reinterpret_cast<const char*>(png->data()), png->size())))
+            outputs.push_back(out + ".strip.png");
+    }
     // The frames as one animation each format asked for, `fps` a second: WebP and PNG lossless (their frames decode
     // to the very pixels drawn), GIF on one palette chosen from every frame.
     std::vector<mlibs::image::View> views;
-    for (const auto& picture : pictures) views.push_back(view(picture));
+    for (const Drawn& each : drawn)
+        if (each.picture) views.push_back(view(*each.picture));
     const auto delay_den = static_cast<std::uint16_t>(fps);
     Json animations = Json::array();
     for (const std::string& format : formats) {
@@ -250,8 +291,8 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
                                               : mlibs::image::save_gif(os::fs::from_utf8(name), views, {.delay_num = 1, .delay_den = delay_den, .loops = 0});
         if (!saved) return failed(answer, {{"", std::format("{}: {}", format, saved.error())}});
         outputs.push_back(name);
-        animations.push_back({{"file", name}, {"format", format}, {"size", {width, height}}, {"fps", fps}, {"frames", pictures.size()},
-                              {"seconds", round3(static_cast<double>(pictures.size()) / fps)}, {"held", held}});
+        animations.push_back({{"file", name}, {"format", format}, {"size", {width, height}}, {"fps", fps}, {"frames", drawn.size()},
+                              {"seconds", round3(static_cast<double>(drawn.size()) / fps)}, {"held", held}});
     }
     Json report{{"kind", "hanim.render"}, {"version", 1}, {"ok", true}, {"file", file}, {"plan", plan(opened)},
                 {"renderer", "cpu"}, {"animations", std::move(animations)}, {"frames", std::move(list)}, {"outputs", std::move(outputs)}, {"operations", operations_of(opened)}};
@@ -259,9 +300,9 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
     if (!written(answer, report_name, report.dump(2) + "\n")) return;
     report["report"] = report_name;
     report.erase("operations");
-    if (pictures.size() > frames_told) {
+    if (drawn.size() > frames_told) {
         report.erase("frames");
-        report["note"] = std::format("each of the {} frames — its time, file, pixels and objects — is in the report", pictures.size());
+        report["note"] = std::format("each of the {} frames — its time, file, pixels and objects — is in the report", drawn.size());
     }
     answer.data(report.dump());
 }
@@ -398,7 +439,7 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
         if (format != "webp" && format != "apng" && format != "gif") return wrong(answer, std::format("`to` is frames, webp, apng or gif, not `{}`", format));
     const auto frames = request["frames"].integer().value_or(0);
     const auto fps = request["fps"].integer().value_or(request["webp"].integer().value_or(formats.empty() ? 0 : 30));
-    if (request["frames"] && (frames < 1 || frames > 240)) return wrong(answer, "`frames` takes 1 … 240");
+    if (request["frames"] && (frames < 1 || frames > static_cast<std::int64_t>(most_frames))) return wrong(answer, std::format("`frames` takes 1 … {}", most_frames));
     if ((request["fps"] || request["webp"]) && (fps < 1 || fps > 120)) return wrong(answer, "frames a second (`fps`, `webp`) are 1 … 120");
     const auto text = read_file(*where);
     if (!text) return failed(answer, {{"", std::format("cannot read {}: {}", file, text.error())}});

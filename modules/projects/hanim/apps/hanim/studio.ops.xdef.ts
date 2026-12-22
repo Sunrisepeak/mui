@@ -143,7 +143,7 @@ export default defineOps({
       params: [
         { name: "file", type: "path" },
         { name: "out", type: "path", doc: "the prefix of the files written" },
-        { name: "frames", type: "integer", doc: "1 … 240 evenly spaced (9 by default)", optional: true },
+        { name: "frames", type: "integer", doc: "1 … 7200 evenly spaced (9 by default)", optional: true },
         { name: "at", type: "json", doc: "given moments instead", optional: true },
         { name: "to", type: "json", doc: "the animations written beside the frames: \"webp\" (lossless), \"apng\" (`<out>.png`, lossless), \"gif\" (one palette), or a list of them; \"frames\" alone (the default) writes none", optional: true },
         { name: "fps", type: "integer", doc: "frames a second of the animations (30 by default); with no `frames` or `at`, the frames of the length at this rate, one each 1/fps from the start: two seconds at 30 are 60", optional: true },

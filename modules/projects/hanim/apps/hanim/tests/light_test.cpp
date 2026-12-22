@@ -73,6 +73,14 @@ static UTest cases{"hanim.studio.light", [] {
         expect(right > 2000 && right > 10 * std::max(left, 1.0)) << std::format("red added on the lamp's side {}, on the other {}", right, left);
     };
 
+    "a lamp may be the first of the nodes, or the only one: the sun beside it"_test = [] {
+        auto alone = opened(R"({"version": 1, "size": [80, 80], "background": "#000000", "objects": [], "program": {"do": "wait", "duration": 1},
+            "world": {"camera": {"at": [0, 0, 4], "look": [0, 0, 0]}, "nodes": [{"id": "lamp", "mesh": {"sphere": 0.3}, "color": "#ff6a10", "glow": 5, "reach": 3},
+                      {"id": "floor", "mesh": {"box": [4, 0.05, 4]}, "color": "#ffffff", "at": [0, -0.8, 0]}]}})");
+        const auto lit = light(at(alone, 0, 80, 80), 20, 56, 60, 76);
+        expect(lit.red > 1.3 * lit.blue) << std::format("the floor under it takes its colour: {} {}", lit.red, lit.blue);
+    };
+
     "a closed form's far side is behind it, and its edge is brighter than its face"_test = [] {
         auto depth = opened(cloud(R"("color": ["#ff0000", "#0000ff"], "along": [0, 0, 1], "rim": 0, "form": {"sphere": 1})", still));
         const Light middle = light(at(depth, 0, 200, 200), 80, 80, 120, 120);

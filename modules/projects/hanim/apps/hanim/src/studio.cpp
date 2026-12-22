@@ -116,6 +116,8 @@ struct WorldScene {
         mrender::scene::Id node = 0;
         std::uint32_t      material = 0;
         float              glow = 0, reach = 0;
+        // Lights are numbered apart from nodes, the sun 1.
+        [[nodiscard]] mrender::scene::Id light() const noexcept { return node + 1; }
     };
     std::vector<Lit>  lit;
     std::vector<Lamp> lamps;  // as they are now
@@ -161,7 +163,7 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
         out.materials.push_back(material);
         if (node.glow > 0 && node.reach > 0) {
             out.lit.push_back({.node = id, .material = material_at, .glow = static_cast<float>(node.glow), .reach = static_cast<float>(node.reach)});
-            static_cast<void>(out.scene.add(mrender::scene::Light{.id = id, .kind = mrender::scene::LightKind::point, .range = static_cast<float>(node.reach)}));
+            static_cast<void>(out.scene.add(mrender::scene::Light{.id = out.lit.back().light(), .kind = mrender::scene::LightKind::point, .range = static_cast<float>(node.reach)}));
         }
         // What draws no mesh of its own stands as an anchor: a place its steps move, nothing seen.
         const auto anchored = [&]() -> bool {
@@ -420,7 +422,7 @@ struct Studio::Data {
         stage->lamps.clear();
         for (const WorldScene::Lit& one : stage->lit) {
             const auto* node = stage->scene.find(one.node);
-            auto lamp = *stage->scene.find_light(one.node);
+            auto lamp = *stage->scene.find_light(one.light());
             const mlibs::math::Vec3 side = node ? mlibs::math::Vec3{node->world.at(0, 0), node->world.at(0, 1), node->world.at(0, 2)} : mlibs::math::Vec3{};
             lamp.at = node ? mlibs::math::Vec3{node->world.at(3, 0), node->world.at(3, 1), node->world.at(3, 2)} : lamp.at;
             lamp.colour = stage->materials[one.material].base;

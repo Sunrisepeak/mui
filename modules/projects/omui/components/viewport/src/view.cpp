@@ -103,7 +103,7 @@ void SceneViewport::read() {
     problem_.clear();
     drag_ = {};
     preview_ = {};
-    auto scene = viewport::read(props.scene);
+    auto scene = viewport::read(props.scene, &model_);
     if (!scene) {
         model_ = {};
         problem_ = std::move(scene.error());
@@ -204,6 +204,7 @@ mrender::mesh::Options SceneViewport::options_of_frame() const {
 
 std::shared_ptr<const geom::Shape> SceneViewport::kept_shape_of(const Object& object) const noexcept {
     if (object.builtin) return form_of(*object.builtin);
+    if (object.given) return object.given->shape;
     return source_ && object.mesh < source_->shapes.size() ? source_->shapes[object.mesh] : nullptr;
 }
 const geom::Shape* SceneViewport::shape_of(const Object& object) const noexcept { return kept_shape_of(object).get(); }
@@ -216,11 +217,6 @@ void SceneViewport::cut(const mrender::scene::View& view, int height) const {
     shapes_.cut(standing_, world_, view, height);
 }
 
-std::pair<math::Mat4, geom::Box3> SceneViewport::box_of(const Object& object) const {
-    const geom::Shape* shape = shape_of(object);
-    return {viewport::matrix_of(object, target()), shape ? shape->bounds() : geom::Box3{}};
-}
-
 void SceneViewport::ensure_picture(mlibs::rhi::Device* device) const {
     const int width = std::clamp(static_cast<int>(std::lround(drawn_.width * scale_)), 1, 4096);
     const int height = std::clamp(static_cast<int>(std::lround(drawn_.height * scale_)), 1, 4096);
@@ -229,7 +225,6 @@ void SceneViewport::ensure_picture(mlibs::rhi::Device* device) const {
     if (drawn_revision_ == revision_ && same_size && (by_device ? drawn_on_device() : (!pixels_.empty() && !drawn_on_device()))) return;
     rendered_ = {static_cast<float>(width), static_cast<float>(height)};
     cut(camera_view({static_cast<float>(width), static_cast<float>(height)}), height);
-    if (mask_.size() != static_cast<std::size_t>(width) * static_cast<std::size_t>(height)) mask_.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0);
     if (by_device && draw_on_device(*device, width, height)) {
         drawn_revision_ = revision_;
         ++drawn_count_;
@@ -256,7 +251,7 @@ void SceneViewport::ensure_picture(mlibs::rhi::Device* device) const {
 }
 
 const Object* SceneViewport::chosen() const {
-    const auto id = viewport::parse_address(props.selected);
+    const auto id = viewport::object_of(props.selected);
     return id ? (drag_.kind == Drag::Kind::handle ? preview_ : model_).find(*id) : nullptr;
 }
 
@@ -310,6 +305,25 @@ std::optional<std::uint32_t> SceneViewport::part_at(Point local) const {
     const Point middle{static_cast<float>(*pixel % wide) + 0.5f, static_cast<float>(*pixel / wide) + 0.5f};
     const auto ray = ov::pointer_ray(camera_view(rendered_), {rendered_.width, rendered_.height}, middle);
     return ray ? shapes_.part(world_, number, *ray) : std::nullopt;
+}
+
+std::vector<std::string> SceneViewport::parts_of(const Object& object) const {
+    std::vector<std::string> out;
+    const geom::Shape* shape = shape_of(object);
+    const geom::Drawn* drawn = shapes_.drawn(viewport::instance_number(object.id));
+    if (shape && drawn)
+        for (const std::uint32_t part : geom::parts_of(drawn->mesh))
+            if (std::string name = shape->part_name(part); !name.empty()) out.push_back(std::move(name));
+    return out;
+}
+
+std::string SceneViewport::address_at(Point local) const {
+    const auto id = object_at(local);
+    if (!id) return {};
+    if (props.picks == SceneViewportPicks::parts)
+        if (const Object* object = model_.find(*id))
+            if (const auto part = part_at(local)) return viewport::address_of(*id, shape_of(*object)->part_name(*part));
+    return viewport::address_of(*id);
 }
 
 Handle SceneViewport::handle_at(Point local) const {
@@ -371,40 +385,38 @@ Value SceneViewport::shown_at(Point local, Size) const {
 
 // ── The picture ──
 
-void SceneViewport::outline(mrender::DisplayList& out, const Object& object, const mrender::scene::View& view, Color colour, float width) const {
+void SceneViewport::outline(mrender::DisplayList& out, const Object& object, std::optional<std::string_view> part, const mrender::scene::View& view, Color colour, float width) const {
     const std::uint64_t number = viewport::instance_number(object.id);
-    const ov::Viewport px{rendered_.width, rendered_.height};
-    const int wide = static_cast<int>(rendered_.width), high = static_cast<int>(rendered_.height);
-    // Only where the object can be: its box's corners on the picture, a margin about them (all of them in
-    // front of the eye; else the whole picture). What the silhouette costs is the object's size.
-    ov::Window window{0, 0, wide, high};
-    const auto [stands, box] = box_of(object);
-    {
-        float low_x = 1e9f, low_y = 1e9f, high_x = -1e9f, high_y = -1e9f;
-        bool ahead = !box.empty();
-        for (std::size_t corner = 0; corner < 8 && ahead; ++corner) {
-            const auto at = ov::project(view, px, math::point(stands, {(corner & 1) ? box.high.x : box.low.x, (corner & 2) ? box.high.y : box.low.y, (corner & 4) ? box.high.z : box.low.z}));
-            ahead = at.ahead;
-            low_x = std::min(low_x, at.at.x), low_y = std::min(low_y, at.at.y), high_x = std::max(high_x, at.at.x), high_y = std::max(high_y, at.at.y);
+    const geom::Shape* shape = shape_of(object);
+    const auto drawn = shapes_.drawn(number);
+    const auto* standing = world_.find(number);
+    const auto into = standing ? math::inverse(standing->world) : std::nullopt;
+    if (!shape || !drawn || !into) return;
+    if (joined_[0].mesh != drawn) {
+        std::swap(joined_[0], joined_[1]);
+        if (joined_[0].mesh != drawn) joined_[0] = {drawn, geom::places_of(drawn->mesh.mesh)};
+    }
+    // The triangles it goes round: the part's, or those that face the eye.
+    const geom::Mesh& mesh = drawn->mesh.mesh;
+    std::vector<std::uint8_t> chosen(mesh.triangles());
+    const math::Vec3 eye = math::point(*into, math::narrowed(eye_place(props.yaw, props.pitch, props.distance)));
+    for (const geom::Cluster& cluster : drawn->mesh.clusters) {
+        const std::size_t first = cluster.first_index / 3;
+        if (part) {
+            if (shape->part_name(cluster.part) == *part) std::fill_n(chosen.begin() + static_cast<std::ptrdiff_t>(first), cluster.triangle_count, std::uint8_t{1});
+            continue;
         }
-        if (ahead) {
-            const int x0 = std::clamp(static_cast<int>(std::floor(low_x)) - 3, 0, wide), y0 = std::clamp(static_cast<int>(std::floor(low_y)) - 3, 0, high);
-            const int x1 = std::clamp(static_cast<int>(std::ceil(high_x)) + 3, 0, wide), y1 = std::clamp(static_cast<int>(std::ceil(high_y)) + 3, 0, high);
-            window = {x0, y0, x1 - x0, y1 - y0};
+        for (std::size_t triangle = first; triangle < first + cluster.triangle_count; ++triangle) {
+            const math::Vec3 one = mesh.positions[mesh.indices[triangle * 3]], two = mesh.positions[mesh.indices[triangle * 3 + 1]], three = mesh.positions[mesh.indices[triangle * 3 + 2]];
+            chosen[triangle] = math::dot(math::cross(two - one, three - one), eye - one) > 0;
         }
     }
-    const std::size_t row_pixels = static_cast<std::size_t>(wide);
-    const auto marks = [&](std::uint8_t value) {
-        for (int y = window.y; y < window.y + window.height; ++y)
-            for (int x = window.x; x < window.x + window.width; ++x) {
-                const std::size_t index = static_cast<std::size_t>(y) * row_pixels + static_cast<std::size_t>(x);
-                if (value == 0) mask_[index] = 0;
-                else if (instance_at(index) == number) mask_[index] = 1;
-            }
-    };
-    marks(1);
-    ov::outline_mask(out, wide, high, mask_, colour, width, ov::outline_node(number), window);
-    marks(0);
+    std::vector<std::vector<math::Vec3>> ways;
+    for (const std::vector<std::uint32_t>& rim : geom::rims_of(mesh, joined_[0].places, chosen)) {
+        std::vector<math::Vec3>& way = ways.emplace_back();
+        for (const std::uint32_t corner : rim) way.push_back(math::point(standing->world, mesh.positions[corner]));
+    }
+    ov::outline(out, view, {rendered_.width, rendered_.height}, ways, {.colour = colour, .width = width, .behind = 0.25f}, depth_of_picture(), ov::outline_node(number));
 }
 
 void SceneViewport::paint(PaintContext& ctx) const {
@@ -426,22 +438,22 @@ void SceneViewport::paint(PaintContext& ctx) const {
     out.push_transform(mlibs::geom::Affine::scale(1.0f / scale_, 1.0f / scale_));
     const mrender::scene::View view = camera_view({rendered_.width, rendered_.height});
     const ov::Viewport px{rendered_.width, rendered_.height};
-    const ov::Depth depth = depth_of_picture();
     // The grid is in the picture (the pass over it: `mrender.overlay`'s `paint_grid`, on the device `mrender.overlay.gpu`'s),
     // hidden by the depth where it was drawn; its part is here for the references of the node's parts.
     if (props.grid) ctx.part({.role = "grid", .reference = "grid", .allocation = whole}, [] {});
     const Object* object = chosen();
     // What a click would choose, in a fainter line than what is chosen.
-    if (const Object* under = pointed_.empty() || drag_.kind != Drag::Kind::none ? nullptr : model_.find(pointed_); under && under != object && !under->hidden)
-        ctx.part({.role = "outline", .id = "pointed", .reference = under->id, .allocation = whole}, [&] { outline(out, *under, view, theme.color("accent").with_alpha(0.6f), 1.5f * scale_); });
-    if (object && !object->hidden) {
-        // The silhouette of what was drawn there, in the accent; the box round it, fainter, and dimmer behind a surface.
-        const Color accent = theme.color("accent");
-        ctx.part({.role = "outline", .id = props.selected, .reference = object->id, .allocation = whole}, [&] {
-            outline(out, *object, view, accent, 2 * scale_);
-            const auto [stands, box] = box_of(*object);
-            if (!box.empty()) ov::outline_box(out, view, px, stands, box, {.colour = accent.with_alpha(0.7f), .width = scale_, .behind = 0.25f}, depth);
+    const auto pointed = drag_.kind == Drag::Kind::none && pointed_ != props.selected ? viewport::object_of(pointed_) : std::nullopt;
+    if (const Object* under = pointed ? model_.find(*pointed) : nullptr; under && !under->hidden)
+        ctx.part({.role = "outline", .id = "pointed", .reference = under->id, .allocation = whole}, [&] {
+            const Color faint = theme.color("accent").with_alpha(0.6f);
+            const auto part = viewport::parse_part(pointed_);
+            outline(out, *under, part ? std::optional<std::string_view>(part->second) : std::nullopt, view, faint, 1.5f * scale_);
         });
+    if (object && !object->hidden) {
+        const auto part = viewport::parse_part(props.selected);
+        ctx.part({.role = "outline", .id = props.selected, .reference = object->id, .allocation = whole},
+                 [&] { outline(out, *object, part ? std::optional<std::string_view>(part->second) : std::nullopt, view, theme.color("accent"), 2 * scale_); });
         if (props.handles && !props.disabled) {
             ctx.part({.role = "handle", .id = props.selected, .reference = object->id, .allocation = whole}, [&] {
                 manipulator_ = manipulator_for(*object);
@@ -597,10 +609,10 @@ bool SceneViewport::on_event(EventContext& ctx, const InputEvent& e) {
                     return true;
                 }
             }
-            const auto picked = object_at(at);
-            choose(picked ? viewport::address_of(*picked) : std::string());
-            if (attached()) emit_picked(picked ? viewport::address_of(*picked) : std::string());
-            if (!picked) {
+            const std::string picked = address_at(at);
+            choose(picked);
+            if (attached()) emit_picked(picked);
+            if (picked.empty()) {
                 drag_.kind = Drag::Kind::orbit;
                 services().capture_pointer(node());
             }
@@ -619,7 +631,7 @@ bool SceneViewport::on_event(EventContext& ctx, const InputEvent& e) {
     if (pointer->kind == PointerKind::move) {
         if (drag_.kind == Drag::Kind::none) {
             const Handle over = handle_at(at);
-            std::string under = over == Handle::none && !props.disabled ? object_at(at).value_or("") : "";
+            std::string under = over == Handle::none && !props.disabled ? address_at(at) : "";
             if (over != hovered_ || under != pointed_) {
                 hovered_ = over, pointed_ = std::move(under);
                 changed();
@@ -706,6 +718,10 @@ std::vector<spec::SemanticNode> SceneViewport::virtual_items(std::string_view pa
     std::vector<spec::SemanticNode> out;
     for (const Object& object : model_.objects)
         if (auto one = virtual_item(path, viewport::address_of(object.id))) out.push_back(std::move(*one));
+    // Of the object chosen, or of one a part of which is: each part that has a name, where parts are picked.
+    if (const Object* object = chosen(); object && props.picks == SceneViewportPicks::parts)
+        for (const std::string& name : parts_of(*object))
+            if (auto one = virtual_item(path, viewport::address_of(object->id, name))) out.push_back(std::move(*one));
     if (const Object* object = chosen(); object && props.handles && !object->hidden)
         for (const std::string_view name : {"x", "y", "z", "xy", "yz", "zx", "free"}) {
             if (props.tool != "translate" && name.size() == 2) continue;
@@ -720,12 +736,23 @@ std::optional<spec::SemanticNode> SceneViewport::virtual_item(std::string_view p
     spec::SemanticNode item;
     item.id = std::format("{}/{}", path, key);
     auto act = [&](std::string name, std::vector<std::pair<std::string, std::string>> args = {}) { item.actions.push_back({std::move(name), Effect::reversible, {}, {}, std::move(args)}); };
+    if (const auto part = viewport::parse_part(key)) {
+        const Object* object = model_.find(part->first);
+        const std::vector<std::string> parts = object ? parts_of(*object) : std::vector<std::string>{};
+        if (std::ranges::find(parts, part->second) == parts.end()) return std::nullopt;
+        item.role = Role::group;
+        item.name = part->second;
+        item.description = std::format("a part of `{}`", object->id);
+        item.states.set(State::selected, props.selected == key);
+        act("select");
+        return item;
+    }
     if (const auto id = viewport::parse_address(key)) {
         const Object* object = model_.find(*id);
         if (!object) return std::nullopt;
         item.role = Role::group;
         item.name = object->name.empty() ? object->id : object->name;
-        item.description = std::format("{}{}; at {:.3g}, {:.3g}, {:.3g}", object->builtin ? "a form" : "the owner's shape", object->hidden ? ", hidden" : "", object->position.x, object->position.y, object->position.z);
+        item.description = std::format("{}{}; at {:.3g}, {:.3g}, {:.3g}", object->builtin ? "a form" : object->given ? "a region with a thickness" : "the owner's shape", object->hidden ? ", hidden" : "", object->position.x, object->position.y, object->position.z);
         item.states.set(State::selected, props.selected == key);
         if (const auto at = position_of(key)) item.bounds = spec::Rect{box.x + at->x - 10, box.y + at->y - 10, 20, 20};
         if (props.disabled) item.states.set(State::disabled, true);
@@ -764,6 +791,10 @@ ActResult SceneViewport::act_item(ActContext& ctx, std::string_view key, std::st
         const Value* value = ctx.args.get(name);
         return value && value->is_number() ? std::optional<double>(value->as_double()) : std::nullopt;
     };
+    if (viewport::parse_part(key)) {
+        if (action == "select") return select(ctx, Value(std::string(key)));
+        return ActResult::fail(std::format("`{}` is no action of a part (select)", action));
+    }
     if (const auto id = viewport::parse_address(key)) {
         const Object& object = *model_.find(*id);
         if (action == "select") return select(ctx, Value(std::string(key)));

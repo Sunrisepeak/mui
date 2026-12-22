@@ -60,6 +60,8 @@ public:
 private:
     void read();
     void changed();
+    // What a view of the whole graph holds: found once for the graph as it is.
+    [[nodiscard]] graph::Bounds extent() const noexcept;
     [[nodiscard]] const graph::Graph& shown() const noexcept { return drag_.moving ? preview_ : graph_; }
     // Applies one edit, gives the graph out (the property, `edited`) and answers how it is taken back.
     ActResult edited(std::string what, std::string item, graph::Graph after, std::string undo_action, Value undo_args);
@@ -103,6 +105,7 @@ private:
     Hit                        hovered_;  // what is under the pointer
     bool                       laid_out_ = false;  // unplaced nodes have been placed
     bool                       held_ = false;      // the view is where `x`, `y` and `zoom` say (camera())
+    mutable std::optional<graph::Bounds> extent_;  // of the graph as it is (extent())
     mutable Size               drawn_{};
     mutable std::vector<parts::Label> labels_;
 };

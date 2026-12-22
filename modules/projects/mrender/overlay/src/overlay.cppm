@@ -124,24 +124,14 @@ void grid(mrender::DisplayList& list, const View& view, Viewport viewport, const
 // show at any size and at the display's rate, which a few hundred strokes cannot.
 void paint_grid(std::span<std::uint8_t> rgba, int width, int height, const View& view, const Grid& grid, const Depth& depth = {});
 
-// An instance's box (the mesh's own, moved by `world`): its twelve edges.
+// An outline's node, by the instance it is of.
 inline constexpr std::uint32_t outline_node_base = 0x7E000000;
 [[nodiscard]] constexpr std::uint32_t outline_node(Id id) noexcept {
     return outline_node_base + static_cast<std::uint32_t>(id & 0x00ffffff);
 }
-void outline_box(mrender::DisplayList& list, const View& view, Viewport viewport, const Mat4& world, const Box3& bounds,
-                 const LineStyle& style, const Depth& depth = {}, std::uint32_t node = 0);
-// The silhouette of what a mask marks (a pixel each, row after row from the top; nonzero is in): the pixel edges
-// between a marked pixel and one that is not (or the picture's edge), as one stroke `width` across, centred on
-// the edge — half of it inside.
-//
-// `window`: where the mask can be marked, a rectangle of pixels (`width` 0: the whole picture). Only it is looked
-// at — a silhouette of a small thing costs the window and not the picture — and the edges found are the same.
-struct Window {
-    int x = 0, y = 0, width = 0, height = 0;
-};
-void outline_mask(mrender::DisplayList& list, int width, int height, std::span<const std::uint8_t> mask, const Color& colour,
-                  float stroke_width = 2, std::uint32_t node = 0, Window window = {});
+// Closed ways through the world, as one line of `style`: what is chosen, round its silhouette or round one of its faces
+// (`mlibs.geom`'s `rims_of` gives them from the mesh that is drawn, so the line is as exact as the picture and as smooth).
+void outline(mrender::DisplayList& list, const View& view, Viewport viewport, std::span<const std::vector<Vec3>> ways, const LineStyle& style, const Depth& depth = {}, std::uint32_t node = 0);
 
 // Handles that move, turn or scale what is selected. They keep their size on the screen (`size` pixels from the
 // middle to the tip of an axis), and are `Part`s: a polyline or a quad to pick and draw.

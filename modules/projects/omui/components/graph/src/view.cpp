@@ -31,6 +31,7 @@ void GraphEditor::prop_changed(GraphEditorProp p) {
 graph::Direction GraphEditor::direction() const noexcept { return props.flow == "right" ? graph::Direction::right : graph::Direction::down; }
 
 void GraphEditor::read() {
+    extent_.reset();
     problem_.clear();
     drag_ = {};
     auto read_graph = graph::read(props.graph);
@@ -60,6 +61,7 @@ void GraphEditor::read() {
 }
 
 void GraphEditor::changed() {
+    extent_.reset();
     if (!attached()) return;
     services().invalidate_paint(node());
     services().invalidate_semantics(node());
@@ -77,7 +79,7 @@ Size GraphEditor::measure(MeasureContext&, std::optional<float> width, std::opti
 world::Camera GraphEditor::camera() const noexcept {
     const world::Camera given{.x = props.x, .y = props.y, .zoom = props.zoom > 1e-6 && std::isfinite(props.zoom) ? props.zoom : 1.0};
     if (held_ || props.x != 0 || props.y != 0 || props.zoom != 1) return given;
-    const graph::Bounds bounds = graph::bounds_of(graph_);
+    const graph::Bounds bounds = extent();
     if (bounds.empty() || drawn_.empty()) return given;
     return world::Camera::fit({bounds.low.x, bounds.low.y, bounds.high.x - bounds.low.x, bounds.high.y - bounds.low.y}, drawn_, 32, 0.05, 1);
 }
@@ -93,8 +95,13 @@ void GraphEditor::write_camera(const world::Camera& next) {
     changed();
 }
 
+graph::Bounds GraphEditor::extent() const noexcept {
+    if (!extent_) extent_ = graph::extent_of(graph_, direction());
+    return *extent_;
+}
+
 void GraphEditor::fit_view() {
-    const graph::Bounds bounds = graph::bounds_of(graph_);
+    const graph::Bounds bounds = extent();
     if (bounds.empty()) return;
     const world::WorldRect area{bounds.low.x, bounds.low.y, bounds.high.x - bounds.low.x, bounds.high.y - bounds.low.y};
     write_camera(world::Camera::fit(area, drawn_, 32, 0.05, 4));
@@ -117,7 +124,7 @@ std::optional<Point> GraphEditor::position_of(std::string_view address) const {
     }
     const graph::Edge* edge = g.edge(parsed->id);
     if (!edge) return std::nullopt;
-    return screen_of(graph::cubic_point(graph::edge_curve(g, *edge, direction()), 0.5));
+    return screen_of(graph::route_of(g, *edge, direction()).middle());
 }
 
 GraphEditor::Hit GraphEditor::hit(Point at) const {
@@ -144,7 +151,7 @@ GraphEditor::Hit GraphEditor::hit(Point at) const {
     std::optional<Hit> best;
     double nearest = reach;
     for (const graph::Edge& edge : g.edges)
-        if (const double away = graph::distance_to(graph::edge_curve(g, edge, direction()), point); away <= nearest) nearest = away, best = Hit{Hit::Kind::edge, edge.id, {}, false};
+        if (const double away = graph::distance_to(graph::route_of(g, edge, direction()), point); away <= nearest) nearest = away, best = Hit{Hit::Kind::edge, edge.id, {}, false};
     return best.value_or(Hit{});
 }
 
@@ -175,31 +182,35 @@ void GraphEditor::paint(PaintContext& ctx) const {
             }
     });
     std::size_t label = 0;
-    const auto say = [&](std::string words, std::string_view style, Point centre, Color colour, float width) {
+    // Words centred at a point; `aside` moves them further that way by their own width (a label beside a line).
+    const auto say = [&](std::string words, std::string_view style, Point centre, Color colour, float width, float aside = 0) {
         if (label >= labels_.size()) labels_.emplace_back();
         parts::Label& one = labels_[label++];
         one.set_style(std::string(style));
         one.set_max_lines(1);
         one.set_text(std::move(words));
         const Size size = one.measure(ctx.services, colour, width);
-        one.paint(ctx, {centre.x - size.width / 2, centre.y - size.height / 2}, colour);
+        one.paint(ctx, {centre.x - size.width / 2 + aside * size.width / 2, centre.y - size.height / 2}, colour);
     };
     const auto chosen = graph::parse_address(props.selected);
     const auto is_chosen = [&](Address::Kind kind, std::string_view id) { return chosen && chosen->kind == kind && chosen->id == id; };
     // What is marked as under the pointer: while an edge is drawn, where it would end.
     const Hit& under = drag_.connecting ? drag_.over : hovered_;
     const auto is_under = [&](Hit::Kind kind, std::string_view id) { return under.kind == kind && under.id == id; };
-    // Edges under the nodes: a cubic from the output to the input, an arrowhead at its end, its label at its middle.
+    // Edges under the nodes: each along its path, an arrowhead at its end, its label beside its middle.
     for (const graph::Edge& edge : g.edges) {
-        const auto curve = graph::edge_curve(g, edge, direction());
+        const graph::Route route = graph::route_of(g, edge, direction());
+        if (!route.count) continue;
         const bool on = is_chosen(Address::Kind::edge, edge.id), over = is_under(Hit::Kind::edge, edge.id);
         const Color colour = on ? accent : over ? ink : muted;
         ctx.part({.role = "edge", .id = graph::address_of({Address::Kind::edge, edge.id}), .reference = edge.id, .allocation = whole}, [&] {
             mrender::Path path;
-            path.move_to(screen_of(curve[0])).cubic_to(screen_of(curve[1]), screen_of(curve[2]), screen_of(curve[3]));
+            path.move_to(screen_of(route.pieces[0][0]));
+            for (const auto& curve : route.cubics()) path.cubic_to(screen_of(curve[1]), screen_of(curve[2]), screen_of(curve[3]));
             out.stroke_path(path, {.width = on || over ? 2.5f : 1.75f, .cap = mrender::LineCap::round, .join = mrender::LineJoin::round}, mrender::Paint::solid(colour));
-            // The arrowhead along the last stretch of the curve.
-            const Point tip = screen_of(curve[3]), back = screen_of(graph::cubic_point(curve, 0.95));
+            // The arrowhead along the last stretch.
+            const auto& last = route.pieces[route.count - 1];
+            const Point tip = screen_of(last[3]), back = screen_of(graph::cubic_point(last, 0.95));
             const float length = std::max(distance(tip, back), 1e-3f);
             const Point along{(tip.x - back.x) / length, (tip.y - back.y) / length}, side{-along.y, along.x};
             mrender::Path head;
@@ -210,12 +221,10 @@ void GraphEditor::paint(PaintContext& ctx) const {
             out.fill_path(head, mrender::FillRule::nonzero, mrender::Paint::solid(colour));
         });
         if (!edge.label.empty()) {
-            const Point middle = screen_of(graph::cubic_point(curve, 0.5));
-            // Two edges between the same pair of nodes run together: the one going back says its label under them.
-            const bool back = edge.from.node > edge.to.node &&
-                              std::ranges::any_of(g.edges, [&](const graph::Edge& other) { return other.from.node == edge.to.node && other.to.node == edge.from.node; });
+            const Point by = screen_of(route.label);
+            const float x = static_cast<float>(route.side.x), y = static_cast<float>(route.side.y);
             ctx.part({.role = "label", .reference = edge.id, .allocation = whole},
-                     [&] { say(edge.label, "caption", {middle.x, middle.y + (back ? 9.0f : -9.0f)}, on ? accent : muted, 160); });
+                     [&] { say(edge.label, "caption", {by.x + 9 * x, by.y + 9 * y}, on ? accent : muted, 160, x); });
         }
     }
     // The edge being drawn: from its output to the pointer, or to the input it would end at.

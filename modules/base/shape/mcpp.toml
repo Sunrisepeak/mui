@@ -1,0 +1,34 @@
+# mlibs.shape — a part drawn flat and given a thickness: a sketch with constraints and dimensions gives a region
+# (mlibs.geom's), regions are combined, a thickness makes the plate; faces keep their names when a dimension changes; measured
+# in closed form, shown through geom::Shape, written as STL, SVG and DXF. The smallest real use of the contracts a kernel of
+# solids would use later (D-417, D-418). Doubles with + − × ÷ √ and det:: only: the same bits everywhere.
+[package]
+namespace   = "mlibs"
+name        = "shape"
+version     = "0.1.0"
+description = "A part drawn flat and given a thickness: a constrained sketch, combined regions, a plate with named faces; measured, shown and written as STL, SVG and DXF"
+license     = "Apache-2.0"
+platforms   = ["linux", "macos", "windows", "emscripten"]
+repo        = "https://github.com/Sunrisepeak/mui"
+
+[package.metadata.openmui]
+maturity = "experimental"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "dependency: a constraint solver and file writers that the shared geometry, carried by every engine, does not (D-99); the part's users are the Meng Studio part plugin, the viewport and programs that cut or print (D-418)"
+reexports = ["mlibs.geom"]  # what its interface re-exports (lint module-closure): a part's region and shape are geom's
+kind = "module"
+agent = { library = "a part's sketch and steps: reached as operations of the Meng Studio part plugin" }
+
+[targets.mlibs-shape]
+kind = "lib"
+
+[build]
+sources  = ["src/*.cppm", "src/*.cpp"]
+cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
+
+[dependencies]
+mlibs.geom  = { path = "../geom" }
+mlibs.math  = { path = "../math" }
+mlibs.utils = { path = "../utils" }
+
+[dev-dependencies]
+mcpplibs.mtest = "0.11.7"

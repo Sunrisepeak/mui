@@ -85,7 +85,12 @@ struct Cuts {
     std::array<std::vector<double>, 3> at;
     Vec3d middle;                      // what the mesh's corners are given from
     bool  even = true;                 // not large in the picture: cut alike all over, one mesh for all that are seen from as far
-    friend bool operator==(const Cuts& one, const Cuts& other) noexcept { return one.even == other.even && one.middle == other.middle && one.at == other.at; }
+    // A sphere's poles: on its x (0), y (1) or z (2). The cuts crowd there; one that is large in the picture has them on the
+    // axis furthest from the way it is looked at, out of the view. Where a picture lies on it does not change.
+    std::uint8_t poles = 1;
+    friend bool operator==(const Cuts& one, const Cuts& other) noexcept {
+        return one.even == other.even && one.poles == other.poles && one.middle == other.middle && one.at == other.at;
+    }
 };
 [[nodiscard]] Cuts cuts_for(Form form, const Asked& asked);
 // The form's mesh cut there: positions less `middle`, normals, tangents and picture places, in clusters, each of one of

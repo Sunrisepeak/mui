@@ -89,7 +89,6 @@ static UTest cases{"mrender.mesh shapes", [] {
             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
             const geom::Drawn* now = shapes.places()[world.scene.find(1)->mesh].get();
             if (now != before) ++cuts, took.push_back(ms);
-            if (now != before) { const geom::Cuts cuts_probe = geom::cuts_for(geom::Form::sphere, {.eye = math::widened(under * (0.5f + clear)), .pixels = 1160, .nearest = clear * 1e-6}); std::println("PROBE clear {:.4f} {} triangles {:.2f} ms  unbounded {} x {}", clear, now->mesh.mesh.triangles(), ms, cuts_probe.at[0].size(), cuts_probe.at[1].size()); }
             before = now, most = std::max(most, now->mesh.mesh.triangles());
         }
         std::ranges::sort(took);

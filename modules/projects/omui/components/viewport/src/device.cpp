@@ -29,7 +29,7 @@ struct SceneViewport::OnDevice {
     std::optional<mrender::overlay::gpu::GridPass>  ground;
     std::optional<rhi::Texture>                     colour, depth, ids, deep;
     std::uint32_t                                   width = 0, height = 0;
-    std::vector<std::shared_ptr<const mlibs::geom::Drawn>> loaded;  // the meshes it holds, slot by slot
+    std::vector<std::shared_ptr<const mlibs::geom::Drawn>> loaded;  // the meshes it holds, place by place
     std::span<const mrender::mesh::Texture* const>  pictures;
     bool                                            textured = false;
     std::vector<float>                              depths;     // the last picture's depth, as the projection gives it
@@ -136,14 +136,17 @@ bool SceneViewport::draw_on_device(rhi::Device& device, int width, int height) c
         if (!made) return fail();
         on.ground.emplace(std::move(*made));
     }
-    // What it holds already stays; a mesh made for this view goes in its slot, before the frame that draws it.
+    // What it holds already stays; a mesh made for this view goes in its place, before the frame that draws it.
     rhi::CommandList list;
-    on.loaded.resize(slots_.size());
-    for (std::size_t slot = 0; slot < slots_.size(); ++slot)
-        if (slots_[slot] && on.loaded[slot] != slots_[slot]) {
-            if (!on.pass->load(list, static_cast<std::uint32_t>(slot), slots_[slot]->mesh)) return fail();
-            on.loaded[slot] = slots_[slot];
-        }
+    const auto places = shapes_.places();
+    on.loaded.resize(std::max(on.loaded.size(), places.size()));
+    for (std::size_t place = 0; place < on.loaded.size(); ++place) {
+        const auto now = place < places.size() ? places[place] : nullptr;
+        if (on.loaded[place] == now) continue;
+        if (!now) on.pass->unload(static_cast<std::uint32_t>(place));
+        else if (!on.pass->load(list, static_cast<std::uint32_t>(place), now->mesh)) return fail();
+        on.loaded[place] = now;
+    }
     const std::span<const mrender::mesh::Texture* const> pictures = source_ ? source_->textures : std::span<const mrender::mesh::Texture* const>{};
     if (!on.textured || on.pictures.data() != pictures.data() || on.pictures.size() != pictures.size()) {
         if (!pictures.empty() && !on.pass->load_textures(pictures)) return fail();
@@ -181,7 +184,7 @@ mrender::mesh::Targets SceneViewport::reference() const {
     mrender::scene::Extracted seen;
     mrender::scene::extract(world_, view, seen);
     mrender::mesh::Assets assets;
-    assets.meshes = meshes_;
+    assets.meshes = shapes_.meshes();
     assets.materials = materials_;
     if (source_) assets.textures = source_->textures;
     mrender::mesh::Options options = options_of_frame();

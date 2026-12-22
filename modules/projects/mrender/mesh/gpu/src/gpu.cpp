@@ -757,6 +757,12 @@ rhi::Result<void> Pass::load(rhi::CommandList& list, std::uint32_t which, const 
     return put(list, meshes_[which], mesh);
 }
 
+void Pass::unload(std::uint32_t which) noexcept {
+    if (which >= meshes_.size()) return;
+    drop(meshes_[which]);
+    meshes_[which] = {};
+}
+
 rhi::Result<void> Pass::load_surroundings(const Surroundings* surroundings) {
     static_cast<void>(device_->wait_idle());
     if (about_.sheet) device_->destroy(about_.sheet);

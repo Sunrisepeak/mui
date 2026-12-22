@@ -17,6 +17,7 @@ export module mrender.mesh;
 
 import std;
 export import mrender.scene;
+export import :shapes;
 
 export namespace mrender::mesh {
 

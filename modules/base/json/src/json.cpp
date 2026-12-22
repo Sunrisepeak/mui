@@ -9,6 +9,9 @@ namespace mlibs::json {
 
 namespace {
 
+constexpr std::string_view too_deep = "nested deeper than 512 levels";
+static_assert(max_depth == 512);
+
 // The module's own scanner (RFC 8259): it follows one pointer down and skips
 // everything else (locate, Scan), and checks the grammar as it goes — where it
 // stops, `failure` says why and `i` is the place.
@@ -157,7 +160,7 @@ struct Seek {
 
     // Skips the value at i.
     bool skip(int depth = 0) {
-        if (depth > 10000) return fail("nested deeper than 10,000 levels");
+        if (depth > max_depth) return fail(too_deep);
         space();
         if (i >= text.size()) return fail("a value is missing: the text ends");
         const char c = text[i];
@@ -272,6 +275,23 @@ struct Where {
         return false;
     }
 };
+
+// Where a text opens an object or an array past `depth` others, if it does: brackets in strings open nothing.
+std::optional<std::size_t> nested_past(std::string_view text, int depth) {
+    int open = 0;
+    bool quoted = false;
+    for (std::size_t at = 0; at < text.size(); ++at) {
+        const char c = text[at];
+        if (quoted) {
+            if (c == '\\') ++at;
+            else if (c == '"') quoted = false;
+        } else if (c == '"') quoted = true;
+        else if (c == '[' || c == '{') {
+            if (++open > depth) return at;
+        } else if (c == ']' || c == '}') --open;
+    }
+    return std::nullopt;
+}
 
 Place place_at(std::string_view text, std::size_t offset) {
     Place at;
@@ -510,6 +530,10 @@ std::expected<Document, Problem> Document::parse(std::string_view text, std::str
     Document out;
     out.file_ = std::move(file);
     out.text_ = std::string(text);
+    if (const auto deep = nested_past(out.text_, max_depth)) {
+        const Place at = place_at(out.text_, *deep);
+        return std::unexpected(Problem{out.file_, at.line, at.column, "", std::string(too_deep), ""});
+    }
     out.value_ = nlohmann::ordered_json::parse(out.text_, nullptr, false);
     if (out.value_.is_discarded()) {
         Where where;

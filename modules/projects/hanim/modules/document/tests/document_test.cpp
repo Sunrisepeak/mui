@@ -126,4 +126,24 @@ UTest cases{"hanim.document", [] {
                says(read.error(), "/emitters/1", "somewhere") && says(read.error(), "/look/bloom/radios", "not a field") && says(read.error(), "/program/each", "split"))
             << document::to_text(read.error());
     };
+
+    "steps one inside another without end are refused at their place, not run out of stack"_test = [] {
+        const auto times = [](std::string_view piece, int count) {
+            std::string out;
+            for (int n = 0; n < count; ++n) out += piece;
+            return out;
+        };
+        const auto nested = [&](int depth) {
+            return hanim::document::read(R"({"version":1,"objects":[{"id":"a","shape":{"circle":4},"fill":"#fff"}],"program":)" + times(R"({"do":"sequence","items":[)", depth) +
+                                             R"({"do":"pulse","object":"a"})" + times("]}", depth) + "}",
+                                         {});
+        };
+        for (const int depth : {100000, 200, 34}) {
+            const auto deep = nested(depth);
+            expect(!deep && hanim::document::to_text(deep.error()).contains("deep")) << depth << ": " << (deep ? "read" : hanim::document::to_text(deep.error()));
+        }
+        const auto most = nested(30);
+        expect(fatal(most.has_value())) << (most ? "" : hanim::document::to_text(most.error()));
+        expect(hanim::document::Player::open(*most).has_value());
+    };
 }};

@@ -295,4 +295,18 @@ static UTest reading{
                 expect(!loud && loud.error().front().message.contains("expand past"))
                     << "entities that multiply are refused";
             };
+
+        "groups one inside another without end are refused, not run out of stack"_test = [] {
+        const auto times = [](std::string_view piece, int count) {
+            std::string out;
+            for (int n = 0; n < count; ++n) out += piece;
+            return out;
+        };
+            const std::string head = R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">)";
+            const auto deep = svg::read(head + times("<g>", 50000) + times("</g>", 50000) + "</svg>");
+            expect(!deep && deep.error().front().message.contains("nested deeper")) << (deep ? "read" : deep.error().front().message);
+            // As deep as is allowed: read, and drawn.
+            const auto most = svg::read(head + times("<g>", 500) + R"(<rect width="5" height="5"/>)" + times("</g>", 500) + "</svg>");
+            expect(fatal(most.has_value())) << (most ? "" : most.error().front().message);
+        };
     }};

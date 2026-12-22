@@ -165,4 +165,24 @@ UTest cases{"json", [] {
         expect(json::merge(base.root(), ours.root(), ours.root()).edits.empty() && json::merge(base.root(), ours.root(), base.root()).edits.empty());
         expect(!json::apply(R"({"a":1})", std::vector<json::Edit>{{.kind = json::Edit::Kind::remove, .pointer = "/b", .index = 0, .value = {}}}).has_value());
     };
+
+    "nested without end: refused at its place, not run out of stack; as deep as is allowed, read, written and let go"_test = [] {
+        const auto times = [](std::string_view piece, int count) {
+            std::string out;
+            for (int n = 0; n < count; ++n) out += piece;
+            return out;
+        };
+        for (const std::string& text : {times("[", 200000), times("[", 200000) + times("]", 200000), times(R"({"a":)", 100000), times(R"([{"a":)", 100000) + "1" + times("}]", 100000)}) {
+            const auto document = json::Document::parse(text, "deep.json");
+            expect(!document && document.error().text().contains("deeper than 512 levels")) << (document ? "read" : document.error().text());
+            const auto scan = json::Scan::read(text, "deep.json");
+            expect(!scan && scan.error().text().contains("deeper than 512 levels")) << (scan ? "read" : scan.error().text());
+        }
+        const std::string deep = times("[", 512) + times("]", 512);
+        const auto document = json::Document::parse(deep, "deep.json");
+        expect(fatal(document.has_value())) << (document ? "" : document.error().text());
+        expect(eq(document->root().dump(), deep) && json::Scan::read(deep, "deep.json").has_value());
+        // A bracket in a string opens nothing.
+        expect(json::Document::parse(std::format(R"({{"text": "{}\"["}})", times("[", 2000)), "text.json").has_value());
+    };
 }};

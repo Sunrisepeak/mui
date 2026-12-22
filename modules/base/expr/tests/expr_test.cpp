@@ -169,4 +169,16 @@ static UTest cases{"mlibs.expr", [] {
         }
         expect(parsed > 1000) << parsed;
     };
+
+    "nested without end: parentheses, signs and calls are refused, not run out of stack"_test = [] {
+        const auto times = [](std::string_view piece, int count) {
+            std::string out;
+            for (int n = 0; n < count; ++n) out += piece;
+            return out;
+        };
+        for (const std::string& text : {times("(", 100000) + "1" + times(")", 100000), times("-", 100000) + "1", times("sin(", 50000) + "1" + times(")", 50000), "1" + times("+1", 100000)}) {
+            const auto parsed = parse(text);
+            expect(!parsed && parsed.error().message.contains("nested deeper")) << (parsed ? std::string("read") : parsed.error().message);
+        }
+    };
 }};

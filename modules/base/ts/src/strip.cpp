@@ -412,6 +412,7 @@ private:
         return {position_, previous_end_, blanks_.size(), writes_.size(), problems_.size(), imports_ ? imports_->size() : 0, token_, stopped_};
     }
     void restore(const State& state) {
+        if (too_deep_) return;  // read no further, whichever way it is taken
         position_ = state.position;
         previous_end_ = state.previous_end;
         blanks_.resize(state.blanks);
@@ -432,6 +433,21 @@ private:
         stopped_ = true;
         token_ = Token{Kind::end, source_.size(), source_.size(), true, false};
     }
+    // One more production inside another. A source from elsewhere may nest without end, and each level is a few calls on a
+    // thread's stack that may be 512 KB: past `most_levels` it is read no further.
+    static constexpr int most_levels = 400;
+    struct Level {
+        Stripper& stripper;
+        explicit Level(Stripper& of) : stripper(of) {
+            if (++of.levels_ <= most_levels) return;
+            of.fail("nested deeper than this reads: name a part of it");
+            of.too_deep_ = true;
+        }
+        ~Level() { --stripper.levels_; }
+        Level(const Level&) = delete;
+        Level& operator=(const Level&) = delete;
+    };
+
     void blank(std::size_t from, std::size_t to) {
         if (to > from) blanks_.emplace_back(from, to);
     }
@@ -475,6 +491,7 @@ private:
 
     // A type, from the current token to just past it (the caller blanks it).
     void type() {
+        const Level level(*this);
         if (function_type_ahead()) {
             function_type();
             return;
@@ -758,6 +775,7 @@ private:
     }
 
     void assignment(bool no_in = false, bool consequent = false) {
+        const Level level(*this);
         if (try_arrow(no_in, consequent, true)) return;
         if (is("yield")) {
             next();
@@ -804,6 +822,7 @@ private:
     }
 
     void unary() {
+        const Level level(*this);
         if (is("!") || is("~") || is("+") || is("-") || is("++") || is("--") || is("typeof") || is("void") ||
             is("delete")) {
             next();
@@ -1146,6 +1165,7 @@ private:
     }
 
     void binding() {
+        const Level level(*this);
         if (is("{"))
             object_literal();
         else if (is("["))
@@ -1319,6 +1339,7 @@ private:
     }
 
     void statement() {
+        const Level level(*this);
         const std::size_t start = token_.start;
         boundary_ = previous_end_;
         if (is("{")) {
@@ -1778,6 +1799,8 @@ private:
     std::size_t previous_end_ = 0;  // where the token before the current one ended
     Token token_;
     bool stopped_ = false;
+    bool too_deep_ = false;
+    int  levels_ = 0;
     bool in_extends_ = false;  // in the `extends` clause of a conditional type
     std::size_t boundary_ = 0;  // where the token before the current statement or member ended
     std::vector<std::pair<std::size_t, std::size_t>> blanks_;

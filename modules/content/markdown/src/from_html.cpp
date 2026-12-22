@@ -178,6 +178,7 @@ std::optional<Tag> read_tag(std::string_view html, std::size_t& at, Named named)
 constexpr std::array<std::string_view, 10> dropped_whole{"script", "style", "template", "iframe", "object", "embed", "noscript", "svg", "math", "head"};
 constexpr std::array<std::string_view, 21> containers{"div", "section", "article", "main", "header", "footer", "nav", "aside", "figure", "body", "html",
                                                       "details", "center", "dl", "form", "fieldset", "address", "hgroup", "search", "menu", "picture"};
+constexpr std::array<std::string_view, 4> nesting{"blockquote", "ul", "ol", "table"};
 constexpr std::array<std::string_view, 6> paragraphs{"p", "summary", "figcaption", "dt", "dd", "legend"};
 
 std::optional<Span> span_of(std::string_view name) {
@@ -283,6 +284,7 @@ private:
     Document&          doc_;
     Named              named_;  // the parser's table of named references (none: only those a serializer writes)
     std::vector<Frame> frames_;
+    int                passed_ = 0;  // the containers open that opened nothing
 
     Frame& top() { return frames_.back(); }
     Block& open_block(Kind kind) {
@@ -410,6 +412,12 @@ private:
             if (!tag.closing) open_block(Kind::heading).level = static_cast<std::uint8_t>(name[1] - '0');
             return;
         }
+        // Containers one inside another past `max_nesting` open nothing of their own, as in Markdown.
+        if (const bool nests = std::ranges::contains(nesting, name); nests || name == "li")
+            if (passed_ > 0 || (nests && !tag.closing && frames_.size() + 3 > max_nesting)) {
+                if (nests) passed_ += tag.closing ? -1 : 1;
+                return close_leaf();
+            }
         if (name == "blockquote") {
             close_leaf();
             if (tag.closing) pop_to({Kind::quote});

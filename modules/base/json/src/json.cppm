@@ -50,6 +50,10 @@ struct Problem {
     [[nodiscard]] std::string text() const;
 };
 
+// Objects and arrays one inside another in a text read here: a text from elsewhere may nest without end, and what reads it
+// afterwards goes down it a call a level, on a thread's stack that may be 512 KB.
+inline constexpr int max_depth = 512;
+
 // A text read in place by this module's own scanner — nothing built, no parser linked: for a program that reads a
 // few values of a small file and must stay small (omui-launch reads each runtime's runtime.json so). The text is
 // checked when it is read against RFC 8259's grammar (its bytes taken as they are: UTF-8 is not checked); malformed,
@@ -134,7 +138,7 @@ public:
     Document(const Document&) = delete;
     Document& operator=(const Document&) = delete;
 
-    // The text parsed; `file` names it in problems. Malformed text is one
+    // The text parsed; `file` names it in problems. One nested deeper than `max_depth` is refused. Malformed text is one
     // problem at its line and column.
     [[nodiscard]] static std::expected<Document, Problem> parse(std::string_view text, std::string file);
 

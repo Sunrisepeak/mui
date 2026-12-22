@@ -903,11 +903,47 @@ public:
             return result;
         }
         result.kind = found->first;
+        // Steps of steps are read here, in few words: the frames of this function are what a deep document takes of the stack.
+        switch (result.kind) {
+        case StepKind::sequence:
+        case StepKind::parallel:
+        case StepKind::stagger: several(value, where, objects, depth, name, result); return result;
+        case StepKind::loop: again(value, where, objects, depth, result); return result;
+        default: single(value, where, objects, depth, name, result); return result;
+        }
+    }
+
+    // The steps in `items`, one after another or at once.
+    void several(const Json& value, const std::string& where, const std::set<std::string>& objects, int depth, const std::string& name, StepSpec& result) {
+        const bool stagger = result.kind == StepKind::stagger;
+        if (stagger) keys(value, where, {"do", "items", "step"});
+        else keys(value, where, {"do", "items"});
+        if (stagger && value.contains("step")) result.step = seconds(number(value["step"], where + "/step", 0, 60).value_or(0.1));
+        if (!value.contains("items") || !value["items"].is_array() || value["items"].empty()) return problem(where, std::format("`{}` has its steps in `items`: [ … ]", name));
+        std::size_t index = 0;
+        for (const Json& item : value["items"]) result.items.push_back(step(item, inside(where, index++), objects, depth + 1));
+    }
+    static std::string inside(const std::string& where, std::size_t index) { return std::format("{}/items/{}", where, index); }
+
+    // One step, over and over.
+    void again(const Json& value, const std::string& where, const std::set<std::string>& objects, int depth, StepSpec& result) {
+        keys(value, where, {"do", "item", "count", "alternate"});
+        if (value.contains("count")) result.count = number(value["count"], where + "/count", 1, 1e6).value_or(1);
+        if (value.contains("alternate")) {
+            if (!value["alternate"].is_boolean()) problem(where + "/alternate", "true or false");
+            else result.alternate = value["alternate"].get<bool>();
+        }
+        if (!value.contains("item")) return problem(where, "a loop repeats one step, its `item`");
+        result.items.push_back(step(value["item"], where + "/item", objects, depth + 1));
+    }
+
+    // A step that is one thing done.
+    void single(const Json& value, const std::string& where, const std::set<std::string>& objects, int depth, const std::string& name, StepSpec& result) {
         // A text split into letters or words: the step each takes, one after another.
         if (const auto group = value.contains("object") && value["object"].is_string() ? groups.find(value["object"].get<std::string>()) : groups.end(); group != groups.end()) {
             if (result.kind == StepKind::morph || result.kind == StepKind::swap) {
                 problem(where, std::format("`{}` is of one shape: a text that is not split", name));
-                return result;
+                return;
             }
             Json one = value;
             result.kind = StepKind::stagger;
@@ -922,7 +958,7 @@ public:
                 result.items.push_back(std::move(made));
                 if (problems.size() > said) break;  // the same of every letter
             }
-            return result;
+            return;
         }
         if (value.contains("each")) problem(where + "/each", "`each` is how long after one another a text's letters take a step: its shape says `split`: \"letters\" or \"words\"");
         const auto object_of = [&](std::string_view key) {
@@ -959,39 +995,15 @@ public:
                 if (result.duration || result.ease) problem(where + "/spring", "a spring takes as long as it settles: no duration or ease with it");
             }
         };
-        const auto items = [&] {
-            if (!value.contains("items") || !value["items"].is_array() || value["items"].empty()) {
-                problem(where, std::format("`{}` has its steps in `items`: [ … ]", name));
-                return;
-            }
-            for (std::size_t index = 0; index < value["items"].size(); ++index)
-                result.items.push_back(step(value["items"][index], std::format("{}/items/{}", where, index), objects, depth + 1));
-        };
         switch (result.kind) {
         case StepKind::sequence:
         case StepKind::parallel:
-            keys(value, where, {"do", "items"});
-            items();
-            break;
         case StepKind::stagger:
-            keys(value, where, {"do", "items", "step"});
-            items();
-            if (value.contains("step")) result.step = seconds(number(value["step"], where + "/step", 0, 60).value_or(0.1));
-            break;
+        case StepKind::loop: break;  // steps of steps
         case StepKind::wait:
             keys(value, where, {"do", "duration"});
             if (!value.contains("duration")) problem(where, "a wait has a duration");
             timing();
-            break;
-        case StepKind::loop:
-            keys(value, where, {"do", "item", "count", "alternate"});
-            if (!value.contains("item")) problem(where, "a loop repeats one step, its `item`");
-            else result.items.push_back(step(value["item"], where + "/item", objects, depth + 1));
-            if (value.contains("count")) result.count = number(value["count"], where + "/count", 1, 1e6).value_or(1);
-            if (value.contains("alternate")) {
-                if (!value["alternate"].is_boolean()) problem(where + "/alternate", "true or false");
-                else result.alternate = value["alternate"].get<bool>();
-            }
             break;
         case StepKind::marker:
             keys(value, where, {"do", "name"});
@@ -1244,7 +1256,6 @@ public:
             break;
         }
         }
-        return result;
     }
 };
 

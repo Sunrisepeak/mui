@@ -94,6 +94,7 @@ struct Builder {
     Document*           doc = nullptr;
     std::size_t         base = 0;          // the parsed text's offset in the whole source
     std::vector<Block*> open;              // open blocks; only the innermost gains children
+    std::size_t         passed = 0;        // containers entered past `max_nesting`, which opened nothing
     bool                synthetic = false; // the innermost is a paragraph md4c does not report (tight list)
     bool                hashes = true;     // each block's hash as it closes (to_html's own parse needs none)
     std::vector<std::uint32_t> refs;       // the open spans' link indices
@@ -177,6 +178,8 @@ void Builder::pop() {
 
 namespace {
 
+constexpr bool container(MD_BLOCKTYPE type) { return type == MD_BLOCK_QUOTE || type == MD_BLOCK_UL || type == MD_BLOCK_OL || type == MD_BLOCK_LI; }
+
 int enter_block(MD_BLOCKTYPE type, void* detail, void* user) {
     auto& B = *static_cast<Builder*>(user);
     if (type == MD_BLOCK_DOC) {
@@ -184,6 +187,9 @@ int enter_block(MD_BLOCKTYPE type, void* detail, void* user) {
         return 0;
     }
     B.end_synthetic();
+    // Containers one inside another past `max_nesting` open nothing of their own: what they hold is the innermost kept
+    // one's (a text from elsewhere may nest without end, and a document is walked a call a level).
+    if (container(type) && (B.passed > 0 || (type != MD_BLOCK_LI && B.open.size() + 1 > max_nesting))) return ++B.passed, 0;  // (a list kept keeps its items)
     switch (type) {
         case MD_BLOCK_QUOTE: B.push(Kind::quote); break;
         case MD_BLOCK_UL: {
@@ -247,6 +253,7 @@ int leave_block(MD_BLOCKTYPE type, void*, void* user) {
     auto& B = *static_cast<Builder*>(user);
     B.end_synthetic();
     if (type == MD_BLOCK_DOC) return 0;
+    if (container(type) && B.passed > 0) return --B.passed, 0;
     B.pop();
     return 0;
 }

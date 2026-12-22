@@ -355,18 +355,20 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
                 if (gone <= 0) continue;
                 const double way = std::clamp(gone / std::max(flow.duration - late, 1e-6), 0.0, 1.0);
                 const double round = turn * one.b, high = 2 * one.a - 1, across = std::sqrt(std::max(0.0, 1 - high * high));
-                const Vec3 out = normalized(normalized(off) + at(across * det::cos(round), high, across * det::sin(round)) * 0.7f);
+                // One in three a spark: farther, brighter, burning to its end. The rest is dust: it keeps more of its own colour,
+                // is soon stopped and soon gone.
+                const bool spark = one.u + one.v < 0.82;
+                // Away from the blow, and every way: a body bursts, it is not blown to one side.
+                const Vec3 out = normalized(normalized(off) * 0.75f + at(across * det::cos(round), high, across * det::sin(round)));
                 // Slowed by the air: as far as its speed carries it in 0.55 of a second, and no farther.
-                const double carried = 0.55 * (1 - det::exp(-gone / 0.55)), speed = std::max(0.0, burst.speed + burst.spread * (2 * one.u - 1));
+                const double carried = 0.55 * (1 - det::exp(-gone / 0.55)), speed = std::max(0.0, burst.speed + burst.spread * (2 * one.u - 1)) * (spark ? 0.8 + 0.9 * one.b : 0.55);
                 now_.at[point] = now_.at[point] + out * static_cast<float>(speed * carried) + at(0, -0.5 * burst.gravity * gone * gone, 0);
                 now_.out[point] = Vec3{};
                 const auto left = static_cast<float>((1 - way) * (1 - way));
                 shade_[point] += (1 - shade_[point]) * std::min(1.0f, static_cast<float>(gone * 12));
-                // One in three a spark, bright to its end; the rest dust that dies at once.
-                const bool spark = one.u + one.v < 0.82;
-                lit[point] *= spark ? 2.2f * left : left * left * left * left;
-                hot[point] = burst.color ? std::min(1.0f, static_cast<float>(gone * 10)) : 0.0f;
-                young[point] = left * left * left;
+                lit[point] *= spark ? 3.4f * left : left * left * left;
+                hot[point] = burst.color ? std::min(spark ? 1.0f : 0.45f, static_cast<float>(gone * 10)) : 0.0f;
+                young[point] = spark ? left * left : left * left * left;
             }
             now_.closed = false, now_.body = nullptr;
             continue;

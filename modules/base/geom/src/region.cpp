@@ -128,8 +128,10 @@ int step(double begin, double end, double level) noexcept {
     if (end <= level && level < begin) return -1;
     return 0;
 }
+}  // namespace
+
 // The crossings of the way to the right of `place` by one edge.
-int right_of(Vec2d from, const Edge& edge, Vec2d place) noexcept {
+int edges::right_of(Vec2d from, const Edge& edge, Vec2d place) noexcept {
     switch (edge.kind) {
     case Edge::Kind::line: {
         const int counted = step(from.y, edge.to.y, place.y);
@@ -198,6 +200,8 @@ int right_of(Vec2d from, const Edge& edge, Vec2d place) noexcept {
     }
     return out;
 }
+
+namespace {
 
 // What an edge adds to the integrals over a region, by Green's theorem: of ½(x dy − y dx), ½x² dy and −½y² dx.
 struct Sums {

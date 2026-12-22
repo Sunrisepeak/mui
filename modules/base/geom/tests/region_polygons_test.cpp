@@ -1,0 +1,331 @@
+// `combine(Region, Region, …)` held to the polygon combining of the feature `outline` over 24,000 seeded cases: 6,000 pairs,
+// each the four ways. The pairs are the ones that break such code — edges shared whole and in part, arcs of one circle over
+// one another, tangent circles, an edge through the other's corner, lines a hair from parallel, a contour equal to another,
+// holes that touch, results combined again — at sizes from 10⁻³ to 10⁴. Each result: closed bit for bit (`check`), no two
+// of its edges crossing, its area the polygons' within what flattening and floats leave, and the four ways adding up.
+import std;
+import mlibs.geom;
+import mlibs.geom.outline;
+import mlibs.math;
+import mcpplibs.mtest;
+
+using namespace mcpplibs::mtest;
+namespace geom = mlibs::geom;
+using geom::Combine, geom::Contour, geom::Edge, geom::Region, mlibs::math::Vec2d;
+
+namespace {
+
+constexpr double pi = std::numbers::pi;
+
+struct Random {
+    mlibs::math::SplitMix64 stream;
+    std::uint64_t bits() { return stream.next(); }
+    int    below(int count) { return static_cast<int>(bits() % static_cast<std::uint64_t>(count)); }
+    double share() { return mlibs::math::unit53(bits()); }
+    double between(double low, double high) { return low + (high - low) * share(); }
+};
+
+Edge line(Vec2d to, std::uint32_t part = 0) { return {.kind = Edge::Kind::line, .to = to, .part = part}; }
+Region polygon(std::vector<Vec2d> corners, const std::string& name) {
+    Contour contour{corners.front(), {}};
+    for (std::size_t at = 1; at < corners.size(); ++at) contour.edges.push_back(line(corners[at]));
+    contour.edges.push_back(line(corners.front()));
+    return {{std::move(contour)}, {name}};
+}
+// A slice of a circle from `begin`, `span` of it (in twelfths of a turn), closed through the middle or straight across.
+Region slice(Vec2d middle, double radius, int begin, int span, bool through_middle, const std::string& name) {
+    const auto at = [&](int twelfths) {
+        const double angle = pi / 6 * twelfths;
+        return middle + Vec2d{std::cos(angle), std::sin(angle)} * radius;
+    };
+    const Vec2d start = at(begin), end = at(begin + span);
+    Contour contour{start, {{.kind = Edge::Kind::arc, .to = end, .first = middle, .part = 0}}};
+    if (through_middle) contour.edges.push_back(line(middle));
+    contour.edges.push_back(line(start));
+    return {{std::move(contour)}, {name}};
+}
+Region with_hole(Region region, const Region& hole) {
+    auto out = geom::combine(region, hole, Combine::subtract);
+    return out ? std::move(*out) : region;
+}
+
+// Whole numbers: edges fall on one another and circles touch.
+Region on_grid(Random& random, const std::string& name) {
+    const double x = random.below(10), y = random.below(10);
+    Region out = random.below(2) ? geom::rectangle({x, y}, {x + 1 + random.below(7), y + 1 + random.below(7)}) : geom::disc({x, y}, 1 + random.below(5), name);
+    if (random.below(3) == 0) out = with_hole(std::move(out), geom::disc({x + random.below(4), y + random.below(4)}, 1 + random.below(3), name + "-hole"));
+    return out;
+}
+// The pair of one kind of trouble.
+std::pair<Region, Region> pair_of(int kind, Random& random) {
+    switch (kind) {
+    case 0: return {on_grid(random, "a"), on_grid(random, "b")};
+    case 1: {  // one side shared, in whole or in part
+        const double y = random.below(6), height = 1 + random.below(5), other_y = random.below(8), other_height = 1 + random.below(5);
+        return {geom::rectangle({0, y}, {4, y + height}), geom::rectangle({random.below(2) ? 4.0 : 0.0, other_y}, {random.below(2) ? 8.0 : 9.0, other_y + other_height})};
+    }
+    case 2: {  // arcs of one circle over one another
+        const Vec2d middle{static_cast<double>(random.below(5)), static_cast<double>(random.below(5))};
+        const double radius = 1 + random.below(4);
+        Region one = slice(middle, radius, random.below(12), 1 + random.below(10), random.below(2), "a");
+        Region other = random.below(5) == 0 ? geom::disc(middle, radius, "b") : slice(middle, radius, random.below(12), 1 + random.below(10), random.below(2), "b");
+        return {std::move(one), std::move(other)};
+    }
+    case 3: {  // circles that touch, outside one another or within
+        const std::array<Vec2d, 6> ways{{{1, 0}, {0, 1}, {0.6, 0.8}, {-0.8, 0.6}, {-1, 0}, {0.28, -0.96}}};
+        const Vec2d way = ways[static_cast<std::size_t>(random.below(6))];
+        const double first = 1 + random.below(5), second = 1 + random.below(5);
+        const double far = random.below(2) ? first + second : std::abs(first - second);
+        const Vec2d middle{static_cast<double>(random.below(7)), static_cast<double>(random.below(7))};
+        Region one = geom::disc(middle, first, "a");
+        if (random.below(3) == 0) one = with_hole(geom::rectangle(middle - Vec2d{9, 9}, middle + Vec2d{9, 9}), one);
+        return {std::move(one), geom::disc(middle + way * far, second, "b")};
+    }
+    case 4: {  // an edge through the other's corner
+        const Vec2d corner{static_cast<double>(2 + random.below(4)), static_cast<double>(2 + random.below(4))};
+        const Vec2d way{static_cast<double>(1 + random.below(3)), static_cast<double>(random.below(7) - 3)};
+        const Vec2d aside{static_cast<double>(random.below(9) - 4), static_cast<double>(1 + random.below(5))};
+        Region other = polygon({corner - way * (1 + random.below(2)), corner + way * (1 + random.below(2)), corner + aside}, "b");
+        return {geom::rectangle({0, 0}, corner), std::move(other)};
+    }
+    case 5: {  // lines a hair from parallel
+        const std::array<double, 5> hairs{1e-12, 1e-10, 1e-8, 1e-6, 1e-3};
+        const auto hair = [&] { return hairs[static_cast<std::size_t>(random.below(5))] * (random.below(2) ? 10 : -10); };
+        Region other = polygon({{static_cast<double>(random.below(3)), hair()}, {10 + static_cast<double>(random.below(3) - 1), hair()}, {10 + hair(), 6 + static_cast<double>(random.below(3))}, {hair(), 6}}, "b");
+        return {geom::rectangle({0, 0}, {10, 6}), std::move(other)};
+    }
+    case 6: {  // the same contour again: as it was, the other way round, or with its sides cut in two
+        Region one = on_grid(random, "a");
+        Region other = one;
+        for (std::string& name : other.parts) name += "-again";
+        if (random.below(2))
+            for (Contour& contour : other.contours) {
+                Contour back{contour.from, {}};
+                for (std::size_t at = contour.edges.size(); at-- > 0;) {
+                    const Vec2d from = at ? contour.edges[at - 1].to : contour.from;
+                    Edge edge = geom::piece_of(from, contour.edges[at], 1, 0);
+                    edge.to = from;
+                    back.edges.push_back(edge);
+                }
+                contour = std::move(back);
+            }
+        if (random.below(2))
+            for (Contour& contour : other.contours) {
+                Contour cut{contour.from, {}};
+                Vec2d from = contour.from;
+                for (const Edge& edge : contour.edges) {
+                    const double share = random.below(2) ? 0.5 : 0.25;
+                    const Vec2d middle = geom::point_at(from, edge, share);
+                    cut.edges.push_back(geom::piece_of(from, edge, 0, share));
+                    cut.edges.back().to = middle;
+                    cut.edges.push_back(geom::piece_of(from, edge, share, 1));
+                    cut.edges.back().to = edge.to;
+                    from = edge.to;
+                }
+                contour = std::move(cut);
+            }
+        return {std::move(one), std::move(other)};
+    }
+    case 7: {  // holes that touch the edge and one another
+        const double r = 1 + random.below(3);
+        Region plate = geom::rectangle({0, 0}, {12, 8});
+        plate = with_hole(plate, geom::disc({r, static_cast<double>(2 + random.below(5))}, r, "h"));
+        plate = with_hole(plate, geom::disc({static_cast<double>(2 + random.below(9)), 8 - r}, r, "i"));
+        plate = with_hole(plate, geom::rectangle({static_cast<double>(random.below(9)), 0}, {static_cast<double>(9 + random.below(4)), 2}));
+        return {std::move(plate), random.below(2) ? geom::disc({static_cast<double>(random.below(13)), static_cast<double>(random.below(9))}, r, "b") : on_grid(random, "b")};
+    }
+    case 8: {  // in general place: turned quadrilaterals, discs, curves
+        const auto one = [&](const std::string& name) {
+            const Vec2d at{random.between(0, 10), random.between(0, 10)};
+            const int sort = random.below(3);
+            if (sort == 0) return geom::disc(at, random.between(0.5, 5), name);
+            const double turn = random.between(0, 2 * pi);
+            std::vector<Vec2d> corners;
+            for (int corner = 0; corner < 4; ++corner) {
+                const double angle = turn + pi / 2 * corner + random.between(-0.5, 0.5), far = random.between(1, 6);
+                corners.push_back(at + Vec2d{std::cos(angle), std::sin(angle)} * far);
+            }
+            Region out = polygon(corners, name);
+            if (sort == 2) {
+                Edge& bent = out.contours[0].edges[1];
+                const Vec2d from = out.contours[0].edges[0].to;
+                bent = {.kind = random.below(2) ? Edge::Kind::quadratic : Edge::Kind::cubic, .to = bent.to,
+                        .first = from + Vec2d{random.between(-2, 2), random.between(-2, 2)}, .second = bent.to + Vec2d{random.between(-2, 2), random.between(-2, 2)}};
+            }
+            return out;
+        };
+        return {one("a"), one("b")};
+    }
+    default: {  // what came of combining, combined again
+        Region one = on_grid(random, "a"), other = on_grid(random, "c");
+        for (int round = 0; round < 2; ++round)
+            if (auto out = geom::combine(one, on_grid(random, std::format("a{}", round)), static_cast<Combine>(random.below(4))); out && !out->contours.empty()) one = std::move(*out);
+        return {std::move(one), std::move(other)};
+    }
+    }
+}
+
+// The region at `scale` times the size, `shift` away.
+Region moved(Region region, double scale, Vec2d shift) {
+    const auto place = [&](Vec2d at) { return at * scale + shift; };
+    for (Contour& contour : region.contours) {
+        contour.from = place(contour.from);
+        for (Edge& edge : contour.edges) edge.to = place(edge.to), edge.first = place(edge.first), edge.second = place(edge.second);
+    }
+    return region;
+}
+double extent(const Region& one, const Region& other, Vec2d& low) {
+    Vec2d high{-1e300, -1e300};
+    low = {1e300, 1e300};
+    for (const Region* region : {&one, &other})
+        for (const Contour& contour : region->contours) {
+            Vec2d from = contour.from;
+            for (const Edge& edge : contour.edges) {
+                for (const double t : {0.0, 0.25, 0.5, 0.75}) {
+                    const Vec2d at = geom::point_at(from, edge, t);
+                    low = {std::min(low.x, at.x), std::min(low.y, at.y)}, high = {std::max(high.x, at.x), std::max(high.y, at.y)};
+                }
+                from = edge.to;
+            }
+        }
+    return std::max({high.x - low.x, high.y - low.y, 1e-300});
+}
+// The region as polygons of floats, from `origin`, no further than `within` from it; and how long its edges are.
+geom::PathData flattened(const Region& region, Vec2d origin, double within, double& length) {
+    geom::PathData out;
+    for (const Contour& contour : region.contours) {
+        Vec2d from = contour.from;
+        const auto add = [&](geom::PathVerb verb, Vec2d at) {
+            out.verbs.push_back(verb);
+            out.points.push_back({static_cast<float>(at.x - origin.x), static_cast<float>(at.y - origin.y)});
+        };
+        add(geom::PathVerb::move, from);
+        for (std::size_t index = 0; index < contour.edges.size(); ++index) {
+            const Edge& edge = contour.edges[index];
+            length += geom::length(contour, index);
+            int pieces = 1;
+            if (edge.kind == Edge::Kind::arc) {
+                const double radius = *geom::radius(contour, index), sweep = geom::length(contour, index) / radius;
+                pieces = 1 + static_cast<int>(sweep / std::sqrt(8 * within / radius));
+            } else if (edge.kind != Edge::Kind::line) {
+                pieces = 1 + static_cast<int>(std::sqrt(geom::length(contour, index) / within));
+            }
+            for (int piece = 1; piece <= pieces; ++piece) add(geom::PathVerb::line, geom::point_at(from, edge, static_cast<double>(piece) / pieces));
+            from = edge.to;
+        }
+        out.verbs.push_back(geom::PathVerb::close);
+    }
+    return out;
+}
+// Two of its edges cross: they meet somewhere that is an end of neither, and not alongside.
+bool crosses(const Region& region, double within) {
+    struct Placed {
+        Vec2d from;
+        Edge  edge;
+    };
+    std::vector<Placed> all;
+    for (const Contour& contour : region.contours) {
+        Vec2d from = contour.from;
+        for (const Edge& edge : contour.edges) all.push_back({from, edge}), from = edge.to;
+    }
+    const auto distance = [](Vec2d one, Vec2d other) { return std::hypot(one.x - other.x, one.y - other.y); };
+    for (std::size_t one = 0; one < all.size(); ++one)
+        for (std::size_t other = one + 1; other < all.size(); ++other) {
+            const auto &[from, edge] = all[one];
+            const auto &[start, next] = all[other];
+            for (const geom::Meeting& meeting : geom::meetings(from, edge, start, next, within)) {
+                const bool end_of_one = distance(meeting.at, from) <= 16 * within || distance(meeting.at, edge.to) <= 16 * within;
+                const bool end_of_other = distance(meeting.at, start) <= 16 * within || distance(meeting.at, next.to) <= 16 * within;
+                if (end_of_one && end_of_other) continue;
+                const Vec2d way = geom::direction_at(from, edge, meeting.one), other_way = geom::direction_at(start, next, meeting.other);
+                const double sine = std::abs(way.x * other_way.y - way.y * other_way.x) / std::max(std::hypot(way.x, way.y) * std::hypot(other_way.x, other_way.y), 1e-300);
+                if (sine > 1e-3) return true;
+            }
+            // The same stretch twice.
+            const Vec2d middle = geom::point_at(from, edge, 0.5), other_middle = geom::point_at(start, next, 0.5);
+            if (distance(middle, other_middle) <= within) return true;
+        }
+    return false;
+}
+
+struct Tally {
+    std::size_t cases = 0, refused = 0, broken = 0, crossed = 0, off = 0, unbalanced = 0;
+    double      worst = 0;  // of the area's distance from the polygons', as a share of what is left to them
+};
+
+void hold(const Region& one, const Region& other, double scale, Tally& tally, std::string_view what) {
+    Vec2d low;
+    const double size = extent(one, other, low), fine = 2e-5 * size;
+    double length = 0;
+    const geom::PathData first = flattened(one, low, fine, length), second = flattened(other, low, fine, length);
+    const double left = length * (fine + 4e-7 * size) + 1e-9 * size * size;
+    std::array<double, 4> area{};
+    bool all = true;
+    for (const Combine how : {Combine::unite, Combine::subtract, Combine::intersect, Combine::exclude}) {
+        ++tally.cases;
+        const auto out = geom::combine(one, other, how);
+        const auto report = [&](std::string_view why) {
+            if (tally.refused + tally.broken + tally.crossed + tally.off + tally.unbalanced <= 6) std::println("    {} {} at {:g}: {}", what, geom::name_of(how), scale, why);
+        };
+        if (!out) {
+            ++tally.refused, all = false, report(out.error());
+            continue;
+        }
+        if (const auto checked = geom::check(*out); !checked) ++tally.broken, report(checked.error());
+        // (At the fineness `combine` tells places apart: a ten thousand millionth of the size.)
+        if (crosses(*out, 1e-10 * size)) ++tally.crossed, report("two edges cross");
+        area[static_cast<std::size_t>(how)] = geom::area(*out);
+        const auto polygons = geom::combine(first.view(), second.view(), how, geom::FillRule::even_odd, {.tolerance = static_cast<float>(fine), .grid = 1e-7 * size});
+        if (!polygons) continue;
+        const double reference = geom::enclosed_area(polygons->path.view(), geom::FillRule::even_odd, static_cast<float>(fine));
+        const double apart = std::abs(area[static_cast<std::size_t>(how)] - reference);
+        tally.worst = std::max(tally.worst, apart / left);
+        if (apart > left) ++tally.off, report(std::format("area {:.12g}, the polygons' {:.12g}", area[static_cast<std::size_t>(how)], reference));
+    }
+    if (!all) return;
+    // (Contours that cross themselves, as some of the curved ones here do, are measured as `combine` draws them.)
+    const auto whole = [](const Region& region) {
+        const auto drawn = geom::combine(region, {}, Combine::unite);
+        return drawn ? geom::area(*drawn) : 0;
+    };
+    const double a = whole(one), b = whole(other), allowed = 1e-8 * size * size;
+    const auto [unite, subtract, intersect, exclude] = area;
+    if (std::abs(unite + intersect - a - b) > allowed || std::abs(subtract - (a - intersect)) > allowed || std::abs(exclude - (unite - intersect)) > allowed) {
+        ++tally.unbalanced;
+        if (tally.unbalanced <= 4) std::println("    {} at {:g}: the four ways do not add up: {} {} {} {} of {} {}", what, scale, unite, subtract, intersect, exclude, a, b);
+    }
+}
+
+}  // namespace
+
+static UTest cases{"mlibs.geom region and polygons", [] {
+
+    "24,000 seeded cases agree with the polygons, stay closed and do not cross"_test = [] {
+        const std::array<std::string_view, 10> kinds{"grid", "shared side", "one circle", "tangent circles", "through a corner", "near parallel", "the same again", "touching holes", "general", "again"};
+        const std::array<double, 7> scales{1e-3, 1e-2, 0.37, 1, 25, 1e3, 1e4};
+        std::array<Tally, 10> tallies;
+        for (int round = 0; round < 6000; ++round) {
+            Random random{{static_cast<std::uint64_t>(round) * 0x2545f4914f6cdd1dull + 12345}};
+            const int kind = round % 10;
+            auto [one, other] = pair_of(kind, random);
+            const double scale = scales[static_cast<std::size_t>(random.below(7))];
+            const Vec2d shift = random.below(3) == 0 ? Vec2d{random.between(-20, 20) * scale, random.between(-20, 20) * scale} : Vec2d{};
+            const Region first = moved(one, scale, shift), second = moved(other, scale, shift);
+            if (!geom::check(first) || !geom::check(second)) continue;
+            hold(first, second, scale, tallies[static_cast<std::size_t>(kind)], std::format("{} #{}", kinds[static_cast<std::size_t>(kind)], round));
+        }
+        Tally all;
+        for (std::size_t kind = 0; kind < 10; ++kind) {
+            const Tally& tally = tallies[kind];
+            std::println("    {:<18} {:>5} cases: {} refused, {} open, {} crossing, {} off the polygons, {} not adding up; {:.3f} of what is left to them", kinds[kind], tally.cases, tally.refused, tally.broken, tally.crossed,
+                         tally.off, tally.unbalanced, tally.worst);
+            all.cases += tally.cases, all.refused += tally.refused, all.broken += tally.broken, all.crossed += tally.crossed, all.off += tally.off, all.unbalanced += tally.unbalanced;
+        }
+        expect(all.cases >= 20000u) << all.cases;
+        expect(eq(all.refused, std::size_t{0}));
+        expect(eq(all.broken, std::size_t{0}));
+        expect(eq(all.crossed, std::size_t{0}));
+        expect(eq(all.off, std::size_t{0}));
+        expect(eq(all.unbalanced, std::size_t{0}));
+    };
+}};

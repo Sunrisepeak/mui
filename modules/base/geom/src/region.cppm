@@ -68,7 +68,8 @@ struct Region {
 // hole in it clockwise. The same regions give the same bits. Refused: a region `check` refuses.
 [[nodiscard]] std::expected<Region, std::string> combine(const Region& first, const Region& second, Combine how);
 
-// Measured on the edges themselves: a circle's area is πr², to a double's figures.
+// Measured on the edges themselves: a circle's area is πr², to a double's figures. For contours that do not cross
+// themselves or one another, as `combine` gives them (a region that does: `combine` it with an empty one first).
 [[nodiscard]] double length(const Contour& contour, std::size_t edge);
 [[nodiscard]] double area(const Region& region);
 [[nodiscard]] Vec2d  centroid(const Region& region);
@@ -117,6 +118,8 @@ struct Extent {
 };
 [[nodiscard]] Extent extent_of(Vec2d from, const Edge& edge) noexcept;
 [[nodiscard]] Extent extent_of(const Contour& contour) noexcept;
+// Whether the edge crosses the way from the place toward +x, and which way: +1 going up, −1 going down, 0 not.
+[[nodiscard]] int right_of(Vec2d from, const Edge& edge, Vec2d place) noexcept;
 // The place of the edge nearest a point, and how far it is.
 [[nodiscard]] std::pair<double, double> nearest(Vec2d from, const Edge& edge, Vec2d place) noexcept;
 // How often the contour goes round the place, signed (by the way it goes: counter-clockwise +1).

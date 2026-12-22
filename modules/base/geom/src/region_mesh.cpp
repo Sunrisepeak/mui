@@ -11,18 +11,19 @@ module mlibs.geom.api;
 import std;
 import mlibs.math;
 import mlibs.message;
+import :region_cut;
 import :region_triangles;
 
 namespace mlibs::geom {
 
-namespace {
-
 namespace det = mlibs::math::det;
+
+namespace cutting {
 
 double along(Vec3d one, Vec3d other) noexcept { return one.x * other.x + one.y * other.y + one.z * other.z; }
 double long_of(Vec3d vector) noexcept { return std::sqrt(along(vector, vector)); }
 Vec3d times(Vec3d vector, Vec3d by) noexcept { return {vector.x * by.x, vector.y * by.y, vector.z * by.z}; }
-Vec3d turned(const mlibs::math::Quat& by, Vec3d vector) noexcept {
+Vec3d rotated(const mlibs::math::Quat& by, Vec3d vector) noexcept {
     const Vec3d axis{by.x, by.y, by.z};
     const auto cross = [](Vec3d one, Vec3d other) { return Vec3d{one.y * other.z - one.z * other.y, one.z * other.x - one.x * other.z, one.x * other.y - one.y * other.x}; };
     const Vec3d twice = cross(axis, vector) * 2.0;
@@ -34,38 +35,6 @@ double half_of(double wanted) noexcept {
     while (step > wanted && step > 0x1p-40) step *= 0.5;
     return step;
 }
-
-// One edge of the region, ready to be cut: a rim of the faces and the foot of a wall.
-struct Rim {
-    Vec2d         from;
-    Edge          edge;
-    std::uint32_t part = 0;       // the shape's: the region's plus the two faces
-    double        length = 0;
-    double        bend = 0;       // how much its way changes at most, per square of `t`; 0: straight
-    double        radius = 0, sweep = 0;  // an arc's
-    double        out = 1;        // where matter is: +1 the outward side is to the right of the way along it, −1 to the left
-    int           pieces = 1;     // as few as it is ever cut into, a power of two
-    std::vector<double> always;   // places it is cut at in every view: where it touches another
-};
-
-struct PlateCuts {
-    std::vector<std::vector<double>> at;    // each side's places, 0 to 1
-    std::vector<double>              up;    // the walls', 0 to 1 of the thickness
-    std::vector<Vec2d>               more;  // the faces' own places near the eye
-    Vec3d                            middle;
-    bool                             even = true;
-    friend bool operator==(const PlateCuts& one, const PlateCuts& other) noexcept {
-        return one.even == other.even && one.middle == other.middle && one.up == other.up && one.at == other.at && one.more == other.more;
-    }
-};
-
-struct Plate {
-    Region            region;
-    double            thickness = 0;
-    std::vector<Rim> rims;
-    std::vector<std::size_t> begins;  // the first side of each contour, and the count of them
-    Vec2d             low, high;
-};
 
 // The largest power of two no more than a number above 0 (exact: the number's own exponent).
 double power_below(double value) noexcept {
@@ -147,23 +116,15 @@ void tidy(std::vector<double>& places) {
     places.erase(same.begin(), same.end());
 }
 
-// What of the view an edge's cuts need: which faces show, and the eye in the shape's own axes, sized and not.
-struct View {
-    const Asked& asked;
-    Vec3d        size, eye, own;  // the sizes, not signed; the eye in the sized shape's axes; the eye in the shape's own
-    std::vector<Bounding> bounds;
-    bool         top = true, bottom = true;
-};
-
 View view_of(const Asked& asked, double thickness) {
     const Vec3d size{std::max(std::abs(asked.size.x), 1e-300), std::max(std::abs(asked.size.y), 1e-300), std::max(std::abs(asked.size.z), 1e-300)};
     const mlibs::math::Quat back{-asked.turn.x, -asked.turn.y, -asked.turn.z, asked.turn.w};
-    const Vec3d eye = turned(back, asked.eye);
+    const Vec3d eye = rotated(back, asked.eye);
     const auto divided = [&](double value, double by) { return value / (std::abs(by) > 1e-300 ? by : 1e-300); };
     View out{asked, size, eye, {divided(eye.x, asked.size.x), divided(eye.y, asked.size.y), divided(eye.z, asked.size.z)}, {}};
     for (const Bounding& side : asked.bounds) {
         // A side of the view, in the shape's own axes before its sizes.
-        const Vec3d inward = turned(back, side.inward);
+        const Vec3d inward = rotated(back, side.inward);
         out.bounds.push_back({times(inward, asked.size), side.offset});
     }
     out.top = out.own.z > thickness;
@@ -183,6 +144,23 @@ double far_from(const View& view, Vec3d low, Vec3d high) noexcept {
     const auto past = [](double value, double from, double to) { return value < from ? from - value : value > to ? value - to : 0.0; };
     return long_of(times({past(view.own.x, low.x, high.x), past(view.own.y, low.y, high.y), past(view.own.z, low.z, high.z)}, view.size));
 }
+
+}  // namespace cutting
+
+namespace {
+
+using namespace cutting;
+
+struct PlateCuts {
+    std::vector<std::vector<double>> at;    // each side's places, 0 to 1
+    std::vector<double>              up;    // the walls', 0 to 1 of the thickness
+    std::vector<Vec2d>               more;  // the faces' own places near the eye
+    Vec3d                            middle;
+    bool                             even = true;
+    friend bool operator==(const PlateCuts& one, const PlateCuts& other) noexcept {
+        return one.even == other.even && one.middle == other.middle && one.up == other.up && one.at == other.at && one.more == other.more;
+    }
+};
 
 // Whether a stretch of a side's wall faces the eye somewhere.
 bool faces(const Rim& rim, double begin, double end, const View& view) {
@@ -531,10 +509,10 @@ private:
 
 }  // namespace
 
-std::shared_ptr<const Shape> shape_of(const Region& region, double thickness) { return std::make_shared<PlateShape>(plate_of(region, thickness)); }
+std::shared_ptr<const Shape> shape_of(const Region& region, double thickness) { return std::make_shared<PlateShape>(cutting::plate_of(region, thickness)); }
 
 ClusteredMesh mesh_of(const Region& region, double thickness, double within) {
-    const Plate plate = plate_of(region, thickness);
+    const cutting::Plate plate = cutting::plate_of(region, thickness);
     PlateCuts cuts;
     cuts.up = {0, 1};
     const double near = std::max(within, 1e-12 * std::max(plate.high.x - plate.low.x, plate.high.y - plate.low.y));

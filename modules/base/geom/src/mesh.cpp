@@ -391,4 +391,14 @@ Mesh surface(const std::function<float(float x, float z)>& height, Vec2 x_range,
     return mesh;
 }
 
+double volume(const Mesh& mesh) noexcept {
+    double six = 0;
+    for (std::size_t at = 0; at + 2 < mesh.indices.size(); at += 3) {
+        const Vec3 a = mesh.positions[mesh.indices[at]], b = mesh.positions[mesh.indices[at + 1]], c = mesh.positions[mesh.indices[at + 2]];
+        six += static_cast<double>(a.x) * (static_cast<double>(b.y) * c.z - static_cast<double>(b.z) * c.y) + static_cast<double>(a.y) * (static_cast<double>(b.z) * c.x - static_cast<double>(b.x) * c.z) +
+               static_cast<double>(a.z) * (static_cast<double>(b.x) * c.y - static_cast<double>(b.y) * c.x);
+    }
+    return six / 6;
+}
+
 }  // namespace mlibs::geom

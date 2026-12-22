@@ -19,6 +19,7 @@ What belongs here: general-purpose libraries with no domain semantics. Small too
 | [ops](ops) | `mlibs.ops`: an operation catalog (`<product>.ops.xdef.ts`, the kind `ops`) to its C++ table, its tools' listing and its reference; its program is `ops-gen` (stage 0, D-205). The kernel that serves the catalogs is [magent](https://github.com/meng-engine/magent)'s `meng.agent` |
 | [shape](shape) | `mlibs.shape` (experimental): a part drawn flat and given a thickness — a constrained sketch, combined regions, a plate whose faces keep their names; measured, shown through `geom::Shape`, written as STL, SVG and DXF (D-417, D-418) |
 | [geom](geom) | 2D geometry: points, rectangles, colours, affine transforms, pixel snapping |
+| [input](input) | `mlibs.input`: the one input model — pointer, wheel, key, text, composition and gamepad events, each with its device's number; keys, modifiers and chords; the gamepad reader; the bindings of inputs to actions (omui.core, meng.input) |
 | [memory](memory) | Frame arena, generational handles, slot maps, `FunctionRef` |
 | [unicode](unicode) | Line breaking (UAX #14) and segmentation (UAX #29) without ICU |
 | [pipeline](pipeline) | Pipelines of stage plugins over typed resources: checked, deterministic, traced, replaceable while running |
@@ -41,7 +42,7 @@ Start with [utils](utils/README.md) and [math](math/README.md).
 
 The current canonical packages are `mlibs.utils` (modules
 `mlibs.hash`, `mlibs.log`, `mlibs.trace`, `mlibs.testing`), `mlibs.math`,
-`mlibs.geom`, `mlibs.memory`, `mlibs.unicode`,
+`mlibs.geom`, `mlibs.input`, `mlibs.memory`, `mlibs.unicode`,
 `mlibs.pipeline` and `mlibs.image`. Other foundations are still being
 migrated; use their manifest identity. `mlibs` is a grouping, not an umbrella
 dependency. See the [migration plan](../../.agents/docs/2026-11-05-product-namespace-migration-design.md).
@@ -53,7 +54,7 @@ mlibs is this layer with [gfx](../gfx) and [content](../content); each package's
 | Capability | Label | Packages | Evidence |
 |---|---|---|---|
 | Data: JSON with pointers, xdef snapshots, TypeScript evaluated to data | stable; the xdef command-line tool is preview | `mlibs.json`, `mlibs.xdef`, `mlibs.ts`, `mlibs.xdef.tool` | [json_test](json/tests/json_test.cpp), [xdef_test](xdef/tests/xdef_test.cpp) |
-| Mathematics, geometry, memory, hashing, logs and traces, stepping | stable | `mlibs.math`, `mlibs.geom`, `mlibs.memory`, `mlibs.utils`, `mlibs.simulation`, `mlibs.pipeline` | [math_test](math/tests/math_test.cpp), [simulation_test](simulation/tests/simulation_test.cpp) |
+| Mathematics, geometry, memory, hashing, logs and traces, stepping, input | stable | `mlibs.math`, `mlibs.geom`, `mlibs.memory`, `mlibs.utils`, `mlibs.simulation`, `mlibs.pipeline`, `mlibs.input` | [math_test](math/tests/math_test.cpp), [simulation_test](simulation/tests/simulation_test.cpp), [input_test](input/tests/input_test.cpp) |
 | The device interface and shaders | stable | `mlibs.rhi`, `mlibs.shader` | [rhi_test](../gfx/rhi/tests/rhi_test.cpp), [the device suite](../gfx/rhi/cts) |
 | Text, layout, Markdown, locales | stable | `mlibs.text`, `mlibs.layout`, `mlibs.markdown`, `mlibs.i18n` | [text_test](../content/text/tests/text_test.cpp), [layout_test](../content/layout/tests/layout_test.cpp), [Markdown's conformance_test](../content/markdown/tests/conformance_test.cpp) |
 | Workspaces as projects | preview | `mlibs.project` | [the project model](project) |

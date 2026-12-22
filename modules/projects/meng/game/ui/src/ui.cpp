@@ -14,19 +14,19 @@ namespace meng::ui {
 
 bool feed(Sampler& in, const omui::InputEvent& e, omui::Rect area) {
     if (const auto* k = std::get_if<omui::KeyEvent>(&e)) {
-        in.key(code(k->key), k->kind == omui::KeyKind::down);
+        in.key(k->key, k->kind == omui::KeyKind::down);
         return true;
     }
     if (const auto* p = std::get_if<omui::PointerEvent>(&e)) {
         if (area.width <= 0 || area.height <= 0) return false;
         in.pointer((p->position.x - area.x) / area.width, (p->position.y - area.y) / area.height);
-        if (p->kind == omui::PointerKind::down || p->kind == omui::PointerKind::up) in.mouse(static_cast<std::int32_t>(p->button), p->kind == omui::PointerKind::down);
+        if (p->kind == omui::PointerKind::down || p->kind == omui::PointerKind::up) in.mouse(p->button, p->kind == omui::PointerKind::down);
         return true;
     }
     if (const auto* g = std::get_if<omui::GamepadEvent>(&e)) {
         // Any gamepad: its buttons and axes by their place in the standard set.
-        if (g->kind == omui::GamepadKind::down || g->kind == omui::GamepadKind::up) in.pad_button(pad(g->button), g->kind == omui::GamepadKind::down);
-        else if (g->kind == omui::GamepadKind::axis) in.pad_axis(pad(g->axis), g->value);
+        if (g->kind == omui::GamepadKind::down || g->kind == omui::GamepadKind::up) in.pad_button(g->button, g->kind == omui::GamepadKind::down);
+        else if (g->kind == omui::GamepadKind::axis) in.pad_axis(g->axis, g->value);
         return true;
     }
     if (const auto* f = std::get_if<omui::FocusEvent>(&e); f && !f->gained) {

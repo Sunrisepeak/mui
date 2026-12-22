@@ -8,7 +8,7 @@
 export module omui.core:platform;
 
 import std;
-import :keys;
+import mlibs.input;
 
 export namespace omui {
 
@@ -16,7 +16,7 @@ export namespace omui {
 enum class Platform : std::uint8_t { freedesktop, windows, macos, ios, android };
 
 struct PlatformConventions {
-    Modifier primary = Modifier::ctrl;    // `Mod`: Command on Apple's, else Control
+    mlibs::input::Modifier primary = mlibs::input::Modifier::ctrl;    // `Mod`: Command on Apple's, else Control
     bool     overscroll_bounce = false;   // a scroll pulled past its end stretches and springs back (Apple's)
     bool     context_on_release = false;  // a right button asks for a context menu when released (Windows), else pressed
     bool     control_click_context = false;  // Control and a click is a right click (macOS)
@@ -28,8 +28,8 @@ struct PlatformConventions {
     switch (platform) {
         case Platform::windows: return {.context_on_release = true, .long_press = 0.8};
         case Platform::macos:
-            return {.primary = Modifier::meta, .overscroll_bounce = true, .control_click_context = true};
-        case Platform::ios: return {.primary = Modifier::meta, .overscroll_bounce = true, .touch_slop = 10};
+            return {.primary = mlibs::input::Modifier::meta, .overscroll_bounce = true, .control_click_context = true};
+        case Platform::ios: return {.primary = mlibs::input::Modifier::meta, .overscroll_bounce = true, .touch_slop = 10};
         case Platform::android: return {.long_press = 0.4};
         case Platform::freedesktop: break;
     }

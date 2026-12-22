@@ -82,6 +82,16 @@
 - **局限**：one playfield — a flat floor between two walls (`stage_width`), the work's six stages pictures over it — and 2D; no network transport (meng.net has none).
 - **毕业条件**：two characters play a whole match from the release's packages; an agent plays one at a person's tier; the match's contract runs green on every tier-1 row; the SF6 comparison at par on hit feel and readability.
 
+## mlibs.shape — a part drawn flat and given a thickness: a constrained sketch, combined regions, a plate with named faces
+
+包：`mlibs.shape` · [README](../../modules/base/shape/README.md)
+
+- **目标**：a parametric part as a program's own data — the same from a sketch to a plate to a file, its faces named for a person and an agent to point at — and the contracts (`geom::Shape`, names, regions, steps) that a kernel of solids is later given to.
+- **现状**：the library above, headless; a solved sketch of 52 elements under 100 constraints in 0.21 ms at the median and 0.26 ms at most (release, 2026-12-23, the development machine under other builds); areas and volumes to 10⁻⁹ of their closed forms.
+- **差距**：no document kind or catalog (Meng Studio's `part` plugin reads and writes these); no selection in a viewport; no fixed or driven-reference dimension, so a sketch dimensioned fully can still move as a whole.
+- **局限**：one thickness for the whole part; no solids combined with one another, fillets, chamfers, NURBS, assemblies or drawings (a kernel's, to come through `geom::Shape`); sketches draw lines, arcs and circles, Béziers come only as regions; a conflict is found by leaving constraints out in turn, so naming it takes as many solves as the part has constraints; a solve that does not converge from what was drawn is reported as a conflict.
+- **毕业条件**：Meng Studio's `part` plugin (document `part@1`, operations that undo, an agent's four-hole plate from the catalog alone) and a viewport that picks its faces.
+
 ## mstudio.workspace
 
 包：`mstudio.workspace` · [README](../../modules/projects/mstudio/modules/workspace/README.md)

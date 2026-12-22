@@ -21,6 +21,7 @@ std::string json_text(std::string_view text) {
 Vec3 place_of(const Mat4& matrix) { return {matrix.at(3, 0), matrix.at(3, 1), matrix.at(3, 2)}; }
 
 constexpr std::array<std::string_view, 4> kinds{"above", "below", "trigger", "ended"};
+constexpr std::array<std::string_view, 3> holds{"free", "held", "let_go"};
 
 std::string character_json(const Crowd& crowd, std::size_t index) {
     const Character& character = crowd.characters()[index];
@@ -56,8 +57,16 @@ std::string character_json(const Crowd& crowd, std::size_t index) {
         playing += std::format("{}{{\"clip\":{},\"time\":{},\"weight\":{}}}", item ? "," : "", json_text(rig.clips[chosen.playing[item].clip].name), chosen.playing[item].time, chosen.playing[item].weight);
     playing += "]";
     const Motion& placed = character.player.placed();
-    return std::format("{{\"character\":{},\"state\":{},\"played\":{},\"faded\":{},\"settling\":{},\"playing\":{},\"last\":{},\"parameters\":{},\"layers\":{},\"at\":{},\"turned\":{}}}", index,
-                       json_text(machine.states[stage.current()].name), stage.played(), stage.faded(), character.player.settling(), playing, last, parameters, layers, triple(placed.moved), quad(placed.turned));
+    std::string feet = "[";
+    if (const Standing* standing = character.player.standing())
+        for (std::size_t foot = 0; foot < standing->feet.size(); ++foot) {
+            const Stance::Step& step = character.player.stance().steps()[foot];
+            feet += std::format("{}{{\"joint\":{},\"hold\":\"{}\",\"at\":{},\"clear\":{}}}", foot ? "," : "", json_text(rig.skeleton.names()[standing->feet[foot].leg.end]), holds[static_cast<std::size_t>(step.hold)],
+                                triple(place_of(character.player.world(standing->feet[foot].leg.end))), step.clear);
+        }
+    feet += "]";
+    return std::format("{{\"character\":{},\"state\":{},\"played\":{},\"faded\":{},\"settling\":{},\"playing\":{},\"last\":{},\"parameters\":{},\"layers\":{},\"feet\":{},\"at\":{},\"turned\":{}}}", index,
+                       json_text(machine.states[stage.current()].name), stage.played(), stage.faded(), character.player.settling(), playing, last, parameters, layers, feet, triple(placed.moved), quad(placed.turned));
 }
 
 }  // namespace

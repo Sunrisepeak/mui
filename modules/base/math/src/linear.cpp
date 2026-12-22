@@ -57,6 +57,20 @@ float angle_between(const Quat& from, const Quat& to) noexcept {
     return static_cast<float>(2.0 * arc(wide(from), wide(aligned(to, from))));
 }
 
+Quat between(Vec3 from, Vec3 to) noexcept {
+    const double x = from.x, y = from.y, z = from.z, u = to.x, v = to.y, w = to.z;
+    const double first = std::sqrt(x * x + y * y + z * z), second = std::sqrt(u * u + v * v + w * w);
+    if (!(first > 0) || !(second > 0)) return {};
+    // From `from` to the direction halfway: half of the turn is the quaternion's own angle.
+    const double a = x / first, b = y / first, c = z / first;
+    const double i = a + u / second, j = b + v / second, k = c + w / second;
+    if (i * i + j * j + k * k > 1e-24) return narrow({b * k - c * j, c * i - a * k, a * j - b * i, a * i + b * j + c * k});
+    // Opposite: any axis square to it, from the coordinate it has least of.
+    if (std::abs(a) <= std::abs(b) && std::abs(a) <= std::abs(c)) return narrow({0, c, -b, 0});
+    if (std::abs(b) <= std::abs(c)) return narrow({-c, 0, a, 0});
+    return narrow({b, -a, 0, 0});
+}
+
 Vec3 log(const Quat& rotation) noexcept {
     const double x = rotation.x, y = rotation.y, z = rotation.z;
     const double sine = std::sqrt(x * x + y * y + z * z);

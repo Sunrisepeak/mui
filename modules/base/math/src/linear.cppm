@@ -130,6 +130,9 @@ struct Quat {
 [[nodiscard]] Quat slerp(const Quat& from, const Quat& to, float share) noexcept;
 // The angle the shorter way from one rotation to the other turns by: 0 … π.
 [[nodiscard]] float angle_between(const Quat& from, const Quat& to) noexcept;
+// The shortest rotation that takes one direction to another (each of any length above 0; where one has none: no
+// rotation). Between opposite ones, half a turn about an axis square to them.
+[[nodiscard]] Quat between(Vec3 from, Vec3 to) noexcept;
 // A rotation of length 1 is exp of a vector: its axis times half its angle. `log` gives that vector (of length
 // 0 … π, the half angle of the rotation as written); `exp` the rotation back, of length 1.
 [[nodiscard]] Vec3 log(const Quat& rotation) noexcept;

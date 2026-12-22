@@ -12,12 +12,12 @@ export default defineOps({
   module: "hanim.skeleton.agent",
   namespace: "hanim::skeleton::agent",
   generated: "src/agent",
-  doc: "Play skeletal characters: read the rig and each character's state, send one to a state or set its parameters, layer a clip on part of it, ask where a joint is, sample any clip at any time, step, return to a frame, and ask what would be. A character does not see the world: what it stands on and walks into are its owner's (a character controller, a navigation crowd), which places it. Why a parameter changed, which agent or game set it, as a record comes with the kernels' record of causes; `skeleton.observe` gives the last transition and its conditions.",
+  doc: "Play skeletal characters: read the rig and each character's state, send one to a state or set its parameters, layer a clip on part of it, ask where a joint is, sample any clip at any time, step, return to a frame, and ask what would be. A character does not see the world: what it stands on and walks into are its owner's (a character controller, a navigation crowd), which places it and says where the ground is under its feet. Why a parameter changed, which agent or game set it, as a record comes with the kernels' record of causes; `skeleton.observe` gives the last transition and its conditions.",
   operations: [
     {
       name: "skeleton.observe",
       effect: "read",
-      summary: "The frame, the state's hash, the rig (joints; clips with their length, raw and compressed bytes and compression error; the machine's states and parameters) and each character: its state, how far its fade is, whether its pose still settles after a cut, the last transition and why, its parameters, layers and where it stands",
+      summary: "The frame, the state's hash, the rig (joints; clips with their length, raw and compressed bytes and compression error; the machine's states and parameters) and each character: its state, how far its fade is, whether its pose still settles after a cut, the last transition and why, its parameters, layers, where it stands and, where its feet stand on the ground, each foot: held or free, where, how far off the ground",
       params: [
         { name: "budget", type: "integer", doc: "the most bytes of answer; characters are left out from the last, and `more` says how many", optional: true },
       ],

@@ -144,6 +144,29 @@ UTest cases{"math.linear", [] {
         expect(near_to(angle_between(exp(Vec3{0, 0, 3.1415927f * 0.5f}), Quat::about({0, 0, 1}, 3.1415927f)), 0.0f, 1e-5f));
     };
 
+    "between: one direction taken to another by the least turn, about an axis square to both; opposite ones by half a turn; none for no direction"_test = [] {
+        std::vector<Vec3> ways;
+        for (int about = 0; about < 12; ++about)
+            for (int up = -3; up <= 3; ++up) ways.push_back(rotate(Quat::about({0, 1, 0}, static_cast<float>(about) * 0.5f) * Quat::about({1, 0, 0}, static_cast<float>(up) * 0.5f), {0, 0, 1}));
+        float off = 0, longer = 0;
+        for (const Vec3 from : ways)
+            for (const Vec3 to : ways) {
+                const Quat turn = between(from * 3.0f, to * 0.2f);
+                off = std::max(off, length(rotate(turn, from) - to));
+                const float angle = std::atan2(length(cross(from, to)), dot(from, to));
+                longer = std::max(longer, std::abs(angle_between(Quat{}, turn) - angle));
+            }
+        expect(off < 1e-6f && longer < 2e-6f) << off << longer;
+        for (const Vec3 from : {Vec3{1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, 0, 1}, normalized(Vec3{1, 2, 3}), normalized(Vec3{-3, 0.1f, 2})}) {
+            expect(near_to(rotate(between(from, -from), from), -from, 1e-6f));
+            // A hair off opposite: the turn is still that one.
+            const Vec3 near = normalized(-from + normalized(Vec3{from.y, from.z, from.x}) * 1e-4f);
+            expect(near_to(rotate(between(from, near), from), near, 1e-6f));
+            expect(between(from, from) == Quat{});
+        }
+        expect(between({}, {1, 0, 0}) == Quat{} && between({1, 0, 0}, {}) == Quat{});
+    };
+
     "squad: through its keys, of length 1, the angular velocity the same on both sides of a key"_test = [] {
         const std::array<Quat, 5> keys{Quat{}, Quat::about({0, 0, 1}, 0.9f), Quat::about({1, 1, 0}, 1.4f),
                                        Quat::about({0, 1, 0}, -0.7f), Quat::about({1, 0, 1}, 2.0f)};

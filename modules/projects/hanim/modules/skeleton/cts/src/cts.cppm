@@ -31,13 +31,16 @@ inline constexpr std::string_view contract = "hanim.skeleton@1";
 // … the same characters on `machine`'s inertial transitions.
 [[nodiscard]] Crowd cutters(std::size_t characters = 8, unsigned workers = 0);
 
+// … the characters of `striders`, their feet standing on hills of 10 cm.
+[[nodiscard]] Crowd standers(std::size_t characters = 8, unsigned workers = 0);
+
 // The world contract's adapter: the crowd, stepped; a disturbance is every character sent to run, a wave layered on
 // the even ones and a halt on every third.
 struct Family {
     unsigned workers = 0;
-    enum class On : std::uint8_t { fades, blends, cuts } on = On::fades;  // `crowd`, `striders` or `cutters`
+    enum class On : std::uint8_t { fades, blends, cuts, stands } on = On::fades;  // `crowd`, `striders`, `cutters` or `standers`
     using State = Crowd;
-    [[nodiscard]] std::unique_ptr<State> make() const { return std::make_unique<State>(on == On::blends ? striders(8, workers) : on == On::cuts ? cutters(8, workers) : crowd(8, workers)); }
+    [[nodiscard]] std::unique_ptr<State> make() const;
     void step(State& state) const { state.step(); }
     void disturb(State& state) const;
     [[nodiscard]] std::uint64_t hash(const State& state) const { return state.state_hash(); }

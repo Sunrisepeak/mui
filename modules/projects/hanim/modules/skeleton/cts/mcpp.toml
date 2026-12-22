@@ -29,6 +29,7 @@ cxxflags = ["-fno-fast-math", "-ffp-contract=off"]
 # With the characters as an agent's subject and glTF's clips: this package's tests hold both.
 sunrisepeak.hanim.skeleton = { path = "..", features = ["agent", "gltf", "rig"] }
 mlibs.cts      = { path = "../../../../../base/cts" }
+mlibs.geom     = { path = "../../../../../base/geom" }  # the ground its characters stand on, asked by a ray
 mlibs.math     = { path = "../../../../../base/math" }
 
 [dev-dependencies]

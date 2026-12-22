@@ -102,6 +102,26 @@ UTest cases{"hanim.skeleton.agent", [] {
         expect(ask(session, R"({"op":"skeleton.step","steps":0})").error == "invalid-argument");
     };
 
+    "a character that stands says how each foot does: held or free, where in the world, how far off the ground"_test = [] {
+        skeleton::Crowd crowd = skeleton::cts::standers(3);
+        const auto scene = std::make_unique<skeleton::agent::Scene>(std::move(crowd));
+        agent::SubjectSession session({scene.get()});
+        std::set<std::string> holds;
+        for (int round = 0; round < 12; ++round) {
+            (void)ask(session, R"({"op":"skeleton.step","steps":7})");
+            const Answered seen = ask(session, R"({"op":"skeleton.observe"})");
+            const auto feet = seen["characters"][1]["feet"];
+            expect(fatal(feet.size() == 2u && feet[0]["joint"].text() == "foot_l" && feet[1]["joint"].text() == "foot_r"));
+            for (std::size_t foot = 0; foot < 2; ++foot) {
+                holds.emplace(feet[foot]["hold"].text().value_or(""));
+                const auto joint = ask(session, std::format(R"({{"op":"skeleton.joint","character":1,"joint":"{}"}})", feet[foot]["joint"].text().value_or("")));
+                for (std::size_t axis = 0; axis < 3; ++axis) expect(std::abs(joint["world"][axis].number().value_or(9) - feet[foot]["at"][axis].number().value_or(-9)) < 1e-3) << "the foot is where it is said to be";
+                expect(feet[foot]["clear"].number().value_or(-1) >= 0);
+            }
+        }
+        expect(holds.contains("held") && holds.contains("free")) << "walking: down and up in turn";
+    };
+
     "time is the characters': a frame kept is reached again exactly, inputs and all; what would be is asked without touching them"_test = [] {
         auto scene = playing();
         agent::SubjectSession session({scene.get()});

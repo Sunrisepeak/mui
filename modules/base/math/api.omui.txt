@@ -94,6 +94,7 @@ namespace mlibs::math {
   [[nodiscard]] constexpr Quat aligned(const Quat& rotation, const Quat& toward) noexcept;
   [[nodiscard]] Quat slerp(const Quat& from, const Quat& to, float share) noexcept;
   [[nodiscard]] float angle_between(const Quat& from, const Quat& to) noexcept;
+  [[nodiscard]] Quat between(Vec3 from, Vec3 to) noexcept;
   [[nodiscard]] Vec3 log(const Quat& rotation) noexcept;
   [[nodiscard]] Quat exp(Vec3 half_turn) noexcept;
   [[nodiscard]] Vec3 turn_of_change(Vec3 rotation_vector, Vec3 change) noexcept;

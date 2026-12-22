@@ -2,6 +2,7 @@ module hanim.skeleton.cts;
 
 import std;
 import mlibs.cts;
+import mlibs.geom;
 import mlibs.math;
 
 namespace hanim::skeleton::cts {
@@ -198,6 +199,31 @@ Crowd cutters(std::size_t characters, unsigned workers) {
     static const std::shared_ptr<const Rig> shared_rig = rig();
     static const std::shared_ptr<const Machine> shared_machine = machine(*shared_rig, true);
     return rows(shared_rig, shared_machine, characters, workers);
+}
+
+Crowd standers(std::size_t characters, unsigned workers) {
+    Crowd made = striders(characters, workers);
+    const Skeleton& skeleton = made.rig()->skeleton;
+    const auto joint = [&](std::string_view name) { return *skeleton.find(name); };
+    // Hills of 10 cm, a function of the place alone; each character's own height stays 0 (none controls it).
+    const auto hills = [](const mlibs::geom::Ray& down, float farthest) -> std::optional<Ground> {
+        const double along = static_cast<double>(down.from.z) * 0.8 + down.from.x;
+        const auto height = static_cast<float>(0.1 * det::sin(along)), rises = static_cast<float>(0.1 * det::cos(along));
+        if (down.from.y - height > farthest || down.from.y < height) return std::nullopt;
+        return Ground{{down.from.x, height, down.from.z}, mlibs::math::normalized(Vec3{-rises, 1, -0.8f * rises})};
+    };
+    auto standing = Standing::make(*made.rig(), {{joint("thigh_l"), joint("shin_l"), joint("foot_l")}, {joint("thigh_r"), joint("shin_r"), joint("foot_r")}}, joint("hips"), hills);
+    (void)made.stand(std::make_shared<const Standing>(std::move(standing).value()));
+    return made;
+}
+
+std::unique_ptr<Family::State> Family::make() const {
+    switch (on) {
+        case On::blends: return std::make_unique<State>(striders(8, workers));
+        case On::cuts: return std::make_unique<State>(cutters(8, workers));
+        case On::stands: return std::make_unique<State>(standers(8, workers));
+        default: return std::make_unique<State>(crowd(8, workers));
+    }
 }
 
 void Family::disturb(State& state) const {

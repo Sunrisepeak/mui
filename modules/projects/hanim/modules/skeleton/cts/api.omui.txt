@@ -9,9 +9,10 @@ namespace hanim::skeleton::cts {
   [[nodiscard]] Crowd crowd(std::size_t characters = 8, unsigned workers = 0);
   [[nodiscard]] Crowd striders(std::size_t characters = 8, unsigned workers = 0);
   [[nodiscard]] Crowd cutters(std::size_t characters = 8, unsigned workers = 0);
+  [[nodiscard]] Crowd standers(std::size_t characters = 8, unsigned workers = 0);
   struct Family {
     unsigned workers = 0;
-    enum class On : std::uint8_t { fades, blends, cuts } on = On::fades;
+    enum class On : std::uint8_t { fades, blends, cuts, stands } on = On::fades;
     using State = Crowd;
     [[nodiscard]] std::unique_ptr<State> make() const;
     void step(State& state) const;

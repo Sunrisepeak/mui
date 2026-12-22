@@ -521,17 +521,19 @@ struct Raster {
         const auto covers = [&](const std::array<double, 3>& weight) {
             return (weight[0] > 0 || (weight[0] == 0 && owned[0])) && (weight[1] > 0 || (weight[1] == 0 && owned[1])) && (weight[2] > 0 || (weight[2] == 0 && owned[2]));
         };
-        const auto depth_of = [&](const std::array<double, 3>& weight) {
-            return static_cast<float>(weight[0] / area) * z[0] + static_cast<float>(weight[1] / area) * z[1] + static_cast<float>(weight[2] / area) * z[2];
-        };
         const auto nearer = [&](float depth, float there) { return options.reversed_depth ? depth > there : depth < there; };
-        // How each edge's weight at a pixel's four places differs from its middle's.
+        // How each edge's weight, and the depth, at a pixel's four places differ from its middle's; and how far inside each edge
+        // the middle must be for all four to be.
         std::array<std::array<double, 3>, 4> beside{};
+        std::array<float, 4> deeper{};
+        std::array<double, 3> within{};
         if (looks)
             for (std::size_t place = 0; place < 4; ++place) {
                 const double dx = looks_of_four[place].x * 256.0, dy = looks_of_four[place].y * 256.0;
                 const auto differs = [&](int a, int b) { return (x[b] - x[a]) * dy - (y[b] - y[a]) * dx; };
                 beside[place] = {differs(1, 2), differs(2, 0), differs(0, 1)};
+                deeper[place] = static_cast<float>((beside[place][0] * z[0] + beside[place][1] * z[1] + beside[place][2] * z[2]) / area);
+                for (std::size_t index = 0; index < 3; ++index) within[index] = std::max(within[index], -beside[place][index]);
             }
         for (int row = top; row <= bottom; ++row) {
             const double middle_y = row * 256.0 + 128.0;
@@ -541,17 +543,21 @@ struct Raster {
                 const std::size_t pixel = static_cast<std::size_t>(row) * out.width + column;
                 const bool in = covers(weight);
                 if (!in && !looks) continue;
+                std::array<float, 3> share{static_cast<float>(weight[0] / area), static_cast<float>(weight[1] / area), static_cast<float>(weight[2] / area)};
+                float depth = share[0] * z[0] + share[1] * z[1] + share[2] * z[2];
                 // Whose the pixel is, how deep and which way it faces is its middle's to say; its light, that of the places in it.
-                const bool middle = in && nearer(depth_of(weight), out.depth[pixel]);
+                const bool middle = in && nearer(depth, out.depth[pixel]);
                 std::uint8_t places = 0;
                 std::array<float, 4> depths{};
-                if (looks)
+                if (looks) {
+                    const bool all = weight[0] > within[0] && weight[1] > within[1] && weight[2] > within[2];
+                    const std::array<float, 4>& there = looks->depth[pixel];
                     for (std::size_t place = 0; place < 4; ++place) {
-                        const std::array<double, 3> there{weight[0] + beside[place][0], weight[1] + beside[place][1], weight[2] + beside[place][2]};
-                        if (!covers(there)) continue;
-                        depths[place] = depth_of(there);
-                        if (nearer(depths[place], looks->depth[pixel][place])) places = static_cast<std::uint8_t>(places | 1u << place);
+                        if (!all && !covers({weight[0] + beside[place][0], weight[1] + beside[place][1], weight[2] + beside[place][2]})) continue;
+                        depths[place] = depth + deeper[place];
+                        if (nearer(depths[place], there[place])) places = static_cast<std::uint8_t>(places | 1u << place);
                     }
+                }
                 if (!middle && places == 0) {
                     stats.hidden += in;
                     continue;
@@ -562,9 +568,9 @@ struct Raster {
                     const auto first_place = static_cast<std::size_t>(std::countr_zero(places));
                     for (std::size_t index = 0; index < 3; ++index) weight[index] += beside[first_place][index];
                     px += looks_of_four[first_place].x * 256.0, py += looks_of_four[first_place].y * 256.0;
+                    share = {static_cast<float>(weight[0] / area), static_cast<float>(weight[1] / area), static_cast<float>(weight[2] / area)};
+                    depth = depths[first_place];
                 }
-                const std::array<float, 3> share{static_cast<float>(weight[0] / area), static_cast<float>(weight[1] / area), static_cast<float>(weight[2] / area)};
-                const float depth = share[0] * z[0] + share[1] * z[1] + share[2] * z[2];
                 // What varies across the surface varies with 1/w across the screen.
                 const std::array<float, 3> scaled{share[0] * inverse[0], share[1] * inverse[1], share[2] * inverse[2]};
                 const float whole = 1.0f / (scaled[0] + scaled[1] + scaled[2]);
@@ -748,8 +754,22 @@ struct Raster {
                 }
                 if (middle) out.depth[pixel] = depth, out.normal[pixel] = normal, out.velocity[pixel] = moved, out.ids[pixel] = id;
                 if (looks) {
+                    if (places == 0b1111) {
+                        looks->depth[pixel] = depths, looks->met[pixel] = 0;
+                        out.light[pixel] = colour, out.clear[pixel] = clear;
+                        continue;
+                    }
+                    if (places == 0) continue;
+                    std::uint32_t& met = looks->met[pixel];
+                    if (met == 0) {
+                        const Vec3 there = out.light[pixel];
+                        const float shows = out.clear[pixel];
+                        looks->apart.push_back({{there, there, there, there}, {shows, shows, shows, shows}});
+                        met = static_cast<std::uint32_t>(looks->apart.size());
+                    }
+                    Looks::Apart& apart = looks->apart[met - 1];
                     for (std::size_t place = 0; place < 4; ++place)
-                        if (places >> place & 1u) looks->depth[pixel][place] = depths[place], looks->light[pixel][place] = colour, looks->clear[pixel][place] = clear;
+                        if (places >> place & 1u) looks->depth[pixel][place] = depths[place], apart.light[place] = colour, apart.clear[place] = clear;
                     continue;
                 }
                 out.light[pixel] = colour, out.clear[pixel] = clear;
@@ -1122,7 +1142,7 @@ void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, co
     if (camera) raster.eye = math::point(*camera, {0, 0, 0});
     if (options.samples >= 4) {
         looks_.depth.assign(pixels, {empty_depth, empty_depth, empty_depth, empty_depth});
-        looks_.light.resize(pixels), looks_.clear.resize(pixels);
+        looks_.met.assign(pixels, 0), looks_.apart.clear();
         raster.looks = &looks_;
     }
 
@@ -1162,12 +1182,17 @@ void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, co
                     continue;
                 }
                 const std::array<float, 4>& depth = looks_.depth[pixel];
-                const std::array<Vec3, 4>& lights = looks_.light[pixel];
-                if (depth[0] != empty_depth && depth[1] != empty_depth && depth[2] != empty_depth && depth[3] != empty_depth && lights[0] == lights[1] && lights[1] == lights[2] && lights[2] == lights[3]) {
-                    out.light[pixel] = lights[0], out.clear[pixel] = looks_.clear[pixel][0];  // one surface has it whole
-                    put(0, encoded(lights[0].x)), put(1, encoded(lights[0].y)), put(2, encoded(lights[0].z));
+                if (looks_.met[pixel] == 0) {  // one light for all of it, or nothing
+                    if (depth[0] == empty_depth) {
+                        if (!back_from) continue;
+                        out.light[pixel] = background_at(column, row);
+                        last_.fogged += raster.fog && first_time;
+                    }
+                    const Vec3 colour = out.light[pixel];
+                    put(0, encoded(colour.x)), put(1, encoded(colour.y)), put(2, encoded(colour.z));
                     continue;
                 }
+                const Looks::Apart& apart = looks_.apart[looks_.met[pixel] - 1];
                 Vec3 light{}, behind{};
                 float clear = 0;
                 std::array<int, 3> level{};
@@ -1175,8 +1200,8 @@ void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, co
                 for (std::size_t place = 0; place < 4; ++place) {
                     const bool drawn = depth[place] != empty_depth;
                     if (!drawn && !worked_out) behind = background_at(column, row), worked_out = true, last_.fogged += raster.fog && first_time;
-                    const Vec3 colour = drawn ? lights[place] : behind;
-                    light = light + colour * 0.25f, clear += (drawn ? looks_.clear[pixel][place] : open) * 0.25f;
+                    const Vec3 colour = drawn ? apart.light[place] : behind;
+                    light = light + colour * 0.25f, clear += (drawn ? apart.clear[place] : open) * 0.25f;
                     level[0] += encoded(colour.x), level[1] += encoded(colour.y), level[2] += encoded(colour.z);
                 }
                 out.light[pixel] = light, out.clear[pixel] = clear;

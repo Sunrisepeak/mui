@@ -526,12 +526,17 @@ struct Caster {
 [[nodiscard]] std::optional<mlibs::geom::RayHit> meet(const mlibs::geom::Ray& ray, const mlibs::geom::Mesh& mesh, const mlibs::geom::Bvh& tree, const Material* material, const Texture* picture,
                                                       float farthest = std::numeric_limits<float>::max());
 
-// What each of a pixel's four places has, while a frame is drawn that looks at them (`Options::samples`): how deep, its
-// light, and how much of the background shows through it.
+// What a pixel's four places have, while a frame is drawn that looks at them (`Options::samples`): how deep each is, and
+// their light. Most pixels are one surface's whole, and have one light, the frame's own (`Targets::light`); only where
+// surfaces meet have the four one each (`apart`), by the pixel's number there and one more in `met`.
 struct Looks {
+    struct Apart {
+        std::array<Vec3, 4>  light;
+        std::array<float, 4> clear;  // how much of the background shows through it
+    };
     std::vector<std::array<float, 4>> depth;
-    std::vector<std::array<Vec3, 4>>  light;
-    std::vector<std::array<float, 4>> clear;
+    std::vector<std::uint32_t>        met;
+    std::vector<Apart>                apart;
 };
 // A sample of a surface seen through, as a frame keeps it until the pixel's are laid over one another.
 struct Laid {

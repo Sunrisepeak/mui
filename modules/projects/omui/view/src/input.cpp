@@ -567,10 +567,12 @@ void Runtime::Impl::pointer_event(const PointerEvent& e) {
             break;
         }
         case PointerKind::down: {
-            if (const NodeId at_point = self.hit_test(e.position); !contest(at_point, true)) {
-                set_hover(at_point);
-                break;
-            }
+            // Another's control first (a hit test of its own, made only where there is another).
+            if (!others.empty())
+                if (const NodeId at_point = self.hit_test(e.position); !contest(at_point, true)) {
+                    set_hover(at_point);
+                    break;
+                }
             dispatching->press = ++presses;
             dispatching->held = true;
             const PlatformConventions conventions = platform_conventions();

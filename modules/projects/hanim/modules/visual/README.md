@@ -50,9 +50,11 @@ stretched, a gradient mixed in linear RGB, an opacity over overlapping things, a
 strokes and one part's stroke cannot is a part under the shape's: its dashes, the caps of a length of none, a closed
 line there and back; a fill a nested viewport cuts is cut exactly (mlibs.geom's outlines combined). `svg::draw` records the object as it stands through hanim.render.vector.
 
-`tests/visual/svg_test.cpp` holds it to resvg's static suite: of 608 files (35 directories), 512 are taken with nothing
+`tests/visual/svg_test.cpp` holds it to resvg's static suite: of 608 files (35 directories), 564 are taken with nothing
 refused, and each is drawn at the size of resvg's own picture and compared pixel by pixel — every one within one
-pixel in a thousand more than 64 of 255 apart, over 200 of them the very same pixels; five differ by design (the reader
+pixel in a thousand more than 64 of 255 apart (dashes along curves within two: resvg's run ahead of the arc length),
+over 200 of them the very same pixels; the 44 refused are counted by their reasons (15 texts, which need a setter with
+fonts, then clip paths, opacity over overlapping things, patterns); five differ by design (the reader
 keeps to CSS where resvg does not, moves a focal point outside its circle onto it as SVG 1.1 asks, or sizes a
 drawing without a size another way) and are listed. A refused case is checked by its line and its way out; a set text
 by its glyphs' parts and pixels.

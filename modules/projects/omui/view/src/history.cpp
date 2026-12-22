@@ -234,6 +234,7 @@ Envelope Runtime::invoke(std::string_view verb, const Invocation& given) {
     ++d.acting;
     d.actors.push_back(call.actor);
     InvocationScope active(d.invocation_context, call);
+    d.note_opener();
     const auto history_before = d.history_moves;
     Envelope e = batch([&] { return d.verbs.invoke(verb, call); });
     d.actors.pop_back();

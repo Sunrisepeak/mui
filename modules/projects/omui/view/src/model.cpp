@@ -17,7 +17,11 @@ std::expected<void, ViewFailure> Model::check(std::span<const Row> rows, std::si
     std::unordered_set<std::string_view> seen;
     for (const Row& r : rows) {
         if (!spec::valid_explicit_segment(r.key))
-            return std::unexpected(ViewFailure{ViewError::bad_key, std::format("model `{}`: `{}` is not a key (1-128 of [A-Za-z0-9_.-]: keys are ids, spec S-8)", name_, r.key), name_});
+            return std::unexpected(ViewFailure{ViewError::bad_key,
+                                               std::format("model `{}`: `{}` is not a key (1-128 of [A-Za-z0-9_.-]: keys are ids, spec S-8, one step of an address): "
+                                                           "give the last step as the key and keep the whole address in a field",
+                                                           name_, r.key),
+                                               name_});
         if (!seen.insert(r.key).second) return std::unexpected(ViewFailure{ViewError::duplicate_key, std::format("model `{}`: the key `{}` twice in a batch", name_, r.key), name_});
         if (auto at = find(r.key); at && !(*at >= skip_from && *at < skip_from + skip_count))
             return std::unexpected(ViewFailure{ViewError::key_taken, std::format("model `{}`: the key `{}` is taken", name_, r.key), name_});

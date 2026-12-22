@@ -11,7 +11,7 @@ export default defineAnimation(
       figure(here, 184, stands, true), { ...figure(here, 184, stands), id: "body" },
       { id: "grains", color: "#ffffff", at: DOT, mesh: { cloud: { count: 90000, size: 0.011, light: 0.3, color: ["#ffb27a", "#ff5c8a", "#8a5cff"], along: [0, 1, 0], form: { character: "one" } } } },
       // The same grains farther on, where a near one's size is too small to see: larger, lit once they go.
-      { id: "stream", color: "#000000", at: DOT, mesh: { cloud: { count: 40000, size: 0.055, light: 0.8, color: ["#ffb27a", "#ff7a8a", "#ffd9b0"], along: [0, 1, 0], form: { character: "one" } } } },
+      { id: "stream", color: "#000000", at: DOT, mesh: { cloud: { count: 36000, size: 0.045, light: 0.3, color: ["#ffb27a", "#ff7a8a", "#ffd9b0"], along: [0, 1, 0], form: { character: "one" } } } },
       spark(DOT, 3, 34, DOT_RADIUS)],
     [
       sequence(wait(goes), flow("grains", { ball: 1.8 }, seconds - goes + 0.4, { swirl: 0.05, sweep: 0.6, ease: "in_quad" })),

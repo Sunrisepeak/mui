@@ -502,6 +502,68 @@ static UTest several{"view.participants.several", [] {
         expect(one && one->pointer && one->pointer->target.at == "main/field" && one->pointer->place.at[0] == 30);
     };
 
+    "an agent's action that focuses moves the agent's focus, never the person's: their next keystroke goes where they were typing"_test = [] {
+        Desk w;
+        const Point note = w.centre("main/below/note");
+        const NodeId mine = w.rt.find("main/below/note"), other = w.rt.find("main/below/other");
+        // An application's verb that focuses, at once and a moment later — as a component that opens something does.
+        expect(fatal(w.rt.verbs()
+                         .add({.name = "field.open", .effect = Effect::read},
+                              [&](const Value&) -> VerbResult {
+                                  w.rt.focus(other);
+                                  (void)w.rt.after(seconds(0.1), [&] { w.rt.focus_visibly(other); });
+                                  return Value{};
+                              })
+                         .has_value()));
+        Invocation agent;
+        agent.actor = ada;
+        agent.remote = true;
+        (void)w.rt.frame({seconds(1), {at(PointerKind::down, note.x, note.y), at(PointerKind::up, note.x, note.y), TextEvent{"ab"}}});
+        expect(w.rt.act(other, "focus", agent).exit_code() == spec::exit_code::success);
+        expect(w.rt.invoke("field.open", agent).exit_code() == spec::exit_code::success);
+        (void)w.rt.frame({seconds(1.5), {}});
+        expect(w.rt.focused() == mine) << "the person's focus where they left it";
+        const auto all = w.rt.pointers_and_focuses();
+        expect(fatal(seen(all, ada) != nullptr)) << "the agent is here by its focus alone";
+        expect(seen(all, ada)->focus == other && !seen(all, ada)->pointer);
+        expect(w.state("main/below/other").focused && !w.state("main/below/other").focus_visible) << "stated, the ring the person's alone";
+        (void)w.rt.frame({seconds(1.6), {TextEvent{"c"}}});
+        from(w.rt, ada, {TextEvent{"x"}}, seconds(3));
+        expect(w.rt.component<Field>(mine)->text == "abc") << w.rt.component<Field>(mine)->text;
+        expect(w.rt.component<Field>(other)->text == "x") << "the agent's own keys go where its action put its focus";
+        // The person's own call of the same verb moves their focus, as ever.
+        expect(w.rt.invoke("field.open").exit_code() == spec::exit_code::success && w.rt.focused() == other);
+    };
+
+    "a modal an agent opens takes the agent's focus into it and leaves the person's: their keys go on where they were"_test = [] {
+        Runtime rt{RuntimeOptions{.size = {300, 200}, .stages = Stages::layout}};
+        Signal<bool> open{false};
+        int below = 0, inside = 0, unused = 0;
+        rt.mount("main", sheeted<true>(open, &below, &inside, &unused));
+        expect(fatal(rt.verbs()
+                         .add({.name = "sheet.open", .effect = Effect::read},
+                              [&](const Value&) -> VerbResult {
+                                  open.set(true);
+                                  return Value{};
+                              })
+                         .has_value()));
+        (void)rt.frame({seconds(0), {}});
+        (void)rt.frame({seconds(1), {key(Key::tab)}});  // the person's focus: the button below
+        const NodeId mine = rt.focused();
+        Invocation agent;
+        agent.actor = ada;
+        agent.remote = true;
+        expect(rt.invoke("sheet.open", agent).exit_code() == spec::exit_code::success);
+        (void)rt.frame({seconds(2), {}});
+        expect(rt.focused() == mine) << rt.path(rt.focused());
+        const auto all = rt.pointers_and_focuses();
+        expect(fatal(seen(all, ada) != nullptr));
+        expect(rt.path(seen(all, ada)->focus) == "main/holder/sheet/first") << rt.path(seen(all, ada)->focus);
+        open.set(false);
+        (void)rt.frame({seconds(3), {}});
+        expect(rt.focused() == mine);
+    };
+
     "a modal overlay is everyone's: another's keys go into it"_test = [] {
         Runtime rt{RuntimeOptions{.size = {300, 200}, .stages = Stages::layout}};
         Signal<bool> open{false};

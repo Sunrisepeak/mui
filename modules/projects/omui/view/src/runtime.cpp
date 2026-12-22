@@ -615,7 +615,10 @@ void Runtime::set_on_device(bool on) {
     impl_->on_device = on;
     impl_->touch(dirty_paint);
 }
-NodeId Runtime::focused() const noexcept { return impl_->dispatching->focus; }
+NodeId Runtime::focused() const noexcept {
+    const Impl::ParticipantInput* whose = impl_->focus_owner(false);
+    return whose ? whose->focus : NodeId{};
+}
 Verbs& Runtime::verbs() noexcept { return impl_->verbs; }
 UiQueue& Runtime::queue() noexcept { return impl_->queue; }
 
@@ -1175,8 +1178,15 @@ std::optional<TextLayout> Runtime::text_layout(NodeId node) const {
 void Runtime::scroll_to_start(NodeId node) {
     if (impl_->alive(node)) impl_->reveal(node, true);
 }
-void Runtime::focus(NodeId node) { impl_->set_focus(node, impl_->dispatching->focus_visible); }
-void Runtime::focus_visibly(NodeId node) { impl_->set_focus(node, true); }
+void Runtime::focus(NodeId node) {
+    Impl& d = *impl_;
+    Impl::ParticipantInput& whose = *d.focus_owner(true);
+    d.as_owner(whose, [&] { d.set_focus(node, whose.focus_visible); });
+}
+void Runtime::focus_visibly(NodeId node) {
+    Impl& d = *impl_;
+    d.as_owner(*d.focus_owner(true), [&] { d.set_focus(node, true); });
+}
 void Runtime::capture_pointer(NodeId node) { impl_->dispatching->capture = node; }
 void Runtime::release_pointer() { impl_->dispatching->capture = {}; }
 void Runtime::set_pointer_lock(std::function<bool(bool)> host) { impl_->pointer_lock = std::move(host); }

@@ -46,7 +46,7 @@ void SceneViewport::choose(std::string item) {
 
 // ── The edits ──
 
-ActResult SceneViewport::put_transform(std::string_view id, const std::optional<math::Vec3>& position, const std::optional<math::Quat>& rotation,
+ActResult SceneViewport::put_transform(std::string_view id, const std::optional<math::Vec3d>& position, const std::optional<math::Quat>& rotation,
                                        const std::optional<math::Vec3>& scale, std::string what) {
     const Object* found = model_.find(id);
     if (!found) return ActResult::fail(std::format("there is no object `{}`", id));
@@ -83,10 +83,11 @@ ActResult SceneViewport::deselect(ActContext&) {
 
 ActResult SceneViewport::set_transform(ActContext&, const SetTransformArgs& args) {
     const std::string id(args.object.as_string());
-    std::optional<math::Vec3> position, scale;
+    std::optional<math::Vec3d> position;
+    std::optional<math::Vec3> scale;
     std::optional<math::Quat> rotation;
     if (!args.position.is_null()) {
-        position = viewport::vec_of(args.position);
+        position = viewport::place_of(args.position);
         if (!position) return ActResult::fail("`position` is three numbers: [x, y, z]");
     }
     if (!args.rotation.is_null()) {
@@ -110,8 +111,8 @@ ActResult SceneViewport::move_object(ActContext&, const MoveObjectArgs& args) {
     const std::string id(args.object.as_string());
     const Object* object = model_.find(id);
     if (!object) return ActResult::fail(std::format("there is no object `{}`", id));
-    const auto coordinate = [&](const Value& value, float fallback) { return static_cast<float>(number_of(value).value_or(fallback)); };
-    return put_transform(id, math::Vec3{coordinate(args.x, object->position.x), coordinate(args.y, object->position.y), coordinate(args.z, object->position.z)}, std::nullopt, std::nullopt, "move_object");
+    const auto coordinate = [&](const Value& value, double fallback) { return number_of(value).value_or(fallback); };
+    return put_transform(id, math::Vec3d{coordinate(args.x, object->position.x), coordinate(args.y, object->position.y), coordinate(args.z, object->position.z)}, std::nullopt, std::nullopt, "move_object");
 }
 
 ActResult SceneViewport::rotate_object(ActContext&, const RotateObjectArgs& args) {
@@ -206,22 +207,22 @@ ActResult SceneViewport::previous_item(ActContext&) { return step(-1); }
 ActResult SceneViewport::nudge(ActContext&, const NudgeArgs& args) {
     const Object* object = chosen();
     if (!object) return ActResult::fail("`select` an object to nudge it");
-    const auto amount = [&](const Value& value) { return static_cast<float>(number_of(value).value_or(0)); };
-    return put_transform(object->id, object->position + math::Vec3{amount(args.dx), amount(args.dy), amount(args.dz)}, std::nullopt, std::nullopt, "move_object");
+    const auto amount = [&](const Value& value) { return number_of(value).value_or(0); };
+    return put_transform(object->id, object->position + math::Vec3d{amount(args.dx), amount(args.dy), amount(args.dz)}, std::nullopt, std::nullopt, "move_object");
 }
 
 // What takes a camera action back: the camera as it was.
 namespace {
-Value camera_of(double yaw, double pitch, double distance, math::Vec3 at) {
-    return Value{}.set("yaw", yaw).set("pitch", pitch).set("distance", distance).set("x", static_cast<double>(at.x)).set("y", static_cast<double>(at.y)).set("z", static_cast<double>(at.z));
+Value camera_of(double yaw, double pitch, double distance, math::Vec3d at) {
+    return Value{}.set("yaw", yaw).set("pitch", pitch).set("distance", distance).set("x", at.x).set("y", at.y).set("z", at.z);
 }
 }  // namespace
 
 ActResult SceneViewport::set_camera(ActContext&, const SetCameraArgs& args) {
     const Value before = camera_of(props.yaw, props.pitch, props.distance, target());
-    const math::Vec3 at = target();
+    const math::Vec3d at = target();
     write_camera(number_of(args.yaw).value_or(props.yaw), number_of(args.pitch).value_or(props.pitch), number_of(args.distance).value_or(props.distance),
-                 {static_cast<float>(number_of(args.x).value_or(at.x)), static_cast<float>(number_of(args.y).value_or(at.y)), static_cast<float>(number_of(args.z).value_or(at.z))});
+                 {number_of(args.x).value_or(at.x), number_of(args.y).value_or(at.y), number_of(args.z).value_or(at.z)});
     return ActResult::done().undo_by("set_camera", before);
 }
 
@@ -243,26 +244,27 @@ ActResult SceneViewport::pan(ActContext&, const PanArgs& args) {
     const double dx = number_of(args.dx).value_or(0), dy = number_of(args.dy).value_or(0);
     const Value before = camera_of(props.yaw, props.pitch, props.distance, target());
     const Camera3 camera = camera_axes();
-    write_camera(props.yaw, props.pitch, props.distance, target() + camera.right * static_cast<float>(dx) + camera.up * static_cast<float>(dy));
+    write_camera(props.yaw, props.pitch, props.distance, target() + math::widened(camera.right) * dx + math::widened(camera.up) * dy);
     return ActResult::done().undo_by("set_camera", before);
 }
 
 ActResult SceneViewport::frame_selected(ActContext&) {
     const Object* object = chosen();
     const Value before = camera_of(props.yaw, props.pitch, props.distance, target());
-    math::Vec3 at{};
+    math::Vec3d at{};
     double size = 4;
     if (object) {
         at = object->position;
-        size = std::max({std::abs(object->scale.x), std::abs(object->scale.y), std::abs(object->scale.z), 0.1f}) * 1.2;
+        size = static_cast<double>(std::max({std::abs(object->scale.x), std::abs(object->scale.y), std::abs(object->scale.z)})) * 1.2;  // however small it is
     } else if (!model_.objects.empty()) {
-        math::Vec3 low = model_.objects.front().position, high = low;
+        math::Vec3d low = model_.objects.front().position, high = low;
         for (const Object& one : model_.objects) {
             low = {std::min(low.x, one.position.x), std::min(low.y, one.position.y), std::min(low.z, one.position.z)};
             high = {std::max(high.x, one.position.x), std::max(high.y, one.position.y), std::max(high.z, one.position.z)};
         }
-        at = (low + high) * 0.5f;
-        size = std::max(2.0f, math::length(high - low) + 1.5f);
+        at = (low + high) * 0.5;
+        const math::Vec3d across = high - low;
+        size = std::max(2.0, std::sqrt(across.x * across.x + across.y * across.y + across.z * across.z) + 1.5);
     }
     // Far enough that a ball of `size` fills about two thirds of the view's height.
     const double half = std::tan(props.fov * 3.14159265358979323846 / 360.0);

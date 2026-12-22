@@ -29,7 +29,7 @@ struct SceneViewport::OnDevice {
     std::optional<mrender::overlay::gpu::GridPass>  ground;
     std::optional<rhi::Texture>                     colour, depth, ids, deep;
     std::uint32_t                                   width = 0, height = 0;
-    std::vector<const mlibs::geom::ClusteredMesh*>  loaded;
+    std::vector<std::shared_ptr<const mlibs::geom::Drawn>> loaded;  // the meshes it holds, slot by slot
     std::span<const mrender::mesh::Texture* const>  pictures;
     bool                                            textured = false;
     std::vector<float>                              depths;     // the last picture's depth, as the projection gives it
@@ -67,7 +67,7 @@ struct SceneViewport::OnDevice {
             return false;
         }
         width = wide, height = high;
-        depths.assign(static_cast<std::size_t>(wide) * high, 1.0f);
+        depths.assign(static_cast<std::size_t>(wide) * high, 0.0f);
         places.assign(static_cast<std::size_t>(wide) * high, 0);
         return true;
     }
@@ -125,7 +125,7 @@ bool SceneViewport::draw_on_device(rhi::Device& device, int width, int height) c
         return false;
     };
     if (!on.pass) {
-        auto made = gpu::Pass::make(device);
+        auto made = gpu::Pass::make(device, true, false, 4);
         if (!made) return fail();
         on.pass.emplace(std::move(*made));
         on.loaded.clear();
@@ -136,11 +136,15 @@ bool SceneViewport::draw_on_device(rhi::Device& device, int width, int height) c
         if (!made) return fail();
         on.ground.emplace(std::move(*made));
     }
-    if (on.loaded != meshes_) {
-        if (!on.pass->load(meshes_)) return fail();
-        on.loaded = meshes_;
-    }
-    const std::span<const mrender::mesh::Texture* const> pictures = source_ ? source_->assets.textures : std::span<const mrender::mesh::Texture* const>{};
+    // What it holds already stays; a mesh made for this view goes in its slot, before the frame that draws it.
+    rhi::CommandList list;
+    on.loaded.resize(slots_.size());
+    for (std::size_t slot = 0; slot < slots_.size(); ++slot)
+        if (slots_[slot] && on.loaded[slot] != slots_[slot]) {
+            if (!on.pass->load(list, static_cast<std::uint32_t>(slot), slots_[slot]->mesh)) return fail();
+            on.loaded[slot] = slots_[slot];
+        }
+    const std::span<const mrender::mesh::Texture* const> pictures = source_ ? source_->textures : std::span<const mrender::mesh::Texture* const>{};
     if (!on.textured || on.pictures.data() != pictures.data() || on.pictures.size() != pictures.size()) {
         if (!pictures.empty() && !on.pass->load_textures(pictures)) return fail();
         on.pictures = pictures;
@@ -151,12 +155,11 @@ bool SceneViewport::draw_on_device(rhi::Device& device, int width, int height) c
     const mrender::scene::View view = camera_view({static_cast<float>(width), static_cast<float>(height)});
     mrender::scene::extract(world_, view, seen_);
     on.pass->use(materials_);
-    rhi::CommandList list;
     const auto wide = static_cast<std::uint32_t>(width), high = static_cast<std::uint32_t>(height);
     on.pass->record(list, world_, seen_, view, materials_, *on.colour, *on.depth, wide, high, options_of_frame());
     on.pass->record_ids(list, world_, seen_, view, *on.ids, *on.depth, wide, high);
     on.pass->record_depth(list, world_, seen_, view, *on.deep, *on.depth, wide, high);
-    if (props.grid) on.ground->record(list, *on.colour, *on.deep, view, grid_of_frame(), wide, high);
+    if (props.grid) on.ground->record(list, *on.colour, *on.deep, view, grid_of_frame(), wide, high, {.reversed = true});
     const auto submitted = device.submit(list);
     if (!submitted) return fail();
     const rhi::Region whole{0, 0, wide, high};
@@ -180,13 +183,14 @@ mrender::mesh::Targets SceneViewport::reference() const {
     mrender::mesh::Assets assets;
     assets.meshes = meshes_;
     assets.materials = materials_;
-    if (source_) assets.textures = source_->assets.textures;
+    if (source_) assets.textures = source_->textures;
     mrender::mesh::Options options = options_of_frame();
+    options.samples = device_ && device_->pass ? device_->pass->samples() : 4;
     // As the device keeps a corner's place on the screen, so that the same pixels are covered.
     if (device_ && device_->device) options.subpixel_bits = std::clamp<std::uint32_t>(device_->device->caps().subpixel_bits, 1, 8);
     mrender::mesh::Pass pass;
     pass.draw(world_, seen, view, assets, out, options);
-    if (props.grid) mrender::overlay::paint_grid(out.colour, width, height, view, grid_of_frame(), {.width = width, .height = height, .values = out.depth});
+    if (props.grid) mrender::overlay::paint_grid(out.colour, width, height, view, grid_of_frame(), {.width = width, .height = height, .values = out.depth, .reversed = true});
     return out;
 }
 

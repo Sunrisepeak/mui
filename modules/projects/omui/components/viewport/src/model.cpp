@@ -46,6 +46,7 @@ namespace {
 Value vec_value(Vec3 vector) {
     return Value(Value::List{Value(static_cast<double>(vector.x)), Value(static_cast<double>(vector.y)), Value(static_cast<double>(vector.z))});
 }
+Value vec_value(Vec3d vector) { return Value(Value::List{Value(vector.x), Value(vector.y), Value(vector.z)}); }
 Value quat_value(Quat turn) {
     return Value(Value::List{Value(static_cast<double>(turn.x)), Value(static_cast<double>(turn.y)), Value(static_cast<double>(turn.z)), Value(static_cast<double>(turn.w))});
 }
@@ -53,6 +54,10 @@ std::optional<Vec3> vec_of(const Value& value) noexcept {
     const auto three = numbers_of(&value, 3);
     if (!three) return std::nullopt;
     return Vec3{static_cast<float>((*three)[0]), static_cast<float>((*three)[1]), static_cast<float>((*three)[2])};
+}
+std::optional<Vec3d> place_of(const Value& value) noexcept {
+    const auto three = numbers_of(&value, 3);
+    return three ? std::optional(Vec3d{(*three)[0], (*three)[1], (*three)[2]}) : std::nullopt;
 }
 std::optional<Quat> quat_of(const Value& value) noexcept {
     const auto four = numbers_of(&value, 4);
@@ -86,7 +91,7 @@ std::string address_of(std::string_view id) { return std::format("object.{}", id
 
 double snapped(double value, double step) noexcept { return step > 0 ? std::round(value / step) * step : value; }
 
-Mat4 matrix_of(const Object& object) noexcept { return mlibs::math::Transform{object.position, object.rotation, object.scale}.matrix(); }
+Mat4 matrix_of(const Object& object, Vec3d from) noexcept { return mlibs::math::Transform{mlibs::math::narrowed(object.position - from), object.rotation, object.scale}.matrix(); }
 
 std::uint64_t instance_number(std::string_view id) noexcept {
     return (mlibs::hash::fnv1a(id) >> 1) | 1;  // never 0
@@ -139,7 +144,7 @@ std::expected<Scene, std::string> read(const Value& value) {
         if (const Value* position = one.get("position")) {
             const auto three = numbers_of(position, 3);
             if (!three) return std::unexpected(std::format("{}.position: three numbers", where));
-            object.position = {static_cast<float>((*three)[0]), static_cast<float>((*three)[1]), static_cast<float>((*three)[2])};
+            object.position = {(*three)[0], (*three)[1], (*three)[2]};
         }
         if (const Value* rotation = one.get("rotation")) {
             const auto four = numbers_of(rotation, 4);
@@ -165,7 +170,12 @@ std::expected<Scene, std::string> read(const Value& value) {
         Light light;
         if (const Value* kind = one.get("kind")) light.kind = std::string(kind->as_string());
         if (light.kind != "sun" && light.kind != "point") return std::unexpected(std::format("{}.kind: `sun` or `point`", where));
-        for (const auto& [key, target] : {std::pair{"toward", &light.toward}, std::pair{"at", &light.at}, std::pair{"colour", &light.colour}}) {
+        if (const Value* at = one.get("at")) {
+            const auto place = place_of(*at);
+            if (!place) return std::unexpected(std::format("{}.at: three numbers", where));
+            light.at = *place;
+        }
+        for (const auto& [key, target] : {std::pair{"toward", &light.toward}, std::pair{"colour", &light.colour}}) {
             if (const Value* one_vector = one.get(key)) {
                 const auto three = numbers_of(one_vector, 3);
                 if (!three) return std::unexpected(std::format("{}.{}: three numbers", where, key));

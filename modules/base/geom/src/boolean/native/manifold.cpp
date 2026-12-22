@@ -115,7 +115,8 @@ Mesh mesh_of(const Solid& solid, Carried carried) {
 
 }  // namespace
 
-std::expected<Mesh, std::string> combined(const Mesh& one, const Mesh& other, Combine how) {
+std::expected<Mesh, std::string> combine(const Mesh& one, const Mesh& other, Combine how) {
+    if (how == Combine::exclude) return std::unexpected("exclude leaves two solids that touch along edges, not one: subtract each from the other");
     // An attribute rides along where both have it (a mesh of no triangles has whatever the other has).
     const auto has = [&](auto member) {
         const bool first = one.indices.empty() || !(one.*member).empty(), second = other.indices.empty() || !(other.*member).empty();
@@ -126,7 +127,7 @@ std::expected<Mesh, std::string> combined(const Mesh& one, const Mesh& other, Co
     if (!first) return std::unexpected(first.error());
     const auto second = solid_of(other, carried, "the second");
     if (!second) return std::unexpected(second.error());
-    const Solid result = first->Boolean(*second, how == Combine::united ? manifold::OpType::Add : how == Combine::without ? manifold::OpType::Subtract : manifold::OpType::Intersect);
+    const Solid result = first->Boolean(*second, how == Combine::unite ? manifold::OpType::Add : how == Combine::subtract ? manifold::OpType::Subtract : manifold::OpType::Intersect);
     if (result.Status() != Solid::Error::NoError) return std::unexpected(std::format("they cannot be combined: {}", wrong(result.Status())));
     return mesh_of(result, carried);
 }

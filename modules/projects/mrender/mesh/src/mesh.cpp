@@ -1035,6 +1035,39 @@ std::optional<geom::RayHit> meet(const geom::Ray& ray, const geom::Mesh& mesh, c
 }
 
 void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, const Assets& assets, Targets& out, const Options& options) {
+    if (options.samples < 4) return look(scene, extracted, view, assets, out, options);
+    // The looks beside the middle first: what is told of the frame, and kept for the next one's velocity, is the middle's.
+    Options one = options;
+    one.samples = 1;
+    beside_.resize(out.width, out.height);
+    std::vector<std::array<std::uint16_t, 4>> colour(static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.height));
+    std::vector<Vec3> light(colour.size());
+    std::vector<float> clear(colour.size());
+    const std::vector<Id> before_ids = before_ids_;
+    const std::vector<Mat4> before_world = before_world_;
+    const Mat4 before_clip = before_clip_;
+    const bool remembered = remembered_;
+    for (const Vec2 place : looks_of_four) {
+        one.jitter = {options.jitter.x + place.x, options.jitter.y + place.y};
+        look(scene, extracted, view, assets, beside_, one);
+        for (std::size_t pixel = 0; pixel < colour.size(); ++pixel) {
+            for (std::size_t channel = 0; channel < 4; ++channel) colour[pixel][channel] = static_cast<std::uint16_t>(colour[pixel][channel] + beside_.colour[pixel * 4 + channel]);
+            light[pixel] = light[pixel] + beside_.light[pixel] * 0.25f;
+            clear[pixel] += beside_.clear[pixel] * 0.25f;
+        }
+    }
+    before_ids_ = before_ids, before_world_ = before_world, before_clip_ = before_clip, remembered_ = remembered;
+    one.jitter = options.jitter;
+    look(scene, extracted, view, assets, out, one);
+    for (std::size_t pixel = 0; pixel < colour.size(); ++pixel) {
+        // As a device's own mean of four, to the nearest.
+        for (std::size_t channel = 0; channel < 4; ++channel) out.colour[pixel * 4 + channel] = static_cast<std::uint8_t>((colour[pixel][channel] + 2) / 4);
+        out.light[pixel] = light[pixel];
+        out.clear[pixel] = clear[pixel];
+    }
+}
+
+void Pass::look(const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, const Assets& assets, Targets& out, const Options& options) {
     last_ = {};
     out.draws.assign(extracted.draws.begin(), extracted.draws.end());
     const std::size_t pixels = static_cast<std::size_t>(out.width) * out.height;

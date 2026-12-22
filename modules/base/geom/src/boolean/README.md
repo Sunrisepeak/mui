@@ -7,9 +7,9 @@ import mlibs.geom.boolean;
 namespace geom = mlibs::geom;
 
 const geom::Mesh block = geom::box({1, 1, 1});
-const auto drilled = geom::without(block, geom::cylinder(0.5f, 4, 48));   // the block with a hole through it
+const auto drilled = geom::combine(block, geom::cylinder(0.5f, 4, 48), geom::Combine::subtract);   // the block with a hole through it
 if (!drilled) return fail(drilled.error());                              // "the second is not a solid: it is not closed, …"
-const auto part = geom::united(*drilled, knob);                           // a result is a solid: combined again
+const auto part = geom::combine(*drilled, knob, geom::Combine::unite);                           // a result is a solid: combined again
 ```
 
 | | |
@@ -34,7 +34,7 @@ A library of pure functions: no state, no clock. What an agent's question gets f
 |---|---|
 | Observation | A result is a `Mesh`: its counts, `geom::volume`, `geom::bounds`; `closed` |
 | Causes | A refusal names which mesh and what is wrong with it |
-| Control | `united`, `without`, `common` (`combined`) |
+| Control | `combine` with `Combine::unite`, `subtract`, `intersect` |
 | Time | None: the same meshes in, the same bytes out |
 
 ## Where things are

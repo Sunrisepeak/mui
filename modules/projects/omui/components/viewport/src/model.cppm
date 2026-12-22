@@ -17,6 +17,7 @@ export namespace omui::viewport {
 using mlibs::math::Mat4;
 using mlibs::math::Quat;
 using mlibs::math::Vec3;
+using mlibs::math::Vec3d;
 
 enum class Builtin : std::uint8_t { box, sphere, cylinder, plane };
 inline constexpr std::size_t builtin_meshes = 4;
@@ -28,7 +29,7 @@ struct Object {
     std::uint32_t                mesh = 0;
     std::optional<std::uint32_t> material;          // the owner's; none: `colour`
     Vec3         colour{0.72f, 0.72f, 0.74f};
-    Vec3         position;
+    Vec3d        position;                          // in doubles: a drawing kilometres across has its tenth of a millimetre
     Quat         rotation;
     Vec3         scale{1, 1, 1};
     bool         locked = false, hidden = false;
@@ -36,7 +37,8 @@ struct Object {
 
 struct Light {
     std::string kind = "sun";                       // `sun` or `point`
-    Vec3         toward{-0.4f, -1, -0.5f}, at, colour{1, 0.97f, 0.92f};
+    Vec3         toward{-0.4f, -1, -0.5f}, colour{1, 0.97f, 0.92f};
+    Vec3d        at;
     float        intensity = 0.9f, range = 20;
 };
 
@@ -53,8 +55,8 @@ struct Scene {
 [[nodiscard]] std::expected<Scene, std::string> read(const Value& value);
 [[nodiscard]] Value                             write(const Scene& scene);
 
-// Where an object is: its place, its turn, its size, as one matrix.
-[[nodiscard]] Mat4 matrix_of(const Object& object) noexcept;
+// Where an object is, seen from `from`: its place less that, its turn, its size, as one matrix.
+[[nodiscard]] Mat4 matrix_of(const Object& object, Vec3d from = {}) noexcept;
 // The number its instance has in mrender's scene: of the id, the same in every run.
 [[nodiscard]] std::uint64_t instance_number(std::string_view id) noexcept;
 
@@ -64,8 +66,10 @@ struct Scene {
 // Three numbers (x, y, z) and four (x, y, z, w, a quaternion of length 1) as values, and back: none where the value is
 // not a list of that many finite numbers.
 [[nodiscard]] Value vec_value(Vec3 vector);
+[[nodiscard]] Value vec_value(Vec3d vector);
 [[nodiscard]] Value quat_value(Quat turn);
-[[nodiscard]] std::optional<Vec3> vec_of(const Value& value) noexcept;
+[[nodiscard]] std::optional<Vec3>  vec_of(const Value& value) noexcept;
+[[nodiscard]] std::optional<Vec3d> place_of(const Value& value) noexcept;
 [[nodiscard]] std::optional<Quat> quat_of(const Value& value) noexcept;
 
 // A value to the nearest multiple of `step` (0, or less: as it is).

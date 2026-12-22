@@ -281,7 +281,7 @@ std::optional<Drawn> both(rhi::Device& device, const Yard& yard, mesh::Options o
     mesh::Pass reference;
     reference.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, {}}, out.reference, as_device(options));
 
-    auto pass = mesh::gpu::Pass::make(device);
+    auto pass = mesh::gpu::Pass::make(device, false, false, options.samples);
     if (!(expect(pass.has_value()) << (pass ? "" : pass.error().message))) return std::nullopt;
     const auto loaded = pass->load(loaded_first.empty() ? std::span<const geom::ClusteredMesh* const>(yard.meshes) : loaded_first);
     if (!(expect(loaded.has_value()) << (loaded ? "" : loaded.error().message))) return std::nullopt;
@@ -370,6 +370,32 @@ Cases suite_of() {
         expect(eq(differing, std::size_t{0}) && eq(drawn->device.size(), whole->device.size()));
         expect(eq(kept.clusters, whole->stats.clusters) && eq(whole->stats.clusters_outside + whole->stats.clusters_away, 0u) && eq(whole->stats.runs, whole->stats.draws));
         expect(gt(kept.clusters_away, 0u) && lt(kept.triangles, whole->stats.triangles)) << "the far sides of the ball and the post face away (nothing of the yard is outside this view)";
+    });
+
+    // each pixel looked at in four places: the device's mean is the reference's, and what it changes are the edges
+    add(suite, "mesh.looks", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        if (device->caps().max_samples < 4) {
+            std::println("the device looks at a pixel once: nothing to compare");
+            return;
+        }
+        const Yard yard;
+        const auto once = both(*device, yard, {}), four = both(*device, yard, {.samples = 4});
+        if (!once || !four) return;
+        keep(four->device, "looks");
+        const Apart all = apart(four->reference, four->device, false, 6);
+        // Where the two pictures of the device differ, and where the one with four looks is between what is on either side.
+        std::size_t changed = 0;
+        for (std::size_t at = 0; at + 3 < four->device.size() && at + 3 < once->device.size(); at += 4) {
+            int most = 0;
+            for (std::size_t channel = 0; channel < 3; ++channel) most = std::max(most, std::abs(std::to_integer<int>(four->device[at + channel]) - std::to_integer<int>(once->device[at + channel])));
+            changed += most > 6;
+        }
+        std::println("four looks a pixel, {} x {}: {} of {} pixels further than 6 levels from the reference ({:.2f}%), mean {:.3f}, worst {}; {} pixels other than with one look", width, height, all.off,
+                     all.compared, 100.0 * static_cast<double>(all.off) / static_cast<double>(all.compared), all.mean, all.worst, changed);
+        expect(lt(static_cast<double>(all.off), 0.005 * static_cast<double>(all.compared)));
+        expect(lt(all.mean, 0.1));
+        expect(gt(changed, std::size_t{500}) && lt(static_cast<double>(changed), 0.2 * static_cast<double>(all.compared))) << "its edges, and little else";
     });
 
     // a mesh a skin bends, given to the device each frame: the post leaning, drawn as the reference draws the same bent post — and not the post at rest; bent further, its velocity the reference's

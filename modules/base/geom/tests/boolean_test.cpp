@@ -43,24 +43,24 @@ static UTest cases{"mlibs.geom.boolean", [] {
     "two boxes: joined, cut and shared are solids of the volumes they should be"_test = [] {
         const geom::Mesh one = geom::box({1, 1, 1}), other = moved(one, {1, 0, 0});
         expect(geom::closed(one).has_value() && about(geom::volume(one), 8, 1e-6));
-        const auto joined = geom::united(one, other), cut = geom::without(one, other), shared = geom::common(one, other);
+        const auto joined = geom::combine(one, other, geom::Combine::unite), cut = geom::combine(one, other, geom::Combine::subtract), shared = geom::combine(one, other, geom::Combine::intersect);
         expect(fatal(joined.has_value() && cut.has_value() && shared.has_value())) << (joined ? "" : joined.error());
         expect(about(geom::volume(*joined), 12, 1e-5) && about(geom::volume(*cut), 4, 1e-5) && about(geom::volume(*shared), 4, 1e-5));
         for (const geom::Mesh* mesh : {&*joined, &*cut, &*shared}) expect(geom::check(*mesh).has_value() && geom::closed(*mesh).has_value());
         // A result is combined again: (one − other) ∪ (one ∩ other) is one.
-        const auto again = geom::united(*cut, *shared);
+        const auto again = geom::combine(*cut, *shared, geom::Combine::unite);
         expect(fatal(again.has_value()));
         expect(about(geom::volume(*again), 8, 1e-5));
         // Nothing left, nothing shared: a mesh of no triangles; and joining with nothing is the thing itself.
-        expect(geom::without(one, one)->indices.empty() && geom::common(one, moved(one, {5, 0, 0}))->indices.empty());
-        const auto alone = geom::united(one, geom::Mesh{});
+        expect(geom::combine(one, one, geom::Combine::subtract)->indices.empty() && geom::combine(one, moved(one, {5, 0, 0}), geom::Combine::intersect)->indices.empty());
+        const auto alone = geom::combine(one, geom::Mesh{}, geom::Combine::unite);
         expect(fatal(alone.has_value()));
         expect(about(geom::volume(*alone), 8, 1e-6) && eq(alone->normals.size(), alone->positions.size()));
     };
 
     "a hole bored through a block: the volume is the block's less the bore's, and the cut's edge is sharp"_test = [] {
         const geom::Mesh block = geom::box({1, 1, 1}), bore = geom::cylinder(0.5f, 4, 48);
-        const auto drilled = geom::without(block, bore);
+        const auto drilled = geom::combine(block, bore, geom::Combine::subtract);
         expect(fatal(drilled.has_value())) << (drilled ? "" : drilled.error());
         // A cylinder of 48 flat sides: its base is ½ · 48 · r² · sin(2π / 48).
         const double base = 0.5 * 48 * 0.25 * std::sin(2 * std::numbers::pi / 48);
@@ -85,11 +85,11 @@ static UTest cases{"mlibs.geom.boolean", [] {
 
     "what is not a solid is refused: which of the two, and what is wrong"_test = [] {
         const geom::Mesh block = geom::box({1, 1, 1});
-        const auto open = geom::united(block, geom::sheet(2, 2));
+        const auto open = geom::combine(block, geom::sheet(2, 2), geom::Combine::unite);
         expect(!open.has_value() && open.error().starts_with("the second is not a solid") && open.error().contains("not closed")) << (open ? "" : open.error());
         geom::Mesh broken = block;
         broken.indices[5] = 99;
-        const auto wild = geom::without(broken, block);
+        const auto wild = geom::combine(broken, block, geom::Combine::subtract);
         expect(!wild.has_value() && wild.error().starts_with("the first is not a mesh")) << (wild ? "" : wild.error());
         expect(!geom::closed(geom::sheet(1, 1)).has_value() && !geom::closed(geom::Mesh{}).has_value());
         // A block with a face's two triangles turned inside out is not one either.
@@ -99,7 +99,7 @@ static UTest cases{"mlibs.geom.boolean", [] {
         // An attribute only one of them has is left out; the places are still combined.
         geom::Mesh bare = moved(block, {1, 0, 0});
         bare.uvs.clear();
-        const auto joined = geom::united(block, bare);
+        const auto joined = geom::combine(block, bare, geom::Combine::unite);
         expect(fatal(joined.has_value()));
         expect(joined->uvs.empty() && eq(joined->normals.size(), joined->positions.size()) && about(geom::volume(*joined), 12, 1e-5));
     };
@@ -108,7 +108,7 @@ static UTest cases{"mlibs.geom.boolean", [] {
         // Curved against flat and curved against curved, at angles that are no multiple of a quarter turn.
         const auto made = [] {
             const geom::Mesh ball = geom::sphere(1, 16, 32), block = turned(geom::box({0.5f, 0.5f, 0.5f}), {1, 2, 3}, 0.4f), rod = moved(turned(geom::cylinder(0.25f, 2.5f, 24), {1, 0, 0.3f}, 0.6f), {0.1f, 0.2f, -0.3f});
-            return geom::united(*geom::without(ball, block), rod);
+            return geom::combine(*geom::combine(ball, block, geom::Combine::subtract), rod, geom::Combine::unite);
         };
         const auto first = made(), second = made();
         expect(fatal(first.has_value() && second.has_value())) << (first ? "" : first.error());

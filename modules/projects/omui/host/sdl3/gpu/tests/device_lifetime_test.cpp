@@ -437,6 +437,38 @@ static UTest cases{"host.sdl3.gpu.device", [] {
         expect(same(desktop.window_pixels(), on_device)) << "and draws the same picture";
     };
 
+    "a wait an agent watches leaves a window to rest: its device is handed back, and the wait answered when its time is up"_test = [] {
+        as_hardware = true;
+        const auto directory = scratch_dir("device-waited");
+        DesktopOptions o = resting("device-waited", 0.3);
+        o.agent = true;
+        o.agent_directory = directory;
+        Desktop desktop(o);
+        if (!there(desktop.open())) return;
+        auto access = std::make_shared<AgentAccess>();
+        access->set_policy({.mode = AgentMode::development});
+        desktop.runtime().set_agent_access(access);
+        desktop.mount("main", column({.padding = 20}, {text({.id = "hello", .text = "Waited on"})}));
+        if (!taken(desktop)) return;
+        std::vector<Value> reply;
+        std::atomic<bool> done{false};
+        std::jthread waiting([&] {
+            if (auto client = agent::Client::connect("device-waited", directory))
+                reply = client->call(parse_json(R"({"op":"wait","q":{"id":"main/nothing"},"timeout":3})").value(), std::chrono::seconds(10));
+            done = true;
+            desktop.wake();
+        });
+        bool handed_back = false;
+        while (!done) {
+            (void)desktop.step(true);
+            if (!desktop.gpu() && !done) handed_back = true;
+        }
+        expect(handed_back) << "handed back while the wait was watched";
+        std::string told;
+        for (const Value& record : reply) told += record.json();
+        expect(told.contains("did not hold in time")) << told;
+    };
+
     "a window that keeps moving keeps its device; changes a quarter second and more apart are rest, and do not bring it back"_test = [] {
         as_hardware = true;
         held = {};

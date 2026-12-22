@@ -96,12 +96,21 @@ struct Grid {
     int         half_cells = 20;
     int         major_every = 5;
     float       reach = 0;            // the distance from the eye at which the lines are gone; 0: the grid's width
+    // The numbers of the lines that cross at `origin`, counted along the first axis and the second: a grid laid about
+    // a place far from where counting began (its middle near the eye, so that a float holds it) has its stronger lines
+    // and its axes — the lines of number 0 — where they are in the world.
+    std::array<std::int64_t, 2> at{0, 0};
     float       width = 1;
     Color       minor = Color{0.62f, 0.64f, 0.68f, 0.22f};
     Color       major = Color{0.72f, 0.74f, 0.78f, 0.42f};
+    Color       strong = Color{0.72f, 0.74f, 0.78f, 0.42f};        // every `major_every`-th of the major ones
     Color       axis_first = Color{0.90f, 0.30f, 0.32f, 0.85f};    // the line along the first in-plane axis
     Color       axis_second = Color{0.28f, 0.50f, 0.95f, 0.85f};   // along the second
 };
+// The grid for an eye `away` from what it looks at: lines a power of ten apart, chosen by the distance. Going out, a
+// decade's fine lines fade as its stronger ones take their place, so that no line comes or goes at once. `about` is the
+// place looked at, `from` where the picture's own middle is (what is drawn is held to it): both in the world, in doubles.
+[[nodiscard]] Grid grid_about(double away, mlibs::math::Vec3d about, mlibs::math::Vec3d from);
 inline constexpr std::uint32_t grid_node = 0x7C000001;
 void grid(mrender::DisplayList& list, const View& view, Viewport viewport, const Grid& grid, const Depth& depth = {});
 

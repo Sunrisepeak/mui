@@ -433,6 +433,11 @@ struct Options {
     // pixel). A different one each frame, and the frames gathered over time (`Temporal`), is anti-aliasing. The
     // velocity does not include it.
     Vec2 jitter{0, 0};
+    // How many looks are taken at each pixel: 1, its middle, or 4, where a device's multisampling takes them
+    // (`looks_of_four`). The colour, the light and how clear it is are their mean, so an edge is as much as it covers;
+    // the depth, the normal, the velocity and who drew the pixel stay the middle's. A frame is a function of what is
+    // drawn, with nothing kept from the frame before.
+    std::uint32_t samples = 1;
     // How finely a corner's place on the screen is kept: 1/2^bits of a pixel (1–8), as a device's
     // `subPixelPrecisionBits` says it rasterizes (rhi::Caps::subpixel_bits). 8: most devices; 4: Vulkan's least,
     // SwiftShader in Chrome (red 107). Which pixels a silhouette covers depends on it.
@@ -448,6 +453,10 @@ struct Options {
     std::uint64_t occlusion_seed = 1;
     Environment environment;
 };
+
+// The four places a pixel is looked at, off its middle (x right, y down): the ones devices agree on, a square turned so
+// that no two are on one row or column.
+inline constexpr std::array<Vec2, 4> looks_of_four{Vec2{-0.125f, -0.375f}, Vec2{0.375f, -0.125f}, Vec2{-0.375f, 0.125f}, Vec2{0.125f, 0.375f}};
 
 inline constexpr std::uint32_t none = 0xffffffffu;
 // Who drew a pixel: the draw (its place in Targets::draws), and in its mesh the cluster and the triangle.
@@ -524,7 +533,11 @@ public:
     void forget() noexcept { remembered_ = false; }
 
 private:
+    // The frame from one look a pixel.
+    void look(const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, const Assets& assets, Targets& out, const Options& options);
+
     Stats             last_;
+    Targets           beside_;         // one of several looks at a pixel
     std::vector<Id>   before_ids_;     // the last frame's instances, in id order
     std::vector<Mat4> before_world_;
     Mat4              before_clip_;    // its world to clip

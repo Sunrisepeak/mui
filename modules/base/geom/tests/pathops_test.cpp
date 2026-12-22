@@ -34,11 +34,11 @@ UTest pathops{"beside Skia's PathOps: the same cases, the areas against a fine r
                   expect(document.has_value()) << (document ? "" : document.error().text());
                   if (!document)
                       return;
-                  const std::map<std::string, geom::Combine2D, std::less<>>
-                      ways{{"unite", geom::Combine2D::unite},
-                           {"subtract", geom::Combine2D::subtract},
-                           {"intersect", geom::Combine2D::intersect},
-                           {"exclude", geom::Combine2D::exclude}};
+                  const std::map<std::string, geom::Combine, std::less<>>
+                      ways{{"unite", geom::Combine::unite},
+                           {"subtract", geom::Combine::subtract},
+                           {"intersect", geom::Combine::intersect},
+                           {"exclude", geom::Combine::exclude}};
                   double ours_worst = 0, theirs_worst = 0;
                   std::size_t cases = 0, ours_closer = 0, theirs_closer = 0;
                   for (const auto& item : document->root()["cases"].items()) {
@@ -129,40 +129,40 @@ UTest outline_degenerate{"degenerate outlines: empty, flat, a point, the same tw
                              for (const geom::PathData* other :
                                   std::array<const geom::PathData*, 3>{&empty, &flat, &dot}) {
                                  expect(area_of(geom::combine_curves(square.view(), other->view(),
-                                                                     geom::Combine2D::unite)) == 16)
+                                                                     geom::Combine::unite)) == 16)
                                      << "with nothing: itself";
                                  expect(area_of(geom::combine_curves(square.view(), other->view(),
-                                                                     geom::Combine2D::subtract)) ==
+                                                                     geom::Combine::subtract)) ==
                                         16)
                                      << "less nothing: itself";
                                  expect(area_of(geom::combine_curves(square.view(), other->view(),
-                                                                     geom::Combine2D::intersect)) ==
+                                                                     geom::Combine::intersect)) ==
                                         0)
                                      << "and nothing: nothing";
                              }
                              const auto both_empty =
                                  geom::combine_curves(empty.view(), empty.view(),
-                                                      geom::Combine2D::unite);
+                                                      geom::Combine::unite);
                              expect(both_empty && both_empty->path.verbs.empty() &&
                                     both_empty->pieces.empty())
                                  << "nothing with nothing: no contour";
                              expect(area_of(geom::combine_curves(square.view(), square.view(),
-                                                                 geom::Combine2D::subtract)) == 0)
+                                                                 geom::Combine::subtract)) == 0)
                                  << "itself less itself";
                              expect(area_of(geom::combine_curves(square.view(), square.view(),
-                                                                 geom::Combine2D::exclude)) == 0)
+                                                                 geom::Combine::exclude)) == 0)
                                  << "itself or itself, not both";
                              expect(area_of(geom::combine_curves(square.view(), square.view(),
-                                                                 geom::Combine2D::intersect)) == 16)
+                                                                 geom::Combine::intersect)) == 16)
                                  << "itself and itself";
                              geom::PathData corner;  // touching at one point
                              corner.verbs = square.verbs;
                              corner.points = {{4, 4}, {8, 4}, {8, 8}, {4, 8}};
                              expect(area_of(geom::combine_curves(square.view(), corner.view(),
-                                                                 geom::Combine2D::unite)) == 32)
+                                                                 geom::Combine::unite)) == 32)
                                  << "touching at a corner";
                              expect(area_of(geom::combine_curves(square.view(), corner.view(),
-                                                                 geom::Combine2D::intersect)) == 0)
+                                                                 geom::Combine::intersect)) == 0)
                                  << "they share no area";
                              // Reversed: a contour drawn the other way is the same outline under
                              // both rules.
@@ -170,6 +170,6 @@ UTest outline_degenerate{"degenerate outlines: empty, flat, a point, the same tw
                              reversed.verbs = square.verbs;
                              reversed.points = {{0, 0}, {0, 4}, {4, 4}, {4, 0}};
                              expect(area_of(geom::combine_curves(reversed.view(), corner.view(),
-                                                                 geom::Combine2D::unite)) == 32)
+                                                                 geom::Combine::unite)) == 32)
                                  << "the other way round";
                          }};

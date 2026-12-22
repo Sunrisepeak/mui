@@ -133,6 +133,10 @@ public:
     // Checks pending waits; call after each frame.
     void poll();
     [[nodiscard]] std::size_t pending() const noexcept { return waits_.size() + deliveries_.size() + reloads_.size(); }
+    // Of what is pending, what only frames move on: input queued or unanswered, a reload being sampled.
+    [[nodiscard]] std::size_t queued() const noexcept { return deliveries_.size() + reloads_.size(); }
+    // When the first of the waits watched is up; none watched, none.
+    [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> next_deadline() const noexcept;
     // The session its requests are decided in (opened with the first of them, or the host's own).
     [[nodiscard]] std::shared_ptr<const AgentSession> session() {
         ensure_session();

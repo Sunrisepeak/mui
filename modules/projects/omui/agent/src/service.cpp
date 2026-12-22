@@ -15,6 +15,9 @@ std::expected<void, AgentFailure> start(Endpoint& endpoint) { return endpoint.st
 void stop(Endpoint& endpoint) { endpoint.stop(); }
 std::size_t pump(Endpoint& endpoint) { return endpoint.pump(); }
 std::optional<AgentInput> take_input(Endpoint& endpoint) { return endpoint.take_input(); }
+std::size_t queued(const Endpoint& endpoint) { return endpoint.queued(); }
+std::optional<std::chrono::steady_clock::time_point> next_deadline(const Endpoint& endpoint) { return endpoint.next_deadline(); }
+void answer(Endpoint& endpoint) { endpoint.answer(); }
 std::expected<VectorCapture, ViewFailure> capture(const Runtime& runtime, const mrender::Resources& resources, Rect region, float scale,
                                                   std::optional<Color> background) {
     return vector_capture(runtime, resources, region, scale, background);
@@ -38,6 +41,9 @@ void install_endpoint() {
                                          .stop = &stop,
                                          .pump = &pump,
                                          .take_input = &take_input,
+                                         .queued = &queued,
+                                         .next_deadline = &next_deadline,
+                                         .answer = &answer,
                                          .jobs = &make_jobs,
                                          .end_jobs = &end_jobs,
                                          .tree_hash = &hash_of_tree};

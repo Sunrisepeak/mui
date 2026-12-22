@@ -298,7 +298,7 @@ UTest cases{"hanim.math.formula", [] {
         }
     };
 
-    "a morph's fades have their share: what goes is gone by 1 − apart, what comes begins at apart"_test = [] {
+    "a morph a part at a time: what goes is gone by `apart`, what comes begins `apart` before the end"_test = [] {
         auto registry = hanim::ObjectRegistry::make();
         const auto matched = math::match(set("a + 1 = 0"), set("a = x + y + z"));
         expect(fatal(matched && registry));
@@ -319,7 +319,7 @@ UTest cases{"hanim.math.formula", [] {
             }
             return std::pair{going, coming};
         };
-        expect(alphas(0.39).second == 0 && alphas(0.61).first == 0 && alphas(1).second == 1);
+        expect(alphas(0).first == 1 && alphas(0.41).first == 0 && alphas(0.59).second == 0 && alphas(1).second == 1);
     };
 
     "aligned by structure: the second equation's = where the first's is"_test = [] {

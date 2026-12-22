@@ -70,6 +70,7 @@ struct ShapeMorphOptions {
     unsigned alignment_samples = 32; // 4..128, phase candidates and witnesses
     bool align_direction = true;
     bool align_start = true;
+    bool pair_features = true;  // unlike shapes: corner to corner, by least work; false: even shares of the two lengths
     PointPath point_path; // after correspondence, in each point's endpoint frame
 };
 

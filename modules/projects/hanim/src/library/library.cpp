@@ -65,7 +65,7 @@ bool valid(MorphOptions options) noexcept {
         options.max_contours && options.max_contours <= (1u<<16) &&
         options.max_cubics && options.max_cubics <= (1u<<20) &&
         options.shape.point_path.valid() && options.translation_path.valid() && options.max_route_segments<=(1u<<20) &&
-        std::isfinite(options.apart) && options.apart>=0 && options.apart<1 &&
+        std::isfinite(options.apart) && options.apart>=0 && options.apart<=0.5 &&
         std::isfinite(options.match.distance) && options.match.distance>=0 && std::isfinite(options.match.size) && options.match.size>=0;
 }
 struct CurveInput { ShapeContour view; std::vector<ShapeSegment> owned; };
@@ -953,11 +953,12 @@ std::expected<FrameView,MorphFailure> PreparedObjectAnimation::sample_at(double 
     }
     // A property plan's transforms overshoot with the curve; a morph's geometry
     // and every fill stay within the ends.
-    const double moved=data_->static_cubics.empty()?u:progress;
+    const double shaped=data_->apart>0?std::clamp((u-data_->apart/2)/(1-data_->apart),0.,1.):u;
+    const double moved=data_->static_cubics.empty()?shaped:progress;
     auto transform = [&](const detail::MorphEndpoints& state) {
         auto value=lerp(state.from,state.to,moved);
         if (!data_->translation_path.linear()) {
-            const auto position=data_->translation_path.interpolate({state.from.tx,state.from.ty},{state.to.tx,state.to.ty},u);
+            const auto position=data_->translation_path.interpolate({state.from.tx,state.from.ty},{state.to.tx,state.to.ty},shaped);
             value.tx=position.x; value.ty=position.y;
         }
         return value;
@@ -967,11 +968,12 @@ std::expected<FrameView,MorphFailure> PreparedObjectAnimation::sample_at(double 
     // core shape plans have already proved the numeric geometry domain.
     for (std::size_t i=0;i<data_->states.size();++i)
         if (!finite(transform(data_->states[i]))) return std::unexpected(failure(MorphError::nonfinite_transform,i));
-    // How far a part's fill is along: one that only comes or goes has its share of the course (MorphOptions::apart).
+    // How far a part's fill is along: one that only comes or goes has its share of the course.
     const auto filled=[&](const detail::MorphEndpoints& state) {
         const bool from=state.from_fill && state.from_fill->a>0,to=state.to_fill && state.to_fill->a>0;
-        if(data_->apart<=0 || from==to)return u;
-        return std::clamp((from?u:u-data_->apart)/(1-data_->apart),0.,1.);
+        if(data_->apart<=0)return u;
+        if(from==to)return shaped;
+        return std::clamp((from?u:u-(1-data_->apart))/data_->apart,0.,1.);
     };
     for (std::size_t i=0;i<needed.parts;++i) {
         const auto& state=data_->states[i];
@@ -989,7 +991,7 @@ std::expected<FrameView,MorphFailure> PreparedObjectAnimation::sample_at(double 
     if (!data_->static_cubics.empty()) std::ranges::copy(data_->static_cubics,output.cubics.begin());
     else for (std::size_t i=0;i<data_->shapes.size();++i) {
         const auto& range=data_->contours[i];
-        const auto sampled=data_->shapes[i].sample(u,output.cubics.subspan(range.first_cubic,range.cubic_count));
+        const auto sampled=data_->shapes[i].sample(shaped,output.cubics.subspan(range.first_cubic,range.cubic_count));
         // With a private prepared shape, finite clamped u and its exact
         // prechecked span this cannot fail; a violation is an internal bug,
         // never a partially returned successful/failed frame.

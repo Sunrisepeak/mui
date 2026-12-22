@@ -189,6 +189,109 @@ Phase phase_for(const Measured& a, const Measured& b, unsigned count) noexcept {
     for (unsigned i = 1; i < count; ++i) consider(static_cast<double>(i) / count);
     return {best, score};
 }
+// A contour as looked at to find its match: where it is and which way it goes at even shares of its length, and its
+// features — each segment's start, and long segments' even parts — with how sharply it turns at each.
+struct Traced {
+    static constexpr std::size_t fine = 720;
+    struct Feature {
+        double at = 0, turn = 0;  // its share of the length; 0 straight on … 1 back on itself
+    };
+    std::vector<Vec2>    places, ways;
+    std::vector<Feature> features;
+    explicit Traced(const Measured& m) {
+        places.reserve(fine + 1), ways.reserve(fine);
+        for (std::size_t i = 0; i <= fine; ++i) places.push_back(m.normalized(std::min(static_cast<double>(i) / fine, 1.0)));
+        for (std::size_t i = 0; i < fine; ++i) {
+            const Vec2   by{places[i + 1].x - places[i].x, places[i + 1].y - places[i].y};
+            const double size = dm::sqrt(by.x * by.x + by.y * by.y);
+            ways.push_back(size > 0 ? Vec2{by.x / size, by.y / size} : ways.empty() ? Vec2{1, 0} : ways.back());
+        }
+        for (const Metric& metric : m.metrics) {
+            const int parts = std::max(1, static_cast<int>(std::ceil((metric.end - metric.start) * 20)));
+            for (int part = 0; part < parts; ++part) {
+                const double at = metric.start + (metric.end - metric.start) * part / parts;
+                features.push_back({at, part == 0 ? turn_at(at) : 0});
+            }
+        }
+    }
+    [[nodiscard]] double turn_at(double at) const noexcept {
+        const auto   here = static_cast<std::size_t>(std::clamp(at * fine, 0.0, static_cast<double>(fine - 1)));
+        const Vec2   before = ways[(here + fine - 2) % fine], after = ways[(here + 1) % fine];
+        return (1 - before.x * after.x - before.y * after.y) / 2;
+    }
+    // At a share of the length, which may have gone round once.
+    [[nodiscard]] std::pair<Vec2, Vec2> at(double share) const noexcept {
+        const double within = share >= 1 ? share - 1 : share, place = within * fine;
+        const auto   here = std::min(static_cast<std::size_t>(place), fine - 1);
+        return {shape_mix(places[here], places[here + 1], place - static_cast<double>(here)), ways[here]};
+    }
+};
+
+// Which share of one contour becomes which of the other: a few places of the one at places of the other, in order, and
+// evenly between. Found as the least of what the contours would have to do — how far their points go, how much they
+// turn, how unevenly they are stretched — over every way to pair their features in order, a feature passed over where the
+// other has none; corners cost most to lose, so corners go to corners (dynamic programming, after Sederberg and Greenwood's
+// least work). `starts` are the places of `b` the start of `a` may go to.
+struct Paired {
+    std::vector<std::pair<double, double>> knots;  // from (0, start) to (1, start + 1)
+    double                                 cost = std::numeric_limits<double>::infinity();
+};
+Paired paired(const Traced& a, const Traced& b, std::span<const std::size_t> starts) {
+    constexpr std::size_t passed = 3;  // features gone over at once
+    const std::size_t     rows = a.features.size(), columns = b.features.size();
+    const auto a_at = [&](std::size_t i) { return i == rows ? 1.0 : a.features[i].at; };
+    const auto work = [&](double u0, double u1, double v0, double v1) {
+        const double from = u1 - u0, into = v1 - v0;
+        if (!(from > 0) || !(into > 0) || from > 8 * into || into > 8 * from) return std::numeric_limits<double>::infinity();
+        double sum = 0;
+        for (int k = 0; k < 4; ++k) {
+            const double t = (k + 0.5) / 4;
+            const auto [p, along] = a.at(u0 + from * t);
+            const auto [q, towards] = b.at(v0 + into * t);
+            sum += (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) + 0.12 * (1 - along.x * towards.x - along.y * towards.y);
+        }
+        const double stretch = dm::log(from / into);
+        return (from + into) / 2 * (sum / 4 + 0.03 * stretch * stretch);
+    };
+    constexpr double corner = 0.012;
+    Paired           out;
+    std::vector<double>        best((rows + 1) * (columns + 1));
+    std::vector<std::uint16_t> came(best.size());
+    for (const std::size_t start : starts) {
+        const auto b_of = [&](std::size_t j) -> const Traced::Feature& { return b.features[(start + j) % columns]; };
+        const auto b_at = [&](std::size_t j) { return b.features[(start + j) % columns].at + (start + j >= columns ? 1.0 : 0.0); };
+        std::ranges::fill(best, std::numeric_limits<double>::infinity());
+        best[0] = corner * std::abs(a.features[0].turn - b_of(0).turn);
+        for (std::size_t i = 1; i <= rows; ++i)
+            for (std::size_t j = 1; j <= columns; ++j) {
+                double&      here = best[i * (columns + 1) + j];
+                const double meet = i == rows || j == columns ? 0 : corner * std::abs(a.features[i].turn - b_of(j).turn);
+                if ((i == rows) != (j == columns)) continue;  // round together
+                double lost_a = 0;
+                for (std::size_t back = 1; back <= std::min(i, passed); lost_a += corner * a.features[i - back].turn, ++back) {
+                    double lost_b = 0;
+                    for (std::size_t aside = 1; aside <= std::min(j, passed); lost_b += corner * b_of(j - aside).turn, ++aside) {
+                        const double before = best[(i - back) * (columns + 1) + j - aside];
+                        if (!(before < here)) continue;
+                        const double now = before + lost_a + lost_b + meet + work(a_at(i - back), a_at(i), b_at(j - aside), b_at(j));
+                        if (now < here) here = now, came[i * (columns + 1) + j] = static_cast<std::uint16_t>(back * 8 + aside);
+                    }
+                }
+            }
+        const double whole = best.back();
+        if (!(whole < out.cost)) continue;
+        out.cost = whole, out.knots.clear();
+        for (std::size_t i = rows, j = columns;;) {
+            out.knots.emplace_back(a_at(i), b_at(j));
+            if (i == 0) break;
+            const std::uint16_t way = came[i * (columns + 1) + j];
+            i -= way / 8, j -= way % 8;
+        }
+        std::ranges::reverse(out.knots);
+    }
+    return out;
+}
+
 std::vector<ShapeCubic> rotate_start(const Measured& measured, double phase) {
     const auto index = measured.index(phase);
     const double t = measured.parameter(index, phase);
@@ -274,28 +377,82 @@ PreparedShapeMorph::prepare(ShapeContour from, ShapeContour to, ShapeMorphOption
         result.from_ = std::move(*a), result.to_ = std::move(*b);
         return result;
     }
-    result.phase_ = mb.at_corner(best.start);
+    // Unlike shapes: their features paired. Alike ones — a shape and the same one moved, turned, stretched evenly — and
+    // those of more features than are worth pairing keep even shares of their lengths.
+    constexpr double     close = 4e-4;  // of the size squared, a point: a fiftieth of the size apart
+    constexpr std::size_t most_features = 96;
+    std::vector<std::pair<double, double>> knots{{0, 0}, {1, 1}};
+    double start = best.start;
+    if (options.align_start && options.pair_features && !same && best.cost > close * options.alignment_samples) {
+        const Traced traced_a(ma), traced_b(mb);
+        if (traced_a.features.size() <= most_features && traced_b.features.size() <= most_features) {
+            // The few starts from which even shares lie closest.
+            std::vector<std::pair<double, std::size_t>> likely;
+            for (std::size_t j = 0; j < (open ? 1 : traced_b.features.size()); ++j) {
+                double sum = 0;
+                for (unsigned i = 0; i < options.alignment_samples; ++i) {
+                    const double u = static_cast<double>(i) / options.alignment_samples;
+                    const Vec2   p = traced_a.at(u).first, q = traced_b.at(u + traced_b.features[j].at).first;
+                    sum += (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y);
+                }
+                likely.emplace_back(sum, j);
+            }
+            std::ranges::sort(likely);
+            likely.resize(std::min<std::size_t>(likely.size(), 6));
+            std::vector<std::size_t> starts;
+            for (const auto& [_, j] : likely) starts.push_back(j);
+            if (auto found = paired(traced_a, traced_b, starts); !found.knots.empty()) {
+                start = found.knots.front().second;
+                for (auto& [u, v] : found.knots) v -= start;
+                found.knots.back() = {1, 1};
+                knots = std::move(found.knots);
+            }
+        }
+    }
+    result.phase_ = mb.at_corner(start);
     if (result.phase_ != 0) {
         *b = rotate_start(mb, result.phase_);
         mb = Measured(*b, options.arc_samples);
     }
     if (auto ok = valid(mb, ab); !ok) return std::unexpected(ok.error());
-    std::vector<double> boundaries{0, 1};
-    boundaries.reserve(ma.metrics.size() + mb.metrics.size() + 2);
-    for (const auto& m : ma.metrics) boundaries.push_back(m.end);
-    for (const auto& m : mb.metrics) boundaries.push_back(m.end);
+    // Both cut where either has an end, and where one share of the lengths gives way to another.
+    std::vector<std::pair<double, double>> boundaries = knots;
+    boundaries.reserve(knots.size() + ma.metrics.size() + mb.metrics.size());
+    const auto through = [&](double at, auto from, auto into) {
+        auto next = std::ranges::upper_bound(knots, at, {}, from);
+        if (next == knots.end()) --next;
+        if (next == knots.begin()) ++next;
+        const auto   last = std::prev(next);
+        const double share = (at - std::invoke(from, *last)) / (std::invoke(from, *next) - std::invoke(from, *last));
+        return std::invoke(into, *last) + (std::invoke(into, *next) - std::invoke(into, *last)) * share;
+    };
+    using Knot = std::pair<double, double>;
+    if (knots.size() == 2) {
+        for (const auto& m : ma.metrics) boundaries.emplace_back(m.end, m.end);
+        for (const auto& m : mb.metrics) boundaries.emplace_back(m.end, m.end);
+    } else {
+        for (const auto& m : ma.metrics) boundaries.emplace_back(m.end, through(m.end, &Knot::first, &Knot::second));
+        for (const auto& m : mb.metrics) boundaries.emplace_back(through(m.end, &Knot::second, &Knot::first), m.end);
+    }
     std::ranges::sort(boundaries);
-    boundaries.erase(std::unique(boundaries.begin(), boundaries.end()), boundaries.end());
+    // Two ends a hair apart are one: a corner of each that met there.
+    constexpr double hair = 1e-9;
+    const double     near = knots.size() == 2 ? 0 : hair;
+    std::vector<Knot> kept{boundaries.front()};
+    for (const Knot& one : boundaries)
+        if (one.first - kept.back().first > near && one.second - kept.back().second > near) kept.push_back(one);
+    if (kept.back() != Knot{1, 1}) kept.back() = {1, 1};
+    boundaries = std::move(kept);
     if (boundaries.size() - 1 > options.max_output_segments)
         return std::unexpected(ShapeMorphError::segment_budget);
     result.from_.reserve(boundaries.size() - 1); result.to_.reserve(boundaries.size() - 1);
     auto append = [](std::vector<ShapeCubic>& output, const Measured& m, double lo, double hi) {
-        const auto index = m.index(lo);
+        const auto index = m.index((lo + hi) / 2);
         output.push_back(portion(m.curves[index], m.parameter(index, lo), m.parameter(index, hi)));
     };
     for (std::size_t i = 1; i < boundaries.size(); ++i) {
-        append(result.from_, ma, boundaries[i - 1], boundaries[i]);
-        append(result.to_, mb, boundaries[i - 1], boundaries[i]);
+        append(result.from_, ma, boundaries[i - 1].first, boundaries[i].first);
+        append(result.to_, mb, boundaries[i - 1].second, boundaries[i].second);
     }
     // Shared vertices make closure bit-exact, including rounding at split seams
     // (an open stroke keeps its own two ends).

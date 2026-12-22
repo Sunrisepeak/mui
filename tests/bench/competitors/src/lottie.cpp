@@ -185,7 +185,7 @@ int corpus(const std::filesystem::path& thorvg, const std::filesystem::path& fil
     }
     const auto manifest = mlibs::json::Document::parse(std::string_view(reinterpret_cast<const char*>(manifest_text->data()), manifest_text->size()), "manifest.json");
     if (!manifest) return 1;
-    std::size_t frames = 0, within = 0, either = 0, animations = 0, refused = 0;
+    std::size_t frames = 0, within = 0, either = 0, alike = 0, animations = 0, refused = 0;
     for (const auto& animation : manifest->root()["animations"].items()) {
         if (!animation["loaded"].boolean().value_or(false)) continue;
         const std::string file(animation["file"].text().value_or(""));
@@ -213,18 +213,25 @@ int corpus(const std::filesystem::path& thorvg, const std::filesystem::path& fil
             const std::string stem = std::format("{}.{}", std::filesystem::path(file).stem().string(), index++);
             const auto theirs = read(thorvg / (stem + ".rgba")), second = read(thorvg / (stem + ".skottie.rgba"));
             if (!theirs || theirs->size() != static_cast<std::size_t>(width) * height * 4) continue;
-            // The share of the pixels, a hundredth, further than 64 of 255 apart.
-            const auto percent = [&](std::span<const std::uint8_t> given) {
+            // The share of the pixels, a hundredth, further than 64 of 255 apart: of a player's picture and hanim's, or
+            // of the two players' own, which says how far one may be from another and still be right.
+            const auto percent = [&](std::span<const std::uint8_t> given, std::span<const std::uint8_t> other = {}) {
                 std::size_t off = 0;
                 for (int y = 0; y < height; ++y)
                     for (int x = 0; x < width; ++x) {
-                        const auto ours = surface.at(x, y);
-                        const std::uint8_t* pixel = given.data() + (static_cast<std::size_t>(y) * width + x) * 4;
-                        off += std::max({std::abs(ours.r - pixel[0]), std::abs(ours.g - pixel[1]), std::abs(ours.b - pixel[2]), std::abs(ours.a - pixel[3])}) > 64;
+                        const std::size_t at = (static_cast<std::size_t>(y) * width + x) * 4;
+                        const auto drawn = surface.at(x, y);
+                        const std::array<std::uint8_t, 4> here = other.empty() ? std::array<std::uint8_t, 4>{drawn.r, drawn.g, drawn.b, drawn.a}
+                                                                               : std::array<std::uint8_t, 4>{other[at], other[at + 1], other[at + 2], other[at + 3]};
+                        int most = 0;
+                        for (std::size_t channel = 0; channel < 4; ++channel) most = std::max(most, std::abs(int(here[channel]) - int(given[at + channel])));
+                        off += most > 64;
                     }
                 return 100.0 * static_cast<double>(off) / (static_cast<double>(width) * height);
             };
-            const double from_first = percent(*theirs), from_second = second && second->size() == theirs->size() ? percent(*second) : 100;
+            const bool   both = second && second->size() == theirs->size();
+            const double from_first = percent(*theirs), from_second = both ? percent(*second) : 100;
+            alike += both && percent(*theirs, *second) <= 1;
             const bool   agrees = from_first <= 1;
             ++frames, within += agrees, agreeing += agrees, either += agrees || from_second <= 1;
             if (!agrees && !pictures.empty())
@@ -234,8 +241,8 @@ int corpus(const std::filesystem::path& thorvg, const std::filesystem::path& fil
         }
         std::println(R"({{"file":"{}","frames_within":{},"percent_apart":[{}],"percent_apart_skottie":[{}],"refusals":{}}})", file, agreeing, apart, apart_second, scene.refused.size());
     }
-    std::println(R"({{"corpus":"{}","player":"{}","animations":{},"with_refusals":{},"frames":{},"within":{},"fraction":{:.4f},"within_either":{},"fraction_either":{:.4f}}})", files.filename().string(),
-                 manifest->root()["player"].text().value_or(""), animations, refused, frames, within, frames ? static_cast<double>(within) / frames : 0.0, either, frames ? static_cast<double>(either) / frames : 0.0);
+    std::println(R"({{"corpus":"{}","player":"{}","animations":{},"with_refusals":{},"frames":{},"within":{},"fraction":{:.4f},"within_either":{},"fraction_either":{:.4f},"players_alike":{}}})", files.filename().string(),
+                 manifest->root()["player"].text().value_or(""), animations, refused, frames, within, frames ? static_cast<double>(within) / frames : 0.0, either, frames ? static_cast<double>(either) / frames : 0.0, alike);
     return 0;
 }
 

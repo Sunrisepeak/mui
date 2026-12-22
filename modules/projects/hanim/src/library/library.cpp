@@ -411,7 +411,7 @@ void carry_values(detail::ObjectMorphData& data, const Input& source) {
 }
 
 std::expected<std::shared_ptr<detail::ObjectMorphData>,MorphFailure>
-compile(Input from, Input to, MorphOptions options, bool property_only = false) {
+compile(Input from, Input to, MorphOptions options, bool property_only = false, bool carried = true) {
     if (from.parts.size()!=to.parts.size()) return std::unexpected(failure(MorphError::part_set_mismatch));
     const auto count=from.parts.size();
     std::vector<std::size_t> a(count),b(count),matched(count);
@@ -534,7 +534,7 @@ compile(Input from, Input to, MorphOptions options, bool property_only = false) 
         result->shapes.clear();
     }
     set_bases();
-    if(!property_only)carry_values(*result,from);
+    if(carried)carry_values(*result,from);  // a timeline does so itself, after what it writes
     mlibs::trace::count("morph.parts",static_cast<double>(count),"hanim.library");
     mlibs::trace::count("morph.cubics",static_cast<double>(result->cubic_count),"hanim.library");
     return result;
@@ -591,7 +591,7 @@ std::expected<MorphOptions,MorphFailure> timeline_options(std::span<const Proper
 std::expected<std::shared_ptr<const detail::ObjectMorphData>,MorphFailure> compile_timeline(
     Input source,std::span<const PropertyClip> clips,MorphOptions options,PropertyTimelineLimits limits) {
     const PropertyIndex index(source);
-    auto prepared=compile(source,source,options,true);if(!prepared)return std::unexpected(prepared.error());
+    auto prepared=compile(source,source,options,true,false);if(!prepared)return std::unexpected(prepared.error());
     auto data=std::move(*prepared);
     std::vector<std::size_t> order(clips.size()),last(source.parts.size()*4,none),value_last;
     std::iota(order.begin(),order.end(),std::size_t{0});
@@ -908,6 +908,11 @@ std::expected<FrameView,MorphFailure> PreparedObjectAnimation::sample_at(double 
     if (output.parts.size()<needed.parts || output.cubics.size()<needed.cubics || output.values.size()<needed.values)
         return std::unexpected(failure(MorphError::output_too_small));
     const double u=std::clamp(progress,0.0,1.0);
+    // Each value channel where it was left; what this animation writes is written over it.
+    const auto hold_values=[&] {
+        for(const auto& slot:data_->value_slots)
+            std::copy_n(slot.rest.begin(),slot.id.lanes,output.values.begin()+static_cast<std::ptrdiff_t>(slot.offset));
+    };
     if(!data_->channels.empty()) {
         const auto time=seconds(u==1?data_->timeline_duration.count():u*data_->timeline_duration.count());
         // Progress past an end (an overshooting curve) reaches the clips that
@@ -932,8 +937,7 @@ std::expected<FrameView,MorphFailure> PreparedObjectAnimation::sample_at(double 
         }
         for(std::size_t i=0;i<needed.parts;++i)
             output.parts[i]={data_->parts[i],data_->states[i].from,data_->states[i].from_fill,data_->states[i].from_stroke,data_->states[i].from_rule};
-        for(const auto& slot:data_->value_slots)
-            std::copy_n(slot.rest.begin(),slot.id.lanes,output.values.begin()+static_cast<std::ptrdiff_t>(slot.offset));
+        hold_values();
         if(!exact_source)for(std::size_t run=0;run<data_->channel_runs.size();++run) {
             const auto i=keep?kept_channel[run]:current_channel(*data_,data_->channel_runs[run],time);if(i==none)continue;
             const auto& info=data_->channels[i];
@@ -1003,6 +1007,8 @@ std::expected<FrameView,MorphFailure> PreparedObjectAnimation::sample_at(double 
         // never a partially returned successful/failed frame.
         mlibs::log::invariant(sampled.has_value(),"prepared object morph shape invariant");
     }
-    return FrameView{output.parts.first(needed.parts),data_->contours,output.cubics.first(needed.cubics),u,source_,revision_,identity(),{},{},data_->ends};
+    hold_values();
+    return FrameView{output.parts.first(needed.parts),data_->contours,output.cubics.first(needed.cubics),u,source_,revision_,identity(),
+                     output.values.first(needed.values),data_->value_slots,data_->ends};
 }
 } // namespace hanim

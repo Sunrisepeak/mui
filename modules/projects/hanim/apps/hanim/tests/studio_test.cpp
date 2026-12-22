@@ -324,7 +324,9 @@ UTest cases{"hanim.studio", [] {
             // Within the streak, how far one column is from the next.
             int most = 0;
             for (int x = 35; x < 105; ++x) most = std::max(most, std::abs(int(surface.at(x, 20).r) - int(surface.at(x + 1, 20).r)));
-            expect(surface.at(70, 20).r > 20) << "it is there";
+            int brightest = 0;
+            for (int x = 35; x < 105; ++x) brightest = std::max<int>(brightest, surface.at(x, 20).r);
+            expect(brightest > 40) << "it is there: " << brightest;
             return most;
         };
         const int needed = ripple(R"({"angle": 180})"), eight = ripple(R"({"angle": 180, "samples": 8})");
@@ -462,7 +464,7 @@ UTest cases{"hanim.studio", [] {
         meng::agent::SubjectSession session({&documents});
         for (const auto& [width, height, count, across, down] : {std::array{1280, 720, 12, 1920, 1440}, std::array{120, 60, 9, 960, 120}}) {
             const std::string name = std::format("s{}", width);
-            { std::ofstream(directory / (name + ".animation.xdef.json"), std::ios::binary) << std::format(R"({{"version":1,"size":[{},{}],"background":"#204060","objects":[],"program":{{"do":"wait","duration":1}}}})", width, height); }
+            { std::ofstream(directory / (name + ".animation.xdef.json"), std::ios::binary) << std::format(R"({{"version":1,"size":[{},{}],"background":"#204060","objects":[{{"id":"dot","shape":{{"circle":1}},"fill":"#204060","at":[60,30]}}],"program":{{"do":"wait","duration":1}}}})", width, height); }
             std::string answer;
             session.request(std::format(R"({{"op":"document.render","file":"{}.animation.xdef.json","out":{},"frames":{}}})", name, mlibs::json::quote((directory / name).string()), count),
                             [&](std::string_view record) { answer += record; });

@@ -253,6 +253,6 @@ UTest cases{"ui.timeline.dope", [] {
         expect(s.h.save_png(scratch_dir("ui-timeline") / "dope-sheet.png").has_value());
         const std::uint64_t px = s.pixels();
         std::println("    dope sheet {:016x}", px);
-        expect(eq(px, std::uint64_t{0x102ee088bfbba64e}));
+        expect(eq(px, std::uint64_t{0xf0ee6d46747e6246}));
     };
 }};

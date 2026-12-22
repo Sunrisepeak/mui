@@ -129,6 +129,7 @@ namespace hanim::studio {
   struct ObjectState {
     std::string id;
     bool drawn = false;
+    bool outline = false;
     Vec2 position{…}, scale{…};
     double rotation = 0;
     double opacity = 1;

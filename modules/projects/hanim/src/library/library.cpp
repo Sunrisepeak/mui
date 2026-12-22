@@ -738,27 +738,7 @@ void apply_deformers(const detail::ObjectMorphData& data, std::span<ShapeCubic> 
             if (slot.part==deformation.part && slot.id.name==deformer.channel && slot.id.lanes==lanes)
                 for (std::size_t lane=0;lane<lanes;++lane) amount[lane]=values[slot.offset+lane];
         for (auto& lane:amount) lane=std::clamp(lane,-largest,largest);
-        const auto anchor=deformer.anchor;
-        const auto* weight=deformation.weights.data();
-        for (auto& cubic:cubics.subspan(deformation.first_cubic,deformation.cubic_count))
-            for (auto* point:{&cubic.start,&cubic.control1,&cubic.control2,&cubic.end}) {
-                const double share=*weight++;
-                if (share==0) continue;
-                switch (deformer.kind) {
-                    case DeformKind::displace: point->x+=share*amount[0]; point->y+=share*amount[1]; break;
-                    case DeformKind::scale:
-                        point->x=anchor.x+(point->x-anchor.x)*(1+share*(amount[0]-1));
-                        point->y=anchor.y+(point->y-anchor.y)*(1+share*(amount[1]-1));
-                        break;
-                    case DeformKind::rotate: {
-                        const double angle=share*amount[0], cosine=mlibs::math::det::cos(angle), sine=mlibs::math::det::sin(angle);
-                        const double across=point->x-anchor.x, down=point->y-anchor.y;
-                        point->x=anchor.x+across*cosine-down*sine; point->y=anchor.y+across*sine+down*cosine;
-                        break;
-                    }
-                }
-            }
-        // A contour's seams stay shared: each start is the previous end, moved alike.
+        deform_points(deformer.kind,deformer.anchor,amount,cubics.subspan(deformation.first_cubic,deformation.cubic_count),deformation.weights);
     }
 }
 // A layer's value over the channel's current one; a nonfinite result leaves it.
@@ -809,6 +789,29 @@ std::string_view property_channel_name(PropertyChannel channel) noexcept {
         case PropertyChannel::fill:return "fill";
         case PropertyChannel::value:return "value";
     }return "unknown";
+}
+void deform_points(DeformKind kind, Vec2 anchor, std::array<double,2> amount, std::span<ShapeCubic> cubics, std::span<const double> weights) noexcept {
+    const bool weighed=!weights.empty();
+    const auto* weight=weights.data();
+    for (auto& cubic:cubics)
+        for (auto* point:{&cubic.start,&cubic.control1,&cubic.control2,&cubic.end}) {
+            const double share=weighed?*weight++:1.0;
+            if (share==0) continue;
+            switch (kind) {
+                case DeformKind::displace: point->x+=share*amount[0]; point->y+=share*amount[1]; break;
+                case DeformKind::scale:
+                    point->x=anchor.x+(point->x-anchor.x)*(1+share*(amount[0]-1));
+                    point->y=anchor.y+(point->y-anchor.y)*(1+share*(amount[1]-1));
+                    break;
+                case DeformKind::rotate: {
+                    const double angle=share*amount[0], cosine=mlibs::math::det::cos(angle), sine=mlibs::math::det::sin(angle);
+                    const double across=point->x-anchor.x, down=point->y-anchor.y;
+                    point->x=anchor.x+across*cosine-down*sine; point->y=anchor.y+across*sine+down*cosine;
+                    break;
+                }
+            }
+        }
+    // A contour's seams stay shared: each start is the previous end, moved alike.
 }
 std::string describe_where(const MorphWhere& where) {
     std::string out;

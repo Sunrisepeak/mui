@@ -8,7 +8,7 @@ namespace hanim::document {
   };
   using Problems = std::vector<Problem>;
   [[nodiscard]] std::string to_text(const Problems& problems);
-  enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph };
+  enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine };
   struct GraphRange {
     double from = -5, to = 5, step = 1;
   };
@@ -50,6 +50,12 @@ namespace hanim::document {
     std::string data;
     double font_size = 48;
     GraphSpec graph;
+    mlibs::geom::Combine how = mlibs::geom::Combine::unite;
+    std::vector<std::string> of;
+    bool keep = false;
+    Vec2 origin{…};
+    bool placed = false;
+    std::size_t written = 0;
   };
   struct ObjectSpec {
     std::string id;
@@ -210,6 +216,9 @@ namespace hanim::document {
     Vec3 light{…};
     std::vector<NodeSpec> nodes;
   };
+  class Combining;
+  struct CombineContext;
+  using Combines = std::function<std::expected<std::shared_ptr<Combining>, std::vector<Problem>>(const CombineContext&)>;
   struct Document {
     int version = 1;
     double width = 480, height = 320;
@@ -221,7 +230,15 @@ namespace hanim::document {
     std::vector<EmitterSpec> emitters;
     LookSpec look;
     StepSpec program;
+    Combines combines;
   };
+  struct Outlines {
+    std::function<Problems(std::string_view json, const std::string& where, ShapeSpec& shape)> read;
+    std::function<Problems(Document& document)> check;
+    Combines make;
+  };
+  [[nodiscard]] Outlines outlines();
+  [[nodiscard]] std::vector<std::size_t> objects_of(const std::vector<ObjectSpec>& objects, std::string_view name);
   struct Extensions;
   [[nodiscard]] std::expected<Document, Problems> read(std::string_view text, const Extensions& extensions);
   struct Variant {
@@ -250,6 +267,7 @@ namespace hanim::document {
     std::function<std::expected<ObjectDescription, std::string>(const ObjectSpec& spec)> graph;
     std::function<std::expected<std::pair<ObjectDescription, ObjectDescription>, Problem>(const ObjectSpec& from, const ObjectSpec& into)> formulas;
     std::function<std::expected<World, Problems>(Engine& engine, const Document& document)> world;
+    Outlines combine;
   };
   struct Built {
     std::vector<ObjectRef> refs;
@@ -263,8 +281,10 @@ namespace hanim::document {
   struct Cast {
     std::vector<std::optional<std::size_t>> track_of;
     std::vector<double> enters_at;
+    std::vector<char> stood_for;
     [[nodiscard]] static Cast of(const Document& document, std::span<const ObjectRef> refs, const PreparedProgram& plan);
     [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept;
+    [[nodiscard]] bool drawn(std::size_t index) const noexcept;
   };
   class Stage {
     using Seek = std::function<std::expected<void, std::string>(seconds)>;
@@ -274,6 +294,9 @@ namespace hanim::document {
     [[nodiscard]] bool goes_on(std::size_t object) const noexcept;
     [[nodiscard]] bool rewinds() const noexcept;
     [[nodiscard]] mlibs::geom::Affine view(double time) const noexcept;
+    [[nodiscard]] double moment_of(std::size_t object, double time) const noexcept;
+    [[nodiscard]] std::expected<EngineFrame, std::string> frame(Engine& engine, PlaybackRef playback, std::size_t object, double time, const Seek& seek, std::optional<double>& at, double pixels = 1) const;
+    [[nodiscard]] std::size_t combined() const noexcept;
   };
   class Recorder {
     struct Shown {
@@ -283,7 +306,7 @@ namespace hanim::document {
       double scale = 1;
     };
     [[nodiscard]] std::span<const Shown> shown() const noexcept;
-    [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list);
+    [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list, double pixels = 1);
   };
   class Player {
     [[nodiscard]] static std::expected<Player, Problems> open(Document document, const Extensions& extensions = {…});
@@ -291,5 +314,6 @@ namespace hanim::document {
     [[nodiscard]] const PreparedProgram& plan() const noexcept;
     [[nodiscard]] seconds duration() const noexcept;
     [[nodiscard]] std::expected<void, std::string> record(seconds time, mrender::DisplayList& list);
+    [[nodiscard]] std::size_t combined() const noexcept;
   };
 }

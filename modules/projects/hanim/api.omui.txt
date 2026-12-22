@@ -1229,6 +1229,7 @@ namespace hanim {
     [[nodiscard]] inline PartDeformer rotate(Selector select, const ch::Channel<double>& radians, Vec2 anchor);
     [[nodiscard]] inline PartDeformer squash(Vec2 contact, Selector select = Selector::everything());
   }
+  void deform_points(DeformKind kind, Vec2 anchor, std::array<double, 2> amount, std::span<ShapeCubic> cubics, std::span<const double> weights = {…}) noexcept;
   class TranslationRoute {
     explicit TranslationRoute(MotionPath path) : path_(std::make_shared<const MotionPath>(std::move(path)));
     [[nodiscard]] const MotionPath* path() const & noexcept;
@@ -1336,6 +1337,7 @@ namespace hanim {
     std::span<const double> values = {…};
     std::span<const ValueSlot> value_slots = {…};
     std::span<const ContourEnds> ends = {…};
+    bool reshaped = false;
     [[nodiscard]] std::optional<std::span<const double>> value(std::size_t part, ch::Id channel) const noexcept;
     template <Animatable T> [[nodiscard]] std::optional<T> value(std::size_t part, const ch::Channel<T>& channel) const noexcept;
   };

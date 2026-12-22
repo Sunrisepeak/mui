@@ -153,7 +153,7 @@ void Manipulator::paint(PaintContext& ctx) const {
     drawn_ = ctx.size;
     const Theme& theme = ctx.theme;
     auto& out = ctx.list;
-    const Color accent = theme.color("accent"), faint = theme.color("border_strong").with_alpha(0.55f), muted = theme.color("text_muted"), guide_ink = theme.color("#ec4899");
+    const Color accent = theme.color("accent"), faint = theme.color("border_strong").with_alpha(0.55f), muted = theme.color("text_muted"), guide_ink = theme.color("danger");
     const mrender::StrokeStyle thin{.width = 1}, dashed{.width = 1, .dashes = dashes};
     const Rect whole{0, 0, ctx.size.width, ctx.size.height};
     const auto& boxes = shown();

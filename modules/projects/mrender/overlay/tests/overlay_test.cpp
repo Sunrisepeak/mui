@@ -123,9 +123,10 @@ static UTest cases{"mrender.overlay", [] {
 
     "a pixel's ray passes through every point that projects to it, from the eye, away from the camera"_test = [] {
         const scene::Scene world = yard();
-        for (const bool reversed : {false, true}) {
+        // (The third: the near end a millionth of the way, as a viewport has it that is looked through at every scale.)
+        for (const auto& [reversed, near_end] : {std::pair{false, 0.5f}, std::pair{true, 0.5f}, std::pair{true, 7.5e-6f}}) {
             scene::View view{.view = math::look_at({0.5f, 2.2f, 7.5f}, {0.2f, 0, 0}, {0, 1, 0}),
-                             .projection = reversed ? math::perspective_reversed(1.0f, static_cast<float>(W) / H, 0.5f) : math::perspective(1.0f, static_cast<float>(W) / H, 0.5f, 100.0f)};
+                             .projection = reversed ? math::perspective_reversed(1.0f, static_cast<float>(W) / H, near_end) : math::perspective(1.0f, static_cast<float>(W) / H, 0.5f, 100.0f)};
             const math::Vec3 eye{0.5f, 2.2f, 7.5f};
             for (const math::Vec3 point : {math::Vec3{0, 0, 0}, math::Vec3{-2.2f, 0.5f, 1}, math::Vec3{3, -1, -4}, math::Vec3{0.9f, 0, 0.8f}}) {
                 const ov::Screen at = ov::project(view, viewport, point);

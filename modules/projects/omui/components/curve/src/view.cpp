@@ -15,7 +15,10 @@ using curve::Curve;
 using curve::Vec;
 
 constexpr float key_radius = 5, handle_half = 3.5f, hit_key = 9, hit_handle = 8, hit_line = 6;
-constexpr std::array<std::string_view, 6> palette{"accent", "#f59e0b", "#10b981", "#a855f7", "#ef4444", "#06b6d4"};
+// What is under the pointer has a soft disc of its curve's colour about it.
+constexpr float halo_reach = 5, halo_alpha = 0.24f;
+// The curves' colours in turn, where a curve names none: the theme's.
+constexpr std::array<std::string_view, 6> palette{"accent", "warning", "success", "danger", "accent_pressed", "text_muted"};
 
 Color ink_of(const Theme& theme, const Curve& curve, std::size_t order) {
     return theme.color(curve.color.empty() ? palette[order % palette.size()] : std::string_view(curve.color));
@@ -235,7 +238,8 @@ void CurveEditor::paint(PaintContext& ctx) const {
     const auto draw_curve = [&](std::size_t order, bool is_chosen) {
         const Curve& curve = curves[order];
         const Color ink = ink_of(theme, curve, order);
-        const float alpha = (is_chosen || !chosen ? 1.0f : 0.45f) * (props.disabled || curve.locked ? 0.6f : 1.0f);
+        const bool under = hovered_ == curve.id;
+        const float alpha = (is_chosen || under || !chosen ? 1.0f : 0.45f) * (props.disabled || curve.locked ? 0.6f : 1.0f);
         ctx.part({.role = "curve", .reference = curve.id, .allocation = p}, [&] {
             mrender::Path path;
             for (std::size_t at = 0; at + 1 < curve.keys.size(); ++at) {
@@ -257,7 +261,7 @@ void CurveEditor::paint(PaintContext& ctx) const {
                     path.line_to(point_of({from.at + (to.at - from.at) * along, from.value + (to.value - from.value) * from.ease(along)}, ctx.size));
                 }
             }
-            out.stroke_path(path, {.width = is_chosen ? 2.5f : 1.75f, .cap = mrender::LineCap::round, .join = mrender::LineJoin::round}, mrender::Paint::solid(ink.with_alpha(alpha)));
+            out.stroke_path(path, {.width = is_chosen || under ? 2.5f : 1.75f, .cap = mrender::LineCap::round, .join = mrender::LineJoin::round}, mrender::Paint::solid(ink.with_alpha(alpha)));
         });
     };
     for (std::size_t order = 0; order < curves.size(); ++order)
@@ -285,6 +289,11 @@ void CurveEditor::paint(PaintContext& ctx) const {
                 });
                 ctx.part({.role = "handle", .id = curve::handle_address(curve.id, at, which), .reference = curve.id, .allocation = p}, [&] {
                     const Rect box = rect_at(head, handle_half);
+                    if (hovered_ == curve::handle_address(curve.id, at, which)) {
+                        mrender::Path halo;
+                        halo.add_circle(head, handle_half + halo_reach);
+                        out.fill_path(halo, mrender::FillRule::nonzero, mrender::Paint::solid(ink.with_alpha(halo_alpha)));
+                    }
                     out.fill_rect(box, focus_on(curve::handle_address(curve.id, at, which)) ? ink : surface);
                     out.stroke_round_rect(box, CornerRadii::all(1), 1.5f, mrender::Paint::solid(ink.with_alpha(curve.locked ? 0.5f : 1.0f)));
                 });
@@ -299,6 +308,11 @@ void CurveEditor::paint(PaintContext& ctx) const {
             const Point where = point_of({curve.keys[at].at, curve.keys[at].value}, ctx.size);
             const bool on = focus_on(address);
             ctx.part({.role = "key", .id = address, .reference = curve.id, .allocation = p}, [&] {
+                if (hovered_ == address) {
+                    mrender::Path halo;
+                    halo.add_circle(where, key_radius + halo_reach);
+                    out.fill_path(halo, mrender::FillRule::nonzero, mrender::Paint::solid(ink.with_alpha(halo_alpha)));
+                }
                 mrender::Path dot;
                 dot.add_circle(where, on ? key_radius + 1 : key_radius);
                 out.fill_path(dot, mrender::FillRule::nonzero, mrender::Paint::solid(on || !is_chosen ? ink : surface));
@@ -358,6 +372,15 @@ bool CurveEditor::on_event(EventContext& ctx, const InputEvent& e) {
     const auto* pointer = std::get_if<PointerEvent>(&e);
     if (!pointer) return false;
     const Point at = ctx.local;
+    if (pointer->kind == PointerKind::leave || (pointer->kind == PointerKind::move && !drag_.active && !drag_.panning)) {
+        bool on_line = false;
+        std::string under = pointer->kind == PointerKind::leave || props.disabled ? std::string() : hit(at, size, on_line);
+        if (under != hovered_) {
+            hovered_ = std::move(under);
+            ctx.repaint();
+        }
+        return false;
+    }
     if (pointer->kind == PointerKind::down && pointer->button == MouseButton::left) {
         services().focus(node());
         bool on_line = false;

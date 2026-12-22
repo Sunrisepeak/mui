@@ -527,7 +527,7 @@ public:
     ShapeSpec shape(const Json& value, const std::string& where) {
         ShapeSpec result;
         if (!value.is_object() || value.size() != 1) {
-            problem(where, "one shape: {\"rect\": [w, h]}, {\"circle\": r}, {\"ellipse\": [rx, ry]}, {\"polygon\": [[x, y], …]}, {\"star\": {…}}, {\"path\": \"M…\"}, {\"text\": \"words\"}, {\"formula\": {…}} or {\"graph\": {…}}");
+            problem(where, "one shape: {\"rect\": [w, h]}, {\"circle\": r}, {\"ellipse\": [rx, ry]}, {\"polygon\": [[x, y], …]}, {\"star\": {…}}, {\"path\": \"M…\"}, {\"text\": \"words\"}, {\"formula\": {…}}, {\"graph\": {…}} or {\"combine\": {…}}");
             return result;
         }
         const auto first = value.begin();
@@ -647,8 +647,12 @@ public:
                     }
                 }
             }
+        } else if (kind == "combine") {
+            result.kind = ShapeKind::combine;
+            if (!extensions.combine.read) problem(at, "outlines are combined by a host with geometry (hanim.studio: `hanim document.check`); here, draw the result as a `path`");
+            else std::ranges::move(extensions.combine.read(body.dump(), at, result), std::back_inserter(problems));
         } else {
-            problem(at, std::format("`{}` is not a shape (rect, circle, ellipse, polygon, star, path, text, formula, graph)", kind));
+            problem(at, std::format("`{}` is not a shape (rect, circle, ellipse, polygon, star, path, text, formula, graph, combine)", kind));
         }
         return result;
     }
@@ -694,7 +698,7 @@ public:
         }
         if (!value.contains("fill") && !value.contains("stroke")) problem(where, "an object has a fill, a stroke or both");
         if (result.shape.kind == ShapeKind::formula && !result.fill) problem(where, "a formula has a fill: its ink");
-        if (value.contains("at")) result.at = pair(value["at"], where + "/at", -1e5, 1e5).value_or(Vec2{});
+        if (value.contains("at")) result.at = pair(value["at"], where + "/at", -1e5, 1e5).value_or(Vec2{}), result.shape.placed = true;
         if (value.contains("rotation")) result.rotation = number(value["rotation"], where + "/rotation", -36000, 36000).value_or(0) * degrees;
         if (value.contains("scale")) result.scale = scale(value["scale"], where + "/scale").value_or(Vec2{1, 1});
         if (value.contains("hidden")) {
@@ -773,8 +777,10 @@ public:
             problem(at, set ? std::string("the text draws nothing") : set.error());
             return {std::move(whole)};
         }
+        const bool placed = whole.shape.placed;
         whole.shape = {};
         whole.shape.kind = ShapeKind::path;
+        whole.shape.placed = placed;
         if (spec.split == TextSpec::Split::none) {
             whole.shape.data = std::move(set->front().path);
             return {std::move(whole)};
@@ -789,6 +795,7 @@ public:
             const Vec2 scaled{(*set)[index].at.x * whole.scale.x, (*set)[index].at.y * whole.scale.y};
             const Vec2 offset{scaled.x * cosine - scaled.y * sine, scaled.x * sine + scaled.y * cosine};
             one.at = {whole.at.x + offset.x, whole.at.y + offset.y};
+            one.shape.origin = whole.at;  // where the text stands: a combination that begins with it does too
             // One gradient over the text: each piece has its part of it.
             if (one.gradient)
                 for (Vec2* point : {&one.gradient->from, &one.gradient->to}) *point = {point->x - (*set)[index].at.x, point->y - (*set)[index].at.y};
@@ -1388,6 +1395,7 @@ std::expected<Document, Problems> read(std::string_view text, const Extensions& 
     } else {
         for (std::size_t index = 0; index < root["objects"].size(); ++index) {
             for (ObjectSpec& object : reader.pieces(root["objects"][index], std::format("/objects/{}", index))) {
+                object.shape.written = index;
                 if (!object.id.empty() && !ids.insert(object.id).second) reader.problem(std::format("/objects/{}/id", index), std::format("`{}` twice", object.id));
                 document.objects.push_back(std::move(object));
             }
@@ -1405,6 +1413,10 @@ std::expected<Document, Problems> read(std::string_view text, const Extensions& 
     if (root.contains("look")) document.look = reader.look(root["look"], "/look");
     if (!root.contains("program")) reader.problem("/program", "a document has its program: one step");
     else document.program = reader.step(root["program"], "/program", ids, 0);
+    if (extensions.combine.check && std::ranges::any_of(document.objects, [](const ObjectSpec& object) { return object.shape.kind == ShapeKind::combine; })) {
+        std::ranges::move(extensions.combine.check(document), std::back_inserter(reader.problems));
+        document.combines = extensions.combine.make;
+    }
     if (!reader.problems.empty()) return std::unexpected(std::move(reader.problems));
     return document;
 }

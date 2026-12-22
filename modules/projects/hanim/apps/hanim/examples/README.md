@@ -1,6 +1,6 @@
 # hanim.studio examples
 
-Twenty-three animations to take away: each a document (`<name>.animation.xdef.json`) composed from hanim's recipe library, checked and drawn by the tests (`studio_test`: each reads, opens, has an end and moves through it). Copy one, change its shapes and timings, check it with `hanim document.check --file …`, look at it with `hanim document.render --file … --out … --frames 8`. Each strip is that command's output. A film with everything the format has: [One dot](../films/README.md).
+Twenty-four animations to take away: each a document (`<name>.animation.xdef.json`) composed from hanim's recipe library, checked and drawn by the tests (`studio_test`: each reads, opens, has an end and moves through it). Copy one, change its shapes and timings, check it with `hanim document.check --file …`, look at it with `hanim document.render --file … --out … --frames 8`. Each strip is that command's output. A film with everything the format has: [One dot](../films/README.md).
 
 ### attention-button
 
@@ -61,6 +61,12 @@ An idle scene: a cloud bobs, the sun turns (`bob`, `spin`).
 A like: the heart pops in and beats, sparks pop around it and rise away (`pop_in`, `heartbeat`, `rise_out`).
 
 ![like-heart](media/like-heart.strip.png)
+
+### live-shapes
+
+The four ways two outlines make one, side by side and live: a disc crosses a card, turns into a star, comes back, grows and shrinks to nothing, while each card turns (`combine` with `keep`, `morph`, `rotate_to`, `scale_to`).
+
+![live-shapes](media/live-shapes.strip.png)
 
 ### loader-dots
 

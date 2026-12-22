@@ -18,9 +18,9 @@
 // eye is nearest to, so that no corner far away decides where a place close by is drawn.
 //
 // A mesh is always the whole form, closed: what a view does not have, or the form itself hides, is coarse, not absent. Two faces that meet are cut at
-// the same places. The cuts are a function of the form and the view alone, whatever was seen before, and are made at
-// halves of halves: one mesh does for the views of a zoom until the next halving, and both are within the tenth of a
-// pixel, so the step from one to the other is not seen. Corners are worked out in doubles and given from a middle where
+// the same places. The cuts are a function of the form and the view alone, whatever was seen before, and there are
+// four counts of them to a doubling: one mesh does for the views of a zoom until the next count, and both are within the
+// tenth of a pixel, so the step from one to the other is not seen. Corners are worked out in doubles and given from a middle where
 // the eye is nearest: floats then err by a share of how far a corner is from there, which is a share of how far it is from
 // the eye, and a shape kilometres across is held to a small part of a pixel where a tenth of a millimetre of it fills the
 // view.
@@ -85,7 +85,12 @@ struct Cuts {
     std::array<std::vector<double>, 3> at;
     Vec3d middle;                      // what the mesh's corners are given from
     bool  even = true;                 // not large in the picture: cut alike all over, one mesh for all that are seen from as far
-    friend bool operator==(const Cuts& one, const Cuts& other) noexcept { return one.even == other.even && one.middle == other.middle && one.at == other.at; }
+    // A sphere's poles: on its x (0), y (1) or z (2). The cuts crowd there; one that is large in the picture has them on the
+    // axis furthest from the way it is looked at, out of the view. Where a picture lies on it does not change.
+    std::uint8_t poles = 1;
+    friend bool operator==(const Cuts& one, const Cuts& other) noexcept {
+        return one.even == other.even && one.poles == other.poles && one.middle == other.middle && one.at == other.at;
+    }
 };
 [[nodiscard]] Cuts cuts_for(Form form, const Asked& asked);
 // The form's mesh cut there: positions less `middle`, normals, tangents and picture places, in clusters, each of one of

@@ -34,6 +34,7 @@ members = [
     "modules/base/expr",
     "modules/base/dynamics",
     "modules/base/geom",
+    "modules/base/shape",
     "modules/base/http",
     "modules/base/crypto",
     "modules/base/signal",

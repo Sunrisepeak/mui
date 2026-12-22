@@ -167,6 +167,6 @@ UTest cases{"ui.timeline", [] {
         expect(e.h.save_png(scratch_dir("ui-timeline") / "timeline.png").has_value());
         const std::uint64_t px = e.pixels();
         std::println("    timeline editor {:016x}", px);
-        expect(eq(px, std::uint64_t{0x837e206c6b7e2734}));  // GCC and LLVM
+        expect(eq(px, std::uint64_t{0x09bdee45ff535a97}));  // pinned on GCC here; the matrix checks the other compilers
     };
 }};

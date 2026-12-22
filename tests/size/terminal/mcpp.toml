@@ -39,3 +39,13 @@ cxx_runtime = "host-coupled"
 [dependencies]
 omui.host.terminal = { path = "../../../modules/projects/omui/host/terminal" }
 omui.ui.base       = { path = "../../../modules/projects/omui/components/base" }
+
+# The tier as it is built (terminal design §5): -Oz, and neither exceptions nor RTTI, the unwind tables kept, so a
+# crash still says where. An application of this tier neither throws nor catches. taskflow, in omui.core's pool, is told.
+[profile.small]
+opt        = "z"
+debug      = false
+strip      = false
+ndebug     = true
+trim_paths = true
+dialect_cxxflags = ["-fno-exceptions", "-fno-rtti", "-DTF_DISABLE_EXCEPTION_HANDLING"]

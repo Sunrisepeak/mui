@@ -80,8 +80,30 @@ std::vector<bool> flag(const std::vector<Assignment>& a, std::string_view name) 
 
 // Three stages: a value per code point in shared blocks of `leaf` values; a leaf block's index per `leaf` code points
 // in shared blocks of `middle` indices; a middle block's index per `leaf * middle` code points. Blocks of 16 and 32
-// measured smallest for the four properties (about 18 KB each against 47-51 KB in two stages of 256).
+// are the smallest of the sizes measured. A code point's line, grapheme and word values are one record, and one table
+// gives its number: the distinct records are few (192 in 17.0.0), so the one table is less than half of three.
 constexpr std::uint32_t leaf = 16, middle = 32;
+
+// Each code point's record number, and the records: its line, grapheme and word values.
+struct Records {
+    std::vector<std::uint8_t>                number;
+    std::vector<std::array<std::uint8_t, 3>> records;
+};
+
+std::expected<Records, std::string> combine(const std::vector<std::uint8_t>& line, const std::vector<std::uint8_t>& grapheme,
+                                            const std::vector<std::uint8_t>& word) {
+    Records out;
+    out.number.reserve(code_points);
+    std::map<std::array<std::uint8_t, 3>, std::size_t> seen;
+    for (std::uint32_t c = 0; c < code_points; ++c) {
+        const std::array<std::uint8_t, 3> record{line[c], grapheme[c], word[c]};
+        const auto [it, inserted] = seen.emplace(record, seen.size());
+        if (inserted) out.records.push_back(record);
+        out.number.push_back(static_cast<std::uint8_t>(it->second));
+    }
+    if (seen.size() > 256) return std::unexpected(std::format("{} distinct records do not fit a byte", seen.size()));
+    return out;
+}
 
 struct Table {
     std::vector<std::uint8_t>  top;     // a middle block's index per leaf * middle code points
@@ -318,7 +340,7 @@ std::expected<std::string, std::string> emit_unicode_tables(const std::filesyste
 //
 // Three-stage tables (lookup): top[cp >> 9] is a middle block, its entry
 // middle[block * 32 + (cp >> 4 & 31)] a leaf block, and leaves[leaf * 16 + (cp & 15)]
-// the value. Packing:
+// the value. `properties` gives a code point the number of its record (`record`):
 //   line      bits 0-5 the Line_Break class (enum Lb; SA already resolved
 //             to CM or AL by LB1), bit 6 General_Category = Pi, bit 7 Pf
 //   grapheme  bits 0-3 Grapheme_Cluster_Break (enum Gcb), bit 4
@@ -354,12 +376,21 @@ inline constexpr std::string_view ucd_version = "{0}";
                        "    std::array<std::uint8_t, Leaves>  leaves;\n"
                        "}};\n\n",
                        leaf, middle);
-    for (const auto& [name, values] : {std::pair<std::string_view, const std::vector<std::uint8_t>*>{"line", &line}, {"grapheme", &grapheme},
-                                       {"word", &word}, {"casing", &casing}}) {
+    auto combined = combine(line, grapheme, word);
+    if (!combined) return std::unexpected(combined.error());
+    for (const auto& [name, values] : {std::pair<std::string_view, const std::vector<std::uint8_t>*>{"properties", &combined->number}, {"casing", &casing}}) {
         auto table = compress(*values, name);
         if (!table) return std::unexpected(table.error());
         emit_table(out, name, *table);
     }
+    out += "// What `properties` numbers: a code point's line, grapheme and word values.\n"
+           "struct Record {\n    std::uint8_t line, grapheme, word;\n};\n\n";
+    out += std::format("inline constexpr std::array<Record, {}> records{{{{\n", combined->records.size());
+    for (std::size_t i = 0; i < combined->records.size(); ++i) {
+        const auto& r = combined->records[i];
+        out += std::format("    {{{}, {}, {}}},{}", r[0], r[1], r[2], (i % 6 == 5 || i + 1 == combined->records.size()) ? "\n" : " ");
+    }
+    out += "}};\n\n";
     out += "struct CaseRun {\n    char32_t      first, last;\n    std::uint8_t  stride;\n    std::int32_t  delta;\n};\n\n";
     for (std::size_t k = 0; k < 2; ++k) {
         const auto& runs = (*cases)[k];
@@ -386,6 +417,8 @@ inline constexpr std::string_view ucd_version = "{0}";
     const std::size_t leaf = table.middle[block * 32 + ((cp >> 4) & 31)];
     return table.leaves[leaf * 16 + (cp & 15)];
 }
+
+[[nodiscard]] constexpr const Record& record(char32_t cp) noexcept { return records[lookup(properties, cp)]; }
 
 }  // namespace mlibs::unicode::tables
 )";

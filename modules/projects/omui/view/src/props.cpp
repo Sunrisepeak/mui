@@ -107,22 +107,31 @@ std::optional<E> choose(std::string_view s, const std::array<std::pair<std::stri
     return std::nullopt;
 }
 
-// A word of a property's closed set, or its fallback with a warning that names the set and the word meant (D-186: a
-// refusal says the way out). Before, a word not in the set was the fallback in silence: a script's
-// `justify: "space-between"` (CSS's spelling) laid its column out as `start`, and nothing said why.
+// The warning for a word its property's closed set does not hold: the set, the word meant where only its spelling
+// differs, and what is used instead (D-186: a refusal says the way out). `fallen` indexes the set, or is past its end
+// for a fallback that is no word of it.
+void warn_unchosen(std::string_view property, std::string_view word, std::span<const std::string_view> set, std::size_t fallen) {
+    std::string words;
+    for (const std::string_view name : set) words += std::format("{}`{}`", words.empty() ? "" : ", ", name);
+    std::string underscored(word);
+    std::ranges::replace(underscored, '-', '_');
+    const std::string meant = underscored != word && std::ranges::contains(set, underscored) ? std::format(" — `{}`?", underscored) : std::string();
+    warn("`{}`: `{}` is none of {}{}; {} is used", property, word, words, meant,
+         fallen < set.size() ? std::format("`{}`", set[fallen]) : std::string("its default"));
+}
+
+// A word of a property's closed set, or its fallback with that warning.
 template <class E, std::size_t N>
 E chosen(std::string_view property, const Value& value, const std::array<std::pair<std::string_view, E>, N>& table, E fallback) {
     const std::string_view word = value.as_string();
     if (const auto found = choose(word, table)) return *found;
-    std::string words, fallen = "its default";
-    for (const auto& [name, each] : table) {
-        words += std::format("{}`{}`", words.empty() ? "" : ", ", name);
-        if (each == fallback && fallen == "its default") fallen = std::format("`{}`", name);
+    std::array<std::string_view, N> set;
+    std::size_t                     fallen = N;
+    for (std::size_t index = 0; index < N; ++index) {
+        set[index] = table[index].first;
+        if (table[index].second == fallback && fallen == N) fallen = index;
     }
-    std::string underscored(word);
-    std::ranges::replace(underscored, '-', '_');
-    const std::string meant = underscored != word && choose(underscored, table) ? std::format(" — `{}`?", underscored) : std::string();
-    warn("`{}`: `{}` is none of {}{}; {} is used", property, word, words, meant, fallen);
+    warn_unchosen(property, word, set, fallen);
     return fallback;
 }
 

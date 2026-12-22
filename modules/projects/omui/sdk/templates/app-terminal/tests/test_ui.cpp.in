@@ -1,0 +1,12 @@
+// The interface in cells without a terminal: the picture as text, and Tab, Tab, Enter as a person types them.
+import std;
+import omui.host.terminal;
+import app;
+
+int main() {
+    app::register_primitives();
+    omui::Terminal terminal({.columns = 40, .rows = 12, .app = "{{project.name}}", .agent = false});
+    terminal.mount("main", app::view());
+    if (!terminal.step().text().contains("Count 0")) return 1;
+    return terminal.step("\t\t\r").text().contains("Count 1") ? 0 : 1;
+}

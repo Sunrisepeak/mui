@@ -49,10 +49,12 @@ namespace mlibs::unicode::tables {
     std::array<std::uint16_t, Middle> middle;
     std::array<std::uint8_t, Leaves> leaves;
   };
-  inline constexpr Stages<2176, 3360, 10000> line{…};
-  inline constexpr Stages<2176, 3424, 8432> grapheme{…};
-  inline constexpr Stages<2176, 3008, 8448> word{…};
+  inline constexpr Stages<2176, 3872, 13504> properties{…};
   inline constexpr Stages<2176, 2080, 4144> casing{…};
+  struct Record {
+    std::uint8_t line, grapheme, word;
+  };
+  inline constexpr std::array<Record, 192> records{…};
   struct CaseRun {
     char32_t first, last;
     std::uint8_t stride;
@@ -68,4 +70,5 @@ namespace mlibs::unicode::tables {
   inline constexpr std::array<CaseSpecial, 102> full_upper{…};
   inline constexpr std::array<CaseSpecial, 28> full_lower{…};
   [[nodiscard]] constexpr std::uint8_t lookup(const auto& table, char32_t cp) noexcept;
+  [[nodiscard]] constexpr const Record& record(char32_t cp) noexcept;
 }

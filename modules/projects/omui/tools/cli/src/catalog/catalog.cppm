@@ -12,7 +12,7 @@ inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_omui_
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_omui_new{{
     {"name", "string", "the project's name and directory", false},
-    {"template", "string", "app-ts, app-cpp, component, native or theme; or <package>:<name>, a template another package carries (oweb:docs: a site of documents)", true},
+    {"template", "string", "app-ts, app-cpp, app-terminal, component, native or theme; or <package>:<name>, a template another package carries (oweb:docs: a site of documents)", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_omui_build{{
     {"release", "bool", "the release profile (no designer linked)", true},
@@ -141,7 +141,7 @@ inline constexpr meng::agent::control::Guide guide{"The project's commands: crea
 // The listing (omui-cli.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace omui::cli::ops::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15198\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15212\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "omui-cli",
@@ -155,7 +155,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15198\0" "" R"li
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "omui.new", "description": "A new project from a template (app-ts by default): a directory of files, written beside the one the server runs in", "effect": "irreversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none: delete the directory it made", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"omui.new","name":"hello"}],
-     "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "the project's name and directory"}, "template": {"type": "string", "description": "app-ts, app-cpp, component, native or theme; or <package>:<name>, a template another package carries (oweb:docs: a site of documents)"}}, "required": ["name"]}},
+     "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "the project's name and directory"}, "template": {"type": "string", "description": "app-ts, app-cpp, app-terminal, component, native or theme; or <package>:<name>, a template another package carries (oweb:docs: a site of documents)"}}, "required": ["name"]}},
     {"name": "omui.build", "description": "Builds the project (mcpp build): its outputs under target/, nothing else changed", "effect": "reversible", "person": false, "delegated": false, "cost": "heavy", "undo": "none needed: target/ is the build's own", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"omui.build"}],
      "inputSchema": {"type": "object", "properties": {"release": {"type": "boolean", "description": "the release profile (no designer linked)"}, "web": {"type": "boolean", "description": "the page on the Web instead (D-236): the program run natively writes its first screen as static HTML (target/web/<program>.static.html), then mcpp pack --target wasm32-emscripten --release --pkg-format dist-toy packs it with the page"}, "lang": {"type": "string", "description": "with web: the language of the first screen and the page (en, zh-CN)"}, "look": {"type": "boolean", "description": "with web: the static HTML carries the look of the frame it was read from — each element its node's layout, faces and colours — so the page before the program is set as the program will draw it (UI5)"}, "rest": {"description": "words passed on to mcpp build as they are (after --)"}}, "required": []}},
@@ -218,5 +218,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "15198\0" "" R"li
 }  // namespace omui::cli::ops::carried
 
 export namespace omui::cli::ops {
-inline constexpr std::string_view listing{carried::listing + 23, 15198};
+inline constexpr std::string_view listing{carried::listing + 23, 15212};
 }  // namespace omui::cli::ops

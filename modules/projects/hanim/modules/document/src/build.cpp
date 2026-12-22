@@ -39,6 +39,13 @@ std::expected<std::pair<std::vector<Contour>, double>, std::string> contour_of(c
     case ShapeKind::path:
     case ShapeKind::formula:
     case ShapeKind::graph: return std::unexpected(std::string("not one contour: an object of many parts"));
+    case ShapeKind::combine:
+        // A stand-in the engine animates: its place, paint and drawing on are a combination's; the outline it shows is
+        // made where a frame is asked for (Stage::frame).
+        start = {-0.5, -0.5};
+        segments = {ShapeSegment::line({0.5, -0.5}), ShapeSegment::line({0.5, 0.5}), ShapeSegment::line({-0.5, 0.5})};
+        bottom = 0.5;
+        break;
     case ShapeKind::rect: {
         const double w = shape.size.x / 2, h = shape.size.y / 2, r = shape.radius, k = r * (1 - circle_handle);
         bottom = h;
@@ -373,11 +380,17 @@ std::expected<Built, Problems> build(Engine& engine, const Document& document, c
         built.world = made->object;
         world_start = std::move(made->start);
     }
-    // What stands still is held where it is, behind what moves; a hidden one is drawn only while it moves.
+    // What stands still is held where it is, behind what moves; a hidden one is drawn only while it moves. What a
+    // combination is made of is held too, hidden or not: its outline is asked for.
+    std::set<std::size_t> operands;
+    for (const auto& spec : document.objects)
+        if (spec.shape.kind == ShapeKind::combine)
+            for (const auto& name : spec.shape.of)
+                for (const std::size_t one : objects_of(document.objects, name)) operands.insert(one);
     Builder builder{document, refs, hiding, {}, built.world};
     std::vector<Program> scene;
-    for (const auto& spec : document.objects)
-        if (!moving.contains(spec.id) && !spec.hidden)
+    for (std::size_t index = 0; const auto& spec : document.objects)
+        if (const bool operand = operands.contains(index++); !moving.contains(spec.id) && (!spec.hidden || operand))
             scene.push_back(anim::move_to(refs.at(spec.id), spec.at).duration(seconds(0)));
     scene.push_back(builder.program(document.program));
     Program program = scene.size() == 1 ? scene.front() : parallel(std::span<const Program>(scene));
@@ -392,6 +405,18 @@ Cast Cast::of(const Document& document, std::span<const ObjectRef> refs, const P
     const auto tracks = plan.tracks();
     cast.track_of.assign(document.objects.size(), std::nullopt);
     cast.enters_at.assign(document.objects.size(), -std::numeric_limits<double>::infinity());
+    // What a combination is made of is not drawn itself, unless one that names it keeps it — and a hidden one that no
+    // step moves was never drawn.
+    cast.stood_for.assign(document.objects.size(), 0);
+    std::set<std::string> moving;
+    animated(document.program, moving);
+    std::vector<char> kept(document.objects.size(), 0), used(document.objects.size(), 0);
+    for (const ObjectSpec& object : document.objects)
+        if (object.shape.kind == ShapeKind::combine)
+            for (const auto& name : object.shape.of)
+                for (const std::size_t one : objects_of(document.objects, name)) used[one] = 1, kept[one] |= object.shape.keep;
+    for (std::size_t index = 0; index < document.objects.size(); ++index)
+        cast.stood_for[index] = used[index] && (!kept[index] || (document.objects[index].hidden && !moving.contains(document.objects[index].id)));
     std::map<std::string, StepKind> first;
     first_steps(document.program, first);
     for (std::size_t index = 0; index < document.objects.size() && index < refs.size(); ++index)

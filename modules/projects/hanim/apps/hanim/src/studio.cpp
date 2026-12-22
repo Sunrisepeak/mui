@@ -369,6 +369,23 @@ struct Studio::Data {
     mrender::CpuFrame composed;
     bool composed_last = false;
 
+    // An object's frame at `time`, a combination's outline found (Stage::frame); `at`: where the playback is.
+    std::expected<EngineFrame, Problems> frame_of(std::size_t object, seconds time, std::optional<double>& at, double pixels = 1) {
+        const auto seek_to = [this](seconds moment) -> std::expected<void, std::string> {
+            return seek(moment).transform_error([](const Problems& problems) { return to_text(problems); });
+        };
+        auto frame = on.frame(engine, playback, object, time.count(), seek_to, at, pixels);
+        if (!frame) return std::unexpected(Problems{{"", frame.error()}});
+        return *frame;
+    }
+    // The stage at `time` into `list`, `pixels` of the picture to a unit of the document.
+    std::expected<void, Problems> record(seconds time, double pixels) {
+        const auto seek_to = [this](seconds moment) -> std::expected<void, std::string> {
+            return seek(moment).transform_error([](const Problems& problems) { return to_text(problems); });
+        };
+        if (auto recorded = recorder.record(engine, playback, on, time, seek_to, list, pixels); !recorded) return std::unexpected(Problems{{"", recorded.error()}});
+        return {};
+    }
     [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept { return on.cast.on_stage(index, time); }
     // The moment of the program an object is at: `time`, or where time was turned back to.
     [[nodiscard]] seconds moment_of(std::size_t object, seconds time) const noexcept { return on.goes_on(object) ? time : seconds(on.turned_back(time.count())); }
@@ -690,6 +707,14 @@ std::vector<Governing> Studio::at(seconds time, std::string_view object) const {
     for (std::size_t index = 0; index < data.on.cast.track_of.size(); ++index)
         if (data.on.cast.track_of[index] && *data.on.cast.track_of[index] < track_object.size())
             track_object[*data.on.cast.track_of[index]] = data.document.objects[index].id;
+    // The object asked about, and what it is made of: a step that moves a combination's part changes what it shows.
+    std::vector<std::string> wanted{std::string(object)};
+    for (std::size_t next = 0; next < wanted.size(); ++next)
+        for (const ObjectSpec& spec : data.document.objects)
+            if (spec.id == wanted[next] && spec.shape.kind == ShapeKind::combine)
+                for (const auto& name : spec.shape.of)
+                    for (const std::size_t one : objects_of(data.document.objects, name))
+                        if (std::ranges::find(wanted, data.document.objects[one].id) == wanted.end()) wanted.push_back(data.document.objects[one].id);
     std::vector<Governing> out;
     const double moment = time.count();
     for (std::size_t node = 0; node < nodes.size(); ++node) {
@@ -713,7 +738,7 @@ std::vector<Governing> Studio::at(seconds time, std::string_view object) const {
                 if (moment >= leaf_start && moment <= leaf_end && std::ranges::find(governing.objects, found->second) == governing.objects.end())
                     governing.objects.push_back(found->second);
             }
-        if (!object.empty() && std::ranges::find(governing.objects, object) == governing.objects.end()) continue;
+        if (!object.empty() && std::ranges::none_of(governing.objects, [&](const std::string& moved) { return std::ranges::find(wanted, moved) != wanted.end(); })) continue;
         out.push_back(std::move(governing));
     }
     // Innermost first: a later node in preorder lies within the earlier ones that hold it.
@@ -727,36 +752,31 @@ std::span<const ProgramMarker> Studio::markers() const noexcept { return data_->
 std::span<const Operation> Studio::operations() const noexcept { return data_->operations; }
 
 std::expected<std::vector<ObjectState>, Problems> Studio::state(seconds time) {
+    auto& d = *data_;
     std::vector<ObjectState> states;
     std::optional<double> at;
-    std::expected<EngineProgramFrame, EngineFailure> frame = std::unexpected(EngineFailure{});
-    for (std::size_t index = 0; index < data_->document.objects.size(); ++index) {
-        ObjectState state{.id = data_->document.objects[index].id};
-        const seconds moment = data_->moment_of(index, time);
-        if (at != moment.count()) {
-            if (auto sought = data_->seek(moment); !sought) return std::unexpected(sought.error());
-            frame = data_->engine.program_frame(data_->playback);
-            if (!frame) return std::unexpected(Problems{{"", frame.error().text()}});
-            at = moment.count();
-        }
-        const auto tracks = data_->plan.tracks();
-        for (std::size_t track = 0; track < tracks.size(); ++track) {
-            if (tracks[track].object != data_->refs[index] || !data_->on_stage(index, moment)) continue;
-            const FrameView& view = frame->scene.tracks[track].geometry;
-            if (view.parts.empty()) break;
-            const auto& local = view.parts[0].local;
-            state.drawn = true;
-            state.position = {local.tx, local.ty};
-            state.scale = {local.sx, local.sy};
-            state.rotation = local.rotate;
-            state.fill = view.parts[0].fill;
-            std::tie(state.low, state.high) = bounds_of(view, 0);
-            // How much of it is seen: as its steps left it, and the opacity effect's amount, when the segment it is in has one.
-            state.opacity = hanim::document::seen_of(view);
-            const auto& track_view = frame->scene.tracks[track];
-            if (track_view.segment_index < data_->plan.segments().size())
-                for (const auto& effect : data_->plan.segments()[track_view.segment_index].effects.effects())
-                    if (effect.id == "opacity" && effect.offset < track_view.effect_values.size()) state.opacity *= track_view.effect_values[effect.offset];
+    for (std::size_t index = 0; index < d.document.objects.size(); ++index) {
+        ObjectState state{.id = d.document.objects[index].id};
+        const seconds moment = d.moment_of(index, time);
+        if (d.on.cast.track_of[index] && d.on_stage(index, moment)) {
+            const auto frame = d.frame_of(index, time, at);
+            if (!frame) return std::unexpected(frame.error());
+            const FrameView& view = frame->geometry;
+            if (!view.parts.empty()) {
+                const auto& local = view.parts[0].local;
+                state.drawn = d.on.cast.drawn(index);
+                state.outline = !state.drawn;
+                state.position = {local.tx, local.ty};
+                state.scale = {local.sx, local.sy};
+                state.rotation = local.rotate;
+                state.fill = view.parts[0].fill;
+                if (!view.contours.empty()) std::tie(state.low, state.high) = bounds_of(view, 0);
+                // How much of it is seen: as its steps left it, and the opacity effect's amount, when the segment it is in has one.
+                state.opacity = hanim::document::seen_of(view);
+                if (frame->segment_index < d.plan.segments().size())
+                    for (const auto& effect : d.plan.segments()[frame->segment_index].effects.effects())
+                        if (effect.id == "opacity" && effect.offset < frame->effect_values.size()) state.opacity *= frame->effect_values[effect.offset];
+            }
         }
         states.push_back(std::move(state));
     }
@@ -767,12 +787,12 @@ std::expected<std::vector<lottie::BakedPart>, Problems> Studio::baked(seconds ti
     if (auto sought = data_->seek(time); !sought) return std::unexpected(sought.error());
     auto& d = *data_;
     std::vector<lottie::BakedPart> out;
+    std::optional<double> at;
     for (std::size_t index = 0; index < d.document.objects.size(); ++index) {
-        if (!d.on.cast.track_of[index]) continue;
+        if (!d.on.cast.track_of[index] || !d.on.cast.drawn(index)) continue;
         const seconds moment = d.moment_of(index, time);
-        if (auto sought = data_->seek(moment); !sought) return std::unexpected(sought.error());
-        const auto frame = d.engine.frame(d.playback, *d.on.cast.track_of[index]);
-        if (!frame) return std::unexpected(Problems{{"", frame.error().text()}});
+        const auto frame = d.frame_of(index, time, at);
+        if (!frame) return std::unexpected(frame.error());
         // How much of it is seen: as its steps left it, and the opacity effect's amount, when the segment it is in has one.
         double opacity = hanim::document::seen_of(frame->geometry);
         if (frame->segment_index < d.plan.segments().size())
@@ -804,10 +824,8 @@ std::expected<std::vector<lottie::BakedPart>, Problems> Studio::baked(seconds ti
 }
 
 std::expected<const mrender::DisplayList*, Problems> Studio::display(seconds time) {
-    auto& d = *data_;
-    const auto seek = [&d](seconds at) -> std::expected<void, std::string> { return d.seek(at).transform_error([](const Problems& problems) { return to_text(problems); }); };
-    if (auto recorded = d.recorder.record(d.engine, d.playback, d.on, time, seek, d.list); !recorded) return std::unexpected(Problems{{"", recorded.error()}});
-    return &d.list;
+    if (auto recorded = data_->record(time, 1); !recorded) return std::unexpected(std::move(recorded.error()));
+    return &data_->list;
 }
 
 std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surface& surface) { return render(time, surface, Drawing{}); }
@@ -1000,8 +1018,7 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
         for (std::size_t pixel = 0; pixel < pixels; ++pixel) light[pixel] = backdrop(pixel % static_cast<std::size_t>(width), pixel / static_cast<std::size_t>(width), width, height);
     }
     // The plane's objects, drawn over nothing and laid over the light.
-    const auto seek_to = [this](seconds at) -> std::expected<void, std::string> { return seek(at).transform_error([](const Problems& problems) { return to_text(problems); }); };
-    if (auto recorded = recorder.record(engine, playback, on, time, seek_to, list); !recorded) return std::unexpected(Problems{{"", recorded.error()}});
+    if (auto recorded = record(time, scale); !recorded) return recorded;
     if (list.empty()) return {};
     mrender::raster::Surface plane(width, height);
     const auto report = renderer.render(list, plane, {}, {.scale = scale, .background = mlibs::geom::Color{0, 0, 0, 0}});
@@ -1062,7 +1079,8 @@ std::expected<double, Problems> Studio::farthest(seconds from, seconds to, int w
             const ObjectState& object = (*objects)[index];
             const auto view = d.document.objects[index].pinned ? mlibs::geom::Affine{} : d.on.view(at.count());
             for (const Vec2 corner : {object.low, Vec2{object.high.x, object.low.y}, object.high, Vec2{object.low.x, object.high.y}})
-                seen[step].push_back(!object.drawn || object.opacity <= 0 ? std::nullopt
+                // (What a combination is made of is seen where it cuts it.)
+                seen[step].push_back(!object.outline && (!object.drawn || object.opacity <= 0) ? std::nullopt
                                                                           : std::optional(Vec2{(view.a * corner.x + view.c * corner.y + view.e) * across, (view.b * corner.x + view.d * corner.y + view.f) * across}));
         }
         if (!d.stage) continue;
@@ -1145,14 +1163,14 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
         for (int y = 0; y < height; ++y) std::memcpy(surface.row(y), shown.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 4, static_cast<std::size_t>(width) * 4);
         return {};
     }
-    const auto list = display(time);
-    if (!list) return std::unexpected(list.error());
     auto& d = *data_;
+    if (auto recorded = d.record(time, drawing.scale); !recorded) return recorded;
+    const mrender::DisplayList* list = &d.list;
     const auto& background = d.document.background;
     const mlibs::geom::Color behind{background.r, background.g, background.b, background.a};
     if (!d.stage) {
         d.composed_last = false;
-        const auto report = d.renderer.render(**list, surface, {}, {.scale = drawing.scale, .object_ids = drawing.objects, .background = behind});
+        const auto report = d.renderer.render(*list, surface, {}, {.scale = drawing.scale, .object_ids = drawing.objects, .background = behind});
         if (report.invalid_paints || report.effects_skipped)
             return std::unexpected(Problems{{"", "the renderer skipped part of the frame"}});
         return {};
@@ -1178,7 +1196,7 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
     mrender::mesh::objects(d.targets, d.world_objects);
     d.world_picture = {.rgba = d.targets.colour, .width = width, .height = height, .objects = d.world_objects};
     const std::array layers{mrender::FrameLayer{.name = "world", .picture = &d.world_picture},
-                            mrender::FrameLayer{.name = "plane", .list = *list, .scale = drawing.scale, .object_ids = drawing.objects}};
+                            mrender::FrameLayer{.name = "plane", .list = list, .scale = drawing.scale, .object_ids = drawing.objects}};
     d.composed.render(layers, surface, {.background = behind});
     d.composed_last = true;
     return {};

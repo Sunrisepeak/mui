@@ -10,6 +10,10 @@
 // time turned back. Text, formulas, graphs and a 3D world are `Extensions` a host gives (hanim.studio gives them all);
 // without them they are refused, each with its way out.
 //
+// An object may be what others' outlines make together (`combine`: united, one taken from another, what they share, what
+// only one of them has), found at each moment from where and how those are then: a window cut by a disc that goes on
+// moving. The outline keeps the others' curves; it is combined again only when one of them has changed.
+//
 //     auto document = hanim::document::read(text, {});              // or every problem
 //     auto built = hanim::document::build(engine, *document, {});   // its objects and program
 //
@@ -17,6 +21,7 @@
 export module hanim.document;
 
 import std;
+import mlibs.geom;
 export import hanim;
 export import hanim.render.vector;
 export import mrender.vector;
@@ -31,7 +36,7 @@ struct Problem {
 using Problems = std::vector<Problem>;
 [[nodiscard]] std::string to_text(const Problems& problems);
 
-enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph };
+enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine };
 // A graph's numbers along an axis: from, to, a tick every step.
 struct GraphRange {
     double from = -5, to = 5, step = 1;
@@ -52,7 +57,9 @@ struct GraphSpec {
 // (points, outer and inner radius), a path (SVG path data, its own coordinates);
 // a formula (LaTeX, set by mlibs.text's math in Latin Modern Math, its origin the
 // start of its baseline: a part a term, `shape.<address>`); a graph (axes or a
-// number plane and functions of x, hanim.math's: parts `shape.axes…`, `shape.function.<k>`).
+// number plane and functions of x, hanim.math's: parts `shape.axes…`, `shape.function.<k>`);
+// or what other objects' outlines make together (`combine`), its origin where the first of them stands as written —
+// `at` elsewhere sets it down there, the others staying where they are.
 // Words set in a font of the host's, a line each. Read, they are outlines: a path about the middle of its line — or,
 // split, an object a letter (a word), each about its own middle, which the text's steps move one after another (`each`).
 struct TextSpec {
@@ -84,6 +91,12 @@ struct ShapeSpec {
     std::string data;           // path: SVG path data (one contour or several); formula: its LaTeX
     double font_size = 48;      // formula: pixels an em
     GraphSpec graph;            // graph
+    // combine: how, of which objects (two or more ids, `subtract` taking each later one from the first), whether those
+    // are drawn too, and where the first of them stands as written.
+    mlibs::geom::Combine how = mlibs::geom::Combine::unite;
+    std::vector<std::string> of;
+    bool keep = false;
+    Vec2 origin{};
 };
 struct ObjectSpec {
     std::string id;
@@ -293,6 +306,9 @@ struct Document {
     StepSpec program;
 };
 
+// The objects a name of a combination's `of` stands for: the one of that id, or a split text's letters or words.
+[[nodiscard]] std::vector<std::size_t> objects_of(const std::vector<ObjectSpec>& objects, std::string_view name);
+
 struct Extensions;
 // The document in `text`, checked whole: every problem, each where it is. A formula, a graph's function and a
 // surface are read by `extensions` (hanim.studio's); a reader without them refuses those, each with the way out.
@@ -368,9 +384,13 @@ inline constexpr ch::Channel<double> object_opacity = ch::define<double>("object
 struct Cast {
     std::vector<std::optional<std::size_t>> track_of;
     std::vector<double> enters_at;
+    std::vector<char> stood_for;  // not drawn itself: a combination it is part of stands for it
     [[nodiscard]] static Cast of(const Document& document, std::span<const ObjectRef> refs, const PreparedProgram& plan);
     [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept { return time.count() >= enters_at[index]; }
+    [[nodiscard]] bool drawn(std::size_t index) const noexcept { return !stood_for[index]; }
 };
+
+struct Combining;  // the outlines of a stage's combinations, and what they were found from (combine.cpp)
 
 // What is of the stage and not of one object: the view of the plane, the emitters, and time turned back — each a function
 // of time alone.
@@ -390,6 +410,17 @@ public:
     [[nodiscard]] bool rewinds() const noexcept { return !rewinds_.empty(); }
     // The view at a moment of the program: from the plane to the stage.
     [[nodiscard]] mlibs::geom::Affine view(double time) const noexcept;
+    // The moment an object is seen at, at `time` of the program.
+    [[nodiscard]] double moment_of(std::size_t object, double time) const noexcept { return goes_on(object) ? time : turned_back(time); }
+    // An object's frame at `time` of the program: as its track has it, its outline the one a combination makes where it
+    // is one (or has become one by a morph). The playback is at `at` (none: not known) and is left at the object's
+    // moment; the frame borrows the engine and the stage until the next call of either. `pixels`: how many of the picture
+    // a unit of the document is — how finely outlines are told apart where they nearly touch. No allocation when
+    // nothing a combination is made of has changed.
+    [[nodiscard]] std::expected<EngineFrame, std::string> frame(Engine& engine, PlaybackRef playback, std::size_t object, double time, const Seek& seek,
+                                                                std::optional<double>& at, double pixels = 1) const;
+    // How many times outlines have been combined since the stage was made.
+    [[nodiscard]] std::size_t combined() const noexcept;
 
 private:
     friend class Recorder;
@@ -427,6 +458,7 @@ private:
     };
     std::map<std::size_t, Filled> fills_;
     std::vector<char> pinned_;
+    std::shared_ptr<Combining> combining_;  // none: no object is a combination
 };
 
 // A playback's moment recorded into a display list: the objects on the stage in the document's order (its z order),
@@ -444,7 +476,7 @@ public:
     };
     [[nodiscard]] std::span<const Shown> shown() const noexcept { return shown_; }
     [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek,
-                                                          mrender::DisplayList& list);
+                                                          mrender::DisplayList& list, double pixels = 1);
 
 private:
     std::map<std::size_t, vector_render::PreparedVector> bindings_;
@@ -468,6 +500,8 @@ public:
     [[nodiscard]] seconds duration() const noexcept { return plan_.duration(); }
     // The stage at `time` (held at the program's ends) into `list`, in the document's own size.
     [[nodiscard]] std::expected<void, std::string> record(seconds time, mrender::DisplayList& list);
+    // How many times outlines have been combined since it was opened.
+    [[nodiscard]] std::size_t combined() const noexcept { return stage_.combined(); }
 
 private:
     [[nodiscard]] std::expected<void, std::string> seek(seconds time);
@@ -480,4 +514,17 @@ private:
     Recorder recorder_;
 };
 
+}  // namespace hanim::document
+
+namespace hanim::document {
+// The combining of a stage whose document has combinations: made with it, and asked for a frame's outline.
+struct CombineContext {
+    const Document& document;
+    const PreparedProgram& plan;
+    Engine& engine;
+    PlaybackRef playback;
+    const Stage& stage;
+    const Stage::Seek& seek;
+};
+[[nodiscard]] std::expected<std::shared_ptr<Combining>, Problems> combining_of(const CombineContext& context);
 }  // namespace hanim::document

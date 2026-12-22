@@ -4,6 +4,7 @@
 module hanim.document;
 
 import std;
+import mlibs.geom;
 import nlohmann.json;
 
 namespace hanim::document {
@@ -527,7 +528,7 @@ public:
     ShapeSpec shape(const Json& value, const std::string& where) {
         ShapeSpec result;
         if (!value.is_object() || value.size() != 1) {
-            problem(where, "one shape: {\"rect\": [w, h]}, {\"circle\": r}, {\"ellipse\": [rx, ry]}, {\"polygon\": [[x, y], …]}, {\"star\": {…}}, {\"path\": \"M…\"}, {\"text\": \"words\"}, {\"formula\": {…}} or {\"graph\": {…}}");
+            problem(where, "one shape: {\"rect\": [w, h]}, {\"circle\": r}, {\"ellipse\": [rx, ry]}, {\"polygon\": [[x, y], …]}, {\"star\": {…}}, {\"path\": \"M…\"}, {\"text\": \"words\"}, {\"formula\": {…}}, {\"graph\": {…}} or {\"combine\": {…}}");
             return result;
         }
         const auto first = value.begin();
@@ -647,10 +648,123 @@ public:
                     }
                 }
             }
+        } else if (kind == "combine") {
+            result.kind = ShapeKind::combine;
+            combination(body, at, result);
         } else {
-            problem(at, std::format("`{}` is not a shape (rect, circle, ellipse, polygon, star, path, text, formula, graph)", kind));
+            problem(at, std::format("`{}` is not a shape (rect, circle, ellipse, polygon, star, path, text, formula, graph, combine)", kind));
         }
         return result;
+    }
+
+    // What others' outlines make together: which way, and of which. Whether they are there is the document's to say.
+    void combination(const Json& value, const std::string& where, ShapeSpec& result) {
+        constexpr std::string_view form = "{\"how\": \"subtract\", \"of\": [\"card\", \"lens\"]}: two objects or more, `subtract` taking each later one from the first";
+        if (!value.is_object()) return problem(where, std::format("a combination is {}", form));
+        keys(value, where, {"how", "of", "keep"});
+        const std::string said = value.contains("how") && value["how"].is_string() ? value["how"].get<std::string>() : std::string();
+        if (const auto how = mlibs::geom::combine_named(said)) result.how = *how;
+        else problem(where + (value.contains("how") ? "/how" : ""), std::format("`how` is one of {}", mlibs::geom::combine_names));
+        if (value.contains("keep")) result.keep = flag(value["keep"], where + "/keep");
+        if (!value.contains("of") || !value["of"].is_array() || value["of"].size() < 2 || value["of"].size() > 64)
+            return problem(where + (value.contains("of") ? "/of" : ""), std::format("`of` names two objects or more (64 at most): {}", form));
+        for (std::size_t index = 0; index < value["of"].size(); ++index) {
+            const std::string at = std::format("{}/of/{}", where, index);
+            const auto name = text(value["of"][index], at);
+            if (!name) continue;
+            if (std::ranges::find(result.of, *name) != result.of.end()) problem(at, std::format("`{}` twice: each object is named once", *name));
+            result.of.push_back(*name);
+        }
+    }
+
+    // Once every object is read: what each combination names is there and has an outline, none is made of itself, and
+    // where the first of each stands (its origin). `morphs`: the program's, an object and what it becomes.
+    void combinations(Document& document, const Json& root, const std::vector<std::pair<std::string, std::string>>& morphs) {
+        std::vector<ObjectSpec>& objects = document.objects;
+        if (std::ranges::none_of(objects, [](const ObjectSpec& object) { return object.shape.kind == ShapeKind::combine; })) return;
+        // The document's `objects` index of each object, and whether it says where it stands.
+        std::vector<std::size_t> written(objects.size());
+        std::vector<char> placed(objects.size());
+        for (std::size_t index = 0, made = 0; index < root.size(); ++index) {
+            const Json& value = root[index];
+            const std::string id = value.is_object() && value.contains("id") && value["id"].is_string() ? value["id"].get<std::string>() : std::string();
+            const std::size_t count = groups.contains(id) ? groups.at(id).size() : 1;
+            for (std::size_t piece = 0; piece < count && made < objects.size(); ++piece, ++made)
+                written[made] = index, placed[made] = value.is_object() && value.contains("at");
+        }
+        // What an object's outline is found from: a combination's from what it names; a morph into a combination from it.
+        std::vector<std::vector<std::pair<std::size_t, bool>>> needs(objects.size());  // (the object, by a morph)
+        bool sound = true;
+        for (std::size_t index = 0; index < objects.size(); ++index) {
+            const ShapeSpec& shape = objects[index].shape;
+            if (shape.kind != ShapeKind::combine) continue;
+            if (shape.of.size() < 2) sound = false;  // said where it was read: there is nothing to find it from
+            for (std::size_t of = 0; of < shape.of.size(); ++of) {
+                const std::string at = std::format("/objects/{}/shape/combine/of/{}", written[index], of);
+                const std::vector<std::size_t> found = objects_of(objects, shape.of[of]);
+                if (found.empty()) {
+                    const std::string& name = shape.of[of];
+                    const bool node = nodes.contains(name), emitter = std::ranges::find(document.emitters, name, &EmitterSpec::id) != document.emitters.end();
+                    problem(at, node      ? std::format("`{}` is a node of the world: it has no outline on the plane (name an object of `objects`)", name)
+                                : emitter ? std::format("`{}` is an emitter: its particles have no outline (name an object of `objects`)", name)
+                                          : std::format("no object `{}`", name));
+                    sound = false;
+                    continue;
+                }
+                for (const std::size_t one : found) {
+                    if (objects[one].shape.kind == ShapeKind::graph) problem(at, std::format("`{}` is a graph: lines on axes, not an outline (draw the region as a `path`)", shape.of[of])), sound = false;
+                    needs[index].emplace_back(one, false);
+                }
+            }
+        }
+        const auto index_of = [&](const std::string& id) { return static_cast<std::size_t>(std::ranges::find(objects, id, &ObjectSpec::id) - objects.begin()); };
+        for (const auto& [object, into] : morphs) {
+            const std::size_t from = index_of(object), to = index_of(into);
+            if (from < objects.size() && to < objects.size() && objects[to].shape.kind == ShapeKind::combine) needs[from].emplace_back(to, true);
+        }
+        if (!sound) return;
+        // No ring: an object's outline is never found from itself.
+        std::vector<char> seen(objects.size(), 0);  // 1: on the way down, 2: done
+        std::vector<std::pair<std::size_t, bool>> way;
+        const auto down = [&](this const auto& self, std::size_t index) -> bool {
+            seen[index] = 1;
+            for (const auto& [next, morphed] : needs[index]) {
+                way.emplace_back(index, morphed);
+                if (seen[next] == 1) {
+                    std::string ring;
+                    const auto begins = std::ranges::find(way, next, &std::pair<std::size_t, bool>::first);
+                    for (auto step = begins; step != way.end(); ++step) ring += std::format("{}{}", objects[step->first].id, step->second ? " (morphs into) → " : " → ");
+                    ring += objects[next].id;
+                    const auto at = std::ranges::find_if(begins, way.end(), [&](const auto& step) { return objects[step.first].shape.kind == ShapeKind::combine; });
+                    problem(std::format("/objects/{}/shape/combine", written[at == way.end() ? next : at->first]),
+                            std::format("a ring: {}. An object is not made of itself: name another, or morph into a copy", ring));
+                    return false;
+                }
+                if (!seen[next] && !self(next)) return false;
+                way.pop_back();
+            }
+            seen[index] = 2;
+            return true;
+        };
+        for (std::size_t index = 0; index < objects.size(); ++index)
+            if (!seen[index] && !down(index)) return;
+        // Where each stands: where the first of its `of` does (a split text: where the text does).
+        std::vector<char> stands(objects.size(), 0);
+        const auto where = [&](this const auto& self, std::size_t index) -> Vec2 {
+            ObjectSpec& object = objects[index];
+            if (object.shape.kind != ShapeKind::combine) return object.at;
+            if (!stands[index]) {
+                stands[index] = 1;
+                const std::string& first = object.shape.of.front();
+                const std::size_t one = objects_of(objects, first).front();
+                Vec2 at = self(one);
+                if (const auto group = groups.find(first); group != groups.end()) at = {at.x - group->second.front().second.x, at.y - group->second.front().second.y};
+                object.shape.origin = at;
+                if (!placed[index]) object.at = at;
+            }
+            return object.at;
+        };
+        for (std::size_t index = 0; index < objects.size(); ++index) (void)where(index);
     }
 
     ObjectSpec object(const Json& value, const std::string& where) {
@@ -1405,6 +1519,13 @@ std::expected<Document, Problems> read(std::string_view text, const Extensions& 
     if (root.contains("look")) document.look = reader.look(root["look"], "/look");
     if (!root.contains("program")) reader.problem("/program", "a document has its program: one step");
     else document.program = reader.step(root["program"], "/program", ids, 0);
+    std::vector<std::pair<std::string, std::string>> morphs;
+    const auto collect = [&](this const auto& self, const StepSpec& step) -> void {
+        if (step.kind == StepKind::morph) morphs.emplace_back(step.object, step.into);
+        for (const auto& item : step.items) self(item);
+    };
+    collect(document.program);
+    if (root.contains("objects") && root["objects"].is_array()) reader.combinations(document, root["objects"], morphs);
     if (!reader.problems.empty()) return std::unexpected(std::move(reader.problems));
     return document;
 }

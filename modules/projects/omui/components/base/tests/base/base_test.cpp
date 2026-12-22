@@ -788,6 +788,80 @@ static UTest cases{"ui.base", [] {
         expect(h.tree().violations().empty()) << std::format("{}", h.tree().violations().size());
     };
 
+    "list: a scroll builds only the rows that come into view, and the frame is the frame drawn whole"_test =
+        [] {
+            const Size window{320, 400};
+            const auto tick = signal(0);  // read by every row's builder: a change rebuilds them all
+            int built = 0, built_there = 0;  // the rows each window's builder was asked for
+            // Rows of one height, which the estimate is: a list that jumps to an offset places them
+            // where one that walked there does.
+            const auto view = [tick](int& count) {
+                return column({.id = "page", .background = "background"},
+                              {list_view({.id = "notes",
+                                          .estimate = 42.0,
+                                          .model = "notes",
+                                          .height = 400},
+                                         [&count, tick](const Row& r, std::size_t i) {
+                                             ++count;
+                                             return row({.id = "line", .height = 30, .gap = 8},
+                                                        {text({.text = Model::label_of(r)}),
+                                                         text({.text = std::format("#{} {}", i,
+                                                                                   tick.get()),
+                                                               .style = "caption"})});
+                                         })});
+            };
+            const auto mounted = [&](Headless& h, int& count) {
+                std::vector<Row> rows;
+                for (int i = 0; i < 1000; ++i)
+                    rows.push_back(
+                        {std::format("n{}", i), Value{}.set("title", std::format("Note {}", i))});
+                expect(h.runtime().model("notes").push(std::move(rows)).has_value());
+                h.mount("main", view(count));
+                h.settle();
+                (void)h.pixels();
+            };
+            Headless walked(options(window));
+            mounted(walked, built);
+            const Point at{window.width / 2, window.height / 2};
+            float offset = 0;
+            for (int notch = 0; notch < 12; ++notch) {
+                const int before = built;
+                walked.scroll(at, {0, 40});
+                offset += 40;
+                walked.step();
+                (void)walked.pixels();
+                expect(built - before <= 2)
+                    << std::format("notch {}: {} rows built for the one that came into view", notch,
+                                   built - before);
+            }
+            walked.settle();
+            const std::uint64_t incrementally = walked.pixels().hash();
+            // The same offset reached at once: every row there built anew.
+            Headless jumped(options(window));
+            mounted(jumped, built_there);
+            jumped.scroll(at, {0, offset});
+            jumped.settle();
+            expect(incrementally == jumped.pixels().hash())
+                << "a scrolled frame is the frame drawn whole";
+            // What a row's builder reads, changed: every row in the window is built again, the kept
+            // ones too.
+            const int before = built;
+            tick.set(1);
+            walked.settle();
+            const std::size_t shown =
+                walked.runtime().children(walked.runtime().find("main/notes")).size() - 2;
+            expect(built - before == static_cast<int>(shown))
+                << std::format("{} built of {} rows", built - before, shown);
+            jumped.settle();
+            expect(walked.pixels().hash() == jumped.pixels().hash()) << "and drawn as whole";
+            // A row kept by a scroll before the change is not left as it was after the next.
+            walked.scroll(at, {0, 40});
+            jumped.scroll(at, {0, 40});
+            walked.settle();
+            jumped.settle();
+            expect(walked.pixels().hash() == jumped.pixels().hash());
+        };
+
     "immediate mode uses the real components"_test = [] {
         Headless h(options());
         int saves = 0;

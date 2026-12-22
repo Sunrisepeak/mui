@@ -3,7 +3,7 @@
 //
 //     const std::shared_ptr<const geom::Shape> ball = geom::shape_of(geom::Form::sphere);
 //     drawn = ball->drawn_for({.eye = eye, .pixels = 900, .bounds = bounds, .nearest = 0.01}, drawn);   // for this view
-//     draw(drawn->mesh, drawn->middle);
+//     draw(drawn->mesh, placed * translation(drawn->middle));
 //
 // `Shape` is what a view and a kernel of solids agree on, and all they do: the one asks for a mesh near enough to the
 // shape that a tenth of a pixel does not tell them apart, the other keeps the shape as it will — a function, a net of
@@ -21,8 +21,9 @@
 // the same places. The cuts are a function of the form and the view alone, whatever was seen before, and are made at
 // halves of halves: one mesh does for the views of a zoom until the next halving, and both are within the tenth of a
 // pixel, so the step from one to the other is not seen. Corners are worked out in doubles and given from a middle where
-// the eye is nearest: a shape kilometres across is held to a small part of a pixel where a tenth of a millimetre of it
-// fills the view.
+// the eye is nearest: floats then err by a share of how far a corner is from there, which is a share of how far it is from
+// the eye, and a shape kilometres across is held to a small part of a pixel where a tenth of a millimetre of it fills the
+// view.
 export module mlibs.geom.api:form;
 
 import std;
@@ -50,15 +51,13 @@ struct Asked {
     double                nearest = 1e-3;  // nearer to the eye than this nothing is drawn
     double                apart = 0.1;     // how far, in pixels, the mesh may be from the shape
 };
-// A shape's mesh for a view: a value, made once and never changed. Either it does for every shape of its kind however it
-// stands, and is placed as the shape is (`own` false: its corners in the shape's own axes, before size and turn), or it is
-// for this one as it stands (`own`: sized and turned already, its corners less `middle`).
+// A shape's mesh for a view: a value, made once and never changed. Its corners are in the shape's own axes, before size and
+// turn, less `middle`: it is drawn at the shape's place · turn · size · `middle`. Two shapes alike seen alike are given one.
 struct Drawn {
     ClusteredMesh mesh;
-    Box3          bounds;                  // of its corners
+    Box3          bounds;  // of its corners
     Vec3d         middle;
-    bool          own = false;
-    virtual ~Drawn() = default;            // what a shape remembers of how it cut it goes with it
+    virtual ~Drawn() = default;  // what a shape remembers of how it cut it goes with it
 };
 // A shape. It is a value too: changed, it is another. Asked once a view and never in a loop over pixels or triangles.
 class Shape {
@@ -66,8 +65,8 @@ public:
     virtual ~Shape() = default;
     // Its box, before size and turn.
     [[nodiscard]] virtual Box3 bounds() const = 0;
-    // The mesh of it a view needs. A function of the shape and what is asked: `before`, the one drawn last, is given back
-    // where it is what would be made again, and never otherwise.
+    // The mesh of it a view needs. A function of the shape and what is asked: `before`, the last this shape gave for the
+    // same thing, is given back where it is what would be made again, and never otherwise.
     [[nodiscard]] virtual std::shared_ptr<const Drawn> drawn_for(const Asked& asked, std::shared_ptr<const Drawn> before) const = 0;
     // What a part's number (`Cluster::part`) is called, a word: "side", "top", "face-12". Empty: it has no name.
     [[nodiscard]] virtual std::string part_name(std::uint32_t part) const { static_cast<void>(part); return {}; }
@@ -85,12 +84,12 @@ enum class Form : std::uint8_t { box, sphere, cylinder, sheet };
 struct Cuts {
     std::array<std::vector<double>, 3> at;
     Vec3d middle;                      // what the mesh's corners are given from
-    bool  own = false;                 // large in the picture: the cuts are for this form as it stands, not for all of its kind
-    friend bool operator==(const Cuts& one, const Cuts& other) noexcept { return one.own == other.own && one.middle == other.middle && one.at == other.at; }
+    bool  even = true;                 // not large in the picture: cut alike all over, one mesh for all that are seen from as far
+    friend bool operator==(const Cuts& one, const Cuts& other) noexcept { return one.even == other.even && one.middle == other.middle && one.at == other.at; }
 };
 [[nodiscard]] Cuts cuts_for(Form form, const Asked& asked);
-// The form's mesh cut there, so large and so turned: positions less `middle`, normals, tangents and picture places, in
-// clusters, each of one of its faces (a box's +x −x +y −y +z −z; a cylinder's side, top and foot).
-[[nodiscard]] ClusteredMesh mesh_of(Form form, const Cuts& cuts, Vec3d size = {1, 1, 1}, mlibs::math::Quat turn = {});
+// The form's mesh cut there: positions less `middle`, normals, tangents and picture places, in clusters, each of one of
+// its faces (a box's +x −x +y −y +z −z; a cylinder's side, top and foot).
+[[nodiscard]] ClusteredMesh mesh_of(Form form, const Cuts& cuts);
 
 }  // namespace mlibs::geom

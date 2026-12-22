@@ -117,6 +117,8 @@ public:
     // One of them put in another's place, or after the last, recorded on `list` before the frame's passes: a mesh made
     // for the view it is seen by. The others stay, and nothing is waited for.
     [[nodiscard]] mlibs::rhi::Result<void> load(mlibs::rhi::CommandList& list, std::uint32_t which, const mlibs::geom::ClusteredMesh& mesh);
+    // One of them let go of: nothing is drawn from its place until another is put there.
+    void unload(std::uint32_t which) noexcept;
     // A loaded mesh's corners written over with `mesh`'s — the same triangles moved: a skinned mesh bent for this
     // frame by mrender.mesh's `bend`, a mesh morphed by its `morph`, or one morphed and then bent — recorded on
     // `list` (before the frame's passes on it, so every pass of the frame, its shadows' too, draws the moved one),

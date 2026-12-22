@@ -113,7 +113,7 @@ private:
     void changed_picture();   // the picture changes too
     void rebuild_world();
     void ensure_picture(mlibs::rhi::Device* device) const;
-    void fit(const mrender::scene::View& view, int height) const;  // each shape's mesh for this view
+    void cut(const mrender::scene::View& view, int height) const;  // each object's shape, for this view
     [[nodiscard]] const mlibs::geom::Shape* shape_of(const viewport::Object& object) const noexcept;  // none: the owner gave no such one
     [[nodiscard]] std::shared_ptr<const mlibs::geom::Shape> kept_shape_of(const viewport::Object& object) const noexcept;
     [[nodiscard]] std::optional<std::size_t> pixel_at(Point local) const noexcept;  // of the picture, none outside it
@@ -198,16 +198,8 @@ private:
     mutable std::vector<mrender::raster::Rgba8> pixels_;
     mutable mrender::scene::Scene      world_;
     mutable mrender::scene::Extracted  seen_;
-    // Each object's shape and the mesh it was last drawn by (its id's), and the meshes of the picture: `meshes_[n]` is
-    // `slots_[n]`'s, several objects' where they are drawn alike. A mesh keeps its slot while anything is drawn by it, so
-    // the device is given a slot again only where another mesh came into it.
-    struct Seen {
-        std::shared_ptr<const mlibs::geom::Shape> shape;
-        std::shared_ptr<const mlibs::geom::Drawn> drawn;
-    };
-    mutable std::map<std::string, Seen, std::less<>>              shown_;
-    mutable std::vector<std::shared_ptr<const mlibs::geom::Drawn>> slots_;
-    mutable std::vector<const mlibs::geom::ClusteredMesh*>        meshes_;
+    mutable mrender::mesh::Shapes                          shapes_;     // each object's, cut for the picture's view
+    mutable std::vector<mrender::mesh::Standing>           standing_;
     mutable std::vector<mrender::mesh::Material>           materials_;
     mutable mrender::overlay::Gizmo        gizmo_;
     mutable mrender::overlay::Manipulator  manipulator_;

@@ -58,6 +58,15 @@ struct Vec3 {
     return from + (to - from) * share;
 }
 
+// Two numbers in doubles: a place of a drawing, which is metres across and right to a small part of a micrometre.
+struct Vec2d {
+    double x = 0, y = 0;
+    friend constexpr bool operator==(const Vec2d& one, const Vec2d& other) noexcept { return one.x == other.x && one.y == other.y; }
+    friend constexpr Vec2d operator+(Vec2d one, Vec2d other) noexcept { return {one.x + other.x, one.y + other.y}; }
+    friend constexpr Vec2d operator-(Vec2d one, Vec2d other) noexcept { return {one.x - other.x, one.y - other.y}; }
+    friend constexpr Vec2d operator*(Vec2d vector, double scale) noexcept { return {vector.x * scale, vector.y * scale}; }
+};
+
 // A place kept in doubles: where a thing is in a world so large, or looked at so closely, that a float's 24 bits would
 // not tell it from the place beside it. It is not drawn with: what is drawn is the difference from a place near the eye
 // (`narrowed(place - near)`), which a float holds to as many figures as anything else in the picture.

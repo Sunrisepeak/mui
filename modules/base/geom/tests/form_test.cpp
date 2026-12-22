@@ -40,7 +40,13 @@ struct Looking {
         return out;
     }
 };
-Vec3d corner(const geom::Drawn& drawn, std::uint32_t index) { return math::widened(drawn.mesh.mesh.positions[index]) + drawn.middle; }
+// Where a renderer has a corner of it, a shape `size` large about the origin, the world given from `from`: by one matrix of
+// floats, as every corner of a picture is placed.
+Vec3d corner(const geom::Drawn& drawn, std::uint32_t index, Vec3d size = {1, 1, 1}, Vec3d from = {}) {
+    const Vec3d middle{drawn.middle.x * size.x, drawn.middle.y * size.y, drawn.middle.z * size.z};
+    const math::Mat4 placed = math::translation(math::narrowed(middle - from)) * math::scaling(math::narrowed(size));
+    return math::widened(math::point(placed, drawn.mesh.mesh.positions[index])) + from;
+}
 
 // Each directed edge of a closed surface is met once the other way.
 bool closed(const geom::ClusteredMesh& made) {
@@ -71,7 +77,7 @@ static UTest cases{"mlibs.geom form", [] {
                 const auto shape = geom::shape_of(form);
                 const auto one = shape->drawn_for({.eye = {0, 0, away}, .pixels = 800}, nullptr);
                 const auto other = shape->drawn_for({.size = {1, 0.7, 1}, .turn = math::Quat::about({0.6f, 0.8f, 0}, 0.7f), .eye = {away, 0, 0}, .pixels = 800}, nullptr);
-                expect(!one->own && closed(one->mesh)) << static_cast<int>(form) << " at " << away;
+                expect(closed(one->mesh)) << static_cast<int>(form) << " at " << away;
                 expect(one == other) << "one mesh for the two of them";
                 // No more than a tenth of a pixel inside it all over: that much of its surface's worth is all it may lack.
                 const double volume = geom::volume(one->mesh.mesh), whole = form == Form::box ? 1 : form == Form::sphere ? std::numbers::pi / 6 : std::numbers::pi / 4;
@@ -90,7 +96,8 @@ static UTest cases{"mlibs.geom form", [] {
             // Over a place on it: straight down, a little from the side, and over its edge toward the horizon.
             const Vec3d under = normalized(Vec3d{0.31, 0.52, 0.8}), aside = normalized(cross(under, {0, 1, 0}));
             for (const double slant : {0.0, 0.9, 6.0}) {
-                const Looking view(under * (0.5 + height) + aside * (height * slant), under * 0.5);
+                const Vec3d looked_at = under * 0.5;
+                const Looking view(looked_at + under * height + aside * (height * slant), looked_at);
                 const geom::Asked asked = view.asked(height * 1e-3);
                 const auto drawn = ball->drawn_for(asked, nullptr);
                 const auto& mesh = drawn->mesh.mesh;
@@ -101,7 +108,7 @@ static UTest cases{"mlibs.geom form", [] {
                 // inside the ball, so nothing of it stands out past the horizon either).
                 const auto within = [&](Vec3d at) { return dot(at, view.eye) >= 0.25 && std::ranges::all_of(asked.bounds, [&](const geom::Bounding& side) { return dot(side.inward, at) + side.offset >= 0; }); };
                 for (std::size_t first = 0; first < mesh.indices.size(); first += 3) {
-                    const Vec3d a = corner(*drawn, mesh.indices[first]), b = corner(*drawn, mesh.indices[first + 1]), c = corner(*drawn, mesh.indices[first + 2]);
+                    const Vec3d a = corner(*drawn, mesh.indices[first], {1, 1, 1}, looked_at), b = corner(*drawn, mesh.indices[first + 1], {1, 1, 1}, looked_at), c = corner(*drawn, mesh.indices[first + 2], {1, 1, 1}, looked_at);
                     for (const Vec3d at : {a, (a + b + c) * (1.0 / 3), (a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5})
                         if (within(at)) worst = std::max(worst, std::abs(length(at) - 0.5) * view.focal / length(at - view.eye));
                 }
@@ -119,12 +126,12 @@ static UTest cases{"mlibs.geom form", [] {
             const Looking view(looked_at + Vec3d{4e-5, 5e-5, 1.2e-4}, looked_at);
             const auto drawn = geom::shape_of(Form::box)->drawn_for(view.asked(1e-7, size), nullptr);
             const auto& mesh = drawn->mesh.mesh;
-            expect(drawn->own && closed(drawn->mesh) && mesh.triangles() < 100'000u) << mesh.triangles();
+            expect(closed(drawn->mesh) && mesh.triangles() < 100'000u) << mesh.triangles();
             // Along each side of a triangle, where it comes nearest the eye: how far the floats there are from the wall.
             double worst = 0;
             for (std::size_t first = 0; first < mesh.indices.size(); first += 3)
                 for (std::size_t side = 0; side < 3; ++side) {
-                    const Vec3d from = corner(*drawn, mesh.indices[first + side]), along = corner(*drawn, mesh.indices[first + (side + 1) % 3]) - from;
+                    const Vec3d from = corner(*drawn, mesh.indices[first + side], size, looked_at), along = corner(*drawn, mesh.indices[first + (side + 1) % 3], size, looked_at) - from;
                     const Vec3d at = from + along * std::clamp(dot(view.eye - from, along) / std::max(dot(along, along), 1e-300), 0.0, 1.0);
                     const double off = std::min({std::abs(std::abs(at.x) - 5e3), std::abs(std::abs(at.y) - 1.5), std::abs(std::abs(at.z) - 0.1)});
                     worst = std::max(worst, off * view.focal / std::max(length(at - view.eye), 1e-7));

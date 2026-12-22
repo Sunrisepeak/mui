@@ -11,7 +11,7 @@ mstudio plugin check modules/plugins/part                  Meng Studio's suite o
 
 | In the view | Written by | Its undo |
 |---|---|---|
-| a click on a face (`part.designer.pick`) | nothing: the plugin keeps which face is chosen | — |
+| a click on a face (`part.designer.pick`) | the plugin keeps which face is chosen; the part is not written | the face chosen before |
 | a dimension's field (`part.designer.dimension`) | `part.set` of the parameter it names, else `part.constrain` of its value | the part as it was |
 | a parameter's field (`part.designer.parameter`) | `part.set` | the part as it was |
 | a point dragged on the flat sketch (`part.designer.drag`) | `part.edit` of each point moved, one entry of the history | the part as it was |

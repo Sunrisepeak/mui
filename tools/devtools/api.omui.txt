@@ -229,8 +229,14 @@ namespace mlibs::devtools::lanes {
     std::vector<std::string> lanes;
     std::string what;
   };
+  struct Before {
+    std::vector<std::string> steps;
+    std::string run;
+    int minutes = 0;
+  };
   struct Catalogue {
     std::vector<Lane> lanes;
+    Before before;
     std::vector<Group> groups;
     std::map<std::string, std::string, std::less<>> events;
     const Lane* lane(std::string_view name) const;
@@ -329,6 +335,29 @@ namespace mlibs::devtools::members {
   std::vector<std::string> with_consumers(std::span<const std::string> chosen, std::span<const Member> all);
   std::vector<std::vector<std::string>> blocks(std::span<const std::string> members, std::size_t count);
   std::string cover_problem(std::span<const std::string> members, std::span<const std::vector<std::string>> blocks);
+}
+== mlibs.devtools.preflight
+namespace mlibs::devtools::preflight {
+  struct Step {
+    std::string name;
+    bool passed = false;
+    double seconds = 0;
+    std::string on;
+    std::string failure;
+  };
+  struct Record {
+    std::string tree;
+    std::vector<Step> steps;
+    [[nodiscard]] const Step* step(std::string_view name) const;
+  };
+  [[nodiscard]] std::filesystem::path file(const std::filesystem::path& root);
+  [[nodiscard]] std::expected<Record, std::string> read(std::string_view text);
+  [[nodiscard]] std::string written(const Record& record);
+  [[nodiscard]] Record with(Record record, std::string_view tree, Step step);
+  [[nodiscard]] std::vector<std::string> lacking(const Record& record, std::string_view tree, std::span<const std::string> asked);
+  [[nodiscard]] std::expected<std::string, std::string> tree(const std::filesystem::path& root);
+  [[nodiscard]] std::expected<Record, std::string> recorded(const std::filesystem::path& root);
+  [[nodiscard]] std::expected<void, std::string> note(const std::filesystem::path& root, std::string_view tree, Step step);
 }
 == mlibs.devtools.program
 namespace mlibs::devtools::program {

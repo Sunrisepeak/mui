@@ -152,7 +152,7 @@ namespace omui::devtools::check {
   [[nodiscard]] int web(const std::filesystem::path& root, std::string_view profile);
   [[nodiscard]] int browser_checks(const std::filesystem::path& root);
   [[nodiscard]] std::expected<std::string, std::string> shader_check_script(std::span<const std::filesystem::path> partitions);
-  [[nodiscard]] int matrix(const std::filesystem::path& root, const std::vector<std::string>& members);
+  [[nodiscard]] int matrix(const std::filesystem::path& root, const std::vector<std::string>& members, const std::vector<std::string>& only = {…});
   [[nodiscard]] int atspi(const std::filesystem::path& root, const std::vector<std::string>& profile_args, std::string_view screen = {…}, bool compose = false);
   [[nodiscard]] int live_page(const std::filesystem::path& root, const std::filesystem::path& built);
   [[nodiscard]] int dist_toy_loading(const std::filesystem::path& root, const std::filesystem::path& fixture);

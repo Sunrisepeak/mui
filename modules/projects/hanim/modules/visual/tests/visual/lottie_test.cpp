@@ -55,7 +55,7 @@ hanim::lottie::Scene keyed(std::string_view name, const hanim::lottie::Options& 
 // A 200 × 100 animation of one shape layer that holds `shapes`.
 hanim::lottie::Scene layer_of(std::string_view shapes) {
     const std::string text = std::format(
-        R"({{"v":"5.7.0","fr":10,"ip":0,"op":10,"w":200,"h":100,"layers":[{{"ty":4,"ind":1,"ip":0,"op":10,"st":0,"ks":{{}},"shapes":[{}]}}]}})", shapes);
+        R"({{"v":"5.7.0","fr":10,"ip":0,"op":10,"w":200,"h":100,"layers":[{{"ty":4,"ind":1,"ip":0,"op":10,"st":0,"ks":{{}},"shapes":[{}]}}]}})", shapes);  // OWNER-OK: a file as a player is given it, not read here
     const auto model = mlibs::lottie::read(text, "shapes.json");
     expect(fatal(model.has_value())) << (model ? "" : model.error().front().text());
     auto scene = hanim::lottie::import(*model);
@@ -196,7 +196,7 @@ static UTest cases_lottie{"hanim.lottie", [] {
     };
 
     "shapes trimmed one after another follow in the order of the list (m 2)"_test = [] {
-        const auto line = [](int y) { return std::format(R"({{"ty":"sh","ks":{{"a":0,"k":{{"c":false,"v":[[10,{0}],[110,{0}]],"i":[[0,0],[0,0]],"o":[[0,0],[0,0]]}}}}}})", y); };
+        const auto line = [](int y) { return std::format(R"({{"ty":"sh","ks":{{"a":0,"k":{{"c":false,"v":[[10,{0}],[110,{0}]],"i":[[0,0],[0,0]],"o":[[0,0],[0,0]]}}}}}})", y); };  // OWNER-OK: a file as a player is given it, not read here
         const auto trimmed = picture(layer_of(std::format(R"({},{},{{"ty":"tm","s":{{"a":0,"k":0}},"e":{{"a":0,"k":75}},"o":{{"a":0,"k":0}},"m":2}},)"
                                                           R"({{"ty":"st","c":{{"a":0,"k":[1,0,0,1]}},"o":{{"a":0,"k":100}},"w":{{"a":0,"k":4}},"lc":1,"lj":1,"ml":4}})", line(20), line(60))), 0);
         expect(trimmed.at(100, 20).a > 250 && trimmed.at(40, 60).a > 250 && trimmed.at(80, 60).a == 0) << "all of the first, half of the second";

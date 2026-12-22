@@ -100,6 +100,7 @@ namespace hanim::math {
   struct Matched {
     ObjectDescription from, to;
     std::vector<std::string> kept, changed, added, removed;
+    std::map<std::string, std::pair<std::string, std::string>, std::less<>> addresses;
   };
   [[nodiscard]] std::expected<Matched, FormulaFailure> match(const Typeset& from, const Typeset& to);
   [[nodiscard]] std::expected<Typeset, FormulaFailure> aligned(const Typeset& anchor, Typeset formula, std::string_view address = {…}, std::string_view anchor_address = {…});

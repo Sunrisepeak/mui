@@ -312,6 +312,23 @@ static UTest cases{"text.subset", [] {
         };
         expect(metrics.size() == whole_metrics.size() && used(metrics) <= shaping_report.kept + 1 && used(metrics) * 4 < used(whole_metrics))
             << std::format("{} advance entries in use of {}, {} glyphs kept", used(metrics), used(whole_metrics), shaping_report.kept);
+        // HVAR's delta rows only a dropped glyph reached are empty too, and the advances at any weight are the whole
+        // face's still.
+        const auto moves = table(*cut, "HVAR"), whole_moves = table(inter, "HVAR");
+        expect(moves.size() == whole_moves.size() && std::ranges::count(moves, std::uint8_t{0}) > std::ranges::count(whole_moves, std::uint8_t{0}) + static_cast<std::ptrdiff_t>(whole_moves.size() / 4))
+            << std::format("HVAR {} bytes, {} zero (the whole face's: {})", moves.size(), std::ranges::count(moves, std::uint8_t{0}), std::ranges::count(whole_moves, std::uint8_t{0}));
+        for (const float weight : {100.0f, 250.0f, 400.0f, 650.0f, 900.0f})
+            for (const auto& sample : samples) {
+                const auto placed = [&](mlibs::text::FontCollection& fonts) {
+                    mlibs::text::ParagraphStyle style; style.style.size = 28; style.style.weight = weight;
+                    mlibs::text::Paragraph paragraph(fonts, sample, style); paragraph.layout(1024);
+                    std::vector<std::pair<float, float>> out;
+                    for (const auto& line : paragraph.lines()) for (const auto& run : line.runs) for (const auto& glyph : run.glyphs)
+                        out.push_back({glyph.position.x, glyph.position.y});
+                    return out;
+                };
+                expect(placed(small) == placed(full)) << std::format("{}: placed at weight {} as the whole face places it", sample, weight);
+            }
         // GSUB keeps what the shaping features reach and no more: the lookups of every other feature have no subtables and
         // the bytes only they reach are zero, in place, so the table's size is the same and what is sent is a fraction.
         const auto zeros = [](std::span<const std::uint8_t> bytes) { return static_cast<std::size_t>(std::ranges::count(bytes, std::uint8_t{0})); };

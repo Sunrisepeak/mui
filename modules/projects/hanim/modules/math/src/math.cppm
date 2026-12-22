@@ -92,9 +92,9 @@ using Function = std::function<double(double)>;
 // A function of x and z the same way (`sin(x)*cos(z)`): a surface's height over its ground (mlibs.geom's `surface`).
 using Function2 = std::function<double(double, double)>;
 [[nodiscard]] std::expected<Function2, MathFailure> function2_of(std::string_view text);
-// Three axes in space as one mesh about the origin, each a rod from −length to +length coloured by its corners
-// (x red, y green, z blue), for a 3D stage's coordinate system.
-[[nodiscard]] mlibs::geom::Mesh axes_mesh(double length = 2, double radius = 0.015);
+// Three axes in space as one shape about the origin, each a rod from −length to +length coloured by its corners
+// (x red, y green, z blue; parts "x", "y", "z"), for a 3D stage's coordinate system. Round as near as a view asks.
+[[nodiscard]] std::shared_ptr<const mlibs::geom::Shape> axes_shape(double length = 2, double radius = 0.015);
 
 // x and y axes through the plane's origin (or its nearest edge), tipped with arrows, ticked at the ranges' steps:
 // parts `axes` (the root), `axis.x`, `axis.y`, `tip.x`, `tip.y`, `ticks.x`, `ticks.y`.

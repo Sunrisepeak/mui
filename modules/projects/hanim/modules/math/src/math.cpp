@@ -498,20 +498,89 @@ std::expected<Function2, MathFailure> function2_of(std::string_view text) {
     return Function2([shared](double x, double z) { return evaluate(*shared, shared->size() - 1, x, z); });
 }
 
-mlibs::geom::Mesh axes_mesh(double length, double radius) {
-    namespace linear = mlibs::math;
-    const auto one = [&](linear::Quat turn, linear::Vec4 colour) {
-        mlibs::geom::Mesh rod = mlibs::geom::cylinder(static_cast<float>(radius), static_cast<float>(2 * length), 12);
-        rod.colours.assign(rod.positions.size(), colour);
-        mlibs::geom::Mesh placed;
-        (void)mlibs::geom::append(placed, rod, linear::rotation(turn));
-        return placed;
+namespace {
+
+// Three rods, each the kernel's cylinder sized and turned along its axis and cut for the view as that is, one mesh.
+class Axes final : public mlibs::geom::Shape {
+public:
+    Axes(double length, double radius) : length_(length), radius_(radius), rod_(mlibs::geom::shape_of(mlibs::geom::Form::cylinder)) {}
+    mlibs::geom::Box3 bounds() const override {
+        const auto reach = static_cast<float>(std::max(length_, radius_));
+        return {{-reach, -reach, -reach}, {reach, reach, reach}};
+    }
+    std::string part_name(std::uint32_t part) const override {
+        constexpr std::array<std::string_view, 3> names{"x", "y", "z"};
+        return part < names.size() ? std::string(names[part]) : std::string{};
+    }
+    std::shared_ptr<const mlibs::geom::Drawn> drawn_for(const mlibs::geom::Asked& asked, std::shared_ptr<const mlibs::geom::Drawn> before) const override;
+
+private:
+    struct Cut final : mlibs::geom::Drawn {
+        std::array<std::shared_ptr<const mlibs::geom::Drawn>, 3> rods;
     };
+    double length_, radius_;
+    std::shared_ptr<const mlibs::geom::Shape> rod_;
+};
+
+std::shared_ptr<const mlibs::geom::Drawn> Axes::drawn_for(const mlibs::geom::Asked& asked, std::shared_ptr<const mlibs::geom::Drawn> before) const {
+    namespace geom = mlibs::geom;
+    namespace linear = mlibs::math;
     constexpr float quarter = 1.5707963267948966f;
-    mlibs::geom::Mesh out = one(linear::Quat::about({0, 0, 1}, -quarter), {0.95f, 0.3f, 0.25f, 1});  // x, red
-    (void)mlibs::geom::append(out, one({}, {0.35f, 0.85f, 0.35f, 1}), linear::Mat4{});                // y, green
-    (void)mlibs::geom::append(out, one(linear::Quat::about({1, 0, 0}, quarter), {0.3f, 0.5f, 0.95f, 1}), linear::Mat4{});  // z, blue
+    // What takes a rod, made along y, to each axis; and how the shape's sizes fall on the rod's.
+    const std::array<linear::Quat, 3> turns{linear::Quat::about({0, 0, 1}, -quarter), linear::Quat{}, linear::Quat::about({1, 0, 0}, quarter)};
+    const linear::Vec3d size = asked.size, rod{2 * radius_, 2 * length_, 2 * radius_};
+    const std::array<linear::Vec3d, 3> sizes{linear::Vec3d{size.y * rod.x, size.x * rod.y, size.z * rod.z},
+                                             linear::Vec3d{size.x * rod.x, size.y * rod.y, size.z * rod.z},
+                                             linear::Vec3d{size.x * rod.x, size.z * rod.y, size.y * rod.z}};
+    const Cut* last = before ? static_cast<const Cut*>(before.get()) : nullptr;
+    auto out = std::make_shared<Cut>();
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        geom::Asked mine = asked;
+        mine.turn = asked.turn * turns[axis];
+        mine.size = sizes[axis];
+        out->rods[axis] = rod_->drawn_for(mine, last ? last->rods[axis] : nullptr);
+    }
+    if (last && last->rods == out->rods) return before;
+    // From a rod's axes to the shape's.
+    const auto placed = [](std::size_t axis, linear::Vec3d at) {
+        if (axis == 0) return linear::Vec3d{at.y, -at.x, at.z};
+        if (axis == 2) return linear::Vec3d{at.x, -at.z, at.y};
+        return at;
+    };
+    const auto scaled = [&](linear::Vec3d at) { return linear::Vec3d{at.x * rod.x, at.y * rod.y, at.z * rod.z}; };
+    out->middle = placed(1, scaled(out->rods[1]->middle));
+    constexpr std::array<linear::Vec4, 3> colours{{{0.95f, 0.3f, 0.25f, 1}, {0.35f, 0.85f, 0.35f, 1}, {0.3f, 0.5f, 0.95f, 1}}};
+    geom::Mesh mesh;
+    std::vector<std::uint32_t> runs, parts;
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        const geom::Drawn& piece = *out->rods[axis];
+        const geom::Mesh& from = piece.mesh.mesh;
+        const auto first = static_cast<std::uint32_t>(mesh.positions.size());
+        for (std::size_t corner = 0; corner < from.positions.size(); ++corner) {
+            mesh.positions.push_back(linear::narrowed(placed(axis, scaled(linear::widened(from.positions[corner]) + piece.middle)) - out->middle));
+            // A cylinder's normals stand as they are under its sizes: its ends face along its axis, its side across it,
+            // alike both ways.
+            mesh.normals.push_back(linear::narrowed(placed(axis, linear::widened(from.normals[corner]))));
+            const linear::Vec4 tangent = from.tangents[corner];
+            const linear::Vec3 turned = linear::narrowed(placed(axis, linear::widened(tangent.xyz())));
+            mesh.tangents.push_back({turned.x, turned.y, turned.z, tangent.w});
+            mesh.uvs.push_back(from.uvs[corner]);
+            mesh.colours.push_back(colours[axis]);
+        }
+        for (const geom::Cluster& cluster : piece.mesh.clusters) {
+            for (std::uint32_t index = cluster.first_index; index < cluster.first_index + cluster.triangle_count * 3; ++index)
+                mesh.indices.push_back(first + from.indices[index]);
+            runs.push_back(cluster.triangle_count), parts.push_back(static_cast<std::uint32_t>(axis));
+        }
+    }
+    out->mesh = geom::clustered(std::move(mesh), runs).value_or(geom::ClusteredMesh{});
+    for (std::size_t which = 0; which < out->mesh.clusters.size() && which < parts.size(); ++which) out->mesh.clusters[which].part = parts[which];
+    out->bounds = geom::bounds(out->mesh.mesh);
     return out;
 }
+
+}  // namespace
+
+std::shared_ptr<const mlibs::geom::Shape> axes_shape(double length, double radius) { return std::make_shared<Axes>(length, radius); }
 
 }  // namespace hanim::math

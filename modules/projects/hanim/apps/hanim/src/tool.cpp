@@ -473,7 +473,7 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
     const auto fps = request["fps"].integer().value_or(request["webp"].integer().value_or(formats.empty() ? 0 : 30));
     if (request["frames"] && (frames < 1 || frames > static_cast<std::int64_t>(most_frames))) return wrong(answer, std::format("`frames` takes 1 … {}", most_frames));
     if ((request["fps"] || request["webp"]) && (fps < 1 || fps > 120)) return wrong(answer, "frames a second (`fps`, `webp`) are 1 … 120");
-    const auto text = read_file(*where);
+    const auto text = file.ends_with(".ts") ? Studio::text_of(*where) : read_file(*where);
     if (!text) return failed(answer, {{"", std::format("cannot read {}: {}", file, text.error())}});
     auto document = read(*text, extensions());
     if (!document) return failed(answer, document.error());

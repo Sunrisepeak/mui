@@ -426,7 +426,7 @@ std::string mark_said(const ParticipantMark& mark) {
     switch (mark.kind) {
         case MarkKind::pointer: return std::format("{} points here{}", name, doing);
         case MarkKind::selection: return std::format("{} has this selected{}", name, doing);
-        case MarkKind::claim: return std::format("{} holds this{}", name, doing);
+        case MarkKind::claim: return std::format("{} holds{}{}", name, mark.property.empty() ? std::string(" this") : " " + mark.property, doing);
         case MarkKind::focus: return std::format("{} types here{}", name, doing);
     }
     return std::string(name);
@@ -508,40 +508,40 @@ std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book
         if (one.pointer) {
             const meng::agent::Place* within = one.pointer->place.count ? &one.pointer->place : nullptr;
             if (const std::optional<Rect> at = place(one.pointer->target, within))
-                out.push_back({.kind = MarkKind::pointer, .participant = one.actor, .role = {}, .hue = colour, .box = *at, .doing = one.pointer->doing, .rested = std::max(0.0, now - one.pointed)});
+                out.push_back({.kind = MarkKind::pointer, .participant = one.actor, .role = {}, .hue = colour, .box = *at, .address = one.pointer->target.at, .property = {},
+                               .subtree = false, .doing = one.pointer->doing, .rested = std::max(0.0, now - one.pointed)});
         }
         for (const meng::agent::Target& target : one.selection)
             if (const std::optional<Rect> at = place(target, nullptr))
-                out.push_back({.kind = MarkKind::selection, .participant = one.actor, .role = {}, .hue = colour, .box = *at, .doing = {}, .rested = 0});
+                out.push_back({.kind = MarkKind::selection, .participant = one.actor, .role = {}, .hue = colour, .box = *at, .address = target.at, .property = {}, .subtree = false,
+                               .doing = {}, .rested = 0});
         if (one.focus)
             if (const std::optional<Rect> at = place(*one.focus, nullptr))
-                out.push_back({.kind = MarkKind::focus, .participant = one.actor, .role = {}, .hue = colour, .box = *at, .doing = {}, .rested = 0});
+                out.push_back({.kind = MarkKind::focus, .participant = one.actor, .role = {}, .hue = colour, .box = *at, .address = one.focus->at, .property = {}, .subtree = false,
+                               .doing = {}, .rested = 0});
     }
     if (claims)
         for (const meng::agent::Claim& held : claims->held(now)) {
             const std::string actor = meng::agent::participant_of(held.actor);
             const std::size_t colour = hue(actor);
+            if (actor == own) continue;
+            // A claim's part is "<subject>/<address>", or a subject's name for the whole of it.
             const auto slash = held.part.find('/');
-            if (actor == own || slash == std::string::npos) continue;
-            if (const std::optional<Rect> at = place({held.part.substr(0, slash), held.part.substr(slash + 1)}, nullptr))
-                out.push_back({.kind = MarkKind::claim, .participant = actor, .role = {}, .hue = colour, .box = *at, .doing = held.intent, .rested = 0});
+            const meng::agent::Target target{held.part.substr(0, slash), slash == std::string::npos ? std::string() : held.part.substr(slash + 1)};
+            if (const std::optional<Rect> at = place(target, nullptr))
+                out.push_back({.kind = MarkKind::claim, .participant = actor, .role = {}, .hue = colour, .box = *at, .address = target.at, .property = held.property,
+                               .subtree = held.subtree, .doing = held.intent, .rested = 0});
         }
     // Pointers over frames, in the order they were found.
     std::ranges::stable_partition(out, [](const ParticipantMark& mark) { return mark.kind != MarkKind::pointer; });
     return out;
 }
 
-std::string mark_text(const PresenceMark& mark) {
-    const std::string_view name = who(mark.actor);
-    if (!mark.holds) return std::format("{} is here", name);
-    return std::format("{} holds{}{}", name, mark.property.empty() ? std::string() : " " + mark.property, mark.intent.empty() ? std::string() : " · " + mark.intent);
-}
-
-Element presence_marks(std::vector<PresenceMark> marks, std::string id) {
+Element presence_marks(std::vector<ParticipantMark> marks, std::string id) {
     if (marks.empty()) return box({.id = std::move(id)});
     std::string said;
-    for (const PresenceMark& mark : marks) said += std::format("{}{}", said.empty() ? "" : "; ", mark_text(mark));
-    std::string words = mark_text(marks.front());
+    for (const ParticipantMark& mark : marks) said += std::format("{}{}", said.empty() ? "" : "; ", mark_said(mark));
+    std::string words = mark_said(marks.front());
     if (marks.size() > 1) words += std::format(" +{}", marks.size() - 1);
     constexpr float dot = 8, step = 11;
     const float width = step * static_cast<float>(marks.size()) - (step - dot);
@@ -552,11 +552,11 @@ Element presence_marks(std::vector<PresenceMark> marks, std::string id) {
                              const Rect box = ctx.content;
                              float x = box.x;
                              const float y = box.y + (box.height - dot) / 2;
-                             for (const PresenceMark& mark : marks) {
+                             for (const ParticipantMark& mark : marks) {
                                  const Color ink = agent_ink(ctx.theme, mark.hue);
                                  ctx.list.fill_round_rect({x, y, dot, dot}, CornerRadii::all(dot / 2), mrender::Paint::solid(ink));
                                  // Only looking: a ring (the inside the surface's colour again).
-                                 if (!mark.holds)
+                                 if (mark.kind != MarkKind::claim)
                                      ctx.list.fill_round_rect({x + 2, y + 2, dot - 4, dot - 4}, CornerRadii::all(dot / 2 - 2), mrender::Paint::solid(ctx.theme.color("surface")));
                                  x += step;
                              }

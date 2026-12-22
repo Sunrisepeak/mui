@@ -87,10 +87,20 @@ Packages: `gongfu`, `gongfu.data`, `gongfu.present2d`, `gongfu.rules`, `gongfu.s
 Packages: `mlibs.shape` · [README](../../modules/base/shape/README.md)
 
 - **Target**: a parametric part as a program's own data — the same from a sketch to a plate to a file, its faces named for a person and an agent to point at — and the contracts (`geom::Shape`, names, regions, steps) that a kernel of solids is later given to.
-- **Now**: the library above, headless; a solved sketch of 52 elements under 100 constraints in 0.21 ms at the median and 0.26 ms at most (release, 2026-12-23, the development machine under other builds); areas and volumes to 10⁻⁹ of their closed forms.
-- **Gap**: no document kind or catalog (Meng Studio's `part` plugin reads and writes these); no selection in a viewport; no fixed or driven-reference dimension, so a sketch dimensioned fully can still move as a whole.
-- **Limits**: one thickness for the whole part; no solids combined with one another, fillets, chamfers, NURBS, assemblies or drawings (a kernel's, to come through `geom::Shape`); sketches draw lines, arcs and circles, Béziers come only as regions; a conflict is found by leaving constraints out in turn, so naming it takes as many solves as the part has constraints; a solve that does not converge from what was drawn is reported as a conflict.
-- **Graduation to preview**: Meng Studio's `part` plugin (document `part@1`, operations that undo, an agent's four-hole plate from the catalog alone) and a viewport that picks its faces.
+- **Now**: the library above, headless; a sketch of 52 elements under 100 constraints solved as it is dragged in 0.23 ms (release, 2026-12-23, the development machine under other builds, each drag the best of three); areas and volumes to 10⁻⁹ of their closed forms.
+- **Gap**: no reference dimension (one measured and shown, not solved for). Meng Studio's parts ([mstudio.part](../../modules/projects/mstudio/modules/part)) keep these as `part@1` documents, with an operation catalog and a viewport that picks faces by name.
+- **Limits**: one thickness for the whole part; no solids combined with one another, fillets, chamfers, NURBS, assemblies or drawings (a kernel's, to come through `geom::Shape`); sketches draw lines, arcs and circles, Béziers come only as regions; a conflict is found by leaving constraints out in turn, so naming it takes several solves for each constraint of the part; that constraints cannot all hold is told by the solves not getting there from any of their starts, not proved.
+- **Graduation to preview**: a second consumer besides Meng Studio's parts, and reference dimensions.
+
+## mstudio.part — parts designed in Meng Studio: a constrained sketch and a thickness, by people and agents alike
+
+Packages: `mstudio.part` · [README](../../modules/projects/mstudio/modules/part/README.md)
+
+- **Target**: a part designed by an agent from the catalog alone and by a person in the viewport, the same operations, every change undone as it was.
+- **Now**: the document, the service and the designer ([plugin](../../modules/projects/mstudio/modules/plugins/part)): an agent's four-hole plate from the catalog alone ([service_test](../../modules/projects/mstudio/modules/part/tests/service_test.cpp)), a person's hole chosen and resized in the viewport ([part_designer_test](../../modules/projects/mstudio/apps/mstudio/tests/cli/part_designer_test.cpp)).
+- **Gap**: outlines drawn by hand in the designer; the Web page.
+- **Limits**: one thickness for a part; no solids combined with one another, fillets, chamfers, NURBS, assemblies or drawings.
+- **Graduation to preview**: outlines drawn by hand, the Web page, and a second user of the parts.
 
 ## mstudio.workspace
 

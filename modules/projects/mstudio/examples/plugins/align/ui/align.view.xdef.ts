@@ -2,13 +2,13 @@
 // plugin's request, sent as the person's.
 import { defineView } from "openmui/define";
 
-const gesture = (id: string, label: string, verb: string, args: Record<string, string>) => ({ type: "button", id, props: { text: label, variant: "ghost" }, on: { activated: [{ verb, args }] } });
+const gesture = (id: string, label: string, verb: string, args: Record<string, string>) => ({ type: "button", id, props: { text: label, variant: "ghost" }, on: { activated: [{ verb, args: { ...args, nodes: "selection" } }] } });
 
 export default defineView({
   omui: "0.1",
   view: {
     name: "Align",
-    signals: { of: { type: "string", provided: true }, moment: { type: "double", provided: true } },
+    signals: { of: { type: "string", provided: true }, moment: { type: "double", provided: true }, selection: { type: "list", provided: true } },
     models: { boxes: "box" },
     root: {
       type: "column",

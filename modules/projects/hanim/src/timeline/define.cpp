@@ -7,7 +7,7 @@ namespace hanim::timeline {
 
 std::string_view define_types() {
     return R"ts(// hanim/define — hanim's data formats written as TypeScript data modules
-// (D-139, D-209): a timeline, a machine. A module's default export is one define call,
+// (D-139, D-209): a timeline, a machine, an animation. A module's default export is one define call,
 // evaluated to the JSON hanim reads.
 
 /** What a define call makes: the document of one kind, evaluated to JSON. */
@@ -136,6 +136,97 @@ export interface Machine {
 }
 /** `export default defineMachine({ inputs: [{ name: "hovered", type: "boolean" }], states: [{ name: "idle" }, { name: "hover" }], … })`. */
 export declare function defineMachine(machine: Machine): Defined<"machine">;
+
+// ── animations (hanim.document) ─────────────────────────────────────────
+
+export type Vec2 = [number, number];
+export type Vec3 = [number, number, number];
+/** "#rgb", "#rrggbb" or "#rrggbbaa". */
+export type Color = string;
+/** "linear", "in_out_cubic", "out_back", "cubic-bezier(…)", "spring(…)" … (`hanim document format --part ease`). */
+export type Ease = string;
+/** A turn: a quaternion [x, y, z, w], or an axis and its degrees. */
+export type Turn = [number, number, number, number] | { axis: Vec3; degrees: number };
+export type Gradient = { linear: [Vec2, Vec2]; stops: Color[] } | { radial: [number, number, number]; stops: Color[] };
+
+/** What an object of the plane is: one key says it. */
+export type Shape =
+    | { rect: Vec2 | { size: Vec2; radius?: number } } | { circle: number } | { ellipse: Vec2 }
+    | { polygon: Vec2[] } | { star: { points: number; outer: number; inner: number } } | { path: string }
+    | { text: string | { text: string; size?: number; weight?: number; spacing?: number; split?: "none" | "letters" | "words"; align?: "centre" | "left" | "right" } }
+    | { formula: { latex: string; size?: number } }
+    | { graph: { x: number[]; y: number[]; size: Vec2; functions: { y: string; color?: Color }[] } }
+    | { combine: { how: "unite" | "subtract" | "intersect" | "exclude"; of: string[]; keep?: boolean } }
+    | { [link: string]: unknown };
+export interface PlaneObject {
+    id: string;
+    shape: Shape;
+    /** Where it stands: a place, or taken from others (`hanim document format --part links`). */
+    at?: unknown;
+    fill?: Color | Gradient;
+    stroke?: { color: Color | Gradient; width?: number };
+    rotation?: number;
+    scale?: number | Vec2;
+    glow?: number;
+    reach?: number;
+    hidden?: boolean;
+    pinned?: boolean;
+}
+
+/** What a node of the world is: one key says it. */
+export type Mesh =
+    | { box: Vec3 } | { sphere: number } | { cylinder: { radius: number; height: number } }
+    | { text: { text: string; size?: number; weight?: number; spacing?: number; thickness?: number } }
+    | { plate: { path: string; thickness?: number; unit?: number } }
+    | { surface: { y: string; x?: Vec2; z?: Vec2; cells?: number } } | { axes: number } | { gltf: string }
+    | { cloud: { form: Form; count?: number; size?: number; color?: Color[]; along?: Vec3; light?: number; rim?: number; vary?: number; seed?: number } };
+/** What points of light lie on. */
+export type Form =
+    | { sphere: number } | { box: Vec3 } | { torus: Vec2 } | { surface: { y: string; x?: Vec2; z?: Vec2; travel?: Vec2 } }
+    | { character: string } | { text: { text: string; height?: number } } | { [form: string]: unknown };
+export interface WorldNode {
+    id: string;
+    mesh: Mesh;
+    color?: Color;
+    roughness?: number;
+    metallic?: number;
+    glow?: number;
+    reach?: number;
+    hidden?: boolean;
+    at?: unknown;
+    rotation?: Turn;
+    scale?: number | Vec3;
+    character?: {
+        plays?: { clip: string; start?: number; speed?: number; fade?: number; loop?: boolean; [more: string]: unknown }[];
+        looks?: { name: string; joint: string; joints?: number; at: string | Vec3; start?: number; until?: number; fade?: number; mix?: number }[];
+        reaches?: { name: string; joint: string; to: string | Vec3; start?: number; until?: number; fade?: number; mix?: number }[];
+        turns?: { joint: string; keys: { time: number; to: Turn; ease?: Ease }[] }[];
+        [more: string]: unknown;
+    };
+}
+/** A step: what it does, and to what. `sequence` and `parallel` hold others. */
+export type Step =
+    | { do: "sequence" | "parallel" | "stagger" | "loop"; items: Step[]; [more: string]: unknown }
+    | { do: "wait"; duration: number }
+    | { do: "marker"; name: string }
+    | { do: string; object?: string; node?: string; duration?: number; ease?: Ease; [more: string]: unknown };
+export interface Animation {
+    size?: Vec2;
+    background?: Color | [Color, Color];
+    look?: string | { [setting: string]: unknown };
+    objects?: PlaneObject[];
+    emitters?: { [setting: string]: unknown }[];
+    world?: {
+        camera?: { at: Vec3; look: Vec3; fov?: number; focus?: string | Vec3; aperture?: number };
+        light?: Vec3 | { toward?: Vec3; color?: Color; strength?: number };
+        ambient?: Color;
+        shadows?: boolean;
+        nodes: WorldNode[];
+    };
+    program: Step;
+}
+/** `export default defineAnimation({ size: [1280, 720], objects: […], program: { do: "sequence", items: […] } })`: every word as `hanim document format` tells it. */
+export declare function defineAnimation(animation: Animation): Defined<"animation">;
 )ts";
 }
 

@@ -24,11 +24,13 @@ enum class Builtin : std::uint8_t { box, sphere, cylinder, plane };
 inline constexpr std::size_t builtin_meshes = 4;
 
 // A shape said in the scene itself: a region of the x–y plane as text (`mlibs.geom`'s `text_of` and `names_of`: SVG path
-// data, its arcs circles, and the part each edge is of), `thickness` along +z; 0: flat.
+// data, its arcs circles, and the part each edge is of), `thickness` along +z; 0: flat; or `turned` about the y axis, the
+// region the half of its outline on x ≥ 0: a capsule, a cone, a vase.
 struct Given {
     std::string              path;
     std::vector<std::string> parts;
     double                   thickness = 0;
+    bool                     turned = false;
     std::shared_ptr<const mlibs::geom::Shape> shape;  // what it says, made once as it is read
 };
 

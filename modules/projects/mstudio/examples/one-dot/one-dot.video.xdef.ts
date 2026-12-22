@@ -1,62 +1,27 @@
-// The film One dot, whole: its frames are hanim's document drawn, its sound is meng.audio's — the score, and a cue on the
-// frame of each thing that strikes.
+// The film One Dot, whole: its shots one after another, the music laid under them. `meng video render one-dot.video.xdef.ts`.
 import { defineVideo } from "omui/define";
+import { BAR, BARS } from "./shots/stage";
+
+const shots = Object.entries(BARS).map(([name, bars], index) => ({ animation: `shots/${String(index + 1).padStart(2, "0")}-${name}.animation.xdef.ts`, seconds: bars * BAR }));
+/** When a shot begins. */
+const begins = (name: keyof typeof BARS) => Object.keys(BARS).slice(0, Object.keys(BARS).indexOf(name)).reduce((sum, one) => sum + BARS[one as keyof typeof BARS] * BAR, 0);
+const silence = begins("flight") - 0.4;  // the light has left the hand
+const lands = begins("light");
 
 export default defineVideo({
-  doc: "One dot: hanim shown by one film with no cut (28.95 s).",
-  width: 1280,
-  height: 720,
-  fps: 60,
-  from: { animation: "../../../hanim/apps/hanim/films/one-dot.animation.xdef.json" },
+  doc: "One dot: a word lacks its dot; someone made of light gives it the only light there is.",
+  width: 1920,
+  height: 804,
+  fps: 24,
+  from: { cut: shots },
   audio: {
     rate: 48000,
-    music: "one-dot.music.xdef.ts",
-    intensity: 1,
-    sounds: "one-dot.sound.xdef.ts",
-    cues: [
-      { sound: "sting", at: 0.62 },
-      { sound: "tick", at: 1.8, gain: 0.7, pan: -0.3 },
-      { sound: "tick", at: 1.845, gain: 0.7, pan: -0.22 },
-      { sound: "tick", at: 1.89, gain: 0.7, pan: -0.14 },
-      { sound: "tick", at: 1.935, gain: 0.7, pan: -0.06 },
-      { sound: "tick", at: 1.98, gain: 0.7, pan: 0.02 },
-      { sound: "tick", at: 2.025, gain: 0.7, pan: 0.1 },
-      { sound: "tick", at: 2.07, gain: 0.7, pan: 0.18 },
-      { sound: "tick", at: 2.115, gain: 0.7, pan: 0.26 },
-      { sound: "tick", at: 2.16, gain: 0.7, pan: 0.34 },
-      { sound: "whoosh", at: 2.35, gain: 0.5 },
-      { sound: "sting", at: 2.94, gain: 0.6 },
-      { sound: "morph", at: 3.25, gain: 0.8 },
-      { sound: "ping", at: 3.84, gain: 0.7 },
-      { sound: "whoosh", at: 4.7, gain: 0.5, pan: -0.3 },
-      { sound: "morph", at: 6.75, gain: 0.45, pan: -0.2 },
-      { sound: "morph", at: 8.0, gain: 0.45, pan: 0.2 },
-      { sound: "whoosh", at: 10.7, gain: 0.9 },
-      { sound: "whoosh", at: 13.3, gain: 0.8, pan: 0.2 },
-      { sound: "morph", at: 15.0, gain: 0.6 },
-      { sound: "sting", at: 18.57, pan: 0.1 },
-      { sound: "whoosh", at: 18.5 },
-      { sound: "ping", at: 20.6, gain: 0.5, pan: 0.2 },
-      { sound: "tape", at: 21.1, gain: 0.9, pan: 0.3 },
-      { sound: "tape", at: 22.2 },
-      { sound: "tape", at: 23.3, gain: 0.9, pan: -0.3 },
-      { sound: "tick", at: 24.5, gain: 0.7, pan: -0.4 },
-      { sound: "tick", at: 24.532, gain: 0.7, pan: -0.34 },
-      { sound: "tick", at: 24.564, gain: 0.7, pan: -0.28 },
-      { sound: "tick", at: 24.596, gain: 0.7, pan: -0.22 },
-      { sound: "tick", at: 24.628, gain: 0.7, pan: -0.16 },
-      { sound: "tick", at: 24.66, gain: 0.7, pan: -0.1 },
-      { sound: "tick", at: 24.692, gain: 0.7, pan: -0.04 },
-      { sound: "tick", at: 24.724, gain: 0.7, pan: 0.02 },
-      { sound: "tick", at: 24.756, gain: 0.7, pan: 0.08 },
-      { sound: "tick", at: 24.788, gain: 0.7, pan: 0.14 },
-      { sound: "tick", at: 24.82, gain: 0.7, pan: 0.2 },
-      { sound: "tick", at: 24.852, gain: 0.7, pan: 0.26 },
-      { sound: "tick", at: 24.884, gain: 0.7, pan: 0.32 },
-      { sound: "tick", at: 24.916, gain: 0.7, pan: 0.38 },
-      { sound: "sting", at: 25.35, gain: 0.6 },
-      { sound: "morph", at: 26.0, gain: 0.7 },
-      { sound: "ping", at: 26.68, gain: 0.8 },
+    // "Wildflowers" by Scott Buckley, released under CC-BY 4.0, www.scottbuckley.com.au: four parts of it (assets.md).
+    laid: [
+      { file: "wildflowers.weba", at: 0, from: 0.64, to: 31.4, fade_in: 0.05, fade_out: 0.5 },
+      { file: "wildflowers.weba", at: begins("missing"), from: 33.2, to: 33.2 + (silence - begins("missing")), fade_in: 0.12, fade_out: 0.3 },
+      { file: "wildflowers.weba", at: lands + 0.05, from: 48.5, to: 60.5, fade_in: 0.04, fade_out: 2.6 },
+      { file: "wildflowers.weba", at: lands + 9.2, from: 63.5, to: 71.6, gain: 2.2, fade_in: 1.4, fade_out: 2 },
     ],
   },
 });

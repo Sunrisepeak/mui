@@ -673,6 +673,7 @@ struct Authority::State {
                                                                                            .changes = options.changes,
                                                                                            .claims = options.claims,
                                                                                            .clock = options.clock,
+                                                                                           .presence = options.presence,
                                                                                            .wake = {},
                                                                                            .approvals = options.approvals,
                                                                                            .levels = options.levels,

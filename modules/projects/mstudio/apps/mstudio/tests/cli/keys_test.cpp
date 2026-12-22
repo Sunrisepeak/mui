@@ -154,7 +154,7 @@ UTest cases{"mstudio.keys", [] {
         Sheet sheet;
         auto other = sheet.agent_session("other");
         const std::string original = sheet.text();
-        expect(sheet.studio->ask(R"({"op":"workbench.selection.set","addresses":["promo/0/0","promo/0/1"]})").done);
+        expect(sheet.studio->ask(R"({"op":"select","subject":"document","at":["promo/0/0","promo/0/1"]})").done);
         sheet.headless.settle();
         // Three rows on the timeline's time: the fight's keys at 2 s and after.
         const omui::Value seen = sheet.seen();

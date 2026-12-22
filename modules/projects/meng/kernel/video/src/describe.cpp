@@ -16,8 +16,8 @@ namespace {
 using mlibs::json::Node;
 
 constexpr std::array<std::string_view, 8> video_keys{"doc", "width", "height", "fps", "seconds", "frames", "from", "audio"};
-constexpr std::array<std::string_view, 4> from_keys{"card", "png", "view", "animation"};  // as FramesFrom has them
-constexpr std::array<std::string_view, 9> audio_keys{"rate", "music", "intensity", "sounds", "recordings", "cues", "beeps", "timeline", "doc"};
+constexpr std::array<std::string_view, 5> from_keys{"card", "png", "view", "animation", "cut"};  // as FramesFrom has them
+constexpr std::array<std::string_view, 10> audio_keys{"rate", "music", "intensity", "sounds", "recordings", "laid", "cues", "beeps", "timeline", "doc"};
 constexpr std::array<std::string_view, 6> cue_keys{"sound", "at", "frame", "gain", "pan", "pitch"};
 constexpr std::array<std::string_view, 1> cards{"sync"};
 
@@ -135,7 +135,7 @@ std::expected<Description, std::vector<Problem>> read_description(std::string_vi
         if (auto s = r.number(secs, "`seconds`", 0.001, 24 * 3600)) d.seconds = *s;
     } else if (frames) {
         if (auto n = r.whole(frames, "`frames`", 1, 24 * 3600 * 240)) d.frames = *n;
-    } else if (!(v["audio"].is_object() && v["audio"]["timeline"]) && !(v["from"].is_object() && v["from"]["animation"]))
+    } else if (!(v["audio"].is_object() && v["audio"]["timeline"]) && !(v["from"].is_object() && (v["from"]["animation"] || v["from"]["cut"])))
         r.error(v, "a video says how long: `seconds` or `frames` (or its sound's timeline does, or the animation it is of)", "seconds: 3");
     if (d.seconds > 0) d.frames = Timing{d.fps, d.rate}.frames_in(d.seconds);
 
@@ -156,7 +156,29 @@ std::expected<Description, std::vector<Problem>> read_description(std::string_vi
             if (kind == FramesFrom::card && std::ranges::find(cards, *s) == cards.end()) r.error(n, std::format("no card `{}`", *s), mlibs::names::nearest(*s, cards));
             if (kind == FramesFrom::png && !frame_name(*s, 0)) r.error(n, "`png` is a pattern with the frame's number in it", "png: \"shots/{:05}.png\"");
         }
-        if (sources == 0) r.error(f, "the frames come from one of `card`, `png`, `view` and `animation`", "from: { card: \"sync\" }");
+        if (const Node cut = f["cut"]) {
+            if (++sources > 1) r.error(cut, "the frames come from one of `card`, `png`, `view`, `animation` and `cut`");
+            d.from = FramesFrom::cut, d.source.clear();
+            if (!cut.is_array() || cut.items().empty()) r.error(cut, "a cut is a list of shots", "cut: [{ animation: \"01.animation.xdef.json\", seconds: 4 }]");
+            else
+                for (const Node& one : cut.items()) {
+                    if (!one.is_object()) {
+                        r.error(one, "a shot is { animation: <file>, seconds, start, dissolve }");
+                        continue;
+                    }
+                    r.only(one, std::array<std::string_view, 4>{"animation", "seconds", "start", "dissolve"}, "a shot");
+                    Shot shot;
+                    if (auto s = r.text(one["animation"], "a shot's `animation`", "animation: \"01.animation.xdef.json\"")) shot.animation = *s;
+                    else if (!one["animation"]) r.error(one, "a shot has an `animation`");
+                    if (auto s = r.number(one["seconds"], "a shot's `seconds`", 0.001, 24 * 3600)) shot.seconds = *s;
+                    if (auto s = r.number(one["start"], "a shot's `start`", 0, 24 * 3600)) shot.start = *s;
+                    if (auto s = r.number(one["dissolve"], "a shot's `dissolve`", 0, 60)) shot.dissolve = *s;
+                    if (shot.dissolve > 0 && d.cut.empty()) r.error(one["dissolve"], "the first shot has none before it to come from");
+                    if (shot.dissolve > 0 && shot.seconds > 0 && shot.dissolve > shot.seconds) r.error(one["dissolve"], "a dissolve is no longer than its shot");
+                    d.cut.push_back(std::move(shot));
+                }
+        }
+        if (sources == 0) r.error(f, "the frames come from one of `card`, `png`, `view`, `animation` and `cut`", "from: { card: \"sync\" }");
     }
 
     if (const Node a = r.object(v["audio"], "`audio`")) {
@@ -190,6 +212,25 @@ std::expected<Description, std::vector<Problem>> read_description(std::string_vi
         if (const Node rec = r.object(a["recordings"], "`recordings`"))
             for (const auto& [name, f] : rec.members_by_key())
                 if (auto s = r.text(f, std::format("recording `{}`", name), "voice: \"voice.wav\"")) d.recordings[name] = *s;
+        if (const Node laid = a["laid"]) {
+            if (!laid.is_array()) r.error(laid, "`laid` is a list of recordings", "laid: [{ file: \"theme.wav\", at: 0, from: 4.6, to: 35, fade_out: 0.5 }]");
+            else
+                for (const Node& one : laid.items()) {
+                    if (!one.is_object()) {
+                        r.error(one, "a recording laid is { file, at, from, to, gain, fade_in, fade_out }");
+                        continue;
+                    }
+                    r.only(one, std::array<std::string_view, 7>{"file", "at", "from", "to", "gain", "fade_in", "fade_out"}, "a recording laid");
+                    Laid made;
+                    if (auto s = r.text(one["file"], "its `file`", "file: \"theme.wav\"")) made.file = *s;
+                    else if (!one["file"]) r.error(one, "a recording laid has a `file`");
+                    for (const auto [name, into] : {std::pair{"at", &made.at}, std::pair{"from", &made.from}, std::pair{"to", &made.to}, std::pair{"fade_in", &made.fade_in}, std::pair{"fade_out", &made.fade_out}})
+                        if (auto s = r.number(one[name], std::format("its `{}`", name), 0, 24 * 3600)) *into = *s;
+                    if (auto g = r.number(one["gain"], "its `gain`", 0, 16)) made.gain = static_cast<float>(*g);
+                    if (made.to > 0 && made.to <= made.from) r.error(one["to"], "`to` is after `from` in the recording");
+                    d.laid.push_back(std::move(made));
+                }
+        }
         if (const Node c = a["cues"]) {
             if (!c.is_array()) r.error(c, "`cues` is a list", "cues: [{ sound: \"click\", frame: 30 }]");
             else
@@ -223,7 +264,19 @@ std::string write_description(const Description& d) {
                      d.fps.den == 1 ? std::format("{}", d.fps.num) : json_text(rate_text(d.fps)));
     if (d.seconds > 0 || d.frames > 0) s += d.seconds > 0 ? std::format("\"seconds\": {}", num(d.seconds)) : std::format("\"frames\": {}", d.frames);
     else s.resize(s.size() - 2);  // as long as its sound's timeline, or its animation
-    s += std::format(",\n  \"from\": {{\"{}\": {}}}", from_keys[static_cast<std::size_t>(d.from)], json_text(d.source));
+    if (d.from == FramesFrom::cut) {
+        s += ",\n  \"from\": {\"cut\": [";
+        for (std::size_t i = 0; i < d.cut.size(); ++i) {
+            const Shot& shot = d.cut[i];
+            s += std::format("{}\n    {{\"animation\": {}", i ? "," : "", json_text(shot.animation));
+            for (const auto [name, value] : {std::pair{"seconds", shot.seconds}, std::pair{"start", shot.start}, std::pair{"dissolve", shot.dissolve}})
+                if (value > 0) s += std::format(", \"{}\": {}", name, num(value));
+            s += "}";
+        }
+        s += "\n  ]}";
+    } else {
+        s += std::format(",\n  \"from\": {{\"{}\": {}}}", from_keys[static_cast<std::size_t>(d.from)], json_text(d.source));
+    }
     if (d.audio) {
         std::vector<std::string> fields;
         if (d.rate != 48000) fields.push_back(std::format("\"rate\": {}", d.rate));
@@ -242,6 +295,18 @@ std::string write_description(const Description& d) {
             bool first = true;
             for (const auto& [k, f] : d.recordings) map += std::format("{}{}: {}", std::exchange(first, false) ? "" : ", ", json_text(k), json_text(f));
             fields.push_back(map + "}");
+        }
+        if (!d.laid.empty()) {
+            std::string list = "\"laid\": [";
+            for (std::size_t i = 0; i < d.laid.size(); ++i) {
+                const Laid& one = d.laid[i];
+                list += std::format("{}\n    {{\"file\": {}", i ? "," : "", json_text(one.file));
+                for (const auto [name, value] : {std::pair{"at", one.at}, std::pair{"from", one.from}, std::pair{"to", one.to}, std::pair{"fade_in", one.fade_in}, std::pair{"fade_out", one.fade_out}})
+                    if (value > 0) list += std::format(", \"{}\": {}", name, num(value));
+                if (one.gain != 1) list += std::format(", \"gain\": {}", num(one.gain));
+                list += "}";
+            }
+            fields.push_back(list + "\n  ]");
         }
         if (!d.cues.empty()) {
             std::string list = "\"cues\": [";

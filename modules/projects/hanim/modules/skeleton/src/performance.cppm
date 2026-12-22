@@ -14,18 +14,24 @@ import std;
 import mlibs.math;
 import hanim.core;
 import :clip;
+import :going;
 import :reach;
 
 export namespace hanim::skeleton {
 
 struct Performance {
     // A clip from `start` on, gone over to from what played before in `fade` seconds; before the first one's start, its first moment.
+    // One `on` a joint plays on that joint and what hangs on it alone, over what the others make: as much of it as `mix`,
+    // come to over `fade` seconds and left over as long from `until`.
     struct Play {
         std::uint32_t clip = 0;
         double        start = 0, speed = 1;
         bool          loop = true;  // else held at its end
         double        fade = 0.3;
         Ease          ease = ease::smoothstep;
+        std::optional<std::uint32_t> on;
+        float         mix = 1;
+        double        until = std::numeric_limits<double>::infinity();
     };
     // A joint turned beyond what plays, in its own space: by keys, each way the shorter arc, eased from one to the next.
     struct Key {
@@ -70,6 +76,8 @@ struct Performance {
     std::vector<Turn>  turns;    // one a joint
     std::vector<Look>  looks;    // made before the limbs reach, in order
     std::vector<Reach> reaches;  // in order
+    // Where it goes and on which gaits; none: it stays where it is. What plays (not `on` a joint) is how it stands.
+    std::optional<Going> going;
     // How many places it is given: one past the last named.
     [[nodiscard]] std::size_t places() const noexcept;
 };
@@ -92,6 +100,9 @@ public:
     // How far each reach ended from its place (metres), and how much each look could not turn (radians).
     [[nodiscard]] std::span<const float> apart() const noexcept { return apart_; }
     [[nodiscard]] std::span<const float> unseen() const noexcept { return unseen_; }
+    // Where it has gone by a time, from where it started (nowhere, where it does not go).
+    [[nodiscard]] Motion placed(double time) const noexcept { return way_ ? way_->placed(time) : Motion{}; }
+    [[nodiscard]] const std::optional<Way>& way() const noexcept { return way_; }
 
 private:
     Performer(std::shared_ptr<const Rig> rig, Performance performance);
@@ -102,7 +113,11 @@ private:
     Performance                   performance_;
     std::vector<Chain>            chains_;  // by reach: its joints, from the first that turns to the one brought
     std::vector<skeleton::Look>   eyes_;    // by look
-    Pose                          pose_, other_;
+    std::optional<Way>            way_;
+    std::vector<std::uint32_t>    base_, over_;  // the plays on the whole, and on a joint
+    std::vector<std::vector<float>> masks_;      // by `over_`
+    std::vector<float>            weights_;
+    Pose                          pose_, other_, room_;
     std::vector<Mat4>             model_, skin_;
     std::vector<float>            apart_, unseen_;
 };

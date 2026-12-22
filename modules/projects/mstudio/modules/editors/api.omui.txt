@@ -52,11 +52,11 @@ namespace mstudio::editors {
     omui::Signal<std::string> policy = omui::signal<std::string>("");
     omui::Signal<std::optional<Unsaved>> unsaved = omui::signal<std::optional<Unsaved>>(std::nullopt);
     omui::Signal<std::string> followed = omui::signal<std::string>("");
-    omui::Signal<std::vector<omui::PresenceMark>> presence = omui::signal<std::vector<omui::PresenceMark>>({…});
+    omui::Signal<std::vector<omui::ParticipantMark>> presence = omui::signal<std::vector<omui::ParticipantMark>>({…});
     omui::Signal<std::uint64_t> remarks = omui::signal<std::uint64_t>(0);
     omui::Signal<std::uint64_t> governed = omui::signal<std::uint64_t>(0);
-    [[nodiscard]] std::vector<omui::PresenceMark> presence_at(std::string_view address) const;
-    [[nodiscard]] std::vector<omui::PresenceMark> presence_in(std::string_view of) const;
+    [[nodiscard]] std::vector<omui::ParticipantMark> presence_at(std::string_view address) const;
+    [[nodiscard]] std::vector<omui::ParticipantMark> presence_in(std::string_view of) const;
     void refresh(std::string_view operation = {…});
     void follow_changes(omui::Services& services);
     void serve(omui::Services& services);

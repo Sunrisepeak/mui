@@ -96,9 +96,10 @@ struct HostOptions {
 
 // What a plugin's request of the workbench is answered with (`HostOptions::request`): asked of these subjects in a
 // session as the plugin's author — as a program of its name, when it names none —, its answer waited for a moment where
-// it comes later: `{"data":…}`, or `{"error":{"code","text"}}`. On record in `facts`, the workbench's book (none: in none).
+// it comes later: `{"data":…}`, or `{"error":{"code","text"}}`. On record in `facts`, the workbench's book (none: in
+// none); what it points at and selects in `presence`, the workbench's (none: kept for the request alone).
 [[nodiscard]] std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects,
-                                        std::shared_ptr<meng::agent::Facts> facts = {});
+                                        std::shared_ptr<meng::agent::Facts> facts = {}, std::shared_ptr<meng::agent::Presence> presence = {});
 
 class PluginHost {
 public:

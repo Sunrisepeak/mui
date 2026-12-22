@@ -18,8 +18,8 @@ namespace vid = meng::video;
 using vid::tool::AnimationSource;
 
 std::expected<hanim::document::Document, std::string> document_of(const std::filesystem::path& file) {
-    const auto text = mcpplibs::os::fs::read(file);
-    if (!text) return std::unexpected(std::format("cannot read {}: {}", mcpplibs::os::fs::utf8(file), text.error().message()));
+    const auto text = hanim::studio::Studio::text_of(file);
+    if (!text) return std::unexpected(std::format("cannot read {}: {}", mcpplibs::os::fs::utf8(file), text.error()));
     auto read = hanim::document::read(*text, hanim::studio::extensions());
     if (!read) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::utf8(file.filename()), hanim::document::to_text(read.error())));
     read->directory = file.parent_path();

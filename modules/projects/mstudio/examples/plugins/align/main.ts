@@ -11,9 +11,10 @@ function asked(what: Record<string, unknown>): Record<string, unknown> {
 }
 const round = (value: number) => Math.round(value * 1000) / 1000 + 0;
 
-// The nodes named, or those the person at the window holds selected, with where the picture draws them.
+// The nodes named — the person's own selection when their view hands it (it is theirs: not read behind them) —, with
+// where the picture draws them.
 function boxes({ of, nodes, subject = "document" }: Asked): Box[] {
-  const wanted = nodes && nodes.length > 0 ? nodes : ((asked({ op: "workbench.selection.get", participant: "person:you" }).addresses as string[]) ?? []);
+  const wanted = nodes ?? [];
   if (wanted.length === 0) return [];
   const picture = of && of !== "" ? of.split("/")[0] : wanted[0].split("/")[0];
   const drawn = asked({ op: "space", subject, of: picture }).boxes as Box[];
@@ -56,7 +57,7 @@ operation("align.boxes", (what: Asked) => ({
 
 operation("align.to", (what: Asked & { edge: string }) => {
   const held = boxes(what);
-  if (held.length < 2) throw new Error("line up two nodes or more: select them, or name them in `nodes`");
+  if (held.length < 2) throw new Error("line up two nodes or more: name them in `nodes`");
   const axis = ["left", "center", "right"].includes(what.edge) ? 0 : 1;
   const share = { left: 0, center: 0.5, right: 1, top: 0, middle: 0.5, bottom: 1 }[what.edge]!;
   const start = Math.min(...held.map((one) => one.box[axis])), end = Math.max(...held.map((one) => one.box[axis] + one.box[axis + 2]));

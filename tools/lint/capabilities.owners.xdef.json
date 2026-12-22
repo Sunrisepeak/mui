@@ -320,13 +320,6 @@
         "cts",
         "generated"
       ],
-      "allow": [
-        {
-          "path": "hanim:modules/math/src/math.cpp",
-          "why": "the rods of the 3D axes, twelve sides whatever the distance",
-          "until": "the axes drawn as shapes (closing design §17: a region turned about an axis)"
-        }
-      ],
       "pattern": "\\bgeom::(sphere|cylinder)\\s*\\(",
       "pattern_doc": "A bent surface cut into a fixed number of pieces: a polygon as soon as it is looked at closely (D-415). A shape is cut for the view that sees it, in one place.",
       "sample": {

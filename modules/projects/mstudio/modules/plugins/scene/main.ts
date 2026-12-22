@@ -59,9 +59,17 @@ const object_id = (address: string) => address.replace(/[^A-Za-z0-9_-]/g, "_");
 const shown_size = (size: number[]) => size.map((one) => (one > 1e-9 ? one : 1));
 const hex = (colour: number[] | null) =>
   colour ? `#${colour.map((one) => Math.round(Math.min(Math.max(one, 0), 1) * 255).toString(16).padStart(2, "0")).join("")}` : "";
-// The viewport's meshes are a box, a sphere, a cylinder and a plane: another shape is drawn as the nearest of them (a
-// capsule, a character's, as a cylinder), and stays what it is in the domain.
-const drawable = (shape: string) => (["box", "sphere", "cylinder", "plane"].includes(shape) ? shape : shape === "capsule" ? "cylinder" : "box");
+// What a node is drawn as: the viewport's own forms at its size; a capsule (a character's) by its outline turned, as large
+// as it is, so that its ends stay round; anything else as a box. It stays what it is in the domain.
+const capsule = (radius: number, half: number) =>
+  `M0 ${-(half + radius)} A${radius} ${radius} 0 0 1 ${radius} ${-half} ${half > 0 ? `L${radius} ${half} ` : ""}A${radius} ${radius} 0 0 1 0 ${half + radius} Z`;
+const drawn = (placed: { shape: string; size: number[] }) => {
+  if (placed.shape === "capsule" && placed.size[0] > 1e-9) {
+    const radius = placed.size[0] / 2, half = Math.max(0, placed.size[1] / 2 - radius);
+    return { mesh: { path: capsule(radius, half), parts: ["lower-cap", ...(half > 0 ? ["side"] : []), "upper-cap", "axis"], turned: true }, scale: [1, 1, 1] };
+  }
+  return { mesh: ["box", "sphere", "cylinder", "plane"].includes(placed.shape) ? placed.shape : "box", scale: shown_size(placed.size) };
+};
 const differ = (one: number[], other: number[]) => one.some((value, index) => Math.abs(value - other[index]) > 1e-6 * Math.max(1, Math.abs(value)));
 const numbers = (value: unknown, count: number) => (Array.isArray(value) && value.length === count && value.every((one) => typeof one === "number") ? (value as number[]) : undefined);
 
@@ -71,10 +79,9 @@ operation("scene.designer.world", (asked_: { subject?: string; of?: string; time
   const objects = placements(subject, of, asked_.time ?? 0).map((placed) => ({
     id: object_id(placed.address),
     name: placed.label,
-    mesh: drawable(placed.shape),
+    ...drawn(placed),
     position: placed.position,
     rotation: placed.rotation,
-    scale: shown_size(placed.size),
     ...(placed.colour ? { colour: placed.colour } : {}),
     ...(placed.moves || placed.turns || placed.sizes ? {} : { locked: true }),
   }));
@@ -113,7 +120,8 @@ operation("scene.designer.edited", (asked_: { subject?: string; of?: string; ite
   const position = numbers(object.position, 3), rotation = numbers(object.rotation, 4), size = numbers(object.scale, 3);
   if (placed.moves && position && differ(position, placed.position)) place.position = position;
   if (placed.turns && rotation && differ(rotation, placed.rotation)) place.rotation = rotation;
-  if (placed.sizes && size && differ(size, shown_size(placed.size))) place.size = size.map((one, axis) => (placed.size[axis] > 1e-9 ? one : 0));
+  const shown = drawn(placed).scale;
+  if (placed.sizes && size && differ(size, shown)) place.size = size.map((one, axis) => (placed.size[axis] > 1e-9 ? (one / shown[axis]) * placed.size[axis] : 0));
   if (!("position" in place || "rotation" in place || "size" in place)) return { placed: placed.address, written: [] };
   const answer = asked(place);
   return { placed: placed.address, written: answer.written, changed: [{ at: placed.address, property: "placement", value: place }], undo: answer.undo };

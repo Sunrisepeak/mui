@@ -174,4 +174,45 @@ UTest cases{"hanim.studio.character", [] {
         says(R"("start": 1.2, "fade")", R"("start": -1, "fade")", "/world/nodes/2/character/plays/1/start", "outside");
         says(R"("mesh": { "sphere": 0.09 })", R"("mesh": { "sphere": 0.09 }, "character": {})", "/world/nodes/1/character", "a glTF file's");
     };
+    "a figure goes where it is told, waving on its way, clips of another file among its own"_test = [] {
+        const Project project("goes");
+        // The other file: the mannequin with its walk under another name, so that only its clips say which file they are of.
+        std::string other = read_text(examples / "mannequin.glb");
+        const std::size_t at = other.find(R"("walk")");
+        expect(fatal(at != std::string::npos));
+        other.replace(at, 6, R"("limp")");
+        std::ofstream(project.directory / "other.glb", std::ios::binary) << other;
+        std::string text = read_text(examples / "character-walk.animation.xdef.json");
+        const std::string_view gaits = R"("gaits": ["walk", "run"],)";
+        text.replace(text.find(gaits), gaits.size(), R"("clips": ["other.glb"], "gaits": ["limp", "run"],)");
+        auto document = hanim::document::read(text, studio::extensions());
+        expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+        document->directory = project.directory;
+        auto stage = studio::Studio::open(*document);
+        expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+        const auto hips_at = [&](double time) {
+            const auto states = stage->characters(seconds(time));
+            expect(fatal(states.has_value() && states->size() == 1u));
+            return std::pair{joint(states->front(), "hips").world.translation, states->front().speed};
+        };
+        const auto [begun, standing] = hips_at(0.2);
+        const auto [under_way, walking] = hips_at(1.5);
+        const auto [there, stopped] = hips_at(5.9);
+        expect(std::abs(begun.z + 2.4f) < 0.05f && standing == 0) << begun.z << " " << standing;
+        expect(walking > 0.5 && under_way.z > begun.z + 0.3f) << walking << " " << under_way.z;
+        expect(std::abs(there.x - 2.2f) < 0.05f && std::abs(there.z - 2.2f) < 0.05f && stopped == 0) << there.x << " " << there.z << " " << stopped;
+        const auto states = stage->characters(seconds(1.5));
+        expect(std::ranges::contains(states->front().clips, std::string("limp"), &studio::Studio::CharacterState::Clip::name));
+        // Sought in any order, the same picture.
+        const std::uint64_t first = picture(*stage, 2.7);
+        (void)picture(*stage, 5.0), (void)picture(*stage, 0.0);
+        expect(picture(*stage, 2.7) == first);
+        // A step that moves a node that goes is refused.
+        const std::string_view wait = R"({ "do": "wait", "duration": 6 })";
+        std::string moved = read_text(examples / "character-walk.animation.xdef.json");
+        moved.replace(moved.find(wait), wait.size(), R"({ "do": "place_to", "node": "figure", "to": [1, 0, 0], "duration": 1 })");
+        const auto refused = hanim::document::read(moved, studio::extensions());
+        expect(fatal(!refused.has_value()));
+        expect(refused.error().front().text.contains("goes by its character's `goes`")) << refused.error().front().text;
+    };
 }};

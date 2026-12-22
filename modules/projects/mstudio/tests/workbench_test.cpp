@@ -26,7 +26,8 @@ struct Desk {
         workbench = std::make_unique<mstudio::Workbench>(*mstudio::load_layout(data / "studio.workbench.xdef.ts"), plugins);
         for (const std::string_view editor : {"outline", "properties", "preview", "source", "timeline", "operations"})
             workbench->add_editor({.id = std::string(editor), .opens = {"design"}, .plugin = {}});
-        session = std::make_unique<agent::SubjectSession>(std::vector<agent::Subject*>{workbench.get()}, agent::SessionOptions{.actor = actor});
+        session = std::make_unique<agent::SubjectSession>(std::vector<agent::Subject*>{workbench.get()},
+                                                          agent::SessionOptions{.actor = actor, .presence = workbench->governance().presence});
     }
     // What a request answered: its data (JSON), or its error's text.
     struct Reply {
@@ -173,12 +174,12 @@ static UTest cases{"mstudio.workbench", [] {
 
     "a participant's selection is their own"_test = [] {
         Desk ana({openas::Kind::person, "ana", {}});
-        agent::SubjectSession agent_session({ana.workbench.get()}, {.actor = {openas::Kind::agent, "ada", {}}});
-        expect(ana.ask(R"({"op":"workbench.selection.set","addresses":["bounce/objects/ball"]})").done);
-        agent_session.request(R"({"op":"workbench.selection.set","addresses":["bounce/program/0"]})", [](std::string_view) {});
+        agent::SubjectSession agent_session({ana.workbench.get()}, {.actor = {openas::Kind::agent, "ada", {}}, .presence = ana.workbench->governance().presence});
+        expect(ana.ask(R"({"op":"select","subject":"document","at":["bounce/objects/ball"]})").done);
+        agent_session.request(R"({"op":"select","subject":"document","at":["bounce/program/0"]})", [](std::string_view) {});
         expect(ana.workbench->selection("person:ana") == std::vector<std::string>{"bounce/objects/ball"});
         expect(ana.workbench->selection("agent:ada") == std::vector<std::string>{"bounce/program/0"});
-        expect(ana.ask(R"({"op":"workbench.selection.get","participant":"agent:ada"})").data.contains("bounce/program/0"));
+        expect(ana.ask(R"({"op":"presence","actor":"agent:ada"})").data.contains("bounce/program/0"));
     };
 
     "plugins and their settings through the catalog: enabled, listed with their state, a setting typed"_test = [] {
@@ -306,7 +307,7 @@ static UTest cases{"mstudio.workbench", [] {
         const auto role = roles->of({openas::Kind::agent, "helper", {}});
         expect(fatal(role != nullptr));
         expect(role->name == "reviewer" && role->level == meng::agent::control::Level::observe) << "what a session of the helper's takes";
-        helper.request(R"({"op":"workbench.selection.get"})", [](std::string_view) {});
+        helper.request(R"({"op":"workbench.view.get"})", [](std::string_view) {});
         expect(bench.ask(R"({"op":"workbench.participants"})").data.contains(R"("actor":"agent:helper","kind":"agent","role":"reviewer")"));
         expect(bench.ask(R"({"op":"workbench.roles"})").data.contains(R"("held_by":["agent:helper"])"));
         expect(!bench.ask(R"({"op":"workbench.role.remove","name":"reviewer"})").done) << "held: not removed";
@@ -323,7 +324,7 @@ static UTest cases{"mstudio.workbench", [] {
                                  .facts = agent::Facts::kept_in(dir / "facts.jsonl")};
         bench.workbench->govern(rule);
         agent::SubjectSession helper({bench.workbench.get()}, {.actor = {openas::Kind::agent, "helper", {}}, .facts = rule.facts});
-        for (const std::string_view line : {R"({"op":"workbench.view.set","area":"outline"})", R"({"op":"workbench.selection.set","addresses":["doc/a"]})",
+        for (const std::string_view line : {R"({"op":"workbench.view.set","area":"outline"})", R"({"op":"workbench.area.close","area":"doc/a"})",
                                             R"({"op":"workbench.view.set","area":"preview"})"})
             helper.request(line, [](std::string_view) {});
         const auto intact = bench.ask(R"({"op":"workbench.facts.verify"})");

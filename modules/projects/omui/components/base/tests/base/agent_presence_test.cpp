@@ -156,14 +156,15 @@ static UTest cases{"ui.base.agent_presence", [] {
 
     "marks by address (the design 2026-12-20, O2): beside what shows any address, a dot an actor in its ink — filled where it holds, a ring where it looks — the words of the first, every mark said in the tree"_test = [] {
         Headless h(HeadlessOptions{.size = {320, 60}, .fonts = &fonts()});
-        const std::vector<PresenceMark> marks{{.actor = "agent:helper", .address = "bounce/objects/ball", .property = "fill", .intent = "warmer", .holds = true, .hue = 1},
-                                              {.actor = "agent:critic", .address = "bounce/objects/ball", .hue = 2}};
-        expect(eq(mark_text(marks[0]), std::string("helper holds fill · warmer")) && eq(mark_text(marks[1]), std::string("critic is here")));
+        const std::vector<ParticipantMark> marks{
+            {.kind = MarkKind::claim, .participant = "agent:helper", .role = {}, .hue = 1, .box = {}, .address = "bounce/objects/ball", .property = "fill", .subtree = false, .doing = "warmer"},
+            {.kind = MarkKind::selection, .participant = "agent:critic", .role = {}, .hue = 2, .box = {}, .address = "bounce/objects/ball", .property = {}, .subtree = false, .doing = {}}};
+        expect(eq(mark_said(marks[0]), std::string("helper holds fill · warmer")) && eq(mark_said(marks[1]), std::string("critic has this selected")));
         h.mount("main", column({.id = "page", .padding = 12, .background = "surface"}, {presence_marks(marks, "ball.marks"), presence_marks({}, "none")}));
         h.settle();
         const auto node = h.tree().node("main/ball.marks");  // the page a plain column: not a node of the tree
         expect(fatal(node.has_value())) << "the marks are a node of the tree";
-        expect(eq(node->name, std::string("helper holds fill · warmer; critic is here"))) << node->name;
+        expect(eq(node->name, std::string("helper holds fill · warmer; critic has this selected"))) << node->name;
         // Each actor's ink is on the page, the second's as a ring (its middle the surface's colour).
         const auto& pixels = h.pixels();
         const Theme& theme = h.runtime().theme();

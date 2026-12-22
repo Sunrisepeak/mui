@@ -184,6 +184,14 @@ namespace hanim::document {
       std::string clip;
       double start = 0, speed = 1, fade = 0.3;
       bool loop = true;
+      std::string on;
+      double mix = 1;
+      std::optional<double> until;
+    };
+    struct Go {
+      double start = 0;
+      Vec2 to{…};
+      std::string gait;
     };
     struct Key {
       double time = 0;
@@ -216,7 +224,11 @@ namespace hanim::document {
       std::optional<double> start, until;
       double fade = 0.4;
     };
+    std::vector<std::string> clips;
     std::vector<Play> plays;
+    std::vector<std::string> gaits;
+    std::vector<Go> goes;
+    std::array<std::string, 2> feet{…};
     std::vector<Turn> turns;
     std::vector<Look> looks;
     std::vector<Reach> reaches;

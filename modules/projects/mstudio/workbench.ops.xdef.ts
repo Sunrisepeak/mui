@@ -9,7 +9,7 @@ export default defineOps({
   product: "workbench",
   module: "mstudio",
   namespace: "mstudio::catalog",
-  doc: "Meng Studio's workbench: its layout (windows of areas, each an editor of a type, and the canvas with its cards), each participant's selection and view, the plugins and the settings. Every editor is a plugin; every change of the workbench is one of these operations, made by a person's gesture or an agent's request alike, and answers with `undo`: the request that takes it back.",
+  doc: "Meng Studio's workbench: its layout (windows of areas, each an editor of a type, and the canvas with its cards), each participant's view, the plugins and the settings. Every editor is a plugin; every change of the workbench is one of these operations, made by a person's gesture or an agent's request alike, and answers with `undo`: the request that takes it back.",
   generated: "src/catalog",
   operations: [
     { name: "workbench.layout.get", effect: "read", summary: "The layout as it is: windows of splits, tab groups and areas (each an editor of a type, what it shows and its state), the home, the canvas's cards and view", result: "json" },
@@ -100,15 +100,6 @@ export default defineOps({
     },
     { name: "workbench.editors", effect: "read", summary: "The editor types here: built in and contributed by enabled plugins, each with the kinds it opens", result: "json" },
     {
-      name: "workbench.selection.get", effect: "read", summary: "A participant's selection: the addresses it holds (none: your own)", result: "json",
-      params: [{ name: "participant", type: "string", doc: "whose: an actor as openas writes it (none: yours)", optional: true }],
-    },
-    {
-      name: "workbench.selection.set", effect: "reversible", summary: "Your selection: the addresses you hold (each participant has one of their own)", result: "json", cost: "instant",
-      params: [{ name: "addresses", type: "json", doc: "a list of addresses, as tree gives them" }],
-      undo: "the answer's `undo`", examples: [{ op: "workbench.selection.set", addresses: ["bounce/objects/ball"] }],
-    },
-    {
       name: "workbench.view.get", effect: "read", summary: "Where a participant looks: the area in front of them and their view of the canvas (none: your own)", result: "json",
       params: [{ name: "participant", type: "string", doc: "whose: an actor as openas writes it (none: yours)", optional: true }],
     },
@@ -117,7 +108,7 @@ export default defineOps({
       params: [{ name: "area", type: "string", doc: "an area's id (\"\": the canvas)", optional: true }, { name: "x", type: "number", optional: true }, { name: "y", type: "number", optional: true }, { name: "zoom", type: "number", optional: true }],
       undo: "the answer's `undo`", examples: [{ op: "workbench.view.set", area: "preview" }],
     },
-    { name: "workbench.participants", effect: "read", summary: "Who is here: each person and agent with their role, their level, selection, the places they hold and what of theirs waits for a person", result: "json" },
+    { name: "workbench.participants", effect: "read", summary: "Who is here: each person and agent with their role, their level, selection and pointer (a person's is theirs: `presence`), the places they hold and what of theirs waits for a person", result: "json" },
     { name: "workbench.roles", effect: "read", summary: "The roles here (role@1): each one's name, what it is for, its level, the subjects it works with and those it reviews, and who has it", result: "json", cost: "instant" },
     {
       name: "workbench.role.define", effect: "reversible", summary: "Define a role, or replace one of the same name: a person's to do. A participant given it asks its subjects alone, works at its level at most and reads its review duties (`changes` with `duties`)",

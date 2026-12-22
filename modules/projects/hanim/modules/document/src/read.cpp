@@ -96,7 +96,7 @@ public:
     const Extensions& extensions;
     Problems problems;
     std::set<std::string> nodes;  // the world's node ids, for its steps
-    std::set<std::string> clouds, characters;  // … those that are clouds, and those that have a character
+    std::set<std::string> clouds, characters, walkers;  // … those that are clouds, have a character, have one that goes
     std::vector<std::pair<std::string, std::string>> bodies;  // where a form is a character's, and whose
     // A text split into letters or words: its pieces' objects, and where each stands from the text's origin.
     std::map<std::string, std::vector<std::pair<std::string, Vec2>>> groups;
@@ -382,12 +382,38 @@ public:
     CharacterSpec character(const Json& value, const std::string& where) {
         CharacterSpec out;
         if (!value.is_object()) {
-            problem(where, "a character is {\"plays\": [ … ], \"turns\": [ … ], \"looks\": [ … ], \"reaches\": [ … ]}");
+            problem(where, "a character is {\"clips\": [ … ], \"plays\": [ … ], \"gaits\": [ … ], \"goes\": [ … ], \"turns\": [ … ], \"looks\": [ … ], \"reaches\": [ … ]}");
             return out;
         }
-        keys(value, where, {"plays", "turns", "looks", "reaches"});
+        keys(value, where, {"clips", "plays", "gaits", "goes", "feet", "turns", "looks", "reaches"});
+        const auto names = [&](std::string_view key, std::size_t most, std::string_view what, std::vector<std::string>& into) {
+            if (!value.contains(key)) return;
+            const Json& list = value[key];
+            const std::string at = std::format("{}/{}", where, key);
+            if (!list.is_array() || list.size() > most) return problem(at, std::format("{}: {} names at most", what, most));
+            for (std::size_t index = 0; index < list.size(); ++index)
+                if (auto name = text(list[index], std::format("{}/{}", at, index))) into.push_back(std::move(*name));
+        };
+        names("clips", 8, "`clips` is a list of glTF files beside the document", out.clips);
+        names("gaits", 6, "`gaits` is a list of clips that walk, jog and run", out.gaits);
+        if (value.contains("feet")) {
+            std::vector<std::string> feet;
+            names("feet", 2, "`feet` is the two ankles, left and right", feet);
+            if (feet.size() == 2) out.feet = {feet[0], feet[1]};
+            else problem(where + "/feet", "`feet` is the two ankles: [\"foot_l\", \"foot_r\"]");
+        }
+        each(value, "goes", where, "{\"to\": [x, z], \"start\": 0, \"gait\": \"Walk_Loop\"}", [&](const Json& one, const std::string& at) {
+            keys(one, at, {"to", "start", "gait"});
+            CharacterSpec::Go go;
+            if (!one.contains("to")) problem(at, "a go says `to` which place of the ground: [x, z]");
+            else go.to = pair(one["to"], at + "/to", -1e5, 1e5).value_or(Vec2{});
+            if (one.contains("start")) go.start = number(one["start"], at + "/start", 0, 600).value_or(0);
+            if (one.contains("gait")) go.gait = text(one["gait"], at + "/gait").value_or("");
+            if (!out.goes.empty() && go.start < out.goes.back().start) problem(at + "/start", std::format("goes are in the order they start: the one before starts at {} s", out.goes.back().start));
+            out.goes.push_back(std::move(go));
+        });
         each(value, "plays", where, "{\"clip\": \"Walk\", \"start\": 0}", [&](const Json& one, const std::string& at) {
-            keys(one, at, {"clip", "start", "speed", "loop", "fade"});
+            keys(one, at, {"clip", "start", "speed", "loop", "fade", "on", "mix", "until"});
             CharacterSpec::Play play{.clip = named(one, "clip", at, "a play")};
             if (one.contains("start")) play.start = number(one["start"], at + "/start", 0, 1e5).value_or(0);
             if (one.contains("speed")) play.speed = number(one["speed"], at + "/speed", -100, 100).value_or(1);
@@ -396,6 +422,11 @@ public:
                 if (one["loop"].is_boolean()) play.loop = one["loop"].get<bool>();
                 else problem(at + "/loop", "true or false");
             }
+            if (one.contains("on")) play.on = text(one["on"], at + "/on").value_or("");
+            if (one.contains("mix")) play.mix = number(one["mix"], at + "/mix", 0, 1).value_or(1);
+            if (one.contains("until")) play.until = number(one["until"], at + "/until", 0, 1e5);
+            if (play.on.empty() && (one.contains("mix") || one.contains("until"))) problem(at, "`mix` and `until` are of a play on a part of the body: give it `on` a joint");
+            if (play.until && *play.until <= play.start) problem(at + "/until", "it is left after it is begun: `until` is later than `start`");
             if (!out.plays.empty() && play.start < out.plays.back().start) problem(at + "/start", std::format("plays are in the order they start: the one before starts at {} s", out.plays.back().start));
             out.plays.push_back(std::move(play));
         });
@@ -535,6 +566,7 @@ public:
                 if (!node.contains("color")) made.color = {1, 1, 1, 1};  // what its own colours are lit by
             }
             if (made.character) characters.insert(made.id);
+            if (made.character && !made.character->goes.empty()) walkers.insert(made.id);
             if (node.contains("metallic")) made.metallic = number(node["metallic"], at + "/metallic", 0, 1).value_or(0);
             if (node.contains("at")) made.at = triple(node["at"], at + "/at", -1e5, 1e5).value_or(Vec3{});
             if (node.contains("rotation")) made.rotation = rotation(node["rotation"], at + "/rotation").value_or(Rotation{});
@@ -1244,6 +1276,8 @@ public:
             else if (auto id = text(value["node"], where + "/node")) {
                 result.node = *id;
                 if (!nodes.contains(*id)) problem(where + "/node", std::format("no node `{}` in the world", *id));
+                if (walkers.contains(*id) && result.kind != StepKind::color3_to)
+                    problem(where + "/node", std::format("`{}` goes by its character's `goes`: say where there, not with `{}`", *id, name));
             }
             if (through) {
                 if (!value.contains("keys") || !value["keys"].is_array() || value["keys"].size() < 2) {
@@ -1434,8 +1468,16 @@ std::expected<Document, Problems> read(std::string_view text, const Extensions& 
     if (!Json::sax_parse(text, &probe) || probe.at) {
         return std::unexpected(Problems{{line_and_column(text, probe.at.value_or(text.size())), "the JSON breaks here"}});
     }
-    const Json root = Json::parse(text, nullptr, false);
+    Json root = Json::parse(text, nullptr, false);
     Reader reader{extensions};
+    // What a data module made of `defineAnimation({…})` evaluates to: the document under its kind's name, by its format.
+    if (root.is_object() && root.contains("$format")) {
+        if (!root["$format"].is_string() || root["$format"].get<std::string>() != "animation@1" || !root.contains("animation"))
+            return std::unexpected(Problems{{"/$format", "an animation's snapshot is {\"$format\": \"animation@1\", \"animation\": {…}}"}});
+        Json inner = std::move(root["animation"]);
+        root = std::move(inner);
+        if (root.is_object() && !root.contains("version")) root["version"] = 1;
+    }
     Document document;
     if (!root.is_object()) return std::unexpected(Problems{{"", "a document is an object: {\"version\": 1, \"objects\": […], \"program\": {…}}"}});
     reader.keys(root, "", {"$schema", "version", "size", "background", "objects", "emitters", "look", "world", "program"});

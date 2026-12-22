@@ -750,7 +750,7 @@ std::optional<spec::SemanticNode> SceneViewport::virtual_item(std::string_view p
         if (!object) return std::nullopt;
         item.role = Role::group;
         item.name = object->name.empty() ? object->id : object->name;
-        item.description = std::format("{}{}; at {:.3g}, {:.3g}, {:.3g}", object->builtin ? "a form" : object->given ? "a region with a thickness" : "the owner's shape", object->hidden ? ", hidden" : "", object->position.x, object->position.y, object->position.z);
+        item.description = std::format("{}{}; at {:.3g}, {:.3g}, {:.3g}", object->builtin ? "a form" : object->given ? (object->given->turned ? "a region turned" : "a region with a thickness") : "the owner's shape", object->hidden ? ", hidden" : "", object->position.x, object->position.y, object->position.z);
         item.states.set(State::selected, props.selected == key);
         if (const auto at = position_of(key)) item.bounds = spec::Rect{box.x + at->x - 10, box.y + at->y - 10, 20, 20};
         if (props.disabled) item.states.set(State::disabled, true);

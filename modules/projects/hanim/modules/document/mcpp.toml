@@ -21,6 +21,7 @@ agent = { part = "sunrisepeak.hanim" }
 
 [package.metadata.openmui.xdef]
 kinds = { animation = 1 }
+modules = { "hanim/define" = ["animation"] }  # a document written as code: `<name>.animation.xdef.ts`
 
 [targets.hanim-document]
 kind = "lib"

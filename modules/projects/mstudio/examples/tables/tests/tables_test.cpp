@@ -142,7 +142,7 @@ UTest cases{"mstudio.example.tables", [] {
         mstudio::editors::Studio& studio = project.studio();
         expect(fatal(until([&] { return shown("outline.outline.items.bow"); }))) << (told.empty() ? "the outline lists no row" : told.front());
         expect(studio.ask(R"({"op":"workbench.area.open","editor":"properties","side":"right"})").done);
-        expect(studio.ask(R"({"op":"workbench.selection.set","addresses":["items/bow"]})").done);
+        expect(studio.ask(R"({"op":"select","subject":"tables","at":["items/bow"]})").done);
         expect(until([&] { return shown("properties.properties.price"); })) << "the row's cells as properties";
         const auto properties = studio.ask(R"({"op":"props","subject":"tables","at":"items/bow","names":["price"]})");
         expect(properties.data.contains(R"("write":{"op":"tables.set")")) << properties.data << properties.text;

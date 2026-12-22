@@ -2,6 +2,8 @@
 // carries the dot, and a few words of camera language. A shot says only what happens in it.
 import type { Animation, Step, Vec3, WorldNode } from "hanim/define";
 
+const cut = (value: number) => Math.round(value * 1e4) / 1e4;
+
 // ── time: the music's (Wildflowers, 103.5 beats a minute) ──
 export const BEAT = 60 / 103.5;
 export const BAR = 4 * BEAT;
@@ -27,28 +29,38 @@ export const DOT_RADIUS = 0.103 * SIZE;
 export const COLOURS = ["#ff5c8a", "#d95cff", "#8a5cff", "#4d7bff", "#35d0ff"];
 export const ORANGE = "#ff8a3d";
 
+/** A lit letter gives off a little of its colour; most of its light is a lamp before it, unseen, on its face and the water. */
+export const GLOWS = 0.24;
+export const lamps = (lit = true): WorldNode[] =>
+  LETTERS.map((_, index) => ({ id: `lamp-${index}`, mesh: { sphere: 0.02 }, hidden: true, color: lit ? COLOURS[index] : "#000000", glow: 2, reach: 24, at: [X[index], 5, STEM.front + 7] }));
+
 export const word = (lit = false, colour = "#0e1220"): WorldNode[] =>
   LETTERS.map((letter, index) => ({
     id: `letter-${index}`,
     mesh: { text: { text: letter, size: SIZE, weight: 800, thickness: DEPTH } },
     color: lit ? COLOURS[index] : colour,
-    ...(lit ? { glow: 0.8 } : {}),
+    ...(lit ? { glow: GLOWS } : {}),
     roughness: 0.6,
     at: [X[index], 0, BACK],
   }));
 
 // ── the sea: grains of light on black water ──
 export const NIGHT = ["#142060", "#2b5cff", "#8fb6ff"];
-export const sea = (id: string, options: { count?: number; light?: number; size?: number; x?: [number, number]; z?: [number, number]; colours?: string[]; dark?: boolean } = {}): WorldNode => ({
+export const sea = (id: string, options: { count?: number; light?: number; size?: number; x?: [number, number]; z?: [number, number]; colours?: string[]; dark?: boolean; waves?: string } = {}): WorldNode => ({
   id,
   color: options.dark ? "#000000" : "#ffffff",
   mesh: {
     cloud: {
       count: options.count ?? 160000, size: options.size ?? 0.028, light: options.light ?? 0.2, color: options.colours ?? NIGHT, along: [0, 0, 1],
-      form: { surface: { y: "0.05*sin(1.3*x)*cos(1.1*z)", x: options.x ?? [-45, 45], z: options.z ?? [-60, 10], travel: [0.4, 0.2] } },
+      form: { surface: { y: `0.05*sin(1.3*(x+0.4*t))*cos(1.1*(z+0.2*t))${options.waves ?? ""}`, x: options.x ?? [-45, 45], z: options.z ?? [-60, 10] } },
     },
   },
 });
+/** A ring that goes out over the sea from where something struck it: what `waves` takes. */
+export const ring = ([x, z]: [number, number], from: number, { speed = 5, height = 0.3, width = 0.45 } = {}): string => {
+  const off = `sqrt((x-(${cut(x)}))^2+(z-(${cut(z)}))^2)`;
+  return `+${height}*exp(-((${off}-${speed}*(t-${from}))/${width})^2-${cut(0.9 / speed)}*${off})`;
+};
 export const water: WorldNode = { id: "water", mesh: { box: [240, 0.1, 240] }, color: "#05070f", roughness: 0.3, at: [0, -0.1, -40] };
 
 // ── the one who carries it ──
@@ -74,7 +86,6 @@ export const MOON = { toward: [0.25, -0.5, 0.8] as Vec3, color: "#8fb0ff", stren
 export const SOFT = { toward: [0.35, -0.8, 0.5] as Vec3, color: "#8fb0ff", strength: 0.8 };
 
 // ── words for steps ──
-const cut = (value: number) => Math.round(value * 1e4) / 1e4;
 export const place = (at: Vec3): Vec3 => [cut(at[0]), cut(at[1]), cut(at[2])];
 export const sequence = (...items: Step[]): Step => ({ do: "sequence", items });
 export const parallel = (...items: Step[]): Step => ({ do: "parallel", items });

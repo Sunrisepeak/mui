@@ -392,6 +392,25 @@ UTest cases{"meng.video", [] {
         expect(!wrong && wrong.error().size() == 2);
     };
 
+    "what a film's sounds are heard through: a room answers after the sound has ended, and is written back as it was read"_test = [] {
+        const auto dir = scratch_dir("video-room");
+        std::ofstream(dir / "bank.sound.xdef.json") << R"({"$format": "sound@1", "sound": {"tick": {"layers": [{"wave": "sine", "length": 0.05, "pitch": 880, "envelope": {"attack": 0.001, "decay": 0.04, "sustain": 0, "release": 0.005}, "gain": 0.5}]}}})";
+        const auto track_of = [&](std::string_view effects) {
+            const auto read = video::read_description(std::format(R"({{"$format": "video@1", "video": {{"fps": 24, "seconds": 1, "from": {{"card": "sync"}}, "audio": {{"sounds": "bank.sound.xdef.json", "cues": [{{"sound": "tick", "at": 0.1}}]{}}}}}}})", effects), "room");
+            expect(fatal(read.has_value())) << (read ? "" : read.error().front().message);
+            const auto again = video::read_description(video::write_description(*read), "again");
+            expect(again && *again == *read);
+            auto track = video::soundtrack(*read, dir);
+            expect(fatal(track.has_value())) << (track ? "" : track.error().front().message);
+            float after = 0;  // the loudest once the tick itself is over
+            for (std::size_t at = 2 * 48000 / 4; at < track->size(); ++at) after = std::max(after, std::abs((*track)[at]));
+            return after;
+        };
+        expect(track_of("") < 1e-4f && track_of(R"(, "effects": [{"kind": "reverb", "size": 0.9, "wet": 0.5}])") > 1e-3f);
+        const auto wrong = video::read_description(R"({"$format": "video@1", "video": {"seconds": 1, "from": {"card": "sync"}, "audio": {"effects": [{"kind": "cave"}]}}})", "wrong");
+        expect(!wrong && wrong.error().front().at == "/video/audio/effects/0/kind");
+    };
+
     "a recording laid under a film: the part asked, where it is asked, its ends faded, the whole held under the ceiling"_test = [] {
         const auto dir = scratch_dir("video-laid");
         // A second of one level on the left and half of it on the right, then a second of nothing.

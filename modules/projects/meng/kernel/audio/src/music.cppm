@@ -16,6 +16,7 @@
 export module meng.audio:music;
 
 import std;
+import mlibs.json;
 import :mix;
 
 export namespace meng::audio {
@@ -239,6 +240,10 @@ struct Hits {
 [[nodiscard]] std::expected<Music, std::vector<Problem>> read_music(std::string_view text, std::string_view file);
 // As JSON that reads back as the same piece, an entry a line.
 [[nodiscard]] std::string write_music(const Music& music);
+// A bus's effects where another file has them (a film's sounds): the list at `list`, what is wrong with it added to
+// `problems` where it is; and one of them as it is written.
+[[nodiscard]] std::vector<EffectSpec> read_effects(const mlibs::json::Document& document, const mlibs::json::Node& list, std::vector<Problem>& problems);
+[[nodiscard]] std::string write_effect(const EffectSpec& effect);
 
 // ── Playing ─────────────────────────────────────────────────────────────
 

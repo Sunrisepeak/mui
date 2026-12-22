@@ -183,7 +183,8 @@ public:
         return triple(value, where, 1e-4, 1e4);
     }
 
-    MeshSpec mesh(const Json& value, const std::string& where) {
+    // `moves`: a surface's height may name t, the seconds (a cloud's form).
+    MeshSpec mesh(const Json& value, const std::string& where, bool moves = false) {
         MeshSpec result;
         if (!value.is_object() || value.size() != 1) {
             problem(where, "one mesh: {\"box\": [w, h, d]}, {\"sphere\": r}, {\"cylinder\": {\"radius\", \"height\"}}, {\"text\": {\"text\", \"size\", \"thickness\"}}, {\"plate\": {\"path\", \"thickness\"}}, {\"surface\": {\"y\": …}}, {\"axes\": length}, {\"gltf\": \"file.glb\"} or {\"cloud\": {\"form\": …}}");
@@ -261,7 +262,7 @@ public:
                     result.data = *y;
                     if (!extensions.surface_reads)
                         problem(at + "/y", "a surface is read by a host with hanim.math (hanim.studio: `hanim document.check`); here, a mesh of a glTF file");
-                    else if (const auto why = extensions.surface_reads(result.data)) problem(at + "/y", *why);
+                    else if (const auto why = extensions.surface_reads(result.data, moves)) problem(at + "/y", *why);
                 }
                 const auto range = [&](std::string_view key, GraphRange& into) {
                     if (!body.contains(key)) return;
@@ -336,10 +337,7 @@ public:
             result.size = triple(body, at, 1e-4, 1e4).value_or(Vec3{1, 1, 1});
         } else if (kind == "surface") {
             result.kind = Kind::surface;
-            if (body.is_object() && body.contains("travel")) result.travel = pair(body["travel"], at + "/travel", -1e3, 1e3).value_or(Vec2{});
-            Json still = body;
-            if (still.is_object()) still.erase("travel");
-            const MeshSpec made = mesh(Json{{"surface", std::move(still)}}, where);
+            const MeshSpec made = mesh(value, where, true);
             result.data = made.data, result.x = made.x, result.z = made.z;
         } else if (kind == "text") {
             result.kind = Kind::text;

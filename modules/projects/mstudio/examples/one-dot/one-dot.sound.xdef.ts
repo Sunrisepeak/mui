@@ -1,132 +1,75 @@
-// What the film One dot sounds like where something strikes: pitched in its score's A minor, each played on its frame's
-// first sample (one-dot.video.xdef.ts).
+// What is heard in One Dot beside its music. The light has a voice, a bell; everything pitched is of the music's notes
+// (E♭ major: E♭ F G B♭ C). When each is heard is said in one-dot.video.xdef.ts.
 import { defineSound } from "omui/define";
 
+const Eb2 = 77.78, Bb4 = 466.16, Eb5 = 622.25, Bb5 = 932.33, Eb6 = 1244.5, F6 = 1396.9, Bb6 = 1864.7;
+const rings = (length: number) => ({ attack: 0.002, decay: length - 0.06, sustain: 0, release: 0.05 });
+const swells = (length: number, until: number) => ({ attack: until, decay: length - until - 0.05, sustain: 0, release: 0.05 });
+/** The light's voice at a pitch: a bell, its octave and its twelfth, dying one after another. */
+const bell = (pitch: number, length: number, gain: number) => [
+  { wave: "sine", length, pitch, envelope: rings(length), gain },
+  { wave: "sine", length: length * 0.6, pitch: pitch * 2, envelope: rings(length * 0.6), gain: gain * 0.35, pan: 0.2 },
+  { wave: "sine", length: length * 0.35, pitch: pitch * 3, envelope: rings(length * 0.35), gain: gain * 0.16, pan: -0.25 },
+];
+const air = (length: number, until: number, cutoff: number | [number, number], gain: number, seed: number, q = 0.9) => ({
+  wave: "noise", length, envelope: swells(length, until), filter: { kind: "bandpass", cutoff, q }, gain, seed,
+});
+
 export default defineSound({
-  // The dot lands: a bell-like A over a low thump.
-  sting: {
+  // It comes down out of the dark, its pitch with it.
+  falls: {
     layers: [
-      {
-        wave: "sine",
-        length: 1.8,
-        pitch: 880,
-        envelope: { attack: 0.001, decay: 1.7, sustain: 0, release: 0.08 },
-        gain: 0.2,
-      },
-      {
-        wave: "sine",
-        length: 1.2,
-        pitch: 2637,
-        envelope: { attack: 0.001, decay: 1.1, sustain: 0, release: 0.08 },
-        gain: 0.07,
-        pan: -0.25,
-      },
-      {
-        wave: "sine",
-        length: 0.35,
-        pitch: [120, 45],
-        envelope: { attack: 0.001, decay: 0.33, sustain: 0, release: 0.02 },
-        gain: 0.45,
-      },
+      { wave: "sine", length: 1.8, pitch: [Bb6, Bb4], envelope: { attack: 1.5, decay: 0.25, sustain: 0, release: 0.05 }, gain: 0.05 },
+      air(1.8, 1.6, [5200, 900], 0.1, 3, 2.4),
     ],
   },
-
-  // A thing that crosses the stage: filtered noise sweeping up and away.
-  whoosh: {
+  // It strikes the water: a blow, the splash, its voice.
+  strikes: {
     layers: [
-      {
-        wave: "noise",
-        length: 0.9,
-        envelope: { attack: 0.35, decay: 0.5, sustain: 0, release: 0.05 },
-        filter: { kind: "bandpass", cutoff: [300, 3200], q: 1.2 },
-        gain: 0.42,
-        seed: 11,
-      },
+      { wave: "sine", length: 1.4, pitch: [Eb2 * 1.6, Eb2 / 2], envelope: { attack: 0.002, decay: 1.3, sustain: 0, release: 0.05 }, gain: 0.6 },
+      { wave: "noise", length: 0.9, envelope: { attack: 0.002, decay: 0.85, sustain: 0, release: 0.04 }, filter: { kind: "lowpass", cutoff: [5200, 300], q: 0.7 }, gain: 0.26, seed: 7 },
+      ...bell(Bb5, 2.6, 0.13),
     ],
   },
-
-  // A letter comes: a soft tick.
-  tick: {
+  // Grains gather into someone.
+  gathers: { layers: [air(3.2, 2.2, [700, 4200], 0.13, 19, 1.6), air(3.2, 2.5, [2400, 7800], 0.05, 23, 2)] },
+  // It draws back, quick and small; and comes to rest in a palm.
+  shies: { layers: [{ wave: "sine", length: 0.4, pitch: [Eb6, Bb6], envelope: rings(0.4), gain: 0.1 }, air(0.35, 0.08, [2500, 6000], 0.07, 29)] },
+  rests: { layers: bell(Bb5, 3, 0.16) },
+  // A foot on the water.
+  step: {
     layers: [
-      {
-        wave: "noise",
-        length: 0.025,
-        envelope: { attack: 0.0005, decay: 0.022, sustain: 0, release: 0.002 },
-        filter: { kind: "bandpass", cutoff: 3200, q: 1.6 },
-        gain: 0.14,
-        seed: 5,
-      },
-      {
-        wave: "triangle",
-        length: 0.02,
-        pitch: 1100,
-        envelope: { attack: 0.0005, decay: 0.018, sustain: 0, release: 0.002 },
-        gain: 0.05,
-      },
+      { wave: "sine", length: 0.11, pitch: [380, 720], envelope: { attack: 0.003, decay: 0.1, sustain: 0, release: 0.005 }, gain: 0.09 },
+      { wave: "noise", length: 0.16, envelope: { attack: 0.002, decay: 0.15, sustain: 0, release: 0.005 }, filter: { kind: "bandpass", cutoff: [2600, 900], q: 0.8 }, gain: 0.09, seed: 31 },
     ],
   },
-
-  // One thing turning into another: a swept chime.
-  morph: {
+  // What is missing: the ground of the sound gives way.
+  dark: {
     layers: [
-      {
-        wave: "noise",
-        length: 0.45,
-        envelope: { attack: 0.12, decay: 0.3, sustain: 0, release: 0.03 },
-        filter: { kind: "bandpass", cutoff: [5200, 900], q: 2.2 },
-        gain: 0.3,
-        seed: 17,
-      },
-      {
-        wave: "sine",
-        length: 0.6,
-        pitch: [1319, 1760],
-        envelope: { attack: 0.004, decay: 0.55, sustain: 0, release: 0.04 },
-        gain: 0.1,
-      },
+      { wave: "saw", length: 2.8, pitch: [Eb2, Eb2 * 0.75], envelope: { attack: 0.05, decay: 2.6, sustain: 0, release: 0.1 }, filter: { kind: "lowpass", cutoff: [420, 70], q: 0.8 }, gain: 0.28 },
+      { wave: "sine", length: 2.8, pitch: [Eb2 / 2, Eb2 * 0.375], envelope: { attack: 0.01, decay: 2.7, sustain: 0, release: 0.08 }, gain: 0.5 },
     ],
   },
-
-  // Time running back: a whine falling through the second.
-  tape: {
+  // It leaves the hand; it is on its way, alone.
+  leaves: { layers: [air(0.8, 0.12, [500, 5200], 0.34, 37, 1.1), { wave: "sine", length: 0.7, pitch: [Bb4, Bb6], envelope: rings(0.7), gain: 0.06 }] },
+  soars: {
     layers: [
-      {
-        wave: "saw",
-        length: 1.0,
-        pitch: [1400, 220],
-        envelope: { attack: 0.02, decay: 0.95, sustain: 0, release: 0.03 },
-        filter: { kind: "bandpass", cutoff: [2600, 500], q: 1.5 },
-        gain: 0.12,
-      },
-      {
-        wave: "noise",
-        length: 1.0,
-        envelope: { attack: 0.05, decay: 0.9, sustain: 0, release: 0.05 },
-        filter: { kind: "highpass", cutoff: 2500, q: 0.7 },
-        gain: 0.1,
-        seed: 37,
-      },
+      { wave: "sine", length: 3.5, pitch: [Bb5, Bb5 * 1.5], envelope: swells(3.5, 3.1), gain: 0.05, pan: -0.3 },
+      { wave: "sine", length: 3.5, pitch: [Eb6, Bb6], envelope: swells(3.5, 3.2), gain: 0.035, pan: 0.3 },
+      air(3.5, 3.3, [500, 5200], 0.07, 41, 1.4),
     ],
   },
-
-  // The dot seated: a pure A6 with its octave, and a long tail.
-  ping: {
+  // It is where it belongs.
+  lands: {
     layers: [
-      {
-        wave: "sine",
-        length: 1.6,
-        pitch: 1760,
-        envelope: { attack: 0.002, decay: 1.55, sustain: 0, release: 0.05 },
-        gain: 0.32,
-      },
-      {
-        wave: "sine",
-        length: 0.9,
-        pitch: 3520,
-        envelope: { attack: 0.001, decay: 0.85, sustain: 0, release: 0.05 },
-        gain: 0.08,
-        pan: 0.2,
-      },
+      { wave: "sine", length: 2.6, pitch: [Eb2 * 2, Eb2 / 2], envelope: { attack: 0.002, decay: 2.5, sustain: 0, release: 0.05 }, drive: 0.4, gain: 0.8 },
+      { wave: "noise", length: 2.2, envelope: { attack: 0.002, decay: 2.1, sustain: 0, release: 0.05 }, filter: { kind: "lowpass", cutoff: [9000, 200], q: 0.7 }, gain: 0.36, seed: 43 },
+      ...bell(Bb5, 3.6, 0.2),
+      ...bell(F6, 3, 0.07),
     ],
   },
+  // A letter lights: its cues raise it, a note a letter.
+  letter: { layers: bell(Eb5, 1.8, 0.13) },
+  // Someone is grains again, and the wind has them.
+  scatters: { layers: [air(2.6, 0.5, [5200, 700], 0.2, 47, 1.2), air(2, 0.25, [9000, 3000], 0.06, 53, 2)] },
 });

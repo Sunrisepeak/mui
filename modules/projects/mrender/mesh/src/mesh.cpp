@@ -1952,8 +1952,7 @@ void grained(std::span<Vec3> light, int width, int height, float amount, std::ui
     if (!(amount > 0)) return;
     // A number a grain, about 0, for each place of one frame; a pixel sees four, so that a grain is wider than a pixel.
     const auto grain = [frame](int x, int y) {
-        std::uint64_t bits = (static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32 | static_cast<std::uint32_t>(y)) + frame * 0x9e3779b97f4a7c15u;
-        bits = (bits ^ bits >> 30) * 0xbf58476d1ce4e5b9u, bits = (bits ^ bits >> 27) * 0x94d049bb133111ebu, bits ^= bits >> 31;
+        const std::uint64_t bits = math::finalize((static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32 | static_cast<std::uint32_t>(y)) + frame * math::golden);
         return static_cast<float>(bits & 0xffff) / 65535.0f + static_cast<float>(bits >> 16 & 0xffff) / 65535.0f - 1;
     };
     std::vector<float> above(static_cast<std::size_t>(width) + 1), here(above.size());

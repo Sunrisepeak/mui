@@ -203,7 +203,6 @@ struct FormSpec {
     Vec3 size{1, 1, 1};                   // box: its sides; text: its height in y
     std::string data;                     // surface: y of x and z; text: the words; character: its node
     GraphRange x{-1, 1, 0}, z{-1, 1, 0};  // surface's ranges
-    Vec2 travel{};                        // surface: how far its waves go a second, along x and z
 };
 struct StepSpec {
     StepKind kind = StepKind::sequence;
@@ -459,7 +458,7 @@ struct Extensions {
     // read (nothing: it reads).
     std::function<std::optional<std::string>(std::string_view latex)> formula_reads;
     std::function<std::optional<std::string>(std::string_view function)> function_reads;
-    std::function<std::optional<std::string>(std::string_view function)> surface_reads;
+    std::function<std::optional<std::string>(std::string_view function, bool moves)> surface_reads;  // `moves`: it may name t
     // A text's outlines: a piece whole, or one a letter or a word.
     std::function<std::expected<std::vector<TextPiece>, std::string>(const TextSpec& spec)> text;
     // … and what a character of the world does: `read_character`, of a host that has a 3D scene (a page's player has

@@ -17,7 +17,7 @@ using mlibs::json::Node;
 
 constexpr std::array<std::string_view, 8> video_keys{"doc", "width", "height", "fps", "seconds", "frames", "from", "audio"};
 constexpr std::array<std::string_view, 5> from_keys{"card", "png", "view", "animation", "cut"};  // as FramesFrom has them
-constexpr std::array<std::string_view, 10> audio_keys{"rate", "music", "intensity", "sounds", "recordings", "laid", "cues", "beeps", "timeline", "doc"};
+constexpr std::array<std::string_view, 11> audio_keys{"rate", "music", "intensity", "sounds", "effects", "recordings", "laid", "cues", "beeps", "timeline", "doc"};
 constexpr std::array<std::string_view, 6> cue_keys{"sound", "at", "frame", "gain", "pan", "pitch"};
 constexpr std::array<std::string_view, 1> cards{"sync"};
 
@@ -231,6 +231,7 @@ std::expected<Description, std::vector<Problem>> read_description(std::string_vi
                     d.laid.push_back(std::move(made));
                 }
         }
+        d.effects = audio::read_effects(*doc, a["effects"], r.out);
         if (const Node c = a["cues"]) {
             if (!c.is_array()) r.error(c, "`cues` is a list", "cues: [{ sound: \"click\", frame: 30 }]");
             else
@@ -320,6 +321,11 @@ std::string write_description(const Description& d) {
                 list += "}";
             }
             fields.push_back(list + "\n  ]");
+        }
+        if (!d.effects.empty()) {
+            std::string list = "\"effects\": [";
+            for (std::size_t i = 0; i < d.effects.size(); ++i) list += (i ? ", " : "") + audio::write_effect(d.effects[i]);
+            fields.push_back(list + "]");
         }
         if (d.beeps) fields.push_back("\"beeps\": true");
         s += ",\n  \"audio\": {";

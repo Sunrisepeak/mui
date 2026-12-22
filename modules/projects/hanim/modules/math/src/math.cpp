@@ -2,8 +2,11 @@ module hanim.math;
 
 import std;
 import mlibs.geom;
+import mlibs.math;
 
 namespace hanim::math {
+
+namespace det = mlibs::math::det;
 
 namespace {
 
@@ -328,17 +331,57 @@ namespace hanim::math {
 
 namespace {
 
+// The functions an expression may name: each, and how it climbs where it is `value` at `at`. The same bits everywhere.
+struct Named {
+    std::string_view name;
+    double (*of)(double at);
+    double (*climb)(double at, double value);
+};
+double sinh_of(double at) noexcept { return std::abs(at) < 1e-3 ? at * (1 + at * at / 6) : (det::exp(at) - det::exp(-at)) / 2; }
+double cosh_of(double at) noexcept { return (det::exp(at) + det::exp(-at)) / 2; }
+double tanh_of(double at) noexcept { return std::abs(at) > 20 ? std::copysign(1.0, at) : sinh_of(at) / cosh_of(at); }
+constexpr double ln10 = 2.30258509299404568402;
+constexpr std::array<Named, 17> functions{{
+    {"sin", det::sin, [](double at, double) { return det::cos(at); }},
+    {"cos", det::cos, [](double at, double) { return -det::sin(at); }},
+    {"tan", [](double at) { return det::sin(at) / det::cos(at); }, [](double, double value) { return 1 + value * value; }},
+    {"asin", det::asin, [](double at, double) { return 1 / std::sqrt(1 - at * at); }},
+    {"acos", det::acos, [](double at, double) { return -1 / std::sqrt(1 - at * at); }},
+    {"atan", det::atan, [](double at, double) { return 1 / (1 + at * at); }},
+    {"sinh", sinh_of, [](double at, double) { return cosh_of(at); }},
+    {"cosh", cosh_of, [](double at, double) { return sinh_of(at); }},
+    {"tanh", tanh_of, [](double, double value) { return 1 - value * value; }},
+    {"exp", det::exp, [](double, double value) { return value; }},
+    {"log", det::log, [](double at, double) { return 1 / at; }},
+    {"ln", det::log, [](double at, double) { return 1 / at; }},
+    {"sqrt", [](double at) { return std::sqrt(at); }, [](double, double value) { return value > 0 ? 0.5 / value : 0.0; }},
+    {"abs", [](double at) { return std::abs(at); }, [](double at, double) { return at < 0 ? -1.0 : at > 0 ? 1.0 : 0.0; }},
+    {"floor", [](double at) { return std::floor(at); }, [](double, double) { return 0.0; }},
+    {"ceil", [](double at) { return std::ceil(at); }, [](double, double) { return 0.0; }},
+    {"log10", [](double at) { return det::log(at) / ln10; }, [](double at, double) { return 1 / (at * ln10); }},
+}};
+// x to a power: a whole one by multiplying, of any x; another, of x not below 0.
+double power(double base, double exponent) noexcept {
+    if (std::floor(exponent) == exponent && std::abs(exponent) <= 64) {
+        double out = 1, square = base;
+        for (auto left = static_cast<unsigned>(std::abs(exponent)); left; left >>= 1, square *= square)
+            if (left & 1) out *= square;
+        return exponent < 0 ? 1 / out : out;
+    }
+    return base == 0 ? (exponent > 0 ? 0.0 : std::numeric_limits<double>::infinity()) : det::pow(base, exponent);
+}
+
 // An expression's tree: a node an operation on the ones before it.
 struct Term {
-    enum class Kind : std::uint8_t { number, x, z, add, subtract, multiply, divide, power, negate, call } kind = Kind::number;
+    enum class Kind : std::uint8_t { number, x, z, t, add, subtract, multiply, divide, power, negate, call } kind = Kind::number;
     double value = 0;
     std::size_t left = 0, right = 0;
-    double (*function)(double) = nullptr;
+    const Named* function = nullptr;
 };
 
 class ExpressionReader {
 public:
-    ExpressionReader(std::string_view text, bool two) : text_(text), two_(two) {}
+    ExpressionReader(std::string_view text, bool ground) : text_(text), ground_(ground) {}
     std::expected<std::vector<Term>, MathFailure> read() {
         const auto root = sum();
         if (!root) return std::unexpected(root.error());
@@ -432,21 +475,14 @@ private:
         while (at_ < text_.size() && std::isalpha(static_cast<unsigned char>(text_[at_]))) ++at_;
         const std::string_view name = text_.substr(begin, at_ - begin);
         if (name == "x") return add({Term::Kind::x});
-        if (name == "z" && two_) return add({Term::Kind::z});
+        if (name == "z" && ground_) return add({Term::Kind::z});
+        if (name == "t" && ground_) return add({Term::Kind::t});
         if (name == "pi") return add({Term::Kind::number, std::numbers::pi});
         if (name == "e") return add({Term::Kind::number, std::numbers::e});
-        constexpr std::array<std::pair<std::string_view, double (*)(double)>, 17> functions{{
-            {"sin", [](double v) { return std::sin(v); }},   {"cos", [](double v) { return std::cos(v); }},   {"tan", [](double v) { return std::tan(v); }},
-            {"asin", [](double v) { return std::asin(v); }}, {"acos", [](double v) { return std::acos(v); }}, {"atan", [](double v) { return std::atan(v); }},
-            {"sinh", [](double v) { return std::sinh(v); }}, {"cosh", [](double v) { return std::cosh(v); }}, {"tanh", [](double v) { return std::tanh(v); }},
-            {"exp", [](double v) { return std::exp(v); }},   {"log", [](double v) { return std::log(v); }},   {"ln", [](double v) { return std::log(v); }},
-            {"sqrt", [](double v) { return std::sqrt(v); }}, {"abs", [](double v) { return std::abs(v); }},   {"floor", [](double v) { return std::floor(v); }},
-            {"ceil", [](double v) { return std::ceil(v); }}, {"log10", [](double v) { return std::log10(v); }},
-        }};
-        const auto found = std::ranges::find(functions, name, &std::pair<std::string_view, double (*)(double)>::first);
+        const auto found = std::ranges::find(functions, name, &Named::name);
         if (found == functions.end()) {
             at_ = begin;
-            return std::unexpected(fail(std::format("{}, pi, e or a function (sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil)", two_ ? "x, z" : "x")));
+            return std::unexpected(fail(std::format("{}, pi, e or a function (sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil)", ground_ ? "x, z, t" : "x")));
         }
         skip();
         if (at_ >= text_.size() || text_[at_] != '(') return std::unexpected(fail(std::format("`(` after {}", name)));
@@ -456,28 +492,30 @@ private:
         skip();
         if (at_ >= text_.size() || text_[at_] != ')') return std::unexpected(fail("`)`"));
         ++at_;
-        return add({Term::Kind::call, 0, *inner, 0, found->second});
+        return add({Term::Kind::call, 0, *inner, 0, &*found});
     }
 
     std::string_view  text_;
-    bool              two_ = false;
+    bool              ground_ = false;
     std::size_t       at_ = 0;
     std::vector<Term> terms_;
 };
 
-double evaluate(const std::vector<Term>& terms, std::size_t index, double x, double z) {
+double evaluate(const std::vector<Term>& terms, std::size_t index, double x, double z, double t) {
     const Term& term = terms[index];
+    const auto  of = [&](std::size_t which) { return evaluate(terms, which, x, z, t); };
     switch (term.kind) {
         case Term::Kind::number: return term.value;
         case Term::Kind::x: return x;
         case Term::Kind::z: return z;
-        case Term::Kind::add: return evaluate(terms, term.left, x, z) + evaluate(terms, term.right, x, z);
-        case Term::Kind::subtract: return evaluate(terms, term.left, x, z) - evaluate(terms, term.right, x, z);
-        case Term::Kind::multiply: return evaluate(terms, term.left, x, z) * evaluate(terms, term.right, x, z);
-        case Term::Kind::divide: return evaluate(terms, term.left, x, z) / evaluate(terms, term.right, x, z);
-        case Term::Kind::power: return std::pow(evaluate(terms, term.left, x, z), evaluate(terms, term.right, x, z));
-        case Term::Kind::negate: return -evaluate(terms, term.left, x, z);
-        case Term::Kind::call: return term.function(evaluate(terms, term.left, x, z));
+        case Term::Kind::t: return t;
+        case Term::Kind::add: return of(term.left) + of(term.right);
+        case Term::Kind::subtract: return of(term.left) - of(term.right);
+        case Term::Kind::multiply: return of(term.left) * of(term.right);
+        case Term::Kind::divide: return of(term.left) / of(term.right);
+        case Term::Kind::power: return power(of(term.left), of(term.right));
+        case Term::Kind::negate: return -of(term.left);
+        case Term::Kind::call: return term.function->of(of(term.left));
     }
     return std::numeric_limits<double>::quiet_NaN();
 }
@@ -488,14 +526,82 @@ std::expected<Function, MathFailure> function_of(std::string_view text) {
     auto terms = ExpressionReader(text, false).read();
     if (!terms) return std::unexpected(terms.error());
     auto shared = std::make_shared<const std::vector<Term>>(std::move(*terms));
-    return Function([shared](double x) { return evaluate(*shared, shared->size() - 1, x, 0); });
+    return Function([shared](double x) { return evaluate(*shared, shared->size() - 1, x, 0, 0); });
 }
 
-std::expected<Function2, MathFailure> function2_of(std::string_view text) {
+struct Field::Program {
+    std::vector<Term> terms;  // each after the ones it is worked out from
+};
+std::expected<Field, MathFailure> Field::of(std::string_view text) {
     auto terms = ExpressionReader(text, true).read();
     if (!terms) return std::unexpected(terms.error());
-    auto shared = std::make_shared<const std::vector<Term>>(std::move(*terms));
-    return Function2([shared](double x, double z) { return evaluate(*shared, shared->size() - 1, x, z); });
+    Field out;
+    out.program_ = std::make_shared<const Program>(std::move(*terms));
+    return out;
+}
+double Field::operator()(double x, double z, double t) const { return evaluate(program_->terms, program_->terms.size() - 1, x, z, t); }
+bool Field::moves() const noexcept { return std::ranges::contains(program_->terms, Term::Kind::t, &Term::kind); }
+
+void Field::at(std::span<const double> x, std::span<const double> z, double t, std::span<double> height, std::span<double> along_x, std::span<double> along_z) const {
+    // A step of the expression at a time over a run of places: what each step reads is what the ones before it left.
+    constexpr std::size_t run = 64;
+    struct Step {
+        std::array<double, run> value, x, z;
+    };
+    const std::vector<Term>& terms = program_->terms;
+    std::vector<Step>        steps(terms.size());
+    for (std::size_t from = 0; from < x.size(); from += run) {
+        const std::size_t count = std::min(run, x.size() - from);
+        for (std::size_t index = 0; index < terms.size(); ++index) {
+            const Term& term = terms[index];
+            Step&       out = steps[index];
+            const Step &left = steps[term.left], &right = steps[term.right];
+            const auto each = [&](auto&& work) {
+                for (std::size_t place = 0; place < count; ++place) work(place);
+            };
+            const auto constant = [&](double value) { each([&](std::size_t place) { out.value[place] = value, out.x[place] = out.z[place] = 0; }); };
+            switch (term.kind) {
+                case Term::Kind::number: constant(term.value); break;
+                case Term::Kind::t: constant(t); break;
+                case Term::Kind::x: each([&](std::size_t place) { out.value[place] = x[from + place], out.x[place] = 1, out.z[place] = 0; }); break;
+                case Term::Kind::z: each([&](std::size_t place) { out.value[place] = z[from + place], out.x[place] = 0, out.z[place] = 1; }); break;
+                case Term::Kind::add: each([&](std::size_t place) { out.value[place] = left.value[place] + right.value[place], out.x[place] = left.x[place] + right.x[place], out.z[place] = left.z[place] + right.z[place]; }); break;
+                case Term::Kind::subtract: each([&](std::size_t place) { out.value[place] = left.value[place] - right.value[place], out.x[place] = left.x[place] - right.x[place], out.z[place] = left.z[place] - right.z[place]; }); break;
+                case Term::Kind::negate: each([&](std::size_t place) { out.value[place] = -left.value[place], out.x[place] = -left.x[place], out.z[place] = -left.z[place]; }); break;
+                case Term::Kind::multiply:
+                    each([&](std::size_t place) {
+                        const double one = left.value[place], other = right.value[place];
+                        out.value[place] = one * other, out.x[place] = left.x[place] * other + one * right.x[place], out.z[place] = left.z[place] * other + one * right.z[place];
+                    });
+                    break;
+                case Term::Kind::divide:
+                    each([&](std::size_t place) {
+                        const double other = right.value[place], value = left.value[place] / other;
+                        out.value[place] = value, out.x[place] = (left.x[place] - value * right.x[place]) / other, out.z[place] = (left.z[place] - value * right.z[place]) / other;
+                    });
+                    break;
+                case Term::Kind::power:
+                    each([&](std::size_t place) {
+                        const double base = left.value[place], exponent = right.value[place], value = power(base, exponent);
+                        const double by_base = exponent == 0 ? 0 : exponent * power(base, exponent - 1), by_exponent = base > 0 ? value * det::log(base) : 0;
+                        const bool   still = right.x[place] == 0 && right.z[place] == 0;
+                        out.value[place] = value;
+                        out.x[place] = by_base * left.x[place] + (still ? 0 : by_exponent * right.x[place]), out.z[place] = by_base * left.z[place] + (still ? 0 : by_exponent * right.z[place]);
+                    });
+                    break;
+                case Term::Kind::call:
+                    each([&](std::size_t place) {
+                        const double at = left.value[place], value = term.function->of(at), climb = term.function->climb(at, value);
+                        out.value[place] = value, out.x[place] = climb * left.x[place], out.z[place] = climb * left.z[place];
+                    });
+                    break;
+            }
+        }
+        const Step& last = steps.back();
+        std::ranges::copy_n(last.value.begin(), static_cast<std::ptrdiff_t>(count), height.begin() + static_cast<std::ptrdiff_t>(from));
+        std::ranges::copy_n(last.x.begin(), static_cast<std::ptrdiff_t>(count), along_x.begin() + static_cast<std::ptrdiff_t>(from));
+        std::ranges::copy_n(last.z.begin(), static_cast<std::ptrdiff_t>(count), along_z.begin() + static_cast<std::ptrdiff_t>(from));
+    }
 }
 
 namespace {

@@ -266,6 +266,7 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
         else
             for (const audio::Sound& s : *sounds) mixer.add(s);
     }
+    for (const audio::EffectSpec& one : d.effects) mixer.add_effect("sfx", audio::effect(one, d.rate));
     std::shared_ptr<audio::Sequencer> sequencer;
     if (!d.music.empty()) {
         const auto text = data(d.music);

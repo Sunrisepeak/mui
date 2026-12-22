@@ -8,6 +8,14 @@ const begins = (name: keyof typeof BARS) => Object.keys(BARS).slice(0, Object.ke
 const silence = begins("flight") - 0.4;  // the light has left the hand
 const lands = begins("light");
 
+/** A sound at a moment of a shot. */
+const heard = (shot: keyof typeof BARS, sound: string, after: number, more: { gain?: number; pan?: number; pitch?: number } = {}) => ({ sound, at: begins(shot) + after, ...more });
+/** Feet on the water: a step every `every` seconds, no two alike. */
+const steps = (shot: keyof typeof BARS, every: number, gain: number, from = 0.2) =>
+  Array.from({ length: Math.floor((BARS[shot] * BAR - from) / every) }, (_, index) => heard(shot, "step", from + index * every, { gain: gain * (index % 2 ? 0.85 : 1), pitch: [1, 1.12, 0.94, 1.06][index % 4], pan: index % 2 ? 0.12 : -0.12 }));
+/** The letters in the order the light reaches them from the stem, a note each: E♭ G B♭ C E♭. */
+const letters = [3, 2, 4, 1, 0].map((letter, index) => heard("light", "letter", 0.1 + 0.17 * Math.abs(letter - 3), { pitch: [1, 1.26, 1.5, 1.682, 2][index], pan: (letter - 2) * 0.3 }));
+
 export default defineVideo({
   doc: "One dot: a word lacks its dot; someone made of light gives it the only light there is.",
   width: 1920,
@@ -16,6 +24,17 @@ export default defineVideo({
   from: { cut: shots },
   audio: {
     rate: 48000,
+    sounds: "one-dot.sound.xdef.ts",
+    effects: [{ kind: "reverb", size: 0.92, damping: 0.3, predelay: 0.02, wet: 0.35, dry: 0.9 }],  // one wide place, all water
+    cues: [
+      heard("fall", "falls", 0.5), heard("fall", "strikes", 2.3),
+      heard("wake", "gathers", 0.4),
+      heard("touch", "shies", 1.35), heard("touch", "rests", 3.45),
+      ...steps("walk", 0.667, 0.8), heard("missing", "dark", 0), ...steps("run", 0.333, 1.1, 0.1),
+      heard("throw", "leaves", 1.62), heard("flight", "soars", 0.15),
+      heard("light", "lands", 0), ...letters,
+      heard("gone", "scatters", 0.95), heard("home", "gathers", 0.2, { gain: 0.7 }), heard("home", "rests", 2.4, { gain: 0.8 }),
+    ],
     // "Wildflowers" by Scott Buckley, released under CC-BY 4.0, www.scottbuckley.com.au: four parts of it (assets.md).
     laid: [
       { file: "wildflowers.weba", at: 0, from: 0.64, to: 31.4, fade_in: 0.05, fade_out: 0.5 },

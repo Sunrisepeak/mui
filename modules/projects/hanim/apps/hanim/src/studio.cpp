@@ -190,7 +190,7 @@ std::expected<Sized, std::string> shape_of(const MeshSpec& spec) {
 std::expected<mlibs::geom::Mesh, std::string> mesh_of(const MeshSpec& spec) {
     switch (spec.kind) {
     case MeshKind::surface: {
-        const auto height = math::function2_of(spec.data);
+        const auto height = math::Field::of(spec.data);
         if (!height) return std::unexpected(height.error().where);
         return mlibs::geom::surface([&](float x, float z) { return static_cast<float>((*height)(x, z)); }, {static_cast<float>(spec.x.from), static_cast<float>(spec.x.to)},
                                     {static_cast<float>(spec.z.from), static_cast<float>(spec.z.to)}, static_cast<std::uint32_t>(spec.cells),
@@ -737,9 +737,11 @@ const Extensions& extensions() {
             const auto read = math::function_of(function);
             return read ? std::nullopt : std::optional(read.error().where);
         },
-        .surface_reads = [](std::string_view function) -> std::optional<std::string> {
-            const auto read = math::function2_of(function);
-            return read ? std::nullopt : std::optional(read.error().where);
+        .surface_reads = [](std::string_view function, bool moves) -> std::optional<std::string> {
+            const auto read = math::Field::of(function);
+            if (!read) return read.error().where;
+            if (read->moves() && !moves) return "a mesh's surface stands still: t, the seconds, is for a cloud's form (`{\"cloud\": {\"form\": {\"surface\": …}}}`)";
+            return std::nullopt;
         },
         .text = [](const TextSpec& spec) { return lettering(spec); },
         .character = read_character,

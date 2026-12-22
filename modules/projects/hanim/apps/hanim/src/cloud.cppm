@@ -7,6 +7,7 @@ import std;
 import mlibs.math;
 import mlibs.geom;
 import hanim.document;
+import hanim.math;
 import mrender.particle;
 
 namespace hanim::studio {
@@ -87,7 +88,7 @@ public:
 private:
     struct Form {
         FormSpec                                               spec;
-        std::function<double(double, double)>                  height;  // a surface's
+        std::optional<math::Field>                             height;  // a surface's
         std::vector<mlibs::math::Vec3>                         still;   // a form that does not move: each point's place
         std::vector<mlibs::math::Vec3>                         out;     // … and which way its surface faces there
         Body                                                   shell;   // its surface, where one part of it can stand before another

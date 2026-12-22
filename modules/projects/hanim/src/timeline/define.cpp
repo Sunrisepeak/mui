@@ -182,7 +182,7 @@ export type Mesh =
     | { cloud: { form: Form; count?: number; size?: number; color?: Color[]; along?: Vec3; light?: number; rim?: number; vary?: number; seed?: number } };
 /** What points of light lie on. */
 export type Form =
-    | { sphere: number } | { box: Vec3 } | { torus: Vec2 } | { surface: { y: string; x?: Vec2; z?: Vec2; travel?: Vec2 } }
+    | { sphere: number } | { box: Vec3 } | { torus: Vec2 } | { surface: { y: string; x?: Vec2; z?: Vec2 } }
     | { character: string } | { text: { text: string; height?: number } } | { [form: string]: unknown };
 export interface WorldNode {
     id: string;

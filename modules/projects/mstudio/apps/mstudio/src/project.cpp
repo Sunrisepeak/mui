@@ -12,6 +12,9 @@ import omui.core;
 import omui.cli;
 import openas;
 import meng.cli;
+import meng.audio;
+import meng.video;
+import hanim.document;
 import :templates;
 
 namespace mstudio::cli {
@@ -46,6 +49,50 @@ std::expected<Opened, std::string> opened(const std::filesystem::path& dir) {
 std::string address_of(const mlibs::project::Package& package, const mlibs::project::Entry& entry) {
     const std::string file = os::fs::utf8(package.dir / os::fs::from_utf8(entry.file));
     return entry.value.empty() ? file : std::format("{}#{}", file, entry.value);
+}
+
+// The types of what a project's modules import by name, and how they are checked, in `.mstudio/types/` (made here, not
+// kept): the project's tsconfig.json extends it, so an editor and `tsc` read the modules as the tools do.
+void write_types(const std::filesystem::path& project) {
+    const auto dir = project / ".mstudio" / "types";
+    std::error_code error;
+    std::filesystem::create_directories(os::fs::extended(dir / "meng"), error);
+    for (const auto& [file, text] : {std::pair{"hanim.d.ts", hanim::document::typescript_types()}, std::pair{"meng/audio.d.ts", meng::audio::typescript_types()},
+                                     std::pair{"meng/video.d.ts", meng::video::typescript_types()},
+                                     std::pair{"tsconfig.json", std::string_view(R"({
+  "compilerOptions": {
+    "strict": true, "noEmit": true, "target": "ES2023", "lib": ["ES2023"], "module": "ESNext", "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true, "erasableSyntaxOnly": true, "types": [],
+    "paths": { "hanim": ["./hanim.d.ts"], "meng/audio": ["./meng/audio.d.ts"], "meng/video": ["./meng/video.d.ts"] }
+  },
+  "include": ["../../src/**/*.ts"]
+}
+)")}})
+        (void)os::fs::write_atomic(dir / os::fs::from_utf8(file), text);
+}
+
+// The project's modules type-checked by `tsc`: a problem each, at its place; none when it is not installed (said).
+std::optional<std::vector<Value>> type_problems(const std::filesystem::path& project) {
+    const auto tsc = os::env::find_executable("tsc");
+    std::error_code error;
+    if (!tsc || !std::filesystem::exists(project / "src", error)) return std::nullopt;
+    os::process::spawn_options options;
+    options.program = *tsc;
+    options.args = {"-p", os::fs::utf8(project / ".mstudio" / "types" / "tsconfig.json"), "--pretty", "false"};
+    options.cwd = project;
+    const auto ran = os::process::run(std::move(options));
+    if (!ran) return std::nullopt;
+    std::vector<Value> out;
+    for (const auto part : std::views::split(ran->out, '\n')) {
+        // src/film.ts(23,7): error TS2322: …
+        const std::string_view line(part.begin(), part.end());
+        const auto says = line.find("): error TS"), open = line.rfind('(', says);
+        if (says == std::string_view::npos || open == std::string_view::npos) continue;
+        std::string place(line.substr(open + 1, says - open - 1));
+        std::ranges::replace(place, ',', ':');
+        out.push_back(Value{}.set("rule", "types").set("where", std::format("{}:{}", line.substr(0, open), place)).set("problem", std::string(line.substr(says + 9))));
+    }
+    return out;
 }
 
 // What the engine's films answer to one request: the record they give, or why not.
@@ -104,6 +151,7 @@ int project_new(const meng::agent::Arguments& a, const openas::Actor& actor, std
         }
         written.emplace_back(below);
     }
+    write_types(dir);
     out << Value{}.set("project", name).set("kind", kind).set("dir", os::fs::utf8(dir)).set("files", Value(std::move(written))).set("next", "mstudio render").json() << '\n';
     return 0;
 }
@@ -122,6 +170,13 @@ int project_check(const meng::agent::Arguments& a, std::ostream& out, std::ostre
     for (const auto& finding : mlibs::project::check(made->project, profiles)) {
         ok = false;
         out << Value{}.set("rule", finding.rule).set("where", finding.where).set("problem", finding.text).set("fix", finding.fix).json() << '\n';
+    }
+    // The modules' types, where the project has code of ours to read.
+    write_types(made->package.dir);
+    if (const auto problems = type_problems(made->package.dir)) {
+        for (const Value& problem : *problems) ok = false, out << problem.json() << '\n';
+    } else {
+        out << Value{}.set("types", "not checked: tsc is not installed (xlings install typescript)").json() << '\n';
     }
     // Each entry read whole: what its module gives, and every problem in it, by the engine's films.
     for (const auto& entry : made->package.entries) {

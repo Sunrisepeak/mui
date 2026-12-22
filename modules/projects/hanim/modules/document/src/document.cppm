@@ -44,6 +44,7 @@ using Problems = std::vector<Problem>;
 // The module "hanim" as scripts import it (typescript/hanim.js), for a program that evaluates one where no workspace
 // offers it (D-426).
 [[nodiscard]] std::string_view typescript() noexcept;
+[[nodiscard]] std::string_view typescript_types() noexcept;  // its declarations, for a type checker and an editor
 
 enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine, line, trace };
 // A graph's numbers along an axis: from, to, a tick every step.

@@ -32,5 +32,6 @@ export namespace meng::video {
 // The module "meng/video" as scripts import it (typescript/video.js), for a program that evaluates one where no workspace
 // offers it (D-426).
 [[nodiscard]] std::string_view typescript() noexcept;
+[[nodiscard]] std::string_view typescript_types() noexcept;  // its declarations, for a type checker and an editor
 
 }  // namespace meng::video

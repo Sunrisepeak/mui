@@ -1,17 +1,17 @@
 // What is heard in One Dot beside its music. The light has a voice, a bell; everything pitched is of the music's notes
 // (E♭ major: E♭ F G B♭ C). When each is heard is said in film.ts.
-import { sounds } from "meng/audio";
+import { sounds, type SoundLayer } from "meng/audio";
 
 const Eb2 = 77.78, Bb4 = 466.16, Eb5 = 622.25, Bb5 = 932.33, Eb6 = 1244.5, F6 = 1396.9, Bb6 = 1864.7;
 const rings = (length: number) => ({ attack: 0.002, decay: length - 0.06, sustain: 0, release: 0.05 });
 const swells = (length: number, until: number) => ({ attack: until, decay: length - until - 0.05, sustain: 0, release: 0.05 });
 /** The light's voice at a pitch: a bell, its octave and its twelfth, dying one after another. */
-const bell = (pitch: number, length: number, gain: number) => [
+const bell = (pitch: number, length: number, gain: number): SoundLayer[] => [
   { wave: "sine", length, pitch, envelope: rings(length), gain },
   { wave: "sine", length: length * 0.6, pitch: pitch * 2, envelope: rings(length * 0.6), gain: gain * 0.35, pan: 0.2 },
   { wave: "sine", length: length * 0.35, pitch: pitch * 3, envelope: rings(length * 0.35), gain: gain * 0.16, pan: -0.25 },
 ];
-const air = (length: number, until: number, cutoff: number | [number, number], gain: number, seed: number, q = 0.9) => ({
+const air = (length: number, until: number, cutoff: number | [number, number], gain: number, seed: number, q = 0.9): SoundLayer => ({
   wave: "noise", length, envelope: swells(length, until), filter: { kind: "bandpass", cutoff, q }, gain, seed,
 });
 

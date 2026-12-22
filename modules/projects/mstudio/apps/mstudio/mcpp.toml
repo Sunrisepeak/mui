@@ -49,6 +49,10 @@ mstudio.designer = { path = "../../modules/designer" }
 mcpplibs.os      = "0.4.21"
 # mstudio new | check | render: an entry of a project read and made by the engine's films, with hanim's animations and omui's views.
 meng.cli         = { path = "../../../meng/tools/cli" }
+# The types of "hanim", "meng/audio" and "meng/video", their owners', written beside a project for its editor and tsc.
+"sunrisepeak.hanim.document" = { path = "../../../hanim/modules/document" }
+meng.audio       = { path = "../../../meng/kernel/audio" }
+meng.video       = { path = "../../../meng/kernel/video" }
 mlibs.xdef.tool  = { path = "../../../../base/xdef/tool" }  # the project a file is in
 # mstudio open: a project opened (its domains, plugins, layout) in the workbench's window, the application omui runs.
 mstudio.editors  = { path = "../../modules/editors" }

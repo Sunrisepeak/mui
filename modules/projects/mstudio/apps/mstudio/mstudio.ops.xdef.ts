@@ -64,7 +64,7 @@ export default defineOps({
     {
       name: "mstudio.check",
       effect: "read",
-      summary: "A project read whole: the layout and the rules it keeps, and each of its entries — what its module gives, and every problem at its place. A record a finding, a record an entry",
+      summary: "A project read whole: the layout and the rules it keeps, its modules' types (by tsc, where it is installed), and each of its entries — what its module gives, and every problem at its place. A record a finding, a record an entry",
       keywords: "validate lint verify problems errors project entries",
       params: [{ name: "dir", type: "path", doc: "the project's directory, or one in it (here when absent)", optional: true }],
       result: "json",

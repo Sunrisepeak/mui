@@ -20,5 +20,6 @@ export namespace meng::audio {
 // The module "meng/audio" as scripts import it (typescript/audio.js), for a program that evaluates one where no workspace
 // offers it (D-426).
 [[nodiscard]] std::string_view typescript() noexcept;
+[[nodiscard]] std::string_view typescript_types() noexcept;  // its declarations, for a type checker and an editor
 
 }  // namespace meng::audio

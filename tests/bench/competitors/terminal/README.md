@@ -56,20 +56,20 @@ The terminal design's §7 write-up: the target is 1 MB; measured 3.39 MB (1.94 M
 
 ### What the difference to FTXUI is made of
 
-FTXUI's program is 334,208 B stripped (2026-11-26, not rebuilt); ours is 761,992 B more. The first tier's loaded bytes by concern: each symbol and its unwind entry, charged to the module in its name (`nm -S`, `readelf --debug-dump=frames`); a standard template is charged to the first of our types it is instantiated with.
+FTXUI's program is 334,208 B stripped (2026-11-26, not rebuilt); ours is 761,992 B more. The first tier's loaded bytes by concern: each symbol and its unwind entry, charged to the module in its name (`nm -S`, `readelf --debug-dump=frames`), one symbol an address (aliases counted once; the first figures of the day counted them twice, corrected here); a standard template is charged to the first of our types it is instantiated with. String literals carry no symbol and are in the last row.
 
 | concern | B | what it is |
 |---|---:|---|
-| semantic tree | 47,302 | openmui's values and component catalogue, the view's semantics pass |
-| agent, without an endpoint | 27,160 | `meng.agent`'s authority check, openas: every action is decided by them |
+| semantic tree | 43,209 | openmui's values and component catalogue, the view's semantics pass |
+| agent, without an endpoint | 24,364 | `meng.agent`'s authority check, openas: every action is decided by them |
 | accessibility | 0 | no bridge is linked; roles and names are the semantic tree's |
-| text | 133,083 | UAX #14 and #29 tables (line, grapheme, word: 53 KB), `mlibs.text`, SheenBidi |
-| runtime: view, core, components | 434,578 | |
-| runtime: the standard library | 135,947 | `std::format` and its width and escape tables, containers |
-| runtime: layout, pipeline, motion | 113,486 | |
-| runtime: other libraries | 74,093 | geometry, memory, log, errors, math, composition, the queue, the C start-up |
-| runtime: terminal host and cells | 68,054 | |
-| exception tables, unwind index, dynamic linking | 54,118 | what no symbol holds |
+| text | 128,752 | UAX #14 and #29 tables (line, grapheme, word: 53 KB), `mlibs.text`, SheenBidi |
+| runtime: view, core, components | 381,051 | |
+| runtime: the standard library | 131,268 | `std::format` and its width and escape tables, containers |
+| runtime: layout, pipeline, motion | 106,030 | |
+| runtime: other libraries | 69,570 | geometry, memory, log, errors, math, composition, the queue, the C start-up |
+| runtime: terminal host and cells | 58,475 | |
+| string literals, exception tables, unwind index, dynamic linking | 145,102 | what no symbol holds |
 | **total** | **1,087,821** | |
 
 The **agent endpoint** is the second tier's cost, not the first's: 916,090 B (2,003,911 − 1,087,821). No other side has one.

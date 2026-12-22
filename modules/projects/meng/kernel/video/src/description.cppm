@@ -40,6 +40,14 @@ export namespace meng::video {
 
 using Problem = audio::Problem;
 
+// Where an animation, a piece or a bank is said to come from: a file's name, relative to the description — or the content
+// itself, its JSON, as a film made in code holds what other modules made (D-421). Content begins with `{`.
+[[nodiscard]] constexpr bool is_content(std::string_view source) noexcept { return source.starts_with('{'); }
+// The content as its snapshot (`{"$format":"animation@1","animation":{…}}`), what its reader takes.
+[[nodiscard]] std::string content_snapshot(std::string_view kind, std::string_view content);
+// How a source is named in a message: a file by its name, content by its kind.
+[[nodiscard]] std::string source_name(std::string_view kind, std::string_view source);
+
 // A sound played at a time of the video: `frame`'s first sample when it is
 // given (≥ 0), else `at` seconds.
 struct SoundCue {
@@ -60,7 +68,7 @@ struct Intensity {
 // One shot of a film cut from several: an animation document's frames from `start`, `seconds` long (0: to its end), come to
 // from the shot before through `dissolve` seconds in which both are seen (0: a cut).
 struct Shot {
-    std::string animation;
+    std::string animation;  // a file, or content
     double      start = 0, seconds = 0, dissolve = 0;
     bool operator==(const Shot&) const = default;
 };
@@ -82,12 +90,12 @@ struct Description {
     std::int64_t     frames = 0;    // how many (from `seconds` when it was written)
 
     FramesFrom  from = FramesFrom::card;
-    std::string source = "sync";    // the card's name, the PNGs' pattern, the view's or the animation's file
+    std::string source = "sync";    // the card's name, the PNGs' pattern, the view's or the animation's file (or its content)
     std::vector<Shot> cut;          // the shots, in order
 
     bool                               audio = false;  // an `audio` object: a sound track
     std::int32_t                       rate = 48000;
-    std::string                        music;
+    std::string                        music;   // a file, or content; so `sounds`
     std::vector<Intensity>             intensity;
     std::string                        sounds;
     std::vector<audio::EffectSpec>     effects;   // what the sounds are heard through, in order: a room, an echo

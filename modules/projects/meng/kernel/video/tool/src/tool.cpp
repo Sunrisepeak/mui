@@ -161,7 +161,7 @@ std::expected<Loaded, int> load(const meng::agent::Arguments& p, Record& report,
     }
     // An animation: as long as it is where the film says no length; as large, where the document itself was given.
     if (l.d.from == vid::FramesFrom::animation && sources.animation.extent) {
-        const auto extent = sources.animation.extent(l.base / path_of(l.d.source));
+        const auto extent = sources.animation.extent(l.d.source, l.base);
         if (!extent) return std::unexpected(failed(out, report, extent.error()));
         if (l.d.seconds <= 0 && l.d.frames <= 0) l.d.seconds = extent->seconds;
         if (l.d.source == name) l.d.width = extent->width, l.d.height = extent->height;
@@ -170,11 +170,11 @@ std::expected<Loaded, int> load(const meng::agent::Arguments& p, Record& report,
     if (l.d.from == vid::FramesFrom::cut) {
         for (vid::Shot& shot : l.d.cut) {
             if (shot.seconds > 0) continue;
-            if (!sources.animation.extent) return std::unexpected(failed(out, report, std::format("{}: say the shot's `seconds`; its own length is known through meng (`meng video.render …`)", shot.animation)));
-            const auto extent = sources.animation.extent(l.base / path_of(shot.animation));
+            if (!sources.animation.extent) return std::unexpected(failed(out, report, std::format("{}: say the shot's `seconds`; its own length is known through meng (`meng video.render …`)", vid::source_name("animation", shot.animation))));
+            const auto extent = sources.animation.extent(shot.animation, l.base);
             if (!extent) return std::unexpected(failed(out, report, extent.error()));
             shot.seconds = extent->seconds - shot.start;
-            if (!(shot.seconds > shot.dissolve)) return std::unexpected(failed(out, report, std::format("{}: {} seconds long, nothing of it left from {}", shot.animation, extent->seconds, shot.start)));
+            if (!(shot.seconds > shot.dissolve)) return std::unexpected(failed(out, report, std::format("{}: {} seconds long, nothing of it left from {}", vid::source_name("animation", shot.animation), extent->seconds, shot.start)));
         }
         if (l.d.seconds <= 0 && l.d.frames <= 0) l.d.frames = vid::cut_frames(l.d);
     }
@@ -234,11 +234,11 @@ std::expected<std::unique_ptr<vid::FrameSource>, std::string> frames_of(const Lo
             return std::unexpected(std::format("{}: an animation's frames are drawn by hanim — run this through meng (`meng video.render …`), or render the frames to PNG "
                                                "files (`hanim document.render`) and describe those",
                                                l.d.source));
-        return sources.animation.frames(l.d, l.base / path_of(l.d.source));
+        return sources.animation.frames(l.d, l.base);
     }
     if (l.d.from == vid::FramesFrom::cut) {
         if (!sources.animation.frames) return std::unexpected(std::string("a cut's shots are animation documents, drawn by hanim — run this through meng (`meng video.render …`)"));
-        return vid::cut_source(l.d, [&sources, base = l.base](const vid::Description& shot) { return sources.animation.frames(shot, base / path_of(shot.source)); });
+        return vid::cut_source(l.d, [&sources, base = l.base](const vid::Description& shot) { return sources.animation.frames(shot, base); });
     }
     auto f = vid::frame_source(l.d, l.base);
     if (!f) return std::unexpected(f.error().front().text());
@@ -255,12 +255,12 @@ Record describe(const vid::Description& d) {
         double begins = 0;
         for (const vid::Shot& shot : d.cut) {
             begins -= shot.dissolve;
-            shots.push_back({{"animation", shot.animation}, {"begins", begins}, {"seconds", shot.seconds}});
+            shots.push_back({{"animation", vid::source_name("animation", shot.animation)}, {"begins", begins}, {"seconds", shot.seconds}});
             begins += shot.seconds;
         }
         v.set("frames_from", Json{{"cut", std::move(shots)}});
     } else {
-        v.set("frames_from", Json{{std::string(from[static_cast<std::size_t>(d.from)]), d.source}});
+        v.set("frames_from", Json{{std::string(from[static_cast<std::size_t>(d.from)]), vid::source_name("animation", d.source)}});
     }
     if (d.audio) {
         std::int64_t lo = std::numeric_limits<std::int64_t>::max(), hi = 0;

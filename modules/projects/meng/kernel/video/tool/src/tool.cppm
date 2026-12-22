@@ -24,8 +24,10 @@ using ViewSource = std::function<std::expected<std::unique_ptr<FrameSource>, std
 // in order from any one.
 struct AnimationSource {
     struct Extent { int width = 0, height = 0; double seconds = 0; };
-    std::function<std::expected<Extent, std::string>(const std::filesystem::path& file)> extent;
-    std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& description, const std::filesystem::path& file)> frames;
+    // `source`: a document's file, relative to `base`, or the document itself (`is_content`), the files it names found there.
+    std::function<std::expected<Extent, std::string>(std::string_view source, const std::filesystem::path& base)> extent;
+    // The frames of `description.source`.
+    std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& description, const std::filesystem::path& base)> frames;
 };
 
 // A data file's JSON (a `*.xdef.ts` module evaluated, any other file as it is), or why not. Its kinds are owned

@@ -39,6 +39,11 @@ struct Reader {
         error(n, std::format("{} is an object", what));
         return Node();
     }
+    // A file's name, or the content itself.
+    std::optional<std::string> source(const Node& n, std::string_view what, std::string hint) {
+        if (n && n.is_object()) return n.dump();
+        return text(n, what, std::move(hint));
+    }
     std::optional<double> number(const Node& n, std::string_view what, double lo, double hi) {
         if (!n) return std::nullopt;
         const auto v = n.number();
@@ -149,7 +154,7 @@ std::expected<Description, std::vector<Problem>> read_description(std::string_vi
                 r.error(n, "the frames come from one of `card`, `png`, `view` and `animation`");
                 continue;
             }
-            auto s = r.text(n, std::format("`{}`", name), kind == FramesFrom::card ? "card: \"sync\"" : kind == FramesFrom::png ? "png: \"shots/{:05}.png\"" : kind == FramesFrom::view ? "view: \"intro.view.xdef.json\"" : "animation: \"bounce.animation.xdef.json\"");
+            auto s = kind == FramesFrom::animation ? r.source(n, "`animation`", "animation: \"bounce.animation.xdef.json\"") : r.text(n, std::format("`{}`", name), kind == FramesFrom::card ? "card: \"sync\"" : kind == FramesFrom::png ? "png: \"shots/{:05}.png\"" : kind == FramesFrom::view ? "view: \"intro.view.xdef.json\"" : "animation: \"bounce.animation.xdef.json\"");
             if (!s) continue;
             d.from = kind;
             d.source = *s;
@@ -168,7 +173,7 @@ std::expected<Description, std::vector<Problem>> read_description(std::string_vi
                     }
                     r.only(one, std::array<std::string_view, 4>{"animation", "seconds", "start", "dissolve"}, "a shot");
                     Shot shot;
-                    if (auto s = r.text(one["animation"], "a shot's `animation`", "animation: \"01.animation.xdef.json\"")) shot.animation = *s;
+                    if (auto s = r.source(one["animation"], "a shot's `animation`", "animation: \"01.animation.xdef.json\"")) shot.animation = *s;
                     else if (!one["animation"]) r.error(one, "a shot has an `animation`");
                     if (auto s = r.number(one["seconds"], "a shot's `seconds`", 0.001, 24 * 3600)) shot.seconds = *s;
                     if (auto s = r.number(one["start"], "a shot's `start`", 0, 24 * 3600)) shot.start = *s;
@@ -185,8 +190,8 @@ std::expected<Description, std::vector<Problem>> read_description(std::string_vi
         d.audio = true;
         r.only(a, audio_keys, "`audio`");
         if (auto rate = r.whole(a["rate"], "`rate`", 8000, 192000)) d.rate = static_cast<std::int32_t>(*rate);
-        if (auto m = r.text(a["music"], "`music`", "music: \"theme.music.xdef.ts\"")) d.music = *m;
-        if (auto s = r.text(a["sounds"], "`sounds`", "sounds: \"ui.sound.xdef.ts\"")) d.sounds = *s;
+        if (auto m = r.source(a["music"], "`music`", "music: \"theme.music.xdef.ts\"")) d.music = *m;
+        if (auto s = r.source(a["sounds"], "`sounds`", "sounds: \"ui.sound.xdef.ts\"")) d.sounds = *s;
         if (auto t = r.text(a["timeline"], "`timeline`", "timeline: \"main.show.timeline.xdef.json\"")) d.timeline = *t;
         if (!d.timeline.empty() && (!d.music.empty() || a["cues"])) r.error(a["timeline"], "a sound is a timeline's or its own music and cues, not both");
         if (const Node b = a["beeps"]) {
@@ -258,7 +263,11 @@ std::expected<Description, std::vector<Problem>> read_description(std::string_vi
     return d;
 }
 
+std::string content_snapshot(std::string_view kind, std::string_view content) { return std::format("{{\"$format\":\"{0}@1\",\"{0}\":{1}}}", kind, content); }
+std::string source_name(std::string_view kind, std::string_view source) { return is_content(source) ? std::format("the film's {}", kind) : std::string(source); }
+
 std::string write_description(const Description& d) {
+    const auto said = [](std::string_view source) { return is_content(source) ? std::string(source) : json_text(source); };
     std::string s = "{\"$format\": \"video@1\", \"video\": {\n";
     if (!d.doc.empty()) s += std::format("  \"doc\": {},\n", json_text(d.doc));
     s += std::format("  \"width\": {}, \"height\": {}, \"fps\": {}, ", d.width, d.height,
@@ -269,19 +278,19 @@ std::string write_description(const Description& d) {
         s += ",\n  \"from\": {\"cut\": [";
         for (std::size_t i = 0; i < d.cut.size(); ++i) {
             const Shot& shot = d.cut[i];
-            s += std::format("{}\n    {{\"animation\": {}", i ? "," : "", json_text(shot.animation));
+            s += std::format("{}\n    {{\"animation\": {}", i ? "," : "", said(shot.animation));
             for (const auto [name, value] : {std::pair{"seconds", shot.seconds}, std::pair{"start", shot.start}, std::pair{"dissolve", shot.dissolve}})
                 if (value > 0) s += std::format(", \"{}\": {}", name, num(value));
             s += "}";
         }
         s += "\n  ]}";
     } else {
-        s += std::format(",\n  \"from\": {{\"{}\": {}}}", from_keys[static_cast<std::size_t>(d.from)], json_text(d.source));
+        s += std::format(",\n  \"from\": {{\"{}\": {}}}", from_keys[static_cast<std::size_t>(d.from)], said(d.source));
     }
     if (d.audio) {
         std::vector<std::string> fields;
         if (d.rate != 48000) fields.push_back(std::format("\"rate\": {}", d.rate));
-        if (!d.music.empty()) fields.push_back(std::format("\"music\": {}", json_text(d.music)));
+        if (!d.music.empty()) fields.push_back(std::format("\"music\": {}", said(d.music)));
         if (d.intensity.size() == 1 && d.intensity[0].at == 0) fields.push_back(std::format("\"intensity\": {}", num(d.intensity[0].value)));
         else if (!d.intensity.empty()) {
             std::string list = "\"intensity\": [";
@@ -289,7 +298,7 @@ std::string write_description(const Description& d) {
                 list += std::format("{}{{\"at\": {}, \"value\": {}}}", i ? ", " : "", num(d.intensity[i].at), num(d.intensity[i].value));
             fields.push_back(list + "]");
         }
-        if (!d.sounds.empty()) fields.push_back(std::format("\"sounds\": {}", json_text(d.sounds)));
+        if (!d.sounds.empty()) fields.push_back(std::format("\"sounds\": {}", said(d.sounds)));
         if (!d.timeline.empty()) fields.push_back(std::format("\"timeline\": {}", json_text(d.timeline)));
         if (!d.recordings.empty()) {
             std::string map = "\"recordings\": {";

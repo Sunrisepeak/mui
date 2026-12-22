@@ -235,7 +235,8 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
     if (!written) return std::unexpected(std::move(written.error()));
     const Description& d = *written;
     // Music and sounds as their JSON: a module through `read`.
-    const auto data = [&](std::string_view name) -> std::expected<std::string, std::string> {
+    const auto data = [&](std::string_view kind, std::string_view name) -> std::expected<std::string, std::string> {
+        if (is_content(name)) return content_snapshot(kind, name);
         const auto file = base / path_of(name);
         if (read) return read(file);
         if (name.ends_with(".xdef.ts"))
@@ -260,18 +261,20 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
         else mixer.add_recording(name, r->samples, r->rate);
     }
     if (!d.sounds.empty()) {
-        const auto text = data(d.sounds);
-        if (!text) problems.push_back(problem(d.sounds, std::format("the sounds: {}", text.error())));
-        else if (auto sounds = audio::read_sounds(*text, d.sounds); !sounds) problems.insert(problems.end(), sounds.error().begin(), sounds.error().end());
+        const auto text = data("sound", d.sounds);
+        const std::string named = source_name("sound", d.sounds);
+        if (!text) problems.push_back(problem(named, std::format("the sounds: {}", text.error())));
+        else if (auto sounds = audio::read_sounds(*text, named); !sounds) problems.insert(problems.end(), sounds.error().begin(), sounds.error().end());
         else
             for (const audio::Sound& s : *sounds) mixer.add(s);
     }
     for (const audio::EffectSpec& one : d.effects) mixer.add_effect("sfx", audio::effect(one, d.rate));
     std::shared_ptr<audio::Sequencer> sequencer;
     if (!d.music.empty()) {
-        const auto text = data(d.music);
-        if (!text) problems.push_back(problem(d.music, std::format("the music: {}", text.error())));
-        else if (auto music = audio::read_music(*text, d.music); !music) problems.insert(problems.end(), music.error().begin(), music.error().end());
+        const auto text = data("music", d.music);
+        const std::string named = source_name("music", d.music);
+        if (!text) problems.push_back(problem(named, std::format("the music: {}", text.error())));
+        else if (auto music = audio::read_music(*text, named); !music) problems.insert(problems.end(), music.error().begin(), music.error().end());
         else if (auto s = audio::Sequencer::attach(*music, mixer); !s) problems.insert(problems.end(), s.error().begin(), s.error().end());
         else sequencer = std::move(*s);
     }
@@ -293,7 +296,7 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
     for (const SoundCue& c : d.cues) {
         const std::int32_t id = mixer.find(c.sound);
         if (id < 0) {
-            problems.push_back(problem(d.sounds.empty() ? std::string_view("audio") : std::string_view(d.sounds), std::format("no sound `{}` to cue", c.sound),
+            problems.push_back(problem(d.sounds.empty() ? std::string("audio") : source_name("sound", d.sounds), std::format("no sound `{}` to cue", c.sound),
                                        d.sounds.empty() ? "sounds: \"<file>.sound.xdef.ts\"" : ""));
             continue;
         }

@@ -8,6 +8,7 @@ export import :sample;
 export import :rounded;
 export import :solid;
 export import :mesh;
+export import :form;
 export import :stored;
 export import :model;
 export import :bvh;

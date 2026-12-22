@@ -12,14 +12,20 @@ constexpr std::array parts{
         "`version` 1; `size` [width, height] in pixels, x to the right, y down; `background`; `objects`, drawn in their order; `program`, one step. Beside them, each optional: `emitters`, `look`, `world`. "
         "Every moment is a function of the document and the time. Names are lowercase letters, digits, - and _; colours \"#rrggbb\" or \"#rrggbbaa\"; angles degrees; times seconds.",
         R"json("objects": [{"id": "ball", "shape": {"circle": 24}, "fill": "#ff8a3d", "at": [120, 160]}], "program": {"do": "move_to", "object": "ball", "to": [360, 160], "duration": 1})json"},
+    FormatPart{"film", "what holds a film together: found by looking at films side by side, not known",
+        "One light goes through it — a lamp, `glow` and `reach` — and things answer: letters, points, the air (`look`). A stage in space has a ground, a faint second `cloud` on a low `surface`: what stands on it stands. "
+        "The subject is large: a figure two thirds of the stage high, a word over half of it wide, nothing cut by an edge. A colour says one thing: the term θ in the colour of what is θ (`\\textcolor`), its lines in the picture too. "
+        "A strike is three things: what comes before it, the contact (squashed, a flash, sparks), and what it moves a few frames later. What changes has a shape at every moment: draw the moments between (`document render --at`), five to a change, not its ends. "
+        "The next scene begins in what is left of the last: no empty stage between. A beat still before the next; the last picture held a second.",
+        ""},
     FormatPart{"shapes", "what an object is: rect, circle, ellipse, polygon, star, path, text, formula, graph",
         "One key says the shape, about the object's own origin, which stands `at` [x, y]. `rect` [w, h], or {\"size\", \"radius\"}; `circle` r; `ellipse` [rx, ry]; `polygon` its points; `star` {\"points\", \"outer\", \"inner\"}; "
-        "`path` SVG path data; `formula` {\"latex\", \"size\"}, its origin the start of its baseline; `graph` functions of x on axes, its origin the top left. An object may have `rotation` (degrees), `scale`, `stroke`; "
+        "`path` SVG path data; `formula` {\"latex\", \"size\"}, its origin the start of its baseline, a term in a colour of its own by `\\textcolor{#ff8a3d}{\\theta}`; `graph` functions of x on axes, its origin the top left. An object may have `rotation` (degrees), `scale`, `stroke`; "
         "`hidden`: drawn only while a step moves it, as a morph's target is; `pinned`: `view_to` does not move it.",
         R"json("objects": [{"id": "card", "shape": {"rect": {"size": [160, 90], "radius": 12}}, "fill": "#223", "stroke": {"color": "#8af", "width": 2}, "at": [120, 80], "rotation": 5},
   {"id": "oval", "shape": {"ellipse": [40, 20]}, "fill": "#4c8"}, {"id": "arrow", "shape": {"polygon": [[0, -10], [20, 0], [0, 10]]}, "fill": "#fff"},
   {"id": "star", "shape": {"star": {"points": 5, "outer": 30, "inner": 13}}, "fill": "#fc4"}, {"id": "tick", "shape": {"path": "M0 0L10 12L30 -14"}, "stroke": {"color": "#4c8", "width": 5}},
-  {"id": "euler", "shape": {"formula": {"latex": "e^{i\\pi}+1=0", "size": 48}}, "fill": "#fff"},
+  {"id": "euler", "shape": {"formula": {"latex": "\\textcolor{#ff8a3d}{e^{i\\pi}}+1=0", "size": 48}}, "fill": "#fff"},
   {"id": "plot", "shape": {"graph": {"x": [-4, 4, 1], "y": [-1, 1, 1], "size": [300, 120], "functions": [{"y": "sin(x)", "color": "#fc4"}]}}, "stroke": {"color": "#888", "width": 1}}],
   "program": {"do": "wait", "duration": 1})json"},
     FormatPart{"text", "words, whole or a letter at a time",

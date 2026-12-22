@@ -174,6 +174,22 @@ View Inspector::view() {
                                      std::vector<Element> out;
                                      if (const Value* p = self->stats.get().get("phases_mean_ms"); p && p->map())
                                          for (const auto& [k, v] : *p->map()) out.push_back(field(k, number(&v, " ms", 3)));
+                                     // As the display showed them where its rate was asked for, and the slowest with what they came of (D-402).
+                                     if (const Value* shown = self->stats.get().get("shown"); shown && shown->map()) {
+                                         out.push_back(heading("as shown"));
+                                         out.push_back(field("average", number(shown->get("average_fps"), " a second")));
+                                         out.push_back(field("1% low", shown->get("low_1_fps") ? number(shown->get("low_1_fps"), " a second") : std::string("too few frames")));
+                                         out.push_back(field("missed", std::format("{} of {} refreshes, {} in a row at most", number(shown->get("missed"), "", 0), number(shown->get("frames"), "", 0),
+                                                                                   number(shown->get("missed_in_a_row"), "", 0))));
+                                     }
+                                     if (const Value* slowest = self->stats.get().get("slowest"); slowest && slowest->list() && !slowest->list()->empty()) {
+                                         out.push_back(heading("the slowest"));
+                                         for (const Value& frame : *slowest->list())
+                                             out.push_back(field(std::format("#{}", number(frame.get("frame"), "", 0)),
+                                                                 std::format("{}  ·  {}{}", frame.get("interval_ms") ? number(frame.get("interval_ms"), " ms after the last") : number(frame.get("cost_ms"), " ms"),
+                                                                             frame.get("reason") ? text_of(*frame.get("reason")) : std::string("no motion"),
+                                                                             frame.get("cause") ? std::format("  ·  input {}", number(frame.get("cause"), "", 0)) : std::string())));
+                                     }
                                      return out;
                                  }),
                              });

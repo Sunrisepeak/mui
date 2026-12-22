@@ -83,7 +83,7 @@ void Inspector::poll() {
     if (connection_.connected() && pending_ == 0) {
         auto answered = [this] { --pending_; };
         pending_ = 4;
-        Value s = request("stats");
+        Value s = request("frames");
         s.set("history", std::int64_t{120});
         connection_.call(s, [this, answered](std::vector<Value> r) {
             if (const Value* d = data_of(r)) stats.set(*d);

@@ -403,6 +403,31 @@ struct FrameRing {
     [[nodiscard]] const FrameStats& back() const noexcept { return (*this)[count - 1]; }
 };
 
+// What `Runtime::frame_pacing` and `slow_frames` answer from: written once a frame shown, of a fixed size, read when asked.
+struct FrameWatch {
+    static constexpr std::size_t kept = 2400, slowest_kept = 16;
+    struct Slow {
+        std::uint64_t        number = 0, cause = 0;
+        seconds              at{0};
+        double               interval_ms = 0, cost_ms = -1;
+        std::size_t          missed = 0;
+        std::array<char, 40> reason{};
+        FrameStats           stats;
+        [[nodiscard]] double slowness() const noexcept { return std::max(interval_ms, cost_ms); }
+    };
+    std::array<float, kept>          intervals{};  // milliseconds, a ring
+    std::size_t                      next = 0, count = 0;
+    std::array<Slow, slowest_kept>   slowest{};
+    std::size_t                      slow_count = 0;
+    std::uint64_t                    shown = 0, stretches = 0;
+    double                           longest_at_start = 0;
+    std::size_t                      missed_at_start = 0;
+    std::optional<seconds>           last, stretch;  // the frame before; when the stretch it is in began (none: frames were not wanted)
+
+    // `every`: seconds between the frames asked for as this one is shown (0: none is wanted after it); `refresh`: the display's.
+    void push(Slow frame, double every, double refresh) noexcept;
+};
+
 struct Runtime::Impl {
     Runtime&                              self;
     RuntimeOptions                        options;
@@ -611,6 +636,7 @@ struct Runtime::Impl {
     FrameStats                  stats;
     FrameRing                   history;
     ShownFrames                 shown;     // the frames the host showed (frame_shown)
+    FrameWatch                  watch;     // … how evenly, and the slowest
     std::string                 renderer;  // who draws them, as the host says
     // Who gives the input being handled when it is not the person at the
     // machine (set_input_actor): what it does is theirs, and decided as

@@ -1,6 +1,7 @@
 module omui.agent;
 
 import std;
+import mlibs.stats;
 import mlibs.error;
 import omui.core;
 import omui.view;
@@ -1054,7 +1055,7 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
         }
         return e.data(runtime_.inspect(n)).result(spec::exit_code::success);
     }
-    if (op == "stats") {
+    if (op == "frames") {
         const auto frames = runtime_.frame_history();
         Value d;
         d.set("frames", static_cast<std::int64_t>(frames.size()));
@@ -1068,12 +1069,8 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
                                     {&mean.bounds, f.timings.bounds}, {&mean.paint, f.timings.paint}, {&mean.total, f.timings.total}})
                     *m += x / static_cast<double>(frames.size());
             }
-            std::ranges::sort(totals);
-            auto pct = [&](double p) {
-                const auto rank = static_cast<std::size_t>(std::ceil(p / 100.0 * static_cast<double>(totals.size())));
-                return totals[std::clamp<std::size_t>(rank, 1, totals.size()) - 1];
-            };
-            d.set("mean_ms", mean.total).set("p50_ms", pct(50)).set("p95_ms", pct(95)).set("p99_ms", pct(99)).set("max_ms", totals.back());
+            const mlibs::stats::Summary all = mlibs::stats::summary(std::move(totals));
+            d.set("mean_ms", mean.total).set("p50_ms", all.p50).set("p95_ms", all.p95).set("p99_ms", all.p99).set("max_ms", all.max);
             Value phases;
             phases.set("timers", mean.timers).set("input", mean.input).set("regions", mean.regions).set("animations", mean.animations);
             phases.set("layout", mean.layout).set("bounds", mean.bounds).set("paint", mean.paint);
@@ -1098,6 +1095,32 @@ Envelope Protocol::handle(const Value& req, const Value& re, const Reply& reply,
                 d.set("history", Value(std::move(recent)));
             }
         }
+        // As a display showed them, where frames were wanted at its rate without a pause.
+        if (const FramePacing pacing = runtime_.frame_pacing(); pacing.stretches > 0) {
+            const mlibs::stats::Pacing& steady = pacing.steady;
+            const auto count = [](std::size_t value) { return static_cast<std::int64_t>(value); };
+            Value shown;
+            shown.set("refresh_hz", steady.refresh).set("frames", count(steady.intervals)).set("average_fps", steady.average);
+            if (steady.low1) shown.set("low_1_fps", *steady.low1);
+            shown.set("p99_ms", steady.p99_ms).set("longest_ms", steady.worst_ms).set("missed", count(steady.missed)).set("missed_in_a_row", count(steady.missed_in_a_row));
+            shown.set("stretches", static_cast<std::int64_t>(pacing.stretches));
+            shown.set("at_start", Value{}.set("longest_ms", pacing.longest_at_start_ms).set("missed", count(pacing.missed_at_start)));
+            d.set("shown", std::move(shown));
+        }
+        Value::List slowest;
+        const auto most = static_cast<std::size_t>(req.get("slowest") ? std::clamp<std::int64_t>(req.get("slowest")->as_int(5), 0, 16) : 5);
+        for (const SlowFrame& frame : runtime_.slow_frames() | std::views::take(most)) {
+            Value one;
+            one.set("frame", static_cast<std::int64_t>(frame.number)).set("at", frame.at.count());
+            if (frame.interval_ms > 0) one.set("interval_ms", frame.interval_ms).set("missed", static_cast<std::int64_t>(frame.missed));
+            if (frame.cost_ms >= 0) one.set("cost_ms", frame.cost_ms);
+            one.set("work_ms", frame.stats.timings.total).set("layout_ms", frame.stats.timings.layout).set("paint_ms", frame.stats.timings.paint);
+            one.set("laid_out", static_cast<std::int64_t>(frame.stats.laid_out)).set("painted", static_cast<std::int64_t>(frame.stats.painted));
+            if (!frame.reason.empty()) one.set("reason", frame.reason);
+            if (frame.cause > 0) one.set("cause", static_cast<std::int64_t>(frame.cause));  // ui.explain {cause}
+            slowest.push_back(std::move(one));
+        }
+        if (!slowest.empty()) d.set("slowest", Value(std::move(slowest)));
         return e.data(std::move(d)).result(spec::exit_code::success);
     }
     if (op == "profile") {

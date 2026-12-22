@@ -23,6 +23,7 @@ import mlibs.rhi;
 import mlibs.pipeline;
 import mlibs.text;
 import mlibs.compose;
+import mlibs.stats;
 import :element;
 import :theme;
 import :error;
@@ -203,6 +204,26 @@ struct FrameStats {
     FrameTimings timings;
 };
 
+
+// A frame that came late or cost much, kept with what was going on (D-402).
+struct SlowFrame {
+    std::uint64_t number = 0;       // among the frames shown, from 1
+    seconds       at{0};
+    double        interval_ms = 0;  // since the frame shown before it, where frames were wanted all the while (0: the first of a stretch)
+    std::size_t   missed = 0;       // refreshes in it that showed no new frame
+    double        cost_ms = -1;     // what it cost the host, from taking the input to presenting it (negative: not measured)
+    std::uint64_t cause = 0;        // the input event it came of, or the last before it (`interactions`, ui.explain); 0: none yet
+    std::string   reason;           // what asked for frames as it was made ("animation", "camera" …)
+    FrameStats    stats;
+};
+// The frames shown where the display's rate was asked for without a pause: the last 2,400 of them. A stretch's first half
+// second — what is made the first time it is used — is told apart.
+struct FramePacing {
+    mlibs::stats::Pacing steady;
+    std::uint64_t        stretches = 0;
+    double               longest_at_start_ms = 0;
+    std::size_t          missed_at_start = 0;
+};
 
 struct FrameOutput {
     const mrender::DisplayList* list = nullptr;  // the runtime's list, valid until the next frame
@@ -428,6 +449,10 @@ public:
     // what it cost (D-59). A frame with nothing new to show is not one.
     void frame_shown(ShownFrame f) noexcept;
     [[nodiscard]] const ShownFrames& shown_frames() const noexcept override;
+    // How evenly they came (a diagnosis made in the process, by when the host had presented each; a judgement is measured
+    // outside it), and the sixteen slowest since the runtime began, the slowest first.
+    [[nodiscard]] FramePacing frame_pacing() const;
+    [[nodiscard]] std::vector<SlowFrame> slow_frames() const;
     // Who draws the frames, as the host says ("cpu", "webgpu", "webgl", "vulkan"…).
     void set_renderer(std::string name);
     // Who gives the input of the frames that follow, when it is not the

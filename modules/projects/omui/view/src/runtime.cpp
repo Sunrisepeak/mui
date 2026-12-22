@@ -851,6 +851,9 @@ std::uint64_t Runtime::add_device_picture(std::function<std::optional<mlibs::rhi
     impl_->pictures.push_back({.handle = handle, .texture = std::move(texture)});
     return static_cast<std::uint64_t>(handle) << 32;
 }
+bool Runtime::has_device_pictures() const noexcept {
+    return std::ranges::any_of(impl_->pictures, [](const Impl::ShownPicture& one) { return static_cast<bool>(one.texture); });
+}
 std::optional<mlibs::rhi::Texture> Runtime::device_picture(std::uint64_t number) const {
     for (const Impl::ShownPicture& one : impl_->pictures)
         if (one.handle == static_cast<std::uint32_t>(number >> 32)) return one.texture ? one.texture() : std::nullopt;

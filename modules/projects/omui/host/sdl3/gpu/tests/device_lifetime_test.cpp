@@ -1,11 +1,14 @@
 // The device's lifetime, one contract (D-404): before a host's device goes, each component destroys what it made on it, in
 // the call that tells it — when a window closes with a program still holding its interface, when one window closes before
 // another, when the device is lost and another takes its place. A component that says nothing costs memory, not a crash.
+// And a window at rest hands its device back (GP5): what it shows stays, motion brings the device again.
 // On the machine's GPU (lavapipe in CI; required with OMUI_REQUIRE_GPU=1); the loss is a renderer's that says so when told.
 import std;
 import mlibs.compose;
 import mlibs.rhi;
 import mlibs.text.harfbuzz;
+import mrender.frame;
+import mrender.vector;
 import mcpplibs.os;
 import omui.core;
 import omui.host.sdl3;
@@ -33,7 +36,7 @@ mlibs::text::FontCollection& fonts() {
 struct Count {
     int made = 0, destroyed = 0, told = 0;
 };
-Count careful, silent;
+Count careful, silent, held;
 
 // Draws itself on the host's device, where there is one, into a texture of its own: orange; green without a device.
 struct Painted {
@@ -81,12 +84,69 @@ struct Silent : Painted {
     Silent() { count = &silent; }
 };
 
+// Holds a texture on the host's device, where there is one, and draws the same orange through the list, device or not.
+struct Held {
+    static constexpr std::string_view name = "test_held";
+    mutable rhi::Device* device = nullptr;
+    mutable rhi::Texture texture{};
+    ~Held() { let_go(); }
+    void let_go() const {
+        if (!device) return;
+        device->destroy(texture), ++held.destroyed;
+        device = nullptr;
+    }
+    void device_leaves() { ++held.told, let_go(); }
+    Size measure(MeasureContext&, std::optional<float>, std::optional<float>, mlibs::layout::Available, mlibs::layout::Available) { return {40, 40}; }
+    void paint(PaintContext& ctx) const {
+        if (rhi::Device* host = ctx.services.device(); host && !device)
+            if (auto made = host->create(rhi::TextureDesc{rhi::Format::rgba8_unorm, 1, 1, rhi::TextureUsage::sampled, "held"}))
+                device = host, texture = *made, ++held.made;
+        ctx.list.fill_rect({0, 0, ctx.size.width, ctx.size.height}, mrender::Paint::solid(Color{1, 0.5f, 0, 1}));
+    }
+};
+
+// A device that says it is a GPU's, everything else its inner device's: a window the machine draws (`automatic`) lets
+// lavapipe's go, and such a window is what hands its device back.
+bool as_hardware = false;
+struct Hardware final : rhi::Device {
+    std::unique_ptr<rhi::Device> inner;
+    rhi::Caps                    said;
+    explicit Hardware(std::unique_ptr<rhi::Device> device) : inner(std::move(device)), said(inner->caps()) { said.software = false; }
+    const rhi::Caps& caps() const noexcept override { return said; }
+    void destroy(rhi::Buffer b) noexcept override { inner->destroy(b); }
+    void destroy(rhi::Texture t) noexcept override { inner->destroy(t); }
+    void destroy(rhi::Sampler s) noexcept override { inner->destroy(s); }
+    void destroy(rhi::GraphicsPipeline p) noexcept override { inner->destroy(p); }
+    void destroy(rhi::ComputePipeline p) noexcept override { inner->destroy(p); }
+    std::size_t live() const noexcept override { return inner->live(); }
+    std::optional<rhi::BufferDesc> describe(rhi::Buffer b) const noexcept override { return inner->describe(b); }
+    std::optional<rhi::TextureDesc> describe(rhi::Texture t) const noexcept override { return inner->describe(t); }
+    bool exists(rhi::Sampler s) const noexcept override { return inner->exists(s); }
+    std::optional<rhi::GraphicsPipelineInfo> describe(rhi::GraphicsPipeline p) const noexcept override { return inner->describe(p); }
+    std::optional<rhi::ComputePipelineInfo> describe(rhi::ComputePipeline p) const noexcept override { return inner->describe(p); }
+    rhi::Result<void> wait(rhi::Submission s) override { return inner->wait(s); }
+    rhi::Result<void> wait_idle() override { return inner->wait_idle(); }
+    rhi::Result<rhi::Buffer> make(const rhi::BufferDesc& d) override { return inner->create(d); }
+    rhi::Result<rhi::Texture> make(const rhi::TextureDesc& d) override { return inner->create(d); }
+    rhi::Result<rhi::Sampler> make(const rhi::SamplerDesc& d) override { return inner->create(d); }
+    rhi::Result<rhi::GraphicsPipeline> make(const rhi::GraphicsPipelineDesc& d) override { return inner->create(d); }
+    rhi::Result<rhi::ComputePipeline> make(const rhi::ComputePipelineDesc& d) override { return inner->create(d); }
+    rhi::Result<rhi::Submission> run(const rhi::CommandList& list) override { return inner->submit(list); }
+    rhi::Result<void> fetch(rhi::Texture t, rhi::Region region, std::span<std::byte> out) override { return inner->read(t, region, out); }
+    rhi::Result<void> fetch(rhi::Buffer b, std::uint32_t offset, std::span<std::byte> out) override { return inner->read(b, offset, out); }
+    rhi::Result<bool> show(rhi::Texture frame) override { return inner->present(frame); }
+};
+
 template <class C>
-View shown() {
+Element element() {
     Element made;
     made.type = &component_type<C>();
     made.id = "shown";
-    return column({.padding = 20}, {std::move(made)});
+    return made;
+}
+template <class C>
+View shown() {
+    return column({.padding = 20}, {element<C>()});
 }
 
 // The provider, with a renderer that says its device is lost when told to: once for each asked for.
@@ -103,7 +163,11 @@ struct Making final : GpuMaking {
     std::unique_ptr<GpuMaking> by;
     explicit Making(std::unique_ptr<GpuMaking> begun) : by(std::move(begun)) {}
     bool ready() const override { return by->ready(); }
-    rhi::Result<std::unique_ptr<rhi::Device>> get() override { return by->get(); }
+    rhi::Result<std::unique_ptr<rhi::Device>> get() override {
+        auto made = by->get();
+        if (made && as_hardware) return std::make_unique<Hardware>(std::move(*made));
+        return made;
+    }
     std::unique_ptr<GpuRenderer> renderer() override { return nullptr; }  // the host asks the service for one
 };
 void install() {
@@ -111,6 +175,9 @@ void install() {
         GpuService made = host::sdl3::gpu::service();
         made.name = "losing";
         made.begin = [](const GpuDeviceOptions& options) -> std::unique_ptr<GpuMaking> { return std::make_unique<Making>(host::sdl3::gpu::service().begin(options)); };
+        made.claim = [](rhi::Device& device, std::uint32_t window, bool vsync) {
+            return host::sdl3::gpu::service().claim(as_hardware ? *static_cast<Hardware&>(device).inner : device, window, vsync);
+        };
         made.renderer = [](rhi::Device& device) -> rhi::Result<std::unique_ptr<GpuRenderer>> {
             auto by = host::sdl3::gpu::service().renderer(device);
             if (!by) return std::unexpected(by.error());
@@ -154,6 +221,39 @@ mrender::raster::Rgba8 seen(DesktopWindow& window, int x = 40, int y = 40) {
     return pixels ? pixels->at(static_cast<int>(x * window.runtime().scale()), static_cast<int>(y * window.runtime().scale())) : mrender::raster::Rgba8{};
 }
 bool orange(mrender::raster::Rgba8 pixel) { return pixel.r > 250 && std::abs(pixel.g - 128) <= 2 && pixel.b < 5; }
+
+// A window the machine draws: the CPU's first frames, the device taking over, handed back after `rest` seconds.
+DesktopOptions resting(std::string app, double rest) {
+    DesktopOptions o = options(std::move(app));
+    o.renderer = DesktopOptions::Renderer::automatic;
+    o.render_driver.clear();  // the window's own framebuffer, as an application's
+    o.device_rest = rest;
+    return o;
+}
+
+// Turns that do not sleep (a window at rest has nothing to wake it) until `done`, for at most `seconds`.
+bool until(Desktop& desktop, double seconds, const std::function<bool()>& done) {
+    const auto end = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+    while (!done()) {
+        if (std::chrono::steady_clock::now() > end) return false;
+        (void)desktop.step(false);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return true;
+}
+
+// The window's device there, the CPU's first frames taken over; false where the machine has none.
+bool taken(Desktop& desktop) {
+    if (until(desktop, 20, [&] { return desktop.gpu(); })) return true;
+    if (mcpplibs::os::env::get("OMUI_REQUIRE_GPU") == "1") expect(false) << "OMUI_REQUIRE_GPU=1: no device took over";
+    else std::println("  no device took over here");
+    return false;
+}
+
+bool same(const std::expected<mrender::raster::Surface, ViewFailure>& a, const std::expected<mrender::raster::Surface, ViewFailure>& b) {
+    return a && b && a->width() == b->width() && a->height() == b->height() &&
+           std::ranges::equal(a->pixels(), b->pixels(), [](const auto& x, const auto& y) { return x.r == y.r && x.g == y.g && x.b == y.b && x.a == y.a; });
+}
 
 }  // namespace
 
@@ -221,5 +321,110 @@ static UTest cases{"host.sdl3.gpu.device", [] {
             expect(eq(silent.destroyed, 0)) << "it was not told, and still has it";
         }
         expect(eq(silent.destroyed, 1)) << "destroyed with its interface, on a device that is still there";
+    };
+
+    "a window at rest hands its device back: what is on screen stays, a component is told first, and motion brings the device again"_test = [] {
+        as_hardware = true;
+        held = {};
+        Desktop desktop(resting("device-rest", 0.3));
+        if (!there(desktop.open())) return;
+        auto colour = signal(std::string("#2563eb"));
+        desktop.mount("main", column({.padding = 20, .gap = 8},
+                                     {element<Held>(), text({.id = "hello", .text = "At rest"}),
+                                      box({.id = "swatch", .width = 40, .height = 40,
+                                           .background = Prop<Fill>(Source{std::nullopt, [colour] { return Value(colour.get()); }, {}}), .radius = 8})}));
+        if (!taken(desktop)) return;
+        // Drawn by the device.
+        colour.set("#dc2626");
+        (void)desktop.step(false);
+        colour.set("#2563eb");
+        (void)desktop.step(false);
+        const auto on_device = desktop.window_pixels();
+        expect(fatal(on_device.has_value())) << (on_device ? "" : on_device.error().text());
+        expect(eq(held.made, 1) && eq(held.told, 0)) << held.made << " made, " << held.told << " told";
+        const std::size_t shown_by_then = desktop.frames_shown();
+        // The loop asleep: it wakes itself for the rest. (The other thread only ends the wait if it does not.)
+        const auto rested = std::chrono::steady_clock::now();
+        std::jthread guard([&](std::stop_token stop) {
+            for (int tenth = 0; tenth < 100 && !stop.stop_requested(); ++tenth) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            if (!stop.stop_requested()) desktop.wake();
+        });
+        while (desktop.gpu() && std::chrono::steady_clock::now() - rested < std::chrono::seconds(9)) (void)desktop.step(true);
+        const double after = std::chrono::duration<double>(std::chrono::steady_clock::now() - rested).count();
+        guard.request_stop();
+        expect(fatal(!desktop.gpu())) << "the device handed back";
+        expect(lt(after, 5.0)) << std::format("after {:.2f} s", after);
+        std::println("  handed back {:.2f} s after the last change (rest 0.3 s)", after);
+        expect(eq(held.told, 1) && eq(held.destroyed, 1)) << held.told << " told, " << held.destroyed << " destroyed";
+        expect(same(desktop.window_pixels(), on_device)) << "the same picture, now in the window's framebuffer";
+        expect(eq(desktop.frames_shown(), shown_by_then)) << "nothing drawn as a new frame";
+        expect(until(desktop, 1, [] { return false; }) == false);
+        expect(!desktop.gpu() && !desktop.gpu_pending()) << "nothing begins it again while it rests";
+        // Motion: the CPU draws at once, the device is begun again and takes over.
+        {
+            auto lease = desktop.runtime().demand_frames({.min_hz = 60, .max_hz = 60, .preferred_hz = 60, .reason = "test"});
+            bool red = false;
+            const bool back = until(desktop, 20, [&] {
+                red = !red;
+                colour.set(red ? "#dc2626" : "#16a34a");
+                return desktop.gpu();
+            });
+            expect(back) << "the device is made again";
+            expect(gt(desktop.frames_shown(), shown_by_then)) << "the CPU drew meanwhile";
+        }
+        colour.set("#2563eb");
+        (void)desktop.step(false);
+        (void)desktop.step(false);
+        expect(eq(held.made, 2)) << held.made;
+        expect(same(desktop.window_pixels(), on_device)) << "and draws the same picture";
+    };
+
+    "a window that keeps moving keeps its device; changes a quarter second and more apart are rest, and do not bring it back"_test = [] {
+        as_hardware = true;
+        held = {};
+        Desktop desktop(resting("device-rest-moving", 0.5));
+        if (!there(desktop.open())) return;
+        auto colour = signal(std::string("#2563eb"));
+        desktop.mount("main", column({.padding = 20}, {box({.id = "swatch", .width = 40, .height = 40,
+                                                            .background = Prop<Fill>(Source{std::nullopt, [colour] { return Value(colour.get()); }, {}})})}));
+        if (!taken(desktop)) return;
+        bool red = false;
+        const auto change = [&] {
+            red = !red;
+            colour.set(red ? "#dc2626" : "#2563eb");
+        };
+        {
+            auto lease = desktop.runtime().demand_frames({.min_hz = 60, .max_hz = 60, .preferred_hz = 60, .reason = "test"});
+            (void)until(desktop, 1.5, [&] { return change(), false; });
+            expect(desktop.gpu()) << "moving for three times its rest, it keeps it";
+        }
+        (void)desktop.step(false);
+        // As a caret blinks: a change each 0.4 s.
+        auto last = std::chrono::steady_clock::now();
+        const bool back = until(desktop, 10, [&] {
+            if (std::chrono::steady_clock::now() - last > std::chrono::milliseconds(400)) change(), last = std::chrono::steady_clock::now();
+            return !desktop.gpu();
+        });
+        expect(fatal(back)) << "handed back while it blinks";
+        const std::size_t shown_then = desktop.frames_shown();
+        (void)until(desktop, 2, [&] {
+            if (std::chrono::steady_clock::now() - last > std::chrono::milliseconds(400)) change(), last = std::chrono::steady_clock::now();
+            return false;
+        });
+        expect(!desktop.gpu() && !desktop.gpu_pending()) << "a blink brings no device";
+        expect(gt(desktop.frames_shown(), shown_then + 2)) << "drawn by the CPU";
+    };
+
+    "a window showing a picture drawn on the device keeps its device at rest"_test = [] {
+        as_hardware = true;
+        careful = {};
+        Desktop desktop(resting("device-rest-picture", 0.2));
+        if (!there(desktop.open())) return;
+        desktop.mount("main", shown<Careful>());
+        if (!taken(desktop)) return;
+        (void)until(desktop, 1.5, [] { return false; });
+        expect(desktop.gpu()) << "the picture is the device's";
+        expect(eq(careful.told, 0)) << careful.told;
+        expect(orange(seen(desktop.main())));
     };
 }};

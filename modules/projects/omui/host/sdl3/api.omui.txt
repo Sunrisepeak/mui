@@ -32,6 +32,7 @@ namespace omui {
     Renderer renderer = Renderer::automatic;
     enum class DeviceWhen : std::uint8_t { needed, first_frame };
     DeviceWhen device_when = DeviceWhen::needed;
+    double device_rest = 3.0;
     bool time_device = false;
     std::string vulkan_library;
     std::filesystem::path effects;

@@ -314,6 +314,13 @@ struct DesktopWindow::Impl final : WindowHost {
     std::array<std::chrono::steady_clock::time_point, 3> lost_at{};    // the last three
     std::uint32_t                            gpu_w = 0, gpu_h = 0;
     std::unique_ptr<GpuEffects>                       effects;  // the GPU path's (gpu_slot)
+    // GP5: the device handed back at rest (DesktopOptions::device_rest).
+    std::chrono::steady_clock::time_point    stirred{};        // the last turn it was not at rest
+    std::chrono::steady_clock::time_point    changed_at{};     // the last change shown
+    std::chrono::steady_clock::time_point    released_at{};    // the device last handed back
+    double                                   rest = 0;         // seconds of rest before the device goes
+    bool                                     handed_back = false;  // handed back, and not begun again since
+    std::uint64_t                            kept_for = 0;     // the picture the CPU was too slow to take over
 
     // What the program asked of motion, before the system's (the host reads the system's: follow_system).
     bool                                     program_reduce_motion = false;
@@ -494,6 +501,7 @@ struct DesktopWindow::Impl final : WindowHost {
         runtime->set_on_device(true);
         runtime->set_device(device.get());
         tell_renderer();
+        stirred = std::chrono::steady_clock::now();
         debug("the GPU took over from the CPU after {} frames", frames_shown);
     }
 
@@ -587,6 +595,7 @@ struct DesktopWindow::Impl final : WindowHost {
         warn("{}: the GPU device was lost ({}); {}", where, why, again ? "another is made" : "three times in a minute: no other is made");
         drop_device();
         shown = 0;
+        handed_back = false;
         cpu_on_screen = false;
         ready_at.reset();
         if (cpu_first && platform::take_framebuffer(*window)) {
@@ -618,6 +627,71 @@ struct DesktopWindow::Impl final : WindowHost {
         return out;
     }
 
+    // GP5: whether the window may hand its device back once it has rested (DesktopOptions::device_rest says which may).
+    [[nodiscard]] bool may_release() {
+        return options.device_rest > 0 && cpu_first && gpu && !taking_over && !closed_at && shown != kept_for && window &&
+               !platform::transparent(*window) && !runtime->has_device_pictures();
+    }
+
+    // GP5: the device handed back, the window left as it is. The CPU draws the list once first, as its frames after the
+    // rest will: that says what they cost — more than two of the display's refreshes and the device stays, for this
+    // picture — and tells the damage tracker what is on screen, so the next change draws the rows it touches. The
+    // picture itself is the device's, read back into the CPU's frame and shown in the window's own framebuffer.
+    void release_at_rest(double display_hz) {
+        stirred = std::chrono::steady_clock::now();  // whatever follows, not asked again before another rest
+        const mrender::DisplayList& list = runtime->display_list();
+        if (mrender::frame_key(list, runtime->images()) != shown) return;  // not yet what is on screen
+        const float scale = runtime->scale();
+        const int width = static_cast<int>(std::lround(runtime->size().width * scale));
+        const int height = static_cast<int>(std::lround(runtime->size().height * scale));
+        mlibs::trace::Span span("device.release", "host");
+        mrender::raster::Surface drawn(width, height);
+        mrender::DamageTracker tracked;
+        const auto drawing = std::chrono::steady_clock::now();
+        {
+            mlibs::trace::Span tried("device.release.draw", "host");
+            static_cast<void>(draw_cpu(list, scale, drawn, tracked, false));
+        }
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - drawing).count();
+        const double refresh = 1000.0 / (display_hz > 0 ? display_hz : 60.0);
+        if (ms > 2 * refresh) {
+            kept_for = shown;
+            debug("desktop: the window keeps its GPU device at rest: the CPU takes {:.1f} ms for its frame", ms);
+            return;
+        }
+        std::optional<mlibs::trace::Span> reading{std::in_place, "device.release.read", "host"};
+        auto seen = pixels();
+        reading.reset();
+        if (!seen || seen->width() != width || seen->height() != height) return;
+        std::optional<mlibs::trace::Span> dropping{std::in_place, "device.release.drop", "host"};
+        drop_device();
+        dropping.reset();
+        if (!platform::take_framebuffer(*window)) {
+            warn("the window's framebuffer cannot be had again: the GPU device is made again");
+            shown = 0;
+            if (const auto made = open_gpu(); !made) error("no GPU device for the window: {}", made.error());
+            return;
+        }
+        frame = std::move(*seen);
+        damage = std::move(tracked);
+        {
+            mlibs::trace::Span shown_again("device.release.present", "host");
+            platform::present(*window, frame);
+        }
+        runtime->set_renderer("cpu");  // the interface draws what it drew: lists stay lists, the machine's tier stays
+        cpu_frame_ms = ms;
+        cpu_on_screen = false;
+        taking_over = true;
+        handed_back = true;
+        device_needed = false;
+        ready_at.reset();
+        over_budget = {};
+        motion_frames = 0;
+        released_at = stirred;
+        mlibs::trace::mark("device.released", "host");
+        debug("desktop: the window handed its GPU device back after {:.1f} s at rest", rest);
+    }
+
     // UI10: whether the frame just shown by the CPU says the window needs its device. A frame in motion has half the
     // display's interval (4.2 ms at 120 Hz) for the CPU to draw and show it: D-187 holds the whole frame to the
     // interval, the rest is the runtime's own work. Three of the last ten frames in motion above that: the device is
@@ -627,6 +701,10 @@ struct DesktopWindow::Impl final : WindowHost {
     // load as much as the window's. A window at rest, or one whose changes are small, never needs it.
     void weigh_cpu_frame(bool in_motion, double display_hz) {
         if (device_needed) return;
+        if (handed_back) {  // GP5: after a rest only motion asks for the device again, by the rules below
+            if (!in_motion) return;
+            if (options.device_when == DesktopOptions::DeviceWhen::first_frame) return need_device("it moves again");
+        }
         const double budget = 0.5 * 1000.0 / (display_hz > 0 ? display_hz : 60.0);
         // A window of a megapixel or more sends 4 MB and more to the display with every full redraw (a scroll, a resize,
         // a page): 4.4–18.9 ms for 7.8 MB on this machine's X server, more than a 120 Hz frame's whole budget. Its
@@ -663,19 +741,9 @@ struct DesktopWindow::Impl final : WindowHost {
         if (frame.width() != w || frame.height() != hgt) frame = mrender::raster::Surface(w, hgt);
         {
             mlibs::trace::Span span("render", "host");
-            const mrender::Resources resources{&runtime->images(), glyphs.get()};
-            // Only the rows the new list can change: the same bytes as a full render.
-            const auto rows = damage.update(list, w, hgt, scale, resources);
-            changed_rows = rows;
-            const mrender::FrameLayer ui_layer{.name = "ui", .list = &list, .resources = resources, .scale = scale};
-            mrender::FrameOptions how;
-            how.background = options.background;
-            how.rows = rows;
             // In bands at once — but not the first frames of a window the device takes over (UI9): the pool's threads
             // would stay for frames the CPU no longer draws.
-            if (options.parallel_raster && !taking_over) how.parallel = &raster_parallel();
-            how.external = [this](std::uint64_t number) { return runtime->picture(number); };  // a world in a viewport
-            if (!rows.empty()) (void)composed.render({&ui_layer, 1}, frame, how);
+            changed_rows = draw_cpu(list, scale, frame, damage, options.parallel_raster && !taking_over);
         }
         {
             mlibs::trace::Span span("present", "host");
@@ -686,6 +754,22 @@ struct DesktopWindow::Impl final : WindowHost {
         shown = h;
         ++frames_shown;
         cpu_frame_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - drawing).count();
+    }
+
+    // The list drawn on the CPU into `into`: only the rows `tracked` says it can change, the same bytes as a full
+    // render (all of them the first time). Answers those rows.
+    std::span<const mrender::RowSpan> draw_cpu(const mrender::DisplayList& list, float scale, mrender::raster::Surface& into,
+                                               mrender::DamageTracker& tracked, bool parallel) {
+        const mrender::Resources resources{&runtime->images(), glyphs.get()};
+        const auto rows = tracked.update(list, into.width(), into.height(), scale, resources);
+        const mrender::FrameLayer ui_layer{.name = "ui", .list = &list, .resources = resources, .scale = scale};
+        mrender::FrameOptions how;
+        how.background = options.background;
+        how.rows = rows;
+        if (parallel) how.parallel = &raster_parallel();
+        how.external = [this](std::uint64_t number) { return runtime->picture(number); };  // a world in a viewport
+        if (!rows.empty()) (void)composed.render({&ui_layer, 1}, into, how);
+        return rows;
     }
 
     // A picture a component shows from elsewhere (Services::add_picture: a world in a viewport), as a texture of
@@ -1090,6 +1174,8 @@ std::expected<void, ViewFailure> DesktopWindow::open() {
         d.prefer();
     }
     // Who draws, and the machine's tier (told again when a device takes over); the governor on: these frames are a person's.
+    d.rest = d.options.device_rest;
+    d.stirred = std::chrono::steady_clock::now();
     d.tell_renderer();
     d.runtime->set_governor(true);
     d.runtime->queue().on_post([] { platform::wake(); });  // what another thread brings is taken now, not when something else moves
@@ -1306,6 +1392,12 @@ Plan plan_of(DesktopWindow::Impl& d, bool wait) {
     // A device that was ready while input came waits for the next rest (UI9): a wait for an event alone would not
     // come back to take it, so the loop looks again soon.
     if (sleep && d.taking_over && d.ready_at) timeout = std::min(timeout.value_or(std::chrono::milliseconds(50)), std::chrono::milliseconds(50));
+    // A device the window may hand back (GP5): the loop looks again when the rest is long enough.
+    if (sleep && d.may_release()) {
+        const auto due = d.stirred + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(d.rest));
+        const auto left = std::chrono::ceil<std::chrono::milliseconds>(std::max(std::chrono::steady_clock::duration::zero(), due - std::chrono::steady_clock::now()));
+        timeout = std::min(timeout.value_or(left), left);
+    }
     plan.sleep = sleep;
     plan.timeout = timeout;
     return plan;
@@ -1336,6 +1428,9 @@ void turn(DesktopWindow::Impl& d, platform::Polled& polled, bool was_idle, const
         given = d.endpoint.take_input();
         if (given) polled.events.insert(polled.events.end(), std::make_move_iterator(given->events.begin()), std::make_move_iterator(given->events.end()));
     }
+    // At rest (GP5): no input, no motion wanted, and no change shown sooner than a quarter second after the one before.
+    if (const auto now = std::chrono::steady_clock::now(); !polled.events.empty() || !d.idle) d.stirred = now;
+    else if (d.may_release() && now - d.stirred >= std::chrono::duration<double>(d.rest)) d.release_at_rest(display);
     // A window with nothing to do is let alone while others move (an idle window's frame is a frame for nothing); one
     // that is the only window, or stepped by hand, or served to assistive technology, runs one each turn.
     const bool due = d.runtime->next_timer() && *d.runtime->next_timer() <= d.runtime->now();
@@ -1399,6 +1494,14 @@ void turn(DesktopWindow::Impl& d, platform::Polled& polled, bool was_idle, const
     }
     if (out.failure.empty()) d.show();
     d.showed = d.frames_shown != before;
+    // Changes shown one soon after another are motion (a caret's blink and a clock's seconds are not).
+    bool quick = false;
+    if (d.frames_shown != before) {
+        const auto now = std::chrono::steady_clock::now();
+        quick = now - d.changed_at < std::chrono::milliseconds(250);
+        d.changed_at = now;
+        if (quick) d.stirred = now;
+    }
     // A frame shown: when, and what it cost from taking the input to presenting it (D-59).
     if (d.frames_shown != before)
         d.runtime->frame_shown({d.runtime->clock().now(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), std::exchange(d.device_ms, -1)});
@@ -1406,13 +1509,20 @@ void turn(DesktopWindow::Impl& d, platform::Polled& polled, bool was_idle, const
     platform::cursor(*d.window, d.runtime->cursor());
     d.idle = !out.animating && out.demand.idle() && !d.closed_at;
     // The device begun off the first frame's path (UI9): once the window needs it (UI10, `needed`: what the CPU's
-    // frames cost says so), or once the first frame is shown (`first_frame`).
+    // frames cost says so), or once the first frame is shown (`first_frame`). One handed back at rest (GP5) is begun
+    // again as `needed` says, and only by motion.
     if (d.taking_over && !d.making && d.frames_shown > 0) {
-        if (d.frames_shown != before && !d.gpu) d.weigh_cpu_frame(!was_idle, display);
-        if (d.device_needed || d.options.device_when == DesktopOptions::DeviceWhen::first_frame)
+        if (d.frames_shown != before && !d.gpu) d.weigh_cpu_frame(!was_idle || (d.handed_back && quick), display);
+        if (d.device_needed || (d.options.device_when == DesktopOptions::DeviceWhen::first_frame && !d.handed_back))
             if (const GpuService* service = mlibs::compose::process().get(gpu_slot)) {
                 mlibs::trace::Span begun("device.begin", "host");
                 d.making = service->begin(d.device_options);
+                if (d.handed_back) {
+                    // Wanted again soon after it went: the next rest is twice as long, up to ten times the first.
+                    const bool soon = std::chrono::steady_clock::now() - d.released_at < std::chrono::duration<double>(10 * d.options.device_rest);
+                    d.rest = soon ? std::min(2 * d.rest, 10 * d.options.device_rest) : d.options.device_rest;
+                    d.handed_back = false;
+                }
             }
     }
 }

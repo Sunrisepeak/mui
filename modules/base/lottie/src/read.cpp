@@ -524,7 +524,8 @@ public:
     static constexpr int most_groups = 64;
     int groups_ = 0;  // the groups open as a shape is read
 
-    std::optional<Shape> shape(const Node& node) {
+    // What every shape says of itself.
+    std::optional<Shape> named_shape(const Node& node) {
         if (!object(node, "a shape"))
             return std::nullopt;
         Shape out;
@@ -538,6 +539,51 @@ public:
         out.hidden = node["hd"].boolean().value_or(false);
         if (node["hd"] && !node["hd"].is_boolean())
             problem(node["hd"], "`hd` (hidden) is a boolean");
+        return out;
+    }
+    // Every other key, kept as it is written.
+    static void rest_of(const Node& node, std::span<const std::string_view> known, Shape& out) {
+        for (const auto& [key, member] : node.members())
+            if (!std::ranges::contains(known, std::string_view(key)))
+                out.extra.members.emplace_back(key, member.dump());
+    }
+
+    std::optional<Shape> shape(const Node& node) {
+        return node["ty"].text() == "gr" ? group(node) : figure(node);
+    }
+
+    // A group: shapes in a shape, so in few words — the frames of this function are what a deep file takes of the stack.
+    // A file from elsewhere may nest without end, and a thread's stack may be 512 KB.
+    std::optional<Shape> group(const Node& node) {
+        if (groups_ == most_groups) {
+            problem(node, std::format("groups nest {} deep at most", most_groups));
+            return std::nullopt;
+        }
+        auto out = std::make_unique<std::optional<Shape>>(named_shape(node));
+        if (!*out)
+            return std::nullopt;
+        auto made = std::make_unique<Group>();
+        if (const Node count = node["np"])
+            made->property_count = number(count, "`np` (the number of properties)");
+        if (const Node items = node["it"]) {
+            ++groups_;
+            auto children = shapes(items, "a group's items");
+            --groups_;
+            if (!children)
+                return std::nullopt;
+            made->items = std::move(*children);
+        }
+        constexpr std::array<std::string_view, 5> known{"ty", "nm", "hd", "np", "it"};
+        rest_of(node, known, **out);
+        (*out)->kind = std::move(*made);
+        return std::move(*out);
+    }
+
+    std::optional<Shape> figure(const Node& node) {
+        auto begun = named_shape(node);
+        if (!begun)
+            return std::nullopt;
+        Shape out = std::move(*begun);
         std::vector<std::string_view> known{"ty", "nm", "hd"};
         const auto direction = [&] {
             out.direction = constant<ShapeDirection>(node["d"], "`d` (the direction)");
@@ -548,26 +594,7 @@ public:
             return required_property(node, "o", "the opacity", into);
         };
         const std::string& kind = out.type;
-        if (kind == "gr") {
-            Group group;
-            if (const Node count = node["np"])
-                group.property_count = number(count, "`np` (the number of properties)");
-            if (const Node items = node["it"]) {
-                // A file from elsewhere may nest without end, and a shape is a call on a thread's stack that may be 512 KB.
-                if (groups_ == most_groups) {
-                    problem(node, std::format("groups nest {} deep at most", most_groups));
-                    return std::nullopt;
-                }
-                ++groups_;
-                auto children = shapes(items, "a group's items");
-                --groups_;
-                if (!children)
-                    return std::nullopt;
-                group.items = std::move(*children);
-            }
-            known.insert(known.end(), {"np", "it"});
-            out.kind = std::move(group);
-        } else if (kind == "sh") {
+        if (kind == "sh") {
             Path path;
             direction();
             if (!required_property(node, "ks", "the path's bezier", path.shape))
@@ -740,9 +767,7 @@ public:
         } else {
             out.kind = UnknownShape{};
         }
-        for (const auto& [key, member] : node.members())
-            if (!std::ranges::contains(known, std::string_view(key)))
-                out.extra.members.emplace_back(key, member.dump());
+        rest_of(node, known, out);
         return out;
     }
 

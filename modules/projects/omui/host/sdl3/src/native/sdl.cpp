@@ -378,6 +378,7 @@ std::expected<WindowPtr, std::string> open(const WindowOptions& o) {
     SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (o.resizable) flags |= SDL_WINDOW_RESIZABLE;
     if (o.framework) flags |= SDL_WINDOW_BORDERLESS | SDL_WINDOW_TRANSPARENT;
+    if (!o.focusable) flags |= SDL_WINDOW_NOT_FOCUSABLE;
     const auto beside = open_at();
     const bool quiet = o.quiet || beside.has_value();
     if (quiet) SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");

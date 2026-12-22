@@ -110,6 +110,36 @@ UTest cases{"mlibs.project", [] {
         expect(std::ranges::all_of(findings, [](const auto& finding) { return !finding.fix.empty(); })) << "every finding says what to do";
     };
 
+    "the layout: entries and directories as the manifest says, code apart from data, a file found by its entry"_test = [] {
+        const auto root = temp_dir() / "film";
+        write(root / "mcpp.toml",
+              "[package]\nname = \"film\"\n[package.metadata.openmui.entries]\nfilm = \"src/film.ts\"\nteaser = \"src/film.ts#teaser\"\ngone = \"src/gone.ts\"\n"
+              "[package.metadata.openmui.directories]\nshots = { holds = \"code\", doc = \"one module a shot\" }\nboards = { holds = \"data\" }\nnotes = {}\nsrc = { holds = \"code\", doc = \"mine\" }\nempty = { holds = \"data\", doc = \"nothing yet\" }\n");
+        write(root / "src" / "film.ts", "export default 1;\nexport const teaser = 2;\n");
+        write(root / "src" / "figure.glb", "glTF");
+        write(root / "shots" / "fall.ts", "export default 3;\n");
+        write(root / "boards" / "one.webp", "RIFF");
+        write(root / "notes" / "a.md", "a\n");
+        write(root / "data" / "keys.keymap.xdef.ts", "export default {};\n");
+        write(root / "data" / "tool.ts", "export default {};\n");
+        write(root / "assets" / "sea.weba", "webm");
+        write(root / "tests" / "expected.png", "png");
+        write(root / "out" / "film.mp4", "mp4");
+        const auto read = project::read(root);
+        expect(fatal(read.has_value() && read->packages.size() == 1)) << (read ? "" : read.error());
+        const project::Package& film = read->packages.front();
+        expect(!std::ranges::contains(film.files, std::string("out/film.mp4"))) << "what is made is not a source";
+        const auto teaser = project::entry_of(film, "teaser"), direct = project::entry_of(film, "src/film.ts#teaser"), wrong = project::entry_of(film, "trailer");
+        expect(teaser && teaser->file == "src/film.ts" && teaser->value == "teaser" && direct && direct->value == "teaser");
+        expect(!wrong && wrong.error().contains("film") && wrong.error().contains("teaser")) << "refused with the entries there are";
+        expect(project::directory_of(film, "shots/fall.ts") && project::directory_of(film, "shots/fall.ts")->doc == "one module a shot" && !project::directory_of(film, "README.md"));
+        expect(project::kind_of("src/film.ts") == project::Holds::code && project::kind_of("data/keys.keymap.xdef.ts") == project::Holds::data && project::kind_of("assets/sea.weba") == project::Holds::data);
+        const auto findings = project::check(*read, std::array{project::general()});
+        const auto said = [&](std::string_view text) { return std::ranges::any_of(findings, [&](const auto& finding) { return finding.rule == "general.layout" && finding.text.contains(text); }); };
+        expect(said("the entry gone is src/gone.ts") && !said("the entry film") && said("src/ is every project's") && said("boards/ is not explained") && said("notes/ does not say what it holds") && said("empty/ is said and is not there"));
+        expect(has(findings, "general.layout", "src/figure.glb") && has(findings, "general.layout", "data/tool.ts") && !has(findings, "general.layout", "data/keys.keymap.xdef.ts") && !has(findings, "general.layout", "tests/expected.png"));
+    };
+
     "domains declared and plugins contributed: read, gathered, and held to their rules"_test = [] {
         const auto root = temp_dir() / "domains";
         write(root / "mcpp.toml", "[workspace]\nmembers = [\"film\", \"tools\", \"bad\"]\n");

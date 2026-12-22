@@ -43,6 +43,12 @@ bool is_domain_name(std::string_view name) {
     return !word_start;
 }
 
+// Material: what is looked at, listened to or drawn with, no one's text.
+bool is_material(std::string_view file) {
+    constexpr std::array<std::string_view, 16> suffixes{".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".ktx2", ".hdr", ".wav", ".ogg", ".mp3", ".weba", ".glb", ".fbx", ".mp4", ".webm"};
+    return std::ranges::any_of(suffixes, [&](std::string_view suffix) { return file.ends_with(suffix); });
+}
+
 bool is_source(std::string_view file) { return file.ends_with(".cpp") || file.ends_with(".cppm") || file.ends_with(".cc"); }
 
 }  // namespace
@@ -143,6 +149,29 @@ Profile general() {
                 out.push_back({"general.contributions", where(package, offered.file),
                                std::format("the {} contribution to {} names {}, which is not there", offered.role, offered.frontend, offered.file),
                                "name the file from the package's directory, or add it"});
+        }
+    }});
+    profile.rules.push_back({"general.layout", "entries and directories are as the manifest says; code is not among data, nor material among code", [](const Project&, const Package& package, std::vector<Finding>& out) {
+        if (package.other_repository) return;
+        constexpr std::string_view id = "general.layout";
+        for (const Entry& entry : package.entries)
+            if (!std::ranges::contains(package.files, entry.file))
+                out.push_back({std::string(id), where(package), std::format("the entry {} is {}, which is not there", entry.name, entry.file.empty() ? std::string("no file") : entry.file),
+                               "name a file from the package's directory (`film = \"src/film.ts\"`; `#teaser` for one of what it exports)"});
+        for (const Directory& own : package.directories) {
+            const auto say = [&](std::string text, std::string fix) { out.push_back({std::string(id), where(package), std::move(text), std::move(fix)}); };
+            if (std::ranges::contains(layout(), own.name, &Directory::name)) say(std::format("{}/ is every project's: what it holds is not the manifest's to say", own.name), "take it out of [package.metadata.openmui.directories], or name your directory otherwise");
+            else if (own.holds != Holds::code && own.holds != Holds::data) say(std::format("{}/ does not say what it holds", own.name), std::format("`{} = {{ holds = \"code\", doc = \"…\" }}`: code, which runs, or data", own.name));
+            else if (own.doc.empty()) say(std::format("{}/ is not explained", own.name), "say in `doc` what is in it: a tool and an agent read it from there");
+            else if (std::ranges::none_of(package.files, [&](const std::string& file) { return file.starts_with(own.name + "/"); })) say(std::format("{}/ is said and is not there", own.name), "add it, or take the line out");
+        }
+        for (const std::string& file : package.files) {
+            const Directory* in = directory_of(package, file);
+            if (!in || in->name == "tests" || in->name == "plugins") continue;  // cases stand beside what they are held to
+            if (in->holds == Holds::data && kind_of(file) == Holds::code)
+                out.push_back({std::string(id), where(package, file), std::format("code in {}/, which holds data", in->name), "move it into src/, or name a definition <name>.<kind>.xdef.ts"});
+            if (in->holds == Holds::code && is_material(file))
+                out.push_back({std::string(id), where(package, file), std::format("material in {}/, which holds code", in->name), "move it into assets/, with its source and licence"});
         }
     }});
     return profile;

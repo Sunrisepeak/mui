@@ -6,7 +6,7 @@
 //                     [--fonts Inter,NotoSansSC | all] [--fonts-dir <dir>]
 //                     [--graph <mcpp graph file>] [--background #rrggbb] [--background-dark #rrggbb] [--load eager|idle|interaction] [--no-sdk]
 //                     [--later <dir>|<suffix>|</later/mount>]… [--subset <font>=<path>,<path>…]…
-//                     [--part-program <program> --part-first <program> [--part-needs <selector>]]
+//                     [--part-program <program> --part-first <program> [--part-asked <program>] [--part-needs <selector>]]
 //
 // The package (Toy's rules, from github.com/bilibili/toy at ae156ec — its
 // skill's content checklist and toy_doctor.py — and the publishing guide's
@@ -183,6 +183,8 @@ struct ToySplit {
     // page waits for the second half before main; elsewhere the half is never fetched unless a function of it is
     // called. Empty: a half by the first screen (`lazy`).
     std::string              needs;
+    // A third part (omui.gen.part's `asked`: what serves an agent), fetched when an agent first asks. Empty: none.
+    std::filesystem::path    asked;
 };
 
 [[nodiscard]] std::expected<ToyReport, std::string> adopt_split(const ToySplit& split);

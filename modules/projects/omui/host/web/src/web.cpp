@@ -1,6 +1,7 @@
 module omui.host.web;
 
 import std;
+import meng.agent;
 import omui.core;
 import omui.view;
 import omui.semantic;
@@ -70,10 +71,17 @@ bool same(const std::optional<Rect>& a, const std::optional<Rect>& b) {
 int files_asked = 0;
 std::map<int, std::function<void(std::expected<std::string, std::string>)>> files_awaited;
 
+// A request a page without agents was sent (WebOptions::agents none): answered that nothing serves it.
+void unserved(std::string_view line, const std::function<void(std::string_view)>& reply) {
+    const auto request = meng::agent::parse_request(line);
+    meng::agent::Answer answer(reply, request ? request->re : std::string());
+    answer.fail("unsupported", "this program serves no agent");
+}
+
 }  // namespace
 
 struct Web::Impl {
-    WebOptions                               options;
+    WebOptions                               options{.agents = nullptr};  // the constructor's: no default names a factory
     std::unique_ptr<mlibs::text::FontCollection> own_fonts;
     std::unique_ptr<Runtime>                 own_runtime;
     Runtime*                                 runtime = nullptr;
@@ -111,9 +119,8 @@ struct Web::Impl {
     std::unique_ptr<DomMirror>               mirror;     // with a page
     // What answers the page's agents (window.omui, a linked agent, the page's WebMCP tools): the interface's
     // protocol and, by their operations' whole names, the runtime's other subjects — the process's session, as a
-    // desktop endpoint's. Made at the first request.
-    std::unique_ptr<agent::ProcessSession>   process;
-    agent::Protocol*                         protocol = nullptr;  // the session's own
+    // desktop endpoint's. Made at the first request, by WebOptions::agents.
+    std::unique_ptr<agent::AgentPort>        port;
     std::unique_ptr<PageStore>               page_store; // with a page that has localStorage
     struct Asked {
         page::Request::Kind                    kind = page::Request::Kind::agent;
@@ -190,35 +197,29 @@ struct Web::Impl {
         if (!native::find("store")) (void)natives::store::define();
     }
 
-    agent::ProcessSession& agents() {
-        if (!process) {
-            agent::ProtocolOptions o;
-            o.app = options.app;
-            o.default_actor = "agent:page";
-            o.input = options.agent_input;
-            o.remote = true;  // window.omui is the bus: openas decides, never the person (S-10, S-11)
-            o.capture = [this](Rect region) -> std::expected<std::vector<std::uint8_t>, ViewFailure> {
-                // The frame on the canvas, cut to the region (logical pixels).
-                const mrender::raster::Surface& f = frame;
-                const int x0 = std::clamp(static_cast<int>(std::floor(region.x * scale)), 0, f.width());
-                const int y0 = std::clamp(static_cast<int>(std::floor(region.y * scale)), 0, f.height());
-                const int x1 = std::clamp(static_cast<int>(std::ceil(region.right() * scale)), x0, f.width());
-                const int y1 = std::clamp(static_cast<int>(std::ceil(region.bottom() * scale)), y0, f.height());
-                if (x1 <= x0 || y1 <= y0) return std::unexpected(ViewFailure{ViewError::empty_region, "the region is outside the canvas (or nothing is shown yet)"});
-                mlibs::image::View v{reinterpret_cast<const std::uint8_t*>(f.row(y0) + x0), x1 - x0, y1 - y0, f.width() * 4,
-                                mlibs::image::Alpha::premultiplied};
-                auto png = mlibs::image::encode_png(v);
-                if (!png) return std::unexpected(ViewFailure{ViewError::capture_failed, std::move(png.error())});
-                return std::move(*png);
-            };
-            o.capture_svg = [this](Rect region) {
-                const mrender::Resources resources{&runtime->images(), glyphs.get()};
-                return agent::vector_capture(*runtime, resources, region, scale, std::nullopt);
-            };
-            process = std::make_unique<agent::ProcessSession>(*runtime, std::move(o));
-            protocol = &process->protocol();
-        }
-        return *process;
+    // The port to the page's agents, made now if this is the first request; none where the program has none.
+    agent::AgentPort* agents() {
+        if (port || !options.agents) return port.get();
+        agent::PageOptions o;
+        o.app = options.app;
+        o.input = options.agent_input;
+        // The frame on the canvas, cut to the region (logical pixels).
+        o.pixels = [this](Rect region) -> std::expected<mlibs::image::View, ViewFailure> {
+            const mrender::raster::Surface& f = frame;
+            const int x0 = std::clamp(static_cast<int>(std::floor(region.x * scale)), 0, f.width());
+            const int y0 = std::clamp(static_cast<int>(std::floor(region.y * scale)), 0, f.height());
+            const int x1 = std::clamp(static_cast<int>(std::ceil(region.right() * scale)), x0, f.width());
+            const int y1 = std::clamp(static_cast<int>(std::ceil(region.bottom() * scale)), y0, f.height());
+            if (x1 <= x0 || y1 <= y0) return std::unexpected(ViewFailure{ViewError::empty_region, "the region is outside the canvas (or nothing is shown yet)"});
+            return mlibs::image::View{reinterpret_cast<const std::uint8_t*>(f.row(y0) + x0), x1 - x0, y1 - y0, f.width() * 4,
+                                      mlibs::image::Alpha::premultiplied};
+        };
+        o.svg = [this](Rect region) {
+            const mrender::Resources resources{&runtime->images(), glyphs.get()};
+            return agent::vector_capture(*runtime, resources, region, scale, std::nullopt);
+        };
+        port = options.agents(*runtime, std::move(o));
+        return port.get();
     }
 
     // A request of the page's, or one synthesized: served before the frame.
@@ -254,7 +255,10 @@ struct Web::Impl {
             return;
         }
         if (kind == page::Request::Kind::agent) {
-            agents().request(text, reply);
+            if (agent::AgentPort* asked_of = agents())
+                asked_of->request(text, reply);
+            else
+                unserved(text, reply);
             return;
         }
         NodeId n = runtime->find(text);
@@ -509,8 +513,8 @@ struct Web::Impl {
         for (const Asked& a : std::exchange(asked, {})) serve(a.kind, a.text, a.reply, a.x, a.y);
         const auto agent_begin = events.size();
         std::optional<agent::AgentInput> given;
-        if (protocol) {
-            given = protocol->take_input();
+        if (port) {
+            given = port->take_input();
             if (given) events.insert(events.end(), std::make_move_iterator(given->events.begin()), std::make_move_iterator(given->events.end()));
         }
         const auto agent_end = events.size();
@@ -572,10 +576,10 @@ struct Web::Impl {
             page::set_route(runtime->route());
         }
         // An agent waiting for a condition: checked after each frame, frames until it holds or times out.
-        if (protocol) {
-            protocol->poll();
-            if (protocol->pending() > 0) woken = true;
-            if (opened && is_hidden) page::owes(given ? 1 : protocol->pending() > 0 ? 2 : 0);
+        if (port) {
+            const std::size_t owed = port->poll();
+            if (owed > 0) woken = true;
+            if (opened && is_hidden) page::owes(given ? 1 : owed > 0 ? 2 : 0);
         }
         idle = !out.animating && out.demand.idle();
         return true;
@@ -637,8 +641,7 @@ Web::~Web() {
     if (impl_->page_store && &omui::store() == impl_->page_store.get()) use_store(nullptr);
     // What the components made on the device before the device; then what reads the runtime, and an own runtime.
     Impl& d = *impl_;
-    d.protocol = nullptr;
-    d.process.reset();
+    d.port.reset();
     d.mirror.reset();
     if (d.device) d.shown_pictures.release(*d.device);
     if (d.runtime) d.runtime->set_device(nullptr);

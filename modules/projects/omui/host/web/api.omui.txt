@@ -22,6 +22,7 @@ namespace omui {
     Runtime* runtime = nullptr;
     bool agent_link = true;
     bool agent_input = true;
+    agent::PortFactory agents = &agent::make_page_port;
   };
   class Web {
     explicit Web(WebOptions options = {…});

@@ -1086,8 +1086,11 @@ addToLibrary({
 
     // ── window.omui ──
 
+    // In a program whose agent surface is a part of its own (a world's), the first request waits for it
+    // (window.omuiAsked, the page's loader) and is answered as any other; a page never asked never fetches it.
     request: function (req) {
-      var P = omuiPage;
+      var P = omuiPage, coming = window.omuiAsked && window.omuiAsked();
+      if (coming) return coming.then(function () { return P.request(req); });
       return new Promise(function (resolve) {
         var re = P.nextAgent++;
         P.agents.set(re, { records: [], resolve: resolve });

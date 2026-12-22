@@ -23,7 +23,7 @@ bool bring_from_page(std::string_view kind) noexcept { return omui_apart_bring(k
 
 int shown(const AppSpec& app, const RunOptions& o, const Prepare& prepare) {
     mlibs::apart::bring_with(&bring_from_page);
-    WebOptions w;
+    WebOptions w{.agents = app.page_agents};
     w.title = app.title;
     w.app = app.id;
     w.agent_link = o.agent;

@@ -48,6 +48,7 @@ export default defineOps({
         { name: "replay", type: "path", doc: "a replay of the design (replay@1, as design.history.export writes it): the subject `replay` beside the documents, its steps edited in the window and filmed by the development player as the page plays it", optional: true },
         { name: "png", type: "path", doc: "draw the window once, headless, into this PNG and end", optional: true },
         { name: "gpu", type: "bool", doc: "draw on the GPU (true) or the CPU (false); absent: the program's choice", optional: true },
+        { name: "no_devices", type: "bool", doc: "take no input from the system's devices: a window under test, whose pointer only the test moves", optional: true },
         { name: "position", type: "string", doc: "where the window opens, X,Y in the screen's coordinates (a second screen's origin to open there)", optional: true },
         { name: "agent_name", type: "string", doc: "the name agents reach the window by (`omui agent … NAME`); absent: the application's id", optional: true },
         { name: "agent_dir", type: "path", doc: "the directory its endpoint is in; absent: this machine's default", optional: true },

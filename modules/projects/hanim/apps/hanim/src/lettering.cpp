@@ -95,6 +95,7 @@ std::expected<std::vector<TextPiece>, std::string> lettering(const TextSpec& spe
             about = {(across.left + across.right) / 2 - origin.x, held.front()->origin.y - capitals * static_cast<float>(spec.size) / 2 - origin.y};
         }
         piece.at = {about.x, about.y};
+        piece.baseline = held.front()->origin.y - origin_of(held.front()->line).y - about.y;
         for (const auto* glyph : held) {
             const geom::Point origin = origin_of(glyph->line);
             write(piece.path, glyph->outline, glyph->size, {glyph->origin.x - origin.x - about.x, glyph->origin.y - origin.y - about.y});

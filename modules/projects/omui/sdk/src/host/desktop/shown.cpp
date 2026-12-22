@@ -30,6 +30,7 @@ int shown(const AppSpec& app, const RunOptions& o, const Prepare& prepare) {
     d.agent_directory = o.agent_dir;
     d.agent_name = o.agent_name;
     d.accessibility = o.accessibility && app.accessibility;
+    d.devices = o.devices;
     d.theme = app.theme;  // --dark is already in it (omui::run)
     d.effects = app.effects;
     d.effect_data = app.effect_data;

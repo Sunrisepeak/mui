@@ -42,7 +42,7 @@ public:
         std::error_code error;
         fs::remove_all(agents, error);
         fs::create_directories(agents, error);
-        args.insert(args.end(), {"--agent-dir", mcpplibs::os::fs::utf8(agents)});
+        args.insert(args.end(), {"--agent-dir", mcpplibs::os::fs::utf8(agents), "--no-devices"});  // its pointer is the test's alone
         mcpplibs::os::process::spawn_options options{.program = program, .args = std::move(args), .env = {{"OMUI_OPEN_AT", open_at}}};
         options.out = mcpplibs::os::process::stdio::null;
         options.err = mcpplibs::os::process::stdio::inherit;

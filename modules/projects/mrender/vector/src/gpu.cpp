@@ -2755,7 +2755,8 @@ mlibs::rhi::Result<RenderReport> GpuRenderer::render(const DisplayList& dl, mlib
                     list.set_pipeline(pipeline);
                     list.push_uniforms(mlibs::rhi::Stage::vertex, 0, frame);
                     list.push_uniforms(mlibs::rhi::Stage::fragment, 0, frame);
-                    list.bind_vertex_buffer(0, g.instances);
+                    // None yet where a renderer's first frames hold only text kept on the device: every draw brings its own.
+                    if (g.instances) list.bind_vertex_buffer(0, g.instances);
                     list.bind_texture(mlibs::rhi::Stage::fragment, 0, g.ramps, g.nearest);
                     if (!s.material_mix) {
                         list.bind_texture(mlibs::rhi::Stage::fragment, 1, g.atlas, g.nearest);

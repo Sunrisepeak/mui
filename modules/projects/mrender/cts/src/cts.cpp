@@ -939,6 +939,35 @@ void add(Cases& suite) {
         device->destroy(*target);
     });
 
+    // A renderer whose first frame is one line of text, its glyphs kept on the device: no primitive has been
+    // drawn yet, so there is no room for any — the frame draws the line, and the next its shapes.
+    add_case(suite, "render.vector.text-first", mlibs::cts::Level::tolerance, [](Bench& bench) {
+        rhi::Device* device = &bench.device;
+        auto gpu = render::GpuRenderer::create(*device);
+        check(gpu.has_value(), gpu ? "" : gpu.error().message);
+        if (!gpu) return;
+        auto target = device->create(rhi::TextureDesc{rhi::Format::rgba8_unorm, W, H,
+                                                      rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, "test.text-first"});
+        check(target.has_value());
+        if (!target) return;
+        Rig rig{*device, std::move(*gpu), {}, *target, {}, {}, {}};
+        rig.glyph_masks = 0;
+        std::array<render::Glyph, 10> run{};
+        for (std::uint32_t index = 0; index < run.size(); ++index) run[index] = {index % 6, {static_cast<float>(index) * 13.7f, 0}, index, index, 0, 0};
+        render::DisplayList line;
+        line.draw_glyphs({1}, 16, {8.4f, 40.6f}, run, render::Paint::solid(geom::Color::hex(0x0f172a)));
+        const std::string first = rig.compare(line, "a line of text alone, first", {1, 0});
+        check(first.empty(), first);
+        check(rig.last.glyphs_framed == run.size() && rig.last.instances == 0,
+              std::format("{} glyphs of the run and {} primitives", rig.last.glyphs_framed, rig.last.instances));
+        render::DisplayList shapes;
+        shapes.fill_rect({4, 20, 150, 30}, render::Paint::solid(geom::Color::hex(0xe0e7ff)));
+        shapes.draw_glyphs({1}, 16, {8.4f, 40.6f}, run, render::Paint::solid(geom::Color::hex(0x0f172a)));
+        const std::string second = rig.compare(shapes, "the line over a shape, next", {1, 0});
+        check(second.empty(), second);
+        device->destroy(*target);
+    });
+
     // Deep magnification (D-188, plan §5.9 gap 4): content in its own coordinates under a camera's
     // translation and scale, against the same shapes written where they land (worked out in doubles).
     // The bound: while the magnified content is no more than 2^18 pixels across, every path of the

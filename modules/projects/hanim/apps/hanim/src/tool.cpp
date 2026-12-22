@@ -35,12 +35,12 @@ Json states(const std::vector<ObjectState>& objects) {
     Json list = Json::array();
     for (const auto& object : objects) {
         Json one{{"id", object.id}, {"drawn", object.drawn}};
-        if (object.drawn) {
+        if (object.drawn || object.outline) {
             one["position"] = {round3(object.position.x), round3(object.position.y)};
             one["scale"] = {round3(object.scale.x), round3(object.scale.y)};
             one["rotation_degrees"] = round3(object.rotation * 180 / std::numbers::pi);
-            one["fill"] = color(object.fill);
-            one["opacity"] = round3(object.opacity);
+            if (object.drawn) one["fill"] = color(object.fill);
+            if (object.drawn) one["opacity"] = round3(object.opacity);
             one["bounds"] = {round3(object.low.x), round3(object.low.y), round3(object.high.x), round3(object.high.y)};
         }
         list.push_back(std::move(one));

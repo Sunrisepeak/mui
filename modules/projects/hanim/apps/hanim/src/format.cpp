@@ -21,13 +21,19 @@ constexpr std::array parts{
     FormatPart{"shapes", "what an object is: rect, circle, ellipse, polygon, star, path, text, formula, graph",
         "One key says the shape, about the object's own origin, which stands `at` [x, y]. `rect` [w, h], or {\"size\", \"radius\"}; `circle` r; `ellipse` [rx, ry]; `polygon` its points; `star` {\"points\", \"outer\", \"inner\"}; "
         "`path` SVG path data; `formula` {\"latex\", \"size\"}, its origin the start of its baseline, a term in a colour of its own by `\\textcolor{#ff8a3d}{\\theta}`; `graph` functions of x on axes, its origin the top left. An object may have `rotation` (degrees), `scale`, `stroke`; "
-        "`hidden`: drawn only while a step moves it, as a morph's target is; `pinned`: `view_to` does not move it.",
+        "`hidden`: drawn only while a step moves it, as a morph's target is; `pinned`: `view_to` does not move it. An outline made of others' is `combine`, a part of its own.",
         R"json("objects": [{"id": "card", "shape": {"rect": {"size": [160, 90], "radius": 12}}, "fill": "#223", "stroke": {"color": "#8af", "width": 2}, "at": [120, 80], "rotation": 5},
   {"id": "oval", "shape": {"ellipse": [40, 20]}, "fill": "#4c8"}, {"id": "arrow", "shape": {"polygon": [[0, -10], [20, 0], [0, 10]]}, "fill": "#fff"},
   {"id": "star", "shape": {"star": {"points": 5, "outer": 30, "inner": 13}}, "fill": "#fc4"}, {"id": "tick", "shape": {"path": "M0 0L10 12L30 -14"}, "stroke": {"color": "#4c8", "width": 5}},
   {"id": "euler", "shape": {"formula": {"latex": "\\textcolor{#ff8a3d}{e^{i\\pi}}+1=0", "size": 48}}, "fill": "#fff"},
   {"id": "plot", "shape": {"graph": {"x": [-4, 4, 1], "y": [-1, 1, 1], "size": [300, 120], "functions": [{"y": "sin(x)", "color": "#fc4"}]}}, "stroke": {"color": "#888", "width": 1}}],
   "program": {"do": "wait", "duration": 1})json"},
+    FormatPart{"combine", "one outline from others', live: a window cut, a lens, a union",
+        "{\"combine\": {\"how\": unite | subtract | intersect | exclude, \"of\": two ids or more, \"keep\": false}}: at every moment the outlines of `of` as they stand then (moved, turned, scaled, morphed), so it follows them; `subtract` takes each later one from the first; one may be a `combine`, or a split text. "
+        "What is in `of` is not drawn (`keep`: drawn too); their paint does not count, and one scaled to nothing takes nothing. The result has its own `fill`, `stroke` and steps. Its origin is where the first of `of` stands: at rest it lies on its parts; `at` sets it down elsewhere. "
+        "A morph from it starts at its outline of that moment, one into it arrives at its outline as it ends.",
+        R"json("objects": [{"id": "card", "shape": {"rect": {"size": [220, 130], "radius": 18}}, "fill": "#000", "at": [240, 160]}, {"id": "lens", "shape": {"circle": 48}, "fill": "#000", "at": [60, 160]},
+    {"id": "window", "shape": {"combine": {"how": "subtract", "of": ["card", "lens"]}}, "fill": "#5ac8fa", "stroke": {"color": "#fff", "width": 2}}], "program": {"do": "move_to", "object": "lens", "to": [420, 160], "duration": 2})json"},
     FormatPart{"text", "words, whole or a letter at a time",
         "`text` words, or {\"text\", \"size\": pixels an em, \"weight\": 100 … 900, \"spacing\", \"align\": centre | left | right}. Its origin is the middle of the line (its left or right end by `align`). Whole, it is one outline: it morphs into and out of any shape. "
         "`split`: \"letters\" or \"words\": a step on it is taken by each in turn, `each` seconds apart. A gradient lies over all of it.",

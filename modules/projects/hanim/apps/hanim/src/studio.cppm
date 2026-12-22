@@ -43,11 +43,12 @@ export namespace hanim::studio {
 struct ObjectState {
     std::string id;
     bool drawn = false;
+    bool outline = false;  // on the stage and not drawn itself: a combination is made of it
     Vec2 position{}, scale{1, 1};
     double rotation = 0;
     double opacity = 1;  // its group opacity (a recipe's fade), apart from its fill's alpha
     std::optional<Rgba> fill;
-    Vec2 low{}, high{};  // the bounds (empty when not drawn)
+    Vec2 low{}, high{};  // the bounds (empty when neither drawn nor part of a combination)
 };
 // A step of the document that governs a moment (Studio::at): its JSON
 // pointer, when it runs, and the objects it moves — what to change to change

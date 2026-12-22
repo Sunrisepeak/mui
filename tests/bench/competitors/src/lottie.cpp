@@ -186,6 +186,9 @@ int corpus(const std::filesystem::path& thorvg, const std::filesystem::path& fil
     const auto manifest = mlibs::json::Document::parse(std::string_view(reinterpret_cast<const char*>(manifest_text->data()), manifest_text->size()), "manifest.json");
     if (!manifest) return 1;
     std::size_t frames = 0, within = 0, either = 0, alike = 0, animations = 0, refused = 0;
+    // Of the files nothing was refused of: what hanim says it draws. Where it refuses an effect and ThorVG draws none
+    // either, that the two agree says nothing.
+    std::size_t whole_frames = 0, whole_within = 0, whole_either = 0;
     for (const auto& animation : manifest->root()["animations"].items()) {
         if (!animation["loaded"].boolean().value_or(false)) continue;
         const std::string file(animation["file"].text().value_or(""));
@@ -234,6 +237,7 @@ int corpus(const std::filesystem::path& thorvg, const std::filesystem::path& fil
             alike += both && percent(*theirs, *second) <= 1;
             const bool   agrees = from_first <= 1;
             ++frames, within += agrees, agreeing += agrees, either += agrees || from_second <= 1;
+            if (scene.refused.empty()) ++whole_frames, whole_within += agrees, whole_either += agrees || from_second <= 1;
             if (!agrees && !pictures.empty())
                 if (const auto kept = beside(surface, *theirs, pictures / (stem + ".png")); !kept) std::println(std::cerr, "omui-bench-lottie: {}", kept.error());
             apart += std::format("{}{:.3f}", apart.empty() ? "" : ",", from_first);
@@ -241,8 +245,8 @@ int corpus(const std::filesystem::path& thorvg, const std::filesystem::path& fil
         }
         std::println(R"({{"file":"{}","frames_within":{},"percent_apart":[{}],"percent_apart_skottie":[{}],"refusals":{}}})", file, agreeing, apart, apart_second, scene.refused.size());
     }
-    std::println(R"({{"corpus":"{}","player":"{}","animations":{},"with_refusals":{},"frames":{},"within":{},"fraction":{:.4f},"within_either":{},"fraction_either":{:.4f},"players_alike":{}}})", files.filename().string(),
-                 manifest->root()["player"].text().value_or(""), animations, refused, frames, within, frames ? static_cast<double>(within) / frames : 0.0, either, frames ? static_cast<double>(either) / frames : 0.0, alike);
+    std::println(R"({{"corpus":"{}","player":"{}","animations":{},"with_refusals":{},"frames":{},"within":{},"fraction":{:.4f},"within_either":{},"fraction_either":{:.4f},"players_alike":{},"nothing_refused":{{"frames":{},"within":{},"within_either":{}}}}})", files.filename().string(),
+                 manifest->root()["player"].text().value_or(""), animations, refused, frames, within, frames ? static_cast<double>(within) / frames : 0.0, either, frames ? static_cast<double>(either) / frames : 0.0, alike, whole_frames, whole_within, whole_either);
     return 0;
 }
 

@@ -115,7 +115,7 @@
 | 状态机与数据绑定 | 领先：一千台状态机一帧的驱动快 13 倍 | `lead` machine.switch-1000.web |
 | Web 上的动画驱动 | 领先：4.7–5.0 倍 | `lead` motion.drive-1000.web |
 | 同一段动画的播放 | 领先：1.30–1.45 倍 | `lead` playback.lottie-200 |
-| Lottie 互操作 | 读写都有；与 ThorVG 或 Skottie 的一致率见该行 | `acceptance` HX1、HX2 |
+| Lottie 互操作 | 读写都有。没有拒绝项的 43 个文件里，215 帧中 202 帧与 ThorVG 一致，210 帧与 ThorVG 或 Skottie 一致；特效大多不支持，逐项拒绝 | `acceptance` HX1、HX2 |
 | 三维动画 | 寻址领先 three.js 2.9 倍；广度仍落后 Unreal 与 Blender（没有布料、面部捕捉与资产市场） | `lead` scene3d.seek-64x121.web |
 | 二维骨骼 | 有：骨骼、带权重的网格、约束、骨骼设计器；没有与 Spine 同机并排，不写结论 | hanim `body_test`、`deform_test`、`constraint_test` |
 | 运动模糊、遮罩、逐字形的文字 | 都有；快速横移的圆离解析解更近（32 次取样 0.63，Blender Cycles 256 个样本 1.97） | `exact` streak |

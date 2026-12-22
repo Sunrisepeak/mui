@@ -258,7 +258,7 @@
 |---|---|---|---|
 | 任意时刻寻址，各平台逐位相同 | Manim、Remotion（按帧确定） | 核心有用例守住 | 扩到三维骨骼；EV4 并排寻址耗时 |
 | 状态机与绑定 | Rive | 1,000 个开关：均值快 13.0 倍，p95 快 11.4 倍 | 守住回归线；行为文件可由 Agent 设计并热更新 |
-| Lottie | ThorVG | 播放快 1.45 倍；导入 370 帧中 345 帧在阈值内（93%） | ≥ 95%；其余逐帧写明原因 |
+| Lottie | ThorVG | 播放快 1.45 倍。没有拒绝项的 43 个文件、215 帧：与 ThorVG 一致 202 帧（94.0%），与 ThorVG 或 Skottie 一致 210 帧（97.7%），其余 5 帧是遮罩套遮罩，三个播放器各画各的。全部 370 帧：与 ThorVG 一致 347（93.8%）；两个播放器彼此只一致 270 | 只看 ThorVG 未到 95%；与它不同的 13 帧里 8 帧与 Skottie 相同，其余已写明原因 |
 | SVG | resvg | 静态子集 608 个文件中映射 564 个（原 512）：虚线、零长度端帽、描边的渐变、根的背景色、视口的裁剪已补齐 | 其余 44 个按原因计数，由用例守住：文字 15（要给出字体的设置器）、裁剪路径 6、重叠物上的不透明度 5、图案 4，其余 14 |
 | 公式排版与动画 | KaTeX、XeTeX、Manim | 覆盖 95.9%；动画快 13.7–14.7 倍 | 守住 |
 | 运动模糊 | After Effects、Blender | 与解析解差 0.38 级；快速横移的圆对解析解的误差：32 次取样 0.63，Blender Cycles 256 个样本 1.97（`eval exact --scene streak`） | 守住 |
@@ -357,7 +357,7 @@ PL1 ─► PL4 ─► SD3
 | 2 绑定 | 已测 | `machine_test`、`machine_tool_test` |
 | 3 弧线转动 | 已测 | `turn_test` |
 | 4 运动模糊 | 已测 | `shutter_test`、`shutter_blur_test`；`eval exact` 的 streak |
-| 5 Lottie 读写 | 待测 | `corpus_test`；修剪的修复合入后重跑语料，一致率入台账 |
+| 5 Lottie 读写 | 已测 | `corpus_test`；台账 HX1（2026-12-23）；拒绝项各带 JSON 指针 |
 | 6 Lottie 导出 | 已测 | `studio_test` 的导出用例；台账 HX2 |
 | 7 SVG 与动图 | 已测 | `resvg_test`、`svg_test`、`gif_test`、`studio_test` 的动图用例 |
 | 8 二维骨骼 | 已测 | `body_test`、`deform_test`、`flat_test` |

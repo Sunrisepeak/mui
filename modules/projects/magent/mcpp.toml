@@ -32,12 +32,19 @@ sources = ["src/*.cppm", "src/*.cpp"]
 # A feature: it takes nlohmann/json, which the kernel's other consumers do not (release plan §4.2 rule 3: its
 # one consumer is omui.semantic's recorder and player).
 [features]
+# The command line and MCP entries (src/host/, meng.agent:host's implementation): a program that has a command line
+# names it. A program that has none links no command-line library; calling an entry without the feature does not link.
+host = { sources = ["src/host/*.cpp"] }
 session = { sources = ["src/session/*.cppm", "src/session/*.cpp"] }
 remote = { sources = ["src/remote/*.cppm", "src/remote/*.cpp"] }
 # A subject whose documents are a kind's files in a directory (src/documents/, module meng.agent.documents): their
 # texts, and set, insert, remove and move spliced into them (JSON, or a data module's TypeScript). A feature: it takes
 # the TypeScript reader.
 documents = { sources = ["src/documents/*.cppm", "src/documents/*.cpp"] }
+
+# The command tree, its help and an agent's sheets (D-324): one command-line implementation.
+[feature-deps.host]
+mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 
 [feature-deps.session]
 nlohmann.json = "3.12.0"
@@ -59,11 +66,9 @@ mlibs.json    = { path = "../../base/json" }
 meng.agent.control = { path = "modules/control" }
 openlifa.openas = "0.2.8"
 mcpplibs.os   = "0.4.21"
-# The command tree, its help and an agent's sheets (D-324): one command-line implementation.
-mcpplibs.cmdline = { version = "0.7.0", features = ["agent-skills"] }
 
 [test]
-features = ["session", "remote", "documents"]  # tests/session_test.cpp, tests/remote_test.cpp, tests/documents_test.cpp
+features = ["host", "session", "remote", "documents"]  # tests/host_test.cpp, session_test.cpp, remote_test.cpp, documents_test.cpp
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

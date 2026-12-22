@@ -30,7 +30,7 @@ sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
 mlibs.text.fonts = { path = "../../../../content/text/fonts" }  # every script it shows carried with it (D-214)
-meng.agent           = { path = "../../../magent" }
+meng.agent           = { path = "../../../magent", features = ["host"] }
 # The toolkits above it (gongfu's studio, Meng Studio), found at run time in the project's graph (D-305, D-313).
 mlibs.project         = { path = "../../../../base/project" }
 omui.cli            = { path = "../../../omui/tools/cli" }

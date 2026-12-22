@@ -12,6 +12,7 @@
 //   tool find "set something on fire"      what answers an intent
 //   tool world.act --at '[3,4]' --name fire
 //   tool --request '{"op":"world.act","at":[3,4]}'
+// Declared here for every consumer; implemented in src/host/, which the feature `host` compiles (with mcpplibs.cmdline).
 export module meng.agent:host;
 
 import std;

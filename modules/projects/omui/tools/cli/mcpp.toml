@@ -33,7 +33,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/generated/*.cpp
 omui.core        = { path = "../../core" }
 omui.agent       = { path = "../../agent" }
 # The tool kernel (T0): the subject `omui`, its command line and MCP entries, the project's operations.
-meng.agent      = { path = "../../../magent" }
+meng.agent      = { path = "../../../magent", features = ["host"] }
 omui.mcp         = { path = "../mcp" }
 omui.viewdoc     = { path = "../../viewdoc" }
 omui.lang.ts     = { path = "../../lang/ts" }

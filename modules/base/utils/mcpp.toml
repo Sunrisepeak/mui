@@ -45,7 +45,10 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 [target.'cfg(not(os = "emscripten"))'.build]
 sources = ["src/testing/targets/threads.cppm"]
 
-[target.'cfg(any(os = "linux", os = "macos", os = "android"))'.build]
+[target.'cfg(os = "linux")'.build]
+sources = ["src/testing/native/posix/stack.cpp"]
+
+[target.'cfg(os = "macos")'.build]
 sources = ["src/testing/native/posix/stack.cpp"]
 
 [target.'cfg(os = "windows")'.build]

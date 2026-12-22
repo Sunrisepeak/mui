@@ -53,6 +53,11 @@ struct Performance {
             return static_cast<float>(ease::smoothstep(come) * (1 - ease::smoothstep(gone)));
         }
     };
+    // A place of the character's own: so far from a joint, in the joint's space (what a hand holds).
+    struct Own {
+        std::uint32_t joint = 0;
+        Vec3          plus{};
+    };
     // A joint brought to a place by the joints above it: two, a limb; more, a chain.
     struct Reach {
         std::uint32_t joint = 0;
@@ -61,6 +66,7 @@ struct Performance {
         float         mix = 1;    // how much of the way
         Vec3          pole{0, 0, 1};  // the way a straight limb bends, in the model's space
         When          when;
+        std::optional<Own> own;  // … instead of the place: where the reaches before this one leave it
     };
     // A joint turned to look at a place, the joints above it sharing the turn.
     struct Look {
@@ -71,6 +77,7 @@ struct Performance {
         float         most = 1.2f;       // radians it may turn from where the clip has it
         Vec3          facing{0, 0, 1};   // which way it looks at rest, in the model's space
         When          when;
+        std::optional<Own> own;  // … instead of the place: where the reaches leave it
     };
     std::vector<Play>  plays;    // by rising start
     std::vector<Turn>  turns;    // one a joint
@@ -106,6 +113,8 @@ public:
 
 private:
     Performer(std::shared_ptr<const Rig> rig, Performance performance);
+    // The reaches, in order, on a pose: each toward its place, or its own as the ones before leave it.
+    void reaching(double time, std::span<const Vec3> places, std::span<Transform> pose);
     // What a play shows at a time.
     void sample(const Performance::Play& play, double time, std::span<Transform> out) const noexcept;
 
@@ -120,6 +129,7 @@ private:
     Pose                          pose_, other_, room_;
     std::vector<Mat4>             model_, skin_;
     std::vector<float>            apart_, unseen_;
+    std::vector<Vec3>             held_;  // by look: where what it holds and looks at is
 };
 
 // A turn's value at a time: its first key's before it, its last one's after.

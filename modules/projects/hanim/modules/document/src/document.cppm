@@ -332,8 +332,15 @@ struct CharacterSpec {
     std::vector<Look> looks;
     std::vector<Reach> reaches;
 };
+// A node held: at a node of the world, or at a joint of its character (the joint's space, turning with it) and `plus`
+// from there; it keeps its own turn and size.
+struct HeldSpec {
+    std::string node, joint;
+    Vec3 plus{};
+};
 struct NodeSpec {
     std::string id;
+    std::optional<HeldSpec> held;
     MeshSpec mesh;
     std::optional<CharacterSpec> character;  // of a glTF with a skeleton
     Rgba color{0.8f, 0.8f, 0.8f, 1};

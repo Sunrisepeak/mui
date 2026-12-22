@@ -96,6 +96,10 @@ public:
     const Extensions& extensions;
     Problems problems;
     std::set<std::string> nodes;  // the world's node ids, for its steps
+    struct Holding {
+        std::string where, node, holder, joint;
+    };
+    std::vector<Holding> holding;
     std::set<std::string> clouds, characters, walkers;  // … those that are clouds, have a character, have one that goes
     std::vector<std::pair<std::string, std::string>> bodies;  // where a form is a character's, and whose
     // A text split into letters or words: its pieces' objects, and where each stands from the text's origin.
@@ -568,10 +572,36 @@ public:
             if (made.character) characters.insert(made.id);
             if (made.character && !made.character->goes.empty()) walkers.insert(made.id);
             if (node.contains("metallic")) made.metallic = number(node["metallic"], at + "/metallic", 0, 1).value_or(0);
-            if (node.contains("at")) made.at = triple(node["at"], at + "/at", -1e5, 1e5).value_or(Vec3{});
+            if (node.contains("at") && node["at"].is_object()) {
+                const Json& taken = node["at"];
+                keys(taken, at + "/at", {"node", "joint", "plus"});
+                HeldSpec held;
+                if (taken.contains("node")) held.node = text(taken["node"], at + "/at/node").value_or("");
+                else problem(at + "/at", "a node is held at another: {\"node\": \"man\", \"joint\": \"hand_r\", \"plus\": [x, y, z]}, or stands at [x, y, z]");
+                if (taken.contains("joint")) held.joint = text(taken["joint"], at + "/at/joint").value_or("");
+                if (taken.contains("plus")) held.plus = triple(taken["plus"], at + "/at/plus", -1e5, 1e5).value_or(Vec3{});
+                made.held = std::move(held);
+                holding.push_back({at + "/at", made.id, made.held->node, made.held->joint});
+            } else if (node.contains("at")) {
+                made.at = triple(node["at"], at + "/at", -1e5, 1e5).value_or(Vec3{});
+            }
             if (node.contains("rotation")) made.rotation = rotation(node["rotation"], at + "/rotation").value_or(Rotation{});
             if (node.contains("scale")) made.scale = scale3(node["scale"], at + "/scale").value_or(Vec3{1, 1, 1});
             result.nodes.push_back(std::move(made));
+        }
+        // What holds each held node, once every node is read; never itself, by any way round.
+        for (const Holding& one : holding) {
+            if (!one.holder.empty() && !nodes.contains(one.holder)) problem(one.where + "/node", std::format("no node `{}` in the world", one.holder));
+            else if (!one.joint.empty() && !characters.contains(one.holder)) problem(one.where + "/joint", std::format("`{}` has no character: a joint is a character's", one.holder));
+            std::set<std::string> seen{one.node};
+            for (std::string next = one.holder; !next.empty();) {
+                if (!seen.insert(next).second) {
+                    problem(one.where + "/node", std::format("`{}` is held by what it holds: hold it at a node that stands", one.node));
+                    break;
+                }
+                const auto held = std::ranges::find(holding, next, &Holding::node);
+                next = held == holding.end() ? std::string() : held->holder;
+            }
         }
         // What characters look at and reach for, once every node is read; never what they are part of.
         for (const auto& [place, node] : goals)
@@ -1291,6 +1321,8 @@ public:
                 if (!nodes.contains(*id)) problem(where + "/node", std::format("no node `{}` in the world", *id));
                 if (walkers.contains(*id) && result.kind != StepKind::color3_to)
                     problem(where + "/node", std::format("`{}` goes by its character's `goes`: say where there, not with `{}`", *id, name));
+                if (result.kind == StepKind::place_to && std::ranges::contains(holding, *id, &Holding::node))
+                    problem(where + "/node", std::format("`{}` is held where its `at` says: move what holds it", *id));
             }
             if (through) {
                 if (!value.contains("keys") || !value["keys"].is_array() || value["keys"].size() < 2) {

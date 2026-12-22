@@ -216,7 +216,7 @@ public:
         } else if (kind == "surface") {
             result.kind = MeshKind::surface;
             if (!body.is_object() || !body.contains("y")) {
-                problem(at, "a surface is {\"y\": \"0.3*sin(2x)*cos(2y)\", \"x\": [from, to], \"z\": [from, to], \"cells\": 32} (y of x and z; z reads as y)");
+                problem(at, "a surface is {\"y\": \"0.3*sin(2x)*cos(2z)\", \"x\": [from, to], \"z\": [from, to], \"cells\": 32} (its height y over each x and z)");
             } else {
                 keys(body, at, {"y", "x", "z", "cells"});
                 if (auto y = text(body["y"], at + "/y")) {

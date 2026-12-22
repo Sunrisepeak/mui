@@ -561,4 +561,28 @@ UTest cases{"hanim.shape", [] {
             }
         expect(refused.empty()) << (refused.empty() ? std::string{} : std::format("{} of 16000 refused: {}", refused.begin()->second, describe(refused.begin()->first).name));
     };
+
+    "contours of one make: segment for segment, corners to corners, nothing cut; of different make, or turned the other way, as before"_test = [] {
+        // An H, thin and heavy: the same twelve lines.
+        const auto letter = [](double stem, double bar) {
+            const double w = 10, h = 14;
+            return std::array<ShapeSegment, 12>{ShapeSegment::line({stem, 0}), ShapeSegment::line({stem, (h - bar) / 2}), ShapeSegment::line({w - stem, (h - bar) / 2}), ShapeSegment::line({w - stem, 0}),
+                                                ShapeSegment::line({w, 0}), ShapeSegment::line({w, h}), ShapeSegment::line({w - stem, h}), ShapeSegment::line({w - stem, (h + bar) / 2}),
+                                                ShapeSegment::line({stem, (h + bar) / 2}), ShapeSegment::line({stem, h}), ShapeSegment::line({0, h}), ShapeSegment::line({0, 0})};
+        };
+        const auto thin = letter(0.6, 0.6), heavy = letter(3.4, 3), middle = letter(2, 1.8);
+        const auto plan = PreparedShapeMorph::prepare({{0, 0}, thin}, {{0, 0}, heavy});
+        expect(fatal(plan.has_value()));
+        expect(eq(plan->segment_count(), std::size_t{12}));
+        const auto half = sample(*plan, 0.5);
+        for (std::size_t index = 0; index < half.size(); ++index) expect(close(half[index].end, middle[index].end)) << index;
+        expect(PreparedShapeMorph::prepare(tri(), disk())->segment_count() > 4u) << "of different make: cut where either has a corner";
+        // The same corners from another start: found by where it lies, as before.
+        auto turned = heavy;
+        std::ranges::rotate(turned, turned.begin() + 6);
+        const auto found = PreparedShapeMorph::prepare({{0, 0}, thin}, {turned.back().end, turned});
+        expect(fatal(found.has_value()));
+        const auto end = sample(*found, 1);
+        expect(std::ranges::any_of(end, [](const ShapeCubic& cubic) { return close(cubic.end, {0, 0}, 1e-9); }) && close(sample(*found, 0).front().start, {0, 0}, 1e-9));
+    };
 }};

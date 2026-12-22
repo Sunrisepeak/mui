@@ -987,4 +987,19 @@ UTest cases{"hanim.program", [] {
         expect(!retained && retained.error().code==ProgramError::route_budget);
         expect(PreparedProgram::prepare(anim::follow_path(f.a,route),{.max_total_route_segments=2}).has_value());
     };
+    "a chain of morphs goes on from each shape itself: the tenth is cut no finer than the second"_test = [] {
+        const std::array<ShapeSegment,2> triangle{{ShapeSegment::line({-1,1}),ShapeSegment::line({1,1})}};
+        const std::array<ShapeSegment,4> square{{ShapeSegment::line({1,-1}),ShapeSegment::line({1,1}),ShapeSegment::line({-1,1}),ShapeSegment::line({-1,-1})}};
+        const auto made=[](Vec2 start,std::span<const ShapeSegment> segments) {
+            return Shape::contour({start,segments}).fill({1,1,1,1});
+        };
+        ObjectRegistry registry;
+        const auto a=take(registry.insert(made({0,-1},triangle))),b=take(registry.insert(made({-1,-1},square)));
+        const auto one=take(registry.snapshot(a)),other=take(registry.snapshot(b));
+        std::vector<Program> steps;
+        for(int turn=0;turn<12;++turn)steps.push_back(bind(one,turn%2?one:other));
+        const auto plan=take(PreparedProgram::prepare(sequence(steps)));
+        const auto cubics=[&](std::size_t at){return plan.segments()[at].animation.requirements().cubics;};
+        expect(cubics(11)==cubics(1) && cubics(10)==cubics(2)) << cubics(1) << " then " << cubics(11);
+    };
 }};

@@ -141,17 +141,33 @@ struct Measured {
         if (metrics[i].end - u <= hair) return i + 1 < metrics.size() ? metrics[i + 1].start : 0;
         return u;
     }
-    Vec2 normalized(double u) const noexcept {
-        auto p = point(u);
-        return {(p.x - center.x) / scale, (p.y - center.y) / scale};
-    }
+    Vec2 placed(Vec2 p) const noexcept { return {(p.x - center.x) / scale, (p.y - center.y) / scale}; }
+    Vec2 normalized(double u) const noexcept { return placed(point(u)); }
 };
 // Drop constant segments only; an end==start cubic with nonconstant controls
 // can be an entire valid contour and is never silently erased.
 void remove_constants(std::vector<ShapeCubic>& curves) {
     std::erase_if(curves, [](const auto& c) { return c.start == c.control1 && c.start == c.control2 && c.start == c.end; });
 }
-double phase_for(const Measured& a, const Measured& b, unsigned count) noexcept {
+// How far apart two contours are point by point where each segment of one is the same segment of the other: over each
+// segment's points, by the share of the perimeters it is. Measured as `phase_for`'s cost is, so that the two compare.
+double segments_apart(const Measured& a, const Measured& b, unsigned count) noexcept {
+    double result = 0;
+    const unsigned each = std::max(2u, static_cast<unsigned>((count + a.curves.size() - 1) / a.curves.size()));
+    for (std::size_t index = 0; index < a.curves.size(); ++index) {
+        const double share = (a.metrics[index].end - a.metrics[index].start + b.metrics[index].end - b.metrics[index].start) / 2;
+        double sum = 0;
+        for (unsigned i = 0; i < each; ++i) {
+            const double t = (i + 0.5) / each;
+            const auto p = a.placed(a.curves[index].point(t)), q = b.placed(b.curves[index].point(t));
+            sum += (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y);
+        }
+        result += share * sum / each;
+    }
+    return result * count;
+}
+struct Phase { double start = 0, cost = 0; };
+Phase phase_for(const Measured& a, const Measured& b, unsigned count) noexcept {
     auto cost = [&](double phase) {
         double result = 0;
         for (unsigned i = 0; i < count; ++i) {
@@ -171,7 +187,7 @@ double phase_for(const Measured& a, const Measured& b, unsigned count) noexcept 
     };
     for (const auto& m : b.metrics) consider(m.start);
     for (unsigned i = 1; i < count; ++i) consider(static_cast<double>(i) / count);
-    return best;
+    return {best, score};
 }
 std::vector<ShapeCubic> rotate_start(const Measured& measured, double phase) {
     const auto index = measured.index(phase);
@@ -246,7 +262,19 @@ PreparedShapeMorph::prepare(ShapeContour from, ShapeContour to, ShapeMorphOption
                       std::ranges::equal(from.segments, to.segments, [](const ShapeSegment& left, const ShapeSegment& right) {
                           return left.verb == right.verb && left.end == right.end && left.control1 == right.control1 && left.control2 == right.control2;
                       });
-    result.phase_ = options.align_start && !open && !(same && !result.reversed_) ? mb.at_corner(phase_for(ma, mb, options.alignment_samples)) : 0;
+    const Phase best = !(same && !result.reversed_) && options.align_start && !open ? phase_for(ma, mb, options.alignment_samples) : Phase{};
+    // Two contours of one make (a letter at two weights of its font, a rectangle and a wider one): segment for segment
+    // where that lies closer than sharing their lengths out does. Corners go to corners, nothing is cut, and halfway
+    // between two weights is the weight halfway.
+    const auto made_alike = [&] {
+        return from.segments.size() == to.segments.size() && a->size() == b->size() && !result.reversed_ &&
+               std::ranges::equal(from.segments, to.segments, {}, &ShapeSegment::verb, &ShapeSegment::verb);
+    };
+    if (!same && !open && options.align_start && made_alike() && segments_apart(ma, mb, options.alignment_samples) <= best.cost) {
+        result.from_ = std::move(*a), result.to_ = std::move(*b);
+        return result;
+    }
+    result.phase_ = mb.at_corner(best.start);
     if (result.phase_ != 0) {
         *b = rotate_start(mb, result.phase_);
         mb = Measured(*b, options.arc_samples);

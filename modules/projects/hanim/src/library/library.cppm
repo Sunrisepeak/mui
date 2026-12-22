@@ -320,6 +320,12 @@ struct FrameBuffer {
 };
 // parts/cubics borrow the caller buffer; contours and ids borrow a retained,
 // unmoved plan (or its O(1) copy). A FrameView itself is not a lifetime lease.
+// A contour's two ends as they were given, before the plan cut them to pair (none of one: it grew from a point, or
+// closed into one).
+struct ContourEnds {
+    struct End { Vec2 start{}; std::vector<ShapeSegment> segments; };
+    End from, to;
+};
 struct FrameView {
     std::span<const FramePart> parts;
     std::span<const MorphContourInfo> contours;
@@ -331,6 +337,9 @@ struct FrameView {
     // Value channels: their lanes, laid out as value_slots says.
     std::span<const double> values = {};
     std::span<const ValueSlot> value_slots = {};
+    // Beside `contours`, the ends of each: what goes on from an end of a morph begins at the contour itself, not at the
+    // pieces it was cut into (borrowed from the preparation, as the parts' names are).
+    std::span<const ContourEnds> ends = {};
     // The value of `channel` on part `part` (its lanes), when it has one.
     [[nodiscard]] std::optional<std::span<const double>> value(std::size_t part, ch::Id channel) const noexcept {
         for (const auto& slot : value_slots)

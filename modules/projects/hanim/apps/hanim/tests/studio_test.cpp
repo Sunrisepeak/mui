@@ -300,8 +300,11 @@ UTest cases{"hanim.studio", [] {
             const auto given = asked(std::format(R"({{"op":"document.example","name":"{}"}})", name));
             const auto text = given.front().root()["data"]["text"].text();
             expect(fatal(text.has_value())) << name;
-            const auto read = hanim::document::read(*text, studio::extensions());
+            auto read = hanim::document::read(*text, studio::extensions());
             expect(fatal(read.has_value())) << name;
+            // One that names a file says so: it stands beside the document, here the examples' own.
+            read->directory = std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / "examples";
+            expect(eq(each["needs"].size() > 0u, name == "character-reach")) << name;
             expect(studio::Studio::open(*read).has_value() && each["uses"].size() > 0u) << name;
         }
         const auto staggered = asked(R"({"op":"document.example","uses":"stagger"})").front().root()["data"]["examples"].items();
@@ -470,5 +473,35 @@ UTest cases{"hanim.studio", [] {
         // The same shapes through two routes (hanim's prepared program, and Lottie's keys of its baked parts): edges
         // where a float rounds the other way.
         expect(worst * 1000 <= std::size_t{480 * 320}) << std::format("at most {} pixels more than 8 levels apart", worst);
+    };
+
+    "a letter's weight: from the thinnest through nine others to the heaviest, and halfway between two weights is the weight halfway"_test = [] {
+        const auto of = [](std::string_view objects, std::string_view program) {
+            return hanim::document::read(std::format(R"({{"version": 1, "size": [400, 200], "background": "#000000", "objects": [{}], "program": {}}})", objects, program), studio::extensions());
+        };
+        const auto letter = [](std::string_view id, int weight, bool hidden) {
+            return std::format(R"({{"id": "{}", "shape": {{"text": {{"text": "Ham", "size": 120, "weight": {}}}}}, "fill": "#ffffff", "at": [200, 100], "hidden": {}}})", id, weight, hidden);
+        };
+        std::string objects = letter("w0", 100, false), steps;
+        for (int step = 1; step <= 9; ++step) {
+            objects += "," + letter(std::format("w{}", step), 100 + step * 88, true);
+            steps += std::format(R"({}{{"do": "morph", "object": "w0", "into": "w{}", "duration": 0.1}})", steps.empty() ? "" : ",", step);
+        }
+        const auto chain = of(objects, std::format(R"({{"do": "sequence", "items": [{}]}})", steps));
+        expect(fatal(chain.has_value())) << (chain ? "" : hanim::document::to_text(chain.error()));
+        const auto opened = studio::Studio::open(*chain);
+        expect(opened.has_value()) << (opened ? "" : hanim::document::to_text(opened.error()));
+
+        const auto between = of(letter("from", 500, false) + "," + letter("into", 700, true), R"({"do": "morph", "object": "from", "into": "into", "duration": 1, "ease": "linear"})");
+        const auto weight = of(letter("own", 600, false), R"({"do": "wait", "duration": 1})");
+        expect(fatal(between.has_value() && weight.has_value()));
+        auto moving = studio::Studio::open(*between), still = studio::Studio::open(*weight);
+        expect(fatal(moving.has_value() && still.has_value()));
+        mrender::raster::Surface halfway(400, 200), own(400, 200);
+        expect(fatal(moving->render(hanim::seconds(0.5), halfway).has_value() && still->render(hanim::seconds(0.5), own).has_value()));
+        int worst = 0;
+        const auto one = std::as_bytes(halfway.pixels()), other = std::as_bytes(own.pixels());
+        for (std::size_t at = 0; at < one.size(); ++at) worst = std::max(worst, std::abs(std::to_integer<int>(one[at]) - std::to_integer<int>(other[at])));
+        expect(worst <= 48) << "of 255, at the antialiased edges: " << worst;
     };
 }};

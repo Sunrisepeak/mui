@@ -330,7 +330,7 @@ namespace {
 
 // An expression's tree: a node an operation on the ones before it.
 struct Term {
-    enum class Kind : std::uint8_t { number, x, y, add, subtract, multiply, divide, power, negate, call } kind = Kind::number;
+    enum class Kind : std::uint8_t { number, x, z, add, subtract, multiply, divide, power, negate, call } kind = Kind::number;
     double value = 0;
     std::size_t left = 0, right = 0;
     double (*function)(double) = nullptr;
@@ -432,7 +432,7 @@ private:
         while (at_ < text_.size() && std::isalpha(static_cast<unsigned char>(text_[at_]))) ++at_;
         const std::string_view name = text_.substr(begin, at_ - begin);
         if (name == "x") return add({Term::Kind::x});
-        if (name == "y" && two_) return add({Term::Kind::y});
+        if (name == "z" && two_) return add({Term::Kind::z});
         if (name == "pi") return add({Term::Kind::number, std::numbers::pi});
         if (name == "e") return add({Term::Kind::number, std::numbers::e});
         constexpr std::array<std::pair<std::string_view, double (*)(double)>, 17> functions{{
@@ -446,7 +446,7 @@ private:
         const auto found = std::ranges::find(functions, name, &std::pair<std::string_view, double (*)(double)>::first);
         if (found == functions.end()) {
             at_ = begin;
-            return std::unexpected(fail(std::format("{}, pi, e or a function (sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil)", two_ ? "x, y" : "x")));
+            return std::unexpected(fail(std::format("{}, pi, e or a function (sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil)", two_ ? "x, z" : "x")));
         }
         skip();
         if (at_ >= text_.size() || text_[at_] != '(') return std::unexpected(fail(std::format("`(` after {}", name)));
@@ -465,19 +465,19 @@ private:
     std::vector<Term> terms_;
 };
 
-double evaluate(const std::vector<Term>& terms, std::size_t index, double x, double y) {
+double evaluate(const std::vector<Term>& terms, std::size_t index, double x, double z) {
     const Term& term = terms[index];
     switch (term.kind) {
         case Term::Kind::number: return term.value;
         case Term::Kind::x: return x;
-        case Term::Kind::y: return y;
-        case Term::Kind::add: return evaluate(terms, term.left, x, y) + evaluate(terms, term.right, x, y);
-        case Term::Kind::subtract: return evaluate(terms, term.left, x, y) - evaluate(terms, term.right, x, y);
-        case Term::Kind::multiply: return evaluate(terms, term.left, x, y) * evaluate(terms, term.right, x, y);
-        case Term::Kind::divide: return evaluate(terms, term.left, x, y) / evaluate(terms, term.right, x, y);
-        case Term::Kind::power: return std::pow(evaluate(terms, term.left, x, y), evaluate(terms, term.right, x, y));
-        case Term::Kind::negate: return -evaluate(terms, term.left, x, y);
-        case Term::Kind::call: return term.function(evaluate(terms, term.left, x, y));
+        case Term::Kind::z: return z;
+        case Term::Kind::add: return evaluate(terms, term.left, x, z) + evaluate(terms, term.right, x, z);
+        case Term::Kind::subtract: return evaluate(terms, term.left, x, z) - evaluate(terms, term.right, x, z);
+        case Term::Kind::multiply: return evaluate(terms, term.left, x, z) * evaluate(terms, term.right, x, z);
+        case Term::Kind::divide: return evaluate(terms, term.left, x, z) / evaluate(terms, term.right, x, z);
+        case Term::Kind::power: return std::pow(evaluate(terms, term.left, x, z), evaluate(terms, term.right, x, z));
+        case Term::Kind::negate: return -evaluate(terms, term.left, x, z);
+        case Term::Kind::call: return term.function(evaluate(terms, term.left, x, z));
     }
     return std::numeric_limits<double>::quiet_NaN();
 }
@@ -495,7 +495,7 @@ std::expected<Function2, MathFailure> function2_of(std::string_view text) {
     auto terms = ExpressionReader(text, true).read();
     if (!terms) return std::unexpected(terms.error());
     auto shared = std::make_shared<const std::vector<Term>>(std::move(*terms));
-    return Function2([shared](double x, double y) { return evaluate(*shared, shared->size() - 1, x, y); });
+    return Function2([shared](double x, double z) { return evaluate(*shared, shared->size() - 1, x, z); });
 }
 
 mlibs::geom::Mesh axes_mesh(double length, double radius) {

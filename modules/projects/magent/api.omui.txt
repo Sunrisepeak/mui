@@ -1084,6 +1084,7 @@ namespace meng::agent {
     std::shared_ptr<Annotations> annotations;
     std::shared_ptr<Claims> claims;
     std::function<double()> clock;
+    std::shared_ptr<Presence> presence;
     std::function<std::vector<Subject*>(std::string_view operation)> wake;
     std::shared_ptr<Approvals> approvals;
     std::shared_ptr<meng::agent::control::Levels> levels;

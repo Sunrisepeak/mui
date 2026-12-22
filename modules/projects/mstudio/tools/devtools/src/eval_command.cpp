@@ -133,6 +133,12 @@ cmd::App command() {
                         .option(Option("trials").takes_value().value_name("N").help("each task N times (default: 1)"))
                         .option(Option("keep").help("leave each trial's directory"))
                         .option(Option("dry-run").help("print the records, append none")))
+        .subcommand(cmd::App("exact")
+                        .description("A tool's frames of a scene whose right picture is known (EV9), held to the exact coverage of each pixel")
+                        .arg(Arg("frames").required().help("a directory of PNG files, 640×360, a frame each in the order of their names"))
+                        .option(Option("scene").takes_value().value_name("disc|needle").help("default: disc"))
+                        .option(Option("with").takes_value().value_name("TOOL").help("whose they are (default: hanim)"))
+                        .option(Option("dry-run").help("print the row, append none")))
         .subcommand(
             cmd::App("hot-reload")
                 .description("Save to screen (W2 ≤ 100 ms at p95): a dev-mode application's script "
@@ -309,6 +315,13 @@ int run(const cmd::ParsedArgs& options, const fs::path& root) {
             }
         }
         return film(root, given.positional(0), asked);
+    }
+    if (options.subcommand_name() == "exact" && options.subcommand()) {
+        const auto& given = options.subcommand()->get();
+        return exact(root, {.frames = mcpplibs::os::fs::from_utf8(given.positional(0)),
+                            .scene = given.value("scene").value_or("disc"),
+                            .tool = given.value("with").value_or("hanim"),
+                            .dry_run = given.is_flag_set("dry-run")});
     }
     if (options.subcommand_name() == "hot-reload" && options.subcommand()) {
         const auto& given = options.subcommand()->get();

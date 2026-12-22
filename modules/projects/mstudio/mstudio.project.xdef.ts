@@ -19,5 +19,7 @@ export default defineProject({
     lint: {
         layers: { tools: "tools" },
         agentSurface: ["modules", "tools", "examples"],
+        // The comparisons' other tools, each driven in its own language.
+        scripts: [{ pattern: "tests/eval/film/exact/manim/*", kind: "competitor-runtime", why: "Manim Community's scenes are Python (eval exact)" }],
     },
 });

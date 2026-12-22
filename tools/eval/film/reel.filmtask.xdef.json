@@ -1,0 +1,25 @@
+{
+  "set": "reel",
+  "doc": "One brief, a film of twenty seconds, asked of a fresh agent with each of the tools of `moves` (the closing design's EV9): what each tool makes possible, and at what cost, where a task needs type, a formula, particles, space, a character and time itself. The same words, the same figure (a glTF with a walk), the same time. Graded here only for its size, rate and length and for how it moves; what it is worth is for eyes: the frames side by side with no tool's name on them.",
+  "tools": "moves",
+  "assets": [
+    "modules/projects/hanim/apps/hanim/examples/mannequin.glb"
+  ],
+  "size": [
+    1280,
+    720
+  ],
+  "rate": 30,
+  "ask": "Leave it as one file in this directory named out — out.mp4, out.webm or out.png (animated) — 1280 by 720 pixels at 30 frames a second, 20 seconds long. `mannequin.glb` in this directory is a figure with a skeleton and the clips `walk` and `idle`. It is a showpiece: how it moves, its timing, its light and its type matter as much as that every part is there. Look at your own frames as you work and make them better; you have about forty minutes. If your tool cannot do a part as described, do what comes nearest with it rather than leave it out, and say so at the end.",
+  "max_turns": 160,
+  "timeout": 3600,
+  "tasks": [
+    {
+      "id": "one-dot",
+      "seconds": 20,
+      "within_seconds": 1.0,
+      "goal": "Make a film of one orange dot, on a nearly black background, with no cuts: everything turns into the next thing.\n1. (0 to 4 s) The word \"Hi\" is there in very thin letters, its i without a dot. The dot falls, lands as the dot of the i, and the letters swell to a heavy weight as it lands. \"Animation\" comes in beside it a letter at a time, its first i without a dot. The dot leaps over and lands on that i; the letters \"ation\" are knocked loose and fall away; what is left closes up and becomes the word \"hanim\" in a gradient of colour.\n2. (4 to 9 s) The word leaves. The dot goes round a circle, and beside the circle a sine curve grows out of its height, exactly in step. Above, the formula e^(i pi) + 1 = 0, properly typeset, changes into e^(i theta) = cos theta + i sin theta, the parts that stay moving and the others coming and going.\n3. (9 to 15 s) The curve turns out to be the edge, seen from the side, of a sea of thousands of points of light in space: the camera rises over it. The points gather into a ring (a torus), then into a walking human figure made of points.\n4. (15 to 20 s) The figure reaches out and touches the dot, and bursts into sparks. Then time runs backwards, fast, through everything that happened, to the beginning; and the word \"hanim\" stands there at the end.",
+      "samples": []
+    }
+  ]
+}

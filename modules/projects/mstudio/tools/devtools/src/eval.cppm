@@ -159,6 +159,17 @@ struct FilmTask {
 // The set tests/eval/film/SET.filmtask.xdef.json, with one of its tools.
 [[nodiscard]] int film(const std::filesystem::path& root, std::string_view set, const FilmTask& options);
 
+// ---- exact (EV9: a tool's pictures of a scene whose right picture is known)
+
+struct Exact {
+    std::filesystem::path frames;   // its PNG files, a frame each in the order of their names
+    std::string scene = "disc";     // disc or needle
+    std::string tool = "hanim";     // whose they are, for the row
+    int rate = 30;
+    bool dry_run = false;           // the row printed, not appended to exact.eval.xdef.jsonl
+};
+[[nodiscard]] int exact(const std::filesystem::path& root, const Exact& asked);
+
 // ---- hot-reload (W2: save to screen ≤ 100 ms at p95)
 
 struct HotReload {

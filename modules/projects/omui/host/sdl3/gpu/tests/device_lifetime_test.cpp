@@ -5,6 +5,7 @@
 import std;
 import mlibs.compose;
 import mlibs.rhi;
+import mrender.frame;
 import mlibs.text.harfbuzz;
 import mcpplibs.os;
 import omui.core;

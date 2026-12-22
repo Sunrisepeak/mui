@@ -968,10 +968,29 @@ namespace omui {
     std::string selector;
     Value effect;
   };
+  enum class InputFrom : std::uint8_t { virtual_devices, system_devices };
+  struct PointerFocus {
+    Actor actor;
+    bool system = false;
+    std::optional<Point> pointer;
+    NodeId under;
+    NodeId pressed;
+    NodeId dragged;
+    NodeId focus;
+  };
+  struct InputNotice {
+    Actor participant;
+    std::string node;
+    std::string holder;
+    std::string doing;
+    double retry_after = 0;
+    bool taken_over = false;
+  };
   struct InputAttribution {
     std::size_t begin = 0, end = 0;
     Actor actor{…};
     std::shared_ptr<const AgentSession> session;
+    InputFrom from = InputFrom::virtual_devices;
   };
   struct FrameInput {
     std::optional<hanim::seconds> time;
@@ -1164,7 +1183,9 @@ namespace omui {
     [[nodiscard]] FramePacing frame_pacing() const;
     [[nodiscard]] std::vector<SlowFrame> slow_frames() const;
     void set_renderer(std::string name);
-    void set_input_actor(std::optional<Actor> actor, std::shared_ptr<const AgentSession> session = {…});
+    void set_input_actor(std::optional<Actor> actor, std::shared_ptr<const AgentSession> session = {…}, InputFrom from = InputFrom::virtual_devices);
+    [[nodiscard]] std::vector<PointerFocus> pointers_and_focuses() const;
+    [[nodiscard]] std::vector<InputNotice> take_input_notices(const Actor& participant);
     void set_agent_access(std::shared_ptr<AgentAccess> access);
     [[nodiscard]] AgentAccess& agent_access() noexcept;
     [[nodiscard]] const AgentAccess& agent_access() const noexcept;

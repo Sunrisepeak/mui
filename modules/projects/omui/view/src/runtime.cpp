@@ -520,8 +520,10 @@ void Runtime::set_renderer(std::string name) { impl_->renderer = std::move(name)
 
 std::string_view Runtime::renderer() const noexcept { return impl_->renderer; }
 
-void Runtime::set_input_actor(std::optional<Actor> actor, std::shared_ptr<const AgentSession> session) {
+void Runtime::set_input_actor(std::optional<Actor> actor, std::shared_ptr<const AgentSession> session, InputFrom from) {
     Impl& d = *impl_;
+    d.input_from = from;
+    d.input_session = session;
     d.input_actor = std::move(actor);
     d.input_call.reset();
     if (d.input_actor) {
@@ -893,6 +895,34 @@ Rect Runtime::drawn_bounds(NodeId node) const {
     if (impl_->presentation_epoch != 0) return n.presented_epoch == impl_->presentation_epoch ? n.presented_bounds : Rect{};
     return n.world.map({0, 0, n.frame.width, n.frame.height});
 }
+std::vector<PointerFocus> Runtime::pointers_and_focuses() const {
+    const Impl& d = *impl_;
+    const auto of = [&](const Impl::ParticipantInput& in, bool system) {
+        PointerFocus out;
+        out.actor = in.actor;
+        out.system = system;
+        if (in.pointer_inside) out.pointer = in.pointer;
+        if (!in.hover_chain.empty()) out.under = in.hover_chain.front();
+        out.pressed = in.pressed;
+        constexpr float slop = 4;  // logical pixels: further than a click's, a drag
+        const float dx = in.pointer.x - in.pressed_at.x, dy = in.pointer.y - in.pressed_at.y;
+        if (in.held && dx * dx + dy * dy > slop * slop) out.dragged = in.capture;
+        out.focus = in.focus;
+        return out;
+    };
+    std::vector<PointerFocus> out{of(d.system_input, true)};
+    for (const auto& one : d.others) out.push_back(of(*one, false));
+    return out;
+}
+std::vector<InputNotice> Runtime::take_input_notices(const Actor& participant) {
+    std::vector<InputNotice> out;
+    std::erase_if(impl_->notices, [&](InputNotice& one) {
+        if (one.participant.kind != participant.kind || one.participant.name != participant.name) return false;
+        out.push_back(std::move(one));
+        return true;
+    });
+    return out;
+}
 std::optional<Point> Runtime::pointer() const {
     const Impl::ParticipantInput& in = *impl_->dispatching;
     return in.pointer_inside ? std::optional<Point>(in.pointer) : std::nullopt;
@@ -1151,10 +1181,12 @@ void Runtime::capture_pointer(NodeId node) { impl_->dispatching->capture = node;
 void Runtime::release_pointer() { impl_->dispatching->capture = {}; }
 void Runtime::set_pointer_lock(std::function<bool(bool)> host) { impl_->pointer_lock = std::move(host); }
 bool Runtime::lock_pointer(NodeId node) {
-    if (!impl_->alive(node) || !impl_->pointer_lock) return false;
+    if (!impl_->alive(node) || (impl_->dispatching == &impl_->system_input && !impl_->pointer_lock)) return false;
+    // The host holds the system's pointer; a virtual one is kept to the node by the runtime alone.
+    const bool system = impl_->dispatching == &impl_->system_input;
     NodeId& locked = impl_->dispatching->locked;
     if (locked == node) return true;
-    if (!impl_->alive(locked) && !impl_->pointer_lock(true)) return false;
+    if (system && !impl_->alive(locked) && !impl_->pointer_lock(true)) return false;
     locked = node;
     return true;
 }
@@ -1167,12 +1199,12 @@ void Runtime::Impl::unlock() {
     NodeId& locked = dispatching->locked;
     if (locked == NodeId{}) return;
     locked = {};
-    if (pointer_lock) (void)pointer_lock(false);
+    if (dispatching == &system_input && pointer_lock) (void)pointer_lock(false);
 }
 
 bool Runtime::perform(NodeId node, std::string_view action, const Value& args) {
     Invocation call;
-    call.actor = {"person", "user", {}};  // the input being handled is a person's (openas §2.7)
+    call.actor = {"person", "user", {}};  // the input being handled is a person's (openas §2.7); another's by its context
     call.args = args;
     call.answer = impl_->own_answer(node, action);  // their own press is their answer to what reaches outside (S-2a), as a click is
     return act(node, action, call).exit_code() == std::optional<int>(0);
@@ -1206,6 +1238,8 @@ void Runtime::performed(NodeId node, std::string_view action, const Value& args,
 void Runtime::text_input(NodeId node, std::optional<Rect> caret) {
     Impl& d = *impl_;
     Impl::ParticipantInput& in = *d.dispatching;
+    // The input method is the system's: a control painted focused for another participant does not move it.
+    if (caret && &in == &d.system_input && !d.others.empty() && in.focus != node && d.others_focus(node, in)) return;
     if (!caret) {
         if (in.text_input_node == node) {
             in.text_input_node = {};

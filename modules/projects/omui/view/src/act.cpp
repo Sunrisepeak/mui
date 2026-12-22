@@ -311,11 +311,13 @@ Envelope Runtime::Impl::perform(NodeId id, std::string_view action, const Invoca
             return stop(std::move(env));
         }
     if (a && a->person && call.remote) return stop(person_only(std::format("{} on '{}'", action, where)));
-    // A person's direct operation wins (S-14): an agent's change waits for them, refused, not queued.
+    // One control, one participant (S-14, D-419): an agent's change waits for whoever operates it, refused, not queued.
     if (effect != Effect::read && replaying == 0 && (call.remote || call.actor.kind == "agent"))
-        if (const auto wait = person_operating(id)) {
-            env.error(spec::error_code::conflict, std::format("a person is operating '{}' now: try again in {:.1f} s (S-14)", where, *wait),
-                      Value{}.set("retry_after", *wait))
+        if (const auto hold = held_against(id, call.actor, takes_input(id))) {
+            const Actor& by = hold->by->actor;
+            const std::string holder = by.kind == "person" ? std::string("a person") : by.kind + ":" + by.name;
+            env.error(spec::error_code::conflict, std::format("{} is {} '{}' now: try again in {:.1f} s (S-14)", holder, hold->doing, where, hold->retry_after),
+                      Value{}.set("retry_after", hold->retry_after).set("holder", by.kind + ":" + by.name))
                 .result(spec::exit_code::failure);
             return stop(std::move(env));
         }

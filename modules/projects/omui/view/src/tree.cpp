@@ -164,19 +164,24 @@ void Runtime::Impl::destroy(NodeId id) {
 }
 
 void Runtime::Impl::forget(NodeId id) {
-    ParticipantInput& in = system_input;
-    if (in.focus == id) in.focus = {};
-    if (in.capture == id) in.capture = {};
-    if (in.pressed == id) in.pressed = {};
-    if (in.text_input_node == id) {
-        in.text_input_node = {};
-        in.text_input.reset();
-    }
-    std::erase(in.hover_chain, id);
+    const auto forgotten = [&](ParticipantInput& in) {
+        if (in.focus == id) in.focus = {};
+        if (in.capture == id) in.capture = {};
+        if (in.pressed == id) in.pressed = {};
+        if (in.text_input_node == id) {
+            in.text_input_node = {};
+            in.text_input.reset();
+        }
+        std::erase(in.hover_chain, id);
+    };
+    forgotten(system_input);
+    for (const auto& one : others) forgotten(*one);
 }
 
 void Runtime::Impl::unfocus(NodeId id) {
     if (system_input.focus == id) system_input.focus = {};
+    for (const auto& one : others)
+        if (one->focus == id) one->focus = {};
 }
 
 std::vector<ChildSlot> Runtime::Impl::reconcile(NodeId parent, std::vector<ChildSlot> old, std::vector<Element>& elements) {

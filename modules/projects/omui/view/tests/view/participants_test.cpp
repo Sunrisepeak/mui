@@ -218,3 +218,249 @@ static UTest cases{"view.participants", [] {
         expect(sheet->dismissed == 1 && below == 1) << sheet->dismissed;
     };
 }};
+
+// ── several participants (D-419) ──
+
+namespace {
+
+const Actor ada{"agent", "ada", {}}, bo{"agent", "bo", {}};
+
+// Events an actor gives by its own virtual devices: its own pointer and focus.
+void from(Runtime& rt, const Actor& who, std::vector<InputEvent> events, std::optional<seconds> at = {}) {
+    const std::array<InputAttribution, 1> mine{{{0, events.size(), who, {}, InputFrom::virtual_devices}}};
+    FrameInput in;
+    in.time = at;
+    in.events = std::move(events);
+    in.attribution = mine;
+    (void)rt.frame(in);
+}
+
+const PointerFocus* seen(const std::vector<PointerFocus>& all, const Actor& who) {
+    for (const PointerFocus& one : all)
+        if (!one.system && one.actor.name == who.name) return &one;
+    return nullptr;
+}
+
+// A window of two handles side by side and a button below them, with a field (keys go to it) beside.
+struct Field {
+    static constexpr std::string_view name = "participants-field";
+    static constexpr bool focusable = true;
+    std::string text;
+    bool on_event(EventContext&, const InputEvent& e) {
+        if (const auto* t = std::get_if<TextEvent>(&e)) {
+            text += t->text;
+            return true;
+        }
+        return false;
+    }
+    void semantics(SemanticsContext&, spec::SemanticNode& node) const { node.role = Role::text_box; }
+};
+
+Element field(std::string id) {
+    Element e;
+    e.type = &component_type<Field>();
+    e.id = std::move(id);
+    e.prop("width", Source(Value(80.0))).prop("height", Source(Value(20.0)));
+    return e;
+}
+
+struct Desk {
+    Runtime rt{RuntimeOptions{.size = {400, 200}, .stages = Stages::layout}};
+    int     presses = 0;
+    Desk() {
+        rt.mount("main", column({.id = "page", .gap = 10}, {row({.id = "handles", .gap = 40}, {grip("left", 100, 40), grip("right", 100, 40)}),
+                                                            row({.id = "below", .gap = 40}, {button("save", &presses), field("note"), field("other")})}));
+        (void)rt.frame({seconds(0), {}});
+    }
+    Point centre(std::string_view path) { return rt.screen_bounds(rt.find(path)).center(); }
+    Grip& left() { return grip_at(rt, "main/handles/left"); }
+    Grip& right() { return grip_at(rt, "main/handles/right"); }
+    NodeState state(std::string_view path) { return rt.state(rt.find(path)); }
+    // Down, then moved by `by`.
+    static std::vector<InputEvent> grab(Point p, float by) {
+        return {at(PointerKind::move, p.x, p.y), at(PointerKind::down, p.x, p.y), at(PointerKind::move, p.x + by, p.y)};
+    }
+};
+
+}  // namespace
+
+static UTest several{"view.participants.several", [] {
+    "a person drags, one agent types, another drags: each as alone, the person's focus and hover untouched"_test = [] {
+        Desk w;
+        const Point left = w.centre("main/handles/left"), right = w.centre("main/handles/right"), note = w.centre("main/below/note");
+        give(w.rt, {key(Key::tab)});  // the person's focus: the button
+        give(w.rt, Desk::grab(left, 30));
+        const NodeId mine = w.rt.focused();
+        from(w.rt, ada, {at(PointerKind::move, note.x, note.y), at(PointerKind::down, note.x, note.y), at(PointerKind::up, note.x, note.y), TextEvent{"hello"}});
+        from(w.rt, bo, Desk::grab(right, 55));
+        give(w.rt, {at(PointerKind::move, left.x + 60, left.y), at(PointerKind::up, left.x + 60, left.y)});
+        from(w.rt, bo, {at(PointerKind::up, right.x + 55, right.y)});
+        expect(w.left().value == 60 && w.right().value == 55 && w.left().committed == 1 && w.right().committed == 1)
+            << std::format("{} {}", w.left().value, w.right().value);
+        expect(w.rt.component<Field>(w.rt.find("main/below/note"))->text == "hello");
+        expect(w.rt.focused() == mine) << "the person's focus stays where it was";
+        expect(w.state("main/below/note").focused && !w.state("main/below/note").focus_visible) << "the agent's focus: stated, no ring of the control's";
+        const auto all = w.rt.pointers_and_focuses();
+        expect(fatal(all.size() == 3 && all[0].system)) << all.size();
+        expect(seen(all, ada)->focus == w.rt.find("main/below/note") && seen(all, bo)->pointer.has_value());
+        expect(all[0].pointer && all[0].pointer->x == left.x + 60) << "the person's pointer where they left it";
+    };
+
+    "hover, press and focus are the union: one leaving does not clear another's"_test = [] {
+        Desk w;
+        const Point save = w.centre("main/below/save");
+        from(w.rt, ada, {at(PointerKind::move, save.x, save.y)});
+        expect(w.state("main/below/save").hovered);
+        give(w.rt, {at(PointerKind::move, save.x, save.y)});
+        give(w.rt, {at(PointerKind::move, 390, 190)});
+        expect(w.state("main/below/save").hovered) << "the agent's pointer is still there";
+        from(w.rt, ada, {at(PointerKind::move, 390, 190)});
+        expect(!w.state("main/below/save").hovered);
+        from(w.rt, ada, {at(PointerKind::move, save.x, save.y), at(PointerKind::down, save.x, save.y)});
+        expect(w.state("main/below/save").pressed) << "an agent's press shows";
+        from(w.rt, ada, {at(PointerKind::up, save.x, save.y)});
+        expect(!w.state("main/below/save").pressed && w.presses == 1);
+    };
+
+    "idle for a minute, or its session ended, a participant goes: what it dragged is put back"_test = [] {
+        Desk w;
+        const Point left = w.centre("main/handles/left");
+        from(w.rt, ada, Desk::grab(left, 40), seconds(1));
+        expect(w.left().value == 40);
+        (void)w.rt.frame({seconds(59), {}});
+        expect(w.left().value == 40 && w.rt.pointers_and_focuses().size() == 2);
+        (void)w.rt.frame({seconds(62), {}});
+        expect(w.left().value == 0 && w.left().cancelled == 1 && w.rt.pointers_and_focuses().size() == 1) << w.left().value;
+        expect(!w.state("main/handles/left").hovered && !w.state("main/handles/left").pressed);
+
+        auto access = std::make_shared<AgentAccess>();
+        access->set_policy({.mode = AgentMode::development});
+        const auto session = access->open_session();
+        w.rt.set_agent_access(access);
+        std::vector<InputEvent> events = Desk::grab(left, 25);
+        const std::array<InputAttribution, 1> mine{{{0, events.size(), bo, session, InputFrom::virtual_devices}}};
+        (void)w.rt.frame({.time = seconds(63), .events = events, .attribution = mine});
+        expect(w.left().value == 25);
+        expect(access->revoke_session(*session));
+        (void)w.rt.frame({seconds(64), {}});
+        expect(w.left().value == 0 && w.rt.pointers_and_focuses().size() == 1) << w.left().value;
+    };
+
+    "one control, one participant: what another does there waits (conflict), passing over changes nothing"_test = [] {
+        Desk w;
+        const Point left = w.centre("main/handles/left");
+        // The person's: an agent's press is refused, and told who holds it, what they do, how long to wait.
+        give(w.rt, Desk::grab(left, 30));
+        from(w.rt, ada, {at(PointerKind::move, left.x, left.y), at(PointerKind::down, left.x, left.y), at(PointerKind::move, left.x - 50, left.y)});
+        expect(w.left().value == 30) << "the agent's moves do not reach it: " << w.left().value;
+        auto told = w.rt.take_input_notices(ada);
+        expect(fatal(told.size() == 1));
+        expect(told[0].holder == "person:user" && told[0].doing == "dragging" && told[0].retry_after > 0 && !told[0].taken_over) << told[0].holder;
+        give(w.rt, {at(PointerKind::up, left.x + 30, left.y)});
+        from(w.rt, ada, {at(PointerKind::up, left.x, left.y)});
+        // An agent's: another agent waits too.
+        const Point right = w.centre("main/handles/right");
+        from(w.rt, ada, Desk::grab(right, 20));
+        from(w.rt, bo, {at(PointerKind::move, right.x, right.y), at(PointerKind::down, right.x, right.y), at(PointerKind::up, right.x, right.y)});
+        expect(w.right().value == 20 && w.right().committed == 0) << w.right().value;
+        told = w.rt.take_input_notices(bo);
+        expect(fatal(told.size() == 1));
+        expect(told[0].holder == "agent:ada");
+        // Passing over it: no take-over by the person's pointer alone.
+        give(w.rt, {at(PointerKind::move, right.x, right.y)});
+        expect(w.right().value == 20 && w.right().cancelled == 0);
+    };
+
+    "a person takes over what an agent holds: its gesture is cancelled first, then theirs goes on"_test = [] {
+        Desk w;
+        const Point left = w.centre("main/handles/left");
+        from(w.rt, ada, Desk::grab(left, 40));
+        expect(w.left().value == 40);
+        give(w.rt, Desk::grab(left, 15));
+        expect(w.left().cancelled == 1 && w.left().value == 15) << std::format("from what it was before the gesture, then the person's: {}", w.left().value);
+        const auto told = w.rt.take_input_notices(ada);
+        expect(fatal(told.size() == 1));
+        expect(told[0].taken_over && told[0].holder == "person:user");
+        from(w.rt, ada, {at(PointerKind::move, left.x + 90, left.y)});
+        expect(w.left().value == 15) << "the agent's drag is over";
+    };
+
+    "typing holds a control for a second: another's keys and presses there wait, the person's go through"_test = [] {
+        Desk w;
+        const Point note = w.centre("main/below/note"), other = w.centre("main/below/other");
+        from(w.rt, ada, {at(PointerKind::down, note.x, note.y), at(PointerKind::up, note.x, note.y), TextEvent{"a"}}, seconds(1));
+        from(w.rt, bo, {at(PointerKind::down, note.x, note.y), at(PointerKind::up, note.x, note.y), TextEvent{"b"}}, seconds(1.2));
+        expect(w.rt.component<Field>(w.rt.find("main/below/note"))->text == "a");
+        expect(!w.rt.take_input_notices(bo).empty());
+        // Another field is bo's to use at once.
+        from(w.rt, bo, {at(PointerKind::down, other.x, other.y), at(PointerKind::up, other.x, other.y), TextEvent{"b"}}, seconds(1.3));
+        expect(w.rt.component<Field>(w.rt.find("main/below/other"))->text == "b");
+        // The person clicks into ada's: theirs.
+        (void)w.rt.frame({seconds(1.4), {at(PointerKind::down, note.x, note.y), at(PointerKind::up, note.x, note.y), TextEvent{"p"}}});
+        expect(w.rt.component<Field>(w.rt.find("main/below/note"))->text == "ap");
+        // A second after ada typed (long after), bo may.
+        from(w.rt, ada, {TextEvent{"x"}}, seconds(5));
+    };
+
+    "an action on a control another agent holds is refused (conflict); the holder's own goes through"_test = [] {
+        Desk w;
+        const Point save = w.centre("main/below/save");
+        from(w.rt, ada, {at(PointerKind::move, save.x, save.y), at(PointerKind::down, save.x, save.y)});
+        const auto act = [&](const Actor& who) {
+            Invocation call;
+            call.actor = who;
+            call.remote = true;
+            return w.rt.act(w.rt.find("main/below/save"), "activate", call).exit_code();
+        };
+        expect(act(bo) == std::optional<int>(1) && w.presses == 0) << "ada holds it";
+        expect(act(ada) == std::optional<int>(0) && w.presses == 1) << "its own";
+    };
+
+    "what takes input is the control: a button on a surface that drags, a handle in a scroll area, two rows of one list"_test = [] {
+        Runtime rt{RuntimeOptions{.size = {400, 300}, .stages = Stages::layout}};
+        int inside = 0, first = 0, second = 0;
+        rt.mount("main", column({.id = "page", .gap = 10}, {
+            grip("surface", 200, 100, {button("tool", &inside)}),
+            scroll({.id = "area", .width = 200, .height = 60}, {grip("handle", 100, 30), box({.id = "tall", .width = 10, .height = 200})}),
+            column({.id = "list"}, {button("one", &first), button("two", &second)}),
+        }));
+        (void)rt.frame({seconds(0), {}});
+        const auto centre = [&](std::string_view path) { return rt.screen_bounds(rt.find(path)).center(); };
+        const auto click = [](Point p) { return std::vector<InputEvent>{at(PointerKind::move, p.x, p.y), at(PointerKind::down, p.x, p.y), at(PointerKind::up, p.x, p.y)}; };
+        // A surface dragged holds what is on it: its button is inside it.
+        const Point surface{rt.screen_bounds(rt.find("main/surface")).right() - 10, centre("main/surface").y};
+        from(rt, ada, Desk::grab(surface, -5));
+        from(rt, bo, click(centre("main/surface/tool")));
+        expect(inside == 0 && !rt.take_input_notices(bo).empty()) << "the surface is ada's";
+        from(rt, ada, {at(PointerKind::up, surface.x - 5, surface.y)});
+        from(rt, bo, click(centre("main/surface/tool")));
+        expect(inside == 1);
+        // A handle in a scroll area: another's wheel would move it under the holder's pointer, so it waits.
+        const Point handle = centre("main/area/handle");
+        from(rt, ada, Desk::grab(handle, 10));
+        WheelEvent wheel;
+        wheel.position = {handle.x, handle.y + 20};
+        wheel.delta = {0, 40};
+        from(rt, bo, {wheel});
+        expect(rt.scroll_offset(rt.find("main/area")).value_or(Point{}).y == 0 && !rt.take_input_notices(bo).empty());
+        from(rt, ada, {at(PointerKind::up, handle.x + 10, handle.y)});
+        // Two rows of one list: each its own control.
+        from(rt, ada, {at(PointerKind::move, centre("main/list/one").x, centre("main/list/one").y),
+                       at(PointerKind::down, centre("main/list/one").x, centre("main/list/one").y)});
+        from(rt, bo, click(centre("main/list/two")));
+        expect(second == 1 && first == 0);
+    };
+
+    "a modal overlay is everyone's: another's keys go into it"_test = [] {
+        Runtime rt{RuntimeOptions{.size = {300, 200}, .stages = Stages::layout}};
+        Signal<bool> open{false};
+        int below = 0, inside = 0, unused = 0;
+        rt.mount("main", sheeted<true>(open, &below, &inside, &unused));
+        (void)rt.frame({seconds(0), {}});
+        from(rt, ada, {key(Key::tab)});
+        open.set(true);
+        (void)rt.frame({});
+        from(rt, ada, {key(Key::enter)});
+        expect(below == 0) << "not what is behind it";
+    };
+}};

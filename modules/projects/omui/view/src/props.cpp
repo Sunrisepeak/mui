@@ -563,7 +563,7 @@ void Runtime::Impl::apply_now(NodeId id, std::string_view name, const Value& val
         Node& m = at(id);
         if (name == "disabled") {
             m.state.disabled = value.as_bool();
-            if (m.state.disabled && system_input.focus == id) set_focus({}, false);
+            if (m.state.disabled) blur_everywhere(id);
         } else if (name == "focusable") {
             if (value.is_null()) m.focusable.reset();
             else m.focusable = value.as_bool();

@@ -112,7 +112,9 @@ The retained and immediate view runtime (plan §3–§5):
   to; a revision signal makes readers follow;
 - **overlays** (menus, dialogs, tooltips, popups): laid out from the root,
   placed against an anchor, painted on top, light dismiss, modal focus trap
-  and restore; **composite** components that build their own children; a
+  and restore; above them all, **the window's own** (`Placement::window`: who
+  else is at work here, drawn over the application), which takes no pointer and
+  no focus, whatever opens later; **composite** components that build their own children; a
   `laid_out` hook for measurement-driven adjustments; virtualisation hooks
   (`virtual_items`, `reveal`) so a virtualised tree answers queries over all
   of its content (S-7);

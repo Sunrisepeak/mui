@@ -160,6 +160,7 @@ namespace omui {
     bool light_dismiss = true;
     bool match_width = false;
     std::optional<Point> point;
+    bool window = false;
   };
   struct FrameDemand {
     double min_hz = 0;

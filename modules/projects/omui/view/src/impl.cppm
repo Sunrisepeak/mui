@@ -950,6 +950,7 @@ struct Runtime::Impl {
     void   run_layout();
     void   compute_bounds(NodeId id, Point origin, const Affine& parent_target, const Affine& parent_world, std::optional<Point> placed = std::nullopt);
     void   place_overlays();
+    [[nodiscard]] bool windows_own(NodeId id) const;  // an overlay of the window's own (Placement::window)
     void   trap_focus();
     [[nodiscard]] bool displayed(NodeId id) const;
     [[nodiscard]] NodeId topmost_modal() const;

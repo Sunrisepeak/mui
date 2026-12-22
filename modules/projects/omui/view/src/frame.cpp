@@ -438,6 +438,11 @@ void Runtime::Impl::trap_focus() {
     }
 }
 
+bool Runtime::Impl::windows_own(NodeId id) const {
+    const Node& n = at(id);
+    return n.type->overlay && n.type->placement && n.type->placement(n.instance).window;
+}
+
 void Runtime::Impl::place_overlays() {
     const Rect window{0, 0, size.width, size.height};
     // How far each edge's and corner's overlays reach in so far (they stack).
@@ -1261,7 +1266,7 @@ NodeId Runtime::hit_test(Point window) const {
     const Impl& d = *impl_;
     // Overlays first, top to bottom; a modal one hides what is below it.
     for (auto it = d.overlays.rbegin(); it != d.overlays.rend(); ++it) {
-        if (!d.alive(*it) || !d.displayed(*it)) continue;
+        if (!d.alive(*it) || !d.displayed(*it) || d.windows_own(*it)) continue;
         const Node& o = d.at(*it);
         bool inside_boundary = true;
         if (d.presentation_epoch != 0) inside_boundary = o.presented_epoch == d.presentation_epoch && d.presentation_contains(o, window);

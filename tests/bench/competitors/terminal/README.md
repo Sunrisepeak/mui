@@ -49,3 +49,42 @@ The first tier's code by owner (`omui-gen size`; an aliased symbol is listed und
 | `-Oz`, the system's libstdc++ | 1,938,888 |
 
 The terminal design's §7 write-up: the target is 1 MB; measured 3.39 MB (1.94 MB at `-Oz`); tried — the providers of F2 (no HarfBuzz, FreeType, shaper or font in the link), the system's C++ runtime, `-Oz`; not enough because the pixel parts are reached through omui.view (its effects by name in props and motion, its Image, hanim.visual's morphs) and std::format with std::locale is on the path — both in their owners' packages, not the terminal's (its host and cells are 3%); graduation when the view's pixel parts are behind providers (terminal design §9 step ③), the size check can build a size-optimised profile, and the first tier measures ≤ 1 MB. 2026-11-27, later: the size check builds the `small` profile (-Oz) and the view's pixel and motion parts read at slots; the first tier measures 1,047,242 B loaded — 47,242 B over. What is left and what would take it off: the `why` of [tests/size/terminal's budget](../../../size/terminal/size.budget.xdef.json) (openkal-linux's table of roots in .bss, mcpplibs/openkal-linux#61; the theme's framework motion defaults and the view's pixel effects at slots; std::format off the path; unwind tables only where an exception passes).
+
+## The first tier on 2026-12-22 (GP8)
+
+`check size --native`, the `small` profile, Linux x64, GCC 16.1, at `b6d290e4e`: the first tier loads **1,087,821 B** (1,096,200 B stripped), 87,821 over its 1 MB. It was 1,040,662 on 2026-11-27: +47,159 B came with what was added to the view, the core and the agent kernel since. The second tier loads 2,003,911 B, 3,911 over its 2 MB (1,835,968 on 2026-11-27). Both now build `mcpplibs.cmdline` (through `meng.agent`'s command host); of its code the first tier keeps only a few folded destructors.
+
+### What the difference to FTXUI is made of
+
+FTXUI's program is 334,208 B stripped (2026-11-26, not rebuilt); ours is 761,992 B more. The first tier's loaded bytes by concern: each symbol and its unwind entry, charged to the module in its name (`nm -S`, `readelf --debug-dump=frames`); a standard template is charged to the first of our types it is instantiated with.
+
+| concern | B | what it is |
+|---|---:|---|
+| semantic tree | 47,302 | openmui's values and component catalogue, the view's semantics pass |
+| agent, without an endpoint | 27,160 | `meng.agent`'s authority check, openas: every action is decided by them |
+| accessibility | 0 | no bridge is linked; roles and names are the semantic tree's |
+| text | 133,083 | UAX #14 and #29 tables (line, grapheme, word: 53 KB), `mlibs.text`, SheenBidi |
+| runtime: view, core, components | 434,578 | |
+| runtime: the standard library | 135,947 | `std::format` and its width and escape tables, containers |
+| runtime: layout, pipeline, motion | 113,486 | |
+| runtime: other libraries | 74,093 | geometry, memory, log, errors, math, composition, the queue, the C start-up |
+| runtime: terminal host and cells | 68,054 | |
+| exception tables, unwind index, dynamic linking | 54,118 | what no symbol holds |
+| **total** | **1,087,821** | |
+
+The **agent endpoint** is the second tier's cost, not the first's: 916,090 B (2,003,911 − 1,087,821). No other side has one.
+
+### What brings the first tier under 1 MB
+
+Measured the same day, the same program:
+
+| build | loaded B | what it costs |
+|---|---:|---|
+| as it is | 1,087,821 | |
+| `-fno-rtti` | 1,081,727 | nothing: the graph has no `typeid` and no `dynamic_cast` |
+| `-fno-exceptions`, unwind tables kept | 1,006,479 | an application that throws or catches does not build |
+| `-fno-exceptions`, no unwind tables | 870,015 | that, and a crash report loses its frames |
+
+The last two were measured with `meng.agent`'s command host taken out of the graph for the measurement: `mcpplibs.cmdline` throws, so `-fno-exceptions` does not build with it. `taskflow`, the other library that throws, builds without (`TF_DISABLE_EXCEPTION_HANDLING`). The linked sources have no `try`, `catch` or `throw`.
+
+Ruled out: one package alone without exceptions (GCC refuses to import `std` across the two dialects); link-time optimisation (this GCC is built without it); identical-code folding with gold or lld (both keep about 170 KB of exception tables the default linker collects, and end larger); taking `std::format` off the path (97 linked functions in about 15 packages call it).

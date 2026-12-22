@@ -233,6 +233,20 @@
     <!-- image frame -->
     <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
 </svg>
+%%% linear-gradient-on-text.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"
+     font-family="Noto Sans" font-size="80">
+    <title>Linear gradient on text</title>
+
+    <linearGradient id="lg1">
+        <stop id="stop1" offset="0" stop-color="white"/>
+        <stop id="stop2" offset="1" stop-color="black"/>
+    </linearGradient>
+    <text id="text1" x="100" y="120" text-anchor="middle" fill="url(#lg1)">Text</text>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
 %%% missing-FuncIRI-with-a-currentColor-fallback.svg
 <svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
     <title>Missing FuncIRI with a `currentColor` fallback</title>
@@ -290,6 +304,34 @@
     <!-- image frame -->
     <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
 </svg>
+%%% pattern-on-shape.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Pattern on shape</title>
+
+    <pattern id="patt1" patternUnits="userSpaceOnUse" width="20" height="20">
+        <rect id="rect1" x="0" y="0" width="10" height="10" fill="grey"/>
+        <rect id="rect2" x="10" y="10" width="10" height="10" fill="green"/>
+    </pattern>
+    <rect id="rect3" x="20" y="20" width="160" height="160" fill="url(#patt1)"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% pattern-on-text.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"
+     font-family="Noto Sans" font-size="80">
+    <title>Pattern on text</title>
+
+    <pattern id="patt1" patternUnits="userSpaceOnUse" width="20" height="20">
+        <rect id="rect1" x="0" y="0" width="10" height="10" fill="grey"/>
+        <rect id="rect2" x="10" y="10" width="10" height="10" fill="green"/>
+    </pattern>
+    <text id="text1" x="100" y="120" text-anchor="middle"
+          fill="url(#patt1)" stroke="black">Text</text>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
 %%% radial-gradient-on-shape.svg
 <svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
     <title>Radial gradient on shape</title>
@@ -299,6 +341,20 @@
         <stop id="stop2" offset="1" stop-color="black"/>
     </radialGradient>
     <rect id="rect1" x="20" y="20" width="160" height="160" fill="url(#rg1)"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% radial-gradient-on-text.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"
+     font-family="Noto Sans" font-size="80">
+    <title>Radial gradient on text</title>
+
+    <radialGradient id="rg1">
+        <stop id="stop1" offset="0" stop-color="white"/>
+        <stop id="stop2" offset="1" stop-color="black"/>
+    </radialGradient>
+    <text id="text1" x="100" y="120" text-anchor="middle" fill="url(#rg1)">Text</text>
 
     <!-- image frame -->
     <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
@@ -366,6 +422,16 @@
     <title>`rgba(0, 127, 0, 2)` (SVG 2)</title>
 
     <rect id="rect1" x="20" y="20" width="160" height="160" fill="rgba(0, 127, 0, 2)"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% rgba-0-127-0-50percent.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>`rgba(0, 127, 0, 50%)` (SVG 2)</title>
+    <desc>Since CSS4</desc>
+
+    <rect id="rect1" x="20" y="20" width="160" height="160" fill="rgba(0, 127, 0, 50%)"/>
 
     <!-- image frame -->
     <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>

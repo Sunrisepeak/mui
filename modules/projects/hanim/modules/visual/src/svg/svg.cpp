@@ -4,6 +4,7 @@ module hanim.svg;
 
 import std;
 import hanim.render.vector;
+import mlibs.geom.outline;
 
 namespace hanim::svg {
 
@@ -58,6 +59,117 @@ Usable usable(const Contour& contour, bool stroked, StrokeCap cap) {
     if (point) return stroked && cap != StrokeCap::butt ? Usable::dot : Usable::nothing;
     if (shape->closed && std::abs(area) < 1e-9) return stroked ? Usable::flat : Usable::nothing;
     return Usable::taken;
+}
+
+// A stroke as hanim's parts hold it: what SVG draws and one part's stroke cannot, in parts of its own.
+struct Stroked {
+    std::vector<Contour> lines;  // stroked: the outline's own contours, or the dashes they are cut into
+    std::vector<Contour> dots;   // filled: what the caps draw of a subpath or a dash of no length
+    std::vector<Contour> flats;  // stroked with their joins' ends: closed subpaths that enclose nothing, there and back
+    bool                 cut = false;  // `lines` are dashes
+    bool                 kept = true;  // false: more dashes than a part holds; the stroke whole
+};
+
+constexpr std::size_t most_dashes = 4096;  // a part's contours (PathImportLimits)
+
+// What a cap draws where there is no length: a disc, or a square along `way`.
+Contour dot(Vec2 centre, Vec2 way, double width, StrokeCap cap) {
+    const double half = width / 2;
+    PathContour outline{.closed = true};
+    if (cap == StrokeCap::round) {
+        const double reach = half * 0.5522847498307936;  // a quarter circle's cubic
+        const auto at = [&](double x, double y) { return Vec2{centre.x + x, centre.y + y}; };
+        outline.start = at(half, 0);
+        outline.segments = {ShapeSegment::cubic(at(half, reach), at(reach, half), at(0, half)), ShapeSegment::cubic(at(-reach, half), at(-half, reach), at(-half, 0)),
+                            ShapeSegment::cubic(at(-half, -reach), at(-reach, -half), at(0, -half)), ShapeSegment::cubic(at(reach, -half), at(half, -reach), at(half, 0))};
+    } else {
+        const Vec2 along{way.x * half, way.y * half}, across{-along.y, along.x};
+        outline.start = {centre.x - along.x - across.x, centre.y - along.y - across.y};
+        outline.segments = {ShapeSegment::line({centre.x + along.x - across.x, centre.y + along.y - across.y}),
+                            ShapeSegment::line({centre.x + along.x + across.x, centre.y + along.y + across.y}),
+                            ShapeSegment::line({centre.x - along.x + across.x, centre.y - along.y + across.y})};
+    }
+    return Contour::copy(outline.view()).value_or(Contour{});
+}
+
+// `shape` cut into its dashes. The pattern begins anew on each subpath; on a closed one a dash that runs over the
+// start is one dash (SVG 2 §13.5.6, and what resvg draws).
+void cut_into_dashes(const ShapeContour& shape, const sv::Dashes& dashes, double width, StrokeCap cap, Stroked& out) {
+    const double length = arc_length(shape);
+    if (!(length > 0)) return;
+    double total = 0;
+    for (const double each : dashes.lengths) total += each;
+    double phase = std::isfinite(total) ? std::fmod(dashes.offset, total) : dashes.offset;
+    if (phase < 0) phase += std::isfinite(total) ? total : 0;
+    struct Dash {
+        double from = 0, to = 0;
+    };
+    std::vector<Dash> on;
+    const std::size_t count = dashes.lengths.size();
+    double at = -phase;
+    for (std::size_t index = 0; at < length; ++index) {
+        const double each = dashes.lengths[index % count];
+        const Dash   dash{std::max(at, 0.0), std::min(at + each, length)};
+        if (index % 2 == 0 && dash.to >= dash.from && (dash.to > dash.from || (each == 0 && at >= 0))) on.push_back(dash);
+        if (out.lines.size() + out.dots.size() + on.size() > most_dashes) {
+            out.kept = false;
+            return;
+        }
+        at += each;
+    }
+    const auto piece = [&](double from, double span) -> std::optional<PathContour> {
+        const std::array one{shape};
+        auto cut = trim_contours(one, {.start = 0, .end = span / length, .offset = from / length});
+        return cut.empty() ? std::nullopt : std::optional(std::move(cut.front()));
+    };
+    if (shape.closed && on.size() > 1 && on.front().from == 0 && on.front().to > 0 && on.back().to == length && on.back().from < length) {
+        on.back().to += on.front().to;
+        on.erase(on.begin());
+    }
+    for (const Dash& dash : on) {
+        if (dash.to - dash.from >= length) {
+            out.lines.push_back(Contour::copy(shape).value_or(Contour{}));
+        } else if (dash.to > dash.from) {
+            if (const auto drawn = piece(dash.from, dash.to - dash.from)) out.lines.push_back(Contour::copy(drawn->view()).value_or(Contour{}));
+        } else if (cap != StrokeCap::butt) {
+            // No length: the caps alone, along the path there.
+            const double hair = length * 1e-6;
+            const auto   near = piece(std::min(dash.from, length - hair), hair);
+            if (!near) continue;
+            const Vec2   to = near->segments.back().end, way{to.x - near->start.x, to.y - near->start.y};
+            const double size = std::hypot(way.x, way.y);
+            out.dots.push_back(dot(near->start, size > 0 ? Vec2{way.x / size, way.y / size} : Vec2{1, 0}, width, cap));
+        }
+    }
+}
+
+Stroked stroked(const ImportedPath& outline, const sv::Dashes& dashes, const PartStroke& stroke) {
+    Stroked out;
+    // Gaps of no length: nothing is cut.
+    bool gaps = false;
+    for (std::size_t index = 0; index < dashes.lengths.size(); ++index) gaps |= index % 2 == 1 && dashes.lengths[index] > 0;
+    for (const ImportedContour& contour : outline.contours) {
+        const auto shape = contour.geometry.view();
+        if (!shape) continue;
+        switch (usable(contour.geometry, true, stroke.cap)) {
+            case Usable::nothing: break;
+            case Usable::dot: out.dots.push_back(dot(shape->start, {1, 0}, stroke.width, stroke.cap)); break;
+            case Usable::flat:
+                if (!gaps) {
+                    std::vector<ShapeSegment> there(shape->segments.begin(), shape->segments.end());
+                    there.push_back(ShapeSegment::line(shape->start));
+                    out.flats.push_back(Contour::copy({shape->start, there, false}).value_or(Contour{}));
+                    break;
+                }
+                [[fallthrough]];
+            case Usable::taken:
+                if (gaps) cut_into_dashes(*shape, dashes, stroke.width, stroke.cap, out);
+                else out.lines.push_back(contour.geometry);
+                break;
+        }
+    }
+    out.cut = gaps;
+    return out;
 }
 
 std::array<double, 6> matrix_of(const geom::AffineD& affine) { return {affine.a, affine.b, affine.c, affine.d, affine.e, affine.f}; }
@@ -131,6 +243,72 @@ std::expected<PartGradient, std::string> gradient_of(const sv::Document& documen
     return out;
 }
 
+// A nested viewport that clips what it holds (overflow: hidden): a rectangle in the space its svg element is placed in.
+struct Viewport {
+    geom::AffineD around;  // that space's to the root viewport's
+    struct {
+        double x = 0, y = 0, width = 0, height = 0;
+    } sheet;
+    [[nodiscard]] std::array<geom::PointD, 4> corners(const geom::AffineD& to) const {
+        const auto at = [&](double x, double y) { return geom::PointD{to.a * x + to.c * y + to.e, to.b * x + to.d * y + to.f}; };
+        return {at(sheet.x, sheet.y), at(sheet.x + sheet.width, sheet.y), at(sheet.x + sheet.width, sheet.y + sheet.height), at(sheet.x, sheet.y + sheet.height)};
+    }
+    // Whether a box of the root viewport lies in it (a turned one: in its own box).
+    [[nodiscard]] bool holds(const geom::Rect& box) const {
+        double left = std::numeric_limits<double>::infinity(), right = -left, upper = left, lower = -left;
+        for (const auto& corner : corners(around)) {
+            left = std::min(left, corner.x), right = std::max(right, corner.x);
+            upper = std::min(upper, corner.y), lower = std::max(lower, corner.y);
+        }
+        constexpr double slack = 1e-3;
+        return box.left() >= left - slack && box.right() <= right + slack && box.top() >= upper - slack && box.bottom() <= lower + slack;
+    }
+};
+
+std::vector<Contour> contours_of(const ImportedPath& path) {
+    std::vector<Contour> out;
+    for (const ImportedContour& contour : path.contours) out.push_back(contour.geometry);
+    return out;
+}
+
+// What of a filled outline a viewport shows, in the outline's own space (`space`: that one to the root viewport's).
+std::expected<std::vector<Contour>, std::string> cut_to(const std::vector<Contour>& outline, const Viewport& viewport, const geom::AffineD& space, geom::FillRule rule) {
+    const auto back = space.inverse();
+    if (!back) return std::unexpected("a transform that flattens it");
+    geom::PathData whole, sheet;
+    for (const Contour& contour : outline) {
+        const auto shape = contour.view();
+        if (!shape) continue;
+        const auto add = [&](geom::PathVerb verb, std::initializer_list<Vec2> points) {
+            whole.verbs.push_back(verb);
+            for (const Vec2 at : points) whole.points.push_back({static_cast<float>(at.x), static_cast<float>(at.y)});
+        };
+        add(geom::PathVerb::move, {shape->start});
+        for (const ShapeSegment& segment : shape->segments) {
+            if (segment.verb == ShapeVerb::line) add(geom::PathVerb::line, {segment.end});
+            else if (segment.verb == ShapeVerb::quadratic) add(geom::PathVerb::quad, {segment.control1, segment.end});
+            else add(geom::PathVerb::cubic, {segment.control1, segment.control2, segment.end});
+        }
+        add(geom::PathVerb::close, {});
+    }
+    const auto  corners = viewport.corners(*back * viewport.around);
+    double      size = 0;
+    for (const auto& corner : corners) {
+        sheet.verbs.push_back(sheet.verbs.empty() ? geom::PathVerb::move : geom::PathVerb::line);
+        sheet.points.push_back({static_cast<float>(corner.x), static_cast<float>(corner.y)});
+        size = std::max({size, std::abs(corner.x - corners[0].x), std::abs(corner.y - corners[0].y)});
+    }
+    sheet.verbs.push_back(geom::PathVerb::close);
+    // Curves within a ten-thousandth of the viewport, on a grid sixteen times finer.
+    const geom::OutlineOptions fine{.tolerance = static_cast<float>(size * 1e-4), .grid = size * 1e-4 / 16};
+    const auto shown = geom::combine(whole.view(), sheet.view(), geom::Combine2D::intersect, rule, fine);
+    if (!shown) return std::unexpected(shown.error());
+    if (shown->path.verbs.empty()) return std::vector<Contour>{};
+    const auto taken = import_path(shown->path.view());
+    if (!taken) return std::unexpected("its cut outline is more than a part holds");
+    return contours_of(*taken);
+}
+
 struct Mapper {
     const sv::Document& document;
     const Options& options;
@@ -173,8 +351,6 @@ Imported to_object(const sv::Document& document, const Options& options) {
     out.width = document.width, out.height = document.height;
     out.parts.assign(document.elements.size(), std::string());
     if (document.elements.empty()) return out;
-    if (document.style(0).background.a > 0)
-        mapper.refuse(0, "the root's background-color", "put a rect of that colour first, under everything", false);
     const std::vector<sv::Drawn> tree = document.drawn();
     const std::size_t count = tree.size();
     // What each node paints: a shape's fill and stroke as drawn, and how many painting things each container holds
@@ -221,6 +397,7 @@ Imported to_object(const sv::Document& document, const Options& options) {
     std::vector<double> faded(count, 1);   // the opacity laid on what a node paints
     std::vector<std::string> ids(count);
     std::vector<bool> kept(count, false);
+    std::vector<std::vector<Viewport>> cut_by(count);  // the nested viewports that cut something a node holds, outermost first
     for (std::size_t node = 0; node < count; ++node) {
         const sv::Drawn& drawn = tree[node];
         const std::size_t element = drawn.element;
@@ -245,6 +422,7 @@ Imported to_object(const sv::Document& document, const Options& options) {
                 opacity *= style.opacity;
         }
         faded[node] = opacity;
+        if (!top) cut_by[node] = cut_by[drawn.parent];
         for (const auto& [effect, name] : {std::pair{&style.clip_path, "clip-path"}, std::pair{&style.mask, "mask"}, std::pair{&style.filter, "filter"}})
             if (!effect->empty())
                 mapper.refuse(element, std::format("{} {}", name, *effect), "hanim's parts are not clipped, masked or filtered: draw the shapes as they show", false);
@@ -261,19 +439,8 @@ Imported to_object(const sv::Document& document, const Options& options) {
             };
             const double x = document.length_of(holder, "x", 'x') + (symbol ? document.length_of(element, "x", 'x') : 0);
             const double y = document.length_of(holder, "y", 'y') + (symbol ? document.length_of(element, "y", 'y') : 0);
-            const geom::AffineD& around = space[drawn.parent];
-            const double width = size("width", 'x'), height = size("height", 'y');
-            const std::array<std::pair<double, double>, 4> corners{{{x, y}, {x + width, y}, {x, y + height}, {x + width, y + height}}};
-            double left = std::numeric_limits<double>::infinity(), right = -left, upper = left, lower = -left;
-            for (const auto& [cx, cy] : corners) {
-                const double px = around.a * cx + around.c * cy + around.e, py = around.b * cx + around.d * cy + around.f;
-                left = std::min(left, px), right = std::max(right, px), upper = std::min(upper, py), lower = std::max(lower, py);
-            }
-            const auto& inside = *boxes[node];
-            constexpr double slack = 1e-3;
-            if (inside.left() < left - slack || inside.right() > right + slack || inside.top() < upper - slack || inside.bottom() > lower + slack)
-                mapper.refuse(element, "its viewport's clip (overflow: hidden) cuts what it holds",
-                              "move what lies outside the viewport in, or set overflow: visible", false);
+            const Viewport viewport{space[drawn.parent], {x, y, size("width", 'x'), size("height", 'y')}};
+            if (!viewport.holds(*boxes[node])) cut_by[node].push_back(viewport);
         }
 
         PartDescription part{.id = id, .parent = top ? std::string() : ids[drawn.parent]};
@@ -328,6 +495,23 @@ Imported to_object(const sv::Document& document, const Options& options) {
                 continue;
             }
             part.fill_rule = style.fill_rule;
+            // A viewport it reaches out of cuts it: what it fills, exactly; a stroke, no.
+            std::vector<Contour> inside;
+            bool                 cut = false;
+            if (boxes[node])
+                for (const Viewport& viewport : cut_by[node]) {
+                    if (viewport.holds(*boxes[node])) continue;
+                    if (strokes[node].kind != sv::Painted::Kind::none) {
+                        mapper.refuse(element, "a stroke its viewport cuts (overflow: hidden)", "move the shape into the viewport, or set overflow: visible", false);
+                        continue;
+                    }
+                    const auto held = cut_to(cut ? inside : contours_of(*imported), viewport, space[node], style.fill_rule);
+                    if (!held) {
+                        mapper.refuse(element, std::format("its viewport's clip (overflow: hidden): {}", held.error()), "move the shape into the viewport, or set overflow: visible", false);
+                        continue;
+                    }
+                    inside = std::move(*held), cut = true;
+                }
             const sv::Painted& fill = fills[node];
             if (fill.kind == sv::Painted::Kind::color) {
                 part.fill = rgba_of(fill.color, fill.opacity * opacity);
@@ -346,34 +530,72 @@ Imported to_object(const sv::Document& document, const Options& options) {
                 mapper.refuse(element, "a fill by a pattern", "fill it with a colour or a gradient", false);
             }
             const sv::Painted& stroke = strokes[node];
-            if (stroke.kind == sv::Painted::Kind::color) {
-                part.stroke = PartStroke{.color = rgba_of(stroke.color, stroke.opacity * opacity),
+            std::optional<PartGradient> along;  // the stroke's gradient
+            if (stroke.kind == sv::Painted::Kind::linear || stroke.kind == sv::Painted::Kind::radial) {
+                if (auto gradient = gradient_of(document, stroke, element, stroke.opacity * opacity)) along = std::move(*gradient), along->stroke = true;
+                else mapper.refuse(element, std::format("its stroke: {}", gradient.error()), "use a linear gradient, or a radial one in user space", false);
+            } else if (stroke.kind == sv::Painted::Kind::pattern) {
+                mapper.refuse(element, "a stroke by a pattern", "stroke it with a colour or a gradient", false);
+            }
+            if (stroke.kind == sv::Painted::Kind::color || along) {
+                const auto first = along ? along->stops.front().color : mrender::Color{};
+                part.stroke = PartStroke{.color = along ? Rgba{first.r, first.g, first.b, first.a} : rgba_of(stroke.color, stroke.opacity * opacity),
                                          .width = style.stroke_width,
                                          .cap = cap_of(style.stroke_linecap),
                                          .join = join_of(style.stroke_linejoin),
                                          .miter_limit = std::max(1.0, style.stroke_miterlimit)};
                 if (style.stroke_linejoin == sv::LineJoin::miter_clip || style.stroke_linejoin == sv::LineJoin::arcs)
                     mapper.refuse(element, "a miter-clip or arcs join, drawn as a miter", "join with miter, round or bevel", false);
-                if (!document.dashes(element).lengths.empty())
-                    mapper.refuse(element, "a dashed stroke", "hanim's strokes are whole: draw each dash as a path, or animate the trim channels", false);
-            } else if (stroke.kind != sv::Painted::Kind::none) {
-                mapper.refuse(element, "a stroke by a gradient or pattern", "stroke it with a colour", false);
             }
-            if (part.fill || part.stroke) {
-                bool dots = false, flats = false;
-                for (const auto& contour : imported->contours)
-                    switch (usable(contour.geometry, part.stroke.has_value(), part.stroke ? part.stroke->cap : StrokeCap::butt)) {
-                        case Usable::taken: part.contours.push_back(contour.geometry); break;
-                        case Usable::nothing: break;
-                        case Usable::dot: dots = true; break;
-                        case Usable::flat: flats = true; break;
-                    }
-                if (dots) mapper.refuse(element, "a subpath of no length, which its caps draw as a dot", "draw the dot as a circle", false);
-                if (flats) mapper.refuse(element, "a closed subpath that encloses nothing, stroked", "leave the subpath open", false);
-                if (part.contours.empty()) part.fill.reset(), part.stroke.reset();
+            if (part.stroke) {
+                Stroked drawn_line = stroked(*imported, document.dashes(element), *part.stroke);
+                if (!drawn_line.kept) {
+                    mapper.refuse(element, std::format("a stroke of more than {} dashes", most_dashes), "lengthen the dashes, or draw the stroke whole", false);
+                    drawn_line = stroked(*imported, {}, *part.stroke);
+                }
+                const PartStroke stroke_of = *part.stroke;
+                // The stroke's gradient goes with it, wherever the stroke is: over a stroke, or a fill where its caps are filled.
+                const auto inked = [&](const std::string& on, bool stroke) {
+                    if (!along) return;
+                    out.gradients.push_back(*along);
+                    out.gradients.back().part = on, out.gradients.back().stroke = stroke;
+                };
+                const auto beside = [&](std::string_view suffix, std::vector<Contour> contours, std::optional<Rgba> filled, std::optional<PartStroke> line) {
+                    if (contours.empty()) return;
+                    added.push_back({.id = mapper.unique(std::format("{}.{}", id, suffix)), .parent = id, .contours = std::move(contours), .fill = filled, .stroke = line});
+                    inked(added.back().id, line.has_value());
+                };
+                // The part's own contours are the outline when it is filled or its stroke is whole; dashes over a fill
+                // are a part of their own, as the dots and the flat subpaths are.
+                if (!drawn_line.cut || !part.fill) {
+                    part.contours = std::move(drawn_line.lines);
+                    if (!part.contours.empty()) inked(id, true);
+                } else {
+                    part.stroke.reset();
+                    beside("dashes", std::move(drawn_line.lines), std::nullopt, stroke_of);
+                }
+                PartStroke ends = stroke_of;
+                ends.cap = stroke_of.join == StrokeJoin::round ? StrokeCap::round : StrokeCap::butt;
+                beside("flat", std::move(drawn_line.flats), std::nullopt, ends);
+                beside("dots", std::move(drawn_line.dots), stroke_of.color, std::nullopt);
             }
+            if (part.fill && !part.stroke) {
+                part.contours = cut ? std::move(inside) : contours_of(*imported);
+                std::erase_if(part.contours, [](const Contour& contour) { return usable(contour, false, StrokeCap::butt) != Usable::taken; });
+            }
+            if (part.contours.empty()) part.fill.reset(), part.stroke.reset();
         }
         out.object.parts.push_back(std::move(part));
+        if (top && document.style(0).background.a > 0) {
+            // The root's background-color: the root viewport's own rectangle, under everything it holds.
+            const auto& colour = document.style(0).background;
+            const auto  back = Transform2D::from_matrix(matrix_of(drawn.local.inverse().value_or(geom::AffineD{})));
+            const std::array sides{ShapeSegment::line({out.width, 0}), ShapeSegment::line({out.width, out.height}), ShapeSegment::line({0, out.height})};
+            if (back)
+                if (auto sheet = Contour::copy({{0, 0}, sides, true}))
+                    out.object.parts.push_back({.id = mapper.unique(std::format("{}.background", id)), .parent = id, .local = *back, .contours = {std::move(*sheet)}, .fill = rgba_of(colour, colour.a)});
+        }
+        for (PartDescription& one : added) out.object.parts.push_back(std::move(one));
         kept[node] = true;
         if (out.parts[element].empty()) out.parts[element] = id;
     }
@@ -397,7 +619,7 @@ std::expected<void, std::string> draw(const Imported& imported, mrender::Display
     const auto frame = plan->sample(1, {parts, cubics, values});
     if (!frame) return std::unexpected(frame.error().text());
     std::vector<vector_render::MaterialBinding> materials;
-    for (const PartGradient& gradient : imported.gradients) materials.push_back({gradient.part, gradient.paint(), gradient.paint()});
+    for (const PartGradient& gradient : imported.gradients) materials.push_back({gradient.part, gradient.paint(), gradient.paint(), gradient.stroke});
     const auto bound = vector_render::PreparedVector::bind(*plan, {}, materials);
     if (!bound) return std::unexpected(bound.error().text());
     const auto buffers = bound->requirements();

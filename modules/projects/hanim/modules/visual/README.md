@@ -45,9 +45,10 @@ caller sets (`Options::set_text`; hanim.studio sets text with mlibs.text). Each 
 or an agent names what to move, fade, draw on or morph as the file names it. A linear gradient becomes a material on
 its part in the part's own space; an opacity is laid on the one thing it covers. What a part cannot hold is a
 refusal with the element's line and column and what to write instead, the element left out or drawn without it: a
-text with no setter, an image, dashes, clips, masks, filters, markers, patterns, a stroke by a gradient, a radial
-gradient with a focal radius or stretched, a gradient mixed in linear RGB, an opacity over overlapping things, a nested
-viewport's clip that cuts. `svg::draw` records the object as it stands through hanim.render.vector.
+text with no setter, an image, clip paths, masks, filters, markers, patterns, a radial gradient with a focal radius or
+stretched, a gradient mixed in linear RGB, an opacity over overlapping things, a stroke a nested viewport cuts. What SVG
+strokes and one part's stroke cannot is a part under the shape's: its dashes, the caps of a length of none, a closed
+line there and back; a fill a nested viewport cuts is cut exactly (mlibs.geom's outlines combined). `svg::draw` records the object as it stands through hanim.render.vector.
 
 `tests/visual/svg_test.cpp` holds it to resvg's static suite: of 608 files (35 directories), 512 are taken with nothing
 refused, and each is drawn at the size of resvg's own picture and compared pixel by pixel — every one within one

@@ -14,7 +14,7 @@ struct VectorEffects {
 struct VectorData {
     PreparedObjectAnimation geometry;
     VectorEffects effects;
-    std::vector<std::optional<mrender::PreparedPaintMix>> materials;
+    std::vector<std::optional<mrender::PreparedPaintMix>> materials, stroke_materials;  // by part: its fill's, its stroke's
 };
 struct VectorProgramData {
     PreparedProgram program;
@@ -280,7 +280,13 @@ std::expected<void,VectorFailure> emit(const detail::VectorData& data,FrameView 
                                             .trim_start = trim(ch::trim_start),
                                             .trim_end = trim(ch::trim_end),
                                             .trim_offset = trim(ch::trim_offset)};
-            if (!output.stroke_path(*path, style, render::Paint::solid({ink.r, ink.g, ink.b, ink.a})))
+            render::Paint stroked = render::Paint::solid({ink.r, ink.g, ink.b, ink.a});
+            if (data.stroke_materials[i]) {
+                const auto current = data.stroke_materials[i]->record(frame.progress, output);
+                if (!current) return refuse(VectorError::recording_failed, i);
+                stroked = *current;
+            }
+            if (!output.stroke_path(*path, style, stroked))
                 return refuse(VectorError::recording_failed, i);
         }
         output.pop_transform();
@@ -320,17 +326,18 @@ std::expected<PreparedVector, VectorFailure> PreparedVector::bind(
     const auto parts = geometry.parts();
     if (parts.empty()) return refuse(VectorError::unprepared);
     auto data = std::make_shared<detail::VectorData>();
-    data->geometry = geometry; data->materials.resize(parts.size());
+    data->geometry = geometry; data->materials.resize(parts.size()); data->stroke_materials.resize(parts.size());
     for (std::size_t i = 0; i < materials.size(); ++i) {
         const auto& material = materials[i];
         const auto it = std::ranges::find(parts, std::string_view(material.part), &MorphPartInfo::id);
         if (it == parts.end()) return refuse(VectorError::unknown_part, i);
         const auto index = static_cast<std::size_t>(it - parts.begin());
-        if (data->materials[index]) return refuse(VectorError::duplicate_material, i);
+        auto& bound = (material.stroke ? data->stroke_materials : data->materials)[index];
+        if (bound) return refuse(VectorError::duplicate_material, i);
         if (!it->contour_count || !paint(material.from) || !paint(material.to)) return refuse(VectorError::invalid_material, i);
         auto plan = render::PreparedPaintMix::prepare(material.from, material.to);
         if (!plan) return refuse(VectorError::invalid_material, i);
-        data->materials[index] = std::move(*plan);
+        bound = std::move(*plan);
     }
     auto bound=bind_effects(effects);if(!bound)return std::unexpected(bound.error());
     data->effects=std::move(*bound);

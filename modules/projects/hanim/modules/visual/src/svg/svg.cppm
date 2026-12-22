@@ -38,11 +38,12 @@ struct Refusal {
     [[nodiscard]] std::string text(std::string_view file) const;  // file:line:column: what (instead)
 };
 
-// A part's fill as a gradient: drawn by hanim.render.vector's material binding in the part's own space.
+// A part's fill (or its stroke) as a gradient: drawn by hanim.render.vector's material binding in the part's own space.
 struct PartGradient {
     std::string                          part;
     mrender::Gradient                    gradient;  // its stops are `stops`'
     std::vector<mrender::GradientStop>   stops;
+    bool                                 stroke = false;  // the part's stroke, not its fill
     [[nodiscard]] mrender::Paint paint() const;     // borrows `stops`
 };
 
@@ -57,7 +58,10 @@ struct Imported {
 };
 
 // The drawing of `document` as an object. Each part's id is its element's id where it has one of its own, else its
-// kind and index (`rect.12`); what a <use> draws is under the use's part, `<use>/<element>`.
+// kind and index (`rect.12`); what a <use> draws is under the use's part, `<use>/<element>`. What SVG strokes and one
+// part's stroke cannot is a part under the shape's: `<id>.dashes` over a fill (a shape without one is its dashes),
+// `<id>.dots` (the caps of a subpath or a dash of no length), `<id>.flat` (closed subpaths that enclose nothing). The
+// root's background-color is `<root>.background`; a shape a nested viewport cuts keeps what of its fill shows.
 [[nodiscard]] Imported to_object(const mlibs::svg::Document& document, const Options& options = {});
 
 // The object as it stands, recorded into `list` through hanim.render.vector (its gradients bound to their parts), in

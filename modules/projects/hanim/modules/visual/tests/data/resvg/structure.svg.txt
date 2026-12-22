@@ -11,6 +11,37 @@
     <!-- image frame -->
     <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
 </svg>
+%%% background-color.svg
+<svg id="svg1" style="background-color: #0000ff80;" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Simple case</title>
+
+    <rect id="rect1" x="20" y="20" width="160" height="160"  fill="green"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% background-color-with-viewbox.svg
+<svg id="svg1" style="background-color: #0000ff80;" viewBox="-100 -100 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Simple case</title>
+
+    <rect id="rect1" x="-80" y="-80" width="160" height="160" fill="green"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="-99" y="-99" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% deeply-nested-svg.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Deeply nested svg</title>
+
+    <svg id="svg2" x="40" y="40" width="80" height="80" xmlns="http://www.w3.org/2000/svg">
+        <svg id="svg3" x="20" y="20" width="40" height="40" xmlns="http://www.w3.org/2000/svg">
+            <circle id="circle1" cx="100" cy="100" r="120" fill="green"/>
+        </svg>
+    </svg>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
 %%% elements-via-ENTITY-reference-1.svg
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1 Basic//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11-basic.dtd" [
     <!ENTITY Rect "<rect id='rect1' x='20' y='20' width='160' height='160' fill='green'/>">
@@ -138,11 +169,46 @@
     <!-- image frame -->
     <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
 </svg>
+%%% mixed-namespaces.svg
+<!-- based on struct-frag-05-t.svg -->
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Mixed namespaces</title>
+
+    <g id="g1" font-family="Noto Sans" font-size="40" text-anchor="middle">
+        <text id="text1" x="100" y="100" fill="green">
+            <a id="a1" xmlns:toto="http://www.w3.org/2000/svg"
+               xmlns:dahut="http://www.w3.org/1999/xlink"
+               dahut:href="https://www.w3.org/TR/SVG11/">Valid</a>
+        </text>
+        <text id="text2" x="100" y="100" fill="red">
+            <a id="a2" xmlns="http://example.org/notsvg"
+               xmlns:xlink="http://example.org/notxlink"
+               xlink:href="https://www.w3.org/TR/SVG11/">Invalid</a>
+        </text>
+    </g>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
 %%% negative-size.svg
 <svg id="svg1" width="-50" height="-100" xmlns="http://www.w3.org/2000/svg">
     <title>Negative size</title>
 
     <rect id="rect1" x="20" y="20" width="160" height="160" fill="green"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% nested-svg-one-with-rect-and-one-with-viewBox.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Nested svg, one with rect and one with viewBox</title>
+    <desc>Nested svg with only `viewBox` should not be clipped.</desc>
+
+    <svg id="svg2" x="20" y="30" width="100" height="120" xmlns="http://www.w3.org/2000/svg">
+        <svg id="svg3" viewBox="0 0 200 100" xmlns="http://www.w3.org/2000/svg">
+            <circle id="circle1" cx="100" cy="100" r="100" fill="green"/>
+        </svg>
+    </svg>
 
     <!-- image frame -->
     <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
@@ -182,12 +248,96 @@
     <!-- image frame -->
     <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
 </svg>
+%%% nested-svg-with-rect-and-percent-values.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Nested svg with rect and percent values</title>
+    <desc>Percent values should be resolved using the parent SVG element, not the root one.</desc>
+
+    <svg id="svg2" x="50" y="50" width="100" height="100" xmlns="http://www.w3.org/2000/svg">
+        <circle id="circle1" cx="100%" cy="100%" r="80%" fill="green"/>
+    </svg>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% nested-svg-with-rect-and-viewBox-1.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Nested svg with rect and viewBox (1)</title>
+
+    <svg id="svg2" x="75" y="75" width="50" height="50" viewBox="0 0 200 200"
+         xmlns="http://www.w3.org/2000/svg">
+        <circle id="circle1" cx="100" cy="100" r="120" fill="green"/>
+    </svg>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% nested-svg-with-rect-and-viewBox-2.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Nested svg with rect and viewBox (2)</title>
+
+    <svg id="svg2" x="75" y="75" width="50" height="50" viewBox="0 0 200 100"
+         xmlns="http://www.w3.org/2000/svg">
+        <circle id="circle1" cx="100" cy="100" r="120" fill="green"/>
+    </svg>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% nested-svg-with-rect-and-viewBox-3.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Nested svg with rect and viewBox (3)</title>
+
+    <svg id="svg2" x="75" y="75" width="50" height="50" viewBox="0 0 200 100"
+         preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+        <circle id="circle1" cx="100" cy="100" r="120" fill="green"/>
+    </svg>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% nested-svg-with-rect-and-viewBox-and-percent-values.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Nested svg with rect and viewBox and percent values</title>
+    <desc>Percent values should be resolved using the parent SVG element, not the root one.</desc>
+
+    <svg id="svg2" x="75" y="75" width="50" height="50" viewBox="0 0 200 100"
+         xmlns="http://www.w3.org/2000/svg">
+        <circle id="circle1" cx="50%" cy="100%" r="70%" fill="green"/>
+    </svg>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% nested-svg-with-rect.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Nested svg with rect</title>
+
+    <svg id="svg2" x="40" y="40" width="80" height="80" xmlns="http://www.w3.org/2000/svg">
+        <circle id="circle1" cx="100" cy="100" r="120" fill="green"/>
+    </svg>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
 %%% nested-svg-with-relative-width-and-height.svg
 <svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
     <title>Nested svg with relative width and height</title>
 
     <svg id="svg2" x="25%" y="25%" width="50%" height="50%" xmlns="http://www.w3.org/2000/svg">
         <rect id="rect1" width="100%" height="100%" fill="green"/>
+    </svg>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% nested-svg-with-transform-and-clip.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <title>Transform on clipped nested svg</title>
+
+    <svg id="svg2" width="100" height="100"
+         transform="translate(50 50)" xmlns="http://www.w3.org/2000/svg">
+        <rect id="rect1" width="150" height="150" fill="green"/>
     </svg>
 
     <!-- image frame -->
@@ -231,6 +381,15 @@
 %%% no-children.svg
 <svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
     <title>No children</title>
+</svg>
+%%% no-size.svg
+<svg id="svg1" xmlns="http://www.w3.org/2000/svg">
+    <title>No size</title>
+
+    <rect id="rect1" x="20" y="20" width="160" height="160" fill="green"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
 </svg>
 %%% preserveAspectRatio=none.svg
 <svg id="svg1" width="200" height="100" viewBox="0 0 200 200" preserveAspectRatio="none"

@@ -190,6 +190,24 @@
 
     <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
 </svg>
+%%% nested-xlink-to-svg-element-with-rect-and-size.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"
+     xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>Nested xlink to `svg` element with rect and size</title>
+
+    <defs id="defs1">
+        <!-- height must be replaced with 100 form `use2` -->
+        <svg id="svg2" x="40" y="40" width="80" height="80" xmlns="http://www.w3.org/2000/svg">
+            <circle id="circle1" cx="100" cy="100" r="120" fill="green"/>
+        </svg>
+        <use id="use2" xlink:href="#svg2" height="100"/>
+    </defs>
+    <!-- this `width` has to be ignored -->
+    <use id="use1" xlink:href="#use2" width="200"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
 %%% non-linear-order.svg
 <svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"
      xmlns:xlink="http://www.w3.org/1999/xlink">
@@ -473,6 +491,38 @@
     <!-- image frame -->
     <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
 </svg>
+%%% xlink-to-svg-element-with-rect-only-width.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"
+     xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>xlink to `svg` element with rect, only `width`</title>
+
+    <defs id="defs1">
+        <!-- width must be replaced with 100 form `use2` -->
+        <svg id="svg2" x="40" y="40" width="80" height="80" xmlns="http://www.w3.org/2000/svg">
+            <circle id="circle1" cx="100" cy="100" r="120" fill="green"/>
+        </svg>
+    </defs>
+    <use id="use1" xlink:href="#svg2" width="100"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% xlink-to-svg-element-with-rect.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"
+     xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>xlink to `svg` element with rect</title>
+
+    <defs id="defs1">
+        <!-- svg size must be set to 100x150 form `use2` instead of 80x80 -->
+        <svg id="svg2" x="40" y="40" width="80" height="80" xmlns="http://www.w3.org/2000/svg">
+            <circle id="circle1" cx="100" cy="100" r="120" fill="green"/>
+        </svg>
+    </defs>
+    <use id="use1" xlink:href="#svg2" width="100" height="150"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
 %%% xlink-to-svg-element-with-viewBox.svg
 <svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"
      xmlns:xlink="http://www.w3.org/1999/xlink">
@@ -480,6 +530,22 @@
 
     <defs id="defs1">
         <svg id="svg2" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+            <circle id="circle1" cx="100" cy="100" r="80" fill="green"/>
+        </svg>
+    </defs>
+    <use id="use1" xlink:href="#svg2" width="100" height="150"/>
+
+    <!-- image frame -->
+    <rect id="frame" x="1" y="1" width="198" height="198" fill="none" stroke="black"/>
+</svg>
+%%% xlink-to-svg-element-with-width-height-on-use.svg
+<svg id="svg1" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"
+     xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>xlink to `svg` element with width/height on `use`</title>
+
+    <defs id="defs1">
+        <!-- svg must be clipped by 100x150 rectangle from the `use` element -->
+        <svg id="svg2" xmlns="http://www.w3.org/2000/svg">
             <circle id="circle1" cx="100" cy="100" r="80" fill="green"/>
         </svg>
     </defs>

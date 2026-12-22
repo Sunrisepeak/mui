@@ -32,6 +32,7 @@ static UTest cases{"mstudio.project.films", [] {
         const fs::path where = fs::temp_directory_path() / std::format("mstudio-films-{}", std::random_device{}());
         const std::string film = card();
         expect(fatal(!film.empty()));
+        fs::create_directories(where);
         for (const std::string_view name : {"one.webm", "two.webm"}) expect(mcpplibs::os::fs::write_atomic(where / name, film).has_value());
         expect(mcpplibs::os::fs::write_atomic(where / "broken.webm", film.substr(0, 40)).has_value() && mcpplibs::os::fs::write_atomic(where / "film.mp4", std::string("\0\0\0\x18" "ftypmp42", 12)).has_value());
         mstudio::assets::Assets kept(where, {mstudio::films()});

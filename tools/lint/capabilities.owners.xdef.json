@@ -161,6 +161,20 @@
       }
     },
     {
+      "name": "input-model",
+      "owner": "mlibs.input",
+      "use": "mlibs::input's events, keys, chords, gamepads and bindings: a host fills them, an interface and a game read them",
+      "paths": [
+        "mlibs:modules/base/input/"
+      ],
+      "pattern": "\\benum\\s+class\\s+(Key|KeyCode|MouseButton|Gamepad(Button|Axis))\\b|\\bstruct\\s+(Key|Wheel|Pointer|Gamepad)Event\\b|\\bclass\\s+GamepadReader\\b",
+      "pattern_doc": "A key, a button or an event of a device named again.",
+      "sample": {
+        "path": "modules/projects/meng/game/arcade/src/pad.cppm",
+        "text": "enum class GamepadButton : std::uint8_t { south, east };"
+      }
+    },
+    {
       "name": "hash-chain",
       "owner": "mlibs.hash",
       "use": "mlibs::hash's append-only chain and its verification",

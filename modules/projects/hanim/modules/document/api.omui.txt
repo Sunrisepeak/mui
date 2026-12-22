@@ -295,7 +295,7 @@ namespace hanim::document {
     [[nodiscard]] bool rewinds() const noexcept;
     [[nodiscard]] mlibs::geom::Affine view(double time) const noexcept;
     [[nodiscard]] double moment_of(std::size_t object, double time) const noexcept;
-    [[nodiscard]] std::expected<EngineFrame, std::string> frame(Engine& engine, PlaybackRef playback, std::size_t object, double time, const Seek& seek, std::optional<double>& at, double pixels = 1) const;
+    [[nodiscard]] std::expected<EngineFrame, std::string> frame(Engine& engine, PlaybackRef playback, std::size_t object, double time, const Seek& seek, std::optional<double>& at) const;
     [[nodiscard]] std::size_t combined() const noexcept;
   };
   class Recorder {
@@ -306,7 +306,7 @@ namespace hanim::document {
       double scale = 1;
     };
     [[nodiscard]] std::span<const Shown> shown() const noexcept;
-    [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list, double pixels = 1);
+    [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list);
   };
   class Player {
     [[nodiscard]] static std::expected<Player, Problems> open(Document document, const Extensions& extensions = {…});

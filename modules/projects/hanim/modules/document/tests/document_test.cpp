@@ -135,7 +135,7 @@ UTest cases{"hanim.document", [] {
             return out;
         };
         const auto nested = [&](int depth) {
-            return mlibs::testing::on_small_stack([&] { return hanim::document::read(R"({"version":1,"objects":[{"id":"a","shape":{"circle":4},"fill":"#fff"}],"program":)" + times(R"({"do":"sequence","items":[)", depth) +
+            return mlibs::testing::on_a_thread([&] { return hanim::document::read(R"({"version":1,"objects":[{"id":"a","shape":{"circle":4},"fill":"#fff"}],"program":)" + times(R"({"do":"sequence","items":[)", depth) +
                                              R"({"do":"pulse","object":"a"})" + times("]}", depth) + "}",
                                          {}); });
         };
@@ -145,6 +145,6 @@ UTest cases{"hanim.document", [] {
         }
         const auto most = nested(30);
         expect(fatal(most.has_value())) << (most ? "" : hanim::document::to_text(most.error()));
-        expect(mlibs::testing::on_small_stack([&] { return hanim::document::Player::open(*most).has_value(); }));
+        expect(mlibs::testing::on_a_thread([&] { return hanim::document::Player::open(*most).has_value(); }));
     };
 }};

@@ -181,13 +181,13 @@ UTest cases{"markdown", [] {
         std::string lists;
         for (int level = 0; level < 400; ++level) lists += times("  ", level) + "- a\n";
         for (const std::string& source : {times("> ", 20000) + "x\n", lists, times("*", 50000) + "x" + times("*", 50000), times("[", 50000) + "x" + times("](y)", 50000), times("`", 50001)}) {
-            expect(mlibs::testing::on_small_stack([&] {
+            expect(mlibs::testing::on_a_thread([&] {
                 const auto document = md::parse(source);
                 return !md::to_html(document).empty() && md::parse(md::to_markdown(document)).complete;
             })) << source.substr(0, 20);
         }
         for (const std::string& html : {times("<div>", 50000) + "x" + times("</div>", 50000), times("<blockquote>", 20000) + "x", times("<ul><li>", 20000) + "x", times("<b><i>", 20000) + "x"}) {
-            expect(mlibs::testing::on_small_stack([&] { return !md::to_markdown(md::from_html(html)).empty(); })) << html.substr(0, 20);
+            expect(mlibs::testing::on_a_thread([&] { return !md::to_markdown(md::from_html(html)).empty(); })) << html.substr(0, 20);
         }
     };
 }};

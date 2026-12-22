@@ -122,7 +122,8 @@ namespace hanim::document {
   struct CloudSpec {
     std::uint32_t count = 20000;
     double size = 0.012;
-    Rgba low{…}, high{…};
+    std::vector<Rgba> colors{…};
+    Vec3 along{…};
     double light = 1;
     std::uint64_t seed = 1;
     FormSpec form;

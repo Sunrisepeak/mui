@@ -361,7 +361,7 @@ UTest problems{
             return out;
         };
             const auto animation = [&](int depth) {
-                return mlibs::testing::on_small_stack([&] { return lottie::read(R"json({"fr":30,"ip":0,"op":10,"w":10,"h":10,"layers":[{"ty":4,"ip":0,"op":10,"st":0,"ks":{},"shapes":[)json" + times(R"({"ty":"gr","it":[)", depth) +
+                return mlibs::testing::on_a_thread([&] { return lottie::read(R"json({"fr":30,"ip":0,"op":10,"w":10,"h":10,"layers":[{"ty":4,"ip":0,"op":10,"st":0,"ks":{},"shapes":[)json" + times(R"({"ty":"gr","it":[)", depth) +
                                     times("]}", depth) + "]}]}"); });
             };
             expect(!animation(5000).has_value());

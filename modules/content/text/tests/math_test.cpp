@@ -422,7 +422,7 @@ UTest cases{"text.math", [] {
             return out;
         };
         const auto refused = [](const std::string& latex, std::string_view what) {
-            const auto formula = mlibs::testing::on_small_stack([&] { return math::parse(latex); });
+            const auto formula = mlibs::testing::on_a_thread([&] { return math::parse(latex); });
             expect(!formula && formula.error().what.contains(what) && !formula.error().way.empty()) << latex.substr(0, 40) << (formula ? " read" : ": " + formula.error().what);
         };
         refused(R"(\def\a{\a}\a)", "a macro that calls itself");
@@ -432,11 +432,11 @@ UTest cases{"text.math", [] {
         refused(times(R"(\text{)", 20000), "one inside another");
         refused(times(R"(\left()", 20000), "one inside another");
         // As deep as the limit allows, read and laid out; directives before an argument are read past, however many.
-        const auto deep = mlibs::testing::on_small_stack([&] { return math::parse(times("{", 99) + "x" + times("}", 99)); });
+        const auto deep = mlibs::testing::on_a_thread([&] { return math::parse(times("{", 99) + "x" + times("}", 99)); });
         expect(deep.has_value()) << (deep ? "" : deep.error().what);
-        const auto roots = mlibs::testing::on_small_stack([&] { return math::parse(times(R"(\sqrt )", 99) + "x"); });
+        const auto roots = mlibs::testing::on_a_thread([&] { return math::parse(times(R"(\sqrt )", 99) + "x"); });
         expect(fatal(roots.has_value())) << (roots ? "" : roots.error().what);
-        expect(eq(mlibs::testing::on_small_stack([&] { return set(*roots).glyphs.empty(); }), false));
+        expect(eq(mlibs::testing::on_a_thread([&] { return set(*roots).glyphs.empty(); }), false));
         expect(math::parse(R"(\frac)" + times(R"(\relax )", 20000) + "ab").has_value());
     };
 

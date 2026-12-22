@@ -18,6 +18,7 @@ namespace omui {
     bool agent_input = true;
     bool accessibility = true;
     std::filesystem::path agent_directory;
+    std::string agent_name;
     Theme theme = Theme::light();
     mlibs::text::FontCollection* fonts = nullptr;
     bool reduce_motion = false;

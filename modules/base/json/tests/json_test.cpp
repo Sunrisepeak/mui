@@ -174,15 +174,15 @@ UTest cases{"json", [] {
             return out;
         };
         for (const std::string& text : {times("[", 200000), times("[", 200000) + times("]", 200000), times(R"({"a":)", 100000), times(R"([{"a":)", 100000) + "1" + times("}]", 100000)}) {
-            const auto document = mlibs::testing::on_small_stack([&] { return json::Document::parse(text, "deep.json"); });
+            const auto document = mlibs::testing::on_a_thread([&] { return json::Document::parse(text, "deep.json"); });
             expect(!document && document.error().text().contains("deeper than 512 levels")) << (document ? "read" : document.error().text());
-            const auto scan = mlibs::testing::on_small_stack([&] { return json::Scan::read(text, "deep.json"); });
+            const auto scan = mlibs::testing::on_a_thread([&] { return json::Scan::read(text, "deep.json"); });
             expect(!scan && scan.error().text().contains("deeper than 512 levels")) << (scan ? "read" : scan.error().text());
         }
         const std::string deep = times("[", 512) + times("]", 512);
         const auto document = json::Document::parse(deep, "deep.json");
         expect(fatal(document.has_value())) << (document ? "" : document.error().text());
-        expect(eq(mlibs::testing::on_small_stack([&] { return document->root().dump(); }), deep) && mlibs::testing::on_small_stack([&] { return json::Scan::read(deep, "deep.json").has_value(); }));
+        expect(eq(mlibs::testing::on_a_thread([&] { return document->root().dump(); }), deep) && mlibs::testing::on_a_thread([&] { return json::Scan::read(deep, "deep.json").has_value(); }));
         // A bracket in a string opens nothing.
         expect(json::Document::parse(std::format(R"({{"text": "{}\"["}})", times("[", 2000)), "text.json").has_value());
     };

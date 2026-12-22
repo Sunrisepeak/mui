@@ -29,5 +29,5 @@ sources = ["src/*.cppm", "src/*.cpp"]
 nlohmann.json = "3.12.0"
 
 [dev-dependencies]
-mlibs.utils = { path = "../utils" }  # mlibs.testing: a small stack
+mlibs.utils = { path = "../utils" }  # mlibs.testing: a thread's stack
 mcpplibs.mtest = "0.11.7"

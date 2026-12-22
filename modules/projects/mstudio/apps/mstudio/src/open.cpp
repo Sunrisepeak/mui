@@ -12,6 +12,7 @@ import mstudio.project;
 import mstudio.project.worlds;
 import mstudio.project.behaviors;
 import mstudio.project.assets;
+import mstudio.project.films;
 import mstudio.project.vector;
 import mstudio.project.designers;
 import omui;
@@ -47,7 +48,7 @@ mstudio::ReplayOwner replay_owner(const std::filesystem::path& app, const std::f
 }
 
 // The domains `mstudio open` opens.
-std::vector<Domain> domains() { return {animation(), behaviors(), worlds(), material_lab(), project_assets(), vector_operations()}; }
+std::vector<Domain> domains() { return {animation(), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations()}; }
 
 }  // namespace
 

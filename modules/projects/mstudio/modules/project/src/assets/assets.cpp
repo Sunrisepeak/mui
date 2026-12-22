@@ -11,14 +11,16 @@ namespace {
 
 struct AssetsPlugin final : Plugin {
     assets::Assets held;
-    explicit AssetsPlugin(const std::filesystem::path& directory) : held(directory) {}
+    AssetsPlugin(const std::filesystem::path& directory, std::vector<assets::Importer> importers) : held(directory, std::move(importers)) {}
     std::vector<meng::agent::Subject*> subjects() override { return {&held}; }
 };
 
 }  // namespace
 
-Domain project_assets() {
-    return {.manifest = domain_manifest("mstudio.assets"), .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AssetsPlugin>(project); }, .draws = {}};
+Domain project_assets(std::vector<assets::Importer> importers) {
+    return {.manifest = domain_manifest("mstudio.assets"),
+            .make = [importers = std::move(importers)](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AssetsPlugin>(project, importers); },
+            .draws = {}};
 }
 
 }  // namespace mstudio

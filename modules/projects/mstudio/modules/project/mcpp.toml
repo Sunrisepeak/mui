@@ -27,6 +27,7 @@ sources = ["src/*.cppm", "src/*.cpp"]
 worlds    = { sources = ["src/worlds/*.cppm", "src/worlds/*.cpp"], description = "meng's worlds and a project's material lab" }
 behaviors = { sources = ["src/behaviors/*.cppm", "src/behaviors/*.cpp"], description = "canvas behaviours, the subject `behavior`" }
 assets    = { sources = ["src/assets/*.cppm", "src/assets/*.cpp"], description = "the project's assets and their browser" }
+films     = { sources = ["src/films/*.cppm", "src/films/*.cpp"], description = "films among the assets, read by the engine's media kernel" }
 designers = { sources = ["src/designers/*.cppm", "src/designers/*.cpp"], description = "the workbench's own designers (modules/plugins), carried in the program" }
 vector    = { sources = ["src/vector/*.cppm", "src/vector/*.cpp"], description = "the vector operations the vector tools compute with" }
 
@@ -41,6 +42,12 @@ omui.ui.canvas = { path = "../../../omui/components/canvas", features = ["design
 [feature-deps.assets]
 mstudio.assets = { path = "../assets" }
 
+[feature-deps.films]
+mstudio.assets  = { path = "../assets" }
+meng.video      = { path = "../../../meng/kernel/video" }
+"meng.video.webm" = { path = "../../../meng/kernel/video/webm" }
+mlibs.image     = { path = "../../../../base/image" }
+
 [feature-deps.vector]
 mstudio.vector = { path = "../vector" }
 
@@ -51,7 +58,7 @@ mlibs.utils = { path = "../../../../base/utils" }  # mlibs.hash: a version's dir
 mlibs.build = { path = "../../../../base/build", host-module = true }  # embed_tree
 
 [test]
-features = ["worlds", "behaviors", "assets", "vector", "designers"]
+features = ["worlds", "behaviors", "assets", "films", "vector", "designers"]
 
 [dependencies]
 mstudio         = { path = "../.." }

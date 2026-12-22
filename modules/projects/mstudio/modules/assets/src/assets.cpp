@@ -112,6 +112,7 @@ struct Assets::Impl {
     // The descriptions' history, and its operations over the subject's sources (made with the subject).
     meng::agent::History history;
     std::unique_ptr<meng::agent::HistoryOperations> operations;
+    std::vector<Importer> importers;
     explicit Impl(fs::path where) : project(std::move(where)), store(project / ".studio" / "blocks"), history(project / ".studio" / "history") {}
 
     // What an asset's working form is made into for a platform: a product outside the history, by the hash of all it is
@@ -227,7 +228,8 @@ struct Assets::Impl {
     }
 };
 
-Assets::Assets(fs::path project) : impl_(std::make_unique<Impl>(std::move(project))) {
+Assets::Assets(fs::path project, std::vector<Importer> importers) : impl_(std::make_unique<Impl>(std::move(project))) {
+    impl_->importers = std::move(importers);
     impl_->operations = std::make_unique<meng::agent::HistoryOperations>(
         impl_->history, *this, meng::agent::HistoryNames{.list = "asset.history", .commit = "asset.history.commit", .edit = "asset.put", .merge = "asset.history", .switch_to = "asset.history.switch"});
 }
@@ -237,6 +239,7 @@ std::span<const meng::agent::control::CatalogEntry> Assets::operations() const n
 std::string_view Assets::listing() const noexcept { return catalog::listing; }
 meng::agent::control::Guide Assets::guide() const noexcept { return catalog::guide; }
 mlibs::delivery::Blocks& Assets::store() noexcept { return impl_->store; }
+std::span<const Importer> Assets::importers() const noexcept { return impl_->importers; }
 const fs::path& Assets::project() const noexcept { return impl_->project; }
 
 std::uint64_t Assets::state_hash() const {
@@ -315,7 +318,7 @@ void Assets::operate(std::string_view operation, const meng::agent::Request& req
         const auto bytes = os::fs::read(file);
         if (!bytes) return answer.fail(openas::error_code::not_found, std::format("`{}` does not read (a path is the project's, or whole)", given));
         const std::string settings = request["settings"] ? compact(request["settings"].dump()) : std::string("{}");
-        auto imported = import_bytes(*bytes, settings);
+        auto imported = import_bytes(*bytes, settings, impl.importers);
         if (!imported) return wrong(std::format("`{}`: {}", given, imported.error()));
         std::string named = id.empty() ? os::fs::utf8(file.stem()) : id;
         if (!valid_id(named)) return wrong(std::format("`{}` is not an asset's id (1–64 of letters, digits, '-' and '_'): give `id`", named));
@@ -375,7 +378,7 @@ void Assets::operate(std::string_view operation, const meng::agent::Request& req
                                std::format("[{}]", meng::agent::way_out("import it again", std::format(R"({{"op":"asset.import","file":{},"license":{},"id":{},"settings":{}}})",
                                                                                                         json_text(found->origin.file), json_text(found->license),
                                                                                                         json_text(id), settings))));
-        auto imported = import_bytes(*source, settings);
+        auto imported = import_bytes(*source, settings, impl.importers);
         if (!imported) return wrong(std::format("`{}`: {}", id, imported.error()));
         auto hash = impl.store.put(imported->bytes);
         if (!hash) return answer.fail(openas::error_code::failed, hash.error());

@@ -123,7 +123,7 @@ std::expected<std::optional<int>, std::string> max_side_of(std::string_view sett
 }
 
 // The importers, the settings read where they change the content (an image's `max_side`).
-std::expected<Imported, std::string> import_unchecked(std::string_view bytes, std::string_view settings) {
+std::expected<Imported, std::string> import_unchecked(std::string_view bytes, std::string_view settings, std::span<const Importer> more) {
     const bool png = bytes.starts_with("\x89PNG\r\n\x1a\n"), jpeg = bytes.starts_with("\xff\xd8\xff");
     const bool webp = bytes.size() > 12 && bytes.starts_with("RIFF") && bytes.substr(8, 4) == "WEBP";
     if (png || jpeg || webp) {
@@ -141,10 +141,15 @@ std::expected<Imported, std::string> import_unchecked(std::string_view bytes, st
     }
     if (auto owned = import_owned(bytes)) return std::move(*owned);
     if (auto media = import_media(bytes)) return std::move(*media);
+    std::string others;
+    for (const Importer& importer : more) {
+        if (auto read = importer.import(bytes)) return std::move(*read);
+        others += ", " + importer.reads;
+    }
     const std::uint32_t version = big32(bytes, 0);
     if (version != 0x00010000 && version != 0x4f54544f && version != 0x74727565)
-        return std::unexpected(std::string("not a file imported here: an image (PNG, WebP, JPEG), an OpenType font (.otf, .ttf), an SVG drawing, a Lottie animation "
-                                           "(.json), a glTF scene (.glb, .gltf) or a sound (.wav); other sound files go through a conversion to WAV first"));
+        return std::unexpected(std::format("not a file imported here: an image (PNG, WebP, JPEG), an OpenType font (.otf, .ttf), an SVG drawing, a Lottie animation "
+                                           "(.json), a glTF scene (.glb, .gltf), a sound (.wav){}; other sound files go through a conversion to WAV first", others));
     auto names = font_names(bytes);
     if (!names) return std::unexpected(std::format("the font does not read: {}", names.error()));
     const auto named = [&](int id) { return names->contains(id) ? names->at(id) : std::string(); };
@@ -158,8 +163,8 @@ std::expected<Imported, std::string> import_unchecked(std::string_view bytes, st
 
 }  // namespace
 
-std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::string_view settings) {
-    auto imported = import_unchecked(bytes, settings);
+std::expected<Imported, std::string> import_bytes(std::string_view bytes, std::string_view settings, std::span<const Importer> more) {
+    auto imported = import_unchecked(bytes, settings, more);
     if (!imported) return imported;
     if (auto checked = max_side_of(settings, imported->kind); !checked) return std::unexpected(std::format("settings: {}", checked.error()));
     return imported;
@@ -172,6 +177,8 @@ std::expected<meng::agent::Picture, std::string> Assets::preview(const meng::age
     if (!ask.format.empty() && ask.format != meng::agent::rgba8) return std::unexpected(std::format("a picture is {} here", meng::agent::rgba8));
     auto block = store().get(found->hash);
     if (!block) return std::unexpected(block.error());
+    if (const auto importer = std::ranges::find(importers(), found->kind, &Importer::kind); importer != importers().end())
+        return importer->picture(*block, ask.time, ask.scale > 0 ? ask.scale : 1);
     if (found->kind != "image") return owned_picture(*found, *block, ask.time, ask.scale > 0 ? ask.scale : 1);
     auto image = mlibs::image::decode_png(bytes_of(*block));
     if (!image) return std::unexpected(std::format("`{}`'s block does not read: {}", id, image.error()));

@@ -93,8 +93,12 @@ Ruled out: one package alone without exceptions (GCC refuses to import `std` acr
 
 | | first tier | second tier |
 |---|---:|---:|
-| loaded B, the bound | 998,824 of 1,000,000 | 1,990,251 of 2,000,000 |
-| stripped B | 1,009,944 | 2,000,264 |
+| loaded B, the bound | 962,456 of 1,000,000 | 1,964,801 of 2,000,000 |
+| stripped B | 972,824 | 1,975,432 |
 | built with | `-fno-exceptions -fno-rtti`, unwind tables kept | `-fno-rtti` |
 
-`meng.agent`'s command host is behind its feature `host`, so neither tier builds `mcpplibs.cmdline`. The flags are each member's `[profile.small]`; `TF_DISABLE_EXCEPTION_HANDLING` tells `taskflow`. The second tier keeps exceptions: its endpoint reads JSON with `nlohmann.json`, which aborts where it would throw. Both were driven as built: Tab, Tab, Enter counts to 1 and Ctrl+C exits 0; the second also answers `omui agent` (`ls`, `act`, a refused action, `snapshot`). Against FTXUI's 334,208 B the first tier's program is 3.0 times the bytes, behind.
+`meng.agent`'s command host is behind its feature `host`, so neither tier builds `mcpplibs.cmdline`. The flags are each member's `[profile.small]`; `TF_DISABLE_EXCEPTION_HANDLING` tells `taskflow`. The second tier keeps exceptions: its endpoint reads JSON with `nlohmann.json`, which aborts where it would throw. Both were driven as built: Tab, Tab, Enter counts to 1 and Ctrl+C exits 0; the second also answers `omui agent` (`ls`, `act`, a refused action, `snapshot`). Against FTXUI's 334,208 B the first tier's program is 2.9 times the bytes, behind.
+
+The first tier's loaded bytes by concern, counted as above: view, core, components 347,648 (their unwind entries included); the standard library 124,923; layout, pipeline, motion 98,929; text 96,763; other libraries 66,044; terminal host and cells 55,610; semantic tree 40,220; agent without an endpoint 21,637; the rest of the 962,456 is what no symbol holds. The Unicode tables are one trie over line, grapheme and word together, 24,000 B. An application made by `omui new --template app-terminal` builds this tier with the same flags.
+
+The linker keeps a string literal nothing refers to when its unit's string section holds one that is: about 11 KB of this program (the catalogue's descriptions of components not used, the semantic projections', the kernel's). `ld.lld` drops them (987,821 B for a program of 1,000,496 B); the build does not take it, as a project with mcpp's GCC has no `ld.lld`.

@@ -1,7 +1,8 @@
 // The device's lifetime, one contract (D-404): before a host's device goes, each component destroys what it made on it, in
 // the call that tells it — when a window closes with a program still holding its interface, when one window closes before
 // another, when the device is lost and another takes its place. A component that says nothing costs memory, not a crash.
-// And a window at rest hands its device back (GP5): what it shows stays, motion brings the device again.
+// And a window at rest hands its device back (GP5): what it shows stays, motion brings the device again, and a person
+// who acts just then is answered within two refreshes of a 120 Hz display.
 // On the machine's GPU (lavapipe in CI; required with OMUI_REQUIRE_GPU=1); the loss is a renderer's that says so when told.
 import std;
 import mlibs.compose;
@@ -110,31 +111,32 @@ struct Held {
 bool as_hardware = false;
 struct Hardware final : rhi::Device {
     std::unique_ptr<rhi::Device> inner;
+    rhi::Device*                 to;  // the same device, forwarded to while its end has the ownership
     rhi::Caps                    said;
-    explicit Hardware(std::unique_ptr<rhi::Device> device) : inner(std::move(device)), said(inner->caps()) { said.software = false; }
+    explicit Hardware(std::unique_ptr<rhi::Device> device) : inner(std::move(device)), to(inner.get()), said(to->caps()) { said.software = false; }
     const rhi::Caps& caps() const noexcept override { return said; }
-    void destroy(rhi::Buffer b) noexcept override { inner->destroy(b); }
-    void destroy(rhi::Texture t) noexcept override { inner->destroy(t); }
-    void destroy(rhi::Sampler s) noexcept override { inner->destroy(s); }
-    void destroy(rhi::GraphicsPipeline p) noexcept override { inner->destroy(p); }
-    void destroy(rhi::ComputePipeline p) noexcept override { inner->destroy(p); }
-    std::size_t live() const noexcept override { return inner->live(); }
-    std::optional<rhi::BufferDesc> describe(rhi::Buffer b) const noexcept override { return inner->describe(b); }
-    std::optional<rhi::TextureDesc> describe(rhi::Texture t) const noexcept override { return inner->describe(t); }
-    bool exists(rhi::Sampler s) const noexcept override { return inner->exists(s); }
-    std::optional<rhi::GraphicsPipelineInfo> describe(rhi::GraphicsPipeline p) const noexcept override { return inner->describe(p); }
-    std::optional<rhi::ComputePipelineInfo> describe(rhi::ComputePipeline p) const noexcept override { return inner->describe(p); }
-    rhi::Result<void> wait(rhi::Submission s) override { return inner->wait(s); }
-    rhi::Result<void> wait_idle() override { return inner->wait_idle(); }
-    rhi::Result<rhi::Buffer> make(const rhi::BufferDesc& d) override { return inner->create(d); }
-    rhi::Result<rhi::Texture> make(const rhi::TextureDesc& d) override { return inner->create(d); }
-    rhi::Result<rhi::Sampler> make(const rhi::SamplerDesc& d) override { return inner->create(d); }
-    rhi::Result<rhi::GraphicsPipeline> make(const rhi::GraphicsPipelineDesc& d) override { return inner->create(d); }
-    rhi::Result<rhi::ComputePipeline> make(const rhi::ComputePipelineDesc& d) override { return inner->create(d); }
-    rhi::Result<rhi::Submission> run(const rhi::CommandList& list) override { return inner->submit(list); }
-    rhi::Result<void> fetch(rhi::Texture t, rhi::Region region, std::span<std::byte> out) override { return inner->read(t, region, out); }
-    rhi::Result<void> fetch(rhi::Buffer b, std::uint32_t offset, std::span<std::byte> out) override { return inner->read(b, offset, out); }
-    rhi::Result<bool> show(rhi::Texture frame) override { return inner->present(frame); }
+    void destroy(rhi::Buffer b) noexcept override { to->destroy(b); }
+    void destroy(rhi::Texture t) noexcept override { to->destroy(t); }
+    void destroy(rhi::Sampler s) noexcept override { to->destroy(s); }
+    void destroy(rhi::GraphicsPipeline p) noexcept override { to->destroy(p); }
+    void destroy(rhi::ComputePipeline p) noexcept override { to->destroy(p); }
+    std::size_t live() const noexcept override { return to->live(); }
+    std::optional<rhi::BufferDesc> describe(rhi::Buffer b) const noexcept override { return to->describe(b); }
+    std::optional<rhi::TextureDesc> describe(rhi::Texture t) const noexcept override { return to->describe(t); }
+    bool exists(rhi::Sampler s) const noexcept override { return to->exists(s); }
+    std::optional<rhi::GraphicsPipelineInfo> describe(rhi::GraphicsPipeline p) const noexcept override { return to->describe(p); }
+    std::optional<rhi::ComputePipelineInfo> describe(rhi::ComputePipeline p) const noexcept override { return to->describe(p); }
+    rhi::Result<void> wait(rhi::Submission s) override { return to->wait(s); }
+    rhi::Result<void> wait_idle() override { return to->wait_idle(); }
+    rhi::Result<rhi::Buffer> make(const rhi::BufferDesc& d) override { return to->create(d); }
+    rhi::Result<rhi::Texture> make(const rhi::TextureDesc& d) override { return to->create(d); }
+    rhi::Result<rhi::Sampler> make(const rhi::SamplerDesc& d) override { return to->create(d); }
+    rhi::Result<rhi::GraphicsPipeline> make(const rhi::GraphicsPipelineDesc& d) override { return to->create(d); }
+    rhi::Result<rhi::ComputePipeline> make(const rhi::ComputePipelineDesc& d) override { return to->create(d); }
+    rhi::Result<rhi::Submission> run(const rhi::CommandList& list) override { return to->submit(list); }
+    rhi::Result<void> fetch(rhi::Texture t, rhi::Region region, std::span<std::byte> out) override { return to->read(t, region, out); }
+    rhi::Result<void> fetch(rhi::Buffer b, std::uint32_t offset, std::span<std::byte> out) override { return to->read(b, offset, out); }
+    rhi::Result<bool> show(rhi::Texture frame) override { return to->present(frame); }
 };
 
 template <class C>
@@ -148,6 +150,51 @@ template <class C>
 View shown() {
     return column({.padding = 20}, {element<C>()});
 }
+
+// Where a device handed back was ended: its renderer goes on the thread that ends it.
+std::atomic<std::thread::id> ended_on{};
+struct Ended final : GpuRenderer {
+    std::unique_ptr<rhi::Device> wrapper;  // the test's, which outlives what was made through it
+    std::unique_ptr<GpuRenderer> drawn;
+    rhi::Result<void> render(std::span<const mrender::FrameLayer>, rhi::Texture, std::uint32_t, std::uint32_t, const mrender::GpuFrameOptions&) override {
+        return rhi::fail(rhi::Errc::invalid, "ended");
+    }
+    ~Ended() override {
+        drawn.reset();
+        ended_on = std::this_thread::get_id();
+    }
+};
+
+// What a person does at a moment of the release: armed once, run from the drawing of a picture the CPU draws (the trial,
+// which input gives up) or from what a component is told as the device goes (after which nothing gives it up).
+std::function<void()> when_drawn, when_left;
+std::chrono::steady_clock::time_point heard{};
+struct Stamp {
+    static constexpr std::string_view name = "test_stamp";
+    Services*             services = nullptr;
+    mutable std::uint64_t number = 0;
+    mutable mrender::raster::Rgba8 blue{0, 0, 255, 255};
+    void mount(Services& s, NodeId) { services = &s; }
+    ~Stamp() {
+        if (services && number != 0) services->remove_picture(number);
+    }
+    void device_leaves() {
+        if (auto armed = std::exchange(when_left, {})) armed();
+    }
+    bool on_event(EventContext&, const InputEvent& event) {
+        if (std::holds_alternative<WheelEvent>(event)) heard = std::chrono::steady_clock::now();
+        return true;
+    }
+    Size measure(MeasureContext&, std::optional<float>, std::optional<float>, mlibs::layout::Available, mlibs::layout::Available) { return {40, 40}; }
+    void paint(PaintContext& ctx) const {
+        if (number == 0)
+            number = ctx.services.add_picture([this]() -> std::optional<mrender::raster::ImageView> {
+                if (auto armed = std::exchange(when_drawn, {})) armed();
+                return mrender::raster::ImageView{&blue, 1, 1, 1};
+            });
+        ctx.list.external_texture(number, {0, 0, ctx.size.width, ctx.size.height}, 1, mrender::Sampling::nearest);
+    }
+};
 
 // The provider, with a renderer that says its device is lost when told to: once for each asked for.
 int losses = 0;
@@ -176,7 +223,17 @@ void install() {
         made.name = "losing";
         made.begin = [](const GpuDeviceOptions& options) -> std::unique_ptr<GpuMaking> { return std::make_unique<Making>(host::sdl3::gpu::service().begin(options)); };
         made.claim = [](rhi::Device& device, std::uint32_t window, bool vsync) {
-            return host::sdl3::gpu::service().claim(as_hardware ? *static_cast<Hardware&>(device).inner : device, window, vsync);
+            return host::sdl3::gpu::service().claim(as_hardware ? *static_cast<Hardware&>(device).to : device, window, vsync);
+        };
+        made.end = [](std::unique_ptr<rhi::Device> device, std::unique_ptr<GpuRenderer> renderer) {
+            auto ended = std::make_unique<Ended>();
+            ended->drawn = std::move(renderer);
+            if (as_hardware) {
+                auto real = std::move(static_cast<Hardware&>(*device).inner);
+                ended->wrapper = std::move(device);
+                device = std::move(real);
+            }
+            return host::sdl3::gpu::service().end(std::move(device), std::move(ended));
         };
         made.renderer = [](rhi::Device& device) -> rhi::Result<std::unique_ptr<GpuRenderer>> {
             auto by = host::sdl3::gpu::service().renderer(device);
@@ -426,5 +483,41 @@ static UTest cases{"host.sdl3.gpu.device", [] {
         expect(desktop.gpu()) << "the picture is the device's";
         expect(eq(careful.told, 0)) << careful.told;
         expect(orange(seen(desktop.main())));
+    };
+
+    "a person acting while the device is handed back is answered within two refreshes: input gives the trial up, and the device is destroyed off the loop"_test = [] {
+        as_hardware = true;
+        Desktop desktop(resting("device-rest-input", 0.3));
+        if (!there(desktop.open())) return;
+        desktop.mount("main", shown<Stamp>());
+        if (!taken(desktop)) return;
+        (void)desktop.step(false);
+        const std::array<InputEvent, 1> notch{WheelEvent{.position = {40, 40}, .delta = {0, 8}}};
+        std::chrono::steady_clock::time_point posted{};
+        const auto post = [&] {
+            posted = std::chrono::steady_clock::now();
+            heard = {};
+            desktop.synthesize(notch);
+        };
+        const auto answered = [&](std::string_view when) {
+            (void)until(desktop, 2, [&] { return heard != std::chrono::steady_clock::time_point{}; });
+            const double ms = std::chrono::duration<double, std::milli>(heard - posted).count();
+            std::println("  input {}: heard {:.2f} ms after it was posted", when, ms);
+            expect(heard != std::chrono::steady_clock::time_point{} && ms <= 1000.0 / 60) << std::format("{}: {:.2f} ms", when, ms);
+        };
+        // While the CPU draws its trial: the release is given up, the device stays.
+        when_drawn = post;
+        expect(fatal(until(desktop, 5, [&] { return !when_drawn; }))) << "the trial draws the window's picture";
+        expect(desktop.gpu()) << "given up";
+        answered("during the trial");
+        expect(desktop.gpu());
+        // As the device goes, past the point of giving up: the window is let go, the rest happens elsewhere.
+        ended_on = std::thread::id{};
+        when_left = post;
+        expect(fatal(until(desktop, 10, [&] { return !when_left; }))) << "handed back after another rest";
+        expect(!desktop.gpu());
+        answered("as the device goes");
+        expect(until(desktop, 10, [] { return ended_on.load() != std::thread::id{}; })) << "the device is ended";
+        expect(ended_on.load() != std::this_thread::get_id()) << "on a thread of its own";
     };
 }};

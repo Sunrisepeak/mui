@@ -30,6 +30,15 @@ namespace mrender::rhi::sdl {
   };
   [[nodiscard]] Making create_async(const Options& options = {…}, std::function<void(Device*)> made = {…});
   [[nodiscard]] Result<void> claim(Device& device, std::uint32_t window, bool vsync = true);
+  class Ending {
+    Ending() = default;
+    Ending(Ending&&) noexcept;
+    Ending& operator=(Ending&&) noexcept;
+    ~Ending();
+    [[nodiscard]] bool done() const;
+    std::size_t finish() noexcept;
+  };
+  [[nodiscard]] Ending end_async(std::unique_ptr<Device> device, std::move_only_function<void()> before = {…});
   [[nodiscard]] Options environment_options(Options base = {…});
   [[nodiscard]] bool device_required();
   [[nodiscard]] std::vector<Backend> backends();

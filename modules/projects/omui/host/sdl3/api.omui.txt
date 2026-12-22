@@ -32,7 +32,7 @@ namespace omui {
     Renderer renderer = Renderer::automatic;
     enum class DeviceWhen : std::uint8_t { needed, first_frame };
     DeviceWhen device_when = DeviceWhen::needed;
-    double device_rest = 3.0;
+    double device_rest = 4.0;
     bool time_device = false;
     std::string vulkan_library;
     std::filesystem::path effects;
@@ -148,6 +148,11 @@ namespace omui {
     virtual ~GpuRenderer() = default;
     [[nodiscard]] virtual mlibs::rhi::Result<void> render(std::span<const mrender::FrameLayer> layers, mlibs::rhi::Texture target, std::uint32_t width, std::uint32_t height, const mrender::GpuFrameOptions& options) = 0;
   };
+  class GpuEnding {
+    virtual ~GpuEnding() = default;
+    [[nodiscard]] virtual bool done() const = 0;
+    virtual std::size_t finish() = 0;
+  };
   class GpuEffects {
     virtual ~GpuEffects() = default;
     [[nodiscard]] virtual mrender::effect::Library& library() noexcept = 0;
@@ -163,6 +168,7 @@ namespace omui {
     std::unique_ptr<GpuMaking> (*begin)(const GpuDeviceOptions& options) = nullptr;
     mlibs::rhi::Result<std::unique_ptr<mlibs::rhi::Device>> (*create)(const GpuDeviceOptions& options) = nullptr;
     mlibs::rhi::Result<void> (*claim)(mlibs::rhi::Device& device, std::uint32_t window, bool vsync) = nullptr;
+    std::unique_ptr<GpuEnding> (*end)(std::unique_ptr<mlibs::rhi::Device> device, std::unique_ptr<GpuRenderer> renderer) = nullptr;
     mlibs::rhi::Result<std::unique_ptr<GpuRenderer>> (*renderer)(mlibs::rhi::Device& device) = nullptr;
     std::unique_ptr<GpuEffects> (*effects)(const mlibs::rhi::Device* device, std::function<std::expected<std::string, std::string>(const std::filesystem::path&)> data) = nullptr;
   };

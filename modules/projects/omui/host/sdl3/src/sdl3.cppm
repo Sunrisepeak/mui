@@ -84,11 +84,13 @@ struct DesktopOptions {
     // framebuffer of its own (Wayland, macOS); a transparent one; one showing a picture drawn on the device (a world in
     // a viewport), which the CPU would draw differently and slowly; one whose frame the CPU cannot draw within two of
     // the display's refreshes. A device begun again soon after it went doubles the next rest, up to ten times this.
-    // Why 3: what a release and a return cost — 200–270 ms on the device's own thread, 70–190 ms of the loop's at the
-    // takeover and 150–430 ms of it to let the device go (RTX 4080 under X11, a 1896 × 1030 list, load 55–75) — is
-    // paid once in some seconds at first and once in half a minute at most after a few, and a window left alone is
-    // silent within 5 s.
-    double                  device_rest = 3.0;
+    // What it costs the loop: the CPU's trial and the reading back are in slices that input cancels, the device is
+    // destroyed on a thread of its own, and only the driver's letting go of the window stays: 28–80 ms (RTX 4080 under
+    // X11, a 1896 × 1030 list, load 55–70), which an event arriving just then waits for. Why 4: the longest first rest
+    // that leaves a window silent within 5 s, so that moment comes as seldom as it can at first; with a device begun
+    // again in 200–270 ms on its own thread and 70–190 ms of the loop's at the takeover, after a few returns it comes
+    // once in half a minute at most.
+    double                  device_rest = 4.0;
     // Each frame waited for until the device has drawn it, and its time told (`ShownFrame::device_ms`). SDL's devices
     // have no timestamps, so what is measured is from the frame's submission to its end; the thread waits meanwhile, so
     // a frame's cost is then the CPU's and the device's one after the other — a measurement's (D-402), not a window's.

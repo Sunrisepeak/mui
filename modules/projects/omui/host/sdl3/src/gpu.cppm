@@ -51,6 +51,16 @@ public:
                                                           std::uint32_t height, const mrender::GpuFrameOptions& options) = 0;
 };
 
+// A device being ended on a thread of its own, what was made on it with it (GP5). `done` without waiting; `finish`
+// waits, and is the window's thread's: how many things were still made on the device, which is then kept to the
+// program's end. Destroying it finishes it.
+class GpuEnding {
+public:
+    virtual ~GpuEnding() = default;
+    [[nodiscard]] virtual bool done() const = 0;
+    virtual std::size_t finish() = 0;
+};
+
 // A program's effect files (mrender.effect), which the GPU renderer draws: loaded from a directory, and loaded
 // again when a file changes. What it says is the host's to log.
 class GpuEffects {
@@ -77,6 +87,9 @@ struct GpuService {
     mlibs::rhi::Result<std::unique_ptr<mlibs::rhi::Device>> (*create)(const GpuDeviceOptions& options) = nullptr;
     // A window claimed for a device this provider made.
     mlibs::rhi::Result<void> (*claim)(mlibs::rhi::Device& device, std::uint32_t window, bool vsync) = nullptr;
+    // A device and its renderer ended on a thread of their own. Called on the window's thread, where the window is let
+    // go at once; the rest of the teardown does not hold it.
+    std::unique_ptr<GpuEnding> (*end)(std::unique_ptr<mlibs::rhi::Device> device, std::unique_ptr<GpuRenderer> renderer) = nullptr;
     // The renderer's pipelines and textures on the device.
     mlibs::rhi::Result<std::unique_ptr<GpuRenderer>> (*renderer)(mlibs::rhi::Device& device) = nullptr;
     // The effect library for a device's shader formats (no device: the formats the renderer's shaders are

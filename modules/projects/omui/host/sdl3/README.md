@@ -110,7 +110,7 @@ a shader saved while the program runs shows on the next frame; a file that
 no longer loads is reported where it is wrong and the effect stays as it was.
 
 **A window at rest hands its device back** (`DesktopOptions::device_rest`,
-3 s; 0 keeps it): a GPU's driver keeps threads for a device and its swapchain
+4 s; 0 keeps it): a GPU's driver keeps threads for a device and its swapchain
 that wake the process about 115 times a second whether it draws or not. At rest
 means no input, no motion wanted and no change shown sooner than a quarter
 second after the one before, so a blinking caret or a clock is rest. The CPU
@@ -122,13 +122,26 @@ asks for the device again, as `device_when` says; wanted soon after it went,
 the next rest doubles, up to ten times. Kept: a window that moves, one that
 insists on a renderer, has effects or no framebuffer of its own, a transparent
 one, one showing a picture drawn on the device (a world in a viewport), and one
-whose frame takes the CPU more than two refreshes. Measured on the RTX 4080
-(X11, screen at 120 Hz, a 1896 × 1030 list of 10,000 rows, load 55–90): 115
-wakeups a second with the device, 0 in 5 s at rest (the driver's libraries are
-unmapped too), the screen's pixels unchanged; the first frame after a rest 7–45
-ms after its input against 4–11 ms with the device, the device back 0.3–0.5 s
-later; letting it go holds the loop 150–430 ms, most of it the driver's own
-destruction.
+whose frame takes the CPU more than two refreshes.
+
+A person who acts while the device is handed back is not kept waiting for it.
+The trial drawing, the reading back and the sending to the framebuffer are in
+slices of 128 rows with a look for input between them: what arrives before the
+device goes leaves it where it is, what arrives after stops the sending, which
+the next turn finishes. The device is destroyed on a thread of its own
+(`GpuService::end`, `mrender::rhi::sdl::end_async`), and the next one made
+waits for it there. One step stays on the loop's thread because claiming a
+window is that thread's in SDL: the driver's letting go of the window
+(swapchain and surface).
+
+Measured on the RTX 4080 (X11, screen at 120 Hz, a 1896 × 1030 list of 10,000
+rows, load 55–70): 115 wakeups a second with the device, 0 in 5 s at rest (the
+driver's libraries are unmapped too), the screen's pixels unchanged. Slices
+0.6–1.2 ms (draw), 2–5 ms (read), 0.7–8 ms (send); the window's letting go
+28–80 ms, which an event arriving just then waits for; the destruction, 58–110
+ms, no longer holds the loop (with it on the loop's thread the hold was 150–430
+ms). An event sent at moments of a release was answered in 6–30 ms, once 67,
+against 9–13 ms for the first one after it.
 
 **The system's appearance.** On Windows and macOS SDL reads it (`SDL_GetSystemTheme`, and its
 `SDL_EVENT_SYSTEM_THEME_CHANGED`). On Linux the build of SDL here has no D-Bus (`compat.sdl3` leaves SDL's D-Bus

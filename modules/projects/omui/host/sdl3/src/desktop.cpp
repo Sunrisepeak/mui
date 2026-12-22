@@ -321,6 +321,8 @@ struct DesktopWindow::Impl final : WindowHost {
     double                                   rest = 0;         // seconds of rest before the device goes
     bool                                     handed_back = false;  // handed back, and not begun again since
     std::uint64_t                            kept_for = 0;     // the picture the CPU was too slow to take over
+    bool                                     resend = false;   // the framebuffer is not whole: sent again at the next turn
+    std::vector<std::unique_ptr<GpuEnding>>  endings;          // devices handed back, ending on their own threads
 
     // What the program asked of motion, before the system's (the host reads the system's: follow_system).
     bool                                     program_reduce_motion = false;
@@ -637,47 +639,87 @@ struct DesktopWindow::Impl final : WindowHost {
     // rest will: that says what they cost — more than two of the display's refreshes and the device stays, for this
     // picture — and tells the damage tracker what is on screen, so the next change draws the rows it touches. The
     // picture itself is the device's, read back into the CPU's frame and shown in the window's own framebuffer.
+    // A person who acts meanwhile is not kept waiting: the drawing and the reading are in slices of a few ms with a
+    // look for input between them — what comes before the device goes leaves it where it is, for another rest —, the
+    // device itself is destroyed on a thread of its own, and only the window's letting go stays on this one.
     void release_at_rest(double display_hz) {
         stirred = std::chrono::steady_clock::now();  // whatever follows, not asked again before another rest
+        const GpuService* service = mlibs::compose::process().get(gpu_slot);
         const mrender::DisplayList& list = runtime->display_list();
-        if (mrender::frame_key(list, runtime->images()) != shown) return;  // not yet what is on screen
+        if (!service || mrender::frame_key(list, runtime->images()) != shown) return;  // not yet what is on screen
         const float scale = runtime->scale();
         const int width = static_cast<int>(std::lround(runtime->size().width * scale));
         const int height = static_cast<int>(std::lround(runtime->size().height * scale));
+        constexpr int slice = 128;  // rows: a few ms of the CPU's drawing, the device's reading or the framebuffer's sending
+        const auto waiting = [this] { return platform::input_waiting() || runtime->queue().approximate_size() > 0; };
+        const auto bands = [height](auto&& each) {
+            for (int top = 0; top < height; top += slice)
+                if (!each(mrender::RowSpan{top, std::min(height, top + slice)})) return false;
+            return true;
+        };
         mlibs::trace::Span span("device.release", "host");
         mrender::raster::Surface drawn(width, height);
         mrender::DamageTracker tracked;
-        const auto drawing = std::chrono::steady_clock::now();
-        {
-            mlibs::trace::Span tried("device.release.draw", "host");
-            static_cast<void>(draw_cpu(list, scale, drawn, tracked, false));
-        }
-        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - drawing).count();
+        const mrender::Resources resources{&runtime->images(), glyphs.get()};
+        static_cast<void>(tracked.update(list, width, height, scale, resources));
+        std::chrono::steady_clock::duration drawing{};
+        const bool tried = bands([&](mrender::RowSpan band) {
+            if (waiting()) return false;
+            mlibs::trace::Span part("device.release.draw", "host");
+            const auto from = std::chrono::steady_clock::now();
+            draw_rows(list, scale, drawn, std::span(&band, 1), false);
+            drawing += std::chrono::steady_clock::now() - from;
+            return true;
+        });
+        if (!tried) return;
+        const double ms = std::chrono::duration<double, std::milli>(drawing).count();
         const double refresh = 1000.0 / (display_hz > 0 ? display_hz : 60.0);
         if (ms > 2 * refresh) {
             kept_for = shown;
             debug("desktop: the window keeps its GPU device at rest: the CPU takes {:.1f} ms for its frame", ms);
             return;
         }
-        std::optional<mlibs::trace::Span> reading{std::in_place, "device.release.read", "host"};
-        auto seen = pixels();
-        reading.reset();
-        if (!seen || seen->width() != width || seen->height() != height) return;
-        std::optional<mlibs::trace::Span> dropping{std::in_place, "device.release.drop", "host"};
-        drop_device();
-        dropping.reset();
+        mrender::raster::Surface seen;
+        if (cpu_on_screen) {
+            seen = frame;
+        } else {
+            if (!gpu_frame || gpu_w != static_cast<std::uint32_t>(width) || gpu_h != static_cast<std::uint32_t>(height)) return;
+            seen = mrender::raster::Surface(width, height);
+            const bool read = bands([&](mrender::RowSpan band) {
+                if (waiting()) return false;
+                mlibs::trace::Span part("device.release.read", "host");
+                auto bytes = device->read(gpu_frame, mlibs::rhi::Region{0, static_cast<std::uint32_t>(band.top), gpu_w,
+                                                                        static_cast<std::uint32_t>(band.bottom - band.top)});
+                if (bytes) std::memcpy(seen.row(band.top), bytes->data(), bytes->size());
+                return bytes.has_value();
+            });
+            if (!read) return;
+        }
+        if (seen.width() != width || seen.height() != height || waiting()) return;
+        // From here on the device goes.
+        {
+            mlibs::trace::Span part("device.release.drop", "host");
+            runtime->set_device(nullptr);
+            if (gpu_frame) device->destroy(gpu_frame);
+            gpu_frame = {};
+            gpu_w = gpu_h = 0;
+            shown_pictures.release(*device);
+            endings.push_back(service->end(std::move(device), std::move(gpu)));
+        }
         if (!platform::take_framebuffer(*window)) {
             warn("the window's framebuffer cannot be had again: the GPU device is made again");
             shown = 0;
             if (const auto made = open_gpu(); !made) error("no GPU device for the window: {}", made.error());
             return;
         }
-        frame = std::move(*seen);
+        frame = std::move(seen);
         damage = std::move(tracked);
-        {
-            mlibs::trace::Span shown_again("device.release.present", "host");
-            platform::present(*window, frame);
-        }
+        // The same picture the window has: what input interrupts is sent with the next turn.
+        resend = !bands([&](mrender::RowSpan band) {
+            mlibs::trace::Span part("device.release.present", "host");
+            platform::present_band(*window, frame, band);
+            return band.bottom == height || !waiting();
+        });
         runtime->set_renderer("cpu");  // the interface draws what it drew: lists stay lists, the machine's tier stays
         cpu_frame_ms = ms;
         cpu_on_screen = false;
@@ -690,6 +732,16 @@ struct DesktopWindow::Impl final : WindowHost {
         released_at = stirred;
         mlibs::trace::mark("device.released", "host");
         debug("desktop: the window handed its GPU device back after {:.1f} s at rest", rest);
+    }
+
+    // The devices that have ended: SDL's video given back here, and what a component left made on one said.
+    void finish_endings(bool all) {
+        std::erase_if(endings, [&](const std::unique_ptr<GpuEnding>& ending) {
+            if (!all && !ending->done()) return false;
+            if (const std::size_t left = ending->finish(); left > 0)
+                warn("{} things are still made on a device let go: a component destroys what it made there in device_leaves()", left);
+            return true;
+        });
     }
 
     // UI10: whether the frame just shown by the CPU says the window needs its device. A frame in motion has half the
@@ -736,7 +788,11 @@ struct DesktopWindow::Impl final : WindowHost {
             show_gpu(list, h, scale, w, hgt);
             return;
         }
-        if (h == shown && frame.width() == w && frame.height() == hgt) return;
+        if (h == shown && frame.width() == w && frame.height() == hgt) {
+            if (std::exchange(resend, false)) platform::present(*window, frame);
+            return;
+        }
+        resend = false;
         const auto drawing = std::chrono::steady_clock::now();
         if (frame.width() != w || frame.height() != hgt) frame = mrender::raster::Surface(w, hgt);
         {
@@ -762,6 +818,11 @@ struct DesktopWindow::Impl final : WindowHost {
                                                mrender::DamageTracker& tracked, bool parallel) {
         const mrender::Resources resources{&runtime->images(), glyphs.get()};
         const auto rows = tracked.update(list, into.width(), into.height(), scale, resources);
+        draw_rows(list, scale, into, rows, parallel);
+        return rows;
+    }
+    void draw_rows(const mrender::DisplayList& list, float scale, mrender::raster::Surface& into, std::span<const mrender::RowSpan> rows, bool parallel) {
+        const mrender::Resources resources{&runtime->images(), glyphs.get()};
         const mrender::FrameLayer ui_layer{.name = "ui", .list = &list, .resources = resources, .scale = scale};
         mrender::FrameOptions how;
         how.background = options.background;
@@ -769,7 +830,6 @@ struct DesktopWindow::Impl final : WindowHost {
         if (parallel) how.parallel = &raster_parallel();
         how.external = [this](std::uint64_t number) { return runtime->picture(number); };  // a world in a viewport
         if (!rows.empty()) (void)composed.render({&ui_layer, 1}, into, how);
-        return rows;
     }
 
     // A picture a component shows from elsewhere (Services::add_picture: a world in a viewport), as a texture of
@@ -842,6 +902,7 @@ struct DesktopWindow::Impl final : WindowHost {
         access.reset();
         mirror.reset();
         drop_device();  // before the window it claimed
+        finish_endings(true);  // before SDL is let go
         window.reset();
         // SDL brought up for a device: its hold given back (and SDL let go when no window and no other host keeps it).
         if (holds_sdl) platform::release();
@@ -1436,6 +1497,7 @@ void turn(DesktopWindow::Impl& d, platform::Polled& polled, bool was_idle, const
     const bool due = d.runtime->next_timer() && *d.runtime->next_timer() <= d.runtime->now();
     if (!always && !polled.events.size() && !d.closed_at && !d.mirror && !given && !due && d.idle && d.frames_shown > 0 && d.runtime->queue().approximate_size() == 0)
         return;
+    d.finish_endings(false);
     d.reload_effects();
     // What the system's web views show now, told where it changed (posted to the runtime).
     if constexpr (mcpplibs::os::is_macos)

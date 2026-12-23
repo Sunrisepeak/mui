@@ -1706,7 +1706,7 @@ std::expected<mrender::film::Instant, Problems> Studio::Data::instant(seconds ti
         out.world = world_for(view, height);
         out.options = drawn_with(background, look);
         // What is drawn goes into the air as its points do.
-        if (eye.fade > 0) out.options.fog = {.density = 1 / eye.fade, .clear = eye.clear, .into_background = true};
+        if (eye.fade > 0) out.options.fog = {.density = static_cast<float>(1 / eye.fade), .clear = static_cast<float>(eye.clear), .into_background = true};
         if (closes > opens) {
             const auto through = [&](seconds moment_of) { return static_cast<float>(std::clamp((moment_of - opens) / (closes - opens), 0.0, 1.0)); };
             out.moment = mrender::particle::Moment{.at = through(time), .before = through(before), .seen_before = seen_before};

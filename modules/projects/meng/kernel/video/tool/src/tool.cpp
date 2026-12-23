@@ -225,7 +225,9 @@ std::expected<Loaded, int> load(const meng::agent::Arguments& p, Record& report,
     return l;
 }
 
-std::expected<std::unique_ptr<vid::FrameSource>, std::string> frames_of(const Loaded& l, const Sources& sources) {
+std::expected<std::unique_ptr<vid::FrameSource>, std::string> frames_of(const Loaded& l, const Sources& sources, std::string_view device) {
+    if ((l.d.from == vid::FramesFrom::animation || l.d.from == vid::FramesFrom::cut) && sources.animation.draw_on)
+        if (auto chosen = sources.animation.draw_on(device); !chosen) return std::unexpected(chosen.error());
     if (l.d.from == vid::FramesFrom::view) {
         // A view's frames are omui's: a composition gives them (meng adds omui's view source).
         if (!sources.view)
@@ -273,6 +275,14 @@ Record describe(const vid::Description& d) {
         v.set("rate", d.rate).set("samples", f.samples()).set("samples_per_frame", Json::array({lo, hi}));
     }
     return v;
+}
+
+// What drew an animation's frames, where that is what they are.
+void say_what_drew(Record& report, const Loaded& l, const Sources& sources) {
+    if (!sources.animation.drawn || (l.d.from != vid::FramesFrom::animation && l.d.from != vid::FramesFrom::cut)) return;
+    const AnimationSource::Drawn drawn = sources.animation.drawn();
+    report.set("drawn_on", drawn.on);
+    if (!drawn.no_device.empty()) report.set("no_device", drawn.no_device);
 }
 
 int render(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err, const Sources& sources) {
@@ -341,7 +351,7 @@ int render(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err
     }
     std::unique_ptr<vid::FrameSource> frames;
     if (format == "wav" || format == "weba") frames = std::make_unique<NoFrames>();
-    else if (auto f = frames_of(*l, sources); f) frames = std::move(*f);
+    else if (auto f = frames_of(*l, sources, p.value("device").value_or("auto")); f) frames = std::move(*f);
     else return failed(out, report, f.error());
     vid::DirectoryOutput output(dir.empty() ? std::filesystem::path(".") : dir);
     std::vector<vid::Encoder*> list;
@@ -358,6 +368,7 @@ int render(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err
     }
     report.set("ok", true).set("format", format);
     report.json.update(describe(l->d).json);
+    say_what_drew(report, *l, sources);
     report.set("files", std::move(files)).set("took_seconds", took).set("realtime", took > 0 ? f.seconds() / took : 0.0);
     return print(out, report, 0);
 }
@@ -382,7 +393,7 @@ int still(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err,
         return 2;
     }
     if (index >= l->d.frames) return failed(out, report, std::format("frame {}: the video has {}", index, l->d.frames));
-    auto frames = frames_of(*l, sources);
+    auto frames = frames_of(*l, sources, p.value("device").value_or("auto"));
     if (!frames) return failed(out, report, frames.error());
     std::expected<mlibs::image::View, std::string> pixels;
     // A view is stepped there (its clock runs from 0); the card and files are asked directly.
@@ -394,6 +405,7 @@ int still(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err,
         return failed(out, report, std::format("cannot write {}: {}", *target, w.error().message()));
     const vid::Timing t{l->d.fps, l->d.rate};
     report.set("ok", true).set("frame", index).set("time", static_cast<double>(t.time_of(index, 1'000'000)) / 1e6);
+    say_what_drew(report, *l, sources);
     report.set("out", *target).set("bytes", static_cast<std::int64_t>(png->size())).set("hash", hex(vid::hash(std::span<const std::uint8_t>(*png))));
     return print(out, report, 0);
 }

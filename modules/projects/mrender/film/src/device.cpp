@@ -287,6 +287,8 @@ private:
 
 }  // namespace
 
+rhi::ShaderFormats Film::shader_formats() noexcept { return mesh::gpu::Pass::shader_formats(); }
+
 std::expected<std::unique_ptr<Passes>, std::string> on_device(rhi::Device& device, const Settings& settings) { return OnDevice::make(device, settings); }
 
 }  // namespace mrender::film

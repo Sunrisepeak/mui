@@ -12,6 +12,23 @@ Options environment_options(Options base) {
     return base;
 }
 
+std::expected<Drawer, std::string> drawer(std::string_view asked, ShaderFormats formats) {
+    if (asked == "cpu") return Drawer{.device = nullptr, .name = "cpu", .why = {}};
+    if (asked != "auto" && asked != "gpu") return std::unexpected(std::format("a picture is drawn by `auto`, `gpu` or `cpu`, not `{}`", asked));
+    Options options;
+    options.formats = formats, options.hardware_only = asked == "auto";
+    // Off the screen where the system draws without one; Metal is made by the screen's own driver alone.
+    if constexpr (mcpplibs::os::is_linux) options.video_driver = "offscreen";
+    auto made = create(environment_options(std::move(options)));
+    if (made && asked == "auto" && (*made)->caps().software) made = mlibs::rhi::fail(mlibs::rhi::Errc::unsupported, std::format("{} draws on the CPU itself", (*made)->caps().device));
+    if (made) {
+        std::string name = (*made)->caps().device;
+        return Drawer{.device = std::move(*made), .name = std::move(name), .why = {}};
+    }
+    if (asked == "gpu") return std::unexpected(std::format("no device draws here: {} (`cpu` draws on the CPU)", made.error().message));
+    return Drawer{.device = nullptr, .name = "cpu", .why = made.error().message};
+}
+
 bool device_required() { return mcpplibs::os::env::get("OMUI_REQUIRE_GPU") == "1"; }
 
 VulkanDriverChoice vulkan_driver_choice(std::span<const std::uint32_t> pci_vendors) {

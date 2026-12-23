@@ -497,6 +497,19 @@ struct Studio::Data {
     // The picture made of light: the world alone, or all of a developed one. What an instant of it names is kept here
     // until the next.
     mrender::film::Film film;
+    // … and on the device last asked for.
+    std::optional<mrender::film::Film> device_film;
+    mlibs::rhi::Device*                film_device = nullptr;
+    std::expected<mrender::film::Film*, Problems> film_on(mlibs::rhi::Device* device) {
+        if (!device) return &film;
+        if (!device_film || film_device != device) {
+            device_film.reset();
+            auto made = mrender::film::Film::on(*device);
+            if (!made) return std::unexpected(Problems{{"", made.error()}});
+            device_film.emplace(std::move(*made)), film_device = device;
+        }
+        return &*device_film;
+    }
     struct Named {
         std::vector<const mlibs::geom::ClusteredMesh*> meshes;
         std::vector<std::uint64_t>                     versions;
@@ -1703,7 +1716,6 @@ std::expected<mrender::film::Instant, Problems> Studio::Data::instant(seconds ti
     const auto background = point_of(linear_of(document.background));
     const auto haze = static_cast<float>(document.look.haze);
     out.options.background = background;
-    if (document.edges) out.air.edges = point_of(linear_of(*document.edges));
     if (stage) {
         if (!world_track) return std::unexpected(Problems{{"/world", "the world has no track"}});
         const auto shot = stand(time);
@@ -1712,7 +1724,8 @@ std::expected<mrender::film::Instant, Problems> Studio::Data::instant(seconds ti
         const Eye eye = eye_of(*shot, view);
         out.world = world_for(view, height);
         out.options = drawn_with(background, time.count(), aside);
-        out.air.clear = eye.clear, out.air.fade = eye.fade, out.air.nearest = nearest, out.air.farthest = farthest;
+        // What is drawn goes into the air as its points do.
+        if (eye.fade > 0) out.options.fog = {.density = 1 / eye.fade, .clear = eye.clear, .into_background = true};
         each_cloud(time, eye, [&](std::size_t which, std::span<const mrender::particle::Particle> points) {
             const auto drawn = before.empty() ? points : along(which, points, view, width, height);
             if (!drawn.empty()) named.points.push_back({.particles = drawn, .blend = mrender::particle::Blend::add, .soft = 0, .id = stage->clouds[which].anchor});
@@ -1721,6 +1734,7 @@ std::expected<mrender::film::Instant, Problems> Studio::Data::instant(seconds ti
             for (const Lamp& lamp : stage->lamps)
                 if (const auto halo = film::halo_of(view, lamp.at, lamp.reach, lamp.colour, haze, width, height)) named.halos.push_back(*halo);
     }
+    if (document.edges) out.options.edges = point_of(linear_of(*document.edges));
     // The plane's objects: a line or a trace that glows gives off light of its colour along its length, so it is laid by
     // itself; the others together, between those.
     std::size_t used = 0;
@@ -1806,54 +1820,71 @@ std::expected<double, Problems> Studio::farthest(seconds from, seconds to, int w
     return most;
 }
 
-std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing) {
-    data_->shown_at = time.count();
+// Developed: the instants the film is exposed to, added as light; then what of it spreads, and the display's curve.
+std::expected<void, Problems> Studio::develop(seconds time, int width, int height, const Drawing& drawing, mlibs::rhi::Texture onto) {
     // Pictures first, once a frame: what moves them is exposed instant by instant, what they show is the frame's moment.
     if (auto shown = data_->show_pictures(time, drawing.scale, drawing.sharp); !shown) return shown;
-    // Developed: the instants the film is exposed to, added as light; then what of it spreads, and the display's curve.
-    if (data_->developed() && !drawing.objects) {
-        Data& d = *data_;
-        const LookSpec& look = d.document.look;
-        const int width = surface.width(), height = surface.height();
-        d.composed_last = false;
-        std::vector<Exposure> instants = look.shutter ? exposures(*look.shutter, time, seconds(1 / look.rate)) : std::vector<Exposure>{{time, 1.0}};
-        if (drawing.sharp && instants.size() > 1) {  // one look, at the middle of what the shutter sees
-            double middle = 0, weights = 0;
-            for (const Exposure& one : instants) middle += one.at.count() * one.weight, weights += one.weight;
-            instants = {{seconds(middle / weights), 1.0}};
-        }
-        if (look.shutter && !look.counted && instants.size() > 1) {
-            // So many looks that nothing goes further than a pixel or so between two: fewer are seen one by one.
-            const auto gone = farthest(instants.front().at, instants.back().at, width, height);
-            if (!gone) return std::unexpected(gone.error());
-            Shutter shutter = *look.shutter;
-            shutter.samples = std::clamp(static_cast<std::uint32_t>(std::ceil(std::min(*gone, 1e6) / 1.25)), shutter.samples, 64u);
-            if (shutter.samples > look.shutter->samples) instants = exposures(shutter, time, seconds(1 / look.rate));
-        }
-        d.before.clear();
-        if (instants.size() > 1)
-            if (auto stood = d.set_out(instants[0].at - (instants[1].at - instants[0].at), width, height); !stood) return stood;
-        const auto failed = [](const std::string& why) { return std::unexpected(Problems{{"", why}}); };
-        if (auto begun = d.film.begin(width, height); !begun) return failed(begun.error());
-        for (std::size_t index = 0; index < instants.size(); ++index) {
-            // Of four instants and more each looks a little beside the pixels' middles: together they are the edges' looks too.
-            const auto aside = instants.size() >= 4 ? std::optional(mrender::mesh::jitter_of(static_cast<std::uint32_t>(index))) : std::nullopt;
-            const auto instant = d.instant(instants[index].at, width, height, drawing.scale, aside);
-            if (!instant) return std::unexpected(instant.error());
-            if (auto exposed = d.film.expose(*instant, static_cast<float>(instants[index].weight)); !exposed) return failed(exposed.error());
-        }
-        if (auto shown = d.film.develop({.bloom = {.threshold = static_cast<float>(look.bloom_threshold), .radius = static_cast<float>(look.bloom_radius * drawing.scale), .strength = static_cast<float>(look.bloom_strength)},
-                                         .wide = true,
-                                         .vignette = static_cast<float>(look.vignette),
-                                         .grade = {.contrast = static_cast<float>(look.contrast), .saturation = static_cast<float>(look.saturation), .shadows = point_of(linear_of(look.shadows)), .lights = point_of(linear_of(look.lights))},
-                                         .grain = static_cast<float>(look.grain),
-                                         .frame = static_cast<std::uint64_t>(std::max(0.0, std::floor(time.count() * look.rate + 0.5))),
-                                         .tone = {.exposure = static_cast<float>(look.exposure), .neutral = d.stage.has_value(), .dithered = true}});
-            !shown)
-            return failed(shown.error());
-        if (auto copied = d.film.copy(surface); !copied) return failed(copied.error());
+    data_->shown_at = time.count();
+    Data& d = *data_;
+    const LookSpec& look = d.document.look;
+    d.composed_last = false;
+    const auto on = d.film_on(drawing.device);
+    if (!on) return std::unexpected(on.error());
+    mrender::film::Film& film = **on;
+    std::vector<Exposure> instants = look.shutter ? exposures(*look.shutter, time, seconds(1 / look.rate)) : std::vector<Exposure>{{time, 1.0}};
+    if (drawing.sharp && instants.size() > 1) {  // one look, at the middle of what the shutter sees
+        double middle = 0, weights = 0;
+        for (const Exposure& one : instants) middle += one.at.count() * one.weight, weights += one.weight;
+        instants = {{seconds(middle / weights), 1.0}};
+    }
+    if (look.shutter && !look.counted && instants.size() > 1) {
+        // So many looks that nothing goes further than a pixel or so between two: fewer are seen one by one.
+        const auto gone = farthest(instants.front().at, instants.back().at, width, height);
+        if (!gone) return std::unexpected(gone.error());
+        Shutter shutter = *look.shutter;
+        shutter.samples = std::clamp(static_cast<std::uint32_t>(std::ceil(std::min(*gone, 1e6) / 1.25)), shutter.samples, 64u);
+        if (shutter.samples > look.shutter->samples) instants = exposures(shutter, time, seconds(1 / look.rate));
+    }
+    d.before.clear();
+    if (instants.size() > 1)
+        if (auto stood = d.set_out(instants[0].at - (instants[1].at - instants[0].at), width, height); !stood) return stood;
+    const auto failed = [](const std::string& why) { return std::unexpected(Problems{{"", why}}); };
+    if (auto begun = film.begin(width, height); !begun) return failed(begun.error());
+    for (std::size_t index = 0; index < instants.size(); ++index) {
+        // Of four instants and more each looks a little beside the pixels' middles: together they are the edges' looks too.
+        const auto aside = instants.size() >= 4 ? std::optional(mrender::mesh::jitter_of(static_cast<std::uint32_t>(index))) : std::nullopt;
+        const auto instant = d.instant(instants[index].at, width, height, drawing.scale, aside);
+        if (!instant) return std::unexpected(instant.error());
+        if (auto exposed = film.expose(*instant, static_cast<float>(instants[index].weight)); !exposed) return failed(exposed.error());
+    }
+    if (auto shown = film.develop({.bloom = {.threshold = static_cast<float>(look.bloom_threshold), .radius = static_cast<float>(look.bloom_radius * drawing.scale), .strength = static_cast<float>(look.bloom_strength)},
+                                     .wide = true,
+                                     .vignette = static_cast<float>(look.vignette),
+                                     .grade = {.contrast = static_cast<float>(look.contrast), .saturation = static_cast<float>(look.saturation), .shadows = point_of(linear_of(look.shadows)), .lights = point_of(linear_of(look.lights))},
+                                     .grain = static_cast<float>(look.grain),
+                                     .frame = static_cast<std::uint64_t>(std::max(0.0, std::floor(time.count() * look.rate + 0.5))),
+                                     .tone = {.exposure = static_cast<float>(look.exposure), .neutral = d.stage.has_value(), .dithered = true}},
+                                    onto);
+        !shown)
+        return failed(shown.error());
+    return {};
+}
+
+std::expected<void, Problems> Studio::draw(seconds time, mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height, bool sharp) {
+    if (!developed()) return std::unexpected(Problems{{"", "a document with no look of its own: its list is `display`'s, its world `draw_world`'s"}});
+    return develop(time, static_cast<int>(width), static_cast<int>(height), {.scale = static_cast<float>(width / data_->document.width), .sharp = sharp, .device = &device}, onto);
+}
+
+std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing) {
+    if (developed() && !drawing.objects) {
+        if (auto shown = develop(time, surface.width(), surface.height(), drawing, {}); !shown) return shown;
+        const auto on = data_->film_on(drawing.device);
+        if (!on) return std::unexpected(on.error());
+        if (auto copied = (*on)->copy(surface); !copied) return std::unexpected(Problems{{"", copied.error()}});
         return {};
     }
+    data_->shown_at = time.count();
+    if (auto shown = data_->show_pictures(time, drawing.scale, drawing.sharp); !shown) return shown;
     auto& d = *data_;
     if (auto recorded = d.record(time); !recorded) return recorded;
     const mrender::DisplayList* list = &d.list;

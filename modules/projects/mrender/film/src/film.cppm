@@ -31,6 +31,9 @@ public:
     Film& operator=(Film&& other) noexcept;
     ~Film();
 
+    // The formats its shaders are compiled to by this build: what a device for it is opened with.
+    [[nodiscard]] static mlibs::rhi::ShaderFormats shader_formats() noexcept;
+
     // A picture of `width` × `height` begun, nothing exposed on it.
     [[nodiscard]] Done begin(int width, int height);
     // An instant's light added, `weight` of it (the instants' weights are 1 together).

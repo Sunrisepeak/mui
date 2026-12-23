@@ -61,16 +61,9 @@ struct Plane {
     float              gives = 0;  // it gives off light: so much of its colour beyond what it shows, which spreads as light does
 };
 
-// (Until `mesh::Fog` and `mesh::Options` say it: the air between, and the backdrop's edges.)
-struct Air {
-    std::optional<Vec3> edges;
-    float               clear = 0, fade = 0;
-    float               nearest = 0.05f, farthest = 200;
-};
 // What there is at an instant. Everything it names stays its owner's, and is read while `Film::expose` runs.
 struct Instant {
-    Air                              air;
-    mesh::Options                    options;  // the backdrop, the light from everywhere, the air between, how finely it is looked at
+    mesh::Options                    options;  // the backdrop, the light from everywhere, the air between (`fog`), how finely it is looked at
     World                            world;
     std::span<const particle::Batch> points;   // in the world: what stands before them hides them
     std::span<const Halo>            halos;    // over the world and its points

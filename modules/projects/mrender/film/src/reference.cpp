@@ -47,7 +47,6 @@ public:
         pass_.forget();
         pass_.draw(scene, seen_, world.view, {.meshes = world.meshes, .materials = world.materials, .trees = rays ? trees_.of(world) : std::span<const mlibs::geom::Bvh* const>{}, .textures = world.textures},
                    targets_, instant.options);
-        air(instant);
         ++last_.instants, last_.world = pass_.last();
         return {};
     }
@@ -153,40 +152,6 @@ public:
 
 private:
     [[nodiscard]] Vec3* light(int y) noexcept { return targets_.light.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width_); }
-
-    // What is drawn goes into the air as the points do; behind it all, the background, by how much of it a pixel shows.
-    void air(const Instant& instant) {
-        const Air& air = instant.air;
-        if (!air.edges && !(air.fade > 0)) return;
-        const Vec3 flat = instant.options.background;
-        const auto wide = static_cast<std::size_t>(width_);
-        over_rows(0, height_, [&](int row) {
-            for (std::size_t pixel = static_cast<std::size_t>(row) * wide; pixel < (static_cast<std::size_t>(row) + 1) * wide; ++pixel) {
-                const std::size_t x = pixel % wide, y = pixel / wide;
-                Vec3 behind = flat;
-                if (air.edges) {
-                    const float across = 2 * (static_cast<float>(x) + 0.5f) / static_cast<float>(width_) - 1, down = 2 * (static_cast<float>(y) + 0.5f) / static_cast<float>(height_) - 1;
-                    const float far = std::min(1.0f, (across * across + down * down) / 1.5f);
-                    behind = flat + (*air.edges - flat) * (far * (2 - far));
-                }
-                const float covered = 1 - targets_.clear[pixel];
-                if (covered <= 0) {
-                    targets_.light[pixel] = behind;
-                    continue;
-                }
-                float left = 1;
-                if (air.fade > 0) {
-                    float depth = targets_.depth[pixel];
-                    if (depth >= 1)
-                        for (std::size_t below = std::max<std::size_t>(y, 1) - 1; below < std::min(y + 2, static_cast<std::size_t>(height_)); ++below)
-                            for (std::size_t beside = std::max<std::size_t>(x, 1) - 1; beside < std::min(x + 2, wide); ++beside) depth = std::min(depth, targets_.depth[below * wide + beside]);
-                    const float off = air.nearest * air.farthest / (air.farthest - depth * (air.farthest - air.nearest));
-                    if (off > air.clear) left = static_cast<float>(math::det::exp(-(off - air.clear) / air.fade));
-                }
-                targets_.light[pixel] = (targets_.light[pixel] - flat * targets_.clear[pixel]) * left + behind * (1 - covered * left);
-            }
-        });
-    }
 
     int                       width_ = 0, height_ = 0;
     bool                      kept_ = false;  // `sum_` holds the instants before

@@ -6,7 +6,6 @@ import mlibs.geom;
 import mlibs.math;
 import mlibs.rhi;
 import mrender.film;
-import mrender.mesh.gpu;
 
 namespace mrender::film::cts {
 
@@ -207,7 +206,7 @@ std::vector<Listed> suite_of() {
 
 }  // namespace
 
-rhi::ShaderFormats shader_formats() { return mesh::gpu::Pass::shader_formats(); }
+rhi::ShaderFormats shader_formats() { return Film::shader_formats(); }
 
 std::vector<std::string> cases() {
     std::vector<std::string> out;

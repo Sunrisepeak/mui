@@ -151,6 +151,10 @@ enum class Side : std::uint8_t { tab, left, right, top, bottom };
 // The area `id` taken out (a tab group or a split left with one takes its place). Error: no such area, or it is
 // its window's last.
 [[nodiscard]] std::expected<Area, std::string> take(Layout& layout, std::string_view id);
+// The divider between two areas beside each other moved: `area`'s side takes `share` (0 to 1) of the room the two have
+// together, every other as large as it was. `beside` "": the one after it in its split, else the one before. The share
+// given: neither side less than a twentieth. Error: no such area, or no divider between them.
+[[nodiscard]] std::expected<double, std::string> resize(Layout& layout, std::string_view area, std::string_view beside, double share);
 }  // namespace arrange
 
 }  // namespace mstudio

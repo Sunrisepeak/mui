@@ -44,6 +44,7 @@ struct LayoutNode {
 struct Window {
     std::string id, title;
     LayoutNode root;
+    std::string maximized;  // the area over the whole of it for now, the others kept as they are ("" none)
 };
 
 // A card on the canvas: an editor of a type placed in the canvas's space (its units), showing `of`.

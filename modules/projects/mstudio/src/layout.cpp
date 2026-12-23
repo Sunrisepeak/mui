@@ -15,7 +15,7 @@ namespace {
 using meng::agent::json_text;
 
 constexpr std::array layout_fields = std::to_array<std::string_view>({"home", "windows", "canvas"});
-constexpr std::array window_fields = std::to_array<std::string_view>({"id", "title", "root"});
+constexpr std::array window_fields = std::to_array<std::string_view>({"id", "title", "root", "maximized"});
 constexpr std::array node_fields = std::to_array<std::string_view>({"split", "sizes", "children", "tabs", "active", "area", "editor", "of", "state"});
 constexpr std::array canvas_fields = std::to_array<std::string_view>({"cards", "x", "y", "zoom"});
 constexpr std::array card_fields = std::to_array<std::string_view>({"id", "editor", "of", "state", "x", "y", "w", "h"});
@@ -165,8 +165,8 @@ std::string windows_text(const std::vector<Window>& windows) {
     std::string out = "[";
     for (std::size_t index = 0; index < windows.size(); ++index) {
         const Window& window = windows[index];
-        out += std::format("{}{{\"id\":{}{},\"root\":{}}}", index ? "," : "", json_text(window.id), window.title.empty() ? std::string() : std::format(",\"title\":{}", json_text(window.title)),
-                           node_text(window.root));
+        out += std::format("{}{{\"id\":{}{}{},\"root\":{}}}", index ? "," : "", json_text(window.id), window.title.empty() ? std::string() : std::format(",\"title\":{}", json_text(window.title)),
+                           window.maximized.empty() ? std::string() : std::format(",\"maximized\":{}", json_text(window.maximized)), node_text(window.root));
     }
     return out + "]";
 }
@@ -219,10 +219,12 @@ std::expected<Layout, std::vector<mlibs::json::Problem>> read_layout(std::string
     std::set<std::string> windows;
     for (const auto& window : layout["windows"].items()) {
         reader.object(window, window_fields, "a window");
-        Window made{.id = reader.required(window["id"], "a window's id"), .title = reader.optional(window["title"], "its title"), .root = {}};
+        Window made{.id = reader.required(window["id"], "a window's id"), .title = reader.optional(window["title"], "its title"), .root = {},
+                    .maximized = reader.optional(window["maximized"], "the area over the whole of it")};
         if (!made.id.empty() && !windows.insert(made.id).second) reader.say(window["id"], std::format("the window `{}` is there twice", made.id));
         if (!window["root"]) reader.say(window, "a window has a root: a split, a tab group or an area");
         else made.root = reader.node(window["root"], 0);
+        if (!made.maximized.empty() && !find_in(made.root, made.maximized)) reader.say(window["maximized"], std::format("`{}` is no area of this window", made.maximized));
         out.windows.push_back(std::move(made));
     }
     if (const auto canvas = layout["canvas"]) {

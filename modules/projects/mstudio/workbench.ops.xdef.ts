@@ -61,6 +61,22 @@ export default defineOps({
       params: [{ name: "area", type: "string" }], undo: "the answer's `undo`", examples: [{ op: "workbench.area.show", area: "source" }],
     },
     {
+      name: "workbench.area.resize", effect: "reversible", summary: "Move the divider between two areas beside each other: `area`'s side takes `share` of the room the two have together, the others as large as they were", result: "json", cost: "instant",
+      keywords: "width height split drag divider larger smaller",
+      params: [
+        { name: "area", type: "string" },
+        { name: "share", type: "number", doc: "0 to 1, of the room of the two sides (neither less than 0.05)" },
+        { name: "beside", type: "string", doc: "the area across the divider (none: the one after it in its split, else the one before)", optional: true },
+      ],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.area.resize", area: "outline", beside: "preview", share: 0.25 }],
+    },
+    {
+      name: "workbench.area.maximize", effect: "reversible", summary: "An area over the whole of its window for now, the others kept as they are; asked again, back among them", result: "json", cost: "instant",
+      keywords: "full screen whole fill restore",
+      params: [{ name: "area", type: "string" }, { name: "on", type: "bool", doc: "false: back among the others (none: the other of the two)", optional: true }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.area.maximize", area: "preview" }],
+    },
+    {
       name: "workbench.area.state", effect: "reversible", summary: "Set an area's editor state (what it keeps: a scroll, a time, an expanded node)", result: "json", cost: "instant",
       params: [{ name: "area", type: "string" }, { name: "state", type: "json" }],
       undo: "the answer's `undo`", examples: [{ op: "workbench.area.state", area: "preview", state: { time: 0.5 } }],

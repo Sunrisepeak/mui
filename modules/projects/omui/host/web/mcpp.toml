@@ -61,7 +61,7 @@ mlibs.text     = { path = "../../../../content/text" }
 mlibs.utils    = { path = "../../../../base/utils" }
 mlibs.image    = { path = "../../../../base/image" }
 meng.agent     = { path = "../../../magent" }    # the answer of a page without agents; a subject beside the interface (web_test)
-mcpplibs.os      = "0.4.21"
+mcpplibs.os      = "0.4.22"
 openlifa.openas  = "0.2.8"  # src/toy: Toy's errors in openas's words
 
 [dev-dependencies]

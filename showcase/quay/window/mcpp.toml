@@ -33,7 +33,7 @@ meng.ui       = { path = "../../../modules/projects/meng/game/ui", features = ["
 mrender.raster   = { path = "../../../modules/projects/mrender/raster" }
 mlibs.rhi        = { path = "../../../modules/gfx/rhi" }
 mcpplibs.cmdline = "0.7.0"
-mcpplibs.os      = "0.4.21"
+mcpplibs.os      = "0.4.22"
 
 [build-dependencies]
 omui.build = { path = "../../../mcpp/build", host-module = true }

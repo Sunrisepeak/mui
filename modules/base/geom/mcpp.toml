@@ -41,10 +41,10 @@ offset = { sources = ["src/offset/*.cppm", "src/offset/native/*.cpp"] }
 mcpplibs.mwrap.manifold = "3.5.5.1"
 
 [feature-deps.nearest]
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["nanoflann"] }
+mcpplibs.mwrap = { version = "2026.12.23.1", features = ["nanoflann"] }
 
 [feature-deps.offset]
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["clipper2"] }
+mcpplibs.mwrap = { version = "2026.12.23.1", features = ["clipper2"] }
 
 [test]
 features = ["boolean", "nearest", "offset"]

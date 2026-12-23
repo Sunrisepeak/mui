@@ -31,8 +31,8 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp", "src/native/quickjs/*.cpp"]  # native/: the host, the one unit that speaks QuickJS
 
 [dependencies]
-mcpplibs.os = "0.4.21"
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["quickjs_ng"] }
+mcpplibs.os = "0.4.22"
+mcpplibs.mwrap = { version = "2026.12.23.1", features = ["quickjs_ng"] }
 mlibs.utils = { path = "../utils" }  # mlibs.error: why a source cannot be read or run
 
 # strip_test holds the stripper to esbuild, a process: not in a page.

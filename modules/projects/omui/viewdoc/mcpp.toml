@@ -26,7 +26,7 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
-mcpplibs.os = "0.4.21"  # files and path text (mcpplibs.os.fs)
+mcpplibs.os = "0.4.22"  # files and path text (mcpplibs.os.fs)
 omui.core  = { path = "../core" }
 omui.view  = { path = "../view" }
 omui.expr  = { path = "../expr" }
@@ -37,9 +37,8 @@ mlibs.text.harfbuzz = { path = "../../../content/text/harfbuzz" }  # the shaper 
 mcpplibs.mtest = "0.11.7"
 mlibs.math = { path = "../../../base/math" }
 omui.ui.base       = { path = "../components/base" }
-# A host of the tests' own (tests/viewdoc_test.cpp): omui.host.headless depends on
-# omui.agent, which depends on this package. The component sweep, which needs the
-# headless host, is that host's test.
+# component_motion_sweep_test: every component from a view document, swept through its motions in the headless host.
+omui.host.headless = { path = "../host/headless" }
 omui.semantic = { path = "../semantic" }
 mrender.vector = { path = "../../mrender/vector" }
 mrender.raster = { path = "../../mrender/raster" }

@@ -77,7 +77,7 @@ meng.world = { path = "../../modules/projects/meng/game/world" }
 omui.theme = { path = "../../modules/projects/omui/theme" }  # with its packs
 mlibs.rhi           = { path = "../../modules/gfx/rhi" }
 mrender.rhi.sdl       = { path = "../../modules/projects/mrender/rhi/sdl" }
-mcpplibs.os           = "0.4.21"
+mcpplibs.os           = "0.4.22"
 
 
 

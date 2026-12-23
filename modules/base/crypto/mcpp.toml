@@ -31,14 +31,14 @@ sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 noise = { sources = ["src/noise/*.cppm", "src/noise/native/*.cpp"] }
 
 [feature-deps.noise]
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["libsodium", "noise_c"] }
+mcpplibs.mwrap = { version = "2026.12.23.1", features = ["libsodium", "noise_c"] }
 
 [test]
 features = ["noise"]
 
 [dependencies]
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["libsodium"] }
-mcpplibs.os = "0.4.21"  # the keyring
+mcpplibs.mwrap = { version = "2026.12.23.1", features = ["libsodium"] }
+mcpplibs.os = "0.4.22"  # the keyring
 mlibs.utils = { path = "../utils" }
 
 [dev-dependencies]

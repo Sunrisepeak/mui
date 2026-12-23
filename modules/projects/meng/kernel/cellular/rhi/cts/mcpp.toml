@@ -38,7 +38,7 @@ meng.matter = { path = "../../../matter" }
 [dev-dependencies]
 mcpplibs.mtest     = "0.11.7"
 mrender.rhi.webgpu = { path = "../../../../../mrender/rhi/webgpu" }
-mcpplibs.os        = "0.4.21"
+mcpplibs.os        = "0.4.22"
 
 [test]
 discover = ["tests/*.cpp", "tests/native/*.cpp"]

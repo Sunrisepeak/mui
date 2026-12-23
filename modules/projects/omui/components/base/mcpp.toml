@@ -76,6 +76,11 @@ mlibs.text.harfbuzz = { path = "../../../../content/text/harfbuzz" }  # the shap
 mcpplibs.mtest = "0.11.7"
 mrender.text = { path = "../../../mrender/text" }
 omui.host.headless = { path = "../../host/headless" }
+# tests/agent, headless_test: the agent's endpoint and the headless host with these components in them. They are
+# tested here, above both: tests that reached up from below made a circle of packages.
+omui.agent = { path = "../../agent" }
+omui.semantic = { path = "../../semantic" }
+meng.agent.cts = { path = "../../../magent/modules/cts" }
 # platform_styles_test: the platform packs (fluent, cupertino, material) over the components.
 omui.theme = { path = "../../theme" }
 # acts_strips_test: its strips beside the kept picture's.

@@ -44,7 +44,7 @@ int agent(std::vector<std::string> words, const std::optional<std::string>& dir_
         (words.empty() ? err : out) << "usage: " << self << " <operation> <app> [its parameters, in order or --name value] [--actor A] [--out FILE]\n"
                                        "  the protocol's operations:"
                                     << names << std::format("\n  the verbs of generation and tasks{}: generate.*, task.*{}\n", more.empty() ? "" : ", and those carried here", carried)
-                                    << std::format("  {0} ls | sweep <app> [--root ID] | call <app> '<request>'; {0} <operation> --help describes one\n", self);
+                                    << std::format("  {0} ls | sweep <app> [--root ID] | call <app> '<request>' [--actor A] [--out FILE]; {0} <operation> --help describes one\n", self);
         return words.empty() ? 2 : 0;
     }
     if (words.front() == "ls") {
@@ -66,15 +66,9 @@ int agent(std::vector<std::string> words, const std::optional<std::string>& dir_
         return 1;
     }
     if (op == "sweep") return sweep([&](const Value& request) { return client->call(request, std::chrono::seconds(30)); }, sweeping(words), out, err);
-    if (op == "call") {
-        auto request = raw_request(std::span(words).subspan(1));
-        if (!request) {
-            err << self << " call: " << request.error() << '\n';
-            return 2;
-        }
-        return print_records(client->call(*request, std::chrono::seconds(30)), out);
-    }
-    return operate_running(std::move(words), [&](const Value& request, std::chrono::milliseconds limit) { return client->call(request, limit); }, out, err, more);
+    const Transport send = [&](const Value& request, std::chrono::milliseconds limit) { return client->call(request, limit); };
+    if (op == "call") return call({words.begin() + 1, words.end()}, self, send, out, err);
+    return operate_running(std::move(words), send, out, err, more);
 }
 
 Reached::Reached(std::string_view program, std::span<const Verbs> more) : through_(std::format("{} agent <operation> <app>", program)) {

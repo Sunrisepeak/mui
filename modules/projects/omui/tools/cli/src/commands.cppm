@@ -82,7 +82,7 @@ private:
 // carries listed as tools beside the protocol's — what `mstudio mcp` runs with its designer's.
 int serve_mcp(const meng::agent::Arguments& a, std::ostream& err, std::span<const Verbs> more = {});
 // `call`: one request of the protocol's as it is (the first word, a JSON object), or why the words make none.
-[[nodiscard]] std::expected<Value, std::string> raw_request(std::span<const std::string> words);
+int call(std::vector<std::string> words, std::string_view self, const Transport& send, std::ostream& out, std::ostream& err);
 // The records an application answered, a line each as it sent them (without `re`); the result's exit code.
 int print_records(std::vector<Value> records, std::ostream& out);
 

@@ -43,7 +43,7 @@ omui agent transaction <app> '<steps JSON>' [--label TEXT] [--dry-run]   all or 
 omui agent wait <app> [--q JSON] [--absent JSON] [--settled] [--timeout SECONDS]
 omui agent capture <app> [--node ID] [--format svg] [--out FILE]
 omui agent timeline | explain | drew <app> …    what input did; one press, whole; which node drew a pixel
-omui agent call <app> '<request JSON>'          one request as the protocol has it
+omui agent call <app> '<request JSON>' [--actor A] [--out FILE]   one request as the protocol has it
 omui agent sweep <app> [--root ID] [--actor ACTOR]   every action of every node an agent can operate, performed
 
 omui agent inspect <app> [NODE]                 type, source line, props, layout, state

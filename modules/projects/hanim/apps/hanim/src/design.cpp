@@ -35,6 +35,14 @@ constexpr std::string_view suffix = ".animation.xdef.json";
 bool in_code(std::string_view name) { return name.ends_with(".ts") || name.contains(".ts#"); }
 
 std::string stem_of(std::string_view file) { return std::string(in_code(file) ? file : file.substr(0, file.size() - suffix.size())); }
+// What a document made in code is called: its export's name, a default one's its module's; another, its stem.
+std::string name_of(const std::string& stem) {
+    if (const auto hash = stem.rfind('#'); hash != std::string::npos) return stem.substr(hash + 1);
+    if (!stem.ends_with(".ts")) return stem;
+    const auto slash = stem.rfind('/');
+    const std::string file = slash == std::string::npos ? stem : stem.substr(slash + 1);
+    return file.substr(0, file.find('.'));
+}
 
 // A node's address, read: its document and what is inside it.
 struct Address {
@@ -721,9 +729,14 @@ std::expected<std::filesystem::path, std::string> Documents::file_of(std::string
 std::expected<std::vector<DesignNode>, std::string> Documents::children(std::string_view address) {
     std::vector<DesignNode> out;
     if (address.empty()) {
-        for (const auto& [file, text] : held_->texts()) {
+        const auto& texts = held_->texts();
+        std::map<std::string, int, std::less<>> called;
+        for (const auto& [file, text] : texts) ++called[name_of(stem_of(file))];
+        for (const auto& [file, text] : texts) {
             const auto parsed = held_->parsed_of(file, text);
-            std::string label = stem_of(file);
+            // By its name where it is the only one called so, else by its address.
+            std::string label = name_of(stem_of(file));
+            if (called[label] > 1) label = stem_of(file);
             if (parsed) {
                 const auto size = (*parsed)->root()["size"].items();
                 if (size.size() == 2) label += std::format(" ({}×{})", fixed(size[0].number().value_or(0)), fixed(size[1].number().value_or(0)));

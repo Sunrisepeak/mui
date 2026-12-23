@@ -25,7 +25,7 @@ namespace omui::cli {
     [[nodiscard]] std::vector<meng::agent::Carried> carried() const;
   };
   int serve_mcp(const meng::agent::Arguments& a, std::ostream& err, std::span<const Verbs> more = {…});
-  [[nodiscard]] std::expected<Value, std::string> raw_request(std::span<const std::string> words);
+  int call(std::vector<std::string> words, std::string_view self, const Transport& send, std::ostream& out, std::ostream& err);
   int print_records(std::vector<Value> records, std::ostream& out);
   struct BridgeStart {
     std::string code, name, origin;

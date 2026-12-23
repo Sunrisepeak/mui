@@ -217,6 +217,35 @@ static UTest cases{"cli", [] {
         expect(!journal.empty() && journal.back().action == "undo" && journal.back().actor == "agent:omui-cli") << (journal.empty() ? "nothing journalled" : journal.back().action + " by " + journal.back().actor);
     };
 
+    "omui agent call: one request as it is, with who acts and the file to keep beside it; a word it does not read is refused"_test = [] {
+        auto dir = scratch_dir("cli-call");
+        HeadlessOptions o;
+        o.level = HeadlessLevel::session;
+        o.size = {200, 80};
+        o.app = "call-cli";
+        o.endpoint_directory = dir;
+        Headless h(o);
+        h.mount("notes", box({.id = "add", .width = 80, .height = 24, .background = "accent", .label = "Add"}));
+        h.step();
+        if (!h.endpoint()) {
+            std::println("    skipped: local endpoints are not supported here");
+            return;
+        }
+        const std::string d = dir.string(), png = (dir / "add.png").string();
+        const auto r = with_app(h, {
+                                       {"agent", "call", "call-cli", R"({"op":"act","node":"notes/add","action":"activate"})", "--actor", "agent:ada", "--dir", d},
+                                       {"agent", "call", "call-cli", R"({"op":"act","actor":"agent:bo","node":"notes/add","action":"activate"})", "--actor", "agent:ada", "--dir", d},
+                                       {"agent", "call", "call-cli", R"({"op":"capture","node":"notes/add"})", "--out", png, "--dir", d},
+                                       {"agent", "call", "call-cli", R"({"op":"snapshot"})", "--depth", "1", "--dir", d},
+                                   });
+        expect(eq(r.size(), std::size_t{4}));
+        const auto journal = h.runtime().action_journal();
+        const auto acted = [&](std::string_view actor) { return std::ranges::count(journal, actor, &ActionEntry::actor); };
+        expect(acted("agent:ada") == 1 && acted("agent:bo") == 1) << r[0].out + r[0].err << r[1].out + r[1].err;
+        expect(r[2].code == 0 && !r[2].out.contains("base64") && std::filesystem::exists(png) && std::filesystem::file_size(png) > 50) << r[2].out.substr(0, 400) + r[2].err;
+        expect(r[3].code == 2 && r[3].err.contains("`--depth` is not read")) << r[3].out + r[3].err;
+    };
+
     "a verb no catalog carries is run by its name: a designer's design.*, linked from above"_test = [] {
         auto dir = scratch_dir("cli-verb");
         HeadlessOptions o;

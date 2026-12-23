@@ -153,12 +153,26 @@ int print_records(std::vector<Value> records, std::ostream& out) {
     return code;
 }
 
-std::expected<Value, std::string> raw_request(std::span<const std::string> words) {
-    if (words.empty()) return std::unexpected(R"(call needs a request: '{"op":"snapshot","depth":1}')");
+int call(std::vector<std::string> words, std::string_view self, const Transport& send, std::ostream& out, std::ostream& err) {
+    const std::optional<std::string> actor = take_option(words, "--actor"), file = take_option(words, "--out");
+    const auto refused = [&](std::string_view why) {
+        err << self << " call: " << why << '\n';
+        return 2;
+    };
+    if (words.empty()) return refused(R"(needs a request: '{"op":"snapshot","depth":1}')");
+    // (a word left over is an option misspelt or a second request: said, for what is dropped in silence is believed done)
+    if (words.size() > 1) return refused(std::format("`{}` is not read: one request, then --actor A and --out FILE; its parameters stand inside it", words[1]));
     auto request = parse_json(words.front());
-    if (!request) return std::unexpected(std::format("the request: {}", request.error().text()));
-    if (!request->map()) return std::unexpected("a request is a JSON object");
-    return std::move(*request);
+    if (!request) return refused(std::format("the request: {}", request.error().text()));
+    if (!request->map()) return refused("a request is a JSON object");
+    if (actor && !request->get("actor")) request->set("actor", *actor);
+    std::vector<Value> records = send(*request, std::chrono::seconds(30));
+    bool failed = false;
+    if (file)
+        for (Value& record : records)
+            if (auto written = parse_json(kept(record.json(), *file, err, failed))) record = std::move(*written);
+    const int code = print_records(std::move(records), out);
+    return failed && code == 0 ? 1 : code;
 }
 
 int operate_running(std::vector<std::string> words, const Transport& send, std::ostream& out, std::ostream& err, std::span<const Verbs> more) {

@@ -443,14 +443,7 @@ int page(std::vector<std::string> words, std::optional<std::filesystem::path> di
         return {Value{}.set("kind", "error").set("code", "unavailable").set("text", why), Value{}.set("kind", "result").set("exitCode", 1)};
     };
     if (words.front() == "sweep") return sweep([&](const Value& request) { return send(request, std::chrono::seconds(30)); }, sweeping(words), out, err);
-    if (words.front() == "call") {
-        auto request = raw_request(std::span(words).subspan(1));
-        if (!request) {
-            err << "omui page call: " << request.error() << '\n';
-            return 2;
-        }
-        return print_records(send(*request, std::chrono::seconds(30)), out);
-    }
+    if (words.front() == "call") return call({words.begin() + 1, words.end()}, "omui page", send, out, err);
     return operate_running(std::move(words), send, out, err);
 }
 

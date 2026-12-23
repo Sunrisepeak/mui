@@ -58,6 +58,15 @@ static UTest cases{"mstudio.plugin", [] {
         expect(acts && acts->acts.contains("tool.run") && !acts->has_face()) << (acts ? acts->acts : mstudio::to_text(acts.error()));
         const auto listed = mstudio::read_manifest(snapshot(R"({"name":"a.tool","version":"0.1.0","role":"service","tier":"builtin","contributes":{"acts":["tool.run"]}})"), "a");
         expect(!listed && says(listed.error(), "/plugin/contributes/acts", "a table"));
+        // Its words, a key below its name in each language, an object a level of the key; English has every one.
+        const auto tool = [&](std::string_view messages) { return mstudio::read_manifest(snapshot(std::format(R"({{"name":"a.tool","version":"0.1.0","role":"service","tier":"builtin","contributes":{{"messages":{}}}}})", messages)), "a.plugin.xdef.json"); };
+        const auto spoken = tool(R"({"en":{"title":"Notes","editor":{"notes":"Notes"}},"zh-Hans":{"title":"便笺"}})");
+        expect(fatal(spoken.has_value())) << (spoken ? "" : mstudio::to_text(spoken.error()));
+        expect(spoken->messages.at("en").at("editor.notes") == "Notes" && spoken->messages.at("zh-Hans").at("title") == "便笺");
+        const auto alone = tool(R"({"zh-Hans":{"title":"便笺"}})"), more = tool(R"({"en":{"title":"Notes"},"zh-Hans":{"name":"名"}})"), number = tool(R"({"en":{"title":3}})");
+        expect(!alone && says(alone.error(), "/plugin/contributes/messages", "English among them"));
+        expect(!more && says(more.error(), "/plugin/contributes/messages/zh-Hans", "`name`"));
+        expect(!number && says(number.error(), "/plugin/contributes/messages/en/title", "a message is a text"));
         const auto wrong_format = mstudio::read_manifest(R"({"$format":"workbench@1","plugin":{}})", "f");
         expect(!wrong_format && says(wrong_format.error(), "", "plugin"));
     };

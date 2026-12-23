@@ -227,4 +227,6 @@ namespace mstudio::editors {
   [[nodiscard]] std::string words(std::string_view key, const omui::Value& args = {…});
   [[nodiscard]] omui::Source spoken(std::string key, std::vector<omui::TrArg> args = {…});
   void load_words();
+  void take_words(const PluginHost& plugins);
+  [[nodiscard]] std::string plugin_editor_name(std::string_view editor);
 }

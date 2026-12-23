@@ -256,6 +256,7 @@ struct Studio::Impl {
 
 Studio::Studio(Workbench& workbench, std::vector<meng::agent::Subject*> domains, openas::Actor person) : impl_(std::make_unique<Impl>()) {
     load_words();  // before anything follows the languages: giving them the catalogs is a change of theirs
+    take_words(workbench.plugins());
     impl_->workbench = &workbench;
     impl_->person = std::move(person);
     // A domain an active plugin serves is kept by the plugin's name; any other as given.
@@ -831,6 +832,7 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
     const bool domains_too = !operation.starts_with("workbench.") && operation != "select" && operation != "point";
     const mlibs::trace::Span whole("studio.refresh", "mstudio.editors");  // where a window's reading goes
     std::optional<mlibs::trace::Span> stage(std::in_place, "studio.refresh.plugins", "mstudio.editors");
+    take_words(impl_->workbench->plugins());
     {
         std::string all;
         for (const PluginEntry* entry : impl_->workbench->plugins().plugins()) all += std::format("{}:{}:{:016x}:{};", entry->manifest.name, state_name(entry->state), entry->code, entry->service ? entry->service->ends : 0);

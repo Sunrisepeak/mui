@@ -6,6 +6,7 @@ module mstudio.editors;
 import std;
 import mlibs.i18n;
 import mlibs.i18n.cldr;
+import mlibs.quote;
 import omui.view;
 
 namespace mstudio::editors {
@@ -30,6 +31,46 @@ void load_words() {
         return true;
     }();
     (void)loaded;
+}
+
+namespace {
+
+// The editors plugins' words name: an editor's id, and its message's key.
+std::map<std::string, std::string, std::less<>>& named_editors() {
+    static std::map<std::string, std::string, std::less<>> named;
+    return named;
+}
+
+}  // namespace
+
+void take_words(const PluginHost& plugins) {
+    static std::map<std::string, std::uint64_t, std::less<>> given;  // by plugin: the code its words were given with
+    for (const PluginEntry* entry : plugins.plugins()) {
+        const Manifest& manifest = entry->manifest;
+        if (manifest.messages.empty() || (entry->state != PluginState::enabled && entry->state != PluginState::active)) continue;
+        if (const auto known = given.find(manifest.name); known != given.end() && known->second == entry->code) continue;
+        given.insert_or_assign(manifest.name, entry->code);
+        for (const EditorContribution& editor : manifest.editors)
+            if (const auto english = manifest.messages.find("en"); english != manifest.messages.end() && english->second.contains("editor." + editor.id))
+                named_editors().insert_or_assign(editor.id, std::format("{}.editor.{}", manifest.name, editor.id));
+        for (const auto& [language, messages] : manifest.messages) {
+            const auto locale = mlibs::i18n::Locale::parse(language);
+            if (!locale) {
+                std::println(std::cerr, "mstudio.editors: `{}` speaks `{}`, which is no language's tag", manifest.name, language);
+                continue;
+            }
+            std::string text;
+            for (const auto& [key, message] : messages)
+                text += std::format("{}{}:{}", text.empty() ? "" : ",", mlibs::quote::json(std::format("{}.{}", manifest.name, key)), mlibs::quote::json(message));
+            if (const auto read = omui::languages().add_messages(*locale, std::format(R"({{"$format":"messages@1","messages":{{{}}}}})", text), std::format("{}.{}.messages", manifest.name, language)); !read)
+                for (const auto& problem : read.error()) std::println(std::cerr, "mstudio.editors: {}", problem.text());
+        }
+    }
+}
+
+std::string plugin_editor_name(std::string_view editor) {
+    const auto found = named_editors().find(editor);
+    return found == named_editors().end() ? std::string() : omui::translate(found->second, {});
 }
 
 std::string words(std::string_view key, const omui::Value& args) {

@@ -16,7 +16,7 @@ namespace {
 
 constexpr std::array plugin_fields = std::to_array<std::string_view>(
     {"name", "summary", "version", "role", "tier", "base", "design", "catalogs", "entry", "arguments", "contributes", "activation", "requires", "effects", "services", "author", "budget"});
-constexpr std::array contribution_fields = std::to_array<std::string_view>({"editors", "panels", "cards", "widgets", "importers", "exporters", "settings", "acts"});
+constexpr std::array contribution_fields = std::to_array<std::string_view>({"editors", "panels", "cards", "widgets", "importers", "exporters", "settings", "acts", "messages"});
 constexpr std::array activation_fields = std::to_array<std::string_view>({"kinds", "operations", "domains"});
 constexpr std::array places = std::to_array<std::string_view>({"left", "right", "bottom", "floating"});
 
@@ -27,6 +27,16 @@ bool dotted_name(std::string_view name) {
 }
 
 using Reading = TextReader;
+
+// The messages of one language, an object of them a level of the key.
+void words_in(TextReader& reader, const mlibs::json::Node& at, const std::string& prefix, std::map<std::string, std::string, std::less<>>& out) {
+    if (!at.is_object()) return reader.say(at, "a language's words are messages by their keys");
+    for (const auto& [key, value] : at.members()) {
+        if (value.is_object()) words_in(reader, value, prefix + key + ".", out);
+        else if (const auto text = value.text()) out.insert_or_assign(prefix + key, *text);
+        else reader.say(value, "a message is a text, or an object of them");
+    }
+}
 
 // "50ms", "2s"; "8MB", "512KB", "1GB": a budget's amounts.
 std::optional<std::chrono::milliseconds> parse_time(std::string_view text) {
@@ -217,6 +227,15 @@ std::expected<Manifest, std::vector<mlibs::json::Problem>> read_manifest(std::st
         if (const auto acts = contributes["acts"]) {
             if (!acts.is_object()) reader.say(acts, "its acts are a table: an operation of its own, and how it is shown");
             else manifest.acts = acts.dump();
+        }
+        if (const auto messages = contributes["messages"]) {
+            for (const auto& [language, words] : messages.members()) words_in(reader, words, {}, manifest.messages[language]);
+            if (!messages.is_object() || !messages["en"])
+                reader.say(messages, "its words are a table for each language, English among them", "messages: { en: { title: \"Notes\" }, \"zh-Hans\": { title: \"便笺\" } }");
+            else
+                for (const auto& [language, words] : manifest.messages)
+                    for (const auto& [key, message] : words)
+                        if (!manifest.messages["en"].contains(key)) reader.say(messages[language], std::format("`{}` is in `{}` and not in English, which every reader falls back to", key, language));
         }
     }
     if (const auto activation = plugin["activation"]) {

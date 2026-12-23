@@ -533,7 +533,7 @@ private:
 // The window's look: greys without a hue, dense (omui's `neutral` and `compact`), light or dark as asked ("light",
 // "dark") or as the person prefers. What `attach` gives it.
 [[nodiscard]] std::expected<void, std::string> set_appearance(omui::Runtime& runtime, std::string_view appearance = {});
-// An editor type's name in the person's language (a plugin's: its type), its icon, and a kind of node's: names of the
+// An editor type's name in the person's language (a plugin's: as its words call it, `editor.<id>`; else its type), its icon, and a kind of node's: names of the
 // theme's icons.
 [[nodiscard]] std::string editor_name(std::string_view editor);
 [[nodiscard]] std::string editor_icon(std::string_view editor);
@@ -549,6 +549,11 @@ private:
 [[nodiscard]] std::string words(std::string_view key, const omui::Value& args = {});
 [[nodiscard]] omui::Source spoken(std::string key, std::vector<omui::TrArg> args = {});
 void load_words();
+// The words the workbench's plugins bring (`contributes.messages`, D-454), each below its plugin's name, given to omui's
+// languages: once, and again where a plugin reloaded says otherwise.
+void take_words(const PluginHost& plugins);
+// What a plugin's words call an editor of its (empty: nothing).
+[[nodiscard]] std::string plugin_editor_name(std::string_view editor);
 
 }  // namespace mstudio::editors
 

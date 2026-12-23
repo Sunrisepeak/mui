@@ -291,6 +291,7 @@ namespace mstudio {
     std::vector<std::string> importers, exporters;
     std::vector<Setting> settings;
     std::string acts;
+    std::map<std::string, std::map<std::string, std::string, std::less<>>, std::less<>> messages;
     std::vector<std::string> kinds, operations, domains;
     std::vector<Requirement> requirements;
     std::vector<std::string> effects;

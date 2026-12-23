@@ -69,7 +69,11 @@ std::expected<void, std::string> set_appearance(omui::Runtime& runtime, std::str
     return {};
 }
 
-std::string editor_name(std::string_view editor) { return found_in(editor_icons, editor).empty() ? std::string(editor) : words(std::format("editor.{}", editor)); }
+std::string editor_name(std::string_view editor) {
+    if (!found_in(editor_icons, editor).empty()) return words(std::format("editor.{}", editor));
+    std::string named = plugin_editor_name(editor);
+    return named.empty() ? std::string(editor) : named;
+}
 
 std::string editor_icon(std::string_view editor) {
     const std::string_view icon = found_in(editor_icons, editor);

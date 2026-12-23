@@ -671,6 +671,56 @@ std::map<std::string, MarkStyle, std::less<>> default_marks() {
             {"label", {.radius = 4}}};
 }
 
+bool operator==(const ActPiece&, const ActPiece&) noexcept = default;
+bool operator==(const ActMotion&, const ActMotion&) noexcept = default;
+bool operator==(const TravelStyle&, const TravelStyle&) noexcept = default;
+
+std::map<std::string, ActMotion, std::less<>> default_acts() {
+    using Pieces = std::vector<ActPiece>;
+    const auto motion = [](std::string hand, Pieces pieces) { return ActMotion{.hand = std::move(hand), .pieces = std::move(pieces)}; };
+    std::map<std::string, ActMotion, std::less<>> out;
+    out["look"] = motion("", Pieces{{.draw = "corners", .play = "zoom_in", .amount = 1.25, .lasts = 0.28, .stays = 0.2}});
+    out["point"] = motion("press", Pieces{{.draw = "ring", .play = "zoom_out", .amount = 2.6, .lasts = 0.5}});
+    out["select"] = motion("press", Pieces{{.draw = "frame", .play = "write_in", .lasts = 0.34}});
+    out["hold"] = motion("", Pieces{{.draw = "frame", .play = "write_in", .lasts = 0.45}});
+    out["set"] = motion("press", Pieces{{.draw = "frame", .play = "flash", .amount = 1, .lasts = 0.36},
+                                        {.draw = "words", .play = "rise_in", .amount = 8, .text = "{property} {before} → {after}", .lasts = 0.24, .stays = 0.9}});
+    out["type"] = motion("", Pieces{{.draw = "underline", .play = "write_in", .lasts = 0.4, .stays = 0.3},
+                                    {.draw = "words", .play = "rise_in", .amount = 8, .text = "{property}", .lasts = 0.24, .stays = 0.6}});
+    out["insert"] = motion("drag", Pieces{{.draw = "frame"}, {.draw = "wash", .play = "fade_in", .lasts = 0.16, .stays = 0.24}});
+    out["remove"] = motion("press", Pieces{{.draw = "frame", .play = "settle_out", .amount = 0.5, .lasts = 0.36}, {.draw = "wash", .play = "fade_out", .lasts = 0.36}});
+    out["move"] = motion("carry", Pieces{{.draw = "ghost"}, {.draw = "frame", .play = "flash", .amount = 1, .lasts = 0.3}});
+    out["run"] = motion("", Pieces{{.draw = "ring", .play = "spin"}});
+    out["undo"] = ActMotion{.hand = "press", .reversed = true};
+    out["ask"] = motion("bob", {});
+    out["refuse"] = motion("shake", Pieces{{.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 1.6, .color = "danger"}});
+    out["say"] = motion("", {});
+    return out;
+}
+
+const ActMotion& Theme::act(std::string_view kind, std::string_view operation, std::string_view participant, std::string_view role) const {
+    // One name for one participant, else their role, else anyone.
+    const auto of = [&](std::string_view name) -> const ActMotion* {
+        const auto at = [this](std::string_view key) -> const ActMotion* {
+            const auto found = acts.find(key);
+            return found == acts.end() ? nullptr : &found->second;
+        };
+        if (!participant.empty())
+            if (const ActMotion* own = at(std::format("{}:{}", name, participant))) return own;
+        if (!role.empty())
+            if (const ActMotion* of_role = at(std::format("{}@{}", name, role))) return of_role;
+        return at(name);
+    };
+    if (!operation.empty()) {
+        if (const ActMotion* whole = of(operation)) return *whole;
+        for (auto dot = operation.rfind('.'); dot != std::string_view::npos && dot > 0; dot = operation.rfind('.', dot - 1))
+            if (const ActMotion* family = of(std::format("{}.*", operation.substr(0, dot)))) return *family;
+    }
+    if (const ActMotion* found = of(kind)) return *found;
+    static const ActMotion plain;
+    return plain;
+}
+
 const MarkStyle& Theme::mark(std::string_view part, std::string_view participant, std::string_view role) const {
     const auto at = [this](std::string_view key) -> const MarkStyle* {
         const auto found = marks.find(key);
@@ -700,7 +750,7 @@ Value Theme::describe() const {
     Value out(Value::Map{});
     out.set("name", name).set("dark", dark).set("density", static_cast<double>(density)).set("colors", std::move(colours));
     out.set("spacing", std::move(lengths)).set("radius", std::move(corners)).set("text", names(text)).set("shadows", names(shadows));
-    out.set("motion", names(motion)).set("motions", names(motion_library)).set("marks", names(marks));
+    out.set("motion", names(motion)).set("motions", names(motion_library)).set("marks", names(marks)).set("acts", names(acts));
     return out;
 }
 

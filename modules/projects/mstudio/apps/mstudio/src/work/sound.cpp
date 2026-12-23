@@ -8,7 +8,7 @@ import mlibs.time;
 import hanim.timeline;
 import omui;
 import :work;
-import :sound_files;  // sounds/acts.ts, carried (build.mcpp)
+import :sound_files;  // src/sounds/acts.ts, carried (build.mcpp)
 
 namespace mstudio::cli::work {
 

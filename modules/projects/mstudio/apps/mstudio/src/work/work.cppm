@@ -88,7 +88,7 @@ struct Seen {
 // under its own number in the theme's table. True when it put any.
 [[nodiscard]] std::expected<bool, std::string> put_cut_acts(omui::Theme& theme, const hanim::timeline::Timeline& cut, const Look& look, const Seen& seen);
 
-// What the acts sound like in a film (sounds/acts.ts, the names the theme's motions give them): the bank as meng.audio reads
+// What the acts sound like in a film (src/sounds/acts.ts, the names the theme's motions give them): the bank as meng.audio reads
 // it.
 [[nodiscard]] std::string_view act_bank();
 // An act heard: the sound its motion names, at its moment in the film.

@@ -639,8 +639,8 @@ void paint_figure(mrender::DisplayList& out, const Theme& theme, const MarkStyle
 
 // The line behind a pointer: as wide as what is left of it at each place, clearer towards its end.
 void paint_trail(mrender::DisplayList& out, std::span<const hanim::TrailPoint> behind, Color ink, float width, float opacity) {
-    std::array<Point, 32> along;
-    std::array<double, 32> halves;
+    std::array<Point, 64> along;
+    std::array<double, 64> halves;
     const std::size_t count = std::min(behind.size(), along.size());
     for (std::size_t index = 0; index < count; ++index) along[index] = point_of(behind[index].at), halves[index] = width / 2 * behind[index].left;
     mrender::Path line;

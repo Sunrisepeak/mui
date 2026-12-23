@@ -1,6 +1,7 @@
 module mlibs.log.api;
 
 import std;
+import mlibs.quote;
 
 namespace mlibs::log {
 
@@ -51,19 +52,6 @@ void refresh_minimum() {
     Level least = f.rest;
     for (const auto& [c, l] : f.categories) least = std::min(least, l);
     minimum.store(least);
-}
-
-std::string json_text(std::string_view s) {
-    std::string out = "\"";
-    for (char c : s) {
-        if (c == '"' || c == '\\') {
-            out += '\\';
-            out += c;
-        } else if (c == '\n') out += "\\n";
-        else if (static_cast<unsigned char>(c) < 0x20) out += std::format("\\u{:04x}", static_cast<unsigned>(c));
-        else out += c;
-    }
-    return out + '"';
 }
 
 }  // namespace
@@ -158,7 +146,7 @@ std::vector<LoggedRecord> recent_logs(std::size_t at_most, Level at_least) {
 
 std::string to_json(const LoggedRecord& r) {
     return std::format("{{\"level\":\"{}\",\"category\":{},\"message\":{},\"file\":{},\"line\":{},\"time\":{},\"thread\":{}{}}}",
-                       name(r.level), json_text(r.category), json_text(r.message), json_text(r.file), r.line, r.unix_ms, r.thread,
+                       name(r.level), mlibs::quote::json(r.category), mlibs::quote::json(r.message), mlibs::quote::json(r.file), r.line, r.unix_ms, r.thread,
                        r.fact ? std::format(",\"fact\":{}", r.fact) : std::string());
 }
 

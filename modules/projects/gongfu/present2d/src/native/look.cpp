@@ -207,9 +207,7 @@ struct Reader : data::TomlReader {
 // ── writing ──
 
 std::string colour_text(Color c) {
-    auto q = [](float v) { return static_cast<int>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f)); };
-    if (q(c.a) == 255) return std::format("\"#{:02x}{:02x}{:02x}\"", q(c.r), q(c.g), q(c.b));
-    return std::format("\"#{:02x}{:02x}{:02x}{:02x}\"", q(c.r), q(c.g), q(c.b), q(c.a));
+    return std::format("\"{}\"", mlibs::geom::hex_text(c));
 }
 
 // A key that TOML takes bare, else quoted ("j.HK").

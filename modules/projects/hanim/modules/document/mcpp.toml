@@ -39,6 +39,7 @@ sunrisepeak.hanim        = { path = "../.." }
 "sunrisepeak.hanim.visual" = { path = "../visual" }  # hanim.render.vector: a program's frames recorded
 mrender.vector           = { path = "../../../mrender/vector" }
 mlibs.geom               = { path = "../../../../base/geom" }  # a shape's path data; outlines combined
+mlibs.math               = { path = "../../../../base/math" }  # the display's curve
 mlibs.json               = { path = "../../../../base/json" }  # where a text that is not JSON breaks
 nlohmann.json            = "3.12.0"
 

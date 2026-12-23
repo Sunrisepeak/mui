@@ -9,6 +9,7 @@ import meng.agent.control;
 import openas;
 import mlibs.json;
 import mcpplibs.mtest;
+import mlibs.quote;
 
 using namespace mcpplibs::mtest;
 namespace agent = meng::agent;
@@ -335,7 +336,7 @@ static UTest cases{"mstudio.workbench", [] {
         const auto answer = *mlibs::json::Document::parse(exported.data, "answer");
         const std::string file(answer.root()["file"].text().value_or("")), head = answer.root()["head"].dump();
         expect(file.ends_with("facts.3.jsonl") && std::filesystem::exists(file)) << file;
-        const std::string check = std::format(R"({{"op":"workbench.facts.verify","file":{},"head":{}}})", mlibs::json::quote(file), head);
+        const std::string check = std::format(R"({{"op":"workbench.facts.verify","file":{},"head":{}}})", mlibs::quote::json(file), head);
         expect(bench.ask(check).done);
         // A line of the copy changed: found at its place; the copy cut short: found against the head kept.
         std::vector<std::string> lines;
@@ -354,10 +355,10 @@ static UTest cases{"mstudio.workbench", [] {
         expect(!found.done && found.data.contains(R"("verified":false,"fault":"altered","index":1)")) << found.data;
         write({lines[0], lines[1]});
         expect(bench.ask(check).data.contains(R"("fault":"truncated")"));
-        expect(bench.ask(std::format(R"({{"op":"workbench.facts.verify","file":{}}})", mlibs::json::quote(file))).done) << "without the head, two lines linked right are a book";
+        expect(bench.ask(std::format(R"({{"op":"workbench.facts.verify","file":{}}})", mlibs::quote::json(file))).done) << "without the head, two lines linked right are a book";
         // A head as export answers it, or refused; the book itself is no copy.
         expect(!bench.ask(R"({"op":"workbench.facts.verify","head":{"count":1,"hash":"00"}})").done);
-        expect(!bench.ask(std::format(R"({{"op":"workbench.facts.export","file":{}}})", mlibs::json::quote((dir / "facts.jsonl").string()))).done);
+        expect(!bench.ask(std::format(R"({{"op":"workbench.facts.export","file":{}}})", mlibs::quote::json((dir / "facts.jsonl").string()))).done);
         std::filesystem::remove_all(dir);
     };
     test("grants given by a person, with places, a budget and approvers; listed with their use; taken back by number") = [] {

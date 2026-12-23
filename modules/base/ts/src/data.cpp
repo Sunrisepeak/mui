@@ -6,6 +6,7 @@ module mlibs.ts;
 
 import std;
 import mcpplibs.os;
+import mlibs.quote;
 
 namespace mlibs::ts {
 
@@ -179,23 +180,12 @@ std::expected<Data, TsFailure> run(Host& host, const std::string& code, const st
     return Data{read->substr(0, kind), read->substr(format + 1), read->substr(kind + 1, format - kind - 1)};
 }
 
-// A JavaScript string literal of `text`.
-std::string string_literal(std::string_view text) {
-    std::string out = "\"";
-    for (const char c : text) {
-        if (c == '"' || c == '\\') out += '\\', out += c;
-        else if (static_cast<unsigned char>(c) < 0x20) out += std::format("\\u{:04x}", static_cast<unsigned>(c));
-        else out += c;
-    }
-    return out + '"';
-}
-
 // The files (from the root) imported by a module of the host's, their exports left in `__modules` in that order.
 std::expected<void, TsFailure> imported(Host& host, std::span<const std::string> files, const std::string& name) {
     std::string code, list;
     for (std::size_t index = 0; index < files.size(); ++index) {
-        code += std::format("import * as m{} from {};\n", index, string_literal("./" + files[index]));
-        list += std::format("[{}, m{}],", string_literal(files[index]), index);
+        code += std::format("import * as m{} from {};\n", index, mlibs::quote::json("./" + files[index]));
+        list += std::format("[{}, m{}],", mlibs::quote::json(files[index]), index);
     }
     code += std::format("globalThis.__modules = [{}];\n", list);
     if (const auto run = host.run(code, name); !run) return failed(run.error());
@@ -280,9 +270,8 @@ Address address_of(std::string_view written) {
 std::expected<Data, TsFailure> evaluate(const std::filesystem::path& file, const DataOptions& options) {
     // Opened in the long spelling (`extended`): on Windows a file deep in a project passes the 260 characters a name
     // may otherwise have.
-    std::ifstream in(mcpplibs::os::fs::extended(file), std::ios::binary);
-    if (!in) return std::unexpected(TsFailure{TsError::unreadable, {}, mcpplibs::os::fs::utf8(file)});
-    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const auto source = mcpplibs::os::fs::read(mcpplibs::os::fs::extended(file));
+    if (!source) return std::unexpected(TsFailure{TsError::unreadable, {}, mcpplibs::os::fs::utf8(file)});
     std::error_code error;
     const auto absolute = std::filesystem::absolute(file, error);
     // Named with `/` (generic) everywhere: QuickJS finds a relative import's base at the name's last `/`,

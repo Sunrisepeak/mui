@@ -5,6 +5,7 @@
 module hanim.studio;
 
 import std;
+import mlibs.math;
 import mlibs.text;
 import mlibs.text.math;
 import mlibs.text.harfbuzz;
@@ -28,6 +29,7 @@ namespace hanim::studio {
 
 namespace {
 
+using mlibs::math::color::linear_of_display;
 // The collection formulas are set in: Latin Modern Math beside the program (mlibs.text.fonts.math deploys it into
 // fonts/), read once.
 std::expected<math::FormulaFont, std::string> formula_font() {
@@ -94,7 +96,9 @@ std::expected<std::pair<ObjectDescription, ObjectDescription>, Problem> formulas
 }
 
 // A document's colour (sRGB) as the light a material's base is (linear): hanim's conversion.
-Vec3 linear_of(const Rgba& colour) { return {srgb_to_linear(colour.r), srgb_to_linear(colour.g), srgb_to_linear(colour.b)}; }
+Vec3 linear_of(const Rgba& colour) {
+    return {linear_of_display(colour.r), linear_of_display(colour.g), linear_of_display(colour.b)};
+}
 mlibs::math::Vec3 point_of(const Vec3& point) { return {static_cast<float>(point.x), static_cast<float>(point.y), static_cast<float>(point.z)}; }
 
 // The world's nodes made a scene: a mesh (or a glTF file's meshes) and a material each, an instance each, the sun.

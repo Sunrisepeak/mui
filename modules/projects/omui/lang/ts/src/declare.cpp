@@ -2,6 +2,8 @@
 module omui.lang.ts;
 
 import std;
+import mlibs.quote;
+import mlibs.ascii;
 
 namespace omui::lang::ts {
 
@@ -35,30 +37,15 @@ std::string doc_text(std::string_view doc) {
     return out;
 }
 
-std::string string_literal(std::string_view text) {
-    std::string out = "\"";
-    for (const char c : text) {
-        if (c == '"' || c == '\\') out += '\\';
-        out += c;
-    }
-    return out + "\"";
-}
-
-std::string trimmed(std::string_view text) {
-    const auto first = text.find_first_not_of(' ');
-    if (first == std::string_view::npos) return {};
-    return std::string(text.substr(first, text.find_last_not_of(' ') - first + 1));
-}
-
 // A contract's property or argument type in TypeScript.
 std::string contract_type(std::string_view type, const std::vector<std::string>& values) {
     if (type.find('|') != std::string_view::npos) {
         // Alternatives (`f64 | min | max`): each a type, or a symbol as its string.
         std::string out;
         for (auto part : type | std::views::split('|')) {
-            const std::string alternative = trimmed(std::string_view(part.begin(), part.end()));
+            const std::string alternative = std::string(mlibs::ascii::trimmed(std::string_view(part.begin(), part.end()), " "));
             const std::string one = contract_type(alternative, values);
-            out += (out.empty() ? "" : " | ") + (one == "unknown" ? string_literal(alternative) : one);
+            out += (out.empty() ? "" : " | ") + (one == "unknown" ? mlibs::quote::json(alternative) : one);
         }
         return out;
     }
@@ -68,7 +55,7 @@ std::string contract_type(std::string_view type, const std::vector<std::string>&
     if (type == "list<string>") return "string[]";
     if (type == "enum") {
         std::string out;
-        for (const std::string& value : values) out += (out.empty() ? "" : " | ") + string_literal(value);
+        for (const std::string& value : values) out += (out.empty() ? "" : " | ") + mlibs::quote::json(value);
         return out.empty() ? "string" : out;
     }
     return "unknown";
@@ -104,7 +91,7 @@ std::string declare_component(const ComponentShape& c) {
     else if (!c.origin.empty()) out += std::format("\n *  From {}: not in the spec's registry (D-157).", c.origin);
     const std::string type = pascal_case(c.name) + "Props";
     std::string redefined;
-    for (const PropShape& p : c.props) redefined += (redefined.empty() ? "" : " | ") + string_literal(camel_case(p.name));
+    for (const PropShape& p : c.props) redefined += (redefined.empty() ? "" : " | ") + mlibs::quote::json(camel_case(p.name));
     out += std::format(" */\nexport interface {} extends {} {{\n", type, redefined.empty() ? std::string("NodeProps") : std::format("Omit<NodeProps, {}>", redefined));
     for (const PropShape& p : c.props) {
         std::string doc = p.doc;

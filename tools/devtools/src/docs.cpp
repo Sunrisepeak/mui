@@ -7,6 +7,7 @@ import nlohmann.json;
 import mlibs.xdef.tool;
 import mlibs.devtools.members;
 import mlibs.devtools.repos;
+import mlibs.ascii;
 
 namespace mlibs::devtools::docs {
 
@@ -21,13 +22,6 @@ std::optional<std::string> read_text(const fs::path& path) {
 }
 
 fs::path path_of(std::string_view utf8) { return fs::path(std::u8string(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size())); }
-
-std::string_view stripped(std::string_view line) {
-    const auto first = line.find_first_not_of(" \t\r");
-    if (first == std::string_view::npos) return {};
-    const auto last = line.find_last_not_of(" \t\r");
-    return line.substr(first, last - first + 1);
-}
 
 std::vector<std::string_view> lines_in(std::string_view text) {
     std::vector<std::string_view> out;
@@ -156,18 +150,18 @@ std::optional<Section> section_of(std::string_view readme) {
     std::string* last = nullptr;  // the item a continued line belongs to
     for (const std::string_view line : lines_in(readme)) {
         const std::size_t level = level_of(line);
-        if (level == 1 && section.title.empty()) section.title = std::string(stripped(line.substr(1)));
+        if (level == 1 && section.title.empty()) section.title = std::string(mlibs::ascii::trimmed(line.substr(1), " \t\r"));
         if (!opened) {
             if (level && std::regex_search(line.begin(), line.end(), heading)) opened = level;
             continue;
         }
         if (level && level <= opened) break;
-        const std::string_view text = stripped(line);
+        const std::string_view text = mlibs::ascii::trimmed(line, " \t\r");
         if (text.starts_with("- **")) {
             const auto close = text.find("**", 4);
             if (close == std::string_view::npos) continue;
-            std::string_view rest = stripped(text.substr(close + 2));
-            if (rest.starts_with(':')) rest = stripped(rest.substr(1));
+            std::string_view rest = mlibs::ascii::trimmed(text.substr(close + 2), " \t\r");
+            if (rest.starts_with(':')) rest = mlibs::ascii::trimmed(rest.substr(1), " \t\r");
             section.items.emplace_back(std::string(text.substr(4, close - 4)), std::string(rest));
             last = &section.items.back().second;
         } else if (text.empty() || text.starts_with('-')) {

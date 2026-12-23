@@ -7,6 +7,7 @@ import mlibs.base64;
 import mlibs.hash;
 import :design;
 import :envelope;
+import mlibs.ascii;
 
 namespace meng::agent {
 
@@ -278,7 +279,7 @@ std::string property_json(const DesignProperty& property, bool brief) {
 
 bool lower_contains(std::string_view text, std::string_view word) {
     if (word.empty()) return true;
-    const auto lower = [](char letter) { return static_cast<char>(std::tolower(static_cast<unsigned char>(letter))); };
+    const auto lower = [](char letter) { return mlibs::ascii::lower(letter); };
     return std::ranges::search(text, word, {}, lower, lower).begin() != text.end();
 }
 

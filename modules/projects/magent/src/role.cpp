@@ -5,6 +5,7 @@ import std;
 import mlibs.json;
 import meng.agent.control;
 import :role;
+import mlibs.quote;
 
 namespace meng::agent {
 
@@ -18,7 +19,7 @@ bool matches(std::span<const std::string> patterns, std::string_view subject) {
 
 std::string list_of(std::span<const std::string> words) {
     std::string out = "[";
-    for (std::size_t index = 0; index < words.size(); ++index) out += std::format("{}{}", index ? "," : "", mlibs::json::quote(words[index]));
+    for (std::size_t index = 0; index < words.size(); ++index) out += std::format("{}{}", index ? "," : "", mlibs::quote::json(words[index]));
     return out + "]";
 }
 
@@ -61,7 +62,7 @@ std::expected<Role, std::string> read_role(std::string_view snapshot) {
 }
 
 std::string json_of(const Role& role) {
-    return std::format(R"({{"name":{},"doc":{},"level":"{}","subjects":{},"reviews":{}}})", mlibs::json::quote(role.name), mlibs::json::quote(role.doc),
+    return std::format(R"({{"name":{},"doc":{},"level":"{}","subjects":{},"reviews":{}}})", mlibs::quote::json(role.name), mlibs::quote::json(role.doc),
                        meng::agent::control::level_name(role.level), list_of(role.subjects), list_of(role.reviews));
 }
 

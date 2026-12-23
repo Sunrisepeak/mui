@@ -2,6 +2,7 @@
 module meng.agent.documents;
 
 import std;
+import mlibs.quote;
 import mcpplibs.os;
 import mlibs.hash;
 import mlibs.json;
@@ -22,7 +23,7 @@ bool own(const std::filesystem::path& file, const std::filesystem::path& directo
 
 std::string list_of(const std::vector<std::string>& names) {
     std::string out = "[";
-    for (const std::string& name : names) out += (out.size() > 1 ? "," : "") + mlibs::json::quote(name);
+    for (const std::string& name : names) out += (out.size() > 1 ? "," : "") + mlibs::quote::json(name);
     return out + "]";
 }
 

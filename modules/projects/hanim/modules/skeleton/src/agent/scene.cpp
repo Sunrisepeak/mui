@@ -1,6 +1,7 @@
 module hanim.skeleton.agent;
 
 import std;
+import mlibs.quote;
 import openas;
 import meng.agent;
 import mlibs.json;
@@ -18,7 +19,7 @@ constexpr std::array<std::string_view, 3> holds{"free", "held", "let_go"};
 constexpr std::array<std::string_view, parts> part_names{"feet", "stepping", "hips", "way", "facing"};
 
 std::string moment_json(const Rig& rig, const Moments& moments, const Moments::Moment& moment) {
-    return std::format("{{\"clip\":{},\"time\":{}}}", mlibs::json::quote(rig.clips[moments.matching().takes[moment.take].clip].name), moment.time);
+    return std::format("{{\"clip\":{},\"time\":{}}}", mlibs::quote::json(rig.clips[moments.matching().takes[moment.take].clip].name), moment.time);
 }
 
 // What a stage has to say of itself: a machine its state, its last transition and its parameters…
@@ -26,7 +27,7 @@ std::string stage_json(const Rig&, const MachineStage& stage) {
     const Machine& machine = stage.machine();
     std::string parameters = "{";
     for (std::size_t parameter = 0; parameter < machine.parameters.size(); ++parameter)
-        parameters += std::format("{}{}:{}", parameter ? "," : "", mlibs::json::quote(machine.parameters[parameter]), stage.parameters()[parameter]);
+        parameters += std::format("{}{}:{}", parameter ? "," : "", mlibs::quote::json(machine.parameters[parameter]), stage.parameters()[parameter]);
     parameters += "}";
     std::string last = "null";
     if (stage.last().to != any_state) {
@@ -34,12 +35,12 @@ std::string stage_json(const Rig&, const MachineStage& stage) {
         if (stage.last().transition != any_state)
             for (const Condition& condition : machine.transitions[stage.last().transition].when)
                 why += std::format("{}{{\"kind\":\"{}\",\"parameter\":{},\"value\":{}}}", why.size() > 1 ? "," : "", kinds[static_cast<std::size_t>(condition.kind)],
-                                   condition.kind == Condition::Kind::ended ? std::string("null") : mlibs::json::quote(machine.parameters[condition.parameter]), condition.value);
+                                   condition.kind == Condition::Kind::ended ? std::string("null") : mlibs::quote::json(machine.parameters[condition.parameter]), condition.value);
         why += "]";
-        last = std::format("{{\"from\":{},\"to\":{},\"step\":{},\"by\":\"{}\",\"when\":{}}}", stage.last().from == any_state ? std::string("null") : mlibs::json::quote(machine.states[stage.last().from].name),
-                           mlibs::json::quote(machine.states[stage.last().to].name), stage.last().step, stage.last().transition == any_state ? "play" : "transition", why);
+        last = std::format("{{\"from\":{},\"to\":{},\"step\":{},\"by\":\"{}\",\"when\":{}}}", stage.last().from == any_state ? std::string("null") : mlibs::quote::json(machine.states[stage.last().from].name),
+                           mlibs::quote::json(machine.states[stage.last().to].name), stage.last().step, stage.last().transition == any_state ? "play" : "transition", why);
     }
-    return std::format("\"state\":{},\"played\":{},\"faded\":{},\"last\":{},\"parameters\":{}", mlibs::json::quote(machine.states[stage.current()].name), stage.played(), stage.faded(), last, parameters);
+    return std::format("\"state\":{},\"played\":{},\"faded\":{},\"last\":{},\"parameters\":{}", mlibs::quote::json(machine.states[stage.current()].name), stage.played(), stage.faded(), last, parameters);
 }
 // … one that finds its poses the moment it plays, what it was asked and its last search.
 std::string stage_json(const Rig& rig, const MatchingStage& stage) {
@@ -59,21 +60,21 @@ std::string character_json(const CrowdOf<Stage>& crowd, std::size_t index) {
     for (std::size_t layer = 0; layer < Player::layers; ++layer) {
         const Layer& on = character.player.layered()[layer];
         if (on.weight <= 0) continue;
-        layers += std::format("{}{{\"layer\":{},\"clip\":{},\"weight\":{},\"additive\":{},\"mask\":{},\"time\":{}}}", layers.size() > 1 ? "," : "", layer, mlibs::json::quote(rig.clips[on.clip].name),
-                              on.weight, on.additive, on.mask ? mlibs::json::quote(rig.skeleton.names()[*on.mask]) : std::string("null"), on.time);
+        layers += std::format("{}{{\"layer\":{},\"clip\":{},\"weight\":{},\"additive\":{},\"mask\":{},\"time\":{}}}", layers.size() > 1 ? "," : "", layer, mlibs::quote::json(rig.clips[on.clip].name),
+                              on.weight, on.additive, on.mask ? mlibs::quote::json(rig.skeleton.names()[*on.mask]) : std::string("null"), on.time);
     }
     layers += "]";
     std::string playing = "[";
     const Choice& chosen = character.player.chosen();
     for (std::uint32_t item = 0; item < chosen.count; ++item)
-        playing += std::format("{}{{\"clip\":{},\"time\":{},\"weight\":{}}}", item ? "," : "", mlibs::json::quote(rig.clips[chosen.playing[item].clip].name), chosen.playing[item].time, chosen.playing[item].weight);
+        playing += std::format("{}{{\"clip\":{},\"time\":{},\"weight\":{}}}", item ? "," : "", mlibs::quote::json(rig.clips[chosen.playing[item].clip].name), chosen.playing[item].time, chosen.playing[item].weight);
     playing += "]";
     const Motion& placed = character.player.placed();
     std::string feet = "[";
     if (const Standing* standing = character.player.standing())
         for (std::size_t foot = 0; foot < standing->feet.size(); ++foot) {
             const Stance::Step& step = character.player.stance().steps()[foot];
-            feet += std::format("{}{{\"joint\":{},\"hold\":\"{}\",\"at\":{},\"clear\":{}}}", foot ? "," : "", mlibs::json::quote(rig.skeleton.names()[standing->feet[foot].leg.end]), holds[static_cast<std::size_t>(step.hold)],
+            feet += std::format("{}{{\"joint\":{},\"hold\":\"{}\",\"at\":{},\"clear\":{}}}", foot ? "," : "", mlibs::quote::json(rig.skeleton.names()[standing->feet[foot].leg.end]), holds[static_cast<std::size_t>(step.hold)],
                                 vector_json(place_of(character.player.world(standing->feet[foot].leg.end))), step.clear);
         }
     feet += "]";
@@ -137,8 +138,8 @@ namespace {
 std::string choice_json(const Crowd& crowd) {
     const Machine& machine = *crowd.machine();
     std::string states = "[", parameters = "[";
-    for (std::size_t index = 0; index < machine.states.size(); ++index) states += (index ? "," : "") + mlibs::json::quote(machine.states[index].name);
-    for (std::size_t index = 0; index < machine.parameters.size(); ++index) parameters += (index ? "," : "") + mlibs::json::quote(machine.parameters[index]);
+    for (std::size_t index = 0; index < machine.states.size(); ++index) states += (index ? "," : "") + mlibs::quote::json(machine.states[index].name);
+    for (std::size_t index = 0; index < machine.parameters.size(); ++index) parameters += (index ? "," : "") + mlibs::quote::json(machine.parameters[index]);
     return std::format("\"states\":{}],\"parameters\":{}]", states, parameters);
 }
 std::string choice_json(const CrowdOf<MatchingStage>& crowd) {
@@ -152,7 +153,7 @@ std::string observed_of(const Crowds& crowd, std::optional<std::int64_t> budget)
     std::string clips = "[";
     for (std::size_t index = 0; index < rig.clips.size(); ++index) {
         const Clip& clip = rig.clips[index];
-        clips += std::format("{}{{\"name\":{},\"duration\":{},\"raw_bytes\":{},\"compressed_bytes\":{},\"error\":{},\"root_motion\":{}}}", index ? "," : "", mlibs::json::quote(clip.name), clip.duration,
+        clips += std::format("{}{{\"name\":{},\"duration\":{},\"raw_bytes\":{},\"compressed_bytes\":{},\"error\":{},\"root_motion\":{}}}", index ? "," : "", mlibs::quote::json(clip.name), clip.duration,
                              clip.bytes(), clip.compressed ? clip.compressed->bytes() : 0, clip.compressed ? clip.compressed->error() : 0.0f, clip.root_motion.has_value());
     }
     std::string out = std::format("{{\"frame\":{},\"hash\":\"{:016x}\",\"rig\":{{\"joints\":{},\"clips\":{}],{}}},\"characters\":[", crowd.steps(), crowd.state_hash(), rig.skeleton.size(), clips, choice_json(crowd));
@@ -279,7 +280,7 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
         const Player& player = player_of(*character);
         const Mat4 world = player.world(*joint), model = player.model()[*joint];
         const Transform local = player.pose()[*joint];
-        return answer.data(std::format("{{\"character\":{},\"joint\":{},\"world\":{},\"model\":{},\"local\":{{\"at\":{},\"turned\":{}}}}}", *character, mlibs::json::quote(rig.skeleton.names()[*joint]),
+        return answer.data(std::format("{{\"character\":{},\"joint\":{},\"world\":{},\"model\":{},\"local\":{{\"at\":{},\"turned\":{}}}}}", *character, mlibs::quote::json(rig.skeleton.names()[*joint]),
                                        vector_json(place_of(world)), vector_json(place_of(model)), vector_json(local.translation), quad(local.rotation)));
     }
     if (operation == "skeleton.sample") {
@@ -300,9 +301,9 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
         const Motion moved = motion(played, rig.skeleton, 0, static_cast<float>(*time));
         const auto entry = [&](std::uint32_t joint) {
             const float off = mlibs::math::length(place_of(model[joint]) - place_of(raw_model[joint]));
-            return std::format("{{\"joint\":{},\"model\":{},\"error\":{}}}", mlibs::json::quote(rig.skeleton.names()[joint]), vector_json(place_of(model[joint])), off);
+            return std::format("{{\"joint\":{},\"model\":{},\"error\":{}}}", mlibs::quote::json(rig.skeleton.names()[joint]), vector_json(place_of(model[joint])), off);
         };
-        const std::string head = std::format("{{\"clip\":{},\"time\":{},\"duration\":{},\"compressed\":{},\"root_motion\":{{\"moved\":{},\"turned\":{}}},", mlibs::json::quote(played.name),
+        const std::string head = std::format("{{\"clip\":{},\"time\":{},\"duration\":{},\"compressed\":{},\"root_motion\":{{\"moved\":{},\"turned\":{}}},", mlibs::quote::json(played.name),
                                              std::clamp(static_cast<float>(*time), 0.0f, played.duration), played.duration, played.compressed.has_value(), vector_json(moved.moved), quad(moved.turned));
         if (request["joint"]) {
             const auto joint = joint_of("joint");

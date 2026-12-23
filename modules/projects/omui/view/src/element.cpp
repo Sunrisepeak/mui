@@ -1,12 +1,12 @@
 module omui.view;
 
 import std;
+import mlibs.geom;
 
 namespace omui {
 
 Value ValueOf<Color>::to(const Color& c) {
-    auto byte = [](float v) { return static_cast<unsigned>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
-    return Value(std::format("#{:02x}{:02x}{:02x}{:02x}", byte(c.r), byte(c.g), byte(c.b), byte(c.a)));
+    return Value(mlibs::geom::hex_text(c, mlibs::geom::HexAlpha::always));
 }
 
 Color ValueOf<Color>::from(const Value& v) {

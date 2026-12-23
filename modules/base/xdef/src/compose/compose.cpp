@@ -3,6 +3,7 @@ module mlibs.xdef.compose;
 
 import std;
 import mlibs.json;
+import mlibs.quote;
 
 namespace mlibs::xdef::compose {
 
@@ -103,35 +104,16 @@ std::string serialized(const Value& value) {
         case Value::Kind::object: {
             std::string out = "{";
             for (std::size_t index = 0; index < value.members.size(); ++index)
-                out += std::format("{}{}:{}", index ? "," : "", mlibs::json::quote(value.members[index].first), serialized(value.members[index].second));
+                out += std::format("{}{}:{}", index ? "," : "", mlibs::quote::json(value.members[index].first), serialized(value.members[index].second));
             return out + "}";
         }
     }
     return "null";
 }
 
-std::vector<std::string> tokens_of(std::string_view pointer) {
-    std::vector<std::string> out;
-    if (pointer.empty()) return out;
-    for (const auto part : std::views::split(pointer.substr(1), '/')) {
-        std::string token;
-        const std::string_view raw(part.begin(), part.end());
-        for (std::size_t index = 0; index < raw.size(); ++index) {
-            if (raw[index] == '~' && index + 1 < raw.size()) {
-                token += raw[index + 1] == '1' ? '/' : '~';
-                ++index;
-            } else {
-                token += raw[index];
-            }
-        }
-        out.push_back(std::move(token));
-    }
-    return out;
-}
-
 Value* at(Value& value, std::string_view pointer) {
     Value* here = &value;
-    for (const std::string& token : tokens_of(pointer)) {
+    for (const std::string& token : mlibs::json::pointer_tokens(pointer).value_or(std::vector<std::string>{})) {
         if (here->kind == Value::Kind::object) {
             here = member(*here, token);
         } else if (here->kind == Value::Kind::array) {
@@ -257,7 +239,7 @@ private:
         for (const auto& one : list.items()) {
             const auto id = one["id"].text();
             if (!id) return std::unexpected(std::format("{}: {} names the entry it sets by `id`", file, one.pointer()));
-            Value* target = entry(into, mlibs::json::quote(*id));
+            Value* target = entry(into, mlibs::quote::json(*id));
             if (!target) return std::unexpected(std::format("{}: {} names `{}`, which no entry has", file, one.pointer(), *id));
             Value fields = read_value(one, file, how);
             std::erase_if(fields.members, [](const auto& field) { return field.first == "id"; });
@@ -289,7 +271,7 @@ std::expected<Composed, std::string> Composed::of(std::string_view file, const O
 std::string Composed::json() const {
     const std::string value = serialized(*root_);
     if (kind_.empty()) return value;
-    return std::format("{{\"$format\":{},{}:{}}}", mlibs::json::quote(format_), mlibs::json::quote(kind_), value);
+    return std::format("{{\"$format\":{},{}:{}}}", mlibs::quote::json(format_), mlibs::quote::json(kind_), value);
 }
 
 std::optional<Origin> Composed::origin(std::string_view pointer) const {

@@ -3,6 +3,7 @@
 module mlibs.image.gif;
 
 import std;
+import mcpplibs.os;
 import mlibs.image;
 import mcpplibs.mwrap.giflib;
 
@@ -11,12 +12,6 @@ namespace mlibs::image {
 namespace {
 
 namespace gif = mcpplibs::mwrap::giflib::macros;
-
-// A path's UTF-8 text, never through the process's code page.
-std::string utf8(const std::filesystem::path& path) {
-    const std::u8string text = path.u8string();
-    return {text.begin(), text.end()};
-}
 
 int written(GifFileType* file, const GifByteType* bytes, int length) {
     auto* out = static_cast<std::vector<std::uint8_t>*>(file->UserData);
@@ -225,23 +220,18 @@ std::expected<void, std::string> save_gif(const std::filesystem::path& file,
     auto bytes = encode_gif(frames, options);
     if (!bytes)
         return std::unexpected(bytes.error());
-    std::ofstream out(file, std::ios::binary);
-    if (!out)
-        return std::unexpected(std::format("gif: {} cannot be written", utf8(file)));
-    out.write(reinterpret_cast<const char*>(bytes->data()),
-              static_cast<std::streamsize>(bytes->size()));
-    if (!out)
-        return std::unexpected(std::format("gif: {} cannot be written", utf8(file)));
+    if (!mcpplibs::os::fs::write(file, {reinterpret_cast<const char*>(bytes->data()), bytes->size()}))
+        return std::unexpected(
+            std::format("gif: {} cannot be written", mcpplibs::os::fs::utf8(file)));
     return {};
 }
 
 std::expected<Animation, std::string> load_gif(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in)
-        return std::unexpected(std::format("gif: {} cannot be read", utf8(file)));
-    const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in),
-                                          std::istreambuf_iterator<char>()};
-    return decode_gif(bytes);
+    const auto bytes = mcpplibs::os::fs::read(file);
+    if (!bytes)
+        return std::unexpected(
+            std::format("gif: {} cannot be read", mcpplibs::os::fs::utf8(file)));
+    return decode_gif(std::vector<std::uint8_t>(bytes->begin(), bytes->end()));
 }
 
 }  // namespace mlibs::image

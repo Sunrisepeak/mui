@@ -1,6 +1,7 @@
 module mlibs.i18n.api;
 
 import std;
+import mlibs.ascii;
 
 namespace mlibs::i18n {
 
@@ -14,12 +15,6 @@ bool digits(std::string_view s) noexcept {
 }
 bool alnum(std::string_view s) noexcept { return std::ranges::all_of(s, [](char c) { return alpha(std::string_view(&c, 1)) || digits(std::string_view(&c, 1)); }); }
 
-std::string lower(std::string_view s) {
-    std::string out(s);
-    for (char& c : out)
-        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-    return out;
-}
 std::string upper(std::string_view s) {
     std::string out(s);
     for (char& c : out)
@@ -27,7 +22,7 @@ std::string upper(std::string_view s) {
     return out;
 }
 std::string title(std::string_view s) {
-    std::string out = lower(s);
+    std::string out = mlibs::ascii::lower(s);
     if (!out.empty() && out[0] >= 'a' && out[0] <= 'z') out[0] = static_cast<char>(out[0] - 'a' + 'A');
     return out;
 }
@@ -44,7 +39,7 @@ std::string key_of(std::string_view language, std::string_view script, std::stri
 std::expected<Locale, std::string> Locale::parse(std::string_view tag) {
     // A POSIX locale's encoding and modifier are not part of the language.
     std::string_view t = tag.substr(0, std::min(tag.find('.'), tag.find('@')));
-    if (lower(t) == "c" || lower(t) == "posix") return Locale{"en", "", "", {}, ""};
+    if (mlibs::ascii::lower(t) == "c" || mlibs::ascii::lower(t) == "posix") return Locale{"en", "", "", {}, ""};
     if (t.empty()) return std::unexpected(std::string("an empty language tag"));
     std::vector<std::string_view> parts;
     for (std::size_t from = 0;;) {
@@ -56,10 +51,10 @@ std::expected<Locale, std::string> Locale::parse(std::string_view tag) {
     Locale l;
     std::size_t i = 0;
     const std::string_view lang = parts[i];
-    if (lower(lang) == "root") {
+    if (mlibs::ascii::lower(lang) == "root") {
         l.language = "und";
     } else if (alpha(lang) && (lang.size() == 2 || lang.size() == 3 || (lang.size() >= 5 && lang.size() <= 8))) {
-        l.language = lower(lang);
+        l.language = mlibs::ascii::lower(lang);
     } else {
         return std::unexpected(std::format("`{}` is not a language subtag (two or three letters: en, zh)", lang));
     }
@@ -70,13 +65,13 @@ std::expected<Locale, std::string> Locale::parse(std::string_view tag) {
         const std::string_view v = parts[i];
         if (v.size() == 1) {  // a singleton: the extensions, kept as they are
             std::string rest;
-            for (; i < parts.size(); ++i) rest += std::format("{}{}", rest.empty() ? "" : "-", lower(parts[i]));
+            for (; i < parts.size(); ++i) rest += std::format("{}{}", rest.empty() ? "" : "-", mlibs::ascii::lower(parts[i]));
             l.extensions = std::move(rest);
             break;
         }
         const bool variant = alnum(v) && ((v.size() >= 5 && v.size() <= 8) || (v.size() == 4 && v[0] >= '0' && v[0] <= '9'));
         if (!variant) return std::unexpected(std::format("`{}` in `{}` is not a script, a region or a variant", v, tag));
-        l.variants.push_back(lower(v));
+        l.variants.push_back(mlibs::ascii::lower(v));
         ++i;
     }
     return l;

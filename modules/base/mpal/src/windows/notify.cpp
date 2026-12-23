@@ -9,6 +9,7 @@ module mcpplibs.mpal;
 import std;
 import mcpplibs.os;
 import :native;
+import mlibs.quote;
 
 namespace mcpplibs::mpal::native {
 
@@ -50,21 +51,6 @@ struct wide_variant {
 };
 
 std::u16string wide(std::string_view utf8) { return os::fs::from_utf8(utf8).u16string(); }
-
-std::string escaped(std::string_view text) {
-    std::string out;
-    for (const char c : text) {
-        switch (c) {
-            case '&': out += "&amp;"; break;
-            case '<': out += "&lt;"; break;
-            case '>': out += "&gt;"; break;
-            case '"': out += "&quot;"; break;
-            case '\'': out += "&apos;"; break;
-            default: out.push_back(c);
-        }
-    }
-    return out;
-}
 
 // The application's identity: openmui.<name>, its letters, digits and dots.
 std::string identity_of(std::string_view application) {
@@ -164,11 +150,11 @@ std::expected<std::uint32_t, Error> show(Centre& centre, const Notification& not
 
     // The toast's XML: its texts, and its choices (each activates with its key; the toast itself with "default").
     std::string xml = std::format(R"(<toast launch="default"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual>)",
-                                  escaped(notification.title), escaped(notification.body));
+                                  mlibs::quote::xml(notification.title, mlibs::quote::Marks::either), mlibs::quote::xml(notification.body, mlibs::quote::Marks::either));
     if (!notification.actions.empty()) {
         xml += "<actions>";
         for (const auto& [key, label] : notification.actions)
-            xml += std::format(R"(<action content="{}" arguments="{}" activationType="foreground"/>)", escaped(label), escaped(key));
+            xml += std::format(R"(<action content="{}" arguments="{}" activationType="foreground"/>)", mlibs::quote::xml(label, mlibs::quote::Marks::either), mlibs::quote::xml(key, mlibs::quote::Marks::either));
         xml += "</actions>";
     }
     xml += "</toast>";

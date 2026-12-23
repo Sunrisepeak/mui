@@ -2,6 +2,7 @@ module mlibs.devtools.api;
 
 import std;
 import mcpplibs.os;
+import mlibs.ascii;
 
 namespace mlibs::devtools::api {
 namespace {
@@ -87,12 +88,6 @@ bool starts_with_word(std::string_view text, std::string_view word) {
     return text.starts_with(word) && (text.size() == word.size() || !(std::isalnum(static_cast<unsigned char>(text[word.size()])) || text[word.size()] == '_'));
 }
 
-std::string_view trimmed(std::string_view text) {
-    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
-    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.remove_suffix(1);
-    return text;
-}
-
 // Whether a declaration assigns at its own level: `x = …`, not a parameter's default and not `==`, `<=`, `operator=`.
 bool assigns(std::string_view text) {
     int depth = 0;
@@ -112,14 +107,14 @@ bool assigns(std::string_view text) {
 
 // After `template<…>`, if the declaration begins with it.
 std::string_view after_template(std::string_view text) {
-    text = trimmed(text);
+    text = mlibs::ascii::trimmed(text);
     if (!starts_with_word(text, "template")) return text;
     std::size_t at = text.find('<');
     if (at == std::string_view::npos) return text;
     int depth = 0;
     for (; at < text.size(); ++at) {
         if (text[at] == '<') ++depth;
-        else if (text[at] == '>' && --depth == 0) return trimmed(text.substr(at + 1));
+        else if (text[at] == '>' && --depth == 0) return mlibs::ascii::trimmed(text.substr(at + 1));
     }
     return text;
 }
@@ -173,7 +168,7 @@ public:
             }
             if (c == ':' && members && parentheses == 0) {
                 const bool lone = (at + 1 >= text_.size() || text_[at + 1] != ':') && (at == 0 || text_[at - 1] != ':');
-                const std::string_view label = trimmed(statement);
+                const std::string_view label = mlibs::ascii::trimmed(statement);
                 if (lone && (label == "public" || label == "private" || label == "protected")) {
                     shown = label == "public";
                     statement.clear();
@@ -192,7 +187,7 @@ public:
                     at = past_block(at);
                     continue;
                 }
-                const std::string_view head = trimmed(statement);
+                const std::string_view head = mlibs::ascii::trimmed(statement);
                 const std::string_view kind = after_template(head);
                 const bool assigned = assigns(head);
                 if (starts_with_word(head, "namespace")) {
@@ -263,7 +258,7 @@ std::vector<std::string> exported(std::string_view unit) {
                 break;
             }
             if (parentheses == 0 && c == '{') {
-                const std::string_view head = trimmed(std::string_view(text).substr(from, end - from));
+                const std::string_view head = mlibs::ascii::trimmed(std::string_view(text).substr(from, end - from));
                 const std::string_view kind = after_template(head);
                 if (assigns(head) || starts_with_word(kind, "class") || starts_with_word(kind, "struct") || starts_with_word(kind, "union") ||
                     starts_with_word(kind, "enum")) {
@@ -294,7 +289,7 @@ std::vector<std::string> exported(std::string_view unit) {
         }
         statement += c;
         ++at;
-        const std::string_view head = trimmed(statement);
+        const std::string_view head = mlibs::ascii::trimmed(statement);
         if (head == "export") {
             // What follows: `module`, `import`, `namespace N {`, `{`, or one declaration.
             std::size_t next = at;

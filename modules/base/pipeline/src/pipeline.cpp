@@ -2,6 +2,7 @@ module mlibs.pipeline.api;
 
 import std;
 import mlibs.trace;
+import mlibs.quote;
 
 namespace mlibs::pipeline {
 
@@ -128,20 +129,6 @@ std::string to_text(std::span<const Problem> problems) {
 
 namespace {
 
-std::string json_string(std::string_view s) {
-    std::string out = "\"";
-    for (char c : s) {
-        switch (c) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\t': out += "\\t"; break;
-            default: out += c;
-        }
-    }
-    return out + '"';
-}
-
 std::string json_value(const ConfigValue& v) {
     return std::visit(
         [](const auto& x) -> std::string {
@@ -152,7 +139,7 @@ std::string json_value(const ConfigValue& v) {
                 std::string s = std::format("{}", x);
                 if (s.find_first_of(".eEn") == std::string::npos) s += ".0";  // stays a real
                 return s;
-            } else return json_string(x);
+            } else return mlibs::quote::json(x);
         },
         v);
 }
@@ -160,20 +147,20 @@ std::string json_value(const ConfigValue& v) {
 }  // namespace
 
 std::string to_json(const Description& d) {
-    std::string out = std::format("{{\"pipeline\": {{\"name\": {}, \"stages\": [", json_string(d.name));
+    std::string out = std::format("{{\"pipeline\": {{\"name\": {}, \"stages\": [", mlibs::quote::json(d.name));
     for (std::size_t index = 0; index < d.stages.size(); ++index) {
         const StageDesc& s = d.stages[index];
-        out += std::format("{}\n  {{\"name\": {}, \"plugin\": {}", index ? "," : "", json_string(s.name), json_string(s.plugin));
+        out += std::format("{}\n  {{\"name\": {}, \"plugin\": {}", index ? "," : "", mlibs::quote::json(s.name), mlibs::quote::json(s.plugin));
         if (!s.after.empty()) {
             out += ", \"after\": [";
-            for (std::size_t i = 0; i < s.after.size(); ++i) out += (i ? ", " : "") + json_string(s.after[i]);
+            for (std::size_t i = 0; i < s.after.size(); ++i) out += (i ? ", " : "") + mlibs::quote::json(s.after[i]);
             out += "]";
         }
         if (!s.config.entries().empty()) {
             out += ", \"config\": {";
             bool first = true;
             for (const auto& [k, v] : s.config.entries()) {
-                out += std::format("{}{}: {}", first ? "" : ", ", json_string(k), json_value(v));
+                out += std::format("{}{}: {}", first ? "" : ", ", mlibs::quote::json(k), json_value(v));
                 first = false;
             }
             out += "}";

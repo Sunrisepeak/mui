@@ -258,8 +258,7 @@ JSModuleDef* load(JSContext* context, const char* name, void*) {
             }
             code = std::move(*stripped);
         } else {
-            std::ifstream in(mcpplibs::os::fs::extended(path), std::ios::binary);
-            code.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+            code = mcpplibs::os::fs::read(mcpplibs::os::fs::extended(path)).value_or("");
         }
     }
     impl.loaded.insert(file);

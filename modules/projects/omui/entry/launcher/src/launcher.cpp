@@ -6,6 +6,7 @@ import mlibs.version;
 import mcpplibs.os;
 import mcpplibs.cmdline;
 import mlibs.json;
+import mlibs.quote;
 
 namespace omui::launcher {
 
@@ -167,11 +168,10 @@ int launch(const Launch& what) {
         return 2;
     }
     if (what.which) {  // runtime@1, as the player's --runtime writes it, with where it is
-        using mlibs::json::quote;
-        std::string capabilities;
-        for (const std::string& capability : choice.chosen->capabilities) capabilities += (capabilities.empty() ? "" : ",") + quote(capability);
-        answered(std::format(R"({{"$format":"runtime@1","runtime":{{"version":{},"openmui":{},"capabilities":[{}],"directory":{}}}}})", quote(choice.chosen->version),
-                             quote(choice.chosen->openmui), capabilities, quote(os::fs::utf8(choice.chosen->directory))));
+                std::string capabilities;
+        for (const std::string& capability : choice.chosen->capabilities) capabilities += (capabilities.empty() ? "" : ",") + mlibs::quote::json(capability);
+        answered(std::format(R"({{"$format":"runtime@1","runtime":{{"version":{},"openmui":{},"capabilities":[{}],"directory":{}}}}})", mlibs::quote::json(choice.chosen->version),
+                             mlibs::quote::json(choice.chosen->openmui), capabilities, mlibs::quote::json(os::fs::utf8(choice.chosen->directory))));
         return 0;
     }
     // Its player (the package's launcher where it carries one: a self-contained runtime), given the application.

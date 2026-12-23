@@ -211,7 +211,9 @@ std::expected<Baked, std::string> bake(const Sampler& sample, const BakeOptions&
         place.rotation = lt::ScalarProperty{.value = 0.0};
         place.opacity = lt::ScalarProperty{.value = std::clamp(static_cast<double>(under.a), 0.0, 1.0) * 100};
         solid.transform = std::move(place);
-        solid.kind = lt::SolidLayer{options.width, options.height, std::format("#{:02x}{:02x}{:02x}", byte(under.r), byte(under.g), byte(under.b))};
+        solid.kind = lt::SolidLayer{options.width, options.height,
+                                    mlibs::geom::hex_text({under.r, under.g, under.b, 1},
+                                                          mlibs::geom::HexAlpha::never)};
         out.animation.layers.push_back(std::move(solid));
     }
     out.bytes = lt::write(out.animation).size();

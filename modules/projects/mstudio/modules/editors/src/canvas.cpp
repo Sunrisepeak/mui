@@ -5,6 +5,7 @@ module mstudio.editors;
 import std;
 import mlibs.json;
 import omui.ui.base;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -67,7 +68,7 @@ omui::Element card_view(Studio& studio, const Card& card, const Canvas& view, co
                      const double x = card.x + drag->moved_x, y = card.y + drag->moved_y;
                      shift_x.set(0), shift_y.set(0);
                      if (drag->moved_x != 0 || drag->moved_y != 0)
-                         (void)studio.ask(std::format(R"({{"op":"workbench.canvas.move","card":{},"x":{},"y":{}}})", mlibs::json::quote(card.id), x, y));
+                         (void)studio.ask(std::format(R"({{"op":"workbench.canvas.move","card":{},"x":{},"y":{}}})", mlibs::quote::json(card.id), x, y));
                  }},
                 // The hand taken away (the window lost it): the card back where it was, nothing sent.
                 {"pointer_cancel", [drag, shift_x, shift_y](const omui::Value&) {
@@ -77,7 +78,7 @@ omui::Element card_view(Studio& studio, const Card& card, const Canvas& view, co
         {omui::text({.id = "card." + id + ".name", .text = card.of.empty() ? card.editor : std::format("{} · {}", card.editor, card.of), .style = "caption"}),
          omui::spacer(),
          omui::button({.id = "card." + id + ".expand", .text = words("canvas.expand"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio, card_id = card.id] {
-                           (void)studio.ask(std::format(R"({{"op":"workbench.canvas.expand","card":{}}})", mlibs::json::quote(card_id)));
+                           (void)studio.ask(std::format(R"({{"op":"workbench.canvas.expand","card":{}}})", mlibs::quote::json(card_id)));
                        }})});
     const Area as_area{.id = card.id, .editor = card.editor, .of = card.of, .state = card.state};
     // A canvas on a card would hold the canvas again, without end: said instead.

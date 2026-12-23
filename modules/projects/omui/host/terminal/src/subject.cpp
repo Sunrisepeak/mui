@@ -3,6 +3,7 @@
 module omui.host.terminal;
 
 import std;
+import mlibs.geom;
 import openas;
 import meng.agent;
 import meng.agent.control;
@@ -14,8 +15,7 @@ namespace omui::terminal {
 namespace {
 
 std::string hex(Color c) {
-    const auto channel = [](float v) { return static_cast<int>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255)); };
-    return std::format("#{:02x}{:02x}{:02x}", channel(c.r), channel(c.g), channel(c.b));
+    return mlibs::geom::hex_text(c, mlibs::geom::HexAlpha::never);
 }
 
 std::string style_names(std::uint8_t bits) {

@@ -2,6 +2,7 @@ module omui.gen.unicode;
 
 import std;
 import omui.gen.model;  // utf8, generic_utf8
+import mlibs.ascii;
 
 namespace omui::gen {
 
@@ -9,14 +10,8 @@ namespace {
 
 constexpr std::uint32_t code_points = 0x110000;
 
-std::string_view trim(std::string_view s) {
-    while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
-    while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r')) s.remove_suffix(1);
-    return s;
-}
-
 std::optional<std::pair<std::uint32_t, std::uint32_t>> parse_range(std::string_view r) {
-    r = trim(r);
+    r = mlibs::ascii::trimmed(r, " \t\r");
     auto dots = r.find("..");
     auto hex = [](std::string_view h) -> std::optional<std::uint32_t> {
         std::uint32_t v = 0;
@@ -51,12 +46,12 @@ std::expected<std::vector<Assignment>, std::string> read_property(const std::fil
             auto hash = l.find('#');
             if (hash != std::string_view::npos) l = l.substr(0, hash);
         }
-        l = trim(l);
+        l = mlibs::ascii::trimmed(l, " \t\r");
         if (l.empty()) continue;
         std::vector<std::string_view> fields;
         while (true) {
             auto semi = l.find(';');
-            fields.push_back(trim(l.substr(0, semi)));
+            fields.push_back(mlibs::ascii::trimmed(l.substr(0, semi), " \t\r"));
             if (semi == std::string_view::npos) break;
             l.remove_prefix(semi + 1);
         }
@@ -182,7 +177,7 @@ std::expected<std::array<std::vector<CaseRun>, 2>, std::string> read_case_runs(c
         std::uint32_t cp = 0;
         if (std::from_chars(f[0].data(), f[0].data() + f[0].size(), cp, 16).ec != std::errc{}) continue;
         for (int k = 0; k < 2; ++k) {
-            const std::string_view m = trim(f[k == 0 ? 12 : 13]);
+            const std::string_view m = mlibs::ascii::trimmed(f[k == 0 ? 12 : 13], " \t\r");
             std::uint32_t to = 0;
             if (m.empty() || std::from_chars(m.data(), m.data() + m.size(), to, 16).ec != std::errc{}) continue;
             maps[static_cast<std::size_t>(k)].emplace_back(cp, static_cast<std::int64_t>(to) - static_cast<std::int64_t>(cp));
@@ -224,14 +219,14 @@ std::expected<std::array<std::vector<CaseSpecial>, 2>, std::string> read_special
     std::array<std::vector<CaseSpecial>, 2> out;  // upper, lower
     auto code_points_of = [](std::string_view list) -> std::optional<std::vector<std::uint32_t>> {
         std::vector<std::uint32_t> cps;
-        list = trim(list);
+        list = mlibs::ascii::trimmed(list, " \t\r");
         while (!list.empty()) {
             const std::size_t sp = list.find(' ');
             const std::string_view h = list.substr(0, sp);
             std::uint32_t v = 0;
             if (std::from_chars(h.data(), h.data() + h.size(), v, 16).ec != std::errc{}) return std::nullopt;
             cps.push_back(v);
-            list = sp == std::string_view::npos ? std::string_view{} : trim(list.substr(sp + 1));
+            list = sp == std::string_view::npos ? std::string_view{} : mlibs::ascii::trimmed(list.substr(sp + 1), " \t\r");
         }
         return cps;
     };
@@ -239,7 +234,7 @@ std::expected<std::array<std::vector<CaseSpecial>, 2>, std::string> read_special
         std::string_view l = line;
         if (const auto hash = l.find('#'); hash != std::string_view::npos) l = l.substr(0, hash);
         std::vector<std::string_view> f;
-        for (std::size_t p; (p = l.find(';')) != std::string_view::npos; l.remove_prefix(p + 1)) f.push_back(trim(l.substr(0, p)));
+        for (std::size_t p; (p = l.find(';')) != std::string_view::npos; l.remove_prefix(p + 1)) f.push_back(mlibs::ascii::trimmed(l.substr(0, p), " \t\r"));
         if (f.size() != 4) continue;  // a comment, or a fifth field: a condition
         auto cp = code_points_of(f[0]);
         if (!cp || cp->size() != 1) return std::unexpected(std::format("SpecialCasing: bad code point `{}`", f[0]));

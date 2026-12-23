@@ -1,23 +1,12 @@
 module mlibs.image.api;
 
 import std;
+import mcpplibs.os;
 import mlibs.compose;
 
 namespace mlibs::image {
 
 namespace {
-
-// UTF-8 text of a path (generic separators for `generic_utf8`), never
-// through the process's code page: std::filesystem::path::string() throws on
-// Windows for a name the ANSI code page cannot spell (lint rule `paths`).
-[[maybe_unused]] std::string utf8(const std::filesystem::path& p) {
-    const std::u8string u = p.u8string();
-    return std::string(reinterpret_cast<const char*>(u.data()), u.size());
-}
-[[maybe_unused]] std::string generic_utf8(const std::filesystem::path& p) {
-    const std::u8string u = p.generic_u8string();
-    return std::string(reinterpret_cast<const char*>(u.data()), u.size());
-}
 
 }  // namespace
 
@@ -101,17 +90,15 @@ namespace {
 
 std::expected<void, std::string> write_file(const std::filesystem::path& file, std::expected<std::vector<std::uint8_t>, std::string> bytes) {
     if (!bytes) return std::unexpected(bytes.error());
-    std::ofstream out(file, std::ios::binary);
-    if (!out) return std::unexpected(std::format("cannot write {}", generic_utf8(file)));
-    out.write(reinterpret_cast<const char*>(bytes->data()), static_cast<std::streamsize>(bytes->size()));
-    if (!out) return std::unexpected(std::format("cannot write {}", generic_utf8(file)));
+    if (!mcpplibs::os::fs::write(file, {reinterpret_cast<const char*>(bytes->data()), bytes->size()}))
+        return std::unexpected(std::format("cannot write {}", mcpplibs::os::fs::generic_utf8(file)));
     return {};
 }
 
 std::expected<std::vector<std::uint8_t>, std::string> read_file(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return std::unexpected(std::format("cannot read {}", generic_utf8(file)));
-    return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const auto bytes = mcpplibs::os::fs::read(file);
+    if (!bytes) return std::unexpected(std::format("cannot read {}", mcpplibs::os::fs::generic_utf8(file)));
+    return std::vector<std::uint8_t>(bytes->begin(), bytes->end());
 }
 
 bool is_png(std::span<const std::uint8_t> b) {

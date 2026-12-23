@@ -9,11 +9,6 @@ namespace mlibs::project {
 
 namespace {
 
-std::string text_of(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), {}};
-}
-
 std::string where(const Package& package, std::string_view file = {}) {
     if (file.empty()) return package.relative.empty() ? std::string("mcpp.toml") : package.relative + "/mcpp.toml";
     return package.relative.empty() ? std::string(file) : std::format("{}/{}", package.relative, file);
@@ -84,7 +79,7 @@ Profile general() {
         std::vector<std::string> exported;
         for (const auto& file : package.files) {
             if (!file.ends_with(".cppm") || file.starts_with("tests/")) continue;
-            const std::string text = text_of(package.dir / mcpplibs::os::fs::from_utf8(file));
+            const std::string text = mcpplibs::os::fs::read(package.dir / mcpplibs::os::fs::from_utf8(file)).value_or("");
             for (std::size_t at = text.find("export module "); at != std::string::npos; at = text.find("export module ", at + 1)) {
                 const auto end = text.find_first_of(";:", at + 14);
                 if (end != std::string::npos) exported.push_back(text.substr(at + 14, end - at - 14));
@@ -106,7 +101,7 @@ Profile general() {
             if (!in_tests && (leaf.ends_with("_test.cpp") || leaf.ends_with("_tests.cpp")))
                 out.push_back({"general.tests", where(package, file), "a test outside tests/", "move it into tests/ (mcpp test finds it there)"});
             if (!in_tests) continue;
-            const std::string text = text_of(package.dir / mcpplibs::os::fs::from_utf8(file));
+            const std::string text = mcpplibs::os::fs::read(package.dir / mcpplibs::os::fs::from_utf8(file)).value_or("");
             for (const std::string_view other : {"<gtest/gtest.h>", "<catch2/", "<doctest/doctest.h>", "<boost/test/"})
                 if (text.starts_with(std::format("#include {}", other)) || text.contains(std::format("\n#include {}", other)))
                     out.push_back({"general.tests", where(package, file), std::format("a test written with another framework ({})", other),
@@ -123,7 +118,7 @@ Profile general() {
             }
             // A tool's configuration (`<tool>.config.ts`: omui.config.ts) is named for its tool, not as a data file.
             if (!leaf.ends_with(".ts") || leaf.ends_with(".d.ts") || leaf.ends_with(".config.ts") || mlibs::xdef::parse_name(leaf)) continue;
-            const std::string text = text_of(package.dir / mcpplibs::os::fs::from_utf8(file));
+            const std::string text = mcpplibs::os::fs::read(package.dir / mcpplibs::os::fs::from_utf8(file)).value_or("");
             if (text.contains("export default define"))
                 out.push_back({"general.data-names", where(package, file), "a declared data module not named as one",
                                "name it <name>.<kind>.xdef.ts (its kind is its define function's: defineTheme → theme)"});

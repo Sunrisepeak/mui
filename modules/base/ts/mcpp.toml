@@ -36,6 +36,8 @@ mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf
 mlibs.utils = { path = "../utils" }  # mlibs.error: why a source cannot be read or run
 
 # strip_test holds the stripper to esbuild, a process: not in a page.
+mlibs.json = { path = "../json" }
+
 [target.'cfg(os = "emscripten")'.test]
 discover = ["!tests/strip_test.cpp"]
 

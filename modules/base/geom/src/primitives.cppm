@@ -9,6 +9,7 @@
 export module mlibs.geom.api:primitives;
 
 import std;
+import mlibs.ascii;
 
 export namespace mlibs::geom {
 
@@ -156,6 +157,11 @@ struct CornerRadii {
     }
 };
 
+// The CSS Color 4 colour of a name (any case) as 0xRRGGBB; nothing for a name that is none of the
+// 148
+// (`transparent` is not one: a reader that takes it says so itself).
+[[nodiscard]] std::optional<std::uint32_t> css_color(std::string_view name) noexcept;
+
 // An sRGB colour with straight alpha, channels in [0, 1].
 struct Color {
     float r = 0, g = 0, b = 0, a = 1;
@@ -173,22 +179,16 @@ struct Color {
     // #rgb, #rgba, #rrggbb, #rrggbbaa
     [[nodiscard]] static constexpr std::optional<Color> parse(std::string_view text) noexcept {
         if (!text.empty() && text.front() == '#') text.remove_prefix(1);
-        auto digit = [](char c) -> int {
-            if (c >= '0' && c <= '9') return c - '0';
-            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-            if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-            return -1;
-        };
         std::array<int, 4> v{0, 0, 0, 255};
         if (text.size() == 3 || text.size() == 4) {
             for (std::size_t i = 0; i < text.size(); ++i) {
-                int d = digit(text[i]);
+                int d = mlibs::ascii::hex_value(text[i]);
                 if (d < 0) return std::nullopt;
                 v[i] = d * 17;
             }
         } else if (text.size() == 6 || text.size() == 8) {
             for (std::size_t i = 0; i < text.size() / 2; ++i) {
-                int hi = digit(text[2 * i]), lo = digit(text[2 * i + 1]);
+                int hi = mlibs::ascii::hex_value(text[2 * i]), lo = mlibs::ascii::hex_value(text[2 * i + 1]);
                 if (hi < 0 || lo < 0) return std::nullopt;
                 v[i] = hi * 16 + lo;
             }
@@ -215,6 +215,11 @@ struct Color {
         return x.r == y.r && x.g == y.g && x.b == y.b && x.a == y.a;
     }
 };
+
+// How `hex_text` writes a colour's alpha: where it is not opaque, always, or never.
+enum class HexAlpha { unless_opaque, always, never };
+// A colour as `#rrggbb` or `#rrggbbaa`, each channel held to 0..1 and written as the nearest byte.
+[[nodiscard]] std::string hex_text(const Color& color, HexAlpha alpha = HexAlpha::unless_opaque);
 
 // The same map in double precision, for animation and simulation composing
 // transforms they compare (D-131): x' = a·x + c·y + e, y' = b·x + d·y + f.

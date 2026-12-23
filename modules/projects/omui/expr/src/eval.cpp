@@ -7,6 +7,7 @@ import hanim.core;
 import mlibs.i18n;
 import mlibs.expr;
 import :eval;
+import mlibs.names;
 
 namespace omui::expr {
 
@@ -113,32 +114,6 @@ constexpr auto function_names = [] {
     std::ranges::sort(names);
     return names;
 }();
-
-std::size_t distance(std::string_view a, std::string_view b) {
-    std::vector<std::size_t> row(b.size() + 1);
-    std::iota(row.begin(), row.end(), std::size_t{0});
-    for (std::size_t i = 1; i <= a.size(); ++i) {
-        std::size_t diag = row[0];
-        row[0] = i;
-        for (std::size_t j = 1; j <= b.size(); ++j) {
-            const std::size_t up = row[j];
-            row[j] = std::min({row[j] + 1, row[j - 1] + 1, diag + (std::tolower(a[i - 1]) == std::tolower(b[j - 1]) ? 0 : 1)});
-            diag = up;
-        }
-    }
-    return row[b.size()];
-}
-
-std::string nearest(std::string_view name, std::span<const std::string_view> names) {
-    std::string_view best;
-    std::size_t d = 3;
-    for (std::string_view n : names)
-        if (const std::size_t x = distance(name, n); x < d) {
-            d = x;
-            best = n;
-        }
-    return best.empty() ? std::string() : std::format("did you mean `{}`?", best);
-}
 
 bool white(char32_t c) {
     return (c >= 0x09 && c <= 0x0D) || c == 0x20 || c == 0x85 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) ||
@@ -642,7 +617,9 @@ struct Eval {
             const hanim::Oscillator o(a[1].as_double(), 0, a[2].as_double(), p);
             return Value(o.position(std::max(0.0, a[0].as_double())));
         }
-        return fail(n, std::format("no function `{}`", f), nearest(f, function_names));
+        const std::string said = mlibs::names::nearest(f, function_names);
+        // A hint only where a name is near: the whole list of functions is not one.
+        return fail(n, std::format("no function `{}`", f), said.starts_with("did you mean") ? said : std::string());
     }
 };
 

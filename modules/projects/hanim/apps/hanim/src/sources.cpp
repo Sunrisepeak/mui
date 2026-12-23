@@ -8,6 +8,7 @@ import mlibs.hash;
 import mlibs.json;
 import mlibs.ts;
 import mlibs.xdef.tool;
+import mlibs.quote;
 
 namespace hanim::studio {
 
@@ -189,8 +190,8 @@ std::optional<std::expected<meng::agent::Merged, std::string>> DocumentSources::
                                      .theirs = value,
                                      .take_theirs = conflict.in_theirs || conflict.pointer.empty()
                                                         ? std::string()
-                                                        : std::format(R"({{"op":"document.set","file":{},"pointer":{},"value":{}}})", mlibs::json::quote(file),
-                                                                      mlibs::json::quote(conflict.pointer), value)});
+                                                        : std::format(R"({{"op":"document.set","file":{},"pointer":{},"value":{}}})", mlibs::quote::json(file),
+                                                                      mlibs::quote::json(conflict.pointer), value)});
         }
         // What is kept reads and opens, as an edit's does.
         if (auto opened = Studio::open(text, folder_.directory); !opened) return std::unexpected(std::format("{} merged: {}", file, to_text(opened.error())));

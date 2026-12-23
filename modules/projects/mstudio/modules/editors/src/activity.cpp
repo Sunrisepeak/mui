@@ -7,6 +7,7 @@ import std;
 import meng.agent;
 import mlibs.json;
 import omui.ui.base;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -138,7 +139,7 @@ omui::Element granting_form(Studio& studio, const std::string& base) {
                                   .on_activated =
                                       [&studio, form] {
                                           const std::string text = form->text();
-                                          const Studio::Reply reply = studio.ask(std::format(R"({{"op":"workbench.grant","grant":{}}})", mlibs::json::quote(text)));
+                                          const Studio::Reply reply = studio.ask(std::format(R"({{"op":"workbench.grant","grant":{}}})", mlibs::quote::json(text)));
                                           form->said.set(reply.done ? words("grants.given", omui::Value{}.set("grant", text)) : reply.text);
                                       }}),
                     // The same grant as an invitation, when the workbench is shared (`authority.invite`): signed by its
@@ -146,7 +147,7 @@ omui::Element granting_form(Studio& studio, const std::string& base) {
                     omui::button({.id = base + ".grant.invite", .text = words("grants.invite"), .variant = omui::ButtonVariant::secondary,
                                   .on_activated =
                                       [&studio, form] {
-                                          const Studio::Reply reply = studio.ask(std::format(R"({{"op":"authority.invite","grant":{}}})", mlibs::json::quote(form->text())));
+                                          const Studio::Reply reply = studio.ask(std::format(R"({{"op":"authority.invite","grant":{}}})", mlibs::quote::json(form->text())));
                                           if (!reply.done) return form->said.set(reply.data.empty() && reply.text.contains("authority.invite") ? words("grants.not_shared") : reply.text);
                                           const auto answer = mlibs::json::Document::parse(reply.data, "answer");
                                           const std::string code = answer ? std::string(answer->root()["code"].text().value_or("")) : std::string();
@@ -197,7 +198,7 @@ omui::Element participants(Studio& studio, const Area& area) {
                                            .values = {"observe", "propose", "edit", "open"},
                                            .label = words("participants.level", omui::Value{}.set("actor", actor)),
                                            .on_changed = [&studio, actor](std::string chosen) {
-                                               (void)studio.ask(std::format(R"({{"op":"workbench.policy.set","level":{},"agent":{}}})", chosen, mlibs::json::quote(actor)));
+                                               (void)studio.ask(std::format(R"({{"op":"workbench.policy.set","level":{},"agent":{}}})", chosen, mlibs::quote::json(actor)));
                                            }}));
             // Its role, given or taken here (a person's to do).
             if (roles.size() > 1)
@@ -207,7 +208,7 @@ omui::Element participants(Studio& studio, const Area& area) {
                                            .values = roles,
                                            .label = words("participants.role", omui::Value{}.set("actor", actor)),
                                            .on_changed = [&studio, actor](std::string chosen) {
-                                               (void)studio.ask(std::format(R"({{"op":"workbench.role.set","participant":{},"role":{}}})", mlibs::json::quote(actor), chosen));
+                                               (void)studio.ask(std::format(R"({{"op":"workbench.role.set","participant":{},"role":{}}})", mlibs::quote::json(actor), chosen));
                                            }}));
             out.push_back(omui::row({.id = id, .gap = 8, .align = "center"}, std::move(row)));
             // Where they point and type (`participants`' answer; nothing said where there is neither).

@@ -9,6 +9,7 @@ import meng.agent;
 import mlibs.json;
 import omui.ui.base;
 import omui.ui.curve;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -90,7 +91,7 @@ omui::Element curves(Studio& studio, const Area& area) {
             say(words("curves.empty"), "empty");
             return out;
         }
-        const auto reply = studio.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::json::quote(domain), mlibs::json::quote(at)));
+        const auto reply = studio.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(at)));
         auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "props");
         if (!reply.done || !parsed) {
             say(reply.text.empty() ? words("properties.error") : reply.text, "error");
@@ -131,8 +132,8 @@ omui::Element curves(Studio& studio, const Area& area) {
                  [&studio, domain, at, shown](std::string curve, std::string, std::string) {
                      const auto found = shown->find(curve);
                      if (found == shown->end()) return;
-                     (void)studio.ask(std::format(R"({{"op":"claim","subject":{},"at":{},"property":{},"intent":"editing","seconds":{}}})", mlibs::json::quote(domain),
-                                                  mlibs::json::quote(at), mlibs::json::quote(found->second.property), meng::agent::Claims::gesture_seconds));
+                     (void)studio.ask(std::format(R"({{"op":"claim","subject":{},"at":{},"property":{},"intent":"editing","seconds":{}}})", mlibs::quote::json(domain),
+                                                  mlibs::quote::json(at), mlibs::quote::json(found->second.property), meng::agent::Claims::gesture_seconds));
                  },
              // An edit made: the easing written by the request its facet gave, then the hold let go.
              .on_edited =
@@ -140,10 +141,10 @@ omui::Element curves(Studio& studio, const Area& area) {
                      const auto found = shown->find(curve);
                      if (found == shown->end() || found->second.write.empty()) return;
                      if (const auto ease = ease_of(curves, curve))
-                         if (const auto filled = meng::agent::fill(found->second.write, {.value = mlibs::json::quote(tidy(*ease)), .parent = {}, .address = {}, .index = {}}))
+                         if (const auto filled = meng::agent::fill(found->second.write, {.value = mlibs::quote::json(tidy(*ease)), .parent = {}, .address = {}, .index = {}}))
                              (void)studio.ask(*filled);
-                     (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{},"property":{}}})", mlibs::json::quote(domain), mlibs::json::quote(at),
-                                                  mlibs::json::quote(found->second.property)));
+                     (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{},"property":{}}})", mlibs::quote::json(domain), mlibs::quote::json(at),
+                                                  mlibs::quote::json(found->second.property)));
                  },
              .grow = 1}));
         return out;

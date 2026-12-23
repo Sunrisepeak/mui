@@ -6,6 +6,7 @@ import std;
 import meng.agent;
 import mlibs.json;
 import omui.ui.base;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -32,7 +33,7 @@ omui::Element properties(Studio& studio, const Area& area) {
                  return out;
              }
              // What an agent asks: the node's properties, each with its type, its value and the request that writes it.
-             const auto reply = studio.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::json::quote(domain), mlibs::json::quote(at)));
+             const auto reply = studio.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(at)));
              auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "props");
              if (!reply.done || !parsed) {
                  say(reply.text.empty() ? words("properties.error") : reply.text, "error");
@@ -57,13 +58,13 @@ omui::Element properties(Studio& studio, const Area& area) {
                                               [&studio, write, domain, at, name](std::string value) {
                                                   if (const auto filled = meng::agent::fill(write, {.value = std::move(value), .parent = {}, .address = {}, .index = {}}))
                                                       (void)studio.ask(*filled);
-                                                  (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{},"property":{}}})", mlibs::json::quote(domain),
-                                                                               mlibs::json::quote(at), mlibs::json::quote(name)));
+                                                  (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{},"property":{}}})", mlibs::quote::json(domain),
+                                                                               mlibs::quote::json(at), mlibs::quote::json(name)));
                                               },
                                           // A drag under way holds the property: an agent's write there waits until the hand lets go.
                                           .on_editing = [&studio, domain, at, name](std::string) {
                                               (void)studio.ask(std::format(R"({{"op":"claim","subject":{},"at":{},"property":{},"intent":"editing","seconds":{}}})",
-                                                                           mlibs::json::quote(domain), mlibs::json::quote(at), mlibs::json::quote(name),
+                                                                           mlibs::quote::json(domain), mlibs::quote::json(at), mlibs::quote::json(name),
                                                                            meng::agent::Claims::gesture_seconds));
                                           }};
                  for (const auto& word : property["values"].items())

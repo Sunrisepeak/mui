@@ -4,6 +4,7 @@ module mlibs.expr;
 import std;
 import :ast;
 import :parse;
+import mlibs.utf8;
 
 namespace mlibs::expr {
 
@@ -36,23 +37,6 @@ std::string_view describe(Tok t) {
         case Tok::colon: return "`:`";
         case Tok::comma: return "`,`";
         default: return "an operator";
-    }
-}
-
-void append_utf8(std::string& out, char32_t cp) {
-    if (cp < 0x80) out += static_cast<char>(cp);
-    else if (cp < 0x800) {
-        out += static_cast<char>(0xC0 | (cp >> 6));
-        out += static_cast<char>(0x80 | (cp & 0x3F));
-    } else if (cp < 0x10000) {
-        out += static_cast<char>(0xE0 | (cp >> 12));
-        out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-        out += static_cast<char>(0x80 | (cp & 0x3F));
-    } else {
-        out += static_cast<char>(0xF0 | (cp >> 18));
-        out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
-        out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-        out += static_cast<char>(0x80 | (cp & 0x3F));
     }
 }
 
@@ -220,13 +204,13 @@ private:
                     if (i_ + n > s_.size() || std::from_chars(s_.data() + i_, s_.data() + i_ + n, cp, 16).ptr != s_.data() + i_ + n)
                         return error(t, std::format("\\{} takes {} hexadecimal digits", e, n), "");
                     if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return error(t, "not a Unicode scalar value", "");
-                    append_utf8(out, cp);
+                    mlibs::utf8::append(out, cp);
                     i_ += n;
                     break;
                 }
                 default:
                     if (e >= '0' && e <= '3' && i_ + 1 < s_.size() && s_[i_] >= '0' && s_[i_] <= '7' && s_[i_ + 1] >= '0' && s_[i_ + 1] <= '7') {
-                        append_utf8(out, static_cast<char32_t>((e - '0') * 64 + (s_[i_] - '0') * 8 + (s_[i_ + 1] - '0')));
+                        mlibs::utf8::append(out, static_cast<char32_t>((e - '0') * 64 + (s_[i_] - '0') * 8 + (s_[i_ + 1] - '0')));
                         i_ += 2;
                         break;
                     }

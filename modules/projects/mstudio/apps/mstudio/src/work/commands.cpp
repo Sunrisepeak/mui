@@ -5,6 +5,7 @@
 module mstudio.cli;
 
 import std;
+import mlibs.quote;
 import mcpplibs.os;
 import mlibs.i18n;
 import mlibs.json;
@@ -345,8 +346,8 @@ int work_list(const agent::Arguments& arguments, std::ostream& out, std::ostream
         std::map<std::string, std::size_t> by;
         for (const agent::Requested& one : requests) ++by[one.by_others() ? std::string("another program") : openas::format(one.by)];
         std::string who;
-        for (const auto& [actor, count] : by) who += std::format("{}{}:{}", who.empty() ? "" : ",", mlibs::json::quote(actor), count);
-        said += std::format(R"({}{{"work":{},"began":{},"seconds":{:.1f},"requests":{},"by":{{{}}}}})", said.empty() ? "" : ",", mlibs::json::quote(utf8(file)), mlibs::json::quote(read->record.began),
+        for (const auto& [actor, count] : by) who += std::format("{}{}:{}", who.empty() ? "" : ",", mlibs::quote::json(actor), count);
+        said += std::format(R"({}{{"work":{},"began":{},"seconds":{:.1f},"requests":{},"by":{{{}}}}})", said.empty() ? "" : ",", mlibs::quote::json(utf8(file)), mlibs::quote::json(read->record.began),
                             requests.empty() ? 0.0 : requests.back().at, requests.size(), who);
     }
     out << std::format(R"({{"works":[{}]}})", said) << '\n';
@@ -369,7 +370,7 @@ int work_cut(const agent::Arguments& arguments, std::ostream& out, std::ostream&
     std::error_code error;
     fs::create_directories(file.parent_path(), error);
     if (const auto written = os::fs::write_atomic(file, hanim::timeline::write_timeline(of->cut)); !written) return failed(err, "cut", {std::format("`{}` is not written: {}", utf8(file), written.error().message())});
-    out << std::format(R"({{"cut":{},"seconds":{:.2f},"of":{:.2f},"acts":{},"clips":{}}})", mlibs::json::quote(utf8(file)), mlibs::time::to_seconds(of->cut.duration()), of->seen.length, of->seen.acts.size(),
+    out << std::format(R"({{"cut":{},"seconds":{:.2f},"of":{:.2f},"acts":{},"clips":{}}})", mlibs::quote::json(utf8(file)), mlibs::time::to_seconds(of->cut.duration()), of->seen.length, of->seen.acts.size(),
                        track == of->cut.tracks.end() ? 0 : track->clips.size())
         << '\n';
     return 0;
@@ -401,7 +402,7 @@ int work_still(const agent::Arguments& arguments, std::ostream& out, std::ostrea
     std::error_code error;
     fs::create_directories(file.parent_path(), error);
     if (const auto saved = mlibs::image::save_png(file, view_of(**picture)); !saved) return failed(err, "still", {saved.error()});
-    out << std::format(R"({{"out":{},"at":{:.3f},"size":[{},{}]}})", mlibs::json::quote(utf8(file)), static_cast<double>(last) / fps, (*picture)->width(), (*picture)->height()) << '\n';
+    out << std::format(R"({{"out":{},"at":{:.3f},"size":[{},{}]}})", mlibs::quote::json(utf8(file)), static_cast<double>(last) / fps, (*picture)->width(), (*picture)->height()) << '\n';
     return 0;
 }
 
@@ -423,7 +424,7 @@ int work_film(const agent::Arguments& arguments, std::ostream& out, std::ostream
     std::error_code error;
     for (const fs::path& one : *files) {
         const std::uintmax_t size = fs::file_size(one, error);
-        said += std::format(R"({}{{"out":{},"bytes":{}}})", said.empty() ? "" : ",", mlibs::json::quote(utf8(one)), size);
+        said += std::format(R"({}{{"out":{},"bytes":{}}})", said.empty() ? "" : ",", mlibs::quote::json(utf8(one)), size);
         bytes += size;
     }
     out << std::format(R"({{"files":[{}],"bytes":{},"frames":{},"fps":{},"seconds":{:.2f},"size":[{},{}],"scale":{},"shown":"{}","acts":{},"requests":{}}})", said, bytes, (*film)->count(), fps,

@@ -2,6 +2,7 @@ module showcase.glade.headless;
 
 import std;
 import meng.input;
+import mlibs.quote;
 
 namespace glade {
 
@@ -11,22 +12,6 @@ namespace {
 const Level& valley() {
     static const Level made = level::glade();
     return made;
-}
-
-std::string json_text(std::string_view text) {
-    std::string out = "\"";
-    for (const char letter : text) {
-        switch (letter) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\t': out += "\\t"; break;
-            default:
-                if (static_cast<unsigned char>(letter) < 0x20) out += std::format("\\u{:04x}", static_cast<unsigned>(letter));
-                else out += letter;
-        }
-    }
-    return out + "\"";
 }
 
 constexpr std::array verb_names{"torch", "pour", "drop", "push", "wind", "rain", "strike"};
@@ -100,18 +85,18 @@ std::string Play::observe(const State& state, bool full) {
     for (std::size_t index = 0; index < seen_now.size(); ++index) {
         const Seen& thing = seen_now[index];
         out += std::format(R"({}{{"name":{},"material":{},"at":[{:.2f},{:.2f},{:.2f}],"kelvin":{:.0f},"burning":{},"wetness":{:.0f},"gone":{},"open":{}}})",
-                           index ? "," : "", json_text(thing.name), json_text(thing.material), thing.at.x, thing.at.y, thing.at.z, thing.kelvin, thing.burning,
+                           index ? "," : "", mlibs::quote::json(thing.name), mlibs::quote::json(thing.material), thing.at.x, thing.at.y, thing.at.z, thing.kelvin, thing.burning,
                            thing.wetness, thing.gone, thing.open);
     }
     out += R"(],"goals":[)";
     for (std::size_t index = 0; index < goals().size(); ++index) {
         const Task& goal = goals()[index];
         std::string verbs;
-        for (const Verb verb : goal.verbs) verbs += std::format("{}{}", verbs.empty() ? "" : ",", json_text(verb_names[static_cast<std::size_t>(verb)]));
+        for (const Verb verb : goal.verbs) verbs += std::format("{}{}", verbs.empty() ? "" : ",", mlibs::quote::json(verb_names[static_cast<std::size_t>(verb)]));
         std::string about;
-        for (const std::string& name : goal.about) about += std::format("{}{}", about.empty() ? "" : ",", json_text(name));
-        out += std::format(R"({}{{"name":{},"goal":{},"about":[{}],"verbs":[{}],"where":{},"x_below":{},"done":{}}})", index ? "," : "", json_text(goal.name),
-                           json_text(goal.goal), about, verbs, json_text(goal.where), goal.x_below ? std::format("{:.2f}", *goal.x_below) : std::string("null"),
+        for (const std::string& name : goal.about) about += std::format("{}{}", about.empty() ? "" : ",", mlibs::quote::json(name));
+        out += std::format(R"({}{{"name":{},"goal":{},"about":[{}],"verbs":[{}],"where":{},"x_below":{},"done":{}}})", index ? "," : "", mlibs::quote::json(goal.name),
+                           mlibs::quote::json(goal.goal), about, verbs, mlibs::quote::json(goal.where), goal.x_below ? std::format("{:.2f}", *goal.x_below) : std::string("null"),
                            goal.done(valley_state));
     }
     out += "]";
@@ -124,7 +109,7 @@ std::string Play::observe(const State& state, bool full) {
             const auto start_thing = std::ranges::find(began.things, thing.name, &Thing::name);
             const bool changed = thing.burning || thing.gone || (start_thing != began.things.end() && start_thing->material != thing.material);
             if (!changed) continue;
-            out += std::format("{}{}:{}", first ? "" : ",", json_text(thing.name), json_text(explain(valley_state, thing.name)));
+            out += std::format("{}{}:{}", first ? "" : ",", mlibs::quote::json(thing.name), mlibs::quote::json(explain(valley_state, thing.name)));
             first = false;
         }
         out += "}";

@@ -6,6 +6,7 @@ import omui.core;
 import omui.view;
 import omui.expr;
 import :document;
+import mlibs.names;
 
 namespace omui::viewdoc {
 
@@ -18,34 +19,13 @@ constexpr std::array<std::string_view, 10> prop_types{"any", "bool", "color", "e
 // CEL's reserved words and the names the document gives itself.
 constexpr std::array<std::string_view, 8> reserved{"event", "false", "has", "in", "null", "true", "select", "omui"};
 
-std::size_t distance(std::string_view a, std::string_view b) {
-    std::vector<std::size_t> row(b.size() + 1);
-    std::iota(row.begin(), row.end(), std::size_t{0});
-    for (std::size_t i = 1; i <= a.size(); ++i) {
-        std::size_t diag = row[0];
-        row[0] = i;
-        for (std::size_t j = 1; j <= b.size(); ++j) {
-            const std::size_t up = row[j];
-            const bool same = std::tolower(static_cast<unsigned char>(a[i - 1])) == std::tolower(static_cast<unsigned char>(b[j - 1]));
-            row[j] = std::min({row[j] + 1, row[j - 1] + 1, diag + (same ? 0 : 1)});
-            diag = up;
-        }
-    }
-    return row[b.size()];
-}
-
+// What an unknown name may have meant among a document's names (none is near: nothing to say).
 template <class Names>
 std::string nearest(std::string_view name, const Names& names) {
-    std::string best;
-    std::size_t d = std::max<std::size_t>(2, name.size() / 3) + 1;
-    for (const auto& n : names) {
-        const std::string_view s = n;
-        if (const std::size_t x = distance(name, s); x < d) {
-            d = x;
-            best = std::string(s);
-        }
-    }
-    return best.empty() ? std::string() : std::format("did you mean `{}`?", best);
+    std::vector<std::string_view> options;
+    for (const auto& option : names) options.emplace_back(option);
+    const std::string said = mlibs::names::nearest(name, options);
+    return said.starts_with("did you mean") ? said : std::string();
 }
 
 // "TextBox" and "text-box" are written text_box.

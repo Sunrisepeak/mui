@@ -6,29 +6,11 @@ module mlibs.svg;
 
 import std;
 import mlibs.geom;
+import mlibs.ascii;
 
 namespace mlibs::svg {
 
 namespace {
-
-bool space(char letter) {
-    return letter == ' ' || letter == '\t' || letter == '\n' || letter == '\r' || letter == '\f';
-}
-
-std::string_view trimmed(std::string_view text) {
-    while (!text.empty() && space(text.front()))
-        text.remove_prefix(1);
-    while (!text.empty() && space(text.back()))
-        text.remove_suffix(1);
-    return text;
-}
-
-std::string lowered(std::string_view text) {
-    std::string out(text);
-    for (char& letter : out)
-        letter = static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
-    return out;
-}
 
 // --- selectors ---
 
@@ -79,7 +61,7 @@ std::string take_name(std::string_view& text) {
 // One selector of a list; nothing for one this subset does not read (the rule is left out).
 std::optional<Selector> parse_selector(std::string_view text) {
     Selector out;
-    text = trimmed(text);
+    text = mlibs::ascii::trimmed(text, " \t\n\r\f");
     std::optional<Combinator> pending;
     while (!text.empty()) {
         Compound compound;
@@ -91,7 +73,7 @@ std::optional<Selector> parse_selector(std::string_view text) {
             compound.type = take_name(text);
             any = true;
         }
-        while (!text.empty() && !space(text.front()) && text.front() != '>' &&
+        while (!text.empty() && !mlibs::ascii::space(text.front()) && text.front() != '>' &&
                text.front() != '+' && text.front() != '~') {
             const char kind = text.front();
             text.remove_prefix(1);
@@ -103,14 +85,14 @@ std::optional<Selector> parse_selector(std::string_view text) {
                 const std::size_t end = text.find(']');
                 if (end == std::string_view::npos)
                     return std::nullopt;
-                std::string_view inside = trimmed(text.substr(0, end));
+                std::string_view inside = mlibs::ascii::trimmed(text.substr(0, end), " \t\n\r\f");
                 text.remove_prefix(end + 1);
                 AttributeTest test;
                 std::size_t at = 0;
                 while (at < inside.size() && (name_letter(inside[at]) || inside[at] == ':'))
                     ++at;
                 test.name = std::string(inside.substr(0, at));
-                inside = trimmed(inside.substr(at));
+                inside = mlibs::ascii::trimmed(inside.substr(at), " \t\n\r\f");
                 if (!inside.empty()) {
                     if (inside.front() == '=') {
                         test.op = '=';
@@ -122,7 +104,7 @@ std::optional<Selector> parse_selector(std::string_view text) {
                     } else {
                         return std::nullopt;
                     }
-                    inside = trimmed(inside);
+                    inside = mlibs::ascii::trimmed(inside, " \t\n\r\f");
                     if (!inside.empty() && (inside.front() == '"' || inside.front() == '\'') &&
                         inside.size() >= 2 && inside.back() == inside.front())
                         inside = inside.substr(1, inside.size() - 2);
@@ -149,8 +131,8 @@ std::optional<Selector> parse_selector(std::string_view text) {
         out.specificity[2] += compound.type.empty() ? 0 : 1;
         out.parts.push_back(std::move(compound));
         // A combinator, or the end.
-        const bool spaced = !text.empty() && space(text.front());
-        text = trimmed(text);
+        const bool spaced = !text.empty() && mlibs::ascii::space(text.front());
+        text = mlibs::ascii::trimmed(text, " \t\n\r\f");
         if (text.empty())
             break;
         if (text.front() == '>' || text.front() == '+' || text.front() == '~') {
@@ -158,7 +140,7 @@ std::optional<Selector> parse_selector(std::string_view text) {
                       : text.front() == '+' ? Combinator::adjacent
                                             : Combinator::sibling;
             text.remove_prefix(1);
-            text = trimmed(text);
+            text = mlibs::ascii::trimmed(text, " \t\n\r\f");
         } else if (spaced) {
             pending = Combinator::descendant;
         } else {
@@ -180,13 +162,13 @@ std::vector<Declaration> parse_declarations(std::string_view text) {
         if (colon == std::string_view::npos)
             continue;
         Declaration declaration;
-        declaration.name = lowered(trimmed(one.substr(0, colon)));
-        std::string_view value = trimmed(one.substr(colon + 1));
+        declaration.name = mlibs::ascii::lower(mlibs::ascii::trimmed(one.substr(0, colon), " \t\n\r\f"));
+        std::string_view value = mlibs::ascii::trimmed(one.substr(colon + 1), " \t\n\r\f");
         if (const std::size_t bang = value.rfind('!');
             bang != std::string_view::npos &&
-            lowered(trimmed(value.substr(bang + 1))) == "important") {
+            mlibs::ascii::lower(mlibs::ascii::trimmed(value.substr(bang + 1), " \t\n\r\f")) == "important") {
             declaration.important = true;
-            value = trimmed(value.substr(0, bang));
+            value = mlibs::ascii::trimmed(value.substr(0, bang), " \t\n\r\f");
         }
         declaration.value = std::string(value);
         if (!declaration.name.empty())
@@ -216,7 +198,7 @@ std::vector<Rule> parse_sheet(std::string_view written, std::vector<std::string>
     std::string_view text = sheet;
     std::vector<Rule> out;
     while (true) {
-        text = trimmed(text);
+        text = mlibs::ascii::trimmed(text, " \t\n\r\f");
         if (text.empty())
             break;
         if (text.front() == '@') {
@@ -224,7 +206,7 @@ std::vector<Rule> parse_sheet(std::string_view written, std::vector<std::string>
             if (brace == std::string_view::npos ||
                 (semicolon != std::string_view::npos && semicolon < brace)) {
                 said.push_back(std::format("the at-rule \"{}\" is not read",
-                                           trimmed(text.substr(0, semicolon))));
+                                           mlibs::ascii::trimmed(text.substr(0, semicolon), " \t\n\r\f")));
                 text = semicolon == std::string_view::npos ? std::string_view{}
                                                            : text.substr(semicolon + 1);
                 continue;
@@ -238,7 +220,7 @@ std::vector<Rule> parse_sheet(std::string_view written, std::vector<std::string>
                     break;
             }
             said.push_back(
-                std::format("the at-rule \"{}\" is not read", trimmed(text.substr(0, brace))));
+                std::format("the at-rule \"{}\" is not read", mlibs::ascii::trimmed(text.substr(0, brace), " \t\n\r\f")));
             text = at >= text.size() ? std::string_view{} : text.substr(at + 1);
             continue;
         }
@@ -260,7 +242,7 @@ std::vector<Rule> parse_sheet(std::string_view written, std::vector<std::string>
             if (auto selector = parse_selector(one))
                 rule.selectors.push_back(std::move(*selector));
             else
-                said.push_back(std::format("the selector \"{}\" is not read", trimmed(one)));
+                said.push_back(std::format("the selector \"{}\" is not read", mlibs::ascii::trimmed(one, " \t\n\r\f")));
         }
         if (!rule.selectors.empty())
             out.push_back(std::move(rule));
@@ -274,9 +256,9 @@ std::vector<std::string_view> classes_of(const Element& element) {
     std::vector<std::string_view> out;
     std::string_view text = element.attribute("class").value_or("");
     while (!text.empty()) {
-        text = trimmed(text);
+        text = mlibs::ascii::trimmed(text, " \t\n\r\f");
         std::size_t at = 0;
-        while (at < text.size() && !space(text[at]))
+        while (at < text.size() && !mlibs::ascii::space(text[at]))
             ++at;
         if (at > 0)
             out.push_back(text.substr(0, at));
@@ -323,9 +305,9 @@ bool matches(const Document& document, std::size_t at, const Compound& compound)
                 {
                     bool found = false;
                     for (std::string_view rest = written; !rest.empty() && !found;) {
-                        rest = trimmed(rest);
+                        rest = mlibs::ascii::trimmed(rest, " \t\n\r\f");
                         std::size_t end = 0;
-                        while (end < rest.size() && !space(rest[end]))
+                        while (end < rest.size() && !mlibs::ascii::space(rest[end]))
                             ++end;
                         found = rest.substr(0, end) == wanted;
                         rest.remove_prefix(end);
@@ -456,13 +438,13 @@ struct Declared {
 };
 
 std::optional<std::string> url_id(std::string_view text) {
-    text = trimmed(text);
+    text = mlibs::ascii::trimmed(text, " \t\n\r\f");
     if (!text.starts_with("url("))
         return std::nullopt;
     const std::size_t close = text.find(')');
     if (close == std::string_view::npos)
         return std::nullopt;
-    std::string_view inside = trimmed(text.substr(4, close - 4));
+    std::string_view inside = mlibs::ascii::trimmed(text.substr(4, close - 4), " \t\n\r\f");
     if (inside.size() >= 2 && (inside.front() == '"' || inside.front() == '\'') &&
         inside.back() == inside.front())
         inside = inside.substr(1, inside.size() - 2);
@@ -486,7 +468,7 @@ public:
             if (element.kind != Kind::style)
                 continue;
             if (const auto type = element.attribute("type");
-                type && !type->empty() && lowered(trimmed(*type)) != "text/css")
+                type && !type->empty() && mlibs::ascii::lower(mlibs::ascii::trimmed(*type, " \t\n\r\f")) != "text/css")
                 continue;
             said.clear();
             for (auto& rule : parse_sheet(element.text, said))
@@ -669,14 +651,14 @@ private:
         };
         std::array<std::string_view, 2> parts{"50%", "50%"};
         if (origin != declared.end()) {
-            std::string_view rest = trimmed(origin->second.value);
+            std::string_view rest = mlibs::ascii::trimmed(origin->second.value, " \t\n\r\f");
             std::vector<std::string_view> words;
             while (!rest.empty()) {
                 std::size_t end = 0;
-                while (end < rest.size() && !space(rest[end]))
+                while (end < rest.size() && !mlibs::ascii::space(rest[end]))
                     ++end;
                 words.push_back(rest.substr(0, end));
-                rest = trimmed(rest.substr(end));
+                rest = mlibs::ascii::trimmed(rest.substr(end), " \t\n\r\f");
             }
             if (words.empty() || words.size() > 3) {
                 problem(at, std::format("transform-origin: \"{}\" is not an origin: 0 0 is used",
@@ -700,7 +682,7 @@ private:
     }
 
     std::optional<Paint> paint(std::string_view text, const Style& style) {
-        text = trimmed(text);
+        text = mlibs::ascii::trimmed(text, " \t\n\r\f");
         if (text == "none")
             return Paint{};
         if (text == "currentColor" || text == "currentcolor")
@@ -714,7 +696,7 @@ private:
             if (!id)
                 return std::nullopt;
             Paint out{Paint::Kind::server, geom::Color::black(), *id};
-            const std::string_view rest = trimmed(text.substr(text.find(')') + 1));
+            const std::string_view rest = mlibs::ascii::trimmed(text.substr(text.find(')') + 1), " \t\n\r\f");
             if (rest == "none") {
                 out.fallback = true;
                 out.color = geom::Color::transparent();
@@ -735,7 +717,7 @@ private:
     }
 
     std::optional<float> fraction(std::string_view text) {
-        text = trimmed(text);
+        text = mlibs::ascii::trimmed(text, " \t\n\r\f");
         const auto value = take_number(text);
         if (!value)
             return std::nullopt;
@@ -755,7 +737,7 @@ private:
 
     void apply(std::size_t at, std::string_view name, std::string_view text, const Style& parent,
                Style& style) {
-        text = trimmed(text);
+        text = mlibs::ascii::trimmed(text, " \t\n\r\f");
         const auto wrong = [&](std::string_view what) {
             problem(at, std::format("{}=\"{}\" is not {}: left as it would be without it", name,
                                     text, what));
@@ -832,16 +814,16 @@ private:
             std::vector<double> dashes;
             std::string_view rest = text;
             while (!rest.empty()) {
-                rest = trimmed(rest);
+                rest = mlibs::ascii::trimmed(rest, " \t\n\r\f");
                 std::size_t end = 0;
-                while (end < rest.size() && rest[end] != ',' && !space(rest[end]))
+                while (end < rest.size() && rest[end] != ',' && !mlibs::ascii::space(rest[end]))
                     ++end;
                 const auto read = length(at, rest.substr(0, end), 'd');
                 if (!read || *read < 0)
                     return wrong("a list of lengths not below zero");
                 dashes.push_back(*read);
                 rest.remove_prefix(end);
-                rest = trimmed(rest);
+                rest = mlibs::ascii::trimmed(rest, " \t\n\r\f");
                 if (!rest.empty() && rest.front() == ',')
                     rest.remove_prefix(1);
             }

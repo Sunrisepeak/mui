@@ -38,6 +38,7 @@ mlibs.geom = { path = "../../../../modules/base/geom" }
 mlibs.image = { path = "../../../../modules/base/image" }
 mlibs.json = { path = "../../../../modules/base/json" }
 mlibs.svg = { path = "../../../../modules/base/svg" }
+mlibs.utils = { path = "../../../../modules/base/utils" }  # JSON quoting
 mlibs.text = { path = "../../../../modules/content/text", features = ["math"] }
 "mlibs.text.harfbuzz" = { path = "../../../../modules/content/text/harfbuzz" }
 "mlibs.text.fonts.math" = { path = "../../../../modules/content/text/fonts/math" }

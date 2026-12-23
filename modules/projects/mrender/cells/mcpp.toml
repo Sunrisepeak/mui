@@ -29,6 +29,7 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 mrender.display = { path = "../display" }
 mlibs.geom      = { path = "../../../base/geom" }
 mlibs.unicode   = { path = "../../../base/unicode" }
+mlibs.utils     = { path = "../../../base/utils" }  # mlibs.utf8
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

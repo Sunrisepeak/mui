@@ -10,6 +10,7 @@ import mlibs.image;
 import mrender.raster;
 import mrender.text;
 import mlibs.trace;
+import mlibs.ascii;
 
 namespace omui {  // names this file uses unqualified, from their owner
 using mlibs::log::warn;
@@ -58,12 +59,6 @@ Fill::Fill(Color c) : text(ValueOf<Color>::to(c).as_string()) {}
 
 namespace {
 
-std::string_view trim(std::string_view s) {
-    while (!s.empty() && (s.front() == ' ' || s.front() == ',')) s.remove_prefix(1);
-    while (!s.empty() && (s.back() == ' ' || s.back() == ',')) s.remove_suffix(1);
-    return s;
-}
-
 // Splits at top-level separators (spaces or commas outside parentheses).
 std::vector<std::string_view> split_tracks(std::string_view s, bool commas) {
     std::vector<std::string_view> out;
@@ -76,7 +71,7 @@ std::vector<std::string_view> split_tracks(std::string_view s, bool commas) {
         else if (c == ')') --depth;
         const bool sep = depth == 0 && (commas ? c == ',' : (c == ' ' || c == ','));
         if (end || sep) {
-            if (auto t = trim(s.substr(start, i - start)); !t.empty()) out.push_back(t);
+            if (auto t = mlibs::ascii::trimmed(s.substr(start, i - start), " ,"); !t.empty()) out.push_back(t);
             start = i + 1;
         }
     }
@@ -85,7 +80,7 @@ std::vector<std::string_view> split_tracks(std::string_view s, bool commas) {
 
 std::optional<mlibs::layout::Track> parse_track(std::string_view t) {
     using mlibs::layout::Track;
-    t = trim(t);
+    t = mlibs::ascii::trimmed(t, " ,");
     if (t == "auto") return Track::automatic();
     if (t == "min-content" || t == "min_content") return Track::min_content();
     if (t == "max-content" || t == "max_content") return Track::max_content();
@@ -115,7 +110,7 @@ std::vector<mlibs::layout::Track> parse_tracks(std::string_view text) {
             std::string_view inner = tok.substr(7, tok.size() - 8);
             auto comma = inner.find(',');
             int count = 0;
-            std::string_view n = trim(inner.substr(0, comma));
+            std::string_view n = mlibs::ascii::trimmed(inner.substr(0, comma), " ,");
             std::from_chars(n.data(), n.data() + n.size(), count);
             if (comma == std::string_view::npos || count <= 0) {
                 warn("bad track list '{}': repeat(count, tracks)", text);

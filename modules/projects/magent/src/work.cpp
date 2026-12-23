@@ -2,6 +2,7 @@
 module meng.agent;
 
 import std;
+import mlibs.quote;
 import openas;
 import mcpplibs.os;
 import mlibs.hash;
@@ -34,7 +35,7 @@ FileStates changed_between(const FileStates& before, const FileStates& now) {
 
 std::string states_json(const FileStates& files) {
     std::string out = "{";
-    for (const auto& [path, hash] : files) out += std::format("{}{}:{}", out.size() > 1 ? "," : "", mlibs::json::quote(path), mlibs::json::quote(hash));
+    for (const auto& [path, hash] : files) out += std::format("{}{}:{}", out.size() > 1 ? "," : "", mlibs::quote::json(path), mlibs::quote::json(hash));
     return out + "}";
 }
 
@@ -198,9 +199,9 @@ struct Recorder::State {
         last = std::max(last, act.ended);
         // What changed nothing is not done again when the record is played: kept as the act it was.
         if (act.kind == ActKind::look || act.kind == ActKind::refuse || act.kind == ActKind::ask || act.operation == "approve")
-            return line(std::format("{{\"at\":{:.3f},\"as\":{},\"act\":{}}}", last, mlibs::json::quote(act.actor), what_of(act)));
+            return line(std::format("{{\"at\":{:.3f},\"as\":{},\"act\":{}}}", last, mlibs::quote::json(act.actor), what_of(act)));
         const FileStates changed = reading ? FileStates{} : changes();
-        std::string written = std::format("{{\"at\":{:.3f},\"as\":{},\"request\":{}", last, mlibs::json::quote(act.actor), act.request);
+        std::string written = std::format("{{\"at\":{:.3f},\"as\":{},\"request\":{}", last, mlibs::quote::json(act.actor), act.request);
         if (act.fact) written += std::format(",\"fact\":{}", act.fact);
         if (!changed.empty()) written += std::format(",\"files\":{}", states_json(changed));
         line(written + "}");
@@ -221,7 +222,7 @@ std::expected<std::unique_ptr<Recorder>, std::string> Recorder::start(std::share
     if (!state->out) return std::unexpected(std::format("`{}` cannot be written", os::fs::utf8(state->file)));
     state->texts = options.texts();
     for (const auto& [path, content] : state->texts) state->of_start.insert(path);
-    state->line(std::format(R"({{"$format":"requests@1","work":{{"began":{},"files":{}}}}})", mlibs::json::quote(options.began), states_json(states_of(state->texts))));
+    state->line(std::format(R"({{"$format":"requests@1","work":{{"began":{},"files":{}}}}})", mlibs::quote::json(options.began), states_json(states_of(state->texts))));
     state->options = std::move(options);
     state->acts = std::move(acts);
     State* const raw = state.get();

@@ -3,6 +3,7 @@ module mlibs.devtools.gpu;
 import std;
 import mcpplibs.os;
 import nlohmann.json;
+import mlibs.ascii;
 
 namespace mlibs::devtools::gpu {
 
@@ -47,13 +48,8 @@ std::optional<fs::path> find_in(std::string_view package, const std::function<bo
     return *std::ranges::max_element(found, [](const fs::path& a, const fs::path& b) { return version_less(os::fs::utf8(a), os::fs::utf8(b)); });
 }
 
-std::string lower(std::string text) {
-    for (auto& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return text;
-}
-
 std::function<bool(const fs::path&)> named(std::string name) {
-    return [name = lower(std::move(name))](const fs::path& path) { return lower(os::fs::utf8(path.filename())) == name; };
+    return [name = mlibs::ascii::lower(std::move(name))](const fs::path& path) { return mlibs::ascii::lower(os::fs::utf8(path.filename())) == name; };
 }
 
 // xlings install …, three tries a while apart.

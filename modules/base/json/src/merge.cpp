@@ -129,28 +129,6 @@ ThreeWay merge(const Node& base, const Node& ours, const Node& theirs, std::stri
 
 namespace {
 
-// A pointer's tokens, unescaped (`~1` a slash, `~0` a tilde). Error: not a pointer.
-std::optional<std::vector<std::string>> tokens(std::string_view pointer) {
-    std::vector<std::string> out;
-    if (pointer.empty()) return out;
-    if (pointer.front() != '/') return std::nullopt;
-    for (std::size_t at = 1;;) {
-        const std::size_t end = std::min(pointer.find('/', at), pointer.size());
-        std::string token;
-        for (std::size_t index = at; index < end; ++index) {
-            if (pointer[index] == '~' && index + 1 < end && (pointer[index + 1] == '0' || pointer[index + 1] == '1')) {
-                token += pointer[index + 1] == '0' ? '~' : '/';
-                ++index;
-            } else {
-                token += pointer[index];
-            }
-        }
-        out.push_back(std::move(token));
-        if (end == pointer.size()) return out;
-        at = end + 1;
-    }
-}
-
 std::optional<std::size_t> index_of(std::string_view token) {
     std::size_t out = 0;
     const auto [end, error] = std::from_chars(token.data(), token.data() + token.size(), out);
@@ -183,7 +161,7 @@ std::expected<std::string, std::string> apply(std::string_view text, std::span<c
     auto value = nlohmann::ordered_json::parse(text, nullptr, false);
     if (value.is_discarded()) return std::unexpected(std::string("the text is not JSON"));
     for (const Edit& edit : edits) {
-        const auto path = tokens(edit.pointer);
+        const auto path = pointer_tokens(edit.pointer);
         const auto nowhere = [&] { return std::unexpected(std::format("{}: the edit's place is not in the text", edit.pointer)); };
         if (!path) return nowhere();
         auto given = edit.kind == Edit::Kind::remove ? nlohmann::ordered_json() : nlohmann::ordered_json::parse(edit.value, nullptr, false);

@@ -4,6 +4,7 @@ import std;
 import mcpp;
 import mlibs.build.plan;
 import mlibs.json;
+import mlibs.quote;
 
 namespace mlibs::build::compose {
 
@@ -94,16 +95,6 @@ bool unit(const unit_options& options) {
 
 namespace {
 
-std::string json_text(std::string_view text) {
-    std::string out = "\"";
-    for (const char letter : text) {
-        if (letter == '"' || letter == '\\') out += '\\';
-        if (static_cast<unsigned char>(letter) < 0x20) out += std::format("\\u{:04x}", static_cast<unsigned>(letter));
-        else out += letter;
-    }
-    return out + '"';
-}
-
 std::vector<std::string> strings_of(const mlibs::json::Node& list) {
     std::vector<std::string> out;
     for (const mlibs::json::Node& item : list.items())
@@ -139,8 +130,8 @@ std::expected<std::string, std::string> report_text(std::string_view graph, cons
         if (!compose["root"].boolean().value_or(false)) continue;
         const std::vector<std::string> features = strings_of(package["features"]);
         std::string listed;
-        for (const std::string& feature : features) listed += (listed.empty() ? "" : ",") + json_text(feature);
-        roots += std::format("{}\n    {{\"package\":{},\"features\":[{}]}}", roots.empty() ? "" : ",", json_text(name), listed);
+        for (const std::string& feature : features) listed += (listed.empty() ? "" : ",") + mlibs::quote::json(feature);
+        roots += std::format("{}\n    {{\"package\":{},\"features\":[{}]}}", roots.empty() ? "" : ",", mlibs::quote::json(name), listed);
         for (const auto& [provider, row] : compose["installs"].members()) {
             Install one{.root = name, .feature = row["feature"].text().value_or(""), .package = provider, .targets = row["targets"].text().value_or("all")};
             one.feature_on = std::ranges::contains(features, one.feature);
@@ -160,15 +151,15 @@ std::expected<std::string, std::string> report_text(std::string_view graph, cons
                               : !row->on_target     ? std::format("installed on {} targets, and this is not one", row->targets)
                               : !row->feature_on    ? std::format("feature `{}` of {} is off", row->feature, row->root)
                                                     : std::format("feature `{}` of {}", row->feature, row->root);
-            listed += std::format("{}\n      {{\"package\":{},\"installed\":{},\"why\":{}}}", listed.empty() ? "" : ",", json_text(package), installed,
-                                  json_text(why));
+            listed += std::format("{}\n      {{\"package\":{},\"installed\":{},\"why\":{}}}", listed.empty() ? "" : ",", mlibs::quote::json(package), installed,
+                                  mlibs::quote::json(why));
         }
-        slots += std::format("{}\n    {{\"id\":{},\"owner\":{},\"absent\":{},\"providers\":[{}{}]}}", slots.empty() ? "" : ",", json_text(slot), json_text(owner),
+        slots += std::format("{}\n    {{\"id\":{},\"owner\":{},\"absent\":{},\"providers\":[{}{}]}}", slots.empty() ? "" : ",", mlibs::quote::json(slot), mlibs::quote::json(owner),
                              any ? "null" : providers[slot].empty() ? "\"none\"" : "\"left-out\"", listed, listed.empty() ? "" : "\n    ");
     }
     return std::format("{{\n  \"$format\":\"composition@1\",\n  \"application\":{},\n  \"target\":{{\"os\":{},\"env\":{},\"profile\":{}}},\n"
                        "  \"roots\":[{}{}],\n  \"slots\":[{}{}]\n}}\n",
-                       json_text(application), json_text(target.os), json_text(target.env), json_text(target.profile), roots, roots.empty() ? "" : "\n  ", slots,
+                       mlibs::quote::json(application), mlibs::quote::json(target.os), mlibs::quote::json(target.env), mlibs::quote::json(target.profile), roots, roots.empty() ? "" : "\n  ", slots,
                        slots.empty() ? "" : "\n  ");
 }
 

@@ -973,8 +973,6 @@ namespace hanim {
   struct OkLab {
     double l = 0, a = 0, b = 0;
   };
-  [[nodiscard]] double srgb_to_linear(double c) noexcept;
-  [[nodiscard]] double linear_to_srgb(double c) noexcept;
   [[nodiscard]] OkLab to_oklab(const Rgba& c) noexcept;
   [[nodiscard]] Rgba from_oklab(const OkLab& lab, float alpha) noexcept;
   struct LinearRgb {

@@ -3,6 +3,7 @@
 module mlibs.unicode.api;
 
 import std;
+import mlibs.utf8;
 import :tables;
 
 namespace mlibs::unicode {
@@ -15,23 +16,6 @@ char32_t mapped(std::span<const tables::CaseRun> runs, char32_t cp) noexcept {
     const tables::CaseRun& r = *(it - 1);
     if (cp > r.last || (cp - r.first) % r.stride != 0) return cp;
     return static_cast<char32_t>(static_cast<std::int64_t>(cp) + r.delta);
-}
-
-void append_utf8(std::string& out, char32_t cp) {
-    if (cp < 0x80) out += static_cast<char>(cp);
-    else if (cp < 0x800) {
-        out += static_cast<char>(0xC0 | (cp >> 6));
-        out += static_cast<char>(0x80 | (cp & 0x3F));
-    } else if (cp < 0x10000) {
-        out += static_cast<char>(0xE0 | (cp >> 12));
-        out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-        out += static_cast<char>(0x80 | (cp & 0x3F));
-    } else {
-        out += static_cast<char>(0xF0 | (cp >> 18));
-        out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
-        out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-        out += static_cast<char>(0x80 | (cp & 0x3F));
-    }
 }
 
 const tables::CaseSpecial* special(std::span<const tables::CaseSpecial> list, char32_t cp) noexcept {
@@ -74,11 +58,11 @@ std::string map_text(std::string_view text, bool upper) {
             out.append(text.substr(i, d.length));
         } else if (const auto* s = special(upper ? std::span<const tables::CaseSpecial>(tables::full_upper)
                                                  : std::span<const tables::CaseSpecial>(tables::full_lower), d.cp)) {
-            for (std::size_t k = 0; k < s->count; ++k) append_utf8(out, s->to[k]);
+            for (std::size_t k = 0; k < s->count; ++k) mlibs::utf8::append(out, s->to[k]);
         } else if (!upper && d.cp == 0x03A3 && final_sigma(text, i)) {
-            append_utf8(out, 0x03C2);  // ς
+            mlibs::utf8::append(out, 0x03C2);  // ς
         } else {
-            append_utf8(out, upper ? simple_upper(d.cp) : simple_lower(d.cp));
+            mlibs::utf8::append(out, upper ? simple_upper(d.cp) : simple_lower(d.cp));
         }
         i += d.length;
     }

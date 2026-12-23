@@ -9,6 +9,7 @@ import meng.agent;
 import mlibs.json;
 import mlibs.trace;
 import omui.ui.base;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -25,7 +26,7 @@ std::string request_of(std::string_view line) {
     while (!line.empty() && std::isspace(static_cast<unsigned char>(line.front()))) line.remove_prefix(1);
     while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back()))) line.remove_suffix(1);
     if (line.starts_with('{')) return std::string(line);
-    return std::format(R"({{"op":{}}})", mlibs::json::quote(line));
+    return std::format(R"({{"op":{}}})", mlibs::quote::json(line));
 }
 
 omui::Element caption(std::string text, std::string id, std::string_view colour = "text_muted") {
@@ -36,7 +37,7 @@ omui::Element caption(std::string text, std::string id, std::string_view colour 
 
 std::vector<std::string> log_lines(Studio& studio, std::string_view subject, bool failed, std::size_t limit) {
     std::string request = std::format(R"({{"op":"log","limit":{})", limit);
-    if (!subject.empty()) request += std::format(R"(,"subject":{})", mlibs::json::quote(subject));
+    if (!subject.empty()) request += std::format(R"(,"subject":{})", mlibs::quote::json(subject));
     if (failed) request += R"(,"failed":true)";
     const auto reply = studio.ask(request + "}");
     std::vector<std::string> out;

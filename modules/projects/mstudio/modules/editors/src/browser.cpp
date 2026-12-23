@@ -8,6 +8,7 @@ import std;
 import meng.agent;
 import mlibs.json;
 import omui.ui.base;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -62,7 +63,7 @@ std::vector<Use> uses(Studio& studio) {
     for (meng::agent::Subject* subject : studio.subjects()) {
         meng::agent::Design* design = subject->design();
         if (!design || !design->facets().assets) continue;
-        const auto answered = answer_of(studio.ask(std::format(R"({{"op":"assets","subject":{},"limit":2000}})", mlibs::json::quote(subject->name()))));
+        const auto answered = answer_of(studio.ask(std::format(R"({{"op":"assets","subject":{},"limit":2000}})", mlibs::quote::json(subject->name()))));
         if (!answered) continue;
         for (const auto& one : answered->root()["assets"].items())
             out.push_back({.id = one["id"].text().value_or(""), .hash = one["hash"].text().value_or(""), .count = one["used_by"].size()});
@@ -109,7 +110,7 @@ omui::Element assets(Studio& studio, const Area& area) {
                                                                            .style = "caption", .color = "text_muted"})})};
                  if (!one["reviewed"].boolean().value_or(false))
                      line.push_back(omui::button({.id = row + ".review", .text = words("common.review"), .variant = omui::ButtonVariant::secondary, .on_activated = [&studio, id] {
-                                                      (void)studio.ask(std::format(R"({{"op":"asset.review","id":{}}})", mlibs::json::quote(id)));
+                                                      (void)studio.ask(std::format(R"({{"op":"asset.review","id":{}}})", mlibs::quote::json(id)));
                                                   }}));
                  out.push_back(omui::row({.id = row, .padding = omui::Edges(4), .gap = 8, .align = "center", .radius = 6}, std::move(line)));
              }

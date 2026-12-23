@@ -5,6 +5,7 @@ import std;
 import mlibs.json.reader;
 import mlibs.time;
 import mlibs.expr;
+import mlibs.quote;
 
 namespace mlibs::statechart {
 
@@ -238,7 +239,7 @@ std::string condition_text(const Chart& chart, const Condition& condition) {
     for (const auto& term : condition.terms()) {
         switch (term.op) {
             case Condition::Term::Op::compare: {
-                const std::string input = mlibs::json::quote(chart.name(term.input));
+                const std::string input = mlibs::quote::json(chart.name(term.input));
                 switch (chart.kind(term.input)) {
                     case InputKind::trigger: stack.push_back(std::format(R"({{"input":{},"fired":true}})", input)); break;
                     case InputKind::boolean:
@@ -253,7 +254,7 @@ std::string condition_text(const Chart& chart, const Condition& condition) {
                         const auto names = chart.choices(term.input);
                         const auto place = static_cast<std::size_t>(term.value);
                         stack.push_back(std::format(R"({{"input":{},"{}":{}}})", input, term.how == Compare::equal ? "==" : "!=",
-                                                    mlibs::json::quote(place >= 1 && place <= names.size() ? names[place - 1] : std::string())));
+                                                    mlibs::quote::json(place >= 1 && place <= names.size() ? names[place - 1] : std::string())));
                         break;
                     }
                 }
@@ -281,11 +282,11 @@ void states_text(const Chart& chart, StateId parent, std::string& out) {
     out += "[";
     bool first = true;
     for (const StateId state : chart.children(parent)) {
-        out += std::format("{}{{\"name\":{}", first ? "" : ",", mlibs::json::quote(chart.name(state)));
+        out += std::format("{}{{\"name\":{}", first ? "" : ",", mlibs::quote::json(chart.name(state)));
         first = false;
         if (chart.kind(state) == StateKind::parallel) out += ",\"parallel\":true";
         if (chart.kind(state) == StateKind::compound && chart.initial(state) != chart.children(state).front())
-            out += std::format(",\"initial\":{}", mlibs::json::quote(chart.name(chart.initial(state))));
+            out += std::format(",\"initial\":{}", mlibs::quote::json(chart.name(chart.initial(state))));
         if (chart.kind(state) != StateKind::atomic) {
             out += ",\"states\":";
             states_text(chart, state, out);
@@ -315,15 +316,15 @@ std::string write(const Chart& chart) {
         for (std::size_t index = 0; index < chart.inputs(); ++index) {
             const InputId input{static_cast<std::uint16_t>(index)};
             const InputKind kind = chart.kind(input);
-            out += std::format("{}{{\"name\":{},\"type\":\"{}\"", index ? "," : "", mlibs::json::quote(chart.name(input)),
+            out += std::format("{}{{\"name\":{},\"type\":\"{}\"", index ? "," : "", mlibs::quote::json(chart.name(input)),
                                kind == InputKind::boolean ? "boolean" : kind == InputKind::number ? "number" : kind == InputKind::trigger ? "trigger" : "choice");
             if (kind == InputKind::choice) {
                 out += ",\"choices\":[";
                 const auto names = chart.choices(input);
-                for (std::size_t at = 0; at < names.size(); ++at) out += std::format("{}{}", at ? "," : "", mlibs::json::quote(names[at]));
+                for (std::size_t at = 0; at < names.size(); ++at) out += std::format("{}{}", at ? "," : "", mlibs::quote::json(names[at]));
                 out += "]";
                 if (const auto place = static_cast<std::size_t>(chart.initial(input)); place >= 1 && place <= names.size())
-                    out += std::format(",\"initial\":{}", mlibs::json::quote(names[place - 1]));
+                    out += std::format(",\"initial\":{}", mlibs::quote::json(names[place - 1]));
             }
             if (kind == InputKind::boolean && chart.initial(input) != 0) out += ",\"initial\":true";
             if (kind == InputKind::number && chart.initial(input) != 0) out += std::format(",\"initial\":{}", number_text(chart.initial(input)));
@@ -334,22 +335,22 @@ std::string write(const Chart& chart) {
     if (chart.events() > 0) {
         out += "\"events\":[";
         for (std::size_t index = 0; index < chart.events(); ++index)
-            out += std::format("{}{}", index ? "," : "", mlibs::json::quote(chart.name(EventId{static_cast<std::uint16_t>(index)})));
+            out += std::format("{}{}", index ? "," : "", mlibs::quote::json(chart.name(EventId{static_cast<std::uint16_t>(index)})));
         out += "],";
     }
     out += "\"states\":";
     states_text(chart, root, out);
     if (chart.kind(root) == StateKind::compound && chart.initial(root) != chart.children(root).front())
-        out += std::format(",\"initial\":{}", mlibs::json::quote(chart.name(chart.initial(root))));
+        out += std::format(",\"initial\":{}", mlibs::quote::json(chart.name(chart.initial(root))));
     if (!chart.transitions().empty()) {
         out += ",\"transitions\":[";
         bool first = true;
         for (const Transition& transition : chart.transitions()) {
-            out += std::format("{}{{\"from\":{}", first ? "" : ",", transition.from == root ? std::string("\"*\"") : mlibs::json::quote(chart.name(transition.from)));
-            if (!transition.internal) out += std::format(",\"to\":{}", mlibs::json::quote(chart.name(transition.to)));
+            out += std::format("{}{{\"from\":{}", first ? "" : ",", transition.from == root ? std::string("\"*\"") : mlibs::quote::json(chart.name(transition.from)));
+            if (!transition.internal) out += std::format(",\"to\":{}", mlibs::quote::json(chart.name(transition.to)));
             first = false;
-            if (transition.on) out += std::format(",\"on\":{}", mlibs::json::quote(chart.name(*transition.on)));
-            if (!transition.when.source().empty()) out += std::format(",\"when\":{}", mlibs::json::quote(transition.when.source()));
+            if (transition.on) out += std::format(",\"on\":{}", mlibs::quote::json(chart.name(*transition.on)));
+            if (!transition.when.source().empty()) out += std::format(",\"when\":{}", mlibs::quote::json(transition.when.source()));
             else if (!transition.when.always()) out += std::format(",\"when\":{}", condition_text(chart, transition.when));
             if (transition.after) out += std::format(",\"after\":{}", number_text(mlibs::time::to_seconds(*transition.after)));
             out += "}";

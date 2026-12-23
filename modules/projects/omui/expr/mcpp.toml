@@ -31,6 +31,7 @@ mlibs.expr     = { path = "../../../base/expr" }  # the tree, its text and diagn
 mlibs.unicode  = { path = "../../../base/unicode" }
 sunrisepeak.hanim            = { path = "../../hanim", default-features = false }
 mlibs.i18n     = { path = "../../../content/i18n" }
+mlibs.utils = { path = "../../../base/utils" }
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

@@ -1,6 +1,7 @@
 module mlibs.rhi.cts.api;
 
 import std;
+import mlibs.math;
 import mlibs.rhi;
 
 namespace mlibs::rhi::cts {
@@ -721,9 +722,8 @@ Solid astc_solid(Rgba wanted) {
     return out;
 }
 int light_of(int byte) {
-    const double coded = byte / 255.0;
-    const double light = coded <= 0.04045 ? coded / 12.92 : std::pow((coded + 0.055) / 1.055, 2.4);
-    return static_cast<int>(std::lround(light * 255.0));
+    return static_cast<int>(
+        std::lround(mlibs::math::color::linear_of_byte(static_cast<std::uint8_t>(byte)) * 255.0));
 }
 
 void blocks(Bench& b) {

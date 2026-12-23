@@ -7,6 +7,7 @@ import std;
 import meng.agent;
 import mlibs.json;
 import omui.view;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -19,7 +20,7 @@ omui::Element plugins(Studio& studio, const Area& area) {
         const auto [waiting, question] = asked->get();
         std::vector<omui::Element> out;
         const auto send = [&studio](std::string_view operation, const std::string& name, bool yes = false) {
-            return studio.ask(std::format(R"({{"op":"workbench.plugin.{}","name":{}{}}})", operation, mlibs::json::quote(name), yes ? R"(,"answer":"yes")" : ""));
+            return studio.ask(std::format(R"({{"op":"workbench.plugin.{}","name":{}{}}})", operation, mlibs::quote::json(name), yes ? R"(,"answer":"yes")" : ""));
         };
         for (const PluginEntry* entry : studio.workbench().plugins().plugins()) {
             const std::string name = entry->manifest.name, id = std::format("{}.{}", base, id_of(name));

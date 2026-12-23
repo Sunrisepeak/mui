@@ -1,7 +1,8 @@
 # mlibs.geom
 
 The geometry the independent modules share (module `mlibs.geom`): points, sizes,
-rectangles, insets, corner radii (with CSS fitting), colours, affine transforms,
+rectangles, insets, corner radii (with CSS fitting), colours (`#rrggbb` read and written, `Color::parse`, `hex_text`; CSS's
+148 names, `css_color`: the one implementation), affine transforms,
 normative edge-based pixel snapping, and neutral 2D path data. Standard library
 only; value operations and path validation/reading are constexpr. Curve
 flattening is compiled once in this library.

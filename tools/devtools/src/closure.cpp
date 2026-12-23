@@ -5,6 +5,7 @@ import nlohmann.json;
 import mcpplibs.os;
 import mlibs.devtools.docs;
 import mlibs.devtools.lint;
+import mlibs.ascii;
 
 namespace mlibs::devtools::closure {
 
@@ -55,18 +56,6 @@ std::vector<std::string_view> lines_of(std::string_view text) {
     return out;
 }
 
-std::string_view trimmed(std::string_view text) {
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1);
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) text.remove_suffix(1);
-    return text;
-}
-
-std::string lower(std::string_view text) {
-    std::string out(text);
-    for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return out;
-}
-
 // A section's lines: from the heading named `title` (any level) to the next heading as high or higher.
 std::optional<std::vector<std::string_view>> section(std::string_view readme, std::string_view title) {
     const auto lines = lines_of(readme);
@@ -74,11 +63,11 @@ std::optional<std::vector<std::string_view>> section(std::string_view readme, st
         const auto line = lines[at];
         const std::size_t level = line.find_first_not_of('#');
         if (level == 0 || level == std::string_view::npos || line.substr(level, 1) != " ") continue;
-        if (!lower(trimmed(line.substr(level))).starts_with(lower(title))) continue;
+        if (!mlibs::ascii::lower(mlibs::ascii::trimmed(line.substr(level), " \t")).starts_with(mlibs::ascii::lower(title))) continue;
         std::vector<std::string_view> body;
         bool fenced = false;  // inside a fenced block a `#` line is code, not a heading
         for (std::size_t next = at + 1; next < lines.size(); ++next) {
-            if (trimmed(lines[next]).starts_with("```")) fenced = !fenced;
+            if (mlibs::ascii::trimmed(lines[next], " \t").starts_with("```")) fenced = !fenced;
             const std::size_t other = lines[next].find_first_not_of('#');
             if (!fenced && other > 0 && other != std::string_view::npos && other <= level && lines[next].substr(other, 1) == " ") break;
             body.push_back(lines[next]);
@@ -93,7 +82,7 @@ std::vector<std::string> items_of(const std::vector<std::string_view>& body) {
     std::vector<std::string> items;
     for (const auto line : body) {
         if (line.starts_with("- ")) items.emplace_back(line.substr(2));
-        else if (!items.empty() && line.starts_with("  ") && !trimmed(line).empty()) items.back() += " " + std::string(trimmed(line));
+        else if (!items.empty() && line.starts_with("  ") && !mlibs::ascii::trimmed(line, " \t").empty()) items.back() += " " + std::string(mlibs::ascii::trimmed(line, " \t"));
     }
     return items;
 }
@@ -107,10 +96,10 @@ std::string clipped(std::string_view text, std::size_t bytes) {
 
 std::vector<std::string> cells_of(std::string_view row) {
     std::vector<std::string> cells;
-    row = trimmed(row);
+    row = mlibs::ascii::trimmed(row, " \t");
     if (row.starts_with('|')) row.remove_prefix(1);
     if (row.ends_with('|')) row.remove_suffix(1);
-    for (auto part : std::views::split(row, '|')) cells.emplace_back(trimmed(std::string_view(part.begin(), part.end())));
+    for (auto part : std::views::split(row, '|')) cells.emplace_back(mlibs::ascii::trimmed(std::string_view(part.begin(), part.end()), " \t"));
     return cells;
 }
 
@@ -199,7 +188,7 @@ std::optional<std::string> definition(std::string_view readme) {
             titled = line.starts_with("# ");
             continue;
         }
-        const auto text = trimmed(line);
+        const auto text = mlibs::ascii::trimmed(line, " \t");
         if (text.empty()) continue;
         if (text.starts_with('#') || text.starts_with('|') || text.starts_with("- ") || text.starts_with('>')) return std::nullopt;
         // One sentence: it ends with a full stop, and none ends inside it (abbreviations aside).
@@ -216,16 +205,16 @@ std::optional<std::string> definition(std::string_view readme) {
 std::optional<std::vector<std::string>> features_owed(std::string_view readme) {
     const auto lines = lines_of(readme);
     for (std::size_t at = 0; at + 1 < lines.size(); ++at) {
-        if (!trimmed(lines[at]).starts_with('|') || !trimmed(lines[at + 1]).starts_with("|-") && !trimmed(lines[at + 1]).starts_with("| -")) continue;
+        if (!mlibs::ascii::trimmed(lines[at], " \t").starts_with('|') || !mlibs::ascii::trimmed(lines[at + 1], " \t").starts_with("|-") && !mlibs::ascii::trimmed(lines[at + 1], " \t").starts_with("| -")) continue;
         const auto header = cells_of(lines[at]);
-        const auto label = std::ranges::find_if(header, [](const std::string& cell) { return lower(cell) == "label"; });
+        const auto label = std::ranges::find_if(header, [](const std::string& cell) { return mlibs::ascii::lower(cell) == "label"; });
         if (label == header.end()) continue;
         const auto column = static_cast<std::size_t>(label - header.begin());
         std::vector<std::string> missing;
-        for (std::size_t row = at + 2; row < lines.size() && trimmed(lines[row]).starts_with('|'); ++row) {
+        for (std::size_t row = at + 2; row < lines.size() && mlibs::ascii::trimmed(lines[row], " \t").starts_with('|'); ++row) {
             const auto cells = cells_of(lines[row]);
             const std::string what = cells.empty() ? std::string() : cells.front();
-            const std::string mark = column < cells.size() ? lower(cells[column]) : std::string();
+            const std::string mark = column < cells.size() ? mlibs::ascii::lower(cells[column]) : std::string();
             const bool labelled = mark.contains("stable") || mark.contains("preview") || mark.contains("experimental");
             const bool linked = std::ranges::any_of(cells, [](const std::string& cell) { return cell.contains("]("); });
             if (!labelled || !linked) missing.push_back(std::format("{} ({})", what, !labelled ? "no label" : "no evidence link"));
@@ -377,7 +366,7 @@ std::expected<Report, std::string> check(const fs::path& root) {
                 };
                 const auto rules = [&] {
                     for (const auto line : lines_of(read_file(root / package->path / "mcpp.toml")))
-                        if (trimmed(line).starts_with("kind = \"rules\"")) return true;
+                        if (mlibs::ascii::trimmed(line, " \t").starts_with("kind = \"rules\"")) return true;
                     return false;
                 };
                 // A data package (no code: files it deploys, as a font pack) is tested by the package it sits in.
@@ -443,7 +432,7 @@ std::expected<Report, std::string> check(const fs::path& root) {
                         mine = mine || in_mine;
                         continue;
                     }
-                    if (in_mine && trimmed(line).starts_with("path")) pathed = true;
+                    if (in_mine && mlibs::ascii::trimmed(line, " \t").starts_with("path")) pathed = true;
                     if (std::smatch match; in_dependencies && std::regex_search(text, match, dependency)) {
                         const std::string key = match[1].str();
                         if (key.substr(0, key.find('.')) == place.name) {

@@ -10,6 +10,7 @@ import mlibs.json;
 import mlibs.xdef.tool;
 import mlibs.devtools.repos;
 import :tree;
+import mlibs.ascii;
 
 namespace mlibs::devtools::lint {
 
@@ -33,15 +34,10 @@ std::string package_name(const toml::table& data) {
     return space ? *space + "." + name : name;
 }
 
-std::string lower(std::string text) {
-    std::ranges::transform(text, text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
-}
-
 std::string extension(std::string_view path) {
     const auto slash = path.rfind('/');
     const auto dot = path.rfind('.');
-    return dot == std::string_view::npos || (slash != std::string_view::npos && dot < slash) ? std::string{} : lower(std::string(path.substr(dot)));
+    return dot == std::string_view::npos || (slash != std::string_view::npos && dot < slash) ? std::string{} : mlibs::ascii::lower(std::string(path.substr(dot)));
 }
 
 std::string file_name(std::string_view path) {
@@ -574,7 +570,7 @@ std::vector<Problem> check_data(const Workspace& workspace, std::span<const std:
             if (length > 600)
                 add("status", std::format("{}:{}", where, number), std::format("{} characters; a line holds at most 600 (the details go in the commit body)", length));
             std::smatch found;
-            if (std::regex_match(line, found, task) && lower(found[2].str()) == "done" && !std::regex_search(found[3].str(), evidence))
+            if (std::regex_match(line, found, task) && mlibs::ascii::lower(found[2].str()) == "done" && !std::regex_search(found[3].str(), evidence))
                 add("status", std::format("{}:{}", where, number), std::format("{} is done without evidence: name a commit, a run, a case or a benchmark", found[1].str()));
         }
     }

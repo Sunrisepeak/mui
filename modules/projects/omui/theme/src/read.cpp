@@ -353,11 +353,14 @@ struct Reader {
             l.icons[name] = std::move(icon);
         });
         // How acts are shown (D-435): read here for what is wrong in it, put over the theme's own when it is composed.
+        // An icon it names may be this layer's or another's: whether one brings it is settled there.
         if (auto n = at["acts"]) {
             Theme alone;
-            if (const auto put = put_acts(alone, *n.value); put) l.acts = *n.value;
-            else
-                for (const ActsProblem& problem : put.error()) error(At{.value = nullptr, .pointer = n.pointer + problem.pointer}, problem.message, problem.hint);
+            bool right = true;
+            if (const auto put = put_acts(alone, *n.value); !put)
+                for (const ActsProblem& problem : put.error())
+                    if (!problem.unnamed_icon) right = false, error(At{.value = nullptr, .pointer = n.pointer + problem.pointer}, problem.message, problem.hint);
+            if (right) l.acts = *n.value;
         }
     }
 };

@@ -252,6 +252,8 @@ struct TravelStyle {
 // What is wrong, each at its pointer in the table, and nothing is put.
 struct ActsProblem {
     std::string pointer, message, hint;
+    // A piece names an icon the theme has none of: a table read on its own leaves it to the theme it is put over.
+    bool unnamed_icon = false;
 };
 [[nodiscard]] std::expected<void, std::vector<ActsProblem>> put_acts(Theme& theme, const Value& table);
 

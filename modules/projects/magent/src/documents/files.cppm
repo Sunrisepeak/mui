@@ -12,7 +12,7 @@ export namespace meng::agent::documents {
 [[nodiscard]] std::filesystem::path directory_of(std::filesystem::path given);
 
 // Files written off the caller's thread, in order (a window's frame does not wait for its disk): each file's latest text
-// is what a reader gets, on disk yet or not. Destroyed, it waits for every write. A page has no thread: none is made
+// is what a reader gets, on disk yet or not. Destroyed, it flushes. A page has no thread: none is made
 // there.
 class Writes {
 public:
@@ -32,7 +32,8 @@ public:
         std::string why;
     };
     [[nodiscard]] Waiting waiting() const;
-    // Until every write so far is on disk.
+    // Until every write so far is on disk, those that failed before tried once more: what still is not is `waiting`'s
+    // (and, at the end, the log's).
     void flush();
     // The files in `directory` or below it whose last write failed written again now, in order with the rest. Error: the first that
     // still fails and why (its text stays what readers get, and is tried again at the next settle or write).

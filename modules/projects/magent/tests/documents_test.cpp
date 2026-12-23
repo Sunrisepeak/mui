@@ -322,6 +322,34 @@ UTest cases{"meng.agent.documents", [] {
         expect(folder.names() == std::vector<std::string>{"b.txt"}) << "a version's state is its own";
     };
 
+    "a write that failed behind is tried again by a flush and at the end, and what is left is said"_test = [] {
+        const auto directory = fresh("again");
+        // A directory where the file is to be: the write fails for as long as it is there.
+        const auto blocked = directory / "a.txt";
+        std::filesystem::create_directories(blocked / "inside");
+        {
+            documents::Writes writes;
+            writes.write(blocked, "one");
+            writes.flush();
+            documents::Writes::Waiting left = writes.waiting();
+            expect(left.files == 1u && left.why.contains("a.txt")) << left.why;
+            expect(writes.read(blocked) == std::optional<std::string>("one")) << "readers have its latest text";
+            std::filesystem::remove_all(blocked);
+            writes.flush();  // what `save` does: tried again
+            left = writes.waiting();
+            expect(left.files == 0u && left.why.empty()) << left.files << left.why;
+            expect(eq(read(blocked), std::string("one")));
+
+            const auto later = directory / "b.txt";
+            std::filesystem::create_directories(later / "inside");
+            writes.write(later, "two");
+            writes.flush();
+            expect(writes.waiting().files == 1u);
+            std::filesystem::remove_all(later);
+        }  // … and at the end
+        expect(std::filesystem::is_regular_file(directory / "b.txt") && read(directory / "b.txt") == "two");
+    };
+
     "what was made of a text is kept while it is the same; a file's hash while the file is"_test = [] {
         documents::Kept<int> kept;
         expect(!kept.find("a", "text") && !kept.has("a"));

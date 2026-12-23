@@ -6,6 +6,7 @@ import mlibs.quote;
 import mcpplibs.os;
 import mlibs.hash;
 import mlibs.json;
+import mlibs.log;
 
 namespace meng::agent::documents {
 
@@ -104,6 +105,10 @@ Writes::Writes() : state_(std::make_shared<State>()) {
 
 Writes::~Writes() {
     flush();
+    {
+        const std::scoped_lock lock(state_->mutex);
+        for (const auto& [file, why] : state_->failed) mlibs::log::warn("{} is not on disk, and its latest text goes with this program: {}", os::fs::utf8(file), why);
+    }
     writer_.request_stop();
 }
 
@@ -144,6 +149,9 @@ Writes::Waiting Writes::waiting() const {
 
 void Writes::flush() {
     std::unique_lock lock(state_->mutex);
+    // What failed before is tried once more, in order with whatever is queued.
+    for (const auto& [file, why] : state_->failed) state_->order.push_back(file);
+    if (!state_->failed.empty()) state_->wake.notify_one();
     // Done when nothing is queued, nothing is being written, and what stays pending is only what could not be written.
     state_->done.wait(lock, [&] { return state_->order.empty() && state_->writing == 0; });
 }

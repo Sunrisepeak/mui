@@ -225,7 +225,7 @@ static UTest cases{"cli", [] {
         o.app = "call-cli";
         o.endpoint_directory = dir;
         Headless h(o);
-        h.mount("notes", box({.id = "add", .width = 80, .height = 24, .background = "accent", .label = "Add"}));
+        h.mount("notes", column({.width = 200, .height = 80}, {button({.id = "add", .text = "Add"})}));
         h.step();
         if (!h.endpoint()) {
             std::println("    skipped: local endpoints are not supported here");

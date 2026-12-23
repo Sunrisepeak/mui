@@ -20,8 +20,9 @@ export namespace meng::video::tool::design {
 void reads(meng::agent::documents::code::Project& project);
 
 // A shot of a film that is one of the project's own, as who holds it draws it: at its own time, `width` × `height`,
-// covering it, what is over left off both sides. None: it holds no animation of that address and shape.
-using Borrowed = std::function<std::optional<std::expected<meng::agent::Picture, std::string>>(std::string_view shot, double time, std::uint32_t width, std::uint32_t height)>;
+// covering it, what is over left off both sides; `moving` as `PreviewAsk` has it. None: it holds no animation of that
+// address and shape.
+using Borrowed = std::function<std::optional<std::expected<meng::agent::Picture, std::string>>(std::string_view shot, double time, std::uint32_t width, std::uint32_t height, bool moving)>;
 
 // What is seen of a film at a moment: its shots, in order, each the address of the project's animation it plays (empty:
 // not one of the project's own, or it says a `with`), at its own time, laid over those before it by `share`; and the
@@ -61,6 +62,7 @@ public:
     [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
     [[nodiscard]] std::vector<std::string> formats() const override;
     [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
+    [[nodiscard]] std::optional<Extent> extent(std::string_view of) override;
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
     [[nodiscard]] std::map<std::string, std::string> texts() override;
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;

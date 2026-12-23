@@ -1117,7 +1117,9 @@ std::expected<agent::Picture, std::string> Documents::preview(const agent::Previ
     const auto scale = static_cast<float>(ask.scale);
     const int width = std::max(1, static_cast<int>(std::ceil(document.width * scale))), height = std::max(1, static_cast<int>(std::ceil(document.height * scale)));
     mrender::raster::Surface surface(width, height);
-    const bool sharp = held_->changing() && document.look.shutter.has_value();  // only a shutter's blur is left out
+    // While it is changed, or its moment is on its way, without the shutter's blur: the one part of a look that costs a
+    // picture many times over.
+    const bool sharp = document.look.shutter.has_value() && (held_->changing() || ask.moving);
     // (One not seen through its look the CPU draws as fast.)
     mlibs::rhi::Device* const device = (*studio)->developed() && held_->device ? held_->device() : nullptr;
     if (auto drawn = (*studio)->render(seconds(ask.time), surface, {.scale = scale, .objects = false, .sharp = sharp, .device = device}); !drawn) return std::unexpected(to_text(drawn.error()));
@@ -1125,6 +1127,13 @@ std::expected<agent::Picture, std::string> Documents::preview(const agent::Previ
     const auto bytes = surface.bytes();  // over the document's opaque background: the same as straight alpha
     picture.bytes.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     return picture;
+}
+
+std::optional<agent::Design::Extent> Documents::extent(std::string_view of) {
+    if (of.empty()) return std::nullopt;
+    const auto studio = held_->studio_of(split(of).document);
+    if (!studio) return std::nullopt;
+    return Extent{std::ceil((*studio)->document().width), std::ceil((*studio)->document().height)};
 }
 
 std::expected<Documents::Drawn, std::string> Documents::drawn(std::string_view of, double time) {

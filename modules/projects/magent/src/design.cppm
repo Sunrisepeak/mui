@@ -179,6 +179,9 @@ struct PreviewAsk {
     double time = 0;     // seconds
     std::string format;  // one of `formats()`; empty: its first
     double scale = 1;    // pixels a unit of the subject's own
+    // Its moment is on its way (played, scrubbed): what makes one picture cost many may be left out, and is told
+    // (`Picture::sharp`); asked again once it stands.
+    bool moving = false;
 };
 // A moment as a picture: its format ("image/x-rgba8", "image/png", "image/svg+xml", a display list's), its size in
 // pixels, and its bytes.
@@ -186,8 +189,8 @@ struct Picture {
     std::string format;
     std::uint32_t width = 0, height = 0;
     std::string bytes;
-    // Drawn while the design was being changed, without the motion blur: asked again once it has stood a moment, the
-    // whole picture.
+    // Drawn while the design was being changed, or its moment moved, without the motion blur: asked again once it has
+    // stood a moment, the whole picture.
     bool sharp = false;
     // Not drawn yet: what is there is the last one drawn, or nothing; ask again.
     bool pending = false;
@@ -281,6 +284,15 @@ public:
     // The formats it draws a picture in, the first its own.
     [[nodiscard]] virtual std::vector<std::string> formats() const { return {}; }
     [[nodiscard]] virtual std::expected<Picture, std::string> preview(const PreviewAsk& ask);
+    // How large the picture of `of` is at scale 1, said without drawing it: a window lays it out before it is drawn. None:
+    // it is known once it is drawn, or nothing is there.
+    struct Extent {
+        double width = 0, height = 0;
+    };
+    [[nodiscard]] virtual std::optional<Extent> extent(std::string_view of) {
+        (void)of;
+        return std::nullopt;
+    }
     // What drew the pixel at (x, y) of the picture of `of` (as `preview` draws it; empty: the subject's own) at `time`,
     // in pixels at scale 1: the node's address, then the addresses of those bearing on it there (a step moving it);
     // empty when nothing did.

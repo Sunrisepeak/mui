@@ -46,9 +46,9 @@ struct Domain {
 // A project's shots as who holds them draws them (`animation`'s documents), each by its address at its own time: a
 // film's moment borrows them (`content`).
 struct Shots {
-    // The shot's picture, `width` × `height`, covering it, what is over left off both sides; none: not one it holds, or
-    // not of that shape.
-    std::function<std::optional<std::expected<meng::agent::Picture, std::string>>(std::string_view shot, double time, std::uint32_t width, std::uint32_t height)> picture;
+    // The shot's picture, `width` × `height`, covering it, what is over left off both sides (`moving`: its moment is on
+    // its way); none: not one it holds, or not of that shape.
+    std::function<std::optional<std::expected<meng::agent::Picture, std::string>>(std::string_view shot, double time, std::uint32_t width, std::uint32_t height, bool moving)> picture;
     // The shot in vectors, for the window's device; an error: it is drawn as its picture.
     std::function<std::expected<editors::Drawing, std::string>(std::string_view shot, double time)> drawing;
 };

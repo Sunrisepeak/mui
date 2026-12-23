@@ -236,6 +236,7 @@ public:
     [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
     [[nodiscard]] std::vector<std::string> formats() const override;
     [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
+    [[nodiscard]] std::optional<Extent> extent(std::string_view of) override;
     // A moment of a document (`of`) as the vectors it is drawn from, for a window that draws them on its own device
     // (Meng Studio's preview): its display list at the document's own size — valid until the next call —, its size and
     // the colour behind it. The same list `preview` rasterises on the CPU.

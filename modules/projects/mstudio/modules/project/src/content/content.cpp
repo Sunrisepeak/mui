@@ -36,9 +36,9 @@ struct ContentDomain final : Plugin {
         : project(std::move(of)), films(project, sources, false), sounds(project, false), written(project, false), shared(std::move(with)),
           directory(agent::documents::directory_of(at)) {
         if (shared)
-            films.borrows([this](std::string_view shot, double time, std::uint32_t width, std::uint32_t height) -> std::optional<std::expected<agent::Picture, std::string>> {
+            films.borrows([this](std::string_view shot, double time, std::uint32_t width, std::uint32_t height, bool moving) -> std::optional<std::expected<agent::Picture, std::string>> {
                 const auto held = shots();
-                return held ? held->picture(shot, time, width, height) : std::nullopt;
+                return held ? held->picture(shot, time, width, height, moving) : std::nullopt;
             });
     }
     // Who draws the project's shots, while there is one.

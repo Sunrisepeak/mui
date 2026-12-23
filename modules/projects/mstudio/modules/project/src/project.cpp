@@ -122,13 +122,13 @@ std::optional<meng::agent::Picture> middle_of(meng::agent::Picture whole, std::u
 
 std::shared_ptr<const Shots> shots_of(hanim::studio::Documents& documents) {
     auto shots = std::make_shared<Shots>();
-    shots->picture = [&documents](std::string_view shot, double time, std::uint32_t width, std::uint32_t height) -> std::optional<std::expected<meng::agent::Picture, std::string>> {
-        const auto stage = documents.drawn(shot, time);
+    shots->picture = [&documents](std::string_view shot, double time, std::uint32_t width, std::uint32_t height, bool moving) -> std::optional<std::expected<meng::agent::Picture, std::string>> {
+        const auto stage = documents.extent(shot);
         if (!stage) return std::nullopt;
         const double wide = stage->width, high = stage->height;
         // Of the film's shape, as a film's own source asks: a pixel or so over is left off.
         if (std::abs(width * high - height * wide) > wide) return std::nullopt;
-        auto picture = documents.preview({.at = std::string(shot), .time = time, .scale = std::max(width / wide, height / high)});
+        auto picture = documents.preview({.at = std::string(shot), .time = time, .scale = std::max(width / wide, height / high), .moving = moving});
         if (!picture) return std::unexpected(picture.error());
         auto middle = middle_of(std::move(*picture), width, height);
         if (!middle) return std::nullopt;

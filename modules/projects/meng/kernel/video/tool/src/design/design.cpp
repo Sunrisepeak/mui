@@ -163,7 +163,7 @@ std::vector<Moment::Shot> shots_of(const code::Project::Now& in, const Export& f
 }
 
 // The film's picture made of its shots as who holds them draws them: none, one of them is not borrowed.
-std::optional<std::expected<agent::Picture, std::string>> of_shots(const Borrowed& borrowed, std::span<const Moment::Shot> shots, const vid::Description& d) {
+std::optional<std::expected<agent::Picture, std::string>> of_shots(const Borrowed& borrowed, std::span<const Moment::Shot> shots, const vid::Description& d, bool moving) {
     if (!borrowed || shots.empty() || std::ranges::any_of(shots, [](const Moment::Shot& one) { return one.address.empty(); })) return std::nullopt;
     const auto width = static_cast<std::uint32_t>(d.width), height = static_cast<std::uint32_t>(d.height);
     const auto view = [](const agent::Picture& picture) {
@@ -172,7 +172,7 @@ std::optional<std::expected<agent::Picture, std::string>> of_shots(const Borrowe
     };
     std::optional<agent::Picture> out;
     for (const Moment::Shot& shot : shots) {
-        auto drawn = borrowed(shot.address, shot.time, width, height);
+        auto drawn = borrowed(shot.address, shot.time, width, height, moving);
         if (!drawn) return std::nullopt;
         if (!*drawn) return std::unexpected(drawn->error());
         if (!out) {
@@ -573,7 +573,7 @@ std::expected<agent::Picture, std::string> Films::preview(const agent::PreviewAs
     d.height = std::max(2, static_cast<std::int32_t>(std::lround(d.height * ask.scale)));
     const std::int64_t index = frame_at(d, ask.time);
     // The project's own shots are drawn by who holds them; anything else is the film's own to draw.
-    if (auto picture = of_shots(held_->borrowed, shots_of(*in, *film, d, index), d)) return std::move(*picture);
+    if (auto picture = of_shots(held_->borrowed, shots_of(*in, *film, d, index), d, ask.moving)) return std::move(*picture);
     // Opened anew whenever the project is evaluated again: a shot's code may change while the film's data does not.
     const std::string key = std::format("{} {} {}", film->address, ask.scale, project_->revision());
     if (!held_->frames || held_->opened != key) {
@@ -590,6 +590,14 @@ std::expected<agent::Picture, std::string> Films::preview(const agent::PreviewAs
     for (std::int32_t row = 0; row < view->height; ++row)
         std::memcpy(out.bytes.data() + static_cast<std::size_t>(row) * view->width * 4, view->rgba + static_cast<std::size_t>(row) * view->stride, static_cast<std::size_t>(view->width) * 4);
     return out;
+}
+
+std::optional<agent::Design::Extent> Films::extent(std::string_view of) {
+    const code::Project::Now* in = project_->now();
+    const auto film = in ? film_of(*in, of) : std::expected<const Export*, std::string>(std::unexpect);
+    const auto held = film ? held_->seen_of(*project_, **film) : std::expected<const vid::Description*, std::string>(std::unexpect);
+    if (!held) return std::nullopt;
+    return Extent{static_cast<double>((*held)->width), static_cast<double>((*held)->height)};
 }
 
 std::expected<std::vector<std::string>, std::string> Films::at(std::string_view of, double x, double y, double time) {

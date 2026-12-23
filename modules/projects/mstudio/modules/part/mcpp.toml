@@ -35,7 +35,7 @@ meng.agent      = { path = "../../../magent" }
 openlifa.openas = "0.2.8"
 mlibs.shape     = { path = "../../../../base/shape" }
 mlibs.geom      = { path = "../../../../base/geom" }
-mlibs.json      = { path = "../../../../base/json" }
+mlibs.json      = { path = "../../../../base/json", features = ["reader"] }
 mlibs.xdef      = { path = "../../../../base/xdef" }  # a snapshot's format checked before it is read
 mlibs.math      = { path = "../../../../base/math" }
 mlibs.utils     = { path = "../../../../base/utils" }  # mlibs.hash: the state's

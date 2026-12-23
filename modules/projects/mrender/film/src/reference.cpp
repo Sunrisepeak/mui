@@ -44,6 +44,7 @@ public:
         scene::extract(scene, world.view, seen_);
         targets_.resize(width_, height_);
         const bool rays = instant.options.shadows || instant.options.reflection_rays > 0 || instant.options.occlusion_rays > 0;
+        trees_.follow(places_.look(world));
         pass_.forget();
         pass_.draw(scene, seen_, world.view, {.meshes = world.meshes, .materials = world.materials, .trees = rays ? trees_.of(world) : std::span<const mlibs::geom::Bvh* const>{}, .textures = world.textures},
                    targets_, instant.options);
@@ -52,7 +53,7 @@ public:
     }
 
     Done points(const Instant& instant) override {
-        last_.points = particle::draw(instant.points, instant.world.view, targets_);
+        last_.points = particle::draw(instant.points, instant.world.view, targets_, instant.moment);
         return {};
     }
 
@@ -116,28 +117,7 @@ public:
 
     Done develop(const Develop& how, mlibs::rhi::Texture) override {
         std::vector<Vec3>& light = kept_ ? sum_ : targets_.light;
-        if (how.vignette > 0)
-            over_rows(0, height_, [&](int y) {
-                for (int x = 0; x < width_; ++x) {
-                    const float across = 2 * (static_cast<float>(x) + 0.5f) / static_cast<float>(width_) - 1, down = 2 * (static_cast<float>(y) + 0.5f) / static_cast<float>(height_) - 1;
-                    const float far = (across * across + down * down) / 2;
-                    Vec3& pixel = light[static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x)];
-                    pixel = pixel * (1 - how.vignette * far * far * (3 - 2 * far));
-                }
-            });
-        if (how.wide && how.bloom.radius > 0) {
-            const std::vector<Vec3> sharp = light;
-            for (const auto& [wide, share] : {std::pair{0.35f, 0.5f}, std::pair{1.0f, 0.32f}, std::pair{2.8f, 0.18f}}) {
-                glow_.gather(sharp, width_, height_, {.threshold = how.bloom.threshold, .radius = how.bloom.radius * wide, .strength = 1});
-                const auto spread = glow_.spread();
-                const float strength = how.bloom.strength * share;
-                if (spread.size() == light.size())
-                    for (std::size_t pixel = 0; pixel < light.size(); ++pixel) light[pixel] = light[pixel] + spread[pixel] * strength;
-            }
-        }
-        mesh::graded(light, how.grade);
-        mesh::grained(light, width_, height_, how.grain, how.frame);
-        last_.bright = glow_.show(light, width_, height_, how.wide ? mesh::Bloom{} : how.bloom, shown_, how.tone).bright;
+        last_.bright = glow_.show(light, width_, height_, how, shown_).bright;
         return {};
     }
 
@@ -158,6 +138,7 @@ private:
     scene::Extracted          seen_;
     mesh::Pass                pass_;
     mesh::Targets             targets_;  // the instant's light, and what drew it
+    Places                    places_;
     Trees                     trees_;
     CpuRenderer               renderer_;
     raster::Surface           over_;     // a plane, before it is laid

@@ -1154,6 +1154,9 @@ void Runtime::request_frame() { impl_->frame_requested = true; }
 void Runtime::scroll_into_view(NodeId node) {
     if (impl_->alive(node)) (void)impl_->perform(node, "scroll_into_view", {}, true);
 }
+void Runtime::scroll_into_view(NodeId node, const Rect& part) {
+    if (impl_->alive(node)) impl_->reveal(node, false, part);
+}
 std::vector<TextLineBox> text_line_boxes(const mlibs::text::Paragraph& paragraph, Point origin) {
     std::vector<TextLineBox> out;
     out.reserve(paragraph.lines().size());
@@ -1442,6 +1445,9 @@ void Runtime::agent_link_changed(AgentLink link) {
 }
 
 const meng::agent::Presence* Runtime::presence() const noexcept { return impl_->kernel_books.presence.get(); }
+meng::agent::Acts* Runtime::acts() const noexcept { return impl_->kernel_books.acts.get(); }
+std::vector<Rect> Runtime::foreseen(std::uint64_t act) const { return impl_->kernel_books.foreseen ? impl_->kernel_books.foreseen(act) : std::vector<Rect>{}; }
+bool Runtime::less_motion() const { return impl_->reduce_motion || impl_->motion_now() != MotionLevel::full; }
 std::string_view Runtime::window_person() const noexcept { return impl_->kernel_books.person; }
 
 void Runtime::follow_presence(NodeId node, bool follow) {

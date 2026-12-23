@@ -510,7 +510,7 @@ struct Runtime::Impl {
     bool                                  agent_players = false;
     std::vector<meng::agent::Subject*>   subjects;  // beside the interface, for agents (Services::add_subject)
     Runtime::KernelBooks                 kernel_books{std::make_shared<meng::agent::Facts>(), std::make_shared<meng::agent::Changes>(),
-                                                      std::make_shared<meng::agent::Claims>(), nullptr, nullptr, std::make_shared<meng::agent::Annotations>(), nullptr, nullptr, std::make_shared<meng::agent::Presence>()};
+                                                      std::make_shared<meng::agent::Claims>(), nullptr, nullptr, std::make_shared<meng::agent::Annotations>(), nullptr, nullptr, std::make_shared<meng::agent::Presence>(), std::make_shared<meng::agent::Acts>()};
     struct ShownPicture {
         std::uint32_t                                                 handle = 0;
         std::function<std::optional<mrender::raster::ImageView>()>    pixels;   // or
@@ -1033,7 +1033,7 @@ struct Runtime::Impl {
         std::vector<Inverse> undo;
     };
     Envelope perform(NodeId id, std::string_view action, const Invocation& call, bool command, Outcome* out = nullptr);
-    void     reveal(NodeId id, bool at_start);
+    void     reveal(NodeId id, bool at_start, std::optional<Rect> part = std::nullopt);  // `part` of it, in its coordinates
     Envelope perform_item(NodeId holder, std::string_view key, std::string_view action, const Invocation& call, Outcome* out = nullptr);
     [[nodiscard]] spec::SemanticNode semantics(NodeId id) const;
     [[nodiscard]] Runtime::SemanticGeometry semantic_geometry(NodeId id) const;

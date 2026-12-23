@@ -30,7 +30,7 @@ export default defineOps({
         { name: "speed", type: "integer", doc: "WebM: libvpx's speed, 0 (smallest) … 9 (fastest) (default 5)", optional: true },
         { name: "realtime", type: "bool", doc: "WebM: libvpx's real-time mode", optional: true },
         { name: "lossless", type: "bool", doc: "WebM: every Y'CbCr sample kept", optional: true },
-        { name: "threads", type: "integer", doc: "WebM: encoder threads (1, the default, gives the same bytes everywhere)", optional: true },
+        { name: "threads", type: "integer", doc: "WebM: how many threads encode the pictures (nine cores in ten by default): the same bytes however many", optional: true },
         { name: "audio-bitrate", type: "integer", doc: "WebM: Opus kbps (default 128)", optional: true },
         { name: "device", type: "string", doc: "what draws an animation seen through its look (bloom, a shutter, points of light): auto (the default: the graphics card, or the CPU where there is none; the answer's `drawn_on` says which), gpu, or cpu (many times slower, the same bytes on every machine)", optional: true, values: ["auto", "gpu", "cpu"] },
       ],

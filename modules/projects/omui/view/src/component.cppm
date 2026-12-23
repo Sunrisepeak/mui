@@ -358,6 +358,8 @@ public:
     // The page's time stands still (a time tool paused it): what animates on
     // its own waits for retimed() rather than asking for frames.
     [[nodiscard]] virtual bool time_paused() const { return false; }
+    // The person here, or the host, wants less motion: what a component draws over time by itself stands still.
+    [[nodiscard]] virtual bool less_motion() const { return false; }
     [[nodiscard]] virtual Rect bounds(NodeId node) const = 0;        // window coordinates
     // Where it is drawn now (window coordinates): its box under its own
     // transform — a translate, a scale, a spring moving it — this frame.
@@ -438,6 +440,8 @@ public:
     }
     virtual void close_web(std::uint64_t page) { (void)page; }
     virtual void scroll_into_view(NodeId node) = 0;
+    // The same for one part of a node (in its coordinates): a line of a long text, a row of a list drawn whole.
+    virtual void scroll_into_view(NodeId node, const Rect& part) { (void)part, scroll_into_view(node); }
     // So that the node starts at the top of its view, as far as the view
     // scrolls (a document's anchor followed: its section read from the top).
     virtual void scroll_to_start(NodeId node) { scroll_into_view(node); }
@@ -498,6 +502,11 @@ public:
     // window's sessions, what their marks are drawn from (an address of subject `ui` is a node's path, a place is in
     // that node's own box). While followed, the node is drawn again when anyone's changes.
     [[nodiscard]] virtual const meng::agent::Presence* presence() const noexcept { return nullptr; }
+    // What each participant did, as it is done (meng.agent:acts, D-434): what shows their acts follows it (`on_act`).
+    [[nodiscard]] virtual meng::agent::Acts* acts() const noexcept { return nullptr; }
+    // Of work played again (a film's, whose next act is on record): where an act's places will be once it is done, in
+    // window coordinates, as a first run of the same work saw them. In a window at work no one knows: empty.
+    [[nodiscard]] virtual std::vector<Rect> foreseen(std::uint64_t act) const { return (void)act, std::vector<Rect>{}; }
     // The person at this window as the books name them, where an application said ("": only the devices' own name).
     [[nodiscard]] virtual std::string_view window_person() const noexcept { return {}; }
     virtual void follow_presence(NodeId node, bool follow) { (void)node, (void)follow; }

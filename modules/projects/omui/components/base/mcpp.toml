@@ -60,7 +60,7 @@ features = ["palette"]
 palette = { sources = ["src/palette/*.cppm", "src/palette/*.cpp"] }
 
 [feature-deps.palette]
-mlibs.json          = { path = "../../../../base/json" }
+mlibs.json          = { path = "../../../../base/json", features = ["reader"] }
 mlibs.xdef          = { path = "../../../../base/xdef" }  # a snapshot's format checked first (D-209)
 "meng.agent.control" = { path = "../../../magent/modules/control" }
 openlifa.openas     = "0.2.8"
@@ -78,5 +78,7 @@ mrender.text = { path = "../../../mrender/text" }
 omui.host.headless = { path = "../../host/headless" }
 # platform_styles_test: the platform packs (fluent, cupertino, material) over the components.
 omui.theme = { path = "../../theme" }
+# acts_strips_test: its strips beside the kept picture's.
+mlibs.image = { path = "../../../../base/image" }
 # window_test: the window's strings in every language.
 mlibs.i18n.cldr = { path = "../../../../content/i18n/cldr" }

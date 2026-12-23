@@ -71,17 +71,9 @@ namespace omui {
   void register_canvas_kit();
 }
 == omui.ui.canvas.kit:declarative
+export import mlibs.json;
 namespace omui::world {
-  struct BehaviorProblem {
-    std::string file;
-    int line = 0;
-    int column = 0;
-    std::string message;
-    std::string hint;
-    std::string pointer;
-    [[nodiscard]] std::string text() const;
-  };
-  using BehaviorProblems = std::vector<BehaviorProblem>;
+  using BehaviorProblems = std::vector<mlibs::json::Problem>;
   [[nodiscard]] std::expected<std::vector<std::string>, BehaviorProblems> load_behaviors(std::string_view text, std::string_view file = "<behaviour>");
   [[nodiscard]] std::expected<std::vector<std::string>, BehaviorProblems> load_behavior_file(const std::filesystem::path& file);
   [[nodiscard]] std::expected<std::vector<std::string>, BehaviorProblems> check_behaviors(std::string_view text, std::string_view file = "<behaviour>");

@@ -24,6 +24,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 [package.metadata.openmui]
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "library: sound synthesised and mixed for games, films and interfaces"
+reexports = ["mlibs.json"]  # what its interface re-exports (lint module-closure): the problems a reader answers with
 kind = "runtime"
 
 # The declared data kinds this package owns (mlibs.xdef registry, D-209): what music and sounds made in code give.
@@ -68,7 +69,7 @@ mlibs.geom = { path = "../../../../base/geom" }
 mlibs.math = { path = "../../../../base/math" }
 mlibs.signal = { path = "../../../../base/signal" }  # WAV files read and written (one reader: Meng Studio imports with it)
 mlibs.utils = { path = "../../../../base/utils" }
-mlibs.json = { path = "../../../../base/json" }
+mlibs.json = { path = "../../../../base/json", features = ["reader"] }
 mlibs.xdef = { path = "../../../../base/xdef" }  # a snapshot's format checked first (D-209)
 nlohmann.json       = "3.12.0"
 # omui-music's command line (the tool target).

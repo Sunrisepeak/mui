@@ -3,17 +3,25 @@ export import :picture;
 namespace mrender::film {
   class Film {
     Film();
+    [[nodiscard]] static std::expected<Film, std::string> on(mlibs::rhi::Device& device, const Settings& settings = {…});
     Film(Film&& other) noexcept;
     Film& operator=(Film&& other) noexcept;
     ~Film();
+    [[nodiscard]] static mlibs::rhi::ShaderFormats shader_formats() noexcept;
     [[nodiscard]] Done begin(int width, int height);
     [[nodiscard]] Done expose(const Instant& instant, float weight = 1);
-    [[nodiscard]] Done develop(const Develop& how = {…});
+    [[nodiscard]] Done develop(const Develop& how = {…}, mlibs::rhi::Texture onto = {…});
     [[nodiscard]] Done copy(raster::Surface& picture);
     [[nodiscard]] mlibs::rhi::Texture texture() const noexcept;
     [[nodiscard]] const mesh::Targets* targets() const noexcept;
     [[nodiscard]] const Told& last() const noexcept;
   };
+}
+== mrender.film.cts
+namespace mrender::film::cts {
+  [[nodiscard]] mlibs::rhi::ShaderFormats shader_formats();
+  [[nodiscard]] std::vector<std::string> cases();
+  void declare(mlibs::rhi::Device& device, mlibs::cts::Against who = {…}, std::source_location at = std::source_location::current());
 }
 == mrender.film:picture
 export import mlibs.rhi;
@@ -51,28 +59,22 @@ namespace mrender::film {
     float scale = 1;
     float gives = 0;
   };
-  struct Air {
-    std::optional<Vec3> edges;
-    float clear = 0, fade = 0;
-    float nearest = 0.05f, farthest = 200;
-  };
   struct Instant {
-    Air air;
     mesh::Options options;
     World world;
     std::span<const particle::Batch> points;
+    std::optional<particle::Moment> moment;
     std::span<const Halo> halos;
     std::span<const Plane> planes;
     std::span<const Lamp> lamps;
   };
-  struct Develop {
-    mesh::Bloom bloom;
-    bool wide = false;
-    float vignette = 0;
-    mesh::Grade grade;
-    float grain = 0;
-    std::uint64_t frame = 0;
-    mesh::Tone tone;
+  using mesh::Develop;
+  struct Settings {
+    bool rays = true;
+    std::uint32_t sun_map = 2048;
+    float sun_distance = 40;
+    std::uint32_t lamp_map = 512;
+    std::uint32_t lamps = 4;
   };
   struct Told {
     std::uint32_t instants = 0;

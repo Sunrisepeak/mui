@@ -196,6 +196,21 @@ static UTest cases{"studio.world", [] {
         expect(fatal(made->render(seconds(0.5), surface, {.scale = 1, .objects = true}).has_value()));
         const auto hit = made->world_at(100 + 10, 100);
         expect(hit.has_value() && hit->node == "sign" && std::ranges::contains(hit->channels, std::string("node.translation"))) << (hit ? hit->node : "nothing");
+        // One that glows gives off light of its colour from all of its file, in the dark too, and in the colour a step gives it.
+        auto dark = hanim::document::read(R"({"version": 1, "size": [200, 200], "background": "#000000", "objects": [],
+            "world": {"camera": {"at": [0, 0.5, 3], "look": [0, 0.5, 0]}, "light": {"toward": [0, 0, -1], "strength": 0}, "ambient": "#000000",
+                "nodes": [{"id": "sign", "mesh": {"gltf": "square.gltf"}, "color": "#ff0000", "glow": 0.5}]},
+            "program": {"do": "color3_to", "node": "sign", "to": "#0000ff", "duration": 1, "ease": "linear"}})", studio::extensions());
+        expect(fatal(dark.has_value())) << (dark ? "" : hanim::document::to_text(dark.error()));
+        dark->directory = directory;
+        auto glowing = studio::Studio::open(*dark);
+        expect(fatal(glowing.has_value())) << (glowing ? "" : hanim::document::to_text(glowing.error()));
+        const auto middle = [&](double at) {
+            expect(fatal(glowing->render(seconds(at), surface).has_value()));
+            return surface.at(100, 100);
+        };
+        const auto first = middle(0), last = middle(1);
+        expect(first.r > 100 && first.g < 5 && first.b < 5 && last.b > 100 && last.r < 5) << first.r << first.g << first.b << "then" << last.r << last.g << last.b;
         document->directory = temp_dir() / "nowhere";
         const auto missing = studio::Studio::open(*document);
         expect(!missing && hanim::document::to_text(missing.error()).contains("/world/nodes/0/mesh")) << (missing ? "opened" : hanim::document::to_text(missing.error()));

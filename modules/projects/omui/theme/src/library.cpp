@@ -85,6 +85,11 @@ std::expected<void, ThemeFailure> layer_onto(const Layer& l, Theme& t, bool over
         if (patch.edge) style.figure.edge = *patch.edge;
         if (patch.edge_color) style.figure.edge_color = *patch.edge_color;
     }
+    if (!l.acts.is_null())
+        if (const auto put = put_acts(t, l.acts); !put) {
+            const ActsProblem& first = put.error().front();
+            return std::unexpected(ThemeFailure{ThemeError::unknown_token, std::format("`{}` shows acts as nothing can: {}: {}", l.name, first.pointer, first.message), l.file});
+        }
     return set(t.text, "text style", l.text, [](TextToken& to, const TextPatch& p) {
         if (p.size) to.size = *p.size;
         if (p.weight) to.weight = *p.weight;
@@ -348,6 +353,7 @@ std::string write_style(const Style& st) {
         if (!figure.map()->empty()) out.set("figure", std::move(figure));
         return out;
     });
+    if (!t.acts.is_null()) style.set("acts", t.acts);
     section("spacing", t.spacing, [](float v) { return number(v); });
     section("radius", t.radius, [](float v) { return number(v); });
     section("shadows", t.shadows, [](const ShadowToken& sh) {

@@ -69,7 +69,7 @@ namespace meng::matter::lab {
 namespace meng::matter::lab {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_describe{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_lab_read{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_lab_edit{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_lab_edit{…};
   inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_lab_material{…};
   inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_lab_law{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_lab_try{…};

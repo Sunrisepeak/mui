@@ -3,7 +3,7 @@
 module hanim.machine;
 
 import std;
-import mlibs.json;
+import mlibs.json.reader;
 import mlibs.xdef;
 import mlibs.statechart.json;
 
@@ -19,39 +19,40 @@ constexpr std::array<std::string_view, 2> transition_keys{"fade", "ease"};
 constexpr std::string_view shape = R"({ "$format": "machine@1", "machine": { "states": [ … ], "transitions": [ … ], … } })";
 constexpr std::string_view ease_forms = "a name (smoothstep, out_cubic), cubic-bezier(0.2, 0, 0, 1) or steps(4, jump-end)";
 
-struct Reader {
+// The shared reader's checks (mlibs.json.reader) and hanim's own rules; the first problem is the answer.
+struct Reading : mlibs::json::Reader {
+    explicit Reading(const mlibs::json::Document& document) : mlibs::json::Reader(document), document(document) {}
+
     const mlibs::json::Document& document;
     const sc::Chart*             chart = nullptr;
     File                         out;
     std::map<std::string, std::uint32_t, std::less<>> source_index;
     bool                         sources_given = false;
 
-    [[nodiscard]] Error problem(const Node& at, std::string message, std::string hint = {}) const {
-        return Error{Errc::format, document.problem(at, std::move(message), std::move(hint)).text(), at.pointer()};
+    [[nodiscard]] Error first() const { return Error{Errc::format, problems.front().text(), problems.front().at}; }
+    [[nodiscard]] Error problem(const Node& at, std::string message, std::string hint = {}) {
+        say(at, std::move(message), std::move(hint));
+        return first();
     }
-    [[nodiscard]] std::optional<Error> keys(const Node& object, std::initializer_list<std::string_view> allowed, std::string_view what) const {
-        if (!object.is_object()) return problem(object, std::format("{} is an object", what));
-        for (const auto& [key, value] : object.members())
-            if (!std::ranges::contains(allowed, key)) {
-                std::string listed;
-                for (const auto name : allowed) listed += std::format("{}`{}`", listed.empty() ? "" : ", ", name);
-                return problem(value, std::format("`{}` is not a key of {}", key, what), std::format("its keys are {}", listed));
-            }
+    // An object of these keys and no other.
+    [[nodiscard]] std::optional<Error> keys(const Node& at, std::initializer_list<std::string_view> allowed, std::string_view what) {
+        object(at, allowed, what);
+        if (!problems.empty()) return first();
         return std::nullopt;
     }
-    [[nodiscard]] std::expected<double, Error> seconds_of(const Node& node, std::string_view what, bool positive = false) const {
+    [[nodiscard]] std::expected<double, Error> seconds_of(const Node& node, std::string_view what, bool positive = false) {
         const auto value = node.number();
         if (!value || !std::isfinite(*value) || *value < 0 || (positive && *value == 0))
             return std::unexpected(problem(node, std::format("{} is seconds, {}", what, positive ? "more than zero" : "zero or more")));
         return *value;
     }
-    [[nodiscard]] std::expected<Ease, Error> ease_of(const Node& node) const {
+    [[nodiscard]] std::expected<Ease, Error> ease_of(const Node& node) {
         const auto text = node.text();
         const auto parsed = text ? parse_ease(*text) : std::nullopt;
         if (!parsed || !parsed->valid()) return std::unexpected(problem(node, "not an ease", std::string(ease_forms)));
         return *parsed;
     }
-    [[nodiscard]] std::expected<Blend, Error> blend_of(const Node& node, Blend out_blend) const {
+    [[nodiscard]] std::expected<Blend, Error> blend_of(const Node& node, Blend out_blend) {
         if (const Node fade = node["fade"]) {
             const auto value = seconds_of(fade, "a fade");
             if (!value) return std::unexpected(value.error());
@@ -64,13 +65,13 @@ struct Reader {
         }
         return out_blend;
     }
-    [[nodiscard]] std::expected<sc::StateId, Error> state_named(const Node& node, std::string_view what) const {
+    [[nodiscard]] std::expected<sc::StateId, Error> state_named(const Node& node, std::string_view what) {
         const auto name = node.text();
         const auto state = name ? chart->state(*name) : std::nullopt;
         if (!state) return std::unexpected(problem(node, std::format("{} is not a state of the chart", what), "name one of `states`"));
         return *state;
     }
-    [[nodiscard]] std::expected<sc::InputId, Error> input_named(const Node& node, std::string_view what) const {
+    [[nodiscard]] std::expected<sc::InputId, Error> input_named(const Node& node, std::string_view what) {
         const auto name = node.text();
         const auto input = name ? chart->input(*name) : std::nullopt;
         if (!input) return std::unexpected(problem(node, std::format("{} is not an input of the chart", what), "name one of `inputs`"));
@@ -118,7 +119,7 @@ struct Reader {
         return std::nullopt;
     }
 
-    std::expected<Map, Error> map_of(const Node& node) const {
+    std::expected<Map, Error> map_of(const Node& node) {
         if (auto wrong = keys(node, {"from", "to", "ease", "clamp"}, "a map")) return std::unexpected(std::move(*wrong));
         Map map{.kind = Map::Kind::range};
         for (const auto& [key, ends] : {std::pair{"from", std::pair{&map.from0, &map.from1}}, std::pair{"to", std::pair{&map.to0, &map.to1}}}) {
@@ -144,10 +145,11 @@ struct Reader {
     }
 
     std::expected<File, Error> read(const Node& section) {
-        if (const Node list = section["sources"]) {
-            if (!list.is_array()) return std::unexpected(problem(list, "`sources` is a list of names"));
+        if (const Node given = section["sources"]) {
             sources_given = true;
-            for (const Node& item : list.items()) {
+            const auto items = list(given, "`sources`");
+            if (!problems.empty()) return std::unexpected(first());
+            for (const Node& item : items) {
                 const auto name = item.text();
                 if (!name || name->empty()) return std::unexpected(problem(item, "a source is its name, a text"));
                 if (!source_index.emplace(*name, static_cast<std::uint32_t>(out.sources.size())).second)
@@ -177,8 +179,9 @@ struct Reader {
             description->blends[index] = *value;
         }
         if (const Node layers = section["layers"]) {
-            if (!layers.is_array()) return std::unexpected(problem(layers, "`layers` is a list of compound states", "[\"legs\", \"arms\"]"));
-            for (const Node& item : layers.items()) {
+            const auto items = list(layers, "`layers`", "[\"legs\", \"arms\"]");
+            if (!problems.empty()) return std::unexpected(first());
+            for (const Node& item : items) {
                 auto state = state_named(item, "a layer");
                 if (!state) return std::unexpected(state.error());
                 if (chart->kind(*state) != sc::StateKind::compound)
@@ -187,8 +190,9 @@ struct Reader {
             }
         }
         if (const Node bindings = section["bindings"]) {
-            if (!bindings.is_array()) return std::unexpected(problem(bindings, "`bindings` is a list"));
-            for (const Node& item : bindings.items()) {
+            const auto items = list(bindings, "`bindings`");
+            if (!problems.empty()) return std::unexpected(first());
+            for (const Node& item : items) {
                 if (auto wrong = keys(item, {"property", "input", "map", "both_ways"}, "a binding")) return std::unexpected(std::move(*wrong));
                 Binding binding;
                 const auto property = item["property"].text();
@@ -210,8 +214,9 @@ struct Reader {
             }
         }
         if (const Node trial = section["trial"]) {
-            if (!trial.is_array()) return std::unexpected(problem(trial, "`trial` is a list of writes", R"([{ "at": 0.5, "set": "hovered", "value": true }])"));
-            for (const Node& item : trial.items()) {
+            const auto items = list(trial, "`trial`", R"([{ "at": 0.5, "set": "hovered", "value": true }])");
+            if (!problems.empty()) return std::unexpected(first());
+            for (const Node& item : items) {
                 if (auto wrong = keys(item, {"at", "set", "value", "fire", "send"}, "a write")) return std::unexpected(std::move(*wrong));
                 const auto at = seconds_of(item["at"] ? item["at"] : item, "a write's `at`");
                 if (!at) return std::unexpected(at.error());
@@ -276,7 +281,7 @@ void advance_to(Machine& machine, seconds to) {
 std::expected<File, Error> read(std::string_view text, std::string_view file) {
     auto document = mlibs::json::Document::parse(text, std::string(file));
     if (!document) return std::unexpected(Error{Errc::format, document.error().text(), document.error().at});
-    Reader reader{.document = *document};
+    Reading reader(*document);
     const Node root = document->root();
     // A reader's first check (D-209): the snapshot names its format.
     if (const auto wrong = mlibs::xdef::format_problem(root["$format"].text(), "machine", 1))

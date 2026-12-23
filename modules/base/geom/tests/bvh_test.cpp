@@ -39,6 +39,44 @@ std::uint64_t bits(const geom::Bvh& tree) {
 }  // namespace
 
 static UTest cases{"geom.bvh", [] {
+    "a tree refitted over things that moved holds them where they are, and is met as a tree made again is; one of other things it is not"_test = [] {
+        auto boxes = scattered(1000, 7);
+        geom::Bvh tree = geom::bvh_of(boxes);
+        const std::uint64_t before = bits(tree);
+        expect(geom::refit(tree, boxes) && eq(bits(tree), before)) << "nothing moved: the same tree";
+        const auto moved = scattered(1000, 8);
+        for (std::size_t index = 0; index < boxes.size(); ++index) {
+            const Vec3 by = (moved[index].low - Vec3{50, 50, 50}) * 0.05f;
+            boxes[index] = {boxes[index].low + by, boxes[index].high + by};
+        }
+        expect(geom::refit(tree, boxes));
+        const auto held = geom::check(tree, boxes);
+        expect(held.has_value()) << (held ? "" : held.error());
+        const geom::Bvh again = geom::bvh_of(boxes);
+        math::SplitMix64 random{5};
+        for (int asked = 0; asked < 200; ++asked) {
+            const Vec3 from{unit(random) * 100.0f, unit(random) * 100.0f, unit(random) * 100.0f};
+            const geom::Box3 region{from, from + Vec3{4, 4, 4}};
+            std::vector<std::uint32_t> one, other;
+            geom::each_within(tree, region, [&](std::uint32_t thing) { if (geom::overlap(boxes[thing], region)) one.push_back(thing); return true; });
+            geom::each_within(again, region, [&](std::uint32_t thing) { if (geom::overlap(boxes[thing], region)) other.push_back(thing); return true; });
+            std::ranges::sort(one), std::ranges::sort(other);
+            expect(one == other);
+        }
+        // A mesh's: its corners moved, the ray that met the ball where it was meets it where it is.
+        geom::Mesh ball = geom::sphere(1.0f, 32, 16);
+        geom::Bvh of_ball = geom::bvh_of(ball);
+        for (Vec3& corner : ball.positions) corner = corner * 1.5f + Vec3{3, 0, 0};
+        expect(geom::refit(of_ball, ball));
+        const auto met = geom::meet({.from = {3, 0, 10}, .along = {0, 0, -1}}, ball, of_ball);
+        expect(met.has_value() && lt(std::abs(met->distance - 8.5f), 0.02f)) << (met ? met->distance : -1.0f);
+        // Not a tree of so many things: left as it was.
+        const std::uint64_t kept = bits(tree);
+        expect(!geom::refit(tree, std::span(boxes).first(999)) && eq(bits(tree), kept));
+        geom::Bvh none;
+        expect(!geom::refit(none, boxes));
+    };
+
     "a tree made a part at a time is the tree made at once, node for node, however the parts are cut"_test = [] {
         const auto boxes = scattered(1000, 7);
         const geom::Bvh whole = geom::bvh_of(boxes);

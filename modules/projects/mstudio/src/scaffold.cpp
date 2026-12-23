@@ -3,9 +3,8 @@ module mstudio;
 
 import std;
 import openas;
-import mlibs.json;
+import mlibs.json.reader;
 import mlibs.xdef;
-import mlibs.names;
 import mcpplibs.os;
 import mlibs.quote;
 
@@ -261,51 +260,42 @@ std::expected<std::vector<std::filesystem::path>, std::string> write_plugin(cons
     return written;
 }
 
-std::expected<PluginCases, std::vector<Problem>> read_cases(std::string_view snapshot, std::string_view file) {
+std::expected<PluginCases, std::vector<mlibs::json::Problem>> read_cases(std::string_view snapshot, std::string_view file) {
     auto document = mlibs::json::Document::parse(snapshot, std::string(file));
-    if (!document) {
-        const auto& failure = document.error();
-        return std::unexpected(std::vector<Problem>{{.pointer = failure.at, .text = failure.message, .hint = failure.hint, .line = failure.line, .column = failure.column}});
-    }
-    std::vector<Problem> problems;
-    const auto add = [&](const mlibs::json::Node& at, std::string text, std::string hint = {}) {
-        const auto said = document->problem(at, std::move(text), std::move(hint));
-        problems.push_back({.pointer = said.at, .text = said.message, .hint = said.hint, .line = said.line, .column = said.column});
-    };
+    if (!document) return std::unexpected(std::vector<mlibs::json::Problem>{document.error()});
+    mlibs::json::Reader read(*document);
     const auto root = document->root();
     if (const auto wrong = mlibs::xdef::format_problem(root["$format"].text(), "cases", 1)) {
-        add(root, *wrong, "export default defineCases({ cases: [ … ] }) from \"mstudio/define\"");
-        return std::unexpected(std::move(problems));
+        read.say(root, *wrong, "export default defineCases({ cases: [ … ] }) from \"mstudio/define\"");
+        return std::unexpected(std::move(read.problems));
     }
     const auto body = root["cases"];
     PluginCases out;
-    for (const auto& [key, value] : body.members())
-        if (key != "design" && key != "cases") add(value, "no field of a plugin's cases", mlibs::names::nearest(key, std::to_array<std::string_view>({"design", "cases"})));
+    read.object(body, {"design", "cases"}, "a plugin's cases");
     if (const auto design = body["design"]) {
         out.address = design["address"].text().value_or("");
         out.property = design["property"].text().value_or("");
         out.value = design["value"] ? design["value"].dump() : std::string();
         if (out.address.empty() || out.property.empty() || out.value.empty())
-            add(design, "a design's probe names a node, one of its properties and a value", "design: { address: \"welcome\", property: \"text\", value: \"Changed\" }");
+            read.say(design, "a design's probe names a node, one of its properties and a value", "design: { address: \"welcome\", property: \"text\", value: \"Changed\" }");
     }
-    if (!body["cases"].is_array()) add(body["cases"], "its cases are a list", "cases: [{ name: \"…\", steps: [{ ask: { op: \"…\" } }] }]");
+    if (!body["cases"].is_array()) read.say(body["cases"], "its cases are a list", "cases: [{ name: \"…\", steps: [{ ask: { op: \"…\" } }] }]");
     for (const auto& each : body["cases"].items()) {
         PluginCase made{.name = each["name"].text().value_or(""), .steps = {}};
-        if (made.name.empty()) add(each["name"], "a case has a name");
-        if (!each["steps"].is_array() || each["steps"].size() == 0) add(each["steps"], "a case has steps");
+        if (made.name.empty()) read.say(each["name"], "a case has a name");
+        if (!each["steps"].is_array() || each["steps"].size() == 0) read.say(each["steps"], "a case has steps");
         for (const auto& step : each["steps"].items()) {
-            for (const auto& [key, value] : step.members())
-                if (key != "ask" && key != "gives" && key != "fails") add(value, "no field of a step", mlibs::names::nearest(key, std::to_array<std::string_view>({"ask", "gives", "fails"})));
-            if (!step["ask"].is_object() || !step["ask"]["op"].is_string()) add(step["ask"], "a step asks a request: an object with its `op`");
+            read.object(step, {"ask", "gives", "fails"}, "a step");
+            if (!step["ask"].is_object() || !step["ask"]["op"].is_string()) read.say(step["ask"], "a step asks a request: an object with its `op`");
             made.steps.push_back({.ask = step["ask"].dump(), .gives = step["gives"] ? step["gives"].dump() : std::string(), .fails = step["fails"].text().value_or("")});
         }
         out.cases.push_back(std::move(made));
     }
-    if (!problems.empty()) return std::unexpected(std::move(problems));
+    if (!read.problems.empty()) return std::unexpected(std::move(read.problems));
     return out;
 }
 
-std::expected<PluginCases, std::vector<Problem>> load_cases(const std::filesystem::path& file) {
+std::expected<PluginCases, std::vector<mlibs::json::Problem>> load_cases(const std::filesystem::path& file) {
     auto snapshot = declared_snapshot(file, "cases");
     if (!snapshot) return std::unexpected(std::move(snapshot.error()));
     return read_cases(*snapshot, mcpplibs::os::fs::generic_utf8(file));

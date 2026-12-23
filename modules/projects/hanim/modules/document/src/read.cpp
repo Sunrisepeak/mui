@@ -5,6 +5,7 @@ module hanim.document;
 
 import std;
 import mlibs.geom;
+import mlibs.json;
 import nlohmann.json;
 
 namespace hanim::document {
@@ -12,41 +13,6 @@ namespace hanim::document {
 namespace {
 
 using Json = nlohmann::json;
-
-// A SAX reader that only notes where the syntax breaks.
-struct SyntaxProbe {
-    std::optional<std::size_t> at;
-    bool null() { return true; }
-    bool boolean(bool) { return true; }
-    bool number_integer(Json::number_integer_t) { return true; }
-    bool number_unsigned(Json::number_unsigned_t) { return true; }
-    bool number_float(Json::number_float_t, const std::string&) { return true; }
-    bool string(std::string&) { return true; }
-    bool binary(Json::binary_t&) { return true; }
-    bool start_object(std::size_t) { return true; }
-    bool key(std::string&) { return true; }
-    bool end_object() { return true; }
-    bool start_array(std::size_t) { return true; }
-    bool end_array() { return true; }
-    template <class Exception>
-    bool parse_error(std::size_t position, const std::string&, const Exception&) {
-        at = position;
-        return false;
-    }
-};
-
-std::string line_and_column(std::string_view text, std::size_t offset) {
-    std::size_t line = 1, column = 1;
-    for (std::size_t index = 0; index < std::min(offset, text.size()); ++index) {
-        if (text[index] == '\n') {
-            ++line;
-            column = 1;
-        } else {
-            ++column;
-        }
-    }
-    return std::format("line {}, column {}", line, column);
-}
 
 constexpr std::array step_names{
     std::pair{StepKind::sequence, std::string_view("sequence")}, std::pair{StepKind::parallel, std::string_view("parallel")},
@@ -104,6 +70,7 @@ std::size_t pictures_of(const Document& document) {
 constexpr double degrees = std::numbers::pi / 180;
 
 // The document's checker: each read notes what is wrong where it is.
+// Not on mlibs.json's Reader: these sentences are the format's own and the order of the problems is part of its result.
 class Reader {
 public:
     const Extensions& extensions;
@@ -1762,11 +1729,13 @@ void painted_or_cuts(Reader& reader, const std::vector<ObjectSpec>& objects) {
 }
 
 std::expected<Document, Problems> read_at(std::string_view text, const Extensions& extensions, int nesting) {
-    SyntaxProbe probe;
-    if (!Json::sax_parse(text, &probe) || probe.at) {
-        return std::unexpected(Problems{{line_and_column(text, probe.at.value_or(text.size())), "the JSON breaks here"}});
-    }
     Json root = Json::parse(text, nullptr, false);
+    if (root.is_discarded()) {
+        // Where the syntax breaks is mlibs.json's to say.
+        const auto parsed = mlibs::json::Document::parse(text, {});
+        const std::string where = parsed ? std::string() : std::format("line {}, column {}", parsed.error().line, parsed.error().column);
+        return std::unexpected(Problems{{where, "the JSON breaks here"}});
+    }
     Reader reader{extensions};
     reader.nesting = nesting;
     // What `animation({…})` of "hanim" gives: the document under its kind's name, by its format.

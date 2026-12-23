@@ -54,12 +54,19 @@ public:
     [[nodiscard]] Result<Submission> submit(const CommandList& list);
     [[nodiscard]] virtual Result<void> wait(Submission s) = 0;
     [[nodiscard]] virtual Result<void> wait_idle() = 0;
+    // Whether the device is done with it, nothing waited for — where the backend can tell; else it is waited for.
+    [[nodiscard]] virtual Result<bool> finished(Submission s);
 
     // The texels of `region` (tightly packed rows) or the bytes of a buffer,
     // once every submission so far has finished writing them.
     [[nodiscard]] Result<void> read(Texture t, Region region, std::span<std::byte> out);
     [[nodiscard]] Result<std::vector<std::byte>> read(Texture t, Region region);
     [[nodiscard]] Result<void> read(Buffer b, std::uint32_t offset, std::span<std::byte> out);
+    // The same of a texture in two steps, for a thread that has more to do: asked for now, taken once it is there. A reading
+    // of no number (0): the backend reads in one step only (`read`).
+    [[nodiscard]] Result<Reading> begin_read(Texture t, Region region);
+    // Into `out`, the region's bytes: true, and the reading is over; false: it is not there yet, ask again.
+    [[nodiscard]] Result<bool> end_read(Reading r, std::span<std::byte> out);
 
     // The window the device was made for (a backend's option) shows `frame`:
     // an rgba8 or bgra8 texture the device can sample, scaled to the window's
@@ -80,6 +87,9 @@ protected:
     // A region inside the texture, `out` exactly its size; a range inside the buffer.
     virtual Result<void> fetch(Texture t, Region region, std::span<std::byte> out) = 0;
     virtual Result<void> fetch(Buffer b, std::uint32_t offset, std::span<std::byte> out) = 0;
+    // A region inside the texture, of `bytes`; a reading of this device.
+    virtual Result<Reading> begin_fetch(Texture t, Region region, std::uint32_t bytes);
+    virtual Result<bool> end_fetch(Reading r, std::span<std::byte> out);
     // A frame already checked; a device made for no window keeps this one.
     virtual Result<bool> show(Texture frame);
 };
@@ -91,5 +101,24 @@ protected:
 // dispatch, its vertex buffers bound. "" when it is right; otherwise the
 // first problem, with the command's index and kind.
 [[nodiscard]] std::string validate(const CommandList& list, const Device& device);
+
+// The device things were made on, as whoever releases them holds it: moved, the one moved from no longer holds
+// it — so what keeps handles moves member by member (they are values) and only the one holding the device
+// releases them.
+class MadeOn {
+public:
+    MadeOn() = default;
+    MadeOn(Device* device) noexcept : device_(device) {}
+    MadeOn(MadeOn&& other) noexcept : device_(std::exchange(other.device_, nullptr)) {}
+    MadeOn& operator=(MadeOn&& other) noexcept {
+        device_ = std::exchange(other.device_, nullptr);
+        return *this;
+    }
+    Device* operator->() const noexcept { return device_; }
+    operator Device*() const noexcept { return device_; }
+
+private:
+    Device* device_ = nullptr;
+};
 
 }  // namespace mlibs::rhi

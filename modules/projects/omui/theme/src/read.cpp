@@ -17,15 +17,15 @@ namespace omui::theme {
 
 namespace {
 
-constexpr std::array<std::string_view, 14> theme_keys{"doc",     "dark",    "extends", "overlay", "density", "colors",           "text",
-                                                      "spacing", "radius",  "shadows", "motion",  "marks",   "corner_smoothing", "scheme"};
+constexpr std::array<std::string_view, 15> theme_keys{"doc",     "dark",    "extends", "overlay", "density", "colors",           "text",
+                                                      "spacing", "radius",  "shadows", "motion",  "marks",   "acts", "corner_smoothing", "scheme"};
 constexpr std::array<std::string_view, 2> scheme_keys{"doc", "scheme"};
 constexpr std::array<std::string_view, 2> scheme_sides{"light", "dark"};
 constexpr std::array<std::string_view, 5> text_keys{"size", "weight", "line_height", "letter_spacing", "families"};
 constexpr std::array<std::string_view, 7> shadow_keys{"x", "y", "blur", "spread", "color", "ambient", "tint"};
 constexpr std::array<std::string_view, 5> shadow_layer_keys{"x", "y", "blur", "spread", "color"};
-constexpr std::array<std::string_view, 13> style_keys{"doc",     "theme",  "crossfade", "effects", "motions", "colors",          "text",
-                                                      "spacing", "radius", "shadows",   "motion",  "marks",   "corner_smoothing"};
+constexpr std::array<std::string_view, 14> style_keys{"doc",     "theme",  "crossfade", "effects", "motions", "colors",          "text",
+                                                      "spacing", "radius", "shadows",   "motion",  "marks",   "acts", "corner_smoothing"};
 constexpr std::array<std::string_view, 7> mark_keys{"color", "width", "dash", "radius", "stay", "hidden", "figure"};
 constexpr std::array<std::string_view, 6> figure_keys{"path", "picture", "box", "hot", "edge", "edge_color"};
 constexpr std::array<std::string_view, 5> effect_control_keys{"effect", "duration", "delay", "ease", "transition"};
@@ -335,6 +335,13 @@ struct Reader {
         each("marks", [&](const std::string& name, const At& v) {
             if (auto m = mark(v, name)) l.marks[name] = std::move(*m);
         });
+        // How acts are shown (D-435): read here for what is wrong in it, put over the theme's own when it is composed.
+        if (auto n = at["acts"]) {
+            Theme alone;
+            if (const auto put = put_acts(alone, *n.value); put) l.acts = *n.value;
+            else
+                for (const ActsProblem& problem : put.error()) error(At{.value = nullptr, .pointer = n.pointer + problem.pointer}, problem.message, problem.hint);
+        }
     }
 };
 
@@ -438,7 +445,7 @@ std::expected<Layer, Diagnostics> read_overlay(std::string_view source, std::str
         return std::unexpected(std::move(problems));
     }
     const At root{&*parsed, ""};
-    constexpr std::array<std::string_view, 10> overlay_keys{"doc", "density", "colors", "text", "spacing", "radius", "shadows", "motion", "marks", "corner_smoothing"};
+    constexpr std::array<std::string_view, 11> overlay_keys{"doc", "density", "colors", "text", "spacing", "radius", "shadows", "motion", "marks", "acts", "corner_smoothing"};
     if (!root.map()) {
         r.error(root, "an overlay is an object of the tokens it changes", R"({ "colors": { "accent": "#7c3aed" }, "radius": { "md": 12 } })");
         return std::unexpected(std::move(problems));

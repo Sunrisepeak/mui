@@ -408,4 +408,14 @@ double pow(double x, double y) noexcept {
     return exp(y * log(x));
 }
 
+std::pair<double, double> cos_sin_of_turn(double share) noexcept {
+    share -= std::floor(share);
+    const double quarters = share * 4;
+    if (quarters == std::floor(quarters)) {
+        constexpr std::array<std::pair<double, double>, 4> exact{{{1, 0}, {0, 1}, {-1, 0}, {0, -1}}};
+        return exact[static_cast<std::size_t>(quarters) % 4];
+    }
+    return {cos(two_pi * share), sin(two_pi * share)};
+}
+
 }  // namespace mlibs::math::det

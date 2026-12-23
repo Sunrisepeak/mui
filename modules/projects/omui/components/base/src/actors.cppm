@@ -10,6 +10,7 @@ import omui.core;
 import omui.view;
 import meng.agent;
 import :parts;
+import :acts_shown;
 import :actor_log_contract;
 import :agent_presence_contract;
 
@@ -78,8 +79,12 @@ struct ParticipantMark {
     std::string doing;        // what they are doing there (a claim's intent), as its label says it
     double      rested = 0;   // seconds since it last moved
     bool        named = true;  // its name beside it: a drawer names each participant once
+    bool        framed = false;  // a pointer at a whole thing one of its own frames is round: no corners round it again
     friend bool operator==(const ParticipantMark&, const ParticipantMark&) noexcept;  // defaulted in actors.cpp: GCC 16.1
 };
+// Where a target is shown in the window: the node its address names (at the point, where the place says one), else the
+// largest of the nodes that show it (Element::shows). None: not shown now.
+[[nodiscard]] std::optional<Rect> place_shown(const Services& services, const meng::agent::Target& target, const meng::agent::Place* place = nullptr);
 // A mark in words: "ada points here · drag", "helper holds fill · a warmer roof", "ada has this selected".
 [[nodiscard]] std::string mark_said(const ParticipantMark& mark);
 // The theme's part for a mark's kind: "pointer", "selection", "claim", "focus".
@@ -88,14 +93,13 @@ struct ParticipantMark {
 // corners round the thing it is at; a frame round what is selected, held or typed into. Where it is `named`, its name on
 // the side of it — above, below, right, left, in that order — that lies within what is painted on (`ctx.size`) and covers
 // no control, nothing of `avoid` (the page's text) and none of the names in `taken`, where it is then added; else the
-// side that covers least.
-void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label, std::vector<Rect>* taken = nullptr, std::span<const Rect> avoid = {});
+// side that covers least. `look`: as a recipe has it now (a frame half drawn, a mark fading).
+void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label, std::vector<Rect>* taken = nullptr, std::span<const Rect> avoid = {},
+                const hanim::RecipePose& look = {});
 // The marks of one address beside what shows it: a dot a participant in its ink, filled where it holds the place, a
 // ring where it only has it selected, the first one's words after them, "+N" for the rest; its label says every mark
 // (what agents and screen readers read). No marks: an empty element.
 [[nodiscard]] Element presence_marks(std::vector<ParticipantMark> marks, std::string id = {});
-// Where a drawer shows a target, in its own coordinates; none: not shown there.
-using MarkPlace = std::function<std::optional<Rect>(const meng::agent::Target& target, const meng::agent::Place* place)>;
 // Everyone else's than `self`'s: each one's pointer, selection and focus from the presence book at `now` (its clock),
 // and what they hold, each where `place` shows it. Colours go by the order participants came, kept in `came` by whoever
 // draws over time (a colour stays as others go).
@@ -154,14 +158,53 @@ public:
     // What it says now: "guide activate …/save", "guide asks you", or nothing.
     [[nodiscard]] std::string said() const;
 
+    // How much of what is done is shown now: as `shown` says, less where the person wants less motion.
+    [[nodiscard]] ActsLevel level() const;
+
 private:
+    // One of them as drawn over time: their acts, where their name stands from the pointer, the frames drawn last and those
+    // that have gone since.
+    struct Shown {
+        ActsShown                    acts;
+        hanim::Travel                name;       // its name's place, from the pointer
+        bool                         named = false;
+        std::vector<ParticipantMark> frames, leaving;
+        double                       left = 0;
+        // Of an act's words: where they stand, from where the pointer stood, found once; and their text, its colours apart.
+        struct Words {
+            std::uint64_t               act = 0;
+            Point                       stands;
+            std::string                 of;
+            struct Part {
+                std::optional<Color> colour;
+                parts::Label         label;
+                float                width = 0;
+            };
+            std::vector<Part>           parts;
+            Size                        size;
+        };
+        std::vector<Words>           words;
+    };
     [[nodiscard]] std::string phrase(std::string_view key) const;
     [[nodiscard]] std::string said_of(const AgentPresenceState& now) const;
-    void paint_one(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, std::span<const Rect> words) const;
-    // Drawn again when a resting pointer is due to become a dot.
-    void rest_at(double when) const;
-    mutable parts::Label   tag_, card_;
-    mutable std::uint64_t  resting_ = 0;  // the timer
+    // The book of acts followed, whichever the window has now.
+    void follow() const;
+    [[nodiscard]] MarkPlace place() const;  // in this overlay's coordinates
+    // Its marks but those hidden by the theme and those of what something else covers.
+    [[nodiscard]] std::vector<ParticipantMark> uncovered(const AgentPresenceState& now, const Theme& theme) const;
+    void paint_still(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, std::span<const Rect> words) const;
+    void paint_moving(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const ActsSeen& seen, std::vector<Rect>& taken, std::span<const Rect> words) const;
+    void paint_piece(PaintContext& ctx, const AgentPresenceState& now, const PieceSeen& piece) const;
+    void paint_words(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const PieceSeen& piece, std::vector<Rect>& taken, std::span<const Rect> words) const;
+    void paint_card(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, std::size_t others) const;
+    // Drawn again at a time when nothing but time asks for it: a pointer that has rested long enough, an operation running.
+    void again_at(double when) const;
+
+    mutable parts::Label                 tag_, card_;
+    mutable std::uint64_t                again_ = 0;  // the timer
+    mutable std::map<std::string, Shown> shown_;      // by participant
+    mutable meng::agent::Acts*           book_ = nullptr;
+    mutable std::shared_ptr<void>        told_;
 };
 
 }  // namespace omui

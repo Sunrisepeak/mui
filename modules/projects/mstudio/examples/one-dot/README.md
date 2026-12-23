@@ -7,6 +7,8 @@ mstudio check           # every shot, the sounds and the cut read; each problem 
 mstudio render          # out/film.webm: 1920 × 804, 24 frames a second, with its sound
 ```
 
+It is drawn on the graphics card where there is one, and on the CPU with `--device cpu` — many times slower, the same bytes on every machine.
+
 | | |
 |---|---|
 | [src/film.ts](src/film.ts) | The film: the shots in order, each sound at its moment, the parts of the music laid under them |
@@ -18,6 +20,6 @@ mstudio render          # out/film.webm: 1920 × 804, 24 frames a second, with i
 | [data/story.md](data/story.md) | The story, shot by shot |
 | [boards/](boards) | Pictures of the stages it went through, oldest first |
 
-The film is a function of its time: the same code gives the same pictures and the same sound on every machine. A shot is one module, so changing one changes that shot alone; what is shared is in `stage.ts`.
+The film is a function of its time: the same code gives the same pictures and the same sound. A shot is one module, so changing one changes that shot alone; what is shared is in `stage.ts`.
 
 Licences: the music CC BY 4.0, the figure CC0 (see [assets](assets)); the code Apache-2.0.

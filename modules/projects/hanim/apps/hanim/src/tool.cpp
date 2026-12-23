@@ -226,6 +226,7 @@ void render(Answer& answer, const std::string& file, Studio opened, const Docume
     const bool svg = request["svg"].boolean().value_or(false);
     const double length = opened.duration().count();
     std::size_t first = 0;  // the number of the first frame drawn
+    const bool rated = times.empty() && !frames && fps;  // a film's frames, one each 1/fps
     if (times.empty()) {
         if (!std::isfinite(length)) return wrong(answer, "a program that loops forever renders --at given times");
         // At a rate, its frames: one each 1/fps, so that the animation plays as long as the document does. A count, evenly
@@ -233,7 +234,6 @@ void render(Answer& answer, const std::string& file, Studio opened, const Docume
         // Of a part of it (`from`, `until`): at a rate the whole's own frames that are in it, numbered as they are there.
         const double from = request["from"].number().value_or(0), until = std::min(request["until"].number().value_or(length), length);
         if (!(from >= 0 && from < until)) return wrong(answer, std::format("`from` and `until` are a part of 0 … {:.6g} s, the one before the other", length));
-        const bool rated = !frames && fps;
         const int count = frames ? frames : (fps ? std::max(1, static_cast<int>(std::lround(length * fps))) : 9);
         for (int index = 0; index < count; ++index) {
             const double time = rated ? static_cast<double>(index) / fps : count == 1 ? from : from + (until - from) * index / (count - 1);
@@ -269,7 +269,8 @@ void render(Answer& answer, const std::string& file, Studio opened, const Docume
         };
         const auto at = stage.state(hanim::seconds(times[index]));
         if (!at) return std::unexpected(at.error());
-        auto png = mlibs::image::encode_png(view(surface));
+        // A film's frames are many and on their way to be one: packed quickly, each alike whichever others are drawn.
+        auto png = mlibs::image::encode_png(view(surface), {.fast = rated});
         if (!png) return std::unexpected(Problems{{"", "PNG encoding failed: " + png.error()}});
         const std::string name = std::format("{}-{:03}.png", out, first + index);
         if (auto saved = save(name, std::string_view(reinterpret_cast<const char*>(png->data()), png->size())); !saved) return saved;

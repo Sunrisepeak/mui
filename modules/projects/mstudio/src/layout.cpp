@@ -3,7 +3,7 @@ module mstudio;
 
 import std;
 import meng.agent;
-import mlibs.json;
+import mlibs.json.reader;
 import mlibs.names;
 import mlibs.xdef;
 import mcpplibs.os;
@@ -24,73 +24,49 @@ bool word(std::string_view id) {
     return !id.empty() && std::ranges::all_of(id, [](char letter) { return std::isalnum(static_cast<unsigned char>(letter)) || letter == '-' || letter == '_' || letter == '.'; });
 }
 
-struct Reader {
-    const mlibs::json::Document& document;
-    std::vector<Problem> problems;
+struct Reading : mlibs::json::Reader {
+    using mlibs::json::Reader::Reader;
     std::set<std::string> ids;
 
-    void add(const mlibs::json::Node& at, std::string text, std::string hint = {}) {
-        const auto said = document.problem(at, std::move(text), std::move(hint));
-        problems.push_back({.pointer = said.at, .text = said.message, .hint = said.hint, .line = said.line, .column = said.column});
-    }
-    void fields(const mlibs::json::Node& object, std::span<const std::string_view> known, std::string_view what) {
-        if (!object.is_object()) return add(object, std::format("{} is an object", what));
-        for (const auto& [key, value] : object.members())
-            if (!std::ranges::contains(known, key)) add(value, std::format("no field of {}", what), mlibs::names::nearest(key, known));
-    }
-    std::string text(const mlibs::json::Node& at, std::string_view what, bool required) {
-        if (!at) {
-            if (required) add(at, std::format("{} is missing", what));
-            return {};
-        }
-        if (!at.is_string()) {
-            add(at, std::format("{} is text", what));
-            return {};
-        }
-        return *at.text();
-    }
-    double number(const mlibs::json::Node& at, double otherwise, std::string_view what) {
-        if (!at) return otherwise;
-        if (!at.is_number()) {
-            add(at, std::format("{} is a number", what));
-            return otherwise;
-        }
-        return *at.number();
+    std::string optional(const mlibs::json::Node& at, std::string_view what) { return text(at, what).value_or(""); }
+    std::string required(const mlibs::json::Node& at, std::string_view what) {
+        if (!at) say(at, std::format("{} is missing", what));
+        return optional(at, what);
     }
     // An area's or a card's id: a word, once in the whole layout.
     std::string id(const mlibs::json::Node& at, std::string_view what) {
-        std::string out = text(at, what, true);
+        std::string out = required(at, what);
         if (out.empty()) return out;
-        if (!word(out)) add(at, "an id is a word: letters, digits, '-', '_', '.'");
-        else if (!ids.insert(out).second) add(at, std::format("the id `{}` is taken: an area or a card is addressed by it, once", out));
+        if (!word(out)) say(at, "an id is a word: letters, digits, '-', '_', '.'");
+        else if (!ids.insert(out).second) say(at, std::format("the id `{}` is taken: an area or a card is addressed by it, once", out));
         return out;
     }
     std::string state(const mlibs::json::Node& at) { return at ? at.dump() : std::string(); }
 
     Area area(const mlibs::json::Node& at) {
-        return {.id = id(at["area"], "an area's id"), .editor = text(at["editor"], "an area's editor", true), .of = text(at["of"], "what it shows", false), .state = state(at["state"])};
+        return {.id = id(at["area"], "an area's id"), .editor = required(at["editor"], "an area's editor"), .of = optional(at["of"], "what it shows"), .state = state(at["state"])};
     }
 
     LayoutNode node(const mlibs::json::Node& at, int depth) {
         LayoutNode out;
-        fields(at, node_fields, "a node of the layout");
+        object(at, node_fields, "a node of the layout");
         if (depth > 32) {
-            add(at, "the layout nests more than 32 deep");
+            say(at, "the layout nests more than 32 deep");
             return out;
         }
         if (const auto split = at["split"]) {
             out.kind = LayoutNode::Kind::split;
-            const std::string direction = text(split, "a split's direction", true);
-            if (direction != "row" && direction != "column") add(split, "a split is a row or a column");
+            const std::string direction = required(split, "a split's direction");
+            if (direction != "row" && direction != "column") say(split, "a split is a row or a column");
             out.row = direction != "column";
             const auto children = at["children"].items();
-            if (children.size() < 2) add(at["children"], "a split has two children or more");
+            if (children.size() < 2) say(at["children"], "a split has two children or more");
             for (const auto& child : children) out.children.push_back(node(child, depth + 1));
             if (const auto sizes = at["sizes"]) {
-                if (!sizes.is_array() || sizes.size() != children.size()) add(sizes, "a split's sizes are a share for each child");
+                if (!sizes.is_array() || sizes.size() != children.size()) say(sizes, "a split's sizes are a share for each child");
                 for (const auto& size : sizes.items()) {
-                    const double share = number(size, 1, "a share");
-                    if (!(share > 0)) add(size, "a share is more than 0");
+                    const double share = number(size, "a share").value_or(1);
+                    if (!(share > 0)) say(size, "a share is more than 0");
                     out.sizes.push_back(share);
                 }
             }
@@ -99,21 +75,21 @@ struct Reader {
         }
         if (const auto tabs = at["tabs"]) {
             out.kind = LayoutNode::Kind::tabs;
-            if (!tabs.is_array() || tabs.size() == 0) add(tabs, "a tab group has an area or more");
+            if (!tabs.is_array() || tabs.size() == 0) say(tabs, "a tab group has an area or more");
             for (const auto& tab : tabs.items()) {
-                fields(tab, std::to_array<std::string_view>({"area", "editor", "of", "state"}), "a tab");
+                object(tab, {"area", "editor", "of", "state"}, "a tab");
                 LayoutNode child;
                 child.area = area(tab);
                 out.children.push_back(std::move(child));
             }
-            const double active = number(at["active"], 0, "the active tab");
+            const double active = number(at["active"], "the active tab").value_or(0);
             if (active < 0 || active >= static_cast<double>(std::max<std::size_t>(out.children.size(), 1)) || active != std::floor(active))
-                add(at["active"], "the active tab is the index of one of them");
+                say(at["active"], "the active tab is the index of one of them");
             else out.active = static_cast<std::size_t>(active);
             return out;
         }
         if (!at["area"]) {
-            add(at, "a node is a split, a tab group or an area", "{ area: \"outline\", editor: \"outline\" }");
+            say(at, "a node is a split, a tab group or an area", "{ area: \"outline\", editor: \"outline\" }");
             return out;
         }
         out.area = area(at);
@@ -121,13 +97,13 @@ struct Reader {
     }
 
     Card card(const mlibs::json::Node& at) {
-        fields(at, card_fields, "a card");
-        Card out{.id = id(at["id"], "a card's id"), .editor = text(at["editor"], "a card's editor", true), .of = text(at["of"], "what it shows", false), .state = state(at["state"])};
-        out.x = number(at["x"], 0, "x");
-        out.y = number(at["y"], 0, "y");
-        out.w = number(at["w"], out.w, "its width");
-        out.h = number(at["h"], out.h, "its height");
-        if (!(out.w > 0 && out.h > 0)) add(at, "a card's width and height are more than 0");
+        object(at, card_fields, "a card");
+        Card out{.id = id(at["id"], "a card's id"), .editor = required(at["editor"], "a card's editor"), .of = optional(at["of"], "what it shows"), .state = state(at["state"])};
+        out.x = number(at["x"], "x").value_or(0);
+        out.y = number(at["y"], "y").value_or(0);
+        out.w = number(at["w"], "its width").value_or(out.w);
+        out.h = number(at["h"], "its height").value_or(out.h);
+        if (!(out.w > 0 && out.h > 0)) say(at, "a card's width and height are more than 0");
         return out;
     }
 };
@@ -225,47 +201,45 @@ Area* find_area(Layout& layout, std::string_view id) {
     return nullptr;
 }
 
-std::expected<Layout, std::vector<Problem>> read_layout(std::string_view snapshot, std::string_view file) {
+std::expected<Layout, std::vector<mlibs::json::Problem>> read_layout(std::string_view snapshot, std::string_view file) {
     auto document = mlibs::json::Document::parse(snapshot, std::string(file));
-    if (!document) {
-        const auto& failure = document.error();
-        return std::unexpected(std::vector<Problem>{{.pointer = failure.at, .text = failure.message, .hint = failure.hint, .line = failure.line, .column = failure.column}});
-    }
-    Reader reader{*document, {}, {}};
+    if (!document) return std::unexpected(std::vector<mlibs::json::Problem>{document.error()});
+    Reading reader(*document);
     const auto root = document->root();
     if (const auto wrong = mlibs::xdef::format_problem(root["$format"].text(), "workbench", 1)) {
-        reader.add(root, *wrong, "export default defineWorkbench({ … }) from \"mstudio/define\"");
+        reader.say(root, *wrong, "export default defineWorkbench({ … }) from \"mstudio/define\"");
         return std::unexpected(std::move(reader.problems));
     }
     const auto layout = root["workbench"];
-    reader.fields(layout, layout_fields, "a layout");
+    if (!layout) reader.say(layout, "a layout is an object");
+    reader.object(layout, layout_fields, "a layout");
     if (!reader.problems.empty()) return std::unexpected(std::move(reader.problems));
     Layout out;
-    if (layout["home"]) out.home = reader.text(layout["home"], "its home", false);
+    if (layout["home"]) out.home = reader.optional(layout["home"], "its home");
     std::set<std::string> windows;
     for (const auto& window : layout["windows"].items()) {
-        reader.fields(window, window_fields, "a window");
-        Window made{.id = reader.text(window["id"], "a window's id", true), .title = reader.text(window["title"], "its title", false), .root = {}};
-        if (!made.id.empty() && !windows.insert(made.id).second) reader.add(window["id"], std::format("the window `{}` is there twice", made.id));
-        if (!window["root"]) reader.add(window, "a window has a root: a split, a tab group or an area");
+        reader.object(window, window_fields, "a window");
+        Window made{.id = reader.required(window["id"], "a window's id"), .title = reader.optional(window["title"], "its title"), .root = {}};
+        if (!made.id.empty() && !windows.insert(made.id).second) reader.say(window["id"], std::format("the window `{}` is there twice", made.id));
+        if (!window["root"]) reader.say(window, "a window has a root: a split, a tab group or an area");
         else made.root = reader.node(window["root"], 0);
         out.windows.push_back(std::move(made));
     }
     if (const auto canvas = layout["canvas"]) {
-        reader.fields(canvas, canvas_fields, "the canvas");
+        reader.object(canvas, canvas_fields, "the canvas");
         for (const auto& card : canvas["cards"].items()) out.canvas.cards.push_back(reader.card(card));
-        out.canvas.x = reader.number(canvas["x"], 0, "the view's x");
-        out.canvas.y = reader.number(canvas["y"], 0, "the view's y");
-        out.canvas.zoom = reader.number(canvas["zoom"], 1, "the zoom");
-        if (!(out.canvas.zoom > 0)) reader.add(canvas["zoom"], "the zoom is more than 0");
+        out.canvas.x = reader.number(canvas["x"], "the view's x").value_or(0);
+        out.canvas.y = reader.number(canvas["y"], "the view's y").value_or(0);
+        out.canvas.zoom = reader.number(canvas["zoom"], "the zoom").value_or(1);
+        if (!(out.canvas.zoom > 0)) reader.say(canvas["zoom"], "the zoom is more than 0");
     }
     if (out.home != "canvas" && !reader.ids.contains(out.home))
-        reader.add(layout["home"], "home is the canvas or an area's id", mlibs::names::nearest(out.home, std::vector<std::string_view>(reader.ids.begin(), reader.ids.end())));
+        reader.say(layout["home"], "home is the canvas or an area's id", mlibs::names::nearest(out.home, std::vector<std::string_view>(reader.ids.begin(), reader.ids.end())));
     if (!reader.problems.empty()) return std::unexpected(std::move(reader.problems));
     return out;
 }
 
-std::expected<Layout, std::vector<Problem>> load_layout(const std::filesystem::path& file) {
+std::expected<Layout, std::vector<mlibs::json::Problem>> load_layout(const std::filesystem::path& file) {
     auto snapshot = declared_snapshot(file, "workbench");
     if (!snapshot) return std::unexpected(std::move(snapshot.error()));
     return read_layout(*snapshot, mcpplibs::os::fs::generic_utf8(file));
@@ -346,12 +320,12 @@ std::expected<Personal, std::string> read_personal(std::string_view text, std::s
     return out;
 }
 
-std::vector<Problem> check_editors(const Layout& layout, std::span<const std::string> editors) {
-    std::vector<Problem> out;
+std::vector<mlibs::json::Problem> check_editors(const Layout& layout, std::span<const std::string> editors) {
+    std::vector<mlibs::json::Problem> out;
     std::vector<std::string_view> known(editors.begin(), editors.end());
     const auto check = [&](std::string_view id, std::string_view editor, std::string_view where) {
         if (!std::ranges::contains(editors, editor))
-            out.push_back({.pointer = std::string(where), .text = std::format("`{}`'s editor `{}` is no editor type here (a plugin that contributes it may be disabled)", id, editor),
+            out.push_back({.at = std::string(where), .message = std::format("`{}`'s editor `{}` is no editor type here (a plugin that contributes it may be disabled)", id, editor),
                            .hint = mlibs::names::nearest(editor, known)});
     };
     for (const Area* area : areas_of(layout)) check(area->id, area->editor, std::format("area {}", area->id));

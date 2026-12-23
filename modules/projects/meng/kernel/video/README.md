@@ -18,7 +18,7 @@ auto done = video::encode(format, card, track, encoders, out);   // each file's 
 
 - **Timing** (`Timing`): a frame rate is a fraction (`mlibs::time::Rate`: 24, 30, 60, 30000/1001), a sample rate a whole number, and frame *i* starts on sample ⌊*i* · rate · den / num⌋ — integers, never a float adding up. At 48 kHz a frame at 24, 30 or 60 fps is 2000, 1600 or 800 samples; at 30000/1001 it is 1601 or 1602, five frames exactly 8008. `frame_of_sample`, `time_of` (any time base: nanoseconds for WebM) and `frames_in` answer the other ways round.
 - **Pictures** (`Yuv420`): Y′CbCr 4:2:0, BT.709, limited range — what HD video and browsers expect. The conversion is 16-bit fixed point; each 2 × 2 block's chroma comes from the sum of its four pixels (the centred siting of 4:2:0). Black is 16, white 235, every grey has Cb = Cr = 128 exactly; a pixel that is not opaque counts as over black. `to_rgba` goes back (within 2 of the original), `psnr` measures how alike two pictures are, `read_y4m` reads a Y4M file back.
-- **Sources** (`FrameSource`): frame 0, 1, 2 … in order, borrowed until the next. Built in: the sync card (`Card`) and PNG files by pattern. A view is a host's: omui gives its frames (a view drawn on the headless host's clock, a step a frame), which the video toolkit takes from a composition (`meng video render`).
+- **Sources** (`FrameSource`): frame 0, 1, 2 … in order, borrowed until the next; one that draws ahead is told when its frames are soon asked for (`begin`: a cut's next shot opens while the last frames of this one are taken). Built in: the sync card (`Card`) and PNG files by pattern. A view is a host's: omui gives its frames (a view drawn on the headless host's clock, a step a frame), which the video toolkit takes from a composition (`meng video render`).
 - **Encoders** (`Encoder`): a plugin — `begin`, `frame(index, pixels, samples)` for every frame, `finish`. Built in, with no third-party code but `openmui.image`'s PNG:
   - `y4m_encoder`: Y4M (YUV4MPEG2), raw 4:2:0 frames that every encoder reads (ffmpeg, vpxenc, SVT-AV1, x264), tagged `C420jpeg XCOLORRANGE=LIMITED`;
   - `png_encoder`: a PNG a frame, named by a pattern (`"frame-{:05}.png"`);
@@ -71,7 +71,7 @@ A sound can be what a timeline states instead (`audio: { timeline: "main.show.ti
 | Package | |
 |---|---|
 | [tool](tool) | The `video` command: films rendered, stills, descriptions checked, files probed, the timing; a view's frames through a composition |
-| [webm](webm) | WebM: VP9 video (libvpx) and Opus sound (libopus) muxed by libwebm, through mwrap; an encoder plugin, and a decoder for round trips. One thread: the video's bytes are the same everywhere |
+| [webm](webm) | WebM: VP9 video (libvpx) and Opus sound (libopus) muxed by libwebm, through mwrap; an encoder plugin, and a decoder for round trips. A film's shots are encoded several at once, the same bytes on every machine |
 
 ## The video command
 

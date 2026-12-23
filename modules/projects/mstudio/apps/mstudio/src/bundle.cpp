@@ -69,7 +69,7 @@ int pack(const meng::agent::Arguments& arguments, std::ostream& out, std::ostrea
             if (const std::string name = os::fs::utf8(file.path().filename()); name.ends_with(".plugin.xdef.ts") || name.ends_with(".plugin.xdef.json")) manifest_file = file.path();
         auto manifest = load_manifest(manifest_file);
         if (!manifest) {
-            err << std::format("mstudio pack: {}\n", manifest.error().front().text);
+            err << std::format("mstudio pack: {}\n", manifest.error().front().text());
             return 1;
         }
         auto files = mlibs::delivery::files_of(directory);

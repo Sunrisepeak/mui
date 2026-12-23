@@ -278,6 +278,8 @@ public:
         compute_.for_each([&](ComputePipeline, ComputeSlot& p) { SDL_ReleaseGPUComputePipeline(device_, p.pipeline); });
         if (upload_) SDL_ReleaseGPUTransferBuffer(device_, upload_);
         if (download_) SDL_ReleaseGPUTransferBuffer(device_, download_);
+        for (const Coming& one : coming_) SDL_ReleaseGPUFence(device_, one.fence), SDL_ReleaseGPUTransferBuffer(device_, one.room.buffer);
+        for (const Room& one : rooms_) SDL_ReleaseGPUTransferBuffer(device_, one.buffer);
         {
             const std::scoped_lock loading(loader_mutex());
             SDL_DestroyGPUDevice(device_);
@@ -333,6 +335,15 @@ public:
         fences_.erase(it);
         if (!ok) return fail(Errc::device_lost, sdl_error("waiting for a submission"));
         return {};
+    }
+
+    Result<bool> finished(Submission s) override {
+        const auto it = std::ranges::find(fences_, s.id, &std::pair<std::uint64_t, SDL_GPUFence*>::first);
+        if (it == fences_.end()) return true;
+        if (!SDL_QueryGPUFence(device_, it->second)) return false;
+        SDL_ReleaseGPUFence(device_, it->second);
+        fences_.erase(it);
+        return true;
     }
 
     Result<void> wait_idle() override {
@@ -424,11 +435,8 @@ protected:
         };
         std::array<SDL_GPUColorTargetDescription, max_color_targets> targets{};
         targets[0] = described(d.target, d.blend);
-        GraphicsPipelineInfo described_info{counts(*d.vertex), counts(*d.fragment), static_cast<std::uint32_t>(d.vertex_buffers.size()), d.target, d.depth_target, d.samples, {}, 0};
-        for (const MoreTarget& another : d.more_targets) {
-            targets[1 + described_info.more] = described(another.format, another.blend);
-            described_info.more_targets[described_info.more++] = another.format;
-        }
+        const GraphicsPipelineInfo described_info = info_of(d);
+        for (std::uint32_t index = 0; index < described_info.more; ++index) targets[1 + index] = described(d.more_targets[index].format, d.more_targets[index].blend);
 
         SDL_GPUGraphicsPipelineCreateInfo info{};
         info.vertex_shader = *vs;
@@ -484,6 +492,8 @@ protected:
     Result<Submission> run(const CommandList& list) override;
     Result<void> fetch(Texture t, Region region, std::span<std::byte> out) override;
     Result<void> fetch(Buffer b, std::uint32_t offset, std::span<std::byte> out) override;
+    Result<Reading> begin_fetch(Texture t, Region region, std::uint32_t bytes) override;
+    Result<bool> end_fetch(Reading r, std::span<std::byte> out) override;
 
 public:
     // The window this device draws into: claimed, its swapchain in sync with
@@ -607,6 +617,27 @@ private:
         return tb;
     }
 
+    // A texture's region copied into a download buffer, on `cmd`.
+    void download(SDL_GPUCommandBuffer* cmd, Texture t, Region region, SDL_GPUTransferBuffer* into) {
+        SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+        SDL_GPUTextureRegion from{};
+        from.texture = textures_.get(t)->texture;
+        from.x = region.x, from.y = region.y, from.w = region.width, from.h = region.height, from.d = 1;
+        SDL_GPUTextureTransferInfo to{};
+        to.transfer_buffer = into;
+        to.pixels_per_row = region.width;
+        to.rows_per_layer = region.height;
+        SDL_DownloadFromGPUTexture(copy, &from, &to);
+        SDL_EndGPUCopyPass(copy);
+    }
+    Result<void> taken(SDL_GPUTransferBuffer* from, std::span<std::byte> out) {
+        const auto* mapped = static_cast<const std::byte*>(SDL_MapGPUTransferBuffer(device_, from, false));
+        if (!mapped) return fail(Errc::backend, sdl_error("mapping the download buffer"));
+        std::memcpy(out.data(), mapped, out.size());
+        SDL_UnmapGPUTransferBuffer(device_, from);
+        return {};
+    }
+
     Result<void> finish(SDL_GPUCommandBuffer* cmd) {
         SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
         if (!fence) return fail(Errc::device_lost, sdl_error("submitting"));
@@ -624,7 +655,21 @@ private:
     mlibs::memory::SlotMap<SDL_GPUSampler*, SamplerTag>              samplers_;
     mlibs::memory::SlotMap<GraphicsSlot, GraphicsPipelineTag>        graphics_;
     mlibs::memory::SlotMap<ComputeSlot, ComputePipelineTag>          compute_;
-    // The submissions not yet waited for, a few at most: kept in a row whose room stays, so a frame's submission
+    // A picture being read back, in a download buffer of its own; and the buffers of those read, for the next.
+    struct Room {
+        SDL_GPUTransferBuffer* buffer = nullptr;
+        std::uint32_t          size = 0;
+    };
+    struct Coming {
+        std::uint64_t id = 0;
+        SDL_GPUFence* fence = nullptr;
+        Room          room;
+        std::uint32_t bytes = 0;
+    };
+    std::vector<Coming> coming_;
+    std::vector<Room>   rooms_;
+    std::uint64_t       next_reading_ = 1;
+    // The submissions not yet known to be done, a few at most: kept in a row whose room stays, so a frame's submission
     // allocates nothing here.
     std::vector<std::pair<std::uint64_t, SDL_GPUFence*>> fences_;
     std::uint64_t                                     next_submission_ = 1;
@@ -829,6 +874,10 @@ Result<Submission> SdlDevice::run(const CommandList& list) {
     }
     SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cb);
     if (!fence) return fail(Errc::device_lost, sdl_error("submitting"));
+    // Those the device is done with are let go, the oldest first: who never waits for them keeps none.
+    const auto going = std::ranges::find_if(fences_, [&](const auto& one) { return !SDL_QueryGPUFence(device_, one.second); });
+    for (auto done = fences_.begin(); done != going; ++done) SDL_ReleaseGPUFence(device_, done->second);
+    fences_.erase(fences_.begin(), going);
     const Submission s{next_submission_++};
     fences_.emplace_back(s.id, fence);
     return s;
@@ -840,22 +889,50 @@ Result<void> SdlDevice::fetch(Texture t, Region region, std::span<std::byte> out
         return fail(Errc::out_of_memory, sdl_error("creating the download buffer"));
     SDL_GPUCommandBuffer* cb = SDL_AcquireGPUCommandBuffer(device_);
     if (!cb) return fail(Errc::device_lost, sdl_error("acquiring a command buffer"));
-    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cb);
-    SDL_GPUTextureRegion from{};
-    from.texture = textures_.get(t)->texture;
-    from.x = region.x, from.y = region.y, from.w = region.width, from.h = region.height, from.d = 1;
-    SDL_GPUTextureTransferInfo to{};
-    to.transfer_buffer = download_;
-    to.pixels_per_row = region.width;
-    to.rows_per_layer = region.height;
-    SDL_DownloadFromGPUTexture(copy, &from, &to);
-    SDL_EndGPUCopyPass(copy);
+    download(cb, t, region, download_);
     if (auto r = finish(cb); !r) return r;
-    const auto* mapped = static_cast<const std::byte*>(SDL_MapGPUTransferBuffer(device_, download_, false));
-    if (!mapped) return fail(Errc::backend, sdl_error("mapping the download buffer"));
-    std::memcpy(out.data(), mapped, out.size());
-    SDL_UnmapGPUTransferBuffer(device_, download_);
-    return {};
+    return taken(download_, out);
+}
+
+Result<Reading> SdlDevice::begin_fetch(Texture t, Region region, std::uint32_t bytes) {
+    // The least room of those that hold it; none: one of its size.
+    Room room;
+    auto fits = rooms_.end();
+    for (auto one = rooms_.begin(); one != rooms_.end(); ++one)
+        if (one->size >= bytes && (fits == rooms_.end() || one->size < fits->size)) fits = one;
+    if (fits != rooms_.end()) {
+        room = *fits;
+        rooms_.erase(fits);
+    } else {
+        const SDL_GPUTransferBufferCreateInfo info{.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, .size = bytes, .props = 0};
+        room = {SDL_CreateGPUTransferBuffer(device_, &info), bytes};
+        if (!room.buffer) return fail(Errc::out_of_memory, sdl_error("creating a download buffer"));
+    }
+    SDL_GPUCommandBuffer* cb = SDL_AcquireGPUCommandBuffer(device_);
+    SDL_GPUFence* fence = nullptr;
+    if (cb) {
+        download(cb, t, region, room.buffer);
+        fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cb);
+    }
+    if (!fence) {
+        rooms_.push_back(room);
+        return fail(Errc::device_lost, sdl_error("asking for a readback"));
+    }
+    coming_.push_back({next_reading_, fence, room, bytes});
+    return Reading{next_reading_++};
+}
+
+Result<bool> SdlDevice::end_fetch(Reading r, std::span<std::byte> out) {
+    const auto one = std::ranges::find(coming_, r.id, &Coming::id);
+    if (one == coming_.end()) return fail(Errc::invalid, "read: a reading that is over, or was not begun");
+    if (out.size() != one->bytes) return fail(Errc::invalid, std::format("read: {} bytes asked of a reading of {}", out.size(), one->bytes));
+    if (!SDL_QueryGPUFence(device_, one->fence)) return false;
+    const auto read = taken(one->room.buffer, out);
+    SDL_ReleaseGPUFence(device_, one->fence);
+    rooms_.push_back(one->room);
+    coming_.erase(one);
+    if (!read) return std::unexpected(read.error());
+    return true;
 }
 
 Result<void> SdlDevice::fetch(Buffer b, std::uint32_t offset, std::span<std::byte> out) {
@@ -870,11 +947,7 @@ Result<void> SdlDevice::fetch(Buffer b, std::uint32_t offset, std::span<std::byt
     SDL_DownloadFromGPUBuffer(copy, &from, &to);
     SDL_EndGPUCopyPass(copy);
     if (auto r = finish(cb); !r) return r;
-    const auto* mapped = static_cast<const std::byte*>(SDL_MapGPUTransferBuffer(device_, download_, false));
-    if (!mapped) return fail(Errc::backend, sdl_error("mapping the download buffer"));
-    std::memcpy(out.data(), mapped, out.size());
-    SDL_UnmapGPUTransferBuffer(device_, download_);
-    return {};
+    return taken(download_, out);
 }
 
 }  // namespace
@@ -1065,7 +1138,7 @@ std::size_t Ending::finish() noexcept {
     return left_;
 }
 
-Ending end_async(std::unique_ptr<Device> device, std::move_only_function<void()> before) {
+Ending end_async(std::unique_ptr<Device> device, std::packaged_task<void()> before) {
     Ending ending;
     bool ours = false;
     {
@@ -1073,7 +1146,7 @@ Ending end_async(std::unique_ptr<Device> device, std::move_only_function<void()>
         ours = std::ranges::contains(made_devices, static_cast<const Device*>(device.get()));
     }
     if (!ours) {
-        if (before) before();
+        if (before.valid()) before();
         return ending;
     }
     auto* made = static_cast<SdlDevice*>(device.get());
@@ -1082,7 +1155,7 @@ Ending end_async(std::unique_ptr<Device> device, std::move_only_function<void()>
     ending.video_held_ = true;
     ending.ended_ = std::async(std::launch::async, [gone = std::move(device), first = std::move(before)]() mutable -> std::size_t {
         mlibs::trace::Span span("device.end", "rhi");
-        if (first) first();
+        if (first.valid()) first();
         const std::size_t left = gone->live();
         if (left > 0) static_cast<void>(gone.release());
         else gone.reset();

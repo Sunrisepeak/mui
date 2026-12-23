@@ -24,6 +24,7 @@ export default defineProject({
         },
         scripts: [
             { pattern: "modules/base/http/src/js/*.js", kind: "platform-glue", why: "a page's WebSocket: what the browser requires in its own language (mlibs.http's Link)" },
+            { pattern: "modules/gfx/rhi/src/js/*.js", kind: "platform-glue", why: "a page's half of a device (rhi.webgpu, rhi.webgl): the wire's numbers in the browser's own language (mlibs.rhi)" },
             { pattern: "modules/base/ts/typescript/knob.js", kind: "application", why: "\"mlibs/knob\": a module a project's TypeScript imports by name, its types beside it (D-425)" },
         ],
         // Results that are identical bits (A-level conformance): no libm transcendental.

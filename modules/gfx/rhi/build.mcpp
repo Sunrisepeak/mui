@@ -1,0 +1,11 @@
+// On the Web, what a device in the page needs at its link: the numbers of the wire (src/js/omui_wire.js) as an
+// Emscripten library, which the backends' own depend on.
+import std;
+import mcpp;
+
+int main() {
+    mcpp::rerun_if_changed("src/js/omui_wire.js");
+    if (std::string_view(mcpp::target_os()) == "emscripten")
+        mcpp::link_flag(std::format("--js-library={}/src/js/omui_wire.js", mcpp::manifest_dir()).c_str());
+    return 0;
+}

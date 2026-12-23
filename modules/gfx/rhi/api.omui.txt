@@ -4,6 +4,8 @@ export import mlibs.rhi.api;
 export import :types;
 export import :commands;
 export import :device;
+export import :remembering;
+export import :shared;
 export import :wire;
 == mlibs.rhi.api:commands
 namespace mlibs::rhi {
@@ -175,12 +177,60 @@ namespace mlibs::rhi {
     [[nodiscard]] Result<Submission> submit(const CommandList& list);
     [[nodiscard]] virtual Result<void> wait(Submission s) = 0;
     [[nodiscard]] virtual Result<void> wait_idle() = 0;
+    [[nodiscard]] virtual Result<bool> finished(Submission s);
     [[nodiscard]] Result<void> read(Texture t, Region region, std::span<std::byte> out);
     [[nodiscard]] Result<std::vector<std::byte>> read(Texture t, Region region);
     [[nodiscard]] Result<void> read(Buffer b, std::uint32_t offset, std::span<std::byte> out);
+    [[nodiscard]] Result<Reading> begin_read(Texture t, Region region);
+    [[nodiscard]] Result<bool> end_read(Reading r, std::span<std::byte> out);
     [[nodiscard]] Result<bool> present(Texture frame);
   };
   [[nodiscard]] std::string validate(const CommandList& list, const Device& device);
+  class MadeOn {
+    MadeOn() = default;
+    MadeOn(Device* device) noexcept : device_(device);
+    MadeOn(MadeOn&& other) noexcept : device_(std::exchange(other.device_, nullptr));
+    MadeOn& operator=(MadeOn&& other) noexcept;
+    Device* operator->() const noexcept;
+    operator Device*() const noexcept;
+  };
+}
+== mlibs.rhi.api:remembering
+namespace mlibs::rhi {
+  class Remembering : public Device {
+    void destroy(Buffer b) noexcept override;
+    void destroy(Texture t) noexcept override;
+    void destroy(Sampler s) noexcept override;
+    void destroy(GraphicsPipeline p) noexcept override;
+    void destroy(ComputePipeline p) noexcept override;
+    [[nodiscard]] std::size_t live() const noexcept override;
+    [[nodiscard]] std::optional<BufferDesc> describe(Buffer b) const noexcept override;
+    [[nodiscard]] std::optional<TextureDesc> describe(Texture t) const noexcept override;
+    [[nodiscard]] bool exists(Sampler s) const noexcept override;
+    [[nodiscard]] std::optional<GraphicsPipelineInfo> describe(GraphicsPipeline p) const noexcept override;
+    [[nodiscard]] std::optional<ComputePipelineInfo> describe(ComputePipeline p) const noexcept override;
+  };
+}
+== mlibs.rhi.api:shared
+namespace mlibs::rhi {
+  class SharedDevice : public Device {
+    explicit SharedDevice(Device& device) noexcept : device_(device);
+    [[nodiscard]] const Caps& caps() const noexcept override;
+    void destroy(Buffer b) noexcept override;
+    void destroy(Texture t) noexcept override;
+    void destroy(Sampler s) noexcept override;
+    void destroy(GraphicsPipeline p) noexcept override;
+    void destroy(ComputePipeline p) noexcept override;
+    [[nodiscard]] std::size_t live() const noexcept override;
+    [[nodiscard]] std::optional<BufferDesc> describe(Buffer b) const noexcept override;
+    [[nodiscard]] std::optional<TextureDesc> describe(Texture t) const noexcept override;
+    [[nodiscard]] bool exists(Sampler s) const noexcept override;
+    [[nodiscard]] std::optional<GraphicsPipelineInfo> describe(GraphicsPipeline p) const noexcept override;
+    [[nodiscard]] std::optional<ComputePipelineInfo> describe(ComputePipeline p) const noexcept override;
+    [[nodiscard]] Result<bool> finished(Submission s) override;
+    [[nodiscard]] Result<void> wait(Submission s) override;
+    [[nodiscard]] Result<void> wait_idle() override;
+  };
 }
 == mlibs.rhi.api:types
 namespace mlibs::rhi {
@@ -373,12 +423,16 @@ namespace mlibs::rhi {
     std::array<Format, max_more_targets> more_targets{…};
     std::uint32_t more = 0;
   };
+  [[nodiscard]] GraphicsPipelineInfo info_of(const GraphicsPipelineDesc& d) noexcept;
   struct ComputePipelineInfo {
     Counts shader;
   };
   struct Submission {
     std::uint64_t id = 0;
     friend constexpr bool operator==(Submission a, Submission b) noexcept;
+  };
+  struct Reading {
+    std::uint64_t id = 0;
   };
   [[nodiscard]] std::string check(const BufferDesc& d);
   [[nodiscard]] std::string check(const TextureDesc& d, const Caps& caps);
@@ -390,6 +444,7 @@ namespace mlibs::rhi {
 namespace mlibs::rhi::wire {
   enum class Op : std::uint8_t { upload_buffer, upload_texture, copy_texture, begin_render, end_render, set_pipeline, set_viewport, set_scissor, bind_vertex_buffer, bind_index_buffer, bind_texture, bind_storage_texture, bind_storage_buffer, draw, draw_indexed, begin_compute, end_compute, set_compute_pipeline, dispatch, push_uniforms, };
   inline constexpr std::size_t op_count = 20;
+  enum class Kind : std::uint32_t { buffer, texture, sampler, graphics, compute };
   inline constexpr std::uint32_t none = 0xffffffffu;
   [[nodiscard]] constexpr Op op(std::uint32_t header) noexcept;
   [[nodiscard]] constexpr std::uint32_t length(std::uint32_t header) noexcept;

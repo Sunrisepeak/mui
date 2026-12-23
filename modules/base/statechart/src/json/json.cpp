@@ -2,7 +2,7 @@
 module mlibs.statechart.json;
 
 import std;
-import mlibs.json;
+import mlibs.json.reader;
 import mlibs.time;
 import mlibs.expr;
 import mlibs.quote;
@@ -25,8 +25,10 @@ constexpr std::array<std::pair<std::string_view, Compare>, 6> comparisons{{
     {">=", Compare::greater_equal},  // OWNER-OK: a comparison named in data, not an expression's text
 }};
 
-struct Reader {
-    const Document&                      document;
+// The shared reader's checks (mlibs.json.reader) and the chart's own rules; the first problem is the answer.
+struct Reading : mlibs::json::Reader {
+    Reading(const Document& document, const Also& also) : mlibs::json::Reader(document), also(also) {}
+
     Also                                 also;
     Builder                              builder;
     std::map<std::string, StateId, std::less<>> states;
@@ -35,32 +37,32 @@ struct Reader {
     std::map<std::string, EventId, std::less<>> events;
     std::map<std::uint16_t, StateId>             parents;  // each state's, as the builder was given it
 
-    [[nodiscard]] Error problem(const Node& at, std::string message, std::string hint = {}) const {
-        return Error{Errc::format, document.problem(at, std::move(message), std::move(hint)).text(), at.pointer()};
+    [[nodiscard]] Error first() const { return Error{Errc::format, problems.front().text(), problems.front().at}; }
+    [[nodiscard]] Error problem(const Node& at, std::string message, std::string hint = {}) {
+        say(at, std::move(message), std::move(hint));
+        return first();
     }
 
-    // Only the keys a value may have.
-    [[nodiscard]] std::optional<Error> keys(const Node& object, std::initializer_list<std::string_view> allowed, std::string_view what,
-                                            std::span<const std::string_view> domain = {}) const {
-        for (const auto& [key, value] : object.members())
-            if (!std::ranges::contains(allowed, key) && !std::ranges::contains(domain, key)) {
-                std::string listed;
-                for (const auto name : allowed) listed += std::format("{}`{}`", listed.empty() ? "" : ", ", name);
-                for (const auto name : domain) listed += std::format(", `{}`", name);
-                return problem(value, std::format("`{}` is not a key of {}", key, what), std::format("its keys are {}", listed));
-            }
+    // An object of the chart's keys and the domain's beside them, and no other.
+    [[nodiscard]] std::optional<Error> keys(const Node& at, std::initializer_list<std::string_view> own, std::string_view what,
+                                            std::span<const std::string_view> domain = {}) {
+        std::vector<std::string_view> all(own);
+        all.append_range(domain);
+        object(at, all, what);
+        if (!problems.empty()) return first();
         return std::nullopt;
     }
 
-    [[nodiscard]] std::expected<std::string, Error> name(const Node& object, std::string_view what) const {
+    [[nodiscard]] std::expected<std::string, Error> name(const Node& object, std::string_view what) {
         const Node found = object["name"];
         if (!found || !found.is_string() || found.text()->empty()) return std::unexpected(problem(found ? found : object, std::format("{} without a name", what), "give it `name`, a text"));
         return *found.text();
     }
 
-    std::optional<Error> read_states(const Node& list, StateId parent) {
-        if (!list.is_array()) return problem(list, "`states` is not an array", "a list of states, each `{ \"name\": … }`");
-        for (const Node& item : list.items()) {
+    std::optional<Error> read_states(const Node& at, StateId parent) {
+        const auto items = list(at, "`states`", "a list of states, each `{ \"name\": … }`");
+        if (!problems.empty()) return first();
+        for (const Node& item : items) {
             if (!item.is_object()) return problem(item, "a state is an object", "`{ \"name\": \"idle\" }`");
             if (auto wrong = keys(item, {"name", "parallel", "initial", "states", "doc"}, "a state", also.state)) return wrong;
             auto named = name(item, "a state");
@@ -82,7 +84,7 @@ struct Reader {
         return std::nullopt;
     }
 
-    std::expected<Condition, Error> read_text(const Node& node, std::string_view text) const {
+    std::expected<Condition, Error> read_text(const Node& node, std::string_view text) {
         auto parsed = mlibs::expr::parse(text);
         if (!parsed) return std::unexpected(problem(node, std::format("`when`: {}", parsed.error().text()), parsed.error().hint));
         auto condition = builder.condition(*parsed, std::string(text));
@@ -91,7 +93,7 @@ struct Reader {
     }
 
 
-    std::expected<Condition, Error> read_condition(const Node& node) const {
+    std::expected<Condition, Error> read_condition(const Node& node) {
         // A condition written as text (D-398): mlibs.expr's, lowered to comparisons where it can be, else compiled.
         if (const auto text = node.text()) return read_text(node, *text);
         // `true` always holds, `false` never does.
@@ -146,9 +148,10 @@ struct Reader {
     std::expected<Chart, Error> read(const Node& section) {
         if (!section.is_object()) return std::unexpected(problem(section, "a chart is an object", "`{ \"states\": [ … ], \"transitions\": [ … ] }`"));
         if (auto wrong = keys(section, {"inputs", "events", "states", "initial", "transitions", "doc"}, "a chart", also.chart)) return std::unexpected(std::move(*wrong));
-        if (const Node list = section["inputs"]) {
-            if (!list.is_array()) return std::unexpected(problem(list, "`inputs` is not an array"));
-            for (const Node& item : list.items()) {
+        if (const Node given = section["inputs"]) {
+            const auto items = list(given, "`inputs`");
+            if (!problems.empty()) return std::unexpected(first());
+            for (const Node& item : items) {
                 if (!item.is_object()) return std::unexpected(problem(item, "an input is an object", "`{ \"name\": \"speed\", \"type\": \"number\" }`"));
                 if (auto wrong = keys(item, {"name", "type", "initial", "choices", "doc"}, "an input")) return std::unexpected(std::move(*wrong));
                 auto named = name(item, "an input");
@@ -184,17 +187,18 @@ struct Reader {
                 if (!inputs.emplace(*named, input).second) return std::unexpected(problem(item["name"], std::format("the input `{}` is named twice", *named)));
             }
         }
-        if (const Node list = section["events"]) {
-            if (!list.is_array()) return std::unexpected(problem(list, "`events` is not an array"));
-            for (const Node& item : list.items()) {
+        if (const Node given = section["events"]) {
+            const auto items = list(given, "`events`");
+            if (!problems.empty()) return std::unexpected(first());
+            for (const Node& item : items) {
                 if (!item.text() || item.text()->empty()) return std::unexpected(problem(item, "an event is its name, a text"));
                 if (!events.emplace(*item.text(), builder.event(*item.text())).second)
                     return std::unexpected(problem(item, std::format("the event `{}` is named twice", *item.text())));
             }
         }
-        const Node list = section["states"];
-        if (!list) return std::unexpected(problem(section, "a chart without `states`", "list its states: `\"states\": [{ \"name\": \"idle\" }]`"));
-        if (auto wrong = read_states(list, root)) return std::unexpected(std::move(*wrong));
+        const Node tree = section["states"];
+        if (!tree) return std::unexpected(problem(section, "a chart without `states`", "list its states: `\"states\": [{ \"name\": \"idle\" }]`"));
+        if (auto wrong = read_states(tree, root)) return std::unexpected(std::move(*wrong));
         if (const Node initial = section["initial"]) {
             const auto found = initial.text() ? states.find(*initial.text()) : states.end();
             if (found == states.end() || parents.at(found->second.index) != root)
@@ -202,8 +206,9 @@ struct Reader {
             builder.initial(root, found->second);
         }
         if (const Node transitions = section["transitions"]) {
-            if (!transitions.is_array()) return std::unexpected(problem(transitions, "`transitions` is not an array"));
-            for (const Node& item : transitions.items()) {
+            const auto items = list(transitions, "`transitions`");
+            if (!problems.empty()) return std::unexpected(first());
+            for (const Node& item : items) {
                 if (!item.is_object()) return std::unexpected(problem(item, "a transition is an object", "`{ \"from\": \"idle\", \"to\": \"on\" }`"));
                 if (auto wrong = keys(item, {"from", "to", "on", "when", "after", "doc"}, "a transition", also.transition)) return std::unexpected(std::move(*wrong));
                 Transition transition;
@@ -310,7 +315,7 @@ void states_text(const Chart& chart, StateId parent, std::string& out) {
 }  // namespace
 
 std::expected<Chart, Error> read(const mlibs::json::Document& document, const mlibs::json::Node& section, const Also& also) {
-    Reader reader{.document = document, .also = also};
+    Reading reader(document, also);
     return reader.read(section);
 }
 

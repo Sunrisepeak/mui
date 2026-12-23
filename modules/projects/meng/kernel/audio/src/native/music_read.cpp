@@ -8,7 +8,7 @@ module meng.audio;
 
 import std;
 import mlibs.xdef;
-import mlibs.json;
+import mlibs.json.reader;
 import :detail;
 import mlibs.quote;
 
@@ -96,122 +96,57 @@ struct Text {
 
 using mlibs::json::Node;
 
-struct Reader {
-    const mlibs::json::Document& doc;
-    Text                         text;
-    std::vector<Problem>         out;
+struct Reading : mlibs::json::Reader {
+    const mlibs::json::Document& document;
+    Text                         source;
 
-    void error(const Node& n, std::string message, std::string hint = {}) {
-        out.push_back(detail::problem_of(doc.problem(n, std::move(message), std::move(hint))));
+    Reading(const mlibs::json::Document& document, Text source) : mlibs::json::Reader(document), document(document), source(source) {}
+
+    // The member `key` of `t` read into `into`, which keeps its value when the member is absent or wrong.
+    void get(const Node& t, std::string_view key, float& into, std::string_view what, mlibs::json::Range range) {
+        if (auto v = number(t[key], what, range)) into = static_cast<float>(*v);
     }
-    template <std::size_t N>
-    void only(const Node& t, const std::array<std::string_view, N>& keys, std::string_view what) {
-        for (const auto& [key, value] : t.members())
-            if (std::ranges::find(keys, key) == keys.end()) error(value, std::format("{} has no key `{}`", what, key), nearest(key, keys));
+    void get(const Node& t, std::string_view key, std::int32_t& into, std::string_view what, mlibs::json::Range range) {
+        if (auto v = whole(t[key], what, range)) into = static_cast<std::int32_t>(*v);
     }
-    std::optional<double> number(const Node& n, std::string_view what, double lo, double hi) {
-        if (!n) return std::nullopt;
-        const auto v = n.number();
-        if (!v) {
-            error(n, std::format("{} is a number", what));
-            return std::nullopt;
-        }
-        if (*v < lo || *v > hi) {
-            error(n, std::format("{} is {}–{}, not {}", what, lo, hi, *v));
-            return std::nullopt;
-        }
-        return v;
+    void get(const Node& t, std::string_view key, std::string& into, std::string_view what, std::string_view example) {
+        if (auto v = text(t[key], what, example)) into = std::move(*v);
     }
-    void get(const Node& t, std::string_view key, float& into, std::string_view what, double lo, double hi) {
-        if (auto v = number(t[key], what, lo, hi)) into = static_cast<float>(*v);
-    }
-    void whole(const Node& t, std::string_view key, std::int32_t& into, std::string_view what, std::int64_t lo, std::int64_t hi) {
-        const Node n = t[key];
-        if (!n) return;
-        const auto v = n.integer();
-        if (!v) return error(n, std::format("{} is a whole number", what));
-        if (*v < lo || *v > hi) return error(n, std::format("{} is {}–{}, not {}", what, lo, hi, *v));
-        into = static_cast<std::int32_t>(*v);
-    }
-    void text_of(const Node& t, std::string_view key, std::string& into, std::string_view what, std::string_view example) {
-        const Node n = t[key];
-        if (!n) return;
-        if (auto s = n.text()) into = *s;
-        else error(n, std::format("{} is text", what), std::string(example));
-    }
-    void flag(const Node& t, std::string_view key, bool& into, std::string_view what) {
-        const Node n = t[key];
-        if (!n) return;
-        if (auto b = n.boolean()) into = *b;
-        else error(n, std::format("{} is true or false", what));
-    }
-    template <std::size_t N>
-    std::optional<std::size_t> choice(const Node& n, std::string_view what, const std::array<std::string_view, N>& names) {
-        if (!n) return std::nullopt;
-        const auto s = n.text();
-        if (!s) {
-            error(n, std::format("{} is a name", what));
-            return std::nullopt;
-        }
-        const auto k = std::ranges::find(names, *s);
-        if (k == names.end()) {
-            error(n, std::format("`{}` is not {}", *s, what), nearest(*s, names));
-            return std::nullopt;
-        }
-        return static_cast<std::size_t>(k - names.begin());
-    }
-    // An object member; absent, or reported when it is not one.
-    Node object(const Node& t, std::string_view key, std::string_view what, std::string_view example) {
-        const Node n = t[key];
-        if (!n || n.is_object()) return n;
-        error(n, std::format("{} is an object", what), std::string(example));
-        return Node();
-    }
-    std::vector<std::string> names(const Node& t, std::string_view key, std::string_view what) {
-        std::vector<std::string> v;
-        const Node n = t[key];
-        if (!n) return v;
-        if (!n.is_array()) {
-            error(n, std::format("{} is a list of names", what), "[\"a\", \"b\"]");
-            return v;
-        }
-        for (const Node& x : n.items()) {
-            if (auto s = x.text()) v.push_back(*s);
-            else error(x, std::format("{} is a list of names", what));
-        }
-        return v;
+    void get(const Node& t, std::string_view key, bool& into, std::string_view what) {
+        if (auto v = boolean(t[key], what)) into = *v;
     }
     // A pattern's problems, at their tokens.
-    void text_problems(const Node& n, std::span<const detail::TextProblem> problems) {
-        const auto quote = mlibs::json::locate(doc.text(), n.pointer());
-        for (const auto& p : problems) {
+    void text_problems(const Node& n, std::span<const detail::TextProblem> found) {
+        const auto quote = mlibs::json::locate(document.text(), n.pointer());
+        for (const auto& p : found) {
             if (!quote) {
-                error(n, p.message, p.hint);
+                say(n, p.message, p.hint);
                 continue;
             }
-            const auto [line, column] = text.inside(quote->offset, p.offset);
-            out.push_back({doc.file(), line, column, p.message, p.hint, n.pointer()});
+            const auto [line, column] = source.inside(quote->offset, p.offset);
+            problems.push_back({.file = document.file(), .line = static_cast<std::size_t>(line), .column = static_cast<std::size_t>(column), .at = n.pointer(), .message = p.message, .hint = p.hint});
         }
     }
 
     void adsr(const Node& t, Adsr& a, std::string_view what) {
-        get(t, "attack", a.attack, std::format("{}'s `attack` (seconds)", what), 0, 30);
-        get(t, "decay", a.decay, std::format("{}'s `decay` (seconds)", what), 0, 60);
-        get(t, "sustain", a.sustain, std::format("{}'s `sustain` (0–1)", what), 0, 1);
-        get(t, "release", a.release, std::format("{}'s `release` (seconds)", what), 0, 60);
+        get(t, "attack", a.attack, std::format("{}'s `attack` (seconds)", what), {0, 30});
+        get(t, "decay", a.decay, std::format("{}'s `decay` (seconds)", what), {0, 60});
+        get(t, "sustain", a.sustain, std::format("{}'s `sustain` (0–1)", what), {0, 1});
+        get(t, "release", a.release, std::format("{}'s `release` (seconds)", what), {0, 60});
     }
 
     // An engine's own object, for that engine only.
     Node part(const Node& t, std::string_view key, Engine engine, Engine own, std::string_view name) {
-        const Node x = object(t, key, std::format("a patch's `{}`", key), "{ … }");
+        Node x = t[key];
+        if (x && !x.is_object()) say(x, std::format("a patch's `{}` is an object", key), "{ … }"), x = Node();
         if (x && engine != own)
-            error(t[key], std::format("patch `{}` has `{}`, which is for engine: \"{}\"", name, key, detail::engines[static_cast<std::size_t>(own)]),
+            say(t[key], std::format("patch `{}` has `{}`, which is for engine: \"{}\"", name, key, detail::engines[static_cast<std::size_t>(own)]),
                   std::format("its engine is \"{}\"", detail::engines[static_cast<std::size_t>(engine)]));
         return engine == own ? x : Node();
     }
 
     Patch patch(const Node& t, std::string_view name, bool builtin) {
-        only(t, patch_keys, std::format("patch `{}`", name));
+        object(t, patch_keys, std::format("patch `{}`", name));
         Patch p;
         if (const Node b = t["base"]) {
             const auto base = b.text();
@@ -220,85 +155,82 @@ struct Reader {
             if (it == all.end()) {
                 std::vector<std::string_view> known;
                 for (const Patch& x : all) known.push_back(x.name);
-                error(b, std::format("patch `{}`'s base is not a built-in patch", name), base ? nearest(*base, known) : "base: \"koto\"");
+                say(b, std::format("patch `{}`'s base is not a built-in patch", name), base ? nearest(*base, known) : "base: \"koto\"");
             } else {
                 p = *it;
                 p.base = *base;
             }
         }
         p.name = std::string(name);
-        if (auto e = choice(t["engine"], "an engine (analog, fm, pluck, drum)", detail::engines)) p.engine = static_cast<Engine>(*e);
-        else if (p.base.empty() && !t["engine"]) error(t, std::format("patch `{}` has no engine", name), "engine: \"analog\", \"fm\", \"pluck\" or \"drum\"");
-        get(t, "gain", p.gain, "a patch's `gain`", 0, 8);
-        get(t, "glide", p.glide, "a patch's `glide` (seconds)", 0, 5);
-        get(t, "drive", p.drive, "a patch's `drive` (0–1)", 0, 1);
-        if (const Node a = object(t, "amp", "a patch's `amp`", "amp: { attack: 0.01, decay: 0.3, sustain: 0.7, release: 0.2 }")) {
-            only(a, adsr_keys, "an `amp` envelope");
+        if (auto e = choice(t["engine"], detail::engines, "an engine")) p.engine = static_cast<Engine>(*e);
+        else if (p.base.empty() && !t["engine"]) say(t, std::format("patch `{}` has no engine", name), "engine: \"analog\", \"fm\", \"pluck\" or \"drum\"");
+        get(t, "gain", p.gain, "a patch's `gain`", {0, 8});
+        get(t, "glide", p.glide, "a patch's `glide` (seconds)", {0, 5});
+        get(t, "drive", p.drive, "a patch's `drive` (0–1)", {0, 1});
+        if (const Node a = t["amp"]; object(a, adsr_keys, "a patch's `amp`", "amp: { attack: 0.01, decay: 0.3, sustain: 0.7, release: 0.2 }")) {
             adsr(a, p.amp, "`amp`");
         }
         if (const Node o = part(t, "osc", p.engine, Engine::analog, name)) {
-            only(o, osc_keys, "an `osc`");
-            if (auto w = choice(o["wave"], "a wave (sine, triangle, square, saw, noise)", detail::waves)) p.osc.wave = static_cast<Wave>(*w);
-            whole(o, "unison", p.osc.unison, "an `osc`'s `unison`", 1, 7);
-            get(o, "detune", p.osc.detune, "an `osc`'s `detune` (cents)", 0, 200);
-            get(o, "spread", p.osc.spread, "an `osc`'s `spread` (0–1)", 0, 1);
-            get(o, "width", p.osc.width, "an `osc`'s `width`", 0.05, 0.95);
-            get(o, "pwm", p.osc.pwm, "an `osc`'s `pwm`", 0, 0.45);
-            get(o, "pwm_rate", p.osc.pwm_rate, "an `osc`'s `pwm_rate` (Hz)", 0, 40);
-            get(o, "sub", p.osc.sub, "an `osc`'s `sub`", 0, 2);
-            get(o, "noise", p.osc.noise, "an `osc`'s `noise`", 0, 2);
+            object(o, osc_keys, "an `osc`");
+            if (auto w = choice(o["wave"], detail::waves, "a wave")) p.osc.wave = static_cast<Wave>(*w);
+            get(o, "unison", p.osc.unison, "an `osc`'s `unison`", {1, 7});
+            get(o, "detune", p.osc.detune, "an `osc`'s `detune` (cents)", {0, 200});
+            get(o, "spread", p.osc.spread, "an `osc`'s `spread` (0–1)", {0, 1});
+            get(o, "width", p.osc.width, "an `osc`'s `width`", {0.05, 0.95});
+            get(o, "pwm", p.osc.pwm, "an `osc`'s `pwm`", {0, 0.45});
+            get(o, "pwm_rate", p.osc.pwm_rate, "an `osc`'s `pwm_rate` (Hz)", {0, 40});
+            get(o, "sub", p.osc.sub, "an `osc`'s `sub`", {0, 2});
+            get(o, "noise", p.osc.noise, "an `osc`'s `noise`", {0, 2});
         }
         if (const Node f = part(t, "fm", p.engine, Engine::fm, name)) {
-            only(f, fm_keys, "an `fm`");
-            get(f, "ratio", p.fm.ratio, "an `fm`'s `ratio`", 0.01, 32);
-            get(f, "index", p.fm.index, "an `fm`'s `index` (radians)", 0, 30);
-            get(f, "sustain", p.fm.sustain, "an `fm`'s `sustain` (radians)", 0, 30);
-            get(f, "decay", p.fm.decay, "an `fm`'s `decay` (seconds)", 0, 60);
-            get(f, "feedback", p.fm.feedback, "an `fm`'s `feedback` (0–1)", 0, 1);
+            object(f, fm_keys, "an `fm`");
+            get(f, "ratio", p.fm.ratio, "an `fm`'s `ratio`", {0.01, 32});
+            get(f, "index", p.fm.index, "an `fm`'s `index` (radians)", {0, 30});
+            get(f, "sustain", p.fm.sustain, "an `fm`'s `sustain` (radians)", {0, 30});
+            get(f, "decay", p.fm.decay, "an `fm`'s `decay` (seconds)", {0, 60});
+            get(f, "feedback", p.fm.feedback, "an `fm`'s `feedback` (0–1)", {0, 1});
         }
         if (const Node k = part(t, "pluck", p.engine, Engine::pluck, name)) {
-            only(k, pluck_keys, "a `pluck`");
-            get(k, "brightness", p.pluck.brightness, "a `pluck`'s `brightness` (0–1)", 0, 1);
-            get(k, "decay", p.pluck.decay, "a `pluck`'s `decay` (seconds)", 0.05, 60);
-            get(k, "pick", p.pluck.pick, "a `pluck`'s `pick` (0–0.5)", 0, 0.5);
+            object(k, pluck_keys, "a `pluck`");
+            get(k, "brightness", p.pluck.brightness, "a `pluck`'s `brightness` (0–1)", {0, 1});
+            get(k, "decay", p.pluck.decay, "a `pluck`'s `decay` (seconds)", {0.05, 60});
+            get(k, "pick", p.pluck.pick, "a `pluck`'s `pick` (0–0.5)", {0, 0.5});
         }
         if (const Node d = part(t, "drum", p.engine, Engine::drum, name)) {
-            only(d, drum_keys, "a `drum`");
-            get(d, "tone", p.drum.tone, "a `drum`'s `tone`", 0, 4);
-            get(d, "pitch", p.drum.pitch, "a `drum`'s `pitch` (Hz)", 10, 12000);
-            get(d, "from", p.drum.from, "a `drum`'s `from` (× its pitch)", 1, 16);
-            get(d, "sweep", p.drum.sweep, "a `drum`'s `sweep` (seconds)", 0.0001, 5);
-            get(d, "decay", p.drum.decay, "a `drum`'s `decay` (seconds)", 0.005, 30);
-            get(d, "modes", p.drum.modes, "a `drum`'s `modes`", 0, 2);
-            get(d, "noise", p.drum.noise, "a `drum`'s `noise`", 0, 4);
-            get(d, "noise_decay", p.drum.noise_decay, "a `drum`'s `noise_decay` (seconds)", 0.005, 30);
-            get(d, "metal", p.drum.metal, "a `drum`'s `metal`", 0, 4);
-            get(d, "click", p.drum.click, "a `drum`'s `click`", 0, 4);
-            whole(d, "bursts", p.drum.bursts, "a `drum`'s `bursts`", 1, 8);
+            object(d, drum_keys, "a `drum`");
+            get(d, "tone", p.drum.tone, "a `drum`'s `tone`", {0, 4});
+            get(d, "pitch", p.drum.pitch, "a `drum`'s `pitch` (Hz)", {10, 12000});
+            get(d, "from", p.drum.from, "a `drum`'s `from` (× its pitch)", {1, 16});
+            get(d, "sweep", p.drum.sweep, "a `drum`'s `sweep` (seconds)", {0.0001, 5});
+            get(d, "decay", p.drum.decay, "a `drum`'s `decay` (seconds)", {0.005, 30});
+            get(d, "modes", p.drum.modes, "a `drum`'s `modes`", {0, 2});
+            get(d, "noise", p.drum.noise, "a `drum`'s `noise`", {0, 4});
+            get(d, "noise_decay", p.drum.noise_decay, "a `drum`'s `noise_decay` (seconds)", {0.005, 30});
+            get(d, "metal", p.drum.metal, "a `drum`'s `metal`", {0, 4});
+            get(d, "click", p.drum.click, "a `drum`'s `click`", {0, 4});
+            get(d, "bursts", p.drum.bursts, "a `drum`'s `bursts`", {1, 8});
         }
-        if (const Node f = object(t, "filter", "a patch's `filter`", "filter: { kind: \"lowpass\", cutoff: 1200, q: 0.7 }")) {
-            only(f, filter_keys, "a patch's `filter`");
-            if (auto k = choice(f["kind"], "a filter (none, lowpass, highpass, bandpass)", detail::filters)) p.filter.kind = static_cast<FilterKind>(*k);
-            get(f, "cutoff", p.filter.cutoff, "a filter's `cutoff` (Hz)", 10, 24000);
-            get(f, "q", p.filter.q, "a filter's `q`", 0.05, 40);
-            get(f, "envelope", p.filter.envelope, "a filter's `envelope` (octaves)", -10, 10);
-            get(f, "keytrack", p.filter.keytrack, "a filter's `keytrack` (0–1)", 0, 1);
+        if (const Node f = t["filter"]; object(f, filter_keys, "a patch's `filter`", "filter: { kind: \"lowpass\", cutoff: 1200, q: 0.7 }")) {
+            if (auto k = choice(f["kind"], detail::filters, "a filter")) p.filter.kind = static_cast<FilterKind>(*k);
+            get(f, "cutoff", p.filter.cutoff, "a filter's `cutoff` (Hz)", {10, 24000});
+            get(f, "q", p.filter.q, "a filter's `q`", {0.05, 40});
+            get(f, "envelope", p.filter.envelope, "a filter's `envelope` (octaves)", {-10, 10});
+            get(f, "keytrack", p.filter.keytrack, "a filter's `keytrack` (0–1)", {0, 1});
             adsr(f, p.filter.adsr, "a filter");
         }
-        if (const Node v = object(t, "vibrato", "a patch's `vibrato`", "vibrato: { depth: 12, rate: 5.5, delay: 0.3 }")) {
-            only(v, vibrato_keys, "a `vibrato`");
-            get(v, "depth", p.vibrato.depth, "a vibrato's `depth` (cents)", 0, 1200);
-            get(v, "rate", p.vibrato.rate, "a vibrato's `rate` (Hz)", 0, 40);
-            get(v, "delay", p.vibrato.delay, "a vibrato's `delay` (seconds)", 0, 30);
+        if (const Node v = t["vibrato"]; object(v, vibrato_keys, "a patch's `vibrato`", "vibrato: { depth: 12, rate: 5.5, delay: 0.3 }")) {
+            get(v, "depth", p.vibrato.depth, "a vibrato's `depth` (cents)", {0, 1200});
+            get(v, "rate", p.vibrato.rate, "a vibrato's `rate` (Hz)", {0, 40});
+            get(v, "delay", p.vibrato.delay, "a vibrato's `delay` (seconds)", {0, 30});
         }
         return p;
     }
 
     EffectSpec effect(const Node& t) {
         EffectSpec e;
-        const auto kind = choice(t["kind"], "an effect (lowpass, highpass, bandpass, echo, reverb, chorus)", detail::effects);
+        const auto kind = choice(t["kind"], detail::effects, "an effect");
         if (!kind) {
-            if (!t["kind"]) error(t, "an effect has no `kind`", "{ kind: \"reverb\", size: 0.8, wet: 1, dry: 0 }");
+            if (!t["kind"]) say(t, "an effect has no `kind`", "{ kind: \"reverb\", size: 0.8, wet: 1, dry: 0 }");
             return e;
         }
         e.kind = static_cast<EffectKind>(*kind);
@@ -306,47 +238,42 @@ struct Reader {
             case EffectKind::lowpass:
             case EffectKind::highpass:
             case EffectKind::bandpass:
-                only(t, filter_effect_keys, std::format("a {}", detail::effects[*kind]));
-                get(t, "cutoff", e.cutoff, "a filter's `cutoff` (Hz)", 10, 24000);
-                get(t, "q", e.q, "a filter's `q`", 0.05, 40);
+                object(t, filter_effect_keys, std::format("a {}", detail::effects[*kind]));
+                get(t, "cutoff", e.cutoff, "a filter's `cutoff` (Hz)", {10, 24000});
+                get(t, "q", e.q, "a filter's `q`", {0.05, 40});
                 break;
             case EffectKind::echo:
-                only(t, echo_keys, "an echo");
-                get(t, "time", e.time, "an echo's `time` (seconds)", 0.001, 10);
-                get(t, "beats", e.beats, "an echo's `beats`", 0, 32);
-                get(t, "feedback", e.feedback, "an echo's `feedback`", 0, 0.98);
-                flag(t, "pingpong", e.pingpong, "an echo's `pingpong`");
+                object(t, echo_keys, "an echo");
+                get(t, "time", e.time, "an echo's `time` (seconds)", {0.001, 10});
+                get(t, "beats", e.beats, "an echo's `beats`", {0, 32});
+                get(t, "feedback", e.feedback, "an echo's `feedback`", {0, 0.98});
+                get(t, "pingpong", e.pingpong, "an echo's `pingpong`");
                 break;
             case EffectKind::reverb:
-                only(t, reverb_keys, "a reverb");
-                get(t, "size", e.size, "a reverb's `size` (0–1)", 0, 1);
-                get(t, "damping", e.damping, "a reverb's `damping` (0–1)", 0, 1);
-                get(t, "width", e.width, "a reverb's `width` (0–1)", 0, 1);
-                get(t, "predelay", e.predelay, "a reverb's `predelay` (seconds)", 0, 1);
+                object(t, reverb_keys, "a reverb");
+                get(t, "size", e.size, "a reverb's `size` (0–1)", {0, 1});
+                get(t, "damping", e.damping, "a reverb's `damping` (0–1)", {0, 1});
+                get(t, "width", e.width, "a reverb's `width` (0–1)", {0, 1});
+                get(t, "predelay", e.predelay, "a reverb's `predelay` (seconds)", {0, 1});
                 break;
             case EffectKind::chorus:
-                only(t, chorus_keys, "a chorus");
-                get(t, "delay", e.delay, "a chorus's `delay` (seconds)", 0.001, 0.1);
-                get(t, "depth", e.depth, "a chorus's `depth` (seconds)", 0, 0.05);
-                get(t, "rate", e.rate, "a chorus's `rate` (Hz)", 0, 20);
-                whole(t, "voices", e.voices, "a chorus's `voices`", 1, 4);
+                object(t, chorus_keys, "a chorus");
+                get(t, "delay", e.delay, "a chorus's `delay` (seconds)", {0.001, 0.1});
+                get(t, "depth", e.depth, "a chorus's `depth` (seconds)", {0, 0.05});
+                get(t, "rate", e.rate, "a chorus's `rate` (Hz)", {0, 20});
+                get(t, "voices", e.voices, "a chorus's `voices`", {1, 4});
                 break;
         }
-        get(t, "wet", e.wet, "an effect's `wet`", 0, 4);
-        get(t, "dry", e.dry, "an effect's `dry`", 0, 4);
+        get(t, "wet", e.wet, "an effect's `wet`", {0, 4});
+        get(t, "dry", e.dry, "an effect's `dry`", {0, 4});
         return e;
     }
 
     std::vector<EffectSpec> effects(const Node& list) {
         std::vector<EffectSpec> out;
-        if (!list) return out;
-        if (!list.is_array()) {
-            error(list, "a bus's `effects` is a list", "effects: [{ kind: \"reverb\", size: 0.8, wet: 1, dry: 0 }]");
-            return out;
-        }
-        for (const Node& one : list.items())
+        for (const Node& one : this->list(list, "a bus's `effects`", "effects: [{ kind: \"reverb\", size: 0.8, wet: 1, dry: 0 }]"))
             if (one.is_object()) out.push_back(effect(one));
-            else error(one, "an effect is an object", "{ kind: \"reverb\", size: 0.8 }");
+            else say(one, "an effect is an object", "{ kind: \"reverb\", size: 0.8 }");
         return out;
     }
 
@@ -354,7 +281,7 @@ struct Reader {
     void known(const Node& n, std::string_view name, std::span<const std::string> names, std::string_view what, std::string_view where) {
         if (std::ranges::find(names, name) != names.end()) return;
         std::vector<std::string_view> options(names.begin(), names.end());
-        error(n, std::format("{} `{}` is not {}", where, name, what), options.empty() ? std::string{} : nearest(name, options));
+        say(n, std::format("{} `{}` is not {}", where, name, what), options.empty() ? std::string{} : nearest(name, options));
     }
 };
 
@@ -366,12 +293,12 @@ std::vector<std::string> names_of(const std::vector<T>& v) {
 }
 
 // Reads every patch of `patches` into `out`, in name order.
-void read_patches(Reader& r, const Node& patches, std::vector<Patch>& out, bool builtin) {
+void read_patches(Reading& r, const Node& patches, std::vector<Patch>& out, bool builtin) {
     if (!patches) return;
-    if (!patches.is_object()) return r.error(patches, "`patches` is an object of named patches", "patches: { soft: { base: \"koto\" } }");
+    if (!patches.is_object()) return r.say(patches, "`patches` is an object of named patches", "patches: { soft: { base: \"koto\" } }");
     for (const auto& [name, body] : patches.members_by_key()) {
         if (body.is_object()) out.push_back(r.patch(body, name, builtin));
-        else r.error(body, std::format("patch `{}` is an object", name));
+        else r.say(body, std::format("patch `{}` is an object", name));
     }
 }
 
@@ -381,11 +308,11 @@ std::vector<Patch> make_builtins() {
         std::println(std::cerr, "{}", doc.error().text());
         std::abort();  // the library's own patches: a test catches this first
     }
-    Reader r{*doc, Text{builtin_text}, {}};
+    Reading r(*doc, Text{builtin_text});
     std::vector<Patch> v;
     read_patches(r, doc->root()["patches"], v, true);
-    if (!r.out.empty()) {
-        for (const auto& p : r.out) std::println(std::cerr, "{}", p.text());
+    if (!r.problems.empty()) {
+        for (const auto& p : r.problems) std::println(std::cerr, "{}", p.text());
         std::abort();
     }
     return v;
@@ -577,44 +504,44 @@ std::span<const Patch> builtin_patches() {
     return all;
 }
 
-std::vector<EffectSpec> read_effects(const mlibs::json::Document& document, const Node& list, std::vector<Problem>& problems) {
-    Reader reader{document, Text{document.text()}, {}};
-    auto   out = reader.effects(list);
-    std::ranges::move(reader.out, std::back_inserter(problems));
+std::vector<EffectSpec> read_effects(const mlibs::json::Document& document, const Node& list, std::vector<mlibs::json::Problem>& problems) {
+    Reading reader(document, Text{document.text()});
+    auto    out = reader.effects(list);
+    std::ranges::move(reader.problems, std::back_inserter(problems));
     return out;
 }
 std::string write_effect(const EffectSpec& effect) { return effect_text(effect); }
 
-std::expected<Music, std::vector<Problem>> read_music(std::string_view source, std::string_view file) {
+std::expected<Music, std::vector<mlibs::json::Problem>> read_music(std::string_view source, std::string_view file) {
     auto doc = mlibs::json::Document::parse(source, std::string(file));
-    if (!doc) return std::unexpected(std::vector<Problem>{detail::problem_of(doc.error())});
-    Reader r{*doc, Text{doc->text()}, {}};
+    if (!doc) return std::unexpected(std::vector<mlibs::json::Problem>{doc.error()});
+    Reading r(*doc, Text{doc->text()});
     constexpr std::string_view shape = "{ \"$format\": \"music@1\", \"music\": { name, tempo, meter, patches, instruments, … } }, as music({ … }) evaluates";
     // A reader's first check (D-209): the snapshot names its format.
     if (const auto wrong = mlibs::xdef::format_problem(doc->root()["$format"].text(), "music", 1)) {
-        r.error(doc->root()["$format"] ? doc->root()["$format"] : doc->root(), *wrong, std::string(shape));
-        return std::unexpected(std::move(r.out));
+        r.say(doc->root()["$format"] ? doc->root()["$format"] : doc->root(), *wrong, std::string(shape));
+        return std::unexpected(std::move(r.problems));
     }
     for (const auto& [key, value] : doc->root().members())
-        if (key != "music" && key != "$format") r.error(value, std::format("a music file has no key `{}`", key), std::string(shape));
+        if (key != "music" && key != "$format") r.say(value, std::format("a music file has no key `{}`", key), std::string(shape));
     const Node root = doc->root()["music"];
     if (!root.is_object()) {
-        r.error(root, "a music file is a piece: an object", std::string(shape));
-        return std::unexpected(std::move(r.out));
+        r.say(root, "a music file is a piece: an object", std::string(shape));
+        return std::unexpected(std::move(r.problems));
     }
     Music m;
-    r.only(root, music_keys, "a piece");
-    r.text_of(root, "doc", m.doc, "`doc`", "doc: \"what the piece is\"");
+    r.object(root, music_keys, "a piece");
+    r.get(root, "doc", m.doc, "`doc`", "doc: \"what the piece is\"");
 
     // The piece itself.
-    r.text_of(root, "name", m.name, "a piece's `name`", "name: \"study\"");
-    r.get(root, "tempo", m.tempo, "a piece's `tempo` (beats a minute)", 20, 400);
-    r.get(root, "gain", m.gain, "a piece's `gain`", 0, 4);
+    r.get(root, "name", m.name, "a piece's `name`", "name: \"study\"");
+    r.get(root, "tempo", m.tempo, "a piece's `tempo` (beats a minute)", {20, 400});
+    r.get(root, "gain", m.gain, "a piece's `gain`", {0, 4});
     if (const Node n = root["meter"]) {
         const auto beats = n.is_array() && n.size() == 2 ? n[0].integer() : std::nullopt;
         const auto note = n.is_array() && n.size() == 2 ? n[1].integer() : std::nullopt;
         if (!beats || !note || *beats < 1 || *beats > 32 || (*note != 1 && *note != 2 && *note != 4 && *note != 8 && *note != 16))
-            r.error(n, "a `meter` is [beats in a bar, the beat's note]: 1–32 beats of a 1, 2, 4, 8 or 16th note", "meter: [4, 4]");
+            r.say(n, "a `meter` is [beats in a bar, the beat's note]: 1–32 beats of a 1, 2, 4, 8 or 16th note", "meter: [4, 4]");
         else
             m.meter = {static_cast<std::int32_t>(*beats), static_cast<std::int32_t>(*note)};
     }
@@ -626,10 +553,10 @@ std::expected<Music, std::vector<Problem>> read_music(std::string_view source, s
     auto tables = [&](std::string_view kind, std::string_view one, auto&& each) {
         const Node n = root[kind];
         if (!n) return;
-        if (!n.is_object()) return r.error(n, std::format("`{}` is an object of named {}", kind, kind));
+        if (!n.is_object()) return r.say(n, std::format("`{}` is an object of named {}", kind, kind));
         for (const auto& [name, body] : n.members_by_key()) {
             if (body.is_object()) each(name, body);
-            else r.error(body, std::format("{} `{}` is an object", one, name));
+            else r.say(body, std::format("{} `{}` is an object", one, name));
         }
     };
 
@@ -642,29 +569,30 @@ std::expected<Music, std::vector<Problem>> read_music(std::string_view source, s
     std::vector<Ref> refs;
 
     tables("instruments", "instrument", [&](const std::string& name, const Node& t) {
-        r.only(t, instrument_keys, std::format("instrument `{}`", name));
+        r.object(t, instrument_keys, std::format("instrument `{}`", name));
         Instrument in;
         in.name = name;
-        r.text_of(t, "patch", in.patch, "an instrument's `patch`", "patch: \"koto\"");
-        if (!t["patch"]) r.error(t, std::format("instrument `{}` has no patch", in.name), "patch: \"koto\" (one of the piece's, or a built-in)");
+        r.get(t, "patch", in.patch, "an instrument's `patch`", "patch: \"koto\"");
+        if (!t["patch"]) r.say(t, std::format("instrument `{}` has no patch", in.name), "patch: \"koto\" (one of the piece's, or a built-in)");
         else if (!in.patch.empty()) refs.push_back({t["patch"], in.patch, "a patch of the piece's or a built-in", std::format("instrument `{}`'s patch", in.name), 0});
-        r.text_of(t, "bus", in.bus, "an instrument's `bus`", "bus: \"drums\"");
+        r.get(t, "bus", in.bus, "an instrument's `bus`", "bus: \"drums\"");
         if (!in.bus.empty()) refs.push_back({t["bus"], in.bus, "one of the piece's buses", std::format("instrument `{}`'s bus", in.name), 2});
-        r.get(t, "gain", in.gain, "an instrument's `gain`", 0, 8);
-        r.get(t, "pan", in.pan, "an instrument's `pan` (−1–1)", -1, 1);
-        r.get(t, "legato", in.legato, "an instrument's `legato` (0–1)", 0.01, 1);
-        r.get(t, "humanize", in.humanize, "an instrument's `humanize` (0–1)", 0, 1);
-        r.whole(t, "transpose", in.transpose, "an instrument's `transpose` (semitones)", -48, 48);
-        r.whole(t, "voices", in.voices, "an instrument's `voices`", 1, 64);
-        if (const Node s = r.object(t, "sends", "an instrument's `sends`", "sends: { reverb: 0.3 }")) {
+        r.get(t, "gain", in.gain, "an instrument's `gain`", {0, 8});
+        r.get(t, "pan", in.pan, "an instrument's `pan` (−1–1)", {-1, 1});
+        r.get(t, "legato", in.legato, "an instrument's `legato` (0–1)", {0.01, 1});
+        r.get(t, "humanize", in.humanize, "an instrument's `humanize` (0–1)", {0, 1});
+        r.get(t, "transpose", in.transpose, "an instrument's `transpose` (semitones)", {-48, 48});
+        r.get(t, "voices", in.voices, "an instrument's `voices`", {1, 64});
+        if (const Node s = t["sends"]; s && !s.is_object()) r.say(s, "an instrument's `sends` is an object", "sends: { reverb: 0.3 }");
+        else {
             for (const auto& [bus, level] : s.members_by_key()) {
                 Send send{bus, 0};
-                if (auto v = r.number(level, "a send's level", 0, 4)) send.level = static_cast<float>(*v);
+                if (auto v = r.number(level, "a send's level", {0, 4})) send.level = static_cast<float>(*v);
                 refs.push_back({level, send.bus, "one of the piece's buses", std::format("instrument `{}` sends to", in.name), 2});
                 in.sends.push_back(std::move(send));
             }
         }
-        r.text_of(t, "gate", in.gate, "an instrument's `gate`", "gate: \"x.xx.x.x\"");
+        r.get(t, "gate", in.gate, "an instrument's `gate`", "gate: \"x.xx.x.x\"");
         if (const Node g = t["gate"]) {
             std::vector<detail::TextProblem> problems;
             std::size_t steps = 0;
@@ -674,42 +602,41 @@ std::expected<Music, std::vector<Problem>> read_music(std::string_view source, s
                 else if (c != '|' && c != ' ')
                     problems.push_back({i, std::format("`{}` is not a gate's step", std::string_view(&in.gate[i], 1)), "`x` open, `.` shut, a sixteenth each"});
             }
-            if (steps == 0 && problems.empty()) r.error(g, "a gate has no steps", "gate: \"x.x.xx.x\"");
+            if (steps == 0 && problems.empty()) r.say(g, "a gate has no steps", "gate: \"x.x.xx.x\"");
             r.text_problems(g, problems);
         }
-        r.text_of(t, "choke", in.choke, "an instrument's `choke`", "choke: \"hats\"");
+        r.get(t, "choke", in.choke, "an instrument's `choke`", "choke: \"hats\"");
         m.instruments.push_back(std::move(in));
     });
 
     tables("buses", "bus", [&](const std::string& name, const Node& t) {
-        r.only(t, bus_keys, std::format("bus `{}`", name));
+        r.object(t, bus_keys, std::format("bus `{}`", name));
         MusicBus b;
         b.name = name;
-        r.text_of(t, "to", b.to, "a bus's `to`", "to: \"drums\"");
+        r.get(t, "to", b.to, "a bus's `to`", "to: \"drums\"");
         if (!b.to.empty()) refs.push_back({t["to"], b.to, "one of the piece's buses", std::format("bus `{}` goes to", b.name), 2});
-        r.get(t, "gain", b.gain, "a bus's `gain`", 0, 8);
+        r.get(t, "gain", b.gain, "a bus's `gain`", {0, 8});
         b.effects = r.effects(t["effects"]);
-        if (const Node d = r.object(t, "duck", "a bus's `duck`", "duck: { key: \"kick\", depth: 0.6, release: 0.18 }")) {
-            r.only(d, duck_keys, "a `duck`");
+        if (const Node d = t["duck"]; r.object(d, duck_keys, "a bus's `duck`", "duck: { key: \"kick\", depth: 0.6, release: 0.18 }")) {
             Duck duck;
-            r.text_of(d, "key", duck.key, "a duck's `key`", "key: \"kick\"");
-            if (duck.key.empty()) r.error(d, "a duck has no `key`", "key: \"kick\" (the bus it ducks under)");
+            r.get(d, "key", duck.key, "a duck's `key`", "key: \"kick\"");
+            if (duck.key.empty()) r.say(d, "a duck has no `key`", "key: \"kick\" (the bus it ducks under)");
             else refs.push_back({d["key"], duck.key, "one of the piece's buses", std::format("bus `{}` ducks under", b.name), 2});
-            r.get(d, "depth", duck.depth, "a duck's `depth` (0–1)", 0, 1);
-            r.get(d, "threshold", duck.threshold, "a duck's `threshold`", 0.001, 4);
-            r.get(d, "attack", duck.attack, "a duck's `attack` (seconds)", 0, 5);
-            r.get(d, "release", duck.release, "a duck's `release` (seconds)", 0, 10);
+            r.get(d, "depth", duck.depth, "a duck's `depth` (0–1)", {0, 1});
+            r.get(d, "threshold", duck.threshold, "a duck's `threshold`", {0.001, 4});
+            r.get(d, "attack", duck.attack, "a duck's `attack` (seconds)", {0, 5});
+            r.get(d, "release", duck.release, "a duck's `release` (seconds)", {0, 10});
             b.duck = duck;
         }
         m.buses.push_back(std::move(b));
     });
 
     tables("patterns", "pattern", [&](const std::string& name, const Node& t) {
-        r.only(t, pattern_keys, std::format("pattern `{}`", name));
+        r.object(t, pattern_keys, std::format("pattern `{}`", name));
         Pattern p;
         p.name = name;
-        r.text_of(t, "instrument", p.instrument, "a pattern's `instrument`", "instrument: \"lead\"");
-        r.text_of(t, "notes", p.notes, "a pattern's `notes`", "notes: \"D5 . F5 G5 | A5:2 . C6\"");
+        r.get(t, "instrument", p.instrument, "a pattern's `instrument`", "instrument: \"lead\"");
+        r.get(t, "notes", p.notes, "a pattern's `notes`", "notes: \"D5 . F5 G5 | A5:2 . C6\"");
         if (const Node s = t["step"]) {
             const auto v = s.text();
             std::int32_t d = 0;
@@ -717,32 +644,33 @@ std::expected<Music, std::vector<Problem>> read_music(std::string_view source, s
                 const auto [end, error] = std::from_chars(v->data() + 2, v->data() + v->size(), d);
                 if (error != std::errc{} || end != v->data() + v->size()) d = 0;
             }
-            if (d < 1 || d > 128 || whole_ticks % d != 0) r.error(s, "a pattern's `step` is a note: \"1/4\", \"1/8\", \"1/16\", \"1/12\" (triplets) …", "step: \"1/16\"");
+            if (d < 1 || d > 128 || whole_ticks % d != 0) r.say(s, "a pattern's `step` is a note: \"1/4\", \"1/8\", \"1/16\", \"1/12\" (triplets) …", "step: \"1/16\"");
             else p.step = d;
         }
-        r.get(t, "swing", p.swing, "a pattern's `swing` (0–0.5)", 0, 0.5);
+        r.get(t, "swing", p.swing, "a pattern's `swing` (0–0.5)", {0, 0.5});
         std::vector<Node> lane_nodes;
-        if (const Node lanes = r.object(t, "lanes", "a pattern's `lanes`", "lanes: { kick: \"x...x...\" }")) {
+        if (const Node lanes = t["lanes"]; lanes && !lanes.is_object()) r.say(lanes, "a pattern's `lanes` is an object", "lanes: { kick: \"x...x...\" }");
+        else {
             for (const auto& [inst, steps] : lanes.members_by_key()) {
                 Lane lane{inst, {}};
                 if (auto s = steps.text()) lane.steps = *s;
-                else r.error(steps, "a lane is text", "kick: \"x...x...x..x.x..\"");
+                else r.say(steps, "a lane is text", "kick: \"x...x...x..x.x..\"");
                 refs.push_back({steps, lane.instrument, "one of the piece's instruments", std::format("pattern `{}` has a lane for", p.name), 1});
                 p.lanes.push_back(std::move(lane));
                 lane_nodes.push_back(steps);
             }
         }
         if (p.notes.empty() == p.lanes.empty())
-            r.error(t, std::format("pattern `{}` has {}", p.name, p.notes.empty() ? "neither notes nor lanes" : "both notes and lanes"),
+            r.say(t, std::format("pattern `{}` has {}", p.name, p.notes.empty() ? "neither notes nor lanes" : "both notes and lanes"),
                     "notes: \"…\" with instrument: \"…\", or lanes: { … }");
         if (!p.notes.empty()) {
-            if (!t["instrument"]) r.error(t["notes"], std::format("pattern `{}`'s notes have no instrument", p.name), "instrument: \"lead\"");
+            if (!t["instrument"]) r.say(t["notes"], std::format("pattern `{}`'s notes have no instrument", p.name), "instrument: \"lead\"");
             else refs.push_back({t["instrument"], p.instrument, "one of the piece's instruments", std::format("pattern `{}`'s instrument", p.name), 1});
         }
         // The text, read with the piece's metre (read above).
         const std::int32_t step = detail::step_ticks(p), bar = m.bar_ticks();
         if (bar % step != 0) {
-            r.error(t["step"] ? t["step"] : t, std::format("steps of 1/{} do not fill a bar of {}/{}", whole_ticks / step, m.meter[0], m.meter[1]));
+            r.say(t["step"] ? t["step"] : t, std::format("steps of 1/{} do not fill a bar of {}/{}", whole_ticks / step, m.meter[0], m.meter[1]));
         } else {
             std::vector<Hit> hits;
             std::vector<detail::TextProblem> problems;
@@ -760,61 +688,60 @@ std::expected<Music, std::vector<Problem>> read_music(std::string_view source, s
     });
 
     tables("sections", "section", [&](const std::string& name, const Node& t) {
-        r.only(t, section_keys, std::format("section `{}`", name));
+        r.object(t, section_keys, std::format("section `{}`", name));
         Section s;
         s.name = name;
-        if (!t["bars"]) r.error(t, std::format("section `{}` has no `bars`", s.name), "bars: 8");
-        r.whole(t, "bars", s.bars, "a section's `bars`", 1, 1024);
+        if (!t["bars"]) r.say(t, std::format("section `{}` has no `bars`", s.name), "bars: 8");
+        r.get(t, "bars", s.bars, "a section's `bars`", {1, 1024});
         if (const Node n = t["layers"]) {
             if (n.is_array()) {
                 for (const Node& lt : n.items()) {
                     if (!lt.is_object()) {
-                        r.error(lt, "a layer is an object", "{ pattern: \"hook\", intensity: [0.5, 1] }");
+                        r.say(lt, "a layer is an object", "{ pattern: \"hook\", intensity: [0.5, 1] }");
                         continue;
                     }
-                    r.only(lt, layer_keys, "a layer");
+                    r.object(lt, layer_keys, "a layer");
                     MusicLayer l;
-                    r.text_of(lt, "pattern", l.pattern, "a layer's `pattern`", "pattern: \"hook\"");
-                    r.text_of(lt, "instrument", l.instrument, "a layer's `instrument`", "instrument: \"flute\"");
+                    r.get(lt, "pattern", l.pattern, "a layer's `pattern`", "pattern: \"hook\"");
+                    r.get(lt, "instrument", l.instrument, "a layer's `instrument`", "instrument: \"flute\"");
                     if (!l.instrument.empty())
                         refs.push_back({lt["instrument"], l.instrument, "one of the piece's instruments", std::format("section `{}` plays with", s.name), 1});
-                    if (l.pattern.empty()) r.error(lt, "a layer has no pattern", "{ pattern: \"hook\" }");
+                    if (l.pattern.empty()) r.say(lt, "a layer has no pattern", "{ pattern: \"hook\" }");
                     else refs.push_back({lt["pattern"], l.pattern, "one of the piece's patterns", std::format("section `{}` plays", s.name), 3});
                     if (const Node i = lt["intensity"]) {
                         std::optional<double> lo, hi;
-                        if (i.is_array() && i.size() == 2) lo = r.number(i[0], "an intensity", 0, 1), hi = r.number(i[1], "an intensity", 0, 1);
-                        else r.error(i, "a layer's `intensity` is [from, to]", "intensity: [0.5, 1]");
+                        if (i.is_array() && i.size() == 2) lo = r.number(i[0], "an intensity", {0, 1}), hi = r.number(i[1], "an intensity", {0, 1});
+                        else r.say(i, "a layer's `intensity` is [from, to]", "intensity: [0.5, 1]");
                         if (lo && hi) {
-                            if (*lo >= *hi) r.error(i, std::format("an intensity's range [{}, {}] holds nothing", *lo, *hi), "from below to: [0.5, 1]");
+                            if (*lo >= *hi) r.say(i, std::format("an intensity's range [{}, {}] holds nothing", *lo, *hi), "from below to: [0.5, 1]");
                             else l.intensity = {static_cast<float>(*lo), static_cast<float>(*hi)};
                         }
                     }
-                    r.whole(lt, "at", l.at, "a layer's `at` (bars)", 0, 1023);
-                    r.whole(lt, "times", l.times, "a layer's `times`", 0, 1024);
-                    r.whole(lt, "transpose", l.transpose, "a layer's `transpose` (semitones)", -48, 48);
-                    r.get(lt, "gain", l.gain, "a layer's `gain`", 0, 4);
-                    if (l.at >= s.bars && lt["at"]) r.error(lt["at"], std::format("bar {} is past section `{}`'s {} bars", l.at, s.name, s.bars), "bars count from 0");
+                    r.get(lt, "at", l.at, "a layer's `at` (bars)", {0, 1023});
+                    r.get(lt, "times", l.times, "a layer's `times`", {0, 1024});
+                    r.get(lt, "transpose", l.transpose, "a layer's `transpose` (semitones)", {-48, 48});
+                    r.get(lt, "gain", l.gain, "a layer's `gain`", {0, 4});
+                    if (l.at >= s.bars && lt["at"]) r.say(lt["at"], std::format("bar {} is past section `{}`'s {} bars", l.at, s.name, s.bars), "bars count from 0");
                     s.layers.push_back(std::move(l));
                 }
-                if (s.layers.size() > 64) r.error(n, std::format("section `{}` has {} layers; 64 at most", s.name, s.layers.size()));
+                if (s.layers.size() > 64) r.say(n, std::format("section `{}` has {} layers; 64 at most", s.name, s.layers.size()));
             } else {
-                r.error(n, "a section's `layers` is a list", "layers: [{ pattern: \"hook\" }, { pattern: \"beat\", intensity: [0.5, 1] }]");
+                r.say(n, "a section's `layers` is a list", "layers: [{ pattern: \"hook\" }, { pattern: \"beat\", intensity: [0.5, 1] }]");
             }
         }
         m.sections.push_back(std::move(s));
     });
 
-    if (const Node t = r.object(root, "arrangement", "`arrangement`", "arrangement: { intro: [\"intro\"], loop: [\"a\", \"b\"] }")) {
-        r.only(t, arrangement_keys, "an arrangement");
-        m.arrangement.intro = r.names(t, "intro", "an arrangement's `intro`");
-        m.arrangement.loop = r.names(t, "loop", "an arrangement's `loop`");
-        m.arrangement.outro = r.names(t, "outro", "an arrangement's `outro`");
-        if (m.arrangement.loop.empty()) r.error(t, "an arrangement has no loop", "loop: [\"a\", \"b\"]");
+    if (const Node t = root["arrangement"]; r.object(t, arrangement_keys, "an arrangement", "arrangement: { intro: [\"intro\"], loop: [\"a\", \"b\"] }")) {
+        m.arrangement.intro = r.texts(t["intro"], "an arrangement's `intro`", "[\"a\", \"b\"]");
+        m.arrangement.loop = r.texts(t["loop"], "an arrangement's `loop`", "[\"a\", \"b\"]");
+        m.arrangement.outro = r.texts(t["outro"], "an arrangement's `outro`", "[\"a\", \"b\"]");
+        if (m.arrangement.loop.empty()) r.say(t, "an arrangement has no loop", "loop: [\"a\", \"b\"]");
         for (const char* part : {"intro", "loop", "outro"})
             for (const Node& x : t[part].items())
                 if (auto s = x.text()) refs.push_back({x, *s, "one of the piece's sections", std::format("the {} plays", part), 4});
     } else if (!root["arrangement"]) {
-        r.error(root, "a piece has no arrangement", "arrangement: { intro: [\"intro\"], loop: [\"a\", \"b\"] }");
+        r.say(root, "a piece has no arrangement", "arrangement: { intro: [\"intro\"], loop: [\"a\", \"b\"] }");
     }
 
     // Every reference, now that every name is known.
@@ -828,16 +755,16 @@ std::expected<Music, std::vector<Problem>> read_music(std::string_view source, s
         std::string at = b.to;
         for (std::size_t hops = 0; !at.empty() && hops <= m.buses.size(); ++hops) {
             if (at == b.name) {
-                r.error(root["buses"][b.name]["to"], std::format("bus `{}` comes back to itself through `to`", b.name), "a bus goes to one nearer the piece's own");
+                r.say(root["buses"][b.name]["to"], std::format("bus `{}` comes back to itself through `to`", b.name), "a bus goes to one nearer the piece's own");
                 break;
             }
             const auto it = std::ranges::find(m.buses, at, &MusicBus::name);
             at = it == m.buses.end() ? std::string{} : it->to;
         }
     }
-    if (!r.out.empty()) {
-        std::ranges::stable_sort(r.out, [](const Problem& a, const Problem& b) { return std::pair(a.line, a.column) < std::pair(b.line, b.column); });
-        return std::unexpected(std::move(r.out));
+    if (!r.problems.empty()) {
+        std::ranges::stable_sort(r.problems, [](const mlibs::json::Problem& a, const mlibs::json::Problem& b) { return std::pair(a.line, a.column) < std::pair(b.line, b.column); });
+        return std::unexpected(std::move(r.problems));
     }
     return m;
 }

@@ -124,6 +124,17 @@ using SourceChanges = std::map<std::string, std::optional<std::string>>;
 [[nodiscard]] std::string json_of(const SourceChanges& changes);
 [[nodiscard]] std::expected<SourceChanges, std::string> read_source_changes(mlibs::json::Node given);
 [[nodiscard]] std::expected<std::optional<std::string>, std::string> read_source(mlibs::json::Node value);
+// One stretch of a source's text put anew: `find`, which is in it exactly once, replaced by `put`. Line breaks are taken
+// as the text's own (a text of CR LF lines keeps them). Error: `find` empty, not there, or there more than once (at which
+// lines: more of the text around the one meant tells it apart).
+[[nodiscard]] std::expected<std::string, std::string> with_stretch(std::string_view text, std::string_view find, std::string_view put);
+// A source as an operation that edits it takes it, over what it is now (`now`: none, it is not there): as `read_source`
+// reads it, and {"find": …, "put": …} for one stretch of the text that is there. And several, {path: each}.
+[[nodiscard]] std::expected<std::optional<std::string>, std::string> read_source_edit(mlibs::json::Node value, const std::string* now);
+[[nodiscard]] std::expected<SourceChanges, std::string> read_source_edits(mlibs::json::Node given, const std::map<std::string, std::string>& texts);
+// Where an edit changed them, as its answer says it: {path: [first, last]}, the lines from 1 of each source that is
+// there and was another (lines taken out: the line they were at, both).
+[[nodiscard]] std::string changed_lines_json(const std::map<std::string, std::string>& before, const std::map<std::string, std::string>& after);
 // The hashes the changed sources have in `texts`, {path: hash} (null: not there): what a request that takes the change back
 // `expects`, so it is never put over another's. And the sources that are not as a request expects them.
 [[nodiscard]] std::string expectation(const SourceChanges& changes, const std::map<std::string, std::string>& texts);

@@ -3,6 +3,7 @@
 // placed, members in order.
 import std;
 import mlibs.json;
+import mlibs.json.reader;
 import mcpplibs.mtest;
 import mlibs.testing;
 import mlibs.quote;
@@ -166,6 +167,30 @@ UTest cases{"json", [] {
         // Merged with itself, or with the base: nothing to do.
         expect(json::merge(base.root(), ours.root(), ours.root()).edits.empty() && json::merge(base.root(), ours.root(), base.root()).edits.empty());
         expect(!json::apply(R"({"a":1})", std::vector<json::Edit>{{.kind = json::Edit::Kind::remove, .pointer = "/b", .index = 0, .value = {}}}).has_value());
+    };
+
+    "declared data read with checks: every problem at its value in one wording, the rest read on"_test = [] {
+        const auto doc = json::Document::parse(R"({"name": 3, "speed": 9, "count": 2.5, "on": "yes", "wave": "sin", "tags": ["a", 1], "lsit": [], "gain": 0.5})", "x.json");
+        expect(fatal(doc.has_value()));
+        const auto root = doc->root();
+        json::Reader read(*doc);
+        constexpr std::array<std::string_view, 8> keys{"name", "speed", "count", "on", "wave", "tags", "list", "gain"};
+        expect(read.object(root, keys, "a voice") && !read.object(root["speed"], {"a"}, "a voice's `speed`"));
+        expect(!read.text(root["name"], "a voice's `name`", "name: \"hum\""));
+        expect(!read.number(root["speed"], "a voice's `speed`", {0, 8}) && !read.number(root["speed"], "a voice's `speed`", {.least = 10}));
+        expect(!read.whole(root["count"], "a voice's `count`") && !read.boolean(root["on"], "a voice's `on`"));
+        expect(!read.choice(root["wave"], {"sine", "square"}, "a wave") && read.choice(root["name"], {"sine", "square"}, "a wave") == std::nullopt);
+        expect(read.texts(root["tags"], "a voice's `tags`") == std::vector<std::string>{"a"} && read.list(root["gain"], "a voice's `gain`").empty());
+        // What is right is read, what is not there is nothing and no problem.
+        expect(read.number(root["gain"], "a voice's `gain`", {0, 1}) == std::optional<double>(0.5) && !read.number(root["pan"], "a voice's `pan`") && read.list(root["list"], "a list").empty());
+        std::vector<std::string> said;
+        for (const auto& problem : read.problems) said.push_back(problem.message + (problem.hint.empty() ? "" : " | " + problem.hint));
+        expect(said == std::vector<std::string>{
+                           "a voice has no key `lsit` | did you mean `list`?", "a voice's `speed` is an object", "a voice's `name` is text | name: \"hum\"",
+                           "a voice's `speed` is 0 … 8, not 9", "a voice's `speed` is 10 or more, not 9", "a voice's `count` is a whole number", "a voice's `on` is true or false",
+                           "`sin` is not a wave | did you mean `sine`?", "a wave is a name | one of `sine`, `square`", "each of a voice's `tags` is text", "a voice's `gain` is a list"})
+            << std::format("{}", said);
+        expect(eq(read.problems[3].at, std::string("/speed")) && read.problems[3].line == 1 && read.problems[3].column > 1);
     };
 
     "nested without end: refused at its place, not run out of stack; as deep as is allowed, read, written and let go"_test = [] {

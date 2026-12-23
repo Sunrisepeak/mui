@@ -29,15 +29,14 @@ export namespace mstudio::editors {
 // A moment of a document in vectors, where its domain can give them: drawn by the window's own renderer on its device,
 // no picture read back (D-184). Its display list is at the document's own size and valid until the domain is asked again.
 struct Drawing {
-    const mrender::DisplayList* list = nullptr;  // the plane (over the world, where there is one)
+    const mrender::DisplayList* list = nullptr;  // the plane (over the world, where there is one); none: it is in the world's picture
     double width = 0, height = 0;
     mrender::Color background;
-    // A 3D world under the plane, drawn on the window's device into a colour target (rgba8, sampled) and a depth
-    // target (d32_float) of the size given, at the same moment: shown as it is, nothing read back. Where the window
-    // draws on no device, the domain's picture is shown instead. None: no world.
-    std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width,
-                                                   std::uint32_t height)>
-        world;
+    bool sharp = false;  // drawn for speed while it changes: asked again once it stands (the whole is owed)
+    // A 3D world under the plane — or, of what is seen through its look, all there is — drawn on the window's device onto a
+    // colour target (rgba8, sampled) of the size given, at the same moment: shown as it is, nothing read back. Where the
+    // window draws on no device, the domain's picture is shown instead. None: the list is all.
+    std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height)> world;
 };
 using Drawer = std::function<std::expected<Drawing, std::string>(std::string_view of, double time)>;
 
@@ -82,6 +81,14 @@ public:
     void share(const Governance& governance);
     // The designed domain's sources, by name, as their texts are now (none: it keeps none).
     [[nodiscard]] std::map<std::string, std::string> sources();
+    // Where the node at `address` of the designed domain is written in its sources (none: it cannot say).
+    [[nodiscard]] std::optional<meng::agent::SourcePlace> place_of(std::string_view address);
+    // The book of changes' place now (0: none kept), and the colour of who changed last after `seen`: a participant's, as
+    // their presence is drawn; -1 where it is the person, or no one.
+    [[nodiscard]] std::uint64_t changes_seen() const;
+    [[nodiscard]] std::int64_t hue_since(std::uint64_t seen);
+    // `run` after `wait` seconds on the window's clock; nothing where no window serves this studio.
+    void after(double wait, std::function<void()> run);
     // The designed subject the editors open: the first of the domains that is designed ("" none).
     [[nodiscard]] std::string domain() const;
     // The designed domain's state now (its structure and properties, meng.agent's `read_state`). Error: no domain here
@@ -123,6 +130,8 @@ public:
     omui::Signal<std::map<std::string, std::string>> states = omui::signal<std::map<std::string, std::string>>({});
     omui::Signal<std::vector<std::string>> selection = omui::signal<std::vector<std::string>>({});
     omui::Signal<std::uint64_t> state = omui::signal<std::uint64_t>(0);
+    // Told once what was drawn for speed (`Drawing::sharp`, a picture read while the design changed) can be had whole.
+    omui::Signal<std::uint64_t> settled = omui::signal<std::uint64_t>(0);
     // The plugins' states and code, hashed together: what a plugin's view follows (enabled, disabled, reloaded).
     omui::Signal<std::uint64_t> plugins = omui::signal<std::uint64_t>(0);
     // Every domain's state, hashed together: what a view of another subject than the designed domain follows (assets).

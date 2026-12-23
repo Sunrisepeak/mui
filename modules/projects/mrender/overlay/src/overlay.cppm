@@ -111,6 +111,15 @@ struct Grid {
 // decade's fine lines fade as its stronger ones take their place, so that no line comes or goes at once. `about` is the
 // place looked at, `from` where the picture's own middle is (what is drawn is held to it): both in the world, in doubles.
 [[nodiscard]] Grid grid_about(double away, mlibs::math::Vec3d about, mlibs::math::Vec3d from);
+// How a grid lies: its plane's normal of length 1, the directions its lines run in (the first as near the world's
+// x — its z where up is along x — as the plane has it, the second a quarter turn on), how far it goes from the
+// middle, and the distance from the eye at which its lines are gone.
+struct GridFrame {
+    Vec3  up, first, second;
+    float extent = 0, reach = 0;
+};
+// None where there is no grid to draw: no spacing, no cell, no up.
+[[nodiscard]] std::optional<GridFrame> grid_frame(const Grid& grid) noexcept;
 inline constexpr std::uint32_t grid_node = 0x7C000001;
 void grid(mrender::DisplayList& list, const View& view, Viewport viewport, const Grid& grid, const Depth& depth = {});
 

@@ -431,6 +431,8 @@ struct GraphicsPipelineInfo {
     std::array<Format, max_more_targets> more_targets{};
     std::uint32_t                        more = 0;
 };
+// What `d` is described as once made: what a device keeps and validation reads.
+[[nodiscard]] GraphicsPipelineInfo info_of(const GraphicsPipelineDesc& d) noexcept;
 struct ComputePipelineInfo {
     Counts shader;
 };
@@ -439,6 +441,10 @@ struct ComputePipelineInfo {
 struct Submission {
     std::uint64_t id = 0;
     friend constexpr bool operator==(Submission a, Submission b) noexcept { return a.id == b.id; }
+};
+// What was asked to be read back and is on its way (Device::begin_read).
+struct Reading {
+    std::uint64_t id = 0;
 };
 
 // What makes a description wrong before any backend sees it ("" when it is

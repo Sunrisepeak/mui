@@ -81,18 +81,13 @@ void GridPass::release() noexcept {
 }
 
 void GridPass::record(rhi::CommandList& list, rhi::Texture colour, rhi::Texture deep, const View& view, const Grid& grid, std::uint32_t width, std::uint32_t height, const Depth& depth) {
-    if (!(grid.spacing > 0) || grid.half_cells < 1 || width == 0 || height == 0) return;
-    const Vec3 up = mlibs::math::normalized(grid.up);
-    if (up == Vec3{}) return;
+    const std::optional<GridFrame> frame = grid_frame(grid);
+    if (!frame || width == 0 || height == 0) return;
     const Mat4 both = view.projection * view.view;
     const auto unproject = mlibs::math::inverse(view.projection);
     const auto from_eye = mlibs::math::inverse(view.view);
     if (!unproject || !from_eye) return;
-    const Vec3 reference = std::abs(up.x) < 0.9f ? Vec3{1, 0, 0} : Vec3{0, 0, 1};
-    const Vec3 first = mlibs::math::normalized(reference - up * mlibs::math::dot(up, reference));
-    const Vec3 second = mlibs::math::cross(first, up);
-    const float extent = static_cast<float>(grid.half_cells) * grid.spacing;
-    const float reach = grid.reach > 0 ? grid.reach : 2 * extent;
+    const auto [up, first, second, extent, reach] = *frame;
     Uniforms uniforms{};
     for (std::size_t row = 0; row < 4; ++row) uniforms.unproject[row] = row_of(*unproject, row), uniforms.both[row] = row_of(both, row);
     for (std::size_t row = 0; row < 3; ++row) uniforms.camera[row] = row_of(*from_eye, row);

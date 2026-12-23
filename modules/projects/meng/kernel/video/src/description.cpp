@@ -2,6 +2,7 @@
 module meng.video;
 
 import std;
+import mlibs.json;
 import mlibs.image;
 import meng.audio;
 import mlibs.math;
@@ -21,7 +22,7 @@ std::optional<std::string> read_text(const std::filesystem::path& p) {
     return std::string{std::istreambuf_iterator<char>(in), {}};
 }
 
-Problem problem(std::string_view file, std::string message, std::string hint = {}) { return {std::string(file), 0, 0, std::move(message), std::move(hint)}; }
+mlibs::json::Problem problem(std::string_view file, std::string message, std::string hint = {}) { return {.file = std::string(file), .message = std::move(message), .hint = std::move(hint)}; }
 
 // PNG files, one a frame.
 class PngFrames final : public FrameSource {
@@ -69,15 +70,20 @@ public:
                 continue;
             }
             if (!shot.frames) {
-                Description alone = film_;
-                alone.cut.clear(), alone.from = FramesFrom::animation, alone.source = film_.cut[which].animation;
-                alone.seconds = 0, alone.frames = shot.skipped + shot.last - shot.first;
-                auto opened = open_(alone);
-                if (!opened) return std::unexpected(std::format("{}: {}", alone.source, opened.error()));
+                auto opened = shot.coming.valid() ? shot.coming.get() : opened_at(which);
+                if (!opened) return std::unexpected(std::format("{}: {}", name_of(which), opened.error()));
                 shot.frames = std::move(*opened);
             }
+            // The next shot is opened, and its first frames drawn, while the last of this one are asked for.
+            if (which + 1 < placed_.size() && index >= shot.last - lead)
+                if (Placed& next = placed_[which + 1]; !next.frames && !next.coming.valid())
+                    next.coming = std::async(std::launch::async, [this, which, first = next.skipped] {
+                        auto opened = opened_at(which + 1);
+                        if (opened) (*opened)->begin(first);
+                        return opened;
+                    });
             const auto drawn = shot.frames->frame(shot.skipped + index - shot.first);
-            if (!drawn) return std::unexpected(std::format("{}: {}", film_.cut[which].animation, drawn.error()));
+            if (!drawn) return std::unexpected(std::format("{}: {}", name_of(which), drawn.error()));
             if (!shown || index >= shot.whole) {
                 shown = *drawn;
                 continue;
@@ -90,10 +96,22 @@ public:
     }
 
 private:
+    using Opened = std::expected<std::unique_ptr<FrameSource>, std::string>;
+    static constexpr std::int64_t lead = 24;  // frames
     struct Placed {
         std::int64_t                 first = 0, last = 0, whole = 0, skipped = 0;  // `whole`: from here on it is seen alone
         std::unique_ptr<FrameSource> frames;
+        std::future<Opened>          coming;
     };
+    [[nodiscard]] std::string name_of(std::size_t which) const { return std::format("shot {}, {}", which + 1, source_name("animation", film_.cut[which].animation)); }
+    // A shot's own frames.
+    [[nodiscard]] Opened opened_at(std::size_t which) const {
+        const Placed& shot = placed_[which];
+        Description alone = film_;
+        alone.cut.clear(), alone.from = FramesFrom::animation, alone.source = film_.cut[which].animation;
+        alone.seconds = 0, alone.frames = shot.skipped + shot.last - shot.first;
+        return open_(alone);
+    }
     // The light of the two together, as a film's double exposure has it.
     mlibs::image::View mixed(const mlibs::image::View& before, const mlibs::image::View& after, float share) {
         both_.resize(static_cast<std::size_t>(film_.width) * static_cast<std::size_t>(film_.height) * 4);
@@ -114,15 +132,12 @@ private:
     std::vector<std::uint8_t> both_;
 };
 
-// The whole held under `ceiling`: a gain that comes down over the hundredth of a second before a peak and goes back over a
-// fifth after it.
+// The whole held under `ceiling`, between its samples too: a gain that comes down over the hundredth of a second before a
+// peak and goes back over a fifth after it.
 void held_under(std::vector<float>& samples, std::int32_t rate, float ceiling) {
     const std::size_t count = samples.size() / 2;
-    std::vector<float> gain(count);
-    for (std::size_t at = 0; at < count; ++at) {
-        const float loud = std::max(std::abs(samples[2 * at]), std::abs(samples[2 * at + 1]));
-        gain[at] = loud > ceiling ? ceiling / loud : 1;
-    }
+    std::vector<float> gain = mlibs::signal::peaks({.samples = samples, .rate = static_cast<double>(rate), .channels = 2});
+    for (float& one : gain) one = one > ceiling ? ceiling / one : 1;
     const float down = 1 / (0.01f * static_cast<float>(rate)), up = 1 / (0.2f * static_cast<float>(rate));
     for (std::size_t at = count; at-- > 1;) gain[at - 1] = std::min(gain[at - 1], gain[at] + down);
     for (std::size_t at = 1; at < count; ++at) gain[at] = std::min(gain[at], gain[at - 1] + up);
@@ -139,6 +154,17 @@ std::expected<Heard, std::string> read_recording(const std::filesystem::path& fi
 }
 
 }  // namespace
+
+Format Description::format() const {
+    Format out{.width = width, .height = height, .timing = {fps, rate}, .frames = frames, .channels = audio ? 2 : 0};
+    double end = 0;
+    for (const Shot& shot : cut) {
+        const std::int64_t begins = out.timing.frames_in(end - shot.dissolve);
+        if (shot.dissolve <= 0 && begins > 0 && begins < frames) out.cuts.push_back(begins);
+        end += shot.seconds - shot.dissolve;
+    }
+    return out;
+}
 
 std::int64_t cut_frames(const Description& description) {
     double end = 0;
@@ -171,7 +197,7 @@ std::optional<std::string> frame_name(std::string_view pattern, std::int64_t ind
     return std::string(pattern.substr(0, open)) + digits + std::string(pattern.substr(close + 1));
 }
 
-std::expected<std::unique_ptr<FrameSource>, std::vector<Problem>> frame_source(const Description& d, const std::filesystem::path& base) {
+std::expected<std::unique_ptr<FrameSource>, std::vector<mlibs::json::Problem>> frame_source(const Description& d, const std::filesystem::path& base) {
     switch (d.from) {
         case FramesFrom::card: return std::make_unique<Card>(d.format());
         case FramesFrom::png:
@@ -192,7 +218,7 @@ constexpr std::string_view evaluated_elsewhere = "code: the video command evalua
 
 }  // namespace
 
-std::expected<Description, std::vector<Problem>> with_timeline(Description d, const std::filesystem::path& base, const DataReader& read) {
+std::expected<Description, std::vector<mlibs::json::Problem>> with_timeline(Description d, const std::filesystem::path& base, const DataReader& read) {
     if (d.timeline.empty()) return d;
     const std::string name = d.timeline;
     const auto file = base / path_of(name);
@@ -204,11 +230,7 @@ std::expected<Description, std::vector<Problem>> with_timeline(Description d, co
     }
     if (!text) return std::unexpected(std::vector{problem(name, std::format("the sound's timeline: {}", text.error()))});
     auto timeline = hanim::timeline::read_timeline(*text, name);
-    if (!timeline) {
-        std::vector<Problem> problems;
-        for (const auto& p : timeline.error()) problems.push_back({p.file, p.line, p.column, p.message, p.hint, p.at});
-        return std::unexpected(std::move(problems));
-    }
+    if (!timeline) return std::unexpected(std::move(timeline.error()));
     // Its files are named from where it is: written from the description's directory.
     const std::filesystem::path beside = path_of(name).parent_path();
     const auto from_here = [&](std::string_view source) {
@@ -238,7 +260,7 @@ std::expected<Description, std::vector<Problem>> with_timeline(Description d, co
     return d;
 }
 
-std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Description& described, const std::filesystem::path& base, const DataReader& read, const SoundReader& sound) {
+std::expected<std::vector<float>, std::vector<mlibs::json::Problem>> soundtrack(const Description& described, const std::filesystem::path& base, const DataReader& read, const SoundReader& sound) {
     auto written = with_timeline(described, base, read);
     if (!written) return std::unexpected(std::move(written.error()));
     const Description& d = *written;
@@ -255,7 +277,7 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
     if (!d.audio) return std::vector<float>{};
     mlibs::trace::Span span("video.soundtrack", "video");
     const Format f = d.format();
-    std::vector<Problem> problems;
+    std::vector<mlibs::json::Problem> problems;
     audio::Mixer mixer({.rate = d.rate, .queue = 1024});
     for (const auto& [name, file] : d.recordings) {
         const auto text = read_text(base / path_of(file));
@@ -334,8 +356,9 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
         mixer.render(std::span(out).subspan(static_cast<std::size_t>(2 * done), static_cast<std::size_t>(2 * (until - done))));
         done = until;
     }
-    // What is laid under it, each part on its sample; the sum held under the mix's ceiling: as much quieter as its loudest
-    // moment asks, the moments about it too, so that nothing is cut off.
+    // What is laid under it, each part on its sample; the sum held under 1.5 dB below the most there is, so that with the half
+    // a decibel a lossy code adds it stays a decibel below: as much quieter as its loudest moment asks, the moments about it
+    // too, so that nothing is cut off.
     for (std::size_t which = 0; which < laid.size(); ++which) {
         const Laid& one = d.laid[which];
         const Heard& heard = laid[which];
@@ -349,7 +372,7 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
             for (std::int64_t side = 0; side < 2; ++side) out[static_cast<std::size_t>(2 * into + side)] += level * heard.samples[static_cast<std::size_t>(sample * channels + std::min(side, channels - 1))];
         }
     }
-    if (!laid.empty()) held_under(out, d.rate, 0.89f);
+    if (!laid.empty()) held_under(out, d.rate, 0.84f);
     if (d.beeps) {
         const std::vector<float> beeps = card_track({.width = d.width, .height = d.height, .timing = f.timing, .frames = f.frames, .channels = 2});
         for (std::size_t i = 0; i < out.size(); ++i) out[i] += beeps[i];

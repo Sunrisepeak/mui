@@ -45,16 +45,6 @@ struct Box3d {
     void spread(double by) noexcept { low = low - Vec3d{by, by, by}, high = high + Vec3d{by, by, by}; }
 };
 
-// A share of a turn's cosine and sine, exact at the quarters: the seam is one place bit for bit.
-std::pair<double, double> around(double share) noexcept {
-    share -= std::floor(share);
-    const double quarters = share * 4;
-    if (quarters == std::floor(quarters)) {
-        constexpr std::array<std::pair<double, double>, 4> exact{{{1, 0}, {0, 1}, {-1, 0}, {0, -1}}};
-        return exact[static_cast<std::size_t>(quarters) % 4];
-    }
-    return {det::cos(det::two_pi * share), det::sin(det::two_pi * share)};
-}
 Vec3d swept_to(Vec2d profile, std::pair<double, double> turn) noexcept { return {profile.x * turn.first, profile.y, -profile.x * turn.second}; }
 
 // An edge of the profile as its surface is cut: its place at `t` and the way out of the matter there. An arc's middle,
@@ -100,7 +90,7 @@ void refine(const Rim& rim, const Curve& curve, const View& view, double even, c
     Box3d box;
     std::array<std::pair<double, double>, 3> turns{};
     if (!(even > 0))
-        for (int column = 0; column <= 2; ++column) turns[static_cast<std::size_t>(column)] = around(cell.s0 + round * column / 2);
+        for (int column = 0; column <= 2; ++column) turns[static_cast<std::size_t>(column)] = det::cos_sin_of_turn(cell.s0 + round * column / 2);
     for (int row = 0; row <= 2; ++row) {
         const double t = cell.t0 + along * row / 2;
         const auto [profile, normal] = curve.at(t);
@@ -174,7 +164,7 @@ TurnedCuts cuts_of_turned(const Plate& plate, std::span<const Curve> curves, con
     }
     // The place of the surface nearest the eye, which the corners are given from, as closely as a step of the cuts has it.
     const double from_axis = std::sqrt(view.own.x * view.own.x + view.own.z * view.own.z);
-    const auto toward = around(det::atan2(-view.own.z, view.own.x) / det::two_pi);
+    const auto toward = det::cos_sin_of_turn(det::atan2(-view.own.z, view.own.x) / det::two_pi);
     double near = std::numeric_limits<double>::infinity();
     Vec3d nearest{};
     for (const Rim& rim : plate.rims) {
@@ -183,11 +173,7 @@ TurnedCuts cuts_of_turned(const Plate& plate, std::span<const Curve> curves, con
         if (const double far = long_of(times(place - view.own, view.size)); far < near) near = far, nearest = place;
     }
     near = std::max(near, asked.nearest);
-    const auto whole = [&](double value, double size) {
-        const double step = power_below(std::max(near / size, 1e-300));
-        return std::round(value / step) * step;
-    };
-    out.middle = {whole(nearest.x, view.size.x), whole(nearest.y, view.size.y), whole(nearest.z, view.size.z)};
+    out.middle = {snapped(nearest.x, near, view.size.x), snapped(nearest.y, near, view.size.y), snapped(nearest.z, near, view.size.z)};
     return out;
 }
 
@@ -283,9 +269,9 @@ ClusteredMesh build_turned(const Plate& plate, std::span<const Curve> curves, co
         const std::uint32_t across = block.along, turns = block.round;
         cut_evenly(block.t0, block.t1, across, along), cut_evenly(block.s0, block.s1, turns, round);
         for (std::uint32_t row = 0; row <= across; ++row) rows[row] = profile_at(which, along[row]);
-        for (std::uint32_t column = 0; column <= turns; ++column) columns[column] = around(round[column]);
+        for (std::uint32_t column = 0; column <= turns; ++column) columns[column] = det::cos_sin_of_turn(round[column]);
         const auto vertex = [&](Corners::iterator at) {
-            if (at->second == unmade) at->second = put(profile_at(which, at->first.first), around(at->first.second), at->first.first, at->first.second);
+            if (at->second == unmade) at->second = put(profile_at(which, at->first.first), det::cos_sin_of_turn(at->first.second), at->first.first, at->first.second);
             return at->second;
         };
         // The side from one {t, s} to another: its two ends and every corner between, each with how far it is along.
@@ -318,7 +304,7 @@ ClusteredMesh build_turned(const Plate& plate, std::span<const Curve> curves, co
                         triangle(which, about[0], about[1], about[2]), triangle(which, about[0], about[2], about[3]);
                     } else {
                         const double t = (along[row] + along[row + 1]) / 2, s = (round[column] + round[column + 1]) / 2;
-                        const std::uint32_t middle = put(profile_at(which, t), around(s), t, s);
+                        const std::uint32_t middle = put(profile_at(which, t), det::cos_sin_of_turn(s), t, s);
                         for (std::size_t at = 0; at < about.size(); ++at) triangle(which, middle, about[at], about[(at + 1) % about.size()]);
                     }
                 }

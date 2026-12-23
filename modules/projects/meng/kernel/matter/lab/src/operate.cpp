@@ -99,6 +99,7 @@ void Lab::operate(std::string_view operation, const meng::agent::Request& reques
     const auto change = [&](const Texts& next, std::string message, std::optional<std::int64_t> position = std::nullopt, std::string undo = {}) {
         std::optional<meng::agent::DesignState> before;
         if (auto read = meng::agent::read_state(*this)) before = std::move(*read);
+        const Texts previous = texts();
         auto changed = change_to(next, position);
         if (!changed) return answer.fail(changed.error().code, changed.error().text);
         if (changed->starts_with("{\"changed\":[]")) return answer.data(*changed);
@@ -111,7 +112,7 @@ void Lab::operate(std::string_view operation, const meng::agent::Request& reques
                 for (const meng::agent::DesignChange& one : meng::agent::diff(*before, *after))
                     answer.changed(one.address, one.property, change_kind(one.kind), one.kind == meng::agent::DesignChange::Kind::changed ? one.after : std::string());
         if (!undo.empty()) answer.undo(undo);
-        answer.data(with(std::move(*changed), std::format("\"commit\":{}", operations_.said(*commit))));
+        answer.data(with(std::move(*changed), std::format("\"commit\":{},\"lines\":{}", operations_.said(*commit), meng::agent::changed_lines_json(previous, texts()))));
     };
     // What takes a source back as it is now: its text again, or, not there now, its removal.
     const auto source_back = [&](const Texts& now, const std::string& path) {
@@ -162,7 +163,7 @@ void Lab::operate(std::string_view operation, const meng::agent::Request& reques
     }
     if (operation == "lab.edit") {
         const auto path = said("path");
-        if (!path || source_of(*path) == Source::none)
+        if (!path || lab::source_of(*path) == Source::none)
             return invalid("`path` is a source's: materials/<name>.json, laws.json, look.json, scene.json, channels.json or columns.json");
         Texts next = texts();
         const bool there = next.contains(*path);
@@ -172,8 +173,15 @@ void Lab::operate(std::string_view operation, const meng::agent::Request& reques
             next.erase(*path);
             return change(next, message_or(std::format("{} removed", *path)), std::nullopt, back);
         }
-        const auto text = said("text");
-        if (!text || text->empty()) return invalid("`text` is the source's whole text (or `remove`: true takes it away)");
+        // The whole text, or one stretch of the source there is.
+        auto text = said("text");
+        if (const auto find = said("find"), put = said("put"); find || put) {
+            if (!find || !put || !there) return invalid("`find` and `put`, both texts, change one stretch of the source at `path`, which is there");
+            auto made = meng::agent::with_stretch(next.at(*path), *find, *put);
+            if (!made) return invalid(std::format("{}: {}", *path, made.error()));
+            text = std::move(*made);
+        }
+        if (!text || text->empty()) return invalid("`text` is the source's whole text (or `find` and `put` one stretch of it, or `remove`: true takes it away)");
         next[*path] = *text;
         return change(next, message_or(std::format("{} {}", *path, there ? "edited" : "added")), std::nullopt, back);
     }

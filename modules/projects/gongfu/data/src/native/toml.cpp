@@ -88,7 +88,7 @@ struct Reader {
     std::optional<std::string> text(const toml::node* n, std::string_view what) {
         if (!n) return std::nullopt;
         if (auto s = n->value<std::string>()) return *s;
-        error(n, std::format("{} is a string", what));
+        error(n, std::format("{} is text", what));
         return std::nullopt;
     }
     std::optional<std::int32_t> integer(const toml::node* n, std::string_view what, std::int64_t lo = 0, std::int64_t hi = 1'000'000'000) {
@@ -99,7 +99,7 @@ struct Reader {
             return std::nullopt;
         }
         if (v->get() < lo || v->get() > hi) {
-            error(n, std::format("{} is {}–{}", what, lo, hi));
+            error(n, std::format("{} is {} … {}, not {}", what, lo, hi, v->get()));
             return std::nullopt;
         }
         return static_cast<std::int32_t>(v->get());
@@ -114,7 +114,7 @@ struct Reader {
             return std::nullopt;
         }
         if (!std::isfinite(v) || v < -32767 || v > 32767) {
-            error(n, std::format("{} is a number of −32767–32767", what));
+            error(n, std::format("{} is -32767 … 32767, not {}", what, v));
             return std::nullopt;
         }
         return fixed_of(v);

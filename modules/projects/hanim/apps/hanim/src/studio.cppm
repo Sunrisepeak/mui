@@ -124,8 +124,9 @@ public:
     };
     // The stage at `time` drawn into `surface` (the document's size times the scale), as `drawing` says.
     [[nodiscard]] std::expected<void, Problems> render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing);
-    // A developed document's picture at `time` onto a texture of `device` (rgba8, a colour target of `width` × `height`): what
-    // a window shows of it. `sharp` as `Drawing`'s.
+    // What a window shows of the document at `time`, drawn on its device onto a texture of `width` × `height` (rgba8, a colour
+    // target), nothing read back: of one seen through its look, all of it, `sharp` as `Drawing`'s; of any other its world,
+    // which its plane's list goes over (`display`). The same film as `render`'s.
     [[nodiscard]] std::expected<void, Problems> draw(seconds time, mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height, bool sharp = false);
     // After a render that kept them: the object (its index in the document) that drew the pixel, if one did.
     [[nodiscard]] std::optional<std::size_t> object_at(int x, int y, int width) const;
@@ -175,13 +176,6 @@ public:
         std::vector<std::string> unfitted;  // joints of its other files' clips that its skeleton has not
     };
     [[nodiscard]] std::expected<std::vector<CharacterState>, Problems> characters(seconds time);
-    // The world at `time` drawn on a device: the mesh pass's GPU path (mrender.mesh.gpu, the contract the CPU
-    // reference that `render` uses draws by) into `colour` (rgba8_unorm, a colour target that can be sampled) and
-    // `depth` (d32_float, a depth target), both `width` × `height`, cleared to the document's background — what a
-    // window shows under the plane's objects (`display`), nothing read back. The pass is made on the device at the
-    // first call, its meshes and pictures loaded, and kept. Error: the document has no world, or the device refused.
-    [[nodiscard]] std::expected<void, Problems> draw_world(seconds time, mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth,
-                                                           std::uint32_t width, std::uint32_t height);
 
 private:
     // A developed document's picture made on `drawing`'s device or the CPU, there to be copied or shown; `onto`: a texture
@@ -240,14 +234,13 @@ public:
     // (Meng Studio's preview): its display list at the document's own size — valid until the next call —, its size and
     // the colour behind it. The same list `preview` rasterises on the CPU.
     struct Drawn {
-        const mrender::DisplayList* list = nullptr;  // the plane's objects (over the world, where there is one)
+        const mrender::DisplayList* list = nullptr;  // the plane's objects (over the world, where there is one); none: they are in it
         float width = 0, height = 0;
         mrender::Color background;
-        // A document with a world: its 3D stage drawn on a device under the plane (Studio::draw_world, at the same
-        // moment) into a colour and a depth target of the size given. None: no world.
-        std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width,
-                                                       std::uint32_t height)>
-            world;
+        bool sharp = false;  // without a shutter's blur, while the document is changed or its moment moves: the whole is owed
+        // Its world, or all of one seen through its look, drawn on a device onto a target of the size given (`Studio::draw`).
+        // None: the list is all there is.
+        std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height)> world;
     };
     [[nodiscard]] std::expected<Drawn, std::string> drawn(std::string_view of, double time);
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
@@ -311,6 +304,8 @@ public:
     Frames(const Frames&) = delete;
     Frames& operator=(const Frames&) = delete;
 
+    // The first frame asked for will be `index`, soon: it and those after it are drawn from now on.
+    void begin(std::size_t index);
     // Frame `index`: any one first, then the one after the last asked for. Waited for, while some after it are drawn; good
     // until the next is asked for.
     [[nodiscard]] std::expected<const mrender::raster::Surface*, Problems> frame(std::size_t index);

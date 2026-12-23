@@ -85,13 +85,15 @@ export const spark = (at: Vec3, glow = 7, reach = 16, radius = 0.07): WorldNode 
 /** Seen near, the light is grains too, as the sea is and the one it woke: balls of them one in another, as dense each, so
  *  that it is hotter inward and has no edge. What lights the rest is a lamp in its middle, unseen. */
 const BALLS = 8;
-export const BALL_PARTS = Array.from({ length: BALLS }, (_, index) => `ball-${index}`);
+export const BALL_PARTS = Array.from({ length: BALLS + 2 }, (_, index) => `ball-${index}`);
 export const ball = (at: Vec3, radius: number): WorldNode[] => [
   { ...spark(at, 4, 34, radius * 0.5), hidden: true },
   ...BALL_PARTS.map((id, index): WorldNode => {
-    const part = 1 - index / (BALLS + 1);
-    const color = index < 3 ? "#ff7a08" : index < 6 ? "#ff9a24" : "#ffbe58";
-    return { id, at, color: "#ffffff", mesh: { cloud: { count: Math.round(80000 * part ** 3), size: 0.028, light: 0.52, lamps: 0, color, seed: index + 1, form: { ball: radius * part } } } };
+    // The two outermost thin, so that it ends in sparks and not in an edge.
+    const inner = index - 2, part = inner < 0 ? 1.1 - 0.07 * index : 0.96 - inner / (BALLS + 1);
+    const dense = inner < 0 ? 0.12 + 0.3 * index : 1;
+    const color = inner < 3 ? "#ff7a08" : inner < 6 ? "#ff9a24" : "#ffbe58";
+    return { id, at, color: "#ffffff", mesh: { cloud: { count: Math.round(80000 * dense * part ** 3), size: 0.028, light: 0.52, lamps: 0, color, seed: index + 1, form: { ball: radius * part } } } };
   }),
 ];
 

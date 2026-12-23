@@ -60,8 +60,6 @@ mrender.frame = { path = "../../../mrender/frame" }
 mrender.particle = { path = "../../../mrender/particle" }  # a world's clouds: points of light over its meshes
 # What `document.render` draws a developed document on where the machine has it (`device`).
 mrender.rhi.sdl = { path = "../../../mrender/rhi/sdl" }
-# The world drawn on a window's device (Studio::draw_world): the mesh pass's GPU path, on mlibs.rhi's interface alone.
-mrender.mesh.gpu = { path = "../../../mrender/mesh/gpu" }
 mlibs.rhi        = { path = "../../../../gfx/rhi" }
 mlibs.geom    = { path = "../../../../base/geom" }
 # The hanim command writes frames as SVG (mrender.vector.svg).

@@ -4,37 +4,16 @@
 // 8-bit integers (mul255), then blended with the backdrop — a copy of the
 // target under the layer — by W3C Compositing and Blending §10 on
 // unpremultiplied channels, and written in place of the target's pixel.
-//
-// Device space: pixels, y down; one quad over the composited box.
+#include "composite.slang"
 
-struct Params {
-    float4 size;  // target width, height, -, -
-    float4 box;   // the composited box, device pixels: x0, y0, x1, y1
-    float4 mode;  // blend mode (render::BlendMode), opacity (0…255), clip mask (0 or 1), -
-    float4 clip;  // the clip rectangle, device: x0, y0, x1, y1 (its fractional edges cover by area)
-};
-[[vk::binding(0, 1)]] ConstantBuffer<Params> vparams : register(b0, space1);
-
-struct VOut {
-    float4 pos : SV_Position;
-};
-
+// fparams.mode: blend mode (render::BlendMode), opacity (0…255), clip mask (0 or 1), -.
 [shader("vertex")]
-VOut blend_vs(uint vertex : SV_VertexID) {
-    const uint corners[6] = { 0, 1, 2, 1, 3, 2 };
-    const uint c = corners[vertex % 6];
-    const float2 device = lerp(vparams.box.xy, vparams.box.zw, float2(float(c & 1), float(c >> 1)));
-    VOut o;
-    o.pos = float4(device.x / vparams.size.x * 2 - 1, 1 - device.y / vparams.size.y * 2, 0, 1);
-    return o;
-}
+VOut blend_vs(uint vertex : SV_VertexID) { return box_corner(vertex); }
 
 // The layer, the backdrop (both target-sized) and the clip mask, read at
 // pixel centres through a nearest sampler.
 [[vk::binding(0, 2)]] Sampler2D layer : register(t0, space2) : register(s0, space2);
 [[vk::binding(1, 2)]] Sampler2D backdrop : register(t1, space2) : register(s1, space2);
-[[vk::binding(2, 2)]] Sampler2D clip_mask : register(t2, space2) : register(s2, space2);
-[[vk::binding(0, 3)]] ConstantBuffer<Params> fparams : register(b0, space3);
 
 // render::BlendMode
 static const int MULTIPLY = 1;
@@ -50,13 +29,6 @@ static const int DIFFERENCE = 10;
 static const int EXCLUSION = 11;
 static const int PLUS = 12;
 static const int ERASE = 13;
-
-uint mul255(uint x, uint y) {
-    const uint t = x * y + 128;
-    return (t + (t >> 8)) >> 8;
-}
-
-uint4 bytes(float4 v) { return uint4(round(saturate(v) * 255.0)); }
 
 uint to8(float v) { return uint(int(clamp(v, 0.0, 1.0) * 255.0 + 0.5)); }
 
@@ -99,9 +71,7 @@ float4 blend_fs(VOut i) : SV_Target {
     if (all(s == 0)) return float4(d) / 255.0;
     uint k = uint(fparams.mode.y);
     const float2 p = i.pos.xy;
-    const float2 a = clamp(min(p + 0.5, fparams.clip.zw) - max(p - 0.5, fparams.clip.xy), 0.0, 1.0);
-    if (a.x * a.y < 1) k = mul255(k, uint(round(a.x * a.y * 255.0)));
-    if (fparams.mode.z != 0) k = mul255(k, bytes(clip_mask.SampleLevel(uv, 0)).r);
+    k = clipped(k, p, uv);
     if (k != 255) s = uint4(mul255(s.r, k), mul255(s.g, k), mul255(s.b, k), mul255(s.a, k));
     const int mode = int(fparams.mode.x);
     uint4 o;

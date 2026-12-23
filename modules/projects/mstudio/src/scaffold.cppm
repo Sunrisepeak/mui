@@ -20,6 +20,7 @@
 export module mstudio:scaffold;
 
 import std;
+import mlibs.json;
 import :plugin;
 
 export namespace mstudio {
@@ -58,8 +59,8 @@ struct PluginCases {
     std::string address, property, value;
     std::vector<PluginCase> cases;
 };
-[[nodiscard]] std::expected<PluginCases, std::vector<Problem>> read_cases(std::string_view snapshot, std::string_view file);
-[[nodiscard]] std::expected<PluginCases, std::vector<Problem>> load_cases(const std::filesystem::path& file);
+[[nodiscard]] std::expected<PluginCases, std::vector<mlibs::json::Problem>> read_cases(std::string_view snapshot, std::string_view file);
+[[nodiscard]] std::expected<PluginCases, std::vector<mlibs::json::Problem>> load_cases(const std::filesystem::path& file);
 // Whether `data` holds `wanted` (both JSON): an object's members where given, recursively; a list whole, item by item;
 // anything else equal.
 [[nodiscard]] bool holds(std::string_view data, std::string_view wanted);

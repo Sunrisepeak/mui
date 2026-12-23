@@ -29,6 +29,7 @@ mrender.text = { path = "../../modules/projects/mrender/text" }
 mrender.scene = { path = "../../modules/projects/mrender/scene" }
 "mrender.mesh"  = { path = "../../modules/projects/mrender/mesh" }
 "mrender.mesh.gpu" = { path = "../../modules/projects/mrender/mesh/gpu" }
+mrender.film = { path = "../../modules/projects/mrender/film" }
 mrender.particle = { path = "../../modules/projects/mrender/particle" }
 mlibs.simulation = { path = "../../modules/base/simulation" }
 mlibs.dynamics   = { path = "../../modules/base/dynamics" }
@@ -49,6 +50,8 @@ meng.matter = { path = "../../modules/projects/meng/kernel/matter" }
 omui.sdk             = { path = "../../modules/projects/omui/sdk" }
 mlibs.text.harfbuzz  = { path = "../../modules/content/text/harfbuzz" }  # the shaper its scenes' fonts are read with
 omui.view            = { path = "../../modules/projects/omui/view", features = ["hanim"] }
+# What participants do, as its book tells it (ui/presence/acts-8).
+meng.agent           = { path = "../../modules/projects/magent" }
 # The mirror assistive technology reads (core/list-scroll/reading).
 omui.accessibility   = { path = "../../modules/projects/omui/accessibility" }
 mlibs.utils           = { path = "../../modules/base/utils" }

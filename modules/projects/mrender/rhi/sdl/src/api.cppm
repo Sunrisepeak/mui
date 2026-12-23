@@ -106,16 +106,17 @@ public:
     std::size_t finish() noexcept;
 
 private:
-    friend Ending end_async(std::unique_ptr<Device> device, std::move_only_function<void()> before);
+    friend Ending end_async(std::unique_ptr<Device> device, std::packaged_task<void()> before);
     std::future<std::size_t> ended_;
     std::size_t              left_ = 0;
     bool                     video_held_ = false;
 };
 // A device this module made, ended on a thread of its own. Called on the thread of the window it claimed, which is let go
 // here and now (SDL claims a window on its thread, and lets it go there); `before` then runs on the ending thread — what
-// the caller made on the device, destroyed there — and the device goes after it. A device made next waits for this one's
+// the caller made on the device, destroyed there (a task: move-only, as what it takes with it; libc++ has no
+// move_only_function) — and the device goes after it. A device made next waits for this one's
 // end (devices are made and ended one at a time). A device not made by this module is ended here and now.
-[[nodiscard]] Ending end_async(std::unique_ptr<Device> device, std::move_only_function<void()> before = {});
+[[nodiscard]] Ending end_async(std::unique_ptr<Device> device, std::packaged_task<void()> before = {});
 
 // The options this machine's environment gives a device, over `base`: the Vulkan loader and SDL's video driver
 // named by OMUI_VULKAN_LIBRARY and OMUI_GPU_VIDEO_DRIVER when they are set (`omui-devtools gpu` sets them: CI's

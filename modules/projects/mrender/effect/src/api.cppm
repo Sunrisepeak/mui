@@ -27,24 +27,14 @@
 export module mrender.effect.api;
 
 import std;
+import mlibs.json;
 import mlibs.rhi;
 import mrender.vector;
 
 export namespace mrender::effect {
 
-struct Diagnostic {
-    std::string file;
-    int         line = 0;
-    int         column = 0;
-    std::string message;
-    std::string hint;
-    std::string at;  // the JSON pointer of what it is about: "/effect/params/1/max"
-
-    // file:line:column: at: message (hint)
-    [[nodiscard]] std::string text() const;
-};
-
-using Diagnostics = std::vector<Diagnostic>;
+// What is wrong, where.
+using Diagnostics = std::vector<mlibs::json::Problem>;
 
 // What an effect file declares.
 struct Param {

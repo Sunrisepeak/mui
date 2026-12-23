@@ -17,6 +17,7 @@ import hanim.core;
 import mlibs.markdown;
 import omui.ui.canvas;
 import omui.ui.canvas.kit;
+import meng.agent;
 import mlibs.statechart;
 import mlibs.expr;
 import omui.gallery.markdown_wall;
@@ -1249,6 +1250,39 @@ void add_framework_benchmarks() {
                 s.items(2 * InputPage::events);
             }
         });
+    // D-433 … D-437: the layer participants' acts are shown on, over the dashboard with nothing of it changing: eight
+    // participants, a hundred acts a second among them, each with its motion. A frame is what the layer costs — what is
+    // seen now found, and drawn into the list — and what any frame does besides (ui/frame/idle).
+    add("ui/presence/acts-8", "eight participants, a hundred acts a second among them over the 1000-node dashboard, each shown with its motion: the layer found and drawn (no raster)", [](State& s) {
+        Dashboard d;
+        Headless h(scene_options(HeadlessLevel::layout));
+        h.mount(agent_presence_slot, agent_presence({.id = "presence"}));
+        h.mount("main", d.view());
+        h.settle();
+        Runtime& rt = h.runtime();
+        std::vector<std::string> places;
+        const semantic::Snapshot page = h.tree().snapshot();
+        for (const auto& node : page.nodes)
+            if (node.role == Role::button && node.bounds.width > 0) places.push_back(node.id);
+        auto& books = rt.kernel_books();
+        double due = h.now().count();
+        std::uint64_t made = 0;
+        constexpr std::array kinds{meng::agent::ActKind::set, meng::agent::ActKind::set, meng::agent::ActKind::select, meng::agent::ActKind::look, meng::agent::ActKind::point};
+        while (s.next()) {
+            s.pause();
+            for (const double now = h.now().count(); due <= now; due += 0.01, ++made) {
+                meng::agent::Act act{.number = 0, .actor = std::format("agent:a{}", made % 8), .kind = kinds[made / 8 % kinds.size()], .operation = "bench.do",
+                                     .targets = {{"ui", places[made * 37 % places.size()]}}, .place = {}, .time = {}, .property = "fill", .before = R"("#cbd5e1")", .after = R"("#ef4444")",
+                                     .intent = {}, .code = {}, .text = {}, .at = now};
+                act.number = books.acts->begin(act);
+                books.presence->point(act.actor, meng::agent::Pointed{.target = act.targets.front(), .place = {}, .time = {}, .doing = {}}, now);
+                act.ended = now;
+                books.acts->end(act);
+            }
+            s.resume();
+            frame_counters(s, h.step(), &rt);
+        }
+    });
     add("ui/layout/resize", "the window's width changes: the whole dashboard is laid out again (no raster)", [](State& s) {
         Dashboard d;
         Headless h(scene_options(HeadlessLevel::layout));

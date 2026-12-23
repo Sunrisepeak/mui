@@ -84,4 +84,37 @@ UTest cases{"simulation", [] {
         const mlibs::simulation::Branching<Native> empty, also = empty;
         expect(!static_cast<bool>(also));
     };
+    "a saved world: any number of inputs a frame, a bounded history, seeks exact and a branch forgetting what came after"_test = [] {
+        struct Ledger {  // a world kept as bytes: its frame and what it holds
+            struct World { std::int64_t frame = 0; std::vector<std::int64_t> held; };
+            using Input = std::int64_t;
+            using Image = std::vector<std::int64_t>;
+            std::int64_t frame(const World& world) const { return world.frame; }
+            Image save(const World& world) const { Image image{world.frame}; image.append_range(world.held); return image; }
+            bool restore(World& world, const Image& image) const { world = {image.front(), {image.begin() + 1, image.end()}}; return true; }
+            std::expected<void, std::string> advance(World& world, std::span<const Input> inputs) {
+                for (const Input input : inputs) { if (input < 0) return std::unexpected("refused"); world.held.push_back(input); }
+                world.held.push_back(world.frame++);
+                return {};
+            }
+        };
+        sim::Rewind<Ledger> history({}, {}, 8, 4);
+        std::vector<std::vector<std::int64_t>> seen{history.world().held};
+        for (std::int64_t frame = 0; frame < 14; ++frame) {
+            if (frame % 3 == 0) history.queue(100 + frame), history.queue(200 + frame);
+            if (frame == 5) history.world().held.push_back(7), history.given(7);  // applied at once, given again in a replay
+            expect(history.step().has_value());
+            seen.push_back(history.world().held);
+        }
+        expect(eq(history.earliest(), std::int64_t{4}) && eq(history.frame(), std::int64_t{14})) << "the image a frame within the history is reached from stays";
+        expect(!history.seek(3) && !history.seek(15));
+        for (const std::int64_t frame : {13, 6, 5, 4}) {
+            expect(history.seek(frame)) << frame;
+            expect(history.world().held == seen[static_cast<std::size_t>(frame)]) << frame;
+        }
+        expect(eq(history.latest(), std::int64_t{4}) && !history.seek(5)) << "what came after is another branch's";
+        history.queue(-1);
+        expect(!history.step().has_value());
+        expect(eq(history.frame(), std::int64_t{4}) && history.queued().empty());
+    };
 }};

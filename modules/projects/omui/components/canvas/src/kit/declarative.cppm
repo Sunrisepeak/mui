@@ -45,22 +45,12 @@
 export module omui.ui.canvas.kit:declarative;
 
 import std;
+export import mlibs.json;  // the problems a reading answers with
 
 export namespace omui::world {
 
-struct BehaviorProblem {
-    std::string file;
-    int         line = 0;
-    int         column = 0;
-    std::string message;
-    std::string hint;
-    std::string pointer;  // the value it is about, in the JSON: /behavior/<name>/states/idle/on/tap/to
-
-    // file:line:column: message (hint)
-    [[nodiscard]] std::string text() const;
-};
-
-using BehaviorProblems = std::vector<BehaviorProblem>;
+// Each problem at its place, `at` the JSON pointer of the value it is about: /behavior/<name>/states/idle/on/tap/to.
+using BehaviorProblems = std::vector<mlibs::json::Problem>;
 
 // Reads a behaviour file's JSON (`{"behavior": {<name>: …}}`) and registers
 // what it declares by name. Again (the file changed), it replaces it: canvases

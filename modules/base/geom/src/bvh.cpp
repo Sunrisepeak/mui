@@ -84,14 +84,43 @@ Bvh bvh_of(std::span<const Box3> boxes, const BvhOptions& options) {
     return build.take();
 }
 
+namespace {
+Box3 box_of(const Mesh& mesh, std::size_t triangle) noexcept {
+    Box3 box;
+    for (std::size_t corner = triangle * 3; corner < triangle * 3 + 3; ++corner)
+        if (const std::uint32_t index = mesh.indices[corner]; index < mesh.positions.size()) box.grow(mesh.positions[index]);
+    return box;
+}
+// A node's children come after it, so one pass from the last node to the first finds each under it done. `box`: a thing's.
+bool refitted(Bvh& tree, std::size_t things, const auto& box) {
+    if (tree.nodes.empty() || tree.order.size() != things || std::ranges::any_of(tree.order, [&](std::uint32_t thing) { return thing >= things; })) return false;
+    for (std::size_t index = 0; index < tree.nodes.size(); ++index) {
+        const Bvh::Node& node = tree.nodes[index];
+        if (node.count ? std::size_t{node.first} + node.count > things : node.first <= index || std::size_t{node.first} + 1 >= tree.nodes.size()) return false;
+    }
+    for (std::size_t index = tree.nodes.size(); index-- > 0;) {
+        Bvh::Node& node = tree.nodes[index];
+        Box3 bounds;
+        if (node.count)
+            for (std::uint32_t at = node.first; at < node.first + node.count; ++at) bounds.join(box(tree.order[at]));
+        else bounds.join(tree.nodes[node.first].bounds), bounds.join(tree.nodes[node.first + 1].bounds);
+        node.bounds = bounds;
+    }
+    return true;
+}
+}  // namespace
+
 Bvh bvh_of(const Mesh& mesh, const BvhOptions& options) {
     std::vector<Box3> boxes(mesh.triangles());
-    for (std::size_t triangle = 0; triangle < boxes.size(); ++triangle)
-        for (int corner = 0; corner < 3; ++corner) {
-            const std::uint32_t index = mesh.indices[triangle * 3 + static_cast<std::size_t>(corner)];
-            if (index < mesh.positions.size()) boxes[triangle].grow(mesh.positions[index]);
-        }
+    for (std::size_t triangle = 0; triangle < boxes.size(); ++triangle) boxes[triangle] = box_of(mesh, triangle);
     return bvh_of(boxes, options);
+}
+
+bool refit(Bvh& tree, std::span<const Box3> boxes) {
+    return refitted(tree, boxes.size(), [&](std::uint32_t thing) -> const Box3& { return boxes[thing]; });
+}
+bool refit(Bvh& tree, const Mesh& mesh) {
+    return refitted(tree, mesh.triangles(), [&](std::uint32_t triangle) { return box_of(mesh, triangle); });
 }
 
 std::expected<void, std::string> check(const Bvh& tree, std::span<const Box3> boxes, const BvhOptions& options) {

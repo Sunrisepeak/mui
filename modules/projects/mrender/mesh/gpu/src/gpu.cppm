@@ -105,12 +105,14 @@ public:
     struct Corner;  // a corner as the device takes it
     // The pipeline: the pass's shader, a depth test (`reversed`: the nearest at 1), an rgba8 target. `light`: the
     // target is rgba16_float instead and holds the light before the display's curve — what `Glow` takes.
-    // `samples` 4 (the reference's `Options::samples`): each pixel is looked at in four places, on targets the pass
-    // keeps, and their mean — with `light` of the light, as the reference's `Targets::light` — goes to the colour given;
-    // 1 where the device cannot (`samples()` says which it is). The depth given is then not written. Surfaces that let
-    // light through are tried against each look's depth, from the mean of what is whole behind them; the layers of the
-    // surfaces seen through are laid over at one look.
+    // `samples`: the most looks a frame of this pass can take at each pixel, 1 or 4; `record` takes as many as its
+    // `Options::samples` says (the reference's), up to that. With four looks each pixel is looked at in four places, on
+    // targets the pass keeps, and their mean — with `light` of the light, as the reference's `Targets::light` — goes to
+    // the colour given, and the depth given is not written; with one look both are drawn to directly. Surfaces that
+    // let light through are tried against each look's depth, from the mean of what is whole behind them; the layers of
+    // the surfaces seen through are laid over at one look.
     [[nodiscard]] static mlibs::rhi::Result<Pass> make(mlibs::rhi::Device& device, bool reversed_depth = false, bool light = false, std::uint32_t samples = 1);
+    // The most looks a frame of this pass can take: 4, or 1 where it was made so or the device cannot take four.
     [[nodiscard]] std::uint32_t samples() const noexcept { return samples_; }
     Pass(Pass&& other) noexcept;
     Pass& operator=(Pass&& other) noexcept;
@@ -163,6 +165,7 @@ public:
     // The frame, recorded: one pass on `colour` (rgba8_unorm, or rgba16_float for a pass of light; a colour target) and `depth` (d32_float, a depth
     // target) of `width` × `height`, cleared to the background; where there is fog the background is drawn
     // through it first, each pixel along its own ray — the sky that clears upward, as the reference has it.
+    // `options.samples` 4 on a pass that takes four: four looks a pixel; else one.
     void record(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, std::span<const Material> materials,
                 mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height, const Options& options = {}, const Shadows* shadows = nullptr,
                 const Layers* layers = nullptr);
@@ -249,30 +252,36 @@ private:
         bool               bent = false;  // given new corners since the last velocity
         std::unique_ptr<Moves> moves;     // none: nothing moves it but what `bend` is given
     };
-    // The device, as the one that releases what was made on it: moved, the one moved from no longer holds it — so
-    // a pass moves member by member (its handles are values) and only the one holding the device releases them.
-    struct Held {
-        mlibs::rhi::Device* device = nullptr;
-        Held() = default;
-        Held(mlibs::rhi::Device* on) noexcept : device(on) {}
-        Held(Held&& other) noexcept : device(std::exchange(other.device, nullptr)) {}
-        Held& operator=(Held&& other) noexcept {
-            device = std::exchange(other.device, nullptr);
-            return *this;
-        }
-        mlibs::rhi::Device* operator->() const noexcept { return device; }
-        operator mlibs::rhi::Device*() const noexcept { return device; }
-    };
-    Held                         device_;
-    mlibs::rhi::GraphicsPipeline through_pipeline_, deep_pipeline_, depth_pipeline_, under_pipeline_, laid_pipeline_;  // a layer of what is seen through; how deep what stops the eye is; a layer under those before it; all over the frame
+    mlibs::rhi::MadeOn           device_;
+    mlibs::rhi::GraphicsPipeline depth_pipeline_;  // how deep what stops the eye is (`record_depth`)
+    // What lays the surfaces seen through — a layer of them; how deep what stops the eye is; a layer under those before
+    // it; all over the frame —, each made the first time a frame lays any: a driver takes half a second over a layer's,
+    // seconds over the one with rays. `layers_made`: those a frame asks, with rays (`traced`) or the surroundings'
+    // picture (`pictured`); false where one could not be made, and the surfaces are drawn whole (`through_whole`).
+    mlibs::rhi::GraphicsPipeline through_pipeline_, deep_pipeline_, under_pipeline_, laid_pipeline_;
+    bool                         layers_unable_ = false;
+    [[nodiscard]] bool layers_made(bool traced, bool pictured);
     mlibs::rhi::GraphicsPipeline again_pipeline_;  // the resolved light onto four looks again, for what lets light through
-    mlibs::rhi::GraphicsPipeline pipeline_, ids_pipeline_, sky_pipeline_, shadow_pipeline_, lamp_shadow_pipeline_, who_pipeline_, velocity_pipeline_, velocity_who_pipeline_, surface_pipeline_;
+    // What draws a frame's colour: at one look, and at four where the pass takes four (else none).
+    using Looked = std::array<mlibs::rhi::GraphicsPipeline, 2>;
+    // `desc` at one look, and at `most` looks where that is more.
+    [[nodiscard]] static mlibs::rhi::Result<Looked> looked(mlibs::rhi::Device& device, mlibs::rhi::GraphicsPipelineDesc desc, std::uint32_t most);
+    static void destroy(mlibs::rhi::Device& device, Looked& held) noexcept;
+    Looked                       pipeline_, sky_pipeline_;
+    // The pass's own pipelines (the plain one, and the one that reads the surroundings' picture) are each made the first
+    // time a frame draws with it — a driver takes two thirds of a second over one, and a frame drawn by rays draws with
+    // neither. False where one could not be made: the frame is the background, every draw told as missing.
+    bool                         drawing_unable_ = false;
+    [[nodiscard]] bool made_for(Looked& held, const mlibs::rhi::ShaderDesc& fragment, const char* label);
+    mlibs::rhi::GraphicsPipeline ids_pipeline_, shadow_pipeline_, lamp_shadow_pipeline_, who_pipeline_, velocity_pipeline_, velocity_who_pipeline_, surface_pipeline_;
     mlibs::rhi::Sampler          nearest_;
     mlibs::rhi::Sampler          pictures_;  // a material's picture: between texels and between levels, repeating
     mlibs::rhi::Texture          no_shadow_;  // a texel, for the map's place when there is no map
     mlibs::rhi::Texture          shares_;     // mrender.mesh's `share_table`: what `kept` asks
+    bool                         sheen_kept_ = false;  // `sheen_table` with it
+    void keep_shares(mlibs::rhi::CommandList& list, bool sheen);
     mlibs::rhi::Sampler          share_between_;
-    mlibs::rhi::GraphicsPipeline about_sky_;  // behind everything, the surroundings' picture (made with the first picture loaded)
+    Looked                       about_sky_;  // behind everything, the surroundings' picture (made with the first picture loaded)
     mlibs::rhi::Buffer           cover_;  // three corners over the picture: what the sky is drawn with
     std::vector<Loaded>          meshes_;
     std::vector<Corner>          bent_;  // a bent mesh's corners, as `bend` lays them out
@@ -313,7 +322,8 @@ private:
     // The surroundings' picture: the pass's two pipelines with the shader that reads it, the sheet, a sampler
     // between texels held at the sheet's rim, and what the shader is told of where each square lies.
     struct About {
-        mlibs::rhi::GraphicsPipeline pipeline, through;
+        Looked                       pipeline;
+        mlibs::rhi::GraphicsPipeline through;
         mlibs::rhi::Texture          sheet;
         mlibs::rhi::Sampler          between;
         std::array<float, 4 * 19>    said{};
@@ -342,7 +352,8 @@ private:
         bool          here = false, changed = false;
     };
     struct Rays {
-        mlibs::rhi::GraphicsPipeline pipeline, through;
+        Looked                       pipeline;
+        mlibs::rhi::GraphicsPipeline through;
         bool                         unable = false;
         std::vector<Cast>            meshes;
         mlibs::rhi::Buffer           nodes, triangles, corners, things;
@@ -388,9 +399,10 @@ private:
                   bool cull, bool counted);
 };
 
-// The frame as shown, on a device (the reference: `mrender::mesh::Glow`): the light a pass of light drew, what of
-// it is brighter than the display spread about it, the display's curve. Six passes between two pictures of the
-// caller's and one onto `colour`.
+// The frame as shown, on a device (the reference: `mrender::mesh::Glow`): the light a pass of light drew, developed —
+// what of it is brighter than the display spread about it, the vignette, the grade, the grain, the tone and the
+// display's curve (`Develop`). Six passes between two pictures of the caller's for a spread (a lens's three: eighteen and
+// a sum this keeps) and one onto `colour`.
 class Glow {
 public:
     [[nodiscard]] static mlibs::rhi::Result<Glow> make(mlibs::rhi::Device& device);
@@ -398,17 +410,19 @@ public:
     Glow& operator=(Glow&& other) noexcept;
     ~Glow();
     // `light`, `one`, `other`: rgba16_float, colour targets that can be sampled, `width` × `height` (`one` and
-    // `other` are working space); `colour`: rgba8_unorm, a colour target. With no radius: the light through the curve.
+    // `other` are working space); `colour`: rgba8_unorm, a colour target. With nothing asked: the light through the curve.
     void record(mlibs::rhi::CommandList& list, mlibs::rhi::Texture light, mlibs::rhi::Texture one, mlibs::rhi::Texture other, mlibs::rhi::Texture colour, std::uint32_t width, std::uint32_t height,
-                const Bloom& bloom, const Tone& tone = {});
+                const Develop& how);
 
 private:
     Glow() = default;
     void release() noexcept;
     mlibs::rhi::Device*          device_ = nullptr;
-    mlibs::rhi::GraphicsPipeline spread_, shown_;
+    mlibs::rhi::GraphicsPipeline spread_, shown_, gathered_;
     mlibs::rhi::Sampler          nearest_;
     mlibs::rhi::Buffer           cover_;
+    mlibs::rhi::Texture          lens_;  // the sum of a lens's three spreads, made at the first that asks
+    std::uint32_t                lens_width_ = 0, lens_height_ = 0;
 };
 
 // Frames gathered over time, on a device (the reference: `mrender::mesh::Temporal`): each frame drawn with

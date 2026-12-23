@@ -2,37 +2,23 @@
 // constant light from everywhere, what the surface gives off, fog worked out along the ray; the display's
 // curve at the end. Matrices are given a row at a time and applied by dot products: no convention of rows and
 // columns to agree on.
-struct VIn {
-    float3 position : TEXCOORD0;
-    float3 normal : TEXCOORD1;
-    float2 uv : TEXCOORD2;
-    float4 tangent : TEXCOORD3;  // the way a picture's first coordinate grows over the surface; w: the side its second is on (all 0: none)
-    float2 second : TEXCOORD4;   // the mesh's second set of texture coordinates (0 where it has none)
-    float4 colour : TEXCOORD5;   // the mesh's own at the corner, linear; its fourth what it hides (white where it has none)
-};
+#include "lib/corners.slang"
+#include "lib/picture.slang"
 struct VOut {
     float4 clip : SV_Position;
-    float3 place : TEXCOORD0;   // in the world
-    float3 normal : TEXCOORD1;  // in the world, not of length 1
+    centroid float3 place : TEXCOORD0;   // in the world; centroid: of a pixel an outline crosses, a place the triangle has
+    centroid float3 normal : TEXCOORD1;  // in the world, not of length 1
     float4 uv : TEXCOORD2;      // the mesh's place in a picture: by its first set of texture coordinates, and by its second
     float4 tangent : TEXCOORD3; // in the world, not of length 1; w as given
     float4 colour : TEXCOORD4;  // the mesh's own
 };
-struct Draw {
-    float4 to_clip[4];   // rows: the corner, in the mesh's own space, to clip space
-    float4 to_world[3];  // rows
-    float4 normals[3];   // rows: the inverse transposed
-};
-[[vk::binding(0, 1)]] ConstantBuffer<Draw> draw : register(b0, space1);
-
 #ifndef OMUI_RAYS  // rays/rays.slang includes this file for its fragment alone
 [shader("vertex")]
 VOut mesh_vs(VIn corner) {
-    const float4 at = float4(corner.position, 1);
     VOut made;
-    made.clip = float4(dot(draw.to_clip[0], at), dot(draw.to_clip[1], at), dot(draw.to_clip[2], at), dot(draw.to_clip[3], at));
-    made.place = float3(dot(draw.to_world[0], at), dot(draw.to_world[1], at), dot(draw.to_world[2], at));
-    made.normal = float3(dot(draw.normals[0].xyz, corner.normal), dot(draw.normals[1].xyz, corner.normal), dot(draw.normals[2].xyz, corner.normal));
+    made.clip = clip_of(corner.position);
+    made.place = place_of(corner.position);
+    made.normal = normal_of(corner.normal);
     made.uv = float4(corner.uv, corner.second);
     made.colour = corner.colour;
     made.tangent = float4(dot(draw.to_world[0].xyz, corner.tangent.xyz), dot(draw.to_world[1].xyz, corner.tangent.xyz), dot(draw.to_world[2].xyz, corner.tangent.xyz), corner.tangent.w);
@@ -134,6 +120,7 @@ struct Surface {
     float4 ball_places[8]; // the sixteen places of the square, two a row
     float4 lamp_draw[8];   // xy: what a ball's places are turned by; z: its radius (0: a point)
     float4 edges;          // the background's light at the picture's edges; w: 1 where it goes from one colour to that
+    float4 of_instants;    // x: how many pictures are added (1: this one alone); y: which this is, mod 16; z: the places each asks of a ball; w: which this is
 };
 [[vk::binding(0, 2)]] Sampler2D shadow_map : register(t0, space2) : register(s0, space2);
 [[vk::binding(1, 2)]] Sampler2D lamp_map : register(t1, space2) : register(s1, space2);
@@ -190,27 +177,17 @@ float4 more_size(int which, int size, float2 uv) {
 }
 // At a footprint, as `picture_at` reads a picture's levels; over the strip a pixel covers, as `picture_over`.
 float4 more_at(int which, float2 uv, float footprint) {
-    const int sizes = int(surface.more[which * 2 + 1].x);
-    int size = 0;
-    float covers = max(footprint, 1.0);
-    while (covers >= 2 && size + 1 < sizes) {
-        covers *= 0.5;
-        ++size;
-    }
-    const float toward_next = size + 1 < sizes ? covers - 1.0 : 0.0;
+    const float2 level = level_at(surface.more[which * 2 + 1].x, footprint);
+    const int size = int(level.x);
+    const float toward_next = level.y;
     const float4 here = more_size(which, size, uv);
     return toward_next > 0 ? here + (more_size(which, size + 1, uv) - here) * toward_next : here;
 }
 float4 more_over(int which, float2 uv, float2 right, float2 down) {
-    const float2 shape = surface.more[which * 2].zw;
-    const float across = length(right * shape), along = length(down * shape);
-    const float2 lengthwise = across >= along ? right : down;
-    const float longer = max(across, along), shorter = max(min(across, along), 1e-6);
-    const float places = clamp(ceil(longer / shorter), 1.0, 8.0);
-    const float footprint = longer / places;
+    const Strip strip = strip_of(surface.more[which * 2].zw, right, down);
     float4 sum = float4(0, 0, 0, 0);
-    for (float place = 0; place < places; place += 1) sum += more_at(which, uv + lengthwise * ((place + 0.5) / places - 0.5), footprint);
-    return sum / places;
+    for (float place = 0; place < strip.places; place += 1) sum += more_at(which, along_strip(strip, uv, place), strip.footprint);
+    return sum / strip.places;
 }
 bool has_more(int which) { return surface.more_shape.x > 0.5 && surface.more[which * 2].z > 0; }
 // A picture's two ways in the world here, in the surface about `normal`: along it (the mesh's tangent, or the way
@@ -271,36 +248,6 @@ static float2 coat_here;
 static float3 sheen_here;
 static float2 film_here;
 static float  drawn_here;
-
-// A texture's light at `uv` for a pixel that covers `footprint` texels of its finest size (mrender.mesh's
-// `Texture::at`): the size whose texels are about a pixel across mixed with the next — its sizes are the
-// texture's levels, read between four texels of each and between the two, repeating, in one read.
-float4 picture_at(Sampler2D map, float sizes_said, float2 uv, float footprint) {
-    const int sizes = int(sizes_said);
-    int size = 0;
-    float covers = max(footprint, 1.0);
-    while (covers >= 2 && size + 1 < sizes) {
-        covers *= 0.5;
-        ++size;
-    }
-    const float toward_next = size + 1 < sizes ? covers - 1.0 : 0.0;
-    return map.SampleLevel(uv, float(size) + toward_next);
-}
-// A picture over the strip a pixel covers of it (mrender.mesh's `Texture::over`): up to eight places along the
-// strip's length, each at the size its width asks. `right` and `down`: how far the surface's place in the
-// picture moves from this pixel to the next across and to the next below. The fourth number is how much the
-// picture hides there (its cover; 1 for a picture that has none), and the first three are then the light times
-// it: what `Texture::seen` divides.
-float4 picture_over(Sampler2D map, float4 picture, float2 uv, float2 right, float2 down) {
-    const float across = length(right * picture.xy), along = length(down * picture.xy);
-    const float2 lengthwise = across >= along ? right : down;
-    const float longer = max(across, along), shorter = max(min(across, along), 1e-6);
-    const float places = clamp(ceil(longer / shorter), 1.0, 8.0);
-    const float footprint = longer / places;
-    float4 sum = float4(0, 0, 0, 0);
-    for (float place = 0; place < places; place += 1) sum += picture_at(map, picture.z, uv + lengthwise * ((place + 0.5) / places - 0.5), footprint);
-    return sum / places;
-}
 
 // Whether something stands between a point and a lamp, by the lamp's six views about itself (a row of the
 // lamps' map, a face a tile): the point, lifted off its surface by a texel and a half as wide as texels are
@@ -870,11 +817,7 @@ float3 coated<A : IAbout>(float3 coat_normal, float3 normal, float3 toward_eye, 
         }
         const float facing = dot(coat_normal, along);
 #ifdef OMUI_RAYS
-        if (facing > 0 && surface.rays_jitter.z > 0.5) {
-            const float3 lifted = leaving(place, normal);
-            const float seen = lamp.colour_kind.w < 0.5 ? (ray_hidden(lifted, along, 3.4e38) ? 0.0 : 1.0) : seen_of(index, lamp.at_range.xyz, lifted, place, normal, along, length(to), true);
-            arriving *= seen, shine.rgb *= seen;
-        }
+        arriving *= lamp_seen[index], shine.rgb *= lamp_seen[index];
 #endif
         if (facing > 0 && lamp.shape.z < 0.5) sent += shine.w > 0 ? of_ball(coat_normal, float3(0, 0, 0), toward_eye, to, lamp.ball.w) * shine.rgb : reflected(coat_normal, toward_eye, along, facing) * arriving;
     }
@@ -883,8 +826,8 @@ float3 coated<A : IAbout>(float3 coat_normal, float3 normal, float3 toward_eye, 
 }
 // Whether the surface is turned away from the eye: by the way round of its triangle's corners, as the reference tells it,
 // whatever its normals say; the other way where its place mirrors it. (Not by the normal against the eye: a pixel at an
-// outline, looked at in four places, is worked out at its middle, which may lie beside the triangle, where a normal that
-// bends faces away already — and what the triangle does cover would be lost with it.)
+// outline is worked out at a place near the triangle's rim, where a normal that bends may face away already — and what
+// the triangle does cover would be lost with it.)
 bool turned_away(bool front) { return front == (surface.own.w > 0.5); }
 struct Lit {
     float3 light;
@@ -1007,6 +950,9 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
     float3 sent = float3(0, 0, 0);
     const bool sheened = any(sheen_here > 0);
     float3 sheen = sheened ? sheen_here * A::sheen_about(normal, normalize(to_eye)) * reaching : float3(0, 0, 0);
+#ifdef OMUI_RAYS
+    const float3 of_others = ask_rays<A>(normal, coat_normal, point.place, toward_eye, matt, !matt && coat_here.x > 0);
+#endif
     const int count = int(surface.eye.w);
     for (int index = 0; index < count; ++index) {
         const Lamp lamp = surface.lamps[index];
@@ -1031,12 +977,8 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
         const float facing = dot(normal, along);
         if (!(facing > 0)) continue;
 #ifdef OMUI_RAYS
-        if (surface.rays_jitter.z > 0.5) {
-            const float3 lifted = leaving(point.place, normal);
-            const float seen = lamp.colour_kind.w < 0.5 ? (ray_hidden(lifted, along, 3.4e38) ? 0.0 : 1.0) : seen_of(index, lamp.at_range.xyz, lifted, point.place, normal, along, length(to), true);
-            if (!(seen > 0)) continue;
-            arriving *= seen, shine.rgb *= seen;
-        }
+        if (!(lamp_seen[index] > 0)) continue;
+        arriving *= lamp_seen[index], shine.rgb *= lamp_seen[index];
 #endif
         if (matt) light += arriving * facing;
         else if (lamp.shape.z > 0.5) sent += base_colour * ((1.0 - metal_here) * (1.0 - lets_here) * facing) * arriving;
@@ -1047,7 +989,7 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
     }
     float3 colour = base_colour * (1.0 - lets_here) * light + given_off;
 #ifdef OMUI_RAYS
-    if (!matt) sent += shown_of_others<A>(normal, point.place, toward_eye);
+    if (!matt) sent += of_others;
 #endif
     if (!matt) {
         colour = A::takes(metal_here) * everywhere_in + given_off + sent + (drawn ? A::mirrors_drawn_out(normal, drawn_way, toward_eye, shaded) : A::mirrors(normal, toward_eye, shaded));

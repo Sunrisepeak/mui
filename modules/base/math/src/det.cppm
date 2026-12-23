@@ -34,6 +34,9 @@ inline constexpr double ln2     = 6.93147180559945286227e-01;
 [[nodiscard]] double log(double x) noexcept;
 [[nodiscard]] double sin(double x) noexcept;
 [[nodiscard]] double cos(double x) noexcept;
+// The cosine and sine of `share` of a turn, exact at the quarters: what closes on itself (a seam, a pole) is one
+// place bit for bit.
+[[nodiscard]] std::pair<double, double> cos_sin_of_turn(double share) noexcept;
 [[nodiscard]] double atan(double x) noexcept;
 [[nodiscard]] double atan2(double y, double x) noexcept;
 // The angle whose sine (cosine) is x, for x in [−1, 1]: atan2 of the other side, √((1 − x)(1 + x)), which

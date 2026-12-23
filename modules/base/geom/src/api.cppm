@@ -19,3 +19,4 @@ export import :handle;
 export import :edit;
 export import :delaunay;
 export import :points;
+export import :ribbon;

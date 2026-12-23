@@ -496,6 +496,12 @@ struct Options {
     // sample is taken (`jitter`): one moment's, the same for the frames gathered into one — a shutter's instants —,
     // which so share the ball out among them.
     std::uint64_t lamp_seed = 1;
+    // This picture is the `instant`-th of `instants` added together — a shutter's —, which between them ask what one
+    // picture would, so that many instants cost no more rays than they need. Of a lamp's ball seen large each asks its
+    // share of the sixteen places, ceil(16 / instants) from `instant` times that on, turned by the pixel's draw without
+    // its jitter (which differs between instants), and no places of the rim first; and its reflections' rays are the
+    // ones of the pixel's stream that follow those of the instants before it. `instants` 1: a picture of its own.
+    std::uint32_t instant = 0, instants = 1;
     // What a smooth surface shows of the others: that many rays leave each sample the ways the eye's look is thrown back
     // (spread as the surface is rough), and each brings the light of what it meets there — what that gives off and what
     // the lights send it, taken as matt: a thing seen in a mirror mirrors nothing itself. Through the assets' trees, as
@@ -686,8 +692,13 @@ struct Bloom {
     float threshold = 1;     // of a pixel's brightest part: what is above this spreads
     float radius = 0;        // pixels, about a third of how far it reaches; below 1: none
     float strength = 0.5f;   // how much of what spread is added
+    // As light in a lens falls — near it, about it and far from it: three spreads, `lens_spreads` of `radius` and of
+    // `strength`. Else the one, of `radius`.
+    bool wide = false;
     std::uint32_t workers = 0;  // threads the rows are shared among (`in_parallel`): the same light whatever it is
 };
+// The spreads of a `Bloom::wide`: how much of its radius each reaches, and how much of its strength it has.
+inline constexpr std::array<Vec2, 3> lens_spreads{Vec2{0.35f, 0.5f}, Vec2{1.0f, 0.32f}, Vec2{2.8f, 0.18f}};
 // How light becomes what a display can show. `exposure` scales it first. With neither curve what is above the
 // display's white is cut off there, each part by itself — a bright lamp goes flat and its colour with it.
 // `filmic`: the light is bent toward white as it grows (the fitted curve games use, Narkowicz's of ACES: +, ×
@@ -704,11 +715,6 @@ struct Grade {
     // (Written out: GCC 16.1 crashes on a defaulted comparison here once an importer uses it.)
     friend constexpr bool operator==(const Grade& one, const Grade& other) noexcept { return one.contrast == other.contrast && one.saturation == other.saturation && one.shadows == other.shadows && one.lights == other.lights; }
 };
-// A frame's light graded, in place.
-void graded(std::span<Vec3> light, const Grade& grade);
-// A film's grain, one pattern a frame (`frame` seeds it), most in the middle greys, none in black: `amount` is how far a
-// middle grey goes, as a share of it (0.05: seen when looked for).
-void grained(std::span<Vec3> light, int width, int height, float amount, std::uint64_t frame);
 
 struct Tone {
     float exposure = 1;
@@ -739,23 +745,34 @@ struct Tone {
         return {bent(scaled.x), bent(scaled.y), bent(scaled.z)};
     }
 };
-// The frame as shown: the light, what of it spread, the tone, the display's curve. The spread is three box passes each
-// way (close to a bell), in a fixed order: the same bits everywhere. What would spread from beyond the frame's
-// edge is not there, and what spreads past it is lost. Keeps its working space between frames.
+// What a picture of light becomes when it is developed, in this order at each pixel: what of it spread added to it; a
+// lens's vignette, 1 − vignette · far² · (3 − 2 far) of far = (across² + down²) / 2, `across` and `down` of the
+// picture from −1 to 1; the grade; a film's grain; the exposure and the tone's curve; its dither; the display's curve.
+struct Develop {
+    Bloom bloom;
+    float vignette = 0;
+    Grade grade;
+    // A film's grain, one pattern a frame (`frame` seeds it), most in the middle greys, none in black: how far a middle
+    // grey goes, as a share of it (0.05: seen when looked for). A grain is wider than a pixel.
+    float         grain = 0;
+    std::uint64_t frame = 0;
+    Tone          tone;
+};
+// The frame as shown: its light developed. The spread is three box passes each way (close to a bell), in a fixed order:
+// the same bits everywhere. What would spread from beyond the frame's edge is not there, and what spreads past it is
+// lost. Keeps its working space between frames.
 class Glow {
 public:
     struct Told {
         std::uint32_t bright = 0;  // pixels with something to spread
     };
-    // `colour` becomes rgba8, sRGB, `width` × `height`. With no radius it is the light through the curve.
-    Told show(std::span<const Vec3> light, int width, int height, const Bloom& bloom, std::vector<std::uint8_t>& colour, const Tone& tone = {});
-    // What of the light spreads, and nothing shown: `spread()` until the next call — for a caller that adds several, each
-    // wider and fainter, before one `show` with no radius.
-    Told gather(std::span<const Vec3> light, int width, int height, const Bloom& bloom);
-    [[nodiscard]] std::span<const Vec3> spread() const noexcept { return spread_; }  // the last frame's, before `strength`
+    // `colour` becomes rgba8, sRGB, `width` × `height`. With nothing asked it is the light through the display's curve.
+    Told show(std::span<const Vec3> light, int width, int height, const Develop& how, std::vector<std::uint8_t>& colour);
 
 private:
-    std::vector<Vec3> spread_, other_;
+    // What of the light spreads by one box of `radius` (at least 1), into `spread_`.
+    std::uint32_t gather(std::span<const Vec3> light, int width, int height, const Bloom& bloom, int radius);
+    std::vector<Vec3> spread_, other_, lens_;  // one spread and its working room; the three of a lens, summed
 };
 
 // Light followed along rays: the reference of what the pass's constant "light from everywhere" stands in for

@@ -496,6 +496,9 @@ public:
     // Everyone's pointer and focus here, the system's first (D-419).
     [[nodiscard]] std::vector<PointerFocus> pointers_and_focuses() const;
     [[nodiscard]] const meng::agent::Presence* presence() const noexcept override;
+    [[nodiscard]] meng::agent::Acts* acts() const noexcept override;
+    [[nodiscard]] bool less_motion() const override;
+    [[nodiscard]] std::vector<Rect> foreseen(std::uint64_t act) const override;
     [[nodiscard]] std::string_view window_person() const noexcept override;
     void follow_presence(NodeId node, bool follow) override;
     // What was refused of or taken from `participant`'s input since this was last asked (D-419).
@@ -833,6 +836,10 @@ public:
         // Where each participant points, types and selects (meng.agent:presence, D-419), one for every session here: the
         // window's own participants are written into it, and what draws their marks reads it.
         std::shared_ptr<meng::agent::Presence> presence;
+        // What each participant did (meng.agent:acts, D-434), one for every session here: what shows them follows it.
+        std::shared_ptr<meng::agent::Acts> acts;
+        // Services::foreseen, of an act by its number: set by whoever plays recorded work a second time.
+        std::function<std::vector<Rect>(std::uint64_t act)> foreseen;
         // The person at this window as the books name them ("person:ana"), where an application knows it; the
         // devices' own name (person:user) is theirs whether or not.
         std::string person;
@@ -929,6 +936,7 @@ public:
     void request_frame() override;
     void moving(NodeId node) override;
     void scroll_into_view(NodeId node) override;
+    void scroll_into_view(NodeId node, const Rect& part) override;
     void scroll_to_start(NodeId node) override;
     void focus(NodeId node) override;
     // The focus moved where a person's keys or assistive technology asked

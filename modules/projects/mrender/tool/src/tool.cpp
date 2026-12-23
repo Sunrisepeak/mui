@@ -392,7 +392,7 @@ int look(Reply& reply, const meng::agent::Arguments& args) {
         const double followed_in = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
         mesh::Glow glow;
         std::vector<std::uint8_t> truth;
-        (void)glow.show(followed.light, small_width, small_height, {}, truth, {.neutral = true});
+        (void)glow.show(followed.light, small_width, small_height, {.tone = {.neutral = true}}, truth);
         for (std::size_t pixel = 0; pixel < truth.size() / 4; ++pixel) truth[pixel * 4 + 3] = 255;
         const std::string beside = *out + ".followed.png";
         const image::View truth_view{truth.data(), small_width, small_height, small_width * 4, image::Alpha::straight};

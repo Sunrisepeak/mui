@@ -561,6 +561,73 @@ std::expected<SourceChanges, std::string> read_source_changes(mlibs::json::Node 
     }
     return out;
 }
+std::expected<std::string, std::string> with_stretch(std::string_view text, std::string_view find, std::string_view put) {
+    if (find.empty()) return std::unexpected(std::string("`find` is empty: give the stretch to change (a new source is given as its whole text)"));
+    const bool windows = text.contains("\r\n");
+    // With the text's own line breaks.
+    const auto broken = [&](std::string_view given) {
+        std::string out;
+        for (std::size_t index = 0; index < given.size(); ++index) {
+            if (given[index] == '\r' && index + 1 < given.size() && given[index + 1] == '\n') continue;
+            if (given[index] == '\n' && windows) out += '\r';
+            out += given[index];
+        }
+        return out;
+    };
+    const auto places = [&](std::string_view wanted) {
+        std::vector<std::size_t> out;
+        for (auto at = text.find(wanted); at != std::string_view::npos; at = text.find(wanted, at + 1)) out.push_back(at);
+        return out;
+    };
+    std::string wanted(find);
+    std::vector<std::size_t> found = places(wanted);
+    if (found.empty()) wanted = broken(find), found = places(wanted);
+    if (found.empty()) return std::unexpected(std::string("`find` is not in it (it is matched exactly, its spaces too: read the text with `sources`)"));
+    if (found.size() > 1) {
+        std::string lines;
+        for (std::size_t index = 0; index < found.size() && index < 8; ++index)
+            lines += std::format("{}{}", index == 0 ? "" : ", ", std::ranges::count(text.substr(0, found[index]), '\n') + 1);
+        return std::unexpected(std::format("`find` is in it {} times, at lines {}{}: give more of the text around the one meant", found.size(), lines, found.size() > 8 ? " …" : ""));
+    }
+    std::string out(text.substr(0, found.front()));
+    out += broken(put);
+    out += text.substr(found.front() + wanted.size());
+    return out;
+}
+std::expected<std::optional<std::string>, std::string> read_source_edit(mlibs::json::Node value, const std::string* now) {
+    if (!value.is_object() || (!value["find"] && !value["put"])) return read_source(value);
+    const auto find = value["find"].text(), put = value["put"].text();
+    if (!find || !put) return std::unexpected(std::string("one stretch of a source is {\"find\": …, \"put\": …}, both texts"));
+    if (!now) return std::unexpected(std::string("it is not there, so no stretch of it is: a new source is given as its whole text"));
+    auto made = with_stretch(*now, *find, *put);
+    if (!made) return std::unexpected(made.error());
+    return std::move(*made);
+}
+std::expected<SourceChanges, std::string> read_source_edits(mlibs::json::Node given, const std::map<std::string, std::string>& texts) {
+    if (!given.is_object()) return std::unexpected(std::string("sources are given as an object, each one's path to its whole text, or to {\"find\": …, \"put\": …}"));
+    SourceChanges out;
+    for (const auto& [path, value] : given.members()) {
+        const auto now = texts.find(std::string(path));
+        auto text = read_source_edit(value, now == texts.end() ? nullptr : &now->second);
+        if (!text) return std::unexpected(std::format("`{}`: {}", path, text.error()));
+        out.emplace(path, std::move(*text));
+    }
+    return out;
+}
+std::string changed_lines_json(const std::map<std::string, std::string>& before, const std::map<std::string, std::string>& after) {
+    std::string out;
+    for (const auto& [path, text] : after) {
+        const auto was = before.find(path);
+        if (was != before.end() && was->second == text) continue;
+        std::size_t first = 1, last = std::max<std::size_t>(1, static_cast<std::size_t>(std::ranges::count(text, '\n')) + (text.ends_with('\n') ? 0 : 1));  // a new one: all of it
+        if (was != before.end()) {
+            const LineChange change = changed_lines(was->second, text);
+            first = change.line, last = change.line + static_cast<std::size_t>(std::ranges::count(change.after, '\n'));
+        }
+        out += std::format("{}{}:[{},{}]", out.empty() ? "" : ",", json_text(path), first, last);
+    }
+    return std::format("{{{}}}", out);
+}
 std::string expectation(const SourceChanges& changes, const std::map<std::string, std::string>& texts) {
     std::string out;
     for (const auto& [path, text] : changes) {

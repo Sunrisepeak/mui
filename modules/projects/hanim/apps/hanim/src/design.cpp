@@ -306,6 +306,16 @@ struct Documents::Held {
     std::optional<double> changed;
     void touch() { changed = now(); }
     [[nodiscard]] bool changing() const { return changed && now() - *changed < 0.3; }
+    // Whether the moment a document is shown at is on its way: asked for at another moment since a moment ago.
+    [[nodiscard]] bool moving(std::string_view of, double time) {
+        Shown& last = shown[std::string(of)];
+        if (std::exchange(last.time, time) != time) last.moved = now();
+        return last.moved && now() - *last.moved < 0.3;
+    }
+    struct Shown {
+        std::optional<double> time, moved;  // the first moment it is asked for is not a move
+    };
+    std::map<std::string, Shown, std::less<>> shown;
     std::unique_ptr<DocumentWrites> writes;  // where its edits are written off the caller's thread (before `sources`: it outlives them)
     std::optional<DocumentSources> sources;
     // Another state of the documents (`version`): their texts by file name, read in place of the directory's.
@@ -1168,19 +1178,24 @@ std::expected<Documents::Drawn, std::string> Documents::drawn(std::string_view o
     if (of.empty()) return std::unexpected(std::string("a directory draws a document at a time: `of` names one (ask `tree`)"));
     auto studio = held_->studio_of(split(of).document);
     if (!studio) return std::unexpected(studio.error());
-    if ((*studio)->developed()) return std::unexpected(std::string("seen through its look, or lit by points: a picture (`preview`), not a list a device draws"));
-    auto list = (*studio)->display(seconds(time));
-    if (!list) return std::unexpected(to_text(list.error()));
     const Document& document = (*studio)->document();
-    Drawn out{.list = *list, .width = static_cast<float>(document.width), .height = static_cast<float>(document.height),
+    Drawn out{.list = nullptr, .width = static_cast<float>(document.width), .height = static_cast<float>(document.height),
               .background = mrender::Color{document.background.r, document.background.g, document.background.b, document.background.a}, .world = {}};
-    // A world under the plane: drawn on the device of whoever shows it, at the same moment (the document as it is then).
-    if (document.world)
-        out.world = [held = held_.get(), stem = split(of).document, time](mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth,
-                                                                         std::uint32_t width, std::uint32_t height) -> std::expected<void, std::string> {
+    const bool developed = (*studio)->developed();
+    // Seen through its look, all of it is light, its plane among it, drawn whole on the device. While it is changed, or its
+    // moment moves (played, scrubbed), without the shutter's blur.
+    out.sharp = developed && document.look.shutter.has_value() && (held_->changing() || held_->moving(of, time));
+    if (!developed) {
+        auto list = (*studio)->display(seconds(time));
+        if (!list) return std::unexpected(to_text(list.error()));
+        out.list = *list;
+    }
+    // Drawn on the device of whoever shows it, at the same moment (the document as it is then).
+    if (developed || document.world)
+        out.world = [held = held_.get(), stem = split(of).document, time, sharp = out.sharp](mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height) -> std::expected<void, std::string> {
             auto shown = held->studio_of(stem);
             if (!shown) return std::unexpected(shown.error());
-            if (auto drawn = (*shown)->draw_world(seconds(time), device, colour, depth, width, height); !drawn) return std::unexpected(to_text(drawn.error()));
+            if (auto drawn = (*shown)->draw(seconds(time), device, onto, width, height, sharp); !drawn) return std::unexpected(to_text(drawn.error()));
             return {};
         };
     return out;

@@ -38,8 +38,14 @@ namespace mrender::rhi::sdl {
     [[nodiscard]] bool done() const;
     std::size_t finish() noexcept;
   };
-  [[nodiscard]] Ending end_async(std::unique_ptr<Device> device, std::move_only_function<void()> before = {…});
+  [[nodiscard]] Ending end_async(std::unique_ptr<Device> device, std::packaged_task<void()> before = {…});
   [[nodiscard]] Options environment_options(Options base = {…});
+  struct Drawer {
+    std::unique_ptr<Device> device;
+    std::string name;
+    std::string why;
+  };
+  [[nodiscard]] std::expected<Drawer, std::string> drawer(std::string_view asked, ShaderFormats formats);
   [[nodiscard]] bool device_required();
   [[nodiscard]] std::vector<Backend> backends();
 }

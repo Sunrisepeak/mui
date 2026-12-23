@@ -25,9 +25,17 @@ kind = "lib"
 [build]
 sources = ["src/*.cppm", "src/*.cpp"]
 
+# Declared data read with checks (module mlibs.json.reader). A feature: what only parses JSON (mlibs.lottie) does not
+# compile it.
+[features]
+reader = { sources = ["src/reader/*.cppm", "src/reader/*.cpp"] }
+
 [dependencies]
 nlohmann.json = "3.12.0"
-mlibs.utils = { path = "../utils" }  # mlibs.utf8, mlibs.quote
+mlibs.utils = { path = "../utils" }  # mlibs.utf8, mlibs.quote; mlibs.names for the reader
+
+[test]
+features = ["reader"]  # tests/json_test.cpp's Reader
 
 [dev-dependencies]
 mlibs.utils = { path = "../utils" }  # mlibs.testing: a thread's stack

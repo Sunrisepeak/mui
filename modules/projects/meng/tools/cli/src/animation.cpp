@@ -38,7 +38,7 @@ std::expected<hanim::document::Document, std::string> document_of(std::string_vi
 struct Drawing {
     std::optional<mrender::rhi::sdl::Drawer>  drawer;
     std::optional<mlibs::rhi::SharedDevice>   device;
-    bool                                      used = false;  // something was drawn on it
+    std::atomic<bool>                         used = false;  // something was drawn on it
 };
 
 class AnimationFrames final : public vid::FrameSource {
@@ -52,6 +52,8 @@ public:
         const mrender::raster::Surface& picture = **drawn;
         return mlibs::image::View{reinterpret_cast<const std::uint8_t*>(picture.row(0)), picture.width(), picture.height(), picture.width() * 4, mlibs::image::Alpha::premultiplied};
     }
+
+    void begin(std::int64_t index) override { frames_.begin(static_cast<std::size_t>(std::max<std::int64_t>(index, 0))); }
 
 private:
     static std::vector<double> times_of(const vid::Description& description) {
@@ -83,7 +85,7 @@ AnimationSource animation_source() {
                 if (!studio) return std::unexpected(hanim::document::to_text(studio.error()));
                 // One not seen through its look is drawn by the CPU, which is as fast.
                 mlibs::rhi::SharedDevice* const device = drawing->device && studio->developed() ? &*drawing->device : nullptr;
-                drawing->used = drawing->used || device;
+                if (device) drawing->used = true;
                 return std::make_unique<AnimationFrames>(description, std::move(*studio), document->width, device);
             },
             .draw_on = [drawing](std::string_view device) -> std::expected<void, std::string> {

@@ -57,7 +57,7 @@ Domain animation() {
                                         return [&documents](std::string_view of, double time) -> std::expected<editors::Drawing, std::string> {
                                             auto drawn = documents.drawn(of, time);
                                             if (!drawn) return std::unexpected(drawn.error());
-                                            return editors::Drawing{.list = drawn->list, .width = drawn->width, .height = drawn->height, .background = drawn->background, .world = std::move(drawn->world)};
+                                            return editors::Drawing{.list = drawn->list, .width = drawn->width, .height = drawn->height, .background = drawn->background, .sharp = drawn->sharp, .world = std::move(drawn->world)};
                                         };
                                     }},
             .unsaved = [](Plugin& served) -> Unsaved {

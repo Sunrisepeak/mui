@@ -240,11 +240,13 @@ public:
     // (Meng Studio's preview): its display list at the document's own size — valid until the next call —, its size and
     // the colour behind it. The same list `preview` rasterises on the CPU.
     struct Drawn {
-        const mrender::DisplayList* list = nullptr;  // the plane's objects (over the world, where there is one)
+        const mrender::DisplayList* list = nullptr;  // the plane's objects (over the world, where there is one); none: they are in it
         float width = 0, height = 0;
         mrender::Color background;
+        bool sharp = false;  // without a shutter's blur, while the document is changed or its moment moves: the whole is owed
         // A document with a world: its 3D stage drawn on a device under the plane (Studio::draw_world, at the same
-        // moment) into a colour and a depth target of the size given. None: no world.
+        // moment) into a colour and a depth target of the size given; one seen through its look, all of it
+        // (Studio::draw). None: the list is all there is.
         std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width,
                                                        std::uint32_t height)>
             world;
@@ -311,6 +313,8 @@ public:
     Frames(const Frames&) = delete;
     Frames& operator=(const Frames&) = delete;
 
+    // The first frame asked for will be `index`, soon: it and those after it are drawn from now on.
+    void begin(std::size_t index);
     // Frame `index`: any one first, then the one after the last asked for. Waited for, while some after it are drawn; good
     // until the next is asked for.
     [[nodiscard]] std::expected<const mrender::raster::Surface*, Problems> frame(std::size_t index);

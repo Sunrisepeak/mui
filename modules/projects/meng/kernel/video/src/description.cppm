@@ -105,9 +105,7 @@ struct Description {
     // into `music` and `cues` by with_timeline; the video as long as the timeline when it says no length.
     std::string                        timeline;
 
-    [[nodiscard]] Format format() const noexcept {
-        return {.width = width, .height = height, .timing = {fps, rate}, .frames = frames, .channels = audio ? 2 : 0};
-    }
+    [[nodiscard]] Format format() const;
     bool operator==(const Description&) const = default;
 };
 

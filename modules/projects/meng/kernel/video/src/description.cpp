@@ -69,13 +69,13 @@ public:
                 continue;
             }
             if (!shot.frames) {
-                Description alone = film_;
-                alone.cut.clear(), alone.from = FramesFrom::animation, alone.source = film_.cut[which].animation;
-                alone.seconds = 0, alone.frames = shot.skipped + shot.last - shot.first;
-                auto opened = open_(alone);
-                if (!opened) return std::unexpected(std::format("{}: {}", alone.source, opened.error()));
+                auto opened = shot.coming.valid() ? shot.coming.get() : opened_at(which);
+                if (!opened) return std::unexpected(std::format("{}: {}", film_.cut[which].animation, opened.error()));
                 shot.frames = std::move(*opened);
             }
+            // The next shot is opened, and its first frames drawn, while the last of this one are asked for.
+            if (which + 1 < placed_.size() && index >= shot.last - lead)
+                if (Placed& next = placed_[which + 1]; !next.frames && !next.coming.valid()) next.coming = std::async(std::launch::async, [this, which] { return opened_at(which + 1); });
             const auto drawn = shot.frames->frame(shot.skipped + index - shot.first);
             if (!drawn) return std::unexpected(std::format("{}: {}", film_.cut[which].animation, drawn.error()));
             if (!shown || index >= shot.whole) {
@@ -90,10 +90,23 @@ public:
     }
 
 private:
+    using Opened = std::expected<std::unique_ptr<FrameSource>, std::string>;
+    static constexpr std::int64_t lead = 24;  // frames
     struct Placed {
         std::int64_t                 first = 0, last = 0, whole = 0, skipped = 0;  // `whole`: from here on it is seen alone
         std::unique_ptr<FrameSource> frames;
+        std::future<Opened>          coming;
     };
+    // A shot's own frames, those before its first already on their way.
+    [[nodiscard]] Opened opened_at(std::size_t which) const {
+        const Placed& shot = placed_[which];
+        Description alone = film_;
+        alone.cut.clear(), alone.from = FramesFrom::animation, alone.source = film_.cut[which].animation;
+        alone.seconds = 0, alone.frames = shot.skipped + shot.last - shot.first;
+        auto opened = open_(alone);
+        if (opened) (*opened)->begin(shot.skipped);
+        return opened;
+    }
     // The light of the two together, as a film's double exposure has it.
     mlibs::image::View mixed(const mlibs::image::View& before, const mlibs::image::View& after, float share) {
         both_.resize(static_cast<std::size_t>(film_.width) * static_cast<std::size_t>(film_.height) * 4);
@@ -139,6 +152,17 @@ std::expected<Heard, std::string> read_recording(const std::filesystem::path& fi
 }
 
 }  // namespace
+
+Format Description::format() const {
+    Format out{.width = width, .height = height, .timing = {fps, rate}, .frames = frames, .channels = audio ? 2 : 0};
+    double end = 0;
+    for (const Shot& shot : cut) {
+        const std::int64_t begins = out.timing.frames_in(end - shot.dissolve);
+        if (shot.dissolve <= 0 && begins > 0 && begins < frames) out.cuts.push_back(begins);
+        end += shot.seconds - shot.dissolve;
+    }
+    return out;
+}
 
 std::int64_t cut_frames(const Description& description) {
     double end = 0;

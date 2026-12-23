@@ -36,7 +36,8 @@ public:
 
     // A picture of `width` × `height` begun, nothing exposed on it.
     [[nodiscard]] Done begin(int width, int height);
-    // An instant's light added, `weight` of it (the instants' weights are 1 together).
+    // An instant's light added, `weight` of it (the instants' weights are 1 together). After `develop` it is the next
+    // picture's, of the same size: nothing of the one developed is in it.
     [[nodiscard]] Done expose(const Instant& instant, float weight = 1);
     // What was exposed, as a display shows it. On a device: onto `onto` where one is given — an rgba8 colour target of the
     // picture's size —, else onto a texture of the film's own.
@@ -55,6 +56,7 @@ private:
     std::unique_ptr<Passes> passes_;
     std::uint32_t           exposed_ = 0;
     float                   weight_ = 1;  // the last instant's: it is kept once another follows
+    bool                    begun_ = false;  // a picture to expose on
 };
 
 }  // namespace mrender::film

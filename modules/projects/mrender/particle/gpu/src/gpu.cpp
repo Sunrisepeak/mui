@@ -90,6 +90,19 @@ void Pass::forget(const mesh::Texture* sprite) noexcept {
     sprites_.erase(found);
 }
 
+Pass::Kept Pass::kept_of(const Batch& batch) noexcept {
+    const bool moving = goes(batch);
+    return {batch.particles.data(), moving ? batch.first.data() : nullptr, moving ? batch.last.data() : nullptr, batch.id, batch.version, static_cast<std::uint32_t>(batch.particles.size()), moving};
+}
+
+void Pass::submitted() noexcept {
+    if (!giving_.empty()) held_.swap(giving_);
+    giving_.clear();
+    for (const mesh::Texture* picture : picturing_)
+        if (const auto found = sprites_.find(picture); found != sprites_.end()) found->second.there = true;
+    picturing_.clear();
+}
+
 // The reference's order: every particle in front of the eye, the farthest first; at one distance, in the batches' order and
 // each batch's (what a stable sort gives, with no buffer of its own). One laid along its way is where it is at the instant.
 void Pass::order(std::span<const Batch> batches, const scene::View& view, float at, int width, int height) {
@@ -139,6 +152,8 @@ rhi::Result<void> Pass::make_room(std::uint32_t particles) {
 rhi::Result<void> Pass::record(rhi::CommandList& list, std::span<const Batch> batches, const scene::View& view, rhi::Texture light, rhi::Texture surface, std::uint32_t width,
                                std::uint32_t height, const std::optional<Moment>& moment) {
     last_ = {};
+    // What an earlier list was to give and nothing said was submitted is not there.
+    giving_.clear(), picturing_.clear();
     const Moment instant = moment.value_or(Moment{});
     const std::optional<Mat4> inverse = math::inverse(view.projection);
     if (!inverse) return {};
@@ -150,7 +165,7 @@ rhi::Result<void> Pass::record(rhi::CommandList& list, std::span<const Batch> ba
         const auto count = static_cast<std::uint32_t>(of.particles.size());
         wholes_.push_back(particle::whole_of(of));
         in_order |= of.blend == Blend::over && count > 0;
-        same = same && of.version != 0 && held_[batch] == Kept{of.version, count, goes(of)};
+        same = same && of.version != 0 && held_[batch] == kept_of(of);
         if (count) runs_.push_back(goes(of) ? Run{batch, count, {taken, taken + count, taken + 2 * count}} : Run{batch, count, {taken, taken, taken}});
         taken += goes(of) ? moments * count : count, last_.particles += count, last_.pictured += of.sprite ? count : 0;
     }
@@ -172,23 +187,30 @@ rhi::Result<void> Pass::record(rhi::CommandList& list, std::span<const Batch> ba
                 if (goes(of)) give(of.first, run.at[1]), give(of.last, run.at[2]);
                 last_.given += run.count;
             }
+            // The buffer is being written over: it holds these once the list is submitted, and till then nothing.
             held_.clear();
-            for (const Batch& of : batches) held_.push_back({of.version, static_cast<std::uint32_t>(of.particles.size()), goes(of)});
+            for (const Batch& of : batches) giving_.push_back(kept_of(of));
         }
     }
     last_.runs = static_cast<std::uint32_t>(runs_.size());
     // Each picture a run reads, on the device the first time it is seen.
     for (const Run& run : runs_) {
         const mesh::Texture* picture = batches[run.batch].sprite;
-        if (!picture || sprites_.contains(picture)) continue;
-        auto texture = mesh::gpu::picture_on(*device_, list, *picture, "mrender.particle.sprite");
+        if (!picture || std::ranges::contains(picturing_, picture)) continue;
+        const auto found = sprites_.find(picture);
+        if (found != sprites_.end() && found->second.there) continue;
+        // Made, or written again: the list it was written on was not said to have reached the device.
+        auto texture = mesh::gpu::picture_on(*device_, list, *picture, "mrender.particle.sprite", found != sprites_.end() ? found->second.texture : rhi::Texture{});
         if (!texture) return std::unexpected(texture.error());
-        auto sampler = device_->create(mesh::gpu::sampler_of(*picture));
-        if (!sampler) {
-            device_->destroy(*texture);
-            return std::unexpected(sampler.error());
+        if (found == sprites_.end()) {
+            auto sampler = device_->create(mesh::gpu::sampler_of(*picture));
+            if (!sampler) {
+                device_->destroy(*texture);
+                return std::unexpected(sampler.error());
+            }
+            sprites_.emplace(picture, Sprite{*texture, *sampler});
         }
-        sprites_.emplace(picture, Sprite{*texture, *sampler});
+        picturing_.push_back(picture);
         ++last_.uploaded;
     }
     struct SeenUniforms {

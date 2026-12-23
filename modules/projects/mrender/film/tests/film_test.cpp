@@ -80,6 +80,21 @@ UTest cases{"mrender.film", [] {
         expect(!film.copy(out).has_value());
     };
 
+    "what is exposed after developing is the next picture: nothing of the one before stays"_test = [] {
+        film::Film film;
+        const film::Instant dark{.options = {.background = {0, 0, 0}}}, lit{.options = {.background = {1, 1, 1}}};
+        Surface out;
+        expect(!film.expose(dark).has_value()) << "no picture was begun";
+        expect(film.begin(8, 8).has_value());
+        // Two instants, so their sum was kept; then, without `begin`, one.
+        expect(film.expose(lit, 0.5f).has_value() && film.expose(lit, 0.5f).has_value() && film.develop().has_value());
+        expect(film.expose(dark).has_value() && film.develop().has_value() && film.copy(out).has_value());
+        expect(level(out, 3, 3) == 0) << level(out, 3, 3);
+        // A picture begun has nothing developed, of whatever size the last one was.
+        expect(film.begin(64, 64).has_value());
+        expect(!film.copy(out).has_value());
+    };
+
     "instants add up as light, by their weights: half of a white picture is what a display shows of half its light"_test = [] {
         film::Film film;
         const film::Instant dark{.options = {.background = {0, 0, 0}}}, lit{.options = {.background = {1, 1, 1}}};
@@ -106,6 +121,17 @@ UTest cases{"mrender.film", [] {
         const Surface bright = developed(film, instant, spread);
         std::println("beside the edge: {} as it is, {} giving off light", level(still, 24, 20), level(bright, 24, 20));
         expect(level(still, 24, 20) == 0 && level(bright, 24, 20) > 20);
+    };
+
+    "a lamp that reaches nowhere lights nothing, the pixel it is on neither"_test = [] {
+        film::Film film;
+        mrender::DisplayList list;
+        list.fill_rect({0, 0, width, height}, mrender::Color{0.5f, 0.5f, 0.5f, 1});
+        const std::array<film::Plane, 1> page{{{.list = &list}}};
+        const std::array<film::Lamp, 1> none{{{.at = {10.5f, 10.5f}, .reach = 0, .colour = {1, 1, 1}}}};
+        const Surface lit = developed(film, film::Instant{.options = {.background = {0, 0, 0}}, .planes = page, .lamps = none});
+        const Surface unlit = developed(film, film::Instant{.options = {.background = {0, 0, 0}}, .planes = page});
+        expect(lit.hash() == unlit.hash()) << level(lit, 10, 10) << level(unlit, 10, 10);
     };
 
     "a plane is lit by the lamps that give it most, where there are more than it takes"_test = [] {

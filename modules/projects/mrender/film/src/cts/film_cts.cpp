@@ -114,6 +114,29 @@ protected:
 private:
     rhi::Caps caps_;
 };
+// A device that cannot make what is called `refuse`, the next time it is asked to.
+class Short final : public rhi::SharedDevice {
+public:
+    explicit Short(rhi::Device& device) : rhi::SharedDevice(device) {}
+    std::string_view refuse;
+
+protected:
+    rhi::Result<rhi::Buffer> make(const rhi::BufferDesc& d) override {
+        if (refused(d.label)) return rhi::fail(rhi::Errc::out_of_memory, "none left");
+        return rhi::SharedDevice::make(d);
+    }
+    rhi::Result<rhi::Texture> make(const rhi::TextureDesc& d) override {
+        if (refused(d.label)) return rhi::fail(rhi::Errc::out_of_memory, "none left");
+        return rhi::SharedDevice::make(d);
+    }
+
+private:
+    bool refused(std::string_view label) noexcept {
+        if (refuse.empty() || label != refuse) return false;
+        refuse = {};
+        return true;
+    }
+};
 // The same instants by the device and by the reference (its corners kept to the device's fineness: a long edge near a look's
 // place is all on one side of it), `most` of the pixels more than 6 levels apart at the most, and no block of 8 × 8 more
 // than `block` levels.
@@ -227,6 +250,56 @@ std::vector<Listed> suite_of() {
         static_cast<void>(alone.add(*stage.world.find(1)));
         const auto less = pictured(check, *on, {{Instant{.options = night(), .world = {.scene = &alone, .view = stage.view, .meshes = floor, .materials = stage.materials}}, 1.0f}}, {});
         check.that(less.has_value(), "a world of fewer meshes is drawn");
+        // Developed, a film holds nothing exposed: what is exposed next is the next picture, begun again or not.
+        const Stage lit;
+        const auto begun = on->begin(width, height)
+                               .and_then([&] { return on->expose(lit.instant(night()), 0.5f); })
+                               .and_then([&] { return on->expose(lit.instant(night()), 0.5f); })
+                               .and_then([&] { return on->develop(); })
+                               .and_then([&] { return on->expose(Instant{.options = {.background = {0, 0, 0}}}); })
+                               .and_then([&] { return on->develop(); });
+        Surface dark;
+        check.that(begun && on->copy(dark).has_value() && dark.at(width / 2, height / 2).g == 0, begun ? "nothing of the picture before stays in the next" : begun.error());
+    });
+    one("film.after-a-failure", [](Check& check, Rig& rig) {
+        // What the device could not make is made the next time, not taken for made: the picture's targets, a mesh, what
+        // the mesh pass looks on, a picture a material names.
+        Short device(rig.device);
+        const auto painted = [](Rgba8 colour) {
+            std::vector<std::uint8_t> texels;
+            for (int texel = 0; texel < 16; ++texel) texels.insert(texels.end(), {colour.r, colour.g, colour.b, 255});
+            return *mesh::Texture::made(texels, 4, 4);
+        };
+        const mesh::Texture red = painted({255, 40, 40, 255}), green = painted({40, 255, 40, 255});
+        const std::array<const mesh::Texture*, 1> first{&red}, second{&green};
+        Stage stage;
+        stage.materials[2].texture = 0;
+        const auto with = [&](std::span<const mesh::Texture* const> textures) {
+            Instant instant = stage.instant(night());
+            instant.world.textures = textures;
+            return Exposed{{instant, 1.0f}};
+        };
+        auto fresh = Film::on(rig.device);
+        check.that(fresh.has_value(), fresh ? "" : fresh.error());
+        if (!fresh) return;
+        const auto truth = pictured(check, *fresh, with(first), {});
+        for (const std::string_view label : {"mrender.film.depth", "mrender.mesh.corners", "mrender.mesh.looks.depth", "mrender.mesh.picture"}) {
+            auto on = Film::on(device);
+            check.that(on.has_value(), on ? "" : on.error());
+            if (!on) return;
+            // A picture another than what is asked for next, where it is a picture that fails: the film has one before it.
+            const bool pictures = label == "mrender.mesh.picture";
+            if (pictures) static_cast<void>(pictured(check, *on, with(first), {}));
+            device.refuse = label;
+            Surface out;
+            static_cast<void>(on->begin(width, height)
+                                  .and_then([&] { return on->expose(with(pictures ? std::span<const mesh::Texture* const>(second) : first).front().first); })
+                                  .and_then([&] { return on->develop(); })
+                                  .and_then([&] { return on->copy(out); }));
+            check.that(device.refuse.empty(), std::format("{} was asked for", label));
+            const auto again = pictured(check, *on, with(first), {});
+            check.that(again && truth && apart(*again, *truth).most <= 1, std::format("after {} could not be made, the picture is whole", label));
+        }
     });
     one("film.without-compute", [](Check& check, Rig& rig) {
         // Asked for rays on a device whose shaders read no buffers, a film takes each light's maps.

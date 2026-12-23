@@ -483,9 +483,10 @@ private:
 // Read between texels and between sizes, it is what `Texture::seen_at` sums before it parts the light from the
 // cover. A picture kept as blocks the device samples (`Texture::packed`, of a picture with no cover) goes as its
 // blocks instead, an eighth of the bytes: read, the same light (the transcoder's, within its loss). The texture
-// is the caller's to destroy.
+// is the caller's to destroy. `into`: one made here before for this picture, written again (the list it was written
+// on never reached the device); none: one is made.
 [[nodiscard]] mlibs::rhi::Result<mlibs::rhi::Texture> picture_on(mlibs::rhi::Device& device, mlibs::rhi::CommandList& list, const Texture& picture,
-                                                                  std::string_view label = "mrender.mesh.picture");
+                                                                  std::string_view label = "mrender.mesh.picture", mlibs::rhi::Texture into = {});
 // The blocks a device samples, the one a picture packed for devices is best kept as there (mrender.asset's
 // `Options::blocks`): BC7, else ASTC 4 × 4, else ETC2 — or none.
 [[nodiscard]] Blocks blocks_of(const mlibs::rhi::Caps& caps) noexcept;

@@ -54,6 +54,10 @@ static UTest cases{"mstudio.plugin", [] {
         expect(!view && says(view.error(), "/plugin/role", "contributes an editor"));
         const auto domain = mstudio::read_manifest(snapshot(R"({"name":"hanim.design","version":"0.1.0","role":"domain","tier":"builtin"})"), "d");
         expect(!domain && says(domain.error(), "/plugin/design", "meng.agent.design@1"));
+        const auto acts = mstudio::read_manifest(snapshot(R"({"name":"a.tool","version":"0.1.0","role":"service","tier":"builtin","contributes":{"acts":{"tool.run":"none"}}})"), "a");
+        expect(acts && acts->acts.contains("tool.run") && !acts->has_face()) << (acts ? acts->acts : mstudio::to_text(acts.error()));
+        const auto listed = mstudio::read_manifest(snapshot(R"({"name":"a.tool","version":"0.1.0","role":"service","tier":"builtin","contributes":{"acts":["tool.run"]}})"), "a");
+        expect(!listed && says(listed.error(), "/plugin/contributes/acts", "a table"));
         const auto wrong_format = mstudio::read_manifest(R"({"$format":"workbench@1","plugin":{}})", "f");
         expect(!wrong_format && says(wrong_format.error(), "", "plugin"));
     };

@@ -32,6 +32,7 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 [dependencies]
 mlibs.json          = { path = "../../base/json", features = ["reader"] }
 mlibs.xdef = { path = "../../base/xdef" }  # a snapshot's format checked first (D-209)
+mlibs.utils = { path = "../../base/utils" }
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

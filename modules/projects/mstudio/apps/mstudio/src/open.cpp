@@ -18,6 +18,7 @@ import mstudio.project.vector;
 import mstudio.project.designers;
 import omui;
 import mstudio.plugin.cts;
+import mlibs.quote;
 
 namespace mstudio::cli {
 
@@ -43,14 +44,16 @@ mstudio::ReplayOwner replay_owner(const std::filesystem::path& app, const std::f
                                                   mcpplibs::os::fs::utf8(file), "--film-fps", std::to_string(fps)},
                                             records, problems);
                 if (made != 0) return std::unexpected(std::format("the development player could not film it ({}): {}", made, problems.str()));
-                return std::format(R"({{"out":{},"description":{}}})", mlibs::json::quote(mcpplibs::os::fs::utf8(out)),
-                                   mlibs::json::quote(mcpplibs::os::fs::utf8(out / "design.video.xdef.json")));
+                return std::format(R"({{"out":{},"description":{}}})", mlibs::quote::json(mcpplibs::os::fs::utf8(out)),
+                                   mlibs::quote::json(mcpplibs::os::fs::utf8(out / "design.video.xdef.json")));
             }};
 }
 
 }  // namespace
 
-std::vector<Domain> domains() { return {animation(), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts()}; }
+std::vector<Domain> domains(std::function<mlibs::rhi::Device*()> draws_on) {
+    return {animation(std::move(draws_on)), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts()};
+}
 
 std::vector<plugin::cts::Provided> project_plugins() {
     std::vector<plugin::cts::Provided> out;
@@ -163,7 +166,7 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
             err << std::format("mstudio open: not shared: {}\n", started.error());
             return;
         }
-        out << std::format(R"({{"shared":{{"at":{},"authority":{}}}}})", mlibs::json::quote((*started)->local().to_string()), mlibs::json::quote((*started)->public_key().hex())) << '\n'
+        out << std::format(R"({{"shared":{{"at":{},"authority":{}}}}})", mlibs::quote::json((*started)->local().to_string()), mlibs::quote::json((*started)->public_key().hex())) << '\n'
             << std::flush;
     };
     // The layout's other windows (an area detached) on the desktop beside the first, followed while it runs.
@@ -177,8 +180,8 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
         project.detach(runtime);
     };
     const int code = omui::run(std::move(spec), options);
-    out << std::format(R"({{"dir":{},"domain":{},"exit":{}}})", mlibs::json::quote(mcpplibs::os::fs::utf8(std::filesystem::absolute(dir))),
-                       mlibs::json::quote(studio.domain()), code)
+    out << std::format(R"({{"dir":{},"domain":{},"exit":{}}})", mlibs::quote::json(mcpplibs::os::fs::utf8(std::filesystem::absolute(dir))),
+                       mlibs::quote::json(studio.domain()), code)
         << '\n';
     return code;
 }

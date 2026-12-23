@@ -9,6 +9,7 @@ import std;
 import mcpplibs.os;
 import omui.core;
 import meng.agent;
+import mlibs.quote;
 
 namespace mstudio::cli {
 
@@ -26,16 +27,6 @@ struct Client {
 };
 constexpr std::array clients{Client{"claude-code", ".mcp.json", "", false}, Client{"cursor", ".cursor/mcp.json", ".cursor/mcp.json", false},
                              Client{"codex", "", ".codex/config.toml", true}};
-
-// A TOML basic string.
-std::string toml_text(std::string_view text) {
-    std::string out = "\"";
-    for (const char letter : text) {
-        if (letter == '"' || letter == '\\') out += '\\';
-        out += letter;
-    }
-    return out + "\"";
-}
 
 // A TOML file without the table `[mcp_servers.<name>]` and its subtables; and with it again when `entry` says so.
 std::string toml_with(std::string_view text, std::string_view name, const std::vector<std::string>& command, bool put, bool& had) {
@@ -58,8 +49,8 @@ std::string toml_with(std::string_view text, std::string_view name, const std::v
     if (!out.empty() && !out.ends_with('\n')) out += '\n';
     if (!out.empty() && !out.ends_with("\n\n")) out += '\n';
     std::string args;
-    for (std::size_t index = 1; index < command.size(); ++index) args += std::format("{}{}", index > 1 ? ", " : "", toml_text(command[index]));
-    return out + std::format("{}\ncommand = {}\nargs = [{}]\n", header, toml_text(command.front()), args);
+    for (std::size_t index = 1; index < command.size(); ++index) args += std::format("{}{}", index > 1 ? ", " : "", mlibs::quote::json(command[index]));
+    return out + std::format("{}\ncommand = {}\nargs = [{}]\n", header, mlibs::quote::json(command.front()), args);
 }
 
 }  // namespace

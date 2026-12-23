@@ -7,6 +7,8 @@
 module mlibs.ts;
 
 import std;
+import mlibs.quote;
+import mlibs.json;
 
 namespace mlibs::ts::source {
 
@@ -186,15 +188,6 @@ std::optional<std::string> key_at(const Code& code, std::size_t index) {
     return std::nullopt;
 }
 
-std::string quoted_key(std::string_view name) {
-    std::string out = "\"";
-    for (const char letter : name) {
-        if (letter == '"' || letter == '\\') out += '\\';
-        out += letter;
-    }
-    return out + "\"";
-}
-
 // Whether a new key in the object at `open` is quoted: as its members' are, and in JSON always.
 bool quotes_keys(const Code& code, std::size_t open) {
     if (code.json()) return true;
@@ -207,7 +200,7 @@ bool quotes_keys(const Code& code, std::size_t open) {
 }
 
 std::string key_for(const Code& code, std::size_t open, std::string_view name) {
-    return quotes_keys(code, open) || !is_name(name) ? quoted_key(name) : std::string(name);
+    return quotes_keys(code, open) || !is_name(name) ? mlibs::quote::json(name) : std::string(name);
 }
 
 // The whitespace a line begins with, for the line holding `offset`.
@@ -437,26 +430,6 @@ private:
     bool follows_;
 };
 
-// A pointer's tokens, `~1` and `~0` read as `/` and `~`.
-std::vector<std::string> tokens_of(std::string_view pointer) {
-    std::vector<std::string> out;
-    if (pointer.empty()) return out;
-    for (const auto part : std::views::split(pointer.substr(1), '/')) {
-        std::string token;
-        const std::string_view raw(part.begin(), part.end());
-        for (std::size_t index = 0; index < raw.size(); ++index) {
-            if (raw[index] == '~' && index + 1 < raw.size()) {
-                token += raw[index + 1] == '1' ? '/' : '~';
-                ++index;
-            } else {
-                token += raw[index];
-            }
-        }
-        out.push_back(std::move(token));
-    }
-    return out;
-}
-
 std::string pointer_of(std::span<const std::string> tokens) {
     std::string out;
     for (const std::string& token : tokens) {
@@ -506,7 +479,7 @@ struct Parent {
 std::expected<Parent, std::string> parent_of(std::string_view text, std::string_view pointer, std::string_view doing) {
     auto code = Code::of(text);
     if (!code) return std::unexpected(code.error());
-    auto tokens = tokens_of(pointer);
+    auto tokens = mlibs::json::pointer_tokens(pointer).value_or(std::vector<std::string>{});
     if (tokens.empty()) return std::unexpected(std::format("the whole document is not {}: write its source", doing));
     Resolver resolver(*code);
     auto parent = resolve(*code, resolver, std::span(tokens).first(tokens.size() - 1));
@@ -681,7 +654,7 @@ std::expected<Followed, std::string> follow_export(Modules& modules, const Modul
     const Modules::At whole = *at;
     auto settled = modules.settled(std::move(*at), true);
     if (!settled) return std::unexpected(settled.error());
-    const auto tokens = tokens_of(pointer);
+    const auto tokens = mlibs::json::pointer_tokens(pointer).value_or(std::vector<std::string>{});
     std::size_t first_token = 0;
     // A define function may nest what it is given (a film's `cut`, its `from.cut`): a level the source has not is
     // stepped over when the name under it is written there. Whether that was the value, evaluating again says.
@@ -746,7 +719,7 @@ std::expected<Module, std::string> set(const Module& module, std::string_view ex
     if (!found) return std::unexpected(found.error());
     if (found->parent) {
         const Code& code = found->parent->in->code;
-        return Module{found->parent->in->file, with_member(code, found->parent->value.first, tokens_of(pointer).back(), value)};
+        return Module{found->parent->in->file, with_member(code, found->parent->value.first, mlibs::json::pointer_tokens(pointer).value_or(std::vector<std::string>{}).back(), value)};
     }
     const Code& code = found->at.in->code;
     const Value& written = found->at.value;
@@ -761,7 +734,7 @@ std::expected<Module, std::string> unset(const Module& module, std::string_view 
     if (!found) return std::unexpected(found.error());
     if (found->holder) {
         const Code& code = found->holder->in->code;
-        if (const auto member = code.member(found->holder->value.first, tokens_of(pointer).back()))
+        if (const auto member = code.member(found->holder->value.first, mlibs::json::pointer_tokens(pointer).value_or(std::vector<std::string>{}).back()))
             return Module{found->holder->in->file, without_item(code, member->first, member->second)};
     }
     return std::unexpected(std::format("`{}` is no member written in {}: only what is written there is taken out", pointer, found->at.in->file));
@@ -925,7 +898,7 @@ std::expected<Place, std::string> place(std::string_view text, std::string_view 
     auto code = Code::of(text);
     if (!code) return std::unexpected(code.error());
     Resolver resolver(*code);
-    const auto tokens = tokens_of(pointer);
+    const auto tokens = mlibs::json::pointer_tokens(pointer).value_or(std::vector<std::string>{});
     auto value = resolve(*code, resolver, tokens);
     if (!value) return std::unexpected(value.error());
     const std::size_t begin = code->token(value->first).begin;
@@ -955,7 +928,7 @@ std::expected<std::string, std::string> insert(std::string_view text, std::strin
     auto code = Code::of(text);
     if (!code) return std::unexpected(code.error());
     Resolver resolver(*code);
-    const auto tokens = tokens_of(array);
+    const auto tokens = mlibs::json::pointer_tokens(array).value_or(std::vector<std::string>{});
     auto list = resolve(*code, resolver, tokens);
     if (!list) return std::unexpected(list.error());
     if (!list->literal) return std::unexpected(refusal(*code, array, *list));
@@ -980,7 +953,7 @@ std::expected<std::string, std::string> rename(std::string_view text, std::strin
     // The new key as the old one is written: quoted as it is, bare where it is and can be.
     const std::string_view was = code.word(first);
     const bool quoted = code.token(first).kind == Kind::literal && (was.front() == '"' || was.front() == '\'');
-    std::string key = !quoted && is_name(name) ? std::string(name) : quoted_key(name);
+    std::string key = !quoted && is_name(name) ? std::string(name) : mlibs::quote::json(name);
     if (quoted && was.front() == '\'' && is_name(name)) key = std::format("'{}'", name);
     if (first == last) key += std::format(": {}", was);  // `{ name }`
     return spliced(code.text(), code.token(first).begin, code.token(first).end, key);

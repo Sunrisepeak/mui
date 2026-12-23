@@ -37,9 +37,7 @@ showcase.kiln = { path = ".." }
 meng.runtime  = { path = "../../../modules/projects/meng/game/runtime", features = ["lines"] }  # kiln-play's
 meng.agent      = { path = "../../../modules/projects/magent" }
 omui.sdk         = { path = "../../../modules/projects/omui/sdk" }
-meng.ui       = { path = "../../../modules/projects/meng/game/ui" }
-meng.input    = { path = "../../../modules/projects/meng/game/input" }
-meng.audio.device = { path = "../../../modules/projects/meng/kernel/audio/device" }
+meng.ui       = { path = "../../../modules/projects/meng/game/ui", features = ["game"] }
 mrender.raster   = { path = "../../../modules/projects/mrender/raster" }
 mrender.vector   = { path = "../../../modules/projects/mrender/vector" }
 mcpplibs.cmdline = "0.7.0"

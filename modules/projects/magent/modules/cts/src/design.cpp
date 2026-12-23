@@ -420,7 +420,13 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                                     std::format("the span's `{}` is within `{}`", address, probe.picture));
                                          check.that(start >= 0 && start <= end && (!ends || end <= duration), std::format("`{}` runs within the length", address));
                                          if (!span["write"].is_null()) owns(check, *subject, span["write"].dump(), std::format("`{}`'s length", address));
+                                         if (const auto starts = span["starts"]) owns(check, *subject, starts.dump(), std::format("`{}`'s start, its end staying", address));
+                                         if (const auto moves = span["moves"]) owns(check, *subject, moves.dump(), std::format("`{}` moved", address));
+                                         if (const auto row = span["row"].text())
+                                             check.that(std::ranges::any_of(root["rows"].items(), [&](const auto& one) { return one["address"].text() == *row; }), std::format("`{}`'s row `{}` is one of them", address, *row));
                                      }
+                                     for (const auto& row : root["rows"].items())
+                                         check.that(std::ranges::contains(walked.addresses, std::string(row["address"].text().value_or(""))), std::format("the row `{}` is a node", row["address"].text().value_or("")));
                                  }},
                                 at);
             mlibs::cts::declare({.id = "design.preview.same", .contract = of, .level = Level::exact, .needs = {"preview"}, .body = [&probe](Check& check) {

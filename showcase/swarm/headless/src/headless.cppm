@@ -104,6 +104,8 @@ struct Play {
     static void step(State& state, const Input& input) noexcept { swarm::step(state, input); }
     [[nodiscard]] static std::uint64_t checksum(const State& state) noexcept { return swarm::checksum(state); }
     [[nodiscard]] static std::string observe(const State& state, bool full) { return swarm::observe(state, full); }
+    // The game a recording's heading names: `seed N`, the game it is played on.
+    [[nodiscard]] static std::expected<State, std::string> begin(std::string_view heading);
     static void play(Input& input, const meng::Actions& actions) noexcept { input.player = actions; }
     [[nodiscard]] static bool over(const State& state) noexcept { return swarm::over(state); }
 

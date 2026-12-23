@@ -3,6 +3,7 @@
 module meng.audio;
 
 import std;
+import mlibs.quote;
 import mlibs.xdef;
 import mlibs.json.reader;
 import mlibs.names;
@@ -126,15 +127,15 @@ std::string write_sounds(std::span<const Sound> sounds) {
     std::string s = "{\"$format\": \"sound@1\", \"sound\": {";
     for (std::size_t index = 0; index < sounds.size(); ++index) {
         const Sound& sound = sounds[index];
-        s += std::format("{}\n  {}: {{", index ? "," : "", mlibs::json::quote(sound.name));
+        s += std::format("{}\n  {}: {{", index ? "," : "", mlibs::quote::json(sound.name));
         if (sound.gain != 1) s += std::format("\"gain\": {}, ", num(sound.gain));
-        if (sound.bus != "sfx") s += std::format("\"bus\": {}, ", mlibs::json::quote(sound.bus));
+        if (sound.bus != "sfx") s += std::format("\"bus\": {}, ", mlibs::quote::json(sound.bus));
         s += "\"layers\": [";
         for (std::size_t k = 0; k < sound.layers.size(); ++k) {
             const Layer& l = sound.layers[k];
             s += std::format("{}\n    {{\"wave\": \"{}\"", k ? "," : "", layer_waves[static_cast<std::size_t>(l.wave)]);
             if (l.wave == Wave::recording) {
-                s += std::format(", \"recording\": {}", mlibs::json::quote(l.recording));
+                s += std::format(", \"recording\": {}", mlibs::quote::json(l.recording));
                 if (l.speed != std::array<float, 2>{1, 1}) s += std::format(", \"speed\": [{}, {}]", num(l.speed[0]), num(l.speed[1]));
             }
             if (l.at != 0) s += std::format(", \"at\": {}", num(l.at));

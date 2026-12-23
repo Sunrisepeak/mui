@@ -33,7 +33,7 @@ UTest cases{"quay.window", [] {
         options.size = {1280, 760};
         options.fonts = &fonts();
         omui::Headless host(options);
-        const omui::AppSpec spec = quay::window::app({.hearing = quay::window::Hearing::silent});
+        const omui::AppSpec spec = quay::window::app({.hearing = meng::ui::Hearing::silent});
         spec.setup(host.runtime());
         host.mount("main", spec.view());
         host.step();
@@ -78,8 +78,8 @@ UTest cases{"quay.window", [] {
         expect(gt(harbour->output()->frames(), std::int64_t{0}));
 
         // What the window played is the game with no window.
-        const std::string lines = quay::window::recorded(*harbour->game());
-        const auto alone = quay::window::replayed(lines);
+        const std::string lines = harbour->recorded();
+        const auto alone = meng::runtime::replayed<quay::Play>(lines);
         expect(fatal(alone.has_value())) << (alone ? "" : alone.error());
         std::println("the recording, {} steps, played alone: hash {:016x}, the window's {:016x}", alone->frame, quay::checksum(*alone), quay::checksum(played));
         expect(eq(alone->frame, played.frame) && eq(quay::checksum(*alone), quay::checksum(played)));
@@ -91,7 +91,7 @@ UTest cases{"quay.window", [] {
         options.size = {1280, 760};
         options.fonts = &fonts();
         omui::Headless host(options);
-        const omui::AppSpec spec = quay::window::app({.hearing = quay::window::Hearing::none, .level = "second-night"});
+        const omui::AppSpec spec = quay::window::app({.hearing = meng::ui::Hearing::none, .heading = "level second-night"});
         spec.setup(host.runtime());
         host.mount("main", spec.view());
         host.step();
@@ -125,9 +125,9 @@ UTest cases{"quay.window", [] {
         expect(gt(turned, 2.0f)) << "the right stick full right turns at the full rate (2.6 rad a second)";
         expect(gt(walked, 5.0f)) << "the left stick up walks forward";
         expect(gt(rounds_before - state.keeper.rounds, 2u)) << "the right trigger held fires again and again";
-        const std::string lines = quay::window::recorded(*harbour->game());
+        const std::string lines = harbour->recorded();
         expect(lines.starts_with("level second-night\n")) << lines.substr(0, 40);
-        const auto alone = quay::window::replayed(lines);
+        const auto alone = meng::runtime::replayed<quay::Play>(lines);
         expect(fatal(alone.has_value())) << (alone ? "" : alone.error());
         expect(eq(alone->frame, state.frame) && eq(quay::checksum(*alone), quay::checksum(state)));
     };

@@ -6,6 +6,7 @@ import meng.agent;
 import openas;
 import mlibs.json;
 import omui.ui.base;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -40,7 +41,7 @@ omui::Element node_view(Studio& studio, const LayoutNode& node) {
                                                  // An id came from an area's: '.' stands for the '/' it had — the areas are looked up by it.
                                                  for (const Area* each : areas_of(studio.workbench().layout()))
                                                      if (id_of(each->id) == area)
-                                                         (void)studio.ask(std::format(R"({{"op":"workbench.area.show","area":{}}})", mlibs::json::quote(each->id)));
+                                                         (void)studio.ask(std::format(R"({{"op":"workbench.area.show","area":{}}})", mlibs::quote::json(each->id)));
                                              }},
                                         std::move(tabs)),
                              area_view(studio, node.children[active].area)});
@@ -194,8 +195,9 @@ omui::Element window(Studio& studio) {
                                                                                        status_bar(studio)});
 }
 
-void attach(Studio& studio, omui::Runtime& runtime) {
+void attach(Studio& studio, omui::Runtime& runtime, const std::filesystem::path& project) {
     studio.serve(runtime);  // the workbench, the domains and the active plugins' subjects, to its agents
+    studio.shows_in(&runtime, project);
     // The agents are governed here: the runtime's access, a level for all (open in development, else edit) and one
     // an agent, what waits for the person, and the books every session shares.
     auto& books = runtime.kernel_books();
@@ -233,6 +235,7 @@ void attach(Studio& studio, omui::Runtime& runtime) {
 }
 
 void detach(Studio& studio, omui::Runtime& runtime) {
+    studio.shows_in(nullptr);
     studio.unserve();
     runtime.kernel_books().wake = nullptr;
     runtime.kernel_books().role_of = nullptr;

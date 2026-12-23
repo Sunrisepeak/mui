@@ -5,6 +5,7 @@ import mlibs.xdef;
 import mlibs.json;
 import omui.gen.data;
 import omui.gen.model;
+import mlibs.quote;
 
 namespace omui::gen {
 
@@ -32,22 +33,6 @@ std::string Diagnostics::text() const {
 
 namespace {
 
-std::string json_text(std::string_view s) {
-    std::string out = "\"";
-    for (unsigned char c : s) {
-        switch (c) {
-            case '"':  out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\t': out += "\\t"; break;
-            default:
-                if (c < 0x20) out += std::format("\\u{:04x}", c);
-                else out += static_cast<char>(c);
-        }
-    }
-    return out + "\"";
-}
-
 }  // namespace
 
 std::string Diagnostics::json() const {
@@ -55,8 +40,8 @@ std::string Diagnostics::json() const {
     for (std::size_t i = 0; i < list.size(); ++i) {
         const Diagnostic& d = list[i];
         out += std::format("{}{{\"severity\":{},\"file\":{},\"line\":{},\"column\":{},\"message\":{},\"hint\":{}}}",
-                           i ? "," : "", json_text(d.severity == Diagnostic::Severity::error ? "error" : "warning"),
-                           json_text(d.loc.file), d.loc.line, d.loc.column, json_text(d.message), json_text(d.hint));
+                           i ? "," : "", mlibs::quote::json(d.severity == Diagnostic::Severity::error ? "error" : "warning"),
+                           mlibs::quote::json(d.loc.file), d.loc.line, d.loc.column, mlibs::quote::json(d.message), mlibs::quote::json(d.hint));
     }
     return out + "]";
 }

@@ -31,6 +31,7 @@ mlibs.text    = { path = ".." }
 mlibs.geom    = { path = "../../../base/geom" }
 mlibs.unicode = { path = "../../../base/unicode" }
 mlibs.compose = { path = "../../../base/compose" }
+mcpplibs.os   = "0.4.21"  # path text (mcpplibs.os.fs)
 # HarfBuzz as the collection's module (D-355), its build switches the collection's features (mcpplibs/mwrap#41):
 # without its FreeType backend (`harfbuzz-no-freetype`, mcpp-index#860): shaping reads its fonts through HarfBuzz's
 # own `ot` functions, and with FreeType built in, every program that makes a font would link all of FreeType (red

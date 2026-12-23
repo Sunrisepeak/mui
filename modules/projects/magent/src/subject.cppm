@@ -326,6 +326,7 @@ private:
         bool                    worth = false;  // it names a place or does something: an act also when it is done
         bool                    fixed = false;  // its kind is the request's, whatever it changes (a point, an undo)
         bool                    made = false;   // … else its kind has been read off its first change
+        bool                    none = false;   // it is no act after all, done or refused
         [[nodiscard]] double now() const;
         void begin();
         void aim(std::string_view subject, std::string_view at);

@@ -3,6 +3,7 @@
 module mlibs.http;
 
 import std;
+import mlibs.ascii;
 
 namespace mlibs::http {
 
@@ -20,19 +21,10 @@ std::string query_value(std::string_view query, std::string_view key) {
 std::string decoded(std::string_view text) {
     std::string out;
     out.reserve(text.size());
-    const auto digit = [](char letter) -> int {
-        if (letter >= '0' && letter <= '9')
-            return letter - '0';
-        if (letter >= 'a' && letter <= 'f')
-            return letter - 'a' + 10;
-        if (letter >= 'A' && letter <= 'F')
-            return letter - 'A' + 10;
-        return -1;
-    };
     for (std::size_t at = 0; at < text.size(); ++at) {
-        if (text[at] == '%' && at + 2 < text.size() && digit(text[at + 1]) >= 0 &&
-            digit(text[at + 2]) >= 0) {
-            out += static_cast<char>(digit(text[at + 1]) * 16 + digit(text[at + 2]));
+        if (text[at] == '%' && at + 2 < text.size() && mlibs::ascii::hex_value(text[at + 1]) >= 0 &&
+            mlibs::ascii::hex_value(text[at + 2]) >= 0) {
+            out += static_cast<char>(mlibs::ascii::hex_value(text[at + 1]) * 16 + mlibs::ascii::hex_value(text[at + 2]));
             at += 2;
         } else {
             out += text[at];

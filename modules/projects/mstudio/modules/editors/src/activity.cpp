@@ -7,6 +7,7 @@ import std;
 import meng.agent;
 import mlibs.json;
 import omui.ui.base;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -138,7 +139,7 @@ omui::Element granting_form(Studio& studio, const std::string& base) {
                                   .on_activated =
                                       [&studio, form] {
                                           const std::string text = form->text();
-                                          const Studio::Reply reply = studio.ask(std::format(R"({{"op":"workbench.grant","grant":{}}})", mlibs::json::quote(text)));
+                                          const Studio::Reply reply = studio.ask(std::format(R"({{"op":"workbench.grant","grant":{}}})", mlibs::quote::json(text)));
                                           form->said.set(reply.done ? words("grants.given", omui::Value{}.set("grant", text)) : reply.text);
                                       }}),
                     // The same grant as an invitation, when the workbench is shared (`authority.invite`): signed by its
@@ -146,7 +147,7 @@ omui::Element granting_form(Studio& studio, const std::string& base) {
                     omui::button({.id = base + ".grant.invite", .text = words("grants.invite"), .variant = omui::ButtonVariant::secondary,
                                   .on_activated =
                                       [&studio, form] {
-                                          const Studio::Reply reply = studio.ask(std::format(R"({{"op":"authority.invite","grant":{}}})", mlibs::json::quote(form->text())));
+                                          const Studio::Reply reply = studio.ask(std::format(R"({{"op":"authority.invite","grant":{}}})", mlibs::quote::json(form->text())));
                                           if (!reply.done) return form->said.set(reply.data.empty() && reply.text.contains("authority.invite") ? words("grants.not_shared") : reply.text);
                                           const auto answer = mlibs::json::Document::parse(reply.data, "answer");
                                           const std::string code = answer ? std::string(answer->root()["code"].text().value_or("")) : std::string();
@@ -168,10 +169,31 @@ omui::Element participants(Studio& studio, const Area& area) {
         (void)studio.policy.get();
         (void)studio.state.get();
         (void)studio.governed.get();
+        (void)studio.presented.get();
         std::vector<omui::Element> out;
         out.push_back(omui::button({.id = base + ".stop", .text = words("participants.stop"), .variant = omui::ButtonVariant::danger, .on_activated = [&studio] {
                                        (void)studio.ask(R"({"op":"workbench.stop"})");
                                    }}));
+        // How others' work is shown to the person: their settings, and what of a table of acts is left out.
+        const auto set = [&studio](std::string name) {
+            return [&studio, name = std::move(name)](std::string chosen) {
+                (void)studio.ask(std::format(R"({{"op":"workbench.settings.set","name":{},"value":{}}})", mlibs::quote::json(name), chosen));
+            };
+        };
+        out.push_back(omui::row({.id = base + ".presented", .gap = 8, .align = "center"},
+                                {omui::field({.id = base + ".shown",
+                                              .type = "choice",
+                                              .value = studio.workbench().setting("participants.shown"),
+                                              .values = {"full", "pointer", "marks", "off"},
+                                              .label = words("participants.shown"),
+                                              .on_changed = set("participants.shown")}),
+                                 omui::field({.id = base + ".pace",
+                                              .type = "number",
+                                              .value = studio.workbench().setting("participants.pace"),
+                                              .label = words("participants.pace"),
+                                              .on_changed = set("participants.pace")})}));
+        for (std::size_t index = 0; index < studio.left_out_of_acts().size(); ++index)
+            out.push_back(omui::text({.id = std::format("{}.left_out.{}", base, index), .text = studio.left_out_of_acts()[index], .style = "caption", .color = "danger"}));
         const auto who = data_of(studio.ask(R"({"op":"workbench.participants"})"));
         if (!who) {
             out.push_back(said(words("participants.none"), base + ".none"));
@@ -197,7 +219,7 @@ omui::Element participants(Studio& studio, const Area& area) {
                                            .values = {"observe", "propose", "edit", "open"},
                                            .label = words("participants.level", omui::Value{}.set("actor", actor)),
                                            .on_changed = [&studio, actor](std::string chosen) {
-                                               (void)studio.ask(std::format(R"({{"op":"workbench.policy.set","level":{},"agent":{}}})", chosen, mlibs::json::quote(actor)));
+                                               (void)studio.ask(std::format(R"({{"op":"workbench.policy.set","level":{},"agent":{}}})", chosen, mlibs::quote::json(actor)));
                                            }}));
             // Its role, given or taken here (a person's to do).
             if (roles.size() > 1)
@@ -207,7 +229,7 @@ omui::Element participants(Studio& studio, const Area& area) {
                                            .values = roles,
                                            .label = words("participants.role", omui::Value{}.set("actor", actor)),
                                            .on_changed = [&studio, actor](std::string chosen) {
-                                               (void)studio.ask(std::format(R"({{"op":"workbench.role.set","participant":{},"role":{}}})", mlibs::json::quote(actor), chosen));
+                                               (void)studio.ask(std::format(R"({{"op":"workbench.role.set","participant":{},"role":{}}})", mlibs::quote::json(actor), chosen));
                                            }}));
             out.push_back(omui::row({.id = id, .gap = 8, .align = "center"}, std::move(row)));
             // Where they point and type (`participants`' answer; nothing said where there is neither).

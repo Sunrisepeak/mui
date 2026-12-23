@@ -735,4 +735,34 @@ private:
     mutable std::vector<meng::agent::control::Task> tasks_;
 };
 
+// A game begun as a recording's heading says (`level first`, `seed 3`; empty: where its first is played).
+template <class G>
+concept BeginsFrom = Playable<G> && requires(std::string_view heading, typename G::Input& input) {
+    { G::begin(heading) } -> std::same_as<std::expected<typename G::State, std::string>>;
+    { input.player } -> std::same_as<meng::Actions&>;
+};
+
+// What was played, as a recording (meng.input's `to_recording`): `heading`, then each step's actions.
+template <BeginsFrom G>
+[[nodiscard]] std::string recorded(const Runtime<G>& game, std::string_view heading) {
+    std::vector<meng::Actions> frames;
+    for (const typename G::Input& step : game.recorded()) frames.push_back(step.player);
+    return meng::to_recording(heading, frames);
+}
+
+// A recording played by the game's rules from where its heading says: the state after it, or why not.
+template <BeginsFrom G>
+[[nodiscard]] std::expected<typename G::State, std::string> replayed(std::string_view lines) {
+    const auto recording = meng::from_recording(lines);
+    if (!recording) return std::unexpected(recording.error());
+    std::expected<typename G::State, std::string> state = G::begin(recording->heading);
+    if (!state) return state;
+    for (const meng::Actions& actions : recording->frames) {
+        typename G::Input input{};
+        input.player = actions;
+        G::step(*state, input);
+    }
+    return state;
+}
+
 }  // namespace meng::runtime

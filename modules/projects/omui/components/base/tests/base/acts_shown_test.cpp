@@ -338,6 +338,20 @@ static UTest cases{"ui.base.acts_shown", [] {
         expect(eq(seen_for(ActMotion{.hidden = true}), 0.0));
     };
 
+    "words name what an act has: of several names the first that says something, a value as it is, a word unknown as it stands"_test = [] {
+        Desk desk;
+        expect(fatal(put_acts(desk.theme, *parse_json(R"({"set": {"pieces": [{"draw": "words", "text": "{intent|property}: {before} → {after}? {other}", "stays": 1}]}})")).has_value()));
+        const auto said = [&](double from) {
+            for (double time = from; time < from + 2; time += 1.0 / 60)
+                if (const PieceSeen* words = piece(desk.at(time), "words")) return std::string(words->words);
+            return std::string();
+        };
+        desk.act(0, ActKind::set, "a", {}, "note", {}, R"("{after}")");
+        expect(eq(said(0), std::string("note: {after}? {other}"))) << "nothing before: no arrow";
+        desk.act(4, ActKind::set, "a", {}, "note", R"("one")", R"("two")");
+        expect(eq(said(4), std::string("note: one → two? {other}")));
+    };
+
     "what it points at moves while it is there: it goes with it"_test = [] {
         Desk desk;
         desk.act(0, ActKind::set, "a", {}, "x", "1", "2");

@@ -15,7 +15,7 @@ import :presence;
 export namespace meng::agent {
 
 // What an act is, whatever the operation: read off its answer and what it changed.
-//   look    a place read                    insert  something put in             undo    a batch taken back
+//   look    a place read, by an agent       insert  something put in             undo    a batch taken back
 //   point   a place shown to the others     remove  something taken out          ask     it waits for a person's answer
 //   select  things chosen                   move    something put elsewhere      refuse  it was not done
 //   hold    a place claimed                 run     what is not answered at once say     words of theirs
@@ -80,7 +80,15 @@ private:
     std::vector<std::weak_ptr<Told>> told_;
 };
 
-// An act as JSON: what `acts` answers, and a line of a record.
+// An act as JSON: what `acts` answers.
 [[nodiscard]] std::string json_of(const Act& act);
+
+}  // namespace meng::agent
+
+namespace meng::agent {
+
+// The record's (:work): what an act was, without who and when, as `json_of` has it; and read again. Error: what it is not.
+[[nodiscard]] std::string what_of(const Act& act);
+[[nodiscard]] std::expected<Act, std::string> read_what(std::string_view json);
 
 }  // namespace meng::agent

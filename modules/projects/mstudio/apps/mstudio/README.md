@@ -30,7 +30,8 @@ mstudio work cut WORK [--out F] [--rules F] [--size WxH]
                                          timeline@1 to go on from — what is seen, how fast, the camera, the words
 mstudio work still WORK --at T [--out F] a moment of its film, to the pixel
 mstudio work film WORK [--out F] [--shown full|pointer|marks|off] [--acts F] [--pace P] [--size WxH]
-                  [--scale S] [--fps N]  the work played again on a copy of the project and made a film (WebP, or a
+                  [--scale S] [--theme light|dark] [--language TAG] [--fps N]
+                                         the work played again on a copy of the project and made a film (WebP, or a
                                          WebM with its cut's sound): the pointer has come as each thing is done
 mstudio serve                            these operations for a program that starts this one, a request a line: what was
                                          played of recorded work is kept between them

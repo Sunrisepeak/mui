@@ -21,6 +21,8 @@ struct Play {
     static constexpr std::int32_t steps_per_second = kiln::steps_per_second;
     static void step(State& state, const Input& input) { kiln::step(state, input); }
     [[nodiscard]] static std::uint64_t checksum(const State& state) noexcept { return kiln::checksum(state); }
+    // The game a recording's heading names: `level NAME`, the level it is played on.
+    [[nodiscard]] static std::expected<State, std::string> begin(std::string_view heading);
     static void play(Input& input, const meng::Actions& actions) { input.player = actions; }
     [[nodiscard]] static bool over(const State& state) noexcept { return state.outcome != Outcome::playing; }
     // What a player is shown: Mui, the exit, the cells around her by what they are; the full view adds the hash.

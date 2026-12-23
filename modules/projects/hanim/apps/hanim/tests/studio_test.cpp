@@ -11,6 +11,7 @@ import mlibs.lottie;
 import mlibs.json;
 import mcpplibs.os;
 import mcpplibs.mtest;
+import mlibs.quote;
 
 using namespace mcpplibs::mtest;
 namespace studio = hanim::studio;
@@ -913,7 +914,7 @@ UTest cases{"hanim.studio", [] {
         studio::Documents documents(directory);
         meng::agent::SubjectSession session({&documents});
         std::string answer;
-        session.request(std::format(R"({{"op":"document.render","file":"slide.animation.xdef.json","out":{},"to":"apng","fps":30}})", mlibs::json::quote((directory / "slide").string())),
+        session.request(std::format(R"({{"op":"document.render","file":"slide.animation.xdef.json","out":{},"to":"apng","fps":30}})", mlibs::quote::json((directory / "slide").string())),
                         [&](std::string_view record) { answer += record; });
         const auto played = mlibs::image::load_apng(directory / "slide.png");
         expect(fatal(played.has_value())) << answer;
@@ -931,7 +932,7 @@ UTest cases{"hanim.studio", [] {
         std::filesystem::remove(directory / "slide-030.png");
         std::filesystem::remove(directory / "slide-045.png");
         answer.clear();
-        session.request(std::format(R"({{"op":"document.render","file":"slide.animation.xdef.json","out":{},"fps":30,"from":1,"until":1.5}})", mlibs::json::quote((directory / "slide").string())),
+        session.request(std::format(R"({{"op":"document.render","file":"slide.animation.xdef.json","out":{},"fps":30,"from":1,"until":1.5}})", mlibs::quote::json((directory / "slide").string())),
                         [&](std::string_view record) { answer += record; });
         expect(!whole.empty() && mcpplibs::os::fs::read(directory / "slide-030.png").value_or("") == whole && std::filesystem::exists(directory / "slide-044.png")) << answer;
         expect(!std::filesystem::exists(directory / "slide-029.png") && !std::filesystem::exists(directory / "slide-045.png")) << "those before and after are not drawn";
@@ -947,7 +948,7 @@ UTest cases{"hanim.studio", [] {
             const std::string name = std::format("s{}", width);
             { std::ofstream(directory / (name + ".animation.xdef.json"), std::ios::binary) << std::format(R"({{"version":1,"size":[{},{}],"background":"#204060","objects":[{{"id":"dot","shape":{{"circle":1}},"fill":"#204060","at":[60,30]}}],"program":{{"do":"wait","duration":1}}}})", width, height); }
             std::string answer;
-            session.request(std::format(R"({{"op":"document.render","file":"{}.animation.xdef.json","out":{},"frames":{}}})", name, mlibs::json::quote((directory / name).string()), count),
+            session.request(std::format(R"({{"op":"document.render","file":"{}.animation.xdef.json","out":{},"frames":{}}})", name, mlibs::quote::json((directory / name).string()), count),
                             [&](std::string_view record) { answer += record; });
             const auto strip = mlibs::image::load(directory / (name + ".strip.png"));
             expect(fatal(strip.has_value())) << answer;
@@ -967,7 +968,7 @@ UTest cases{"hanim.studio", [] {
         const auto render = [&](std::string_view name) {
             std::string answer;
             session.request(std::format(R"({{"op":"document.render","file":"bounce.animation.xdef.json","out":{},"frames":16,"to":["webp","apng","gif"],"fps":24}})",
-                                        mlibs::json::quote((directory / name).string())),
+                                        mlibs::quote::json((directory / name).string())),
                             [&](std::string_view record) { answer += record; });
             return answer;
         };
@@ -1023,7 +1024,7 @@ UTest cases{"hanim.studio", [] {
         studio::Documents documents(directory);
         meng::agent::SubjectSession session({&documents});
         std::string answer;
-        session.request(std::format(R"({{"op":"document.export","file":"bounce.animation.xdef.json","out":{},"fps":30}})", mlibs::json::quote((directory / "bounce.json").string())),
+        session.request(std::format(R"({{"op":"document.export","file":"bounce.animation.xdef.json","out":{},"fps":30}})", mlibs::quote::json((directory / "bounce.json").string())),
                         [&](std::string_view record) { answer += record; });
         expect(fatal(answer.contains("\"keyframes\"") && answer.contains("\"growth\""))) << answer;
         const std::string text = mcpplibs::os::fs::read(directory / "bounce.json").value_or("");
@@ -1186,7 +1187,7 @@ UTest cases{"hanim.studio", [] {
             session.request(request, [&](std::string_view record) { answer += record; });
             return answer;
         };
-        const auto lottie = asked(std::format(R"({{"op":"document.export","file":"cut.animation.xdef.json","out":{}}})", mlibs::json::quote((directory / "cut.json").string())));
+        const auto lottie = asked(std::format(R"({{"op":"document.export","file":"cut.animation.xdef.json","out":{}}})", mlibs::quote::json((directory / "cut.json").string())));
         expect(lottie.contains(R"("ok":true)") && lottie.contains(R"("layers":2)")) << lottie;
         const auto props = asked(R"({"op":"props","subject":"document","at":"cut/objects/window"})");
         expect(props.contains("shape/combine/how") && props.contains("shape/combine/of")) << props;
@@ -1362,7 +1363,7 @@ UTest cases{"hanim.studio", [] {
         studio::Documents documents(directory);
         meng::agent::SubjectSession session({&documents});
         std::string answer;
-        session.request(std::format(R"({{"op":"document.export","file":"sine.animation.xdef.json","out":{}}})", mlibs::json::quote((directory / "sine.json").string())),
+        session.request(std::format(R"({{"op":"document.export","file":"sine.animation.xdef.json","out":{}}})", mlibs::quote::json((directory / "sine.json").string())),
                         [&](std::string_view record) { answer += record; });
         expect(answer.contains(R"("ok":true)") && answer.contains("written as its first colour")) << answer;
     };

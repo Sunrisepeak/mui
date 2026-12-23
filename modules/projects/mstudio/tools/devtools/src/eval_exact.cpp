@@ -11,6 +11,7 @@
 module mstudio.devtools.eval;
 
 import std;
+import mlibs.math;
 import mcpplibs.os;
 import nlohmann.json;
 import mlibs.image;
@@ -106,7 +107,7 @@ Frame held(const mlibs::image::Image& picture, const Shape& shape, double time, 
     // A picture's number as a share of white: as it is, or the light it stands for.
     const auto of = [&](double number) {
         const double part = number / 255;
-        return !shape.swept ? part : part <= 0.04045 ? part / 12.92 : std::pow((part + 0.055) / 1.055, 2.4);
+        return !shape.swept ? part : mlibs::math::color::linear_of_display(part);
     };
     double sum = 0, right_sum = 0, at_x = 0, at_y = 0, right_x = 0, right_y = 0, square = 0, length = 0;
     std::size_t crossed = 0;

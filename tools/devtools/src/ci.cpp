@@ -1,6 +1,7 @@
 module mlibs.devtools.ci;
 
 import std;
+import mlibs.ascii;
 
 namespace mlibs::devtools::ci {
 
@@ -9,12 +10,6 @@ namespace {
 constexpr std::size_t head_per_case = 4;
 constexpr std::size_t head_per_failure = 10;
 constexpr std::size_t build_window = 8;  // a compiler's errors follow mcpp's line within a few lines
-
-std::string_view trim(std::string_view text) {
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1);
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\r')) text.remove_suffix(1);
-    return text;
-}
 
 // The line without its terminal colours.
 std::string without_escapes(std::string_view text) {
@@ -103,7 +98,7 @@ struct Reading {
     std::set<std::string> not_built;
 
     void line(std::string_view text) {
-        const std::string_view body = trim(text);
+        const std::string_view body = mlibs::ascii::trimmed(text, " \t\r");
         if (auto status = program_status(body)) {
             head_left = 0;
             if (status->passed) {
@@ -152,13 +147,13 @@ struct Reading {
         }
         if (!current) return;
         if (body.starts_with("ok ")) {
-            current->last_passed = std::string(trim(body.substr(3)));
+            current->last_passed = std::string(mlibs::ascii::trimmed(body.substr(3), " \t\r"));
             head_left = 0;
             return;
         }
         if (body.starts_with("FAIL ")) {
             head_left = 0;
-            std::string_view name = trim(body.substr(5));
+            std::string_view name = mlibs::ascii::trimmed(body.substr(5), " \t\r");
             const auto counts = name.rfind("  (");
             if (counts != std::string_view::npos) name = name.substr(0, counts);
             // "nav  (1 of 4 cases failed)" is the suite's sum, not a case.
@@ -214,7 +209,7 @@ std::vector<Red> read_red_list(std::string_view status) {
         const std::string_view text(line.begin(), line.end());
         if (!text.starts_with("| ")) continue;
         std::vector<std::string_view> cells;
-        for (const auto cell : std::views::split(text.substr(1), '|')) cells.push_back(trim(std::string_view(cell.begin(), cell.end())));
+        for (const auto cell : std::views::split(text.substr(1), '|')) cells.push_back(mlibs::ascii::trimmed(std::string_view(cell.begin(), cell.end()), " \t\r"));
         while (!cells.empty() && cells.back().empty()) cells.pop_back();
         if (cells.size() < 3) continue;
         int number = 0;
@@ -270,7 +265,7 @@ std::string package_of(std::string_view manifest) {
     std::string space, name;
     bool in_package = false;
     for (const auto line : std::views::split(manifest, '\n')) {
-        const std::string_view text = trim(std::string_view(line.begin(), line.end()));
+        const std::string_view text = mlibs::ascii::trimmed(std::string_view(line.begin(), line.end()), " \t\r");
         if (text.starts_with('[')) {
             in_package = text == "[package]";
             continue;
@@ -278,8 +273,8 @@ std::string package_of(std::string_view manifest) {
         if (!in_package) continue;
         const auto equals = text.find('=');
         if (equals == std::string_view::npos) continue;
-        const std::string_view key = trim(text.substr(0, equals));
-        std::string_view value = trim(text.substr(equals + 1));
+        const std::string_view key = mlibs::ascii::trimmed(text.substr(0, equals), " \t\r");
+        std::string_view value = mlibs::ascii::trimmed(text.substr(equals + 1), " \t\r");
         if (value.size() < 2 || value.front() != '"') continue;
         value = value.substr(1, value.find('"', 1) - 1);
         if (key == "namespace") space = value;

@@ -1,6 +1,7 @@
 module meng.cellular.present.world;
 import std;
 import mlibs.hash;
+import mlibs.quote;
 
 namespace meng::cellular {
 namespace raster = mrender::raster;
@@ -200,17 +201,9 @@ std::string WorldPicture::describe() const {
     const Data& d = *data_;
     std::size_t emitting_blocks = 0;
     for (const Data::Block& block : d.blocks) emitting_blocks += block.emitting != 0;
-    const auto quoted = [](std::string_view text) {
-        std::string out;
-        for (const char c : text) {
-            if (c == '"' || c == '\\') out += '\\';
-            out += c;
-        }
-        return out;
-    };
-    return std::format(R"({{"light":"{}","light_why":"{}","best_light":"{}","scenery":"{}","scenery_why":"{}","flames":{},"baked_frames":{},"placed":{},"differing":{}}})",
-                       light_names[static_cast<std::size_t>(d.light)], quoted(d.light_why), light_names[static_cast<std::size_t>(d.options.best_light)], scenery_names[d.alive ? 0 : 1],
-                       quoted(d.scenery_why), d.light == Light::baked ? emitting_blocks : 0, d.flames.frames.size(), d.scenery, d.differing);
+    return std::format(R"({{"light":"{}","light_why":{},"best_light":"{}","scenery":"{}","scenery_why":{},"flames":{},"baked_frames":{},"placed":{},"differing":{}}})",
+                       light_names[static_cast<std::size_t>(d.light)], mlibs::quote::json(d.light_why), light_names[static_cast<std::size_t>(d.options.best_light)], scenery_names[d.alive ? 0 : 1],
+                       mlibs::quote::json(d.scenery_why), d.light == Light::baked ? emitting_blocks : 0, d.flames.frames.size(), d.scenery, d.differing);
 }
 
 }  // namespace meng::cellular

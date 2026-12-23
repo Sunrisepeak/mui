@@ -18,7 +18,7 @@ It is drawn on the graphics card where there is one, and on the CPU with `--devi
 | [src/sounds.ts](src/sounds.ts) | The sounds, made of waves and grains, in the music's key |
 | [assets/](assets) | The figure and the recording, each with its author and licence |
 | [data/story.md](data/story.md) | The story, shot by shot |
-| [boards/](boards) | Pictures of the stages it went through, oldest first |
+| [boards/](boards) | Pictures of the stages it went through, oldest first; `workbench-*.webp` show the workbench at work, a person and an agent changing `walk` by a property and `home` by one stretch of its code, made from [a list of requests](boards/workbench.requests.xdef.ts) |
 
 The film is a function of its time: the same code gives the same pictures and the same sound. A shot is one module, so changing one changes that shot alone; what is shared is in `stage.ts`.
 

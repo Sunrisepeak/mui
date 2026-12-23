@@ -25,16 +25,14 @@ kind = "lib"
 [build]
 sources = ["src/*.cppm", "src/*.cpp"]
 
-# Declared data read with checks (module mlibs.json.reader). A feature: it takes the nearest name of mlibs.utils,
-# which what only parses JSON (mlibs.lottie) does not.
+# Declared data read with checks (module mlibs.json.reader). A feature: what only parses JSON (mlibs.lottie) does not
+# compile it.
 [features]
 reader = { sources = ["src/reader/*.cppm", "src/reader/*.cpp"] }
 
-[feature-deps.reader]
-mlibs.utils = { path = "../utils" }  # mlibs.names
-
 [dependencies]
 nlohmann.json = "3.12.0"
+mlibs.utils = { path = "../utils" }  # mlibs.utf8, mlibs.quote; mlibs.names for the reader
 
 [test]
 features = ["reader"]  # tests/json_test.cpp's Reader

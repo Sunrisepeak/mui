@@ -34,3 +34,4 @@ mlibs.shader.rules = { path = "../../shader/rules", host-module = true }
 [dependencies]
 mlibs.rhi = { path = ".." }
 mlibs.cts = { path = "../../../base/cts" }
+mlibs.math = { path = "../../../base/math" }  # the display's curve

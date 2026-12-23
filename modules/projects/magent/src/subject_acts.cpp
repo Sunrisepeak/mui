@@ -18,7 +18,7 @@ constexpr std::array<std::string_view, 12> asking{"subjects", "help", "describe"
 
 // The session's own requests that do something, and the kind of act each is. (`begin`, `release` and `leave` too: a
 // record plays again only with them.)
-constexpr std::array<std::pair<std::string_view, ActKind>, 13> own{{{"begin", ActKind::run},
+constexpr std::array<std::pair<std::string_view, ActKind>, 14> own{{{"begin", ActKind::run},
                                                                      {"release", ActKind::hold},
                                                                      {"leave", ActKind::hold},
                                                                      {"point", ActKind::point},
@@ -30,6 +30,7 @@ constexpr std::array<std::pair<std::string_view, ActKind>, 13> own{{{"begin", Ac
                                                                      {"commit", ActKind::run},
                                                                      {"place", ActKind::move},
                                                                      {"annotate", ActKind::say},
+                                                                     {"approve", ActKind::say},
                                                                      {"resolve", ActKind::say}}};
 
 // Whether a property of a node is a text, or the node a source's text.
@@ -89,7 +90,7 @@ void SubjectSession::Doing::took(Subject& subject, const Answer::Noted& noted, s
 }
 
 void SubjectSession::Doing::end(std::string_view code, std::string_view text) {
-    if (!begun && code.empty() && !worth) return;
+    if (none || (!begun && code.empty() && !worth)) return;
     begin();  // one that failed before it could run was none yet
     act.ended = now();
     if (!code.empty()) {
@@ -145,12 +146,22 @@ std::shared_ptr<SubjectSession::Doing> SubjectSession::act_of(const Request& req
                     if (!at.empty()) doing->aim(each->name(), at);
                     break;
                 }
+        } else if (request.op == "approve") {
+            // An answer is given where what was asked would be done; a no is their refusal of it.
+            act.text = request["answer"].text().value_or("");
+            if (act.text == "no") act.kind = ActKind::refuse;
+            const auto id = request["approval"].integer();
+            const auto asked = id && options_.approvals ? options_.approvals->find(static_cast<std::uint64_t>(*id)) : std::nullopt;
+            const auto held = std::ranges::find(subjects_, asked ? std::string_view(asked->subject) : std::string_view(), [](const Subject* each) { return each->name(); });
+            if (const auto waiting = asked ? parse_request(asked->request) : std::unexpected(std::string()); waiting && held != subjects_.end())
+                if (const std::string address = address_of(**held, *waiting); !address.empty()) doing->aim(asked->subject, address);
         } else if (!at.empty()) {
             doing->aim(subject, at);
         }
         if (request.op == "annotate" || request.op == "resolve") act.text = request["text"].text().value_or("");
         doing->begin();
     } else if (design_request(request.op)) {
+        if (options_.actor.kind == openas::Kind::person) return nullptr;  // (as in aim_operation)
         act.kind = ActKind::look;
         // The designed subject named, or the only one there is.
         Subject* designed = nullptr;
@@ -168,6 +179,8 @@ std::shared_ptr<SubjectSession::Doing> SubjectSession::act_of(const Request& req
 
 void SubjectSession::aim_operation(Subject& subject, bool reads, const Request& request) const {
     if (!doing_ || inner_) return;
+    // What is read in a person's name their window reads, to show it: where they look nobody is told.
+    if (reads && options_.actor.kind == openas::Kind::person) return void(doing_->none = true);
     doing_->act.kind = reads ? ActKind::look : ActKind::run;  // a write is a `run` until what it changed is known
     if (const auto place = subject.design() ? subject.design()->place_of(request) : std::nullopt) doing_->act.property = place->property;
     if (const std::string address = address_of(subject, request); !address.empty()) doing_->aim(subject.name(), address);

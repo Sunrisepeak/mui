@@ -5,6 +5,7 @@ module mrender.cells;
 import std;
 import mlibs.geom;
 import mlibs.unicode;
+import mlibs.utf8;
 
 namespace mrender::cells {
 
@@ -323,7 +324,7 @@ private:
             const int width = mlibs::unicode::columns(points);
             if (points.empty() || width == 0 || alpha * colour.a * opacity() < 0.5f) continue;
             std::string text;
-            for (const char32_t point : points) mlibs::unicode::append_utf8(text, point);
+            for (const char32_t point : points) mlibs::utf8::append(text, point);
             const int column = static_cast<int>(std::lround(at.x / g.column));
             const int row = static_cast<int>(std::lround((at.y - g.baseline) / g.row));
             put(column, row, std::move(text), colour, bits, width);

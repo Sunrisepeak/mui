@@ -5,6 +5,7 @@ import std;
 import openas;
 import mcpplibs.os;
 import mlibs.hash;
+import mlibs.i18n;
 import mlibs.json;
 import mlibs.time;
 import meng.agent;
@@ -58,7 +59,7 @@ std::expected<Work, std::string> read(const fs::path& file, fs::path project) {
     std::optional<openas::Actor> person;
     for (std::size_t index = 0; index < work.record.requests.size(); ++index) {
         const agent::Requested& one = work.record.requests[index];
-        if (one.request.empty() || one.by.kind != openas::Kind::person) continue;
+        if (one.by_others() || one.by.kind != openas::Kind::person) continue;
         if (person && openas::format(*person) != openas::format(one.by))
             return std::unexpected(std::format("{}: /requests/{}: a window has one person at it, `{}` here", name, index, openas::format(*person)));
         person = one.by;
@@ -117,15 +118,15 @@ std::expected<void, std::string> put(const fs::path& directory, const agent::Fil
 // The workbench on a copy of the project, as the work found it.
 class Stage {
 public:
-    static std::expected<std::unique_ptr<Stage>, std::string> open(const Work& work, const Look& look, const Opens& opens, bool drawn) {
-        auto stage = std::unique_ptr<Stage>(new Stage(work, look, drawn));
+    static std::expected<std::unique_ptr<Stage>, std::string> open(const Work& work, const Look& look, const Opens& opens) {
+        auto stage = std::unique_ptr<Stage>(new Stage(work, look));
         stage->copy_ = stage->scratch_.path / work.project.filename();
         if (const auto copied = copy_project(work.project, stage->copy_); !copied) return std::unexpected(copied.error());
         const auto opened = [&] {
             Opening opening = opens(stage->copy_);
             opening.directory = stage->copy_, opening.record = false;
             for (const agent::Requested& one : work.record.requests)
-                if (!one.request.empty() && one.by.kind == openas::Kind::person) opening.person = one.by;
+                if (!one.by_others() && one.by.kind == openas::Kind::person) opening.person = one.by;
             return Project::open(std::move(opening));
         };
         // A record says what each file was when the work began: those that are otherwise since are put back.
@@ -140,6 +141,8 @@ public:
         if (!project) return std::unexpected(project.error());
         stage->project_ = std::move(*project);
         omui::Runtime& runtime = stage->window.runtime();
+        runtime.set_theme(look.theme == "dark" ? omui::Theme::dark_theme() : omui::Theme::light());
+        if (auto language = mlibs::i18n::Locale::parse(look.language)) omui::languages().request({std::move(*language)});
         stage->project_->attach(runtime);
         stage->window.mount("main", editors::window(stage->project_->studio()));
         // Who is at work, over the window as its host mounts it; a spectator's: the person here is marked too.
@@ -173,9 +176,9 @@ public:
             const agent::Requested& one = requests[next];
             asking = next;
             reach(one.at);
-            if (const auto done = one.request.empty() ? write(one) : ask(one); !done)
-                return std::unexpected(std::format("/requests/{} (at {} s, {}, {}) {}", next, one.at, one.request.empty() ? "another program" : openas::format(one.by),
-                                                   one.request.empty() ? "a file written" : one.op, done.error()));
+            if (const auto done = one.act ? tell(one) : one.by_others() ? write(one) : ask(one); !done)
+                return std::unexpected(std::format("/requests/{} (at {} s, {}, {}) {}", next, one.at, one.by_others() ? "another program" : openas::format(one.by),
+                                                   one.by_others() ? "a file written" : one.op, done.error()));
         }
         if (std::isfinite(moment)) reach(moment);
         return {};
@@ -198,13 +201,15 @@ private:
         work_time_ = moment, clock_ = clock;
     }
 
-    Stage(const Work& work, const Look& look, bool drawn)
+    // (Drawn in the first run too, whose pixels nobody asks for: an editor knows where a thing is once it has drawn it.)
+    Stage(const Work& work, const Look& look)
         : window([&] {
               omui::HeadlessOptions options;
-              options.level = drawn ? omui::HeadlessLevel::pixels : omui::HeadlessLevel::layout;
               options.size = look.window;
               options.scale = static_cast<float>(look.scale);
               options.app = "dev.meng.studio";
+              static const auto fonts = omui::headless_fonts();  // read once for the runs of one process
+              options.fonts = fonts.get();
               return options;
           }()),
           work_(work) {}
@@ -218,8 +223,19 @@ private:
         return {};
     }
 
-    // The person asks through the window's studio, each agent through a session of its own on the books the window keeps,
-    // governed as one an agent reaches the window by.
+    // What changed nothing then changes nothing now: the act is told, a look costing no reading.
+    std::expected<void, std::string> tell(const agent::Requested& one) {
+        agent::Acts& book = *window.runtime().kernel_books().acts;
+        agent::Act act = *one.act;
+        act.at = window.now().count();
+        act.number = book.begin(act);
+        act.ended = act.at;
+        book.end(act);
+        return {};
+    }
+
+    // The person asks through the window's studio, each agent through a session of its own on the books the window keeps.
+    // Who may do what was decided when it was done: nothing is decided, or asks a person, anew.
     std::expected<void, std::string> ask(const agent::Requested& asked) {
         if (asked.by.kind == openas::Kind::person) {
             const auto reply = project_->studio().ask(asked.request);
@@ -232,10 +248,9 @@ private:
         if (!session) {
             const Governance rule = project_->workbench().governance();
             session = std::make_unique<agent::SubjectSession>(project_->studio().held(),
-                                                              agent::SessionOptions{.access = rule.access, .actor = asked.by, .facts = rule.facts, .changes = rule.changes,
-                                                                                    .annotations = rule.annotations, .claims = rule.claims, .clock = rule.clock,
-                                                                                    .presence = rule.presence, .acts = rule.acts, .wake = books.wake,
-                                                                                    .approvals = rule.approvals, .levels = rule.levels, .role_of = books.role_of});
+                                                              agent::SessionOptions{.actor = asked.by, .facts = rule.facts, .changes = rule.changes, .annotations = rule.annotations,
+                                                                                    .claims = rule.claims, .clock = rule.clock, .presence = rule.presence, .acts = rule.acts,
+                                                                                    .wake = books.wake, .role_of = books.role_of});
         }
         std::optional<std::int64_t> ended;
         std::string code, text;
@@ -281,14 +296,29 @@ std::uint64_t state_of(const fs::path& project) {
 std::expected<Seen, std::string> seen(const Work& work, const Look& look, const Opens& opens) {
     Look unseen = look;
     unseen.shown = "off";
-    auto opened = Stage::open(work, unseen, opens, false);
+    auto opened = Stage::open(work, unseen, opens);
     if (!opened) return std::unexpected(opened.error());
     Stage& stage = **opened;
     omui::Runtime& runtime = stage.window.runtime();
     const std::vector<agent::Requested>& requests = work.record.requests;
     Seen out{.acts = {}, .length = requests.empty() ? 0 : requests.back().at};
+    const auto places_of = [&](const agent::Act& act) {
+        std::vector<Rect> places;
+        for (std::size_t each = 0; each < act.targets.size(); ++each)
+            places.push_back(omui::place_shown(runtime, act.targets[each], each == 0 && act.place.count ? &act.place : nullptr).value_or(nowhere));
+        return places;
+    };
+    std::map<std::uint64_t, std::vector<Rect>> began_at;  // of those under way
     const auto told = runtime.kernel_books().acts->on_act([&](const agent::Act& act) {
-        if (act.ended >= 0) out.acts.push_back({.act = act, .asked = stage.asking, .places = {}});
+        if (act.ended < 0) {
+            began_at[act.number] = places_of(act);
+            return;
+        }
+        std::vector<Rect> before = began_at[act.number];
+        began_at.erase(act.number);
+        // (One that names its places only once it is done: as they still are in the last frame.)
+        if (before.size() != act.targets.size()) before = places_of(act);
+        out.acts.push_back({.act = act, .asked = stage.asking, .before = std::move(before), .places = {}});
     });
     // The window's clock is the work's: what is due at one moment, then a frame to lay out what came of it: where its
     // places are now.
@@ -304,8 +334,7 @@ std::expected<Seen, std::string> seen(const Work& work, const Look& look, const 
         (void)stage.window.step();
         for (; placed < out.acts.size(); ++placed) {
             Done& done = out.acts[placed];
-            for (std::size_t each = 0; each < done.act.targets.size(); ++each)
-                done.places.push_back(omui::place_shown(runtime, done.act.targets[each], each == 0 && done.act.place.count ? &done.act.place : nullptr).value_or(nowhere));
+            done.places = places_of(done.act);
             const double lasted = std::max(0.0, done.act.ended - done.act.at);
             done.act.at = requests[done.asked].at, done.act.ended = done.act.at + lasted;
         }
@@ -339,7 +368,7 @@ public:
         : work_(work), seen_(seen), cut_(std::move(cut)), look_(look), fps_(fps), opens_(opens), frames_(window_, cut_, fps, std::string(caption_slot), Step{this}) {}
 
     std::expected<void, std::string> open() {
-        auto opened = Stage::open(work_, look_, opens_, true);
+        auto opened = Stage::open(work_, look_, opens_);
         if (!opened) return std::unexpected(opened.error());
         window_.of = &(*opened)->window;
         stage_ = std::move(*opened);

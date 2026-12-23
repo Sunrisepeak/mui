@@ -10,6 +10,10 @@ export import :linear;
 export import :polar;
 == mlibs.math.api:color
 namespace mlibs::math::color {
+  [[nodiscard]] double linear_of_display(double value) noexcept;
+  [[nodiscard]] double display_of_linear(double light) noexcept;
+  [[nodiscard]] float linear_of_byte(std::uint8_t byte) noexcept;
+  [[nodiscard]] std::uint8_t byte_of_linear(double light) noexcept;
   [[nodiscard]] inline double relative_luminance(double r, double g, double b) noexcept;
   [[nodiscard]] inline constexpr double contrast_ratio(double a, double b) noexcept;
   struct Tint {

@@ -112,7 +112,7 @@ UTest cases{"log.public", [] {
     "JSON lines retain the existing field vocabulary and escape control text"_test = [] {
         const LoggedRecord record{.level = Level::warning, .category = "objects", .message = "quote\"\\\n\t",
                                   .file = "fixture.cpp", .line = 17, .unix_ms = 123, .thread = 9};
-        const std::string expected = R"({"level":"warning","category":"objects","message":"quote\"\\\n\u0009","file":"fixture.cpp","line":17,"time":123,"thread":9})";
+        const std::string expected = R"({"level":"warning","category":"objects","message":"quote\"\\\n\t","file":"fixture.cpp","line":17,"time":123,"thread":9})";
         expect(eq(to_json(record), expected));
     };
     "a satisfied invariant is silent and preserves the logging policy"_test = [] {

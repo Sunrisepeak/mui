@@ -31,6 +31,7 @@ omui.view    = { path = "../view" }
 meng.agent   = { path = "../../magent", features = ["session"] }  # meng.agent.session
 mlibs.utils    = { path = "../../../base/utils" }
 mlibs.unicode  = { path = "../../../base/unicode" }  # the characters a look's faces drew (their order)
+mlibs.geom     = { path = "../../../base/geom" }  # a colour as #rrggbb
 
 [dev-dependencies]
 mlibs.text.harfbuzz = { path = "../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)

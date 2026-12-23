@@ -93,8 +93,7 @@ struct Run {
     }
 
     void read_depfile(const std::filesystem::path& dep) {
-        std::ifstream in(dep, std::ios::binary);
-        const std::string text((std::istreambuf_iterator<char>(in)), {});
+        const std::string text = os::fs::read(dep).value_or("");
         auto found = depfile_prerequisites(text);
         std::scoped_lock g(lock);
         for (std::string& d : found) dependencies.insert(std::move(d));
@@ -102,11 +101,10 @@ struct Run {
 };
 
 std::expected<std::vector<std::byte>, std::string> read_bytes(const std::filesystem::path& f) {
-    std::ifstream in(f, std::ios::binary);
-    if (!in) return std::unexpected(std::format("cannot read {}", os::fs::utf8(f)));
-    std::vector<char> chars((std::istreambuf_iterator<char>(in)), {});
-    std::vector<std::byte> out(chars.size());
-    std::memcpy(out.data(), chars.data(), chars.size());
+    const auto bytes = os::fs::read(f);
+    if (!bytes) return std::unexpected(std::format("cannot read {}", os::fs::utf8(f)));
+    std::vector<std::byte> out(bytes->size());
+    std::memcpy(out.data(), bytes->data(), bytes->size());
     return out;
 }
 

@@ -4,6 +4,7 @@ module mlibs.schema;
 
 import std;
 import mlibs.json;
+import mlibs.quote;
 
 namespace mlibs::schema {
 
@@ -103,19 +104,6 @@ std::string number_text(double value, Type type) {
     return std::format("{}", value);
 }
 
-std::string quoted(std::string_view text) {
-    std::string out = "\"";
-    for (const char letter : text) {
-        if (letter == '"' || letter == '\\') out += '\\';
-        if (letter == '\n') {
-            out += "\\n";
-            continue;
-        }
-        out += letter;
-    }
-    return out + "\"";
-}
-
 // A lane's value from JSON, checked against the field's type and range.
 std::expected<double, std::string> lane_of(const FieldInfo& field, const mlibs::json::Node& value) {
     const TypeRow& type = row(field.type);
@@ -182,13 +170,13 @@ std::string to_json(const ComponentInfo& component, std::span<const std::byte> b
     std::string out = "{";
     for (const FieldInfo& field : component.fields) {
         if (out.size() > 1) out += ',';
-        out += quoted(field.name) + ':';
+        out += mlibs::quote::json(field.name) + ':';
         const std::uint32_t lanes = row(field.type).lanes;
         if (field.type == Type::boolean) {
             out += lane(field, bytes, 0) != 0 ? "true" : "false";
         } else if (field.type == Type::choice) {
             const auto index = static_cast<std::size_t>(lane(field, bytes, 0));
-            out += index < field.choices.size() ? quoted(field.choices[index]) : std::string("null");
+            out += index < field.choices.size() ? mlibs::quote::json(field.choices[index]) : std::string("null");
         } else if (lanes == 1) {
             out += number_text(lane(field, bytes, 0), field.type);
         } else {
@@ -435,7 +423,7 @@ std::string Schema::emit_declarations() const {
             if (field.type == Type::boolean) type = "boolean";
             else if (field.type == Type::choice) {
                 type.clear();
-                for (const std::string_view word : field.choices) type += (type.empty() ? "" : " | ") + quoted(word);
+                for (const std::string_view word : field.choices) type += (type.empty() ? "" : " | ") + mlibs::quote::json(word);
             } else if (lanes_of(field.type) > 1) {
                 type = "[";
                 for (std::uint32_t lane = 0; lane < lanes_of(field.type); ++lane) type += lane ? ", number" : "number";

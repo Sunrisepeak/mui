@@ -5,25 +5,11 @@ module mlibs.http;
 import std;
 import mcpplibs.os;
 import mcpplibs.mwrap.llhttp;
+import mlibs.ascii;
 
 namespace mlibs::http {
 
 namespace {
-
-std::string lower(std::string_view text) {
-    std::string out(text);
-    for (char& letter : out)
-        letter = static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
-    return out;
-}
-
-std::string_view trimmed(std::string_view text) {
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t'))
-        text.remove_prefix(1);
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t'))
-        text.remove_suffix(1);
-    return text;
-}
 
 // A header's framing on the wire (": " and the line's end), counted against the head's limit with
 // its name and value: what is kept stays within the limit however the head is cut into headers.
@@ -121,7 +107,7 @@ struct Parser {
         if (head_bytes > limits.head)
             return refuse(std::format("the head is larger than {} bytes", limits.head), true);
         auto& headers = reads_responses ? response.headers : request.headers;
-        headers.emplace_back(lower(trimmed(field)), std::string(trimmed(value)));
+        headers.emplace_back(mlibs::ascii::lower(mlibs::ascii::trimmed(field, " \t")), std::string(mlibs::ascii::trimmed(value, " \t")));
         field.clear();
         value.clear();
         return 0;

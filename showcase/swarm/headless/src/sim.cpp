@@ -179,4 +179,13 @@ std::string observe(const State& state, bool full) {
     return out + "}";
 }
 
+std::expected<State, std::string> Play::begin(std::string_view heading) {
+    if (!heading.starts_with("seed ")) return std::unexpected(std::string("line 1: `seed N`, the game it was played on"));
+    const std::string_view number = heading.substr(5);
+    std::uint64_t seed = 0;
+    if (const auto read = std::from_chars(number.data(), number.data() + number.size(), seed); read.ec != std::errc{} || read.ptr != number.data() + number.size())
+        return std::unexpected(std::format("line 1: `{}` is not a seed (a whole number)", number));
+    return start(seed);
+}
+
 }  // namespace swarm

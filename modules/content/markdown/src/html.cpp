@@ -5,35 +5,11 @@
 module mlibs.markdown.api;
 
 import std;
+import mlibs.quote;
 
 namespace mlibs::markdown {
 
 namespace {
-
-// The characters HTML text escapes, by byte: a table read, not a search of a set a character.
-constexpr auto escaped = [] {
-    std::array<bool, 256> table{};
-    for (const unsigned char c : std::string_view("&<>\"")) table[c] = true;
-    return table;
-}();
-
-void escape(std::string& out, std::string_view s) {
-    // A run of characters that need nothing goes in whole; each of & < > " as its entity.
-    std::size_t from = 0;
-    while (from < s.size()) {
-        std::size_t at = from;
-        while (at < s.size() && !escaped[static_cast<unsigned char>(s[at])]) ++at;
-        out.append(s.substr(from, at - from));
-        if (at == s.size()) return;
-        switch (s[at]) {
-            case '&': out += "&amp;"; break;
-            case '<': out += "&lt;"; break;
-            case '>': out += "&gt;"; break;
-            default: out += "&quot;"; break;
-        }
-        from = at + 1;
-    }
-}
 
 bool url_safe(unsigned char c) {
     if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) return true;
@@ -102,7 +78,7 @@ void Writer::inline_content(const Inline& in) {
     auto flush = [&](std::size_t to) {
         if (to <= pos) return;
         if (html) out += text.substr(pos, to - pos);
-        else escape(out, text.substr(pos, to - pos));
+        else mlibs::quote::xml(out, text.substr(pos, to - pos));
         pos = to;
     };
     for (const Mark& m : in.marks) {
@@ -131,7 +107,7 @@ void Writer::inline_content(const Inline& in) {
                     escape_url(out, l.href);
                     if (!l.title.empty()) {
                         out += "\" title=\"";
-                        escape(out, l.title);
+                        mlibs::quote::xml(out, l.title);
                     }
                     out += "\">";
                 } else if (m.span == Span::image) {
@@ -141,7 +117,7 @@ void Writer::inline_content(const Inline& in) {
                     out += "\" alt=\"";
                 } else if (m.span == Span::wikilink) {
                     out += "<x-wikilink data-target=\"";
-                    escape(out, doc.links[m.ref].href);
+                    mlibs::quote::xml(out, doc.links[m.ref].href);
                     out += "\">";
                 } else {
                     out += open_tag(m.span);
@@ -157,7 +133,7 @@ void Writer::inline_content(const Inline& in) {
                     const Link& l = doc.links[m.ref];
                     if (!l.title.empty()) {
                         out += "\" title=\"";
-                        escape(out, l.title);
+                        mlibs::quote::xml(out, l.title);
                     }
                     out += "\">";
                     break;
@@ -225,11 +201,11 @@ void Writer::block(const Block& b, bool tight) {
             if (!b.language.empty()) {
                 out += " class=\"";
                 if (!b.language.starts_with("language-")) out += "language-";
-                escape(out, b.language);
+                mlibs::quote::xml(out, b.language);
                 out += "\"";
             }
             out += ">";
-            escape(out, b.content.text);
+            mlibs::quote::xml(out, b.content.text);
             out += "</code></pre>\n";
             break;
         case Kind::html: out += b.content.text; break;

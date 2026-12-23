@@ -13,6 +13,7 @@ import meng.agent;
 import mlibs.json;
 import omui.ui.base;
 import omui.ui.timeline;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -40,7 +41,7 @@ std::string keys_text(const omui::Value* keys, double offset) {
             const omui::Value* value = key.get("value");
             const omui::Value* ease = key.get("ease");
             out += std::format("{}[{},{}", index ? "," : "", tidy(number_of(key.get("at")) - offset), value ? value->json() : std::string("0"));
-            if (ease && ease->type() == omui::Value::Type::text) out += "," + mlibs::json::quote(ease->as_string());
+            if (ease && ease->type() == omui::Value::Type::text) out += "," + mlibs::quote::json(ease->as_string());
             out += "]";
         }
     return out + "]";
@@ -65,7 +66,7 @@ std::expected<std::size_t, std::string> Studio::write_keys(std::string_view subj
         auto found = writes_of.find(node);
         if (found == writes_of.end()) {
             std::map<std::string, std::string, std::less<>> made;
-            const Reply reply = ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::json::quote(subject), mlibs::json::quote(node)));
+            const Reply reply = ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(subject), mlibs::quote::json(node)));
             if (auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "props"); reply.done && parsed)
                 for (const auto& one : parsed->root()["properties"].items())
                     if (one["write"].is_object()) made[std::string(one["name"].text().value_or(""))] = one["write"].dump();
@@ -98,8 +99,8 @@ std::expected<std::size_t, std::string> Studio::write_keys(std::string_view subj
     if (together) (void)ask(failed.empty() ? std::string_view(R"({"op":"commit"})") : std::string_view(R"({"op":"discard"})"));
     // The gesture is over: what it held, let go.
     for (const auto& [id, place] : where)
-        (void)ask(std::format(R"({{"op":"release","subject":{},"at":{},"property":{}}})", mlibs::json::quote(subject), mlibs::json::quote(text_of(place->get("at"))),
-                              mlibs::json::quote(text_of(place->get("property")))));
+        (void)ask(std::format(R"({{"op":"release","subject":{},"at":{},"property":{}}})", mlibs::quote::json(subject), mlibs::quote::json(text_of(place->get("at"))),
+                              mlibs::quote::json(text_of(place->get("property")))));
     if (!failed.empty()) return std::unexpected(failed);
     return requests.size();
 }
@@ -108,8 +109,8 @@ void Studio::hold_keys(std::string_view subject, const omui::Value& places) {
     if (const omui::Value::List* list = places.list())
         for (const omui::Value& place : *list)
             if (!place.get("locked") || !place.get("locked")->as_bool(false))
-                (void)ask(std::format(R"({{"op":"claim","subject":{},"at":{},"property":{},"intent":"editing","seconds":{}}})", mlibs::json::quote(subject),
-                                      mlibs::json::quote(text_of(place.get("at"))), mlibs::json::quote(text_of(place.get("property"))), meng::agent::Claims::gesture_seconds));
+                (void)ask(std::format(R"({{"op":"claim","subject":{},"at":{},"property":{},"intent":"editing","seconds":{}}})", mlibs::quote::json(subject),
+                                      mlibs::quote::json(text_of(place.get("at"))), mlibs::quote::json(text_of(place.get("property"))), meng::agent::Claims::gesture_seconds));
 }
 
 omui::Element keys(Studio& studio, const Area& area) {
@@ -141,7 +142,7 @@ omui::Element keys(Studio& studio, const Area& area) {
             const std::string document = node.substr(0, node.find('/'));
             if (const auto found = clocks.find(document); found != clocks.end()) return found->second;
             Clock made;
-            const auto reply = studio.ask(std::format(R"({{"op":"time","subject":{},"at":{},"limit":1000}})", mlibs::json::quote(domain), mlibs::json::quote(document)));
+            const auto reply = studio.ask(std::format(R"({{"op":"time","subject":{},"at":{},"limit":1000}})", mlibs::quote::json(domain), mlibs::quote::json(document)));
             if (auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "time"); reply.done && parsed) {
                 made.rate = parsed->root()["rate"].number().value_or(0);
                 made.duration = parsed->root()["duration"].number().value_or(0);
@@ -155,7 +156,7 @@ omui::Element keys(Studio& studio, const Area& area) {
         std::set<std::string, std::less<>> ids;
         double rate = 0, end = 0;
         for (const std::string& node : nodes) {
-            const auto reply = studio.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::json::quote(domain), mlibs::json::quote(node)));
+            const auto reply = studio.ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(node)));
             auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "props");
             if (!reply.done || !parsed) continue;
             const Clock& clock = clock_of(node);

@@ -42,6 +42,7 @@ export default defineOps({
         { name: "length", type: "string", doc: "trim: the new length", optional: true },
         { name: "at_seconds", type: "number", doc: "`at` as seconds (what an editor's field writes)", optional: true },
         { name: "length_seconds", type: "number", doc: "`length` as seconds", optional: true },
+        { name: "end_seconds", type: "number", doc: "trim: where it ends, in place of a length (its beginning dragged, the end staying)", optional: true },
         { name: "to_track", type: "integer", doc: "move: another track of its kind", optional: true },
         { name: "property", type: "string", doc: "keys: the clip's property (opacity, x, …)", optional: true },
         { name: "keys", type: "json", doc: "keys: its keys over the clip's own time, [[seconds, value], [seconds, value, ease], …] in order (ease: linear when none, `hold`, out_cubic, cubic-bezier(…)); empty: the property taken out", optional: true },

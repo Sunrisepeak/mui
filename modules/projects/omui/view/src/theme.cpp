@@ -1,6 +1,7 @@
 module omui.view;
 
 import std;
+import mlibs.geom;
 import omui.core;
 
 namespace omui {  // names this file uses unqualified, from their owner
@@ -694,11 +695,13 @@ std::map<std::string, ActMotion, std::less<>> default_acts() {
     out["undo"] = ActMotion{.hand = "press", .reversed = true};
     // What needs a person, or may not be: said in colour and in the way it moves, then in words.
     out["ask"] = motion("bob", Pieces{{.draw = "frame", .play = "pulse", .amount = 1.08, .lasts = 0.7, .stays = 1, .color = "warning"},
-                                      {.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 1.6, .color = "warning"}});
+                                      {.draw = "words", .play = "rise_in", .amount = 8, .text = "{intent|operation}?", .lasts = 0.24, .stays = 1.6, .color = "warning"}});
     out["refuse"] = motion("shake", Pieces{{.draw = "frame", .play = "shake", .amount = 5, .lasts = 0.36, .stays = 0.7, .color = "danger"},
                                            {.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 1.6, .color = "danger"}});
     out["say"] = motion("", Pieces{{.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 2.2}});
     out["resolve"] = motion("press", Pieces{{.draw = "frame", .play = "flash", .amount = 1, .lasts = 0.5, .color = "success"}});
+    out["approve"] = motion("press", Pieces{{.draw = "frame", .play = "flash", .amount = 1, .lasts = 0.5, .color = "success"},
+                                             {.draw = "words", .play = "rise_in", .amount = 8, .text = "{intent|text}", .lasts = 0.24, .stays = 1.2, .color = "success"}});
     // The kernel's own requests that are not what their kind looks like: what is let go is gone to, its frame goes by itself.
     out["release"] = out["leave"] = motion("", {});
     out["begin"] = out["discard"] = ActMotion{.hidden = true, .hand = {}, .pieces = {}, .reversed = false, .sound = {}};
@@ -849,7 +852,8 @@ const ActMotion& Theme::act(std::string_view kind, std::string_view operation, s
             if (const ActMotion* of_role = at(std::format("{}@{}", name, role))) return of_role;
         return at(name);
     };
-    if (!operation.empty()) {
+    // (An operation's own motion is of it done: what waits, or was refused, is shown as that.)
+    if (!operation.empty() && kind != "ask" && kind != "refuse") {
         if (const ActMotion* whole = of(operation)) return *whole;
         for (auto dot = operation.rfind('.'); dot != std::string_view::npos && dot > 0; dot = operation.rfind('.', dot - 1))
             if (const ActMotion* family = of(std::format("{}.*", operation.substr(0, dot)))) return *family;
@@ -874,10 +878,9 @@ const MarkStyle& Theme::mark(std::string_view part, std::string_view participant
 }
 
 Value Theme::describe() const {
-    const auto channel = [](float value) { return static_cast<unsigned>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f)); };
     Value colours(Value::Map{}), lengths(Value::Map{}), corners(Value::Map{});
     for (const auto& [token, colour] : colors)
-        colours.set(token, std::format("#{:02x}{:02x}{:02x}{:02x}", channel(colour.r), channel(colour.g), channel(colour.b), channel(colour.a)));
+        colours.set(token, mlibs::geom::hex_text(colour, mlibs::geom::HexAlpha::always));
     for (const auto& [token, length] : spacing) lengths.set(token, static_cast<double>(length));
     for (const auto& [token, corner] : radius) corners.set(token, static_cast<double>(corner));
     const auto names = [](const auto& table) {

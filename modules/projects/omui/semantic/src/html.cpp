@@ -3,6 +3,7 @@ module omui.semantic;
 import std;
 import omui.core;
 import omui.view;
+import mlibs.quote;
 
 namespace omui::semantic {
 
@@ -31,27 +32,6 @@ std::string value_text(const Value& v) {
 }
 
 std::string_view aria_of(Role role) { return spec::roles[static_cast<std::size_t>(role)].aria; }
-
-// Text and attribute values as HTML reads them.
-std::string escaped(std::string_view text, bool attribute) {
-    std::string out;
-    out.reserve(text.size());
-    for (const char c : text) {
-        switch (c) {
-            case '&': out += "&amp;"; break;
-            case '<': out += "&lt;"; break;
-            case '>': out += "&gt;"; break;
-            case '"':
-                if (attribute) {
-                    out += "&quot;";
-                    break;
-                }
-                [[fallthrough]];
-            default: out += c;
-        }
-    }
-    return out;
-}
 
 const Value* property(const spec::SemanticNode& n, std::string_view key) { return n.properties.get(key); }
 
@@ -250,13 +230,13 @@ std::vector<Inline> marked(const spec::SemanticNode& n, std::string_view text, b
 void write(std::string& out, const Attributes& attributes) {
     for (const auto& [key, value] : attributes) {
         if (value.empty() && (key == "disabled" || key == "checked")) out += std::format(" {}", key);
-        else out += std::format(" {}=\"{}\"", key, escaped(value, true));
+        else out += std::format(" {}=\"{}\"", key, mlibs::quote::xml(value));
     }
 }
 
 void write(std::string& out, const Inline& piece) {
     if (piece.tag.empty()) {
-        out += piece.markup ? piece.text : escaped(piece.text, false);
+        out += piece.markup ? piece.text : mlibs::quote::xml(piece.text, mlibs::quote::Marks::text);
         return;
     }
     if (piece.tag == "br") {
@@ -264,7 +244,7 @@ void write(std::string& out, const Inline& piece) {
         return;
     }
     out += std::format("<{}", piece.tag);
-    if (!piece.node.empty()) out += std::format(" data-omui-target=\"{}\"", escaped(piece.node, true));
+    if (!piece.node.empty()) out += std::format(" data-omui-target=\"{}\"", mlibs::quote::xml(piece.node));
     write(out, piece.attributes);
     out += '>';
     if (piece.tag == "img") return;
@@ -453,20 +433,20 @@ std::string static_html(const Snapshot& snapshot, const HtmlOptions& options) {
         // Code that holds something (the button that copies it) under a look: the node's box is an element around
         // both — what the button is placed in — and the code inside takes its face from it.
         const bool boxed = options.look && made.tag == "pre" && !n.children.empty() && depth > 0;
-        if (boxed) out += std::format("{}<div style=\"{}\">\n", indent, escaped(options.look->style(n.id), true));
-        out += std::format("{}<{} data-omui-target=\"{}\"", indent, name, escaped(n.id, true));
-        if (depth == 0 && !options.lang.empty()) out += std::format(" lang=\"{}\"", escaped(options.lang, true));
+        if (boxed) out += std::format("{}<div style=\"{}\">\n", indent, mlibs::quote::xml(options.look->style(n.id)));
+        out += std::format("{}<{} data-omui-target=\"{}\"", indent, name, mlibs::quote::xml(n.id));
+        if (depth == 0 && !options.lang.empty()) out += std::format(" lang=\"{}\"", mlibs::quote::xml(options.lang));
         if (options.look) {
             if (depth == 0) {
                 // The faces its text is set in, by the names its declarations use.
                 std::string faces;
                 for (const Look::Font& font : options.look->fonts)
                     if (const std::string key = font_key(font.family); !std::format(" {} ", faces).contains(std::format(" {} ", key))) faces += (faces.empty() ? "" : " ") + key;
-                out += std::format(" data-omui-look=\"{}\"", escaped(faces, true));
+                out += std::format(" data-omui-look=\"{}\"", mlibs::quote::xml(faces));
             }
             // A look of both schemes: the light values here, the dark ones in the page's sheet (`look_sheet`).
             const std::string style = std::format("{}{}", depth == 0 ? options.look->light : std::string(), options.look->style(n.id));
-            if (!style.empty() && !boxed) out += std::format(" style=\"{}\"", escaped(style, true));
+            if (!style.empty() && !boxed) out += std::format(" style=\"{}\"", mlibs::quote::xml(style));
         }
         write(out, made.attributes);
         out += '>';
@@ -478,7 +458,7 @@ std::string static_html(const Snapshot& snapshot, const HtmlOptions& options) {
             out += "<code";
             write(out, made.content.front().attributes);
             out += '>';
-            out += escaped(n.name, false);
+            out += mlibs::quote::xml(n.name, mlibs::quote::Marks::text);
             // Its children (the button that copies it) stand after it: inside, their lines would be the code's.
             out += "\n</code></pre>\n";
             for (const std::string& child : n.children)
@@ -502,7 +482,7 @@ std::string static_html(const Snapshot& snapshot, const HtmlOptions& options) {
             }
             for (std::size_t at = same; at < wanted.size(); ++at) {
                 around.push_back(wanted[at].node);
-                out += std::format("{}<div style=\"{}\">\n", std::string((static_cast<std::size_t>(depth) + around.size()) * 2, ' '), escaped(wanted[at].style, true));
+                out += std::format("{}<div style=\"{}\">\n", std::string((static_cast<std::size_t>(depth) + around.size()) * 2, ' '), mlibs::quote::xml(wanted[at].style));
             }
         };
         for (const std::string& child : n.children) {

@@ -13,9 +13,10 @@ namespace hanim::studio {
 
 namespace {
 
+using mlibs::math::normalized;
 using mlibs::math::Vec3;
 using mlibs::math::Vec4;
-using mlibs::math::normalized;
+using mlibs::math::color::linear_of_display;
 namespace det = mlibs::math::det;
 
 constexpr double turn = 6.283185307179586;
@@ -376,7 +377,9 @@ void Cloud::points(double time, const mlibs::math::Mat4& world, Vec3 tint, const
             // Out from where it is struck: what is nearest goes first, each its own way, falling, glowing and going out.
             const Flow::Burst& burst = *flow.burst;
             const Vec3 source = burst.node.empty() ? burst.from : around.place(burst.node).value_or(burst.from);
-            if (burst.color) heat = at(srgb_to_linear(burst.color->r), srgb_to_linear(burst.color->g), srgb_to_linear(burst.color->b));
+            if (burst.color)
+                heat = at(linear_of_display(burst.color->r), linear_of_display(burst.color->g),
+                          linear_of_display(burst.color->b));
             float farthest = 1e-6f;
             for (const Vec3& each : now_.at) farthest = std::max(farthest, mlibs::math::length(each - source));
             each_point(spec_.count, [&](std::uint32_t point) {
@@ -446,7 +449,8 @@ void Cloud::points(double time, const mlibs::math::Mat4& world, Vec3 tint, const
         const double through = static_cast<double>(step) / steps * static_cast<double>(spec_.colors.size() - 1);
         const auto from_color = std::min(static_cast<std::size_t>(through), spec_.colors.size() - 2);
         const Rgba mixed = hanim::lerp(spec_.colors[from_color], spec_.colors[from_color + 1], through - static_cast<double>(from_color));
-        colours[step] = at(srgb_to_linear(mixed.r), srgb_to_linear(mixed.g), srgb_to_linear(mixed.b));
+        colours[step] =
+            at(linear_of_display(mixed.r), linear_of_display(mixed.g), linear_of_display(mixed.b));
     }
     const auto light = static_cast<float>(spec_.light), size = static_cast<float>(spec_.size), vary = static_cast<float>(spec_.vary), taken = light * static_cast<float>(spec_.lamps);
     each_point(spec_.count, [&](std::uint32_t point) {

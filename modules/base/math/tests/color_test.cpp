@@ -21,6 +21,22 @@ UTest cases{"math.color", [] {
             expect(luminance > previous); previous = luminance;
         }
     };
+    "the display's curve: each way, its two pieces, and every byte back to itself"_test = [] {
+        expect(near(color::linear_of_display(0.04045), 0.04045 / 12.92, 1e-15) &&
+               near(color::display_of_linear(0.0031308), 12.92 * 0.0031308, 1e-15));
+        expect(near(color::linear_of_display(0.5), 0.21404114048223255, 1e-14) &&
+               near(color::display_of_linear(0.21404114048223255), 0.5, 1e-14));
+        expect(color::linear_of_byte(0) == 0.0f && color::linear_of_byte(255) == 1.0f);
+        for (int byte = 0; byte < 256; ++byte) {
+            const auto held = static_cast<std::uint8_t>(byte);
+            expect(color::byte_of_linear(color::linear_of_byte(held)) == held) << byte;
+            expect(color::linear_of_byte(held) ==
+                   static_cast<float>(color::linear_of_display(byte / 255.0)))
+                << byte;
+        }
+        expect(color::byte_of_linear(-1) == 0 && color::byte_of_linear(2) == 255 &&
+               color::byte_of_linear(std::numeric_limits<double>::quiet_NaN()) == 0);
+    };
     "contrast is symmetric, normalized, and distinguishes the observed low-contrast frame"_test = [] {
         expect(near(color::contrast_ratio(0, 1), 21.0, 1e-14));
         expect(near(color::contrast_ratio(0.25, 0.25), 1.0, 1e-15));

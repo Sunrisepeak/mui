@@ -46,6 +46,7 @@ struct Work {
 struct Look {
     omui::Size  window{1152, 648};  // logical pixels
     double      scale = 1;          // pixels a logical pixel
+    std::string theme = "light", language = "en";  // the window's: the film's to choose, not the system's
     std::string shown = "full";     // how much of what participants do (omui's agent_presence: full, pointer, marks, off)
     double      pace = 1;           // how fast their motions are
     omui::Value acts;               // motions put over the theme's (omui's put_acts); null: the theme's
@@ -61,7 +62,8 @@ using Opens = std::function<Opening(const std::filesystem::path& copy)>;
 struct Done {
     meng::agent::Act        act;        // `at`, `ended`: the work's time
     std::size_t             asked = 0;  // by which request
-    std::vector<omui::Rect> places;     // where each of its places was once it was done, in the window (NaN: not shown)
+    // Where each of its places was, in the window: as it began, and once it was done (NaN: not shown).
+    std::vector<omui::Rect> before, places;
 };
 struct Seen {
     std::vector<Done> acts;

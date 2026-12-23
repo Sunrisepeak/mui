@@ -15,6 +15,7 @@ import omui.ui.base;
 import omui.ui.markdown;
 import oweb.shell;
 import :site;
+import mlibs.quote;
 
 namespace oweb {
 
@@ -34,21 +35,6 @@ std::expected<std::string, std::string> read(const std::filesystem::path& file) 
     auto text = mcpplibs::os::fs::read(file);
     if (!text) return std::unexpected(std::format("{}: {}", utf8(file), text.error().message()));
     return std::move(*text);
-}
-
-// Text and attribute values as HTML and XML read them.
-std::string escaped(std::string_view text) {
-    std::string out;
-    for (const char c : text) {
-        switch (c) {
-            case '&': out += "&amp;"; break;
-            case '<': out += "&lt;"; break;
-            case '>': out += "&gt;"; break;
-            case '"': out += "&quot;"; break;
-            default: out += c;
-        }
-    }
-    return out;
 }
 
 // A page's address: pages/index.md is "/", pages/guide/start.md "/guide/start/", a directory's index.md its own.
@@ -273,10 +259,10 @@ std::expected<std::string, std::string> from_world(std::string page, const Fille
     constexpr std::string_view opening = "<html lang=\"", title = "<title>";
     const std::size_t language = page.find(opening), language_end = language == std::string::npos ? language : page.find('"', language + opening.size());
     if (language_end == std::string::npos) return wrong("<html lang=…>");
-    page.replace(language + opening.size(), language_end - language - opening.size(), escaped(filled.language));
+    page.replace(language + opening.size(), language_end - language - opening.size(), mlibs::quote::xml(filled.language));
     const std::size_t titled = page.find(title), titled_end = titled == std::string::npos ? titled : page.find("</title>", titled);
     if (titled_end == std::string::npos) return wrong("<title>");
-    page.replace(titled + title.size(), titled_end - titled - title.size(), escaped(filled.title));
+    page.replace(titled + title.size(), titled_end - titled - title.size(), mlibs::quote::xml(filled.title));
     if (!put(world_document, filled.document)) return wrong(world_document);
     return page;
 }
@@ -423,7 +409,7 @@ std::string said_of(std::span<const Route> routes, const Route& route, const Sit
     for (const std::string& language : options.languages) {
         const Route* there = language == route.language ? &route : translated(routes, route, language, options);
         if (!there) continue;
-        others += std::format("\n<link rel=\"alternate\" hreflang=\"{}\" href=\"{}\">", escaped(language), escaped(relative(route.path, there->path)));
+        others += std::format("\n<link rel=\"alternate\" hreflang=\"{}\" href=\"{}\">", mlibs::quote::xml(language), mlibs::quote::xml(relative(route.path, there->path)));
         count += language != route.language;
     }
     if (count > 0) said += others;
@@ -710,7 +696,7 @@ std::expected<Page, std::string> written(const std::filesystem::path& site, std:
                                                 semantic::look_sheet(look))
                                   : std::string(sheet);
     // A route says where its Markdown is; the page for a lost address says where the site is, and is no page to index.
-    const std::string said = lost ? std::format("<base href=\"{}\">\n<meta name=\"robots\" content=\"noindex\">", escaped(base)) : said_of(routes, route, options);
+    const std::string said = lost ? std::format("<base href=\"{}\">\n<meta name=\"robots\" content=\"noindex\">", mlibs::quote::xml(base)) : said_of(routes, route, options);
     const std::string title = options.title.empty() || options.title == route.title ? route.title : std::format("{} · {}", route.title, options.title);
     if (engine) {
         // The world's page with this page's document in it: the same document, read with no script until the page
@@ -742,7 +728,7 @@ std::expected<Page, std::string> written(const std::filesystem::path& site, std:
             "<!doctype html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
             "<title>{}</title>\n<meta name=\"generator\" content=\"oweb\">\n{}\n<style>{}</style>\n"
             "</head>\n<body>\n{}</body>\n</html>\n",
-            escaped(route.language), escaped(title), said, style, body);
+            mlibs::quote::xml(route.language), mlibs::quote::xml(title), said, style, body);
     }
     page.problems = std::move(problems);
     return page;
@@ -915,7 +901,7 @@ bool is_built(const std::filesystem::path& site) {
 std::string sitemap_xml(std::span<const Route> routes, const SiteOptions& options) {
     const std::string base = options.url.ends_with('/') ? options.url.substr(0, options.url.size() - 1) : options.url;
     std::string out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n";
-    for (const Route& route : routes) out += std::format("  <url><loc>{}{}</loc></url>\n", escaped(base), escaped(route.path));
+    for (const Route& route : routes) out += std::format("  <url><loc>{}{}</loc></url>\n", mlibs::quote::xml(base), mlibs::quote::xml(route.path));
     return out + "</urlset>\n";
 }
 

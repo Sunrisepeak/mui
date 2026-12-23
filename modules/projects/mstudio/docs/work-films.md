@@ -1,6 +1,6 @@
 # The work, as a film
 
-What is done in a workbench's window is on record as it is done: each request that changed something, when and by whom (`.mstudio/work/<when>.requests.jsonl`), the files as they were at the start. A film plays the record again on a copy of the project. Nothing is recorded as pixels, so the size, the camera, the theme and how each act is shown are chosen afterwards, and a session worked with every motion off gives the film of one worked with them on.
+What is done in a workbench's window is on record as it is done: each request that changed something, when and by whom (`.mstudio/work/<when>.requests.jsonl`), the files as they were at the start; and what changed nothing — where an agent looked, what was refused, what it asked and the person's answer —, as what it was. A film plays the record again on a copy of the project. Nothing is recorded as pixels, so the size, the camera, the theme and how each act is shown are chosen afterwards, and a session worked with every motion off gives the film of one worked with them on.
 
 ```sh
 mstudio work list                                        # the sessions on record: when, how long, whose
@@ -10,7 +10,7 @@ mstudio work still boards/2026-12-23T06-05-00Z.timeline.xdef.json --at 4.5
 mstudio work film boards/2026-12-23T06-05-00Z.timeline.xdef.json --out out/session.webm
 ```
 
-A list written by hand is work too (`<name>.requests.xdef.ts`, `defineRequests` of `"mstudio/define"`): each request with its second and who asks it.
+A list written by hand is work too (`<name>.requests.xdef.ts`, `defineRequests` of `"mstudio/define"`): each request with its second and who asks it, or `act: { kind: "ask", intent: "publish it", targets: [{ subject: "document", at: "title" }] }` for what is shown and not done.
 
 ## The cut
 
@@ -28,7 +28,7 @@ A request is asked at its own moment whatever the cut leaves out, so what a late
 
 ## How an act is shown
 
-Every request is an act of one kind — `look`, `point`, `select`, `hold`, `set`, `type`, `insert`, `remove`, `move`, `run`, `undo`, `ask`, `refuse`, `say` — and a table says how each is shown: what the pointer does there, and pieces drawn at the place, each by one of hanim's recipes. A theme, a plugin (`contributes.acts`), a project (`data/<name>.acts.xdef.ts`), a person (`participants.acts`) and a film (`--acts`, the track `acts`) each write over the one before.
+Every request that does something, or looks at a place, is an act of one kind — `look`, `point`, `select`, `hold`, `set`, `type`, `insert`, `remove`, `move`, `run`, `undo`, `ask`, `refuse`, `say` — and a table says how each is shown: what the pointer does there, and pieces drawn at the place, each by one of hanim's recipes. An operation's own entry is of it done: one refused, or waiting for a person, is shown as every `refuse` and `ask` is. Words name what an act has (`{property}`, `{before}`, `{after}`, `{operation}`, `{intent}`, `{text}`), `{intent|operation}` the first of them that says something. A theme, a plugin (`contributes.acts`), a project (`data/<name>.acts.xdef.ts`), a person (`participants.acts`) and a film (`--acts`, the track `acts`) each write over the one before.
 
 ```ts
 import { defineActs } from "omui/define";
@@ -42,7 +42,7 @@ export default defineActs({
 });
 ```
 
-`--shown pointer` leaves the pointers alone, `marks` where everyone is, with nothing moving, `off` nothing of the participants; `--pace` makes their motions faster or slower.
+`--theme dark`, `--language zh-Hans`, `--size` and `--scale` are the film's own, drawn anew and not enlarged. `--shown pointer` leaves the pointers alone, `marks` where everyone is, with nothing moving, `off` nothing of the participants; `--pace` makes their motions faster or slower.
 
 ## What holds
 

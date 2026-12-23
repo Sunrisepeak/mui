@@ -19,6 +19,7 @@ import omui.ui.manipulate;
 import omui.ui.curve;
 import omui.ui.timeline;
 import mcpplibs.os;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -72,6 +73,7 @@ struct Studio::Impl {
     std::optional<meng::agent::DesignState> marked;
     // The domains that draw their moments in vectors, by subject.
     std::map<std::string, Drawer, std::less<>> drawers;
+    ActsLayers acts;  // how others' work is shown (shows_in)
     // The window's runtime (attach), and each plugin view shown: by area, the plugin, its file, the code it was read
     // at and the view running it. The plugins' operations registered as the runtime's verbs, by name.
     omui::Services* services = nullptr;
@@ -127,6 +129,11 @@ struct Studio::Impl {
     std::shared_ptr<void> published;  // told when anyone's change is (follow_changes)
     std::optional<Governance> governance;                  // what the person's session shares (share), kept to make it again
     std::vector<std::string>  came;                        // the others in the order they came: each one's colour
+    // Who is not marked here: the person at the window, as its books name them; none where the window names none (a
+    // spectator's: everyone is marked). With no window, the person the session is.
+    [[nodiscard]] std::string self() const {
+        return services ? std::string(services->window_person()) : meng::agent::participant_of(openas::format(person));
+    }
     // The domains from their origins, as the plugins are now; the session made again before its next request when
     // they differ.
     void rebuild() {
@@ -203,6 +210,16 @@ Studio::Studio(Workbench& workbench, std::vector<meng::agent::Subject*> domains,
     }
     impl_->rebuild();
     impl_->make_session();
+    // The person's own table of acts is read where it is set, so what is wrong with it is said there.
+    workbench.reads_acts([](std::string_view table) {
+        std::vector<ActsFault> faults;
+        const auto value = omui::parse_json(table);
+        if (!value) return std::vector<ActsFault>{{"", value.error().text(), ""}};
+        omui::Theme theme;
+        if (const auto put = omui::put_acts(theme, *value); !put)
+            for (const omui::ActsProblem& problem : put.error()) faults.push_back({problem.pointer, problem.message, problem.hint});
+        return faults;
+    });
     // What changes the workbench elsewhere (an agent's request on another session) shows here too, and a plugin
     // reloaded (its design edited) at once.
     workbench.on_change([this](std::string_view operation) { refresh(operation); });
@@ -315,7 +332,7 @@ std::int64_t Studio::hue_since(std::uint64_t seen) {
     const std::vector<meng::agent::Delta> changed = rule.changes->read({.since = seen, .subject = {}, .at = {}, .limit = std::numeric_limits<std::size_t>::max()});
     if (changed.empty()) return -1;
     const std::string actor = meng::agent::participant_of(openas::format(changed.back().actor));
-    if (actor == meng::agent::participant_of(openas::format(impl_->person))) return -1;
+    if (actor == impl_->self()) return -1;
     // The colour they are drawn in: by the order they came.
     const auto found = std::ranges::find(impl_->came, actor);
     if (found != impl_->came.end()) return found - impl_->came.begin();
@@ -418,7 +435,7 @@ void Studio::serve(omui::Services& services) {
                                        };
                                        const std::string subject = text("subject"), at = text("at"), property = text("property");
                                        const omui::Value* value = args.get("value");
-                                       const Reply props = ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::json::quote(subject), mlibs::json::quote(at)));
+                                       const Reply props = ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::quote::json(subject), mlibs::quote::json(at)));
                                        auto parsed = mlibs::json::Document::parse(props.data.empty() ? std::string_view("{}") : std::string_view(props.data), "props");
                                        std::string write, computed;
                                        if (parsed)
@@ -488,8 +505,8 @@ void Studio::serve(omui::Services& services) {
                                     .person = true,
                                     .undoable = false},
                                    [this, text_arg, verb](const omui::Value& args) -> omui::VerbResult {
-                                       const Reply done = ask(std::format(R"({{"op":{},"subject":{},"at":{}}})", mlibs::json::quote(verb), mlibs::json::quote(text_arg(args, "subject")),
-                                                                          mlibs::json::quote(text_arg(args, "at"))));
+                                       const Reply done = ask(std::format(R"({{"op":{},"subject":{},"at":{}}})", mlibs::quote::json(verb), mlibs::quote::json(text_arg(args, "subject")),
+                                                                          mlibs::quote::json(text_arg(args, "at"))));
                                        if (!done.done) return std::unexpected(omui::Failure(done.text.empty() ? done.code : done.text));
                                        auto data = omui::parse_json(done.data.empty() ? std::string_view("null") : std::string_view(done.data));
                                        return data ? std::move(*data) : omui::Value{};
@@ -524,7 +541,7 @@ void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studi
         omui::Value::List addresses;
         for (const std::string& address : workbench->selection(studio.person())) {
             addresses.emplace_back(address);
-            chosen += std::format("{}{}", chosen.empty() ? "" : ",", mlibs::json::quote(address));
+            chosen += std::format("{}{}", chosen.empty() ? "" : ",", mlibs::quote::json(address));
         }
         shown.selection.set(omui::Value(std::move(addresses)));
     }
@@ -536,7 +553,7 @@ void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studi
     std::string refused;
     for (const auto& [model, type] : shown.view->document().models) {
         const std::string nodes = wants ? std::format(R"(,"nodes":[{}])", chosen) : std::string();
-        const Reply rows = studio.ask(std::format(R"({{"op":{},"of":{},"time":{}{}}})", mlibs::json::quote(std::format("{}.{}", shown.plugin, model)), mlibs::json::quote(of), time, nodes));
+        const Reply rows = studio.ask(std::format(R"({{"op":{},"of":{},"time":{}{}}})", mlibs::quote::json(std::format("{}.{}", shown.plugin, model)), mlibs::quote::json(of), time, nodes));
         auto parsed = omui::parse_json(rows.data.empty() ? std::string_view("[]") : std::string_view(rows.data));
         std::vector<omui::Row> made;
         if (parsed) {
@@ -602,7 +619,7 @@ omui::Element Studio::plugin_element(const Area& area) {
             description.person = true;
             const auto added = impl_->services->verbs().add(std::move(description), [this, name](const omui::Value& args) -> omui::VerbResult {
                 const std::string given = args.map() ? args.json() : std::string("{}");
-                const std::string request = given.size() > 2 ? std::format(R"({{"op":{},{})", mlibs::json::quote(name), given.substr(1)) : std::format(R"({{"op":{}}})", mlibs::json::quote(name));
+                const std::string request = given.size() > 2 ? std::format(R"({{"op":{},{})", mlibs::quote::json(name), given.substr(1)) : std::format(R"({{"op":{}}})", mlibs::quote::json(name));
                 const Reply reply = ask(request);
                 if (!reply.done) return std::unexpected(omui::Failure(reply.text.empty() ? reply.code : reply.text));
                 auto value = omui::parse_json(reply.data.empty() ? std::string_view("null") : std::string_view(reply.data));
@@ -662,6 +679,13 @@ void Studio::Impl::read_states(const std::set<std::string, std::less<>>* only) {
 }
 
 void Studio::refresh(std::string_view operation) { read_again(operation, nullptr); }
+
+void Studio::shows_in(omui::Runtime* runtime, std::filesystem::path project) {
+    impl_->acts.into(runtime, std::move(project));
+    if (impl_->acts.lay(*impl_->workbench)) presented.set(presented.peek() + 1);
+}
+
+const std::vector<std::string>& Studio::left_out_of_acts() const noexcept { return impl_->acts.left_out(); }
 
 void Studio::read_again(std::string_view operation, const std::set<std::string, std::less<>>* only) {
     // The domains' states are read from their sources (a domain's files): not for a change of the workbench alone, or
@@ -739,14 +763,20 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
         const double moment = rule.clock ? rule.clock() : 0;
         const std::vector<meng::agent::Claim> claimed = rule.claims ? rule.claims->held(moment) : std::vector<meng::agent::Claim>{};
         std::vector<omui::ParticipantMark> marks = omui::participant_marks(
-            *rule.presence, claimed, openas::format(impl_->person), moment,
+            *rule.presence, claimed, impl_->self(), moment,
             [&](const meng::agent::Target& target, const meng::agent::Place*) -> std::optional<omui::Rect> {
                 if (subject && !target.subject.empty() && target.subject != subject->name()) return std::nullopt;
                 return omui::Rect{};
             },
             &impl_->came);
+        // Each with its participant's role here: a theme's mark may be a role's.
+        if (rule.roles)
+            for (omui::ParticipantMark& mark : marks)
+                if (const auto actor = openas::parse(mark.participant))
+                    if (const auto role = rule.roles->of(*actor)) mark.role = role->name;
         presence.set(std::move(marks));
     });
+    if (impl_->acts.lay(*impl_->workbench)) presented.set(presented.peek() + 1);
 }
 
 void Studio::follow_changes(omui::Services& services) {

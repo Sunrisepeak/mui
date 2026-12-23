@@ -264,6 +264,58 @@ export declare function defineMessages(messages: Messages): Defined<"messages">;
 // ── motion recipes ───────────────────────────────────────────────────────
 
 export declare function defineMotion(motion: { [field: string]: unknown }): Defined<"motion">;
+
+// ── how participants' acts are shown (omui.view's put_acts; D-435) ───────
+
+/** What a piece draws at an act's place: a frame, corners, a wash, an underline, a ring, words, a ghost of what was
+ *  there — or SVG path data in the place's box, 0 to 1. */
+export type ActDraw = "frame" | "corners" | "wash" | "underline" | "ring" | "words" | "ghost" | (string & {});
+export interface ActPiece {
+    draw?: ActDraw;
+    /** One of hanim's recipes by its name, an entrance, an exit or a cue ("write_in", "flash"); none: there at once. */
+    play?: string;
+    /** The recipe's own number: how large, how far. */
+    amount?: number;
+    /** Of words: {property}, {before}, {after}, {operation}, {intent}, {text} filled in. */
+    text?: string;
+    /** Seconds after the pointer is there, the recipe's length, how long the piece stays after it. */
+    at?: number;
+    lasts?: number;
+    stays?: number;
+    /** A theme's colour or a literal (none: the participant's ink). */
+    color?: string;
+    width?: number;
+}
+export type ActMotion = "none" | {
+    /** What the pointer does at the place: press, drag (corner to corner), carry (from where it was), a cue, or "none". */
+    hand?: "press" | "drag" | "carry" | "none" | (string & {});
+    pieces?: (ActPiece | ActDraw)[];
+    /** As the act it takes back, played backwards. */
+    reversed?: boolean;
+    /** A sound with it in a film. */
+    sound?: string;
+};
+/** How a pointer goes from one act to the next, and what stays of its way behind it. */
+export interface ActTravel {
+    /** How far the way bows out, of its length. */
+    bend?: number;
+    /** Seconds, at least and at most. */
+    least?: number;
+    most?: number;
+    trail?: "line" | "shadow" | "both" | "none";
+    /** Seconds of the way that stay, and the line's width at the pointer. */
+    lasts?: number;
+    width?: number;
+}
+/** A kind of act ("set", "move", …), an operation or a family of them ("align.run", "align.*"), each for anyone, a role
+ *  ("set@reviewer") or a participant ("set:agent:ada"); `travel`: how pointers go between acts. */
+export interface Acts {
+    travel?: ActTravel | "straight";
+    [of: string]: ActMotion | ActTravel | "straight" | undefined;
+}
+/** `export default defineActs({ travel: { trail: "both" }, set: { pieces: [{ draw: "frame", play: "flash" }] } })`: a
+ *  project's `data/<name>.acts.xdef.ts`, put over the theme's and the plugins'. */
+export declare function defineActs(acts: Acts): Defined<"acts">;
 // ── what a world is made of (meng.matter) ─────────────────────────────
 
 /** How a material is held together: what moves it, and what `phase == liquid` in a law compares. */

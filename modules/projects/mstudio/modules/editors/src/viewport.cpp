@@ -10,6 +10,7 @@ import meng.agent;
 import mlibs.json;
 import omui.ui.base;
 import omui.ui.viewport;
+import mlibs.quote;
 
 namespace mstudio::editors {
 
@@ -108,7 +109,7 @@ omui::Element viewport(Studio& studio, const Area& area) {
         double time = 0;
         if (const auto state = studio.states.peek().find(area_id); state != studio.states.peek().end())
             if (auto parsed = mlibs::json::Document::parse(state->second, "state")) time = parsed->root()["time"].number().value_or(0);
-        const auto reply = studio.ask(std::format(R"({{"op":"space","subject":{},"of":{},"time":{},"dimensions":3}})", mlibs::json::quote(domain), mlibs::json::quote(of), time));
+        const auto reply = studio.ask(std::format(R"({{"op":"space","subject":{},"of":{},"time":{},"dimensions":3}})", mlibs::quote::json(domain), mlibs::quote::json(of), time));
         auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "space");
         if (!reply.done || !parsed) {
             say(reply.text.empty() ? words("properties.error") : reply.text, "error");
@@ -163,8 +164,8 @@ omui::Element viewport(Studio& studio, const Area& area) {
             const std::string object = item && item->type() == omui::Value::Type::text ? std::string(item->as_string()) : std::string();
             const auto found = shown->find(object.starts_with("object.") ? std::string_view(object).substr(7) : std::string_view(object));
             if (found == shown->end()) return;
-            (void)studio.ask(std::format(R"({{"op":"claim","subject":{},"at":{},"intent":"moving it","seconds":{}}})", mlibs::json::quote(domain),
-                                         mlibs::json::quote(found->second.address), meng::agent::Claims::gesture_seconds));
+            (void)studio.ask(std::format(R"({{"op":"claim","subject":{},"at":{},"intent":"moving it","seconds":{}}})", mlibs::quote::json(domain),
+                                         mlibs::quote::json(found->second.address), meng::agent::Claims::gesture_seconds));
         });
         // An edit made: the node's place, turn and size written by their properties' requests, in one transaction.
         view.on("edited", [&studio, domain, world = of, shown](const omui::Value& event) {
@@ -195,9 +196,9 @@ omui::Element viewport(Studio& studio, const Area& area) {
                     parts += ",\"size\":" + json_numbers(real);
                 }
                 if (!parts.empty())
-                    (void)studio.ask(std::format(R"({{"op":"place","subject":{},"of":{},"at":{}{}}})", mlibs::json::quote(domain), mlibs::json::quote(world),
-                                                 mlibs::json::quote(was.address), parts));
-                (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{}}})", mlibs::json::quote(domain), mlibs::json::quote(was.address)));
+                    (void)studio.ask(std::format(R"({{"op":"place","subject":{},"of":{},"at":{}{}}})", mlibs::quote::json(domain), mlibs::quote::json(world),
+                                                 mlibs::quote::json(was.address), parts));
+                (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(was.address)));
             }
         });
         // The pointer over an object is the person's pointer at its node (`point`), for the others to see.
@@ -206,15 +207,15 @@ omui::Element viewport(Studio& studio, const Area& area) {
             const std::string object = item && item->type() == omui::Value::Type::text ? std::string(item->as_string()) : std::string();
             const auto found = shown->find(object.starts_with("object.") ? std::string_view(object).substr(7) : std::string_view(object));
             (void)studio.ask(found == shown->end() ? std::string(R"({"op":"point"})")
-                                                   : std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::json::quote(studio.domain()), mlibs::json::quote(found->second.address)));
+                                                   : std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::quote::json(studio.domain()), mlibs::quote::json(found->second.address)));
         });
         // A press on a pixel: the node that drew it is the person's selection (the background: none).
         view.on("picked", [&studio, shown](const omui::Value& event) {
             const omui::Value* item = event.get("item");
             const std::string object = item && item->type() == omui::Value::Type::text ? std::string(item->as_string()) : std::string();
             const auto found = shown->find(object.starts_with("object.") ? std::string_view(object).substr(7) : std::string_view(object));
-            (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::json::quote(studio.domain()),
-                                         found == shown->end() ? std::string() : mlibs::json::quote(found->second.address)));
+            (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::quote::json(studio.domain()),
+                                         found == shown->end() ? std::string() : mlibs::quote::json(found->second.address)));
         });
         out.push_back(omui::box({.id = std::format("viewport.{}.frame", id_of(area_id)), .min_height = 160, .grow = 1}, {std::move(view)}));
         return out;

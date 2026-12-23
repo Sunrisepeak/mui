@@ -4,6 +4,7 @@ module mlibs.crypto;
 
 import std;
 import mcpplibs.mwrap.libsodium;
+import mlibs.ascii;
 
 namespace mlibs::crypto {
 
@@ -41,21 +42,12 @@ std::string to_hex(std::span<const std::uint8_t> bytes) {
 }
 
 Result<std::vector<std::uint8_t>> from_hex(std::string_view text) {
-    const auto digit = [](char each) -> int {
-        if (each >= '0' && each <= '9')
-            return each - '0';
-        if (each >= 'a' && each <= 'f')
-            return each - 'a' + 10;
-        if (each >= 'A' && each <= 'F')
-            return each - 'A' + 10;
-        return -1;
-    };
     if (text.size() % 2 != 0)
         return std::unexpected(error(Error::Code::malformed,
                                      std::format("hex of odd length ({} digits)", text.size())));
     std::vector<std::uint8_t> out(text.size() / 2);
     for (std::size_t at = 0; at < out.size(); ++at) {
-        const int high = digit(text[2 * at]), low = digit(text[2 * at + 1]);
+        const int high = mlibs::ascii::hex_value(text[2 * at]), low = mlibs::ascii::hex_value(text[2 * at + 1]);
         if (high < 0 || low < 0)
             return std::unexpected(
                 error(Error::Code::malformed,

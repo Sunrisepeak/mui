@@ -596,16 +596,23 @@ namespace meng::agent {
     std::string address, label;
     double start = 0, end = 0;
     std::string write;
+    std::string starts{…}, moves{…};
+    std::string row{…};
   };
   struct TimeMarker {
     std::string name;
     double time = 0;
+    std::string address{…}, row{…};
+  };
+  struct TimeRow {
+    std::string address, label, kind;
   };
   struct DesignTime {
     double duration = 0;
     double rate = 60;
     std::vector<TimeMarker> markers;
     std::vector<TimeSpan> spans;
+    std::vector<TimeRow> rows{…};
   };
   inline constexpr std::string_view rgba8 = "image/x-rgba8";
   struct DesignBox {
@@ -1281,8 +1288,10 @@ namespace meng::agent {
     double at = 0;
     openas::Actor by{…};
     std::string op, request;
+    std::optional<Act> act;
     std::uint64_t fact = 0;
     FileStates files;
+    [[nodiscard]] bool by_others() const noexcept;
   };
   struct Requests {
     bool recorded = false;

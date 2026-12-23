@@ -36,11 +36,8 @@ std::optional<std::filesystem::path> workspace_of(const std::filesystem::path& p
     auto here = std::filesystem::absolute(path, error).lexically_normal();
     if (!std::filesystem::is_directory(here, error)) here = here.parent_path();
     for (; !here.empty(); here = here.parent_path()) {
-        std::ifstream in(here / "mcpp.toml", std::ios::binary);
-        if (in) {
-            const std::string text{std::istreambuf_iterator<char>(in), {}};
-            if (text.starts_with("[workspace]") || text.contains("\n[workspace]")) return here;
-        }
+        const auto text = mcpplibs::os::fs::read(here / "mcpp.toml");
+        if (text && (text->starts_with("[workspace]") || text->contains("\n[workspace]"))) return here;
         if (here == here.parent_path()) break;
     }
     return std::nullopt;
@@ -366,8 +363,7 @@ std::vector<Problem> check(const std::filesystem::path& root, const Registry& re
         }
         if (name.extension == "json") {
             // A snapshot (`{"<kind>": value}`) names its format: the reader's first check, held for committed files too.
-            std::ifstream in(file, std::ios::binary);
-            const std::string text{std::istreambuf_iterator<char>(in), {}};
+            const std::string text = mcpplibs::os::fs::read(file).value_or("");
             // A document in its owner's own shape that already says `$format` says it right too.
             const auto document = mlibs::json::Document::parse(text, relative);
             if (!document || !document->root().is_object()) continue;
@@ -383,15 +379,14 @@ std::vector<Problem> check(const std::filesystem::path& root, const Registry& re
         // A module with a committed snapshot beside it: the snapshot is what the module says now.
         auto sibling = file;
         sibling.replace_extension(".json");
-        std::ifstream in(sibling, std::ios::binary);
-        if (!in) continue;
-        const std::string committed{std::istreambuf_iterator<char>(in), {}};
+        const auto committed = mcpplibs::os::fs::read(sibling);
+        if (!committed) continue;
         auto made = snapshot(file, registry);
         if (!made) {
             problems.push_back({relative, made.error().text()});
             continue;
         }
-        if (*made != committed)
+        if (*made != *committed)
             problems.push_back({mcpplibs::os::fs::generic_utf8(sibling.lexically_relative(root)),
                                 std::format("is not what {} evaluates to now: `xdef snapshot {} --write`", mcpplibs::os::fs::utf8(file.filename()), relative)});
     }
@@ -456,14 +451,13 @@ Migration migrate(const std::filesystem::path& root, const Registry& registry, b
         const auto extension = mcpplibs::os::fs::utf8(file.extension());
         const bool note = extension == ".md" && std::ranges::any_of(notes, [&](const std::string& prefix) { return relative.starts_with(prefix); });
         if (!note && std::ranges::contains(text_extensions, extension)) {
-            std::ifstream in(file, std::ios::binary);
-            const std::string text{std::istreambuf_iterator<char>(in), {}};
+            const std::string text = mcpplibs::os::fs::read(file).value_or("");
             std::size_t count = 0;
             if (!text.contains('\0'))
                 if (auto changed = rewritten(text, count); count) {
                     migration.edited.push_back(relative);
                     migration.replacements += count;
-                    if (write) std::ofstream(file, std::ios::binary) << changed;
+                    if (write) (void)mcpplibs::os::fs::write(file, changed);
                 }
         }
         const auto name = parse_name(mcpplibs::os::fs::utf8(file.filename()));

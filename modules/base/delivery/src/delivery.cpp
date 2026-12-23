@@ -2,31 +2,11 @@ module mlibs.delivery;
 
 import std;
 import mcpplibs.os;
+import mlibs.quote;
 
 namespace mlibs::delivery {
 
 namespace {
-
-std::string generic(const std::filesystem::path& path) {
-    const std::u8string text = path.generic_u8string();
-    return {reinterpret_cast<const char*>(text.data()), text.size()};
-}
-
-std::string json_text(std::string_view text) {
-    std::string out = "\"";
-    for (const char c : text) {
-        switch (c) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\t': out += "\\t"; break;
-            default:
-                if (static_cast<unsigned char>(c) < 0x20) out += std::format("\\u{:04x}", static_cast<unsigned>(c));
-                else out += c;
-        }
-    }
-    return out + "\"";
-}
 
 std::uintmax_t measured(const File& file, Measure measure) { return measure == Measure::bytes ? file.bytes : measure == Measure::gzip ? file.gzip : file.sent(); }
 
@@ -106,7 +86,7 @@ std::expected<Manifest, std::string> measure(const std::filesystem::path& direct
         if (!entry.is_regular_file()) continue;
         const auto bytes = mcpplibs::os::fs::read(entry.path());
         if (!bytes) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::utf8(entry.path()), bytes.error().message()));
-        files.push_back(measured(generic(entry.path().lexically_relative(directory)), *bytes));
+        files.push_back(measured(mcpplibs::os::fs::generic_utf8(entry.path().lexically_relative(directory)), *bytes));
     }
     if (error) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::utf8(directory), error.message()));
     return held(std::move(files), budgets);
@@ -118,13 +98,13 @@ std::string to_json(const Manifest& manifest) {
     for (std::size_t at = 0; at < manifest.verdicts.size(); ++at) {
         const Verdict& verdict = manifest.verdicts[at];
         out += std::format("{}{{\"name\":{},\"pattern\":{},\"measure\":\"{}\",\"over\":\"{}\",\"most\":{},\"found\":{},\"where\":{},\"files\":{},\"within\":{}}}", at ? "," : "",
-                           json_text(verdict.budget.name), json_text(verdict.budget.pattern), name(verdict.budget.measure), name(verdict.budget.over), verdict.budget.most, verdict.found,
-                           json_text(verdict.where), verdict.files, verdict.within);
+                           mlibs::quote::json(verdict.budget.name), mlibs::quote::json(verdict.budget.pattern), name(verdict.budget.measure), name(verdict.budget.over), verdict.budget.most, verdict.found,
+                           mlibs::quote::json(verdict.where), verdict.files, verdict.within);
     }
     out += "],\"files\":[";
     for (std::size_t at = 0; at < manifest.files.size(); ++at) {
         const File& file = manifest.files[at];
-        out += std::format("{}{{\"path\":{},\"bytes\":{},\"gzip\":{},\"compressed\":{}}}", at ? "," : "", json_text(file.path), file.bytes, file.gzip, file.compressed);
+        out += std::format("{}{{\"path\":{},\"bytes\":{},\"gzip\":{},\"compressed\":{}}}", at ? "," : "", mlibs::quote::json(file.path), file.bytes, file.gzip, file.compressed);
     }
     return out + "]}\n";
 }

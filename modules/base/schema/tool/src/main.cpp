@@ -8,11 +8,6 @@ import mlibs.schema.tool;
 
 namespace {
 
-std::string read(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), {}};
-}
-
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -39,7 +34,7 @@ int main(int argc, char** argv) {
     std::size_t stale = 0;
     const auto files = mlibs::schema::tool::outputs(*schema, file);
     for (const auto& [path, text] : files) {
-        if (read(path) == text) continue;
+        if (mcpplibs::os::fs::read(path).value_or("") == text) continue;
         ++stale;
         if (check) {
             std::println(std::cerr, "{} is out of date", mcpplibs::os::fs::utf8(path));

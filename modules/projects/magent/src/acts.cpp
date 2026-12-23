@@ -3,6 +3,7 @@ module meng.agent;
 
 import std;
 import openas;
+import mlibs.json;
 
 namespace meng::agent {
 
@@ -80,8 +81,13 @@ const Act* Acts::of_batch(std::uint64_t batch) const noexcept {
 }
 
 std::string json_of(const Act& act) {
-    std::string out = std::format(R"({{"act":{},"by":{},"kind":"{}","operation":{},"at":{:.3f})", act.number, json_text(act.actor), act_kind_name(act.kind), json_text(act.operation), act.at);
-    if (act.ended >= 0) out += std::format(",\"ended\":{:.3f}", act.ended);
+    std::string out = std::format(R"({{"act":{},"by":{},"at":{:.3f},)", act.number, json_text(act.actor), act.at);
+    if (act.ended >= 0) out += std::format("\"ended\":{:.3f},", act.ended);
+    return out + what_of(act).substr(1);
+}
+
+std::string what_of(const Act& act) {
+    std::string out = std::format(R"({{"kind":"{}","operation":{})", act_kind_name(act.kind), json_text(act.operation));
     if (!act.targets.empty()) {
         out += ",\"targets\":[";
         for (std::size_t index = 0; index < act.targets.size(); ++index)
@@ -104,6 +110,28 @@ std::string json_of(const Act& act) {
     if (act.batch) out += std::format(",\"batch\":{}", act.batch);
     if (act.undoes) out += std::format(",\"undoes\":{}", act.undoes);
     return out + "}";
+}
+
+std::expected<Act, std::string> read_what(std::string_view json) {
+    const auto parsed = mlibs::json::Document::parse(json, "act");
+    const auto root = parsed ? parsed->root() : mlibs::json::Node{};
+    const auto kind = parse_act_kind(root["kind"].text().value_or(""));
+    if (!kind) {
+        std::string kinds;
+        for (const std::string_view name : kind_names) kinds += std::format("{}{}", kinds.empty() ? "" : ", ", name);
+        return std::unexpected(std::format("`act` is what it was: its `kind` ({}), its `operation`, its `targets`", kinds));
+    }
+    const auto text = [](const mlibs::json::Node& node) { return std::string(node.text().value_or("")); };
+    Act out;
+    out.kind = *kind, out.operation = text(root["operation"]), out.property = text(root["property"]);
+    for (const auto& target : root["targets"].items()) out.targets.push_back({text(target["subject"]), text(target["at"])});
+    for (const auto& value : root["place"].items())
+        if (const auto at = value.number(); at && out.place.count < out.place.at.size()) out.place.at[out.place.count++] = *at;
+    if (const auto time = root["time"].number()) out.time = *time;
+    if (const auto before = root["before"]) out.before = before.dump();
+    if (const auto after = root["after"]) out.after = after.dump();
+    out.intent = text(root["intent"]), out.code = text(root["code"]), out.text = text(root["text"]);
+    return out;
 }
 
 }  // namespace meng::agent

@@ -4,6 +4,7 @@
 module mlibs.text.harfbuzz;
 
 import std;
+import mcpplibs.os;
 import mlibs.compose;
 import mlibs.text;
 import mcpplibs.mwrap.harfbuzz;
@@ -13,13 +14,6 @@ using namespace mcpplibs::mwrap::harfbuzz::macros;
 namespace mlibs::text::harfbuzz {
 
 namespace {
-
-// UTF-8 text of a path (generic separators), never through the process's code page: std::filesystem::path::string()
-// throws on Windows for a name the ANSI code page cannot spell (lint rule `paths`).
-std::string generic_utf8(const std::filesystem::path& p) {
-    const std::u8string u = p.generic_u8string();
-    return std::string(reinterpret_cast<const char*>(u.data()), u.size());
-}
 
 // A file's bytes, read at once (its size asked first: a byte at a time through a stream cost three times the
 // file in allocations and most of a program's start).
@@ -216,13 +210,13 @@ std::expected<ShaperFaceMade, std::string> from_file(const std::filesystem::path
     Tables tables(file);
     if (tables.entries.empty()) {
         std::error_code ec;
-        if (!std::filesystem::is_regular_file(file, ec)) return std::unexpected(std::format("cannot read {}", generic_utf8(file)));
-        return std::unexpected(std::format("{}: not a font (no table directory)", generic_utf8(file)));
+        if (!std::filesystem::is_regular_file(file, ec)) return std::unexpected(std::format("cannot read {}", mcpplibs::os::fs::generic_utf8(file)));
+        return std::unexpected(std::format("{}: not a font (no table directory)", mcpplibs::os::fs::generic_utf8(file)));
     }
     hb_face_t* described = hb_face_create_for_tables(&Tables::table, &tables, nullptr);
     auto info = describe(described);
     hb_face_destroy(described);
-    if (!info) return std::unexpected(std::format("{}: not a font (no glyphs)", generic_utf8(file)));
+    if (!info) return std::unexpected(std::format("{}: not a font (no glyphs)", mcpplibs::os::fs::generic_utf8(file)));
     return ShaperFaceMade{std::move(*info), std::make_unique<Face>(file)};
 }
 

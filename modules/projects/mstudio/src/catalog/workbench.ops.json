@@ -119,11 +119,11 @@
     {"name": "workbench.save", "description": "Write what is not saved yet now, without waiting for its turn; answers as `workbench.saved` does (a page's store finishes a little later: ask it again)", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "none needed: what was edited is taken back by `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.save"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
-    {"name": "workbench.settings.get", "description": "The settings: each plugin's typed settings with their values (`<plugin>.<name>`)", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
+    {"name": "workbench.settings.get", "description": "The settings, typed, with their values and defaults: the workbench's own, how others' work is shown (`participants.shown`, `.pace`, `.acts`), and each plugin's (`<plugin>.<name>`)", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": []}},
     {"name": "workbench.settings.set", "description": "Set a setting to a value of its type", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
-     "examples": [{"op":"workbench.settings.set","name":"animation.timeline.snap","value":0.0333}],
-     "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "<plugin>.<setting>"}, "value": {}}, "required": ["name", "value"]}}
+     "examples": [{"op":"workbench.settings.set","name":"participants.shown","value":"pointer"}, {"op":"workbench.settings.set","name":"participants.acts","value":{"travel":{"trail":"shadow"}}}],
+     "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "a setting as workbench.settings.get names it"}, "value": {}}, "required": ["name", "value"]}}
   ],
   "tiers": [],
   "tasks": [

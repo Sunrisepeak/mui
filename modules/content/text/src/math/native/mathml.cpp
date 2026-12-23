@@ -4,14 +4,12 @@
 module mlibs.text.math;
 
 import std;
-import mlibs.blank;
 import mcpplibs.mwrap.pugixml;
+import mlibs.ascii;
 
 namespace mlibs::text::math {
 
 namespace {
-
-using mlibs::blank::trimmed;
 
 mathml::Element element_of(pugi::xml_node node) {
     mathml::Element out;
@@ -25,7 +23,7 @@ mathml::Element element_of(pugi::xml_node node) {
         if (child.type() == pugi::node_element) out.children.push_back(element_of(child));
         else if (child.type() == pugi::node_pcdata || child.type() == pugi::node_cdata) text += child.value();
     }
-    out.text = std::string(trimmed(text));
+    out.text = std::string(mlibs::ascii::trimmed(text, " \t\r\n"));
     return out;
 }
 

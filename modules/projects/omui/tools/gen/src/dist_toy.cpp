@@ -8,6 +8,7 @@ import tomlplusplus;
 import omui.lang.ts;
 import mlibs.text.subset;
 import omui.gen.part;
+import mlibs.quote;
 
 namespace omui::gen {
 
@@ -88,31 +89,11 @@ std::optional<fs::path> text_fonts(const fs::path& graph) {
     return std::nullopt;
 }
 
-std::string escape_html(std::string_view s) {
-    std::string out;
-    for (const char c : s) {
-        switch (c) {
-            case '&': out += "&amp;"; break;
-            case '<': out += "&lt;"; break;
-            case '>': out += "&gt;"; break;
-            case '"': out += "&quot;"; break;
-            default: out += c;
-        }
-    }
-    return out;
-}
-
 std::string js_string(std::string_view s) {
-    std::string out = "\"";
-    for (const char c : s) {
-        if (c == '"' || c == '\\') out += '\\';
-        if (c == '<') {
-            out += "\\u003c";  // never `</script>` inside the page's script
-            continue;
-        }
-        out += c;
-    }
-    return out + "\"";
+    std::string out = mlibs::quote::json(s);
+    // Never `</script>` inside the page's script: `<` by its code.
+    for (std::size_t at = out.find('<'); at != std::string::npos; at = out.find('<', at)) out.replace(at, 1, "\\u003c");
+    return out;
 }
 
 // The document's place in a page: over the canvas until the program has presented, then put aside.
@@ -172,12 +153,12 @@ std::string page(const ToyPackage& p, std::string_view js, std::string_view wasm
     // A document's page is a reader's to zoom; an application's canvas is not.
     html += p.world ? "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n"
                     : "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover\">\n";
-    html += std::format("<title>{}</title>\n", escape_html(p.title.empty() ? p.target : p.title));
+    html += std::format("<title>{}</title>\n", mlibs::quote::xml(p.title.empty() ? p.target : p.title));
     html += std::format(
         "<style>html,body{{margin:0;height:100%;overflow:hidden;background:{0};touch-action:none;-webkit-user-select:none;user-select:none}}"
         "#canvas{{display:block;width:100vw;height:100vh;outline:none}}"
         "#status{{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#888;font:14px system-ui,sans-serif;pointer-events:none}}</style>\n",
-        escape_html(p.background));
+        mlibs::quote::xml(p.background));
     // The page's faces by name (omui-<file's letters and digits>): what a document with a look sets its text in
     // (omui.semantic's font_key). A face is fetched only where an element uses it.
     if (!p.world) {
@@ -187,13 +168,13 @@ std::string page(const ToyPackage& p, std::string_view js, std::string_view wasm
             for (const char c : name.substr(0, name.rfind('.')))
                 if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z')) key += c;
                 else if (c >= 'A' && c <= 'Z') key += static_cast<char>(c - 'A' + 'a');
-            faces += std::format("@font-face{{font-family:'{}';src:url('{}');font-weight:1 1000;font-display:swap}}", key, escape_html(file));
+            faces += std::format("@font-face{{font-family:'{}';src:url('{}');font-weight:1 1000;font-display:swap}}", key, mlibs::quote::xml(file));
         }
         if (!faces.empty()) html += std::format("<style data-omui=\"faces\">{}</style>\n", faces);
     }
     // A page whose program follows the person's preference for a dark appearance is dark from its first paint.
     if (!p.background_dark.empty())
-        html += std::format("<style>@media (prefers-color-scheme:dark){{html,body{{color-scheme:dark;background:{}}}}}</style>\n", escape_html(p.background_dark));
+        html += std::format("<style>@media (prefers-color-scheme:dark){{html,body{{color-scheme:dark;background:{}}}}}</style>\n", mlibs::quote::xml(p.background_dark));
     // Toy's SDK (window.toy): Bilibili's own script, loaded by the page itself (Toy's guide).
     if (p.sdk) html += "<script src=\"//s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js\"></script>\n";
     // A world's page waits for its document: where it goes, how it is set (by its look), and what its head says more.
@@ -1347,15 +1328,15 @@ std::expected<ToyReport, std::string> adopt_document(const ToyDocument& document
     std::string title;
     if (const auto from = html.find("<title>"), to = html.find("</title>"); from != std::string::npos && to != std::string::npos && from < to)
         title = html.substr(from + 7, to - from - 7);  // escaped already
-    if (!document.description.empty()) meta += std::format("<meta name=\"description\" content=\"{}\">\n", escape_html(document.description));
-    if (!document.canonical.empty()) meta += std::format("<link rel=\"canonical\" href=\"{}\">\n", escape_html(document.canonical));
+    if (!document.description.empty()) meta += std::format("<meta name=\"description\" content=\"{}\">\n", mlibs::quote::xml(document.description));
+    if (!document.canonical.empty()) meta += std::format("<link rel=\"canonical\" href=\"{}\">\n", mlibs::quote::xml(document.canonical));
     for (const auto& [lang, address] : document.alternates)
-        meta += std::format("<link rel=\"alternate\" hreflang=\"{}\" href=\"{}\">\n", escape_html(lang), escape_html(address));
+        meta += std::format("<link rel=\"alternate\" hreflang=\"{}\" href=\"{}\">\n", mlibs::quote::xml(lang), mlibs::quote::xml(address));
     meta += "<meta property=\"og:type\" content=\"website\">\n";
     if (!title.empty()) meta += std::format("<meta property=\"og:title\" content=\"{}\">\n", title);
-    if (!document.description.empty()) meta += std::format("<meta property=\"og:description\" content=\"{}\">\n", escape_html(document.description));
-    if (!document.canonical.empty()) meta += std::format("<meta property=\"og:url\" content=\"{}\">\n", escape_html(document.canonical));
-    if (!document.image.empty()) meta += std::format("<meta property=\"og:image\" content=\"{}\">\n", escape_html(document.image));
+    if (!document.description.empty()) meta += std::format("<meta property=\"og:description\" content=\"{}\">\n", mlibs::quote::xml(document.description));
+    if (!document.canonical.empty()) meta += std::format("<meta property=\"og:url\" content=\"{}\">\n", mlibs::quote::xml(document.canonical));
+    if (!document.image.empty()) meta += std::format("<meta property=\"og:image\" content=\"{}\">\n", mlibs::quote::xml(document.image));
     meta += std::format("<meta name=\"twitter:card\" content=\"{}\">\n", document.image.empty() ? "summary" : "summary_large_image");
     // Over the canvas's place until it steps aside; a document's own scrolling, selection and touch.
     // How the document is set: by its look where it has one — every box as its node's, the window's box its
@@ -1385,7 +1366,7 @@ std::expected<ToyReport, std::string> adopt_document(const ToyDocument& document
         constexpr std::string_view opening = "<html lang=\"";
         if (const auto at = html.find(opening); at != std::string::npos) {
             const auto end = html.find('"', at + opening.size());
-            html.replace(at + opening.size(), end - at - opening.size(), escape_html(lang));
+            html.replace(at + opening.size(), end - at - opening.size(), mlibs::quote::xml(lang));
         }
     }
     if (auto w = write(index_file, html); !w) return std::unexpected(w.error());

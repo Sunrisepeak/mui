@@ -36,6 +36,7 @@ platform = "openkal-platform@0.33.3"
 
 [dependencies]
 mcpplibs.os = "0.4.21"
+mlibs.utils = { path = "../utils" }
 
 [dev-dependencies]
 # Tests are mtest's (D-147).

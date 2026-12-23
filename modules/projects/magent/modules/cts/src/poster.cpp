@@ -466,15 +466,19 @@ std::expected<std::vector<DesignProperty>, std::string> Poster::properties(std::
 std::expected<DesignTime, std::string> Poster::time(std::string_view at) {
     if (!at.empty() && !find(*state_, at).layer) return std::unexpected(std::format("no node is at `{}`", at));
     DesignTime out{.duration = state_->duration, .rate = 60, .markers = {}, .spans = {}};
-    for (const Layer& layer : state_->layers)
+    for (const Layer& layer : state_->layers) {
+        out.rows.push_back({.address = layer.id, .label = layer.id, .kind = "layer"});
         for (const Shape& shape : layer.shapes) {
             const std::string address = std::format("{}/{}", layer.id, shape.id);
             out.spans.push_back({.address = address,
                                  .label = shape.id,
                                  .start = std::min(shape.start, state_->duration),
                                  .end = std::min(shape.start + shape.length, state_->duration),
-                                 .write = write_of(address, "length")});
+                                 .write = write_of(address, "length"),
+                                 .moves = write_of(address, "start"),
+                                 .row = layer.id});
         }
+    }
     return out;
 }
 

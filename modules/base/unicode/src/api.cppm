@@ -25,7 +25,6 @@ struct Decoded {
 [[nodiscard]] Decoded decode(std::string_view text, std::size_t offset) noexcept;
 // The offset of the code point before `offset` (which must be > 0).
 [[nodiscard]] std::size_t previous(std::string_view text, std::size_t offset) noexcept;
-void append_utf8(std::string& out, char32_t cp);
 [[nodiscard]] std::u32string to_utf32(std::string_view text);
 
 // Properties.

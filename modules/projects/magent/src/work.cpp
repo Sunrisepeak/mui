@@ -2,6 +2,7 @@
 module meng.agent;
 
 import std;
+import mlibs.quote;
 import openas;
 import mcpplibs.os;
 import mlibs.hash;
@@ -34,7 +35,7 @@ FileStates changed_between(const FileStates& before, const FileStates& now) {
 
 std::string states_json(const FileStates& files) {
     std::string out = "{";
-    for (const auto& [path, hash] : files) out += std::format("{}{}:{}", out.size() > 1 ? "," : "", mlibs::json::quote(path), mlibs::json::quote(hash));
+    for (const auto& [path, hash] : files) out += std::format("{}{}:{}", out.size() > 1 ? "," : "", mlibs::quote::json(path), mlibs::quote::json(hash));
     return out + "}";
 }
 
@@ -55,7 +56,7 @@ std::expected<FileStates, std::string> read_states(const mlibs::json::Node& node
 }
 
 std::expected<Requested, std::string> read_step(const mlibs::json::Node& entry, bool recorded) {
-    constexpr std::string_view form = "{ at: seconds from the start, as: \"person:…\" or \"agent:…\", request: { op, … } }";
+    constexpr std::string_view form = "{ at: seconds from the start, as: \"person:…\" or \"agent:…\", request: { op, … } } (or `act: { kind, … }`, told and not asked)";
     Requested out;
     const auto at = entry["at"].number();
     if (!at || *at < 0) return std::unexpected(std::string(form));
@@ -64,15 +65,21 @@ std::expected<Requested, std::string> read_step(const mlibs::json::Node& entry, 
     if (!files) return std::unexpected(files.error());
     out.files = std::move(*files);
     out.fact = static_cast<std::uint64_t>(std::max<std::int64_t>(0, entry["fact"].integer().value_or(0)));
-    if (recorded && !entry["request"] && !entry["as"] && !out.files.empty()) return out;  // another program's write
+    if (recorded && !entry["request"] && !entry["act"] && !entry["as"] && !out.files.empty()) return out;  // another program's write
     const auto who = entry["as"].text();
     const auto op = entry["request"]["op"].text();
     const std::size_t known = 3 + (recorded ? static_cast<std::size_t>(static_cast<bool>(entry["fact"])) + static_cast<std::size_t>(static_cast<bool>(entry["files"])) : 0);
-    if (!who || !op || entry.size() != known) return std::unexpected(std::string(form));
+    if (!who || (!op && !entry["act"]) || entry.size() != known) return std::unexpected(std::string(form));
     const auto actor = openas::parse(*who);
     if (!actor || (actor->kind != openas::Kind::person && actor->kind != openas::Kind::agent))
         return std::unexpected(std::format("`as` is a person or an agent as openas writes one (person:ana, agent:ada), not `{}`", *who));
     out.by = *actor;
+    if (!op) {
+        auto act = read_what(entry["act"].dump());
+        if (!act) return std::unexpected(act.error());
+        out.act = std::move(*act), out.act->actor = openas::short_form(out.by), out.op = out.act->operation;
+        return out;
+    }
     out.op = std::string(*op);
     out.request = entry["request"].dump();
     return out;
@@ -184,16 +191,17 @@ struct Recorder::State {
             if (!reading && !options.watched) outside(act.at);
             return;
         }
-        // What changed nothing is no step of it: a request refused or waiting, a pure reading.
-        if (act.kind == ActKind::refuse || act.kind == ActKind::ask || act.kind == ActKind::look) return;
         if (act.kind == ActKind::point && act.actor.starts_with("person") && !options.persons_pointer) return;
         if (options.view) {
             const Act* undone = act.undoes ? acts->of_batch(act.undoes) : nullptr;
             if (options.view(act) || (undone && options.view(*undone))) return;
         }
-        const FileStates changed = reading ? FileStates{} : changes();
         last = std::max(last, act.ended);
-        std::string written = std::format("{{\"at\":{:.3f},\"as\":{},\"request\":{}", last, mlibs::json::quote(act.actor), act.request);
+        // What changed nothing is not done again when the record is played: kept as the act it was.
+        if (act.kind == ActKind::look || act.kind == ActKind::refuse || act.kind == ActKind::ask || act.operation == "approve")
+            return line(std::format("{{\"at\":{:.3f},\"as\":{},\"act\":{}}}", last, mlibs::quote::json(act.actor), what_of(act)));
+        const FileStates changed = reading ? FileStates{} : changes();
+        std::string written = std::format("{{\"at\":{:.3f},\"as\":{},\"request\":{}", last, mlibs::quote::json(act.actor), act.request);
         if (act.fact) written += std::format(",\"fact\":{}", act.fact);
         if (!changed.empty()) written += std::format(",\"files\":{}", states_json(changed));
         line(written + "}");
@@ -214,7 +222,7 @@ std::expected<std::unique_ptr<Recorder>, std::string> Recorder::start(std::share
     if (!state->out) return std::unexpected(std::format("`{}` cannot be written", os::fs::utf8(state->file)));
     state->texts = options.texts();
     for (const auto& [path, content] : state->texts) state->of_start.insert(path);
-    state->line(std::format(R"({{"$format":"requests@1","work":{{"began":{},"files":{}}}}})", mlibs::json::quote(options.began), states_json(states_of(state->texts))));
+    state->line(std::format(R"({{"$format":"requests@1","work":{{"began":{},"files":{}}}}})", mlibs::quote::json(options.began), states_json(states_of(state->texts))));
     state->options = std::move(options);
     state->acts = std::move(acts);
     State* const raw = state.get();
@@ -274,7 +282,8 @@ std::expected<void, Differs> replayed(const Requests& record, const std::filesys
         if (const auto put = copy.put(*back); !put) return std::unexpected(Differs{0, {}, put.error()});
     for (std::size_t index = 0; index < record.requests.size(); ++index) {
         const Requested& step = record.requests[index];
-        if (step.request.empty()) {
+        if (step.act) continue;
+        if (step.by_others()) {
             const auto written = written_by_others(step, objects);
             if (!written) return std::unexpected(Differs{index, {}, written.error()});
             if (const auto put = copy.put(*written); !put) return std::unexpected(Differs{index, {}, put.error()});

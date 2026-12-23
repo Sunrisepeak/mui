@@ -8,22 +8,9 @@ import std;
 import :arithmetic;
 import mlibs.error;
 import mlibs.trace;
+import mlibs.quote;
 
 namespace meng::matter {
-namespace {
-
-[[nodiscard]] std::string json_text(std::string_view text) {
-    std::string out = "\"";
-    for (const char letter : text) {
-        if (letter == '"' || letter == '\\') out += '\\', out += letter;
-        else if (letter == '\n') out += "\\n";
-        else if (static_cast<unsigned char>(letter) < 0x20) out += std::format("\\u{:04x}", static_cast<unsigned>(letter));
-        else out += letter;
-    }
-    return out + "\"";
-}
-
-}  // namespace
 
 std::vector<std::uint32_t> Program::fresh(std::size_t instances, MaterialId material) const {
     std::vector<std::uint32_t> state(values(instances));
@@ -307,8 +294,8 @@ std::string Program::describe() const {
     std::string out = "{\"columns\":[";
     for (std::size_t index = 0; index < columns_.size(); ++index) {
         const Column& column = columns_[index];
-        out += std::format("{}{{\"name\":{},\"kind\":\"{}\",\"unit\":{},\"doc\":{}", index ? "," : "", json_text(column.name),
-                           column.kind == ColumnKind::number ? "number" : column.kind == ColumnKind::phase ? "phase" : "material", json_text(column.unit), json_text(column.doc));
+        out += std::format("{}{{\"name\":{},\"kind\":\"{}\",\"unit\":{},\"doc\":{}", index ? "," : "", mlibs::quote::json(column.name),
+                           column.kind == ColumnKind::number ? "number" : column.kind == ColumnKind::phase ? "phase" : "material", mlibs::quote::json(column.unit), mlibs::quote::json(column.doc));
         if (column.kind == ColumnKind::number) out += std::format(",\"least\":{},\"most\":{},\"fraction\":{}", column.least, column.most, column.fraction);
         if (column.extensive) out += ",\"extensive\":true";
         out += "}";
@@ -316,19 +303,19 @@ std::string Program::describe() const {
     out += "],\"channels\":[";
     for (std::size_t index = 0; index < channels_.size(); ++index) {
         const Channel& channel = channels_[index];
-        out += std::format("{}{{\"name\":{},\"unit\":{},\"doc\":{},\"initial\":{},\"fraction\":{},\"resets\":{}", index ? "," : "", json_text(channel.name), json_text(channel.unit),
-                           json_text(channel.doc), std::ldexp(static_cast<double>(channel.initial), -static_cast<int>(channel.fraction)), channel.fraction, channel.resets);
-        if (channel.from) out += std::format(",\"from\":{}", json_text(columns_[*channel.from].name));
-        if (channel.rise) out += std::format(",\"rise\":{}", json_text(events_[*channel.rise]));
-        if (channel.fall) out += std::format(",\"fall\":{}", json_text(events_[*channel.fall]));
+        out += std::format("{}{{\"name\":{},\"unit\":{},\"doc\":{},\"initial\":{},\"fraction\":{},\"resets\":{}", index ? "," : "", mlibs::quote::json(channel.name), mlibs::quote::json(channel.unit),
+                           mlibs::quote::json(channel.doc), std::ldexp(static_cast<double>(channel.initial), -static_cast<int>(channel.fraction)), channel.fraction, channel.resets);
+        if (channel.from) out += std::format(",\"from\":{}", mlibs::quote::json(columns_[*channel.from].name));
+        if (channel.rise) out += std::format(",\"rise\":{}", mlibs::quote::json(events_[*channel.rise]));
+        if (channel.fall) out += std::format(",\"fall\":{}", mlibs::quote::json(events_[*channel.fall]));
         out += "}";
     }
     out += "],\"materials\":[";
     for (std::size_t row = 0; row < materials_.size(); ++row) {
-        out += std::format("{}{{\"name\":{},\"id\":{}", row ? "," : "", json_text(materials_[row].name), row);
+        out += std::format("{}{{\"name\":{},\"id\":{}", row ? "," : "", mlibs::quote::json(materials_[row].name), row);
         if (!materials_[row].tags.empty()) {
             out += ",\"tags\":[";
-            for (std::size_t tag = 0; tag < materials_[row].tags.size(); ++tag) out += (tag ? "," : "") + json_text(materials_[row].tags[tag]);
+            for (std::size_t tag = 0; tag < materials_[row].tags.size(); ++tag) out += (tag ? "," : "") + mlibs::quote::json(materials_[row].tags[tag]);
             out += "]";
         }
         // What differs from the columns' defaults: the rest is said once, above.
@@ -336,37 +323,37 @@ std::string Program::describe() const {
             const double number = numbers_[row * columns_.size() + column];
             const Column& of = columns_[column];
             if (number == of.initial) continue;
-            if (of.kind == ColumnKind::number) out += std::format(",{}:{}", json_text(of.name), number);
-            else if (of.kind == ColumnKind::phase) out += std::format(",{}:{}", json_text(of.name), json_text(phase_names[static_cast<std::size_t>(number)]));
-            else out += std::format(",{}:{}", json_text(of.name), json_text(materials_[static_cast<std::size_t>(number)].name));
+            if (of.kind == ColumnKind::number) out += std::format(",{}:{}", mlibs::quote::json(of.name), number);
+            else if (of.kind == ColumnKind::phase) out += std::format(",{}:{}", mlibs::quote::json(of.name), mlibs::quote::json(phase_names[static_cast<std::size_t>(number)]));
+            else out += std::format(",{}:{}", mlibs::quote::json(of.name), mlibs::quote::json(materials_[static_cast<std::size_t>(number)].name));
         }
         out += "}";
     }
     out += "],\"laws\":[";
     for (std::size_t index = 0; index < laws_.size(); ++index) {
         const Law& law = laws_[index];
-        out += std::format("{}{{\"name\":{},\"kind\":\"{}\"", index ? "," : "", json_text(law.name), law_kind_names[static_cast<std::size_t>(law.kind)]);
-        if (!law.text.empty()) out += std::format(",\"when\":{}", json_text(law.text));
+        out += std::format("{}{{\"name\":{},\"kind\":\"{}\"", index ? "," : "", mlibs::quote::json(law.name), law_kind_names[static_cast<std::size_t>(law.kind)]);
+        if (!law.text.empty()) out += std::format(",\"when\":{}", mlibs::quote::json(law.text));
         if (law.kind == LawKind::motion) {
             if (law.along) {
-                out += std::format(",\"{}\":{},\"from\":{},\"speed\":{},\"force\":{}", law.up ? "up" : "down", json_text(channels_[*law.along].name), law.from, law.speed, law.force);
-                if (law.scale) out += std::format(",\"by\":{}", json_text(columns_[*law.scale].name));
+                out += std::format(",\"{}\":{},\"from\":{},\"speed\":{},\"force\":{}", law.up ? "up" : "down", mlibs::quote::json(channels_[*law.along].name), law.from, law.speed, law.force);
+                if (law.scale) out += std::format(",\"by\":{}", mlibs::quote::json(columns_[*law.scale].name));
             }
             else out += std::format(",\"toward\":[{},{}],\"accel\":{}", law.toward_x, law.toward_y, law.accel);
         }
         if (law.kind == LawKind::transfer) {
-            out += std::format(",\"transfer\":{},\"share\":\"{} / {}\"", json_text(channels_[law.quantity].name), law.multiply, std::uint64_t{1} << law.shift);
-            if (law.by != none) out += std::format(",\"by\":{}", json_text(columns_[law.by].name));
+            out += std::format(",\"transfer\":{},\"share\":\"{} / {}\"", mlibs::quote::json(channels_[law.quantity].name), law.multiply, std::uint64_t{1} << law.shift);
+            if (law.by != none) out += std::format(",\"by\":{}", mlibs::quote::json(columns_[law.by].name));
         }
         if (!law.writes.empty()) {
             out += ",\"changes\":[";
             for (std::size_t write = 0; write < law.writes.size(); ++write)
-                out += (write ? "," : "") + json_text(law.kind == LawKind::adjust ? columns_[law.writes[write].target].name : channels_[law.writes[write].target].name);
+                out += (write ? "," : "") + mlibs::quote::json(law.kind == LawKind::adjust ? columns_[law.writes[write].target].name : channels_[law.writes[write].target].name);
             out += "]";
         }
-        if (law.flag) out += std::format(",\"flag\":{}", json_text(channels_[*law.flag].name));
-        if (law.become) out += std::format(",\"become\":{}", json_text(columns_[*law.become].name));
-        if (law.event) out += std::format(",\"event\":{}", json_text(events_[*law.event]));
+        if (law.flag) out += std::format(",\"flag\":{}", mlibs::quote::json(channels_[*law.flag].name));
+        if (law.become) out += std::format(",\"become\":{}", mlibs::quote::json(columns_[*law.become].name));
+        if (law.event) out += std::format(",\"event\":{}", mlibs::quote::json(events_[*law.event]));
         if (law.recipe) out += ",\"recipe\":true";
         out += "}";
     }

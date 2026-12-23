@@ -9,6 +9,7 @@ import meng.agent.control;
 import openas;
 import mlibs.json;
 import mcpplibs.mtest;
+import mlibs.quote;
 
 using namespace mcpplibs::mtest;
 namespace agent = meng::agent;
@@ -190,7 +191,28 @@ static UTest cases{"mstudio.workbench", [] {
         expect(listed.data.contains(R"("name":"notes")") && listed.data.contains(R"("name":"broken")") == false) << listed.data;
         const auto refused = bench.ask(R"({"op":"workbench.plugin.enable","name":"greedy"})");
         expect(!refused.done && refused.error.contains("does no more than it says")) << refused.error;
-        expect(bench.ask(R"({"op":"workbench.settings.get"})").data == R"({"settings":[]})") << "notes declares none";
+        const auto settings = bench.ask(R"({"op":"workbench.settings.get"})").data;
+        expect(!settings.contains(R"("name":"notes.)")) << "notes declares none: " << settings;
+    };
+    "how others' work is shown is the person's: typed settings with their default and words, a wrong value refused at its place, undone as given"_test = [] {
+        Desk bench;
+        const auto shown = bench.ask(R"({"op":"workbench.settings.get","name":"participants.shown"})").data;
+        expect(shown.contains(R"("value":"full","default":"full","doc":")") && shown.contains(R"("values":["full","pointer","marks","off"])")) << shown;
+        expect(!bench.ask(R"({"op":"workbench.settings.set","name":"participants.shown","value":"quiet"})").done);
+        expect(!bench.ask(R"({"op":"workbench.settings.set","name":"participants.pace","value":0})").done);
+        expect(!bench.ask(R"({"op":"workbench.settings.set","name":"participants.acts","value":[1]})").done);
+        // A table is read by whoever draws acts: its faults are said at their places, and nothing is set.
+        bench.workbench->reads_acts([](std::string_view table) {
+            std::vector<mstudio::ActsFault> out;
+            if (table.contains("nothing")) out.push_back({"/nothing", "`nothing` is no kind of act", "look, set, …"});
+            return out;
+        });
+        const auto refused = bench.ask(R"({"op":"workbench.settings.set","name":"participants.acts","value":{"nothing":"none"}})");
+        expect(!refused.done && refused.error.contains("/nothing: `nothing` is no kind of act")) << refused.error;
+        const auto set = bench.ask(R"({"op":"workbench.settings.set","name":"participants.shown","value":"off"})");
+        expect(set.done && set.data.contains(R"("value":"off")") && set.data.contains(R"("value":"full")")) << set.data;
+        expect(bench.workbench->personal().settings.at("participants.shown") == R"("off")");
+        expect(bench.ask(R"({"op":"workbench.settings.set","name":"participants.acts","value":{"travel":{"trail":"shadow"}}})").done);
     };
     test("each participant looks somewhere of their own; a person's layout change is taken back by the kernel's undo") = [] {
         Desk bench;
@@ -335,7 +357,7 @@ static UTest cases{"mstudio.workbench", [] {
         const auto answer = *mlibs::json::Document::parse(exported.data, "answer");
         const std::string file(answer.root()["file"].text().value_or("")), head = answer.root()["head"].dump();
         expect(file.ends_with("facts.3.jsonl") && std::filesystem::exists(file)) << file;
-        const std::string check = std::format(R"({{"op":"workbench.facts.verify","file":{},"head":{}}})", mlibs::json::quote(file), head);
+        const std::string check = std::format(R"({{"op":"workbench.facts.verify","file":{},"head":{}}})", mlibs::quote::json(file), head);
         expect(bench.ask(check).done);
         // A line of the copy changed: found at its place; the copy cut short: found against the head kept.
         std::vector<std::string> lines;
@@ -354,10 +376,10 @@ static UTest cases{"mstudio.workbench", [] {
         expect(!found.done && found.data.contains(R"("verified":false,"fault":"altered","index":1)")) << found.data;
         write({lines[0], lines[1]});
         expect(bench.ask(check).data.contains(R"("fault":"truncated")"));
-        expect(bench.ask(std::format(R"({{"op":"workbench.facts.verify","file":{}}})", mlibs::json::quote(file))).done) << "without the head, two lines linked right are a book";
+        expect(bench.ask(std::format(R"({{"op":"workbench.facts.verify","file":{}}})", mlibs::quote::json(file))).done) << "without the head, two lines linked right are a book";
         // A head as export answers it, or refused; the book itself is no copy.
         expect(!bench.ask(R"({"op":"workbench.facts.verify","head":{"count":1,"hash":"00"}})").done);
-        expect(!bench.ask(std::format(R"({{"op":"workbench.facts.export","file":{}}})", mlibs::json::quote((dir / "facts.jsonl").string()))).done);
+        expect(!bench.ask(std::format(R"({{"op":"workbench.facts.export","file":{}}})", mlibs::quote::json((dir / "facts.jsonl").string()))).done);
         std::filesystem::remove_all(dir);
     };
     test("grants given by a person, with places, a budget and approvers; listed with their use; taken back by number") = [] {

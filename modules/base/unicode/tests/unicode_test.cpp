@@ -2,6 +2,7 @@
 // tests/data), plus UTF-8 decoding and caret navigation.
 import std;
 import mlibs.unicode;
+import mlibs.utf8;
 import mcpplibs.mtest;
 
 using namespace mcpplibs::mtest;
@@ -30,7 +31,7 @@ std::vector<Case> load(std::string_view name) {
             else if (w == "×") brk = false;
             else {
                 if (brk) c.breaks.push_back(c.text.size());
-                uc::append_utf8(c.text, static_cast<char32_t>(std::stoul(w, nullptr, 16)));
+                mlibs::utf8::append(c.text, static_cast<char32_t>(std::stoul(w, nullptr, 16)));
             }
         }
         if (brk) c.breaks.push_back(c.text.size());
@@ -133,7 +134,7 @@ UTest cases{"unicode", [] {
         expect(uc::decode("\xE2\x82", 0).length == 2) << "maximal subpart";
         expect(uc::to_utf32("a\xFF" "b") == std::u32string{U'a', 0xFFFD, U'b'});
         std::string s;
-        uc::append_utf8(s, 0x10FFFF);
+        mlibs::utf8::append(s, 0x10FFFF);
         expect(s == "\xF4\x8F\xBF\xBF");
         expect(eq(uc::previous("a\xE4\xB8\xAD", 4), std::size_t{1}));
     };

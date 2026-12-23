@@ -22,6 +22,19 @@ kind = "lib"
 [build]
 sources = ["src/*.cppm", "src/*.cpp"]
 
+# A game's window (src/game/, module meng.ui.game): the component that plays a game in an interface — its runtime
+# stepped and recorded, its picture shown, its sounds heard. A feature: only a game takes the runtime and an output.
+[features]
+game = { sources = ["src/game/*.cppm", "src/game/*.cpp"] }
+
+[feature-deps.game]
+meng.runtime      = { path = "../runtime" }
+meng.audio        = { path = "../../kernel/audio" }
+"meng.audio.device" = { path = "../../kernel/audio/device" }
+
+[test]
+features = ["game"]
+
 [dependencies]
 omui.core = { path = "../../../omui/core" }
 omui.view = { path = "../../../omui/view" }

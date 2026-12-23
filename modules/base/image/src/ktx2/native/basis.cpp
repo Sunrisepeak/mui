@@ -3,6 +3,7 @@
 module mlibs.image.ktx2;
 
 import std;
+import mcpplibs.os;
 import mlibs.image;
 import mcpplibs.mwrap.basis_universal;
 
@@ -123,13 +124,9 @@ std::expected<Ktx2Packed, std::string> ktx2_blocks(std::span<const std::uint8_t>
 }
 
 std::expected<Image, std::string> load_ktx2(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
-        const std::u8string name = file.generic_u8string();  // UTF-8 whatever the system's code page is
-        return std::unexpected(std::format("cannot read {}", std::string_view(reinterpret_cast<const char*>(name.data()), name.size())));
-    }
-    const std::vector<char> held{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-    return decode_ktx2(std::span(reinterpret_cast<const std::uint8_t*>(held.data()), held.size()));
+    const auto held = mcpplibs::os::fs::read(file);
+    if (!held) return std::unexpected(std::format("cannot read {}", mcpplibs::os::fs::generic_utf8(file)));
+    return decode_ktx2(std::span(reinterpret_cast<const std::uint8_t*>(held->data()), held->size()));
 }
 
 }  // namespace mlibs::image

@@ -9,11 +9,18 @@ import :random;
 
 export namespace mlibs::math::color {
 
+// The display's curve (sRGB, IEC 61966-2-1), one way and the other, the one implementation (lint
+// `owner`): a value as a display takes it and the light it is, both 0 to 1. Outside that the
+// formulas are followed as they stand; a byte is held in range.
+[[nodiscard]] double linear_of_display(double value) noexcept;
+[[nodiscard]] double display_of_linear(double light) noexcept;
+// A byte a display takes, as light (a table); and light as the nearest byte (below 0 or not a
+// number: 0).
+[[nodiscard]] float linear_of_byte(std::uint8_t byte) noexcept;
+[[nodiscard]] std::uint8_t byte_of_linear(double light) noexcept;
+
 [[nodiscard]] inline double relative_luminance(double r, double g, double b) noexcept {
-    const auto linear = [](double c) {
-        c = std::clamp(c, 0.0, 1.0);
-        return c <= 0.04045 ? c / 12.92 : det::pow((c + 0.055) / 1.055, 2.4);
-    };
+    const auto linear = [](double c) { return linear_of_display(std::clamp(c, 0.0, 1.0)); };
     return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 }
 

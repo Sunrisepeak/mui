@@ -296,6 +296,35 @@ static UTest cases{"ui.base.agent_presence", [] {
         });
     };
 
+    "at a button in the window's corner, its name stands clear of the button's words"_test = [] {
+        // The same press with nobody shown and with the agent's pointer and name: inside the button only the pointer differs.
+        const auto pressed = [](bool shown) {
+            auto h = std::make_unique<Headless>(HeadlessOptions{.size = {360, 140}, .fonts = &fonts()});
+            if (shown) h->mount(agent_presence_slot, agent_presence({.id = "presence"}));
+            h->mount("main", column({.id = "page", .align = "end", .justify = "end", .background = "surface"}, {button({.id = "stop", .text = "Stop agents", .width = 110})}));
+            h->settle();
+            expect(act(*h, "main/page/stop", "activate") == 0);
+            (void)h->step(milliseconds(900));
+            return h;
+        };
+        const auto alone = pressed(false), marked = pressed(true);
+        const Rect button = marked->runtime().bounds(marked->runtime().find("main/page/stop"));
+        expect(fatal(button.bottom() == 140 && button.right() == 360)) << button.y << button.bottom();
+        std::size_t inside = 0, above = 0;
+        const Rect pointer{button.center().x - 4, button.center().y - 4, 24, 26};
+        for (int y = 0; y < 140; ++y)
+            for (int x = 0; x < 360; ++x) {
+                const auto &one = alone->pixels().row(y)[x], &other = marked->pixels().row(y)[x];
+                if (std::memcmp(&one, &other, sizeof one) == 0) continue;
+                const Point at{static_cast<float>(x), static_cast<float>(y)};
+                if (button.contains(at) && !pointer.contains(at)) ++inside;
+                if (y < static_cast<int>(button.y)) ++above;
+            }
+        (void)marked->save_png(scratch_dir("agent-presence-corner") / "corner.png");
+        expect(eq(inside, std::size_t{0})) << "the name covers the button's words";
+        expect(above > 200u) << "it stands over the button: " << above << " pixels";
+    };
+
     "one participant is named once, at its pointer, else where it types; what a dialog covers has no mark"_test = [] {
         Headless h(HeadlessOptions{.size = {420, 260}, .fonts = &fonts()});
         Signal<bool> open{false};

@@ -7,6 +7,7 @@ import mlibs.image;
 import mlibs.json;
 import mlibs.testing;
 import meng.cli;
+import mlibs.quote;
 
 using namespace mcpplibs::mtest;
 namespace os = mcpplibs::os;
@@ -36,7 +37,7 @@ Asked ask(const std::string& request) {
     return asked;
 }
 
-std::string quoted(const std::filesystem::path& path) { return mlibs::json::quote(os::fs::utf8(path)); }
+std::string quoted(const std::filesystem::path& path) { return mlibs::quote::json(os::fs::utf8(path)); }
 
 // A moment of the film, small: the part of its pixels that are lit, and how light the picture is.
 struct Seen {

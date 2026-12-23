@@ -50,6 +50,229 @@ std::array<unsigned char, 19> opus_head(std::int32_t channels, std::int32_t pre_
             static_cast<unsigned char>(pre_skip >> 8), opus_rate & 0xff, (opus_rate >> 8) & 0xff, (opus_rate >> 16) & 0xff, 0, 0, 0, 0};
 }
 
+// A run of pictures encoded on its own: the first a key frame, so that the run decodes on its own.
+class Run {
+public:
+    static std::expected<std::unique_ptr<Run>, std::string> open(const Format& format, const WebmOptions& options) {
+        std::unique_ptr<Run> made(new Run(format));
+        vpx_codec_enc_cfg_t cfg;
+        if (vpx_codec_enc_config_default(vpx_codec_vp9_cx(), &cfg, 0) != VPX_CODEC_OK) return std::unexpected("libvpx: no VP9 encoder");
+        cfg.g_w = static_cast<unsigned>(format.width);
+        cfg.g_h = static_cast<unsigned>(format.height);
+        cfg.g_timebase = {static_cast<int>(format.timing.fps.den), static_cast<int>(format.timing.fps.num)};
+        cfg.g_threads = 1;
+        if (options.realtime) cfg.g_lag_in_frames = 0;
+        if (options.bitrate > 0) {
+            cfg.rc_end_usage = VPX_VBR;
+            cfg.rc_target_bitrate = static_cast<unsigned>(options.bitrate);
+        } else cfg.rc_end_usage = VPX_Q;
+        if (options.keyframes > 0) cfg.kf_max_dist = static_cast<unsigned>(options.keyframes);
+        vpx_codec_ctx_t& vpx = made->vpx_;
+        if (vm::vpx_codec_enc_init(&vpx, vpx_codec_vp9_cx(), &cfg, 0) != VPX_CODEC_OK) return std::unexpected(std::format("libvpx: {}", vpx_codec_error(&vpx)));
+        made->open_ = true;
+        vpx::vpx_codec_control_VP8E_SET_CPUUSED(&vpx, VP8E_SET_CPUUSED, std::clamp(options.speed, 0, 9));
+        if (options.bitrate <= 0) vpx::vpx_codec_control_VP8E_SET_CQ_LEVEL(&vpx, VP8E_SET_CQ_LEVEL, static_cast<unsigned>(std::clamp(options.quality, 0, 63)));
+        vpx::vpx_codec_control_VP9E_SET_COLOR_SPACE(&vpx, VP9E_SET_COLOR_SPACE, VPX_CS_BT_709);
+        vpx::vpx_codec_control_VP9E_SET_COLOR_RANGE(&vpx, VP9E_SET_COLOR_RANGE, static_cast<int>(VPX_CR_STUDIO_RANGE));
+        if (options.lossless) vpx::vpx_codec_control_VP9E_SET_LOSSLESS(&vpx, VP9E_SET_LOSSLESS, 1u);
+        made->deadline_ = options.realtime ? vm::VPX_DL_REALTIME : vm::VPX_DL_GOOD_QUALITY;
+        return made;
+    }
+    ~Run() {
+        if (open_) vpx_codec_destroy(&vpx_);
+    }
+    Run(const Run&) = delete;
+    Run& operator=(const Run&) = delete;
+
+    std::expected<void, std::string> picture(std::int64_t index, Yuv420& picture) {
+        vpx_image_t img;
+        vpx_img_wrap(&img, VPX_IMG_FMT_I420, static_cast<unsigned>(format_.width), static_cast<unsigned>(format_.height), 1, picture.y.data());
+        img.planes[vm::VPX_PLANE_Y] = picture.y.data();
+        img.planes[vm::VPX_PLANE_U] = picture.u.data();
+        img.planes[vm::VPX_PLANE_V] = picture.v.data();
+        img.stride[vm::VPX_PLANE_Y] = format_.width;
+        img.stride[vm::VPX_PLANE_U] = img.stride[vm::VPX_PLANE_V] = picture.chroma_width();
+        img.cs = VPX_CS_BT_709;
+        img.range = VPX_CR_STUDIO_RANGE;
+        if (vpx_codec_encode(&vpx_, &img, index, 1, packets_.empty() && !begun_ ? vm::VPX_EFLAG_FORCE_KF : 0, deadline_) != VPX_CODEC_OK)
+            return std::unexpected(std::format("libvpx: {}", vpx_codec_error(&vpx_)));
+        begun_ = true;
+        drain();
+        return {};
+    }
+    // Its packets, what libvpx's look-ahead still held among them.
+    std::expected<std::vector<Packet>, std::string> finish() {
+        for (std::size_t before = std::numeric_limits<std::size_t>::max(); before != packets_.size();) {
+            before = packets_.size();
+            if (vpx_codec_encode(&vpx_, nullptr, -1, 1, 0, deadline_) != VPX_CODEC_OK) return std::unexpected(std::format("libvpx: {}", vpx_codec_error(&vpx_)));
+            drain();
+        }
+        return std::move(packets_);
+    }
+
+private:
+    explicit Run(const Format& format) : format_(format) {}
+    void drain() {
+        vpx_codec_iter_t it = nullptr;
+        while (const vpx_codec_cx_pkt_t* p = vpx_codec_get_cx_data(&vpx_, &it)) {
+            if (p->kind != VPX_CODEC_CX_FRAME_PKT) continue;
+            const auto* b = static_cast<const unsigned char*>(p->data.frame.buf);
+            packets_.push_back({{b, b + p->data.frame.sz}, static_cast<std::uint64_t>(format_.timing.time_of(p->data.frame.pts, ns)),
+                                (p->data.frame.flags & vm::VPX_FRAME_IS_KEY) != 0, false, 0, static_cast<std::int64_t>(p->data.frame.pts)});
+        }
+    }
+
+    Format              format_;
+    vpx_codec_ctx_t     vpx_{};
+    bool                open_ = false, begun_ = false;
+    vpx_enc_deadline_t  deadline_ = 0;
+    std::vector<Packet> packets_;
+};
+
+// A film's pictures in runs, several encoded at once, each by a thread of its own: which pictures are a run's is the
+// film's to say — its cuts, and so many frames —, so the packets are the same however many are encoded at once.
+class Runs {
+public:
+    Runs(const Format& format, const WebmOptions& options) : format_(format), options_(options) {
+        const auto cores = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+        at_once_ = static_cast<std::size_t>(options.threads > 0 ? options.threads : std::max(1, cores * 9 / 10));
+        // Pictures wait for their run's encoder, no more of them than a gigabyte.
+        const std::size_t bytes = static_cast<std::size_t>(format.width) * static_cast<std::size_t>(format.height) * 3 / 2;
+        room_ = std::clamp<std::size_t>((std::size_t{1} << 30) / std::max<std::size_t>(bytes, 1), 2, at_once_ * most_run);
+        longest_ = options.keyframes > 0 ? std::max<std::int64_t>(options.keyframes, most_run / options.keyframes * options.keyframes) : most_run;
+    }
+    ~Runs() {
+        {
+            const std::scoped_lock lock(mutex_);
+            given_up_ = true;
+        }
+        changed_.notify_all();
+    }
+
+    std::expected<void, std::string> picture(std::int64_t index, const mlibs::image::View& pixels) {
+        if (runs_.empty() || begins(index)) {
+            if (!runs_.empty()) end();
+            // Opened here, one after another: libvpx makes its tables once, with the first.
+            auto opened = Run::open(format_, options_);
+            if (!opened) return std::unexpected(opened.error());
+            first_ = index;
+            Taken& run = *runs_.emplace_back(std::make_unique<Taken>());
+            run.vp9 = std::move(*opened);
+            if (at_once_ > 1) {
+                std::unique_lock lock(mutex_);
+                changed_.wait(lock, [&] { return busy_ < at_once_; });
+                ++busy_;
+                run.worker = std::jthread([this, &run] { encode(run); });
+            }
+        }
+        Taken& run = *runs_.back();
+        if (at_once_ == 1) {
+            to_yuv420(pixels, picture_);
+            return run.vp9->picture(index, picture_);
+        }
+        Yuv420 picture;
+        {
+            std::unique_lock lock(mutex_);
+            changed_.wait(lock, [&] { return waiting_ < room_ || run.failure; });
+            if (run.failure) return std::unexpected(*run.failure);
+            if (!spare_.empty()) picture = std::move(spare_.back()), spare_.pop_back();
+        }
+        to_yuv420(pixels, picture);
+        {
+            const std::scoped_lock lock(mutex_);
+            run.waiting.emplace_back(index, std::move(picture)), ++waiting_;
+        }
+        changed_.notify_all();
+        return {};
+    }
+    // Every run's packets, in order.
+    std::expected<std::vector<Packet>, std::string> finish() {
+        std::vector<Packet> out;
+        if (runs_.empty()) return out;
+        end();
+        for (const std::unique_ptr<Taken>& run : runs_) {
+            if (run->worker.joinable()) run->worker.join();
+            if (run->failure) return std::unexpected(*run->failure);
+            std::ranges::move(run->packets, std::back_inserter(out));
+        }
+        runs_.clear();
+        return out;
+    }
+
+private:
+    // A run is a shot's, of as many frames as libvpx would go without a key frame at the most; one shorter than half a second
+    // goes on into the next shot.
+    static constexpr std::int64_t most_run = 128, least_run = 12;
+    struct Taken {
+        std::unique_ptr<Run>                          vp9;
+        std::deque<std::pair<std::int64_t, Yuv420>>   waiting;
+        bool                                          whole = false;  // its last picture is among them
+        std::vector<Packet>                           packets;
+        std::optional<std::string>                    failure;
+        std::jthread                                  worker;
+    };
+    [[nodiscard]] bool begins(std::int64_t index) const noexcept {
+        const std::int64_t gone = index - first_;
+        return gone >= longest_ || (gone >= least_run && std::ranges::binary_search(format_.cuts, index));
+    }
+    void end() {
+        Taken& run = *runs_.back();
+        if (at_once_ == 1) {
+            take(run, run.vp9->finish());
+            return;
+        }
+        {
+            const std::scoped_lock lock(mutex_);
+            run.whole = true;
+        }
+        changed_.notify_all();
+    }
+    static void take(Taken& run, std::expected<std::vector<Packet>, std::string> packets) {
+        if (packets) run.packets = std::move(*packets);
+        else run.failure = std::move(packets.error());
+        run.vp9.reset();
+    }
+    void encode(Taken& run) {
+        std::optional<std::string> failure;
+        while (!failure) {
+            std::pair<std::int64_t, Yuv420> next;
+            {
+                std::unique_lock lock(mutex_);
+                changed_.wait(lock, [&] { return !run.waiting.empty() || run.whole || given_up_; });
+                if (given_up_) return;
+                if (run.waiting.empty()) break;
+                next = std::move(run.waiting.front()), run.waiting.pop_front();
+            }
+            if (auto done = run.vp9->picture(next.first, next.second); !done) failure = done.error();
+            {
+                const std::scoped_lock lock(mutex_);
+                spare_.push_back(std::move(next.second)), --waiting_;
+            }
+            changed_.notify_all();
+        }
+        auto packets = failure ? std::expected<std::vector<Packet>, std::string>(std::unexpected(std::move(*failure))) : run.vp9->finish();
+        {
+            const std::scoped_lock lock(mutex_);
+            waiting_ -= run.waiting.size(), run.waiting.clear();
+            take(run, std::move(packets));
+            --busy_;
+        }
+        changed_.notify_all();
+    }
+
+    Format                              format_;
+    WebmOptions                         options_;
+    std::size_t                         at_once_ = 1, room_ = 2;
+    std::int64_t                        longest_ = most_run, first_ = 0;
+    Yuv420                              picture_;
+    std::mutex                          mutex_;
+    std::condition_variable             changed_;
+    std::size_t                         busy_ = 0, waiting_ = 0;  // runs being encoded, pictures not yet taken
+    bool                                given_up_ = false;
+    std::vector<Yuv420>                 spare_;  // the room of pictures taken
+    std::vector<std::unique_ptr<Taken>> runs_;   // last: their threads end before what they use
+};
+
 class WebmEncoder final : public Encoder {
 public:
     WebmEncoder(std::string name, WebmOptions options) : name_(std::move(name)), options_(options) {}
@@ -62,8 +285,8 @@ public:
         if (format.channels > 0 && (format.timing.rate != opus_rate || format.channels > 2))
             return std::unexpected(std::format("Opus takes 48 kHz mono or stereo sound, not {} Hz × {}", format.timing.rate, format.channels));
         if (options_.sound_only && format.channels <= 0) return std::unexpected("the sound alone, of a video without a sound track");
-        if (!options_.sound_only)
-            if (auto r = open_vp9(); !r) return r;
+        runs_.reset();
+        if (!options_.sound_only) runs_ = std::make_unique<Runs>(format, options_);
         if (format.channels > 0) {
             int error = 0;
             opus_ = opus_encoder_create(opus_rate, format.channels, om::OPUS_APPLICATION_AUDIO, &error);
@@ -84,50 +307,16 @@ public:
         if (options_.sound_only) return sound(samples);
         if (pixels.width != format_.width || pixels.height != format_.height)
             return std::unexpected(std::format("a frame of {} × {} in a video of {} × {}", pixels.width, pixels.height, format_.width, format_.height));
-        to_yuv420(pixels, picture_);
-        vpx_image_t img;
-        vpx_img_wrap(&img, VPX_IMG_FMT_I420, static_cast<unsigned>(format_.width), static_cast<unsigned>(format_.height), 1, picture_.y.data());
-        img.planes[vm::VPX_PLANE_Y] = picture_.y.data();
-        img.planes[vm::VPX_PLANE_U] = picture_.u.data();
-        img.planes[vm::VPX_PLANE_V] = picture_.v.data();
-        img.stride[vm::VPX_PLANE_Y] = format_.width;
-        img.stride[vm::VPX_PLANE_U] = img.stride[vm::VPX_PLANE_V] = picture_.chroma_width();
-        img.cs = VPX_CS_BT_709;
-        img.range = VPX_CR_STUDIO_RANGE;
-        const vpx_enc_frame_flags_t flags = force_key_ ? vm::VPX_EFLAG_FORCE_KF : 0;
-        force_key_ = false;
-        if (vpx_codec_encode(&vpx_, &img, index, 1, flags, deadline_) != VPX_CODEC_OK) return std::unexpected(std::format("libvpx: {}", vpx_codec_error(&vpx_)));
-        drain_video();
+        if (auto taken = runs_->picture(index, pixels); !taken) return taken;
         return sound(samples);
     }
 
-    // ── chunks (encode_webm_chunked) ──
-    // A chunk begins: what the VP9 encoder holds drained, a fresh one, its
-    // first frame a key frame — so the chunk decodes on its own.
-    std::expected<void, std::string> start_chunk() {
-        if (auto r = flush_video(); !r) return r;
-        if (vpx_open_) vpx_codec_destroy(&vpx_);
-        vpx_open_ = false;
-        if (auto r = open_vp9(); !r) return r;
-        force_key_ = true;
-        chunk_from_ = packets_.size();
-        return {};
-    }
-    // The chunk's pictures, once its last frame went in: every packet since start_chunk.
-    std::expected<std::vector<Packet>, std::string> end_chunk() {
-        if (auto r = flush_video(); !r) return std::unexpected(r.error());
-        std::vector<Packet> out;
-        for (std::size_t i = chunk_from_; i < packets_.size(); ++i)
-            if (!packets_[i].audio) out.push_back(packets_[i]);
-        return out;
-    }
-    // A chunk encoded before: its pictures as they were, its frames' sound encoded now.
-    std::expected<void, std::string> reuse(std::vector<Packet> pictures) {
-        for (Packet& p : pictures) {
+    // Pictures encoded already (a chunk's): as they were, at the format's times.
+    void pictures(std::vector<Packet> encoded) {
+        for (Packet& p : encoded) {
             p.time = static_cast<std::uint64_t>(format_.timing.time_of(p.pts, ns));
             packets_.push_back(std::move(p));
         }
-        return {};
     }
     std::expected<void, std::string> sound(std::span<const float> samples) {
         if (!opus_) return {};
@@ -137,7 +326,11 @@ public:
     }
 
     std::expected<void, std::string> finish() override {
-        if (auto r = flush_video(); !r) return r;
+        if (runs_) {
+            auto encoded = runs_->finish();
+            if (!encoded) return std::unexpected(encoded.error());
+            std::ranges::move(*encoded, std::back_inserter(packets_));
+        }
         if (opus_) {
             // The look-ahead's worth of silence pushes the last samples out; the
             // last packet is filled to its 20 ms, and says how much of it to drop.
@@ -156,58 +349,7 @@ public:
         return write();
     }
 
-    // The VP9 encoder for the format and the options.
-    std::expected<void, std::string> open_vp9() {
-        vpx_codec_enc_cfg_t cfg;
-        if (vpx_codec_enc_config_default(vpx_codec_vp9_cx(), &cfg, 0) != VPX_CODEC_OK) return std::unexpected("libvpx: no VP9 encoder");
-        cfg.g_w = static_cast<unsigned>(format_.width);
-        cfg.g_h = static_cast<unsigned>(format_.height);
-        cfg.g_timebase = {static_cast<int>(format_.timing.fps.den), static_cast<int>(format_.timing.fps.num)};
-        cfg.g_threads = static_cast<unsigned>(std::max(1, options_.threads));
-        if (options_.realtime) cfg.g_lag_in_frames = 0;
-        if (options_.bitrate > 0) {
-            cfg.rc_end_usage = VPX_VBR;
-            cfg.rc_target_bitrate = static_cast<unsigned>(options_.bitrate);
-        } else cfg.rc_end_usage = VPX_Q;
-        if (options_.keyframes > 0) cfg.kf_max_dist = static_cast<unsigned>(options_.keyframes);
-        if (vm::vpx_codec_enc_init(&vpx_, vpx_codec_vp9_cx(), &cfg, 0) != VPX_CODEC_OK)
-            return std::unexpected(std::format("libvpx: {}", vpx_codec_error(&vpx_)));
-        vpx_open_ = true;
-        vpx::vpx_codec_control_VP8E_SET_CPUUSED(&vpx_, VP8E_SET_CPUUSED, std::clamp(options_.speed, 0, 9));
-        if (options_.bitrate <= 0) vpx::vpx_codec_control_VP8E_SET_CQ_LEVEL(&vpx_, VP8E_SET_CQ_LEVEL, static_cast<unsigned>(std::clamp(options_.quality, 0, 63)));
-        vpx::vpx_codec_control_VP9E_SET_COLOR_SPACE(&vpx_, VP9E_SET_COLOR_SPACE, VPX_CS_BT_709);
-        vpx::vpx_codec_control_VP9E_SET_COLOR_RANGE(&vpx_, VP9E_SET_COLOR_RANGE, static_cast<int>(VPX_CR_STUDIO_RANGE));
-        if (options_.lossless) vpx::vpx_codec_control_VP9E_SET_LOSSLESS(&vpx_, VP9E_SET_LOSSLESS, 1u);
-        if (options_.threads > 1) {
-            vpx::vpx_codec_control_VP9E_SET_TILE_COLUMNS(&vpx_, VP9E_SET_TILE_COLUMNS, std::min(6, std::bit_width(static_cast<unsigned>(options_.threads)) - 1));
-            vpx::vpx_codec_control_VP9E_SET_ROW_MT(&vpx_, VP9E_SET_ROW_MT, 1u);
-        }
-        deadline_ = options_.realtime ? vm::VPX_DL_REALTIME : vm::VPX_DL_GOOD_QUALITY;
-        return {};
-    }
-
 private:
-    // What libvpx's look-ahead still holds.
-    std::expected<void, std::string> flush_video() {
-        if (!vpx_open_) return {};
-        for (std::size_t before = std::numeric_limits<std::size_t>::max(); before != packets_.size();) {
-            before = packets_.size();
-            if (vpx_codec_encode(&vpx_, nullptr, -1, 1, 0, deadline_) != VPX_CODEC_OK) return std::unexpected(std::format("libvpx: {}", vpx_codec_error(&vpx_)));
-            drain_video();
-        }
-        return {};
-    }
-
-    void drain_video() {
-        vpx_codec_iter_t it = nullptr;
-        while (const vpx_codec_cx_pkt_t* p = vpx_codec_get_cx_data(&vpx_, &it)) {
-            if (p->kind != VPX_CODEC_CX_FRAME_PKT) continue;
-            const auto* b = static_cast<const unsigned char*>(p->data.frame.buf);
-            packets_.push_back({{b, b + p->data.frame.sz}, static_cast<std::uint64_t>(format_.timing.time_of(p->data.frame.pts, ns)),
-                                (p->data.frame.flags & vm::VPX_FRAME_IS_KEY) != 0, false, 0, static_cast<std::int64_t>(p->data.frame.pts)});
-        }
-    }
-
     std::expected<void, std::string> encode_sound(bool all) {
         const auto per = static_cast<std::size_t>(opus_frame * format_.channels);
         std::array<unsigned char, 4000> buffer{};
@@ -282,8 +424,7 @@ private:
     }
 
     void release() {
-        if (vpx_open_) vpx_codec_destroy(&vpx_);
-        vpx_open_ = false;
+        runs_.reset();
         if (opus_) opus_encoder_destroy(opus_);
         opus_ = nullptr;
     }
@@ -292,17 +433,12 @@ private:
     WebmOptions         options_;
     Format              format_;
     Output*             out_ = nullptr;
-    vpx_codec_ctx_t     vpx_{};
-    bool                vpx_open_ = false;
-    vpx_enc_deadline_t  deadline_ = 0;
+    std::unique_ptr<Runs> runs_;
     OpusEncoder*        opus_ = nullptr;
     std::int32_t        pre_skip_ = 0;
     std::vector<float>  pending_;
     std::int64_t        sound_packets_ = 0, samples_in_ = 0;
     std::vector<Packet> packets_;
-    Yuv420              picture_;
-    bool                force_key_ = false;
-    std::size_t         chunk_from_ = 0;
 };
 
 // A chunk's pictures in its file: "omui-vp9-chunk 1", then a packet a line's
@@ -363,8 +499,8 @@ std::expected<Chunked, std::string> encode_webm_chunked(const Format& format, st
     if (format.width <= 0 || format.height <= 0 || format.frames <= 0 || !format.timing.valid()) return std::unexpected("a video has a size, a frame rate and frames");
     if (plan.frames <= 0 || !plan.key || !plan.draw) return std::unexpected("a chunk plan has a length, a key and a way to draw");
     // What a chunk's bytes depend on besides its frames: the format and the options.
-    const std::uint64_t settings = mlibs::hash::fnv1a(std::format("{}x{} {}/{} q{} b{} s{} r{} l{} k{} t{} chunk{}", format.width, format.height, format.timing.fps.num, format.timing.fps.den,
-                                    options.quality, options.bitrate, options.speed, options.realtime, options.lossless, options.keyframes, options.threads, plan.frames));
+    const std::uint64_t settings = mlibs::hash::fnv1a(std::format("{}x{} {}/{} q{} b{} s{} r{} l{} k{} chunk{}", format.width, format.height, format.timing.fps.num, format.timing.fps.den,
+                                    options.quality, options.bitrate, options.speed, options.realtime, options.lossless, options.keyframes, plan.frames));
     std::error_code ec;
     if (!plan.directory.empty()) std::filesystem::create_directories(plan.directory, ec);
     // The chunks, and which are found.
@@ -397,8 +533,6 @@ std::expected<Chunked, std::string> encode_webm_chunked(const Format& format, st
     std::atomic<std::size_t> next{0};
     std::mutex failing;
     std::string failure;
-    Format pictures_only = format;
-    pictures_only.channels = 0;
     auto work = [&] {
         for (std::size_t t = next++; t < todo.size(); t = next++) {
             Chunk& c = chunks[todo[t]];
@@ -412,16 +546,21 @@ std::expected<Chunked, std::string> encode_webm_chunked(const Format& format, st
             }
             auto source = plan.draw(c.first, c.count, share);
             if (!source) return fail(std::format("frames {}–{}: {}", c.first, c.first + c.count - 1, source.error()));
-            MemoryOutput none;
-            WebmEncoder vp9("chunk", options);
-            if (auto r = vp9.begin(pictures_only, none); !r) return fail(r.error());
-            if (auto r = vp9.start_chunk(); !r) return fail(r.error());
+            auto vp9 = [&] {
+                const std::scoped_lock lock(failing);  // one after another: libvpx makes its tables once, with the first
+                return Run::open(format, options);
+            }();
+            if (!vp9) return fail(vp9.error());
+            Yuv420 picture;
             for (std::int64_t k = 0; k < c.count; ++k) {
                 auto pixels = (*source)->frame(k);
                 if (!pixels) return fail(std::format("frame {}: {}", c.first + k, pixels.error()));
-                if (auto r = vp9.frame(c.first + k, *pixels, {}); !r) return fail(std::format("frame {}: {}", c.first + k, r.error()));
+                if (pixels->width != format.width || pixels->height != format.height)
+                    return fail(std::format("frame {}: {} × {} in a video of {} × {}", c.first + k, pixels->width, pixels->height, format.width, format.height));
+                to_yuv420(*pixels, picture);
+                if (auto r = (*vp9)->picture(c.first + k, picture); !r) return fail(std::format("frame {}: {}", c.first + k, r.error()));
             }
-            auto pictures = vp9.end_chunk();
+            auto pictures = (*vp9)->finish();
             if (!pictures) return fail(pictures.error());
             if (!c.file.empty()) {
                 const auto bytes = chunk_bytes(*pictures);
@@ -455,7 +594,7 @@ std::expected<Chunked, std::string> encode_webm_chunked(const Format& format, st
         return std::span<const float>(silence);
     };
     for (Chunk& c : chunks) {
-        if (auto r = enc.reuse(std::move(*c.pictures)); !r) return std::unexpected(r.error());
+        enc.pictures(std::move(*c.pictures));
         for (std::int64_t i = c.first; i < c.first + c.count; ++i)
             if (auto r = enc.sound(samples_of(i)); !r) return std::unexpected(r.error());
     }

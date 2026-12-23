@@ -69,6 +69,7 @@ struct Frames::Data {
     std::vector<Kept>          kept;       // a frame at its index modulo their number
     std::optional<std::size_t> last;       // the frame last asked for
     std::size_t                next = 0;   // to draw
+    bool                       begun = false;  // drawn from that one on, which was not asked for yet
     std::size_t                ahead = 1;  // how many are drawn from that one on: it alone (a still), until another is asked for
     std::optional<Problems>   failure;
     std::vector<std::jthread> workers;              // last: ended before what they use
@@ -76,6 +77,16 @@ struct Frames::Data {
 
 Frames::Frames(Studio stage, Asked asked) : data_(std::make_unique<Data>(std::move(stage), std::move(asked))) {}
 Frames::~Frames() = default;
+
+void Frames::begin(std::size_t index) {
+    Data& data = *data_;
+    {
+        const std::scoped_lock lock(data.mutex);
+        if (data.last || index >= data.asked.times.size()) return;
+        data.next = index, data.last = index, data.ahead = data.kept.size(), data.begun = true;
+    }
+    data.changed.notify_all();
+}
 
 std::expected<const mrender::raster::Surface*, Problems> Frames::frame(std::size_t index) {
     Data& data = *data_;
@@ -87,6 +98,7 @@ std::expected<const mrender::raster::Surface*, Problems> Frames::frame(std::size
     }
     std::unique_lock lock(data.mutex);
     if (!data.last) data.next = index;  // from any one on
+    else if (std::exchange(data.begun, false) && index == *data.last) {}
     else if (index == *data.last + 1) data.ahead = data.kept.size();
     else return std::unexpected(Problems{{"", std::format("frames come in order (frame {} after {})", index, *data.last)}});
     data.last = index;  // the ones before may be drawn over

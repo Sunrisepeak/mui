@@ -15,6 +15,8 @@ hanim document.render --file examples/bounce.animation.xdef.json --out /tmp/boun
                                                                    # /tmp/bounce-000.png …, .strip.png, .webp, .png, .gif, .report.xdef.json
 hanim document.render --file src/film.ts#opening --out /tmp/opening --fps 60 --from 12 --until 14
                                                                    # an export of a module, a part of it: its frames 720 … 839, under the numbers they have in it
+hanim document.render --file src/film.ts#opening --out /tmp/opening --fps 24 --device cpu
+                                                                   # seen through its look, on the CPU: the same bytes on every machine (default: the graphics card)
 hanim document.export --file examples/bounce.animation.xdef.json --out /tmp/bounce.json --fps 30
                                                                    # the stage as a Lottie animation; its keyframes and bytes
 hanim document.set    --file examples/bounce.animation.xdef.json --pointer /objects/1/fill --value '"#3366ff"'
@@ -45,7 +47,7 @@ A stage (`size` in pixels, `background`), its `objects` (each an `id`, a `shape`
 | `entrances`, `cues` | hanim's recipes by name: `fade_in`, `rise_in`, `pop_in`, `write_in` … and their exits; `pulse`, `shake`, `bounce`, `nudge` …; the idle `bob`, `breathe`, `orbit`, `sway` … |
 | `ease` | A curve by name, a `cubic-bezier`, `steps`, or a `spring` that takes as long as it takes to settle |
 | `emitters` | Particles at a place or on an object as it moves, from a moment or a marker on: a burst or a rate, a life, a cone, gravity, drag, a size and a colour over the life; a sought moment has the grains a played one has |
-| `look` | What the picture is seen through: `"night"` in one word, or `bloom`, a `shutter` (its angle and samples), `exposure`, `vignette`, the `air` (its haze, how far things fade in it). A lamp is any object or world's node with `glow` and `reach`: its colour lights the letters, meshes and points near it, and the air. A glowing sphere is a ball of light of its size: the shadows it casts in a world are soft by it, and a glossy surface there mirrors the ball as it is seen, no brighter |
+| `look` | What the picture is seen through: `"night"` in one word, or `bloom`, a `shutter` (its angle and samples), `exposure`, `vignette`, the `air` (its haze, how far things fade in it). A lamp is any object or world's node with `glow` and `reach`: its colour lights the letters, meshes and points near it, and the air. A glowing sphere is a ball of light of its size: the shadows it casts in a world are soft by it, and a glossy surface there mirrors the ball as it is seen, no brighter. Drawn by [mrender.film](../../../mrender/film), on the graphics card or the CPU |
 | `stage` | `view_to` (the plane moved, scaled and turned under the eye), `rewind` (time turned back for everything but what a later step moves) |
 | `world` | A 3D stage behind the plane: meshes, light, a camera that follows, glides through keys, is held by a hand and racks its focus |
 | `cloud` | Tens of thousands of points of light as one node: a sphere, a box, a torus, a surface that travels, a text, a character; `flow_to` takes each point from one form to the next, `burst` throws them out from a node. Through a shutter each is drawn along its way: a fast one is a line of light however few the looks. A form has an edge and a far side; the camera's `focus` blurs what is nearer and farther |

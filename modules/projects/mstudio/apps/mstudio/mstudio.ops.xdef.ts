@@ -74,7 +74,7 @@ export default defineOps({
     {
       name: "mstudio.render",
       effect: "reversible",
-      summary: "An entry of a project made into what it is: a film or an animation, as a file with its hash; the same code gives the same bytes",
+      summary: "An entry of a project made into what it is: a film or an animation, as a file with its hash; the same code gives the same picture, and drawn on the CPU (`device`) the same bytes on every machine",
       keywords: "export film video animation make output webm",
       params: [
         { name: "entry", type: "string", doc: "which: a name of the project's `entries` (film), or a module and its export (src/film.ts#teaser); its only entry when absent", optional: true },
@@ -83,6 +83,7 @@ export default defineOps({
         { name: "size", type: "string", doc: "WxH: smaller for a look, at the film's shape", optional: true },
         { name: "seconds", type: "number", doc: "only this much of it from its start", optional: true },
         { name: "quality", type: "integer", doc: "VP9 at constant quality, 0 (best) … 63 (default 24)", optional: true },
+        { name: "device", type: "string", doc: "what draws a film of light: \"auto\" (the default: the graphics card, or the CPU where there is none; the answer's `drawn_on` says which), \"gpu\", or \"cpu\" (many times slower)", optional: true },
       ],
       result: "json",
       cost: "heavy",

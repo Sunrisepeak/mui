@@ -440,6 +440,10 @@ struct Submission {
     std::uint64_t id = 0;
     friend constexpr bool operator==(Submission a, Submission b) noexcept { return a.id == b.id; }
 };
+// What was asked to be read back and is on its way (Device::begin_read).
+struct Reading {
+    std::uint64_t id = 0;
+};
 
 // What makes a description wrong before any backend sees it ("" when it is
 // right): sizes, usages, the stages and counts of shaders.

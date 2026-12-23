@@ -70,26 +70,46 @@ Result<Submission> Device::submit(const CommandList& list) {
     return run(list);
 }
 
-Result<void> Device::read(Texture t, Region region, std::span<std::byte> out) {
-    const auto d = describe(t);
+namespace {
+// How many bytes a region of a texture is, where it can be read back.
+Result<std::size_t> readable(const Device& device, Texture t, Region region) {
+    const auto d = device.describe(t);
     if (!d) return fail(Errc::invalid, "read: a stale texture handle");
     if (d->levels > 1) return fail(Errc::invalid, "read: a texture of several levels is not read back");
     if (is_blocks(d->format)) return fail(Errc::invalid, mlibs::message::format("read: a {} texture is not read back", name(d->format)));
     if (!inside(region, d->width, d->height))
         return fail(Errc::invalid, mlibs::message::format("read: the region {}+{} {}×{} is not inside the {}×{} texture", region.x, region.y,
                                                region.width, region.height, d->width, d->height));
-    const std::size_t want = std::size_t{region.width} * region.height * bytes_per_pixel(d->format);
-    if (out.size() != want) return fail(Errc::invalid, mlibs::message::format("read: {} bytes asked for a region of {}", out.size(), want));
+    return std::size_t{region.width} * region.height * bytes_per_pixel(d->format);
+}
+}  // namespace
+
+Result<void> Device::read(Texture t, Region region, std::span<std::byte> out) {
+    const auto want = readable(*this, t, region);
+    if (!want) return std::unexpected(want.error());
+    if (out.size() != *want) return fail(Errc::invalid, mlibs::message::format("read: {} bytes asked for a region of {}", out.size(), *want));
     return fetch(t, region, out);
 }
+Result<Reading> Device::begin_read(Texture t, Region region) {
+    const auto want = readable(*this, t, region);
+    if (!want) return std::unexpected(want.error());
+    return begin_fetch(t, region, static_cast<std::uint32_t>(*want));
+}
+Result<bool> Device::end_read(Reading r, std::span<std::byte> out) {
+    if (r.id == 0) return fail(Errc::invalid, "read: a reading of no number was not begun (read the texture in one step)");
+    return end_fetch(r, out);
+}
+Result<bool> Device::finished(Submission s) {
+    return wait(s).transform([] { return true; });
+}
+Result<Reading> Device::begin_fetch(Texture, Region, std::uint32_t) { return Reading{}; }
+Result<bool> Device::end_fetch(Reading, std::span<std::byte>) { return fail(Errc::invalid, "read: not a reading of this device"); }
 
 Result<std::vector<std::byte>> Device::read(Texture t, Region region) {
-    const auto d = describe(t);
-    if (!d) return fail(Errc::invalid, "read: a stale texture handle");
-    if (d->levels > 1) return fail(Errc::invalid, "read: a texture of several levels is not read back");
-    if (is_blocks(d->format)) return fail(Errc::invalid, mlibs::message::format("read: a {} texture is not read back", name(d->format)));
-    std::vector<std::byte> out(std::size_t{region.width} * region.height * bytes_per_pixel(d->format));
-    if (auto r = read(t, region, out); !r) return std::unexpected(r.error());
+    const auto want = readable(*this, t, region);
+    if (!want) return std::unexpected(want.error());
+    std::vector<std::byte> out(*want);
+    if (auto r = fetch(t, region, out); !r) return std::unexpected(r.error());
     return out;
 }
 

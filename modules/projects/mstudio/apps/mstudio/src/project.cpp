@@ -208,7 +208,8 @@ int project_render(const meng::agent::Arguments& a, std::ostream& out, std::ostr
     const std::string named = entry->name.empty() ? os::fs::utf8(os::fs::from_utf8(entry->file).stem()) : entry->name;
     const std::string to = a.value("out").value_or(os::fs::utf8(made->package.dir / "out" / os::fs::from_utf8(named + ".webm")));
     std::string request = std::format(R"({{"op":"video.render","file":{},"out":{})", mlibs::json::quote(address_of(made->package, *entry)), mlibs::json::quote(to));
-    if (const auto size = a.value("size")) request += std::format(R"(,"size":{})", mlibs::json::quote(*size));
+    for (const std::string_view word : {"size", "device"})
+        if (const auto given = a.value(word)) request += std::format(R"(,"{}":{})", word, mlibs::json::quote(*given));
     for (const std::string_view number : {"quality", "seconds"})
         if (const auto given = a.value(number)) request += std::format(R"(,"{}":{})", number, *given);
     const auto rendered = ask(request + "}");

@@ -12,6 +12,7 @@
 module mlibs.image.api;
 
 import std;
+import mlibs.math;
 
 namespace mlibs::image {
 
@@ -32,11 +33,6 @@ std::uint64_t isqrt(std::uint64_t v) noexcept {
         bit >>= 2;
     }
     return r;
-}
-
-std::int64_t floor_div(std::int64_t a, std::int64_t b) noexcept {  // b > 0
-    const std::int64_t q = a / b;
-    return (a % b != 0 && a < 0) ? q - 1 : q;
 }
 
 // a / b rounded to nearest (halves away from zero), b > 0.
@@ -73,7 +69,10 @@ std::vector<std::int64_t> squared_distance(const std::vector<std::uint8_t>& targ
     for (int y = 0; y < H; ++y) {
         const std::int64_t* gr = g.data() + static_cast<std::size_t>(y) * W;
         auto f = [&](std::int64_t x, std::int64_t i) { return (x - i) * (x - i) + gr[i] * gr[i]; };
-        auto sep = [&](std::int64_t i, std::int64_t u) { return floor_div(u * u - i * i + gr[u] * gr[u] - gr[i] * gr[i], 2 * (u - i)); };
+        auto sep = [&](std::int64_t i, std::int64_t u) {
+            return mlibs::math::floor_div(u * u - i * i + gr[u] * gr[u] - gr[i] * gr[i],
+                                          2 * (u - i));
+        };
         std::int64_t q = 0;
         s[0] = 0;
         t[0] = 0;

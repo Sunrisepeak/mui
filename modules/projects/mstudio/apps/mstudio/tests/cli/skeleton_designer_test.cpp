@@ -146,7 +146,7 @@ struct Window {
     // One of the viewport's actions on the view, as an agent on the interface sends it: empty when done, else what it said.
     std::string act(std::string_view action, omui::Value args, std::string_view on = "view") { return headless.act(on, action, std::move(args)); }
     // A bone chosen in the tree, as a press or an arrow does.
-    std::string choose(std::string_view bone) { return act("set_value", omui::Value{}.set("value", std::string(bone)), "/bones"); }
+    std::string choose(std::string_view bone) { return act("set_value", omui::Value{}.set("value", std::string(bone)), "bones"); }
     // What the tree says of a bone.
     std::string row(std::string_view bone) {
         for (const auto& item : headless.tree().snapshot({}).nodes)

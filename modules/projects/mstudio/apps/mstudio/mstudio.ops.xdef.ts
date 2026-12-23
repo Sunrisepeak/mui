@@ -97,7 +97,7 @@ export default defineOps({
       summary: "Meng Studio's workbench on a project: a window of editors over its designed domains — hanim's documents (*.animation.xdef.json): the outline beside the preview; its assets (images, fonts) in the asset browser —, each gesture a request on the person's record; the workbench and the domains served to agents beside the interface, what an agent changes shown as it happens",
       params: [
         { name: "dir", type: "path", doc: "the project's directory (here when absent): its documents, and its layout `studio.workbench.xdef.json` when it has one", optional: true },
-        { name: "document", type: "string", doc: "the document the preview opens when the project has no layout (default: the first)", optional: true },
+        { name: "document", type: "string", doc: "the document the preview opens on: `walk`, or one of a subject by its name, `timeline:film` (default: what it showed last, else the first there is)", optional: true },
         { name: "plugins", type: "path", doc: "a directory of script plugins (each a directory with its <name>.plugin.xdef.ts): found and enabled; an area of a type one contributes draws its view (the timeline designer: modules/plugins)", optional: true },
         { name: "replay", type: "path", doc: "a replay of the design (replay@1, as design.history.export writes it): the subject `replay` beside the documents, its steps edited in the window and filmed by the development player as the page plays it", optional: true },
         { name: "png", type: "path", doc: "draw the window once, headless, into this PNG and end", optional: true },

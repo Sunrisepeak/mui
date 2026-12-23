@@ -27,6 +27,7 @@ export import :catalog;
 export import :sources;
 import meng.agent.documents;
 import mlibs.rhi;
+import mlibs.ts;
 
 // The document's names, in the studio's own code (not exported: an importer names them hanim::document's).
 namespace hanim::studio {
@@ -205,7 +206,9 @@ private:
 class Documents final : public meng::agent::DesignSubject {
 public:
     Documents();
-    explicit Documents(std::filesystem::path directory);
+    // `modules`: what a project's code may import by name beside "hanim", carried by the program — outside a workspace
+    // that offers them there is no other.
+    explicit Documents(std::filesystem::path directory, std::vector<mlibs::ts::NamedModule> modules = {});
     ~Documents() override;
     Documents(const Documents&) = delete;
     Documents& operator=(const Documents&) = delete;

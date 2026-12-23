@@ -123,6 +123,11 @@ std::optional<std::string> Replaced::before(std::string_view text) const {
     return kept == steps_.end() ? std::nullopt : std::optional(kept->second);
 }
 
+std::string Replaced::back(std::string now, std::string_view text, const std::function<bool(std::string_view, std::string_view)>& same) const {
+    auto was = before(text);
+    return was && *was != now && same(*was, now) ? std::move(*was) : std::move(now);
+}
+
 std::expected<std::string, std::string> assign(std::string_view text, std::string_view pointer, std::string_view value) {
     if (value != "null" || pointer.empty()) return source::set(text, pointer, value);
     const auto parent = source::value_at(text, parent_of(pointer));
@@ -351,7 +356,61 @@ std::expected<Made, Refusal> make(const Files& files, Draft& draft, std::string_
 
 }  // namespace
 
-void Files::change(std::string_view operation, const Request& request, Answer& answer) const {
+bool same_value(std::string_view one, std::string_view other) {
+    const auto first = Document::parse(one, "one"), second = Document::parse(other, "other");
+    return first && second && same(first->root(), second->root());
+}
+
+std::vector<std::string> addresses_in(Design& design, std::string_view address) {
+    std::vector<std::string> out;
+    if (const auto nodes = design.children(address))
+        for (const DesignNode& node : *nodes) out.push_back(node.address);
+    return out;
+}
+
+Placing::Placing(Inside inside, std::span<const mlibs::json::Node> asked) : inside_(std::move(inside)) {
+    for (const mlibs::json::Node& one : asked) {
+        const std::string op = one["op"].text().value_or("");
+        const auto node = one["node"].text(), into = one["into"].text();
+        const bool insert = op.ends_with(".insert") && node, move = op.ends_with(".move") && node && into;
+        One& out = asked_.emplace_back();
+        if (!inside_ || !(insert || move)) continue;
+        out = {.holder = insert ? *node : *into, .was = insert ? std::string() : *node, .name = {}, .index = one["index"].integer(), .insert = insert};
+        for (const std::string_view key : {std::string_view("id"), std::string_view("name")})
+            if (out.name.empty()) out.name = one["value"][key].text().value_or("");
+        if (!before_.contains(out.holder)) before_.emplace(out.holder, inside_(out.holder));
+    }
+}
+
+std::string Placing::now(std::size_t index) {
+    const One& one = asked_[index];
+    if (one.holder.empty()) return {};
+    const auto by_place = index_of(last_of(one.was));
+    if (!one.insert && !by_place) return std::format("{}/{}", one.holder, last_of(one.was));  // it keeps its name
+    const std::vector<std::string> after = inside_(one.holder);
+    if (after.empty()) return {};
+    const auto last = static_cast<std::int64_t>(after.size()) - 1;
+    if (asked_.size() == 1) {
+        std::int64_t at = one.index.value_or(last);
+        if (!one.insert && parent_of(one.was) == one.holder && at > static_cast<std::int64_t>(*by_place)) --at;  // those between moved up
+        return after[static_cast<std::size_t>(std::clamp<std::int64_t>(at, 0, last))];
+    }
+    if (!one.insert) return {};
+    // Of several: the new one of its name, else the next that was not there.
+    auto fresh = fresh_.find(one.holder);
+    if (fresh == fresh_.end()) {
+        fresh = fresh_.emplace(one.holder, after).first;
+        std::erase_if(fresh->second, [&](const std::string& address) { return std::ranges::contains(before_.at(one.holder), address); });
+    }
+    if (fresh->second.empty()) return {};
+    auto found = std::ranges::find(fresh->second, one.name, [](const std::string& address) { return last_of(address); });
+    if (found == fresh->second.end()) found = fresh->second.begin();
+    std::string out = std::move(*found);
+    fresh->second.erase(found);
+    return out;
+}
+
+void Files::change(std::string_view operation, const Request& request, Answer& answer, const Placing::Inside& inside) const {
     const std::string edit = std::format("{}.edit", name);
     const bool several = operation == edit;
     std::vector<mlibs::json::Node> asked{request.document->root()};
@@ -360,6 +419,7 @@ void Files::change(std::string_view operation, const Request& request, Answer& a
         if (asked.empty())
             return answer.fail(openas::error_code::invalid_argument, std::format(R"(`edits` lists the changes in order, each a request of {0}.set, .insert, .remove or .move: [{{"op":"{0}.set","node":…,"property":…,"value":…}}, …])", name));
     }
+    Placing              placing(inside, asked);
     std::optional<Draft> draft;
     std::string          before;
     std::vector<Made>    done;
@@ -403,8 +463,10 @@ void Files::change(std::string_view operation, const Request& request, Answer& a
 
     // The change before taken back is the text before it.
     std::string& text = draft->text;
-    if (auto was = replaced().before(before); was && *was != text)
-        if (const auto then = read(*was, draft->file); then && same(then->root(), draft->value->root())) text = std::move(*was);
+    text = replaced().back(std::move(text), before, [&](std::string_view was, std::string_view) {
+        const auto then = read(was, draft->file);
+        return then && same(then->root(), draft->value->root());
+    });
     // The whole document is read before anything is written: what is kept always reads.
     if (const auto why = refused(text, draft->file)) return answer.fail(openas::error_code::invalid_argument, std::format("{} would not read: {}", draft->file, *why));
     if (text != before) {
@@ -415,13 +477,16 @@ void Files::change(std::string_view operation, const Request& request, Answer& a
 
     // What changed, by address, for the book of changes; what was done, and the request that takes it back: several are
     // an edit, the last change's first.
-    for (const auto& one : asked) {
+    for (std::size_t index = 0; index < asked.size(); ++index) {
+        const mlibs::json::Node& one = asked[index];
         const auto node = one["node"].text();
         const std::string op = several ? one["op"].text().value_or("") : std::string(operation);
         const std::string verb = op.substr(op.find('.') + 1);
         const std::string address = node ? *node : draft->file.substr(0, draft->file.size() - std::min(draft->file.size(), suffix.size()));
+        const std::string now = placing.now(index);
         if (verb == "set") answer.changed(address, one[node ? "property" : "pointer"].text().value_or(""), verb, one["value"].dump());
-        else answer.changed(address, {}, verb);
+        else if (verb == "insert") answer.changed(now.empty() ? address : now, {}, verb);
+        else answer.changed(address, {}, verb, now.empty() || now == address ? std::string() : json_text(now));
     }
     std::string said, back;
     std::size_t backs = 0;

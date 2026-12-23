@@ -58,7 +58,7 @@ Stable: the core, the engine, the timeline, the morphs, the recipes. Preview: sk
 
 - **Lottie's effects** (part): bulge and transform effects are refused by name, and chained mattes are drawn as the specification says, where players differ.
 - **3D breadth** (part): no cloth on a character, no captured faces; a page's player draws no 3D scene.
-- **Runtimes** (use): C++ and WebAssembly; none for iOS, Flutter or a third party's engine.
+- **Runtimes** (specialised): C++ and WebAssembly; none for iOS, Flutter or a third party's engine.
 
 ## In the system
 

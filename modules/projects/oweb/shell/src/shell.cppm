@@ -182,6 +182,9 @@ struct Table {
 // what answers is the site as built, where its two tables are, the requests to go on with (`next`: a JSON array,
 // written as the door that answers takes them) and `text` — the description, `described`.
 [[nodiscard]] std::string describe_answer(const Table& table, bool built, std::string_view next);
+// A route as `entry_json` says it, before it is written.
+[[nodiscard]] omui::Value entry_value(const Entry& route);
+
 // `site.routes`: each route as `entry_json` says it.
 [[nodiscard]] std::string routes_answer(const Table& table);
 // `site.search`: the sections found for the words, best first — each its route, anchor, title, the headings it is

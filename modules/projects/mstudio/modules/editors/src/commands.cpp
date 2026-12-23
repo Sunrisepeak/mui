@@ -19,7 +19,12 @@ constexpr std::string_view default_keys = R"json({"$format":"keymap@1","keymap":
 {"keys":"Mod+Z","command":"window.undo"},
 {"keys":"Mod+Shift+Z","command":"window.redo"},
 {"keys":"Mod+S","command":"workbench.save"},
-{"keys":"Shift+Space","command":"window.maximize"}]}}
+{"keys":"Shift+Space","command":"window.maximize"},
+{"keys":"Delete","command":"window.remove"},
+{"keys":"Backspace","command":"window.remove"},
+{"keys":"Insert","command":"window.insert"},
+{"keys":"Alt+Up","command":"window.up"},
+{"keys":"Alt+Down","command":"window.down"}]}}
 )json";
 
 }  // namespace
@@ -47,6 +52,14 @@ void make_commands(Studio& studio) {
     own("find", [&studio] { return studio.finding.set(true), Studio::Reply{.done = true}; });
     own("undo", [&studio] { return studio.ask(R"({"op":"undo"})"); });
     own("redo", [&studio] { return studio.ask(R"({"op":"redo"})"); });
+    own("show", [&studio] {
+        const std::vector<std::string>& chosen = studio.selection.peek();
+        return chosen.empty() ? Studio::Reply{.done = false, .text = words("structure.nothing")} : studio.show(studio.domain(), chosen.back());
+    });
+    own("insert", [&studio] { return restructure(studio, Structure::insert); });
+    own("remove", [&studio] { return restructure(studio, Structure::remove); });
+    own("up", [&studio] { return restructure(studio, Structure::up); });
+    own("down", [&studio] { return restructure(studio, Structure::down); });
     own("maximize", [&studio] {
         const std::string area = studio.front();
         return area.empty() ? Studio::Reply{.done = false, .text = words("window.no_area")} : studio.ask(std::format(R"({{"op":"workbench.area.maximize","area":{}}})", mlibs::quote::json(area)));

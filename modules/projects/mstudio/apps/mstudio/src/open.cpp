@@ -49,10 +49,37 @@ mstudio::ReplayOwner replay_owner(const std::filesystem::path& app, const std::f
             }};
 }
 
+// How long a frame of a window of 1152x648 points takes on the slowest device a film is made on (the CPU draws it), and
+// how much `mstudio serve` holds: the engine and one window's surfaces, and of a picture's pixels the frames a WebP
+// file keeps until it is written (at most 64 million of them).
+constexpr std::chrono::milliseconds slowest_frame{250};
+constexpr std::uint64_t             serving_bytes = std::uint64_t{2} << 30;
+constexpr std::uint64_t             held_pixels = 64'000'000;
+
+// What plays recorded work beside the window: the command's own operations (`mstudio serve`) in a process of its own,
+// its bounds set from what it is asked for — a request answered once every frame it steps has been drawn.
+work::Processes served(std::filesystem::path program) {
+    if (program.empty()) return {};
+    return [program = std::move(program)](const std::filesystem::path& project, const work::Need& need) -> std::unique_ptr<meng::agent::Session> {
+        const std::uint64_t pixels = std::uint64_t{need.width} * need.height;
+        const double larger = std::max(1.0, static_cast<double>(pixels) / (1152.0 * 648.0));
+        ServiceLimits limits;
+        limits.start = std::chrono::seconds{60};
+        limits.answer = std::chrono::seconds{120} + std::chrono::duration_cast<std::chrono::milliseconds>(slowest_frame * (larger * static_cast<double>(need.frames)));
+        limits.memory_bytes = serving_bytes + held_pixels * 4 + pixels * 64;
+        auto service = std::make_unique<Service>(ServiceLaunch{.name = "work", .program = program, .arguments = {"serve"}, .directory = project, .environment = {}, .network = false}, limits);
+        service->start();
+        return service;
+    };
+}
+
 }  // namespace
 
-std::vector<Domain> domains(std::function<mlibs::rhi::Device*()> draws_on) {
-    return {animation(std::move(draws_on)), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts()};
+std::vector<Domain> domains(std::function<mlibs::rhi::Device*()> draws_on, work::Processes played) {
+    // A cut of recorded work is drawn by who plays the work.
+    std::function<TimelinePictures(const std::filesystem::path&)> cuts;
+    if (played) cuts = [played](const std::filesystem::path& project) -> TimelinePictures { return work::pictures(project, played); };
+    return {animation(std::move(draws_on), std::move(cuts)), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts(), works(std::move(played))};
 }
 
 std::vector<plugin::cts::Provided> project_plugins() {
@@ -61,7 +88,7 @@ std::vector<plugin::cts::Provided> project_plugins() {
     return out;
 }
 
-int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err) {
+int open_workbench(const meng::agent::Arguments& arguments, const std::filesystem::path& program, std::ostream& out, std::ostream& err) {
     std::filesystem::path dir = mcpplibs::os::fs::from_utf8(arguments.value("dir").value_or("."));
     // Another's project (`--join`): this participant's copy of it, kept for the next time.
     std::optional<editors::Following::Options> follows;
@@ -88,7 +115,7 @@ int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, s
     } else if (share) {
         person = openas::Actor{openas::Kind::person, "owner", {}};
     }
-    Opening opening{.directory = dir, .domains = domains(), .plugins = {}, .installed = installed_plugins(dir), .carried = {}, .document = arguments.value("document").value_or(""),
+    Opening opening{.directory = dir, .domains = domains({}, served(program)), .plugins = {}, .installed = installed_plugins(dir), .carried = {}, .document = arguments.value("document").value_or(""),
                     .follows = std::move(follows), .person = person,
                     .told = [&err](std::string_view what) { err << std::format("mstudio open: {}\n", what); }};
     if (const auto given = arguments.value("plugins")) opening.plugins.push_back(mcpplibs::os::fs::from_utf8(*given));

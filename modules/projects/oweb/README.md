@@ -53,7 +53,7 @@ Preview (0.1.0). Not yet: pages and layouts written as TypeScript views, code hi
 
 ### Known limitations
 
-- **The program's weight** (foundation): a documents site's program is 1,611,888 B as sent against D-247's Web line of about 1.1 MB (omui's red 166); a page takes it by its route's choice, not by default.
+- **The program's weight** (foundation): a documents site's program is 1,412,187 B as sent (its launcher and first part), held to 1,450,000 (D-450); D-247's Web line of about 1.1 MB is not met (omui's red 166). A page takes it by its route's choice, not by default.
 - **A long page scrolled in a browser drops frames** (foundation): omui's Web host, red 164.
 - **Faces cut by characters keep glyph ids** (foundation): a face used for two characters is still 0.38 MB (`mlibs.text.subset`); a look stays opt-in until that is cut.
 

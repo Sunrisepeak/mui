@@ -32,8 +32,6 @@ std::string described(const Table& table) {
     return out;
 }
 
-namespace {
-
 using omui::Value;
 
 Value entry_value(const Entry& route) {
@@ -42,8 +40,6 @@ Value entry_value(const Entry& route) {
         headings.push_back(Value{}.set("level", Value(static_cast<std::int64_t>(heading.level))).set("text", heading.text).set("anchor", heading.anchor));
     return Value{}.set("path", route.path).set("source", route.source).set("title", route.title).set("language", route.language).set("headings", Value(std::move(headings)));
 }
-
-}  // namespace
 
 std::string entry_json(const Entry& route) { return entry_value(route).json(); }
 

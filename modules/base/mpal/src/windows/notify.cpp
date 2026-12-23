@@ -95,8 +95,7 @@ public:
     std::map<std::string, com::object>   notifiers;  // by application identity
     std::mutex                           mutex;
     std::condition_variable              changed;
-    std::deque<Answer>                   answers;
-    bool                                 stopped = false;  // `stop`: no more waiting
+    Answers answers;
     std::uint32_t                        last = 0;
     struct Shown {
         com::object toast, notifier, activated, dismissed;
@@ -107,12 +106,11 @@ public:
 namespace {
 
 void push(Centre& centre, Answer answer) {
-    {
+    if (answer.kind != Answer::Kind::chosen) {
         const std::scoped_lock lock(centre.mutex);
-        if (answer.kind != Answer::Kind::chosen) centre.shown.erase(answer.id);
-        centre.answers.push_back(std::move(answer));
+        centre.shown.erase(answer.id);
     }
-    centre.changed.notify_all();
+    centre.answers.push(std::move(answer));
 }
 
 }  // namespace
@@ -232,20 +230,11 @@ std::expected<void, Error> close(Centre& centre, std::uint32_t id) {
 }
 
 std::expected<std::optional<Answer>, Error> next(Centre& centre, std::chrono::milliseconds wait) {
-    std::unique_lock lock(centre.mutex);
-    if (!centre.changed.wait_for(lock, wait, [&] { return centre.stopped || !centre.answers.empty(); }) || centre.stopped)
-        return std::optional<Answer>{};
-    Answer answer = std::move(centre.answers.front());
-    centre.answers.pop_front();
-    return std::optional(std::move(answer));
+    return centre.answers.next(wait);
 }
 
 void stop(Centre& centre) {
-    {
-        const std::scoped_lock lock(centre.mutex);
-        centre.stopped = true;
-    }
-    centre.changed.notify_all();
+    centre.answers.stop();
 }
 
 }  // namespace mcpplibs::mpal::native

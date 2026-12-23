@@ -67,6 +67,12 @@ globalThis.__declaredExport = (exports) => {
   const json = globalThis.__declaredData(result);
   return `${result.kind}\u0000${typeof result.format === "string" ? result.format : ""}\u0000${json}`;
 };
+// The literal that made an object or a list, by its number: what a module's literals are handed to (`source::marked`).
+const literals = new WeakMap();
+globalThis.__made = (number, value) => {
+  literals.set(value, number);
+  return value;
+};
 // "mlibs/knob": the value itself; the host is told of it and of where it is asked.
 globalThis.__knob = (name, value, options = {}) => {
   if (typeof name !== "string" || name === "") throw new TypeError("knob(name, value): a name and a number");
@@ -76,7 +82,8 @@ globalThis.__knob = (name, value, options = {}) => {
   return value;
 };
 // Every content export of `__modules` ([file, exports], a file before those that import it): each once, where it is
-// defined, with what it holds of the others — known by identity. Fields apart by NUL.
+// defined, with what it holds of the others — known by identity — and which literal made each object and list of its own.
+// Fields apart by NUL.
 globalThis.__declaredContents = () => {
   const made = (one) => one !== null && typeof one === "object" && typeof one.kind === "string" && "value" in one;
   const owner = new Map(), listed = [];
@@ -93,11 +100,14 @@ globalThis.__declaredContents = () => {
   const checked = [];
   const check = (index) => {
     if (checked[index] !== undefined) return checked[index];
-    const state = (checked[index] = { problem: "/: the value holds itself", held: [] });  // while it is walked
+    const state = (checked[index] = { problem: "/: the value holds itself", held: [], made: [] });  // while it is walked
     try {
       globalThis.__check(listed[index].result.value, (value, path) => {
         const from = owner.get(value);
-        if (from === undefined || from === index) return false;
+        if (from === undefined || from === index) {
+          state.made.push(literals.get(value) ?? 0);
+          return false;
+        }
         const at = path();
         state.held.push(at, from);
         if (value === listed[from].result) globalThis.__check({ ...value, value: null });
@@ -113,9 +123,9 @@ globalThis.__declaredContents = () => {
   };
   const fields = [listed.length];
   listed.forEach(({ file, name, result }, index) => {
-    const { problem, held } = check(index);
+    const { problem, held, made } = check(index);
     const json = problem === "" ? JSON.stringify(result.value) : "";
-    fields.push(file, name, result.kind, typeof result.format === "string" ? result.format : "", problem, json, held.length / 2, ...held);
+    fields.push(file, name, result.kind, typeof result.format === "string" ? result.format : "", problem, json, made.join(","), held.length / 2, ...held);
   });
   return fields.map((field) => String(field).replaceAll("\u0000", "\\u0000")).join("\u0000");
 };
@@ -194,14 +204,50 @@ std::expected<void, TsFailure> imported(Host& host, std::span<const std::string>
 
 }  // namespace
 
-std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::path> entries, const DataOptions& options) {
-    if (entries.empty()) return Contents{};
+namespace {
+
+// What was put into a file's lines as its literals were marked: from each place on, the columns are so much further.
+struct Shifted {
+    struct Put {
+        std::uint32_t line = 0, column = 0, size = 0;
+    };
+    std::vector<Put> puts;  // in order
+
+    Shifted(std::string_view code, std::span<const std::pair<std::size_t, std::size_t>> added) {
+        std::uint32_t line = 1;
+        std::size_t start = 0, at = 0;
+        for (const auto& [offset, size] : added) {
+            for (; at < offset; ++at)
+                if (code[at] == '\n') ++line, start = at + 1;
+            puts.push_back({line, static_cast<std::uint32_t>(offset - start + 1), static_cast<std::uint32_t>(size)});
+        }
+    }
+    // A column of the code as it ran, in the file as it is written.
+    [[nodiscard]] std::uint32_t column(std::uint32_t line, std::uint32_t column) const {
+        std::uint32_t further = 0;
+        for (const Put& put : puts)
+            if (put.line == line && column >= put.column + further + put.size) further += put.size;
+        return column - further;
+    }
+};
+
+std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::path> entries, const DataOptions& options, bool marked) {
     std::error_code error;
     const auto absolute = [&](const std::filesystem::path& path) { return std::filesystem::absolute(path, error).lexically_normal(); };
     const auto root = options.root.empty() ? absolute(entries.front()).parent_path() : absolute(options.root);
     Contents out;
-    Host host(Language::plain, {.time = options.time, .memory_bytes = options.memory_bytes, .stack_bytes = options.stack_bytes},
-              inside(root, options.modules));
+    std::map<std::string, Shifted, std::less<>> shifted;
+    Modules modules = inside(root, options.modules);
+    if (marked)
+        modules.prepared = [&](std::string_view file, std::string code) {
+            auto with = source::marked(code, out.literals.size() + 1);
+            if (!with) return code;
+            const std::string name = mcpplibs::os::fs::generic_utf8(mcpplibs::os::fs::from_utf8(file).lexically_relative(root));
+            for (const std::size_t offset : with->literals) out.literals.push_back({name, offset});
+            shifted.insert_or_assign(name, Shifted(code, with->added));
+            return std::move(with->code);
+        };
+    Host host(Language::plain, {.time = options.time, .memory_bytes = options.memory_bytes, .stack_bytes = options.stack_bytes}, std::move(modules));
     add_modules(host, options.modules, out.knobs, root);
     for (const auto& [file, text] : options.texts) host.change(absolute(file), text);
     if (auto prepared = host.prepare(setup, "<setup>"); !prepared) return failed(prepared.error());
@@ -246,6 +292,11 @@ std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::pat
         one.data.format = field();
         one.problem = field();
         one.data.json = field();
+        for (const auto part : std::views::split(field(), ',')) {
+            std::uint32_t literal = 0;
+            std::from_chars(part.data(), part.data() + part.size(), literal);
+            if (marked && !part.empty()) one.made.push_back(literal);
+        }
         one.file = root / mcpplibs::os::fs::from_utf8(file);
         one.address = one.name == "default" ? file : std::format("{}#{}", file, one.name);
         for (std::size_t left = number(); left > 0; --left) {
@@ -257,8 +308,19 @@ std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::pat
     for (std::size_t index = 0; index < out.exports.size(); ++index)
         for (auto& [pointer, from] : held[index]) out.exports[index].held.push_back({std::move(pointer), out.exports.at(from).address});
     std::ranges::sort(out.exports, {}, &Export::address);
+    for (Knob& knob : out.knobs)
+        if (const auto file = shifted.find(knob.file); file != shifted.end()) knob.column = file->second.column(knob.line, knob.column);
     std::ranges::sort(out.knobs, {}, [](const Knob& knob) { return std::tie(knob.file, knob.line, knob.column); });
     return out;
+}
+
+}  // namespace
+
+std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::path> entries, const DataOptions& options) {
+    if (entries.empty()) return Contents{};
+    // What fails is told as the files are written: read again as they are.
+    if (auto read = contents(entries, options, true)) return read;
+    return contents(entries, options, false);
 }
 
 Address address_of(std::string_view written) {

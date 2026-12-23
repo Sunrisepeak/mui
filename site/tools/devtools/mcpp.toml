@@ -31,9 +31,10 @@ sources = ["src/*.cppm", "src/*.cpp"]
 mlibs.devtools   = { path = "../../../tools/devtools" }  # the common commands; run, repos (a path of this repository in the tree)
 omui.devtools    = { path = "../../../modules/projects/omui/tools/devtools" }  # a real page (browser, cdp, pages) and the steps' support
 mlibs.delivery   = { path = "../../../modules/base/delivery" }  # the page served as Pages serves it
+mlibs.utils      = { path = "../../../modules/base/utils" }  # mlibs.version: the newest wasm-split
 nlohmann.json    = "3.12.0"
 mcpplibs.cmdline = "0.7.0"
-mcpplibs.os      = "0.4.21"
+mcpplibs.os      = "0.4.22"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

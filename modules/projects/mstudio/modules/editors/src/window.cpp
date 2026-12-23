@@ -116,13 +116,13 @@ void follow(Studio& studio, omui::Runtime& runtime, double read = -1, bool owed 
 
 }  // namespace
 
-Layout first_layout(std::string_view document) {
+Layout first_layout(std::string_view document, std::string_view subject) {
     Layout layout;
     layout.home = "preview";
     LayoutNode root{.kind = LayoutNode::Kind::split, .row = true, .sizes = {1, 3}, .children = {}, .active = 0, .area = {}};
     root.children.push_back({.kind = LayoutNode::Kind::area, .row = true, .sizes = {}, .children = {}, .active = 0, .area = {.id = "outline", .editor = "outline", .of = {}, .state = {}}});
     root.children.push_back(
-        {.kind = LayoutNode::Kind::area, .row = true, .sizes = {}, .children = {}, .active = 0, .area = {.id = "preview", .editor = "preview", .of = std::string(document), .state = {}}});
+        {.kind = LayoutNode::Kind::area, .row = true, .sizes = {}, .children = {}, .active = 0, .area = {.id = "preview", .editor = "preview", .of = std::string(document), .state = {}, .subject = std::string(subject)}});
     layout.windows.push_back({.id = "main", .title = "Meng Studio", .root = std::move(root)});
     return layout;
 }
@@ -156,7 +156,17 @@ omui::Element status_bar(Studio& studio) {
                                      const std::string said = studio.policy.get();
                                      return said.empty() ? words("window.ungoverned") : said;
                                  })),
-                      waiting_of(studio), omui::spacer(),
+                      waiting_of(studio),
+                      // What is told of what was asked for last — why it was not done, what else it changed — while it is news.
+                      omui::dynamic([&studio] {
+                          const Studio::Told said = studio.told.get();
+                          std::vector<omui::Element> out;
+                          if (said.text.empty()) return out;
+                          out.push_back(omui::text({.id = "workbench.told", .text = said.text, .style = "caption", .color = said.refused ? "danger" : "text_muted", .wrap = false, .max_lines = 1}));
+                          if (!said.more.empty()) out.push_back(omui::tooltip({.text = said.more}));
+                          return out;
+                      }),
+                      omui::spacer(),
                       omui::when([&studio] { return !studio.followed.get().empty(); },
                                  [&studio] { return quiet_text("workbench.followed", omui::derive([&studio] { return studio.followed.get(); })); }),
                       omui::when([&studio] { return studio.unsaved.get().has_value(); },
@@ -245,7 +255,12 @@ omui::Element window(Studio& studio) {
                          omui::separator(), status_bar(studio)});
     // The window's keys run its commands; one that wants something said is asked for in the palette.
     return omui::command_keys({.id = "workbench", .keymap = studio.command_set(), .set = studio.command_set(),
-                               .on_asked = [&studio](std::string) { studio.finding.set(true); }, .grow = 1},
+                               .on_asked = [&studio](std::string) { studio.finding.set(true); },
+                               .on_ran =
+                                   [&studio](std::string, bool done, std::string why) {
+                                       if (!done) studio.say(std::move(why));
+                                   },
+                               .grow = 1},
                               {std::move(whole), palette_of(studio)});
 }
 

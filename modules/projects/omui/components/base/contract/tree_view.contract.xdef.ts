@@ -4,7 +4,8 @@
 // or of participants by the number they came in) and a `doc`, what an item says of itself; a row whose rows are not given
 // yet says how many (`children`), and they are given when it is opened (`toggled`). Each row an item of its own
 // (`<id>/<key>`), a tree item expanded and collapsed, chosen by a press, the arrows (Right opens, Left closes or goes up)
-// or an agent; several (`multiple`) with Ctrl and Shift. Rows it holds are drawn as they come into view.
+// or an agent; several (`multiple`) with Ctrl and Shift; a right press outside the choice chooses first, so that a menu
+// asked for there is about that row. Rows it holds are drawn as they come into view.
 import { defineContract } from "openmui/define";
 
 export default defineContract({

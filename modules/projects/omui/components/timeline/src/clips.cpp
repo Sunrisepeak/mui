@@ -41,7 +41,7 @@ namespace {
 void Tracks::mounted() { read(); }
 
 void Tracks::prop_changed(TracksProp p) {
-    if (p == TracksProp::rows || p == TracksProp::spans || p == TracksProp::markers || p == TracksProp::rate) read();
+    if (p == TracksProp::rows || p == TracksProp::spans || p == TracksProp::markers || p == TracksProp::rate || p == TracksProp::row_height) read();
     // Others move while a hand drags: the drag goes on.
     if (p == TracksProp::others) read_others();
     if (p == TracksProp::selected) {
@@ -59,6 +59,7 @@ void Tracks::read() {
     gesture_ = {}, hovered_.reset(), problem_.clear();
     model_ = {}, allowed_.clear(), chosen_.clear();
     model_.rate = props.rate >= 1 ? props.rate : 30;
+    model_.row_height = static_cast<float>(std::clamp(props.row_height, 16.0, 200.0));
     const auto wrong = [this](std::string_view list, std::size_t index, std::string_view what) {
         if (problem_.empty()) problem_ = std::format("{}[{}]: {}", list, index, what);
     };
@@ -73,7 +74,7 @@ void Tracks::read() {
             }
             rows.emplace(id, model_.rows.size());
             const std::string label = text_of(item, "label");
-            model_.rows.push_back({.id = id, .label = label.empty() ? id : label, .kind = text_of(item, "kind"), .muted = flag_of(item, "muted")});
+            model_.rows.push_back({.id = id, .label = label.empty() ? id : label, .kind = text_of(item, "kind"), .muted = flag_of(item, "muted"), .icon = text_of(item, "icon")});
         }
     if (const Value::List* list = props.spans.list())
         for (std::size_t index = 0; index < list->size(); ++index) {
@@ -95,7 +96,7 @@ void Tracks::read() {
             } else {
                 if (!row.empty()) wrong("spans", index, std::format("no row `{}`", row));
                 span.row = model_.rows.size();  // one of its own
-                model_.rows.push_back({.id = span.id, .label = span.label, .kind = span.kind, .muted = false});
+                model_.rows.push_back({.id = span.id, .label = span.label, .kind = span.kind, .muted = false, .icon = {}});
             }
             const bool editable = !props.disabled;
             span.moves = editable && flag_of(item, "moves");
@@ -154,7 +155,7 @@ void Tracks::changed() {
 
 Size Tracks::measure(MeasureContext&, std::optional<float> width, std::optional<float> height, mlibs::layout::Available, mlibs::layout::Available) {
     const float rows = static_cast<float>(std::max<std::size_t>(1, model_.rows.size()));
-    size_ = {width.value_or(720), height.value_or(lanes::ruler + rows * lanes::row_height)};
+    size_ = {width.value_or(720), height.value_or(lanes::ruler + rows * model_.row_height)};
     return size_;
 }
 
@@ -185,8 +186,7 @@ std::optional<Rect> Tracks::box_of(std::string_view id) const {
     const auto found = span_named(id);
     if (!found) return std::nullopt;
     const lanes::Span& span = model_.spans[*found];
-    return Rect{lanes::x_of(view(), span.start), lanes::ruler + static_cast<float>(span.row) * lanes::row_height + 4,
-                std::max(2.0f, static_cast<float>(span.length * props.zoom)), lanes::row_height - 9};
+    return lanes::box_in(model_, view(), {.start = span.start, .length = span.length, .row = span.row});
 }
 
 Value Tracks::ids_of(std::span<const std::size_t> spans) const {
@@ -270,7 +270,7 @@ bool Tracks::on_event(EventContext& ctx, const InputEvent& e) {
     }
     if (const auto* wheel = std::get_if<WheelEvent>(&e)) {
         lanes::View seen = view();
-        lanes::wheel(seen, *wheel, ctx.local);
+        if (!lanes::wheel(seen, *wheel, ctx.local)) return false;
         write_view(seen.start, seen.zoom);
         ctx.handled = true;
         return true;

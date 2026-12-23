@@ -32,6 +32,36 @@ std::filesystem::path fresh(std::string_view example) {
     return directory;
 }
 
+// A project whose animation is made in code: one object a function of its makes, two written out with a line beside them,
+// all given to another function of its.
+std::filesystem::path made_in_code() {
+    static int made = 0;
+    const auto directory = temp_dir() / std::format("code-{}", ++made);
+    std::error_code error;
+    std::filesystem::remove_all(directory, error);
+    std::filesystem::create_directories(directory / "src");
+    std::ofstream(directory / "mcpp.toml", std::ios::binary) << "[package]\nnamespace = \"demo\"\nname = \"three\"\nversion = \"0.1.0\"\n\n"
+                                                                "[package.metadata.openmui.entries]\nthree = \"src/three.ts#three\"\n";
+    std::ofstream(directory / "src" / "three.ts", std::ios::binary) << R"(// Three dots in a row.
+import { animation, type Animation } from "hanim";
+
+const dot = (id: string, x: number) => ({ id, shape: { circle: 12 }, fill: "#c0c8e0", at: [x, 50] as [number, number] });
+const row = (seconds: number, objects: Animation["objects"]): Animation => ({
+  size: [200, 100],
+  objects,
+  program: { do: "wait", duration: seconds },
+});
+
+export const three = animation(row(1, [
+  dot("one", 40),
+  // the one in the middle
+  { id: "two", shape: { circle: 12 }, fill: "#ff8a3d", at: [100, 50] },
+  { id: "last", shape: { circle: 12 }, fill: "#3dd28a", at: [160, 50] },
+]));
+)";
+    return directory;
+}
+
 std::string read_text(const std::filesystem::path& file) { return mcpplibs::os::fs::read(file).value_or(""); }
 
 std::vector<std::string> asked(agent::Session& session, std::string_view line) {
@@ -91,6 +121,18 @@ static UTest cases{"studio.design", [] {
                               .time = 0,
                               .drawn = "bounce/objects/ball"},
                              {.subject = "hanim.documents.behind"});
+    // The same of a project whose animation is made in code (D-425): one object a function makes and two written out,
+    // all given to a function of its own. What is set, put in, taken out and moved is written in the module.
+    contract::declare_design({.make = [] { return std::make_unique<studio::Documents>(made_in_code()); },
+                              .address = "src/three.ts#three/objects/two",
+                              .property = "fill",
+                              .value = R"("#3366ff")",
+                              .picture = "src/three.ts#three",
+                              .x = 100,
+                              .y = 50,
+                              .time = 0,
+                              .drawn = "src/three.ts#three/objects/two"},
+                             {.subject = "hanim.documents.code"});
 
     "a world's node placed (`place`): its `at` and `rotation` in one batch, a size as the scale times its change, undone whole"_test = [] {
         const auto directory = fresh("world-orbit");

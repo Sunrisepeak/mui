@@ -165,6 +165,7 @@ static UTest cases{"oweb.site", [] {
                           "var omuiLauncher = \"reader-0123.js\";\n</script>\n</body>\n</html>\n");
         put("reader-0123.js", "/* the launcher */");
         put("reader-4567.wasm", std::string("\0asm\1\0\0\0", 8));
+        put("reader-89ab.asked.wasm", std::string("\0asm\1\0\0\0 what an agent asks", 27));
         put("assets/89ab.ttf", "a face");
         const auto out = scratch("docs-engine"), looked_out = scratch("docs-engine-look");
         const auto built = oweb::build(data() / "docs", out, {.languages = {"en", "zh"}, .engine = world.string(), .load = "idle"});
@@ -204,15 +205,16 @@ static UTest cases{"oweb.site", [] {
             << "the program's files, not the page they waited in";
         expect(std::ranges::any_of(built->delivery.files, [](const auto& file) { return file.path == "engine/reader-4567.wasm"; })) << "counted in the delivery";
         {
-            // The engine's share: the program (its launcher and its code, as sent) counted and held to what the
-            // site states — nothing here; the faces counted beside it, the pages' cuts and the whole ones apart.
+            // The engine's share: the program (its launcher and its first part, as sent) counted and held to what the
+            // site states — nothing here; beside it, counted, what is fetched on asking, and the faces: the pages' cuts
+            // and the whole ones apart.
             const auto share = [&](std::string_view name) { return std::ranges::find(built->delivery.verdicts, name, [](const auto& verdict) { return std::string_view(verdict.budget.name); }); };
-            const auto program = share("the program"), cuts = share("the pages' faces"), whole = share("the whole faces, on demand");
-            expect(program != built->delivery.verdicts.end() && cuts != built->delivery.verdicts.end() && whole != built->delivery.verdicts.end());
-            if (program == built->delivery.verdicts.end() || cuts == built->delivery.verdicts.end() || whole == built->delivery.verdicts.end()) return;
+            const auto program = share("the program"), parts = share("the program's other parts, on demand"), cuts = share("the pages' faces"), whole = share("the whole faces, on demand");
+            for (const auto& one : {program, parts, cuts, whole}) expect(fatal(one != built->delivery.verdicts.end()));
             const auto sent_of = [&](std::string_view path) { return std::ranges::find(built->delivery.files, path, &mlibs::delivery::File::path)->sent(); };
             expect(program->files == 2u && program->found == sent_of("engine/reader-0123.js") + sent_of("engine/reader-4567.wasm") && program->budget.most == 0u && program->within)
                 << program->files << " " << program->found;
+            expect(parts->files == 1u && parts->found == sent_of("engine/reader-89ab.asked.wasm") && parts->within);
             expect(whole->files == 1u && whole->found == sent_of("engine/assets/89ab.ttf") && cuts->files >= 1u && cuts->found > 0u && cuts->within && whole->within);
             expect(built->delivery.within() && read(out / "site.delivery.xdef.json").contains("\"name\":\"the program\"")) << "counted is not held";
             // Stated, it is held: a byte under what the program sends is over, and the answer names the share.

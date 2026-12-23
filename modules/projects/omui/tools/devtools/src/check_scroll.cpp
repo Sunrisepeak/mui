@@ -439,15 +439,6 @@ int scroll(const fs::path& root, const Scroll& asked) {
     if (const auto added = page.call("Page.addScriptToEvaluateOnNewDocument", {{"source", std::string(probe_script)}}); !added) problem = added.error();
     if (asked.gl_calls)
         if (const auto added = page.call("Page.addScriptToEvaluateOnNewDocument", {{"source", std::string(gl_calls_script)}}); !added) problem = added.error();
-    const auto wait = [&](std::string_view ready, int tenths, std::string_view what) -> std::optional<std::string> {
-        for (int attempt = 0; attempt < tenths; ++attempt) {
-            const auto held = page.value(ready);
-            if (!held) return held.error();
-            if (truthy(*held)) return std::nullopt;
-            page.pump(std::chrono::milliseconds(100));
-        }
-        return std::format("{} did not come", what);
-    };
     // The program's own spans (mlibs.trace, through window.omui's `profile`: where its frame's time goes), when asked
     // for: a second run's attribution — recording them costs the program time of its own, so the frame numbers are
     // the runs without. The page reads them and begins again every half second (a thread keeps 65,536 events, about
@@ -555,7 +546,7 @@ int scroll(const fs::path& root, const Scroll& asked) {
         // within ten seconds.
         const std::string there = direction > 0 ? "(() => { const v = document.querySelector('[data-omui=mirror] [data-omui-scroll]'); return !v || v.scrollTop >= v.scrollHeight - v.clientHeight - 1; })()"
                                                 : "(() => { const v = document.querySelector('[data-omui=mirror] [data-omui-scroll]'); return !v || v.scrollTop <= 1; })()";
-        static_cast<void>(wait(there, 100, "the view at its end"));
+        static_cast<void>(page.wait_for(there, 100, "the view at its end"));
         page.pump(std::chrono::milliseconds(600));
     };
     std::string address = (*server)->url();
@@ -584,7 +575,9 @@ int scroll(const fs::path& root, const Scroll& asked) {
                 problem = gone.error();
                 break;
             }
-            if (const auto late = wait("window.omuiHasPresented === true", 300, "the reference page"); late) {
+            if (const auto late =
+                    page.wait_for("window.omuiHasPresented === true", 300, "the reference page");
+                late) {
                 problem = *late;
                 break;
             }
@@ -603,7 +596,11 @@ int scroll(const fs::path& root, const Scroll& asked) {
                 problem = gone.error();
                 break;
             }
-            if (const auto late = wait("window.omuiHasPresented === true && document.querySelectorAll('[data-omui=mirror] [data-omui-line]').length > 0", 900, "the program's first frame"); late) {
+            if (const auto late = page.wait_for("window.omuiHasPresented === true && "
+                                                "document.querySelectorAll('[data-omui=mirror] "
+                                                "[data-omui-line]').length > 0",
+                                                900, "the program's first frame");
+                late) {
                 problem = *late;
                 break;
             }

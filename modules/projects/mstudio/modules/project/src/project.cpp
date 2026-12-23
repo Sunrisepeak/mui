@@ -8,6 +8,8 @@ import mlibs.rhi;
 import mcpplibs.os;
 import omui.view;
 import hanim.studio;
+import meng.audio;
+import meng.video;
 import hanim.timeline.tool;
 import hanim.machine.tool;
 import hanim.rig.tool;
@@ -23,7 +25,11 @@ struct AnimationDomain final : Plugin {
     hanim::timeline::tool::Timelines timelines;  // the project's timelines, designed (`timeline`)
     hanim::machine::tool::Machines machines;     // the project's state machines, designed (`machine`)
     hanim::rig::tool::Rigs rigs;                 // the project's two-dimensional rigs, designed (`rig`)
-    explicit AnimationDomain(const std::filesystem::path& directory) : documents(directory), timelines(directory), machines(directory), rigs(directory) {
+    // A project's code imports what the owners of its kinds offer (D-420): carried here, since a project of its own is in no
+    // workspace that offers them.
+    AnimationDomain(const std::filesystem::path& directory, TimelinePictures cuts)
+        : documents(directory, {{"meng/audio", std::string(meng::audio::typescript())}, {"meng/video", std::string(meng::video::typescript())}}), timelines(directory, std::move(cuts)), machines(directory),
+          rigs(directory) {
         documents.write_behind(true);  // a window's frame does not wait for the disk
         timelines.write_behind(true);
     }
@@ -62,10 +68,10 @@ Manifest domain_manifest(std::string name) {
     return manifest;
 }
 
-Domain animation(std::function<mlibs::rhi::Device*()> draws_on) {
+Domain animation(std::function<mlibs::rhi::Device*()> draws_on, std::function<TimelinePictures(const std::filesystem::path& project)> cuts) {
     return {.manifest = domain_manifest("hanim.documents"),
-            .make = [draws_on = std::move(draws_on)](const std::filesystem::path& project) -> std::unique_ptr<Plugin> {
-                auto domain = std::make_unique<AnimationDomain>(project);
+            .make = [draws_on = std::move(draws_on), cuts = std::move(cuts)](const std::filesystem::path& project) -> std::unique_ptr<Plugin> {
+                auto domain = std::make_unique<AnimationDomain>(project, cuts ? cuts(project) : TimelinePictures{});
                 if (draws_on) domain->documents.draw_on(draws_on);
                 return domain;
             },
@@ -345,7 +351,10 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     if (std::filesystem::exists(dir / "mcpp.toml", error))
         if (auto activated = plugins.open_project(dir); !activated) told(activated.error());
     std::vector<meng::agent::Subject*> domains = plugins.subjects();
-    meng::agent::Design* design = domains.empty() ? nullptr : domains.front()->design();
+    // The document asked for, in the subject it names (`timeline:film`), else in the first that has it.
+    std::string document = opening.document, subject;
+    if (const auto colon = document.find(':'); colon != std::string::npos && std::ranges::contains(domains, std::string_view(document).substr(0, colon), &meng::agent::Subject::name))
+        subject = document.substr(0, colon), document.erase(0, colon + 1);
     // The layout: the project's, or one made for its first document (or the one named).
     Layout layout;
     if (const auto kept = dir / "studio.workbench.xdef.json"; std::filesystem::exists(kept, error)) {
@@ -353,10 +362,13 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
         if (!loaded) return std::unexpected(to_text(loaded.error()));
         layout = std::move(*loaded);
     } else {
-        std::string document = opening.document;
-        if (document.empty() && design)
-            if (auto first = design->children(""); first && !first->empty()) document = first->front().address;
-        layout = editors::first_layout(document);
+        std::string shown = document;
+        for (meng::agent::Subject* each : domains) {
+            meng::agent::Design* const design = shown.empty() ? each->design() : nullptr;
+            if (!design || !design->facets().structure || !design->facets().preview) continue;
+            if (const auto first = design->children(""); first && !first->empty()) shown = first->front().address;
+        }
+        layout = editors::first_layout(shown, subject);
     }
     // What was laid over it the last time; a document asked for is what the preview shows of it.
     Personal personal;
@@ -364,12 +376,12 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
         if (auto read = read_personal(std::string(*text), ".mstudio/workbench.json")) personal = std::move(*read);
         else told(std::format("the layout and settings kept here are left out, they do not read: {}", read.error()));
     }
-    if (!opening.document.empty()) {
+    if (!document.empty()) {
         Layout arranged = overlay(layout, personal);
         for (const Area* area : areas_of(arranged))
             if (area->editor == "preview") {
                 Area& preview = *find_area(arranged, area->id);
-                if (preview.of != opening.document) preview.of = opening.document, preview.state.clear();
+                if (preview.of != document || preview.subject != subject) preview.of = document, preview.subject = subject, preview.state.clear();
                 break;
             }
         auto settings = std::move(personal.settings);

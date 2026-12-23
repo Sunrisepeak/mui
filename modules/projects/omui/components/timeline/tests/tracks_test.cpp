@@ -177,15 +177,18 @@ UTest cases{"omui.ui.timeline.tracks", [] {
         expect(eq(board.last("selected"), std::string(R"({"items":["fight","theme"]})")));
         board.click({x_of(2), 10});
         expect(eq(board.last("sought"), std::string(R"({"time":2})")));
-        // Ctrl+wheel: zoom about the moment under the pointer.
+        // A mouse's wheel: zoom about the moment under the pointer.
         WheelEvent wheel;
         wheel.position = {x_of(2), y_of(0)};
-        wheel.delta = {0, 400};
-        wheel.mods = Modifier::ctrl;
+        wheel.delta = {0, -120};  // turned away from the hand: nearer
         board.h.step({wheel});
         const double zoom = board.part().props.zoom, start = board.part().props.start;
         expect(zoom > 120.0) << zoom;
         expect(std::abs((x_of(2) - 112) / zoom + start - 2) < 1e-6) << "the moment under the pointer stays: " << start << " at " << zoom;
+        // A trackpad's sideways movement goes along, later as the fingers go left; up and down is the rows' holder's.
+        wheel.precise = true, wheel.delta = {60, 0};
+        board.h.step({wheel});
+        expect(std::abs(board.part().props.start - (start + 60 / zoom)) < 1e-9) << board.part().props.start;
     };
 
     test("the keys: arrows a frame, ten with Shift; S cuts at the playhead; Delete takes out, Shift+Delete closes the gap; Escape chooses none") = [] {
@@ -286,6 +289,7 @@ static Bench tracks_scroll{"omui/tracks/scroll-200-5000", at_most{"frame.p95", 0
     h.step();
     WheelEvent wheel;
     wheel.position = {600, 200};
+    wheel.precise = true;
     int frame = 0;
     bench::each("frame", [&](bench::lap&) {
         wheel.delta = {(frame++ / 100) % 2 ? -30.0f : 30.0f, 0};

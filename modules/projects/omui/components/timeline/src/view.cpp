@@ -184,7 +184,7 @@ bool TimelineEditor::on_event(EventContext& ctx, const InputEvent& e) {
     }
     if (const auto* wheel = std::get_if<WheelEvent>(&e)) {
         lanes::View seen = view();
-        lanes::wheel(seen, *wheel, ctx.local);
+        if (!lanes::wheel(seen, *wheel, ctx.local)) return false;
         if (seen.zoom != props.zoom) {
             props.zoom = seen.zoom;
             if (attached()) services().write_back(node(), "zoom", Value(seen.zoom));

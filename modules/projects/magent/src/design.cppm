@@ -59,13 +59,16 @@ struct DesignNode {
     std::size_t children = 0;  // how many nodes are directly inside it
 };
 
-// A kind of node, and the requests of the catalog that change the structure with it: each a request with places to
-// fill — `{"$parent":{}}`, `{"$address":{}}`, `{"$index":{}}`. Empty: not done so.
+// A kind of node, and the requests of the catalog that change the structure where one is: each a request with places to
+// fill — `{"$parent":{}}`, `{"$address":{}}`, `{"$index":{}}`. Empty: not done so. The subject's own top is the kind ""
+// (its address ""). An index is a place among the nodes inside the parent, as they are before the change: 0 before the
+// first, their count after the last. What was done is told as the node it was done to (`Answer::changed`: "insert" with the
+// address of the new one, "remove", "move" with where it is now).
 struct NodeKind {
     std::string kind, summary;
-    std::string insert;  // a new one inside `$parent` at `$index`
-    std::string remove;  // `$address` taken out
-    std::string move;    // `$address` into `$parent` at `$index`
+    std::string insert;  // a new one put inside a node of this kind (`$parent`) at `$index`
+    std::string remove;  // a node of this kind (`$address`) taken out
+    std::string move;    // a node of this kind (`$address`) put into `$parent` at `$index`
 };
 
 // What a property's value is: how an editor shows it and what it accepts.

@@ -130,28 +130,39 @@ int contents(const mcpplibs::cmdline::ParsedArgs& args) {
     return problems == 0 ? 0 : 1;
 }
 
-// A value of the content changed where it is written, or a knob turned: what changes is said; written with --write.
-int set(const mcpplibs::cmdline::ParsedArgs& args) {
-    const auto project = mcpplibs::os::fs::from_utf8(args.positional(0));
-    const auto made = mlibs::xdef::Made::open(project);
-    const auto changed = !made ? std::expected<mlibs::xdef::Change, std::string>(std::unexpected(made.error()))
-                               : mlibs::xdef::change(*made, {.address = std::string(args.positional(1)), .pointer = std::string(args.positional(2)), .value = std::string(args.positional(3))});
+// What a project makes in code changed where it is written — a value, a knob, an item of a list put in, taken out or moved:
+// what changes is said; written with --write.
+int change(const mcpplibs::cmdline::ParsedArgs& args, std::string_view command) {
+    using What = mlibs::xdef::Asked::What;
+    mlibs::xdef::Asked asked{.address = std::string(args.positional(1)), .pointer = std::string(args.positional(2)), .value = {}, .written = std::string(args.value("written").value_or(""))};
+    asked.what = command == "insert" ? What::insert : command == "remove" ? What::remove : command == "move" ? What::move : What::set;
+    if (command == "set") asked.value = args.positional(3);
+    if (command == "insert") asked.value = args.positional(4);
+    if (command == "insert" || command == "move") {
+        const std::string_view place = args.positional(3);
+        const auto [end, error] = std::from_chars(place.data(), place.data() + place.size(), asked.index);
+        if (place.empty() || error != std::errc{} || end != place.data() + place.size()) {
+            std::println(std::cerr, "xdef {}: `{}` is no place in a list (0 is the first)", command, place);
+            return 2;
+        }
+    }
+    const auto made = mlibs::xdef::Made::open(mcpplibs::os::fs::from_utf8(args.positional(0)));
+    const auto changed = made ? mlibs::xdef::change(*made, asked) : std::expected<mlibs::xdef::Change, std::string>(std::unexpected(made.error()));
     if (!changed) {
-        std::println(std::cerr, "xdef set: {}", changed.error());
+        std::println(std::cerr, "xdef {}: {}", command, changed.error());
         return 1;
     }
-    std::println("{}\t{}\t{} -> {}", changed->address, changed->pointer, changed->was.empty() ? "(not written)" : changed->was, args.positional(3));
+    const std::string_view now = command == "remove" ? "(taken out)" : command == "move" ? "(moved)" : std::string_view(asked.value);
+    std::println("{}\t{}\t{} -> {}", changed->address, changed->pointer, changed->was.empty() ? "(not written)" : changed->was, now);
+    if (!changed->written.empty()) std::println("  was written\t{}", changed->written);
     for (const auto& other : changed->also) std::println("  also\t{}", other);
     const std::string file = mcpplibs::os::fs::generic_utf8(changed->file);
     if (!args.is_flag_set("write")) {
         std::println(std::cerr, "not written: --write writes {}", file);
         return 0;
     }
-    std::ofstream out(changed->file, std::ios::binary);
-    out << changed->after;
-    out.close();
-    if (!out) {
-        std::println(std::cerr, "xdef set: cannot write {}", file);
+    if (const auto written = mcpplibs::os::fs::write(changed->file, changed->after); !written) {
+        std::println(std::cerr, "xdef {}: {}: {}", command, file, written.error().message());
         return 1;
     }
     std::println(std::cerr, "written: {}", file);
@@ -226,6 +237,16 @@ int embed_index(const mcpplibs::cmdline::ParsedArgs& args) {
 
 int main(int argc, char** argv) {
     const auto root = Option("root").takes_value().value_name("DIR").help("the workspace (default: the one the path is in)");
+    const auto written = Option("written").takes_value().value_name("SOURCE").help("written so, where it gives that value: `BAR * 2`");
+    // What changes content made in code: a project, an export of it, a place in what the export holds.
+    const auto changing = [](std::string_view name, std::string_view does, std::string_view pointer) {
+        return App(name)
+            .description(does)
+            .arg(Arg("project").required().help("the project's directory"))
+            .arg(Arg("address").required().help("an export (src/shots/walk.ts#walk); a knob: its file (src/stage.ts)"))
+            .arg(Arg("pointer").required().help(pointer))
+            .option(Option("write").help("write the module (default: say what would change)"));
+    };
     auto app = App("xdef")
                          .description("Declared data's reference evaluator and checker (D-209)")
                          .subcommand(App("kinds").description("the kinds the workspace's owners register: kind@major, owner, define module").option(root))
@@ -237,13 +258,17 @@ int main(int argc, char** argv) {
                          .subcommand(App("contents")
                                          .description("what a project holds that is made in code: each export by its address, what it holds of the others, its knobs")
                                          .arg(Arg("project").help("the project's directory (default: here)")))
-                         .subcommand(App("set")
-                                         .description("a value of what a project makes in code changed where it is written, or a knob turned; refused with what computes it")
-                                         .arg(Arg("project").required().help("the project's directory"))
-                                         .arg(Arg("address").required().help("an export (src/shots/walk.ts#walk); a knob: its file (src/stage.ts)"))
-                                         .arg(Arg("pointer").required().help("where in what it holds (/objects/0/fill); a knob: knob/<name>"))
+                         .subcommand(changing("set", "a value of what a project makes in code changed where it is written, or a knob turned; refused with what computes it",
+                                              "where in what it holds (/objects/0/fill); a knob: knob/<name>")
                                          .arg(Arg("value").required().help("JSON: 2, \"#f80\", [1,2]"))
-                                         .option(Option("write").help("write the module (default: say what would change)")))
+                                         .option(written))
+                         .subcommand(changing("insert", "an item put into a list of what a project makes in code, where the list is written", "the list (/cut)")
+                                         .arg(Arg("place").required().help("before which of its items: 0 the first, their number at the end"))
+                                         .arg(Arg("value").required().help("JSON: {\"id\":\"dot\"}"))
+                                         .option(written))
+                         .subcommand(changing("remove", "an item taken out of a list of what a project makes in code", "the item (/cut/3)"))
+                         .subcommand(changing("move", "an item put before another of its list", "the item (/cut/3)")
+                                         .arg(Arg("place").required().help("before which item, counted as the list is now")))
                          .subcommand(App("migrate")
                                          .description("the earlier container's files (.omui.) moved to xdef: renamed, every text naming them rewritten")
                                          .arg(Arg("dir").help("the tree (default: here)"))
@@ -280,7 +305,7 @@ int main(int argc, char** argv) {
     }
     if (const auto answered = app.answer_flags(*parsed)) return *answered;
     if (!parsed->has_subcommand()) {
-        std::println(std::cerr, "xdef: a command: kinds, snapshot, contents, set, migrate, check, embed or embed-index (xdef --help)");
+        std::println(std::cerr, "xdef: a command: kinds, snapshot, contents, set, insert, remove, move, migrate, check, embed or embed-index (xdef --help)");
         return 2;
     }
     const std::string command(parsed->subcommand_name());
@@ -288,7 +313,7 @@ int main(int argc, char** argv) {
     if (command == "kinds") return kinds(args);
     if (command == "snapshot") return snapshot(args);
     if (command == "contents") return contents(args);
-    if (command == "set") return set(args);
+    if (command == "set" || command == "insert" || command == "remove" || command == "move") return change(args, command);
     if (command == "migrate") return migrate(args);
     if (command == "embed") return embed(args);
     if (command == "embed-index") return embed_index(args);

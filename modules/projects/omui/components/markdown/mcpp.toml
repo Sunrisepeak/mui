@@ -45,6 +45,7 @@ views = { sources = ["src/views/*.cppm", "src/views/*.cpp"] }
 omui.viewdoc = { path = "../../viewdoc" }
 
 [dependencies]
+mcpplibs.os = "0.4.22"  # files and path text (mcpplibs.os.fs)
 mlibs.compose = { path = "../../../../base/compose" }  # the slot of who runs a block of code
 mrender.text = { path = "../../../mrender/text" }
 mlibs.utils = { path = "../../../../base/utils" }

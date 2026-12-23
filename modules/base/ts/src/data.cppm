@@ -81,6 +81,9 @@ struct Export {
     Data data;                   // its JSON empty where it has a problem
     std::string problem;         // why its value is not data, at its pointer; the other exports are read all the same
     std::vector<Held> held;      // what it holds from others: an edit there, an outline line, leads to their modules
+    // What made each object and list of its value, as its JSON has them in order, a held one and what is in it left out:
+    // which of `Contents::literals`, from 1 (0: none of the project's, an owner's function made it).
+    std::vector<std::uint32_t> made;
 };
 
 // A number a module gives to the interface to turn (`knob("pace", 1.15, { min: 0.5, max: 2 })` of "mlibs/knob"): the
@@ -93,16 +96,26 @@ struct Knob {
     std::uint32_t line = 0, column = 0;  // of the call, in the source as written
 };
 
+// An object or a list written in a module: its file from the root, and where its bracket stands in the file's text.
+struct Literal {
+    std::string file;
+    std::size_t offset = 0;
+};
+
 struct Contents {
     std::vector<Export> exports;               // by address
     std::vector<std::filesystem::path> files;  // every file the entries reach: a change of one asks for them again
     std::vector<Knob> knobs;                   // by file and line; a name is one knob of its file
+    std::vector<Literal> literals;             // of the files, as they ran (none: they were not told apart)
 };
 
 // Every content export of the entries and of every file they reach, in one run of one host: each module evaluated once,
 // a held value known by being the very value another export gives. `options.root` is the project's directory (empty:
 // the first entry's); addresses are from it. Error: a module does not evaluate (a syntax or an import is wrong, it
 // throws, it runs out of its time).
+//
+// Each object and list of the data is known by the literal that made it, whatever functions it went through (D-449): the
+// files run with their literals told apart (`source::marked`), and where one does not run so, as they are.
 [[nodiscard]] std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::path> entries, const DataOptions& options = {});
 
 // A define module's JavaScript: `export const define<Kind> = …` for each kind, each giving

@@ -129,7 +129,7 @@ omui::Element console(Studio& studio, const Area& area) {
                         omui::field({.id = base + ".failed", .type = "boolean", .value = "false", .label = words("console.failed"),
                                      .on_changed = [failed](std::string value) { failed.set(value == "true"); }})}),
              omui::dynamic([&studio, base, subject, failed, said] {
-                 (void)studio.state.get();
+                 (void)studio.domains.get();
                  (void)said.get();
                  std::vector<omui::Element> out;
                  const auto lines = log_lines(studio, subject.get(), failed.get(), 50);

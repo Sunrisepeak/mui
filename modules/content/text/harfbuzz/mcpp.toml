@@ -31,14 +31,14 @@ mlibs.text    = { path = ".." }
 mlibs.geom    = { path = "../../../base/geom" }
 mlibs.unicode = { path = "../../../base/unicode" }
 mlibs.compose = { path = "../../../base/compose" }
-mcpplibs.os   = "0.4.21"  # path text (mcpplibs.os.fs)
+mcpplibs.os   = "0.4.22"  # path text (mcpplibs.os.fs)
 # HarfBuzz as the collection's module (D-355), its build switches the collection's features (mcpplibs/mwrap#41):
 # without its FreeType backend (`harfbuzz-no-freetype`, mcpp-index#860): shaping reads its fonts through HarfBuzz's
 # own `ot` functions, and with FreeType built in, every program that makes a font would link all of FreeType (red
 # 149); and without the APIs this shaper never calls (`harfbuzz-no-unused-api`: buffer serialisation, verification
 # and messages, the MATH and meta tables, the layout API no shaper uses, glyph names, style queries): its 57 `hb_*`
 # calls answer as before (the Web-program size design §14).
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["harfbuzz-no-freetype", "harfbuzz-no-unused-api"] }
+mcpplibs.mwrap = { version = "2026.12.23.1", features = ["harfbuzz-no-freetype", "harfbuzz-no-unused-api"] }
 
 [features]
 # A reduction (omui.sdk's `no-aat-text` forwards to it; mcpp-index#929's `no-aat-vertical`): HarfBuzz without Apple's AAT

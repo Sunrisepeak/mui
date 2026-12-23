@@ -19,5 +19,7 @@ export default defineSite({
     { path: "/zh/", source: "pages/zh/index.md" },
     { path: "/zh/start/", source: "pages/zh/start.md" },
   ],
-  budgets: { readable: 100000 },
+  // What a visitor downloads, as sent: a page's text before it reads, and the program a page loads (its launcher and
+  // first part; the parts an agent's request or an example fetches are counted beside it). Over one, the build fails.
+  budgets: { readable: 100000, program: 1450000 },
 });

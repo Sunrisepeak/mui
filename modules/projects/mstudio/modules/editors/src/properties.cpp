@@ -6,24 +6,55 @@ import std;
 import meng.agent;
 import mlibs.json;
 import omui.ui.base;
+import mrender.vector;
 import mlibs.quote;
 
 namespace mstudio::editors {
+namespace {
+
+// How long ago, in words.
+std::string ago(Studio& studio, double at) {
+    const auto& clock = studio.workbench().governance().clock;
+    const double seconds = clock ? std::max(0.0, clock() - at) : 0;
+    if (seconds < 60) return words("people.now");
+    return seconds < 3600 ? words("people.minutes", omui::Value{}.set("count", std::floor(seconds / 60))) : words("people.hours", omui::Value{}.set("count", std::floor(seconds / 3600)));
+}
+
+// Where a value came from: a dot of who set it last, who, when and what for said as it is pointed at (none: the
+// person themself, or nobody since the window opened).
+omui::Element origin_of(Studio& studio, const std::vector<Studio::Changed>& changed, const std::string& property, std::string id) {
+    constexpr float dot = 6;
+    const auto found = std::ranges::find(changed, property, &Studio::Changed::property);
+    if (found == changed.end()) return omui::box({.width = dot, .shrink = 0.0f});
+    const auto said = [&studio, one = *found] {
+        (void)studio.minute.get();
+        const std::string when = ago(studio, one.at);
+        return one.intent.empty() ? words("people.set", omui::Value{}.set("name", one.name).set("when", when))
+                                  : words("people.set_for", omui::Value{}.set("name", one.name).set("when", when).set("intent", one.intent));
+    };
+    omui::Element mark = omui::painter({.id = std::move(id), .width = dot, .height = dot, .role = omui::Role::image,
+                                        .paint = [hue = found->hue](omui::PaintContext& context) {
+                                            context.list.fill_round_rect(context.content, mrender::CornerRadii::all(dot / 2), mrender::Paint::solid(omui::agent_ink(context.theme, hue)));
+                                        }});
+    mark.prop("label", omui::Prop<std::string>(omui::derive(said)).source());
+    return omui::row({.align = "center", .shrink = 0.0f}, {std::move(mark), omui::tooltip({.text = omui::derive(said)})});
+}
+
+}  // namespace
 
 omui::Element properties(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;
     return omui::scroll(
         {.id = "properties." + id_of(area_id), .grow = 1, .padding = omui::Edges(2 * measures::gap), .label = words("properties.label")},
-        {omui::column({.gap = measures::gap}, {omui::dynamic([&studio, area_id, of] {
-             (void)studio.state.get();
-             const std::vector<std::string>& selected = studio.selection.get();
+        {omui::column({.gap = measures::gap}, {omui::dynamic([&studio, area, area_id, of] {
+             const std::string domain = studio.reads(area);
+             const std::vector<std::string> selected = studio.chosen(domain);
              std::vector<omui::Element> out;
              const auto say = [&](std::string what, std::string_view why) {
                  out.push_back(omui::text({.id = std::format("properties.{}.{}", id_of(area_id), why), .text = std::move(what), .style = "caption", .color = "text_muted"}));
              };
              // What it shows: the node the area names, else the first the person holds selected.
              const std::string at = !of.empty() ? of : selected.empty() ? std::string() : selected.front();
-             const std::string domain = studio.domain();
              if (domain.empty()) {
                  say(words("properties.none"), "none");
                  return out;
@@ -44,6 +75,7 @@ omui::Element properties(Studio& studio, const Area& area) {
              out.push_back(omui::column({.padding = omui::Edges(0, 0), .gap = 1},
                                         {omui::text({.id = std::format("properties.{}.at", id_of(area_id)), .text = at.substr(named), .style = "label"}),
                                          named > 0 ? quiet_text({}, at.substr(0, named - 1)) : omui::box()}));
+             const std::vector<Studio::Changed> changed = studio.changed_by_others(at, domain);
              for (const auto& property : parsed->root()["properties"].items()) {
                  const std::string name = property["name"].text().value_or("");
                  const std::string write = property["write"].is_null() ? std::string() : property["write"].dump();
@@ -73,10 +105,16 @@ omui::Element properties(Studio& studio, const Area& area) {
                                           }};
                  for (const auto& word : property["values"].items())
                      if (auto text = word.text()) field.values.push_back(*text);
-                 // Its name at the left, its field beside it: a column of names a person runs down.
+                 // Its name at the left, its field beside it: a column of names a person runs down. One that code computes
+                 // says so, and leads there.
+                 const std::string computed = property["computed"].text().value_or("");
                  out.push_back(omui::row({.gap = measures::gap, .align = "center"},
-                                         {omui::box({.width = mlibs::layout::pct(34), .shrink = 0.0f}, {omui::text({.text = name, .style = "caption", .color = "text_muted", .align = "end"})}),
-                                          omui::box({.min_width = 0, .grow = 1}, {omui::field(std::move(field))})}));
+                                         {origin_of(studio, changed, name, std::format("properties.{}.{}.by", id_of(area_id), name)),
+                                          omui::box({.width = mlibs::layout::pct(32), .shrink = 0.0f}, {omui::text({.text = name, .style = "caption", .color = "text_muted", .max_lines = 1})}),
+                                          omui::box({.min_width = 0, .grow = 1}, {omui::field(std::move(field))}),
+                                          computed.empty() ? omui::box()
+                                                           : tool(std::format("properties.{}.{}.code", id_of(area_id), name), "code", spoken("properties.computed", {{"at", computed}}),
+                                                                  [&studio, domain, computed] { show_place(studio, domain, computed); })}));
              }
              if (out.size() == 1) say(words("properties.no_properties", omui::Value{}.set("at", at)), "no-properties");
              return out;

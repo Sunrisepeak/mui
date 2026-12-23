@@ -293,7 +293,7 @@ static UTest cases{"mstudio.timeline_designer", [] {
         Window window(project);
         const std::string before = read(project.timeline);
         // The title's keys at 0.5 s and 1.5 s, a second apart; the fight's first at 2 s.
-        const omui::Point half = window.item("keys/promo_0_0_opacity.k1"), late = window.item("keys/promo_0_0_opacity.k2"), fight = window.item("keys/promo_0_1_opacity.k0");
+        const omui::Point half = window.item("keys/promo_picture_title_opacity.k1"), late = window.item("keys/promo_picture_title_opacity.k2"), fight = window.item("keys/promo_picture_fight_opacity.k0");
         expect(fatal(half.x > 0 && late.x > half.x && fight.y > half.y)) << "the dope sheet's keys drawn";
         const float second = late.x - half.x;
         const auto x_at = [&](double seconds) { return half.x + static_cast<float>((seconds - 0.5) * second); };
@@ -309,7 +309,7 @@ static UTest cases{"mstudio.timeline_designer", [] {
         // The title chosen: its opacity a curve of value over its time. Its second key's value dragged down is one write.
         expect(fatal(window.press("clip0/label"))) << "the title's name pressed";
         const std::size_t made_before = batches(*window.studio, "timeline").size();
-        const omui::Point key = window.item("curves/promo_0_0_opacity.k1");
+        const omui::Point key = window.item("curves/promo_picture_title_opacity.k1");
         expect(fatal(key.x > 0)) << "the curve's key drawn: " << window.text("curves.title");
         window.stroke(key, {key.x, key.y + 40});
         const std::string curved = read(project.timeline);

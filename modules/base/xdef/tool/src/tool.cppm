@@ -108,23 +108,45 @@ struct Change {
 };
 // What a change asks: `value` (JSON; null: the member taken out) at `pointer` of what the export at `address` holds
 // (`knob/<name>`: that knob of the file `address`). `written`: the source to put there, when it is to be written as it
-// was before (a change taken back) — kept only if it is one literal and gives `value`.
+// was before (a change taken back) — kept only if it is one value and gives `value`.
+//
+// Of a list: `insert` puts `value` into the one at `pointer` before its element `index` (their number: at its end),
+// `remove` takes the element at `pointer` out, `move` puts that before element `index` of its list, as the list is before
+// the move.
 struct Asked {
+    enum class What : std::uint8_t { set, insert, remove, move };
     std::string address, pointer, value, written;
+    What what = What::set;
+    std::size_t index = 0;
 };
 // A value held from another export is that one's to change. The project is evaluated again with the change, which is
-// kept only if the value then comes out as asked; nothing outside the project is changed. `read`: the project as it
-// is, when the caller has it (an evaluation saved). Error: what computes the value and where; it does not come out.
+// kept only if the value then comes out as asked; nothing outside the project is changed. A number an expression gives
+// is changed by one number in it (`STEM.x + 1.5` made 0.2 more: `STEM.x + 1.7`), the one that changes least beside it.
+// `read`: the project as it is, when the caller has it (an evaluation saved). Error: what computes the value and where; it
+// does not come out.
 [[nodiscard]] std::expected<Change, std::string> change(const Made& project, const Asked& asked,
                                                         const std::map<std::filesystem::path, std::string>& texts = {},
                                                         const mlibs::ts::Contents* read = nullptr);
-// Where the value at `pointer` of what the export at `address` holds is written: in which module, and where in it.
-[[nodiscard]] std::expected<mlibs::ts::source::Written, std::string> written_at(const Made& project, const mlibs::ts::Contents& read, std::string_view address,
-                                                                               std::string_view pointer, const std::map<std::filesystem::path, std::string>& texts = {});
-// Where code makes the value at `pointer` of what the export at `address` holds, when it does (`src/stage.ts:41`):
-// `change` would refuse it there. None: it is written as itself, or not written (and may be added).
-[[nodiscard]] std::optional<std::string> computed_at(const Made& project, const mlibs::ts::Contents& read, std::string_view address, std::string_view pointer,
-                                                     const std::map<std::filesystem::path, std::string>& texts = {});
+
+// Where the values of a project's content are written, its data and its modules read once for many questions. It looks at
+// `project` and `read` as long as it lives.
+class Places {
+public:
+    Places(const Made& project, const mlibs::ts::Contents& read, std::map<std::filesystem::path, std::string> texts = {});
+    ~Places();
+    Places(const Places&) = delete;
+    Places& operator=(const Places&) = delete;
+    // The value at `pointer` of what the export at `address` holds: in which module, and where in it.
+    [[nodiscard]] std::expected<mlibs::ts::source::Written, std::string> written(std::string_view address, std::string_view pointer);
+    // Where code makes that value, when it does (`src/stage.ts:41`) and `change` would refuse it there. None: it is written
+    // as itself, is a number an expression gives by one written in it, or is not written (and may be added).
+    [[nodiscard]] std::optional<std::string> computed(std::string_view address, std::string_view pointer);
+
+    struct Impl;
+
+private:
+    std::unique_ptr<Impl> impl_;
+};
 
 // ── the checker ────────────────────────────────────────────────────────────
 

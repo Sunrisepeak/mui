@@ -27,39 +27,27 @@ std::string trimmed(std::string text) {
 // The emulator, headless, ended however the step ends.
 class Emulator {
 public:
-    Emulator(const fs::path& root, const fs::path& sdk, const fs::path& log) : root_(root) {
-        namespace process = mcpplibs::os::process;
-        process::spawn_options options;
-        options.program = "emulator";
-        options.args = {"-avd", "omui24", "-no-window", "-no-audio", "-no-snapshot", "-no-boot-anim", "-gpu", "swiftshader_indirect", "-no-metrics"};
-        options.env = {{"ANDROID_SDK_ROOT", mcpplibs::os::fs::utf8(sdk)}, {"ANDROID_HOME", mcpplibs::os::fs::utf8(sdk)}};
-        options.in = process::stdio::null;
-        options.out = process::stdio::pipe;
-        options.err = process::stdio::output;
-        auto started = process::process::spawn(options);
-        if (!started) return;
-        running_ = std::make_unique<process::process>(std::move(*started));
-        logger_ = std::jthread([this, log] {
-            std::ofstream file(log, std::ios::binary);
-            for (;;) {
-                auto chunk = running_->read_output();
-                if (!chunk || chunk->empty()) break;
-                file << *chunk << std::flush;
-            }
-        });
-    }
+    Emulator(const fs::path& root, const fs::path& sdk, const fs::path& log)
+        : root_(root),
+          running_("emulator",
+                   {"-avd", "omui24", "-no-window", "-no-audio", "-no-snapshot", "-no-boot-anim",
+                    "-gpu", "swiftshader_indirect", "-no-metrics"},
+                   log,
+                   {{"ANDROID_SDK_ROOT", mcpplibs::os::fs::utf8(sdk)},
+                    {"ANDROID_HOME", mcpplibs::os::fs::utf8(sdk)}}) {}
     ~Emulator() {
-        if (!running_) return;
-        if (!run::program(root_, "adb", {"emu", "kill"}, {.merged = true})) running_->kill();
-        if (!running_->wait_for(std::chrono::seconds(30)).value_or(std::nullopt)) running_->kill();
-        static_cast<void>(running_->wait());
+        if (!running_.started())
+            return;
+        const bool asked =
+            run::program(root_, "adb", {"emu", "kill"}, {.merged = true}).has_value();
+        running_.end(std::chrono::seconds(asked ? 30 : 0));
     }
-    [[nodiscard]] bool started() const { return running_ != nullptr; }
-
+    [[nodiscard]] bool started() const {
+        return running_.started();
+    }
 private:
     fs::path root_;
-    std::unique_ptr<mcpplibs::os::process::process> running_;
-    std::jthread logger_;
+    support::Logged running_;
 };
 
 }  // namespace

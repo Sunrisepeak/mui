@@ -46,7 +46,7 @@ omui.cli         = { path = "../../../omui/tools/cli" }
 omui.core        = { path = "../../../omui/core" }
 # The designer's catalog (design.ops.xdef.ts): the design.* verbs as declared.
 mstudio.designer = { path = "../../modules/designer" }
-mcpplibs.os      = "0.4.21"
+mcpplibs.os      = "0.4.22"
 # mstudio new | check | render: an entry of a project read and made by the engine's films, with hanim's animations and omui's views.
 meng.cli         = { path = "../../../meng/tools/cli" }
 # The types of "hanim", "meng/audio" and "meng/video", their owners', written beside a project for its editor and tsc.
@@ -70,7 +70,7 @@ mlibs.i18n       = { path = "../../../../content/i18n" }  # and the language its
 mlibs.xdef       = { path = "../../../../base/xdef" }
 # mstudio open: a project opened (its domains, plugins, layout) in the workbench's window, the application omui runs.
 mstudio.editors  = { path = "../../modules/editors" }
-mstudio.project  = { path = "../../modules/project", features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers"] }
+mstudio.project  = { path = "../../modules/project", features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers", "works"] }
 mstudio.assets   = { path = "../../modules/assets" }  # mstudio pack: what a bundle takes from the project's assets
 # mstudio plugin new | check | dev: the plugin suite, and through it the core's template and host.
 mstudio.plugin.cts = { path = "../../modules/plugin/cts" }

@@ -934,6 +934,11 @@ std::size_t PluginHost::unsaved() const {
 bool PluginHost::poll() {
     bool awaited = false;
     for (auto& one : impl_->held) {
+        // A built-in plugin's subjects, at this safe point: an answer one gave `later` ends here.
+        if (one->builtin && one->entry.state == PluginState::active) {
+            for (const auto& served : one->served) served->poll();
+            awaited = awaited || one->builtin->owes();
+        }
         // Kept once two looks find it the same: a gesture is one write, when it ends.
         if (impl_->changed(*one)) {
             const std::uint64_t now = one->script->state_hash();

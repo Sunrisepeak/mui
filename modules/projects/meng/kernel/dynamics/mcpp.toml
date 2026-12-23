@@ -111,7 +111,7 @@ meng.matter = { path = "../matter", default-features = false }
 meng.agent           = { path = "../../../magent", features = ["documents"] }  # what a change replaced, as its text was
 "meng.agent.control" = { path = "../../../magent/modules/control" }
 openlifa.openas      = "0.2.8"
-mcpplibs.os          = "0.4.21"
+mcpplibs.os          = "0.4.22"
 mlibs.json           = { path = "../../../../base/json", features = ["reader"] }
 mlibs.ts             = { path = "../../../../base/ts" }
 mlibs.xdef           = { path = "../../../../base/xdef", features = ["compose"] }

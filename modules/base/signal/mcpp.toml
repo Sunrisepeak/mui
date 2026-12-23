@@ -28,7 +28,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["pocketfft"] }
+mcpplibs.mwrap = { version = "2026.12.23.1", features = ["pocketfft"] }
 mlibs.math = { path = "../math" }
 
 [dev-dependencies]

@@ -90,6 +90,25 @@ static UTest cases{"mstudio.workbench", [] {
                                   .change = R"({"op":"workbench.canvas.view","zoom":2})"};
     meng::agent::cts::declare(probe, {.subject = "mstudio.workbench"});
 
+    "an area says the subject of what it shows, kept with it wherever it goes; another thing shown without one says none"_test = [] {
+        Desk bench;
+        const auto subject = [&](std::string_view id) {
+            mstudio::Layout now = bench.workbench->layout();
+            const mstudio::Area* const area = mstudio::find_area(now, id);
+            return area ? area->subject : std::string("(no area)");
+        };
+        expect(bench.ask(R"({"op":"workbench.area.open","editor":"timeline","of":"film","subject":"timeline","beside":"preview","side":"bottom","id":"cut"})").done && subject("cut") == "timeline");
+        const auto again = mstudio::read_layout(bench.layout(), "written");
+        expect(fatal(again.has_value()));
+        expect(mstudio::write_layout(*again) == bench.layout() && bench.layout().contains(R"("of":"film","subject":"timeline")")) << bench.layout();
+        expect(bench.ask(R"({"op":"workbench.canvas.collapse","area":"cut"})").done && bench.workbench->layout().canvas.cards.back().subject == "timeline");
+        expect(bench.ask(R"({"op":"workbench.canvas.expand","card":"cut"})").done && subject("cut") == "timeline");
+        expect(bench.ask(R"({"op":"workbench.area.switch","area":"cut","editor":"preview"})").done && subject("cut") == "timeline") << "the same shown by another editor";
+        expect(bench.ask(R"({"op":"workbench.area.switch","area":"cut","editor":"preview","of":"bounce"})").done && subject("cut").empty()) << "another thing: the first subject that has it";
+        // What is selected says where: the subject of the one chosen last.
+        expect(bench.ask(R"({"op":"select","subject":"workbench","at":["areas/cut"]})").done && bench.workbench->selected_in("person:ana") == "workbench") << bench.workbench->selected_in("person:ana");
+    };
+
     "every change taken back by its undo, the layout byte for byte as it was"_test = [] {
         Desk bench;
         std::string said;

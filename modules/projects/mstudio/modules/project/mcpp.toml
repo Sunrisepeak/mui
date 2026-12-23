@@ -31,6 +31,7 @@ films     = { sources = ["src/films/*.cppm", "src/films/*.cpp"], description = "
 designers = { sources = ["src/designers/*.cppm", "src/designers/*.cpp"], description = "the workbench's own designers (modules/plugins), carried in the program" }
 vector    = { sources = ["src/vector/*.cppm", "src/vector/*.cpp"], description = "the vector operations the vector tools compute with" }
 parts     = { sources = ["src/parts/*.cppm", "src/parts/*.cpp"], description = "a project's parts (part@1), the subject `part`" }
+works     = { sources = ["src/works/*.cppm", "src/works/*.cpp"], description = "the work done in a project, on record: read, cut and filmed, the subject `work`" }
 
 [feature-deps.worlds]
 meng.runtime    = { path = "../../../meng/game/runtime", features = ["world"] }
@@ -45,7 +46,6 @@ mstudio.assets = { path = "../assets" }
 
 [feature-deps.films]
 mstudio.assets  = { path = "../assets" }
-meng.video      = { path = "../../../meng/kernel/video" }
 "meng.video.webm" = { path = "../../../meng/kernel/video/webm" }
 mlibs.image     = { path = "../../../../base/image" }
 
@@ -55,6 +55,11 @@ mstudio.vector = { path = "../vector" }
 [feature-deps.parts]
 mstudio.part = { path = "../part" }
 
+[feature-deps.works]
+mlibs.utils = { path = "../../../../base/utils" }  # mlibs.hash: what an undo names a file's bytes by
+mlibs.image = { path = "../../../../base/image" }  # the picture a process drew, read
+sunrisepeak.hanim = { path = "../../../hanim", features = ["timeline"] }
+
 [feature-deps.designers]
 mlibs.utils = { path = "../../../../base/utils" }  # mlibs.hash: a version's directory named by its files
 
@@ -62,18 +67,20 @@ mlibs.utils = { path = "../../../../base/utils" }  # mlibs.hash: a version's dir
 mlibs.build = { path = "../../../../base/build", host-module = true }  # embed_tree
 
 [test]
-features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers"]
+features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers", "works"]
 
 [dependencies]
 mstudio         = { path = "../.." }
 "mstudio.editors" = { path = "../editors" }
 meng.agent      = { path = "../../../magent" }
 openlifa.openas = "0.2.8"
-sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
+"sunrisepeak.hanim.studio" = { path = "../../../hanim/apps/hanim" }
+meng.audio      = { path = "../../../meng/kernel/audio" }  # what a project's code imports from it, and from the next
+meng.video      = { path = "../../../meng/kernel/video" }
 omui.view       = { path = "../../../omui/view" }
 mlibs.rhi       = { path = "../../../../gfx/rhi" }  # what its pictures are drawn on where no window draws them
 mlibs.json      = { path = "../../../../base/json" }
-mcpplibs.os     = "0.4.21"
+mcpplibs.os     = "0.4.22"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

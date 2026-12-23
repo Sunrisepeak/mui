@@ -93,6 +93,7 @@ namespace oweb {
   [[nodiscard]] std::string routes_json(std::span<const Route> routes, const SiteOptions& options);
   [[nodiscard]] std::string llms_txt(std::span<const Route> routes, const SiteOptions& options);
   [[nodiscard]] Table table_of(std::span<const Route> routes, const SiteOptions& options);
+  [[nodiscard]] shell::Entry entry_of(const Route& route);
   [[nodiscard]] bool is_built(const std::filesystem::path& site);
   [[nodiscard]] std::string sitemap_xml(std::span<const Route> routes, const SiteOptions& options);
   using shell::search;

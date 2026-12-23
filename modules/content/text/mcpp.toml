@@ -47,7 +47,7 @@ cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 math = { sources = ["src/math/*.cppm", "src/math/*.cpp", "src/math/native/*.cpp"] }
 
 [feature-deps.math]
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["pugixml"] }
+mcpplibs.mwrap = { version = "2026.12.23.1", features = ["pugixml"] }
 
 [test]
 features = ["math"]
@@ -63,7 +63,7 @@ mlibs.geom    = { path = "../../base/geom" }
 mlibs.unicode = { path = "../../base/unicode" }
 mlibs.compose = { path = "../../base/compose" }  # the shaper's slot
 mlibs.utils   = { path = "../../base/utils" }    # mlibs.hash: a formula node's id (and geom's already)
-mcpplibs.os     = "0.4.21"
+mcpplibs.os     = "0.4.22"
 mcpplibs.mwrap.sheenbidi = "3.0.0"
 
 [dev-dependencies]

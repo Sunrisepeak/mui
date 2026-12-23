@@ -52,7 +52,7 @@ omui.ui.base         = { path = "../../../omui/components/base" }
 omui.ui.markdown     = { path = "../../../omui/components/markdown" }
 mrender.raster        = { path = "../../../mrender/raster" }
 mlibs.image           = { path = "../../../../base/image" }
-mcpplibs.os           = "0.4.21"
+mcpplibs.os           = "0.4.22"
 
 [test]
 programs = "directory"  # tests/tool/: one program, each file run and filtered as before (not named as the program `meng`: mcpp#1028)

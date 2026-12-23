@@ -51,14 +51,15 @@ gif = { sources = ["src/gif/*.cppm", "src/gif/*.cpp", "src/gif/native/*.cpp"] }
 mcpplibs.mwrap.basis_universal = "2.50.1"
 
 [feature-deps.gif]
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["giflib"] }
+mcpplibs.mwrap = { version = "2026.12.23.1", features = ["giflib"] }
 
 [test]
 features = ["ktx2", "gif"]
 
 [dependencies]
 mlibs.compose = { path = "../compose" }  # the decoder's slot
-mcpplibs.os = "0.4.21"  # files and path text (mcpplibs.os.fs)
+mlibs.math = { path = "../math" }  # rounding-down division
+mcpplibs.os = "0.4.22"  # files and path text (mcpplibs.os.fs)
 mcpplibs.mwrap.libpng = "1.6.43"
 mcpplibs.mwrap.libjpeg_turbo = "3.2.1"
 mcpplibs.mwrap.libwebp = { version = "1.5.0", features = ["demux", "mux"] }

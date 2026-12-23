@@ -243,10 +243,8 @@ bool MotionPath::continuous() const noexcept {
 
 namespace {
 
-double dot3(Vec3 a, Vec3 b) noexcept { return a.x * b.x + a.y * b.y + a.z * b.z; }
-Vec3 cross3(Vec3 a, Vec3 b) noexcept { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
 Vec3 unit(Vec3 a) noexcept {
-    const double size = dm::sqrt(dot3(a, a));
+    const double size = dm::sqrt(dot(a, a));
     return size > 0 ? times(a, 1.0 / size) : Vec3{};
 }
 
@@ -271,7 +269,7 @@ Vec3 cubic_direction3(const Vec3& p0, const Vec3& c1, const Vec3& c2, const Vec3
 
 // A frame's rotation: local −Z along `tangent`, +Y along `up` (unit, at right angles), +X their cross.
 Rotation frame_rotation(Vec3 tangent, Vec3 up) noexcept {
-    const Vec3 side = cross3(tangent, up);
+    const Vec3 side = cross(tangent, up);
     mlibs::math::Mat4 axes;
     const auto put = [&](std::size_t column, Vec3 axis) {
         axes.at(column, 0) = static_cast<float>(axis.x), axes.at(column, 1) = static_cast<float>(axis.y),
@@ -286,7 +284,7 @@ Rotation frame_rotation(Vec3 tangent, Vec3 up) noexcept {
 // along the tangent, +Z, then +X.
 Vec3 upright(Vec3 tangent, Vec3 hint) noexcept {
     for (const Vec3 candidate : {hint, Vec3{0, 0, 1}, Vec3{1, 0, 0}}) {
-        const Vec3 across = unit(sub(candidate, times(tangent, dot3(candidate, tangent))));
+        const Vec3 across = unit(sub(candidate, times(tangent, dot(candidate, tangent))));
         if (across != Vec3{}) return across;
     }
     return {0, 1, 0};
@@ -295,12 +293,12 @@ Vec3 upright(Vec3 tangent, Vec3 hint) noexcept {
 // `vector` turned by the least rotation that takes the unit `from` to the unit `to` (Rodrigues' formula
 // about their cross); opposite directions leave it as it is.
 Vec3 turned_between(Vec3 vector, Vec3 from, Vec3 to) noexcept {
-    const Vec3 axis = cross3(from, to);
-    const double sine = dm::sqrt(dot3(axis, axis)), cosine = dot3(from, to);
+    const Vec3 axis = cross(from, to);
+    const double sine = dm::sqrt(dot(axis, axis)), cosine = dot(from, to);
     if (!(sine > 0)) return vector;
     const Vec3 unit_axis = times(axis, 1.0 / sine);
-    return add(add(times(vector, cosine), times(cross3(unit_axis, vector), sine)),
-               times(unit_axis, dot3(unit_axis, vector) * (1.0 - cosine)));
+    return add(add(times(vector, cosine), times(cross(unit_axis, vector), sine)),
+               times(unit_axis, dot(unit_axis, vector) * (1.0 - cosine)));
 }
 
 }  // namespace
@@ -348,14 +346,17 @@ void MotionPath3D::append(Vec3 c1, Vec3 c2, Vec3 p1) {
         const double t = static_cast<double>(i) / samples;
         const Vec3 next = cubic_point3(s.p0, s.c1, s.c2, s.p1, t), next_tangent = cubic_direction3(s.p0, s.c1, s.c2, s.p1, t);
         const Vec3 step = sub(next, position);
-        const double first = dot3(step, step);
+        const double first = dot(step, step);
         Vec3 next_up = turned_between(up, tangent, next_tangent);  // no step between them: a turn in place
         if (first > 0) {
-            const Vec3 reflected_up = sub(up, times(step, 2.0 * dot3(step, up) / first));
-            const Vec3 reflected_tangent = sub(tangent, times(step, 2.0 * dot3(step, tangent) / first));
+            const Vec3 reflected_up = sub(up, times(step, 2.0 * dot(step, up) / first));
+            const Vec3 reflected_tangent =
+                sub(tangent, times(step, 2.0 * dot(step, tangent) / first));
             const Vec3 turn = sub(next_tangent, reflected_tangent);
-            const double second = dot3(turn, turn);
-            next_up = second > 0 ? sub(reflected_up, times(turn, 2.0 * dot3(turn, reflected_up) / second)) : reflected_up;
+            const double second = dot(turn, turn);
+            next_up = second > 0
+                          ? sub(reflected_up, times(turn, 2.0 * dot(turn, reflected_up) / second))
+                          : reflected_up;
         }
         up = upright(next_tangent, next_up);
         tangent = next_tangent, position = next;

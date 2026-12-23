@@ -878,9 +878,14 @@ std::string routes_json(std::span<const Route> routes, const SiteOptions& option
            "\n";
 }
 
+shell::Entry entry_of(const Route& route) {
+    return {route.path, route.source, route.title, route.language, route.headings};
+}
+
 Table table_of(std::span<const Route> routes, const SiteOptions& options) {
     Table table{options.title.empty() && !routes.empty() ? routes.front().title : options.title, options.url, options.languages, {}};
-    for (const Route& route : routes) table.routes.push_back({route.path, route.source, route.title, route.language, route.headings});
+    for (const Route& route : routes)
+        table.routes.push_back(entry_of(route));
     return table;
 }
 
@@ -1043,10 +1048,13 @@ std::expected<Built, std::string> build(const std::filesystem::path& site, const
     std::vector<mlibs::delivery::Budget> budgets;
     if (options.readable > 0) budgets.push_back({"a route readable", "**/index.html", mlibs::delivery::Measure::sent, mlibs::delivery::Over::each, options.readable});
     // The engine's share, where the site has one: what a visitor downloads once for the site's pages to be drawn
-    // and operated — the program (its launcher and its code), held to what the site states (none: counted); and,
-    // counted, the faces: the cuts its pages are set in (fetched with a page) and the whole ones (when text asks).
+    // and operated — the program (its launcher and its first part), held to what the site states (none: counted); and,
+    // counted, its other parts, fetched when an agent asks or a page holds an example (`<program>-<hash>.<part>.wasm`),
+    // and the faces: the cuts its pages are set in (fetched with a page) and the whole ones (when text asks).
     if (!options.engine.empty()) {
-        budgets.push_back({"the program", "engine/*", mlibs::delivery::Measure::sent, mlibs::delivery::Over::sum, options.program});
+        constexpr std::string_view asked = "engine/*.*.wasm";
+        budgets.push_back({"the program", "engine/*", mlibs::delivery::Measure::sent, mlibs::delivery::Over::sum, options.program, std::string(asked)});
+        budgets.push_back({"the program's other parts, on demand", std::string(asked), mlibs::delivery::Measure::sent, mlibs::delivery::Over::sum, 0});
         // The site's own cuts, by the name a face's file has (omui.semantic's font_key): an application's page keeps
         // its faces in the same directory under names of their own.
         budgets.push_back({"the pages' faces", "assets/omui-*.ttf", mlibs::delivery::Measure::sent, mlibs::delivery::Over::sum, 0});

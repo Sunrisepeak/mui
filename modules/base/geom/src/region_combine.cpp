@@ -16,8 +16,6 @@ namespace mlibs::geom {
 
 namespace {
 
-double dot(Vec2d one, Vec2d other) noexcept { return one.x * other.x + one.y * other.y; }
-double cross(Vec2d one, Vec2d other) noexcept { return one.x * other.y - one.y * other.x; }
 double apart(Vec2d one, Vec2d other) noexcept { return std::sqrt(dot(other - one, other - one)); }
 
 constexpr std::size_t none = std::numeric_limits<std::size_t>::max();

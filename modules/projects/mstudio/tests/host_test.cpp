@@ -35,6 +35,29 @@ struct PosterPlugin final : mstudio::Plugin {
     std::vector<agent::Subject*> subjects() override { return {&poster}; }
 };
 
+// A built-in plugin whose subject answers at its third look, as one does that has another program do the work.
+struct SlowSubject final : agent::Subject {
+    meng::agent::cts::Poster     poster;  // whose card and catalog it speaks
+    std::optional<agent::Answer> pending;
+    int                          looks = 0;
+    std::string_view name() const noexcept override { return poster.name(); }
+    std::string_view interface_name() const noexcept override { return poster.interface_name(); }
+    agent::Capabilities capabilities() const noexcept override { return poster.capabilities(); }
+    std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return poster.operations(); }
+    void operate(std::string_view, const agent::Request&, agent::Answer& answer) override { pending = answer.later(); }
+    void poll() override {
+        if (pending && ++looks == 3) {
+            pending->result();
+            pending.reset();
+        }
+    }
+};
+struct SlowPlugin final : mstudio::Plugin {
+    SlowSubject slow;
+    std::vector<agent::Subject*> subjects() override { return {&slow}; }
+    bool owes() const override { return slow.pending.has_value(); }
+};
+
 std::vector<std::string> asked(agent::Session& session, std::string_view line) {
     std::vector<std::string> out;
     session.request(line, [&](std::string_view record) { out.emplace_back(record); });
@@ -72,6 +95,21 @@ static UTest cases{"mstudio.host", [] {
         }
         expect(host.disable("poster").has_value() && host.subjects().empty() && host.find("poster")->state == mstudio::PluginState::found);
         expect(told == std::vector<std::string>{"enabled poster", "activated poster", "deactivated poster", "disabled poster"}) << told.size();
+    };
+
+    "a built-in subject's answer given later arrives at a pump with no further request, one owed until then"_test = [] {
+        mstudio::PluginHost host;
+        host.add_builtin(manifest("poster"), [](const mstudio::Manifest&) { return std::make_unique<SlowPlugin>(); });
+        expect(fatal(host.enable("poster").has_value()));
+        agent::SubjectSession session(host.subjects());
+        std::vector<std::string> records;
+        session.request(R"({"op":"poster.set","at":"sky/sun","property":"x","value":40})", [&](std::string_view record) { records.emplace_back(record); });
+        expect(records.empty());
+        expect(host.poll() && host.poll()) << "one is owed: the window looks every frame";
+        expect(records.empty());
+        expect(!host.poll()) << "answered: none is owed";
+        expect(fatal(!records.empty()));
+        expect(records.back().contains(R"("kind":"result")") && records.back().contains(R"("exitCode":0)")) << records.back();
     };
 
     "a script plugin: activated by its operation, served as a subject, asking the workbench through the host"_test = [] {

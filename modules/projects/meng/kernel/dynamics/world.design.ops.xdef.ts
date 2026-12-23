@@ -107,7 +107,7 @@ export default defineOps({
       summary: "An entity moved among the world's own entities",
       params: [
         { name: "node", type: "string", doc: "`level/entities/<id>`" },
-        { name: "index", type: "integer", doc: "its place among them, from 0" },
+        { name: "index", type: "integer", doc: "before which of them, as they are before the move" },
       ],
       result: "json",
       undo: "world.move back to where it was",

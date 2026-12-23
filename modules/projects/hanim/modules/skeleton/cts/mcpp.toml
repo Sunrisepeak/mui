@@ -39,6 +39,6 @@ mlibs.geom      = { path = "../../../../../base/geom", features = ["nearest"] } 
 mlibs.json      = { path = "../../../../../base/json" }
 mlibs.image     = { path = "../../../../../base/image" }
 mlibs.utils     = { path = "../../../../../base/utils" }
-mcpplibs.os     = "0.4.21"
+mcpplibs.os     = "0.4.22"
 mrender.vector  = { path = "../../../../mrender/vector" }  # flat_test: a weighted mesh drawn by mrender.display's mesh command
 mrender.raster  = { path = "../../../../mrender/raster" }

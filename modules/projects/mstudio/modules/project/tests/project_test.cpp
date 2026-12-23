@@ -56,6 +56,71 @@ std::vector<mstudio::Domain> every_domain() {
 }  // namespace
 
 UTest cases{"mstudio.project", [] {
+    "a project made in code opens wherever it is: its film's shots are its documents, in no workspace that offers what they import; code that does not read says why"_test = [] {
+        const auto directory = temp_dir() / "project-code";
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory / "src" / "shots");
+        const auto write = [&](std::string_view file, std::string_view text) { expect(fatal(mcpplibs::os::fs::write_atomic(directory / file, text).has_value())) << file; };
+        write("mcpp.toml", "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n[package.metadata.openmui]\ndomains = [\"hanim\", \"meng.video\", \"meng.audio\"]\n"
+                           "[package.metadata.openmui.entries]\nfilm = \"src/film.ts\"\n");
+        write("src/film.ts", "import { film } from \"meng/video\";\nimport { greet } from \"./shots/greet.ts\";\nexport default film({ size: [64, 32], fps: 30, cut: [{ animation: greet }] });\n");
+        write("src/shots/greet.ts", "import { animation } from \"hanim\";\nconst shade = \"#ff0000\";\n"
+                                    "const across = (x: number): [number, number] => [x, 16];\n"
+                                    "export const wave = animation({ size: [64, 32], objects: [{ id: \"dot\", shape: { circle: 8 }, fill: shade, at: across(32) }], program: { do: \"wait\", duration: 1 } });\n"
+                                    "export const greet = animation({ version: 1, size: [64, 32], background: \"#ffffff\",\n"
+                                    "  objects: [{ id: \"dot\", shape: { circle: 8 }, fill: shade, at: [32, 16] }],\n"
+                                    "  program: { do: \"sequence\", items: [{ do: \"wait\", duration: 1 }, { do: \"fade_out\", object: \"dot\", duration: 1 }] } });\n");
+        // Run from there, as a person does: no workspace around it, and none around the program.
+        const auto from = std::filesystem::current_path();
+        std::filesystem::current_path(directory);
+        auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .record = false});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        editors::Studio& studio = (*opened)->studio();
+        const auto listed = studio.ask(R"({"op":"tree","subject":"document"})");
+        expect(listed.done && listed.data.contains("src/shots/greet.ts#greet") && !listed.data.contains("not read")) << listed.data;
+        omui::Headless window{omui::HeadlessOptions{}};
+        (*opened)->attach(window.runtime());
+        window.mount("main", editors::window(studio));
+        window.settle();
+        const auto drawn = studio.drawing("src/shots/greet.ts#greet", 0);
+        expect(drawn.has_value() && drawn->width == 64) << (drawn ? "" : drawn.error());
+        expect(shows(window, "preview.preview")) << "the first of them in the preview";
+        // A step is named by its place: put a place down it is still what is chosen, and its code moved with it.
+        const std::string step = "src/shots/greet.ts#greet/program/";
+        expect(studio.ask(std::format(R"({{"op":"select","subject":"document","at":["{}0"]}})", step)).done);
+        window.settle();
+        window.key(omui::Key::down, omui::Modifiers{omui::Modifier::alt});
+        window.settle();
+        const auto chosen = studio.chosen("document");
+        expect(chosen == std::vector<std::string>{step + "1"}) << (chosen.empty() ? std::string("nothing") : chosen.front());
+        expect(comes_to(directory / "src/shots/greet.ts", [](const std::string& code) { return code.contains("items: [{ do: \"fade_out\", object: \"dot\", duration: 1 }, { do: \"wait\", duration: 1 }]"); }))
+            << read(directory / "src/shots/greet.ts");
+        // A colour two shots share is written once: changed in one, the bar says that another changed with it, and which.
+        expect(studio.ask(R"({"op":"document.set","node":"src/shots/greet.ts#greet/objects/dot","property":"fill","value":"#0000ff"})").done);
+        window.settle();
+        expect(window.text("workbench.told") == "1 other value changed with it") << window.text("workbench.told");
+        expect(studio.told.peek().more == "src/shots/greet.ts#wave /objects/0/fill") << studio.told.peek().more;
+        // What code computes is said where the value is, and leads to the line that does.
+        expect(studio.ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"what"})").done);
+        expect(studio.ask(R"({"op":"select","subject":"document","at":["src/shots/greet.ts#wave/objects/dot"]})").done);
+        window.settle();
+        expect(window.bounds("properties.what.fill.code").width == 0 && window.click("properties.what.at.code"));
+        window.settle();
+        const auto areas = mstudio::areas_of((*opened)->workbench().layout());
+        const auto code = std::ranges::find(areas, "source", &mstudio::Area::editor);
+        expect(fatal(code != areas.end()));
+        expect((*code)->of == "src/shots/greet.ts" && (*code)->state.contains("\"line\":3")) << (*code)->of << (*code)->state;
+        expect(window.text("source." + (*code)->id + ".text").contains("const across")) << window.text("source." + (*code)->id + ".name");
+        expect(window.save_png(temp_dir() / "computed.png").has_value());
+        // An import nobody offers: said where the project is looked at.
+        write("src/film.ts", "import { film } from \"meng/vidéo\";\nexport default film({});\n");
+        studio.refresh();
+        const auto broken = studio.ask(R"({"op":"preview","subject":"document","at":"mcpp.toml"})");
+        expect(!broken.done && broken.text.contains("meng/vid")) << broken.text;
+        (*opened)->detach(window.runtime());
+        std::filesystem::current_path(from);
+    };
+
     "what changed a moment ago did so on the window's clock, however long this machine took"_test = [] {
         const auto directory = temp_dir() / "project-clock";
         std::filesystem::remove_all(directory);

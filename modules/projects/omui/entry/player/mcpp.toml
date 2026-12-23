@@ -70,7 +70,7 @@ omui.host.headless = { path = "../../host/headless" }  # a show's film is drawn 
 omui.view = { path = "../../view", features = ["film"] }  # a replay's film, drawn by a cut (omui.film)
 sunrisepeak.hanim = { path = "../../../hanim", default-features = false, features = ["timeline"] }  # a show's rate and length (film_show)
 mlibs.json = { path = "../../../../base/json" }  # the manifest's declaration, read as JSON
-mcpplibs.os = "0.4.21"
+mcpplibs.os = "0.4.22"
 mcpplibs.cmdline = "0.7.0"
 
 # Tests are mtest's (D-147): the application as it ships, headless (ship_headless), asked as a user's agent asks.

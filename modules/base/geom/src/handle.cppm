@@ -56,15 +56,13 @@ struct PlaneDrag {
                                                                  double least = least_sine) noexcept {
     const auto finite = [](mlibs::math::Vec3 value) { return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z); };
     if (!finite(pointer.from) || !finite(pointer.along) || !finite(origin) || !finite(axis)) return std::unexpected(DragRefusal::degenerate);
-    const auto wide = [](mlibs::math::Vec3 value) { return std::array<double, 3>{value.x, value.y, value.z}; };
-    const auto dot = [](const std::array<double, 3>& a, const std::array<double, 3>& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
-    auto direction = wide(pointer.along);
-    auto line = wide(axis);
+    using mlibs::math::widened, mlibs::math::Vec3d;
+    Vec3d direction = widened(pointer.along), line = widened(axis);
     const double ray_size = std::sqrt(dot(direction, direction)), axis_size = std::sqrt(dot(line, line));
     if (!(ray_size > 0) || !(axis_size > 0)) return std::unexpected(DragRefusal::degenerate);
-    for (std::size_t index = 0; index < 3; ++index) direction[index] /= ray_size, line[index] /= axis_size;
-    const auto start = wide(pointer.from), base = wide(origin);
-    const std::array<double, 3> apart{start[0] - base[0], start[1] - base[1], start[2] - base[2]};
+    direction = {direction.x / ray_size, direction.y / ray_size, direction.z / ray_size};
+    line = {line.x / axis_size, line.y / axis_size, line.z / axis_size};
+    const Vec3d start = widened(pointer.from), base = widened(origin), apart = start - base;
     const double b = dot(direction, line), d = dot(direction, apart), e = dot(line, apart);
     const double denominator = 1.0 - b * b;  // the sine squared
     if (!(denominator > least * least)) return std::unexpected(DragRefusal::parallel);
@@ -76,10 +74,9 @@ struct PlaneDrag {
     out.along = along;
     out.ray = ray;
     out.sine = std::sqrt(denominator);
-    const std::array<double, 3> on_line{base[0] + line[0] * along, base[1] + line[1] * along, base[2] + line[2] * along};
-    const std::array<double, 3> on_ray{start[0] + direction[0] * ray, start[1] + direction[1] * ray, start[2] + direction[2] * ray};
-    out.point = {static_cast<float>(on_line[0]), static_cast<float>(on_line[1]), static_cast<float>(on_line[2])};
-    const std::array<double, 3> between{on_ray[0] - on_line[0], on_ray[1] - on_line[1], on_ray[2] - on_line[2]};
+    const Vec3d on_line = base + line * along, on_ray = start + direction * ray;
+    out.point = mlibs::math::narrowed(on_line);
+    const Vec3d between = on_ray - on_line;
     out.gap = std::sqrt(dot(between, between));
     return out;
 }
@@ -90,24 +87,20 @@ struct PlaneDrag {
                                                                    mlibs::math::Vec3 second, double least = least_sine) noexcept {
     const auto finite = [](mlibs::math::Vec3 value) { return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z); };
     if (!finite(pointer.from) || !finite(pointer.along) || !finite(origin) || !finite(first) || !finite(second)) return std::unexpected(DragRefusal::degenerate);
-    const auto wide = [](mlibs::math::Vec3 value) { return std::array<double, 3>{value.x, value.y, value.z}; };
-    const auto dot = [](const std::array<double, 3>& a, const std::array<double, 3>& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
-    const auto cross = [](const std::array<double, 3>& a, const std::array<double, 3>& b) {
-        return std::array<double, 3>{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
-    };
-    auto direction = wide(pointer.along);
-    const auto u = wide(first), v = wide(second);
-    auto normal = cross(u, v);
+    using mlibs::math::widened, mlibs::math::Vec3d;
+    Vec3d direction = widened(pointer.along);
+    const Vec3d u = widened(first), v = widened(second);
+    Vec3d normal = cross(u, v);
     const double ray_size = std::sqrt(dot(direction, direction)), normal_size = std::sqrt(dot(normal, normal));
     if (!(ray_size > 0) || !(normal_size > 0)) return std::unexpected(DragRefusal::degenerate);
-    for (std::size_t index = 0; index < 3; ++index) direction[index] /= ray_size, normal[index] /= normal_size;
+    direction = {direction.x / ray_size, direction.y / ray_size, direction.z / ray_size};
+    normal = {normal.x / normal_size, normal.y / normal_size, normal.z / normal_size};
     const double facing = dot(direction, normal);
     if (!(std::abs(facing) > least)) return std::unexpected(DragRefusal::parallel);
-    const auto start = wide(pointer.from), base = wide(origin);
-    const std::array<double, 3> to_plane{base[0] - start[0], base[1] - start[1], base[2] - start[2]};
+    const Vec3d start = widened(pointer.from), base = widened(origin), to_plane = base - start;
     const double ray = dot(to_plane, normal) / facing;
     if (!(ray >= 0)) return std::unexpected(DragRefusal::behind);
-    const std::array<double, 3> at{start[0] + direction[0] * ray - base[0], start[1] + direction[1] * ray - base[1], start[2] + direction[2] * ray - base[2]};
+    const Vec3d at = start + direction * ray - base;
     // at = first_coordinate × u + second_coordinate × v: the 2 × 2 of the Gram matrix.
     const double uu = dot(u, u), uv = dot(u, v), vv = dot(v, v), au = dot(at, u), av = dot(at, v);
     const double gram = uu * vv - uv * uv;
@@ -117,7 +110,7 @@ struct PlaneDrag {
     out.second = (av * uu - au * uv) / gram;
     out.ray = ray;
     out.sine = std::abs(facing);
-    out.point = {static_cast<float>(base[0] + at[0]), static_cast<float>(base[1] + at[1]), static_cast<float>(base[2] + at[2])};
+    out.point = mlibs::math::narrowed(base + at);
     if (!std::isfinite(out.first) || !std::isfinite(out.second)) return std::unexpected(DragRefusal::degenerate);
     return out;
 }

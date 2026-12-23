@@ -25,6 +25,7 @@ export default defineOps({
       params: [
         { name: "editor", type: "string", doc: "an editor type, as workbench.editors lists them" },
         { name: "of", type: "string", doc: "what it shows: a node's address or a document", optional: true },
+        { name: "subject", type: "string", doc: "the designed subject that is in: `document`, `timeline`, `rig`, … (none: the first here that has it)", optional: true },
         { name: "beside", type: "string", doc: "the area it goes beside (none: the first area of the main window)", optional: true },
         { name: "side", type: "string", doc: "tab (with it), or a side to split on", values: ["tab", "left", "right", "top", "bottom"], optional: true },
         { name: "id", type: "string", doc: "its id (none: one is made from the editor's)", optional: true },
@@ -38,7 +39,10 @@ export default defineOps({
     },
     {
       name: "workbench.area.switch", effect: "reversible", summary: "Make an area another type of editor, keeping where it is (Blender's editor switch)", result: "json", cost: "frame",
-      params: [{ name: "area", type: "string" }, { name: "editor", type: "string", doc: "an editor type" }, { name: "of", type: "string", optional: true }],
+      params: [
+        { name: "area", type: "string" }, { name: "editor", type: "string", doc: "an editor type" }, { name: "of", type: "string", optional: true },
+        { name: "subject", type: "string", doc: "the designed subject that is in (none: the first here that has it)", optional: true },
+      ],
       undo: "the answer's `undo`", examples: [{ op: "workbench.area.switch", area: "preview", editor: "timeline" }],
     },
     {
@@ -85,6 +89,7 @@ export default defineOps({
       name: "workbench.canvas.place", effect: "reversible", summary: "Place a card on the canvas: an editor of a type showing something, where and how large", result: "json", cost: "frame",
       params: [
         { name: "editor", type: "string" }, { name: "of", type: "string", optional: true },
+        { name: "subject", type: "string", doc: "the designed subject that is in (none: the first here that has it)", optional: true },
         { name: "x", type: "number", optional: true }, { name: "y", type: "number", optional: true }, { name: "w", type: "number", optional: true }, { name: "h", type: "number", optional: true },
         { name: "id", type: "string", optional: true },
       ],

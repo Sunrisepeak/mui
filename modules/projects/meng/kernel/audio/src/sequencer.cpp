@@ -60,11 +60,6 @@ std::uint64_t mixed(std::uint64_t x) noexcept {
     return mlibs::math::mix64(x);
 }
 
-std::int64_t floor_div(std::int64_t a, std::int64_t b) noexcept {
-    const std::int64_t q = a / b;
-    return (a % b != 0 && ((a < 0) != (b < 0))) ? q - 1 : q;
-}
-
 }  // namespace
 
 struct Sequencer::Impl {
@@ -103,7 +98,7 @@ struct Sequencer::Impl {
 
     [[nodiscard]] std::int64_t sample(std::int64_t tick) const noexcept {
         // origin + floor(tick × num / den), split so that it cannot overflow.
-        const std::int64_t q = floor_div(tick, den), r = tick - q * den;
+        const std::int64_t q = mlibs::math::floor_div(tick, den), r = tick - q * den;
         return origin + q * num + r * num / den;
     }
 
@@ -220,8 +215,10 @@ struct Sequencer::Impl {
                 const auto steps = static_cast<std::int64_t>(p.gate.size());
                 for (std::size_t i = 0; i < n; ++i) {
                     const std::int64_t s = clock + static_cast<std::int64_t>(i) - origin;
-                    const std::int64_t q = floor_div(s, num), tick = q * den + (s - q * num) * den / num;
-                    const std::int64_t place = tick - floor_div(tick, bar_ticks) * bar_ticks;
+                    const std::int64_t q = mlibs::math::floor_div(s, num),
+                                       tick = q * den + (s - q * num) * den / num;
+                    const std::int64_t place =
+                        tick - mlibs::math::floor_div(tick, bar_ticks) * bar_ticks;
                     const double want = p.gate[static_cast<std::size_t>((place / gate_step) % steps)] ? 1.0 : 0.0;
                     p.gate_level += (want - p.gate_level) * gate_k;
                     p.left[i] = static_cast<float>(p.left[i] * p.gate_level);
@@ -442,7 +439,7 @@ const Music& Sequencer::music() const noexcept { return impl_->music; }
 std::int64_t Sequencer::bar_sample(std::int64_t bar) const noexcept {
     const Impl& m = *impl_;
     const std::int64_t tick = bar * m.bar_ticks;
-    const std::int64_t q = floor_div(tick, m.den), r = tick - q * m.den;
+    const std::int64_t q = mlibs::math::floor_div(tick, m.den), r = tick - q * m.den;
     return m.start_at.load(std::memory_order_relaxed) + q * m.num + r * m.num / m.den;
 }
 

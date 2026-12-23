@@ -49,6 +49,7 @@ struct Budget {
     // The most it may weigh. 0: none stated — a share of the delivery, counted (what a part of it weighs: a site's
     // program, its faces) and held to nothing.
     std::uintmax_t most = 0;
+    std::string    except;  // of the pattern's files, those left out ("" none): the parts of a program fetched on asking
 };
 
 // One file measured from its bytes (what a build has in hand as it writes).

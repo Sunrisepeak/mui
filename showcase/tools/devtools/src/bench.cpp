@@ -203,8 +203,7 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
         }
     }
     std::vector<std::string> skipped;
-    const auto judged = lead::verdicts(mcpplibs::os::fs::read(root / lead::metrics_path).value_or(""), mcpplibs::os::fs::read(samples_path).value_or(""),
-                                       mcpplibs::os::fs::read(root / lead::ledger_path).value_or(""), lead::context_here(root), skipped);
+    const auto judged = lead::verdicts_of(root, samples_path, lead::context_here(root), skipped);
     if (!judged) return std::unexpected(judged.error());
     for (const auto& id : skipped) std::cerr << std::format("{}: no paired samples\n", id);
     std::vector<std::string> records;

@@ -448,7 +448,8 @@ struct Following::Impl {
             selection = chosen;
             std::string addresses;
             for (const std::string& address : chosen) addresses += std::format("{}{}", addresses.empty() ? "" : ",", json_text(address));
-            ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", json_text(studio.domain()), addresses), [](const Gathered&) {});
+            const std::string in = studio.workbench().selected_in(as);
+            ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", json_text(in.empty() ? studio.domain() : in), addresses), [](const Gathered&) {});
         }
         if (rule().claims && rule().clock) {
             const double at = rule().clock();
@@ -483,7 +484,7 @@ struct Following::Impl {
                 others.insert(who);
                 // Their selection as the authority has it, into the book here.
                 std::vector<agent::Target> chosen;
-                for (const auto& address : each["selection"].items()) chosen.push_back({studio.domain(), address.text().value_or("")});
+                for (const auto& address : each["selection"].items()) chosen.push_back({each["selected_in"].text().value_or(studio.domain()), address.text().value_or("")});
                 rule().presence->select(who, std::move(chosen), rule().clock ? rule().clock() : 0);
                 if (!rule().claims || !rule().clock) continue;
                 for (const auto& claim : each["claims"].items())

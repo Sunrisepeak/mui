@@ -1,0 +1,146 @@
+== mstudio.project
+export import mstudio;
+export import mstudio.editors;
+namespace mstudio {
+  struct Domain {
+    Manifest manifest;
+    std::function<std::unique_ptr<Plugin>(const std::filesystem::path& project)> make;
+    struct Drawer {
+      std::string subject;
+      std::function<editors::Drawer(Plugin& served)> of;
+    };
+    std::optional<Drawer> draws;
+    std::function<Unsaved(Plugin& served)> unsaved;
+    std::function<void(Plugin& served)> save;
+    std::function<void(Plugin& served, std::function<double()> now)> clock;
+  };
+  [[nodiscard]] Manifest domain_manifest(std::string name);
+  using TimelinePictures = std::function<std::expected<meng::agent::Picture, std::string>(std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask)>;
+  [[nodiscard]] Domain animation(std::function<mlibs::rhi::Device*()> draws_on = {…}, std::function<TimelinePictures(const std::filesystem::path& project)> cuts = {…});
+  struct Opening {
+    std::filesystem::path directory;
+    std::vector<Domain> domains;
+    std::vector<std::filesystem::path> plugins;
+    std::vector<std::string> installed;
+    std::filesystem::path carried;
+    std::string document;
+    std::optional<editors::Following::Options> follows;
+    std::optional<openas::Actor> person;
+    std::optional<Keeping> store;
+    std::function<void(std::string_view)> told;
+    bool record = true;
+    bool record_pointer = false;
+    bool watches = true;
+  };
+  class Project {
+    [[nodiscard]] static std::expected<std::unique_ptr<Project>, std::string> open(Opening opening);
+    ~Project();
+    Project(const Project&) = delete;
+    Project& operator=(const Project&) = delete;
+    [[nodiscard]] const std::filesystem::path& directory() const noexcept;
+    [[nodiscard]] PluginHost& plugins() noexcept;
+    [[nodiscard]] Workbench& workbench() noexcept;
+    [[nodiscard]] editors::Studio& studio() noexcept;
+    void save();
+    [[nodiscard]] std::filesystem::path record() const;
+    void attach(omui::Runtime& runtime);
+    void detach(omui::Runtime& runtime);
+    [[nodiscard]] std::expected<meng::agent::remote::Authority*, std::string> share(meng::agent::remote::AuthorityOptions options);
+    [[nodiscard]] editors::Following* following() noexcept;
+    [[nodiscard]] ProjectHistory& history() noexcept;
+  };
+}
+== mstudio.project.assets
+export import mstudio.project;
+export import mstudio.assets;
+namespace mstudio {
+  [[nodiscard]] Domain project_assets(std::vector<assets::Importer> importers = {…});
+}
+== mstudio.project.behaviors
+export import mstudio.project;
+namespace mstudio {
+  [[nodiscard]] Domain behaviors();
+}
+== mstudio.project.designers
+namespace mstudio {
+  [[nodiscard]] std::expected<std::filesystem::path, std::string> designers(const std::filesystem::path& cache);
+}
+== mstudio.project.films
+export import mstudio.assets;
+namespace mstudio {
+  [[nodiscard]] assets::Importer films();
+}
+== mstudio.project.parts
+export import mstudio.project;
+namespace mstudio {
+  [[nodiscard]] Domain parts();
+}
+== mstudio.project.vector
+export import mstudio.project;
+namespace mstudio {
+  [[nodiscard]] Domain vector_operations();
+}
+== mstudio.project.works
+export import mstudio.project;
+export import :catalog;
+namespace mstudio::work {
+  struct Need {
+    std::uint32_t width = 1152, height = 648;
+    std::size_t frames = 0;
+  };
+  using Processes = std::function<std::unique_ptr<meng::agent::Session>(const std::filesystem::path& project, const Need& need)>;
+  class Works final : public meng::agent::Carded<meng::agent::DesignSubject> {
+    Works(std::filesystem::path project, Processes processes);
+    ~Works() override;
+    Works(const Works&) = delete;
+    Works& operator=(const Works&) = delete;
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    void poll() override;
+    [[nodiscard]] bool owes() const;
+    [[nodiscard]] meng::agent::Facets facets() const noexcept override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
+    [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
+    [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
+    struct State;
+  };
+  using Pictures = std::function<std::expected<meng::agent::Picture, std::string>(std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask)>;
+  [[nodiscard]] Pictures pictures(std::filesystem::path project, Processes processes);
+}
+namespace mstudio {
+  [[nodiscard]] Domain works(work::Processes processes);
+}
+== mstudio.project.works:catalog
+namespace mstudio::work::ops {
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_work_since{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_work_cut{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_work_act{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_work_film{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_work_job{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_work_cancel{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_work_restore{…};
+  inline constexpr std::array<std::string_view, 1> examples_work_list{…};
+  inline constexpr std::array<std::string_view, 1> examples_work_since{…};
+  inline constexpr std::array<std::string_view, 1> examples_work_cut{…};
+  inline constexpr std::array<std::string_view, 1> examples_work_act{…};
+  inline constexpr std::array<std::string_view, 1> examples_work_film{…};
+  inline constexpr std::array<std::string_view, 1> examples_work_job{…};
+  inline constexpr std::array<std::string_view, 1> examples_work_cancel{…};
+  inline constexpr std::array<std::string_view, 1> examples_work_restore{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_work_since{…};
+  inline constexpr std::array<meng::agent::control::Way, 1> next_work_film{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 8> catalog{…};
+  inline constexpr std::array<std::string_view, 3> steps_catch_up{…};
+  inline constexpr std::array<std::string_view, 5> steps_film_a_session{…};
+  inline constexpr std::array<meng::agent::control::Task, 2> guide_tasks{…};
+  inline constexpr meng::agent::control::Guide guide{…};
+}
+namespace mstudio::work::ops {
+  inline constexpr std::string_view listing{…};
+}
+== mstudio.project.worlds
+export import mstudio.project;
+namespace mstudio {
+  [[nodiscard]] Domain worlds();
+  [[nodiscard]] Domain material_lab();
+}

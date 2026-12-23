@@ -109,6 +109,8 @@ struct Modules {
     std::function<std::string(std::string_view name)> missing;
     // Names made when asked (`openmui:native/…`): none for a name it does not know; an error is what its import is told.
     std::function<std::optional<std::expected<std::string, std::string>>(std::string_view name)> named;
+    // A file's JavaScript as the owner has it run, what it adds on the lines it is on (none: as it is).
+    std::function<std::string(std::string_view file, std::string code)> prepared = {};
 };
 
 // A module run: what its exports are read through.

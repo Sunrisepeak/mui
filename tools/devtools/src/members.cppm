@@ -12,6 +12,10 @@ struct Member {
     std::vector<std::string> uses;  // members it depends on by `path` (dependencies of every kind)
 };
 
+// A path of "/" parts without its "." and ".." ("a/b/../c" is "a/c"; a climb above the start keeps
+// its "..").
+std::string normal(std::string_view path);
+
 // The paths in the root manifest's `[workspace] members`.
 std::vector<std::string> listed(std::string_view root_manifest);
 

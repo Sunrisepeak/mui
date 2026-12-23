@@ -30,6 +30,8 @@ public:
 
     // Error: the text is not read (a string, comment or bracket not closed; TypeScript that is not erasable).
     [[nodiscard]] static std::expected<Code, std::string> of(std::string_view text);
+    // The same of JavaScript: no types to blank.
+    [[nodiscard]] static std::expected<Code, std::string> of_script(std::string_view text);
 
     // The text as it was given (TypeScript with its types).
     [[nodiscard]] std::string_view text() const noexcept { return text_; }
@@ -51,6 +53,8 @@ public:
     [[nodiscard]] std::pair<std::size_t, std::size_t> line_column(std::size_t offset) const;
 
 private:
+    [[nodiscard]] static std::expected<Code, std::string> read(std::string_view text, std::string_view lexed, bool bracketed);
+
     std::string text_;
     bool json_ = false;
     std::vector<Token> tokens_;
@@ -97,12 +101,14 @@ struct Place {
 [[nodiscard]] std::expected<std::string, std::string> move(std::string_view text, std::string_view pointer, std::string_view to,
                                                            std::size_t index);
 
-// ── in a project's modules (D-425) ──
+// ── in a project's modules (D-425, D-449) ──
 //
-// A value of a module's content export (`export const walk = animation({ … })`, or its default) is named the same way,
-// its pointer into what the export holds; it is followed through the define call, through names to the `const` that
-// writes it — of the same module or of the one it is imported from — and, in a list behind a spread, to the item with
-// its id. What is computed stays refused, where it is computed.
+// A value of a project's content is written where its code says it. Each object and list of the data was made by a literal
+// of some module, whatever functions it went through since: `contents` marks the literals (`marked`) and says which made
+// which, and a value is found from there by the names left — through names to the `const` that writes it, of the same
+// module or of the one it is imported from. Where no literal is known it is followed from the export itself, through its
+// define call. What is computed is placed where it is computed. Whether what is written there made the value, evaluating
+// the project again says.
 
 // A module's source: its name (from the project's root) and its text.
 struct Module {
@@ -111,21 +117,67 @@ struct Module {
 // The module `specifier` names from `file`, when it is one of the project's.
 using Imports = std::function<std::optional<Module>(std::string_view file, std::string_view specifier)>;
 
-// Where a value of an export is written: in which module, and where in it.
+// A module's JavaScript with each of its object and list literals handed to `__made(number, literal)` as it is made, the
+// numbers from `first` on, on the lines they were on; where each literal is, by number; and where text was put in (an
+// offset in the script, and how much). Brackets that are no values — blocks, parameters, patterns, places in a list —
+// are left. None: the script is not read.
+struct Marked {
+    std::string code;
+    std::vector<std::size_t> literals;                       // the offset of each one's bracket
+    std::vector<std::pair<std::size_t, std::size_t>> added;  // in order
+};
+[[nodiscard]] std::optional<Marked> marked(std::string_view script, std::size_t first);
+
+// A value as it is looked for: what holds it — an export's value or, with no name, the object or list literal whose bracket is
+// at `literal` in the module's text — and the pointer from that to it.
+//
+// `elements`: where that is a list the pointer names an element of, what made each of the data's; which of the list's items
+// each is, is known by what made it and, between two known so, by its place (a spread before it moves it on).
+struct Made {
+    std::string file;  // none: no literal of the project's
+    std::size_t literal = 0;
+};
+struct From {
+    Module module;
+    std::string exported;
+    std::size_t literal = 0;
+    std::string pointer;
+    std::vector<Made> elements;
+};
+// Where it is written: in which module, and where in it.
 struct Written {
     std::string file;
     Place place;
-    bool absent = false;  // not written: `place` is the object it would be added to
+    bool absent = false;  // not written: `place` is the object it would be added to (after a spread that gives it: over it)
 };
-// `ids[i]`: the `id` of what the pointer's first `i + 1` tokens name in the evaluated data (empty: it has none).
-[[nodiscard]] std::expected<Written, std::string> place(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports,
-                                                        std::span<const std::string> ids = {});
-// `value` written there: the module changed (maybe another than `module`), its text whole.
-[[nodiscard]] std::expected<Module, std::string> set(const Module& module, std::string_view exported, std::string_view pointer, std::string_view value,
-                                                     const Imports& imports, std::span<const std::string> ids = {});
-// The member at `pointer` taken out of the object it is written in.
-[[nodiscard]] std::expected<Module, std::string> unset(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports,
-                                                       std::span<const std::string> ids = {});
+[[nodiscard]] std::expected<Written, std::string> place(const From& from, const Imports& imports);
+// `value` (source) written there: the module changed (maybe another than `from.module`), its text whole.
+[[nodiscard]] std::expected<Module, std::string> set(const From& from, std::string_view value, const Imports& imports);
+// The member taken out of the object it is written in.
+[[nodiscard]] std::expected<Module, std::string> unset(const From& from, const Imports& imports);
+
+// The list found so (`elements`: its own), changed where it is written: `value`, source, put in before its element `index`
+// (their number: at its end); its element `index` taken out; its element `index` moved before its element `before`, as the
+// list is before the move. Refused: an element no item is written for (a spread, or a function given the list, makes it).
+[[nodiscard]] std::expected<Module, std::string> insert(const From& list, std::size_t index, std::string_view value, const Imports& imports);
+struct Taken {
+    Module module;
+    std::string item;  // as it was written
+};
+[[nodiscard]] std::expected<Taken, std::string> remove(const From& list, std::size_t index, const Imports& imports);
+[[nodiscard]] std::expected<Module, std::string> move(const From& list, std::size_t index, std::size_t before, const Imports& imports);
+
+// The numbers written in the expression at `begin`..`end` of a text (`STEM.x + 1.5`: 1.5), those added and taken away
+// before the others: changing one gives it another value, and leaves it the expression it is.
+struct Number {
+    std::size_t begin = 0, end = 0;
+    double value = 0;
+};
+[[nodiscard]] std::vector<Number> numbers(std::string_view text, std::size_t begin, std::size_t end);
+// Whether a text is one value as a list's item would write it, and nothing more.
+[[nodiscard]] bool one_item(std::string_view text);
+// Whether two texts are the same code: the same words, whatever stands between them.
+[[nodiscard]] bool same_code(std::string_view one, std::string_view other);
 // The number of the knob `name` asked on `line` (`knob("pace", 1.15, …)`) written as `value`.
 [[nodiscard]] std::expected<std::string, std::string> set_knob(std::string_view text, std::size_t line, std::string_view name, std::string_view value);
 

@@ -79,6 +79,9 @@ struct Window {
     bool press(std::string_view id) { return headless.click(id) && headless.settle() > 0; }
 };
 
+// The title as the template writes it: a word of the plugin's, by its key.
+constexpr std::string_view worded = R"(text: { tr: "notes.title" })";
+
 }  // namespace
 
 static UTest cases{"mstudio.editors.plugin", [] {
@@ -99,7 +102,7 @@ static UTest cases{"mstudio.editors.plugin", [] {
         const auto file = root / "notes" / "ui" / "notes.view.xdef.ts";
         const std::string before = mcpplibs::os::fs::read(file).value_or("");
         std::string after = before;
-        after.replace(after.find(R"(text: "notes notes")"), 19, R"(text: "Notes, by the helper")");
+        after.replace(after.find(worded), worded.size(), R"(text: "Notes, by the helper")");
         std::string request = parsed->root()["properties"][0]["write"].dump();
         request.replace(request.find(R"({"$value":{}})"), 13, agent::json_text(after));
         const Reply edited = ask(helper, request);
@@ -127,7 +130,7 @@ static UTest cases{"mstudio.editors.plugin", [] {
         agent::SubjectSession helper({window.design.get()}, {.actor = {openas::Kind::agent, "helper", {}}});
         expect(fatal(ask(helper, R"({"op":"plugin.history.commit","message":"as written"})").done));
         std::string retitled = first_text;
-        retitled.replace(retitled.find(R"(text: "notes notes")"), 19, R"(text: "Notes, retitled")");
+        retitled.replace(retitled.find(worded), worded.size(), R"(text: "Notes, retitled")");
         expect(fatal(ask(helper, std::format(R"({{"op":"plugin.edit","path":"ui/notes.view.xdef.ts","text":{}}})", agent::json_text(retitled))).done));
         expect(fatal(ask(helper, R"({"op":"plugin.history.commit","message":"retitled"})").done));
         const Reply listed = ask(helper, R"({"op":"plugin.history"})");
@@ -153,7 +156,7 @@ static UTest cases{"mstudio.editors.plugin", [] {
             const omui::Value value = window.headless.runtime().get(line, "text");
             if (value.type() == omui::Value::Type::text) lines += std::string(value.as_string()) + "\n";
         }
-        expect(lines.contains("ui/notes.view.xdef.ts, from line") && lines.contains("− ") && lines.contains("notes notes") && lines.contains("+ ") && lines.contains("Notes, retitled"))
+        expect(lines.contains("ui/notes.view.xdef.ts, from line") && lines.contains("− ") && lines.contains("notes.title") && lines.contains("+ ") && lines.contains("Notes, retitled"))
             << lines;
         // The oldest seen: the file as it was; a branch made there by name.
         expect(fatal(window.press(std::format("commits.log.commit.{}", oldest))));
@@ -182,7 +185,7 @@ static UTest cases{"mstudio.editors.plugin", [] {
         // both changed is said with a way to settle it; ours kept, the rest is taken.
         expect(ask(helper, R"({"op":"plugin.history.switch","to":"variant"})").done);
         std::string theirs = first_text;
-        theirs.replace(theirs.find(R"(text: "notes notes")"), 19, R"(text: "Notes, another way")");
+        theirs.replace(theirs.find(worded), worded.size(), R"(text: "Notes, another way")");
         const auto cases = root / "notes" / "notes.cases.xdef.ts";
         const std::string more = mcpplibs::os::fs::read(cases).value_or("") + "// tried\n";
         expect(ask(helper, std::format(R"({{"op":"plugin.edit","files":{{"ui/notes.view.xdef.ts":{},"notes.cases.xdef.ts":{}}}}})", agent::json_text(theirs), agent::json_text(more))).done);

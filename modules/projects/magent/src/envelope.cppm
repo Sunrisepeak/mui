@@ -36,7 +36,8 @@ struct Request {
     std::string op;
     std::string re;      // its `re` as JSON text; empty: it gave none
     std::string answer;  // a person's answer to the question this operation asks ("yes"); empty: none
-    // Who asks, as the session knows them — never what the line claims. A subject records it with what it changes.
+    // Who asks, as the session answers it: the line's `actor` where it may name one, else the session's own (CONTRACT, "Who asks").
+    // A subject records it with what it changes.
     openas::Actor actor{openas::Kind::agent, {}, {}};
     std::shared_ptr<const mlibs::json::Document> document;
     // For an operation whose effect is what it runs (`delegated`: a node's action, a verb): whether it may run an

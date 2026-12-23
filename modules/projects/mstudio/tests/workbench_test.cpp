@@ -179,7 +179,7 @@ static UTest cases{"mstudio.workbench", [] {
         agent_session.request(R"({"op":"select","subject":"document","at":["bounce/program/0"]})", [](std::string_view) {});
         expect(ana.workbench->selection("person:ana") == std::vector<std::string>{"bounce/objects/ball"});
         expect(ana.workbench->selection("agent:ada") == std::vector<std::string>{"bounce/program/0"});
-        expect(ana.ask(R"({"op":"presence","actor":"agent:ada"})").data.contains("bounce/program/0"));
+        expect(ana.ask(R"({"op":"presence","of":"agent:ada"})").data.contains("bounce/program/0"));
     };
 
     "plugins and their settings through the catalog: enabled, listed with their state, a setting typed"_test = [] {

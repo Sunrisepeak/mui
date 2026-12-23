@@ -131,7 +131,7 @@ static UTest cases{"mstudio.editors", [] {
         // An agent reads the person's selection by the catalog.
         agent::SubjectSession other({&desk.workbench}, {.actor = {openas::Kind::agent, "helper", {}}, .presence = desk.workbench.governance().presence});
         std::string answered;
-        other.request(R"({"op":"presence","actor":"person:you","answer":"yes"})", [&](std::string_view record) {
+        other.request(R"({"op":"presence","of":"person:you","answer":"yes"})", [&](std::string_view record) {
             if (record.contains("\"kind\":\"data\"")) answered = record;
         });
         expect(answered.contains("sky/sun")) << answered;

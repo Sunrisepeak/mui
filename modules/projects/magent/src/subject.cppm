@@ -216,6 +216,11 @@ struct SessionOptions {
     // How the book's head is signed for this session (a remote authority's identity): a JSON object `chain` answers
     // with the head. None: unsigned.
     std::function<std::string(const mlibs::hash::Head& head)> sign_head;
+    // The session's `actor` is proven (a remote participant's key): a request cannot name another. Else a request's
+    // `actor` is who asks, taken for what it says — a person only where the session's own is one (D-419).
+    bool proven = false;
+    // The role of whoever a request names, where that is not the session's own (`role` is its). None: `role` stands.
+    std::function<std::shared_ptr<const Role>(const openas::Actor& actor)> role_of;
 };
 
 // What `find` found: an operation (its example, or its `describe`), a task (its steps), or a term of a subject's
@@ -284,6 +289,8 @@ private:
     bool                         reverting_ = false;  // sending an `undo`'s request: its batch takes another back
     std::string                  seal_;               // the request under way's signature, kept with its facts
     std::shared_ptr<Pending>     open_;               // the transaction under way, if one
+    // The transaction under way where it is the asker's own.
+    [[nodiscard]] std::shared_ptr<Pending> mine() const;
     // `begin`, `commit`, `discard`; `approvals`, `approve`.
     void transaction_request(const Request& request, Answer& answer);
     void end_transaction(Pending& pending, bool discard, Answer& answer) const;

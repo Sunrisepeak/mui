@@ -653,7 +653,7 @@ struct Authority::State {
         if (connection.identity == owner && op && std::ranges::contains(owners_operations, *op)) {
             if (!connection.owned)
                 connection.owned = std::make_unique<SubjectSession>(std::vector<Subject*>{subject.get()},
-                                                                    SessionOptions{.actor = connection.participant.actor, .facts = options.facts, .changes = options.changes, .clock = options.clock});
+                                                                    SessionOptions{.actor = connection.participant.actor, .facts = options.facts, .changes = options.changes, .clock = options.clock, .proven = true});
             through = connection.owned.get();
         }
         serving = &connection;
@@ -683,7 +683,8 @@ struct Authority::State {
                                                                                                std::string out = signed_head(head).json();
                                                                                                if (took_over) out.insert(out.size() - 1, std::format(R"(,"handoff":{})", took_over->json()));
                                                                                                return out;
-                                                                                           }});
+                                                                                           },
+                                                                                           .proven = true});
         }
         return *connection.session;
     }

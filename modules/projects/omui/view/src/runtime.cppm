@@ -517,7 +517,7 @@ public:
     // When the earliest timer is due (hosts sleep until then); none when no timer waits.
     [[nodiscard]] std::optional<seconds> next_timer() const noexcept;
     [[nodiscard]] std::optional<seconds> next_work() const noexcept;  // ambient timers left out
-    [[nodiscard]] NodeId hit_test(Point window) const;
+    [[nodiscard]] NodeId hit_test(Point window) const override;
     [[nodiscard]] NodeId control_at(Point window) const override;
 
     // ── actions, focus, verbs ──

@@ -264,6 +264,7 @@ namespace omui {
     virtual std::uint64_t on(NodeId node, std::string event, Handler handler) = 0;
     virtual void off(std::uint64_t token) = 0;
     [[nodiscard]] virtual std::string path(NodeId node) const = 0;
+    [[nodiscard]] virtual NodeId hit_test(Point window) const = 0;
     [[nodiscard]] virtual NodeId find(std::string_view path) const;
     virtual void restyle(NodeId node) = 0;
     virtual void recompose(NodeId node) = 0;
@@ -1203,7 +1204,7 @@ namespace omui {
     [[nodiscard]] Value inspect(NodeId node) const;
     [[nodiscard]] std::optional<seconds> next_timer() const noexcept;
     [[nodiscard]] std::optional<seconds> next_work() const noexcept;
-    [[nodiscard]] NodeId hit_test(Point window) const;
+    [[nodiscard]] NodeId hit_test(Point window) const override;
     [[nodiscard]] NodeId control_at(Point window) const override;
     Envelope act(NodeId node, std::string_view action, const Invocation& call = {…});
     Envelope act_item(NodeId holder, std::string_view key, std::string_view action, const Invocation& call = {…});

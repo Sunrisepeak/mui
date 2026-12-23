@@ -457,6 +457,30 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     }
     const Request& request = *parsed;
     Answer answer(reply, request.re);
+    // Who asks: the request's `actor`, else the session's own (D-419). The session is that one's while this is answered;
+    // what answers later has a copy of it.
+    struct Asking {
+        SessionOptions&             options;
+        openas::Actor               actor;
+        std::shared_ptr<const Role> role;
+        ~Asking() { options.actor = std::move(actor), options.role = std::move(role); }
+    } const own{options_, options_.actor, options_.role};
+    if (const std::string named = request["actor"].text().value_or(""); !named.empty()) {
+        const auto asker = openas::parse(named);
+        if (!asker)
+            return answer.fail(openas::error_code::invalid_argument, std::format("`actor` is who asks, as `kind:name`: `{}` is not one", named), openas::exit_code::failed,
+                               ways({way_out("the request as this connection's own, without `actor`", R"({"op":"subjects"})")}));
+        if (openas::short_form(*asker) != openas::short_form(options_.actor)) {
+            const bool person = asker->kind == openas::Kind::person && options_.actor.kind != openas::Kind::person;
+            if (options_.proven || person)
+                return answer.fail(openas::error_code::refused,
+                                   person ? std::format("a person asks over their own connection, not by being named: `{}` cannot ask as `{}`", openas::short_form(options_.actor), openas::short_form(*asker))
+                                          : std::format("this connection is proven to be `{}` and asks as itself", openas::short_form(options_.actor)),
+                                   openas::exit_code::failed, ways({way_out("the request as this connection's own, without `actor`", R"({"op":"subjects"})")}));
+            options_.actor = *asker;
+            if (options_.role_of) options_.role = options_.role_of(*asker);
+        }
+    }
     // Why it is asked, in the caller's words (openas §6.7): one line each, bounded; recorded with the request as content,
     // never trusted, never run.
     if (const auto reasons = openas::read_reasons(request["intent"].text().value_or(""), request["because"].text().value_or("")); !reasons)
@@ -491,8 +515,8 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // `log`: what was asked here, as facts.
     if (request.op == "log") {
         const auto subject = request["subject"].text();
-        // Whose: `actor` (as openas writes one) keeps that actor's alone.
-        const std::string whose = request["actor"].text().value_or("");
+        // Whose: `of` (an actor as openas writes one) keeps that actor's alone.
+        const std::string whose = request["of"].text().value_or("");
         const std::vector<Fact> facts = options_.facts->read({.since = static_cast<std::uint64_t>(std::max<std::int64_t>(0, request["since"].integer().value_or(0))),
                                                               .subject = subject ? std::string_view(*subject) : std::string_view{},
                                                               .failed = request["failed"].boolean().value_or(false),
@@ -721,7 +745,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         return;
     }
     // A transaction a person took over: dropped (nothing of it left), and this request answered with why.
-    if (open_ && !open_->taken_by.empty()) {
+    if (mine() && !open_->taken_by.empty()) {
         const auto pending = std::exchange(open_, nullptr);
         return roll_back(*pending, [answer = answer.later(), by = pending->taken_by, since = pending->since](std::size_t taken) mutable {
             answer.fail(openas::error_code::refused,
@@ -965,7 +989,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         bool ended = false, under = false;
     };
     const auto way = std::make_shared<Way>();
-    answer.ended([way, facts = options_.facts, changes, subject, book = options_.changes, annotations = options_.annotations, noted = answer.noted(), reverting = reverting_, pending = open_,
+    answer.ended([way, facts = options_.facts, changes, subject, book = options_.changes, annotations = options_.annotations, noted = answer.noted(), reverting = reverting_, pending = mine(),
                   fact = Fact{.id = number, .subject = std::string(subject->name()), .operation = decided.op, .effect = found->operation.effect, .actor = decided.actor, .outcome = {},
                               .text = {}, .request = std::string(line), .at = {}, .basis = basis, .seal = seal_}](std::string_view code, std::string_view text) mutable {
         // What it changed, by address: held back in a transaction under way, else published as one batch.
@@ -1107,8 +1131,8 @@ void SubjectSession::presence_request(const Request& request, std::string_view l
         answer.data(std::format(R"({{"selection":{}}})", targets_json(targets)));
         return answer.result();
     }
-    // `presence`: everyone's, or one participant's (`actor`), or those in one subject.
-    const std::string whose = request["actor"].text().value_or("");
+    // `presence`: everyone's, or one participant's (`of`), or those in one subject.
+    const std::string whose = request["of"].text().value_or("");
     const std::string asked = whose.empty() ? std::string() : participant_of(whose);
     // A person's place is theirs (D-148): a person reads anyone's; an agent reads a person's in development, or once
     // that person has agreed.
@@ -1162,7 +1186,7 @@ void SubjectSession::presence_request(const Request& request, std::string_view l
     out += std::format("],\"revision\":{}", book.revision());
     if (withheld)
         out += std::format(",\"withheld\":{},\"next\":[{}]", withheld,
-                           way_out("a person's place, once they agree", R"({"op":"presence","actor":"person:<name>"})"));
+                           way_out("a person's place, once they agree", R"({"op":"presence","of":"person:<name>"})"));
     answer.data(out + "}");
     answer.result();
     // Reading another's is itself on record (D-148): who read how many of whose.
@@ -1362,18 +1386,22 @@ void SubjectSession::roll_back(const Pending& pending, std::function<void(std::s
     in_order(std::move(lines), true, false, [then = std::move(then)](std::size_t done, const std::string&, SubjectSession&) { then(done); });
 }
 
+std::shared_ptr<Pending> SubjectSession::mine() const {
+    return open_ && open_->actor == openas::short_form(options_.actor) ? open_ : nullptr;
+}
+
 void SubjectSession::transaction_request(const Request& request, Answer& answer) {
     if (request.op == "begin") {
         if (open_)
-            return answer.fail(openas::error_code::refused, "a transaction is under way here: `commit` or `discard` it first", openas::exit_code::failed,
+            return answer.fail(openas::error_code::refused, std::format("a transaction of `{}` is under way here: `commit` or `discard` it first", open_->actor), openas::exit_code::failed,
                                ways({way_out("commit it", R"({"op":"commit"})"), way_out("drop it", R"({"op":"discard"})")}));
         open_ = std::make_shared<Pending>(Pending{.actor = openas::short_form(options_.actor), .deltas = {}, .undos = {}, .since = options_.changes->last(), .taken_by = {}});
         options_.changes->open(open_);
         answer.data(std::format(R"({{"since":{}}})", open_->since));
         return answer.result();
     }
-    if (!open_)
-        return answer.fail(openas::error_code::not_found, "no transaction is under way here", openas::exit_code::failed, ways({way_out("begin one", R"({"op":"begin"})")}));
+    if (!mine())
+        return answer.fail(openas::error_code::not_found, "no transaction of yours is under way here", openas::exit_code::failed, ways({way_out("begin one", R"({"op":"begin"})")}));
     // It ends here now; what of it is still under way is waited for.
     options_.changes->when_settled(openas::short_form(options_.session ? options_.session->attribute(options_.actor) : options_.actor),
                                    [session = std::make_shared<SubjectSession>(*this), discard = request.op == "discard", answer = answer.later(), pending = std::exchange(open_, nullptr)]() mutable {

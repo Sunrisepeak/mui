@@ -252,6 +252,9 @@ public:
     virtual std::uint64_t on(NodeId node, std::string event, Handler handler) = 0;
     virtual void off(std::uint64_t token) = 0;
     [[nodiscard]] virtual std::string path(NodeId node) const = 0;
+    // What is under a point of the window, as a pointer finds it: the topmost node there that takes hits, the root
+    // where none does. What is covered is not found.
+    [[nodiscard]] virtual NodeId hit_test(Point window) const = 0;
     // The node at a path, if it is there (nothing is materialised: see reveal).
     [[nodiscard]] virtual NodeId find(std::string_view path) const { (void)path; return {}; }
     // The node's default style depends on what changed (a menu that closed).

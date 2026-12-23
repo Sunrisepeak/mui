@@ -296,6 +296,44 @@ static UTest cases{"ui.base.agent_presence", [] {
         });
     };
 
+    "one participant is named once, at its pointer, else where it types; what a dialog covers has no mark"_test = [] {
+        Headless h(HeadlessOptions{.size = {420, 260}, .fonts = &fonts()});
+        Signal<bool> open{false};
+        h.mount(agent_presence_slot, agent_presence({.id = "presence"}));
+        h.mount("main", column({.id = "page", .padding = 24, .gap = 40, .background = "surface"},
+                               {button({.id = "save", .text = "Save"}), button({.id = "share", .text = "Share"}), text_box({.id = "name", .label = "Name", .width = 200}),
+                                dialog({.id = "ask", .open = open, .title = "Sure?", .width = 300, .height = 120}, {button({.id = "yes", .text = "Yes"})})}));
+        h.settle();
+        meng::agent::Presence& book = *h.runtime().kernel_books().presence;
+        const auto drawn = [&] {
+            h.runtime().invalidate_paint(h.runtime().find(agent_presence_slot));
+            h.settle();
+            const auto vectors = h.svg();
+            return vectors ? vectors->svg : std::string();
+        };
+        const auto times = [](const std::string& in, std::string_view what) {
+            std::size_t count = 0;
+            for (auto at = in.find(what); at != std::string::npos; at = in.find(what, at + what.size())) ++count;
+            return count;
+        };
+        book.select("agent:ada", {{"ui", "main/save"}}, 1);
+        book.focus("agent:ada", meng::agent::Target{"ui", "main/name"}, 1);
+        book.point("agent:ada", meng::agent::Pointed{.target = {"ui", "main/share"}, .place = {}, .time = {}, .doing = {}}, 1);
+        std::string now = drawn();
+        expect(eq(times(now, R"(data-part="label")"), std::size_t{1})) << "named once";
+        expect(now.contains(R"(data-part-id="agent:ada|pointer")")) << "at its pointer";
+        expect(now.contains(R"(data-part="selection")") && now.contains(R"(data-part="focus")")) << "the others are the colour alone";
+        book.point("agent:ada", std::nullopt, 2);
+        now = drawn();
+        expect(eq(times(now, R"(data-part="label")"), std::size_t{1}) && now.contains(R"(data-part-id="agent:ada|focus")")) << "without a pointer, where it types";
+        open.set(true);
+        h.settle();
+        book.focus("agent:ada", meng::agent::Target{"ui", "main/ask/yes"}, 3);
+        now = drawn();
+        expect(now.contains(R"(data-part="focus")")) << "what is in the dialog is marked";
+        expect(!now.contains(R"(data-part="selection")")) << "what the dialog covers is not";
+    };
+
     "several agents at once (D-160): each its own colour in the order they came, its steps and what it holds — a dashed outline with its name and what for — said in the tree"_test = [] {
         Headless h(HeadlessOptions{.size = {520, 300}, .fonts = &fonts()});
         h.mount("main", stack({.id = "page", .width = 520.0f, .height = 300.0f},

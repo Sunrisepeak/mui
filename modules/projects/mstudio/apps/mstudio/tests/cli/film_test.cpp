@@ -392,6 +392,21 @@ export default defineRequests([
         std::println("the bank, heard: {:.1f} LUFS, true peak {:.3f}", mlibs::signal::integrated_loudness(heard), mlibs::signal::true_peak(heard));
         expect(mlibs::signal::integrated_loudness(heard) <= -16.0 && mlibs::signal::true_peak(heard) <= 0.891f)
             << mlibs::signal::integrated_loudness(heard) << " LUFS, " << mlibs::signal::true_peak(heard);
+
+        // A recording near full scale laid under the cut: the whole is brought down to -16 LUFS.
+        std::vector<float> tone(3 * 48000);
+        for (std::size_t i = 0; i < tone.size(); ++i) tone[i] = 0.9f * static_cast<float>(std::sin(2 * std::numbers::pi * 997 * static_cast<double>(i) / 48000));
+        const auto wav = mlibs::signal::write_wav(tone, 48000, 1);
+        expect(fatal(mcpplibs::os::fs::write_atomic(desk.project / "boards" / "tone.wav", std::string_view(reinterpret_cast<const char*>(wav.data()), wav.size())).has_value()));
+        text.insert(text.find("\"tracks\": [") + 11, R"({"name": "music", "kind": "audio", "clips": [{"name": "tone", "source": "tone.wav", "at": "0s", "length": "3s"}]},)");
+        expect(fatal(mcpplibs::os::fs::write_atomic(file, text).has_value()));
+        const Ran loud = desk.run("film", file, {"--fps", "10", "--device", "cpu", "--out", mcpplibs::os::fs::utf8(film)});
+        expect(fatal(eq(loud.code, 0))) << loud.said;
+        const std::vector<float> held = sound_of(film);
+        const mlibs::signal::Audio under{.samples = held, .rate = 48000, .channels = 2};
+        const double lufs = mlibs::signal::integrated_loudness(under);
+        std::println("a loud recording under it, heard: {:.1f} LUFS, true peak {:.3f}", lufs, mlibs::signal::true_peak(under));
+        expect(lufs <= -16.0 && lufs > -17.5 && mlibs::signal::true_peak(under) <= 0.891f) << lufs << " LUFS, " << mlibs::signal::true_peak(under) << "; " << loud.said;
     };
 
     "a cut: the first one written from what was done, a moment of it drawn, the film as long as it says"_test = [] {

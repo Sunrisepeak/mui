@@ -368,7 +368,8 @@ struct Heard {
 };
 
 // The sound of the film: its cut's audio tracks and `sound:` clips, and the acts' (their bank, which the cut's clips may cue
-// from too). No louder than −16 LUFS and under −1.5 dBTP, so that a decibel a lossy code adds stays a decibel below full.
+// from too). No louder than −16 LUFS and under −1.5 dBTP as it is heard: the mix is held a little under both, for what a
+// lossy code adds.
 std::expected<std::vector<float>, std::string> sound_of(const Given& of, Sound sound, vid::Description& description, Heard& heard) {
     const bool stated = !of.cut_file.empty() && std::ranges::any_of(of.cut.tracks, [](const hanim::timeline::Track& one) {
         return !one.muted && (one.kind == hanim::timeline::Kind::audio ? !one.clips.empty() : std::ranges::any_of(one.clips, [](const hanim::timeline::Clip& clip) { return clip.source.starts_with("sound:"); }));
@@ -394,7 +395,7 @@ std::expected<std::vector<float>, std::string> sound_of(const Given& of, Sound s
     }, vid::read_sound);
     if (!track) return std::unexpected(std::format("its sound: {}", to_text(track.error())));
     const auto measured = [&] { return mlibs::signal::Audio{.samples = *track, .rate = static_cast<double>(description.rate), .channels = 2}; };
-    constexpr double loudest = -16;
+    constexpr double loudest = -16.2;
     constexpr float ceiling = 0.84f;
     float gain = 1;
     if (const double loudness = mlibs::signal::integrated_loudness(measured()); std::isfinite(loudness) && loudness > loudest)

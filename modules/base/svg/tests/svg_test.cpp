@@ -297,6 +297,29 @@ static UTest reading{
                     << "entities that multiply are refused";
             };
 
+        "<use>s of one another are refused past the elements and the depth allowed; a few, and a circle of them, drawn"_test = [] {
+            const auto document = [](int groups, int each) {
+                std::string out = R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><rect id="g0" width="5" height="5"/>)";
+                for (int group = 1; group <= groups; ++group) {
+                    out += std::format(R"(<g id="g{}">)", group);
+                    for (int one = 0; one < each; ++one) out += std::format(R"(<use href="#g{}"/>)", group - 1);
+                    out += "</g>";
+                }
+                return out + std::format(R"(</defs><use href="#g{}"/></svg>)", groups);
+            };
+            const auto many = svg::read(document(12, 10));  // a million million rectangles from 134 elements
+            expect(!many && many.error().front().message.contains("draw more than")) << (many ? "read" : many.error().front().message);
+            const auto deep = mlibs::testing::on_a_thread([&] { return svg::read(document(5000, 1)); });
+            expect(!deep && deep.error().front().message.contains("nested deeper")) << (deep ? "read" : deep.error().front().message);
+            const auto few = svg::read(document(3, 10));
+            expect(fatal(few.has_value())) << (few ? "" : few.error().front().message);
+            expect(std::ranges::count_if(few->drawn(), [&](const svg::Drawn& one) { return few->elements[one.element].kind == svg::Kind::rect; }) == 1000);
+            const auto circle = svg::read(
+                R"(<svg xmlns="http://www.w3.org/2000/svg"><g id="a"><use href="#b"/></g><g id="b"><use href="#a"/><rect width="1" height="1"/></g></svg>)");
+            expect(fatal(circle.has_value())) << (circle ? "" : circle.error().front().message);
+            expect(!circle->drawn().empty());
+        };
+
         "groups one inside another without end are refused, not run out of stack"_test = [] {
         const auto times = [](std::string_view piece, int count) {
             std::string out;

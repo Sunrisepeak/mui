@@ -372,8 +372,8 @@ struct Document {
 };
 
 struct Limits {
-    std::size_t elements = 1 << 20;  // more: refused
-    std::size_t depth = 1024;        // nesting
+    std::size_t elements = 1 << 20;  // more: refused; the instances <use> makes counted too
+    std::size_t depth = 1024;        // nesting, through <use> too
 };
 
 // The document `text` (file `file`, for the problems' text); its problems as values, or why it is

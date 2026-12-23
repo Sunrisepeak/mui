@@ -205,6 +205,37 @@ struct Reader {
         document.problems.push_back({document.file, where, std::move(message)});
     }
 
+    // What the rendering tree would hold below `at` (drawn() walks alike): a few hundred <use>s of
+    // one another are more than any memory, so the document is refused before anything draws it.
+    // False: refused.
+    bool within_limits(std::size_t at, std::size_t depth, std::size_t& drawn,
+                       std::vector<std::size_t>& instancing) {
+        const Element& element = document.elements[at];
+        if (++drawn > limits.elements || depth > limits.depth) {
+            const std::size_t said = instancing.empty() ? at : instancing.front();
+            fatal.push_back({document.file, document.elements[said].where,
+                             depth > limits.depth
+                                 ? std::format("its <use>s nested deeper than {}", limits.depth)
+                                 : std::format("its <use>s draw more than {} elements", limits.elements)});
+            return false;
+        }
+        if (element.kind == Kind::use) {
+            const auto placed = document.use(at);
+            if (!placed || std::ranges::contains(instancing, at))
+                return true;
+            instancing.push_back(at);
+            const bool within = within_limits(placed->target, depth + 1, drawn, instancing);
+            instancing.pop_back();
+            return within;
+        }
+        const bool holds = element.kind == Kind::svg || element.kind == Kind::g ||
+                           element.kind == Kind::a || element.kind == Kind::symbol;
+        return !holds || std::ranges::all_of(element.children, [&](std::size_t child) {
+            return document.elements[child].kind == Kind::symbol ||
+                   within_limits(child, depth + 1, drawn, instancing);
+        });
+    }
+
     // The element at `node` and its children, in document order (depth first, one stack).
     void walk(pugi::xml_node root) {
         struct Pending {
@@ -435,6 +466,10 @@ std::expected<Document, std::vector<Problem>> read(std::string_view text, std::s
     reader.root_viewport();
     cascade(document);
     check_references(document);
+    std::size_t drawn = 0;
+    std::vector<std::size_t> instancing;
+    if (!reader.within_limits(0, 0, drawn, instancing))
+        return std::unexpected(std::move(reader.fatal));
     for (std::size_t at = 0; at < document.elements.size(); ++at)
         reader.check_lengths(at);
     return document;

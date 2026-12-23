@@ -574,6 +574,20 @@ struct Studio::Data {
     }
     mrender::mesh::Glow glow;
     std::map<std::string, Body> bodies;  // the characters the clouds are on, as they stand now
+    // One of them, its meshes bent: its skin's corners and triangles in the world.
+    void stand_body(WorldScene::Placed& one) {
+        Body& body = bodies[one.node];
+        body.corners.clear(), body.indices.clear();
+        const auto& instances = one.character.file().instances;
+        for (const std::uint32_t instance : one.character.skinned()) {
+            const auto* placed = stage->scene.find(instances[instance].id);
+            if (!placed) continue;
+            const mlibs::geom::Mesh& mesh = one.character.bent().meshes()[instances[instance].mesh]->mesh;
+            const auto base = static_cast<std::uint32_t>(body.corners.size());
+            for (const mlibs::math::Vec3& corner : mesh.positions) body.corners.push_back(mlibs::math::point(placed->world, corner));
+            for (const std::uint32_t index : mesh.indices) body.indices.push_back(base + index);
+        }
+    }
 
     // The world at `time` as the frame has it: the nodes placed on the scene, then each character posed where its node
     // is — toward the nodes it looks at and reaches for, where they are now —, what hangs on its joints carried.
@@ -1420,18 +1434,7 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
         for (WorldScene::Placed& one : stage->characters) {
             one.character.bend();
             std::ranges::copy(one.character.bent().meshes(), meshes.begin() + one.mesh_base);
-            if (!lit.contains(one.node)) continue;
-            Body& body = bodies[one.node];
-            body.corners.clear(), body.indices.clear();
-            const auto& instances = one.character.file().instances;
-            for (const std::uint32_t instance : one.character.skinned()) {
-                const auto* placed = stage->scene.find(instances[instance].id);
-                if (!placed) continue;
-                const mlibs::geom::Mesh& mesh = meshes[placed->mesh]->mesh;
-                const auto base = static_cast<std::uint32_t>(body.corners.size());
-                for (const Vec3& corner : mesh.positions) body.corners.push_back(mlibs::math::point(placed->world, corner));
-                for (const std::uint32_t index : mesh.indices) body.indices.push_back(base + index);
-            }
+            if (lit.contains(one.node)) stand_body(one);
         }
         const Shot shot = filmed(moment(time).count());
         const CameraPose& pose = shot.pose;
@@ -1560,9 +1563,18 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
 
 std::expected<double, Problems> Studio::farthest(seconds from, seconds to, int width, int height) {
     Data& d = *data_;
-    // Where the corners of everything are in the picture: the plane's objects through its view, the world's through the
-    // camera. A corner behind the camera is left out.
+    // Where everything is in the picture at the start, the middle and the end: the corners of the plane's objects through
+    // its view; through the camera, the corners of the world's, the joints of its characters — a limb moves where the box
+    // about the whole does not — and, of its clouds, a sample of their points at the start and the end. What is behind
+    // the camera is left out.
     std::array<std::vector<std::optional<Vec2>>, 3> seen;
+    // A point of a cloud: where it is and how wide it is in the picture, and whether it gives any light.
+    struct Spot {
+        Vec2  at;
+        float wide = 0;
+    };
+    std::array<std::vector<std::optional<Spot>>, 2> spots;
+    constexpr std::size_t sampled = 4096;  // of a cloud's points, at most
     for (std::size_t step = 0; step < seen.size(); ++step) {
         const seconds at = from + (to - from) * (static_cast<double>(step) / 2);
         const auto objects = state(at);
@@ -1578,18 +1590,55 @@ std::expected<double, Problems> Studio::farthest(seconds from, seconds to, int w
         }
         if (!d.stage) continue;
         if (auto placed = d.place_world(at); !placed) return std::unexpected(placed.error());
-        const auto view = scene::view_of(camera(at), static_cast<float>(width) / static_cast<float>(height), Data::nearest, Data::farthest);
+        const CameraPose pose = camera(at);
+        const auto view = scene::view_of(pose, static_cast<float>(width) / static_cast<float>(height), Data::nearest, Data::farthest);
         const auto through = view.projection * view.view;
+        const auto pictured = [&](mlibs::math::Vec3 world) -> std::optional<Vec2> {
+            const mlibs::math::Vec4 clip = through * mlibs::math::Vec4{world.x, world.y, world.z, 1};
+            if (!(clip.w > Data::nearest)) return std::nullopt;
+            return Vec2{(clip.x / clip.w + 1) / 2 * width, (1 - clip.y / clip.w) / 2 * height};
+        };
         for (const auto& node : d.stage->scene.instances())
             for (int corner = 0; corner < 8; ++corner) {
                 const mlibs::math::Vec3 local{(corner & 1) ? node.bounds.high.x : node.bounds.low.x, (corner & 2) ? node.bounds.high.y : node.bounds.low.y,
                                               (corner & 4) ? node.bounds.high.z : node.bounds.low.z};
-                const mlibs::math::Vec3 world = mlibs::math::point(node.world, local);
-                const mlibs::math::Vec4 clip = through * mlibs::math::Vec4{world.x, world.y, world.z, 1};
-                seen[step].push_back(node.hidden || !(clip.w > Data::nearest) || node.bounds.high.x < node.bounds.low.x
-                                         ? std::nullopt
-                                         : std::optional(Vec2{(clip.x / clip.w + 1) / 2 * width, (1 - clip.y / clip.w) / 2 * height}));
+                seen[step].push_back(node.hidden || node.bounds.high.x < node.bounds.low.x ? std::nullopt : pictured(mlibs::math::point(node.world, local)));
             }
+        for (const WorldScene::Placed& one : d.stage->characters) {
+            const auto* anchor = d.stage->scene.find(one.anchor);
+            for (const mlibs::math::Mat4& joint : one.character.performer().model()) {
+                const mlibs::math::Mat4 world = anchor ? anchor->world * joint : joint;
+                seen[step].push_back(!anchor || anchor->hidden ? std::nullopt : pictured({world.at(3, 0), world.at(3, 1), world.at(3, 2)}));
+            }
+        }
+        if (step == 1 || d.stage->clouds.empty()) continue;  // a point's way over a shutter is near enough straight
+        std::set<std::string> lit;
+        for (const WorldScene::Points& points : d.stage->clouds) lit.insert(points.cloud.bodies().begin(), points.cloud.bodies().end());
+        for (WorldScene::Placed& one : d.stage->characters)
+            if (lit.contains(one.node)) one.character.bend(), d.stand_body(one);
+        const Eye eye{.at = point_of(pose.eye), .seen = view.view};
+        const auto body = [&d](std::string_view node) -> const Body* {
+            const auto found = d.bodies.find(std::string(node));
+            return found == d.bodies.end() ? nullptr : &found->second;
+        };
+        const auto place = [&d](std::string_view node) -> std::optional<mlibs::math::Vec3> {
+            const auto* placed = d.placed_node(node);
+            return placed ? std::optional(mlibs::math::Vec3{placed->world.at(3, 0), placed->world.at(3, 1), placed->world.at(3, 2)}) : std::nullopt;
+        };
+        auto& out = spots[step / 2];
+        for (WorldScene::Points& points : d.stage->clouds) {
+            const auto* anchor = d.stage->scene.find(points.anchor);
+            if (!anchor) continue;
+            // (An unlit cloud's points are all left out below, each still in its place: the two ends answer to each other.)
+            const auto drawn = points.cloud.points(d.moment(at).count(), anchor->world, d.stage->materials[points.material].base, {.body = body, .place = place}, eye);
+            const std::size_t every = std::max<std::size_t>(1, drawn.size() / sampled);
+            for (std::size_t index = 0; index < drawn.size(); index += every) {
+                const mrender::particle::Particle& one = drawn[index];
+                const mlibs::math::Vec3 in = mlibs::math::point(view.view, one.at);
+                const auto where = one.colour.x + one.colour.y + one.colour.z > 0.004f ? pictured(one.at) : std::nullopt;
+                out.push_back(where && in.z < -Data::nearest ? std::optional(Spot{*where, one.size * view.projection.at(1, 1) * static_cast<float>(height) / 2 / -in.z}) : std::nullopt);
+            }
+        }
     }
     // Of what is in the picture at all: beside it, how fast it goes is not seen.
     const auto inside = [&](const std::optional<Vec2>& at) { return at && at->x > -width && at->x < 2.0 * width && at->y > -height && at->y < 2.0 * height; };
@@ -1600,6 +1649,20 @@ std::expected<double, Problems> Studio::farthest(seconds from, seconds to, int w
         for (std::size_t step = 1; step < seen.size(); ++step)
             if (inside(seen[step - 1][index]) && inside(seen[step][index])) gone += std::hypot(seen[step][index]->x - seen[step - 1][index]->x, seen[step][index]->y - seen[step - 1][index]->y);
         most = std::max(most, gone);
+    }
+    // A cloud's points are many and soft: a wide one looked at farther apart is still whole, and the fastest hundredth
+    // do not set how often all the rest is looked at. Its way, as if it were a sharp edge's.
+    std::vector<double> ways;
+    for (std::size_t index = 0; index < std::min(spots[0].size(), spots[1].size()); ++index) {
+        const auto &first = spots[0][index], &last = spots[1][index];
+        if (!first || !last || !inside(first->at) || !inside(last->at)) continue;
+        const double apart = std::max(1.25, 0.4 * (first->wide + last->wide) / 2);
+        ways.push_back(std::hypot(last->at.x - first->at.x, last->at.y - first->at.y) * 1.25 / apart);
+    }
+    if (!ways.empty()) {
+        const auto place = ways.begin() + static_cast<std::ptrdiff_t>((ways.size() - 1) * 99 / 100);
+        std::ranges::nth_element(ways, place);
+        most = std::max(most, *place);
     }
     return most;
 }

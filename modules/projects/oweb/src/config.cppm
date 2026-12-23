@@ -9,7 +9,7 @@
 //         { path: "/", source: "pages/index.md" },
 //         { path: "/start/", source: "pages/guide/start.md", title: "Start here" },
 //       ],
-//       budgets: { readable: 100000 },
+//       budgets: { readable: 100000, program: 1450000 },   // as sent: a page's text, the program it loads
 //     });
 //
 // It is declared data (kind `site@1`, this package its owner): evaluated once, deterministically, to a snapshot,

@@ -26,7 +26,7 @@ thread_local mlibs::cts::Check*            current = nullptr;
 // KTX-Software's test picture r8g8b8a8_srgb_mip_blze.ktx2 (tests/resources/ktx2; Apache-2.0, The Khronos Group):
 // in the program itself, so that the case runs where there are no files to read (a page).
 constexpr std::uint8_t mip_file[] = {
-#embed "data/r8g8b8a8_srgb_mip_blze.ktx2"
+#embed "../tests/data/r8g8b8a8_srgb_mip_blze.ktx2"
 };
 // Khronos' morph samples (glTF-Sample-Assets), as mrender.asset's tests keep them: in the program for the same
 // reason.

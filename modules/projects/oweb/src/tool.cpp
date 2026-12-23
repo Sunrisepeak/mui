@@ -80,6 +80,7 @@ void site_build(Reply& reply, const meng::agent::Arguments& args, const shell::V
         budgets.push_back(Value{}
                               .set("name", verdict.budget.name)
                               .set("pattern", verdict.budget.pattern)
+                              .set("except", verdict.budget.except)
                               .set("most", number(verdict.budget.most))
                               .set("found", number(verdict.found))
                               .set("where", verdict.where)

@@ -1048,10 +1048,13 @@ std::expected<Built, std::string> build(const std::filesystem::path& site, const
     std::vector<mlibs::delivery::Budget> budgets;
     if (options.readable > 0) budgets.push_back({"a route readable", "**/index.html", mlibs::delivery::Measure::sent, mlibs::delivery::Over::each, options.readable});
     // The engine's share, where the site has one: what a visitor downloads once for the site's pages to be drawn
-    // and operated — the program (its launcher and its code), held to what the site states (none: counted); and,
-    // counted, the faces: the cuts its pages are set in (fetched with a page) and the whole ones (when text asks).
+    // and operated — the program (its launcher and its first part), held to what the site states (none: counted); and,
+    // counted, its other parts, fetched when an agent asks or a page holds an example (`<program>-<hash>.<part>.wasm`),
+    // and the faces: the cuts its pages are set in (fetched with a page) and the whole ones (when text asks).
     if (!options.engine.empty()) {
-        budgets.push_back({"the program", "engine/*", mlibs::delivery::Measure::sent, mlibs::delivery::Over::sum, options.program});
+        constexpr std::string_view asked = "engine/*.*.wasm";
+        budgets.push_back({"the program", "engine/*", mlibs::delivery::Measure::sent, mlibs::delivery::Over::sum, options.program, std::string(asked)});
+        budgets.push_back({"the program's other parts, on demand", std::string(asked), mlibs::delivery::Measure::sent, mlibs::delivery::Over::sum, 0});
         // The site's own cuts, by the name a face's file has (omui.semantic's font_key): an application's page keeps
         // its faces in the same directory under names of their own.
         budgets.push_back({"the pages' faces", "assets/omui-*.ttf", mlibs::delivery::Measure::sent, mlibs::delivery::Over::sum, 0});

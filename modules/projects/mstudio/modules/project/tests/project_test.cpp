@@ -66,7 +66,7 @@ UTest cases{"mstudio.project", [] {
         write("src/film.ts", "import { film } from \"meng/video\";\nimport { greet } from \"./shots/greet.ts\";\nexport default film({ size: [64, 32], fps: 30, cut: [{ animation: greet }] });\n");
         write("src/shots/greet.ts", "import { animation } from \"hanim\";\nexport const greet = animation({ version: 1, size: [64, 32], background: \"#ffffff\",\n"
                                     "  objects: [{ id: \"dot\", shape: { circle: 8 }, fill: \"#ff0000\", at: [32, 16] }],\n"
-                                    "  program: { do: \"wait\", duration: 1 } });\n");
+                                    "  program: { do: \"sequence\", items: [{ do: \"wait\", duration: 1 }, { do: \"fade_out\", object: \"dot\", duration: 1 }] } });\n");
         // Run from there, as a person does: no workspace around it, and none around the program.
         const auto from = std::filesystem::current_path();
         std::filesystem::current_path(directory);
@@ -82,6 +82,15 @@ UTest cases{"mstudio.project", [] {
         const auto drawn = studio.drawing("src/shots/greet.ts#greet", 0);
         expect(drawn.has_value() && drawn->width == 64) << (drawn ? "" : drawn.error());
         expect(shows(window, "preview.preview")) << "the first of them in the preview";
+        // A step is named by its place: put a place down it is still what is chosen, and its code moved with it.
+        const std::string step = "src/shots/greet.ts#greet/program/";
+        expect(studio.ask(std::format(R"({{"op":"select","subject":"document","at":["{}0"]}})", step)).done);
+        const editors::Studio::Reply down = editors::restructure(studio, editors::Structure::down);
+        expect(down.done) << down.text;
+        const auto chosen = studio.chosen("document");
+        expect(chosen == std::vector<std::string>{step + "1"}) << (chosen.empty() ? std::string("nothing") : chosen.front());
+        expect(comes_to(directory / "src/shots/greet.ts", [](const std::string& code) { return code.contains("items: [{ do: \"fade_out\", object: \"dot\", duration: 1 }, { do: \"wait\", duration: 1 }]"); }))
+            << read(directory / "src/shots/greet.ts");
         // An import nobody offers: said where the project is looked at.
         write("src/film.ts", "import { film } from \"meng/vidéo\";\nexport default film({});\n");
         studio.refresh();

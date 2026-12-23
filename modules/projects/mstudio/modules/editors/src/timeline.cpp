@@ -196,7 +196,7 @@ omui::Element timeline(Studio& studio, const Area& area) {
                  const double moment = played && played->subject == domain && shows(played->document, document) && !played->player.expired() ? played->time : moment_of(studio, domain, document, area_id);
                  // Moved, every preview of the document follows, and this area keeps it (each area's state, the request an
                  // agent sends).
-                 const auto seek = [&studio, area_id, document](double time) {
+                 const auto seek = [&studio, area_id, document, domain](double time) {
                      for (const Area* each : areas_of(studio.workbench().layout()))
                          if (each->id == area_id || previews(studio, *each, domain, document))
                              (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::quote::json(each->id),

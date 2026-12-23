@@ -1488,7 +1488,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
             Prepared out{.file = file, .path = changed->file, .text_before = {}, .text = std::move(documents[file]),
                          .said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{},"module":{},"also":[{}]}})", agent::json_text(changed->address),
                                              agent::json_text(changed->pointer), was, wanted.empty() ? std::string("null") : wanted, agent::json_text(module), also),
-                         .where = node ? *node : file, .property = {}, .kind = op.substr(op.find('.') + 1), .value = wanted, .undo = {}};
+                         .where = node ? *node : file, .property = {}, .kind = std::string(op.substr(op.find('.') + 1)), .value = wanted, .undo = {}};
             if (op == "document.set") {
                 out.property = node ? asked["property"].text().value_or("") : pointer;
                 out.undo = back("document.set", changed->pointer, std::format(R"(,"value":{}{})", was, written));

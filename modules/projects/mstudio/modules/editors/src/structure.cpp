@@ -145,7 +145,11 @@ Studio::Reply restructure(Studio& studio, Structure what) {
     // What was put in, or where what moved is now, is what is chosen.
     for (const meng::agent::Delta& change : changes->read({.since = before, .subject = subject, .at = {}, .limit = 64}))
         if (change.property.empty() && change.kind != "remove") {
-            (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", json(subject), json(change.address)));
+            // A move says where the node was, and its value where it is now, where that is another address.
+            std::string now = change.address;
+            if (change.kind == "move" && !change.value.empty())
+                if (const auto to = mlibs::json::Document::parse(change.value, "move"); to && to->root().text()) now = *to->root().text();
+            (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", json(subject), json(now)));
             break;
         }
     return reply;

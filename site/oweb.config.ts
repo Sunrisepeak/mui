@@ -23,5 +23,5 @@ export default defineSite({
     { path: "/zh/", source: "pages/zh/index.md" },
     { path: "/zh/start/", source: "pages/zh/start.md" },
   ],
-  budgets: { readable: 100000 },
+  budgets: { readable: 100000, program: 1450000 },
 });

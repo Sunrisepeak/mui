@@ -121,6 +121,11 @@ struct DesktopOptions {
     // takes no more input, which goes to what is beneath — and dissolves for
     // this long (0, or reduced motion: it simply goes).
     double                  close_dissolve = 0.24;
+    // A file that keeps what the window showed as it closed: opened again at the same size, it shows that from the moment it
+    // is there until its first frame — what the application reads in between is not waited for before an empty window.
+    // Without one, or of another size, it shows the theme's ground. (A window whose first frames the CPU draws; none
+    // elsewhere. An empty path: nothing is kept.)
+    std::filesystem::path   launch_picture;
 };
 
 // A window's number in the process: given when the host makes it, never given again in a run (the first is 1).

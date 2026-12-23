@@ -47,6 +47,7 @@ int shown(const AppSpec& app, const RunOptions& o, const Prepare& prepare) {
     page = new Web(std::move(w));
     page->runtime().set_debug(o.debug);
     kept = prepare(page->runtime());
+    if (!kept) return 1;
     return page->run();
 }
 

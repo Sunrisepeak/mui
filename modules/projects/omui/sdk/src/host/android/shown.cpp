@@ -19,6 +19,7 @@ int shown(const AppSpec& app, const RunOptions& o, const Prepare& prepare) {
     AndroidHost phone(a);
     phone.runtime().set_debug(o.debug);
     const auto kept = prepare(phone.runtime());
+    if (!kept) return 1;
     return phone.run();
 }
 

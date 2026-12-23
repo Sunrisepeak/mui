@@ -73,6 +73,12 @@ private:
     std::vector<Rgba8> pixels_;
 };
 
+// A picture as bytes to keep: its size, then its pixels in order, runs of one colour each once — an interface's is a tenth of
+// its pixels, and is there again in the time it takes to read. `unpacked`: the same picture; none, the bytes are not one (torn,
+// another's, larger than `most` pixels).
+[[nodiscard]] std::string packed(const Surface& picture);
+[[nodiscard]] std::optional<Surface> unpacked(std::string_view bytes, std::size_t most = std::size_t{1} << 26);
+
 // Where two pictures differ (a step's beat, D-282: what a design step changed on screen): the tiles of `tile` pixels
 // in which any pixel differs, a run of them across a row of tiles one region and a region carried down while the next
 // row's run spans the same tiles, each region with how many of its pixels differ; ordered top to bottom, left to right.

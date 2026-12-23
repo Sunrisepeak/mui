@@ -179,13 +179,13 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
                                    },
                                    .draws = {}});
     }
-    auto opened = Project::open(std::move(opening));
-    if (!opened) {
-        err << std::format("mstudio open: {}\n", opened.error());
-        return std::filesystem::is_directory(dir) ? 1 : 2;
+    // As one path, wherever the program was started (`mstudio open` inside a project gives `.`).
+    const std::filesystem::path place = meng::agent::documents::directory_of(std::filesystem::absolute(dir));
+    if (std::error_code error; !std::filesystem::is_directory(place, error)) {
+        err << std::format("mstudio open: `{}` is no directory: name a project's (`--dir`)\n", mcpplibs::os::fs::utf8(dir));
+        return 2;
     }
-    Project& project = **opened;
-    editors::Studio& studio = project.studio();
+    const std::string name = mcpplibs::os::fs::utf8(place.filename());
     omui::RunOptions options;
     if (const auto png = arguments.value("png")) {
         options.headless = true;
@@ -204,7 +204,7 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
         options.position = std::array<int, 2>{x, y};
     }
     options.devices = !arguments.flag("no_devices");
-    options.agent_name = arguments.value("agent_name").value_or(project.name());
+    options.agent_name = arguments.value("agent_name").value_or(name);
     if (const auto directory = arguments.value("agent_dir")) options.agent_dir = mcpplibs::os::fs::from_utf8(*directory);
     if (const auto frames = arguments.value("frames")) {
         int count = 0;
@@ -217,20 +217,32 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
     if (const auto profile = arguments.value("profile")) options.profile = mcpplibs::os::fs::from_utf8(*profile);
     omui::AppSpec spec;
     spec.id = "dev.meng.studio";
-    spec.title = std::format("{} — Meng Studio", project.name());
+    spec.title = std::format("{} — Meng Studio", name);
     spec.size = {1280, 800};
-    spec.view = [&studio] { return editors::window(studio); };
+    // The window first, as it was when it closed, and then the project is read: its domains, its plugins, its first documents.
+    std::unique_ptr<Project> project;
+    const bool on_device = !options.headless && arguments.value("gpu").value_or("true") != "false";
+    if (!options.headless) spec.launch_picture = place / ".mstudio" / "pictures" / "window.picture";
+    spec.opens = [&, pictured, opening = std::make_shared<Opening>(std::move(opening))]() -> std::expected<void, std::string> {
+        if (on_device) pictured->begin();
+        auto opened = Project::open(std::move(*opening));
+        if (!opened) {
+            err << std::format("mstudio open: {}\n", opened.error());
+            return std::unexpected(std::string());  // (said)
+        }
+        project = std::move(*opened);
+        return {};
+    };
+    spec.view = [&project] { return editors::window(project->studio()); };
     // Shared with other machines (`--share HOST:PORT`, CO1): the window is the project's authority; its address and key
     // said on the output as it starts.
     const std::string address = arguments.value("address").value_or("");
     const std::string tls = arguments.value("tls").value_or("");
-    const bool on_device = !options.headless && arguments.value("gpu").value_or("true") != "false";
-    spec.setup = [&project, share, address, tls, &out, &err, pictured, on_device](omui::Runtime& runtime) {
-        if (on_device) pictured->begin();
-        project.attach(runtime);
+    spec.setup = [&project, share, address, tls, &out, &err](omui::Runtime& runtime) {
+        project->attach(runtime);
         if (!share) return;
         auto options = sharing(*share, address, tls, err);
-        const auto started = options ? project.share(std::move(*options)) : std::expected<meng::agent::remote::Authority*, std::string>(std::unexpected(options.error()));
+        const auto started = options ? project->share(std::move(*options)) : std::expected<meng::agent::remote::Authority*, std::string>(std::unexpected(options.error()));
         if (!started) {
             err << std::format("mstudio open: not shared: {}\n", started.error());
             return;
@@ -240,19 +252,20 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
     };
     // The layout's other windows (an area detached) on the desktop beside the first, followed while it runs.
     std::optional<editors::FollowedWindows> followed;
-    spec.windows = [&studio, &followed](omui::Windows& windows) {
-        followed.emplace(studio, editors::WindowsHost{.open = [&windows](std::string_view id, std::string_view title) { return windows.open(id, title); },
+    spec.windows = [&project, &followed](omui::Windows& windows) {
+        followed.emplace(project->studio(), editors::WindowsHost{.open = [&windows](std::string_view id, std::string_view title) { return windows.open(id, title); },
                                                       .close = [&windows](std::string_view id) { windows.close(id); }});
     };
     spec.teardown = [&project, &followed, pictured](omui::Runtime& runtime) {
         followed.reset();
-        project.detach(runtime);
-        project.studio().draws_apart({}, {});  // its thread ended, then what it drew on, while the window system is there
+        project->detach(runtime);
+        project->studio().draws_apart({}, {});  // its thread ended, then what it drew on, while the window system is there
         pictured->device.reset(), pictured->making = {};
     };
     const int code = omui::run(std::move(spec), options);
+    if (!project) return code;
     out << std::format(R"({{"dir":{},"domain":{},"exit":{}}})", mlibs::quote::json(mcpplibs::os::fs::utf8(std::filesystem::absolute(dir))),
-                       mlibs::quote::json(studio.domain()), code)
+                       mlibs::quote::json(project->studio().domain()), code)
         << '\n';
     return code;
 }

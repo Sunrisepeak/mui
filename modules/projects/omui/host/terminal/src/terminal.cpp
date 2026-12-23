@@ -24,6 +24,7 @@ void attach_agents(Terminal& host, Terminal::Impl& d, const agent::EndpointServi
 int show(TerminalOptions options, const std::function<std::shared_ptr<void>(Runtime&)>& prepare) {
     Terminal host(std::move(options));
     const std::shared_ptr<void> kept = prepare ? prepare(host.runtime()) : nullptr;
+    if (prepare && !kept) return 1;  // nothing to show: it said why
     return host.run();
 }
 

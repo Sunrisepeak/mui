@@ -13,7 +13,7 @@ import :app;
 namespace omui::hosting {
 
 // Mounts the application on the host's runtime; what it answers lives as
-// long as the application is shown (the framework's frame).
+// long as the application is shown (the framework's frame). None: it has nothing to show and said why, the exit code 1.
 using Prepare = std::function<std::shared_ptr<void>(Runtime&)>;
 
 // Shows the application until it ends; answers the exit code.

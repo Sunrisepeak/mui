@@ -350,6 +350,15 @@ struct Prepared {
     std::unique_ptr<generate::Generation, GenerationEnd> generation;  // the generation capability's (generate::generation_slot)
 };
 
+// What the application reads before it has anything to show (`AppSpec::opens`). False: it said why, and the run is over.
+bool opened(const AppSpec& app) {
+    if (!app.opens) return true;
+    const mlibs::trace::Span span("start.opens", "app");
+    const auto read = app.opens();
+    if (!read && !read.error().empty()) error("{}", read.error());
+    return read.has_value();
+}
+
 Prepared prepare(Runtime& rt, AppSpec& app, const std::shared_ptr<AgentAccess>& access) {
     // An application with a dark theme of its own follows the person's preference (until its setup or a script
     // sets a theme outright).
@@ -494,6 +503,7 @@ int headless(AppSpec app, const RunOptions& o, const std::shared_ptr<AgentAccess
             if (attached) window().detach();
         }
     } detach{mode != "native"};
+    if (!opened(app)) return 1;
     const auto prepared = prepare(host.runtime(), app, access);
     const TearDown teardown(app, host.runtime());
     const auto framed = frame_of(host.runtime(), app, mode);
@@ -638,11 +648,13 @@ int run(AppSpec given, const RunOptions& o) {
                 TearDown teardown;  // declared last: it goes first
                 Kept(AppSpec& a, Runtime& r, Prepared p) : prepared(std::move(p)), teardown(a, r) {}
             };
+            if (!opened(app)) return nullptr;
             return std::make_shared<Kept>(app, rt, prepare(rt, app, access));
         });
     // A window on the desktop, the page's canvas on the Web (src/host/<where>/shown.cpp).
     const std::string mode = window_mode(app, o);
     return hosting::shown(app, o, [&](Runtime& rt) -> std::shared_ptr<void> {
+        if (!opened(app)) return nullptr;
         auto prepared = prepare(rt, app, access);
         // Other actors at work, over the application (D-160): where agents can reach it at all (its agent surface).
         if (app.agent_presence && prepared.jobs) {

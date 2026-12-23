@@ -391,8 +391,34 @@ struct DesktopWindow::Impl final : WindowHost {
     // Closed at once, and gone when the dissolve ends: input from now on is
     // not the application's (it goes to what is beneath, where the system
     // can send it there), and the agent's requests see a closing window.
+    // Until the first frame (`DesktopOptions::launch_picture`): what the window showed last, else its theme's ground.
+    void show_launch() {
+        if (gpu || framework || !platform::take_framebuffer(*window)) return;
+        const mlibs::trace::Span span("start.launch_picture", "host");
+        const float scale = runtime->scale();
+        const int width = static_cast<int>(std::lround(runtime->size().width * scale)), height = static_cast<int>(std::lround(runtime->size().height * scale));
+        if (width <= 0 || height <= 0) return;
+        if (!options.launch_picture.empty())
+            if (const auto kept = mcpplibs::os::fs::read(options.launch_picture))
+                if (const auto picture = mrender::raster::unpacked(*kept); picture && picture->width() == width && picture->height() == height)
+                    return platform::present(*window, *picture);
+        const Color ground = runtime->theme().color("background", options.background);
+        mrender::raster::Surface empty(width, height);
+        empty.clear(mrender::raster::premultiply(ground));
+        platform::present(*window, empty);
+    }
+    void keep_launch() {
+        if (options.launch_picture.empty() || framework || frames_shown == 0) return;
+        const auto shown = pixels();
+        if (!shown) return;
+        std::error_code error;
+        std::filesystem::create_directories(options.launch_picture.parent_path(), error);
+        static_cast<void>(mcpplibs::os::fs::write_atomic(options.launch_picture, mrender::raster::packed(*shown)));
+    }
+
     void begin_close() {
         if (closed_at) return;
+        keep_launch();
         const double d = options.close_dissolve;
         if (!framework || d <= 0 || runtime->reduce_motion()) {
             ended = true;
@@ -1362,6 +1388,7 @@ std::expected<void, ViewFailure> DesktopWindow::open() {
         }
     }
     platform::show(*d.window);
+    d.show_launch();
     return {};
 }
 

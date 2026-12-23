@@ -92,4 +92,67 @@ std::vector<ChangedRegion> changed_regions(const Surface& before, const Surface&
     return regions;
 }
 
+namespace {
+
+constexpr std::string_view packed_mark = "mrender1";
+constexpr std::uint32_t run_flag = 0x80000000u;
+struct PackedHead {
+    std::uint32_t width = 0, height = 0;
+    std::uint64_t pixels = 0;  // their hash
+};
+
+}  // namespace
+
+std::string packed(const Surface& picture) {
+    const std::span<const Rgba8> pixels = picture.pixels();
+    const PackedHead head{static_cast<std::uint32_t>(picture.width()), static_cast<std::uint32_t>(picture.height()), picture.hash()};
+    std::string out(packed_mark);
+    out.append(reinterpret_cast<const char*>(&head), sizeof(head));
+    const auto same = [](const Rgba8& one, const Rgba8& other) { return std::bit_cast<std::uint32_t>(one) == std::bit_cast<std::uint32_t>(other); };
+    const auto put = [&](std::uint32_t told, const Rgba8* from, std::size_t count) {
+        out.append(reinterpret_cast<const char*>(&told), sizeof(told));
+        out.append(reinterpret_cast<const char*>(from), count * sizeof(Rgba8));
+    };
+    // A run is told apart from four pixels on: a shorter one takes no less room by itself.
+    std::size_t plain = 0;  // where those not in a run begin
+    for (std::size_t at = 0; at < pixels.size();) {
+        std::size_t end = at + 1;
+        while (end < pixels.size() && end - at < run_flag - 1 && same(pixels[end], pixels[at])) ++end;
+        if (end - at >= 4) {
+            if (at > plain) put(static_cast<std::uint32_t>(at - plain), &pixels[plain], at - plain);
+            put(static_cast<std::uint32_t>(end - at) | run_flag, &pixels[at], 1);
+            plain = end;
+        }
+        at = end;
+    }
+    if (pixels.size() > plain) put(static_cast<std::uint32_t>(pixels.size() - plain), &pixels[plain], pixels.size() - plain);
+    return out;
+}
+
+std::optional<Surface> unpacked(std::string_view bytes, std::size_t most) {
+    PackedHead head;
+    if (!bytes.starts_with(packed_mark) || bytes.size() < packed_mark.size() + sizeof(head)) return std::nullopt;
+    std::memcpy(&head, bytes.data() + packed_mark.size(), sizeof(head));
+    bytes.remove_prefix(packed_mark.size() + sizeof(head));
+    constexpr std::uint32_t widest = 1u << 20;
+    if (head.width == 0 || head.height == 0 || head.width > widest || head.height > widest || std::size_t{head.width} * head.height > most) return std::nullopt;
+    Surface out(static_cast<int>(head.width), static_cast<int>(head.height));
+    const std::span<Rgba8> pixels = out.pixels();
+    std::size_t at = 0;
+    while (at < pixels.size()) {
+        std::uint32_t told = 0;
+        if (bytes.size() < sizeof(told)) return std::nullopt;
+        std::memcpy(&told, bytes.data(), sizeof(told));
+        bytes.remove_prefix(sizeof(told));
+        const std::size_t count = told & ~run_flag, given = told & run_flag ? 1 : count;
+        if (count == 0 || count > pixels.size() - at || bytes.size() / sizeof(Rgba8) < given) return std::nullopt;
+        std::memcpy(&pixels[at], bytes.data(), given * sizeof(Rgba8));
+        if (told & run_flag) std::ranges::fill(pixels.subspan(at, count), pixels[at]);
+        bytes.remove_prefix(given * sizeof(Rgba8));
+        at += count;
+    }
+    if (!bytes.empty() || out.hash() != head.pixels) return std::nullopt;
+    return out;
+}
+
 }  // namespace mrender::raster

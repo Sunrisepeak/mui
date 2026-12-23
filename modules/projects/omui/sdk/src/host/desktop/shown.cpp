@@ -34,6 +34,7 @@ int shown(const AppSpec& app, const RunOptions& o, const Prepare& prepare) {
     d.theme = app.theme;  // --dark is already in it (omui::run)
     d.effects = app.effects;
     d.effect_data = app.effect_data;
+    d.launch_picture = app.launch_picture;
     d.reduce_transparency = o.reduce_transparency;
     if (o.gpu) d.renderer = *o.gpu ? DesktopOptions::Renderer::gpu : DesktopOptions::Renderer::cpu;
     else if (app.renderer == "cpu") d.renderer = DesktopOptions::Renderer::cpu;
@@ -50,6 +51,7 @@ int shown(const AppSpec& app, const RunOptions& o, const Prepare& prepare) {
     std::optional<mlibs::trace::Span> preparing{std::in_place, "start.application", "app"};  // its setup: its views, its scripts
     const auto kept = prepare(desktop.runtime());
     preparing.reset();
+    if (!kept) return 1;
     // More windows beside the first, where the application asks for them: the desktop's, with this one's options.
     struct Opener final : Windows {
         Desktop& desktop;

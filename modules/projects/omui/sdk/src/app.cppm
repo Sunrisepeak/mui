@@ -64,6 +64,13 @@ struct AppSpec {
     std::function<std::expected<std::string, std::string>(const std::filesystem::path&)> effect_data;
     // Called once the runtime exists, before the view mounts (timers, more slots).
     std::function<void(Runtime&)> setup;
+    // What the application reads before it has anything to show, on the runtime's thread, once its window is there and before
+    // `setup`: a project, a document. An error ends the run, its exit code 1; it is said, but an empty one the
+    // application said itself.
+    std::function<std::expected<void, std::string>()> opens;
+    // A file that keeps what the first window showed as it closed: shown again from the moment the window is there until its
+    // first frame (a desktop's; empty: nothing is kept).
+    std::filesystem::path launch_picture;
     // Called before the runtime goes, whichever way the run ends: what setup
     // made that holds on to the runtime (a player, its timers) lets go here.
     std::function<void(Runtime&)> teardown;

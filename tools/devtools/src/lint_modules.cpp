@@ -10,6 +10,7 @@
 module mlibs.devtools.lint;
 
 import std;
+import mcpplibs.os;
 import tomlplusplus;
 import :tree;
 
@@ -132,13 +133,13 @@ std::vector<Source> member_sources(const Workspace& workspace) {
     for (auto it = fs::recursive_directory_iterator(workspace.root, fs::directory_options::skip_permission_denied, error);
          it != fs::recursive_directory_iterator(); it.increment(error)) {
         if (error) break;
-        const std::string name = utf8_of(it->path().filename());
+        const std::string name = mcpplibs::os::fs::generic_utf8(it->path().filename());
         if (it->is_directory(error)) {
             if (skipped_directory(it->path())) it.disable_recursion_pending();
             continue;
         }
         if (!name.ends_with(".cpp") && !name.ends_with(".cppm")) continue;
-        const std::string rel = utf8_of(it->path().lexically_relative(workspace.root));
+        const std::string rel = mcpplibs::os::fs::generic_utf8(it->path().lexically_relative(workspace.root));
         for (const auto& member : by_depth) {
             if (!rel.starts_with(member + "/")) continue;
             out.push_back({member, rel, {}});
@@ -153,7 +154,7 @@ std::vector<Source> member_sources(const Workspace& workspace) {
         for (std::size_t worker = 0; worker < std::clamp<std::size_t>(std::thread::hardware_concurrency(), 1, 32); ++worker)
             threads.emplace_back([&] {
                 for (std::size_t index = next++; index < out.size(); index = next++)
-                    out[index].code = strip_comments(read_text(workspace.root / path_of(out[index].path)).value_or(""));
+                    out[index].code = strip_comments(mcpplibs::os::fs::read(workspace.root / mcpplibs::os::fs::from_utf8(out[index].path)).value_or(""));
             });
     }
     return out;
@@ -190,7 +191,7 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
         for (const Member* external : by_depth) {
             const std::string package = package_name(*external->data);
             std::error_code error;
-            for (auto it = fs::recursive_directory_iterator(workspace.root / path_of(external->path), fs::directory_options::skip_permission_denied, error);
+            for (auto it = fs::recursive_directory_iterator(workspace.root / mcpplibs::os::fs::from_utf8(external->path), fs::directory_options::skip_permission_denied, error);
                  it != fs::recursive_directory_iterator(); it.increment(error)) {
                 if (error) break;
                 if (it->is_directory(error)) {
@@ -198,7 +199,7 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
                     continue;
                 }
                 if (it->path().extension() != ".cppm" || !taken.insert(it->path().lexically_normal()).second) continue;
-                for (const auto module : exported_modules(strip_comments(read_text(it->path()).value_or("")))) {
+                for (const auto module : exported_modules(strip_comments(mcpplibs::os::fs::read(it->path()).value_or("")))) {
                     owner.try_emplace(std::string(module), package);
                     interface_owner.try_emplace(std::string(module), package);
                 }
@@ -228,7 +229,7 @@ std::vector<Problem> check_modules(const Workspace& workspace) {
                 const auto at = spec ? dependency_at(workspace, member, key, *spec) : std::nullopt;
                 if (!at) continue;
                 const std::string& dependency = *at;
-                if (dependency.empty() || !fs::is_regular_file(workspace.root / path_of(dependency) / "mcpp.toml")) continue;
+                if (dependency.empty() || !fs::is_regular_file(workspace.root / mcpplibs::os::fs::from_utf8(dependency) / "mcpp.toml")) continue;
                 std::set<std::string> asked;
                 if (const auto* list = spec->get("features") ? spec->get("features")->as_array() : nullptr)
                     for (const auto& item : *list)

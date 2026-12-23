@@ -9,9 +9,6 @@ import :problem;
 
 namespace mlibs::devtools::lint {
 
-std::optional<std::string> read_text(const std::filesystem::path& path);
-std::filesystem::path path_of(std::string_view utf8);  // a "/" path from the root, as the file system's
-std::string utf8_of(const std::filesystem::path& path);  // the other way, "/" separated
 
 // A member: its path from the root, its manifest's text, and the manifest read (absent when it is not TOML).
 // Its manifest as the rules read it: an entry that inherits (`x.workspace = true`) carries the root's source, its

@@ -120,7 +120,7 @@ int run(const fs::path& root, const Asked& asked) {
     const auto repositories = read(root);
     if (!repositories) return failed(repositories.error());
     const std::string text = written(*repositories, process::today());
-    std::ofstream(root / path_of(data_file), std::ios::binary) << text;
+    (void)mcpplibs::os::fs::write(root / path_of(data_file), text);
     std::println("wrote {} ({} repositories)", data_file, repositories->size());
 
     if (asked.pictures) {
@@ -212,7 +212,7 @@ int run(const fs::path& root, const Asked& asked) {
             if (relative == "design/mcpp.toml") {
                 // The application's metadata (its id, title, size, scripts: what a player reads), not this tree's build.
                 const std::string text = mcpplibs::os::fs::read(entry.path()).value_or("");
-                std::ofstream(to, std::ios::binary) << text.substr(0, text.find("\n[targets.")) << '\n';
+                (void)mcpplibs::os::fs::write(to, text.substr(0, text.find("\n[targets.")) + "\n");
                 continue;
             }
             fs::copy_file(entry.path(), to, fs::copy_options::overwrite_existing, error);

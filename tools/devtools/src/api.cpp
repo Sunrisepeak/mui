@@ -379,8 +379,7 @@ std::string surface(const std::filesystem::path& member, std::span<const std::st
     std::map<std::string, std::vector<std::string>> units;
     for (const std::string& glob : sources)
         for (const auto& file : matched(member, glob)) {
-            std::ifstream in(file, std::ios::binary);
-            const std::string text{std::istreambuf_iterator<char>(in), {}};
+            const std::string text = mcpplibs::os::fs::read(file).value_or("");
             const std::string plain = stripped(text);
             const auto declared = plain.find("export module ");
             if (declared == std::string::npos) continue;

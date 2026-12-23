@@ -92,8 +92,7 @@ std::expected<void, std::string> note(const fs::path& root, std::string_view tre
     const Record      record = with(recorded(root).value_or(Record{}), tree, std::move(step));
     std::error_code   ignored;
     fs::create_directories(file(root).parent_path(), ignored);
-    std::ofstream out(file(root), std::ios::binary);
-    if (!(out << written(record))) return std::unexpected(std::format("cannot write {}", mcpplibs::os::fs::generic_utf8(file(root))));
+    if (!mcpplibs::os::fs::write(file(root), written(record))) return std::unexpected(std::format("cannot write {}", mcpplibs::os::fs::generic_utf8(file(root))));
     return {};
 }
 

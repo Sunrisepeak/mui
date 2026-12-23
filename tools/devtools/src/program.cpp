@@ -350,9 +350,7 @@ int ci_lanes(const cmd::ParsedArgs& given, std::string_view command, const fs::p
     const std::string described = lanes::describe(*catalogue, *planned);
     std::cout << described;
     const auto append = [](const std::string& path, const std::string& content) {
-        std::ofstream out(path, std::ios::app | std::ios::binary);
-        out << content;
-        return static_cast<bool>(out);
+        return mcpplibs::os::fs::append(mcpplibs::os::fs::from_utf8(path), content).has_value();
     };
     std::string outputs = lanes::outputs(*catalogue, *planned);
     // The split lane's rows: one per repository an export writes (system.repos.xdef.ts, design 2026-12-17 SP7), or
@@ -578,7 +576,7 @@ int surface(const cmd::ParsedArgs& options, const fs::path& root) {
                 ++differs;
             }
         } else if (options.is_flag_set("write")) {
-            std::ofstream(file, std::ios::binary) << now;
+            (void)mcpplibs::os::fs::write(file, now);
             std::cout << std::format("wrote {}/api.omui.txt ({} lines)\n", member, std::ranges::count(now, '\n'));
         } else {
             std::cout << now;
@@ -734,7 +732,7 @@ int docs(const cmd::ParsedArgs& options, const fs::path& root) {
                 ++stale;
                 continue;
             }
-            std::ofstream(target, std::ios::binary) << written;
+            (void)mcpplibs::os::fs::write(target, written);
             std::cout << std::format("wrote {}\n", where);
         }
     return stale ? 1 : 0;
@@ -757,7 +755,7 @@ int closure(const cmd::ParsedArgs& options, const fs::path& root) {
             ++stale;
             continue;
         }
-        std::ofstream(target, std::ios::binary) << written;
+        (void)mcpplibs::os::fs::write(target, written);
         std::cout << std::format("wrote {}\n", where);
     }
     std::cout << std::format("closure: {} passed, {} owed\n", report->passed(), report->owed());
@@ -825,13 +823,12 @@ int gpu_command(const cmd::ParsedArgs& given) {
     for (const auto& line : prepared->said) std::cout << "gpu: " << line << '\n';
     if (given.positional_count() == 0) {
         const auto github = mcpplibs::os::env::get("GITHUB_ENV");
-        std::ofstream file;
-        if (github) file.open(*github, std::ios::binary | std::ios::app);
+        std::string added;
         for (const auto& [name, value] : prepared->variables) {
             std::cout << std::format("gpu: {}={}\n", name, value);
-            if (file.is_open()) file << name << '=' << value << '\n';
+            added += std::format("{}={}\n", name, value);
         }
-        return github && !file ? 2 : 0;
+        return github && !mcpplibs::os::fs::append(mcpplibs::os::fs::from_utf8(*github), added) ? 2 : 0;
     }
     mcpplibs::os::process::spawn_options run;
     run.program = given.positional(0);

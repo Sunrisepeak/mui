@@ -243,7 +243,7 @@ int run(const fs::path& root, const Asked& asked) {
         car->commit = *commit;
         car->from = *from;
         std::ranges::stable_sort(train->cars, {}, [&](const Car& one) { return std::ranges::find(*order, one.name) - order->begin(); });
-        std::ofstream(root / path_of(train_file), std::ios::binary) << written(*train);
+        (void)mcpplibs::os::fs::write(root / path_of(train_file), written(*train));
     }
     std::println("the train: {} (commit it with the work it records)", train_file);
     return 0;

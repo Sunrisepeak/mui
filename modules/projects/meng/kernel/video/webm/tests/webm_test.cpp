@@ -143,6 +143,10 @@ UTest cases{"meng.video.webm", [] {
             const auto read = video::decode_webm(one.bytes, {.each = [&](video::Yuv420&&, std::int64_t at) { return ++decoded, at < d->frame_ns[first]; }, .from_ns = d->frame_ns[first], .sound = false});
             expect(read.has_value() && eq(decoded, 1uz)) << first << ": " << decoded << " decoded to have it";
         }
+        // A wide picture is cut into columns, a thread each: the same bytes as one thread's.
+        const video::Format wide{.width = 1040, .height = 96, .timing = {{30, 1}, 48000}, .frames = 24, .channels = 0};
+        const Encoded alone = encode(wide, {.threads = 1});
+        expect(!alone.bytes.empty() && alone.bytes == encode(wide, {.threads = 4}).bytes && alone.bytes == encode(wide, {.threads = 11}).bytes);
         // One that cannot be encoded says so, and nothing is waited for.
         video::Card card(f);
         video::MemoryOutput out;

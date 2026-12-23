@@ -1191,7 +1191,8 @@ std::expected<void, ViewFailure> DesktopWindow::open() {
                                // Windows', the offscreen driver's), unless a renderer is named: no graphics library is
                                // loaded for them (C1: 46.7 → 13.1 MiB private dirty, half the cold start, where OpenGL
                                // would be llvmpipe). A GPU's window ignores it.
-                               .framebuffer = d.options.render_driver.empty()};
+                               .framebuffer = d.options.render_driver.empty(),
+                               .focusable = d.options.devices};
     // A child, and modal: the system keeps it with its parent.
     if (d.parent)
         for (const auto& other : d.host->windows)

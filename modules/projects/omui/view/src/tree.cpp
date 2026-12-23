@@ -79,7 +79,9 @@ NodeId Runtime::Impl::create(Element& e, NodeId parent) {
     by_layout[lnode] = id;
 
     if (type.measure) layout.set_measure(lnode, &measure_trampoline, this, type.baseline ? &baseline_trampoline : nullptr);
-    if (type.overlay) overlays.push_back(id);
+    // Overlays in the order they opened, the window's own above all of them.
+    if (type.overlay)
+        overlays.insert(windows_own(id) ? overlays.end() : std::ranges::find_if(overlays, [this](NodeId other) { return windows_own(other); }), id);
     if (type.laid_out) watchers.push_back(id);
     if (type.mount) {
         auto use = use_theme(id);

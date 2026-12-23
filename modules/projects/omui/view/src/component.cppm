@@ -60,6 +60,9 @@ struct Placement {
     // At a point of the window instead (a context menu at the pointer): its corner there, flipped to the
     // point's other side where it would not fit, then kept inside as every overlay is.
     std::optional<Point> point;
+    // The window's own, not its content's (who else is at work here): above every overlay whenever either opened; it
+    // takes no pointer and no focus, and nothing dismisses it. Fixed for a component.
+    bool window = false;
 };
 
 // The runtime's services, as components see them.

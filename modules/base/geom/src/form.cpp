@@ -15,13 +15,6 @@ double length(Vec3d vector) noexcept { return std::sqrt(dot(vector, vector)); }
 double across(Vec3d vector) noexcept { return std::sqrt(vector.x * vector.x + vector.z * vector.z); }  // of a post: off its middle
 Vec3d scaled(Vec3d vector, Vec3d by) noexcept { return {vector.x * by.x, vector.y * by.y, vector.z * by.z}; }
 Vec3d divided(Vec3d vector, Vec3d by) noexcept { return {vector.x / by.x, vector.y / by.y, vector.z / by.z}; }
-Vec3d rotated(const mlibs::math::Quat& by, Vec3d vector) noexcept {
-    // q v q⁻¹, in doubles.
-    const Vec3d axis{by.x, by.y, by.z};
-    const auto cross = [](Vec3d one, Vec3d other) { return Vec3d{one.y * other.z - one.z * other.y, one.z * other.x - one.x * other.z, one.x * other.y - one.y * other.x}; };
-    const Vec3d twice = cross(axis, vector) * 2.0;
-    return vector + twice * static_cast<double>(by.w) + cross(axis, twice);
-}
 
 // Whether its faces go round: their first number at 0 and at 1 is one place.
 bool round(Form form) noexcept { return form == Form::sphere || form == Form::cylinder; }
@@ -29,16 +22,6 @@ bool round(Form form) noexcept { return form == Form::sphere || form == Form::cy
 struct Place {
     Vec3d at, out, along;  // on the unit form: the place, the way its face looks, the way its first number goes
 };
-// A round number's cosine and sine, exact at the quarters: the seam and the poles are one place bit for bit.
-std::pair<double, double> circle(double share) noexcept {
-    share -= std::floor(share);
-    const double quarters = share * 4;
-    if (quarters == std::floor(quarters)) {
-        constexpr std::array<std::pair<double, double>, 4> exact{{{1, 0}, {0, 1}, {-1, 0}, {0, -1}}};
-        return exact[static_cast<std::size_t>(quarters) % 4];
-    }
-    return {det::cos(turn * share), det::sin(turn * share)};
-}
 // A place of a ball whose poles are on y, with them on x (0) or z (2) instead.
 Vec3d turned_on(Vec3d at, int poles) noexcept { return poles == 0 ? Vec3d{at.y, at.z, at.x} : poles == 2 ? Vec3d{at.z, at.x, at.y} : at; }
 Place place_of(Form form, int poles, int face, std::pair<double, double> about, std::pair<double, double> down, double u, double v) noexcept {
@@ -68,8 +51,8 @@ Place place_of(Form form, int poles, int face, std::pair<double, double> about, 
     return {outs[which] * 0.5 + rights[which] * (u - 0.5) + downs[which] * (v - 0.5), outs[which], rights[which]};
 }
 // (With the poles on x the first number begins a quarter on, so that the half of a ball with z below 0 is the first half of it.)
-std::pair<double, double> about_of(Form form, int poles, double u) noexcept { return round(form) ? circle(form == Form::sphere && poles == 0 ? u + 0.25 : u) : std::pair{1.0, 0.0}; }
-std::pair<double, double> down_of(Form form, double v) noexcept { return form == Form::sphere ? circle(v * 0.5) : std::pair{1.0, 0.0}; }
+std::pair<double, double> about_of(Form form, int poles, double u) noexcept { return round(form) ? det::cos_sin_of_turn(form == Form::sphere && poles == 0 ? u + 0.25 : u) : std::pair{1.0, 0.0}; }
+std::pair<double, double> down_of(Form form, double v) noexcept { return form == Form::sphere ? det::cos_sin_of_turn(v * 0.5) : std::pair{1.0, 0.0}; }
 Place place_at(Form form, int poles, int face, double u, double v) noexcept { return place_of(form, poles, face, about_of(form, poles, u), down_of(form, v), u, v); }
 // How far round the place (x, y) is, −½ … ½ of a turn from +x: what a picture's place needs, a float's figures (within
 // 2 × 10⁻⁹ of a turn, by a polynomial fitted to the arc tangent on 0 … 1), at a tenth of `det::atan2`'s cost, which was
@@ -171,7 +154,7 @@ void look(Form form, int poles, const Asked& asked, Vec3d eye, double large, dou
             const Vec3d at = place_at(form, poles, 0, u + wide * 0.5 * column, v + tall * 0.5 * row).at;
             const double faces = form == Form::sphere ? dot(at, eye) : at.x * eye.x + at.z * eye.z;
             toward = std::max(toward, faces), least = std::min(least, faces);
-            places[static_cast<std::size_t>(row * 3 + column)] = rotated(asked.turn, scaled(at, asked.size));
+            places[static_cast<std::size_t>(row * 3 + column)] = mlibs::math::rotate(asked.turn, scaled(at, asked.size));
         }
     // What faces away from the eye the form itself hides: a place q of a ball (of a post, its x and z) faces the eye e where
     // q·e > ¼, both on the unit form.
@@ -237,7 +220,7 @@ Cuts cuts_for(Form form, const Asked& asked) {
         return out;
     }
     // The eye in the form's own axes, the form 1 across.
-    const Vec3d eye = divided(rotated({-asked.turn.x, -asked.turn.y, -asked.turn.z, asked.turn.w}, asked.eye), asked.size);
+    const Vec3d eye = divided(mlibs::math::rotate({-asked.turn.x, -asked.turn.y, -asked.turn.z, asked.turn.w}, asked.eye), asked.size);
     const auto held = [](double value) { return std::clamp(value, -0.5, 0.5); };
     Vec3d nearest{held(eye.x), held(eye.y), held(eye.z)};
     if (form == Form::sphere) {
@@ -256,7 +239,7 @@ Cuts cuts_for(Form form, const Asked& asked) {
             const auto [from, to] = stretch(std::move(seen.about));
             // Toward a ball's poles its rounds are small: how much they stand out goes with the square of how far off the pole.
             double widest = 1;
-            if (bend_v > 0) widest = seen.above <= 0.5 && seen.below >= 0.5 ? 1 : std::max(circle(seen.above * 0.5).second, circle(seen.below * 0.5).second);
+            if (bend_v > 0) widest = seen.above <= 0.5 && seen.below >= 0.5 ? 1 : std::max(det::cos_sin_of_turn(seen.above * 0.5).second, det::cos_sin_of_turn(seen.below * 0.5).second);
             out.at[0] = finer_in(coarse_u, count_for(step_for(bend_u * widest * widest, seen.near, share)), from, to);
             if (bend_v > 0) out.at[1] = finer_in(coarse_v, count_for(step_for(bend_v, seen.near, share)), seen.above, seen.below);
         }

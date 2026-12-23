@@ -44,6 +44,7 @@ namespace mlibs::math::det {
   [[nodiscard]] double log(double x) noexcept;
   [[nodiscard]] double sin(double x) noexcept;
   [[nodiscard]] double cos(double x) noexcept;
+  [[nodiscard]] std::pair<double, double> cos_sin_of_turn(double share) noexcept;
   [[nodiscard]] double atan(double x) noexcept;
   [[nodiscard]] double atan2(double y, double x) noexcept;
   [[nodiscard]] double asin(double x) noexcept;
@@ -106,6 +107,7 @@ namespace mlibs::math {
   [[nodiscard]] constexpr float dot(const Quat& one, const Quat& other) noexcept;
   [[nodiscard]] inline Quat normalized(const Quat& rotation) noexcept;
   [[nodiscard]] constexpr Vec3 rotate(const Quat& rotation, Vec3 vector) noexcept;
+  [[nodiscard]] constexpr Vec3d rotate(const Quat& rotation, Vec3d vector) noexcept;
   [[nodiscard]] inline Quat mix(const Quat& from, const Quat& to, float share) noexcept;
   [[nodiscard]] constexpr Quat aligned(const Quat& rotation, const Quat& toward) noexcept;
   [[nodiscard]] Quat slerp(const Quat& from, const Quat& to, float share) noexcept;

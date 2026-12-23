@@ -23,12 +23,6 @@ namespace cutting {
 double along(Vec3d one, Vec3d other) noexcept { return one.x * other.x + one.y * other.y + one.z * other.z; }
 double long_of(Vec3d vector) noexcept { return std::sqrt(along(vector, vector)); }
 Vec3d times(Vec3d vector, Vec3d by) noexcept { return {vector.x * by.x, vector.y * by.y, vector.z * by.z}; }
-Vec3d rotated(const mlibs::math::Quat& by, Vec3d vector) noexcept {
-    const Vec3d axis{by.x, by.y, by.z};
-    const auto cross = [](Vec3d one, Vec3d other) { return Vec3d{one.y * other.z - one.z * other.y, one.z * other.x - one.x * other.z, one.x * other.y - one.y * other.x}; };
-    const Vec3d twice = cross(axis, vector) * 2.0;
-    return vector + twice * static_cast<double>(by.w) + cross(axis, twice);
-}
 // A half of a half … of one, no more than `wanted`.
 double half_of(double wanted) noexcept {
     double step = 1;
@@ -41,6 +35,11 @@ double power_below(double value) noexcept {
     int exponent = 0;
     std::frexp(value, &exponent);
     return std::ldexp(0.5, exponent);
+}
+
+double snapped(double value, double near, double size) noexcept {
+    const double step = power_below(std::max(near / size, 1e-300));
+    return std::round(value / step) * step;
 }
 
 int power_of_two(double wanted) noexcept {
@@ -119,12 +118,12 @@ void tidy(std::vector<double>& places) {
 View view_of(const Asked& asked, double thickness) {
     const Vec3d size{std::max(std::abs(asked.size.x), 1e-300), std::max(std::abs(asked.size.y), 1e-300), std::max(std::abs(asked.size.z), 1e-300)};
     const mlibs::math::Quat back{-asked.turn.x, -asked.turn.y, -asked.turn.z, asked.turn.w};
-    const Vec3d eye = rotated(back, asked.eye);
+    const Vec3d eye = mlibs::math::rotate(back, asked.eye);
     const auto divided = [&](double value, double by) { return value / (std::abs(by) > 1e-300 ? by : 1e-300); };
     View out{asked, size, eye, {divided(eye.x, asked.size.x), divided(eye.y, asked.size.y), divided(eye.z, asked.size.z)}, {}};
     for (const Bounding& side : asked.bounds) {
         // A side of the view, in the shape's own axes before its sizes.
-        const Vec3d inward = rotated(back, side.inward);
+        const Vec3d inward = mlibs::math::rotate(back, side.inward);
         out.bounds.push_back({times(inward, asked.size), side.offset});
     }
     out.top = out.own.z > thickness;
@@ -245,11 +244,7 @@ PlateCuts cuts_of(const Plate& plate, const Asked& asked) {
     // The place of the shape nearest the eye, which the corners are given from, as closely as a step of the cuts has it.
     const Vec3d nearest{std::clamp(view.own.x, low.x, high.x), std::clamp(view.own.y, low.y, high.y), std::clamp(view.own.z, 0.0, thickness)};
     const double near = std::max(far_from(view, {nearest.x, nearest.y, nearest.z}, {nearest.x, nearest.y, nearest.z}), asked.nearest);
-    const auto whole = [&](double value, double size) {
-        const double step = power_below(std::max(near / size, 1e-300));
-        return std::round(value / step) * step;
-    };
-    out.middle = {whole(nearest.x, view.size.x), whole(nearest.y, view.size.y), whole(nearest.z, view.size.z)};
+    out.middle = {snapped(nearest.x, near, view.size.x), snapped(nearest.y, near, view.size.y), snapped(nearest.z, near, view.size.z)};
     if (thickness > 0) {
         const double across = thickness * view.size.z;
         close_about(out.up, std::clamp(view.own.z / thickness, 0.0, 1.0), half_of(near / across));

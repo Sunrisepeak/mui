@@ -331,6 +331,7 @@ namespace omui {
     virtual bool command_web(std::uint64_t page, std::string_view command, std::string_view argument);
     virtual void close_web(std::uint64_t page);
     virtual void scroll_into_view(NodeId node) = 0;
+    virtual void scroll_into_view(NodeId node, const Rect& part);
     virtual void scroll_to_start(NodeId node);
     virtual void focus(NodeId node) = 0;
     virtual void capture_pointer(NodeId node) = 0;
@@ -669,7 +670,7 @@ namespace omui {
     Languages(const Languages&) = delete;
     Languages& operator=(const Languages&) = delete;
     void edit(const std::function<void(mlibs::i18n::Library&)>& change);
-    std::expected<void, std::vector<mlibs::i18n::Diagnostic>> add_messages(const mlibs::i18n::Locale& locale, std::string_view json, std::string_view file);
+    std::expected<void, std::vector<mlibs::json::Problem>> add_messages(const mlibs::i18n::Locale& locale, std::string_view json, std::string_view file);
     void request(std::vector<mlibs::i18n::Locale> requested);
     void set_fallback(mlibs::i18n::Locale source);
     [[nodiscard]] std::vector<mlibs::i18n::Locale> requested() const;
@@ -1409,6 +1410,7 @@ namespace omui {
     void request_frame() override;
     void moving(NodeId node) override;
     void scroll_into_view(NodeId node) override;
+    void scroll_into_view(NodeId node, const Rect& part) override;
     void scroll_to_start(NodeId node) override;
     void focus(NodeId node) override;
     void focus_visibly(NodeId node);

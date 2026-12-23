@@ -16,7 +16,6 @@ import mcpplibs.os;
 import mrender.asset;
 import mrender.film;
 import mrender.frame;
-import mrender.mesh.gpu;
 import :character;
 import :cloud;
 import :filming;
@@ -135,7 +134,15 @@ struct WorldScene {
     };
     std::vector<Lit>  lit;
     std::vector<Lamp> lamps;  // as they are now
-    std::vector<std::pair<std::uint32_t, float>> glowing;  // the materials that give off light, and how strong: in the colour they have now
+    // The materials that give off light, and how strong: in the colour they have now. A file's node gives as much by every
+    // material of its file, beside what that gives off itself.
+    struct Glowing {
+        std::uint32_t                  material = 0;
+        float                          glow = 0;
+        std::uint32_t                  first = 0;  // its file's materials, and what each gives off itself
+        std::vector<mlibs::math::Vec3> own;
+    };
+    std::vector<Glowing> glowing;
     // The nodes with a character: its file's meshes are its own, bent at each moment.
     struct Placed {
         std::string            node;
@@ -254,7 +261,7 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
         mrender::mesh::Material material{.base = point_of(linear_of(node.color)), .roughness = static_cast<float>(node.roughness), .metallic = static_cast<float>(node.metallic)};
         if (node.glow > 0) material.emissive = point_of(linear_of(node.color)) * static_cast<float>(node.glow);
         const auto material_at = static_cast<std::uint32_t>(out.materials.size());
-        if (node.glow > 0) out.glowing.emplace_back(material_at, static_cast<float>(node.glow));
+        if (node.glow > 0) out.glowing.push_back({.material = material_at, .glow = static_cast<float>(node.glow)});
         out.materials.push_back(material);
         const bool casts = !(node.glow > 0 && node.reach > 0);  // a lamp's own ball keeps no light in
         if (node.glow > 0 && node.reach > 0) {
@@ -295,6 +302,7 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
             for (auto made : imported->materials) {
                 for (std::uint32_t* picture : {&made.texture, &made.surface, &made.normal, &made.glow, &made.shade})
                     if (*picture != 0xffffffffu) *picture += texture_base;
+                if (node.glow > 0) out.glowing.back().first = material_base, out.glowing.back().own.push_back(made.emissive);
                 out.materials.push_back(made);
             }
             for (auto& made : imported->textures) out.textures.push_back(std::move(made));
@@ -329,13 +337,13 @@ std::expected<WorldScene, Problems> world_scene(const WorldSpec& world, const st
                 problems.push_back({where, "its instance was not added"});
                 continue;
             }
-            out.bindings.push_back({.part = node.id, .node = id});
+            out.bindings.push_back({.part = node.id, .node = id, .material = material_at});
             out.node_of[id] = node.id;
             for (std::size_t inner = 0; inner < instances.size(); ++inner) {
                 auto instance = instances[inner];
                 const auto rest = mlibs::math::decompose(instance.world).value_or(mlibs::math::Transform{});
                 instance.mesh += mesh_base, instance.material += material_base;
-                instance.hidden = instance.hidden || node.hidden;
+                instance.hidden = instance.hidden || node.hidden, instance.casts = instance.casts && casts;
                 if (auto added = out.scene.add(instance); !added) {
                     problems.push_back({where, "an instance of the file was not added"});
                     break;
@@ -489,9 +497,6 @@ struct Studio::Data {
     std::optional<scene::Binding> binding;
     ObjectRef world_object;
     std::optional<std::size_t> world_track;
-    // The world's pass on a device (draw_world), made on the first device asked and kept with its meshes loaded.
-    std::optional<mrender::mesh::gpu::Pass> device_pass;
-    mlibs::rhi::Device* pass_device = nullptr;
     std::map<std::string, std::string> world_steps;  // a step's pointer → the node it moves
     Filming filming;
     double first_reach = 1;  // how far the first camera is from what it looks at
@@ -533,6 +538,7 @@ struct Studio::Data {
     scene::Applied applied;
     std::vector<std::uint32_t> world_objects;
     // The world's layer of that frame: the frame reads it again whenever a pixel is asked about, so it lives here.
+    mrender::raster::Surface world_shown;
     mrender::PictureLayer world_picture;
     mrender::CpuFrame composed;
     bool composed_last = false;
@@ -598,6 +604,22 @@ struct Studio::Data {
     }
     [[nodiscard]] static mrender::scene::View seen_by(const Shot& shot, int width, int height) {
         return scene::view_of(shot.pose, static_cast<float>(width) / static_cast<float>(height), nearest, farthest);
+    }
+    // The world of a document with no look of its own at `time`, exposed on the film of `device` (none: the CPU's): where its
+    // nodes stand then, seen from the camera.
+    std::expected<mrender::film::Film*, Problems> expose_world(seconds time, int width, int height, mlibs::rhi::Device* device) {
+        if (!stage) return std::unexpected(Problems{{"/world", "the document has no world: its plane is `display`'s"}});
+        if (!world_track) return std::unexpected(Problems{{"/world", "the world has no track"}});
+        const auto shot = stand(time);
+        if (!shot) return std::unexpected(shot.error());
+        const auto on = film_on(device);
+        if (!on) return on;
+        const auto exposed = (*on)->begin(width, height).and_then([&] {
+            const auto view = seen_by(*shot, width, height);
+            return (*on)->expose({.options = drawn_with(point_of(linear_of(document.background))), .world = world_for(view, height)});
+        });
+        if (!exposed) return std::unexpected(Problems{{"/world", exposed.error()}});
+        return on;
     }
     // The eye the points are seen by: clear as far as what the camera first looks at, sharp where the lens is set.
     [[nodiscard]] Eye eye_of(const Shot& shot, const mrender::scene::View& view) const {
@@ -676,7 +698,6 @@ struct Studio::Data {
         shapes.cut(standing, cut_scene, view, height, static_cast<std::uint32_t>(stage->mesh_list.size()));
     }
     static constexpr float nearest = 0.05f, farthest = 200.0f;  // what the camera sees between
-    std::vector<std::shared_ptr<const mlibs::geom::Drawn>> loaded;  // the shapes' meshes the device holds, place by place
     // How the world is drawn, by whichever way a frame is made: its background, the light from everywhere, how closely. The
     // instants of a shutter share the places of a lamp's ball and the ways of a reflection among them (`Options::instants`),
     // drawn from the frame's moment (`shown_at`): grain that goes on from frame to frame, as a film's does.
@@ -720,7 +741,11 @@ struct Studio::Data {
         auto placed = binding->apply(frame->geometry, stage->scene, stage->materials);
         if (!placed) return std::unexpected(Problems{{"/world", placed.error().text()}});
         applied = std::move(*placed);
-        for (const auto& [material, glow] : stage->glowing) stage->materials[material].emissive = stage->materials[material].base * glow;
+        for (const WorldScene::Glowing& one : stage->glowing) {
+            const mlibs::math::Vec3 given = stage->materials[one.material].base * one.glow;
+            stage->materials[one.material].emissive = given;
+            for (std::size_t at = 0; at < one.own.size(); ++at) stage->materials[one.first + at].emissive = one.own[at] + given;
+        }
         // Each that goes stands where it has come to, its file's parts with it, before any looks at where another is.
         for (const WorldScene::Placed& one : stage->characters) {
             if (!one.character.goes()) continue;
@@ -1665,50 +1690,6 @@ std::expected<std::vector<Studio::CharacterState>, Problems> Studio::characters(
     return out;
 }
 
-std::expected<void, Problems> Studio::draw_world(seconds time, mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth,
-                                                std::uint32_t width, std::uint32_t height) {
-    auto& d = *data_;
-    if (!d.stage) return std::unexpected(Problems{{"/world", "the document has no world: its plane is `display`'s"}});
-    if (width == 0 || height == 0) return std::unexpected(Problems{{"", "a picture of no pixels"}});
-    if (!d.world_track) return std::unexpected(Problems{{"/world", "the world has no track"}});
-    // The frame's node channels placed on the scene, seen from the camera: as `render` does for the reference.
-    if (auto placed = d.place_world(time); !placed) return placed;
-    const auto view = scene::view_of(camera(time), static_cast<float>(width) / static_cast<float>(height), Data::nearest, Data::farthest);
-    d.cut(view, static_cast<int>(height));
-    mrender::scene::Extracted seen;
-    mrender::scene::extract(d.cut_scene, view, seen);
-    if (!d.device_pass || d.pass_device != &device) {
-        d.device_pass.reset(), d.loaded.clear();
-        auto made = mrender::mesh::gpu::Pass::make(device, false, false, 4);
-        if (!made) return std::unexpected(Problems{{"/world", std::format("the device's mesh pass: {}", made.error().message)}});
-        if (auto loaded = made->load(d.stage->mesh_list); !loaded) return std::unexpected(Problems{{"/world", std::format("the meshes on the device: {}", loaded.error().message)}});
-        if (!d.stage->texture_list.empty())
-            if (auto loaded = made->load_textures(d.stage->texture_list); !loaded)
-                return std::unexpected(Problems{{"/world", std::format("the pictures on the device: {}", loaded.error().message)}});
-        d.device_pass = std::move(*made);
-        d.pass_device = &device;
-    }
-    mlibs::rhi::CommandList list;
-    const auto places = d.shapes.places();
-    d.loaded.resize(std::max(d.loaded.size(), places.size()));
-    for (std::size_t place = 0; place < d.loaded.size(); ++place) {
-        const auto now = place < places.size() ? places[place] : nullptr;
-        if (d.loaded[place] == now) continue;
-        const auto at = static_cast<std::uint32_t>(d.stage->mesh_list.size() + place);
-        if (!now) d.device_pass->unload(at);
-        else if (auto put = d.device_pass->load(list, at, now->mesh); !put) return std::unexpected(Problems{{"/world", std::format("a shape on the device: {}", put.error().message)}});
-        d.loaded[place] = now;
-    }
-    // A device moves the characters' corners itself: their joints' matrices are all it is given.
-    for (WorldScene::Placed& one : d.stage->characters)
-        for (const std::uint32_t mesh : one.character.bent().changed())
-            if (auto posed = d.device_pass->pose(list, one.mesh_base + mesh, {}, one.character.bent().matrices(one.character.performer().skin())); !posed)
-                return std::unexpected(Problems{{"/world", std::format("a character on the device: {}", posed.error().message)}});
-    d.device_pass->record(list, d.cut_scene, seen, view, d.stage->materials, colour, depth, width, height, {.background = point_of(linear_of(d.document.background)), .ambient = d.from_everywhere()});
-    if (auto submitted = device.submit(list); !submitted) return std::unexpected(Problems{{"/world", std::format("the device: {}", submitted.error().message)}});
-    return {};
-}
-
 std::expected<mrender::film::Instant, Problems> Studio::Data::instant(seconds time, seconds before, int width, int height, float scale, OneOf look) {
     namespace film = mrender::film;
     film::Instant out;
@@ -1866,8 +1847,13 @@ std::expected<void, Problems> Studio::develop(seconds time, int width, int heigh
 }
 
 std::expected<void, Problems> Studio::draw(seconds time, mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height, bool sharp) {
-    if (!developed()) return std::unexpected(Problems{{"", "a document with no look of its own: its list is `display`'s, its world `draw_world`'s"}});
-    return develop(time, static_cast<int>(width), static_cast<int>(height), {.scale = static_cast<float>(width / data_->document.width), .sharp = sharp, .device = &device}, onto);
+    if (width == 0 || height == 0) return std::unexpected(Problems{{"", "a picture of no pixels"}});
+    const int across = static_cast<int>(width), down = static_cast<int>(height);
+    if (developed()) return develop(time, across, down, {.scale = static_cast<float>(width / data_->document.width), .sharp = sharp, .device = &device}, onto);
+    const auto drawn = data_->expose_world(time, across, down, &device);
+    if (!drawn) return std::unexpected(drawn.error());
+    if (auto shown = (*drawn)->develop({}, onto); !shown) return std::unexpected(Problems{{"/world", shown.error()}});
+    return {};
 }
 
 std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing) {
@@ -1892,18 +1878,13 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
             return std::unexpected(Problems{{"", "the renderer skipped part of the frame"}});
         return {};
     }
-    // The world at this moment: the frame's node channels placed on the scene, seen from the camera, drawn by the
-    // mesh pass; the plane's objects over it, both composed by the frame (a pixel says which drew it).
-    if (!d.world_track) return std::unexpected(Problems{{"/world", "the world has no track"}});
-    if (auto placed = d.place_world(time); !placed) return placed;
-    for (WorldScene::Placed& one : d.stage->characters) one.character.bend();  // the reference draws corners
+    // The world at this moment, the plane's objects over it, both composed by the frame (a pixel says which drew it).
     const int width = surface.width(), height = surface.height();
-    const auto view = scene::view_of(camera(time), static_cast<float>(width) / static_cast<float>(height), Data::nearest, Data::farthest);
-    const auto drawn = d.film.begin(width, height).and_then([&] { return d.film.expose({.options = d.drawn_with(point_of(linear_of(background))), .world = d.world_for(view, height)}); });
-    if (!drawn) return std::unexpected(Problems{{"/world", drawn.error()}});
-    const mrender::mesh::Targets& targets = *d.film.targets();
-    mrender::mesh::objects(targets, d.world_objects);
-    d.world_picture = {.rgba = targets.colour, .width = width, .height = height, .objects = d.world_objects};
+    const auto drawn = d.expose_world(time, width, height, nullptr);
+    if (!drawn) return std::unexpected(drawn.error());
+    if (auto shown = (*drawn)->develop().and_then([&] { return (*drawn)->copy(d.world_shown); }); !shown) return std::unexpected(Problems{{"/world", shown.error()}});
+    mrender::mesh::objects(*(*drawn)->targets(), d.world_objects);
+    d.world_picture = {.rgba = d.world_shown.bytes(), .width = width, .height = height, .objects = d.world_objects};
     const std::array layers{mrender::FrameLayer{.name = "world", .picture = &d.world_picture},
                             mrender::FrameLayer{.name = "plane", .list = list, .resources = {.images = &d.images}, .scale = drawing.scale, .object_ids = drawing.objects}};
     d.composed.render(layers, surface, {.background = behind});

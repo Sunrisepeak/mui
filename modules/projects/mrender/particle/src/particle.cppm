@@ -58,8 +58,10 @@ struct Moment {
     std::optional<scene::View> seen_before;
 };
 // A particle at `at` of the stretch it is known over: its place on the curve through the three it is known at — straight from
-// one to the next where it sets out or stops at once —, its width, light and turn evenly from one to the next.
-[[nodiscard]] Particle at_of(const Particle& first, const Particle& middle, const Particle& last, float at) noexcept;
+// one to the next where it sets out or stops at once —, its width, light and turn evenly from one to the next. One that went
+// farther than `put` (the world's units) from one to the next, and less than a quarter of that in the other half, did not go:
+// it was put there, halfway between them, and is at the one or at the other.
+[[nodiscard]] Particle at_of(const Particle& first, const Particle& middle, const Particle& last, float at, float put = std::numeric_limits<float>::max()) noexcept;
 // A grain as the picture's pixels take it. One under `spot_from` pixels from its middle to its square's edge (2.5 across)
 // is not looked at by the pixels' middles — a small one would fall between them, and come and go as it moves — but laid
 // on by area: a square about its middle, as bright all told as its shape is and at least a pixel across, each pixel taking
@@ -77,6 +79,8 @@ struct Grain {
 // pixel — or, of a wide one, `laid_apart` of its width, which is still whole —, and as much less light. One that has gone
 // `put_there` of the picture's width in an instant did not go: it was put there, and is seen where it is.
 inline constexpr float laid_apart = 0.4f, put_there = 0.125f;
+// `put_there` of the picture's width, in the world's units `off` before the eye (none before it: as far as there is).
+[[nodiscard]] float put_from(float off, const mlibs::math::Mat4& projection, int width, int height) noexcept;
 struct Laid {
     std::uint32_t count = 1;
     Vec3          way;  // from the first of them to where one more would be, in the eye's space; they lie evenly along it, its middle the particle's place

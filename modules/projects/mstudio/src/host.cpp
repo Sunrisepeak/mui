@@ -661,7 +661,7 @@ struct PluginHost::Impl {
         return hash.value();
     }
     // A plugin from its manifest's file: its name, or its problems (a name found twice is one).
-    std::expected<std::string, std::vector<Problem>> add(const std::filesystem::path& file);
+    std::expected<std::string, std::vector<mlibs::json::Problem>> add(const std::filesystem::path& file);
     std::vector<std::string> activate_where(const std::function<bool(const Manifest&)>& wanted) {
         std::vector<std::string> out;
         for (auto& one : held)
@@ -701,8 +701,8 @@ void PluginHost::add_builtin(Manifest manifest, Builtin make) {
     impl_->held.push_back(std::move(one));
 }
 
-std::vector<Problem> PluginHost::discover(const std::filesystem::path& directory) {
-    std::vector<Problem> problems;
+std::vector<mlibs::json::Problem> PluginHost::discover(const std::filesystem::path& directory) {
+    std::vector<mlibs::json::Problem> problems;
     std::error_code error;
     std::vector<std::filesystem::path> found;
     for (const auto& folder : std::filesystem::directory_iterator(directory, error)) {
@@ -721,7 +721,7 @@ std::vector<Problem> PluginHost::discover(const std::filesystem::path& directory
     return problems;
 }
 
-std::expected<std::string, std::vector<Problem>> PluginHost::discover_plugin(const std::filesystem::path& directory) {
+std::expected<std::string, std::vector<mlibs::json::Problem>> PluginHost::discover_plugin(const std::filesystem::path& directory) {
     std::vector<std::filesystem::path> found;
     std::error_code error;
     for (const auto& file : std::filesystem::directory_iterator(directory, error)) {
@@ -729,26 +729,26 @@ std::expected<std::string, std::vector<Problem>> PluginHost::discover_plugin(con
         if (name.ends_with(std::string(manifest_suffix) + ".ts") || name.ends_with(std::string(manifest_suffix) + ".json")) found.push_back(file.path());
     }
     if (found.size() != 1)
-        return std::unexpected(std::vector<Problem>{{.pointer = "",
-                                                     .text = std::format("{} holds {} manifests: a plugin's directory holds one, <name>.plugin.xdef.ts",
+        return std::unexpected(std::vector<mlibs::json::Problem>{{
+                                                     .message = std::format("{} holds {} manifests: a plugin's directory holds one, <name>.plugin.xdef.ts",
                                                                          mcpplibs::os::fs::generic_utf8(directory), found.size()),
                                                      .hint = "mstudio plugin new <name> writes one"}});
     return impl_->add(found.front());
 }
 
-std::expected<std::string, std::vector<Problem>> PluginHost::Impl::add(const std::filesystem::path& file) {
-    std::vector<Problem> problems;
+std::expected<std::string, std::vector<mlibs::json::Problem>> PluginHost::Impl::add(const std::filesystem::path& file) {
+    std::vector<mlibs::json::Problem> problems;
     {
         auto manifest = load_manifest(file);
         if (!manifest) {
-            for (Problem problem : manifest.error()) {
-                if (!problem.text.starts_with(mcpplibs::os::fs::utf8(file))) problem.text = std::format("{}: {}", mcpplibs::os::fs::generic_utf8(file), problem.text);
+            for (mlibs::json::Problem problem : manifest.error()) {
+                if (!problem.message.starts_with(mcpplibs::os::fs::utf8(file))) problem.message = std::format("{}: {}", mcpplibs::os::fs::generic_utf8(file), problem.message);
                 problems.push_back(std::move(problem));
             }
             return std::unexpected(std::move(problems));
         }
         if (find(manifest->name)) {
-            problems.push_back({.pointer = "/plugin/name", .text = std::format("{}: `{}` is here twice; the first found is kept", mcpplibs::os::fs::generic_utf8(file), manifest->name)});
+            problems.push_back({.at = "/plugin/name", .message = std::format("{}: `{}` is here twice; the first found is kept", mcpplibs::os::fs::generic_utf8(file), manifest->name)});
             return std::unexpected(std::move(problems));
         }
         auto one = std::make_unique<Held>();

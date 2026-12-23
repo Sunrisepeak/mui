@@ -1187,29 +1187,21 @@ std::expected<Documents::Drawn, std::string> Documents::drawn(std::string_view o
     const Document& document = (*studio)->document();
     Drawn out{.list = nullptr, .width = static_cast<float>(document.width), .height = static_cast<float>(document.height),
               .background = mrender::Color{document.background.r, document.background.g, document.background.b, document.background.a}, .world = {}};
-    if ((*studio)->developed()) {
-        // Seen through its look: all of it light, its plane among it, drawn whole on the device. While it is changed, or its
-        // moment moves (played, scrubbed), without the shutter's blur.
-        out.sharp = document.look.shutter.has_value() && (held_->changing() || held_->moving(of, time));
-        out.world = [held = held_.get(), stem = split(of).document, time, sharp = out.sharp](mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture, std::uint32_t width,
-                                                                                              std::uint32_t height) -> std::expected<void, std::string> {
-            auto shown = held->studio_of(stem);
-            if (!shown) return std::unexpected(shown.error());
-            if (auto drawn = (*shown)->draw(seconds(time), device, colour, width, height, sharp); !drawn) return std::unexpected(to_text(drawn.error()));
-            return {};
-        };
-        return out;
+    const bool developed = (*studio)->developed();
+    // Seen through its look, all of it is light, its plane among it, drawn whole on the device. While it is changed, or its
+    // moment moves (played, scrubbed), without the shutter's blur.
+    out.sharp = developed && document.look.shutter.has_value() && (held_->changing() || held_->moving(of, time));
+    if (!developed) {
+        auto list = (*studio)->display(seconds(time));
+        if (!list) return std::unexpected(to_text(list.error()));
+        out.list = *list;
     }
-    auto list = (*studio)->display(seconds(time));
-    if (!list) return std::unexpected(to_text(list.error()));
-    out.list = *list;
-    // A world under the plane: drawn on the device of whoever shows it, at the same moment (the document as it is then).
-    if (document.world)
-        out.world = [held = held_.get(), stem = split(of).document, time](mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth,
-                                                                         std::uint32_t width, std::uint32_t height) -> std::expected<void, std::string> {
+    // Drawn on the device of whoever shows it, at the same moment (the document as it is then).
+    if (developed || document.world)
+        out.world = [held = held_.get(), stem = split(of).document, time, sharp = out.sharp](mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height) -> std::expected<void, std::string> {
             auto shown = held->studio_of(stem);
             if (!shown) return std::unexpected(shown.error());
-            if (auto drawn = (*shown)->draw_world(seconds(time), device, colour, depth, width, height); !drawn) return std::unexpected(to_text(drawn.error()));
+            if (auto drawn = (*shown)->draw(seconds(time), device, onto, width, height, sharp); !drawn) return std::unexpected(to_text(drawn.error()));
             return {};
         };
     return out;

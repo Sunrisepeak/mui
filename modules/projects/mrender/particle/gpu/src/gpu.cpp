@@ -74,7 +74,6 @@ Pass& Pass::operator=(Pass&& other) noexcept {
 Pass::~Pass() { release(); }
 void Pass::release() noexcept {
     if (!device_) return;
-    static_cast<void>(device_->wait_idle());
     if (added_) device_->destroy(added_);
     if (laid_) device_->destroy(laid_);
     if (nearest_) device_->destroy(nearest_);
@@ -87,19 +86,20 @@ void Pass::release() noexcept {
 void Pass::forget(const mesh::Texture* sprite) noexcept {
     const auto found = sprites_.find(sprite);
     if (found == sprites_.end() || !device_) return;
-    static_cast<void>(device_->wait_idle());
     device_->destroy(found->second.texture), device_->destroy(found->second.sampler);
     sprites_.erase(found);
 }
 
 // The reference's order: every particle in front of the eye, the farthest first; at one distance, in the batches' order and
 // each batch's (what a stable sort gives, with no buffer of its own). One laid along its way is where it is at the instant.
-void Pass::order(std::span<const Batch> batches, const scene::View& view, float at) {
+void Pass::order(std::span<const Batch> batches, const scene::View& view, float at, int width, int height) {
     placed_.clear(), runs_.clear();  // kept: a steady frame allocates nothing
     for (std::uint32_t batch = 0; batch < batches.size(); ++batch) {
         const Batch& of = batches[batch];
         for (std::uint32_t index = 0; index < of.particles.size(); ++index) {
-            const Particle one = goes(of) ? at_of(of.first[index], of.particles[index], of.last[index], at) : of.particles[index];
+            const Particle one = goes(of) ? at_of(of.first[index], of.particles[index], of.last[index], at,
+                                                  put_from(-math::point(view.view, of.particles[index].at).z, view.projection, width, height))
+                                          : of.particles[index];
             const float distance = -math::point(view.view, one.at).z;
             if (distance > 0 && one.size > 0) placed_.push_back({distance, batch, index});
         }
@@ -126,7 +126,6 @@ rhi::Result<void> Pass::make_room(std::uint32_t particles) {
     if (particles <= room_) return {};
     held_.clear();
     if (particles_) {
-        static_cast<void>(device_->wait_idle());
         device_->destroy(particles_);
         particles_ = {}, room_ = 0;
     }
@@ -156,7 +155,7 @@ rhi::Result<void> Pass::record(rhi::CommandList& list, std::span<const Batch> ba
         taken += goes(of) ? moments * count : count, last_.particles += count, last_.pictured += of.sprite ? count : 0;
     }
     if (in_order) {
-        order(batches, view, instant.at);
+        order(batches, view, instant.at, static_cast<int>(width), static_cast<int>(height));
         if (runs_.empty()) return {};  // all of them behind the eye
         if (auto ready = make_room(static_cast<std::uint32_t>(ordered_.size())); !ready) return ready;
         held_.clear();

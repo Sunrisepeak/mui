@@ -54,6 +54,8 @@ namespace mlibs::geom {
   };
   [[nodiscard]] Bvh bvh_of(std::span<const Box3> boxes, const BvhOptions& options = {…});
   [[nodiscard]] Bvh bvh_of(const Mesh& mesh, const BvhOptions& options = {…});
+  [[nodiscard]] bool refit(Bvh& tree, std::span<const Box3> boxes);
+  [[nodiscard]] bool refit(Bvh& tree, const Mesh& mesh);
   class BvhBuild {
     BvhBuild() = default;
     explicit BvhBuild(std::span<const Box3> boxes, const BvhOptions& options = {…});

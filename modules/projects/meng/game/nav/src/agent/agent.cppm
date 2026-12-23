@@ -21,6 +21,7 @@ import openas;
 import meng.agent;
 import meng.agent.control;
 import mlibs.json;
+import mlibs.simulation;
 import meng.nav;
 export import :catalog;
 
@@ -39,9 +40,9 @@ public:
 
     // One step (the owner's own way in: the same step a request makes).
     void step();
-    [[nodiscard]] const World& world() const noexcept { return world_; }
-    [[nodiscard]] std::int64_t frame() const noexcept { return static_cast<std::int64_t>(world_.steps()); }
-    [[nodiscard]] std::int64_t earliest() const noexcept { return checkpoints_.empty() ? frame() : checkpoints_.begin()->first; }
+    [[nodiscard]] const World& world() const noexcept { return history_.world(); }
+    [[nodiscard]] std::int64_t frame() const noexcept { return history_.frame(); }
+    [[nodiscard]] std::int64_t earliest() const noexcept { return history_.earliest(); }
 
     // ── the world as a subject ────────────────────────────────────────
     [[nodiscard]] std::string_view name() const noexcept override { return "nav"; }
@@ -52,7 +53,7 @@ public:
     [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] std::string_view listing() const noexcept override { return meng::nav::agent::listing; }
     [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return meng::nav::agent::guide; }
-    [[nodiscard]] std::uint64_t state_hash() const override { return world_.state_hash(); }
+    [[nodiscard]] std::uint64_t state_hash() const override { return history_.world().state_hash(); }
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
     // What an agent gives the world at a frame, before the step from it: given at once, and again when the frame
@@ -73,14 +74,22 @@ private:
     static std::expected<std::uint32_t, std::string> give(World& world, const Input& input);
     [[nodiscard]] std::string observed(const World& world) const;
     [[nodiscard]] std::string status() const;
-    [[nodiscard]] bool seek(std::int64_t frame);
     // Given now and kept for the frame's replay; the answer's text, or why it was refused.
     std::expected<std::uint32_t, std::string> apply(Input input);
 
+    // How the world is stepped and kept (mlibs.simulation's Rewind).
+    struct Stepping {
+        using World = meng::nav::World;
+        using Input = Scene::Input;
+        using Image = std::vector<std::uint8_t>;
+        [[nodiscard]] std::int64_t frame(const World& world) const;
+        [[nodiscard]] Image save(const World& world) const;
+        bool restore(World& world, const Image& image) const;
+        std::expected<void, std::string> advance(World& world, std::span<const Input> inputs);
+    };
+
     Options options_;
-    World world_;
-    std::map<std::int64_t, std::vector<std::uint8_t>> checkpoints_;  // frame → the world's image
-    std::vector<Input> given_;                                       // the inputs since the earliest checkpoint, in order
+    mlibs::simulation::Rewind<Stepping> history_;
 };
 
 }  // namespace meng::nav::agent

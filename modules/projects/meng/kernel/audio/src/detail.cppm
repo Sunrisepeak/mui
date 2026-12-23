@@ -17,7 +17,6 @@ namespace meng::audio::detail {
 [[nodiscard]] std::string nearest(std::string_view name, std::span<const std::string_view> options);
 
 // A problem with a file's JSON as this library reports it.
-[[nodiscard]] Problem problem_of(const mlibs::json::Problem& problem);
 
 // A problem at `offset` in a pattern's text.
 struct TextProblem {

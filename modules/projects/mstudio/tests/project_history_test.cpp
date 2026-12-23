@@ -101,6 +101,15 @@ static UTest cases{"mstudio.project_history", [] {
         expect(held.texts() != before && held.replay->replay().steps[1].caption == "the second" && put.data.contains("\"hashes\"")) << put.data;
         expect(ask(session, R"({"op":"undo"})").done && held.texts() == before);
 
+        // One stretch of one, found where it is: the rest as it was, the lines it changed named, taken back by undo.
+        const Reply stretch = ask(session, R"({"op":"project.edit","texts":{"replay/main.replay.xdef.json":{"find":"step 2","put":"the second"}}})");
+        expect(fatal(stretch.done)) << stretch.code << " " << stretch.text;
+        expect(held.replay->replay().steps[1].caption == "the second" && held.texts().at("poster/poster.json") == before.at("poster/poster.json"));
+        expect(stretch.data.contains(R"("lines":{"replay/main.replay.xdef.json":[)")) << stretch.data;
+        expect(ask(session, R"({"op":"undo"})").done && held.texts() == before);
+        const Reply missing = ask(session, R"({"op":"project.edit","texts":{"replay/main.replay.xdef.json":{"find":"step 9","put":"the ninth"}}})");
+        expect(!missing.done && missing.text.contains("replay/main.replay.xdef.json") && missing.text.contains("not in it") && held.texts() == before) << missing.text;
+
         // Another edits one of them after it was put in: taken back, theirs would be lost, so it is refused.
         expect(ask(session, edit(poster, replay)).done);
         agent::SubjectSession other(held.subjects(), {.actor = {openas::Kind::agent, "other", {}}});

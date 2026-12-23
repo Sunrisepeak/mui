@@ -20,6 +20,7 @@ import openas;
 import meng.agent;
 import meng.agent.control;
 import mlibs.json;
+import mlibs.simulation;
 import hanim.skeleton;
 export import :catalog;
 
@@ -38,9 +39,9 @@ public:
     explicit Scene(Characters crowd, Options options = {});
 
     void step();
-    [[nodiscard]] const Characters& characters() const noexcept { return crowd_; }
-    [[nodiscard]] std::int64_t frame() const noexcept { return std::visit([](const auto& crowd) { return static_cast<std::int64_t>(crowd.steps()); }, crowd_); }
-    [[nodiscard]] std::int64_t earliest() const noexcept { return checkpoints_.empty() ? frame() : checkpoints_.begin()->first; }
+    [[nodiscard]] const Characters& characters() const noexcept { return history_.world(); }
+    [[nodiscard]] std::int64_t frame() const noexcept { return history_.frame(); }
+    [[nodiscard]] std::int64_t earliest() const noexcept { return history_.earliest(); }
 
     // ── the crowd as a subject ────────────────────────────────────────
     [[nodiscard]] std::string_view name() const noexcept override { return "skeleton"; }
@@ -51,7 +52,7 @@ public:
     [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] std::string_view listing() const noexcept override { return hanim::skeleton::agent::listing; }
     [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return hanim::skeleton::agent::guide; }
-    [[nodiscard]] std::uint64_t state_hash() const override { return std::visit([](const auto& crowd) { return crowd.state_hash(); }, crowd_); }
+    [[nodiscard]] std::uint64_t state_hash() const override { return std::visit([](const auto& crowd) { return crowd.state_hash(); }, history_.world()); }
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
     // What an agent gives a character at a frame, before the step from it: given at once, and again when the frame
@@ -73,13 +74,21 @@ private:
     static std::expected<void, Error> give(Characters& crowd, const Input& input);
     [[nodiscard]] std::string observed(const Characters& crowd, std::optional<std::int64_t> budget) const;
     [[nodiscard]] std::string status() const;
-    [[nodiscard]] bool seek(std::int64_t frame);
     std::expected<void, Error> apply(Input input);
 
+    // How the crowd is stepped and kept (mlibs.simulation's Rewind).
+    struct Stepping {
+        using World = Characters;
+        using Input = Scene::Input;
+        using Image = std::vector<std::uint8_t>;
+        [[nodiscard]] std::int64_t frame(const World& world) const;
+        [[nodiscard]] Image save(const World& world) const;
+        bool restore(World& world, const Image& image) const;
+        std::expected<void, std::string> advance(World& world, std::span<const Input> inputs);
+    };
+
     Options options_;
-    Characters crowd_;
-    std::map<std::int64_t, std::vector<std::uint8_t>> checkpoints_;
-    std::vector<Input> given_;
+    mlibs::simulation::Rewind<Stepping> history_;
 };
 
 }  // namespace hanim::skeleton::agent

@@ -1187,12 +1187,25 @@ private:
             return Value{}.set("path", path).set("line", static_cast<double>(wanted)).set("nodes", Value(std::move(nodes)));
         });
         add("design.edit", [this](const Value& args) -> VerbResult {
-            const Value* text = args.get("text");
-            if (!text || text->type() != Value::Type::text) return std::unexpected(std::string("the new text is `text`, a string"));
             const std::string path(args.get("path") ? args.get("path")->as_string() : "");
-            const std::string before = player.text(path).value_or(std::string());
-            auto done = step(player.edit(path, text->as_string()), std::format("edit {}", path));
-            if (done) show_code(path, *done, before, text->as_string());
+            const std::optional<std::string> there = player.text(path);
+            const std::string before = there.value_or(std::string());
+            // The whole new text, or one stretch of the script there is.
+            const Value *text = args.get("text"), *find = args.get("find"), *put = args.get("put");
+            std::string after;
+            if (find || put) {
+                const auto words = [](const Value* value) { return value && value->type() == Value::Type::text; };
+                if (!words(find) || !words(put) || !there) return std::unexpected(std::string("`find` and `put`, both strings, change one stretch of the script at `path`, which is there"));
+                auto made = meng::agent::with_stretch(before, find->as_string(), put->as_string());
+                if (!made) return std::unexpected(std::format("`{}`: {}", path, made.error()));
+                after = std::move(*made);
+            } else if (text && text->type() == Value::Type::text) {
+                after = text->as_string();
+            } else {
+                return std::unexpected(std::string("the new text is `text`, a string — or one stretch of it, `find` and `put`"));
+            }
+            auto done = step(player.edit(path, after), std::format("edit {}", path));
+            if (done) done->set("source", changed_lines(before, after)), show_code(path, *done, before, after);
             return done;
         });
         add("design.set", [this](const Value& args) -> VerbResult {

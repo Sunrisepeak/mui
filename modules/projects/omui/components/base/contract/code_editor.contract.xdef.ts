@@ -16,9 +16,12 @@ export default defineContract({
       label: { type: "string", default: "" },
       readonly: { type: "bool", default: false },
       lines: { type: "i64", default: 8, doc: "The lines it is tall enough for (more grow it)." },
+      mark_from: { type: "i64", default: 0, doc: "The first line marked, from 1 (0: none): where a change was made, where something is written. Marked, it is scrolled to." },
+      mark_to: { type: "i64", default: 0, doc: "The last line marked." },
+      mark_hue: { type: "i64", default: -1, doc: "Whose colour marks them: a participant's by the order they came (as their presence is drawn); -1 the accent." },
     },
     events: { changed: { args: { text: "string" }, coalesce: "frame" } },
     actions: { set_value: { effect: "reversible", args: { value: "string" }, doc: "Its whole text." } },
-    parts: { gutter: {}, text: {}, language: {} },
+    parts: { gutter: {}, text: {}, language: {}, mark: {} },
   },
 });

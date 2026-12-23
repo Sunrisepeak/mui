@@ -51,8 +51,8 @@ std::optional<std::string> problems(const mlibs::ts::Data& data, std::string_vie
     const auto compiled = world::check_behaviors(data.snapshot(), file);
     if (compiled) return std::nullopt;
     std::string out;
-    for (const world::BehaviorProblem& problem : compiled.error()) {
-        std::string_view pointer = problem.pointer;
+    for (const mlibs::json::Problem& problem : compiled.error()) {
+        std::string_view pointer = problem.at;
         if (pointer.starts_with("/behavior")) pointer.remove_prefix(std::string_view("/behavior").size());
         const auto place = mlibs::ts::source::place(text, pointer);
         out += std::format("{}{}:{}{}{}{}{}", out.empty() ? "" : "\n", file, place ? std::format("{}:{}: ", place->line, place->column) : std::string(" "), pointer,

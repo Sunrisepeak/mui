@@ -473,7 +473,7 @@ UTest cases{"meng.video", [] {
         const auto loud = track_of(R"({"file": "tone.wav", "gain": 4})");
         float most = 0;
         for (const float one : loud) most = std::max(most, std::abs(one));
-        expect(most <= 0.8901f && most > 0.85f) << most;
+        expect(most <= 0.8401f && most > 0.8f) << most;
         expect(std::abs(loud[2 * 24000 + 1] / loud[2 * 24000] - 0.5f) < 1e-3f) << "both sides by the same gain";
         const auto missing = video::read_description(R"({"$format": "video@1", "video": {"seconds": 1, "from": {"card": "sync"}, "audio": {"laid": [{"file": "none.wav"}]}}})", "missing");
         expect(missing && !video::soundtrack(*missing, dir).has_value());

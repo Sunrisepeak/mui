@@ -144,9 +144,10 @@ void ProjectHistory::operate(std::string_view operation, const meng::agent::Requ
         if (!undo.empty()) answer.undo(undo);
     };
     if (operation == "project.edit") {
-        const auto changes = meng::agent::read_source_changes(request["texts"]);
-        if (!changes) return answer.fail(openas::error_code::invalid_argument, std::format("`texts`: {}", changes.error()), openas::exit_code::failed, as_it_is);
         const Texts before = impl.domains.texts();
+        // Whole texts, and stretches of those there are.
+        const auto changes = meng::agent::read_source_edits(request["texts"], before);
+        if (!changes) return answer.fail(openas::error_code::invalid_argument, std::format("`texts`: {}", changes.error()), openas::exit_code::failed, as_it_is);
         std::string others;
         for (const std::string& path : meng::agent::not_as_expected(request["expects"], before)) others += std::format("{}{}", others.empty() ? "" : ", ", path);
         if (!others.empty())
@@ -158,7 +159,7 @@ void ProjectHistory::operate(std::string_view operation, const meng::agent::Requ
         const SourceChanges changed = meng::agent::changes_between(before, after), back = meng::agent::changes_between(after, before);
         put_in(changed, back.empty() ? std::string() : std::format(R"({{"op":"project.edit","texts":{},"expects":{}}})", meng::agent::json_of(back), meng::agent::expectation(back, after)));
         ++impl.revision;
-        answer.data(std::format(R"({{"changes":{},"hashes":{}}})", *applied, meng::agent::expectation(changed, after)));
+        answer.data(std::format(R"({{"changes":{},"hashes":{},"lines":{}}})", *applied, meng::agent::expectation(changed, after), meng::agent::changed_lines_json(before, after)));
         return answer.result();
     }
     const auto named = std::ranges::find(history_operations, operation, &std::pair<std::string_view, std::string_view>::first);

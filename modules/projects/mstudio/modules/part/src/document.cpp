@@ -3,7 +3,7 @@ module mstudio.part;
 
 import std;
 import mlibs.geom;
-import mlibs.json;
+import mlibs.json.reader;
 import mlibs.math;
 import mlibs.shape;
 import mlibs.xdef;
@@ -21,61 +21,44 @@ using Json = nlohmann::ordered_json;
 constexpr std::array<std::string_view, 4> kind_names{"point", "line", "arc", "circle"};
 
 // Reading: each problem noted where it is, and reading goes on.
-struct Reader {
-    const mlibs::json::Document&      document;
-    std::vector<mlibs::json::Problem> problems;
+struct Reading : mlibs::json::Reader {
+    using mlibs::json::Reader::Reader;
 
-    void wrong(const Node& at, std::string message, std::string hint = {}) { problems.push_back(document.problem(at, std::move(message), std::move(hint))); }
-    // An object with no member it may not have.
-    bool object(const Node& at, std::initializer_list<std::string_view> members, std::string_view what) {
-        if (!at.is_object()) {
-            wrong(at, std::format("{} is an object", what));
-            return false;
-        }
-        for (const auto& [key, value] : at.members())
-            if (std::ranges::find(members, key) == members.end()) {
-                std::string allowed;
-                for (const std::string_view each : members) allowed += std::format("{}{}", allowed.empty() ? "" : ", ", each);
-                wrong(value, std::format("`{}` is no member of {}", key, what), std::format("it has {}", allowed));
-            }
-        return true;
-    }
-    std::optional<double> number(const Node& at, std::string_view what) {
-        const auto value = at.number();
-        if (value && std::isfinite(*value)) return value;
-        wrong(at, std::format("{} is a finite number", what));
-        return std::nullopt;
+    // A number the part must state.
+    std::optional<double> stated(const Node& at, std::string_view what) {
+        if (!at) say(at, std::format("{} is missing", what));
+        return number(at, what);
     }
     std::optional<shape::Id> id(const Node& at, std::string_view what) {
         const auto value = at.integer();
         if (value && *value > 0 && *value <= std::numeric_limits<shape::Id>::max()) return static_cast<shape::Id>(*value);
-        wrong(at, std::format("{} is a whole number above 0", what));
+        say(at, std::format("{} is a whole number above 0", what));
         return std::nullopt;
     }
     std::optional<mlibs::math::Vec2d> place(const Node& at) {
         const auto items = at.items();
         if (items.size() == 2 && items[0].number() && items[1].number() && std::isfinite(*items[0].number()) && std::isfinite(*items[1].number()))
             return mlibs::math::Vec2d{*items[0].number(), *items[1].number()};
-        wrong(at, "a place is [x, y]");
+        say(at, "a place is [x, y]");
         return std::nullopt;
     }
     std::vector<shape::Parameter> parameters(const Node& at) {
         std::vector<shape::Parameter> out;
         if (!at) return out;
         if (!at.is_object()) {
-            wrong(at, "`parameters` is an object: a name and its number each");
+            say(at, "`parameters` is an object: a name and its number each");
             return out;
         }
         for (const auto& [name, value] : at.members()) {
-            if (name.empty()) wrong(value, "a parameter has a name");
-            if (const auto read = number(value, std::format("the parameter `{}`", name))) out.push_back({name, *read});
+            if (name.empty()) say(value, "a parameter has a name");
+            if (const auto read = stated(value, std::format("the parameter `{}`", name))) out.push_back({name, *read});
         }
         return out;
     }
     std::optional<shape::Value> value(const Node& at, std::string_view what) {
         if (at.is_string() && !at.text()->empty()) return shape::Value(*at.text());
         if (at.number() && std::isfinite(*at.number())) return shape::Value(*at.number());
-        wrong(at, std::format("{} is a number, or a parameter's name", what));
+        say(at, std::format("{} is a number, or a parameter's name", what));
         return std::nullopt;
     }
 
@@ -84,16 +67,16 @@ struct Reader {
         if (!object(at, {"elements", "constraints", "parameters"}, "a sketch")) return out;
         std::set<shape::Id> ids;
         const auto unique = [&](const Node& number_at, shape::Id number_given) {
-            if (!ids.insert(number_given).second) wrong(number_at, std::format("{} is the number of another element or constraint", number_given), "each has its own");
+            if (!ids.insert(number_given).second) say(number_at, std::format("{} is the number of another element or constraint", number_given), "each has its own");
         };
-        if (!at["elements"].is_array()) wrong(at["elements"], "`elements` is a list");
+        if (!at["elements"].is_array()) say(at["elements"], "`elements` is a list");
         for (const Node& each : at["elements"].items()) {
             if (!object(each, {"id", "kind", "of", "at", "radius", "clockwise", "name"}, "an element")) continue;
             shape::Element element;
             const std::string kind = each["kind"].text().value_or("");
             const auto found = std::ranges::find(kind_names, kind);
             if (found == kind_names.end()) {
-                wrong(each["kind"], std::format("`{}` is no kind of element", kind), "point, line, arc or circle");
+                say(each["kind"], std::format("`{}` is no kind of element", kind), "point, line, arc or circle");
                 continue;
             }
             element.kind = static_cast<shape::Kind>(found - kind_names.begin());
@@ -104,24 +87,24 @@ struct Reader {
             if (const Node name = each["name"]) {
                 element.name = name.text().value_or("");
                 if (element.name.empty() || element.name.contains('/') || element.name == "top" || element.name == "bottom")
-                    wrong(name, "a name is a word, not `top` or `bottom` (a plate's faces) and with no `/`");
+                    say(name, "a name is a word, not `top` or `bottom` (a plate's faces) and with no `/`");
             }
             const std::size_t ends = element.kind == shape::Kind::line ? 2 : element.kind == shape::Kind::arc ? 3 : element.kind == shape::Kind::circle ? 1 : 0;
             if (ends) {
                 const auto items = each["of"].items();
-                if (items.size() != ends) wrong(each["of"], std::format("`of` names its {} point{}", ends, ends > 1 ? "s" : ""), element.kind == shape::Kind::arc ? "[middle, start, end]" : "");
+                if (items.size() != ends) say(each["of"], std::format("`of` names its {} point{}", ends, ends > 1 ? "s" : ""), element.kind == shape::Kind::arc ? "[middle, start, end]" : "");
                 for (std::size_t which = 0; which < std::min(items.size(), ends); ++which)
                     if (const auto point = id(items[which], "a point's number")) element.of[which] = *point;
             }
             if (element.kind == shape::Kind::point)
                 if (const auto where = place(each["at"])) element.at = *where;
             if (element.kind == shape::Kind::circle)
-                if (const auto radius = number(each["radius"], "`radius`")) {
+                if (const auto radius = stated(each["radius"], "`radius`")) {
                     element.radius = *radius;
-                    if (!(*radius > 0)) wrong(each["radius"], "a circle's radius is above 0");
+                    if (!(*radius > 0)) say(each["radius"], "a circle's radius is above 0");
                 }
             if (const Node clockwise = each["clockwise"]) {
-                if (element.kind != shape::Kind::arc || !clockwise.boolean()) wrong(clockwise, "`clockwise` is true or false, an arc's");
+                if (element.kind != shape::Kind::arc || !clockwise.boolean()) say(clockwise, "`clockwise` is true or false, an arc's");
                 else element.clockwise = *clockwise.boolean();
             }
             out.elements.push_back(std::move(element));
@@ -132,10 +115,10 @@ struct Reader {
             for (const Node& point : of.items())
                 if (const auto number_given = point.integer())
                     if (const shape::Element* there = out.element(static_cast<shape::Id>(*number_given)); !there || there->kind != shape::Kind::point)
-                        wrong(point, std::format("{} is not a point of this sketch", *number_given));
+                        say(point, std::format("{} is not a point of this sketch", *number_given));
         }
         if (const Node constraints = at["constraints"]) {
-            if (!constraints.is_array()) wrong(constraints, "`constraints` is a list");
+            if (!constraints.is_array()) say(constraints, "`constraints` is a list");
             for (const Node& each : constraints.items()) {
                 if (!object(each, {"id", "relation", "of", "value"}, "a constraint")) continue;
                 shape::Constraint constraint;
@@ -144,7 +127,7 @@ struct Reader {
                 for (int at_relation = 0; at_relation <= static_cast<int>(shape::Relation::fixed); ++at_relation)
                     if (shape::name_of(static_cast<shape::Relation>(at_relation)) == relation) found = static_cast<shape::Relation>(at_relation);
                 if (!found) {
-                    wrong(each["relation"], std::format("`{}` is no relation", relation), "coincident, horizontal, vertical, parallel, equal, tangent, distance, radius, angle or fixed");
+                    say(each["relation"], std::format("`{}` is no relation", relation), "coincident, horizontal, vertical, parallel, equal, tangent, distance, radius, angle or fixed");
                     continue;
                 }
                 constraint.relation = *found;
@@ -153,17 +136,17 @@ struct Reader {
                 constraint.id = *number_given;
                 unique(each["id"], constraint.id);
                 const auto items = each["of"].items();
-                if (items.empty() || items.size() > 2) wrong(each["of"], "`of` names one or two elements");
+                if (items.empty() || items.size() > 2) say(each["of"], "`of` names one or two elements");
                 for (std::size_t at_item = 0; at_item < std::min<std::size_t>(items.size(), 2); ++at_item)
                     if (const auto element = id(items[at_item], "an element's number")) {
                         constraint.of[at_item] = *element;
-                        if (!out.element(*element)) wrong(items[at_item], std::format("there is no element {}", *element));
+                        if (!out.element(*element)) say(items[at_item], std::format("there is no element {}", *element));
                     }
                 const bool valued = constraint.relation == shape::Relation::distance || constraint.relation == shape::Relation::radius || constraint.relation == shape::Relation::angle;
                 if (valued) {
                     if (const auto read = value(each["value"], std::format("`value` of a {}", relation))) constraint.value = *read;
                 } else if (each["value"]) {
-                    wrong(each["value"], std::format("a {} takes no value", relation), "leave it out");
+                    say(each["value"], std::format("a {} takes no value", relation), "leave it out");
                 }
                 out.constraints.push_back(std::move(constraint));
             }
@@ -176,20 +159,20 @@ struct Reader {
         if (!object(at, {"path", "parts"}, "a region")) return {};
         const auto path = at["path"].text();
         if (!path) {
-            wrong(at["path"], "`path` is SVG path data");
+            say(at["path"], "`path` is SVG path data");
             return {};
         }
         std::vector<std::string> names;
         if (const Node parts = at["parts"]) {
-            if (!parts.is_array()) wrong(parts, "`parts` is a list: a name for each edge the path draws");
+            if (!parts.is_array()) say(parts, "`parts` is a list: a name for each edge the path draws");
             for (const Node& each : parts.items()) {
-                if (!each.text() || each.text()->contains('/')) wrong(each, "a part's name, with no `/`");
+                if (!each.text() || each.text()->contains('/')) say(each, "a part's name, with no `/`");
                 names.push_back(each.text().value_or(""));
             }
         }
         auto read = geom::region_of(*path, names);
         if (!read) {
-            wrong(at["path"], read.error());
+            say(at["path"], read.error());
             return {};
         }
         return std::move(*read);
@@ -198,28 +181,28 @@ struct Reader {
     shape::Steps steps(const Node& root) {
         shape::Steps out;
         if (!object(root, {"$format", "thickness", "parameters", "steps"}, "a part")) return out;
-        if (const auto format = mlibs::xdef::format_problem(root["$format"].text(), "part", 1)) wrong(root["$format"], *format, "\"$format\": \"part@1\"");
+        if (const auto format = mlibs::xdef::format_problem(root["$format"].text(), "part", 1)) say(root["$format"], *format, "\"$format\": \"part@1\"");
         if (const Node thickness = root["thickness"]) {
             if (const auto read = value(thickness, "`thickness`")) out.thickness = *read;
-            if (thickness.number() && *thickness.number() < 0) wrong(thickness, "a thickness is 0 (flat) or more");
+            if (thickness.number() && *thickness.number() < 0) say(thickness, "a thickness is 0 (flat) or more");
         }
         out.parameters = parameters(root["parameters"]);
-        if (!root["steps"].is_array()) wrong(root["steps"], "`steps` is a list");
+        if (!root["steps"].is_array()) say(root["steps"], "`steps` is a list");
         for (const Node& each : root["steps"].items()) {
             if (!object(each, {"name", "how", "sketch", "region"}, "a step")) continue;
             shape::Step step;
             if (const Node name = each["name"]) {
                 step.name = name.text().value_or("");
-                if (step.name.empty() || step.name.contains('/') || step.name.contains('.')) wrong(name, "a step's name is a word with no `/` and no `.`");
+                if (step.name.empty() || step.name.contains('/') || step.name.contains('.')) say(name, "a step's name is a word with no `/` and no `.`");
             }
             if (const Node how = each["how"]) {
                 const auto found = geom::combine_named(how.text().value_or(""));
                 if (found) step.how = *found;
-                else wrong(how, std::format("`{}` is no way of combining", how.text().value_or("")), "unite, subtract, intersect or exclude");
+                else say(how, std::format("`{}` is no way of combining", how.text().value_or("")), "unite, subtract, intersect or exclude");
             }
             const Node sketch_at = each["sketch"], region_at = each["region"];
             if (static_cast<bool>(sketch_at) == static_cast<bool>(region_at)) {
-                wrong(each, "a step draws a `sketch` or a `region`, one of them");
+                say(each, "a step draws a `sketch` or a `region`, one of them");
                 continue;
             }
             if (sketch_at) step.drawn = sketch(sketch_at);
@@ -240,11 +223,11 @@ struct Reader {
                 if (!name) continue;
                 const auto named = [&](const shape::Parameter& parameter) { return parameter.name == *name; };
                 if (!std::ranges::any_of(out.parameters, named) && !std::ranges::any_of(drawn->parameters, named))
-                    wrong(value_at, std::format("there is no parameter `{}`", *name), "name one of `parameters`, or a number");
+                    say(value_at, std::format("there is no parameter `{}`", *name), "name one of `parameters`, or a number");
             }
         }
         if (const auto name = root["thickness"].text(); name && !std::ranges::any_of(out.parameters, [&](const shape::Parameter& parameter) { return parameter.name == *name; }))
-            wrong(root["thickness"], std::format("there is no parameter `{}`", *name), "name one of `parameters`, or a number");
+            say(root["thickness"], std::format("there is no parameter `{}`", *name), "name one of `parameters`, or a number");
         return out;
     }
 };
@@ -321,7 +304,7 @@ std::string step_text(const shape::Step& step, std::size_t at) {
 std::expected<shape::Steps, std::vector<mlibs::json::Problem>> read_part(std::string_view text, std::string file) {
     auto document = mlibs::json::Document::parse(text, std::move(file));
     if (!document) return std::unexpected(std::vector{document.error()});
-    Reader reader{*document, {}};
+    Reading reader(*document);
     shape::Steps out = reader.steps(document->root());
     if (!reader.problems.empty()) return std::unexpected(std::move(reader.problems));
     return out;

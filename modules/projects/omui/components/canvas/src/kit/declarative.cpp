@@ -21,10 +21,6 @@ using mlibs::log::warn;
 
 namespace omui::world {
 
-std::string BehaviorProblem::text() const {
-    return std::format("{}:{}:{}: {}{}", file, line, column, message, hint.empty() ? "" : std::format(" ({})", hint));
-}
-
 }  // namespace omui::world
 
 namespace omui::kit {
@@ -150,7 +146,7 @@ struct Compiler {
     const NativeKind*        native = nullptr;  // the behaviour's, when its name is a built-in's: its operations and fields
 
     void error(const Tree* n, std::string message, std::string hint = {}) {
-        out.push_back({file, n ? n->line : 0, n ? n->column : 0, std::move(message), std::move(hint), n ? n->pointer : std::string()});
+        out.push_back({.file = file, .line = n ? static_cast<std::size_t>(n->line) : 0, .column = n ? static_cast<std::size_t>(n->column) : 0, .at = n ? n->pointer : std::string(), .message = std::move(message), .hint = std::move(hint)});
     }
 
     template <std::size_t N>
@@ -195,7 +191,7 @@ struct Compiler {
         auto e = mlibs::expr::parse(n->text);
         if (!e) {
             // The column inside the string, past its opening quote.
-            out.push_back({file, n->line, n->column + 1 + static_cast<int>(e.error().at), std::format("{}: {}", where, e.error().message), e.error().hint, n->pointer});
+            out.push_back({.file = file, .line = static_cast<std::size_t>(n->line), .column = static_cast<std::size_t>(n->column + 1) + e.error().at, .at = n->pointer, .message = std::format("{}: {}", where, e.error().message), .hint = e.error().hint});
             return std::nullopt;
         }
         return std::move(*e);
@@ -1343,7 +1339,7 @@ std::expected<std::vector<Chart>, world::BehaviorProblems> compile_behaviors(std
         }
     if (!problems.empty()) {
         // In the file's order (the tree hands objects over sorted by key).
-        std::ranges::stable_sort(problems, {}, [](const world::BehaviorProblem& p) { return std::pair{p.line, p.column}; });
+        std::ranges::stable_sort(problems, {}, [](const mlibs::json::Problem& p) { return std::pair{p.line, p.column}; });
         return std::unexpected(std::move(problems));
     }
     return charts;
@@ -1379,7 +1375,7 @@ std::expected<std::vector<std::string>, BehaviorProblems> check_behaviors(std::s
 
 std::expected<std::vector<std::string>, BehaviorProblems> load_behavior_file(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
-    if (!in) return std::unexpected(BehaviorProblems{{utf8(file), 0, 0, "cannot read the file", ""}});
+    if (!in) return std::unexpected(BehaviorProblems{{.file = utf8(file), .message = "cannot read the file"}});
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     return load_behaviors(text, utf8(file));
 }

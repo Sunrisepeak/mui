@@ -4,6 +4,7 @@
 module meng.video.tool;
 
 import std;
+import mlibs.json;
 import meng.agent;
 import mlibs.image;
 import mlibs.signal;
@@ -65,9 +66,9 @@ bool whole(std::string_view word, Number& value) {
 
 std::string hex(std::uint64_t h) { return std::format("{:016x}", h); }
 
-Json problems_value(std::span<const vid::Problem> problems) {
+Json problems_value(std::span<const mlibs::json::Problem> problems) {
     Json list = Json::array();
-    for (const vid::Problem& p : problems) {
+    for (const mlibs::json::Problem& p : problems) {
         Json v{{"file", p.file}, {"line", p.line}, {"column", p.column}, {"at", p.at}, {"message", p.message}};
         if (!p.hint.empty()) v["hint"] = p.hint;
         v["text"] = p.text();

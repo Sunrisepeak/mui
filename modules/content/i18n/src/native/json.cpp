@@ -1,10 +1,10 @@
 // Reading *.locale.xdef.json through mlibs.json — the one reader of JSON documents a program carries, so a program
 // holds no second parser's tree for these: a malformed file is one diagnostic at its line and column; a pack's shape
-// is checked whole, each problem by its path.
+// is checked whole, each problem at its place (mlibs.json.reader).
 module mlibs.i18n.api;
 
 import std;
-import mlibs.json;
+import mlibs.json.reader;
 
 namespace mlibs::i18n {
 
@@ -12,164 +12,139 @@ namespace {
 
 using json = mlibs::json::Node;
 
-struct Reader {
-    std::string_view        file;
-    std::vector<Diagnostic> problems;
+// A pack's reading: the shared reader's checks (mlibs.json.reader) and the pack's own rules, every problem at once.
+struct Reading : mlibs::json::Reader {
+    using mlibs::json::Reader::Reader;
 
-    void problem(std::string_view path, std::string what) { problems.push_back({std::string(file), 0, 0, std::format("{}: {}", path, std::move(what))}); }
-
-    std::string text(const json& j, std::string_view key, std::string_view path, std::string_view fallback = {}) {
+    // The text member `key` of `j`: the fallback when it is absent or wrong, said when there is none.
+    std::string word(const json& j, std::string_view key, std::string_view fallback = {}) {
         const json v = j.is_object() ? j[key] : json{};
         if (!v) {
-            if (fallback.empty()) problem(path, std::format("needs `{}`", key));
+            if (fallback.empty()) say(j, std::format("it needs `{}`", key));
             return std::string(fallback);
         }
-        auto s = v.text();
-        if (!s) {
-            problem(std::format("{}/{}", path, key), "is not a string");
-            return std::string(fallback);
-        }
-        return std::move(*s);
+        return text(v, std::format("`{}`", key)).value_or(std::string(fallback));
     }
 
     template <std::size_t N>
-    void texts(const json& j, std::string_view path, std::array<std::string, N>& out) {
-        if (!j.is_array() || j.size() != N) {
-            problem(path, std::format("is not a list of {} strings", N));
+    void words(const json& j, std::array<std::string, N>& out) {
+        const auto items = list(j, "a list of names");
+        if (!j.is_array()) return;
+        if (items.size() != N) {
+            say(j, std::format("this is {} names, not {}", N, items.size()));
             return;
         }
-        for (std::size_t i = 0; i < N; ++i) {
-            if (auto s = j[i].text()) out[i] = std::move(*s);
-            else problem(std::format("{}/{}", path, i), "is not a string");
-        }
+        for (std::size_t i = 0; i < N; ++i)
+            if (auto name = text(items[i], "a name")) out[i] = std::move(*name);
     }
 
     template <std::size_t N>
-    void widths(const json& j, std::string_view path, std::array<std::array<std::string, N>, 3>& out) {
-        if (!j.is_object()) {
-            problem(path, "is not an object of widths (wide, abbreviated, narrow)");
-            return;
-        }
+    void widths(const json& j, std::array<std::array<std::string, N>, 3>& out) {
+        members(j, "names by width (wide, abbreviated, narrow)");
+        if (!j.is_object()) return;
         constexpr std::array<std::string_view, 3> names{"wide", "abbreviated", "narrow"};
-        for (std::size_t w = 0; w < 3; ++w) {
-            const json width = j[names[w]];
-            if (!width) {
-                problem(path, std::format("needs `{}`", names[w]));
-                continue;
-            }
-            texts(width, std::format("{}/{}", path, names[w]), out[w]);
-        }
+        for (std::size_t w = 0; w < 3; ++w)
+            if (const json width = j[names[w]]) words(width, out[w]);
+            else say(j, std::format("it needs `{}`", names[w]));
     }
 
-    std::vector<std::pair<Plural, std::string>> by_plural(const json& j, std::string_view path) {
+    std::vector<std::pair<Plural, std::string>> by_plural(const json& j) {
         std::vector<std::pair<Plural, std::string>> out;
-        if (!j.is_object()) {
-            problem(path, "is not an object of plural categories");
-            return out;
-        }
-        for (const auto& [k, v] : j.members()) {
-            auto p = parse_plural(k);
-            auto s = v.text();
-            if (!p) problem(path, std::format("`{}` is not a plural category (zero one two few many other)", k));
-            else if (!s) problem(std::format("{}/{}", path, k), "is not a string");
-            else out.emplace_back(*p, std::move(*s));
+        for (const auto& [category, v] : members(j, "forms by plural category")) {
+            const auto p = parse_plural(category);
+            if (!p) say(v, std::format("`{}` is not a plural category (zero one two few many other)", category));
+            else if (auto form = text(v, "a plural form")) out.emplace_back(*p, std::move(*form));
         }
         return out;
     }
 
-    PluralRules rules(const json& j, std::string_view path) {
-        auto r = PluralRules::parse(by_plural(j, path));
+    PluralRules rules(const json& j) {
+        auto r = PluralRules::parse(by_plural(j));
         if (!r) {
-            problem(path, r.error());
+            say(j, r.error());
             return {};
         }
         return std::move(*r);
     }
 
-    std::vector<NumberData::Compact> compact(const json& j, std::string_view path) {
+    std::vector<NumberData::Compact> compact(const json& j) {
         std::vector<NumberData::Compact> out;
-        if (!j.is_array()) {
-            problem(path, "is not a list");
-            return out;
-        }
-        for (std::size_t i = 0; i < j.size(); ++i) {
-            const json e = j[i];
-            const std::string at = std::format("{}/{}", path, i);
+        for (const json& e : list(j, "compact forms")) {
             NumberData::Compact c;
             const auto magnitude = e.is_object() && e["magnitude"].is_integer() ? e["magnitude"].integer() : std::nullopt;
             if (!magnitude) {
-                problem(at, "needs an integer `magnitude`");
+                say(e, "a compact form needs an integer `magnitude`");
                 continue;
             }
             c.magnitude = static_cast<int>(*magnitude);
-            auto p = parse_plural(text(e, "count", at, "other"));
-            c.count = p.value_or(Plural::other);
-            c.pattern = text(e, "pattern", at);
+            c.count = parse_plural(word(e, "count", "other")).value_or(Plural::other);
+            c.pattern = word(e, "pattern");
             out.push_back(std::move(c));
         }
         return out;
     }
 
-    int minutes(std::string_view hhmm, std::string_view path) {
+    // "HH:mm" at the member `key` of a day period's rule, as minutes after midnight.
+    int minutes(const json& rule, std::string_view key) {
+        const std::string hhmm = word(rule, key);
         int h = 0, m = 0;
         if (hhmm.size() != 5 || hhmm[2] != ':' || std::from_chars(hhmm.data(), hhmm.data() + 2, h).ec != std::errc{} ||
             std::from_chars(hhmm.data() + 3, hhmm.data() + 5, m).ec != std::errc{} || h > 24 || m > 59) {
-            problem(path, std::format("`{}` is not a time of day (HH:mm)", hhmm));
+            say(rule[key] ? rule[key] : rule, std::format("`{}` is not a time of day (HH:mm)", hhmm));
             return 0;
         }
         return h * 60 + m;
     }
 
     void read(const json& j, LocaleData& d) {
-        const std::string tag = text(j, "locale", "");
-        auto l = Locale::parse(tag);
-        if (!l) problem("/locale", l.error());
+        auto l = Locale::parse(word(j, "locale"));
+        if (!l) say(j["locale"] ? j["locale"] : j, l.error());
         else d.locale = std::move(*l);
-        d.cldr = text(j, "cldr", "", "?");
+        d.cldr = word(j, "cldr", "?");
         if (const json p = j["plural"]) {
-            if (const json cardinal = p["cardinal"]) d.cardinal = rules(cardinal, "/plural/cardinal");
-            if (const json ordinal = p["ordinal"]) d.ordinal = rules(ordinal, "/plural/ordinal");
+            if (const json cardinal = p["cardinal"]) d.cardinal = rules(cardinal);
+            if (const json ordinal = p["ordinal"]) d.ordinal = rules(ordinal);
         }
         if (const json n = j["number"]) {
             NumberData& nd = d.number;
             if (const json s = n["symbols"]) {
-                nd.decimal = text(s, "decimal", "/number/symbols", nd.decimal);
-                nd.group = text(s, "group", "/number/symbols", nd.group);
-                nd.minus = text(s, "minus", "/number/symbols", nd.minus);
-                nd.plus = text(s, "plus", "/number/symbols", nd.plus);
-                nd.percent = text(s, "percent", "/number/symbols", nd.percent);
-                nd.exponential = text(s, "exponential", "/number/symbols", nd.exponential);
-                nd.infinity = text(s, "infinity", "/number/symbols", nd.infinity);
-                nd.nan = text(s, "nan", "/number/symbols", nd.nan);
+                nd.decimal = word(s, "decimal", nd.decimal);
+                nd.group = word(s, "group", nd.group);
+                nd.minus = word(s, "minus", nd.minus);
+                nd.plus = word(s, "plus", nd.plus);
+                nd.percent = word(s, "percent", nd.percent);
+                nd.exponential = word(s, "exponential", nd.exponential);
+                nd.infinity = word(s, "infinity", nd.infinity);
+                nd.nan = word(s, "nan", nd.nan);
             }
-            nd.decimal_pattern = text(n, "decimal", "/number", nd.decimal_pattern);
-            nd.percent_pattern = text(n, "percent", "/number", nd.percent_pattern);
+            nd.decimal_pattern = word(n, "decimal", nd.decimal_pattern);
+            nd.percent_pattern = word(n, "percent", nd.percent_pattern);
             if (n["minimumGrouping"].is_integer()) nd.minimum_grouping = static_cast<int>(*n["minimumGrouping"].integer());
-            if (const json c = n["compactShort"]) nd.compact_short = compact(c, "/number/compactShort");
-            if (const json c = n["compactLong"]) nd.compact_long = compact(c, "/number/compactLong");
+            if (const json c = n["compactShort"]) nd.compact_short = compact(c);
+            if (const json c = n["compactLong"]) nd.compact_long = compact(c);
         }
         if (const json c = j["calendar"]) {
             CalendarData& cd = d.calendar;
-            if (const json v = c["months"]) widths(v, "/calendar/months", cd.months);
-            if (const json v = c["monthsStandalone"]) widths(v, "/calendar/monthsStandalone", cd.months_standalone);
+            if (const json v = c["months"]) widths(v, cd.months);
+            if (const json v = c["monthsStandalone"]) widths(v, cd.months_standalone);
             else cd.months_standalone = cd.months;
-            if (const json v = c["days"]) widths(v, "/calendar/days", cd.days);
-            if (const json v = c["daysStandalone"]) widths(v, "/calendar/daysStandalone", cd.days_standalone);
+            if (const json v = c["days"]) widths(v, cd.days);
+            if (const json v = c["daysStandalone"]) widths(v, cd.days_standalone);
             else cd.days_standalone = cd.days;
-            if (const json v = c["daysShort"]) texts(v, "/calendar/daysShort", cd.days_short);
+            if (const json v = c["daysShort"]) words(v, cd.days_short);
             else cd.days_short = cd.days[1];
-            if (const json am = c["am"]) cd.am = {text(am, "wide", "/calendar/am"), text(am, "abbreviated", "/calendar/am"), text(am, "narrow", "/calendar/am")};
-            if (const json pm = c["pm"]) cd.pm = {text(pm, "wide", "/calendar/pm"), text(pm, "abbreviated", "/calendar/pm"), text(pm, "narrow", "/calendar/pm")};
-            if (const json v = c["eras"]) texts(v, "/calendar/eras", cd.eras);
+            if (const json am = c["am"]) cd.am = {word(am, "wide"), word(am, "abbreviated"), word(am, "narrow")};
+            if (const json pm = c["pm"]) cd.pm = {word(pm, "wide"), word(pm, "abbreviated"), word(pm, "narrow")};
+            if (const json v = c["eras"]) words(v, cd.eras);
             constexpr std::array<std::string_view, 4> styles{"full", "long", "medium", "short"};
             for (auto [key, out] : {std::pair{"dateFormats", &cd.date_formats}, std::pair{"timeFormats", &cd.time_formats},
                                     std::pair{"dateTimeFormats", &cd.datetime_formats}}) {
                 const json formats = c[key];
                 if (!formats) {
-                    problem("/calendar", std::format("needs `{}`", key));
+                    say(c, std::format("it needs `{}`", key));
                     continue;
                 }
-                for (std::size_t i = 0; i < 4; ++i) (*out)[i] = text(formats, styles[i], std::format("/calendar/{}", key));
+                for (std::size_t i = 0; i < 4; ++i) (*out)[i] = word(formats, styles[i]);
             }
             if (const json skeletons = c["skeletons"]; skeletons.is_object())
                 for (const auto& [k, v] : skeletons.members())
@@ -178,15 +153,14 @@ struct Reader {
                 if (const json rules = dp["rules"]; rules.is_array())
                     for (std::size_t i = 0; i < rules.size(); ++i) {
                         const json r = rules[i];
-                        const std::string at = std::format("/calendar/dayPeriods/rules/{}", i);
                         CalendarData::Period p;
-                        p.name = text(r, "name", at);
+                        p.name = word(r, "name");
                         if (r["at"]) {
                             p.at = true;
-                            p.from = p.before = minutes(text(r, "at", at), at);
+                            p.from = p.before = minutes(r, "at");
                         } else {
-                            p.from = minutes(text(r, "from", at), at);
-                            p.before = minutes(text(r, "before", at), at);
+                            p.from = minutes(r, "from");
+                            p.before = minutes(r, "before");
                         }
                         cd.period_rules.push_back(std::move(p));
                     }
@@ -194,9 +168,9 @@ struct Reader {
                     for (const auto& [k, v] : names.members())
                         if (auto s = v.text()) cd.period_names.emplace_back(k, std::move(*s));
             }
-            cd.gmt_format = text(c, "gmtFormat", "/calendar", cd.gmt_format);
-            cd.gmt_zero = text(c, "gmtZeroFormat", "/calendar", cd.gmt_zero);
-            cd.hour_format = text(c, "hourFormat", "/calendar", cd.hour_format);
+            cd.gmt_format = word(c, "gmtFormat", cd.gmt_format);
+            cd.gmt_zero = word(c, "gmtZeroFormat", cd.gmt_zero);
+            cd.hour_format = word(c, "hourFormat", cd.hour_format);
         }
         if (const json r = j["relative"]) {
             constexpr std::array<std::string_view, 8> units{"year", "quarter", "month", "week", "day", "hour", "minute", "second"};
@@ -207,17 +181,16 @@ struct Reader {
                 for (std::size_t w = 0; w < 3; ++w) {
                     const json e = unit[names[w]];
                     if (!e) continue;
-                    const std::string at = std::format("/relative/{}/{}", units[u], names[w]);
                     RelativeData::Unit& out = d.relative.units[u][w];
                     if (const json named = e["named"]; named.is_object())
                         for (const auto& [k, v] : named.members()) {
                             int offset = 0;
                             auto s = v.text();
-                            if (std::from_chars(k.data(), k.data() + k.size(), offset).ec != std::errc{} || !s) problem(at, std::format("`{}` is not an offset", k));
+                            if (std::from_chars(k.data(), k.data() + k.size(), offset).ec != std::errc{} || !s) say(v, std::format("`{}` is not an offset", k));
                             else out.named.emplace_back(offset, std::move(*s));
                         }
-                    if (const json future = e["future"]) out.future = by_plural(future, at + "/future");
-                    if (const json past = e["past"]) out.past = by_plural(past, at + "/past");
+                    if (const json future = e["future"]) out.future = by_plural(future);
+                    if (const json past = e["past"]) out.past = by_plural(past);
                 }
             }
         }
@@ -230,37 +203,26 @@ struct Reader {
                 for (std::size_t w = 0; w < 3; ++w) {
                     const json e = type[names[w]];
                     if (!e) continue;
-                    const std::string at = std::format("/lists/{}/{}", types[t], names[w]);
                     ListData::Patterns& p = d.lists.types[t][w];
-                    p.start = text(e, "start", at);
-                    p.middle = text(e, "middle", at);
-                    p.end = text(e, "end", at);
-                    p.two = text(e, "two", at);
+                    p.start = word(e, "start");
+                    p.middle = word(e, "middle");
+                    p.end = word(e, "end");
+                    p.two = word(e, "two");
                 }
             }
         }
     }
 };
 
-// A text that is not JSON: one diagnostic at its place.
-Diagnostic not_json(const mlibs::json::Problem& problem, std::string_view file) {
-    return {std::string(file), static_cast<int>(problem.line), static_cast<int>(problem.column), std::format("not JSON: {}", problem.message)};
-}
-
 }  // namespace
 
-std::string Diagnostic::text() const {
-    if (line > 0) return std::format("{}:{}:{}: {}", file, line, column, message);
-    return std::format("{}: {}", file, message);
-}
-
-std::expected<LocaleData, std::vector<Diagnostic>> read_locale_data(std::string_view text, std::string_view file) {
-    Reader r{file, {}};
+std::expected<LocaleData, std::vector<mlibs::json::Problem>> read_locale_data(std::string_view text, std::string_view file) {
     auto document = mlibs::json::Document::parse(text, std::string(file));
-    if (!document) return std::unexpected(std::vector<Diagnostic>{not_json(document.error(), file)});
+    if (!document) return std::unexpected(std::vector<mlibs::json::Problem>{document.error()});
+    Reading r(*document);
     const json j = document->root();
     if (!j.is_object() || j["format"].text() != "openmui.locale@0.1") {
-        r.problem("/format", "must be \"openmui.locale@0.1\"");
+        r.say(j["format"] ? j["format"] : j, "`format` is \"openmui.locale@0.1\"");
         return std::unexpected(std::move(r.problems));
     }
     LocaleData d;
@@ -269,25 +231,25 @@ std::expected<LocaleData, std::vector<Diagnostic>> read_locale_data(std::string_
     return d;
 }
 
-std::expected<LikelySubtags, std::vector<Diagnostic>> read_likely_subtags(std::string_view text, std::string_view file) {
-    std::vector<Diagnostic> problems;
+std::expected<LikelySubtags, std::vector<mlibs::json::Problem>> read_likely_subtags(std::string_view text, std::string_view file) {
     auto document = mlibs::json::Document::parse(text, std::string(file));
-    if (!document) return std::unexpected(std::vector<Diagnostic>{not_json(document.error(), file)});
+    if (!document) return std::unexpected(std::vector<mlibs::json::Problem>{document.error()});
+    mlibs::json::Reader r(*document);
     const json j = document->root();
     if (!j.is_object() || j["format"].text() != "openmui.likely@0.1" || !j["likely"].is_object()) {
-        problems.push_back({std::string(file), 0, 0, "must be {\"format\": \"openmui.likely@0.1\", \"likely\": {…}}"});
-        return std::unexpected(std::move(problems));
+        r.say(j, "a likely-subtags pack is {\"format\": \"openmui.likely@0.1\", \"likely\": {…}}");
+        return std::unexpected(std::move(r.problems));
     }
     LikelySubtags out;
     for (const auto& [k, v] : j["likely"].members()) {
         const auto to = v.text();
         if (!to || !Locale::parse(k) || !Locale::parse(*to)) {
-            problems.push_back({std::string(file), 0, 0, std::format("/likely/{}: not a tag mapped to a tag", k)});
+            r.say(v, std::format("`{}` is not a tag mapped to a tag", k));
             continue;
         }
         out.add(k, *to);
     }
-    if (!problems.empty()) return std::unexpected(std::move(problems));
+    if (!r.problems.empty()) return std::unexpected(std::move(r.problems));
     return out;
 }
 

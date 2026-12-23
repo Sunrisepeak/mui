@@ -7,57 +7,57 @@ import meng.agent.control;
 
 // The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
 namespace mstudio::project_catalog::carried {
-inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1465\0" "" R"words(path → its whole new text, the path under its subject's name (document/welcome.animation.xdef.json); null takes the source outpath → the hash its text has now, as an earlier answer gave it (null: it is not there); one that is another by now refuses the whole as a conflictwhose commits (the one designed on when absent)at most this many (50)what this state of the project isletters, digits, - _ . /a branch, a tag, a commit or name~n (HEAD when absent)a branch, a tag or a commitdrop changes not committedwith a branch: the commit to put it at (what the undo of a merge asks)changes not committed to have there besides, path → text (what an undo puts back)path → the hash its text has now, as an answer gave it; refused as a conflict where one is another by nowa commit: an id, a tag, a branch, or name~na commit (HEAD when absent)a commit (the project now when absent)a branch or a commitplaces to keep as ours: [{address, property}], as the refusal names themthe commit the texts were made fromeach source's path to its text: the project as made offline, wholethe branch's last word (`edits` when absent)letters, digits, - _ . /a branch, a tag, a commit or name~n (HEAD when absent)project.history.commit keeps the project as it is; project.history.branch and .switch go to a branch of one's own; edit with the domains' operations and commit; .switch back and project.history.merge takes the branch in. project.history.diff shows what differs at any step.)words";
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1586\0" "" R"words(path → {"find": …, "put": …}, one stretch of its text put anew (`find` is in it exactly once; its line breaks are kept), or its whole new text (a new source), or null to take it out; the path is under its subject's name (document/src/stage.ts)path → the hash its text has now, as an earlier answer gave it (null: it is not there); one that is another by now refuses the whole as a conflictwhose commits (the one designed on when absent)at most this many (50)what this state of the project isletters, digits, - _ . /a branch, a tag, a commit or name~n (HEAD when absent)a branch, a tag or a commitdrop changes not committedwith a branch: the commit to put it at (what the undo of a merge asks)changes not committed to have there besides, path → text (what an undo puts back)path → the hash its text has now, as an answer gave it; refused as a conflict where one is another by nowa commit: an id, a tag, a branch, or name~na commit (HEAD when absent)a commit (the project now when absent)a branch or a commitplaces to keep as ours: [{address, property}], as the refusal names themthe commit the texts were made fromeach source's path to its text: the project as made offline, wholethe branch's last word (`edits` when absent)letters, digits, - _ . /a branch, a tag, a commit or name~n (HEAD when absent)project.history.commit keeps the project as it is; project.history.branch and .switch go to a branch of one's own; edit with the domains' operations and commit; .switch back and project.history.merge takes the branch in. project.history.diff shows what differs at any step.)words";
 inline constexpr const char* words = words_block + 22;
 }  // namespace mstudio::project_catalog::carried
 
 export namespace mstudio::project_catalog {
 
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_edit{{
-    {"texts", "json", std::string_view{carried::words + 0, 128}, false},
-    {"expects", "json", std::string_view{carried::words + 128, 148}, true},
+    {"texts", "json", std::string_view{carried::words + 0, 249}, false},
+    {"expects", "json", std::string_view{carried::words + 249, 148}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_history{{
-    {"branch", "string", std::string_view{carried::words + 276, 47}, true},
-    {"limit", "integer", std::string_view{carried::words + 323, 22}, true},
+    {"branch", "string", std::string_view{carried::words + 397, 47}, true},
+    {"limit", "integer", std::string_view{carried::words + 444, 22}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_project_history_commit{{
-    {"message", "string", std::string_view{carried::words + 345, 33}, false},
+    {"message", "string", std::string_view{carried::words + 466, 33}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_history_branch{{
-    {"name", "string", std::string_view{carried::words + 378, 24}, false},
-    {"at", "string", std::string_view{carried::words + 402, 54}, true},
+    {"name", "string", std::string_view{carried::words + 499, 24}, false},
+    {"at", "string", std::string_view{carried::words + 523, 54}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_project_history_switch{{
-    {"to", "string", std::string_view{carried::words + 456, 27}, false},
-    {"force", "bool", std::string_view{carried::words + 483, 26}, true},
-    {"at", "string", std::string_view{carried::words + 509, 70}, true},
-    {"texts", "json", std::string_view{carried::words + 579, 83}, true},
-    {"expects", "json", std::string_view{carried::words + 662, 107}, true},
+    {"to", "string", std::string_view{carried::words + 577, 27}, false},
+    {"force", "bool", std::string_view{carried::words + 604, 26}, true},
+    {"at", "string", std::string_view{carried::words + 630, 70}, true},
+    {"texts", "json", std::string_view{carried::words + 700, 83}, true},
+    {"expects", "json", std::string_view{carried::words + 783, 107}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_project_history_revert{{
-    {"to", "string", std::string_view{carried::words + 769, 43}, false},
+    {"to", "string", std::string_view{carried::words + 890, 43}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_history_diff{{
-    {"from", "string", std::string_view{carried::words + 812, 27}, true},
-    {"to", "string", std::string_view{carried::words + 839, 38}, true},
+    {"from", "string", std::string_view{carried::words + 933, 27}, true},
+    {"to", "string", std::string_view{carried::words + 960, 38}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_history_merge{{
-    {"from", "string", std::string_view{carried::words + 877, 20}, false},
-    {"keep", "json", std::string_view{carried::words + 897, 72}, true},
+    {"from", "string", std::string_view{carried::words + 998, 20}, false},
+    {"keep", "json", std::string_view{carried::words + 1018, 72}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_project_history_offer{{
-    {"base", "string", std::string_view{carried::words + 969, 35}, false},
-    {"texts", "json", std::string_view{carried::words + 1004, 66}, false},
-    {"name", "string", std::string_view{carried::words + 1070, 44}, true},
+    {"base", "string", std::string_view{carried::words + 1090, 35}, false},
+    {"texts", "json", std::string_view{carried::words + 1125, 66}, false},
+    {"name", "string", std::string_view{carried::words + 1191, 44}, true},
     {"message", "string", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_project_history_tag{{
-    {"name", "string", std::string_view{carried::words + 1114, 24}, false},
-    {"at", "string", std::string_view{carried::words + 1138, 54}, true},
+    {"name", "string", std::string_view{carried::words + 1235, 24}, false},
+    {"at", "string", std::string_view{carried::words + 1259, 54}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_project_edit{{
-    "{\"op\":\"project.edit\",\"texts\":{\"document/welcome.animation.xdef.json\":\"{ … }\"}}",
+    "{\"op\":\"project.edit\",\"texts\":{\"document/src/stage.ts\":{\"find\":\"index < 3 ? \\\"#ff7a08\\\"\",\"put\":\"index < 3 ? \\\"#1f7bff\\\"\"}}}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_project_history{{
     "{\"op\":\"project.history\"}",
@@ -92,7 +92,7 @@ inline constexpr std::array<meng::agent::control::Way, 1> next_project_history_o
 
 // The project open in the workbench, whole: `sources` answers every domain's texts, each path under its subject's name; `project.edit` puts several in at once, over domains, all or none; `project.history` and its operations keep commits and branches of them all. A merge takes what each side changed apart and names each place both changed, with the request that takes theirs.
 inline constexpr std::array<meng::agent::control::CatalogEntry, 10> catalog{{
-    {{"project.edit", openas::Effect::reversible, false}, "Puts texts in as sources of the project's domains, several at once: each domain reads its own whole, and one that refuses leaves every domain as it was. A source not named stays as it is", parameters_project_edit, "json", meng::agent::control::Cost::bounded, "the answer's `undo`: project.edit with the texts there were, expecting those put in", false, false, false, examples_project_edit},
+    {{"project.edit", openas::Effect::reversible, false}, "Edits the sources of the project's domains, several at once: a whole text put in, or one stretch of a text changed; each domain reads its own whole, and one that refuses leaves every domain as it was. A source not named stays as it is; the answer names the lines changed", parameters_project_edit, "json", meng::agent::control::Cost::bounded, "the answer's `undo`: project.edit with the texts there were, expecting those put in", false, false, false, examples_project_edit},
     {{"project.history", openas::Effect::read, false}, "The project's history: the branch designed on, every branch and tag at its commit, a branch's commits newest first (message, who, when, the sources changed), and whether there are changes not committed", parameters_project_history, "json", meng::agent::control::Cost::bounded, "", false, false, false, examples_project_history},
     {{"project.history.commit", openas::Effect::reversible, false}, "Keeps every domain's sources as they are as a commit on the branch designed on (under .mstudio/history in the project)", parameters_project_history_commit, "json", meng::agent::control::Cost::bounded, "none is needed: a commit changes no source", false, false, false, examples_project_history_commit},
     {{"project.history.branch", openas::Effect::reversible, false}, "A new branch at a commit: a way tried there touches nobody else's", parameters_project_history_branch, "json", meng::agent::control::Cost::instant, "none is needed: a branch is a name for a commit; it changes no source", false, false, false, examples_project_history_branch},
@@ -109,7 +109,7 @@ inline constexpr std::array<std::string_view, 2> steps_try_and_keep{{
     "{\"op\":\"project.history.diff\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{{
-    {"try-and-keep", "Try a change on a branch of the project and take it in", steps_try_and_keep, std::string_view{carried::words + 1192, 273}},
+    {"try-and-keep", "Try a change on a branch of the project and take it in", steps_try_and_keep, std::string_view{carried::words + 1313, 273}},
 }};
 inline constexpr meng::agent::control::Guide guide{"The project open in the workbench, whole: `sources` answers every domain's texts, each path under its subject's name; `project.edit` puts several in at once, over domains, all or none; `project.history` and its operations keep commits and branches of them all. A merge takes what each side changed apart and names each place both changed, with the request that takes theirs.", guide_tasks};
 }  // namespace mstudio::project_catalog
@@ -117,15 +117,15 @@ inline constexpr meng::agent::control::Guide guide{"The project open in the work
 // The listing (project.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::project_catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8812\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9063\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "project",
   "doc": "The project open in the workbench, whole: `sources` answers every domain's texts, each path under its subject's name; `project.edit` puts several in at once, over domains, all or none; `project.history` and its operations keep commits and branches of them all. A merge takes what each side changed apart and names each place both changed, with the request that takes theirs.",
   "tools": [
-    {"name": "project.edit", "description": "Puts texts in as sources of the project's domains, several at once: each domain reads its own whole, and one that refuses leaves every domain as it was. A source not named stays as it is", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the answer's `undo`: project.edit with the texts there were, expecting those put in", "undoable": false, "cancellable": false, "result": "json",
-     "examples": [{"op":"project.edit","texts":{"document/welcome.animation.xdef.json":"{ … }"}}],
-     "inputSchema": {"type": "object", "properties": {"texts": {"description": "path → its whole new text, the path under its subject's name (document/welcome.animation.xdef.json); null takes the source out"}, "expects": {"description": "path → the hash its text has now, as an earlier answer gave it (null: it is not there); one that is another by now refuses the whole as a conflict"}}, "required": ["texts"]}},
+    {"name": "project.edit", "description": "Edits the sources of the project's domains, several at once: a whole text put in, or one stretch of a text changed; each domain reads its own whole, and one that refuses leaves every domain as it was. A source not named stays as it is; the answer names the lines changed", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the answer's `undo`: project.edit with the texts there were, expecting those put in", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"project.edit","texts":{"document/src/stage.ts":{"find":"index < 3 ? \"#ff7a08\"","put":"index < 3 ? \"#1f7bff\""}}}],
+     "inputSchema": {"type": "object", "properties": {"texts": {"description": "path → {\"find\": …, \"put\": …}, one stretch of its text put anew (`find` is in it exactly once; its line breaks are kept), or its whole new text (a new source), or null to take it out; the path is under its subject's name (document/src/stage.ts)"}, "expects": {"description": "path → the hash its text has now, as an earlier answer gave it (null: it is not there); one that is another by now refuses the whole as a conflict"}}, "required": ["texts"]}},
     {"name": "project.history", "description": "The project's history: the branch designed on, every branch and tag at its commit, a branch's commits newest first (message, who, when, the sources changed), and whether there are changes not committed", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"project.history"}],
      "inputSchema": {"type": "object", "properties": {"branch": {"type": "string", "description": "whose commits (the one designed on when absent)"}, "limit": {"type": "integer", "description": "at most this many (50)"}}, "required": []}},
@@ -167,5 +167,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "8812\0" "" R"lis
 }  // namespace mstudio::project_catalog::carried
 
 export namespace mstudio::project_catalog {
-inline constexpr std::string_view listing{carried::listing + 22, 8812};
+inline constexpr std::string_view listing{carried::listing + 22, 9063};
 }  // namespace mstudio::project_catalog

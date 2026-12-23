@@ -71,7 +71,7 @@ static UTest cases{"mstudio.part document", [] {
   ]
 })";
         const std::string said = problems_of(text);
-        for (const std::string_view wanted : {"/$format: ", "/colour: `colour` is no member of a part", "/steps/0/how: `add` is no way of combining", "/steps/0/sketch/elements/0/at: a place is [x, y]",
+        for (const std::string_view wanted : {"/$format: ", "/colour: a part has no key `colour`", "/steps/0/how: `add` is no way of combining", "/steps/0/sketch/elements/0/at: a place is [x, y]",
                                               "/steps/0/sketch/elements/1/id: 1 is the number of another", "/steps/0/sketch/elements/2/of/1: 7 is not a point", "/steps/0/sketch/elements/3/kind: `spline`",
                                               "/steps/0/sketch/constraints/0/relation: `level` is no relation", "/steps/0/sketch/constraints/1/value: a horizontal takes no value",
                                               "/steps/0/sketch/constraints/2/of/1: there is no element 9", "/steps/0/sketch/constraints/2/value: there is no parameter `gap`", "/steps/1/region/path: at byte",

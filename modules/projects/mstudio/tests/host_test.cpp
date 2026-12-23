@@ -4,6 +4,7 @@
 // requirements checked, a circle broken; a plugin for another workbench refused with the way out; a script changed
 // and reloaded, served at once; a project's declared domains activating the plugins that serve them.
 import std;
+import mlibs.json;
 import mstudio;
 import meng.agent.cts;
 import meng.agent.control;
@@ -47,7 +48,7 @@ static UTest cases{"mstudio.host", [] {
         mstudio::PluginHost host;
         const auto problems = host.discover(plugins);
         expect(host.find("notes") != nullptr && host.find("greedy") != nullptr && host.find("broken") == nullptr);
-        expect(std::ranges::any_of(problems, [](const mstudio::Problem& problem) { return problem.pointer == "/plugin/version" && problem.text.contains("broken"); }))
+        expect(std::ranges::any_of(problems, [](const mlibs::json::Problem& problem) { return problem.at == "/plugin/version" && problem.message.contains("broken"); }))
             << mstudio::to_text(problems);
         expect(host.find("notes")->state == mstudio::PluginState::found && host.find("notes")->code != 0);
     };

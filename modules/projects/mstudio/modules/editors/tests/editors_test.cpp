@@ -280,6 +280,24 @@ static UTest cases{"mstudio.editors", [] {
         desk.headless.settle();
         expect(desk.bounds("source.outline.text").width > 0);
         expect(desk.studio->sources().contains("poster.json"));
+        // Changed, the line that is another is marked, for a moment (on the clock of the window that serves the studio).
+        desk.studio->serve(desk.headless.runtime());
+        const auto marked = [&] {
+            const omui::Value value = desk.headless.runtime().semantic_node(desk.node("source.outline.text")).value;
+            return value.get("marked") ? value.get("marked")->json() : std::string();
+        };
+        desk.headless.settle();
+        expect(marked().empty()) << "nothing changed yet: " << marked();
+        expect(desk.studio->ask(R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#3366ff"})").done);
+        desk.studio->refresh();
+        // (A frame or two: `settle` would wait out the mark's moment.)
+        desk.headless.step();
+        desk.headless.step();
+        expect(!marked().empty()) << "the line written";
+        desk.headless.step({}, desk.headless.runtime().now() + omui::seconds(4.5));
+        desk.headless.settle();
+        expect(marked().empty()) << "and then no more: " << marked();
+        desk.studio->unserve();
     };
 
     test("governed: the status bar's level, a request waiting answered from the participants, history reviewed, activity with its basis") = [] {
@@ -502,6 +520,8 @@ static UTest cases{"mstudio.editors", [] {
                                                                        .changes = rule.changes, .claims = rule.claims, .clock = rule.clock, .presence = desk.workbench.governance().presence,
                                                                        .approvals = rule.approvals, .levels = rule.levels});
         std::string answered;
+        desk.headless.settle();
+        const auto alone = desk.bounds("preview.preview");  // the picture, nobody else there yet
         helper.request(R"({"op":"select","subject":"poster","at":["sky/sun"]})", [&](std::string_view record) { answered += record; });
         helper.request(R"({"op":"claim","subject":"poster","at":"ground/house","property":"fill","intent":"a warmer roof"})", [&](std::string_view record) { answered += record; });
         expect(answered.find("\"exitCode\":0") != std::string::npos && !answered.contains("\"kind\":\"error\"")) << answered;
@@ -517,8 +537,10 @@ static UTest cases{"mstudio.editors", [] {
         expect(said("outline.outline.ground.house.marks") == "helper holds fill · a warmer roof") << said("outline.outline.ground.house.marks");
         expect(desk.bounds("outline.outline.sky.sun.marks").width > 0 && desk.bounds("outline.outline.ground.house.marks").width > 0) << "drawn beside their rows";
         expect(said("outline.outline.sky.marks").empty() || said("outline.outline.sky.marks") == "(none)") << "nobody at the sky itself";
-        // Above the preview, everyone inside what it shows (the poster: all of it).
+        // Beside the preview's controls, everyone inside what it shows (the poster: all of it); the picture has not moved.
         expect(said("preview.preview.marks") == "helper has this selected; helper holds fill · a warmer roof") << said("preview.preview.marks");
+        const auto joined = desk.bounds("preview.preview");
+        expect(alone.height > 0 && joined.y == alone.y && joined.height == alone.height) << alone.y << " " << alone.height << " then " << joined.y << " " << joined.height;
         // The person's own selection is not marked: they know where they are.
         expect(desk.press("outline.outline.ground"));
         desk.studio->refresh();

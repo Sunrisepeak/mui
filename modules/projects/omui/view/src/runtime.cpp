@@ -1154,6 +1154,9 @@ void Runtime::request_frame() { impl_->frame_requested = true; }
 void Runtime::scroll_into_view(NodeId node) {
     if (impl_->alive(node)) (void)impl_->perform(node, "scroll_into_view", {}, true);
 }
+void Runtime::scroll_into_view(NodeId node, const Rect& part) {
+    if (impl_->alive(node)) impl_->reveal(node, false, part);
+}
 std::vector<TextLineBox> text_line_boxes(const mlibs::text::Paragraph& paragraph, Point origin) {
     std::vector<TextLineBox> out;
     out.reserve(paragraph.lines().size());

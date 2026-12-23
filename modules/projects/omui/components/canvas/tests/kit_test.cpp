@@ -132,7 +132,7 @@ constexpr std::string_view misspelt = R"json({"$format": "behavior@1", "behavior
 }}})json";
 
 bool mentions(const world::BehaviorProblems& ps, int line, std::string_view text) {
-    return std::ranges::any_of(ps, [&](const world::BehaviorProblem& p) { return p.line == line && (p.message + " " + p.hint).contains(text); });
+    return std::ranges::any_of(ps, [&](const mlibs::json::Problem& p) { return p.line == static_cast<std::size_t>(line) && (p.message + " " + p.hint).contains(text); });
 }
 
 // A deterministic generator (the same fuzz everywhere).

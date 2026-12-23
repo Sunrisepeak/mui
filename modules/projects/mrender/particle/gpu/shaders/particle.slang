@@ -60,14 +60,22 @@ struct Seen {
 };
 [[vk::binding(0, 1)]] ConstantBuffer<Seen> seen : register(b0, space1);
 
-// The reference's `at_of`, its place.
-float3 place_at(VIn one, float at) {
+// The reference's `at_of`: how far it is from one it is known at to the next, and whether it was put there in either half;
+// then its place.
+float2 part_at(VIn one, float at) {
+    const float off = -of(seen.view, float4(one.at, 1)).z, put = off > 0 ? seen.moment.w * seen.frame.x / seen.frame.z * off : 1e30;
+    const float before = length(one.at - one.first_at), after = length(one.last_at - one.at);
+    const bool at_once = before > put ? after * 4 < before : (after > put && before * 4 < after), begun = at < 0.5;
+    const float part = begun ? at * 2 : at * 2 - 1;
+    return float2(at_once && begun == (before > after) ? (part < 0.5 ? 0.0 : 1.0) : part, at_once ? 1.0 : 0.0);
+}
+float3 place_at(VIn one, float at, float2 known) {
     const bool begun = at < 0.5;
     const float3 from = begun ? one.first_at : one.at, to = begun ? one.at : one.last_at;
-    const float part = begun ? at * 2 : at * 2 - 1;
+    const float part = known.x;
     const float3 bend = one.first_at + one.last_at - one.at * 2;
     const float gone = length(one.at - one.first_at) + length(one.last_at - one.at), bent = length(bend);
-    const float whole = gone > 0 ? 1 - bent * bent / (gone * gone) : 0;
+    const float whole = gone > 0 && known.y < 0.5 ? 1 - bent * bent / (gone * gone) : 0;
     return from + (to - from) * part - bend * (part * (1 - part) * 0.5 * whole);
 }
 
@@ -85,14 +93,16 @@ VOut particle_vs(VIn one, uint corner : SV_VertexID) {
     static const float2 corners[6] = { float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, -1), float2(1, 1), float2(-1, 1) };
     VOut made;
     made.clip = float4(2, 2, 2, 1);  // off the picture, unless there is something of it in front of the eye
-    const float at = seen.moment.x, part = at < 0.5 ? at * 2 : at * 2 - 1;
+    const float at = seen.moment.x;
+    const float2 known = part_at(one, at);
+    const float part = known.x;
     const bool begun = at < 0.5;
     const float size = lerp(begun ? one.first_size : one.size, begun ? one.size : one.last_size, part);
     const float turn = lerp(begun ? one.first_turn : one.turn, begun ? one.turn : one.last_turn, part);
     const float4 colour = lerp(begun ? one.first_colour : one.colour, begun ? one.colour : one.last_colour, part);
-    const float3 now = of(seen.view, float4(place_at(one, at), 1)).xyz;
+    const float3 now = of(seen.view, float4(place_at(one, at, known), 1)).xyz;
     made.now = float4(now, size * 0.5);
-    made.way = laid_along(now, of(seen.view_before, float4(place_at(one, seen.moment.y), 1)).xyz, size);
+    made.way = laid_along(now, of(seen.view_before, float4(place_at(one, seen.moment.y, part_at(one, seen.moment.y)), 1)).xyz, size);
     made.colour = colour / made.way.w;
     made.turned = float2(cos(turn), sin(turn));
     // From the first of them to the last, as much of that as is in front of the eye.

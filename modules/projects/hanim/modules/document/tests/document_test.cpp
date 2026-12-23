@@ -181,6 +181,14 @@ UTest cases{"hanim.document", [] {
             << document::to_text(read.error());
     };
 
+    "a text that is not JSON is said at the line and column it breaks at"_test = [] {
+        const auto broken = document::read("{\"version\": 1,\n  \"objects\": [}\n}", {});
+        expect(fatal(!broken.has_value()));
+        expect(eq(document::to_text(broken.error()), std::string("line 2, column 15: the JSON breaks here")));
+        const auto cut = document::read("{\"version\": 1", {});
+        expect(!cut && eq(document::to_text(cut.error()), std::string("line 1, column 14: the JSON breaks here")));
+    };
+
     "steps one inside another without end are refused at their place, not run out of stack"_test = [] {
         const auto times = [](std::string_view piece, int count) {
             std::string out;

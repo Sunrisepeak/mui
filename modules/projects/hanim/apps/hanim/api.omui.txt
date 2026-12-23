@@ -172,8 +172,10 @@ namespace hanim::studio {
       float scale = 1;
       bool objects = false;
       bool sharp = false;
+      mlibs::rhi::Device* device = nullptr;
     };
     [[nodiscard]] std::expected<void, Problems> render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing);
+    [[nodiscard]] std::expected<void, Problems> draw(seconds time, mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height, bool sharp = false);
     [[nodiscard]] std::optional<std::size_t> object_at(int x, int y, int width) const;
     struct WorldHit {
       std::string node;
@@ -213,7 +215,6 @@ namespace hanim::studio {
       std::vector<std::string> unfitted;
     };
     [[nodiscard]] std::expected<std::vector<CharacterState>, Problems> characters(seconds time);
-    [[nodiscard]] std::expected<void, Problems> draw_world(seconds time, mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height);
   };
   class Documents final : public meng::agent::DesignSubject {
     Documents();
@@ -243,7 +244,8 @@ namespace hanim::studio {
       const mrender::DisplayList* list = nullptr;
       float width = 0, height = 0;
       mrender::Color background;
-      std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height)> world;
+      bool sharp = false;
+      std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height)> world;
     };
     [[nodiscard]] std::expected<Drawn, std::string> drawn(std::string_view of, double time);
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
@@ -258,6 +260,22 @@ namespace hanim::studio {
     void flush();
     struct Held;
   };
+  class Frames {
+    struct Asked {
+      std::vector<double> times;
+      float scale = 1;
+      mlibs::rhi::SharedDevice* device = nullptr;
+      std::function<std::expected<void, Problems>(Studio& stage, std::size_t index, const mrender::raster::Surface& picture)> then = {…};
+    };
+    Frames(Studio stage, Asked asked);
+    ~Frames();
+    Frames(const Frames&) = delete;
+    Frames& operator=(const Frames&) = delete;
+    void begin(std::size_t index);
+    [[nodiscard]] std::expected<const mrender::raster::Surface*, Problems> frame(std::size_t index);
+    [[nodiscard]] std::expected<void, Problems> all();
+    [[nodiscard]] Studio& stage() noexcept;
+  };
 }
 == hanim.studio:catalog
 namespace hanim::studio {
@@ -271,7 +289,7 @@ namespace hanim::studio {
   inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_document_key{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_document_vary{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_document_export{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 10> parameters_document_render{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 11> parameters_document_render{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_document_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_document_insert{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_document_remove{…};

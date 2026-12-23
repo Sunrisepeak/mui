@@ -34,7 +34,7 @@ mlibs.expr  = { path = "../expr" }   # a condition's predicate: mlibs.expr's Pro
 json = { sources = ["src/json/*.cppm", "src/json/*.cpp"] }
 
 [feature-deps.json]
-mlibs.json = { path = "../json" }
+mlibs.json = { path = "../json", features = ["reader"] }
 
 [test]
 features = ["json"]  # tests/json_test.cpp

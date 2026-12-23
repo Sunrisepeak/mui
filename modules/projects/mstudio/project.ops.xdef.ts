@@ -26,15 +26,15 @@ export default defineOps({
     {
       name: "project.edit",
       effect: "reversible",
-      summary: "Puts texts in as sources of the project's domains, several at once: each domain reads its own whole, and one that refuses leaves every domain as it was. A source not named stays as it is",
+      summary: "Edits the sources of the project's domains, several at once: a whole text put in, or one stretch of a text changed; each domain reads its own whole, and one that refuses leaves every domain as it was. A source not named stays as it is; the answer names the lines changed",
       params: [
-        { name: "texts", type: "json", doc: "path → its whole new text, the path under its subject's name (document/welcome.animation.xdef.json); null takes the source out" },
+        { name: "texts", type: "json", doc: "path → {\"find\": …, \"put\": …}, one stretch of its text put anew (`find` is in it exactly once; its line breaks are kept), or its whole new text (a new source), or null to take it out; the path is under its subject's name (document/src/stage.ts)" },
         { name: "expects", type: "json", doc: "path → the hash its text has now, as an earlier answer gave it (null: it is not there); one that is another by now refuses the whole as a conflict", optional: true },
       ],
       result: "json",
       cost: "bounded",
       undo: "the answer's `undo`: project.edit with the texts there were, expecting those put in",
-      examples: [{ op: "project.edit", texts: { "document/welcome.animation.xdef.json": "{ … }" } }],
+      examples: [{ op: "project.edit", texts: { "document/src/stage.ts": { find: "index < 3 ? \"#ff7a08\"", put: "index < 3 ? \"#1f7bff\"" } } }],
     },
     {
       name: "project.history",

@@ -100,7 +100,8 @@ std::vector<Placed> placed_of(std::span<const Batch> batches, const scene::View&
         const bool goes = batch.first.size() == batch.particles.size() && batch.last.size() == batch.particles.size();
         run.placed.reserve(run.count);
         for (std::uint32_t index = run.from; index < run.from + run.count; ++index) {
-            const auto then = [&](float at) { return goes ? at_of(batch.first[index], batch.particles[index], batch.last[index], at) : batch.particles[index]; };
+            const float put = goes ? put_from(-math::point(view.view, batch.particles[index].at).z, view.projection, width, height) : 0;
+            const auto then = [&](float at) { return goes ? at_of(batch.first[index], batch.particles[index], batch.last[index], at, put) : batch.particles[index]; };
             const Particle one = then(moment ? moment->at : 0.5f);
             if (!(one.size > 0)) continue;
             const Vec3 now = math::point(view.view, one.at);
@@ -188,18 +189,26 @@ mesh::Texture::Seen whole_of(const Batch& batch) noexcept {
     return batch.sprite->seen_at({0.5f, 0.5f}, static_cast<float>(std::max(batch.sprite->width, batch.sprite->height)));  // its smallest size: the mean
 }
 
-Particle at_of(const Particle& first, const Particle& middle, const Particle& last, float at) noexcept {
+float put_from(float off, const Mat4& projection, int width, int height) noexcept {
+    const float tall = std::abs(projection.at(1, 1)) * static_cast<float>(height) * 0.5f;  // pixels, of a unit seen from a unit off
+    return off > 0 && tall > 0 ? put_there * static_cast<float>(width) / tall * off : std::numeric_limits<float>::max();
+}
+
+Particle at_of(const Particle& first, const Particle& middle, const Particle& last, float at, float put) noexcept {
     const bool begun = at < 0.5f;
     const Particle& from = begun ? first : middle;
     const Particle& to = begun ? middle : last;
-    const float part = begun ? at * 2 : at * 2 - 1;
+    float part = begun ? at * 2 : at * 2 - 1;
     Particle out = from;
+    const float before = math::length(middle.at - first.at), after = math::length(last.at - middle.at);
+    const bool  at_once = before > put ? after * 4 < before : after > put && before * 4 < after;  // in the longer of the two
+    if (at_once && begun == (before > after)) part = part < 0.5f ? 0.0f : 1.0f;
     // A curve of the second degree through the three is off the straight way from one to the next by its bend · part (1 − part) / 2.
     // Taken whole while the bend is small beside the way itself, and not at all where all of the way is on one side of the
     // middle: one that sets out then does not first go back.
     const Vec3  bend = first.at + last.at - middle.at * 2;
-    const float gone = math::length(middle.at - first.at) + math::length(last.at - middle.at), bent = math::length(bend);
-    const float whole = gone > 0 ? 1 - bent * bent / (gone * gone) : 0;
+    const float gone = before + after, bent = math::length(bend);
+    const float whole = gone > 0 && !at_once ? 1 - bent * bent / (gone * gone) : 0;
     out.at = from.at + (to.at - from.at) * part - bend * (part * (1 - part) * 0.5f * whole);
     out.size = from.size + (to.size - from.size) * part, out.turn = from.turn + (to.turn - from.turn) * part;
     out.colour = {from.colour.x + (to.colour.x - from.colour.x) * part, from.colour.y + (to.colour.y - from.colour.y) * part, from.colour.z + (to.colour.z - from.colour.z) * part,

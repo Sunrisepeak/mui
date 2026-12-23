@@ -200,6 +200,36 @@ export default defineActs({ "poster.set": { pieces: [{ draw: "ring", lasts: -1 }
         expect(!refused.done && refused.text.contains("/nonsense")) << refused.text;
     };
 
+    test("a role given here is on its holder's marks: the role's mark is what the window shows, and an address says it") = [] {
+        Window given("role", {}), bare("no-role", {});
+        for (Window* window : {&given, &bare}) {
+            omui::Runtime& runtime = window->headless.runtime();
+            omui::Theme theme = runtime.theme();
+            for (const std::string_view part : {"pointer", "selection"}) {
+                omui::MarkStyle style = theme.mark(part);
+                style.color = "#ff00ff", style.width = 4;
+                theme.marks.insert_or_assign(std::format("{}@reviewer", part), std::move(style));
+            }
+            runtime.set_theme(std::move(theme));
+            expect(window->studio->ask(R"({"op":"workbench.role.define","role":{"$format":"role@1","role":{"name":"reviewer","doc":"looks at what agents changed","level":"observe"}}})").done);
+        }
+        expect(given.studio->ask(R"({"op":"workbench.role.set","participant":"agent:helper","role":"reviewer"})").done);
+        for (Window* window : {&given, &bare}) {
+            omui::Runtime& runtime = window->headless.runtime();
+            const agent::Target sun{"poster", "sky/sun"};
+            runtime.kernel_books().presence->point("agent:helper", agent::Pointed{.target = sun, .place = {}, .time = {}, .doing = {}}, runtime.now().count());
+            runtime.kernel_books().presence->select("agent:helper", {sun}, runtime.now().count());
+            window->studio->refresh();
+            window->headless.settle();
+        }
+        const auto held = given.studio->presence_at("sky/sun"), none = bare.studio->presence_at("sky/sun");
+        expect(fatal(!held.empty() && held.size() == none.size())) << held.size() << none.size();
+        expect(std::ranges::all_of(held, [](const omui::ParticipantMark& mark) { return mark.role == "reviewer"; }));
+        expect(std::ranges::all_of(none, [](const omui::ParticipantMark& mark) { return mark.role.empty(); }));
+        expect(given.picture() != bare.picture()) << "the role's mark is not the one drawn";
+        expect(given.headless.save_png(scratch() / "role.png").has_value() && bare.headless.save_png(scratch() / "no-role.png").has_value());
+    };
+
     test("shown off, the window is byte for byte the one without the layer; turned on again it is seen") = [] {
         Window off("off", {}), without("without", {.layer = false});
         off.person("participants.shown", R"("off")");

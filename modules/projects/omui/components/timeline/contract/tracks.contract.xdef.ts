@@ -10,7 +10,11 @@ export default defineContract({
     spec: "0.1",
     doc: "Rows of clips over time with markers, a playhead and where others are: each gesture, key and action told as one event, for the owner of the data to carry out.",
     props: {
-      rows: { type: "any", default: [], doc: "[{ id, label?, kind?, muted? }]: what is drawn in one line across, in order, with nothing on it too." },
+      rows: {
+        type: "any",
+        default: [],
+        doc: "[{ id, label?, kind?, muted?, icon? }]: what is drawn in one line across, in order, with nothing on it too; `icon`, by the style's name for it, at its head.",
+      },
       spans: {
         type: "any",
         default: [],
@@ -25,6 +29,7 @@ export default defineContract({
       selected: { type: "any", default: [], bindable: true, doc: "The chosen spans' ids." },
       time: { type: "f64", default: 0, bindable: true, doc: "The playhead, in seconds." },
       start: { type: "f64", default: 0, bindable: true, doc: "The time at the left edge of the rows, in seconds." },
+      row_height: { type: "f64", default: 46, doc: "A row's height." },
       zoom: { type: "f64", default: 120, bindable: true, doc: "Pixels a second." },
       rate: { type: "f64", default: 30, doc: "Frames a second: what is dragged goes to a frame, or to a nearby end, marker or the playhead; Ctrl (Cmd) held: free." },
       disabled: { type: "bool", default: false, doc: "Shown, not edited." },

@@ -93,6 +93,16 @@ void advance(Clip& c, Flicks by) {
     for (Property& p : c.properties) p.keys = shifted(p.keys, by);
 }
 
+// A property's keys over `factor` times the clip's own time.
+hanim::Track<double> scaled(const hanim::Track<double>& keys, double factor) {
+    hanim::Track<double> out;
+    for (const auto& k : keys.keys()) {
+        if (k.hold) out.hold(k.time * factor, k.value);
+        else out.key(k.time * factor, k.value, k.ease);
+    }
+    return out;
+}
+
 std::string when(Flicks t) { return std::format("{}s", to_seconds(t)); }
 
 }  // namespace
@@ -169,6 +179,22 @@ std::expected<Change, EditFailure> trim(const Timeline& timeline, std::size_t tr
     t.fade.in = std::min(t.fade.in, length);
     t.fade.out = std::min(t.fade.out, length - t.fade.in);
     return Change{std::format("trim `{}` to {}–{}", t.name, when(at), when(at + length)), {{Step::Kind::replace, track, index, std::move(t)}}};
+}
+
+std::expected<Change, EditFailure> stretch(const Timeline& timeline, std::size_t track, std::size_t index, Flicks at, Flicks length) {
+    auto c = clip_of(timeline, track, index);
+    if (!c) return std::unexpected(c.error());
+    Clip s = **c;
+    if (length <= 0) return std::unexpected(EditFailure{EditError::no_length, std::format("clip `{}` has no length", s.name)});
+    const double factor = static_cast<double>(length) / static_cast<double>(s.length);
+    const auto by = [factor](Flicks t) { return static_cast<Flicks>(std::llround(static_cast<double>(t) * factor)); };
+    s.speed /= factor;
+    s.at = at;
+    s.length = length;
+    s.fade.in = std::min(by(s.fade.in), length);
+    s.fade.out = std::min(by(s.fade.out), length - s.fade.in);
+    for (Property& p : s.properties) p.keys = scaled(p.keys, factor);
+    return Change{std::format("stretch `{}` to {}–{}", s.name, when(at), when(at + length)), {{Step::Kind::replace, track, index, std::move(s)}}};
 }
 
 std::expected<Change, EditFailure> set_keys(const Timeline& timeline, std::size_t track, std::size_t index, std::string_view property, hanim::Track<double> keys) {

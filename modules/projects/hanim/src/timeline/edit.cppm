@@ -61,6 +61,9 @@ struct Change {
 // a clip's ends moved: it starts at `at` and lasts `length`, the same source
 // staying under the same time (its `in` and its keys follow its start);
 [[nodiscard]] std::expected<Change, EditFailure> trim(const Timeline& timeline, std::size_t track, std::size_t index, Flicks at, Flicks length);
+// a clip made to start at `at` and last `length` with all it holds faster or slower: its speed, fades and keys
+// scaled, the same part of its source played;
+[[nodiscard]] std::expected<Change, EditFailure> stretch(const Timeline& timeline, std::size_t track, std::size_t index, Flicks at, Flicks length);
 // a clip cut in two at `at`: the second half goes on from where the first stopped;
 [[nodiscard]] std::expected<Change, EditFailure> split(const Timeline& timeline, std::size_t track, std::size_t index, Flicks at);
 // a clip's property keyed anew over the clip's own time: its keys replaced, the property added when the clip had

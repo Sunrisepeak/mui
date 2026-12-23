@@ -54,10 +54,10 @@ export default defineOps({
       name: "animation.timeline.choose",
       effect: "reversible",
       summary: "Chooses the clip whose curves and properties the designer shows (empty: none)",
-      params: [{ name: "clip", type: "string", doc: "a clip's address, as the `timeline` subject's tree has it (`promo/0/1`)" }],
+      params: [{ name: "clip", type: "string", doc: "a clip's address, as the `timeline` subject's tree has it (`promo/picture/fight`)" }],
       result: "json",
       undo: "the same operation with the clip chosen before (its answer's `undo`)",
-      examples: [{ op: "animation.timeline.choose", clip: "promo/0/1" }],
+      examples: [{ op: "animation.timeline.choose", clip: "promo/picture/fight" }],
     },
     {
       name: "animation.timeline.snap",
@@ -76,7 +76,7 @@ export default defineOps({
       doc: "`animation.timeline.clips` gives a row a clip, with its address, start and end; `animation.timeline.choose` shows one, and `animation.timeline.curves` its keys. A clip is moved by the document's own `timeline.edit`, on the grid `animation.timeline.snap` sets.",
       steps: [
         { op: "animation.timeline.clips", of: "promo", time: 1 },
-        { op: "animation.timeline.choose", clip: "promo/0/1" },
+        { op: "animation.timeline.choose", clip: "promo/picture/fight" },
         { op: "animation.timeline.curves", of: "promo" },
         { op: "animation.timeline.snap", frames: 5 },
       ],

@@ -319,6 +319,7 @@ omui::Element preview(Studio& studio, const Area& area) {
     struct Run {
         bool playing = false;
         double from = 0, started = 0, length = 0;
+        double stated = 0;  // the area's moment as the run last read it: moved meanwhile, the run goes from there
         omui::Services* services = nullptr;
         omui::NodeId node{};
         std::uint64_t timer = 0;
@@ -331,12 +332,14 @@ omui::Element preview(Studio& studio, const Area& area) {
     // A frame's step of the run: the clock moved, the picture drawn again, the next step asked for while it plays — an
     // ambient timer, as a caret's blink: the window wakes for it, a run waiting for the window to settle does not.
     auto tick = std::make_shared<std::function<void()>>();
-    *tick = [run, clock, weak = std::weak_ptr<std::function<void()>>(tick)] {
+    *tick = [&studio, of, run, clock, stated, weak = std::weak_ptr<std::function<void()>>(tick)] {
         run->timer = 0;
         if (!run->playing || !run->services) return;
+        if (const double now = stated(); now != run->stated) run->stated = now, run->from = now, run->started = run->services->now().count();
         const double elapsed = run->services->now().count() - run->started;
         const double at = run->length > 0 ? std::fmod(run->from + elapsed, run->length) : run->from + elapsed;
         clock.set(at);
+        studio.running.set(Studio::Running{of, at, run});
         if (run->node) run->services->invalidate_paint(run->node);
         if (auto next = weak.lock()) run->timer = run->services->ambient_after(omui::seconds(1.0 / 60.0), *next);
     };
@@ -346,7 +349,7 @@ omui::Element preview(Studio& studio, const Area& area) {
                                                   "time");
         const double length = timed ? timed->root()["duration"].number().value_or(0) : 0;
         run->length = timed && timed->root()["ends"].boolean().value_or(false) ? length : 0;
-        run->from = from, run->started = run->services->now().count(), run->playing = true;
+        run->from = from, run->started = run->services->now().count(), run->playing = true, run->stated = stated();
         clock.set(from);
         playing.set(true);
         if (!run->timer) (*tick)();
@@ -358,6 +361,7 @@ omui::Element preview(Studio& studio, const Area& area) {
         run->timer = 0;
         playing.set(false);
         keep(studio, area_id, "time", std::format("{}", clock.peek()));
+        studio.running.set(std::nullopt);
     };
     // Where it looks: the area's, but while a hand moves it — then one request, once the hand rests.
     struct Look {

@@ -171,6 +171,15 @@ public:
     omui::Signal<std::uint64_t> state = omui::signal<std::uint64_t>(0);
     // Told once what was drawn for speed (`Drawing::sharp`, a picture read while the design changed) can be had whole.
     omui::Signal<std::uint64_t> settled = omui::signal<std::uint64_t>(0);
+    // A document a preview plays (run mode) and the moment it is at: a time editor's playhead follows it while the
+    // preview that plays it is there.
+    struct Running {
+        std::string document;
+        double time = 0;
+        std::weak_ptr<const void> player;
+        bool operator==(const Running& other) const { return document == other.document && time == other.time; }
+    };
+    omui::Signal<std::optional<Running>> running = omui::signal<std::optional<Running>>(std::nullopt);
     // The plugins' states and code, hashed together: what a plugin's view follows (enabled, disabled, reloaded).
     omui::Signal<std::uint64_t> plugins = omui::signal<std::uint64_t>(0);
     // Every domain's state, hashed together: what a view of another subject than the designed domain follows (assets).

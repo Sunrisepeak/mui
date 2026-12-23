@@ -242,6 +242,17 @@ UTest cases{"ui.graph", [] {
         expect(e.editor().model().node("hover") == nullptr && e.editor().model().edges.size() == 1) << "taken out with its two edges";
     };
 
+    "a node a person is dragging is held, the others are not: an agent moves another meanwhile"_test = [] {
+        Editor e;
+        const Point from = *e.editor().position_of("node.hover");
+        e.h.step({pointer(from, PointerKind::down), pointer({from.x + 30, from.y + 10}, PointerKind::move)});
+        expect(e.act("main/node.split", "move_to", Value{}.set("x", 40).set("y", 300))) << e.failure("main/node.split", "move_to", Value{}.set("x", 40).set("y", 300));
+        const std::string held = e.failure("main/node.hover", "move_to", Value{}.set("x", 0).set("y", 0));
+        expect(held.contains("is dragging")) << held;
+        e.h.step({pointer({from.x + 30, from.y + 10}, PointerKind::up)});
+        expect(e.act("main/node.hover", "move_to", Value{}.set("x", 300).set("y", 40))) << "let go, it is anyone's";
+    };
+
     "items: each node and edge with its role, its name, its actions; a screen reader reads them"_test = [] {
         Editor e;
         const auto hover = e.node("main/node.hover");
@@ -324,7 +335,7 @@ UTest cases{"ui.graph", [] {
                                         std::tuple{std::numeric_limits<double>::quiet_NaN(), 0.0, 1.0}}) {
             Editor e;
             e.editor().props.x = x, e.editor().props.y = y, e.editor().props.zoom = zoom;
-            e.editor().changed();
+            e.h.runtime().invalidate_paint(e.h.runtime().find("main"));
             e.h.step();
             (void)e.pixels();
             expect(e.h.tree().node("main").has_value());

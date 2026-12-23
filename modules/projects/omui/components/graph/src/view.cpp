@@ -31,6 +31,7 @@ graph::Direction GraphEditor::direction() const noexcept { return props.flow == 
 
 void GraphEditor::read() {
     extent_.reset();
+    ++revision_;
     problem_.clear();
     drag_ = {};
     auto read_graph = graph::read(props.graph);
@@ -131,7 +132,17 @@ std::optional<Point> GraphEditor::position_of(std::string_view address) const {
     }
     const graph::Edge* edge = g.edge(parsed->id);
     if (!edge) return std::nullopt;
-    return screen_of(graph::route_of(g, *edge, direction()).middle());
+    return screen_of(routes()[static_cast<std::size_t>(edge - g.edges.data())].middle());
+}
+
+const std::vector<graph::Route>& GraphEditor::routes() const {
+    const graph::Graph& g = shown();
+    if (routes_.of != &g || routes_.revision != revision_ || routes_.direction != direction()) {
+        routes_ = {.of = &g, .revision = revision_, .direction = direction(), .by_edge = {}};
+        routes_.by_edge.reserve(g.edges.size());
+        for (const graph::Edge& edge : g.edges) routes_.by_edge.push_back(graph::route_of(g, edge, direction()));
+    }
+    return routes_.by_edge;
 }
 
 GraphEditor::Hit GraphEditor::hit(Point at) const {
@@ -157,8 +168,9 @@ GraphEditor::Hit GraphEditor::hit(Point at) const {
     const double reach = hit_edge / camera().zoom;
     std::optional<Hit> best;
     double nearest = reach;
-    for (const graph::Edge& edge : g.edges)
-        if (const double away = graph::distance_to(graph::route_of(g, edge, direction()), point); away <= nearest) nearest = away, best = Hit{Hit::Kind::edge, edge.id, {}, false};
+    const std::vector<graph::Route>& route = routes();
+    for (std::size_t index = 0; index < g.edges.size(); ++index)
+        if (const double away = graph::distance_to(route[index], point); away <= nearest) nearest = away, best = Hit{Hit::Kind::edge, g.edges[index].id, {}, false};
     return best.value_or(Hit{});
 }
 
@@ -205,8 +217,10 @@ void GraphEditor::paint(PaintContext& ctx) const {
     const Hit& under = drag_.connecting ? drag_.over : hovered_;
     const auto is_under = [&](Hit::Kind kind, std::string_view id) { return under.kind == kind && under.id == id; };
     // Edges under the nodes: each along its path, an arrowhead at its end, its label beside its middle.
-    for (const graph::Edge& edge : g.edges) {
-        const graph::Route route = graph::route_of(g, edge, direction());
+    const std::vector<graph::Route>& found = routes();
+    for (std::size_t index = 0; index < g.edges.size(); ++index) {
+        const graph::Edge& edge = g.edges[index];
+        const graph::Route& route = found[index];
         if (!route.count) continue;
         const bool on = is_chosen(Address::Kind::edge, edge.id), over = is_under(Hit::Kind::edge, edge.id);
         const Color colour = on ? accent : over ? ink : muted;
@@ -381,7 +395,7 @@ bool GraphEditor::on_event(EventContext& ctx, const InputEvent& e) {
                 drag_.moving = true;
                 drag_.node = found.id;
                 drag_.grab = {pressed.x - node_found->at.x, pressed.y - node_found->at.y};
-                preview_ = graph_;
+                preview_ = graph_, ++revision_;
                 services().capture_pointer(node());
             }
         }
@@ -398,7 +412,7 @@ bool GraphEditor::on_event(EventContext& ctx, const InputEvent& e) {
         } else if (drag_.moving) {
             const Vec pointed = graph_at(at);
             const bool snapped = !pointer->mods.has(primary_modifier());
-            preview_ = graph_;
+            preview_ = graph_, ++revision_;
             graph::Node& moving = *preview_.node(drag_.node);
             moving.at = {pointed.x - drag_.grab.x, pointed.y - drag_.grab.y};
             if (snapped) moving.at = {graph::snap(moving.at.x, props.snap), graph::snap(moving.at.y, props.snap)};
@@ -427,7 +441,7 @@ bool GraphEditor::on_event(EventContext& ctx, const InputEvent& e) {
                 (void)services().perform(node(), "connect", Value{}.set("from", graph::end_text(from)).set("to", graph::end_text(to)).set("label", ""));
             }
         }
-        preview_ = {};
+        preview_ = {}, ++revision_;
         changed();
         ctx.handled = true;
         return true;
@@ -511,6 +525,11 @@ std::optional<spec::SemanticNode> GraphEditor::virtual_item(std::string_view pat
     if (!address) return std::nullopt;
     if (address->kind == Address::Kind::node ? !graph_.node(address->id) : !graph_.edge(address->id)) return std::nullopt;
     return item_node(path, *address);
+}
+
+std::vector<std::string> GraphEditor::held_items() const {
+    if (!drag_.moving && !drag_.connecting) return {};  // a pan moves the camera, no item
+    return {graph::address_of({graph::Address::Kind::node, drag_.node})};
 }
 
 ActResult GraphEditor::act_item(ActContext& ctx, std::string_view key, std::string_view action) {

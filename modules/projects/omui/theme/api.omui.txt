@@ -47,6 +47,7 @@ namespace omui::theme {
     std::map<std::string, ShadowToken, std::less<>> shadows;
     std::map<std::string, Transition, std::less<>> motion;
     std::map<std::string, MarkPatch, std::less<>> marks;
+    std::map<std::string, IconStyle, std::less<>> icons;
     Value acts;
   };
   [[nodiscard]] std::expected<std::vector<Layer>, Diagnostics> read(std::string_view source, std::string_view file);
@@ -108,6 +109,11 @@ namespace omui::themes {
 == omui.theme.default_theme:default_theme
 namespace omui::themes {
   inline constexpr std::string_view default_theme = R"…";
+}
+== omui.theme.neutral
+export import :neutral_theme;
+namespace omui::themes {
+  std::expected<void, theme::Diagnostics> add_neutral();
 }
 == omui.theme.styles
 export import :glass_style;

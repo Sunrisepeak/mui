@@ -57,6 +57,7 @@ namespace mstudio::editors {
     omui::Signal<std::uint64_t> domains = omui::signal<std::uint64_t>(0);
     omui::Signal<std::string> policy = omui::signal<std::string>("");
     omui::Signal<std::optional<Unsaved>> unsaved = omui::signal<std::optional<Unsaved>>(std::nullopt);
+    omui::Signal<bool> unsaved_stands = omui::signal(false);
     omui::Signal<std::string> followed = omui::signal<std::string>("");
     omui::Signal<std::vector<omui::ParticipantMark>> presence = omui::signal<std::vector<omui::ParticipantMark>>({…});
     omui::Signal<std::uint64_t> remarks = omui::signal<std::uint64_t>(0);
@@ -70,6 +71,18 @@ namespace mstudio::editors {
     void shows_in(omui::Runtime* runtime, std::filesystem::path project = {…});
     [[nodiscard]] const std::vector<std::string>& left_out_of_acts() const noexcept;
     omui::Signal<std::uint64_t> presented = omui::signal<std::uint64_t>(0);
+    struct Person {
+      std::string actor, name, at;
+      std::size_t hue = 0, waiting = 0;
+      bool operator==(const Person&) const = default;
+    };
+    omui::Signal<std::vector<Person>> people = omui::signal<std::vector<Person>>({…});
+    omui::Signal<std::string> following = omui::signal<std::string>("");
+    void follow(std::string_view actor);
+    [[nodiscard]] std::string command_set() const;
+    omui::Signal<bool> finding = omui::signal(false);
+    omui::Signal<std::string> in_front = omui::signal<std::string>("");
+    [[nodiscard]] std::string front() const;
     [[nodiscard]] omui::Element plugin_view(const Area& area);
     struct Impl;
   };
@@ -142,6 +155,10 @@ namespace mstudio::editors {
   };
   [[nodiscard]] std::string_view name_of(Following::State state) noexcept;
   [[nodiscard]] std::string id_of(std::string_view address);
+  [[nodiscard]] std::expected<void, std::string> set_appearance(omui::Runtime& runtime, std::string_view appearance = {…});
+  [[nodiscard]] std::string editor_name(std::string_view editor);
+  [[nodiscard]] std::string editor_icon(std::string_view editor);
+  [[nodiscard]] std::string kind_icon(std::string_view kind);
   [[nodiscard]] std::string words(std::string_view key, const omui::Value& args = {…});
   [[nodiscard]] omui::Source spoken(std::string key, std::vector<omui::TrArg> args = {…});
   void load_words();

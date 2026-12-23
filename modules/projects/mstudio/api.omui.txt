@@ -24,6 +24,8 @@ namespace mstudio::catalog {
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_detach{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_dock{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_area_show{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_resize{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_area_maximize{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_area_state{…};
   inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_workbench_canvas_place{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_workbench_canvas_move{…};
@@ -56,6 +58,8 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_detach{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_dock{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_show{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_resize{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_maximize{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_state{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_place{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_move{…};
@@ -81,7 +85,7 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_shared{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_save{…};
   inline constexpr std::array<std::string_view, 2> examples_workbench_settings_set{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 43> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 45> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{…};
   inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};
@@ -192,6 +196,7 @@ namespace mstudio {
   struct Window {
     std::string id, title;
     LayoutNode root;
+    std::string maximized;
   };
   struct Card {
     std::string id, editor, of, state;
@@ -641,5 +646,6 @@ namespace mstudio {
     [[nodiscard]] std::optional<Side> parse_side(std::string_view text) noexcept;
     [[nodiscard]] std::expected<void, std::string> place(Layout& layout, std::string_view beside, Area area, Side side);
     [[nodiscard]] std::expected<Area, std::string> take(Layout& layout, std::string_view id);
+    [[nodiscard]] std::expected<double, std::string> resize(Layout& layout, std::string_view area, std::string_view beside, double share);
   }
 }

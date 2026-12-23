@@ -127,6 +127,11 @@ struct Studio::Impl {
     std::shared_ptr<void> published;  // told when anyone's change is (follow_changes)
     std::optional<Governance> governance;                  // what the person's session shares (share), kept to make it again
     std::vector<std::string>  came;                        // the others in the order they came: each one's colour
+    // Who is not marked here: the person at the window, as its books name them; none where the window names none (a
+    // spectator's: everyone is marked). With no window, the person the session is.
+    [[nodiscard]] std::string self() const {
+        return services ? std::string(services->window_person()) : meng::agent::participant_of(openas::format(person));
+    }
     // The domains from their origins, as the plugins are now; the session made again before its next request when
     // they differ.
     void rebuild() {
@@ -314,7 +319,7 @@ std::int64_t Studio::hue_since(std::uint64_t seen) {
     const std::vector<meng::agent::Delta> changed = rule.changes->read({.since = seen, .subject = {}, .at = {}, .limit = std::numeric_limits<std::size_t>::max()});
     if (changed.empty()) return -1;
     const std::string actor = meng::agent::participant_of(openas::format(changed.back().actor));
-    if (actor == meng::agent::participant_of(openas::format(impl_->person))) return -1;
+    if (actor == impl_->self()) return -1;
     // The colour they are drawn in: by the order they came.
     const auto found = std::ranges::find(impl_->came, actor);
     if (found != impl_->came.end()) return found - impl_->came.begin();
@@ -738,7 +743,7 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
         const double moment = rule.clock ? rule.clock() : 0;
         const std::vector<meng::agent::Claim> claimed = rule.claims ? rule.claims->held(moment) : std::vector<meng::agent::Claim>{};
         std::vector<omui::ParticipantMark> marks = omui::participant_marks(
-            *rule.presence, claimed, openas::format(impl_->person), moment,
+            *rule.presence, claimed, impl_->self(), moment,
             [&](const meng::agent::Target& target, const meng::agent::Place*) -> std::optional<omui::Rect> {
                 if (subject && !target.subject.empty() && target.subject != subject->name()) return std::nullopt;
                 return omui::Rect{};

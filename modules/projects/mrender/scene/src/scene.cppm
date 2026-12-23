@@ -61,8 +61,12 @@ struct Light {
     // in none of them, as a film's stage has beside the picture.
     bool highlight = true;
     // The size of the glowing ball a point or a spot is (0: a point): its shadows are soft at their edges by as much
-    // as it is big. Its light on a surface and its highlight are still those of its middle.
+    // as it is big. Its light on a surface is that of its middle.
     float radius = 0;
+    // What that ball shows (its own radiance, as its material gives it off): a surface mirrors the ball, so its
+    // highlight is of this and of the ball's size, not of `intensity`. None said: a physical light's is its intensity
+    // over its ball (the same light); a windowed light's highlight stays a point's.
+    Vec3 radiance{0, 0, 0};
 };
 struct View {
     Mat4          view;        // the world to the camera (it looks down −z)

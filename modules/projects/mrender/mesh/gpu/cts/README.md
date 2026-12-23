@@ -18,6 +18,7 @@ mrender::mesh::gpu::cts::declare(**device, {.subject = (*device)->caps().device}
 | `mesh.glow` | light kept before the display's curve, spread, shown; through a tone |
 | `mesh.shadows.lamps` | a lamp's and a spot's shadows by six views each |
 | `mesh.harbour` | the harbour at night: five lights, four with shadows, a wet quay, fog, glow |
+| `mesh.balls` | lamps that are balls are mirrored as balls: the harbour's given a size and their light, its quay all but a mirror, no shadows |
 | `mesh.temporal` | sixteen frames gathered, then a thing moved a long way in one: the reference's resolve, kept by the render graph's histories |
 | `mesh.open` | how open a place is: darker where the reference's rays find it shut |
 | `mesh.textures` | a floor of tiles: sharp near, the mean of its tiles far away |

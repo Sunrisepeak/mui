@@ -44,6 +44,8 @@ struct Lamp {
     bool  physical = false;
     float inner_cosine = 2;
     float radius = 0;  // `scene::Light::radius`
+    Vec3  radiance{0, 0, 0};  // `scene::Light::radiance`
+    bool  highlight = true;   // `scene::Light::highlight`, for a ball's
 };
 struct Met {
     const Thing* thing = nullptr;
@@ -276,17 +278,20 @@ struct Tracing {
         layer.base = {0, 0, 0}, layer.roughness = material.clearcoat_roughness, layer.metallic = 0;
         Vec3 sheen{0, 0, 0}, coat{0, 0, 0};
         for (const Lamp& lamp : lamps) {
-            Vec3 way = lamp.toward * -1.0f, colour = lamp.colour;
+            Vec3 way = lamp.toward * -1.0f, colour = lamp.colour, from_here{0, 0, 0};
             float reach = std::numeric_limits<float>::max();
+            std::optional<Vec3> shine;  // of a lamp that is a ball: what its highlight is of
             if (lamp.kind != scene::LightKind::sun) {
                 const Vec3 to = lamp.at - met->place;
                 const float apart = math::length(to);
-                if (!(apart < lamp.range) || !(apart > 0)) continue;
-                way = to * (1.0f / apart), reach = apart;
+                const bool shows = lamp.highlight && lamp.radius > 0 && math::dot(lamp.radiance, lamp.radiance) > 0, reaches = apart < lamp.range;
+                if (!(apart > 0) || (!reaches && !shows)) continue;
+                way = to * (1.0f / apart), reach = apart, from_here = to;
                 if (lamp.kind == scene::LightKind::spot && -math::dot(way, lamp.toward) < lamp.cone_cosine) continue;
                 const float near = 1.0f - (apart / lamp.range) * (apart / lamp.range);
-                colour = colour * (lamp.physical ? physical_reach(lamp.range, apart) * (lamp.kind == scene::LightKind::spot ? soft_edge(lamp.cone_cosine, lamp.inner_cosine, -math::dot(way, lamp.toward)) : 1.0f)
-                                                 : near * near);
+                const float edge = lamp.kind == scene::LightKind::spot ? soft_edge(lamp.cone_cosine, lamp.inner_cosine, -math::dot(way, lamp.toward)) : 1.0f;
+                colour = reaches ? colour * (lamp.physical ? physical_reach(lamp.range, apart) * edge : near * near) : Vec3{0, 0, 0};
+                if (lamp.highlight) shine = ball_shine(lamp.radiance, lamp.physical, lamp.radius, apart, edge, colour);
             }
             const float facing = math::dot(met->normal, way), coat_facing = coated > 0 ? math::dot(met->coat_normal, way) : 0.0f;
             if ((!(facing > 0) && !(coat_facing > 0)) || !(math::dot(met->face, way) > 0)) continue;
@@ -300,11 +305,18 @@ struct Tracing {
             }
             if (hidden(lifted, aim, far)) continue;
             if (facing > 0) {
-                if (matt) arriving = arriving + colour * facing;
-                else sent = sent + math::scaled(drawn ? reflected_drawn_out(material, met->normal, met->drawn_out, toward_eye, way, facing) : reflected(material, met->normal, toward_eye, way, facing), colour);
+                if (matt) {
+                    arriving = arriving + colour * facing;
+                } else if (shine) {
+                    const Vec3 matt_share = material.base * ((1.0f - std::clamp(material.metallic, 0.0f, 1.0f)) * (1.0f - std::clamp(material.transmission, 0.0f, 1.0f)) * facing);
+                    sent = sent + math::scaled(matt_share, colour) + math::scaled(of_ball(material, met->normal, drawn ? met->drawn_out : Vec3{0, 0, 0}, toward_eye, from_here, lamp.radius), *shine);
+                } else {
+                    sent = sent + math::scaled(drawn ? reflected_drawn_out(material, met->normal, met->drawn_out, toward_eye, way, facing) : reflected(material, met->normal, toward_eye, way, facing), colour);
+                }
                 if (sheened) sheen = sheen + math::scaled(material.sheen, colour) * sheen_reflected(material.sheen_roughness, met->normal, toward_eye, way, facing);
             }
-            if (coat_facing > 0) coat = coat + math::scaled(reflected(layer, met->coat_normal, toward_eye, way, coat_facing), colour);
+            if (coat_facing > 0)
+                coat = coat + (shine ? math::scaled(of_ball(layer, met->coat_normal, {0, 0, 0}, toward_eye, from_here, lamp.radius), *shine) : math::scaled(reflected(layer, met->coat_normal, toward_eye, way, coat_facing), colour));
         }
         // From one more way. A matt surface: about its normal, likelier the nearer it (so each way counts the same).
         // One with a highlight: either that, or — as often as it is a mirror — the way the eye's ray is thrown back
@@ -508,7 +520,7 @@ Traced traced(const scene::Scene& scene, const scene::View& view, const Assets& 
         if (!light.hidden && (light.layers & view.layers) != 0) {
             const LampShape shape = lamp_shape(light);
             lamps.push_back({light.kind, shape.colour, light.at, math::normalized(light.toward), std::max(light.range, 1e-6f), shape.cone_cosine, shape.physical, shape.inner_cosine,
-                             light.kind == scene::LightKind::sun ? 0.0f : light.radius});
+                             light.kind == scene::LightKind::sun ? 0.0f : light.radius, light.radiance, light.highlight});
         }
     const Vec3 eye = math::point(*camera, {0, 0, 0});
     // A row's pixels, its rays counted in `count`. A pixel's rays come from its number, the sample's and the

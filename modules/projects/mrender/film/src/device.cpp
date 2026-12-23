@@ -180,7 +180,9 @@ public:
     [[nodiscard]] rhi::Texture texture() const noexcept override { return shown_; }
 
 private:
-    OnDevice(rhi::Device& device, const Settings& settings) : device_(device), settings_(settings) {}
+    OnDevice(rhi::Device& device, const Settings& settings) : device_(device), settings_(settings) {
+        settings_.rays = settings.rays && device.caps().compute;  // rays read buffers in a shader: WebGL2 has none
+    }
     [[nodiscard]] std::uint32_t across() const noexcept { return static_cast<std::uint32_t>(width_); }
     [[nodiscard]] std::uint32_t down() const noexcept { return static_cast<std::uint32_t>(height_); }
 

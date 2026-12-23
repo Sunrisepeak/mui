@@ -213,7 +213,7 @@ namespace mlibs::rhi {
 }
 == mlibs.rhi.api:shared
 namespace mlibs::rhi {
-  class SharedDevice final : public Device {
+  class SharedDevice : public Device {
     explicit SharedDevice(Device& device) noexcept : device_(device);
     [[nodiscard]] const Caps& caps() const noexcept override;
     void destroy(Buffer b) noexcept override;

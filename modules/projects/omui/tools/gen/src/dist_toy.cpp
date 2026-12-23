@@ -1,6 +1,7 @@
 module omui.gen.dist_toy;
 
 import std;
+import mcpplibs.os;
 import mcpplibs.cmdline;
 import mlibs.hash;
 import nlohmann.json;
@@ -19,15 +20,10 @@ using mlibs::text::subset::always_kept, mlibs::text::subset::characters_of, mlib
     mlibs::text::subset::FontDeliveryReport, mlibs::text::subset::FontSubsetReport, mlibs::text::subset::shaping_axes, mlibs::text::subset::shaping_features,
     mlibs::text::subset::subset_font;
 
-std::string utf8(const fs::path& p) {
-    const std::u8string u = p.generic_u8string();
-    return std::string(reinterpret_cast<const char*>(u.data()), u.size());
-}
-
 std::expected<std::string, std::string> read(const fs::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return std::unexpected(std::format("{}: cannot read", utf8(file)));
-    return std::string(std::istreambuf_iterator<char>(in), {});
+    auto text = mcpplibs::os::fs::read(file);
+    if (!text) return std::unexpected(std::format("{}: cannot read", mcpplibs::os::fs::generic_utf8(file)));
+    return std::move(*text);
 }
 
 // The characters of text files (.md, .cpp, .cppm, .toml, .json, .txt, .js; a directory's, recursively), into `into`.
@@ -35,7 +31,7 @@ std::expected<void, std::string> characters_of_files(const std::vector<fs::path>
     static constexpr std::array<std::string_view, 7> text_kinds{".md", ".cpp", ".cppm", ".toml", ".json", ".txt", ".js"};
     std::error_code ec;
     const auto take = [&](const fs::path& file) {
-        if (std::ranges::find(text_kinds, utf8(file.extension())) == text_kinds.end()) return;
+        if (std::ranges::find(text_kinds, mcpplibs::os::fs::generic_utf8(file.extension())) == text_kinds.end()) return;
         if (auto text = read(file)) characters_of(*text, into);
     };
     for (const fs::path& path : paths) {
@@ -45,7 +41,7 @@ std::expected<void, std::string> characters_of_files(const std::vector<fs::path>
         } else if (fs::is_regular_file(path, ec)) {
             take(path);
         } else {
-            return std::unexpected(std::format("{} is neither a file nor a directory", utf8(path)));
+            return std::unexpected(std::format("{} is neither a file nor a directory", mcpplibs::os::fs::generic_utf8(path)));
         }
     }
     return {};
@@ -54,10 +50,7 @@ std::expected<void, std::string> characters_of_files(const std::vector<fs::path>
 std::expected<void, std::string> write(const fs::path& file, std::string_view bytes) {
     std::error_code ec;
     fs::create_directories(file.parent_path(), ec);
-    std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    if (!out) return std::unexpected(std::format("{}: cannot write", utf8(file)));
-    out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-    if (!out) return std::unexpected(std::format("{}: cannot write", utf8(file)));
+    if (!mcpplibs::os::fs::write(file, bytes)) return std::unexpected(std::format("{}: cannot write", mcpplibs::os::fs::generic_utf8(file)));
     return {};
 }
 
@@ -842,8 +835,8 @@ std::expected<ToyReport, std::string> finish_package(const fs::path& out, const 
     ToyReport report;
     for (const auto& e : fs::recursive_directory_iterator(out, ec)) {
         if (!e.is_regular_file()) continue;
-        const std::string rel = utf8(fs::relative(e.path(), out, ec));
-        if (!toy_keeps(utf8(e.path().extension())))
+        const std::string rel = mcpplibs::os::fs::generic_utf8(fs::relative(e.path(), out, ec));
+        if (!toy_keeps(mcpplibs::os::fs::generic_utf8(e.path().extension())))
             return std::unexpected(std::format("{}: a file type Toy does not keep", rel));
         report.files.push_back({rel, e.file_size()});
         report.total += e.file_size();
@@ -886,13 +879,13 @@ std::expected<ToyReport, std::string> package_for_toy(const ToyPackage& p) {
 
     fs::remove_all(p.out, ec);
     fs::create_directories(p.out / "assets", ec);
-    if (ec) return std::unexpected(std::format("{}: {}", utf8(p.out), ec.message()));
+    if (ec) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::generic_utf8(p.out), ec.message()));
 
     // What the program carries apart (mlibs.apart's marks: a page's shader texts, WGSL and ESSL, of which its device
     // compiles one kind or, where the CPU draws, none): out of the program, beside it, a file of each kind — the page
     // fetches a kind when what reads it asks (the loader's Module.omuiApart).
     auto apart = carry_apart(std::span(reinterpret_cast<std::uint8_t*>(wasm->data()), wasm->size()));
-    if (!apart) return std::unexpected(std::format("{}: {}", utf8(wasm_in), apart.error()));
+    if (!apart) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::generic_utf8(wasm_in), apart.error()));
     std::map<std::string, std::string> apart_files;  // kind → file
     for (const auto& [kind, regions] : apart->kinds) {
         nlohmann::json texts = nlohmann::json::object();
@@ -917,7 +910,7 @@ std::expected<ToyReport, std::string> package_for_toy(const ToyPackage& p) {
     std::map<std::string, fs::path> font_files;  // stem → file
     for (auto at = fs::recursive_directory_iterator(fonts_dir, ec); at != fs::recursive_directory_iterator(); at.increment(ec)) {
         if (at.depth() > 0) at.disable_recursion_pending();
-        if (at->is_regular_file(ec) && at->path().extension() == ".ttf") font_files.try_emplace(utf8(at->path().stem()), at->path());
+        if (at->is_regular_file(ec) && at->path().extension() == ".ttf") font_files.try_emplace(mcpplibs::os::fs::generic_utf8(at->path().stem()), at->path());
     }
     std::vector<std::string> stems = p.fonts;
     if (stems.empty() || (stems.size() == 1 && stems[0] == "all")) {
@@ -1000,7 +993,7 @@ std::expected<ToyReport, std::string> package_for_toy(const ToyPackage& p) {
         auto bytes = read(from);
         if (!bytes) return std::unexpected(bytes.error());
         fs::path dest = to;
-        if (!toy_keeps(utf8(dest.extension()))) dest += ".md";
+        if (!toy_keeps(mcpplibs::os::fs::generic_utf8(dest.extension()))) dest += ".md";
         return write(dest, *bytes);
     };
     if (fs::is_directory(p.stage / "licenses", ec))
@@ -1013,7 +1006,7 @@ std::expected<ToyReport, std::string> package_for_toy(const ToyPackage& p) {
     for (const std::string& stem : stems) font_dirs.insert(font_file(stem, ".ttf").parent_path());
     for (const fs::path& dir : font_dirs)
         for (const auto& e : fs::directory_iterator(dir, ec)) {
-            const std::string name = utf8(e.path().filename());
+            const std::string name = mcpplibs::os::fs::generic_utf8(e.path().filename());
             if (name.starts_with("OFL") || name.starts_with("LICENSE"))
                 if (auto r = keep_licence(e.path(), p.out / "licenses" / "fonts" / name); !r) return std::unexpected(r.error());
         }
@@ -1024,20 +1017,20 @@ std::expected<ToyReport, std::string> package_for_toy(const ToyPackage& p) {
         if (!l.mount.starts_with("/later/")) return std::unexpected(std::format("later files go under /later/ ({})", l.mount));
         std::vector<fs::path> files;
         for (const auto& e : fs::directory_iterator(l.dir, ec))
-            if (e.is_regular_file() && utf8(e.path().filename()).ends_with(l.suffix)) files.push_back(e.path());
-        if (ec) return std::unexpected(std::format("{}: {}", utf8(l.dir), ec.message()));
+            if (e.is_regular_file() && mcpplibs::os::fs::generic_utf8(e.path().filename()).ends_with(l.suffix)) files.push_back(e.path());
+        if (ec) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::generic_utf8(l.dir), ec.message()));
         std::ranges::sort(files);
         for (const fs::path& f : files) {
             auto bytes = read(f);
             if (!bytes) return std::unexpected(bytes.error());
-            const std::string asset = std::format("assets/{}{}", content_hash(*bytes), utf8(f.extension()));
+            const std::string asset = std::format("assets/{}{}", content_hash(*bytes), mcpplibs::os::fs::generic_utf8(f.extension()));
             if (auto w = write(p.out / asset, *bytes); !w) return std::unexpected(w.error());
-            later.emplace_back(std::format("{}/{}", l.mount, utf8(f.filename())), asset);
+            later.emplace_back(std::format("{}/{}", l.mount, mcpplibs::os::fs::generic_utf8(f.filename())), asset);
         }
     }
     // The files served beside it that only the program asks for, at the paths it names them by.
     for (const ToyPackage::Asset& asset : p.assets) {
-        const fs::path where = fs::path(std::u8string(reinterpret_cast<const char8_t*>(asset.path.data()), asset.path.size()));
+        const fs::path where = mcpplibs::os::fs::from_utf8(asset.path);
         if (asset.path.empty() || where.is_absolute() || asset.path.find("..") != std::string::npos)
             return std::unexpected(std::format("an asset's path is inside the page: {}", asset.path));
         auto bytes = read(asset.source);
@@ -1062,24 +1055,24 @@ std::expected<ToyReport, std::string> package_for_toy(const ToyPackage& p) {
         std::string path = f.path;
         if (f.data) {
             auto evaluated = omui::lang::ts::evaluate(f.source);
-            if (!evaluated) return std::unexpected(std::format("{}: {}", utf8(f.source), evaluated.error().text()));
+            if (!evaluated) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::generic_utf8(f.source), evaluated.error().text()));
             bytes = evaluated->snapshot();
         } else if (path.ends_with(".toml")) {
             // A TOML file (an application's mcpp.toml) as its JSON snapshot, at `<path>.json`: a page parses no TOML
             // (the player reads the snapshot on the Web, with the one reader of a manifest's declaration).
             try {
                 std::ostringstream json;
-                json << toml::json_formatter{toml::parse(*bytes, utf8(f.source))};
+                json << toml::json_formatter{toml::parse(*bytes, mcpplibs::os::fs::generic_utf8(f.source))};
                 bytes = json.str();
             } catch (const toml::parse_error& e) {
-                return std::unexpected(std::format("{}:{}:{}: {}", utf8(f.source), e.source().begin.line, e.source().begin.column, e.description()));
+                return std::unexpected(std::format("{}:{}:{}: {}", mcpplibs::os::fs::generic_utf8(f.source), e.source().begin.line, e.source().begin.column, e.description()));
             }
             path += ".json";
         }
         try {
             (void)nlohmann::json(*bytes).dump();  // text the page can carry: UTF-8
         } catch (const nlohmann::json::exception&) {
-            return std::unexpected(std::format("{}: not UTF-8 text (the page carries the application's text files)", utf8(f.source)));
+            return std::unexpected(std::format("{}: not UTF-8 text (the page carries the application's text files)", mcpplibs::os::fs::generic_utf8(f.source)));
         }
         files[path] = std::move(*bytes);
     }
@@ -1152,13 +1145,13 @@ int dist_toy_main(const mcpplibs::cmdline::ParsedArgs& args) {
     for (const std::string& value : args.option_or_empty("asset").values) {  // <path beside the page>=<file>
         const auto eq = value.find('=');
         if (eq == std::string::npos) return usage("--asset is <path beside the page>=<file>");
-        p.assets.push_back({value.substr(0, eq), fs::path(std::u8string(value.begin() + static_cast<std::ptrdiff_t>(eq) + 1, value.end()))});
+        p.assets.push_back({value.substr(0, eq), mcpplibs::os::fs::from_utf8(std::string_view(value).substr(eq + 1))});
     }
     for (const auto& [option, data] : {std::pair{"file", false}, std::pair{"data", true}})
         for (const std::string& value : args.option_or_empty(option).values) {  // <path in the program>=<file>
             const auto eq = value.find('=');
             if (eq == std::string::npos) return usage(std::format("--{} is <path in the program>=<file>", option));
-            p.files.push_back({value.substr(0, eq), fs::path(std::u8string(value.begin() + static_cast<std::ptrdiff_t>(eq) + 1, value.end())), data});
+            p.files.push_back({value.substr(0, eq), mcpplibs::os::fs::from_utf8(std::string_view(value).substr(eq + 1)), data});
         }
     if (p.stage.empty() || p.target.empty() || p.out.empty()) return usage("a staged tree, --target and --out");
     auto document = document_of(args);
@@ -1186,7 +1179,7 @@ int dist_toy_main(const mcpplibs::cmdline::ParsedArgs& args) {
     if (const auto first = args.value("part-first")) {
         const auto program = args.value("part-program");
         if (!program) return usage("--part-first names the first part's program, --part-program the whole's (each its symbol map beside it)");
-        const auto path = [](std::string_view text) { return fs::path(std::u8string(text.begin(), text.end())); };
+        const auto path = [](std::string_view text) { return mcpplibs::os::fs::from_utf8(text); };
         fs::path work = p.out;
         work += ".parts";
         // The program as packed: what it carries apart is out of it already (the same functions as the staged one).
@@ -1209,7 +1202,7 @@ int dist_toy_main(const mcpplibs::cmdline::ParsedArgs& args) {
         std::println("dist-toy: in {} parts — {} of its {} functions first ({} by the first part's names, the rest what they call, {} the second part and the agents both use), {} when an agent asks",
                      asked ? "three" : "two", cut->first, cut->functions, cut->named, cut->shared, cut->asked);
     }
-    std::println("dist-toy: {} — {} files, {} bytes (index.html {} of {})", utf8(p.out), r->files.size(), r->total, r->index, toy_index_limit);
+    std::println("dist-toy: {} — {} files, {} bytes (index.html {} of {})", mcpplibs::os::fs::generic_utf8(p.out), r->files.size(), r->total, r->index, toy_index_limit);
     return 0;
 }
 
@@ -1221,14 +1214,14 @@ std::expected<ToyReport, std::string> adopt_split(const ToySplit& split) {
     constexpr std::string_view key = "var omuiWasm = \"";
     const auto at = html.find(key);
     const auto close = at == std::string::npos ? std::string::npos : html.find('"', at + key.size());
-    if (close == std::string::npos) return std::unexpected(std::format("{}: no `var omuiWasm` (not a page dist-toy made)", utf8(index_file)));
+    if (close == std::string::npos) return std::unexpected(std::format("{}: no `var omuiWasm` (not a page dist-toy made)", mcpplibs::os::fs::generic_utf8(index_file)));
     const std::string old_name = html.substr(at + key.size(), close - at - key.size());
     const auto dash = old_name.rfind('-');
     if (dash == std::string::npos || !old_name.ends_with(".wasm")) return std::unexpected(std::format("{}: not <target>-<hash>.wasm", old_name));
     const std::string target = old_name.substr(0, dash);
     const auto marker = html.find(deferred_marker);
     if (marker == std::string::npos)
-        return std::unexpected(std::format("{}: no `{}` (split already, or made by an older omui-gen)", utf8(index_file), deferred_marker));
+        return std::unexpected(std::format("{}: no `{}` (split already, or made by an older omui-gen)", mcpplibs::os::fs::generic_utf8(index_file), deferred_marker));
     auto primary = read(split.primary);
     if (!primary) return std::unexpected(primary.error());
     auto deferred = read(split.deferred);
@@ -1257,7 +1250,7 @@ std::expected<ToyReport, std::string> adopt_split(const ToySplit& split) {
         const auto value_end = html.find_first_of(",}", b + bytes_key.size());
         html.replace(b, value_end - b, std::format("\"{}\":{}", primary_name, primary->size()));
     } else {
-        return std::unexpected(std::format("{}: no decoded size for {}", utf8(index_file), old_name));
+        return std::unexpected(std::format("{}: no decoded size for {}", mcpplibs::os::fs::generic_utf8(index_file), old_name));
     }
     html.replace(at + key.size(), old_name.size(), primary_name);
     if (auto w = write(index_file, html); !w) return std::unexpected(w.error());
@@ -1299,25 +1292,25 @@ std::expected<ToyReport, std::string> adopt_document(const ToyDocument& document
     const auto canvas = html.find("<canvas id=\"canvas\"");
     const auto head = html.find("</head>");
     if (close == std::string::npos || canvas == std::string::npos || head == std::string::npos)
-        return std::unexpected(std::format("{}: not a page dist-toy made", utf8(index_file)));
-    if (html.contains(world_document)) return std::unexpected(std::format("{}: a world's page — a site's builder gives each page its document", utf8(index_file)));
-    if (html.contains("data-omui=\"static\"")) return std::unexpected(std::format("{}: has its document already (once a page)", utf8(index_file)));
-    if (html.contains("id=\"omui-static\"")) return std::unexpected(std::format("{}: has a static page of its own", utf8(index_file)));
+        return std::unexpected(std::format("{}: not a page dist-toy made", mcpplibs::os::fs::generic_utf8(index_file)));
+    if (html.contains(world_document)) return std::unexpected(std::format("{}: a world's page — a site's builder gives each page its document", mcpplibs::os::fs::generic_utf8(index_file)));
+    if (html.contains("data-omui=\"static\"")) return std::unexpected(std::format("{}: has its document already (once a page)", mcpplibs::os::fs::generic_utf8(index_file)));
+    if (html.contains("id=\"omui-static\"")) return std::unexpected(std::format("{}: has a static page of its own", mcpplibs::os::fs::generic_utf8(index_file)));
     const std::string name = html.substr(wasm + key.size(), close - wasm - key.size());
     const std::string target = name.substr(0, name.rfind('-'));
     auto fragment = read(document.static_html);
     if (!fragment) return std::unexpected(fragment.error());
-    if (fragment->find_first_not_of(" \t\r\n") == std::string::npos) return std::unexpected(std::format("{}: empty", utf8(document.static_html)));
+    if (fragment->find_first_not_of(" \t\r\n") == std::string::npos) return std::unexpected(std::format("{}: empty", mcpplibs::os::fs::generic_utf8(document.static_html)));
     if (fragment->contains("<script") || fragment->contains("<SCRIPT"))
-        return std::unexpected(std::format("{}: a projection runs nothing (it holds a script)", utf8(document.static_html)));
+        return std::unexpected(std::format("{}: a projection runs nothing (it holds a script)", mcpplibs::os::fs::generic_utf8(document.static_html)));
     // A document with a look (omui.semantic's: each element says its node's layout, face, colour and ground) comes
     // with the look's sheet before it: the page's, in its head.
     std::string look_sheet;
     if (constexpr std::string_view opening = "<style data-omui=\"look\">", closing = "</style>"; fragment->starts_with(opening)) {
         const auto end = fragment->find(closing);
-        if (end == std::string::npos) return std::unexpected(std::format("{}: its look's sheet does not end", utf8(document.static_html)));
+        if (end == std::string::npos) return std::unexpected(std::format("{}: its look's sheet does not end", mcpplibs::os::fs::generic_utf8(document.static_html)));
         look_sheet = fragment->substr(opening.size(), end - opening.size());
-        if (look_sheet.contains('<')) return std::unexpected(std::format("{}: its look's sheet holds markup", utf8(document.static_html)));
+        if (look_sheet.contains('<')) return std::unexpected(std::format("{}: its look's sheet holds markup", mcpplibs::os::fs::generic_utf8(document.static_html)));
         fragment->erase(0, fragment->find_first_not_of(" \t\r\n", end + closing.size()));
     }
 

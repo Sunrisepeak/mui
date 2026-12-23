@@ -35,8 +35,6 @@ struct Record {
     }
 };
 
-std::filesystem::path path_of(std::string_view text) { return mcpplibs::os::fs::from_utf8(text); }
-
 std::string utf8(const std::filesystem::path& path) {
     const std::u8string u = path.generic_u8string();
     return {reinterpret_cast<const char*>(u.data()), u.size()};
@@ -126,7 +124,7 @@ struct Loaded {
 // given on the command line over what the file says.
 std::expected<Loaded, int> load(const meng::agent::Arguments& p, Record& report, std::ostream& out, std::ostream& err, const Sources& sources) {
     Loaded l;
-    l.file = path_of(p.positional(0));
+    l.file = mcpplibs::os::fs::from_utf8(p.positional(0));
     l.base = l.file.parent_path();
     report.set("file", utf8(l.file));
     const std::string name = utf8(l.file.filename());
@@ -235,7 +233,7 @@ std::expected<std::unique_ptr<vid::FrameSource>, std::string> frames_of(const Lo
             return std::unexpected(std::format("{}: a view's frames are drawn by omui — run this through meng (`meng video.render …`), which adds "
                                                "omui's view source, or render the frames to PNG files and describe those",
                                                l.d.source));
-        return sources.view(l.d, l.base / path_of(l.d.source));
+        return sources.view(l.d, l.base / mcpplibs::os::fs::from_utf8(l.d.source));
     }
     if (l.d.from == vid::FramesFrom::animation) {
         if (!sources.animation.frames)
@@ -303,7 +301,7 @@ int render(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err
         else if (target.ends_with(".wav")) format = "wav";
         else if (target.ends_with(".webm")) format = "webm";
         else if (target.ends_with(".weba")) format = "weba";
-        else if (std::error_code ec; target.ends_with('/') || target.find('{') != std::string::npos || std::filesystem::is_directory(path_of(target), ec))
+        else if (std::error_code ec; target.ends_with('/') || target.find('{') != std::string::npos || std::filesystem::is_directory(mcpplibs::os::fs::from_utf8(target), ec))
             format = "png";
     }
     if (format != "webm" && format != "weba" && format != "y4m" && format != "wav" && format != "png") {
@@ -323,7 +321,7 @@ int render(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err
     webm.realtime = p.flag("realtime");
     webm.lossless = p.flag("lossless");
     // Where the files go, and what writes them.
-    const std::filesystem::path out_path = path_of(target);
+    const std::filesystem::path out_path = mcpplibs::os::fs::from_utf8(target);
     std::filesystem::path dir = out_path.parent_path();
     std::vector<std::unique_ptr<vid::Encoder>> encoders;
     if (format == "webm") {
@@ -364,7 +362,7 @@ int render(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err
     Json files = Json::array();
     for (const vid::Written& w : done->files) {
         Record v;
-        v.set("name", utf8(output.directory() / path_of(w.name))).set("bytes", w.bytes).set("hash", hex(w.hash));
+        v.set("name", utf8(output.directory() / mcpplibs::os::fs::from_utf8(w.name))).set("bytes", w.bytes).set("hash", hex(w.hash));
         files.push_back(std::move(v.json));
     }
     report.set("ok", true).set("format", format);
@@ -402,7 +400,7 @@ int still(const meng::agent::Arguments& p, std::ostream& out, std::ostream& err,
     if (!pixels) return failed(out, report, pixels.error());
     auto png = mlibs::image::encode_png(*pixels);
     if (!png) return failed(out, report, png.error());
-    if (auto w = mcpplibs::os::fs::write_atomic(path_of(*target), std::string_view(reinterpret_cast<const char*>(png->data()), png->size())); !w)
+    if (auto w = mcpplibs::os::fs::write_atomic(mcpplibs::os::fs::from_utf8(*target), std::string_view(reinterpret_cast<const char*>(png->data()), png->size())); !w)
         return failed(out, report, std::format("cannot write {}: {}", *target, w.error().message()));
     const vid::Timing t{l->d.fps, l->d.rate};
     report.set("ok", true).set("frame", index).set("time", static_cast<double>(t.time_of(index, 1'000'000)) / 1e6);
@@ -428,7 +426,7 @@ int check_video(const meng::agent::Arguments& p, std::ostream& out, std::ostream
 
 int probe(const meng::agent::Arguments& p, std::ostream& out) {
     Record report;
-    const std::filesystem::path file = path_of(p.positional(0));
+    const std::filesystem::path file = mcpplibs::os::fs::from_utf8(p.positional(0));
     report.set("command", "probe").set("file", utf8(file));
     auto text = mcpplibs::os::fs::read(file);
     if (!text) return failed(out, report, std::format("cannot read the file: {}", text.error().message()));

@@ -524,7 +524,7 @@ int scroll(const fs::path& root, const Scroll& asked) {
             std::error_code made;
             fs::create_directories(root / "target/scroll", made);
             json whole = {{"traceEvents", collected}};
-            std::ofstream(root / "target/scroll" / std::format("{}.trace.json", label), std::ios::binary) << whole.dump();
+            (void)mcpplibs::os::fs::write(root / "target/scroll" / std::format("{}.trace.json", label), whole.dump());
         }
         return row;
     };
@@ -682,7 +682,7 @@ int scroll(const fs::path& root, const Scroll& asked) {
                          {"rows", rows}};
     std::error_code made;
     fs::create_directories(root / "target", made);
-    std::ofstream(root / "target/scroll.report.xdef.json", std::ios::binary) << cdp::pretty(report, 2) << '\n';
+    (void)mcpplibs::os::fs::write(root / "target/scroll.report.xdef.json", cdp::pretty(report, 2) + "\n");
     if (!held) return failed("a page's frames while it scrolls are past the bar, or its words are left off the canvas's lines (target/scroll.report.xdef.json)");
     return 0;
 }

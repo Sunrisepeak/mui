@@ -2,6 +2,7 @@
 // --synthetic N` (the benchmark's documents); `--stream N` writes into N
 // windows. The rest of the line is openmui's (--dark, --headless --png …).
 import std;
+import mcpplibs.os;
 import mcpplibs.cmdline;
 import omui;
 import omui.gallery.markdown_wall;
@@ -23,7 +24,7 @@ int main(int argc, char** argv) {
         model.docs = omui::wall::synthetic(synthetic);
         model.title = std::format("{} documents", synthetic);
     } else {
-        const std::filesystem::path where = folder.empty() ? std::filesystem::current_path() : std::filesystem::path(std::u8string(folder.begin(), folder.end()));
+        const std::filesystem::path where = folder.empty() ? std::filesystem::current_path() : mcpplibs::os::fs::from_utf8(folder);
         auto docs = omui::wall::read_folder(where);
         if (!docs) {
             std::println(std::cerr, "omui-wall: {}", docs.error());

@@ -32,7 +32,7 @@ int features(const fs::path& root) {
     const std::string repository = mcpplibs::os::fs::generic_utf8(fs::absolute(root));
     for (std::size_t at = manifest.find("{{repo}}"); at != std::string::npos; at = manifest.find("{{repo}}", at + repository.size()))
         manifest.replace(at, 8, repository);
-    std::ofstream(consumer / "mcpp.toml", std::ios::binary) << manifest;
+    (void)mcpplibs::os::fs::write(consumer / "mcpp.toml", manifest);
     fs::copy_file(root / "tools/ci/features-consumer/tests/memory_test.cpp", consumer / "tests" / "memory_test.cpp", fs::copy_options::overwrite_existing, error);
     const auto [chosen, chosen_said] = mcpp(root, {"test"}, consumer);
     fs::remove_all(consumer, error);
@@ -106,7 +106,7 @@ std::expected<void, std::string> instantiate(const fs::path& root, std::string_v
             text = std::move(*rendered);
         }
         fs::create_directories((destination / relative).parent_path(), error);
-        if (!(std::ofstream(destination / relative, std::ios::binary) << text))
+        if (!mcpplibs::os::fs::write(destination / relative, text))
             return std::unexpected("cannot write " +
                                    mcpplibs::os::fs::utf8(destination / relative));
     }
@@ -117,7 +117,7 @@ std::expected<void, std::string> instantiate(const fs::path& root, std::string_v
     auto text = mcpplibs::os::fs::read(manifest);
     if (!text) return {};
     const std::string here = mcpplibs::os::fs::generic_utf8(fs::absolute(root).lexically_normal());
-    std::ofstream(manifest, std::ios::binary) << templates::pointed_at(*text, templates::member_paths(root), here);
+    (void)mcpplibs::os::fs::write(manifest, templates::pointed_at(*text, templates::member_paths(root), here));
     return {};
 }
 
@@ -127,7 +127,7 @@ struct Restored {
     std::string text;
     fs::path scratch;
     ~Restored() {
-        std::ofstream(path, std::ios::binary) << text;
+        (void)mcpplibs::os::fs::write(path, text);
         std::error_code error;
         fs::remove_all(scratch, error);
     }
@@ -146,12 +146,12 @@ std::expected<void, std::string> as_member(const fs::path& root, const fs::path&
     const auto at = manifest.find(anchor);
     if (at == std::string::npos) return std::unexpected("the workspace's member list has no tests/plugins to add after");
     manifest.insert(at + anchor.size(), std::format("    \".template-check/{}\",\n", project));
-    std::ofstream(root / "mcpp.toml", std::ios::binary) << manifest;
+    (void)mcpplibs::os::fs::write(root / "mcpp.toml", manifest);
     std::string own = mcpplibs::os::fs::read(destination / "mcpp.toml").value_or("");
     for (const auto& [from, to] : {std::pair{std::format("path = \"{}/", here), std::string("path = \"../../")},
                                    std::pair{std::format("path = \"{}\" }}", here), std::string("path = \"../..\" }")}})
         for (std::size_t found = own.find(from); found != std::string::npos; found = own.find(from, found + to.size())) own.replace(found, from.size(), to);
-    std::ofstream(destination / "mcpp.toml", std::ios::binary) << own;
+    (void)mcpplibs::os::fs::write(destination / "mcpp.toml", own);
     return {};
 }
 
@@ -186,7 +186,7 @@ int site_template(const fs::path& root, const fs::path& check, std::string_view 
     if (pages < 2) return failed(std::format("oweb:{}: {} page(s) written", preset, pages));
     // A page changed is the site built again; nothing changed, nothing is run.
     const fs::path first = destination / "pages" / "index.md";
-    std::ofstream(first, std::ios::binary | std::ios::app) << "\nA line added after the first build.\n";
+    (void)mcpplibs::os::fs::append(first, "\nA line added after the first build.\n");
     const auto [again, again_said] = mcpp(root, {"build", "-p", std::string(project)});
     if (again != 0 || !mcpplibs::os::fs::read(site / "index.md").value_or("").contains("A line added after the first build.")) {
         std::cout << again_said;
@@ -247,7 +247,7 @@ int reflect(const fs::path& root, std::string_view profile) {
     std::error_code error;
     fs::create_directories(work / "src", error);
     const Removed removed{work};
-    std::ofstream(work / "mcpp.toml") << R"([package]
+    (void)mcpplibs::os::fs::write(work / "mcpp.toml", R"([package]
 name     = "reflect-canary"
 version  = "0.1.0"
 standard = "c++26"
@@ -259,18 +259,18 @@ main = "src/main.cpp"
 [build]
 sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-freflection"]
-)";
-    std::ofstream(work / "src/codec.cppm") << R"(export module canary;
+)");
+    (void)mcpplibs::os::fs::write(work / "src/codec.cppm", R"(export module canary;
 import std;
 export std::expected<std::string, std::string> encode(int n);
-)";
+)");
     // A unit the way a native one is: a C header in the global module fragment.
-    std::ofstream(work / "src/codec.cpp") << "module;\n#include <stdio.h>\nmodule canary;\nimport std;\n"
+    (void)mcpplibs::os::fs::write(work / "src/codec.cpp", "module;\n#include <stdio.h>\nmodule canary;\nimport std;\n"
                                              "std::expected<std::string, std::string> encode(int n) {\n"
                                              "    if (n < 0) return std::unexpected(std::string(\"negative\"));\n"
                                              "    ::printf(\"%d\\n\", n);\n"
-                                             "    return std::string(static_cast<std::size_t>(n), 'x');\n}\n";
-    std::ofstream(work / "src/main.cpp") << R"(import std;
+                                             "    return std::string(static_cast<std::size_t>(n), 'x');\n}\n");
+    (void)mcpplibs::os::fs::write(work / "src/main.cpp", R"(import std;
 import canary;
 struct Settings { int volume; std::string name; };
 int main() {
@@ -280,11 +280,11 @@ int main() {
         names += std::string(std::meta::identifier_of(m)) + " ";
     return names == "volume name " && encode(3) == "xxx" ? 0 : 1;
 }
-)";
+)");
     const auto [canary, canary_said] = mcpp(root, {"run", "--profile", std::string(profile)}, work);
     std::error_code made;
     fs::create_directories(root / "target", made);
-    std::ofstream(root / "target" / "reflect-canary.log", std::ios::binary) << canary_said;
+    (void)mcpplibs::os::fs::write(root / "target" / "reflect-canary.log", canary_said);
     if (canary == 0) {
         std::cout << "the toolchain builds reflection beside C headers: running omui.reflect's suite\n" << std::flush;
         const auto [suite, suite_said] = mcpp(root, {"test", "-p", "omui.reflect", "--profile", std::string(profile)});
@@ -384,7 +384,7 @@ int sweep(const fs::path& root, const std::vector<std::string>& profile_args) {
         } else {
             auto swept = run::program(root, mcpplibs::os::fs::utf8(binary["omui"]), {"agent", "sweep", app, "--dir", mcpplibs::os::fs::utf8(agents)});
             const std::string verdicts = swept ? swept->out : std::string{};
-            std::ofstream(out / (name + ".sweep.xdef.jsonl"), std::ios::binary) << verdicts;
+            (void)mcpplibs::os::fs::write(out / (name + ".sweep.xdef.jsonl"), verdicts);
             std::string summary;
             for (auto part : std::views::split(std::string_view(verdicts), '\n'))
                 if (const std::string_view line(part.begin(), part.end()); line.contains("\"nodes\"")) summary = line;

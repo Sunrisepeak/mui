@@ -1,6 +1,7 @@
 module omui.gen.cldr;
 
 import std;
+import mcpplibs.os;
 import nlohmann.json;
 import omui.gen.model;  // generic_utf8
 
@@ -13,11 +14,11 @@ using ordered = nlohmann::ordered_json;
 
 std::expected<json, std::string> load(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
-    if (!in) return std::unexpected(std::format("{} is not there", generic_utf8(file)));
+    if (!in) return std::unexpected(std::format("{} is not there", mcpplibs::os::fs::generic_utf8(file)));
     try {
         return json::parse(in);
     } catch (const json::exception& e) {
-        return std::unexpected(std::format("{}: {}", generic_utf8(file), e.what()));
+        return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::generic_utf8(file), e.what()));
     }
 }
 

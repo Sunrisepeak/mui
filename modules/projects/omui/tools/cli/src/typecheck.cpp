@@ -32,10 +32,9 @@ namespace {
 namespace fs = std::filesystem;
 namespace vd = omui::viewdoc;
 
-std::string utf8(const fs::path& path) { return mcpplibs::os::fs::utf8(path); }
 // A path as diagnostics write it, with forward slashes on every platform.
 std::string shown(const fs::path& path) {
-    std::string out = utf8(path);
+    std::string out = mcpplibs::os::fs::utf8(path);
     std::ranges::replace(out, '\\', '/');
     return out;
 }
@@ -43,7 +42,7 @@ std::string shown(const fs::path& path) {
 // Directories a project's sources are not in.
 bool outside_sources(const fs::path& relative) {
     return std::ranges::any_of(relative, [](const fs::path& part) {
-        const std::string name = utf8(part);
+        const std::string name = mcpplibs::os::fs::utf8(part);
         return name == "target" || name == "node_modules" || (name.size() > 1 && name.front() == '.');
     });
 }
@@ -57,7 +56,7 @@ std::vector<fs::path> sources(const fs::path& root, auto&& wanted) {
             it.disable_recursion_pending();
             continue;
         }
-        if (it->is_regular_file() && wanted(utf8(it->path().filename()))) out.push_back(relative);
+        if (it->is_regular_file() && wanted(mcpplibs::os::fs::utf8(it->path().filename()))) out.push_back(relative);
     }
     std::ranges::sort(out);
     return out;
@@ -127,7 +126,7 @@ std::optional<mcpplibs::os::process::output> run_quietly(std::string_view progra
 // .omui/types. The directory, or the diagnostic saying why not.
 std::expected<fs::path, Found> declare_types(const fs::path& root) {
     const fs::path dir = root / ".omui" / "types";
-    const auto declared = run_quietly("mcpp", {"run", "-q", "--", "--types", utf8(dir)}, root);
+    const auto declared = run_quietly("mcpp", {"run", "-q", "--", "--types", mcpplibs::os::fs::utf8(dir)}, root);
     if (declared && declared->status.shell_code() == 0) return dir;
     const std::string why = declared ? declared->err : std::string("mcpp is not on PATH");
     return std::unexpected(Found{"mcpp.toml", diagnostic(vd::Diagnostic::Level::error, "types", 0, 0,
@@ -286,7 +285,7 @@ int check_project(bool json, bool portable, std::ostream& out, std::ostream& err
     });
     std::vector<fs::path> scripts;  // the files that are not data: the application runs them
     for (const fs::path& file : typescript) {
-        const std::string name = utf8(file.filename());
+        const std::string name = mcpplibs::os::fs::utf8(file.filename());
         if (!name.ends_with(".xdef.ts") && name != "omui.config.ts") scripts.push_back(file);
         auto text = mcpplibs::os::fs::read(root / file);
         if (!text) {
@@ -311,7 +310,7 @@ int check_project(bool json, bool portable, std::ostream& out, std::ostream& err
         const auto dir = declare_types(root);
         if (!dir) {
             found.push_back(dir.error());
-        } else if (const auto checked = run_quietly("tsc", {"-p", utf8(*dir / "tsconfig.json"), "--pretty", "false"}, root); !checked) {
+        } else if (const auto checked = run_quietly("tsc", {"-p", mcpplibs::os::fs::utf8(*dir / "tsconfig.json"), "--pretty", "false"}, root); !checked) {
             found.push_back({"mcpp.toml", diagnostic(vd::Diagnostic::Level::warning, "tsc-missing", 0, 0, "tsc is not installed: the types were not checked",
                                                      "xlings install xim:typescript (TypeScript 7, no node), or name it in mcpp.toml")});
         } else if (auto reported = read_tsc(checked->out); reported.empty() && checked->status.shell_code() != 0) {
@@ -352,7 +351,7 @@ int api(const std::optional<std::string>& llms_file, std::ostream& out, std::ost
         err << "omui api: the application wrote no api.json\n";
         return 1;
     }
-    const std::string llms = llms_text(*api, utf8(root.filename()));
+    const std::string llms = llms_text(*api, mcpplibs::os::fs::utf8(root.filename()));
     if (const auto& file = llms_file) {
         if (auto written = mcpplibs::os::fs::write_atomic(mcpplibs::os::fs::from_utf8(*file), llms); !written) {
             err << std::format("omui api: cannot write {}: {}\n", *file, written.error().message());

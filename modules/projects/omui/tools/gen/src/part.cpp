@@ -12,15 +12,10 @@ namespace {
 namespace fs = std::filesystem;
 namespace process = mcpplibs::os::process;
 
-std::string utf8(const fs::path& path) {
-    const std::u8string text = path.generic_u8string();
-    return {reinterpret_cast<const char*>(text.data()), text.size()};
-}
-
 std::expected<std::string, std::string> read(const fs::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return std::unexpected(std::format("{}: cannot read", utf8(file)));
-    return std::string(std::istreambuf_iterator<char>(in), {});
+    auto text = mcpplibs::os::fs::read(file);
+    if (!text) return std::unexpected(std::format("{}: cannot read", mcpplibs::os::fs::generic_utf8(file)));
+    return std::move(*text);
 }
 
 // A reader of a WebAssembly binary's bytes: LEB128 numbers, names, bytes skipped; false once past the end.
@@ -408,7 +403,7 @@ std::optional<fs::path> binaryen_directory() {
         return out;
     };
     const auto older = [&](const fs::path& left, const fs::path& right) {
-        const auto a = parts(utf8(left.parent_path().filename())), b = parts(utf8(right.parent_path().filename()));
+        const auto a = parts(mcpplibs::os::fs::generic_utf8(left.parent_path().filename())), b = parts(mcpplibs::os::fs::generic_utf8(right.parent_path().filename()));
         return std::ranges::lexicographical_compare(a, b, [](const auto& x, const auto& y) {
             if (x.first && y.first && x.second.size() != y.second.size()) return x.second.size() < y.second.size();
             return x.second < y.second;
@@ -430,7 +425,7 @@ std::expected<PartReport, std::string> cut_part(const PartCut& cut) {
     const auto whole = read(cut.whole);
     if (!whole) return std::unexpected(whole.error());
     const auto imports = function_imports(std::span(reinterpret_cast<const std::uint8_t*>(whole->data()), whole->size()));
-    if (!imports) return std::unexpected(std::format("{}: {}", utf8(cut.whole), imports.error()));
+    if (!imports) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::generic_utf8(cut.whole), imports.error()));
     const auto whole_text = read(cut.whole_names);
     if (!whole_text) return std::unexpected(std::format("{} (the whole program's symbol map: --emit-symbol-map)", whole_text.error()));
     const auto first_text = read(cut.first_names);
@@ -455,7 +450,7 @@ std::expected<PartReport, std::string> cut_part(const PartCut& cut) {
         const auto wasm = read(out.program);
         if (!wasm) return std::unexpected(std::format("{} (a part's program, beside its symbol map)", wasm.error()));
         const auto count = function_imports(std::span(reinterpret_cast<const std::uint8_t*>(wasm->data()), wasm->size()));
-        if (!count) return std::unexpected(std::format("{}: {}", utf8(out.program), count.error()));
+        if (!count) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::generic_utf8(out.program), count.error()));
         out.imports = *count;
         return out;
     };
@@ -482,12 +477,12 @@ std::expected<PartReport, std::string> cut_part(const PartCut& cut) {
         return all;
     };
     // The whole's direct calls, by Binaryen's own reading of it.
-    const auto graph = process::run({.program = tool("wasm-opt"), .args = with_features({utf8(cut.whole), "--print-call-graph"})});
+    const auto graph = process::run({.program = tool("wasm-opt"), .args = with_features({mcpplibs::os::fs::generic_utf8(cut.whole), "--print-call-graph"})});
     if (!graph || !graph->status.success())
         return std::unexpected(std::format("wasm-opt --print-call-graph failed: {}", graph ? graph->err : graph.error().message()));
     auto edges = call_edges(graph->out);
     // Each program's functions by body, as Binaryen prints them.
-    const auto printed = [&](const fs::path& program) { return process::run({.program = tool("wasm-opt"), .args = with_features({utf8(program), "--print"})}); };
+    const auto printed = [&](const fs::path& program) { return process::run({.program = tool("wasm-opt"), .args = with_features({mcpplibs::os::fs::generic_utf8(program), "--print"})}); };
     const auto whole_printed = printed(cut.whole);
     if (!whole_printed || !whole_printed->status.success())
         return std::unexpected(std::format("wasm-opt --print failed: {}", whole_printed ? whole_printed->err : whole_printed.error().message()));
@@ -551,23 +546,23 @@ std::expected<PartReport, std::string> cut_part(const PartCut& cut) {
     } else {
         for (const std::size_t index : kept) listed += std::format("{}\n", index);
     }
-    if (std::ofstream out(list, std::ios::binary | std::ios::trunc); !(out << listed)) return std::unexpected(std::format("{}: cannot write", utf8(list)));
+    if (!mcpplibs::os::fs::write(list, listed)) return std::unexpected(std::format("{}: cannot write", mcpplibs::os::fs::generic_utf8(list)));
     const fs::path prefix = cut.primary.parent_path() / "part-";
     const auto split = process::run(
         {.program = tool("wasm-split"),
-         .args = with_features(asked ? std::vector<std::string>{"--multi-split", "--manifest", utf8(list), "--out-prefix", utf8(prefix),
-                                                                 "--export-prefix=%", "--placeholder-namespace=placeholder", utf8(cut.whole),
-                                                                 "-o", utf8(cut.primary)}
-                                     : std::vector<std::string>{"--split", "--keep-funcs=@" + utf8(list), "--export-prefix=%",
-                                                                 "--placeholder-namespace=placeholder", utf8(cut.whole), "-o1", utf8(cut.primary),
-                                                                 "-o2", utf8(cut.deferred)})});
+         .args = with_features(asked ? std::vector<std::string>{"--multi-split", "--manifest", mcpplibs::os::fs::generic_utf8(list), "--out-prefix", mcpplibs::os::fs::generic_utf8(prefix),
+                                                                 "--export-prefix=%", "--placeholder-namespace=placeholder", mcpplibs::os::fs::generic_utf8(cut.whole),
+                                                                 "-o", mcpplibs::os::fs::generic_utf8(cut.primary)}
+                                     : std::vector<std::string>{"--split", "--keep-funcs=@" + mcpplibs::os::fs::generic_utf8(list), "--export-prefix=%",
+                                                                 "--placeholder-namespace=placeholder", mcpplibs::os::fs::generic_utf8(cut.whole), "-o1", mcpplibs::os::fs::generic_utf8(cut.primary),
+                                                                 "-o2", mcpplibs::os::fs::generic_utf8(cut.deferred)})});
     fs::remove(list, error);
     if (!split || !split->status.success())
         return std::unexpected(std::format("wasm-split failed: {}", split ? split->err + split->out : split.error().message()));
     if (asked) {
         for (const auto& [name, where] : {std::pair{"part-asked.wasm", cut.asked}, std::pair{"part-deferred.wasm", cut.deferred}}) {
             fs::rename(cut.primary.parent_path() / name, where, error);
-            if (error) return std::unexpected(std::format("{}: {}", utf8(where), error.message()));
+            if (error) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::generic_utf8(where), error.message()));
         }
     }
     return report;

@@ -278,7 +278,7 @@ int browser_checks(const fs::path& root) {
     const auto script = shader_check_script(partitions);
     if (!script) return failed(script.error());
     const fs::path check = fs::temp_directory_path() / std::format("omui-shaders-check-{}.js", std::random_device{}());
-    std::ofstream(check, std::ios::binary) << *script;
+    (void)mcpplibs::os::fs::write(check, *script);
     std::cout << std::format("browser: the shaders of {} partitions\n", partitions.size()) << std::flush;
     const bool shaders = in_page(check, {});
     std::error_code error;

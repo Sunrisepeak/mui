@@ -187,7 +187,7 @@ int live_page(const fs::path& root, const fs::path& built) {
         [&](const std::string& message) { step(false, "the page's checks ran to the end", message); });
     page.close();
     (*served)->close();
-    std::ofstream(root / "target/live-page.json", std::ios::binary) << cdp::pretty(script.report) << '\n';
+    (void)mcpplibs::os::fs::write(root / "target/live-page.json", cdp::pretty(script.report) + "\n");
     std::cout << "the page as it ships (G8):\n";
     for (const auto& one : at(script.report, "checks"))
         std::cout << std::format("  {} {}\n", truthy(at(one, "ok")) ? "ok  " : "FAIL", text(at(one, "what")));

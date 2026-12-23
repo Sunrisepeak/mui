@@ -11,13 +11,6 @@ namespace {
 
 namespace md = mlibs::markdown;
 
-// A name's text in UTF-8 and back, never through the code page (lint `paths`).
-std::filesystem::path from_utf8(std::string_view s) { return std::filesystem::path(std::u8string(s.begin(), s.end())); }
-std::string generic_utf8(const std::filesystem::path& p) {
-    const std::u8string u = p.generic_u8string();
-    return std::string(u.begin(), u.end());
-}
-
 std::filesystem::path index_of(const std::filesystem::path& dir) {
     for (const char* name : {"index.md", "README.md", "readme.md"})
         if (std::filesystem::exists(dir / name)) return dir / name;
@@ -75,11 +68,11 @@ bool Model::open(const std::filesystem::path& where, bool remember) {
     const std::filesystem::path file = std::filesystem::is_directory(w) ? index_of(w) : w;
     auto text = os::fs::read(file);
     if (!text) {
-        status.set(std::format("cannot open {}: {}", generic_utf8(file), text.error().message()));
+        status.set(std::format("cannot open {}: {}", mcpplibs::os::fs::generic_utf8(file), text.error().message()));
         return false;
     }
     if (remember && !path.peek().empty()) back.push_back(path.peek());
-    path.set(generic_utf8(std::filesystem::absolute(file)));
+    path.set(mcpplibs::os::fs::generic_utf8(std::filesystem::absolute(file)));
     seen = os::fs::stamp_of(file).value_or(os::fs::stamp{});
     toc.set(headings_of(*text));
     source.set(std::move(*text));
@@ -89,7 +82,7 @@ bool Model::open(const std::filesystem::path& where, bool remember) {
 
 void Model::reload_if_changed() {
     if (path.peek().empty()) return;
-    const auto file = from_utf8(path.peek());
+    const auto file = mcpplibs::os::fs::from_utf8(path.peek());
     const auto now = os::fs::stamp_of(file);
     if (!now || *now == seen) return;
     seen = *now;
@@ -111,12 +104,12 @@ void Model::follow(std::string_view href) {
     const auto hash = href.find('#');
     const std::string_view rel = href.substr(0, hash);
     const std::string anchor = hash == std::string_view::npos ? std::string() : std::string(href.substr(hash + 1));
-    const auto target = (from_utf8(path.peek()).parent_path() / from_utf8(rel)).lexically_normal();
+    const auto target = (mcpplibs::os::fs::from_utf8(path.peek()).parent_path() / mcpplibs::os::fs::from_utf8(rel)).lexically_normal();
     if (target.extension() == ".md" || std::filesystem::is_directory(target)) {
         if (open(target) && !anchor.empty() && runtime) runtime->after(omui::seconds(0), [anchor] { scroll_when_shown(anchor); });
         return;
     }
-    (browse ? browse : open_in_browser)(generic_utf8(std::filesystem::absolute(target)));
+    (browse ? browse : open_in_browser)(mcpplibs::os::fs::generic_utf8(std::filesystem::absolute(target)));
 }
 
 void Model::watch(omui::Runtime& rt) {
@@ -131,7 +124,7 @@ bool Model::go_back() {
     if (back.empty()) return false;
     const std::string previous = back.back();
     back.pop_back();
-    return open(from_utf8(previous), false);
+    return open(mcpplibs::os::fs::from_utf8(previous), false);
 }
 
 omui::AppSpec app(Model& m) {
@@ -170,8 +163,8 @@ omui::AppSpec app(Model& m) {
         Element doc = scroll({.id = "view", .grow = 1, .padding = Edges(24.0f, 32.0f)},
                              {markdown({.id = "doc",
                                         .base_url = derive([&m] {
-                                            const auto p = from_utf8(m.path.get());
-                                            return generic_utf8(p.parent_path());
+                                            const auto p = mcpplibs::os::fs::from_utf8(m.path.get());
+                                            return mcpplibs::os::fs::generic_utf8(p.parent_path());
                                         }),
                                         .source = m.source,
                                         .on_heading_visible = [&m](std::string a) { m.current.set(std::move(a)); },
@@ -184,7 +177,7 @@ omui::AppSpec app(Model& m) {
                                   button({.id = "back",
                                           .disabled = derive([&m] { return m.path.get().empty() || m.back.empty(); }),
                                           .text = "Back", .variant = ButtonVariant::ghost, .on_activated = [&m] { (void)m.go_back(); }}),
-                                  text({.id = "file", .text = derive([&m] { return omui::utf8(from_utf8(m.path.get()).filename()); }),
+                                  text({.id = "file", .text = derive([&m] { return omui::utf8(mcpplibs::os::fs::from_utf8(m.path.get()).filename()); }),
                                         .style = "label", .grow = 1}),
                                   text({.id = "status", .text = derive([&m] { return m.status.get(); }), .style = "caption"}),
                               }),

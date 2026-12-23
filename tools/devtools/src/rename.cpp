@@ -25,8 +25,6 @@ bool kept(std::string_view path) {
     return std::ranges::any_of(binary, [&](std::string_view suffix) { return path.ends_with(suffix); });
 }
 
-std::filesystem::path mcpp_path(std::string_view path) { return mcpplibs::os::fs::from_utf8(path); }
-
 std::expected<std::vector<std::string>, std::string> tracked(const std::filesystem::path& root) {
     auto listed = run::output(root, "git", {"ls-files", "-z"});
     if (!listed) return std::unexpected(listed.error());
@@ -107,7 +105,7 @@ std::expected<void, std::string> apply(const std::filesystem::path& root, const 
     }
     // The directories the moves left empty go too, deepest first.
     for (const auto& [path, moved] : plan.moves)
-        for (auto directory = (root / mcpp_path(path)).parent_path(); directory != root && directory.has_relative_path(); directory = directory.parent_path()) {
+        for (auto directory = (root / mcpplibs::os::fs::from_utf8(path)).parent_path(); directory != root && directory.has_relative_path(); directory = directory.parent_path()) {
             std::error_code error;
             if (!std::filesystem::is_empty(directory, error) || error) break;
             std::filesystem::remove(directory, error);

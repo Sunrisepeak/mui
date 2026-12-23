@@ -155,8 +155,6 @@ namespace omui::gen {
 }
 == omui.gen.model
 namespace omui::gen {
-  inline std::string utf8(const std::filesystem::path& p);
-  inline std::string generic_utf8(const std::filesystem::path& p);
   struct Loc {
     std::string file;
     int line = 0;

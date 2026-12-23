@@ -101,8 +101,7 @@ int tools_e2e(const fs::path& root, const std::vector<std::string>& profile_args
         expect.holds(fs::file_size(dir / "bounce-003.png") > 0 && fs::file_size(dir / "bounce.strip.png") > 0 &&
                          fs::file_size(dir / "bounce.report.xdef.json") > 0,
                      "hanim document.render wrote its frames, strip and report");
-    std::ofstream(dir / "bad.animation.xdef.json")
-        << R"({"version": 1, "objects": [{"id": "a", "shape": {"circle": 5}, "fill": "#fff"}], "program": {"do": "twirl", "object": "a"}})" << '\n';
+    (void)mcpplibs::os::fs::write(dir / "bad.animation.xdef.json", R"({"version": 1, "objects": [{"id": "a", "shape": {"circle": 5}, "fill": "#fff"}], "program": {"do": "twirl", "object": "a"}})" "\n");
     expect.status(1, hanim, {"document.check", "--file", at("bad.animation.xdef.json")}) && expect.has(R"("where":"/program/do")");
     expect.status(1, hanim, {"document.render", "--file", document}) && expect.has(R"("code":"invalid-argument")");
     // A command by its old name is no operation: the way out names the one meant.
@@ -123,7 +122,7 @@ int tools_e2e(const fs::path& root, const std::vector<std::string>& profile_args
     const std::string tl = bin.at("hanim"), file = mcpplibs::os::fs::utf8(timeline);
     // The JSON the tool works on: the module's snapshot, by the data's own evaluator (mlibs.xdef.tool, RC3.15).
     expect.status(0, bin.at("xdef"), {"snapshot", "showcase/promo-video/short.timeline.xdef.ts"}) &&
-        expect.holds(static_cast<bool>(std::ofstream(timeline, std::ios::binary) << expect.last()), "the snapshot written to the scratch file");
+        expect.holds(mcpplibs::os::fs::write(timeline, expect.last()).has_value(), "the snapshot written to the scratch file");
     const std::string before = bytes_of(timeline);
     expect.status(0, tl, {"timeline.check", "--file", file}) && expect.has(R"("length":"900f")");
     expect.status(0, tl, {"timeline.at", "--file", file, "--time", "1s"}) && expect.has(R"("clip":"hook")");

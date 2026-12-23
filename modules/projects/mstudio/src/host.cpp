@@ -364,6 +364,7 @@ struct PluginHost::Impl {
         std::unique_ptr<Stable> stable;           // a script's or a service's subject as served: the same across reloads
         std::optional<std::string> kept;          // a script's state, saved across a reload
         bool reloading = false;                   // stopped to start again: its state goes over, not to the file
+        bool interrupted = false;                 // stopped by a reload of what it requires, and not serving again yet
         std::uint64_t written = 0, resting = 0;   // its state as its file has it, and as the last look found it (hashes)
     };
     HostOptions options;
@@ -632,6 +633,7 @@ struct PluginHost::Impl {
         }
         one.entry.state = PluginState::active;
         one.entry.why.clear();
+        one.interrupted = false;
         tell("activated", one);
         return {};
     }
@@ -861,25 +863,76 @@ std::expected<void, std::string> PluginHost::reload(std::string_view name) {
     Impl::Held* one = impl_->find(name);
     if (!one) return std::unexpected(std::format("no plugin `{}` is here", name));
     const bool was_active = one->entry.state == PluginState::active;
-    // Its state, kept for the code that follows (what it was asked to remember survives an edit of its code).
-    if (was_active && one->script && one->script->script().keeps_state()) {
-        auto saved = one->script->script().save();
-        if (!saved) return std::unexpected(std::format("`{}`'s state could not be kept: {}", name, saved.error()));
-        one->kept = std::move(*saved);
+    // Those that require it, and those that require them, that were serving (or that an earlier reload of it left
+    // stopped): stopped with it, and started again after it.
+    std::vector<std::string> after;
+    const std::function<void(const std::string&)> dependents = [&](const std::string& needed) {
+        for (auto& other : impl_->held) {
+            const Manifest& manifest = other->entry.manifest;
+            const bool served = other->entry.state == PluginState::active || (other->interrupted && other->entry.state != PluginState::found);
+            if (other.get() == one || !served || std::ranges::contains(after, manifest.name) ||
+                std::ranges::none_of(manifest.requirements, [&](const Requirement& requirement) { return requirement.name == needed; }))
+                continue;
+            after.push_back(manifest.name);
+            dependents(manifest.name);
+        }
+    };
+    dependents(one->entry.manifest.name);
+    // A script's state, kept for the code that follows (what it was asked to remember survives an edit of its code).
+    const auto keep_state = [](Impl::Held& held) -> std::expected<void, std::string> {
+        if (held.entry.state != PluginState::active || !held.script || !held.script->script().keeps_state()) return {};
+        auto saved = held.script->script().save();
+        if (!saved) return std::unexpected(std::format("`{}`'s state could not be kept: {}", held.entry.manifest.name, saved.error()));
+        held.kept = std::move(*saved);
+        return {};
+    };
+    if (auto kept = keep_state(*one); !kept) return kept;
+    for (const std::string& each : after) {
+        Impl::Held& dependent = *impl_->find(each);
+        if (auto kept = keep_state(dependent); !kept) return kept;
+        dependent.interrupted = true;
     }
     one->reloading = true;
     impl_->stop(*one);
     one->reloading = false;
+    // A dependent that is not serving again says why.
+    const auto left = [&](Impl::Held& dependent, std::string why) {
+        dependent.entry.state = PluginState::failed;
+        dependent.entry.why = std::move(why);
+        impl_->tell("failed", dependent);
+    };
     one->entry.code = Impl::code_of(*one);  // seen, whether it reads or not: a broken edit is said once
     if (!one->manifest_file.empty()) {
         auto manifest = load_manifest(one->manifest_file);
-        if (!manifest) return std::unexpected(to_text(manifest.error()));
+        if (!manifest) {
+            for (const std::string& each : after)
+                left(*impl_->find(each), std::format("`{}` is stopped with `{}`, whose manifest does not read: put it right and reload `{}`", each, name, name));
+            return std::unexpected(to_text(manifest.error()));
+        }
         one->entry.manifest = std::move(*manifest);
     }
     one->entry.code = Impl::code_of(*one);
     impl_->tell("reloaded", *one);
     if (one->entry.state == PluginState::failed) one->entry.state = PluginState::enabled;
-    return was_active || one->entry.state == PluginState::enabled ? impl_->start(*one) : std::expected<void, std::string>{};
+    const auto started = was_active || one->entry.state == PluginState::enabled ? impl_->start(*one) : std::expected<void, std::string>{};
+    for (const std::string& each : impl_->ordered(after).first) {
+        Impl::Held& dependent = *impl_->find(each);
+        if (auto refused = impl_->refusal(dependent)) {
+            left(dependent, std::move(*refused));
+            continue;
+        }
+        const auto missing = std::ranges::find_if(dependent.entry.manifest.requirements, [&](const Requirement& requirement) {
+            const Impl::Held* other = impl_->find(requirement.name);
+            return other && other->entry.state != PluginState::active && other->entry.state != PluginState::enabled;
+        });
+        if (missing != dependent.entry.manifest.requirements.end()) {
+            left(dependent, std::format("`{}` requires `{}`, which did not start again: {}", each, missing->name, impl_->find(missing->name)->entry.why));
+            continue;
+        }
+        if (dependent.entry.state == PluginState::failed) dependent.entry.state = PluginState::enabled;
+        (void)impl_->start(dependent);
+    }
+    return started;
 }
 
 bool PluginHost::changed(std::string_view name) const {

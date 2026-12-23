@@ -253,6 +253,50 @@ static UTest cases{"mstudio.host", [] {
         expect(mstudio::ScriptContext::open(directory / "clock.ts", {}).has_value()) << "no clock, and no failure for asking";
     };
 
+    "a plugin reloaded: those that require it and were serving are started again after it; one that no longer can says why"_test = [] {
+        const auto directory = temp_dir() / "plugins-cascade";
+        std::error_code error;
+        std::filesystem::remove_all(directory, error);
+        const auto put = [&](std::string_view name, std::string_view version, std::string_view requires_) {
+            std::filesystem::create_directories(directory / name);
+            const std::string manifest = std::format(
+                "import {{ definePlugin }} from \"mstudio/define\";\nexport default definePlugin({{ name: \"{0}\", version: \"{1}\", role: \"view\", tier: \"script\", requires: [{2}],\n"
+                "  contributes: {{ panels: [{{ id: \"{0}\", view: \"panel.view.xdef.ts\", place: \"right\" }}] }} }});\n",
+                name, version, requires_);
+            (void)mcpplibs::os::fs::write_atomic(directory / name / "it.plugin.xdef.ts", manifest);
+        };
+        put("base", "0.1.0", "");
+        put("middle", "0.1.0", "\"base@^0.1\"");
+        put("top", "0.1.0", "\"middle@^0.1\"");
+        std::vector<std::string> told;
+        mstudio::PluginHost host({.told = [&](std::string_view what, const mstudio::PluginEntry& entry) {
+            if (what == "activated") told.push_back(entry.manifest.name);
+        }});
+        expect(fatal(host.discover(directory).empty()));
+        for (const std::string_view name : {"base", "middle", "top"}) expect(fatal(host.enable(name).has_value())) << name;
+        const auto state = [&](std::string_view name) { return host.find(name)->state; };
+        told.clear();
+        expect(host.reload("base").has_value());
+        expect(state("base") == mstudio::PluginState::active && state("middle") == mstudio::PluginState::active && state("top") == mstudio::PluginState::active);
+        expect(told == std::vector<std::string>{"base", "middle", "top"}) << "each after what it requires";
+        // Another version that the one above cannot take: it says why, and so does the one above it.
+        put("base", "0.2.0", "");
+        expect(host.reload("base").has_value() && state("base") == mstudio::PluginState::active);
+        expect(state("middle") != mstudio::PluginState::active && host.find("middle")->why.contains("0.2.0")) << host.find("middle")->why;
+        expect(state("top") != mstudio::PluginState::active && host.find("top")->why.contains("middle")) << host.find("top")->why;
+        // Put right and reloaded: both serve again.
+        put("base", "0.1.1", "");
+        expect(host.reload("base").has_value());
+        expect(state("middle") == mstudio::PluginState::active && state("top") == mstudio::PluginState::active) << host.find("middle")->why;
+        // A manifest that does not read leaves them saying so, and reading again brings them back.
+        (void)mcpplibs::os::fs::write_atomic(directory / "base" / "it.plugin.xdef.ts", "export default 1;\n");
+        expect(!host.reload("base").has_value());
+        expect(state("middle") != mstudio::PluginState::active && host.find("middle")->why.contains("base")) << host.find("middle")->why;
+        put("base", "0.1.2", "");
+        expect(host.reload("base").has_value());
+        expect(state("base") == mstudio::PluginState::active && state("middle") == mstudio::PluginState::active && state("top") == mstudio::PluginState::active);
+    };
+
     "a script changed and reloaded is served at once"_test = [] {
         const auto directory = temp_dir() / "plugins-reload";
         std::error_code error;

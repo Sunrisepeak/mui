@@ -145,8 +145,8 @@ public:
     // Its picture as drawn (device pixels, the runtime's scale): what a step changed is read from two of them.
     [[nodiscard]] virtual const mrender::raster::Surface& pixels() = 0;
     // Its picture with a camera on `frame` (logical pixels): that region filling the window (a film's
-    // close-up), the slot `fixed` (a caption) drawn over it as it is.
-    [[nodiscard]] virtual std::expected<std::vector<std::uint8_t>, ViewFailure> framed_png(Rect frame, std::string_view fixed) = 0;
+    // close-up), the slot `fixed` (a caption) drawn over it as it is. Good until the next call of it.
+    [[nodiscard]] virtual std::expected<const mrender::raster::Surface*, ViewFailure> framed(Rect frame, std::string_view fixed) = 0;
 };
 // A twin started (`design`: in development mode, its edits presented as the
 // person's are), or why not.
@@ -168,9 +168,9 @@ void provide_designer(DesignerFactory factory) noexcept;
 // A replay filmed as the page plays it (`design.film` with a replay; the plan 2026-12-21's ED5): what plays one — omui's
 // Replayer, omui.generate's, the one `generate.replay` plays — is above the player, so the program's root provides it as
 // it starts (the player's main does: omui::film_replay); none, a designer refuses a replay, saying so. `replay` is
-// replay@1's text; `page` the application as it ships, a twin; each frame's PNG goes to `frame`, in order. Answers how
+// replay@1's text; `page` the application as it ships, a twin; each frame's picture goes to `frame`, in order. Answers how
 // many frames.
-using FrameSink = std::function<std::expected<void, std::string>(std::size_t frame, std::span<const std::uint8_t> png)>;
+using FrameSink = std::function<std::expected<void, std::string>(std::size_t frame, const mrender::raster::Surface& picture)>;
 using ReplayFilmer = std::expected<std::size_t, std::string> (*)(Twin& page, std::string_view replay, int fps, const FrameSink& frame);
 void provide_replay_filmer(ReplayFilmer filmer) noexcept;
 [[nodiscard]] ReplayFilmer replay_filmer() noexcept;

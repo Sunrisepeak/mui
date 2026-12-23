@@ -8,21 +8,8 @@ import mlibs.json;
 namespace meng::dynamics::rigid3::agent {
 namespace {
 
-std::string triple(Vec value) { return std::format("[{},{},{}]", value.x, value.y, value.z); }
-
-// `[x, y, z]`, three finite numbers.
-std::expected<std::optional<Vec>, std::string> vector_of(const meng::agent::Request& request, std::string_view name) {
-    const auto node = request[name];
-    if (!node) return std::nullopt;
-    const auto parts = node.items();
-    std::array<double, 3> values{};
-    for (std::size_t index = 0; index < 3; ++index) {
-        const auto value = parts.size() == 3 ? parts[index].number() : std::nullopt;
-        if (!value || !std::isfinite(*value)) return std::unexpected(std::format("`{}` is [x, y, z], three numbers", name));
-        values[index] = *value;
-    }
-    return Vec{static_cast<float>(values[0]), static_cast<float>(values[1]), static_cast<float>(values[2])};
-}
+using meng::agent::vector_json;
+using meng::agent::vector_of;
 
 constexpr std::array<std::string_view, 6> joint_forms{"fixed", "hinge", "slider", "distance", "point", "cone"};
 constexpr std::array<std::string_view, 3> motor_modes{"off", "velocity", "position"};
@@ -35,13 +22,16 @@ std::string joint_json(const JointState& joint) {
 }
 std::string character_json(const CharacterState& character) {
     return std::format("{{\"id\":{},\"at\":{},\"velocity\":{},\"walk\":{},\"ground\":\"{}\",\"standing_on\":{},\"ground_at\":{},\"ground_normal\":{}}}", character.id.value,
-                       triple(character.at), triple(character.velocity), triple(character.walk), grounds[static_cast<std::size_t>(character.ground)],
-                       character.standing_on.value, triple(character.ground_point), triple(character.ground_normal));
+                       vector_json(character.at), vector_json(character.velocity), vector_json(character.walk), grounds[static_cast<std::size_t>(character.ground)],
+                       character.standing_on.value, vector_json(character.ground_point), vector_json(character.ground_normal));
 }
 
 }  // namespace
 
-Scene::Scene(World world, Options options) : options_(options), history_({}, std::move(world), options.keep, options.every) {}
+Scene::Scene(World world, meng::agent::StepLimits options)
+    : Carded<>({.name = "rigid3", .interface_name = "meng.dynamics.rigid3@0.1", .capabilities = meng::agent::stepped_world(), .operations = catalog,
+                .listing = meng::dynamics::rigid3::agent::listing, .guide = meng::dynamics::rigid3::agent::guide}),
+      options_(options), history_({}, std::move(world), options.keep, options.every) {}
 
 void Scene::give(World& world, const Input& input) {
     switch (input.kind) {
@@ -50,15 +40,6 @@ void Scene::give(World& world, const Input& input) {
         case Input::Kind::walk: world.walk(input.character, input.velocity); break;
         case Input::Kind::jump: world.jump(input.character, input.speed); break;
     }
-}
-
-std::int64_t Scene::Stepping::frame(const World& world) const { return static_cast<std::int64_t>(world.steps()); }
-Scene::Stepping::Image Scene::Stepping::save(const World& world) const { return world.save(); }
-bool Scene::Stepping::restore(World& world, const Image& image) const { return static_cast<bool>(world.restore(image)); }
-std::expected<void, std::string> Scene::Stepping::advance(World& world, std::span<const Input> inputs) {
-    for (const Input& input : inputs) give(world, input);
-    world.step();
-    return {};
 }
 
 void Scene::step() { (void)history_.step(); }
@@ -76,18 +57,13 @@ std::string Scene::observed(const World& world, std::optional<std::int64_t> budg
     std::string out = std::format("{{\"frame\":{},\"hash\":\"{:016x}\",\"bodies\":{},\"awake\":{},\"joints\":{},\"characters\":{},\"contacts\":[", world.steps(), world.state_hash(),
                                   bodies.size(), awake, world.joints().size(), world.characters().size());
     const auto contacts = world.contacts();
-    std::size_t shown = 0;
-    for (; shown < contacts.size(); ++shown) {
-        const Contact& contact = contacts[shown];
-        std::string next = std::format("{}{{\"one\":{},\"other\":{},\"began\":{}", shown ? "," : "", contact.one.value, contact.other.value, contact.began);
+    return meng::agent::listed_within(std::move(out), contacts.size(), budget, [&](std::size_t index) {
+        const Contact& contact = contacts[index];
+        std::string next = std::format("{{\"one\":{},\"other\":{},\"began\":{}", contact.one.value, contact.other.value, contact.began);
         if (contact.sensor) next += ",\"sensor\":true";
-        if (contact.began) next += std::format(",\"at\":{},\"normal\":{},\"approach\":{}", triple(contact.point), triple(contact.normal), contact.approach);
-        next += "}";
-        // What closes the answer (`],"more":N}`) still has to fit.
-        if (budget && out.size() + next.size() + 22 > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget))) break;
-        out += next;
-    }
-    return out + std::format("],\"more\":{}}}", contacts.size() - shown);
+        if (contact.began) next += std::format(",\"at\":{},\"normal\":{},\"approach\":{}", vector_json(contact.point), vector_json(contact.normal), contact.approach);
+        return next + "}";
+    });
 }
 
 void Scene::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
@@ -95,24 +71,21 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
     // `body` (an id of the world's) and `impulse`; `at` when given.
     const auto push_of = [&](bool needed) -> std::expected<std::optional<Input>, std::string> {
         const auto body = request["body"].integer();
-        const auto impulse = vector_of(request, "impulse");
+        const auto impulse = vector_of<Vec>(request, "impulse");
         if (!impulse) return std::unexpected(impulse.error());
         if (!body && !*impulse && !needed) return std::nullopt;
         if (!body || !*impulse) return std::unexpected(std::string("`body` (an id) and `impulse` ([x, y, z]) together"));
         const BodyId id{static_cast<std::uint32_t>(*body)};
         if (*body < 0 || *body > 0xfffffffe || !history_.world().has(id))
             return std::unexpected(std::format("no body {} in the world: rigid3.bodies lists them", *body));
-        const auto at = vector_of(request, "at");
+        const auto at = vector_of<Vec>(request, "at");
         if (!at) return std::unexpected(at.error());
         return Input{.kind = Input::Kind::push, .body = id, .impulse = **impulse, .at = *at};
     };
 
     if (operation == "rigid3.observe") {
         const auto budget = request["budget"].integer();
-        const std::string seen = observed(history_.world(), budget);
-        if (budget && seen.size() > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget)))
-            return invalid(std::format("`budget` {}: the least this answers, with every contact left out, is {} bytes", *budget, seen.size()));
-        return answer.data(seen);
+        return meng::agent::answer_within(answer, budget, observed(history_.world(), budget), "every contact");
     }
     if (operation == "rigid3.bodies") {
         std::string out = "{\"bodies\":[";
@@ -121,25 +94,25 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
             const auto pose = history_.world().pose(body);
             if (!pose) continue;
             out += std::format("{}{{\"id\":{},\"mass\":{},\"at\":{},\"turn\":[{},{},{},{}],\"velocity\":{},\"spin\":{},\"awake\":{}}}", first ? "" : ",", body.value, pose->mass,
-                               triple(pose->at), pose->turn.x, pose->turn.y, pose->turn.z, pose->turn.w, triple(pose->velocity), triple(pose->spin), pose->awake);
+                               vector_json(pose->at), pose->turn.x, pose->turn.y, pose->turn.z, pose->turn.w, vector_json(pose->velocity), vector_json(pose->spin), pose->awake);
             first = false;
         }
         return answer.data(out + "]}");
     }
     if (operation == "rigid3.ray") {
-        const auto from = vector_of(request, "from"), to = vector_of(request, "to");
+        const auto from = vector_of<Vec>(request, "from"), to = vector_of<Vec>(request, "to");
         if (!from || !to || !*from || !*to) return invalid("`from` and `to` are [x, y, z], three numbers each");
         const auto hit = history_.world().ray(**from, **to);
         if (!hit) return answer.data("{\"hit\":false}");
-        return answer.data(std::format("{{\"hit\":true,\"body\":{},\"fraction\":{},\"at\":{},\"normal\":{}}}", hit->body.value, hit->fraction, triple(hit->point), triple(hit->normal)));
+        return answer.data(std::format("{{\"hit\":true,\"body\":{},\"fraction\":{},\"at\":{},\"normal\":{}}}", hit->body.value, hit->fraction, vector_json(hit->point), vector_json(hit->normal)));
     }
     if (operation == "rigid3.cast") {
-        const auto from = vector_of(request, "from"), to = vector_of(request, "to");
+        const auto from = vector_of<Vec>(request, "from"), to = vector_of<Vec>(request, "to");
         if (!from || !to || !*from || !*to) return invalid("`from` and `to` are [x, y, z], three numbers each");
         const auto form = request["shape"].text().value_or("sphere");
         Shape shape = Shape::sphere(static_cast<float>(request["radius"].number().value_or(0.5)));
         if (form == "box") {
-            const auto half = vector_of(request, "half");
+            const auto half = vector_of<Vec>(request, "half");
             if (!half || !*half) return invalid("a box's `half` is [x, y, z], its half extents");
             shape = Shape::box(**half);
         } else if (form == "capsule") {
@@ -150,7 +123,7 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
         if (!(shape.radius > 0) || !(shape.half_height >= 0) || !(shape.half.x > 0 && shape.half.y > 0 && shape.half.z > 0)) return invalid("a shape's sizes are above 0");
         const auto hit = history_.world().cast(shape, {}, **from, **to);
         if (!hit) return answer.data("{\"hit\":false}");
-        return answer.data(std::format("{{\"hit\":true,\"body\":{},\"fraction\":{},\"at\":{},\"normal\":{}}}", hit->body.value, hit->fraction, triple(hit->point), triple(hit->normal)));
+        return answer.data(std::format("{{\"hit\":true,\"body\":{},\"fraction\":{},\"at\":{},\"normal\":{}}}", hit->body.value, hit->fraction, vector_json(hit->point), vector_json(hit->normal)));
     }
     if (operation == "rigid3.joints") {
         std::string out = "{\"joints\":[";
@@ -183,7 +156,7 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
     if (operation == "rigid3.move") {
         const auto character = character_of();
         if (!character) return invalid(no_character);
-        const auto velocity = vector_of(request, "velocity");
+        const auto velocity = vector_of<Vec>(request, "velocity");
         if (!velocity || !*velocity) return invalid("`velocity` is [x, y, z], the walk in m/s (y is left to gravity and jumps)");
         history_.queue({.kind = Input::Kind::walk, .character = *character, .velocity = **velocity});
         return answer.data(std::format("{{\"effective\":{},\"frame\":{},\"character\":{}}}", frame() + 1, frame(), character->value));
@@ -212,7 +185,7 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
         std::string out = std::format("{{\"frame\":{},\"grounds\":[", frame());
         for (const CharacterState& state : history_.world().grounds())
             out += std::format("{}{{\"character\":{},\"ground\":\"{}\",\"standing_on\":{},\"normal\":{}}}", out.back() == '[' ? "" : ",", state.id.value,
-                               grounds[static_cast<std::size_t>(state.ground)], state.standing_on.value, triple(state.ground_normal));
+                               grounds[static_cast<std::size_t>(state.ground)], state.standing_on.value, vector_json(state.ground_normal));
         return answer.data(out + "]}");
     }
     if (operation == "rigid3.push") {

@@ -249,4 +249,49 @@ UTest cases{"meng.agent.documents", [] {
         expect(put && *put == R"({"changed":["one.tree.xdef.json"],"removed":["other.tree.xdef.json"]})") << put.value_or("");
         expect(files.apply(before).has_value() && files.hash() == hash);
     };
+
+    "written behind: what waits is what a file is, to the folder too; a whole state alone removes; a version writes nothing"_test = [] {
+        const auto directory = fresh("folder");
+        std::filesystem::create_directories(directory / "below");
+        documents::Writes writes;
+        documents::Folder folder{.directory = directory / "", .holds = [](std::string_view name) { return name.ends_with(".txt"); }, .writes = &writes};
+        write(directory / "kept.md", "not of the kind");
+        expect(folder.put("a.txt", "one").has_value() && !folder.put("below/c.txt", "no").has_value() && !folder.put("b.md", "no").has_value());
+        writes.write(directory / "below" / "deep.txt", "deep");
+        expect(folder.names() == std::vector<std::string>{"a.txt"}) << "one below the folder is not its own";
+        expect(folder.text("a.txt") == std::optional<std::string>("one") && !folder.text("kept.md"));
+        // Waiting or on disk, it is found from the directory it is below, however that is spelt.
+        const auto applied = folder.apply({{"b.txt", "two"}, {"kept.md", "never written"}});
+        expect(applied && *applied == R"({"changed":["b.txt"],"removed":["a.txt"]})") << applied.value_or(applied ? "" : applied.error());
+        writes.flush();
+        expect(writes.waiting().files == 0u && writes.pending(directory).empty());
+        expect(read(directory / "b.txt") == "two" && read(directory / "below" / "deep.txt") == "deep" && !std::filesystem::exists(directory / "a.txt"));
+        expect(eq(read(directory / "kept.md"), std::string("not of the kind")));
+
+        documents::Folder version = folder;
+        version.fixed = std::map<std::string, std::string>{{"z.txt", "of a version"}};
+        expect(version.names() == std::vector<std::string>{"z.txt"} && version.text("z.txt") == std::optional<std::string>("of a version"));
+        const std::uint64_t was = version.hash();
+        expect(version.apply({{"y.txt", "another"}}).has_value() && version.hash() != was && version.texts().contains("y.txt"));
+        writes.flush();
+        expect(folder.names() == std::vector<std::string>{"b.txt"}) << "a version's state is its own";
+    };
+
+    "what was made of a text is kept while it is the same; a file's hash while the file is"_test = [] {
+        documents::Kept<int> kept;
+        expect(!kept.find("a", "text") && !kept.has("a"));
+        kept.keep("a", "text", 3);
+        expect(kept.find("a", "text") && *kept.find("a", "text") == 3 && !kept.find("a", "other") && kept.has("a"));
+        kept.drop("a");
+        expect(!kept.has("a"));
+
+        const auto file = fresh("hashes") / "f";
+        documents::FileHashes hashes;
+        expect(!hashes.of(file).has_value());
+        write(file, "abc");
+        const auto first = hashes.of(file);
+        expect(first == std::optional<std::string>("sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")) << first.value_or("");
+        write(file, "abcd");
+        expect(hashes.of(file).has_value() && hashes.of(file) != first);
+    };
 }};

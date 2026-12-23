@@ -74,6 +74,7 @@ mlibs.xdef = { path = "../../../../base/xdef" }  # a snapshot's format checked f
 nlohmann.json       = "3.12.0"
 # omui-music's command line (the tool target).
 mcpplibs.cmdline    = { version = "0.7.0", features = ["agent-skills"] }
+mcpplibs.os         = "0.4.21"
 
 [build-dependencies]
 mlibs.build = { path = "../../../../base/build", host-module = true }  # typescript/ carried

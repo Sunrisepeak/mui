@@ -20,8 +20,8 @@ constexpr std::string_view shape = R"({ "$format": "machine@1", "machine": { "st
 constexpr std::string_view ease_forms = "a name (smoothstep, out_cubic), cubic-bezier(0.2, 0, 0, 1) or steps(4, jump-end)";
 
 // The shared reader's checks (mlibs.json.reader) and hanim's own rules; the first problem is the answer.
-struct Reading : mlibs::json::Reader {
-    explicit Reading(const mlibs::json::Document& document) : mlibs::json::Reader(document), document(document) {}
+struct Reading : mlibs::json::FirstProblem<Error> {
+    explicit Reading(const mlibs::json::Document& document) : mlibs::json::FirstProblem<Error>(document), document(document) {}
 
     const mlibs::json::Document& document;
     const sc::Chart*             chart = nullptr;
@@ -29,17 +29,6 @@ struct Reading : mlibs::json::Reader {
     std::map<std::string, std::uint32_t, std::less<>> source_index;
     bool                         sources_given = false;
 
-    [[nodiscard]] Error first() const { return Error{Errc::format, problems.front().text(), problems.front().at}; }
-    [[nodiscard]] Error problem(const Node& at, std::string message, std::string hint = {}) {
-        say(at, std::move(message), std::move(hint));
-        return first();
-    }
-    // An object of these keys and no other.
-    [[nodiscard]] std::optional<Error> keys(const Node& at, std::initializer_list<std::string_view> allowed, std::string_view what) {
-        object(at, allowed, what);
-        if (!problems.empty()) return first();
-        return std::nullopt;
-    }
     [[nodiscard]] std::expected<double, Error> seconds_of(const Node& node, std::string_view what, bool positive = false) {
         const auto value = node.number();
         if (!value || !std::isfinite(*value) || *value < 0 || (positive && *value == 0))
@@ -82,7 +71,7 @@ struct Reading : mlibs::json::Reader {
     std::optional<Error> read_plays(const Node& list, Description& description) {
         for (const Node& item : list.items()) {
             if (const Node play = item["play"]) {
-                if (auto wrong = keys(play, {"source", "speed", "length", "loop"}, "a play")) return wrong;
+                if (auto wrong = only(play, {"source", "speed", "length", "loop"}, "a play")) return wrong;
                 const auto source = play["source"].text();
                 if (!source || source->empty()) return problem(play["source"] ? play["source"] : play, "a play names its source", "`\"source\": \"idle\"`");
                 auto found = source_index.find(*source);
@@ -120,7 +109,7 @@ struct Reading : mlibs::json::Reader {
     }
 
     std::expected<Map, Error> map_of(const Node& node) {
-        if (auto wrong = keys(node, {"from", "to", "ease", "clamp"}, "a map")) return std::unexpected(std::move(*wrong));
+        if (auto wrong = only(node, {"from", "to", "ease", "clamp"}, "a map")) return std::unexpected(std::move(*wrong));
         Map map{.kind = Map::Kind::range};
         for (const auto& [key, ends] : {std::pair{"from", std::pair{&map.from0, &map.from1}}, std::pair{"to", std::pair{&map.to0, &map.to1}}}) {
             const Node pair = node[key];
@@ -166,7 +155,7 @@ struct Reading : mlibs::json::Reader {
         description->plays.resize(chart->states());
         if (auto wrong = read_plays(section["states"], *description)) return std::unexpected(std::move(*wrong));
         if (const Node blend = section["blend"]) {
-            if (auto wrong = keys(blend, {"fade", "ease"}, "a blend")) return std::unexpected(std::move(*wrong));
+            if (auto wrong = only(blend, {"fade", "ease"}, "a blend")) return std::unexpected(std::move(*wrong));
             auto value = blend_of(blend, description->blend);
             if (!value) return std::unexpected(value.error());
             description->blend = *value;
@@ -193,7 +182,7 @@ struct Reading : mlibs::json::Reader {
             const auto items = list(bindings, "`bindings`");
             if (!problems.empty()) return std::unexpected(first());
             for (const Node& item : items) {
-                if (auto wrong = keys(item, {"property", "input", "map", "both_ways"}, "a binding")) return std::unexpected(std::move(*wrong));
+                if (auto wrong = only(item, {"property", "input", "map", "both_ways"}, "a binding")) return std::unexpected(std::move(*wrong));
                 Binding binding;
                 const auto property = item["property"].text();
                 if (!property || property->empty()) return std::unexpected(problem(item["property"] ? item["property"] : item, "a binding names its property"));
@@ -217,7 +206,7 @@ struct Reading : mlibs::json::Reader {
             const auto items = list(trial, "`trial`", R"([{ "at": 0.5, "set": "hovered", "value": true }])");
             if (!problems.empty()) return std::unexpected(first());
             for (const Node& item : items) {
-                if (auto wrong = keys(item, {"at", "set", "value", "fire", "send"}, "a write")) return std::unexpected(std::move(*wrong));
+                if (auto wrong = only(item, {"at", "set", "value", "fire", "send"}, "a write")) return std::unexpected(std::move(*wrong));
                 const auto at = seconds_of(item["at"] ? item["at"] : item, "a write's `at`");
                 if (!at) return std::unexpected(at.error());
                 Write write{.at = seconds{*at}};

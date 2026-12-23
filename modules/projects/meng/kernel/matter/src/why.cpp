@@ -5,21 +5,9 @@
 module meng.matter;
 
 import std;
+import :arithmetic;
 
 namespace meng::matter {
-namespace {
-
-inline constexpr std::uint32_t largest = std::numeric_limits<std::uint32_t>::max();
-[[nodiscard]] constexpr std::uint32_t saturating_add(std::uint32_t left, std::uint32_t right) noexcept {
-    const std::uint32_t sum = left + right;
-    return sum < left ? largest : sum;
-}
-[[nodiscard]] constexpr std::uint32_t saturating_multiply(std::uint32_t left, std::uint32_t right) noexcept {
-    const std::uint64_t product = static_cast<std::uint64_t>(left) * right;
-    return product > largest ? largest : static_cast<std::uint32_t>(product);
-}
-
-}  // namespace
 
 Why Program::why(Carrier carrier, std::span<const std::uint32_t> input, std::size_t instance) const {
     Why out;

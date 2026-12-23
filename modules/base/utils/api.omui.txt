@@ -22,6 +22,10 @@ namespace mlibs::base64 {
   [[nodiscard]] std::string encode(std::span<const std::uint8_t> bytes);
   [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> decode(std::string_view text);
 }
+== mlibs.blank
+namespace mlibs::blank {
+  [[nodiscard]] constexpr std::string_view trimmed(std::string_view text) noexcept;
+}
 == mlibs.error
 namespace mlibs::error {
   enum class Kind : std::uint8_t { invalid_argument, not_found, refused, stale, timeout, needs_answer, failed, internal };
@@ -201,7 +205,7 @@ namespace mlibs::message {
 == mlibs.names
 namespace mlibs::names {
   [[nodiscard]] std::size_t distance(std::string_view a, std::string_view b);
-  [[nodiscard]] std::string nearest(std::string_view name, std::span<const std::string_view> options);
+  [[nodiscard]] std::string nearest(std::string_view name, std::span<const std::string_view> options, std::string_view listed = "one of");
 }
 == mlibs.size
 namespace mlibs::size {

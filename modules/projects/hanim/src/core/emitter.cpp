@@ -11,7 +11,6 @@ namespace hanim {
 namespace {
 
 [[nodiscard]] Vec3 plus(Vec3 one, Vec3 other) noexcept { return {one.x + other.x, one.y + other.y, one.z + other.z}; }
-[[nodiscard]] Vec3 times(Vec3 one, double by) noexcept { return {one.x * by, one.y * by, one.z * by}; }
 [[nodiscard]] double dot(Vec3 one, Vec3 other) noexcept { return one.x * other.x + one.y * other.y + one.z * other.z; }
 [[nodiscard]] Vec3 cross(Vec3 one, Vec3 other) noexcept {
     return {one.y * other.z - one.z * other.y, one.z * other.x - one.x * other.z, one.x * other.y - one.y * other.x};

@@ -218,6 +218,8 @@ std::expected<Located, std::string> locate(const Node& root, const documents::Ad
     return Located{std::format("{}/{}", pointer, *index), std::string(item_kind(section))};
 }
 
+constexpr auto in_machine = [](const Node& root, const documents::Address& at) { return locate(root, at); };
+
 std::size_t inside_count(const Node& node) { return node.is_array() ? node.size() : 0; }
 
 // Each state's address by its name (names are the chart's own, each once).
@@ -235,7 +237,9 @@ void state_addresses(const Node& list, const std::string& base, std::map<std::st
 // ── the subject ──
 
 Machines::Machines(std::filesystem::path directory)
-    : files_{.name = "machine",
+    : Designed({.name = "machine", .interface_name = "hanim.machine@1", .capabilities = {.observation = true, .control = true}, .operations = catalog,
+                .listing = tool::listing, .guide = tool::guide},
+               {.name = "machine",
              .suffix = suffix,
              .directory = std::move(directory),
              .locate = [](const Node& root, const std::string& stem, std::span<const std::string> inside) -> std::expected<documents::Located, std::string> {
@@ -250,7 +254,7 @@ Machines::Machines(std::filesystem::path directory)
              .refused = [](std::string_view text, std::string_view file) -> std::optional<std::string> {
                  if (auto checked = read(text, file); !checked) return checked.error().text();
                  return std::nullopt;
-             }} {}
+             }}) {}
 
 void Machines::operate(std::string_view operation, const Request& request, Answer& answer) {
     if (std::ranges::contains(std::array<std::string_view, 5>{"machine.set", "machine.insert", "machine.remove", "machine.move", "machine.edit"}, operation)) return files_.change(operation, request, answer);
@@ -274,21 +278,19 @@ std::expected<std::vector<DesignNode>, std::string> Machines::children(std::stri
         }
         return out;
     }
-    const documents::Address place = documents::split(address);
-    const auto document = files_.open(place.stem);
-    if (!document) return std::unexpected(document.error());
-    const Node root = document->root();
-    const auto located = locate(root, place);
-    if (!located) return std::unexpected(located.error());
+    const auto opened = files_.node(address, in_machine);
+    if (!opened) return std::unexpected(opened.error());
+    const auto& [place, document, located] = *opened;
+    const Node root = document.root();
     const std::string base(address);
-    const Node node = root.at(located->pointer);
-    if (located->kind == "machine") {
+    const Node node = root.at(located.pointer);
+    if (located.kind == "machine") {
         for (const std::string_view section : sections)
             out.push_back({.address = std::format("{}/{}", base, section), .kind = std::string(section), .label = std::string(section), .children = inside_count(node[section])});
         return out;
     }
-    if (located->kind == "state" || located->kind == "states") {
-        const Node list = located->kind == "state" ? node["states"] : node;
+    if (located.kind == "state" || located.kind == "states") {
+        const Node list = located.kind == "state" ? node["states"] : node;
         for (const Node& state : list.items()) {
             std::string label = state["name"].text().value_or("?");
             if (state["parallel"].boolean().value_or(false)) label += " (parallel)";
@@ -297,19 +299,19 @@ std::expected<std::vector<DesignNode>, std::string> Machines::children(std::stri
         }
         return out;
     }
-    if (located->kind == "inputs") {
+    if (located.kind == "inputs") {
         for (const Node& input : node.items())
             out.push_back({.address = std::format("{}/{}", base, input["name"].text().value_or("?")), .kind = "input",
                            .label = std::format("{} ({})", input["name"].text().value_or("?"), input["type"].text().value_or("?")), .children = 0});
         return out;
     }
-    if (std::ranges::contains(sections, located->kind)) {
+    if (std::ranges::contains(sections, located.kind)) {
         const auto items = node.items();
         for (std::size_t index = 0; index < items.size(); ++index) {
-            std::string label = located->kind == "transitions" ? transition_label(items[index])
-                                : located->kind == "bindings"  ? std::format("{} ← {}", items[index]["property"].text().value_or("?"), items[index]["input"].text().value_or("?"))
+            std::string label = located.kind == "transitions" ? transition_label(items[index])
+                                : located.kind == "bindings"  ? std::format("{} ← {}", items[index]["property"].text().value_or("?"), items[index]["input"].text().value_or("?"))
                                                                : write_label(items[index]);
-            out.push_back({.address = std::format("{}/{}", base, index), .kind = std::string(item_kind(located->kind)), .label = std::move(label), .children = 0});
+            out.push_back({.address = std::format("{}/{}", base, index), .kind = std::string(item_kind(located.kind)), .label = std::move(label), .children = 0});
         }
     }
     return out;  // an input, a transition, a binding, a write: nothing inside
@@ -339,13 +341,11 @@ std::vector<agent::NodeKind> Machines::kinds() const {
 }
 
 std::expected<std::vector<DesignProperty>, std::string> Machines::properties(std::string_view address) {
-    const documents::Address place = documents::split(address);
-    const auto document = files_.open(place.stem);
-    if (!document) return std::unexpected(document.error());
-    const Node root = document->root();
-    const auto located = locate(root, place);
-    if (!located) return std::unexpected(located.error());
-    const Node node = root.at(located->pointer);
+    const auto opened = files_.node(address, in_machine);
+    if (!opened) return std::unexpected(opened.error());
+    const auto& [place, document, located] = *opened;
+    const Node root = document.root();
+    const Node node = root.at(located.pointer);
     const Node machine = root["machine"];
     // The names a choice or a reference takes.
     const auto names = [](const Node& list, std::string_view key = "name") {
@@ -357,7 +357,7 @@ std::expected<std::vector<DesignProperty>, std::string> Machines::properties(std
         return out;
     };
     std::vector<DesignProperty> out;
-    if (located->kind == "machine") {
+    if (located.kind == "machine") {
         out.push_back(files_.property(address, "doc", ValueType::text, node["doc"], true));
         out.push_back(files_.property(address, "sources", ValueType::list, node["sources"], true, "text"));
         out.push_back(files_.property(address, "events", ValueType::list, node["events"], true, "text"));
@@ -367,7 +367,7 @@ std::expected<std::vector<DesignProperty>, std::string> Machines::properties(std
         out.push_back(files_.property(address, "length", ValueType::duration, node["length"], true));
         return out;
     }
-    if (located->kind == "input") {
+    if (located.kind == "input") {
         out.push_back(files_.property(address, "name", ValueType::text, node["name"]));
         out.push_back(files_.property(address, "type", ValueType::choice, node["type"], false, "boolean number trigger"));
         const bool boolean = node["type"].text() == "boolean";
@@ -375,7 +375,7 @@ std::expected<std::vector<DesignProperty>, std::string> Machines::properties(std
         out.push_back(files_.property(address, "doc", ValueType::text, node["doc"], true));
         return out;
     }
-    if (located->kind == "state") {
+    if (located.kind == "state") {
         out.push_back(files_.property(address, "name", ValueType::text, node["name"]));
         out.push_back(files_.property(address, "parallel", ValueType::boolean, node["parallel"], true));
         out.push_back(files_.property(address, "initial", ValueType::choice, node["initial"], true, names(node["states"])));
@@ -393,7 +393,7 @@ std::expected<std::vector<DesignProperty>, std::string> Machines::properties(std
         out.push_back(files_.property(address, "doc", ValueType::text, node["doc"], true));
         return out;
     }
-    if (located->kind == "transition") {
+    if (located.kind == "transition") {
         out.push_back(files_.property(address, "from", ValueType::reference, node["from"], false, "state"));
         out.push_back(files_.property(address, "to", ValueType::reference, node["to"], false, "state"));
         out.push_back(files_.property(address, "on", ValueType::choice, node["on"], true, names(machine["events"], "")));
@@ -404,14 +404,14 @@ std::expected<std::vector<DesignProperty>, std::string> Machines::properties(std
         out.push_back(files_.property(address, "doc", ValueType::text, node["doc"], true));
         return out;
     }
-    if (located->kind == "binding") {
+    if (located.kind == "binding") {
         out.push_back(files_.property(address, "property", ValueType::text, node["property"]));
         out.push_back(files_.property(address, "input", ValueType::reference, node["input"], false, "input"));
         out.push_back(files_.property(address, "map", ValueType::json, node["map"], true));
         out.push_back(files_.property(address, "both_ways", ValueType::boolean, node["both_ways"], true));
         return out;
     }
-    if (located->kind == "write") {
+    if (located.kind == "write") {
         out.push_back(files_.property(address, "at", ValueType::duration, node["at"]));
         for (const std::string_view key : {"set", "fire", "send"})
             if (node[key]) out.push_back(files_.property(address, key, ValueType::text, node[key]));

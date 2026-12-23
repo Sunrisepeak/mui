@@ -247,6 +247,7 @@ void ProcessSession::request(std::string_view line, const meng::agent::Reply& re
     options.levels = runtime_.kernel_books().levels;
     options.annotations = runtime_.kernel_books().annotations;
     options.presence = runtime_.kernel_books().presence;
+    options.acts = runtime_.kernel_books().acts;
     options.wake = runtime_.kernel_books().wake;
     options.role_of = runtime_.kernel_books().role_of;
     if (options.role_of) options.role = options.role_of(options.actor);

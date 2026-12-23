@@ -24,6 +24,7 @@ struct AnimationDomain final : Plugin {
     hanim::rig::tool::Rigs rigs;                 // the project's two-dimensional rigs, designed (`rig`)
     explicit AnimationDomain(const std::filesystem::path& directory) : documents(directory), timelines(directory), machines(directory), rigs(directory) {
         documents.write_behind(true);  // a window's frame does not wait for the disk
+        timelines.write_behind(true);
     }
     std::vector<meng::agent::Subject*> subjects() override { return {&documents, &timelines, &machines, &rigs}; }
 };
@@ -61,10 +62,16 @@ Domain animation() {
                                         };
                                     }},
             .unsaved = [](Plugin& served) -> Unsaved {
-                auto waiting = static_cast<AnimationDomain&>(served).documents.waiting();
-                return {.files = waiting.files, .why = std::move(waiting.why)};
+                auto& domain = static_cast<AnimationDomain&>(served);
+                auto documents = domain.documents.waiting();
+                auto timelines = domain.timelines.waiting();
+                return {.files = documents.files + timelines.files, .why = std::move(documents.why.empty() ? timelines.why : documents.why)};
             },
-            .save = [](Plugin& served) { static_cast<AnimationDomain&>(served).documents.flush(); }};
+            .save = [](Plugin& served) {
+                auto& domain = static_cast<AnimationDomain&>(served);
+                domain.documents.flush();
+                domain.timelines.flush();
+            }};
 }
 
 struct Project::Impl {
@@ -184,7 +191,7 @@ struct Project::Impl {
         if (workbench) held.push_back(workbench.get());
         if (plugins) std::ranges::copy(plugins->subjects(), std::back_inserter(held));
         return answer_plugin(plugin, request, std::move(held), workbench ? workbench->governance().facts : nullptr,
-                             workbench ? workbench->governance().presence : nullptr);
+                             workbench ? workbench->governance().presence : nullptr, workbench ? workbench->governance().acts : nullptr);
     }
 };
 

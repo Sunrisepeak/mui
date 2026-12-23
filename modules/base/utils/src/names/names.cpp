@@ -18,7 +18,7 @@ std::size_t distance(std::string_view a, std::string_view b) {
     return cost[a.size() * width + b.size()];
 }
 
-std::string nearest(std::string_view name, std::span<const std::string_view> options) {
+std::string nearest(std::string_view name, std::span<const std::string_view> options, std::string_view listed) {
     std::string_view best;
     // Within a third of the name, and never a whole one-letter name: `l` is not a typo of `s`.
     std::size_t within = std::min(std::max<std::size_t>(1, name.size() / 3) + 1, name.size());
@@ -27,7 +27,7 @@ std::string nearest(std::string_view name, std::span<const std::string_view> opt
     if (!best.empty()) return std::format("did you mean `{}`?", best);
     std::string all;
     for (std::string_view option : options) all += std::format("{}`{}`", all.empty() ? "" : ", ", option);
-    return std::format("one of {}", all);
+    return std::format("{} {}", listed, all);
 }
 
 }  // namespace mlibs::names

@@ -143,8 +143,7 @@ std::string Field::observed(const FieldState& state, std::int64_t frame, Tile re
     const std::uint32_t channels = state.program->channels();
     std::string out = std::format("{{\"frame\":{},\"steps\":{},\"hash\":\"{:016x}\",\"shape\":[{},{}],\"region\":[{},{},{},{}],\"channels\":[", frame, state.steps,
                                   hash_of(state), state.shape.width, state.shape.height, region.x, region.y, region.width, region.height);
-    std::uint32_t shown = 0;
-    for (; shown < channels; ++shown) {
+    return meng::agent::listed_within(std::move(out), channels, budget, [&](std::size_t shown) {
         std::uint32_t least = std::numeric_limits<std::uint32_t>::max(), most = 0;
         std::uint64_t sum = 0, filled = 0;
         const std::uint32_t* channel = state.cells.data() + static_cast<std::size_t>(shown) * area;
@@ -157,12 +156,8 @@ std::string Field::observed(const FieldState& state, std::int64_t frame, Tile re
                 filled += row[x] != 0;
             }
         }
-        const std::string next = std::format("{}{{\"channel\":{},\"least\":{},\"most\":{},\"sum\":{},\"filled\":{}}}", shown ? "," : "", shown, least, most, sum, filled);
-        // What closes the answer (`],"more":N}`) still has to fit.
-        if (budget && out.size() + next.size() + 22 > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget))) break;
-        out += next;
-    }
-    return out + std::format("],\"more\":{}}}", channels - shown);
+        return std::format("{{\"channel\":{},\"least\":{},\"most\":{},\"sum\":{},\"filled\":{}}}", shown, least, most, sum, filled);
+    });
 }
 
 void Field::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
@@ -190,10 +185,7 @@ void Field::operate(std::string_view operation, const meng::agent::Request& requ
         const auto region = region_of(request["region"], "region", false);
         if (!region) return invalid(region.error());
         const auto budget = request["budget"].integer();
-        const std::string seen = observed(state, timeline_.frame(), *region, budget);
-        if (budget && seen.size() > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget)))
-            return invalid(std::format("`budget` {}: the least this answers, with every channel left out, is {} bytes", *budget, seen.size()));
-        return answer.data(seen);
+        return meng::agent::answer_within(answer, budget, observed(state, timeline_.frame(), *region, budget), "every channel");
     }
     if (operation == "field.cells") {
         const auto channel = channel_of();

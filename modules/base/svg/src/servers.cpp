@@ -6,20 +6,13 @@ module mlibs.svg;
 import std;
 import mlibs.geom;
 import mlibs.base64;
+import mlibs.blank;
 
 namespace mlibs::svg {
 
 namespace {
 
-std::string_view trimmed(std::string_view text) {
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t' || text.front() == '\n' ||
-                             text.front() == '\r'))
-        text.remove_prefix(1);
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\n' ||
-                             text.back() == '\r'))
-        text.remove_suffix(1);
-    return text;
-}
+using mlibs::blank::trimmed;
 
 // The element an `href="#id"` names, or `none`.
 std::size_t target_of(const Document& document, std::size_t at) {

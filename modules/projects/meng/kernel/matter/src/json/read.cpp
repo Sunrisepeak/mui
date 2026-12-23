@@ -48,28 +48,6 @@ struct Reading : mlibs::json::Reader {
     }
 };
 
-[[nodiscard]] Node node_at(Node from, std::string_view pointer) {
-    Node at = from;
-    while (!pointer.empty() && pointer.front() == '/') {
-        pointer.remove_prefix(1);
-        const std::size_t end = pointer.find('/');
-        std::string token(pointer.substr(0, end));
-        pointer = end == std::string_view::npos ? std::string_view{} : pointer.substr(end);
-        for (std::size_t tilde = token.find('~'); tilde != std::string::npos; tilde = token.find('~', tilde + 1))
-            if (tilde + 1 < token.size()) token.replace(tilde, 2, token[tilde + 1] == '1' ? "/" : "~");
-        Node next;
-        if (at.is_array()) {
-            std::size_t index = 0;
-            if (std::from_chars(token.data(), token.data() + token.size(), index).ec == std::errc{}) next = at[index];
-        } else {
-            next = at[token];
-        }
-        if (!next) break;
-        at = next;
-    }
-    return at;
-}
-
 struct Parsed {
     Document   document;
     Definition definition;
@@ -210,8 +188,7 @@ std::expected<Program, std::vector<mlibs::json::Problem>> prepare_document(std::
     if (program) return std::move(*program);
     // Said where it is written: the pointer's node, or the nearest thing above it the text has.
     const Failure& failure = program.error();
-    const Node at = node_at(parsed->document.root()["matter"], failure.where);
-    Problem problem = parsed->document.problem(at, failure.message);
+    Problem problem = parsed->document.problem(parsed->document.root()["matter"].at(failure.where), failure.message);
     problem.at = "/matter" + failure.where;
     return std::unexpected(std::vector<Problem>{std::move(problem)});
 }

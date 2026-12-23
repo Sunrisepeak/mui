@@ -39,6 +39,15 @@ namespace mlibs::simulation {
     void branch() noexcept;
   };
   template <class G> concept Saveable = requires(G how, const G& kept, typename G::World& world, const typename G::World& read, const typename G::Image& image, std::span<const typename G::Input> inputs) {…};
+  template <class W, class In, auto Give> struct SavedByItself {
+    using World = W;
+    using Input = In;
+    using Image = std::vector<std::uint8_t>;
+    [[nodiscard]] std::int64_t frame(const World& world) const;
+    [[nodiscard]] Image save(const World& world) const;
+    bool restore(World& world, const Image& image) const;
+    std::expected<void, std::string> advance(World& world, std::span<const Input> inputs);
+  };
   template <Saveable G> class Rewind {
     using World = typename G::World;
     using Input = typename G::Input;

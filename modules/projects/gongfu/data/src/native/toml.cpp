@@ -6,6 +6,8 @@ module gongfu.data;
 
 import std;
 import gongfu;
+import gongfu.data.toml;
+import mlibs.names;
 import tomlplusplus;
 
 namespace gongfu::data {
@@ -47,108 +49,19 @@ constexpr std::array<std::string_view, 2> counter_keys{"damage", "hitstun"};
 constexpr std::array<std::string_view, 2> stage_keys{"width", "start"};
 constexpr std::string_view format_version = "0.1";
 
-// Edits from a to b, swaps of two neighbours included (optimal string alignment).
-std::size_t distance(std::string_view a, std::string_view b) {
-    const std::size_t w = b.size() + 1;
-    std::vector<std::size_t> d((a.size() + 1) * w);
-    for (std::size_t i = 0; i <= a.size(); ++i) d[i * w] = i;
-    for (std::size_t j = 0; j <= b.size(); ++j) d[j] = j;
-    for (std::size_t i = 1; i <= a.size(); ++i)
-        for (std::size_t j = 1; j <= b.size(); ++j) {
-            std::size_t v = std::min({d[(i - 1) * w + j] + 1, d[i * w + j - 1] + 1, d[(i - 1) * w + j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1)});
-            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) v = std::min(v, d[(i - 2) * w + j - 2] + 1);
-            d[i * w + j] = v;
-        }
-    return d[a.size() * w + b.size()];
-}
-
-std::string nearest(std::string_view name, std::span<const std::string_view> options) {
-    std::string_view best;
-    std::size_t d = std::min(std::max<std::size_t>(1, name.size() / 3) + 1, name.size());
-    for (std::string_view o : options)
-        if (const std::size_t x = distance(name, o); x < d) d = x, best = o;
-    if (!best.empty()) return std::format("did you mean `{}`?", best);
-    std::string all;
-    for (std::string_view o : options) all += std::format("{}`{}`", all.empty() ? "" : ", ", o);
-    return std::format("the keys are {}", all);
-}
-
 // A decimal from the file as the simulation's number: the nearest step.
 Fixed fixed_of(double v) { return Fixed::raw(static_cast<std::int32_t>(std::llround(v * Fixed::one_bits))); }
 
-struct Reader {
-    std::string                                         file;
-    std::vector<Diagnostic>&                            out;
-    std::map<std::string, std::pair<int, int>, std::less<>> where;  // a compile() path: its line and column
+struct Reader : TomlReader {
+    std::map<std::string, std::pair<int, int>, std::less<>> where{};  // a compile() path: its line and column
     std::vector<std::string>                            impacts{};  // the impact profiles hits name, in the order first named
 
-    std::pair<int, int> at(const toml::node* n) const {
-        if (!n) return {0, 0};
-        const auto s = n->source();
-        return {static_cast<int>(s.begin.line), static_cast<int>(s.begin.column)};
-    }
-    void error(const toml::node* n, std::string message, std::string hint = {}) {
-        const auto [l, c] = at(n);
-        out.push_back({file, l, c, std::move(message), std::move(hint)});
-    }
     void mark(std::string path, const toml::node* n) {
         if (n) where.emplace(std::move(path), at(n));
     }
-    // A key no table of this kind has: at the key, with the nearest that is.
-    template <std::size_t N>
-    void only(const toml::table& t, const std::array<std::string_view, N>& keys, std::string_view what) {
-        for (const auto& [k, v] : t)
-            if (std::ranges::find(keys, k.str()) == keys.end()) {
-                const auto src = k.source();
-                out.push_back({file, static_cast<int>(src.begin.line), static_cast<int>(src.begin.column),
-                               std::format("{} has no key `{}`", what, k.str()), nearest(k.str(), keys)});
-            }
-    }
-    const toml::table* table(const toml::node* n, std::string_view what) {
-        if (!n) return nullptr;
-        if (const toml::table* t = n->as_table()) return t;
-        error(n, std::format("{} is a table", what));
-        return nullptr;
-    }
-    std::optional<std::string> text(const toml::node* n, std::string_view what) {
-        if (!n) return std::nullopt;
-        if (auto s = n->value<std::string>()) return *s;
-        error(n, std::format("{} is text", what));
-        return std::nullopt;
-    }
-    std::optional<std::int32_t> integer(const toml::node* n, std::string_view what, std::int64_t lo = 0, std::int64_t hi = 1'000'000'000) {
-        if (!n) return std::nullopt;
-        const auto v = n->as_integer();
-        if (!v) {
-            error(n, std::format("{} is a whole number", what));
-            return std::nullopt;
-        }
-        if (v->get() < lo || v->get() > hi) {
-            error(n, std::format("{} is {} … {}, not {}", what, lo, hi, v->get()));
-            return std::nullopt;
-        }
-        return static_cast<std::int32_t>(v->get());
-    }
     std::optional<Fixed> number(const toml::node* n, std::string_view what) {
-        if (!n) return std::nullopt;
-        double v = 0;
-        if (auto i = n->as_integer()) v = static_cast<double>(i->get());
-        else if (auto f = n->as_floating_point()) v = f->get();
-        else {
-            error(n, std::format("{} is a number", what));
-            return std::nullopt;
-        }
-        if (!std::isfinite(v) || v < -32767 || v > 32767) {
-            error(n, std::format("{} is -32767 … 32767, not {}", what, v));
-            return std::nullopt;
-        }
-        return fixed_of(v);
-    }
-    std::optional<bool> boolean(const toml::node* n, std::string_view what) {
-        if (!n) return std::nullopt;
-        if (auto b = n->value<bool>()) return *b;
-        error(n, std::format("{} is true or false", what));
-        return std::nullopt;
+        const auto v = real(n, what, -32767, 32767);
+        return v ? std::optional(fixed_of(*v)) : std::nullopt;
     }
     // [a, b, …] of numbers, exactly `count` of them.
     std::optional<std::vector<Fixed>> numbers(const toml::node* n, std::size_t count, std::string_view what, std::string_view example) {
@@ -342,7 +255,7 @@ struct Reader {
                                 for (const toml::node& k : *kinds)
                                     if (auto name = text(&k, "what an invulnerability is to")) {
                                         auto found = std::ranges::find(invulnerable_kinds, *name);
-                                        if (found == invulnerable_kinds.end()) error(&k, std::format("`{}` is not what an invulnerability is to", *name), nearest(*name, invulnerable_kinds));
+                                        if (found == invulnerable_kinds.end()) error(&k, std::format("`{}` is not what an invulnerability is to", *name), nearest_hint(*name, invulnerable_kinds));
                                         else v.to |= static_cast<std::uint8_t>(1u << (found - invulnerable_kinds.begin()));
                                     }
                             } else {
@@ -386,7 +299,7 @@ struct Reader {
             if (auto v = vec(s.get("velocity"), "a step's `velocity`")) st.velocity = *v;
             m.steps.push_back(st);
         });
-        if (const toml::table* th = table(t.get("throw"), "`throw`")) {
+        if (const toml::table* th = table_of(t.get("throw"), "`throw`")) {
             only(*th, throw_keys, "a throw");
             mark(at + ".throw", th);
             ThrowDef td;
@@ -400,7 +313,7 @@ struct Reader {
             if (auto v = boolean(th->get("air"), "a throw's `air` (it takes only a fighter in the air)")) td.air = *v;
             m.throw_ = td;
         }
-        if (const toml::table* pt = table(t.get("projectile"), "`projectile`")) {
+        if (const toml::table* pt = table_of(t.get("projectile"), "`projectile`")) {
             only(*pt, projectile_keys, "a projectile");
             mark(at + ".projectile", pt);
             ProjectileDef pd;
@@ -418,11 +331,11 @@ struct Reader {
             if (auto v = integer(pt->get("limit"), "a projectile's `limit`", 0, 8)) pd.limit = *v;
             if (auto v = boolean(pt->get("reflectable"), "a projectile's `reflectable`")) pd.reflectable = *v;
             if (auto v = integer(pt->get("turn"), "a projectile's `turn` (the frame it comes back)", 1, 3600)) pd.turn = *v;
-            if (const toml::table* h = table(pt->get("hit"), "a projectile's `hit`")) pd.hit = hit(*h, at + ".projectile.hit");
+            if (const toml::table* h = table_of(pt->get("hit"), "a projectile's `hit`")) pd.hit = hit(*h, at + ".projectile.hit");
             else if (!pt->get("hit")) error(pt, "a projectile has no `hit`", "[move.projectile.hit] active = [1, 120] …");
             m.projectile = std::move(pd);
         }
-        if (const toml::table* mt = table(t.get("meter"), "`meter`")) {
+        if (const toml::table* mt = table_of(t.get("meter"), "`meter`")) {
             only(*mt, meter_keys, "a meter");
             mark(at + ".meter", mt);
             if (auto v = integer(mt->get("cost"), "a meter's `cost`")) m.meter_cost = *v;
@@ -436,7 +349,7 @@ struct Reader {
         if (auto v = boolean(t.get("clash"), "`clash`")) m.clash = *v;
         if (auto v = boolean(t.get("clash_cancel"), "`clash_cancel`")) m.clash_cancel = *v;
         if (auto f = frames(t.get("pass"), "`pass` (frames passing through the other fighter)")) m.pass = *f;
-        if (const toml::table* ar = table(t.get("armor"), "`armor`")) {
+        if (const toml::table* ar = table_of(t.get("armor"), "`armor`")) {
             only(*ar, armor_keys, "an armour");
             ArmorDef a;
             if (auto f = frames(ar->get("frames"), "an armour's `frames`")) a.frames = *f;
@@ -452,7 +365,7 @@ struct Reader {
             PieceDef pd;
             if (auto a = text(pt.get("act"), "a piece's `act`")) {
                 const auto k = std::ranges::find(piece_acts, *a);
-                if (k == piece_acts.end()) error(pt.get("act"), std::format("`{}` is not what a move does to a piece", *a), nearest(*a, piece_acts));
+                if (k == piece_acts.end()) error(pt.get("act"), std::format("`{}` is not what a move does to a piece", *a), nearest_hint(*a, piece_acts));
                 else pd.act = static_cast<PieceAct>(k - piece_acts.begin());
             }
             if (auto v = integer(pt.get("frame"), "a piece's `frame`", 1, 600)) pd.frame = *v;
@@ -481,7 +394,7 @@ struct Reader {
             TimeDef td;
             if (auto a = text(tt.get("act"), "a time's `act`")) {
                 const auto k = std::ranges::find(time_acts, *a);
-                if (k == time_acts.end()) error(tt.get("act"), std::format("`{}` is not what a move does with time", *a), nearest(*a, time_acts));
+                if (k == time_acts.end()) error(tt.get("act"), std::format("`{}` is not what a move does with time", *a), nearest_hint(*a, time_acts));
                 else td.act = static_cast<TimeAct>(k - time_acts.begin());
             }
             if (auto v = integer(tt.get("frame"), "a time's `frame`", 1, 600)) td.frame = *v;
@@ -491,7 +404,7 @@ struct Reader {
             m.time.push_back(td);
         });
         // A level 3's cinematic: [move.cinematic] frames, hits = [[frame, damage, "impact"], …], where each ends, down, recovery.
-        if (const toml::table* ct = table(t.get("cinematic"), "`cinematic`")) {
+        if (const toml::table* ct = table_of(t.get("cinematic"), "`cinematic`")) {
             only(*ct, cinematic_keys, "a cinematic");
             mark(at + ".cinematic", ct);
             CinematicDef c;
@@ -542,16 +455,6 @@ struct Reader {
     }
 };
 
-std::optional<toml::table> parse(std::string_view source, std::string_view file, std::vector<Diagnostic>& out) {
-    try {
-        return toml::parse(source, std::string(file));
-    } catch (const toml::parse_error& e) {
-        const auto s = e.source();
-        out.push_back({std::string(file), static_cast<int>(s.begin.line), static_cast<int>(s.begin.column), std::string(e.description()), ""});
-        return std::nullopt;
-    }
-}
-
 void version(Reader& r, const toml::table& root) {
     if (auto v = r.text(root.get("gongfu"), "`gongfu`")) {
         if (*v != format_version) r.error(root.get("gongfu"), std::format("this reads gongfu {} files; the file says {}", format_version, *v));
@@ -562,7 +465,7 @@ void version(Reader& r, const toml::table& root) {
 
 }  // namespace
 
-std::string nearest_hint(std::string_view name, std::span<const std::string_view> keys) { return nearest(name, keys); }
+std::string nearest_hint(std::string_view name, std::span<const std::string_view> keys) { return mlibs::names::nearest(name, keys, "the keys are"); }
 
 std::expected<Fighter, std::vector<Diagnostic>> read_fighter(std::string_view source, std::string_view file) {
     return read_fighter(source, file, {}, {});
@@ -571,9 +474,9 @@ std::expected<Fighter, std::vector<Diagnostic>> read_fighter(std::string_view so
 std::expected<Fighter, std::vector<Diagnostic>> read_fighter(std::string_view source, std::string_view file, std::string_view boxes,
                                                            std::string_view boxes_file) {
     std::vector<Diagnostic> out;
-    auto root = parse(source, file, out);
+    auto root = parse_toml(source, file, out);
     if (!root) return std::unexpected(std::move(out));
-    Reader r{std::string(file), out, {}};
+    Reader r{{std::string(file), out}};
     r.only(*root, fighter_keys, "a fighter file");
     version(r, *root);
     FighterDef f;
@@ -584,12 +487,12 @@ std::expected<Fighter, std::vector<Diagnostic>> read_fighter(std::string_view so
     r.mark(f.name + ".health", root->get("health"));
     if (auto v = r.integer(root->get("posture"), "`posture`", 1, 100000)) f.posture_max = *v;
     r.mark(f.name + ".posture_max", root->get("posture"));
-    if (const toml::table* w = r.table(root->get("walk"), "`walk`")) {
+    if (const toml::table* w = r.table_of(root->get("walk"), "`walk`")) {
         r.only(*w, walk_keys, "`walk`");
         if (auto v = r.number(w->get("forward"), "`walk.forward`")) f.walk_forward = *v;
         if (auto v = r.number(w->get("back"), "`walk.back`")) f.walk_back = *v;
     }
-    if (const toml::table* j = r.table(root->get("jump"), "`jump`")) {
+    if (const toml::table* j = r.table_of(root->get("jump"), "`jump`")) {
         r.only(*j, jump_keys, "`jump`");
         if (auto v = r.integer(j->get("prejump"), "`jump.prejump`", 0, 60)) f.prejump = *v;
         r.mark(f.name + ".prejump", j->get("prejump"));
@@ -602,7 +505,7 @@ std::expected<Fighter, std::vector<Diagnostic>> read_fighter(std::string_view so
     }
     if (auto b = r.box(root->get("push"), "`push`")) f.push = *b;
     r.mark(f.name + ".push", root->get("push"));
-    if (const toml::table* h = r.table(root->get("hurt"), "`hurt`")) {
+    if (const toml::table* h = r.table_of(root->get("hurt"), "`hurt`")) {
         r.only(*h, hurt_keys, "`hurt`");
         if (auto b = r.box(h->get("standing"), "`hurt.standing`")) f.hurt_standing = *b;
         if (auto b = r.box(h->get("crouching"), "`hurt.crouching`")) f.hurt_crouching = *b;
@@ -648,9 +551,9 @@ std::expected<Fighter, std::vector<Diagnostic>> read_fighter(std::string_view so
 
 std::expected<SystemDef, std::vector<Diagnostic>> read_system(std::string_view source, std::string_view file) {
     std::vector<Diagnostic> out;
-    auto root = parse(source, file, out);
+    auto root = parse_toml(source, file, out);
     if (!root) return std::unexpected(std::move(out));
-    Reader r{std::string(file), out, {}};
+    Reader r{{std::string(file), out}};
     r.only(*root, system_keys, "a system file");
     version(r, *root);
     SystemDef s;
@@ -666,7 +569,7 @@ std::expected<SystemDef, std::vector<Diagnostic>> read_system(std::string_view s
             r.error(n, "`scaling` is a list of percentages", "scaling = [100, 100, 80, 70, 60, 50]");
         }
     }
-    if (const toml::table* c = r.table(root->get("counter"), "`counter`")) {
+    if (const toml::table* c = r.table_of(root->get("counter"), "`counter`")) {
         r.only(*c, counter_keys, "`counter`");
         if (auto v = r.integer(c->get("damage"), "`counter.damage`", 0, 1000)) s.counter_damage = *v;
         r.mark("system.counter_damage", c->get("damage"));
@@ -674,7 +577,7 @@ std::expected<SystemDef, std::vector<Diagnostic>> read_system(std::string_view s
     }
     if (auto v = r.integer(root->get("round"), "`round` (seconds)", 1, 3600)) s.round_frames = *v * 60;
     r.mark("system.round_frames", root->get("round"));
-    if (const toml::table* st = r.table(root->get("stage"), "`stage`")) {
+    if (const toml::table* st = r.table_of(root->get("stage"), "`stage`")) {
         r.only(*st, stage_keys, "`stage`");
         if (auto v = r.number(st->get("width"), "`stage.width`")) s.stage_width = *v;
         if (auto v = r.number(st->get("start"), "`stage.start`")) s.start_distance = *v;
@@ -686,7 +589,7 @@ std::expected<SystemDef, std::vector<Diagnostic>> read_system(std::string_view s
     if (auto v = r.integer(root->get("wakeup"), "`wakeup`", 0, 600)) s.wakeup = *v;
     if (auto v = r.number(root->get("proximity_guard"), "`proximity_guard`")) s.proximity_guard = *v;
     // System 0.3's numbers: posture, clashes, deflects, supers' scaling floors.
-    if (const toml::table* t = r.table(root->get("posture"), "`posture`")) {
+    if (const toml::table* t = r.table_of(root->get("posture"), "`posture`")) {
         r.only(*t, posture_rule_keys, "`posture`");
         if (auto v = r.integer(t->get("delay"), "`posture.delay`", 0, 600)) s.posture_delay = *v;
         if (auto v = r.integer(t->get("rate"), "`posture.rate`", 0, 1000)) s.posture_rate = *v;
@@ -694,14 +597,14 @@ std::expected<SystemDef, std::vector<Diagnostic>> read_system(std::string_view s
         if (auto v = r.integer(t->get("break_protect"), "`posture.break_protect`", 0, 6000)) s.break_protect = *v;
         if (auto v = r.integer(t->get("break_scaling"), "`posture.break_scaling`", 1, 100)) s.break_scaling = *v;
     }
-    if (const toml::table* t = r.table(root->get("clash"), "`clash`")) {
+    if (const toml::table* t = r.table_of(root->get("clash"), "`clash`")) {
         r.only(*t, clash_rule_keys, "`clash`");
         if (auto v = r.integer(t->get("window"), "`clash.window`", 0, 30)) s.clash_window = *v;
         if (auto v = r.integer(t->get("stop"), "`clash.stop`", 0, 120)) s.clash_stop = *v;
         if (auto v = r.integer(t->get("recovery"), "`clash.recovery`", 1, 120)) s.clash_recovery = *v;
         if (auto v = r.integer(t->get("lost"), "`clash.lost`", 1, 120)) s.clash_lost = *v;
     }
-    if (const toml::table* t = r.table(root->get("deflect"), "`deflect`")) {
+    if (const toml::table* t = r.table_of(root->get("deflect"), "`deflect`")) {
         r.only(*t, deflect_rule_keys, "`deflect`");
         if (auto v = r.integer(t->get("window"), "`deflect.window` (−1: none)", -1, 30)) s.deflect_window = *v;
         if (auto v = r.integer(t->get("fresh"), "`deflect.fresh`", 0, 60)) s.deflect_fresh = *v;
@@ -743,9 +646,9 @@ std::string number_text(Fixed f) { return std::format("{}", f.to_double()); }
 
 std::expected<Baked, std::vector<Diagnostic>> read_boxes(std::string_view source, std::string_view file) {
     std::vector<Diagnostic> out;
-    auto root = parse(source, file, out);
+    auto root = parse_toml(source, file, out);
     if (!root) return std::unexpected(std::move(out));
-    Reader r{std::string(file), out, {}};
+    Reader r{{std::string(file), out}};
     r.only(*root, boxes_keys, "a boxes file");
     version(r, *root);
     Baked b;

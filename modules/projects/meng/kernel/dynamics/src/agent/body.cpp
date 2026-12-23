@@ -11,7 +11,10 @@ using namespace mlibs::dynamics;
 
 namespace meng::dynamics::agent {
 
-Body::Body(const SoftBody& initial, Options options) : options_(std::move(options)), timeline_(initial, options_.keep) {}
+Body::Body(const SoftBody& initial, Options options)
+    : Carded<>({.name = "body", .interface_name = "meng.dynamics.body@0.1", .capabilities = meng::agent::stepped_world(), .operations = catalog, .listing = meng::dynamics::agent::listing,
+                .guide = meng::dynamics::agent::guide}),
+      options_(std::move(options)), timeline_(initial, options_.keep) {}
 
 BodyInput Body::input_of(const Push& push) const noexcept {
     BodyInput input = options_.input;
@@ -66,16 +69,10 @@ std::string Body::observed(const SoftBody& body, std::int64_t frame, std::option
     std::string out = std::format("{{\"frame\":{},\"hash\":\"{:016x}\",\"centre\":[{},{}],\"bounds\":[{},{},{},{}],\"area\":{},\"rest_area\":{},\"fastest\":{},\"contacts\":[",
                                   frame, hash_of(body), report.centre_x, report.centre_y, report.left, report.top, report.right, report.bottom, report.area,
                                   report.rest_area, report.fastest);
-    std::size_t shown = 0;
-    for (; shown < report.contacts.size(); ++shown) {
-        const Contact& contact = report.contacts[shown];
-        const std::string next = std::format("{}{{\"particle\":{},\"on\":\"{}\",\"at\":[{},{}]}}", shown ? "," : "", contact.particle,
-                                             contact.kind == ContactKind::plane ? "plane" : "ledge", contact.x, contact.y);
-        // What closes the answer (`],"more":N}`) still has to fit.
-        if (budget && out.size() + next.size() + 22 > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget))) break;
-        out += next;
-    }
-    return out + std::format("],\"more\":{}}}", report.contacts.size() - shown);
+    return meng::agent::listed_within(std::move(out), report.contacts.size(), budget, [&](std::size_t index) {
+        const Contact& contact = report.contacts[index];
+        return std::format("{{\"particle\":{},\"on\":\"{}\",\"at\":[{},{}]}}", contact.particle, contact.kind == ContactKind::plane ? "plane" : "ledge", contact.x, contact.y);
+    });
 }
 
 void Body::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
@@ -84,10 +81,7 @@ void Body::operate(std::string_view operation, const meng::agent::Request& reque
 
     if (operation == "body.observe") {
         const auto budget = request["budget"].integer();
-        const std::string seen = observed(body, timeline_.frame(), budget);
-        if (budget && seen.size() > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget)))
-            return invalid(std::format("`budget` {}: the least this answers, with every contact left out, is {} bytes", *budget, seen.size()));
-        return answer.data(seen);
+        return meng::agent::answer_within(answer, budget, observed(body, timeline_.frame(), budget), "every contact");
     }
     if (operation == "body.particles") {
         std::string out = "{\"particles\":[";

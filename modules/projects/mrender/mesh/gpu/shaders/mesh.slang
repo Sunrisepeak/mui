@@ -515,10 +515,7 @@ struct Pictured : IAbout {
         return sum / float(ways);
     }
 }
-float encoded(float linear) {
-    const float held = clamp(linear, 0.0, 1.0);
-    return held <= 0.0031308 ? held * 12.92 : 1.055 * pow(held, 1.0 / 2.4) - 0.055;
-}
+#include "lib/encoded.slang"
 
 // The light of what is whole at size `size` at `uv` (0 … 1 across the frame), between four texels of its square,
 // held inside it (its edges stop): light times how much is drawn, and that.

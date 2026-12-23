@@ -45,10 +45,7 @@ float4 spread_fs(VOut point) : SV_Target {
     return float4(sum / float(radius * 2 + 1), 1);
 }
 
-float encoded(float linear) {
-    const float held = clamp(linear, 0.0, 1.0);
-    return held <= 0.0031308 ? held * 12.92 : 1.055 * pow(held, 1.0 / 2.4) - 0.055;
-}
+#include "lib/encoded.slang"
 
 // `first`: the light; `second`: what spread.
 [shader("fragment")]

@@ -29,10 +29,7 @@ struct Sky {
 };
 [[vk::binding(0, 3)]] ConstantBuffer<Sky> sky : register(b0, space3);
 
-float encoded(float linear) {
-    const float held = clamp(linear, 0.0, 1.0);
-    return held <= 0.0031308 ? held * 12.92 : 1.055 * pow(held, 1.0 / 2.4) - 0.055;
-}
+#include "lib/encoded.slang"
 
 // The way through a pixel, from the eye.
 float3 way_through(VOut point) {

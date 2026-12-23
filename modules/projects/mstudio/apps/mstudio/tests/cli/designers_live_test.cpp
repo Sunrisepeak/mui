@@ -14,6 +14,7 @@ import mstudio.project.worlds;
 import mstudio.project.behaviors;
 import mstudio.project.assets;
 import mstudio.project.vector;
+import mstudio.project.parts;
 
 using namespace mcpplibs::mtest;
 namespace agent = meng::agent;
@@ -73,7 +74,7 @@ static UTest cases{"mstudio.designers", [] {
         expect(fatal(mcpplibs::os::fs::write_atomic(root / "project" / "bounce.animation.xdef.json", bounce).has_value()));
         std::string told;
         auto opened = mstudio::Project::open({.directory = root / "project",
-                                              .domains = {mstudio::animation(), mstudio::behaviors(), mstudio::worlds(), mstudio::material_lab(), mstudio::project_assets(), mstudio::vector_operations()},
+                                              .domains = {mstudio::animation(), mstudio::behaviors(), mstudio::worlds(), mstudio::material_lab(), mstudio::project_assets(), mstudio::vector_operations(), mstudio::parts()},
                                               .plugins = {root / "plugins"},
                                               .told = [&told](std::string_view what) { told += std::format("{}\n", what); }});
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());

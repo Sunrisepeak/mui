@@ -46,7 +46,7 @@ std::expected<math::Typeset, std::string> typeset_of(const ObjectSpec& spec) {
     const auto font = formula_font();
     if (!font) return std::unexpected(font.error());
     auto made = math::typeset(spec.shape.data, *font,
-                              {.size = spec.shape.font_size, .origin = {0, 0}, .ink = spec.fill.value_or(Rgba{1, 1, 1, 1}), .outline = 0, .root = "shape"});
+                              {.size = spec.shape.font_size, .origin = {0, 0}, .ink = spec.fill.value_or(Rgba{0, 0, 0, 0}), .outline = 0, .root = "shape"});  // none: an outline to be `inside`
     if (!made) return std::unexpected(std::format("{}: {}", math::describe(made.error().code).text, made.error().where));
     return std::move(*made);
 }
@@ -1322,8 +1322,8 @@ std::expected<std::vector<ObjectState>, Problems> Studio::state(seconds time) {
             const FrameView& view = frame->geometry;
             if (!view.parts.empty()) {
                 const auto& local = view.parts[0].local;
-                state.drawn = d.on.cast.drawn(index);
-                state.outline = !state.drawn;
+                state.drawn = d.on.cast.drawn(index) && d.on.cast.seen_at(index, moment);
+                state.outline = !d.on.cast.drawn(index);
                 state.position = {local.tx, local.ty};
                 state.scale = {local.sx, local.sy};
                 state.rotation = local.rotate;
@@ -1345,6 +1345,10 @@ std::expected<std::vector<lottie::BakedPart>, Problems> Studio::baked(seconds ti
     if (!data_->pictures.empty())
         return std::unexpected(Problems{{std::format("/objects/{}/shape/picture", data_->document.objects[data_->pictures.front().object].shape.written),
                                          "Lottie export does not carry a picture: export the document without it (`document.render` makes its pictures)"}});
+    for (const ObjectSpec& object : data_->document.objects)
+        if (!object.inside.empty())
+            return std::unexpected(Problems{{std::format("/objects/{}/inside", object.shape.written),
+                                             "Lottie export does not carry `inside`: export the document without it (`document.render` draws it)"}});
     if (auto sought = data_->seek(time); !sought) return std::unexpected(sought.error());
     auto& d = *data_;
     std::vector<lottie::BakedPart> out;
@@ -1371,7 +1375,7 @@ std::expected<std::vector<lottie::BakedPart>, Problems> Studio::baked(seconds ti
                            .stroke = source.stroke,
                            .fill_rule = source.fill_rule,
                            .contours = {},
-                           .drawn = d.on_stage(index, moment)});
+                           .drawn = d.on.cast.seen_at(index, moment)});
         }
         for (const MorphContourInfo& contour : view.contours) {
             const auto cubics = view.cubics.subspan(contour.first_cubic, contour.cubic_count);
@@ -1474,7 +1478,7 @@ std::expected<void, Problems> Studio::Data::show_pictures(seconds time, float sc
     for (Picture& picture : pictures) {
         const std::size_t index = picture.object;
         const seconds moment = moment_of(index, time);
-        if (!on.cast.track_of[index] || !on.cast.drawn(index) || !on.cast.on_stage(index, moment)) continue;
+        if (!on.cast.track_of[index] || !on.cast.drawn(index) || !on.cast.seen_at(index, moment)) continue;
         const auto frame = frame_of(index, time, at);
         if (!frame) return std::unexpected(frame.error());
         if (frame->geometry.parts.empty() || hanim::document::seen_of(frame->geometry) <= 0) continue;

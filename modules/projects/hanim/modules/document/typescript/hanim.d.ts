@@ -45,8 +45,11 @@ export interface PlaneObject {
     scale?: number | Vec2;
     glow?: number;
     reach?: number;
+    /** Drawn only from the beginning of its first step to the end of its last (a morph's target, which no step moves: never). */
     hidden?: boolean;
     pinned?: boolean;
+    /** Drawn only where that object's outline is at the moment (a split text: its letters); it is drawn itself by its own `hidden`. */
+    inside?: string;
 }
 
 /** What a node of the world is: one key says it. */

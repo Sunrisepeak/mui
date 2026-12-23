@@ -167,9 +167,10 @@ struct ObjectSpec {
     Vec2 at{};                  // where its origin stands
     double rotation = 0;        // radians
     Vec2 scale{1, 1};
-    bool hidden = false;        // drawn only while animated (a morph's target)
+    bool hidden = false;        // drawn only from its first step's beginning to its last's end (a morph's target: never)
     bool pinned = false;        // the view does not move it (`view_to`): a caption, a frame
     double glow = 0, reach = 0;  // a lamp: how strongly its colour lights what the plane shows within `reach` pixels, and the air
+    std::string inside;         // drawn only where that object's outline is at the moment (a split text: its letters)
 };
 // Particles that are only seen (hanim's Emitter, in the stage's pixels: sizes, speeds, gravity), thrown from a place or
 // from an object as it moves. Those alive at a moment are found from that moment alone.
@@ -436,6 +437,8 @@ struct Document {
     // … and what that reader found, an object each (empty: nothing is found from any): held where it stands, for what is
     // found from it; not drawn itself, a combination standing for it or being hidden.
     std::vector<char> held, stood_for;
+    // … and of an `inside`, the objects whose outlines together it is drawn in (empty: all of it), an object each.
+    std::vector<std::vector<std::size_t>> insides;
 };
 // Where a place of the world is seen from the camera at a moment: in the stage's pixels; how far ahead of the eye; how far
 // ahead what the camera first looked at is (what a size is told against); whether it is in front at all.
@@ -553,9 +556,15 @@ struct Cast {
     std::vector<std::optional<std::size_t>> track_of;
     std::vector<double> enters_at;
     std::vector<char> stood_for;  // not drawn itself: a combination it is part of stands for it
+    // Of a `hidden` one a step moves: from when its first step begins to when its last ends, when alone it is seen.
+    std::vector<std::pair<double, double>> seen_between;
     [[nodiscard]] static Cast of(const Document& document, std::span<const ObjectRef> refs, const PreparedProgram& plan);
     [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept { return time.count() >= enters_at[index]; }
     [[nodiscard]] bool drawn(std::size_t index) const noexcept { return !stood_for[index]; }
+    // Whether it is seen at a moment: on the stage, and a `hidden` one between its steps' beginning and end.
+    [[nodiscard]] bool seen_at(std::size_t index, seconds time) const noexcept {
+        return on_stage(index, time) && time.count() >= seen_between[index].first - 1e-9 && time.count() <= seen_between[index].second + 1e-9;
+    }
 };
 
 // What is of the stage and not of one object: the view of the plane, the emitters, and time turned back — each a function
@@ -616,6 +625,8 @@ private:
     std::vector<View> views_;
     std::vector<Rewind> rewinds_;
     std::vector<char> goes_on_;
+    std::vector<std::vector<std::size_t>> insides_;  // Document::insides
+    std::vector<char> unpainted_;                    // an object written with no paint: drawn once it has some
     std::vector<Source> sources_;
     // How each segment is filled where a colour is not all of it: from one fill to another (a morph's), or one throughout.
     struct Filled {
@@ -651,6 +662,7 @@ private:
     // Each segment's binding, and whose it is.
     std::map<std::size_t, std::pair<std::size_t, vector_render::PreparedVector>> bindings_;
     std::map<std::size_t, mrender::Paint> shows_;
+    mrender::Path clip_;  // the outline an object is drawn inside, on the stage
     mrender::DisplayList recording_;
     std::vector<mlibs::geom::Affine> world_;
     std::vector<float> parameters_;

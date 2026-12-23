@@ -21,7 +21,7 @@ constexpr std::array parts{
     FormatPart{"shapes", "what an object is: rect, circle, ellipse, polygon, star, path, text, formula, graph, picture",
         "One key says the shape, about the object's own origin, which stands `at` [x, y]. `rect` [w, h], or {\"size\", \"radius\"}; `circle` r; `ellipse` [rx, ry]; `polygon` its points; `star` {\"points\", \"outer\", \"inner\"}; "
         "`path` SVG path data; `formula` {\"latex\", \"size\"}, its origin the start of its baseline, a term in a colour of its own by `\\textcolor{#ff8a3d}{\\theta}`; `graph` functions of x on axes, its origin the top left. An object may have `rotation` (degrees), `scale`, `stroke`; "
-        "`hidden`: drawn only while a step moves it, as a morph's target is; `pinned`: `view_to` does not move it. An outline made of others' is `combine`, a part of its own; `line` and `trace` are in `links`, a file or another animation in `picture`.",
+        "`hidden`: drawn only from the beginning of its first step to the end of its last (a morph's target, which no step moves: never); `pinned`: `view_to` does not move it. An outline made of others' is `combine`, a part of its own; `line` and `trace` are in `links`, a file or another animation in `picture`; one drawn within another's outline, `inside`.",
         R"json("objects": [{"id": "card", "shape": {"rect": {"size": [160, 90], "radius": 12}}, "fill": "#223", "stroke": {"color": "#8af", "width": 2}, "at": [120, 80], "rotation": 5},
   {"id": "oval", "shape": {"ellipse": [40, 20]}, "fill": "#4c8"}, {"id": "arrow", "shape": {"polygon": [[0, -10], [20, 0], [0, 10]]}, "fill": "#fff"},
   {"id": "star", "shape": {"star": {"points": 5, "outer": 30, "inner": 13}}, "fill": "#fc4"}, {"id": "tick", "shape": {"path": "M0 0L10 12L30 -14"}, "stroke": {"color": "#4c8", "width": 5}},
@@ -34,6 +34,14 @@ constexpr std::array parts{
         "A morph from it starts at its outline of that moment, one into it arrives at its outline as it ends.",
         R"json("objects": [{"id": "card", "shape": {"rect": {"size": [220, 130], "radius": 18}}, "fill": "#000", "at": [240, 160]}, {"id": "lens", "shape": {"circle": 48}, "fill": "#000", "at": [60, 160]},
     {"id": "window", "shape": {"combine": {"how": "subtract", "of": ["card", "lens"]}}, "fill": "#5ac8fa", "stroke": {"color": "#fff", "width": 2}}], "program": {"do": "move_to", "object": "lens", "to": [420, 160], "duration": 2})json"},
+    FormatPart{"inside", "within another's outline: wipe, spotlight",
+        "`inside`: an object's id (a split text: its letters together). It is drawn only where that object's outline is at that moment — as it stands then, moved, turned, scaled, morphed or combined —, its edges as smooth as any outline's. "
+        "The other is drawn or not as its own `hidden` and paint say: to only cut with it, give it no `fill` and no `stroke`. What is inside one that is inside another is inside both; a ring is refused, and a `graph`, `line` or `trace` has no inside. A combination takes such an object's outline whole. "
+        "Lottie export refuses it; a page's player does not play it.",
+        R"json("objects": [{"id": "title", "shape": {"text": {"text": "hanim", "size": 120, "weight": 900}}, "fill": "#223", "at": [240, 110]},
+    {"id": "sky", "shape": {"rect": [400, 90]}, "fill": {"linear": [[-200, 0], [200, 0]], "stops": ["#ff8a3d", "#8a5cff"]}, "at": [-160, 110], "inside": "title"},
+    {"id": "spot", "shape": {"circle": 46}, "at": [80, 230]}, {"id": "words", "shape": {"text": {"text": "seen in the light", "size": 40}}, "fill": "#fff", "at": [240, 230], "inside": "spot"}],
+  "program": {"do": "parallel", "items": [{"do": "move_to", "object": "sky", "to": [240, 110], "duration": 1.5}, {"do": "move_to", "object": "spot", "to": [400, 230], "duration": 1.5}]})json"},
     FormatPart{"links", "said by relation: a place taken from another, a line between two, the way one has gone",
         "Found at every moment from the others. `at` may be taken: {\"node\": id, \"size\": 0 … 1, \"plus\": [x, y]}, where a node of the world is seen through the camera (`size`: how much as near as it is it shows; 1 as a thing in space), "
         "or one coordinate or both: [520, {\"y\": \"dot\", \"plus\": 0}], an object's or a node's. Its own steps move what is not taken (`move_by` [dx, 0]); it may glow, carry emitters and morph. "
@@ -44,7 +52,7 @@ constexpr std::array parts{
     {"id": "pen", "shape": {"circle": 5}, "fill": "#fff", "at": [240, {"y": "dot"}]}, {"id": "reach", "shape": {"line": ["dot", "pen"]}, "stroke": {"color": "#8af8", "width": 1}},
     {"id": "wave", "shape": {"trace": {"of": "pen"}}, "stroke": {"color": {"linear": [[240, 0], [440, 0]], "stops": ["#ffd23d", "#ff6b6b"]}, "width": 3}}],
   "program": {"do": "parallel", "items": [{"do": "orbit", "object": "dot", "radius": 70, "period": 2}, {"do": "move_by", "object": "pen", "by": [200, 0], "duration": 2, "ease": "linear"}]})json"},
-    FormatPart{"picture", "a picture in the picture: a file, moving or still, or another animation",
+    FormatPart{"picture", "a picture or another animation inside",
         "{\"picture\": {\"file\": \"boards/a.webp\" | \"animation\": {…a document}, \"size\": [w, h], \"radius\", \"start\", \"speed\", \"loop\"}}: a box about the origin filled with it, centred, what sticks out cut; placed, turned, scaled and faded like any object, not filled or morphed. "
         "At the object's moment t it shows its own `start` + `speed` × t (0 holds one), held at its end unless `loop`. A file: PNG, JPEG, WebP, or a moving WebP or PNG, beside the document. An animation: drawn with its world and look at the size it is seen; `animation({…})` of another module.",
         R"json("size": [400, 200], "objects": [{"id": "screen", "shape": {"picture": {"size": [180, 100], "radius": 10, "loop": true, "animation":

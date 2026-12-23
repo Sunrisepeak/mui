@@ -105,6 +105,7 @@ namespace hanim::document {
     bool hidden = false;
     bool pinned = false;
     double glow = 0, reach = 0;
+    std::string inside;
   };
   struct EmitterSpec {
     std::string id;
@@ -318,6 +319,7 @@ namespace hanim::document {
     StepSpec program;
     Linking linking;
     std::vector<char> held, stood_for;
+    std::vector<std::vector<std::size_t>> insides;
   };
   struct Sight {
     Vec2 at{…};
@@ -382,9 +384,11 @@ namespace hanim::document {
     std::vector<std::optional<std::size_t>> track_of;
     std::vector<double> enters_at;
     std::vector<char> stood_for;
+    std::vector<std::pair<double, double>> seen_between;
     [[nodiscard]] static Cast of(const Document& document, std::span<const ObjectRef> refs, const PreparedProgram& plan);
     [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept;
     [[nodiscard]] bool drawn(std::size_t index) const noexcept;
+    [[nodiscard]] bool seen_at(std::size_t index, seconds time) const noexcept;
   };
   class Stage {
     using Seek = std::function<std::expected<void, std::string>(seconds)>;

@@ -227,6 +227,114 @@ UTest cases{"hanim.studio", [] {
         expect(!player.has_value() && says(player.error(), "/objects/0/shape", "hanim.studio"));
     };
 
+    "inside a sheet going across: one picture left of its edge and another right of it, sought in any order"_test = [] {
+        auto stage = opened_in({}, R"json({"version": 1, "size": [200, 100], "background": "#000000", "objects": [
+            {"id": "under", "shape": {"rect": [200, 100]}, "fill": "#ff0000", "at": [100, 50]},
+            {"id": "sheet", "shape": {"rect": [200, 100]}, "at": [-100, 50]},
+            {"id": "over", "shape": {"rect": [200, 100]}, "fill": "#0000ff", "at": [100, 50], "inside": "sheet"}],
+          "program": {"do": "move_to", "object": "sheet", "to": [100, 50], "duration": 1, "ease": "linear"}})json");
+        expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+        const auto at = [](const Pixels& pixels, int x) { return pixels[static_cast<std::size_t>(50 * 200 + x)]; };
+        std::vector<Pixels> played;
+        for (const double time : {0.25, 0.5, 0.75}) {
+            played.push_back(drawn_at(*stage, time));
+            const int edge = static_cast<int>(200 * time);
+            expect(near(at(played.back(), 10), 0, 0, 255) && near(at(played.back(), edge - 2), 0, 0, 255)) << time << ": the sheet's side";
+            expect(near(at(played.back(), edge + 2), 255, 0, 0) && near(at(played.back(), 195), 255, 0, 0)) << time << ": beyond its edge";
+            mrender::raster::Surface surface(200, 100);
+            expect(stage->render(hanim::seconds(time), surface, {.objects = true}).has_value());
+            expect(stage->object_at(10, 50, 200) == std::optional<std::size_t>(2)) << "what is seen there names its object";
+            expect(stage->object_at(edge + 20, 50, 200) == std::optional<std::size_t>(0)) << "and what is cut away names nothing of its own";
+        }
+        expect(drawn_at(*stage, 0.75) == played[2] && drawn_at(*stage, 0.25) == played[0] && drawn_at(*stage, 0.5) == played[1]);
+    };
+
+    "inside a circle, inside what is inside another, inside a word's letters; a hidden one only cuts"_test = [] {
+        const auto made = [](std::string_view objects) {
+            auto stage = opened_in({}, std::format(R"json({{"version": 1, "size": [200, 100], "background": "#000000", "objects": [{}],
+                "program": {{"do": "wait", "duration": 1}}}})json", objects));
+            expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+            return drawn_at(*stage, 0.5);
+        };
+        const auto at = [](const Pixels& pixels, int x, int y) { return pixels[static_cast<std::size_t>(y * 200 + x)]; };
+        constexpr std::string_view bar = R"json({"id": "bar", "shape": {"rect": [40, 100]}, "fill": "#ffffff", "at": [50, 50], "inside": "lens"})json";
+        const Pixels circle = made(std::format(R"json({{"id": "lens", "shape": {{"circle": 30}}, "fill": "#ff0000", "at": [60, 50], "hidden": true}}, {})json", bar));
+        expect(near(at(circle, 45, 50), 255, 255, 255) && near(at(circle, 65, 50), 255, 255, 255)) << "within its radius";
+        expect(near(at(circle, 60, 90), 0, 0, 0) && near(at(circle, 34, 75), 0, 0, 0)) << "beyond it";
+        expect(near(at(circle, 80, 50), 0, 0, 0)) << "and the hidden one's own paint never seen";
+        expect(std::ranges::any_of(circle, [](const auto& pixel) { return pixel[0] > 20 && pixel[0] < 235; })) << "an edge is covered in part";
+        const Pixels chain = made(std::format(R"json({{"id": "half", "shape": {{"rect": [200, 100]}}, "at": [-40, 50]}},
+            {{"id": "lens", "shape": {{"circle": 30}}, "at": [60, 50], "inside": "half"}}, {})json", bar));
+        expect(near(at(chain, 45, 50), 255, 255, 255) && near(at(chain, 65, 50), 0, 0, 0)) << "inside both";
+        const Pixels word = made(R"json({"id": "word", "shape": {"text": {"text": "HH", "size": 90, "weight": 900, "split": "letters"}}, "at": [100, 50]},
+            {"id": "film", "shape": {"rect": [200, 100]}, "fill": "#ffffff", "at": [100, 50], "inside": "word"})json");
+        const auto white = [&](int from, int to) {
+            int count = 0;
+            for (int y = 0; y < 100; ++y)
+                for (int x = from; x < to; ++x) count += near(at(word, x, y), 255, 255, 255);
+            return count;
+        };
+        expect(white(0, 100) > 300 && white(100, 200) > 300 && white(0, 200) < 8000) << "within each letter: " << white(0, 100) << " " << white(100, 200);
+        const Pixels formula = made(R"json({"id": "f", "shape": {"formula": {"latex": "x", "size": 120}}, "at": [60, 80]},
+            {"id": "film", "shape": {"rect": [200, 100]}, "fill": "#ff0000", "at": [100, 50], "inside": "f"})json");
+        expect(std::ranges::all_of(formula, [](const auto& pixel) { return pixel[1] == 0 && pixel[2] == 0; }) && std::ranges::any_of(formula, [](const auto& pixel) { return pixel[0] > 200; }))
+            << "a formula with no fill is an outline: none of its ink";
+    };
+
+    "what cannot be inside is refused where it says it; SVG writes the clip and Lottie does not take it"_test = [] {
+        const auto problems = [](std::string_view objects) {
+            auto stage = opened_in({}, std::format(R"json({{"version": 1, "size": [200, 100], "objects": [{}], "program": {{"do": "wait", "duration": 1}}}})json", objects));
+            return stage ? hanim::document::Problems{} : stage.error();
+        };
+        const auto ring = problems(R"json({"id": "a", "shape": {"circle": 9}, "fill": "#fff", "inside": "b"}, {"id": "b", "shape": {"circle": 9}, "fill": "#fff", "inside": "a"})json");
+        expect(says(ring, "/objects/0/inside", "a inside b inside a")) << hanim::document::to_text(ring);
+        const auto missing = problems(R"json({"id": "lens", "shape": {"circle": 9}, "fill": "#fff"}, {"id": "a", "shape": {"circle": 9}, "fill": "#fff", "inside": "lenz"})json");
+        expect(says(missing, "/objects/1/inside", "`lens`")) << hanim::document::to_text(missing);
+        const auto line = problems(R"json({"id": "l", "shape": {"line": [[0, 0], [9, 9]]}, "stroke": {"color": "#fff"}}, {"id": "a", "shape": {"circle": 9}, "fill": "#fff", "inside": "l"})json");
+        expect(says(line, "/objects/1/inside", "no inside")) << hanim::document::to_text(line);
+        const auto unpainted = problems(R"json({"id": "a", "shape": {"circle": 9}})json");
+        expect(says(unpainted, "/objects/0", "may have neither")) << hanim::document::to_text(unpainted);
+        const std::string clipped = R"json({"version": 1, "size": [200, 100], "objects": [{"id": "lens", "shape": {"circle": 30}, "at": [60, 50]},
+            {"id": "bar", "shape": {"rect": [40, 100]}, "fill": "#ffffff", "at": [50, 50], "inside": "lens"}], "program": {"do": "wait", "duration": 1}})json";
+        const auto plain = hanim::document::read(clipped, {});
+        expect(!plain.has_value() && says(plain.error(), "/objects/1/inside", "hanim.studio"));
+        auto stage = opened_in({}, clipped);
+        expect(fatal(stage.has_value()));
+        mrender::raster::Surface surface(200, 100);
+        expect(stage->render(hanim::seconds(0), surface, {.objects = true}).has_value());
+        expect(stage->object_at(45, 50, 200) == std::optional<std::size_t>(1) && !stage->object_at(80, 50, 200)) << "an outline with no paint names no pixel";
+        const auto list = stage->display(hanim::seconds(0));
+        expect(fatal(list.has_value()));
+        const auto picture = mrender::svg::write(**list, {}, {.view = {0, 0, 200, 100}});
+        expect(picture.has_value() && picture->text.contains("clip-path")) << (picture ? picture->text : picture.error());
+        const auto lottie = stage->baked(hanim::seconds(0));
+        expect(!lottie.has_value() && says(lottie.error(), "/objects/1/inside", "Lottie"));
+    };
+
+    "a hidden object is seen from its first step's beginning to its last's end; what is inside it is cut by it all the while"_test = [] {
+        auto stage = opened_in({}, R"json({"version": 1, "size": [200, 100], "background": "#000000", "objects": [
+            {"id": "ghost", "shape": {"rect": [20, 40]}, "fill": "#ff0000", "at": [20, 50], "hidden": true},
+            {"id": "sheet", "shape": {"rect": [40, 80]}, "fill": "#00ff00", "at": [100, 40], "hidden": true},
+            {"id": "bar", "shape": {"rect": [200, 10]}, "fill": "#0000ff", "at": [100, 75], "inside": "sheet"}],
+          "program": {"do": "sequence", "items": [{"do": "wait", "duration": 1}, {"do": "parallel", "items": [
+              {"do": "move_to", "object": "ghost", "to": [180, 50], "duration": 1, "ease": "linear"},
+              {"do": "move_to", "object": "sheet", "to": [140, 40], "duration": 1, "ease": "linear"}]}, {"do": "wait", "duration": 1}]}})json");
+        expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+        const auto at = [](const Pixels& pixels, int x, int y) { return pixels[static_cast<std::size_t>(y * 200 + x)]; };
+        const auto seen = [&](double time) {
+            const auto states = stage->state(hanim::seconds(time));
+            expect(fatal(states.has_value()));
+            return find(*states, "ghost").drawn;
+        };
+        expect(!seen(0.5) && seen(1) && seen(1.5) && seen(2) && !seen(2.5));
+        const Pixels before = drawn_at(*stage, 0.5), during = drawn_at(*stage, 1.5), after = drawn_at(*stage, 2.5);
+        expect(near(at(before, 20, 50), 0, 0, 0) && near(at(before, 100, 30), 0, 0, 0)) << "nothing of either before its step";
+        expect(near(at(during, 95, 50), 255, 0, 0) && near(at(during, 130, 30), 0, 255, 0)) << "both while it runs";
+        expect(near(at(after, 180, 50), 0, 0, 0) && near(at(after, 140, 30), 0, 0, 0)) << "nothing after it";
+        expect(near(at(before, 100, 75), 0, 0, 255) && near(at(before, 140, 75), 0, 0, 0) && near(at(after, 140, 75), 0, 0, 255) && near(at(after, 100, 75), 0, 0, 0))
+            << "cut by where the sheet is, seen or not";
+    };
+
     "a camera follows a node as it is at each moment, late by its lag, and is a function of the time"_test = [] {
         auto stage = filmed(R"json({"at": {"node": "runner", "plus": [0, 1, 5]}, "look": {"node": "runner", "plus": [0, 1, 0]}, "fov": 40})json",
                             R"json({"id": "runner", "mesh": {"sphere": 0.2}})json",

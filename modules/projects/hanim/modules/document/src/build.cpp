@@ -376,8 +376,10 @@ std::expected<Built, Problems> build(Engine& engine, const Document& document, c
             continue;
         }
         // One part an object, the same id for all: a morph pairs parts by id.
-        // (A picture's fill is what it is shown, Recorder::show: none of its own.)
-        const std::optional<Rgba> fill = spec.shape.kind == ShapeKind::picture ? std::optional(Rgba{0, 0, 0, 0}) : spec.fill;
+        // (A picture's fill is what it is shown, Recorder::show: none of its own. An outline with no paint, one others are
+        // `inside`, has a fill seen through: the engine moves no part that has none.)
+        const bool unpainted = !spec.fill && !spec.stroke;
+        const std::optional<Rgba> fill = spec.shape.kind == ShapeKind::picture || unpainted ? std::optional(Rgba{0, 0, 0, 0}) : spec.fill;
         PartDescription part{.id = "shape", .local = placed, .contours = contour->first, .fill = fill, .stroke = spec.stroke};
         if (falling.contains(spec.id)) part.deformers.push_back(deform::squash({0, contour->second}));
         auto made = engine.create_object({{std::move(part)}});
@@ -421,14 +423,19 @@ Cast Cast::of(const Document& document, std::span<const ObjectRef> refs, const P
     cast.track_of.assign(document.objects.size(), std::nullopt);
     cast.enters_at.assign(document.objects.size(), -std::numeric_limits<double>::infinity());
     cast.stood_for = document.stood_for.empty() ? std::vector<char>(document.objects.size(), 0) : document.stood_for;
+    cast.seen_between.assign(document.objects.size(), {-std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()});
     std::map<std::string, StepKind> first;
     first_steps(document.program, first);
     for (std::size_t index = 0; index < document.objects.size() && index < refs.size(); ++index)
         for (std::size_t track = 0; track < tracks.size(); ++track)
             if (tracks[track].object == refs[index]) {
                 cast.track_of[index] = track;
-                if (const auto found = first.find(document.objects[index].id); found != first.end() && entrance(found->second))
-                    cast.enters_at[index] = plan.segments()[tracks[track].first_segment].start.count();
+                const auto found = first.find(document.objects[index].id);
+                if (found != first.end() && entrance(found->second)) cast.enters_at[index] = plan.segments()[tracks[track].first_segment].start.count();
+                if (found != first.end() && document.objects[index].hidden) {
+                    const PreparedSegment& last = plan.segments()[tracks[track].first_segment + tracks[track].segment_count - 1];
+                    cast.seen_between[index] = {plan.segments()[tracks[track].first_segment].start.count(), (last.start + last.options.duration).count()};
+                }
             }
     return cast;
 }

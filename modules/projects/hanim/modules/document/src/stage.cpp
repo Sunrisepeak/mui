@@ -67,7 +67,11 @@ std::expected<Stage, Problems> Stage::of(const Document& document, std::span<con
     Problems problems;
     out.cast = Cast::of(document, refs, plan);
     out.middle_ = {document.width / 2, document.height / 2};
-    for (const ObjectSpec& object : document.objects) out.pinned_.push_back(object.pinned);
+    for (const ObjectSpec& object : document.objects) {
+        out.pinned_.push_back(object.pinned);
+        out.unpainted_.push_back(object.shape.kind != ShapeKind::picture && !object.fill && !object.stroke);
+    }
+    out.insides_ = document.insides;
     const auto marker = [&](const std::string& name, const std::string& where) {
         const auto found = std::ranges::find(plan.markers(), name, &ProgramMarker::name);
         if (found == plan.markers().end()) problems.push_back({where, std::format("no marker `{}` in the program", name)});
@@ -252,10 +256,44 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
                 });
             }
     };
+    // What objects drawn `inside` it are clipped to: the outlines of `of` together, as they stand on the stage now.
+    const auto clip = [&](std::span<const std::size_t> of) -> std::expected<void, std::string> {
+        clip_.clear();
+        auto rule = mrender::FillRule::nonzero;
+        for (const std::size_t one : of) {
+            const auto frame = stage.frame(engine, playback, one, time.count(), seek, at);
+            if (!frame) return std::unexpected(frame.error());
+            const FrameView& view = frame->geometry;
+            world_.resize(std::max(world_.size(), view.parts.size()));
+            const auto base = !stage.pinned_[one] && !stage.views_.empty() ? stage.view(back) : mlibs::geom::Affine{};
+            for (std::size_t part = 0; part < view.parts.size(); ++part) {
+                const auto matrix = view.parts[part].local.matrix();
+                const mlibs::geom::Affine local{static_cast<float>(matrix[0]), static_cast<float>(matrix[1]), static_cast<float>(matrix[2]),
+                                                static_cast<float>(matrix[3]), static_cast<float>(matrix[4]), static_cast<float>(matrix[5])};
+                const auto parent = view.parts[part].info.parent;
+                world_[part] = (parent < part ? world_[parent] : base) * local;
+            }
+            for (const MorphContourInfo& contour : view.contours) {
+                if (!contour.cubic_count || contour.part >= view.parts.size()) continue;
+                const auto cubics = view.cubics.subspan(contour.first_cubic, contour.cubic_count);
+                const auto placed = [&, &by = world_[contour.part]](const auto& point) { return by.apply({static_cast<float>(point.x), static_cast<float>(point.y)}); };
+                clip_.move_to(placed(cubics.front().start));
+                for (const auto& cubic : cubics) clip_.cubic_to(placed(cubic.control1), placed(cubic.control2), placed(cubic.end));
+                clip_.close();
+                if (of.size() == 1 && view.parts[contour.part].fill_rule == mlibs::geom::FillRule::even_odd) rule = mrender::FillRule::even_odd;
+            }
+        }
+        list.push_clip(clip_, rule);
+        return {};
+    };
     for (std::size_t index = 0; index < stage.cast.track_of.size(); ++index) {
         emitters(index);
         const double moment = stage.moment_of(index, time.count());
-        if (!stage.cast.track_of[index] || !stage.cast.drawn(index) || !stage.cast.on_stage(index, seconds(moment))) continue;
+        if (!stage.cast.track_of[index] || !stage.cast.drawn(index) || !stage.cast.seen_at(index, seconds(moment))) continue;
+        // What it is inside, and what that is inside, and so on: before its own frame, which these leave.
+        std::size_t clips = 0;
+        for (std::size_t of = index; of < stage.insides_.size() && !stage.insides_[of].empty(); of = stage.insides_[of].front(), ++clips)
+            if (auto clipped = clip(stage.insides_[of]); !clipped) return clipped;
         const auto frame = stage.frame(engine, playback, index, time.count(), seek, at);
         if (!frame || !frame->animation) return std::unexpected(frame ? std::string("no frame") : frame.error());
         auto bound = bindings_.find(frame->segment_index);
@@ -285,8 +323,12 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
         parameters_.resize(std::max(parameters_.size(), needs.backend_parameters));
         layers_.resize(std::max(layers_.size(), needs.effect_layers));
         const double seen = seen_of(frame->geometry);
+        // An outline with no paint draws nothing, and names no pixel.
+        const bool only_cuts = stage.unpainted_[index] && std::ranges::none_of(frame->geometry.parts, [](const FramePart& part) {
+                                   return (part.fill && part.fill->a > 0) || (part.stroke && part.stroke->color.a > 0);
+                               });
         auto drawn = seen_through(stage.pinned_[index], back, [&]() -> std::expected<void, std::string> {
-            if (seen <= 0) return {};
+            if (seen <= 0 || only_cuts) return {};
             list.begin_node(static_cast<std::uint32_t>(index + 1));
             if (seen < 1) list.push_layer(static_cast<float>(seen));
             const auto recorded = drawing.record(frame->geometry, frame->effect_values, list, {&recording_, world_, parameters_, layers_});
@@ -296,6 +338,7 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
             return {};
         });
         if (!drawn) return drawn;
+        for (; clips > 0; --clips) list.pop_clip();
         if (const auto& parts = frame->geometry.parts; !parts.empty()) {
             const auto filled = std::ranges::find_if(parts, [](const FramePart& part) { return part.fill.has_value(); });
             Rgba colour = filled != parts.end() ? *filled->fill : Rgba{0, 0, 0, 0};

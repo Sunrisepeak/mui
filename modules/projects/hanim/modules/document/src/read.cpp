@@ -115,6 +115,7 @@ public:
     // A text split into letters or words: its pieces' objects, and where each stands from the text's origin.
     std::map<std::string, std::vector<std::pair<std::string, Vec2>>> groups;
     std::vector<std::pair<std::string, std::string>> goals;  // where a character names a node, and which
+    std::set<std::string> unpainted;  // where an object has neither fill nor stroke written
     std::optional<WorldReader> world_reading;                // the host's, made on the first that needs it
     WorldReader* worlds() {
         if (!world_reading && extensions.reads_world) world_reading = extensions.reads_world(extensions);
@@ -973,7 +974,7 @@ public:
             problem(where, "an object: {\"id\": …, \"shape\": …, \"fill\": …}");
             return result;
         }
-        keys(value, where, {"id", "shape", "fill", "stroke", "at", "rotation", "scale", "hidden", "pinned", "glow", "reach"});
+        keys(value, where, {"id", "shape", "fill", "stroke", "at", "rotation", "scale", "hidden", "pinned", "glow", "reach", "inside"});
         if (value.contains("id")) {
             result.id = text(value["id"], where + "/id").value_or("");
             if (!result.id.empty() && !std::ranges::all_of(result.id, [](char c) {
@@ -1005,9 +1006,8 @@ public:
             if (value.contains("fill")) problem(where + "/fill", "a picture is its own colour: fade it (`fade_to`)");
             if (value.contains("glow") || value.contains("reach")) problem(where, "a picture is no lamp: `glow` and `reach` are a shape's");
         } else if (!value.contains("fill") && !value.contains("stroke")) {
-            problem(where, "an object has a fill, a stroke or both");
+            unpainted.insert(where);  // a problem unless another is `inside` it (painted_or_cuts)
         }
-        if (result.shape.kind == ShapeKind::formula && !result.fill) problem(where, "a formula has a fill: its ink");
         if (value.contains("at")) {
             const Json& at = value["at"];
             result.shape.placed = true;
@@ -1027,6 +1027,10 @@ public:
             else result.hidden = value["hidden"].get<bool>();
         }
         if (value.contains("pinned")) result.pinned = flag(value["pinned"], where + "/pinned");
+        if (value.contains("inside")) {
+            if (!extensions.links.check) problem(where + "/inside", "what is shown inside another's outline is found by a host with geometry (hanim.studio: `hanim document.check`); here, leave it out");
+            else result.inside = text(value["inside"], where + "/inside").value_or("");
+        }
         if (result.shape.kind == ShapeKind::line || result.shape.kind == ShapeKind::trace) {
             if (value.contains("reach")) problem(where + "/reach", "a line and a trace glow along their length (`glow`: their own light); `reach` is a lamp's");
         } else if (value.contains("glow") != value.contains("reach")) {
@@ -1732,6 +1736,23 @@ WorldReader world_reader(const Extensions& host) {
 std::expected<Document, Problems> read(std::string_view text, const Extensions& extensions) { return read_at(text, extensions, 0); }
 
 namespace {
+// An object has a fill, a stroke or both — but one that others are drawn `inside` may have neither: it is their outline
+// and draws nothing. A formula's ink is its fill.
+void painted_or_cuts(Reader& reader, const std::vector<ObjectSpec>& objects) {
+    std::set<std::size_t> told;
+    for (const ObjectSpec& object : objects) {
+        const std::string where = std::format("/objects/{}", object.shape.written);
+        const bool unpainted = reader.unpainted.contains(where);
+        const std::string_view name = std::string_view(object.id).substr(0, object.id.find('.'));
+        const bool cuts = !object.id.empty() && std::ranges::any_of(objects, [&](const ObjectSpec& other) { return other.inside == object.id || other.inside == name; });
+        const bool inkless = object.shape.kind == ShapeKind::formula && !object.fill && !(unpainted && cuts);
+        if (!(unpainted && !cuts) && !inkless) continue;
+        if (!told.insert(object.shape.written).second) continue;
+        if (unpainted && !cuts) reader.problem(where, "an object has a fill, a stroke or both (one that others are `inside` may have neither)");
+        if (inkless) reader.problem(where, "a formula has a fill: its ink");
+    }
+}
+
 std::expected<Document, Problems> read_at(std::string_view text, const Extensions& extensions, int nesting) {
     SyntaxProbe probe;
     if (!Json::sax_parse(text, &probe) || probe.at) {
@@ -1793,6 +1814,7 @@ std::expected<Document, Problems> read_at(std::string_view text, const Extension
         }
         for (const auto& [id, letters] : reader.groups)
             if (!ids.insert(id).second) reader.problem("/objects", std::format("`{}` twice", id));
+        painted_or_cuts(reader, document.objects);
         if (document.objects.size() > 1024) reader.problem("/objects", std::format("{} objects, the letters of its texts among them: 1024 at most", document.objects.size()));
     }
     if (root.contains("emitters")) {
@@ -1816,11 +1838,13 @@ std::expected<Document, Problems> read_at(std::string_view text, const Extension
         };
         steps(document.program);
     }
-    if (extensions.links.check && std::ranges::any_of(document.objects, [](const ObjectSpec& object) {
-            return object.taken || object.shape.kind == ShapeKind::combine || object.shape.kind == ShapeKind::line || object.shape.kind == ShapeKind::trace;
-        })) {
+    const auto found_from_others = [](const ObjectSpec& object) {
+        return object.taken || object.shape.kind == ShapeKind::combine || object.shape.kind == ShapeKind::line || object.shape.kind == ShapeKind::trace;
+    };
+    const bool linked = std::ranges::any_of(document.objects, found_from_others);
+    if (extensions.links.check && (linked || std::ranges::any_of(document.objects, [](const ObjectSpec& object) { return !object.inside.empty(); }))) {
         std::ranges::move(extensions.links.check(document), std::back_inserter(reader.problems));
-        document.linking = extensions.links.make;
+        if (linked) document.linking = extensions.links.make;
     }
     if (!reader.problems.empty()) return std::unexpected(std::move(reader.problems));
     return document;

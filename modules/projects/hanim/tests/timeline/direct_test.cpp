@@ -280,6 +280,23 @@ static UTest first_cuts{"timeline.first_cut", [] {
         expect(tl::film_time(edited, moment(2)) == tl::film_time(cut, moment(2)));
     };
 
+    "a burst of many changes is pressed and still watched, and says how many; one long run is pressed as a wait"_test = [] {
+        const tl::Region value{900, 600, 80, 40};
+        std::vector<tl::Happening> happened{{.at = 2, .lasts = 100, .who = "agent:bo", .regions = {value}, .times = 200}};
+        const tl::Timeline many = tl::first_cut(happened, 110, 1280, 800);
+        const auto& work = track(many, "work");
+        expect(fatal(work.clips.size() >= 3u)) << work.clips.size();
+        expect(work.clips[1].name == "agent:bo" && frames(many, work.clips[1].length) == 144 && work.clips[1].speed > 40) << "100 s in 2.4 s: " << frames(many, work.clips[1].length);
+        const auto& words = track(many, "captions");
+        expect(fatal(words.clips.size() == 1u));
+        expect(words.clips[0].name == "×200") << words.clips[0].name;
+        expect(frames(many, words.clips[0].length) >= 144) << "over all of it";
+        happened[0].times = 1;
+        const tl::Timeline one = tl::first_cut(happened, 110, 1280, 800);
+        expect(frames(one, track(one, "work").clips[1].length) == 18) << "a run with nothing in it is a wait";
+        expect(track(one, "captions").clips.empty());
+    };
+
     "a happening that takes long to be seen holds the film as long as it says"_test = [] {
         auto happenings = record();
         happenings[2].seen = 2.0;  // the first shot's last

@@ -208,8 +208,8 @@ static UTest cases{"mstudio.catching_up", [] {
             });
             expect(fatal(moves())) << name;
             keep(at.window.pixels(), pictures / "pressed.png");
-            // (200 acts half a second apart on one object are one thing done to the director: a film under a second,
-            // which ends by itself; 9 s apart they are 200, pressed into 20 s, and stopped in the middle.)
+            // (200 acts half a second apart on one object are one burst to the director: a film of a few seconds, which
+            // ends by itself; 9 s apart they are 200, pressed into 20 s, and stopped in the middle.)
             const bool brief = gap < 1;
             for (int frame = 0; frame < (brief ? 6 : 150); ++frame) (void)at.window.advance(omui::seconds(1.0 / 30));
             keep(at.window.pixels(), pictures / "playing.png");
@@ -219,7 +219,8 @@ static UTest cases{"mstudio.catching_up", [] {
             } else {
                 expect(fatal(at.window.click("workbench.catchup.stop")));
             }
-            (void)at.window.advance(omui::seconds(0.2));
+            // (What goes leaves as the theme moves it: looked for once the window is at rest.)
+            (void)at.window.settle(omui::seconds(2));
             expect(!at.window.find("workbench.catchup.stop").valid() && !at.window.find("workbench.catchup.away").valid())
                 << name << "back to now: playing " << at.project->studio().catching_up() << ", stop " << at.window.find("workbench.catchup.stop").valid() << ", offered "
                 << (at.window.find("workbench.catchup.away").valid() ? std::string(at.window.text("workbench.catchup.away")) : std::string("nothing"));

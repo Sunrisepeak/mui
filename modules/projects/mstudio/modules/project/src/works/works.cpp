@@ -939,10 +939,11 @@ std::vector<hanim::timeline::Happening> bursts(std::span<const Shown> acts, doub
         }
         if (!joins) {
             last[act.who] = {.index = out.size(), .subject = act.subject, .said = {}};
-            out.push_back({.at = act.at, .lasts = 0, .words = {}, .who = act.who, .regions = {}, .seen = 0});
+            out.push_back({.at = act.at, .lasts = 0, .words = {}, .who = act.who, .regions = {}, .seen = 0, .times = 0});
         }
         Burst& burst = last.at(act.who);
         hanim::timeline::Happening& into = out[burst.index];
+        ++into.times;
         into.lasts = std::max(into.lasts, act.ended - into.at);
         into.seen = std::max(into.seen, act.seen);
         into.regions.insert(into.regions.end(), act.regions.begin(), act.regions.end());

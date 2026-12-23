@@ -5,7 +5,6 @@ namespace omui {
     CutFrames(Window& window, hanim::timeline::Timeline cut, mlibs::time::Rate rate, std::string fixed, Step step) : window_(&window), cut_(std::move(cut)), rate_(std::max<std::int64_t>(1, rate.num), std::max<std::int64_t>(1, rate.den)), fixed_(std::move(fixed)), step_(std::move(step));
     [[nodiscard]] std::size_t count() const;
     [[nodiscard]] std::expected<const mrender::raster::Surface*, std::string> frame(std::size_t index);
-    void skip_to(std::size_t index);
     void camera(hanim::timeline::Track track);
   };
 }

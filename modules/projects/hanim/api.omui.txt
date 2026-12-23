@@ -2134,6 +2134,7 @@ namespace hanim::timeline {
     std::string who;
     std::vector<Region> regions;
     double seen = 0;
+    std::size_t times = 1;
   };
   struct Direction {
     Rate rate{…};

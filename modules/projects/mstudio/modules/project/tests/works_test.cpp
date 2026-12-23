@@ -372,6 +372,50 @@ UTest cases{"mstudio.project.works", [] {
         }
     };
 
+    "two hundred quick changes by one participant to one object are watched, not flashed by, and the caption says how many"_test = [] {
+        const fs::path directory = temp_dir() / "works-burst";
+        fs::remove_all(directory);
+        fs::create_directories(directory);
+        expect(fatal(mcpplibs::os::fs::write_atomic(directory / "bounce.animation.xdef.json", bounce).has_value()));
+        std::string record;
+        {
+            auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}});
+            expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+            mstudio::Project& project = **opened;
+            omui::Headless headless{omui::HeadlessOptions{}};
+            project.attach(headless.runtime());
+            record = utf8(project.record().filename());
+            headless.settle();
+            const auto& books = project.workbench().governance();
+            agent::SubjectSession ada(project.studio().subjects(), {.actor = {openas::Kind::agent, "ada", {}}, .facts = books.facts, .changes = books.changes, .claims = books.claims,
+                                                                    .clock = books.clock, .acts = books.acts});
+            for (int number = 0; number < 200; ++number) {
+                (void)headless.step({}, omui::seconds(2 + 0.5 * number));
+                ada.request(std::format(R"({{"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#{:02x}66ff"}})", number), [](std::string_view) {});
+            }
+            project.detach(headless.runtime());
+        }
+        record.resize(record.size() - std::string_view(".requests.jsonl").size());
+        const auto stand = std::make_shared<Stand>();
+        Opened open = reopened(directory, stand);
+        const auto asked = open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"burst"}})", record));
+        expect(fatal(asked.done && !asked.later)) << asked.text;
+        const auto cut = hanim::timeline::read_timeline(read(directory / "burst.timeline.xdef.json"), "burst.timeline.xdef.json");
+        expect(fatal(cut.has_value()));
+        mlibs::time::Flicks watched = 0;
+        for (const hanim::timeline::Track& track : cut->tracks)
+            if (track.name == "work")
+                for (const hanim::timeline::Clip& clip : track.clips)
+                    if (clip.name == "agent:ada") watched += clip.length;
+        // A hundred seconds of it: pressed, and on screen long enough to be seen.
+        const double seconds = mlibs::time::to_seconds(watched);
+        expect(seconds >= 1.2 && seconds <= 6) << seconds;
+        const auto captions = std::ranges::find(cut->tracks, "captions", &hanim::timeline::Track::name);
+        expect(fatal(captions != cut->tracks.end() && captions->clips.size() == 1u));
+        expect(captions->clips.front().name == "×200") << captions->clips.front().name;
+        expect(mlibs::time::to_seconds(captions->clips.front().length) >= 1.2);
+    };
+
     "a film is a job: cancelled, its process ends and there is no file; else it says what it wrote"_test = [] {
         const Worked work = worked("works-film");
         const auto stand = std::make_shared<Stand>();
@@ -522,6 +566,9 @@ UTest cases{"mstudio.project.works", [] {
         expect(at.project->studio().catching_up());
         expect(at.window.text("workbench.catchup.playing") == "Catching up");
         expect(at.layout().contains(".catch-up")) << at.layout();
+        (void)at.window.advance(omui::seconds(1));
+        const std::string moment(at.window.text("preview.preview.run.time"));
+        expect(!moment.empty() && !moment.starts_with("00.00")) << "the preview's bar goes with the film: " << moment;
         at.colour("#00ffff");  // someone goes on while it plays
         (void)at.window.advance(omui::seconds(25));  // (at most 20 s of film)
         expect(!at.project->studio().catching_up() && !at.shows("workbench.catchup.playing") && !at.shows("workbench.catchup.away"));

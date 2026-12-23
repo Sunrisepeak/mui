@@ -295,6 +295,10 @@ std::vector<Shot> shots_of(std::span<const Done> done, double width, double heig
             shot.words += what.words;
             shot.said = what.words;
         }
+        if (what.times > 1 && to_seconds(one.end - one.at) > rules.idle) {
+            if (!shot.words.empty()) shot.words += '\n';
+            shot.words += std::format("×{}", what.times);
+        }
         if (!what.who.empty() && std::ranges::find(named, what.who) == named.end()) {
             named.push_back(what.who);
             if (!shot.who.empty()) shot.who += ", ";
@@ -365,7 +369,14 @@ Timeline first_cut(std::span<const Happening> happenings, double length, std::in
         moments.clear();
         for (const Done& one : shot.done) moments.push_back(one.at), moments.push_back(one.end);
         std::ranges::sort(moments);
-        for (std::size_t at = 1; at < moments.size(); ++at) work.pass(shot.who, moments[at - 1], moments[at]);
+        for (std::size_t at = 1; at < moments.size(); ++at) {
+            const Flicks from = moments[at - 1], to = moments[at];
+            const double seconds = to_seconds(to - from);
+            // Many changes, one after another, go on through it: pressed, it is still watched.
+            const bool busy = seconds > rules.idle && std::ranges::any_of(shot.done, [&](const Done& one) { return one.what->times > 1 && one.at <= from && one.end >= to; });
+            if (busy) work.show(shot.who, from, to - from, frames_of(std::min(seconds, rules.longest), rules.rate));
+            else work.pass(shot.who, from, to);
+        }
         // Then the film holds: long enough to see the last change, and, with what came before, to read the words.
         const Place place = place_of(shot.regions, frame_width, frame_height);
         std::int64_t held = frames_of(place.visible ? rules.shortest : rules.still, rules.rate);

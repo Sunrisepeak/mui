@@ -66,6 +66,9 @@ struct Happening {
     std::string         who;
     std::vector<Region> regions;
     double              seen = 0;  // seconds it takes to be seen, as whoever shows it says (0: the rules')
+    // How many changes are in it, one after another (a burst). More than one is no wait: a stretch of it longer than
+    // `idle` is pressed to `longest`, not to `pause`, and the words say how many.
+    std::size_t         times = 1;
 };
 
 // The director's rules, each a value with its default. The defaults are assumptions (the presentation design's

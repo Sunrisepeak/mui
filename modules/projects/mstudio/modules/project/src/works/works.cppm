@@ -39,7 +39,8 @@ struct Shown {
     std::vector<hanim::timeline::Region> regions;
 };
 // The happenings of acts in the order of time: one participant's acts no further apart than half a second, at places no
-// further apart than `reach` (frame pixels) — or, with no place known, in one subject —, are one.
+// further apart than `reach` (frame pixels) — or, with no place known, in one subject —, are one, which says how many
+// acts are in it (a long one is pressed and still watched, hanim.timeline's first_cut).
 [[nodiscard]] std::vector<hanim::timeline::Happening> bursts(std::span<const Shown> acts, double reach);
 
 class Works final : public meng::agent::Carded<meng::agent::DesignSubject> {

@@ -31,8 +31,6 @@ using omui::Rect;
 // How long before it is done an act is told, so that its pointer can come from anywhere and its hand do its part; and how
 // long an answer that comes later is waited for, the window's clock standing still.
 constexpr double told_ahead = 1.4;
-// How much of a film a seek steps before the frame asked: longer than any motion of the interface takes.
-constexpr double seek_lead = 2.0;
 constexpr std::chrono::seconds answered_within{60};
 constexpr std::string_view caption_slot = "work-caption";
 // The place of what is not shown.
@@ -441,17 +439,7 @@ public:
         return {};
     }
     std::size_t count() const override { return frames_.count(); }
-    std::expected<const mrender::raster::Surface*, std::string> frame(std::size_t index) override {
-        // Far ahead: what lies before the last stretch before it is applied with nothing stepped (a seek).
-        const auto lead = static_cast<std::size_t>(std::llround(seek_lead * static_cast<double>(rate_.num) / static_cast<double>(rate_.den)));
-        if (index < count() && index > next_ + lead) {
-            frames_.skip_to(index - lead);
-            jumped_ = true, clip_.reset();
-        }
-        auto picture = frames_.frame(index);
-        if (picture) next_ = index + 1;
-        return picture;
-    }
+    std::expected<const mrender::raster::Surface*, std::string> frame(std::size_t index) override { return frames_.frame(index); }
 
 private:
     // The window of the moment: a cut that goes back in the work opens it anew.
@@ -509,7 +497,7 @@ private:
         // Clips that follow one another in the record too are one stretch of it.
         const auto follows = [&](std::size_t index) { return index > 0 && std::abs(track.clips[index].in - ends(index - 1)) <= 1; };
         if (clip_ != clip && !(clip_ && clip == *clip_ + 1 && follows(clip))) {
-            const double from = std::exchange(jumped_, false) ? record : mlibs::time::to_seconds(track.clips[clip].in);
+            const double from = mlibs::time::to_seconds(track.clips[clip].in);
             const std::vector<agent::Requested>& requests = work_.record.requests;
             if (stage_->next > 0 && requests[stage_->next - 1].at > from)
                 if (const auto anew = open(); !anew) return anew;
@@ -562,8 +550,6 @@ private:
     std::optional<std::size_t> clip_;  // of the track `work`, the one it is in
     double offset_ = 0;                // the window's clock when the film begins
     std::size_t told_ = 0;             // the acts told, those before this one
-    std::size_t next_ = 0;             // the frame after the last drawn
-    bool jumped_ = false;              // come to by a seek: its stretch begins where the record is then
     Seeing* seeing_ = nullptr;
     bool follows_ = false;             // the camera is the film's to work out, from what was done
     std::size_t followed_ = 0;         // the acts it is framed on

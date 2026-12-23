@@ -27,7 +27,15 @@ namespace mlibs::xdef {
   };
   [[nodiscard]] std::expected<Content, std::string> content(std::string_view address, std::span<const mlibs::ts::NamedModule> built_in = {…});
   [[nodiscard]] std::filesystem::path project_of(const std::filesystem::path& file);
-  [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::filesystem::path& project, std::span<const mlibs::ts::NamedModule> built_in = {…});
+  [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::filesystem::path& project, std::span<const mlibs::ts::NamedModule> built_in = {…}, const std::map<std::filesystem::path, std::string>& texts = {…});
+  struct Change {
+    std::filesystem::path file;
+    std::string before, after;
+    std::string address, pointer;
+    std::string was;
+    std::vector<std::string> also;
+  };
+  [[nodiscard]] std::expected<Change, std::string> change(const std::filesystem::path& project, std::string_view address, std::string_view pointer, std::string_view value, const std::map<std::filesystem::path, std::string>& texts = {…}, std::span<const mlibs::ts::NamedModule> built_in = {…});
   struct Problem {
     std::string file;
     std::string text;

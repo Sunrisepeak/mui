@@ -94,6 +94,23 @@ UTest cases{"mlibs.xdef.tool", [] {
             for (const auto& one : all->exports) listed += std::format("{} {};", one.address, one.data.kind);
         expect(eq(listed, std::string("src/songs/all.ts tune;src/songs/all.ts#verse tune;"))) << (all ? "" : all.error());
         expect(all && all->files.size() == 2) << "the entry and what it imports";
+        // A value changed where it is written: a constant of another file, followed; what else that changes is said.
+        const auto keys = root / "a" / "src" / "keys.ts", songs = root / "a" / "src" / "songs" / "all.ts";
+        const auto low = xdef::change(root / "a", "src/songs/all.ts#verse", "/notes/1", "7");
+        expect(low && low->file == keys && low->after == "export const low: number[] = [1, 7];\n" && low->was == "2") << (low ? low->after : low.error());
+        expect(low && low->also == std::vector<std::string>{"src/songs/all.ts /notes/1"}) << "the chorus spreads the same list";
+        const auto mine = xdef::change(root / "a", "src/songs/all.ts", "/notes/2", "9");
+        expect(!mine && mine.error().contains("`/notes/2` is computed at")) << (mine ? mine->after : mine.error()) << " a list behind a spread has no place by number";
+        const auto absent = xdef::change(root / "a", "src/songs/all.ts#bridge", "/notes/0", "1");
+        expect(!absent && absent.error().contains("src/songs/all.ts#verse")) << (absent ? "" : absent.error());
+        const std::map<std::filesystem::path, std::string> held{{keys, "export const low: number[] = [4, 5];\n"}};
+        const auto over = xdef::change(root / "a", "src/songs/all.ts#verse", "/notes/0", "6", held);
+        expect(over && over->before == held.at(keys) && over->after == "export const low: number[] = [6, 5];\n") << (over ? over->after : over.error());
+        std::ofstream(songs, std::ios::binary) << "import { tune } from \"demo/tune\";\nimport { knob } from \"mlibs/knob\";\n"
+                                                  "export const verse = tune({ notes: [knob(\"first\", 1)], twice: 1 });\n";
+        const auto turned = xdef::change(root / "a", "src/songs/all.ts", "knob/first", "3");
+        expect(turned && turned->was == "1" && turned->after.contains("knob(\"first\", 3)")) << (turned ? turned->after : turned.error());
+        expect(turned && turned->also == std::vector<std::string>{"src/songs/all.ts#verse /notes/0"}) << "what the knob is in";
         const auto none_entered = xdef::contents(root / "b");
         expect(none_entered && none_entered->exports.empty());
         write(root / "a" / "plain.json", "{\"a\":1}");

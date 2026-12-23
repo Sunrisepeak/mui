@@ -84,7 +84,24 @@ struct Content {
 // packages start from (`[package.metadata.openmui.entries]`) and of every file they reach, in one run, with the
 // modules `content` gives them. A project with no such entry has none.
 [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::filesystem::path& project,
-                                                                       std::span<const mlibs::ts::NamedModule> built_in = {});
+                                                                       std::span<const mlibs::ts::NamedModule> built_in = {},
+                                                                       const std::map<std::filesystem::path, std::string>& texts = {});
+
+// A value of a project's content changed where it is written (D-425): worked out and checked, not written.
+struct Change {
+    std::filesystem::path file;  // the module to write
+    std::string before, after;   // its text, whole
+    std::string address, pointer;  // the export whose value it is (a held one's own) and where in it; a knob: its file and `knob/<name>`
+    std::string was;               // the value there as JSON (empty: it was not written)
+    std::vector<std::string> also;  // the other values it changes, "address pointer"
+};
+// `value` (JSON) at `pointer` of what the export at `address` holds: a value held from another export is that one's.
+// The project is evaluated again with the change, which is kept only if the value then comes out as asked. `pointer`
+// `knob/<name>` turns that knob of the file `address`. `texts` stand in place of files (writes in flight); nothing
+// outside the project is changed. Error: what computes it and where; the value does not come out.
+[[nodiscard]] std::expected<Change, std::string> change(const std::filesystem::path& project, std::string_view address, std::string_view pointer,
+                                                        std::string_view value, const std::map<std::filesystem::path, std::string>& texts = {},
+                                                        std::span<const mlibs::ts::NamedModule> built_in = {});
 
 // ── the checker ────────────────────────────────────────────────────────────
 

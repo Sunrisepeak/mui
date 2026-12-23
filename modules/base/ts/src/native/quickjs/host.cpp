@@ -176,25 +176,27 @@ JSModuleDef* compiled(JSContext* context, const std::string& code, const char* n
 
 constexpr std::array<std::string_view, 7> suffixes{"", ".ts", ".mts", ".js", ".mjs", "/index.ts", "/index.js"};
 
-// A name by path: its file, from the importing module's directory; a changed one's version in its name; who imports it.
-char* normalize(JSContext* context, const char* base, const char* name, void*) {
-    Host::Impl& impl = of(context);
-    const std::string_view wanted_name = name;
-    if (!(wanted_name.starts_with("./") || wanted_name.starts_with("../") || wanted_name.starts_with("/"))) return js_strdup(context, name);
-    std::string_view from = base;
-    from = from.substr(0, from.find('#'));
-    const auto wanted = (wanted_name.starts_with("/") ? mcpplibs::os::fs::from_utf8(wanted_name)
-                                                      : mcpplibs::os::fs::from_utf8(from).parent_path() / mcpplibs::os::fs::from_utf8(wanted_name))
+bool by_path(std::string_view name) { return name.starts_with("./") || name.starts_with("../") || name.starts_with("/"); }
+
+// The file `name` (by path) is from the file `from`: the first of its forms that is there, else as it is written.
+std::string file_of(std::string_view from, std::string_view name, const std::function<bool(const std::string&)>& held) {
+    const auto wanted = (name.starts_with("/") ? mcpplibs::os::fs::from_utf8(name) : mcpplibs::os::fs::from_utf8(from).parent_path() / mcpplibs::os::fs::from_utf8(name))
                             .lexically_normal();
-    std::string file = mcpplibs::os::fs::generic_utf8(wanted);
     for (const std::string_view suffix : suffixes) {
         const std::string candidate = mcpplibs::os::fs::generic_utf8(wanted) + std::string(suffix);
         std::error_code error;
-        if (impl.overrides.contains(candidate) || std::filesystem::is_regular_file(mcpplibs::os::fs::extended(mcpplibs::os::fs::from_utf8(candidate)), error)) {
-            file = candidate;
-            break;
-        }
+        if ((held && held(candidate)) || std::filesystem::is_regular_file(mcpplibs::os::fs::extended(mcpplibs::os::fs::from_utf8(candidate)), error)) return candidate;
     }
+    return mcpplibs::os::fs::generic_utf8(wanted);
+}
+
+// A name by path: its file, from the importing module's directory; a changed one's version in its name; who imports it.
+char* normalize(JSContext* context, const char* base, const char* name, void*) {
+    Host::Impl& impl = of(context);
+    if (!by_path(name)) return js_strdup(context, name);
+    std::string_view from = base;
+    from = from.substr(0, from.find('#'));
+    std::string file = file_of(from, name, [&](const std::string& candidate) { return impl.overrides.contains(candidate); });
     impl.importers[file].insert(std::string(from));
     if (const auto version = impl.versions.find(file); version != impl.versions.end() && version->second > 0) file += std::format("#v{}", version->second);
     return js_strdup(context, file.c_str());
@@ -311,6 +313,14 @@ JSValue native(JSContext* context, JSValueConst, int count, JSValueConst* values
 // page. Measured (2026-12-22, Chromium and node, a release program): the deepest recursions — a call, a callback, an
 // accessor, JSON nested without end — stay within it at 96 KiB of the program's stack and not at 128. Half the way,
 // since a page calls a script from a frame of its own.
+std::optional<std::filesystem::path> imported_file(const std::filesystem::path& from, std::string_view specifier) {
+    if (!by_path(specifier)) return std::nullopt;
+    const auto file = mcpplibs::os::fs::from_utf8(file_of(mcpplibs::os::fs::generic_utf8(from), specifier, {}));
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(mcpplibs::os::fs::extended(file), error)) return std::nullopt;
+    return file;
+}
+
 std::size_t script_stack() noexcept { return mcpplibs::os::is_emscripten ? 64 * 1024 : 256 * 1024; }  // a thread's own may be 512 KB (macOS)
 
 std::string ScriptError::text() const { return stack.empty() ? message : std::format("{}\n{}", message, stack); }

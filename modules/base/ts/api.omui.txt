@@ -17,6 +17,7 @@ namespace mlibs::ts {
     std::chrono::milliseconds time{…};
     std::vector<NamedModule> modules;
     std::string exported = "default";
+    std::map<std::filesystem::path, std::string> texts;
   };
   struct Address {
     std::filesystem::path file;
@@ -72,6 +73,7 @@ namespace mlibs::ts {
 namespace mlibs::ts {
   enum class Language : std::uint8_t { plain, full };
   [[nodiscard]] std::size_t script_stack() noexcept;
+  [[nodiscard]] std::optional<std::filesystem::path> imported_file(const std::filesystem::path& from, std::string_view specifier);
   struct Limits {
     std::chrono::milliseconds time{…};
     std::size_t memory_bytes = 64 * 1024 * 1024;
@@ -193,6 +195,17 @@ namespace mlibs::ts::source {
   [[nodiscard]] std::expected<std::string, std::string> rename(std::string_view text, std::string_view pointer, std::string_view name);
   [[nodiscard]] std::expected<std::string, std::string> remove(std::string_view text, std::string_view pointer);
   [[nodiscard]] std::expected<std::string, std::string> move(std::string_view text, std::string_view pointer, std::string_view to, std::size_t index);
+  struct Module {
+    std::string file, text;
+  };
+  using Imports = std::function<std::optional<Module>(std::string_view file, std::string_view specifier)>;
+  struct Written {
+    std::string file;
+    Place place;
+  };
+  [[nodiscard]] std::expected<Written, std::string> place(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports, std::span<const std::string> ids = {…});
+  [[nodiscard]] std::expected<Module, std::string> set(const Module& module, std::string_view exported, std::string_view pointer, std::string_view value, const Imports& imports, std::span<const std::string> ids = {…});
+  [[nodiscard]] std::expected<std::string, std::string> set_knob(std::string_view text, std::size_t line, std::string_view name, std::string_view value);
 }
 == mlibs.ts:strip
 namespace mlibs::ts {

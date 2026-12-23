@@ -32,6 +32,7 @@ struct DataOptions {
     std::chrono::milliseconds time{2000};         // how long it may run
     std::vector<NamedModule> modules;             // what it may import by name
     std::string exported = "default";             // which of its exports is asked for
+    std::map<std::filesystem::path, std::string> texts;  // a file's text in place of the file's: a write in flight
 };
 
 // What a module exports, as it is written: `src/film.ts` (its default export), `src/film.ts#teaser`.

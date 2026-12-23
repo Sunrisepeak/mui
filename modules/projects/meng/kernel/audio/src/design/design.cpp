@@ -194,7 +194,7 @@ void Sounds::operate(std::string_view operation, const agent::Request& request, 
     });
 }
 
-std::uint64_t Sounds::state_hash() const { return code::modules_hash(*project_); }
+std::uint64_t Sounds::state_hash() const { return project_->state(); }
 std::map<std::string, std::string> Sounds::texts() { return project_->modules(); }
 std::expected<std::string, std::string> Sounds::apply(const std::map<std::string, std::string>& texts, Reason) { return code::apply_modules(*project_, texts); }
 std::string Sounds::state() { return std::format("{:016x}", state_hash()); }

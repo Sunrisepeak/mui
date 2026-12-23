@@ -338,7 +338,7 @@ void Films::listen(const agent::Request& request, agent::Answer& answer) {
     answer.result();
 }
 
-std::uint64_t Films::state_hash() const { return code::modules_hash(*project_); }
+std::uint64_t Films::state_hash() const { return project_->state(); }
 std::map<std::string, std::string> Films::texts() { return project_->modules(); }
 std::expected<std::string, std::string> Films::apply(const std::map<std::string, std::string>& texts, Reason) { return code::apply_modules(*project_, texts); }
 std::string Films::state() { return std::format("{:016x}", state_hash()); }

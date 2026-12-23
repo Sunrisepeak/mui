@@ -238,6 +238,14 @@ std::map<std::string, std::string> Project::modules() {
     return out;
 }
 
+std::uint64_t Project::state() {
+    if (!now()) return 0;
+    if (key_ != 0) return key_;  // (just read)
+    mlibs::hash::Fnv1a hash;  // what does not evaluate has no key: as its files are
+    for (const auto& [path, text] : modules()) hash.str(path).str(text);
+    return hash.value();
+}
+
 std::optional<std::string> Project::text(const fs::path& file) const {
     auto read = read_through(writes_.get(), file);
     return read ? std::optional<std::string>(std::move(*read)) : std::nullopt;
@@ -608,12 +616,6 @@ void edit(Project& project, std::string_view prefix, std::string_view own, const
     answer.result();
 }
 
-std::uint64_t modules_hash(Project& project) {
-    mlibs::hash::Fnv1a hash;
-    for (const auto& [path, text] : project.modules()) hash.str(path).str(text);
-    return hash.value();
-}
-
 std::expected<std::string, std::string> apply_modules(Project& project, const std::map<std::string, std::string>& texts) {
     const auto now = project.modules();
     std::map<fs::path, std::optional<std::string>> differ;
@@ -820,7 +822,7 @@ void Code::operate(std::string_view operation, const Request& request, Answer& a
     answer.fail(openas::error_code::not_found, std::format("`{}` is no operation of `code`", operation));
 }
 
-std::uint64_t Code::state_hash() const { return modules_hash(*project_); }
+std::uint64_t Code::state_hash() const { return project_->state(); }
 
 std::expected<std::vector<DesignNode>, std::string> Code::children(std::string_view address) {
     const Project::Now* in = project_->now();

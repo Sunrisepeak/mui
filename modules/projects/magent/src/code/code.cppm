@@ -67,6 +67,8 @@ public:
     [[nodiscard]] std::string module_path(const std::filesystem::path& file) const;
     // The modules the content reaches, by their paths from the root, as they are.
     [[nodiscard]] std::map<std::string, std::string> modules();
+    // The manifest and those modules as a number: another once one of their texts is (each is read once).
+    [[nodiscard]] std::uint64_t state();
     // A module's text as the latest write gives it, or as it is on disk (none: there is none).
     [[nodiscard]] std::optional<std::string> text(const std::filesystem::path& file) const;
     // Edits of modules not on disk yet.
@@ -182,9 +184,8 @@ void edit(Project& project, std::string_view prefix, std::string_view own, const
 [[nodiscard]] std::optional<std::vector<Design::Reached>> places_of(Project& project, std::string_view prefix, const Request& request);
 
 // The project's modules as a design's sources: a state of them put in (a history's) — those that differ, the project
-// evaluated with them first — and their hash.
+// evaluated with them first.
 std::expected<std::string, std::string> apply_modules(Project& project, const std::map<std::string, std::string>& texts);
-[[nodiscard]] std::uint64_t modules_hash(Project& project);
 
 // The project's code as a subject, `code`: its tree the modules its content reaches, their exports under each; a
 // module's text by `props` or `code.read`; `code.write` replaces a passage that stands in a module exactly once,

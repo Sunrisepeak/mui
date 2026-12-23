@@ -80,6 +80,17 @@ std::optional<std::filesystem::path> cases_of(const std::filesystem::path& direc
     return std::nullopt;
 }
 
+// An empty directory no other check has, in this process or another one's.
+std::filesystem::path directory_of_its_own(std::string_view name) {
+    static const std::uint32_t process = std::random_device{}();
+    static std::atomic<std::uint64_t> made{0};
+    std::filesystem::path out =
+        std::filesystem::temp_directory_path() / "mstudio-plugin-check" / std::format("{}-{:08x}-{}", name, process, made.fetch_add(1));
+    std::error_code error;
+    std::filesystem::create_directories(out, error);
+    return out;
+}
+
 // A plugin held headless as the workbench holds one: a plugin host, a workbench beside it (an empty layout), the
 // plugin's own requests answered through a session as its author's — or, when it names none, as a program of its
 // name. Made where it stays (the host's request answers through it).
@@ -174,12 +185,8 @@ struct Desk {
 
     // A directory of its own holding a copy of the plugin's `fixtures/` (empty when it has none).
     [[nodiscard]] std::filesystem::path fixtures() const {
-        static std::atomic<std::uint64_t> made{0};
-        const auto stamp = static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
-        const std::filesystem::path out =
-            std::filesystem::temp_directory_path() / "mstudio-plugin-check" / std::format("{}-{:x}-{}", name, stamp, made.fetch_add(1));
+        const std::filesystem::path out = directory_of_its_own(name);
         std::error_code error;
-        std::filesystem::create_directories(out, error);
         if (std::filesystem::is_directory(directory / "fixtures", error))
             std::filesystem::copy(directory / "fixtures", out, std::filesystem::copy_options::recursive, error);
         return out;
@@ -258,10 +265,9 @@ public:
     explicit HostedDesign(const std::filesystem::path& directory, bool files = false, const std::vector<Provided>& provided = {}) {
         std::filesystem::path held = directory;
         if (files) {
-            static std::atomic<int> copies{0};
-            held = std::filesystem::temp_directory_path() / "mstudio-plugin-cts" / "files" / std::to_string(copies++) / directory.filename();
+            copied_ = directory_of_its_own(mcpplibs::os::fs::utf8(directory.filename()));
+            held = copied_ / directory.filename();
             std::error_code error;
-            std::filesystem::remove_all(held, error);
             std::filesystem::create_directories(held, error);
             for (const auto& entry : std::filesystem::directory_iterator(directory, error))
                 if (!mcpplibs::os::fs::utf8(entry.path().filename()).starts_with('.'))
@@ -275,6 +281,12 @@ public:
             inner_ = desk_->held() ? desk_->plugin() : nullptr;
         }
         design_ = inner_ ? inner_->design() : nullptr;
+    }
+    ~HostedDesign() override {
+        files_.reset();
+        desk_.reset();
+        std::error_code error;
+        if (!copied_.empty()) std::filesystem::remove_all(copied_, error);
     }
     std::string_view name() const noexcept override { return inner_ ? inner_->name() : std::string_view(desk_->name); }
     std::string_view interface_name() const noexcept override { return inner_ ? inner_->interface_name() : std::string_view("mstudio.script@1"); }
@@ -310,6 +322,7 @@ public:
     }
 
 private:
+    std::filesystem::path copied_;  // the directory made for the copy; empty where there is none
     std::unique_ptr<Desk> desk_;
     std::unique_ptr<PluginDesign> files_;
     agent::Subject* inner_ = nullptr;

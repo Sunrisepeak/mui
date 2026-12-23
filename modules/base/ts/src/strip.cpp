@@ -1831,7 +1831,7 @@ std::string to_text(const std::vector<TypeScriptProblem>& problems) {
 
 std::expected<std::string, TsFailure> compile(const std::filesystem::path& file) {
     const auto source = mcpplibs::os::fs::read(mcpplibs::os::fs::extended(file));  // the long spelling on Windows: a deep file
-    if (!source) return std::unexpected(TsFailure{TsError::unreadable, {}, mcpplibs::os::fs::utf8(file)});
+    if (!source) return std::unexpected(TsFailure{TsError::unreadable, "it cannot be read", mcpplibs::os::fs::utf8(file)});
     return compile_source(*source, mcpplibs::os::fs::utf8(file));
 }
 

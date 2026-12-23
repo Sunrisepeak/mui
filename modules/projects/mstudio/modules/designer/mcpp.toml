@@ -32,7 +32,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
 
 [dependencies]
 omui.core     = { path = "../../../omui/core" }
-omui.view     = { path = "../../../omui/view" }
+omui.view     = { path = "../../../omui/view", features = ["film"] }  # its film drawn by a cut (omui.film)
 omui.abi      = { path = "../../../omui/abi" }
 omui.semantic = { path = "../../../omui/semantic" }
 omui.player   = { path = "../../../omui/player" }
@@ -48,6 +48,7 @@ meng.agent   = { path = "../../../magent" }
 omui.viewdoc  = { path = "../../../omui/viewdoc" }
 mcpplibs.os   = "0.4.21"
 mlibs.json    = { path = "../../../../base/json" }
+mlibs.image   = { path = "../../../../base/image" }  # a film's frames written as PNG
 # The show (design.show, FE4): a step's changed regions read from two pictures, the timeline directed from them.
 mrender.raster = { path = "../../../mrender/raster" }
 sunrisepeak.hanim = { path = "../../../hanim", default-features = false, features = ["timeline"] }
@@ -65,7 +66,6 @@ omui.sdk          = { path = "../../../omui/sdk" }
 mcpplibs.mtest     = "0.11.7"
 # view_sources_test: the design adapter's contract on the view documents' sources.
 meng.agent.cts    = { path = "../../../magent/modules/cts" }
-mlibs.image        = { path = "../../../../base/image" }
 omui.ui.base       = { path = "../../../omui/components/base" }
 # Twins of the application, as the entry makes them, for the tests.
 omui.host.headless = { path = "../../../omui/host/headless" }

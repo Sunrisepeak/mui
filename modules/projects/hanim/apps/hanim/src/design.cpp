@@ -30,11 +30,6 @@ using agent::ValueType;
 
 constexpr std::string_view suffix = ".animation.xdef.json";
 
-struct Opened {
-    std::uint64_t text = 0;  // the hash of the text it was opened from
-    std::optional<Studio> studio;
-};
-
 // A document made in code is named by its module's file and export (`src/shots/walk.ts#walk`; `src/film.ts`, its
 // default): slashes and all, the one name its file, its stem and the first part of its nodes' addresses.
 bool in_code(std::string_view name) { return name.ends_with(".ts") || name.contains(".ts#"); }
@@ -316,29 +311,22 @@ struct Documents::Held {
         std::optional<double> time, moved;  // the first moment it is asked for is not a move
     };
     std::map<std::string, Shown, std::less<>> shown;
-    std::unique_ptr<DocumentWrites> writes;  // where its edits are written off the caller's thread (before `sources`: it outlives them)
+    std::unique_ptr<agent::documents::Writes> writes;  // where its edits are written off the caller's thread (before `sources`: it outlives them)
     std::optional<DocumentSources> sources;
     // Another state of the documents (`version`): their texts by file name, read in place of the directory's.
     std::optional<std::map<std::string, std::string>> fixed;
-    std::map<std::string, Opened> opened;  // by file name
+    agent::documents::Kept<Studio> opened;  // by file name
     // A document's JSON, parsed once while its text is the same (a tree of every document reads each a few times).
-    struct Parsed {
-        std::uint64_t text = 0;
-        std::optional<mlibs::json::Document> document;
-    };
-    std::map<std::string, Parsed> parsed;  // by file name
+    agent::documents::Kept<mlibs::json::Document> parsed;  // by file name
+    agent::documents::FileHashes hashes;                   // of the files the documents name
     [[nodiscard]] std::expected<const mlibs::json::Document*, std::string> parsed_of(const std::string& file, const std::string& text) {
-        Parsed& kept = parsed[file];
-        const std::uint64_t hash = mlibs::hash::fnv1a(text);
-        if (!kept.document || kept.text != hash) {
-            auto document = mlibs::json::Document::parse(text, file);
-            if (!document) {
-                parsed.erase(file);
-                return std::unexpected(std::format("{} does not read: {}", file, document.error().text()));
-            }
-            kept = {.text = hash, .document = std::move(*document)};
+        if (const auto* kept = parsed.find(file, text)) return kept;
+        auto document = mlibs::json::Document::parse(text, file);
+        if (!document) {
+            parsed.drop(file);
+            return std::unexpected(std::format("{} does not read: {}", file, document.error().text()));
         }
-        return &*kept.document;
+        return &parsed.keep(file, text, std::move(*document));
     }
 
     // Content made in code (D-425): where the directory is a project's, what its modules export that is an
@@ -355,9 +343,7 @@ struct Documents::Held {
 
     // A module's text as the latest write gives it, or as it is on disk.
     [[nodiscard]] std::string module_text(const std::filesystem::path& file) const {
-        if (writes) return writes->read(file).value_or(std::string());
-        auto text = mcpplibs::os::fs::read(file);
-        return text ? std::move(*text) : std::string();
+        return agent::documents::read_through(writes.get(), file).value_or(std::string());
     }
     // Edits of modules not on disk yet.
     [[nodiscard]] std::map<std::filesystem::path, std::string> unwritten() const {
@@ -455,15 +441,11 @@ struct Documents::Held {
     [[nodiscard]] std::expected<Studio*, std::string> studio_of(std::string_view stem) {
         auto text = text_of(stem);
         if (!text) return std::unexpected(text.error());
-        Opened& opened_one = opened[text->first];
-        const std::uint64_t hash = mlibs::hash::fnv1a(text->second);
-        if (!opened_one.studio || opened_one.text != hash) {
-            auto studio = Studio::open(text->second, directory);
-            if (!studio) return std::unexpected(std::format("{}: {}", text->first, to_text(studio.error())));
-            if (opened_one.studio) touch();  // changed outside: its file, a module
-            opened_one = {.text = hash, .studio = std::move(*studio)};
-        }
-        return &*opened_one.studio;
+        if (Studio* kept = opened.find(text->first, text->second)) return kept;
+        auto studio = Studio::open(text->second, directory);
+        if (!studio) return std::unexpected(std::format("{}: {}", text->first, to_text(studio.error())));
+        if (opened.has(text->first)) touch();  // changed outside: its file, a module
+        return &opened.keep(text->first, text->second, std::move(*studio));
     }
 
     // The design's sources: the directory's documents, and where it is a project's, the modules its content is made
@@ -545,9 +527,8 @@ struct Documents::Held {
             if (!said) return said;
             for (const auto& [path, text] : differ) {
                 const auto file = *module_file(*in, path);
-                if (held.writes) held.writes->write(file, text);
-                else if (auto written = mcpplibs::os::fs::write_atomic(file, text); !written)
-                    return std::unexpected(std::format("{}: {}", path, written.error().message()));
+                if (auto written = agent::documents::write_through(held.writes.get(), file, text); !written)
+                    return std::unexpected(std::format("{}: {}", path, written.error()));
             }
             if (read) held.install(std::move(*read));
             held.touch();
@@ -610,7 +591,7 @@ struct Documents::Held {
 
 Documents::Documents() : held_(std::make_unique<Held>()) {}
 Documents::Documents(std::filesystem::path directory) : held_(std::make_unique<Held>()) {
-    held_->directory = directory.empty() ? std::filesystem::path() : directory_of(std::move(directory));
+    held_->directory = directory.empty() ? std::filesystem::path() : agent::documents::directory_of(std::move(directory));
     held_->sources.emplace(held_->directory);
     held_->designed = std::make_unique<Held::Designed>(*held_);
 }
@@ -624,25 +605,18 @@ void Documents::write_behind(bool on) {
     if (held_->directory.empty() || on == static_cast<bool>(held_->writes)) return;
     if (held_->writes) held_->writes->flush();
     held_->sources.reset();
-    held_->writes = on ? std::make_unique<DocumentWrites>() : nullptr;
+    held_->writes = on ? std::make_unique<agent::documents::Writes>() : nullptr;
     held_->sources.emplace(held_->directory, held_->writes.get());
 }
 
-DocumentWrites::Waiting Documents::waiting() const { return held_->writes ? held_->writes->waiting() : DocumentWrites::Waiting{}; }
+agent::documents::Writes::Waiting Documents::waiting() const { return held_->writes ? held_->writes->waiting() : agent::documents::Writes::Waiting{}; }
 
 void Documents::flush() {
     if (held_->writes) held_->writes->flush();
 }
 
 std::expected<std::string, std::string> Documents::read_file(const std::filesystem::path& file) const {
-    if (held_->writes) {
-        auto text = held_->writes->read(file);
-        if (!text) return std::unexpected(std::string("it is not there"));
-        return std::move(*text);
-    }
-    auto text = mcpplibs::os::fs::read(file);
-    if (!text) return std::unexpected(text.error().message());
-    return std::string(std::move(*text));
+    return agent::documents::read_through(held_->writes.get(), file);
 }
 
 std::uint64_t Documents::state_hash() const {
@@ -675,7 +649,7 @@ std::expected<std::vector<agent::DesignAsset>, std::string> Documents::assets() 
             if (asset == out.end()) {
                 agent::DesignAsset made{.id = named, .kind = std::string(kind), .label = named, .hash = {}, .origin = "a file beside the documents", .license = {}, .uses = {}, .used_by = {}};
                 if (!named.contains("..") && !held_->directory.empty())
-                    if (auto bytes = mcpplibs::os::fs::read(held_->directory / mcpplibs::os::fs::from_utf8(named))) made.hash = "sha256:" + mlibs::hash::sha256_hex(*bytes);
+                    if (auto hash = held_->hashes.of(held_->directory / mcpplibs::os::fs::from_utf8(named))) made.hash = std::move(*hash);
                 out.push_back(std::move(made));
                 asset = out.end() - 1;
             }
@@ -1607,23 +1581,23 @@ void Documents::change(std::string_view operation, const agent::Request& request
                     answer.fail(openas::error_code::failed, settled.error());
                     return false;
                 }
-            if (held_->writes && !held_->directory.empty() && path.parent_path() == held_->directory) held_->writes->write(path, text);
-            else if (auto written = mcpplibs::os::fs::write_atomic(path, text); !written) {
-                answer.fail(openas::error_code::failed, std::format("{}: {}", file, written.error().message()));
+            const bool behind = !held_->directory.empty() && path.parent_path() == held_->directory;
+            if (auto written = agent::documents::write_through(behind ? held_->writes.get() : nullptr, path, text); !written) {
+                answer.fail(openas::error_code::failed, std::format("{}: {}", file, written.error()));
                 return false;
             }
         }
         stage.reset();
         // The studio opened to check the edit is the one shown next: a document of this directory is not opened twice.
         if (!held_->directory.empty() && path.parent_path() == held_->directory)
-            held_->opened[mcpplibs::os::fs::utf8(path.filename())] = {.text = mlibs::hash::fnv1a(text), .studio = std::move(*opened)};
+            held_->opened.keep(mcpplibs::os::fs::utf8(path.filename()), text, std::move(*opened));
         held_->touch();
         return true;
     };
     // The edits of modules, written: every document they change read and opened first, so what is kept always opens.
     const auto keep_code = [&]() -> bool {
         const auto before = held_->made->documents;
-        std::map<std::string, Opened> checked;  // the studios opened to check are the ones shown next
+        std::map<std::string, std::pair<std::string, Studio>> checked;  // the studios opened to check are the ones shown next
         for (const auto& [address, text] : Held::documents_of(*staged)) {
             if (const auto was = before.find(address); was != before.end() && was->second == text) continue;
             auto document = read(text, extensions());
@@ -1639,7 +1613,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
                 answer.fail(openas::error_code::invalid_argument, std::format("{} would not open: {}", address, to_text(opened.error())));
                 return false;
             }
-            checked[address] = {.text = mlibs::hash::fnv1a(text), .studio = std::move(*opened)};
+            checked.insert_or_assign(address, std::pair{text, std::move(*opened)});
         }
         if (held_->writes)
             if (auto settled = held_->writes->settle(held_->directory); !settled) {
@@ -1647,14 +1621,13 @@ void Documents::change(std::string_view operation, const agent::Request& request
                 return false;
             }
         for (const auto& [file, text] : modules) {
-            if (held_->writes) held_->writes->write(file, text);
-            else if (auto written = mcpplibs::os::fs::write_atomic(file, text); !written) {
-                answer.fail(openas::error_code::failed, std::format("{}: {}", mcpplibs::os::fs::generic_utf8(file), written.error().message()));
+            if (auto written = agent::documents::write_through(held_->writes.get(), file, text); !written) {
+                answer.fail(openas::error_code::failed, std::format("{}: {}", mcpplibs::os::fs::generic_utf8(file), written.error()));
                 return false;
             }
         }
         held_->install(std::move(*staged));
-        for (auto& [address, one] : checked) held_->opened[address] = std::move(one);
+        for (auto& [address, one] : checked) held_->opened.keep(address, one.first, std::move(one.second));
         held_->touch();
         return true;
     };

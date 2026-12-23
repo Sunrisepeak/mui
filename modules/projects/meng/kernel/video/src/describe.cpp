@@ -4,11 +4,11 @@
 module meng.video;
 
 import std;
+import mlibs.quote;
 import mlibs.xdef;
 import mlibs.json.reader;
 import mlibs.names;
 import meng.audio;
-import mlibs.quote;
 
 namespace meng::video {
 
@@ -49,19 +49,10 @@ std::expected<Description, std::vector<mlibs::json::Problem>> read_description(s
     if (!doc) return std::unexpected(std::vector<mlibs::json::Problem>{doc.error()});
     Reading r(*doc);
     constexpr std::string_view shape = "{ \"$format\": \"video@1\", \"video\": { width, height, fps, seconds, from: { card: \"sync\" }, audio: { … } } }, as film({ … }) evaluates";
-    // A reader's first check (D-209): the snapshot names its format.
-    if (const auto wrong = mlibs::xdef::format_problem(doc->root()["$format"].text(), "video", 1)) {
-        r.say(doc->root()["$format"] ? doc->root()["$format"] : doc->root(), *wrong, std::string(shape));
-        return std::unexpected(std::move(r.problems));
-    }
-    for (const auto& [key, value] : doc->root().members())
-        if (key != "video" && key != "$format") r.say(value, std::format("a video description has no key `{}`", key), std::string(shape));
-    const Node v = doc->root()["video"];
+    const auto found = mlibs::xdef::body(r, doc->root(), "video", 1, {.file = "a video description", .otherwise = "a video description is an object", .shape = shape});
+    if (!found) return std::unexpected(std::move(r.problems));
+    const Node v = *found;
     Description d;
-    if (!v.is_object()) {
-        r.say(v, "a video description is an object", std::string(shape));
-        return std::unexpected(std::move(r.problems));
-    }
     r.object(v, video_keys, "a video description");
     if (auto s = r.text(v["doc"], "`doc`")) d.doc = *s;
     if (auto w = r.whole(v["width"], "`width`", {2, 16384})) d.width = static_cast<std::int32_t>(*w);

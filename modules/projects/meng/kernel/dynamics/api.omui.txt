@@ -8,17 +8,11 @@ namespace meng::dynamics::agent {
     std::int64_t keep = 3600;
     std::int64_t most_steps = 3600;
   };
-  class Body final : public meng::agent::Subject {
+  class Body final : public meng::agent::Carded<> {
     explicit Body(const mlibs::dynamics::SoftBody& initial, Options options = {…});
     void step();
     [[nodiscard]] const mlibs::dynamics::SoftBody& state() const noexcept;
     [[nodiscard]] std::int64_t frame() const noexcept;
-    [[nodiscard]] std::string_view name() const noexcept override;
-    [[nodiscard]] std::string_view interface_name() const noexcept override;
-    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
-    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
-    [[nodiscard]] std::string_view listing() const noexcept override;
-    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
     [[nodiscard]] std::uint64_t state_hash() const override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
     [[nodiscard]] static std::uint64_t hash_of(const mlibs::dynamics::SoftBody& body) noexcept;
@@ -662,23 +656,10 @@ namespace meng::dynamics::rigid3 {
 == meng.dynamics.rigid3.agent
 export import :catalog;
 namespace meng::dynamics::rigid3::agent {
-  struct Options {
-    std::int64_t keep = 3600;
-    std::int64_t every = 60;
-    std::int64_t most_steps = 3600;
-  };
-  class Scene final : public meng::agent::Subject {
-    explicit Scene(World world, Options options = {…});
+  class Scene final : public meng::agent::Carded<>, public meng::agent::Rewound {
+    explicit Scene(World world, meng::agent::StepLimits options = {…});
     void step();
     [[nodiscard]] const World& world() const noexcept;
-    [[nodiscard]] std::int64_t frame() const noexcept;
-    [[nodiscard]] std::int64_t earliest() const noexcept;
-    [[nodiscard]] std::string_view name() const noexcept override;
-    [[nodiscard]] std::string_view interface_name() const noexcept override;
-    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
-    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
-    [[nodiscard]] std::string_view listing() const noexcept override;
-    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
     [[nodiscard]] std::uint64_t state_hash() const override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
   };

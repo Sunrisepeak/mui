@@ -170,6 +170,23 @@ concept Saveable = requires(G how, const G& kept, typename G::World& world, cons
     { how.advance(world, inputs) } -> std::same_as<std::expected<void, std::string>>;  // the inputs given, one step
 };
 
+// The Saveable of a world that counts its steps (`steps()`), saves and restores itself (`save()`, `restore(image)`)
+// and takes each input before a step through `Give(world, input)`.
+template <class W, class In, auto Give>
+struct SavedByItself {
+    using World = W;
+    using Input = In;
+    using Image = std::vector<std::uint8_t>;
+    [[nodiscard]] std::int64_t frame(const World& world) const { return static_cast<std::int64_t>(world.steps()); }
+    [[nodiscard]] Image save(const World& world) const { return world.save(); }
+    bool restore(World& world, const Image& image) const { return static_cast<bool>(world.restore(image)); }
+    std::expected<void, std::string> advance(World& world, std::span<const Input> inputs) {
+        for (const Input& input : inputs) (void)Give(world, input);
+        world.step();
+        return {};
+    }
+};
+
 template <Saveable G>
 class Rewind {
 public:

@@ -10,12 +10,15 @@ export import :facts;
 export import :history;
 export import :pace;
 export import :presence;
+export import :acts;
 export import :proxy;
 export import :replay;
 export import :role;
 export import :host;
 export import :subject;
+export import :work;
 == meng.agent.documents
+export import :files;
 namespace meng::agent::documents {
   struct Address {
     std::string stem;
@@ -35,6 +38,11 @@ namespace meng::agent::documents {
     void step(std::string before, std::string_view after);
     [[nodiscard]] std::optional<std::string> before(std::string_view text) const;
   };
+  template <class Found> struct Opened {
+    Address address;
+    mlibs::json::Document document;
+    Found located;
+  };
   struct Files {
     std::string_view name;
     std::string_view suffix;
@@ -46,13 +54,71 @@ namespace meng::agent::documents {
     std::function<std::expected<std::vector<std::string>, std::string>(std::string_view verb, const mlibs::json::Node& asked, const mlibs::json::Node& root)> steps = {…};
     [[nodiscard]] std::filesystem::path path(std::string_view file) const;
     [[nodiscard]] std::expected<mlibs::json::Document, std::string> open(std::string_view stem) const;
+    template <class Find> [[nodiscard]] auto node(std::string_view address, const Find& find) const -> std::expected<Opened<typename std::invoke_result_t<const Find&, const mlibs::json::Node&, const Address&>::value_type>, std::string>;
     [[nodiscard]] std::expected<mlibs::json::Document, std::string> read(std::string_view text, std::string_view file) const;
+    [[nodiscard]] Folder folder() const;
     [[nodiscard]] std::map<std::string, std::string> texts() const;
     [[nodiscard]] std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts) const;
     [[nodiscard]] std::uint64_t hash() const;
     void change(std::string_view operation, const Request& request, Answer& answer) const;
     [[nodiscard]] std::optional<Design::Place> place_of(const Request& request) const;
     [[nodiscard]] DesignProperty property(std::string_view node, std::string_view property, ValueType type, const mlibs::json::Node& value, bool optional = false, std::string values = {…}) const;
+  };
+  class Designed : public Carded<DesignSubject>, public Sources {
+    Designed(const Card& card, Files files) : Carded<DesignSubject>(card), files_(std::move(files));
+    [[nodiscard]] std::uint64_t state_hash() const override;
+    [[nodiscard]] Design* design() noexcept override;
+    [[nodiscard]] Sources* sources() noexcept override;
+    [[nodiscard]] std::optional<Design::Place> place_of(const Request& request) const override;
+    [[nodiscard]] std::map<std::string, std::string> texts() override;
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason) override;
+    [[nodiscard]] std::string state() override;
+  };
+}
+== meng.agent.documents:files
+namespace meng::agent::documents {
+  [[nodiscard]] std::filesystem::path directory_of(std::filesystem::path given);
+  class Writes {
+    Writes();
+    ~Writes();
+    Writes(const Writes&) = delete;
+    Writes& operator=(const Writes&) = delete;
+    void write(const std::filesystem::path& file, std::optional<std::string> text);
+    [[nodiscard]] std::optional<std::string> read(const std::filesystem::path& file) const;
+    [[nodiscard]] std::map<std::filesystem::path, std::optional<std::string>> pending(const std::filesystem::path& directory) const;
+    struct Waiting {
+      std::size_t files = 0;
+      std::string why;
+    };
+    [[nodiscard]] Waiting waiting() const;
+    void flush();
+    std::expected<void, std::string> settle(const std::filesystem::path& directory);
+    struct State;
+  };
+  [[nodiscard]] std::expected<std::string, std::string> read_through(const Writes* writes, const std::filesystem::path& file);
+  std::expected<void, std::string> write_through(Writes* writes, const std::filesystem::path& file, std::string_view text);
+  struct Folder {
+    std::filesystem::path directory;
+    std::function<bool(std::string_view name)> holds;
+    Writes* writes = nullptr;
+    std::optional<std::map<std::string, std::string>> fixed = {…};
+    [[nodiscard]] bool takes(std::string_view name) const;
+    [[nodiscard]] std::vector<std::string> names() const;
+    [[nodiscard]] std::map<std::string, std::string> texts() const;
+    [[nodiscard]] std::optional<std::string> text(std::string_view name) const;
+    std::expected<void, std::string> put(std::string_view name, std::string_view text);
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts);
+    [[nodiscard]] std::uint64_t hash() const;
+  };
+  [[nodiscard]] std::uint64_t text_hash(std::string_view text);
+  template <class T> class Kept {
+    [[nodiscard]] T* find(std::string_view name, std::string_view text);
+    [[nodiscard]] bool has(std::string_view name) const;
+    T& keep(std::string_view name, std::string_view text, T value);
+    void drop(std::string_view name);
+  };
+  class FileHashes {
+    [[nodiscard]] std::optional<std::string> of(const std::filesystem::path& file);
   };
 }
 == meng.agent.remote
@@ -132,6 +198,7 @@ namespace meng::agent::remote {
     std::shared_ptr<control::Levels> levels;
     std::function<double()> clock;
     std::shared_ptr<Presence> presence;
+    std::shared_ptr<Acts> acts;
     std::chrono::milliseconds wait{…};
   };
   struct Invited {
@@ -283,6 +350,45 @@ namespace meng::agent::session {
     [[nodiscard]] static std::expected<Session, std::string> load(const std::filesystem::path& file);
   };
 }
+== meng.agent:acts
+namespace meng::agent {
+  enum class ActKind : std::uint8_t { look, point, select, hold, set, type, insert, remove, move, run, undo, ask, refuse, say };
+  [[nodiscard]] std::span<const std::string_view> act_kind_names() noexcept;
+  [[nodiscard]] std::string_view act_kind_name(ActKind kind) noexcept;
+  [[nodiscard]] std::optional<ActKind> parse_act_kind(std::string_view name) noexcept;
+  struct Act {
+    std::uint64_t number = 0;
+    std::string actor;
+    ActKind kind = ActKind::look;
+    std::string operation;
+    std::vector<Target> targets;
+    Place place;
+    std::optional<double> time;
+    std::string property;
+    std::string before, after;
+    std::string intent;
+    std::string code, text;
+    double at = 0;
+    double ended = -1;
+    std::uint64_t fact = 0;
+    std::uint64_t batch = 0;
+    std::uint64_t undoes = 0;
+    std::string request;
+  };
+  class Acts {
+    explicit Acts(std::size_t capacity = 512) : capacity_(capacity);
+    std::uint64_t begin(Act act);
+    void end(Act act);
+    void expect(const Act& act);
+    using Told = std::function<void(const Act& act)>;
+    [[nodiscard]] std::shared_ptr<void> on_act(Told told);
+    [[nodiscard]] bool followed() const noexcept;
+    [[nodiscard]] std::vector<Act> read(std::uint64_t since, std::string_view actor = {…}, std::size_t limit = 200) const;
+    [[nodiscard]] const Act* of_batch(std::uint64_t batch) const noexcept;
+    [[nodiscard]] std::uint64_t last() const noexcept;
+  };
+  [[nodiscard]] std::string json_of(const Act& act);
+}
 == meng.agent:annotations
 namespace meng::agent {
   struct Remark {
@@ -430,6 +536,7 @@ namespace meng::agent {
     std::expected<Claim, Claim> claim(const ClaimRequest& request, std::string_view actor, double now);
     bool release(std::string_view part, std::string_view property, std::string_view actor, bool anyones = false);
     bool leave(std::string_view part, std::string_view actor, bool anyones = false);
+    void passed(double seconds) noexcept;
     void clear() noexcept;
     [[nodiscard]] std::vector<Claim> held(double now) const;
     [[nodiscard]] std::optional<Claim> over(std::string_view part, std::string_view actor, double now, const Reach& reach = {…}) const;
@@ -655,6 +762,11 @@ namespace meng::agent {
     [[nodiscard]] mlibs::json::Node operator[](std::string_view key) const;
   };
   [[nodiscard]] std::expected<Request, std::string> parse_request(std::string_view line);
+  [[nodiscard]] std::expected<std::optional<std::array<double, 3>>, std::string> triple_of(const mlibs::json::Node& node, std::string_view name);
+  template <class Vec> [[nodiscard]] std::expected<std::optional<Vec>, std::string> vector_of(const mlibs::json::Node& node, std::string_view name);
+  template <class Vec> [[nodiscard]] std::expected<std::optional<Vec>, std::string> vector_of(const Request& request, std::string_view name);
+  template <class Vec> [[nodiscard]] std::string vector_json(const Vec& value);
+  [[nodiscard]] std::string listed_within(std::string head, std::size_t count, std::optional<std::int64_t> budget, const std::function<std::string(std::size_t)>& item);
   class Answer {
     Answer(Reply reply, std::string re);
     void data(std::string_view json);
@@ -667,6 +779,7 @@ namespace meng::agent {
     void next(std::string follows);
     void fact(std::uint64_t number);
     void ended(std::function<void(std::string_view code, std::string_view text)> told);
+    void closed(std::function<void(std::string_view code, std::string_view text)> told);
     [[nodiscard]] bool finished() const noexcept;
     [[nodiscard]] std::string_view code() const noexcept;
     void changed(std::string_view address, std::string_view property = {…}, std::string_view kind = "set", std::string_view value = {…});
@@ -684,6 +797,7 @@ namespace meng::agent {
     [[nodiscard]] Answer later();
     [[nodiscard]] bool deferred() const noexcept;
   };
+  void answer_within(Answer& answer, std::optional<std::int64_t> budget, std::string_view data, std::string_view left_out);
 }
 == meng.agent:facts
 namespace meng::agent {
@@ -1069,6 +1183,24 @@ namespace meng::agent {
   class DesignSubject : public Subject, public Design {
     [[nodiscard]] Design* design() noexcept override;
   };
+  struct Card {
+    std::string_view name, interface_name;
+    Capabilities capabilities;
+    std::span<const meng::agent::control::CatalogEntry> operations;
+    std::string_view listing = {…};
+    meng::agent::control::Guide guide = {…};
+  };
+  template <class Base = Subject> class Carded : public Base {…};
+  struct StepLimits {
+    std::int64_t keep = 3600;
+    std::int64_t every = 60;
+    std::int64_t most_steps = 3600;
+  };
+  struct Rewound {
+    template <class Self> [[nodiscard]] std::int64_t frame(this const Self& self) noexcept;
+    template <class Self> [[nodiscard]] std::int64_t earliest(this const Self& self) noexcept;
+  };
+  [[nodiscard]] constexpr Capabilities stepped_world(bool causes = false) noexcept;
   class CatalogSubject final : public Subject {
     CatalogSubject(std::string_view name, std::string_view interface_name, std::span<const meng::agent::control::CatalogEntry> operations, meng::agent::control::Guide guide = {…}, std::string_view listing = {…}) : name_(name), interface_(interface_name), operations_(operations), guide_(guide), listing_(listing);
     [[nodiscard]] std::string_view name() const noexcept override;
@@ -1094,6 +1226,7 @@ namespace meng::agent {
     std::shared_ptr<Claims> claims;
     std::function<double()> clock;
     std::shared_ptr<Presence> presence;
+    std::shared_ptr<Acts> acts;
     std::function<std::vector<Subject*>(std::string_view operation)> wake;
     std::shared_ptr<Approvals> approvals;
     std::shared_ptr<meng::agent::control::Levels> levels;
@@ -1128,4 +1261,56 @@ namespace meng::agent {
     std::size_t asked = 0;
   };
   [[nodiscard]] std::expected<Conversed, std::string> converse(Session& session, std::istream& in, std::ostream& out, const std::filesystem::path& kept = {…});
+}
+== meng.agent:work
+namespace meng::agent {
+  using FileStates = std::map<std::string, std::string>;
+  struct Requested {
+    double at = 0;
+    openas::Actor by{…};
+    std::string op, request;
+    std::uint64_t fact = 0;
+    FileStates files;
+  };
+  struct Requests {
+    bool recorded = false;
+    std::string began;
+    FileStates files;
+    std::vector<Requested> requests;
+  };
+  [[nodiscard]] std::expected<Requests, std::string> read_requests(std::string_view text, std::string_view name);
+  struct RecordOptions {
+    std::filesystem::path directory;
+    std::function<std::map<std::string, std::string>()> texts;
+    std::string name;
+    std::string began;
+    bool persons_pointer = false;
+    bool watched = false;
+    std::function<bool(const Act& act)> view;
+  };
+  class Recorder {
+    [[nodiscard]] static std::expected<std::unique_ptr<Recorder>, std::string> start(std::shared_ptr<Acts> acts, RecordOptions options);
+    ~Recorder();
+    Recorder(const Recorder&) = delete;
+    Recorder& operator=(const Recorder&) = delete;
+    [[nodiscard]] const std::filesystem::path& file() const noexcept;
+    void look(double now);
+    [[nodiscard]] std::string_view failed() const noexcept;
+    struct State;
+  };
+  using FilesPut = std::map<std::string, std::optional<std::string>>;
+  [[nodiscard]] std::expected<FilesPut, std::string> as_begun(const Requests& record, const std::filesystem::path& objects, const std::map<std::string, std::string>& now);
+  [[nodiscard]] std::expected<FilesPut, std::string> written_by_others(const Requested& step, const std::filesystem::path& objects);
+  struct Differs {
+    std::size_t step = 0;
+    std::string file;
+    std::string why;
+  };
+  [[nodiscard]] std::optional<Differs> differs(const Requests& record, std::size_t step, const std::map<std::string, std::string>& now);
+  struct Replayer {
+    std::function<std::expected<void, std::string>(const FilesPut& files)> put;
+    std::function<std::map<std::string, std::string>()> texts;
+    std::function<std::expected<void, std::string>(const Requested& step)> ask;
+  };
+  [[nodiscard]] std::expected<void, Differs> replayed(const Requests& record, const std::filesystem::path& objects, const Replayer& copy);
 }

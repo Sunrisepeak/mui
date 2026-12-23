@@ -3,10 +3,10 @@
 module hanim.timeline;
 
 import std;
+import mlibs.quote;
 import mlibs.xdef;
 import hanim.core;
 import mlibs.json.reader;
-import mlibs.quote;
 
 namespace hanim::timeline {
 
@@ -114,19 +114,10 @@ std::expected<Timeline, std::vector<mlibs::json::Problem>> read_timeline(std::st
     if (!doc) return std::unexpected(std::vector<mlibs::json::Problem>{doc.error()});
     Reading r(*doc);
     constexpr std::string_view shape = "{ \"$format\": \"timeline@1\", \"timeline\": { name, rate, size, markers: […], tracks: […] } }, as defineTimeline({ … }) evaluates";
-    // A reader's first check (D-209): the snapshot names its format.
-    if (const auto wrong = mlibs::xdef::format_problem(doc->root()["$format"].text(), "timeline", 1)) {
-        r.say(doc->root()["$format"] ? doc->root()["$format"] : doc->root(), *wrong, std::string(shape));
-        return std::unexpected(std::move(r.problems));
-    }
-    for (const auto& [key, value] : doc->root().members())
-        if (key != "timeline" && key != "$format") r.say(value, std::format("a timeline file has no key `{}`", key), std::string(shape));
-    const Node t = doc->root()["timeline"];
+    const auto found = mlibs::xdef::body(r, doc->root(), "timeline", 1, {.file = "a timeline file", .otherwise = "a timeline file is a timeline: an object", .shape = shape});
+    if (!found) return std::unexpected(std::move(r.problems));
+    const Node t = *found;
     Timeline tl;
-    if (!t.is_object()) {
-        r.say(t, "a timeline file is a timeline: an object", std::string(shape));
-        return std::unexpected(std::move(r.problems));
-    }
     r.object(t, timeline_keys, "a timeline");
     if (auto s = r.text(t["name"], "the timeline's `name`")) tl.name = *s;
     if (const Node rn = t["rate"]) {

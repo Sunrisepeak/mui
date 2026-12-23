@@ -1,5 +1,6 @@
-// mstudio workbench film: the workbench on a copy of a project, a list's requests asked at their seconds by their actors
-// and recorded as an animated WebP; the project as it was; a refused request ends the run and writes no film.
+// mstudio work film | cut | still: a list's requests, or a session's record, played again in the workbench on a copy of
+// its project and made into a film; the project as it was; a refused request ends the run and writes no film; how much of
+// the participants is shown is the film's to say, and changes nothing else of it.
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
@@ -35,9 +36,12 @@ struct Desk {
     Ran film(std::string_view list, std::vector<std::string> drawn = {"--size", "640x400", "--fps", "5"}) const {
         const fs::path file = project / "boards" / "shown.requests.xdef.ts";
         expect(fatal(mcpplibs::os::fs::write_atomic(file, std::format("import {{ defineRequests }} from \"mstudio/define\";\nexport default defineRequests([\n{}]);\n", list)).has_value()));
+        return run("film", file, std::move(drawn));
+    }
+    Ran run(std::string_view command, const fs::path& file, std::vector<std::string> more) const {
         std::ostringstream out, err;
-        std::vector<std::string> args{"mstudio", "workbench", "film", mcpplibs::os::fs::utf8(file), "--dir", mcpplibs::os::fs::utf8(project)};
-        std::ranges::move(drawn, std::back_inserter(args));
+        std::vector<std::string> args{"mstudio", "work", std::string(command), mcpplibs::os::fs::utf8(file), "--dir", mcpplibs::os::fs::utf8(project)};
+        std::ranges::move(more, std::back_inserter(args));
         const int code = mstudio::cli::run(args, out, err);
         return {code, out.str() + err.str()};
     }
@@ -106,5 +110,51 @@ static UTest cases{"mstudio.film", [] {
         }
         expect(eq(lasts, 3000u)) << lasts;
         expect(!fs::exists(desk.project / "boards" / "shown-3.webp") && !fs::exists(desk.project / "boards" / "shown.webp"));
+    };
+
+    "how much of the participants is shown is the film's to say: the same work, its pointers going from act to act, or nothing of them; the rest of the picture is the same"_test = [] {
+        const Desk desk("shown-or-not");
+        constexpr std::string_view list = R"(  { at: 0, as: "person:ana", request: { op: "select", subject: "document", at: "bounce/objects/ball" } },
+  { at: 0.8, as: "agent:ada", request: { op: "document.set", node: "bounce/objects/ball", property: "fill", value: "#3366ff" } },
+  { at: 1.6, as: "agent:ada", request: { op: "document.set", node: "bounce/objects/ball", property: "opacity", value: 0.5 } },
+)";
+        const auto frames = [&](std::string_view shown) {
+            const Ran ran = desk.film(list, {"--size", "640x400", "--fps", "10", "--quality", "100", "--shown", std::string(shown)});
+            expect(fatal(eq(ran.code, 0))) << ran.said;
+            auto film = mlibs::image::load_animated_webp(desk.project / "boards" / "shown.webp");
+            expect(fatal(film.has_value()));
+            return std::move(*film);
+        };
+        const auto full = frames("full"), off = frames("off");
+        // With nothing of them only what was done changes the picture; with their motions, nearly every frame.
+        expect(full.frames.size() > 2 * off.frames.size()) << full.frames.size() << " and " << off.frames.size();
+        expect(off.frames.size() >= 3u) << "the two changes are there without them";
+    };
+
+    "a cut: the first one written from what was done, a moment of it drawn, the film as long as it says"_test = [] {
+        const Desk desk("cut");
+        const fs::path list = desk.project / "boards" / "shown.requests.xdef.ts";
+        // Two things done, a long time apart.
+        const Ran whole = desk.film(R"(  { at: 0, as: "person:ana", request: { op: "select", subject: "document", at: "bounce/objects/ball" } },
+  { at: 1, as: "agent:ada", request: { op: "document.set", node: "bounce/objects/ball", property: "fill", value: "#3366ff", intent: "Cooler" } },
+  { at: 21, as: "agent:ada", request: { op: "document.set", node: "bounce/objects/ball", property: "fill", value: "#22aa66", intent: "And now green" } },
+)", {"--size", "640x400", "--fps", "1"});
+        expect(fatal(eq(whole.code, 0))) << whole.said;
+        const Ran cut = desk.run("cut", list, {"--size", "640x400"});
+        expect(fatal(eq(cut.code, 0))) << cut.said;
+        const fs::path file = desk.project / "boards" / "shown.timeline.xdef.json";
+        const std::string text = mcpplibs::os::fs::read(file).value_or("");
+        expect(text.contains("Cooler") && text.contains("And now green") && text.contains("shown.requests.xdef.ts")) << text;
+        expect(eq(desk.run("cut", list, {}).code, 2)) << "one that is there is not written over";
+        const Ran film = desk.run("film", file, {"--fps", "10"});
+        expect(fatal(eq(film.code, 0))) << film.said;
+        const auto drawn = mlibs::image::load_animated_webp(desk.project / "boards" / "shown.webp");
+        expect(fatal(drawn.has_value()));
+        std::uint32_t lasts = 0;
+        for (const auto& frame : drawn->frames) lasts += frame.delay_ms;
+        expect(lasts > 2500u && lasts < 9000u) << lasts << " ms of twenty-two seconds: the wait between them is pressed";
+        const Ran still = desk.run("still", file, {"--at", "1.5"});
+        expect(fatal(eq(still.code, 0))) << still.said;
+        expect(fs::exists(desk.project / "boards" / "shown.png"));
     };
 }};

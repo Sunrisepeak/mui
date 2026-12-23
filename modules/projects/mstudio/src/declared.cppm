@@ -1,6 +1,6 @@
 // mstudio:declared — the kinds Meng Studio owns (xdef, D-209), declared in TypeScript: `plugin@1`, `workbench@1` (a
 // workbench's layout), `cases@1` (a plugin's cases) and `requests@1` (requests at their seconds, which `mstudio
-// workbench film` asks), each defined by `mstudio/define` (`definePlugin`, `defineWorkbench`, `defineCases`,
+// work film` plays), each defined by `mstudio/define` (`definePlugin`, `defineWorkbench`, `defineCases`,
 // `defineRequests`) and evaluated deterministically to its snapshot.
 export module mstudio:declared;
 

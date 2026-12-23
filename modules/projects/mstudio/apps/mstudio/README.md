@@ -24,10 +24,17 @@ mstudio plugin index [--dir DIR]         the bundles in a directory as its catal
                                          requires, its effects, publisher and SHA-256
 mstudio plugin list --from DIR [--q WORDS]
                                          what a catalogue has; with WORDS, what has each of them
-mstudio workbench film REQUESTS [--dir DIR] [--out F] [--size WxH] [--scale S] [--fps N] [--seconds S]
-                        [--quality Q]    the workbench filmed on a copy of the project: a list's requests
-                                         (`<name>.requests.xdef.ts`) asked at their seconds, each by its actor, and
-                                         recorded as animated WebP (boards/<name>.webp); a refused one ends it
+mstudio work list [--dir DIR]            the sessions on record in a project (.mstudio/work): when, how long, whose
+mstudio work cut WORK [--out F] [--rules F] [--size WxH]
+                                         the first cut of a record (or of a list, `<name>.requests.xdef.ts`): a
+                                         timeline@1 to go on from — what is seen, how fast, the camera, the words
+mstudio work still WORK --at T [--out F] a moment of its film, to the pixel
+mstudio work film WORK [--out F] [--shown full|pointer|marks|off] [--acts F] [--pace P] [--size WxH]
+                  [--scale S] [--theme light|dark] [--language TAG] [--fps N]
+                                         the work played again on a copy of the project and made a film (WebP, or a
+                                         WebM with its cut's sound): the pointer has come as each thing is done
+mstudio serve                            these operations for a program that starts this one, a request a line: what was
+                                         played of recorded work is kept between them
 mstudio design sync [--dir DIR]          Live Design's history carried into git as design/<branch>, the work tree untouched
 mstudio design film [--out F] [--branch B] [--fps N] [--seconds S]
                                          the history as a captioned film: the development player makes the frames,

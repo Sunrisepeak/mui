@@ -41,6 +41,9 @@ public:
     // The command line's own streams: what holds the terminal writes there as it goes (none: this process's).
     std::ostream* live_out = nullptr;
     std::ostream* live_errors = nullptr;
+
+private:
+    std::shared_ptr<void> played_;  // of recorded work, what a moment asked next is gone on to from (work/commands.cpp)
 };
 
 }  // namespace mstudio::cli
@@ -58,9 +61,12 @@ int design_sync(const std::filesystem::path& app, bool json, std::ostream& out, 
 int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 // The domains a workbench here opens (open.cpp).
 [[nodiscard]] std::vector<mstudio::Domain> domains();
-// mstudio workbench film (film.cpp): the workbench on a copy of a project, asked a list's requests on a virtual clock
-// and recorded.
-int workbench_film(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+// mstudio work list | cut | still | film (work/commands.cpp): a session's record, or a list of requests, played again in
+// the workbench on a copy of its project: its first cut, a moment of a cut, the whole as a film.
+int work_list(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+int work_cut(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+int work_still(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err, std::shared_ptr<void>& kept);
+int work_film(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 // The application in `app` run by its development player (cli.cpp), with the designer, `player_args` after the
 // launch's own (`--design-film DIR --film-replay FILE`): its exit code, a record of it on `out`.
 int run_player(const std::filesystem::path& app, std::vector<std::string> player_args, std::ostream& out, std::ostream& err);

@@ -7,10 +7,10 @@
 module meng.audio;
 
 import std;
+import mlibs.quote;
 import mlibs.xdef;
 import mlibs.json.reader;
 import :detail;
-import mlibs.quote;
 
 namespace meng::audio {
 
@@ -517,18 +517,9 @@ std::expected<Music, std::vector<mlibs::json::Problem>> read_music(std::string_v
     if (!doc) return std::unexpected(std::vector<mlibs::json::Problem>{doc.error()});
     Reading r(*doc, Text{doc->text()});
     constexpr std::string_view shape = "{ \"$format\": \"music@1\", \"music\": { name, tempo, meter, patches, instruments, … } }, as music({ … }) evaluates";
-    // A reader's first check (D-209): the snapshot names its format.
-    if (const auto wrong = mlibs::xdef::format_problem(doc->root()["$format"].text(), "music", 1)) {
-        r.say(doc->root()["$format"] ? doc->root()["$format"] : doc->root(), *wrong, std::string(shape));
-        return std::unexpected(std::move(r.problems));
-    }
-    for (const auto& [key, value] : doc->root().members())
-        if (key != "music" && key != "$format") r.say(value, std::format("a music file has no key `{}`", key), std::string(shape));
-    const Node root = doc->root()["music"];
-    if (!root.is_object()) {
-        r.say(root, "a music file is a piece: an object", std::string(shape));
-        return std::unexpected(std::move(r.problems));
-    }
+    const auto found = mlibs::xdef::body(r, doc->root(), "music", 1, {.file = "a music file", .otherwise = "a music file is a piece: an object", .shape = shape});
+    if (!found) return std::unexpected(std::move(r.problems));
+    const Node root = *found;
     Music m;
     r.object(root, music_keys, "a piece");
     r.get(root, "doc", m.doc, "`doc`", "doc: \"what the piece is\"");

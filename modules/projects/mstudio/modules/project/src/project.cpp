@@ -24,6 +24,7 @@ struct AnimationDomain final : Plugin {
     hanim::rig::tool::Rigs rigs;                 // the project's two-dimensional rigs, designed (`rig`)
     explicit AnimationDomain(const std::filesystem::path& directory) : documents(directory), timelines(directory), machines(directory), rigs(directory) {
         documents.write_behind(true);  // a window's frame does not wait for the disk
+        timelines.write_behind(true);
     }
     std::vector<meng::agent::Subject*> subjects() override { return {&documents, &timelines, &machines, &rigs}; }
 };
@@ -34,6 +35,18 @@ struct HistoryService final : Plugin {
     explicit HistoryService(ProjectHistory* of) : history(of) {}
     std::vector<meng::agent::Subject*> subjects() override { return {history}; }
 };
+
+}  // namespace
+
+namespace {
+
+// Whether its motions are shown, their pace (the settings `participants.*`): a person's view of the work and no work,
+// so no step of its record (D-438).
+bool of_the_view(const meng::agent::Act& act) {
+    if (act.operation != "workbench.settings.set") return false;
+    const auto request = mlibs::json::Document::parse(act.request, "request");
+    return request && request->root()["name"].text().value_or("").starts_with("participants.");
+}
 
 }  // namespace
 
@@ -61,10 +74,16 @@ Domain animation() {
                                         };
                                     }},
             .unsaved = [](Plugin& served) -> Unsaved {
-                auto waiting = static_cast<AnimationDomain&>(served).documents.waiting();
-                return {.files = waiting.files, .why = std::move(waiting.why)};
+                auto& domain = static_cast<AnimationDomain&>(served);
+                auto documents = domain.documents.waiting();
+                auto timelines = domain.timelines.waiting();
+                return {.files = documents.files + timelines.files, .why = std::move(documents.why.empty() ? timelines.why : documents.why)};
             },
-            .save = [](Plugin& served) { static_cast<AnimationDomain&>(served).documents.flush(); }};
+            .save = [](Plugin& served) {
+                auto& domain = static_cast<AnimationDomain&>(served);
+                domain.documents.flush();
+                domain.timelines.flush();
+            }};
 }
 
 struct Project::Impl {
@@ -88,6 +107,9 @@ struct Project::Impl {
     double trust_at = 0;
     omui::Runtime* runtime = nullptr;
     std::shared_ptr<int> alive = std::make_shared<int>(0);  // what the runtime's timer checks
+    bool record = true, record_pointer = false;
+    std::function<void(std::string_view)> told;
+    std::unique_ptr<meng::agent::Recorder> recorder;  // the session's work, while a window shows the project
 
     [[nodiscard]] std::filesystem::path personal_file() const { return directory / ".mstudio" / "workbench.json"; }
     // Written once two looks find it the same (a drag, a moment that plays, is one write when it ends), or now.
@@ -105,6 +127,25 @@ struct Project::Impl {
             if (const auto written = mcpplibs::os::fs::write_atomic(personal_file(), text); !written) why = written.error().message();
         personal_why = why.empty() ? std::string() : std::format("workbench.json: {}", why);
         if (why.empty()) personal = std::move(text);
+    }
+    // The session's record (D-438): from the book of acts every session here shares, with every domain's sources as
+    // they are (the project's, one composition). The notice of files tells it of another program's writes.
+    void start_record() {
+        if (!record) return;
+        const auto when = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
+        const std::filesystem::path kept = directory / ".mstudio" / "work";
+        std::string name = std::format("{:%Y-%m-%dT%H-%M-%SZ}", when);
+        std::error_code ignored;
+        for (int again = 2; std::filesystem::exists(kept / (name + ".requests.jsonl"), ignored); ++again) name = std::format("{:%Y-%m-%dT%H-%M-%SZ}-{}", when, again);
+        auto started = meng::agent::Recorder::start(workbench->governance().acts, {.directory = kept,
+                                                                                  .texts = [this] { return history->sources()->texts(); },
+                                                                                  .name = std::move(name),
+                                                                                  .began = std::format("{:%Y-%m-%dT%H:%M:%SZ}", when),
+                                                                                  .persons_pointer = record_pointer,
+                                                                                  .watched = true,
+                                                                                  .view = of_the_view});
+        if (started) recorder = std::move(*started);
+        else if (told) told(std::format("the session is not recorded: {}", started.error()));
     }
     void follow(omui::Runtime& runtime) {
         keep_personal(false);
@@ -184,12 +225,13 @@ struct Project::Impl {
         if (workbench) held.push_back(workbench.get());
         if (plugins) std::ranges::copy(plugins->subjects(), std::back_inserter(held));
         return answer_plugin(plugin, request, std::move(held), workbench ? workbench->governance().facts : nullptr,
-                             workbench ? workbench->governance().presence : nullptr);
+                             workbench ? workbench->governance().presence : nullptr, workbench ? workbench->governance().acts : nullptr);
     }
 };
 
 Project::Project(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 Project::~Project() {
+    impl_->recorder.reset();  // before what it reads the files of
     impl_->alive.reset();
     impl_->notice.reset();
     // The studio names the workbench, and it the plugins; what shares or follows them names all three.
@@ -199,6 +241,7 @@ Project::~Project() {
     impl_->workbench.reset();
 }
 
+std::filesystem::path Project::record() const { return impl_->recorder ? impl_->recorder->file() : std::filesystem::path(); }
 const std::filesystem::path& Project::directory() const noexcept { return impl_->directory; }
 PluginHost& Project::plugins() noexcept { return *impl_->plugins; }
 Workbench& Project::workbench() noexcept { return *impl_->workbench; }
@@ -214,6 +257,9 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     std::unique_ptr<Project> out(new Project(std::make_unique<Impl>()));
     Impl& impl = *out->impl_;
     impl.directory = dir;
+    impl.record = opening.record;
+    impl.record_pointer = opening.record_pointer;
+    impl.told = opening.told;
     impl.plugins = std::make_unique<PluginHost>(HostOptions{.workbench_major = workbench_major,
                                                                   .request = [&impl](const Manifest& plugin, std::string_view request) { return impl.answered(plugin, request); },
                                                                   .limits = {},
@@ -347,11 +393,14 @@ void Project::attach(omui::Runtime& runtime) {
     // A file another program saves is on the window at its next frame.
     impl_->notice = std::make_unique<Notice>(impl_->directory, [impl = impl_.get(), &runtime, still = std::weak_ptr<int>(impl_->alive), owed = std::make_shared<std::atomic<bool>>(false)] {
         if (owed->exchange(true)) return;  // what is owed reads this too
-        runtime.queue().post([impl, still, owed] {
+        runtime.queue().post([impl, still, owed, &runtime] {
             *owed = false;
-            if (!still.expired()) impl->studio->refresh();
+            if (still.expired()) return;
+            if (impl->recorder) impl->recorder->look(runtime.now().count());  // what another program wrote is a step of the record
+            impl->studio->refresh();
         });
     });
+    impl_->start_record();
     if (impl_->follows) {
         editors::Following::Options options = std::move(*std::exchange(impl_->follows, std::nullopt));
         if (options.kept.empty()) options.kept = impl_->directory / ".mstudio" / "following.json";
@@ -382,6 +431,8 @@ editors::Following* Project::following() noexcept { return impl_->following.get(
 ProjectHistory& Project::history() noexcept { return *impl_->history; }
 
 void Project::detach(omui::Runtime& runtime) {
+    if (impl_->recorder) impl_->recorder->look(runtime.now().count());
+    impl_->recorder.reset();  // the session's record closed
     impl_->alive = std::make_shared<int>(0);
     impl_->notice.reset();
     impl_->following.reset();

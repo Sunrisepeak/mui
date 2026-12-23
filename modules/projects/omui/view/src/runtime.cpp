@@ -898,6 +898,19 @@ Rect Runtime::drawn_bounds(NodeId node) const {
     if (impl_->presentation_epoch != 0) return n.presented_epoch == impl_->presentation_epoch ? n.presented_bounds : Rect{};
     return n.world.map({0, 0, n.frame.width, n.frame.height});
 }
+Rect Runtime::ink_bounds(NodeId node) const {
+    if (!valid(node)) return {};
+    Impl& d = *impl_;
+    const Rect box = drawn_bounds(node);
+    const std::scoped_lock guard(d.motion_glyph_mutex);
+    if (d.morphs && !d.motion_glyphs) d.motion_glyphs = d.morphs->glyphs(*d.fonts);
+    // What each command can touch is mrender's to say: the damage's walk (transforms, clips, an effect's reach).
+    mrender::DamageTracker walk;
+    walk.update(d.list, static_cast<std::int32_t>(std::ceil(d.size.width)), static_cast<std::int32_t>(std::ceil(d.size.height)), 1,
+                {.images = &d.images, .glyphs = d.motion_glyphs.get()});
+    const Rect ink = walk.drawn(d.at(node).index).intersection(box);  // the list names nodes by their marker
+    return ink.empty() ? box : ink;
+}
 std::vector<PointerFocus> Runtime::pointers_and_focuses() const {
     const Impl& d = *impl_;
     const auto of = [&](const Impl::ParticipantInput& in, bool system) {
@@ -1449,6 +1462,12 @@ meng::agent::Acts* Runtime::acts() const noexcept { return impl_->kernel_books.a
 std::vector<Rect> Runtime::foreseen(std::uint64_t act) const { return impl_->kernel_books.foreseen ? impl_->kernel_books.foreseen(act) : std::vector<Rect>{}; }
 bool Runtime::less_motion() const { return impl_->reduce_motion || impl_->motion_now() != MotionLevel::full; }
 std::string_view Runtime::window_person() const noexcept { return impl_->kernel_books.person; }
+std::string Runtime::role_of(std::string_view participant) const {
+    if (!impl_->kernel_books.role_of) return {};
+    const auto actor = openas::parse(participant);
+    const auto role = actor ? impl_->kernel_books.role_of(*actor) : nullptr;
+    return role ? role->name : std::string{};
+}
 
 void Runtime::follow_presence(NodeId node, bool follow) {
     Impl& d = *impl_;

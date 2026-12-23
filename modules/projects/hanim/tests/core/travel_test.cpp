@@ -116,6 +116,6 @@ static UTest cases{"hanim.travel", [] {
             const Vec2 at = travel.at(seconds(0.7 + step * 0.01));
             hash.f64(at.x), hash.f64(at.y);
         }
-        expect(eq(hash.hex(), std::string("e06041945322f2b6")));
+        expect(eq(hash.hex(), std::string("f0375fade4b919fb")));
     };
 }};

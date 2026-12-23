@@ -693,9 +693,16 @@ std::map<std::string, ActMotion, std::less<>> default_acts() {
     out["move"] = motion("carry", Pieces{{.draw = "ghost"}, {.draw = "frame", .play = "flash", .amount = 1, .lasts = 0.3}});
     out["run"] = motion("", Pieces{{.draw = "ring", .play = "spin"}});
     out["undo"] = ActMotion{.hand = "press", .reversed = true};
-    out["ask"] = motion("bob", {});
-    out["refuse"] = motion("shake", Pieces{{.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 1.6, .color = "danger"}});
-    out["say"] = motion("", {});
+    // What needs a person, or may not be: said in colour and in the way it moves, then in words.
+    out["ask"] = motion("bob", Pieces{{.draw = "frame", .play = "pulse", .amount = 1.08, .lasts = 0.7, .stays = 1, .color = "warning"},
+                                      {.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 1.6, .color = "warning"}});
+    out["refuse"] = motion("shake", Pieces{{.draw = "frame", .play = "shake", .amount = 5, .lasts = 0.36, .stays = 0.7, .color = "danger"},
+                                           {.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 1.6, .color = "danger"}});
+    out["say"] = motion("", Pieces{{.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 2.2}});
+    out["resolve"] = motion("press", Pieces{{.draw = "frame", .play = "flash", .amount = 1, .lasts = 0.5, .color = "success"}});
+    // The kernel's own requests that are not what their kind looks like: what is let go is gone to, its frame goes by itself.
+    out["release"] = out["leave"] = motion("", {});
+    out["begin"] = out["discard"] = ActMotion{.hidden = true, .hand = {}, .pieces = {}, .reversed = false, .sound = {}};
     return out;
 }
 
@@ -818,7 +825,7 @@ std::expected<void, std::vector<ActsProblem>> put_acts(Theme& theme, const Value
         // A kind, or an operation or a family of them; for anyone, a role or a participant. Or one act, by its number.
         const std::string_view of = std::string_view(name).substr(0, name.find_first_of(":@"));
         const bool alone = name.size() > 1 && name.starts_with('#') && std::ranges::all_of(name.substr(1), [](char digit) { return digit >= '0' && digit <= '9'; });
-        if (!alone && !of.contains('.') && !meng::agent::parse_act_kind(of))
+        if (!alone && !of.contains('.') && !meng::agent::parse_act_kind(of) && !meng::agent::session_request(of))
             reader.wrong("/" + name, std::format("`{}` is no kind of act", of), std::format("{}; or an operation (`align.run`, `align.*`)", ActsReader::listed(meng::agent::act_kind_names())));
         read.emplace_back(name, reader.motion(value, "/" + name));
     }

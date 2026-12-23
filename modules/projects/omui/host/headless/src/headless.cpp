@@ -45,7 +45,8 @@ struct Headless::Impl {
     std::unique_ptr<mrender::text::GlyphCache>        glyphs;
     // The frame's entry (mrender.frame): the host hands its layers over and composes nothing itself.
     mrender::CpuFrame                            window;  // the window's: one layer, the interface's
-    mrender::CpuFrame                            camera;  // framed_png's: the scene under the camera, then what stays fixed
+    mrender::CpuFrame                            camera;  // framed()'s: the scene under the camera, then what stays fixed
+    mrender::raster::Surface                             close;   // … and its picture
     mrender::FrameSubject                        picture;  // the window's frame, for agents: beside `ui` at the endpoint
     mrender::raster::Surface                             surface;
     std::uint64_t                               rendered = 0;   // the list hash the surface shows
@@ -386,7 +387,7 @@ std::expected<std::vector<std::uint8_t>, ViewFailure> Headless::png(std::optiona
     return encoded(mlibs::image::encode_png(*v));
 }
 
-std::expected<std::vector<std::uint8_t>, ViewFailure> Headless::framed_png(Rect frame, std::string_view fixed) {
+std::expected<const mrender::raster::Surface*, ViewFailure> Headless::framed(Rect frame, std::string_view fixed) {
     Impl& d = *impl_;
     if (d.options.level < HeadlessLevel::pixels) return std::unexpected(ViewFailure{ViewError::below_level});
     if (frame.width <= 0 || frame.height <= 0) return std::unexpected(ViewFailure{ViewError::empty_region, "a camera on an empty region"});
@@ -411,7 +412,7 @@ std::expected<std::vector<std::uint8_t>, ViewFailure> Headless::framed_png(Rect 
     const float fit = std::min(window.width / frame.width, window.height / frame.height);
     const float left = (window.width - frame.width * fit) / 2 - frame.x * fit, top = (window.height - frame.height * fit) / 2 - frame.y * fit;
     const int width = static_cast<int>(std::lround(window.width * d.options.scale)), height = static_cast<int>(std::lround(window.height * d.options.scale));
-    mrender::raster::Surface framed(width, height);
+    if (d.close.width() != width || d.close.height() != height) d.close = mrender::raster::Surface(width, height);
     const mrender::Resources resources{&d.runtime->images(), d.glyphs.get()};
     // Two layers: the scene through the camera, then the fixed slot as it is.
     const std::array layers{
@@ -425,8 +426,14 @@ std::expected<std::vector<std::uint8_t>, ViewFailure> Headless::framed_png(Rect 
     mrender::FrameOptions how;
     how.background = d.options.background;
     how.external = [&d](std::uint64_t number) { return d.runtime->picture(number); };
-    (void)d.camera.render(std::span(layers).first(over.commands().empty() ? 1 : 2), framed, how);
-    auto v = view_of(framed, d.options.scale, std::nullopt);
+    (void)d.camera.render(std::span(layers).first(over.commands().empty() ? 1 : 2), d.close, how);
+    return &d.close;
+}
+
+std::expected<std::vector<std::uint8_t>, ViewFailure> Headless::framed_png(Rect frame, std::string_view fixed) {
+    auto picture = framed(frame, fixed);
+    if (!picture) return std::unexpected(std::move(picture.error()));
+    auto v = view_of(**picture, impl_->options.scale, std::nullopt);
     if (!v) return std::unexpected(v.error());
     return encoded(mlibs::image::encode_png(*v));
 }

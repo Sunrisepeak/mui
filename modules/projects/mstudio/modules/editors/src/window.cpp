@@ -225,6 +225,7 @@ void attach(Studio& studio, omui::Runtime& runtime) {
     books.role_of = [roles](const openas::Actor& actor) { return roles->of(actor); };
     const Governance governance{.access = access, .levels = books.levels, .approvals = books.approvals, .claims = books.claims, .facts = books.facts,
                                 .changes = books.changes, .annotations = books.annotations, .presence = books.presence,
+                                .acts = books.acts,
                                 .clock = [&runtime] { return runtime.now().count(); }, .roles = roles};
     studio.workbench().govern(governance);
     studio.share(governance);

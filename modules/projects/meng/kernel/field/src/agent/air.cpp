@@ -34,7 +34,10 @@ void AirModel::step(State& state, const Input& input) {
     if (auto stepped = state.field.step(); !stepped) state.failed = stepped.error().text();
 }
 
-Air::Air(Field initial, Options options) : options_(options), timeline_(AirModel::State{std::move(initial), {}}, options_.keep) {}
+Air::Air(Field initial, Options options)
+    : Carded<>({.name = "air", .interface_name = "meng.field.air@0.1", .capabilities = meng::agent::stepped_world(true), .operations = catalog, .listing = meng::field::agent::listing,
+                .guide = meng::field::agent::guide}),
+      options_(options), timeline_(AirModel::State{std::move(initial), {}}, options_.keep) {}
 
 namespace {
 
@@ -115,8 +118,9 @@ std::string Air::observed(const Field& field, std::int64_t frame, std::optional<
     }
     std::string out = std::format("{{\"frame\":{},\"hash\":\"{:016x}\",\"cells\":{},\"parked\":{},\"wind\":{{\"strongest\":{},\"at\":{}}},\"channels\":[", frame,
                                   field.state_hash(), field.cells(), field.parked(), strongest, vector_text(strongest_at));
-    std::size_t shown = 0;
-    for (std::uint32_t channel = 1; channel < channels.size(); ++channel, ++shown) {
+    const std::size_t total = channels.empty() ? 0 : channels.size() - 1;
+    return meng::agent::listed_within(std::move(out), total, budget, [&](std::size_t index) {
+        const auto channel = static_cast<std::uint32_t>(index + 1);  // channel 0 is the matter's
         std::uint32_t least = std::numeric_limits<std::uint32_t>::max(), most = 0;
         Vec3 most_at{0, 0, 0};
         for (std::uint32_t cell = 0; cell < field.cells(); ++cell) {
@@ -125,16 +129,10 @@ std::string Air::observed(const Field& field, std::int64_t frame, std::optional<
             if (value > most) most = value, most_at = field.centre(cell);
         }
         if (field.cells() == 0) least = 0;
-        const std::string next =
-            std::format("{}{{\"name\":{},\"unit\":{},\"least\":{},\"most\":{},\"most_at\":{},\"total\":{}}}", shown ? "," : "", meng::agent::json_text(channels[channel].name),
+        return std::format("{{\"name\":{},\"unit\":{},\"least\":{},\"most\":{},\"most_at\":{},\"total\":{}}}", meng::agent::json_text(channels[channel].name),
                         meng::agent::json_text(channels[channel].unit), in_unit(channels[channel], least), in_unit(channels[channel], most), vector_text(most_at),
                         std::ldexp(static_cast<double>(field.total(channel)), -static_cast<int>(channels[channel].fraction)));
-        // What closes the answer (`],"more":N}`) still has to fit.
-        if (budget && out.size() + next.size() + 22 > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget))) break;
-        out += next;
-    }
-    const std::size_t total = channels.empty() ? 0 : channels.size() - 1;
-    return out + std::format("],\"more\":{}}}", total - shown);
+    });
 }
 
 void Air::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
@@ -145,10 +143,7 @@ void Air::operate(std::string_view operation, const meng::agent::Request& reques
 
     if (operation == "air.observe") {
         const auto budget = request["budget"].integer();
-        const std::string seen = observed(field, timeline_.frame(), budget);
-        if (budget && seen.size() > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget)))
-            return invalid(std::format("`budget` {}: the least this answers, with every channel left out, is {} bytes", *budget, seen.size()));
-        return answer.data(seen);
+        return meng::agent::answer_within(answer, budget, observed(field, timeline_.frame(), budget), "every channel");
     }
     if (operation == "air.at") {
         const auto at = place_of(request["at"]);

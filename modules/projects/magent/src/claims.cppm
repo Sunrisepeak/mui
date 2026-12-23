@@ -82,6 +82,9 @@ public:
     // Stands up from the seat at `part` as `actor` sits in it — or as anyone does, when `anyones` (a person's word,
     // a game's rule). Whether one was held.
     bool leave(std::string_view part, std::string_view actor, bool anyones = false);
+    // So many seconds went by that the owner's clock did not show — work played again with a wait pressed; less than 0:
+    // the clock showed more —: every lease and every wait has as much less left.
+    void passed(double seconds) noexcept;
     // Every claim let go: a person took over.
     void clear() noexcept { held_.clear(); }
     // The claims that hold at `now`, oldest first.

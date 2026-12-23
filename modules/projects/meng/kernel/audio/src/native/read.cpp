@@ -3,11 +3,11 @@
 module meng.audio;
 
 import std;
+import mlibs.quote;
 import mlibs.xdef;
 import mlibs.json.reader;
 import mlibs.names;
 import :detail;
-import mlibs.quote;
 
 namespace meng::audio {
 
@@ -98,18 +98,9 @@ std::expected<std::vector<Sound>, std::vector<mlibs::json::Problem>> read_sounds
     Reading r(*doc);
     const Node root = doc->root();
     constexpr std::string_view shape = "{ \"$format\": \"sound@1\", \"sound\": { <name>: { layers: [ … ] } } }, as sounds({ … }) evaluates";
-    // A reader's first check (D-209): the snapshot names its format.
-    if (const auto wrong = mlibs::xdef::format_problem(root["$format"].text(), "sound", 1)) {
-        r.say(root["$format"] ? root["$format"] : root, *wrong, std::string(shape));
-        return std::unexpected(std::move(r.problems));
-    }
-    for (const auto& [key, value] : root.members())
-        if (key != "sound" && key != "$format") r.say(value, std::format("a sound file has no key `{}`", key), std::string(shape));
-    const Node all = root["sound"];
-    if (!all.is_object()) {
-        r.say(all, "a sound file is an object of named sounds", std::string(shape));
-        return std::unexpected(std::move(r.problems));
-    }
+    const auto found = mlibs::xdef::body(r, root, "sound", 1, {.file = "a sound file", .otherwise = "a sound file is an object of named sounds", .shape = shape});
+    if (!found) return std::unexpected(std::move(r.problems));
+    const Node all = *found;
     std::vector<Sound> sounds;
     // In name order, as they have always been numbered: a file's order changes no sound's id.
     for (const auto& [name, t] : all.members_by_key()) {

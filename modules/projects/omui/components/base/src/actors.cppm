@@ -118,6 +118,7 @@ struct PresenceStep {
 };
 struct AgentPresenceState {
     std::string                  actor;  // empty: none of these actors is here
+    std::string                  role;   // the role they have here ("": none)
     std::optional<PresenceStep>  now;
     std::vector<PresenceStep>    trail;
     bool                         asking = false;  // its last request waits for the person's answer
@@ -166,8 +167,12 @@ private:
     // that have gone since.
     struct Shown {
         ActsShown                    acts;
-        hanim::Travel                name;       // its name's place, from the pointer
+        // Its name: shaped once, its place from the pointer, found as the pointer comes to be still and kept until it goes.
+        parts::Label                 label;
+        hanim::Travel                name;
         bool                         named = false;
+        std::optional<std::pair<double, bool>> still;  // since when, and whether left to the corners
+        hanim::Vec2                  stands;
         std::vector<ParticipantMark> frames, leaving;
         double                       left = 0;
         // Of an act's words: where they stand, from where the pointer stood, found once; and their text, its colours apart.
@@ -192,15 +197,30 @@ private:
     [[nodiscard]] MarkPlace place() const;  // in this overlay's coordinates
     // Its marks but those hidden by the theme and those of what something else covers.
     [[nodiscard]] std::vector<ParticipantMark> uncovered(const AgentPresenceState& now, const Theme& theme) const;
-    void paint_still(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, std::span<const Rect> words) const;
-    void paint_moving(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const ActsSeen& seen, std::vector<Rect>& taken, std::span<const Rect> words) const;
+    // The page's words and its controls without parts, which names keep off: looked for by the first that needs them in a
+    // frame, by none where every name has its place.
+    struct Page {
+        const AgentPresence&             of;
+        std::optional<std::vector<Rect>> found;
+        std::span<const Rect>            words();
+    };
+    // Everyone at work as the books have them: found again as one of them says something new, while where things are is
+    // asked every frame.
+    struct Known {
+        std::array<std::uint64_t, 8>    of{};
+        std::vector<AgentPresenceState> states;
+    };
+    const std::vector<AgentPresenceState>& known() const;
+    void paint_still(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, Page& page) const;
+    void paint_moving(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const ActsSeen& seen, std::vector<Rect>& taken, Page& page) const;
     void paint_piece(PaintContext& ctx, const AgentPresenceState& now, const PieceSeen& piece) const;
-    void paint_words(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const PieceSeen& piece, std::vector<Rect>& taken, std::span<const Rect> words) const;
+    void paint_words(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const PieceSeen& piece, std::vector<Rect>& taken, Page& page) const;
     void paint_card(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, std::size_t others) const;
     // Drawn again at a time when nothing but time asks for it: a pointer that has rested long enough, an operation running.
     void again_at(double when) const;
 
     mutable parts::Label                 tag_, card_;
+    mutable Known                        known_;
     mutable std::uint64_t                again_ = 0;  // the timer
     mutable std::map<std::string, Shown> shown_;      // by participant
     mutable meng::agent::Acts*           book_ = nullptr;

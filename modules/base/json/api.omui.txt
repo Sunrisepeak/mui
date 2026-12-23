@@ -106,4 +106,10 @@ namespace mlibs::json {
     [[nodiscard]] std::vector<Node> list(const Node& at, std::string_view what, std::string_view example = {…});
     [[nodiscard]] std::vector<std::pair<std::string, Node>> members(const Node& at, std::string_view what, std::string_view example = {…});
   };
+  template <class E> struct FirstProblem : Reader {
+    using Reader::Reader;
+    [[nodiscard]] E first() const;
+    [[nodiscard]] E problem(const Node& at, std::string message, std::string hint = {…});
+    [[nodiscard]] std::optional<E> only(const Node& at, std::initializer_list<std::string_view> keys, std::string_view what, std::span<const std::string_view> beside = {…});
+  };
 }

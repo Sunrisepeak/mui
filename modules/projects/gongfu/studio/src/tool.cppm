@@ -10,15 +10,11 @@ import :catalog;
 
 export namespace gongfu::studio {
 
-class Studio final : public meng::agent::Subject {
+class Studio final : public meng::agent::Carded<> {
 public:
-    [[nodiscard]] std::string_view name() const noexcept override { return "gongfu"; }
-    [[nodiscard]] std::string_view interface_name() const noexcept override { return "gongfu.studio@1"; }
-    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
-    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return ops::catalog; }
-    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
-    [[nodiscard]] std::string_view listing() const noexcept override { return ops::listing; }
-    [[nodiscard]] std::uint64_t state_hash() const override { return 0; }  // its state is the files it reads and writes
+    // Its state is the files it reads and writes: no hash of its own.
+    Studio() : Carded<>({.name = "gongfu", .interface_name = "gongfu.studio@1", .capabilities = {.observation = true, .control = true}, .operations = ops::catalog,
+                         .listing = ops::listing, .guide = ops::guide}) {}
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 };
 

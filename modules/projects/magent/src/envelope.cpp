@@ -26,6 +26,36 @@ std::expected<Request, std::string> parse_request(std::string_view line) {
     return request;
 }
 
+std::expected<std::optional<std::array<double, 3>>, std::string> triple_of(const mlibs::json::Node& node, std::string_view name) {
+    if (!node) return std::nullopt;
+    const auto parts = node.items();
+    std::array<double, 3> values{};
+    for (std::size_t index = 0; index < 3; ++index) {
+        const auto value = parts.size() == 3 ? parts[index].number() : std::nullopt;
+        if (!value || !std::isfinite(*value)) return std::unexpected(std::format("`{}` is [x, y, z], three numbers", name));
+        values[index] = *value;
+    }
+    return values;
+}
+
+std::string listed_within(std::string head, std::size_t count, std::optional<std::int64_t> budget, const std::function<std::string(std::size_t)>& item) {
+    std::size_t shown = 0;
+    for (; shown < count; ++shown) {
+        std::string next = item(shown);
+        if (shown) next.insert(0, ",");
+        // What closes the answer (`],"more":N}`) still has to fit.
+        if (budget && head.size() + next.size() + 22 > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget))) break;
+        head += next;
+    }
+    return head + std::format("],\"more\":{}}}", count - shown);
+}
+
+void answer_within(Answer& answer, std::optional<std::int64_t> budget, std::string_view data, std::string_view left_out) {
+    if (budget && data.size() > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget)))
+        return answer.fail(openas::error_code::invalid_argument, std::format("`budget` {}: the least this answers, with {} left out, is {} bytes", *budget, left_out, data.size()));
+    answer.data(data);
+}
+
 Answer::Answer(Reply reply, std::string re) : reply_(std::move(reply)), re_(std::move(re)) {}
 
 void Answer::changed(std::string_view address, std::string_view property, std::string_view kind, std::string_view value) {
@@ -67,6 +97,7 @@ void Answer::record(std::string_view kind, std::string_view members) {
     if (kind == "result") {
         finished_ = true;
         if (ended_) ended_(code_, text_);
+        if (closed_) closed_(code_, text_);
     }
 }
 

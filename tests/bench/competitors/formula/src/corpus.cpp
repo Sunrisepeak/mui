@@ -2,6 +2,7 @@
 module showcase.bench.formula;
 
 import std;
+import mlibs.quote;
 import hanim.math;
 import hanim.svg;
 import mlibs.geom;
@@ -169,7 +170,7 @@ int corpus_beside_mathjax(const std::filesystem::path& corpus_file, const std::f
     };
     std::string farthest;
     for (std::size_t at = 0; at < std::min<std::size_t>(5, result->farthest.size()); ++at)
-        farthest += std::format("{}{{\"latex\":{},\"agreement\":{:.4f}}}", at ? "," : "", mlibs::json::quote(corpus[result->farthest[at].second]),
+        farthest += std::format("{}{{\"latex\":{},\"agreement\":{:.4f}}}", at ? "," : "", mlibs::quote::json(corpus[result->farthest[at].second]),
                                 result->farthest[at].first);
     std::println(R"({{"scene":"formula-corpus","formulas":{},"mean_ink_agreement":{:.4f},"median_ink_agreement":{:.4f},"worst_ink_agreement":{:.4f},"share_at_least_0_8":{:.4f},"share_at_least_0_9":{:.4f},"farthest":[{}]}})",
                  result->agreements.size(), result->mean, result->median, result->worst, share_above(0.8), share_above(0.9), farthest);

@@ -2,27 +2,14 @@
 export import meng.agent;
 export import :catalog;
 namespace hanim::machine::tool {
-  class Machines final : public meng::agent::DesignSubject, public meng::agent::Sources {
+  class Machines final : public meng::agent::documents::Designed {
     explicit Machines(std::filesystem::path directory = {…});
-    [[nodiscard]] std::string_view name() const noexcept override;
-    [[nodiscard]] std::string_view interface_name() const noexcept override;
-    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
-    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
-    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
-    [[nodiscard]] std::string_view listing() const noexcept override;
-    [[nodiscard]] std::uint64_t state_hash() const override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
-    [[nodiscard]] meng::agent::Design* design() noexcept override;
     [[nodiscard]] meng::agent::Facets facets() const noexcept override;
-    [[nodiscard]] meng::agent::Sources* sources() noexcept override;
-    [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
     [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
-    [[nodiscard]] std::map<std::string, std::string> texts() override;
-    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason) override;
-    [[nodiscard]] std::string state() override;
   };
 }
 == hanim.machine.tool:catalog
@@ -55,20 +42,10 @@ namespace hanim::machine::tool {
 export import meng.agent;
 export import :catalog;
 namespace hanim::rig::tool {
-  class Rigs final : public meng::agent::DesignSubject, public meng::agent::Sources {
+  class Rigs final : public meng::agent::documents::Designed {
     explicit Rigs(std::filesystem::path directory = {…});
-    [[nodiscard]] std::string_view name() const noexcept override;
-    [[nodiscard]] std::string_view interface_name() const noexcept override;
-    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
-    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
-    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
-    [[nodiscard]] std::string_view listing() const noexcept override;
-    [[nodiscard]] std::uint64_t state_hash() const override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
-    [[nodiscard]] meng::agent::Design* design() noexcept override;
     [[nodiscard]] meng::agent::Facets facets() const noexcept override;
-    [[nodiscard]] meng::agent::Sources* sources() noexcept override;
-    [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
@@ -76,9 +53,6 @@ namespace hanim::rig::tool {
     [[nodiscard]] std::vector<std::string> formats() const override;
     [[nodiscard]] std::expected<meng::agent::Picture, std::string> preview(const meng::agent::PreviewAsk& ask) override;
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
-    [[nodiscard]] std::map<std::string, std::string> texts() override;
-    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason) override;
-    [[nodiscard]] std::string state() override;
   };
 }
 == hanim.rig.tool:catalog
@@ -256,7 +230,7 @@ namespace hanim::studio {
     [[nodiscard]] std::expected<std::unique_ptr<meng::agent::Design>, std::string> version(const std::map<std::string, std::string>& texts) override;
     void write_behind(bool on);
     void clock(std::function<double()> now);
-    [[nodiscard]] DocumentWrites::Waiting waiting() const;
+    [[nodiscard]] meng::agent::documents::Writes::Waiting waiting() const;
     void flush();
     struct Held;
   };
@@ -327,26 +301,8 @@ namespace hanim::studio {
 }
 == hanim.studio:sources
 namespace hanim::studio {
-  [[nodiscard]] std::filesystem::path directory_of(std::filesystem::path given);
-  class DocumentWrites {
-    DocumentWrites();
-    ~DocumentWrites();
-    DocumentWrites(const DocumentWrites&) = delete;
-    DocumentWrites& operator=(const DocumentWrites&) = delete;
-    void write(const std::filesystem::path& file, std::optional<std::string> text);
-    [[nodiscard]] std::optional<std::string> read(const std::filesystem::path& file) const;
-    [[nodiscard]] std::map<std::filesystem::path, std::optional<std::string>> pending(const std::filesystem::path& directory) const;
-    struct Waiting {
-      std::size_t files = 0;
-      std::string why;
-    };
-    [[nodiscard]] Waiting waiting() const;
-    void flush();
-    std::expected<void, std::string> settle(const std::filesystem::path& directory);
-    struct State;
-  };
   class DocumentSources final : public meng::agent::Sources {
-    explicit DocumentSources(std::filesystem::path directory, DocumentWrites* writes = nullptr) : directory_(directory_of(std::move(directory))), writes_(writes);
+    explicit DocumentSources(std::filesystem::path directory, meng::agent::documents::Writes* writes = nullptr);
     [[nodiscard]] std::map<std::string, std::string> texts() override;
     [[nodiscard]] std::optional<std::string> text(std::string_view name) const;
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
@@ -364,7 +320,10 @@ export import :catalog;
 namespace hanim::timeline::tool {
   class Timelines final : public meng::agent::DesignSubject, public meng::agent::Sources {
     Timelines() = default;
-    explicit Timelines(std::filesystem::path directory) : directory_(std::move(directory));
+    explicit Timelines(std::filesystem::path directory);
+    void write_behind(bool on);
+    [[nodiscard]] meng::agent::documents::Writes::Waiting waiting() const;
+    void flush();
     [[nodiscard]] std::string_view name() const noexcept override;
     [[nodiscard]] std::string_view interface_name() const noexcept override;
     [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;

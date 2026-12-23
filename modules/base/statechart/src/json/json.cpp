@@ -26,8 +26,8 @@ constexpr std::array<std::pair<std::string_view, Compare>, 6> comparisons{{
 }};
 
 // The shared reader's checks (mlibs.json.reader) and the chart's own rules; the first problem is the answer.
-struct Reading : mlibs::json::Reader {
-    Reading(const Document& document, const Also& also) : mlibs::json::Reader(document), also(also) {}
+struct Reading : mlibs::json::FirstProblem<Error> {
+    Reading(const Document& document, const Also& also) : mlibs::json::FirstProblem<Error>(document), also(also) {}
 
     Also                                 also;
     Builder                              builder;
@@ -36,22 +36,6 @@ struct Reading : mlibs::json::Reader {
     std::map<std::string, std::vector<std::string>, std::less<>> choice_names;  // a choice input's names, by the input
     std::map<std::string, EventId, std::less<>> events;
     std::map<std::uint16_t, StateId>             parents;  // each state's, as the builder was given it
-
-    [[nodiscard]] Error first() const { return Error{Errc::format, problems.front().text(), problems.front().at}; }
-    [[nodiscard]] Error problem(const Node& at, std::string message, std::string hint = {}) {
-        say(at, std::move(message), std::move(hint));
-        return first();
-    }
-
-    // An object of the chart's keys and the domain's beside them, and no other.
-    [[nodiscard]] std::optional<Error> keys(const Node& at, std::initializer_list<std::string_view> own, std::string_view what,
-                                            std::span<const std::string_view> domain = {}) {
-        std::vector<std::string_view> all(own);
-        all.append_range(domain);
-        object(at, all, what);
-        if (!problems.empty()) return first();
-        return std::nullopt;
-    }
 
     [[nodiscard]] std::expected<std::string, Error> name(const Node& object, std::string_view what) {
         const Node found = object["name"];
@@ -64,7 +48,7 @@ struct Reading : mlibs::json::Reader {
         if (!problems.empty()) return first();
         for (const Node& item : items) {
             if (!item.is_object()) return problem(item, "a state is an object", "`{ \"name\": \"idle\" }`");
-            if (auto wrong = keys(item, {"name", "parallel", "initial", "states", "doc"}, "a state", also.state)) return wrong;
+            if (auto wrong = only(item, {"name", "parallel", "initial", "states", "doc"}, "a state", also.state)) return wrong;
             auto named = name(item, "a state");
             if (!named) return named.error();
             const bool parallel = item["parallel"] && item["parallel"].boolean().value_or(false);
@@ -117,7 +101,7 @@ struct Reading : mlibs::json::Reader {
             if (!one) return std::unexpected(one.error());
             return !std::move(*one);
         }
-        if (auto wrong = keys(node, {"input", "is", "fired", "==", "!=", "<", "<=", ">", ">="}, "a comparison")) return std::unexpected(std::move(*wrong));
+        if (auto wrong = only(node, {"input", "is", "fired", "==", "!=", "<", "<=", ">", ">="}, "a comparison")) return std::unexpected(std::move(*wrong));
         const Node input = node["input"];
         const auto found = input && input.text() ? inputs.find(*input.text()) : inputs.end();
         if (found == inputs.end()) return std::unexpected(problem(input ? input : node, "a comparison of an input the chart does not have", "name one of `inputs`"));
@@ -147,13 +131,13 @@ struct Reading : mlibs::json::Reader {
 
     std::expected<Chart, Error> read(const Node& section) {
         if (!section.is_object()) return std::unexpected(problem(section, "a chart is an object", "`{ \"states\": [ … ], \"transitions\": [ … ] }`"));
-        if (auto wrong = keys(section, {"inputs", "events", "states", "initial", "transitions", "doc"}, "a chart", also.chart)) return std::unexpected(std::move(*wrong));
+        if (auto wrong = only(section, {"inputs", "events", "states", "initial", "transitions", "doc"}, "a chart", also.chart)) return std::unexpected(std::move(*wrong));
         if (const Node given = section["inputs"]) {
             const auto items = list(given, "`inputs`");
             if (!problems.empty()) return std::unexpected(first());
             for (const Node& item : items) {
                 if (!item.is_object()) return std::unexpected(problem(item, "an input is an object", "`{ \"name\": \"speed\", \"type\": \"number\" }`"));
-                if (auto wrong = keys(item, {"name", "type", "initial", "choices", "doc"}, "an input")) return std::unexpected(std::move(*wrong));
+                if (auto wrong = only(item, {"name", "type", "initial", "choices", "doc"}, "an input")) return std::unexpected(std::move(*wrong));
                 auto named = name(item, "an input");
                 if (!named) return std::unexpected(named.error());
                 const std::string type = item["type"].text().value_or("");
@@ -210,7 +194,7 @@ struct Reading : mlibs::json::Reader {
             if (!problems.empty()) return std::unexpected(first());
             for (const Node& item : items) {
                 if (!item.is_object()) return std::unexpected(problem(item, "a transition is an object", "`{ \"from\": \"idle\", \"to\": \"on\" }`"));
-                if (auto wrong = keys(item, {"from", "to", "on", "when", "after", "doc"}, "a transition", also.transition)) return std::unexpected(std::move(*wrong));
+                if (auto wrong = only(item, {"from", "to", "on", "when", "after", "doc"}, "a transition", also.transition)) return std::unexpected(std::move(*wrong));
                 Transition transition;
                 const Node from = item["from"], to = item["to"];
                 if (from.text() == "*") transition.from = root;

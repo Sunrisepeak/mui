@@ -1,15 +1,15 @@
 module hanim.skeleton.agent;
 
 import std;
+import mlibs.quote;
 import openas;
 import meng.agent;
 import mlibs.json;
-import mlibs.quote;
 
 namespace hanim::skeleton::agent {
 namespace {
 
-std::string triple(Vec3 value) { return std::format("[{},{},{}]", value.x, value.y, value.z); }
+using meng::agent::vector_json;
 std::string quad(const Quat& value) { return std::format("[{},{},{},{}]", value.x, value.y, value.z, value.w); }
 Vec3 place_of(const Mat4& matrix) { return {matrix.at(3, 0), matrix.at(3, 1), matrix.at(3, 2)}; }
 
@@ -49,7 +49,7 @@ std::string stage_json(const Rig& rig, const MatchingStage& stage) {
                                                                        : std::format("{{\"step\":{},\"from\":{},\"found\":{},\"kept_for\":{},\"cost\":{},\"taken\":{}}}", last.step,
                                                                                      last.from == MatchingStage::nowhere ? std::string("null") : moment_json(rig, stage.moments(), stage.moments().at(last.from)),
                                                                                      moment_json(rig, stage.moments(), stage.moments().at(last.found)), last.kept_for, last.cost, last.taken);
-    return std::format("\"moment\":{},\"wanted\":{},\"going\":{},\"searched\":{}", moment_json(rig, stage.moments(), stage.playing()), triple(stage.wanted()), triple(stage.going()), searched);
+    return std::format("\"moment\":{},\"wanted\":{},\"going\":{},\"searched\":{}", moment_json(rig, stage.moments(), stage.playing()), vector_json(stage.wanted()), vector_json(stage.going()), searched);
 }
 
 template <typename Stage>
@@ -75,11 +75,11 @@ std::string character_json(const CrowdOf<Stage>& crowd, std::size_t index) {
         for (std::size_t foot = 0; foot < standing->feet.size(); ++foot) {
             const Stance::Step& step = character.player.stance().steps()[foot];
             feet += std::format("{}{{\"joint\":{},\"hold\":\"{}\",\"at\":{},\"clear\":{}}}", foot ? "," : "", mlibs::quote::json(rig.skeleton.names()[standing->feet[foot].leg.end]), holds[static_cast<std::size_t>(step.hold)],
-                                triple(place_of(character.player.world(standing->feet[foot].leg.end))), step.clear);
+                                vector_json(place_of(character.player.world(standing->feet[foot].leg.end))), step.clear);
         }
     feet += "]";
     return std::format("{{\"character\":{},{},\"settling\":{},\"playing\":{},\"layers\":{},\"feet\":{},\"at\":{},\"turned\":{}}}", index, stage_json(rig, character.stage),
-                       character.player.settling(), playing, layers, feet, triple(placed.moved), quad(placed.turned));
+                       character.player.settling(), playing, layers, feet, vector_json(placed.moved), quad(placed.turned));
 }
 
 }  // namespace
@@ -97,7 +97,10 @@ std::expected<void, Error> told(MatchingStage& stage, const Scene::Input& input)
 }
 }  // namespace
 
-Scene::Scene(Characters crowd, Options options) : options_(options), history_({}, std::move(crowd), options.keep, options.every) {}
+Scene::Scene(Characters crowd, meng::agent::StepLimits options)
+    : Carded<>({.name = "skeleton", .interface_name = "hanim.skeleton@0.1", .capabilities = meng::agent::stepped_world(), .operations = catalog,
+                .listing = hanim::skeleton::agent::listing, .guide = hanim::skeleton::agent::guide}),
+      options_(options), history_({}, std::move(crowd), options.keep, options.every) {}
 
 std::expected<void, Error> Scene::give(Characters& characters, const Input& input) {
     return std::visit([&](auto& crowd) -> std::expected<void, Error> {
@@ -154,14 +157,7 @@ std::string observed_of(const Crowds& crowd, std::optional<std::int64_t> budget)
                              clip.bytes(), clip.compressed ? clip.compressed->bytes() : 0, clip.compressed ? clip.compressed->error() : 0.0f, clip.root_motion.has_value());
     }
     std::string out = std::format("{{\"frame\":{},\"hash\":\"{:016x}\",\"rig\":{{\"joints\":{},\"clips\":{}],{}}},\"characters\":[", crowd.steps(), crowd.state_hash(), rig.skeleton.size(), clips, choice_json(crowd));
-    std::size_t shown = 0;
-    const std::size_t count = crowd.characters().size();
-    for (; shown < count; ++shown) {
-        const std::string next = (shown ? "," : "") + character_json(crowd, shown);
-        if (budget && out.size() + next.size() + 22 > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget))) break;
-        out += next;
-    }
-    return out + std::format("],\"more\":{}}}", count - shown);
+    return meng::agent::listed_within(std::move(out), crowd.characters().size(), budget, [&](std::size_t index) { return character_json(crowd, index); });
 }
 }  // namespace
 
@@ -206,10 +202,7 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
 
     if (operation == "skeleton.observe") {
         const auto budget = request["budget"].integer();
-        const std::string out = observed(history_.world(), budget);
-        if (budget && out.size() > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget)))
-            return invalid(std::format("`budget` {}: the least this answers, with every character left out, is {} bytes", *budget, out.size()));
-        return answer.data(out);
+        return meng::agent::answer_within(answer, budget, observed(history_.world(), budget), "every character");
     }
     if (operation == "skeleton.play") {
         const auto character = character_of();
@@ -288,7 +281,7 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
         const Mat4 world = player.world(*joint), model = player.model()[*joint];
         const Transform local = player.pose()[*joint];
         return answer.data(std::format("{{\"character\":{},\"joint\":{},\"world\":{},\"model\":{},\"local\":{{\"at\":{},\"turned\":{}}}}}", *character, mlibs::quote::json(rig.skeleton.names()[*joint]),
-                                       triple(place_of(world)), triple(place_of(model)), triple(local.translation), quad(local.rotation)));
+                                       vector_json(place_of(world)), vector_json(place_of(model)), vector_json(local.translation), quad(local.rotation)));
     }
     if (operation == "skeleton.sample") {
         const auto name = request["clip"].text();
@@ -308,27 +301,18 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
         const Motion moved = motion(played, rig.skeleton, 0, static_cast<float>(*time));
         const auto entry = [&](std::uint32_t joint) {
             const float off = mlibs::math::length(place_of(model[joint]) - place_of(raw_model[joint]));
-            return std::format("{{\"joint\":{},\"model\":{},\"error\":{}}}", mlibs::quote::json(rig.skeleton.names()[joint]), triple(place_of(model[joint])), off);
+            return std::format("{{\"joint\":{},\"model\":{},\"error\":{}}}", mlibs::quote::json(rig.skeleton.names()[joint]), vector_json(place_of(model[joint])), off);
         };
         const std::string head = std::format("{{\"clip\":{},\"time\":{},\"duration\":{},\"compressed\":{},\"root_motion\":{{\"moved\":{},\"turned\":{}}},", mlibs::quote::json(played.name),
-                                             std::clamp(static_cast<float>(*time), 0.0f, played.duration), played.duration, played.compressed.has_value(), triple(moved.moved), quad(moved.turned));
+                                             std::clamp(static_cast<float>(*time), 0.0f, played.duration), played.duration, played.compressed.has_value(), vector_json(moved.moved), quad(moved.turned));
         if (request["joint"]) {
             const auto joint = joint_of("joint");
             if (!joint) return invalid(joint.error());
             return answer.data(head + std::format("\"joints\":[{}],\"more\":0}}", entry(*joint)));
         }
         const auto budget = request["budget"].integer();
-        std::string out = head + "\"joints\":[";
-        std::size_t shown = 0;
-        for (; shown < rig.skeleton.size(); ++shown) {
-            const std::string next = (shown ? "," : "") + entry(static_cast<std::uint32_t>(shown));
-            if (budget && out.size() + next.size() + 22 > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget))) break;
-            out += next;
-        }
-        out += std::format("],\"more\":{}}}", rig.skeleton.size() - shown);
-        if (budget && out.size() > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget)))
-            return invalid(std::format("`budget` {}: the least this answers, with every joint left out, is {} bytes", *budget, out.size()));
-        return answer.data(out);
+        const std::string out = meng::agent::listed_within(head + "\"joints\":[", rig.skeleton.size(), budget, [&](std::size_t joint) { return entry(static_cast<std::uint32_t>(joint)); });
+        return meng::agent::answer_within(answer, budget, out, "every joint");
     }
     const auto where = [&] { return status(); };
     if (operation == "skeleton.step") return meng::agent::answer_steps(request, answer, options_.most_steps, [this] { step(); }, where);

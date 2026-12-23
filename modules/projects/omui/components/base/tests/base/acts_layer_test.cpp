@@ -187,6 +187,40 @@ static UTest cases{"ui.base.acts_layer", [] {
         expect(place_shown(rt, {"ui", "main/extra"}) == there);
     };
 
+    "a role's own motions are those of whoever has it here, and no one else's"_test = [] {
+        // What is drawn of an act by each of two participants; ada with a role, or without.
+        const auto drawn = [](bool with_role) {
+            Page page("full");
+            Runtime& rt = page.h.runtime();
+            if (with_role)
+                rt.kernel_books().role_of = [](const openas::Actor& actor) {
+                    return openas::format(actor) == "agent:ada" ? std::make_shared<const meng::agent::Role>(meng::agent::Role{.name = "reviewer", .doc = {}}) : nullptr;
+                };
+            Theme theme = rt.theme();
+            const auto put = put_acts(theme, *parse_json(R"({"set@reviewer": {"pieces": ["underline"]}, "set": {"pieces": ["frame"]}})"));
+            expect(fatal(put.has_value()));
+            rt.set_theme(theme);
+            std::map<std::string, std::string> out;
+            for (const std::string_view who : {"agent:ada", "agent:bo"}) {
+                page.act(std::string(who), ActKind::set, "main/actions/save", [] {});
+                // The first frame it is seen in.
+                for (int frame = 0; frame < 90 && !out.contains(std::string(who)); ++frame) {
+                    (void)page.h.step();
+                    const auto vectors = page.h.svg();
+                    const std::string svg = vectors ? vectors->svg : std::string();
+                    const std::size_t at = svg.find(std::format(R"(data-part="act" data-part-id="{}|)", who));
+                    if (at != std::string::npos) out[std::string(who)] = svg.substr(at, svg.find("</g>", at) - at);
+                }
+            }
+            for (const AgentPresenceState& one : agent_presence_states(rt)) expect(one.role == (with_role && one.actor == "agent:ada" ? "reviewer" : "")) << one.actor << one.role;
+            return out;
+        };
+        auto role = drawn(true), none = drawn(false);
+        expect(fatal(role.size() == 2 && none.size() == 2)) << role.size() << " and " << none.size();
+        expect(role["agent:ada"] != none["agent:ada"]) << role["agent:ada"];
+        expect(role["agent:bo"] == none["agent:bo"]) << role["agent:bo"] << " | " << none["agent:bo"];
+    };
+
     "where a person wants less motion, everyone is marked and nothing moves"_test = [] {
         Page less("full");
         less.h.runtime().set_reduce_motion(true);

@@ -34,10 +34,17 @@ constexpr std::array<double, 8> moments{0.06, 0.18, 0.3, 0.42, 0.55, 0.72, 0.95,
 struct Board {
     std::map<std::string, std::pair<Rect, Color>, std::less<>> cards{{"first", {{18, 18, 56, 34}, Color::hex(0xcbd5e1)}}, {"second", {{140, 84, 64, 40}, Color::hex(0xcbd5e1)}}};
     std::uint64_t batches = 0;
-    Headless h{HeadlessOptions{.size = {cell_width, cell_height}, .fonts = &fonts(), .parallel_raster = false}};
+    Headless h;
 
-    Board() {
+    // `words`: with what acts and marks say in words; without, what is told is told by motion alone.
+    explicit Board(bool words = true) : h{HeadlessOptions{.size = {cell_width, cell_height}, .fps = {words ? 60 : 30, 1}, .fonts = &fonts(), .parallel_raster = false}} {
         h.mount(agent_presence_slot, agent_presence({.id = "presence"}));
+        if (!words) {
+            Theme theme = h.runtime().theme();
+            for (auto& [name, motion] : theme.acts) std::erase_if(motion.pieces, [](const ActPiece& piece) { return piece.draw == "words"; });
+            theme.marks["label"].hidden = true;
+            h.runtime().set_theme(std::move(theme));
+        }
         Element board = painter({.id = "board", .width = cell_width, .height = cell_height, .paint = [this](PaintContext& ctx) {
                                      ctx.list.fill_rect({0, 0, cell_width, cell_height}, mrender::Paint::solid(ctx.theme.color("surface")));
                                      for (const auto& [name, card] : cards) ctx.list.fill_round_rect(card.first, CornerRadii::all(6), mrender::Paint::solid(card.second));
@@ -50,7 +57,7 @@ struct Board {
         h.mount("main", std::move(board));
         (void)h.settle();
         done(ActKind::point, "first");
-        for (int frame = 0; frame < 60; ++frame) (void)h.step();
+        for (int frame = 0; frame < (words ? 60 : 30); ++frame) (void)h.step();
     }
 
     // As a session tells it: before it runs, what it does, and as it has ended.
@@ -102,7 +109,7 @@ void perform(Board& board, ActKind kind) {
         }
         case ask: return board.act({.kind = ask, .targets = second, .code = "needs_answer", .text = "delete the card?"}, {});
         case refuse: return board.act({.kind = refuse, .targets = second, .code = "claimed", .text = "held by bo"}, {});
-        case say: return board.act({.kind = say, .targets = second, .text = "This one is the walk."}, [&] { board.h.runtime().note({.actor = "agent:ada", .text = "This one is the walk."}); });
+        case say: return board.act({.kind = say, .targets = second, .text = "This is the walk."}, {});
     }
 }
 
@@ -111,12 +118,12 @@ void perform(Board& board, ActKind kind) {
 static UTest cases{"ui.base.acts_strips", [] {
     register_base_components();
 
-    "every kind at eight moments, as the kept picture has it (media/participant-acts.webp)"_test = [] {
+    // Every kind, a row each, at the eight moments; how many different pictures each comes to.
+    const auto drawn = [](bool words, std::vector<std::size_t>& different) {
         const auto kinds = meng::agent::act_kind_names();
         mrender::raster::Surface sheet(cell_width * static_cast<int>(moments.size()), cell_height * static_cast<int>(kinds.size()));
-        std::vector<std::vector<std::uint64_t>> seen;
         for (std::size_t row = 0; row < kinds.size(); ++row) {
-            Board board;
+            Board board(words);
             const ActKind kind = *meng::agent::parse_act_kind(kinds[row]);
             perform(board, kind);
             const double start = board.h.now().count();
@@ -133,14 +140,28 @@ static UTest cases{"ui.base.acts_strips", [] {
                 }
                 pictures.insert(std::move(bytes));
             }
-            expect(pictures.size() >= 5) << std::format("`{}` is {} pictures of eight: hardly seen to happen", kinds[row], pictures.size());
+            different.push_back(pictures.size());
         }
-        const std::filesystem::path made = scratch_dir("ui-participant-acts") / "participant-acts.webp";
+        return sheet;
+    };
+    // Written to be looked at, or kept: as small as it gets, which takes a while (`small`), or at once.
+    const auto saved = [](const mrender::raster::Surface& sheet, std::string_view name, bool small) {
+        const std::filesystem::path made = scratch_dir(name) / std::format("{}.webp", name);
         const mlibs::image::View pixels{reinterpret_cast<const std::uint8_t*>(sheet.row(0)), sheet.width(), sheet.height(), sheet.width() * 4, mlibs::image::Alpha::premultiplied};
-        expect(mlibs::image::save_webp(made, pixels, {.quality = 100, .lossless = true, .method = 6}).has_value());
+        expect(mlibs::image::save_webp(made, pixels, {.quality = small ? 100.0f : 0.0f, .lossless = true, .method = small ? 6 : 0}).has_value());
+        return made;
+    };
+
+    "every kind at eight moments, as the kept picture has it (media/participant-acts.webp)"_test = [&] {
+        const auto kinds = meng::agent::act_kind_names();
+        std::vector<std::size_t> different;
+        const mrender::raster::Surface sheet = drawn(true, different);
+        for (std::size_t row = 0; row < kinds.size(); ++row) expect(different[row] >= 5) << std::format("`{}` is {} pictures of eight: hardly seen to happen", kinds[row], different[row]);
         const auto kept = mlibs::image::load_webp(std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path().parent_path() / "media" / "participant-acts.webp");
-        expect(fatal(kept.has_value())) << "no picture is kept; this one was made: " << made.string();
-        expect(fatal(kept->width == sheet.width() && kept->height == sheet.height()));
+        if (!kept || kept->width != sheet.width() || kept->height != sheet.height()) {
+            expect(false) << "no picture of these strips is kept; this one was made: " << saved(sheet, "participant-acts", true).string();
+            return;
+        }
         std::string differs;
         for (std::size_t row = 0; row < kinds.size(); ++row)
             for (std::size_t column = 0; column < moments.size(); ++column)
@@ -151,6 +172,22 @@ static UTest cases{"ui.base.acts_strips", [] {
                     differs += std::format(" {}@{}", kinds[row], moments[column]);
                     break;
                 }
-        expect(differs.empty()) << std::format("not as the kept picture has it:{}; as it is now: {}", differs, made.string());
+        if (!differs.empty()) expect(false) << std::format("not as the kept picture has it:{}; as it is now: {}", differs, saved(sheet, "participant-acts", true).string());
+    };
+
+    "without a word, every kind is still seen to happen, each in its own way"_test = [&] {
+        const auto kinds = meng::agent::act_kind_names();
+        std::vector<std::size_t> different;
+        const mrender::raster::Surface sheet = drawn(false, different);
+        (void)saved(sheet, "participant-acts-wordless", false);
+        for (std::size_t row = 0; row < kinds.size(); ++row) expect(different[row] >= 4) << std::format("`{}` is {} pictures of eight without words", kinds[row], different[row]);
+        // No two kinds look alike at every moment.
+        const auto strip = [&](std::size_t row) {
+            std::vector<std::byte> bytes;
+            for (int y = 0; y < cell_height; ++y) std::ranges::copy(std::as_bytes(std::span(sheet.row(static_cast<int>(row) * cell_height + y), static_cast<std::size_t>(sheet.width()))), std::back_inserter(bytes));
+            return bytes;
+        };
+        for (std::size_t row = 0; row < kinds.size(); ++row)
+            for (std::size_t other = row + 1; other < kinds.size(); ++other) expect(strip(row) != strip(other)) << kinds[row] << " and " << kinds[other];
     };
 }};

@@ -1,0 +1,125 @@
+// meng.agent.documents:files — what every design whose documents are files does with them (closing design §19, R8):
+// the files of one kind in a directory listed, read, written and hashed; a version's texts in their place; files
+// written off the caller's thread; what was made of a text kept while the text is the same; a file's hash kept while
+// the file is.
+export module meng.agent.documents:files;
+
+import std;
+
+export namespace meng::agent::documents {
+
+// A directory as one path names it whatever way it was given (`proj`, `proj/`, `proj/.`): what its files' parent is.
+[[nodiscard]] std::filesystem::path directory_of(std::filesystem::path given);
+
+// Files written off the caller's thread, in order (a window's frame does not wait for its disk): each file's latest text
+// is what a reader gets, on disk yet or not. Destroyed, it waits for every write. A page has no thread: none is made
+// there.
+class Writes {
+public:
+    Writes();
+    ~Writes();
+    Writes(const Writes&) = delete;
+    Writes& operator=(const Writes&) = delete;
+    // The text to keep (none: the file taken away).
+    void write(const std::filesystem::path& file, std::optional<std::string> text);
+    // The file's text as the latest write gives it, or as it is on disk.
+    [[nodiscard]] std::optional<std::string> read(const std::filesystem::path& file) const;
+    // What waits to be written in `directory` or below it, by file (none: to be taken away).
+    [[nodiscard]] std::map<std::filesystem::path, std::optional<std::string>> pending(const std::filesystem::path& directory) const;
+    // How many files' latest texts are not on disk yet, and why the last write of one failed ("" none did).
+    struct Waiting {
+        std::size_t files = 0;
+        std::string why;
+    };
+    [[nodiscard]] Waiting waiting() const;
+    // Until every write so far is on disk.
+    void flush();
+    // The files in `directory` or below it whose last write failed written again now, in order with the rest. Error: the first that
+    // still fails and why (its text stays what readers get, and is tried again at the next settle or write).
+    std::expected<void, std::string> settle(const std::filesystem::path& directory);
+
+    struct State;
+
+private:
+    std::shared_ptr<State> state_;
+    std::jthread writer_;
+};
+
+// A file's text as the latest write gives it where writes wait (none given: as it is on disk). Error: why not.
+[[nodiscard]] std::expected<std::string, std::string> read_through(const Writes* writes, const std::filesystem::path& file);
+// The text in the file: written behind where writes are given (a failure is theirs to say: `waiting`), else at once;
+// either way whole, a new file beside it renamed over it.
+std::expected<void, std::string> write_through(Writes* writes, const std::filesystem::path& file, std::string_view text);
+
+// The files of one kind in a directory (not below it), by their file names. Every write is whole (a new file beside it
+// renamed over it). `apply` takes a whole state of the folder: a file of the kind that is not in it is removed; nothing
+// else removes one.
+struct Folder {
+    std::filesystem::path directory;
+    std::function<bool(std::string_view name)> holds;  // whether a file of this name is of the kind
+    Writes* writes = nullptr;                          // none: written at once
+    // Another state of the files (a design's `version`): read and written in place of the directory's.
+    std::optional<std::map<std::string, std::string>> fixed = {};
+
+    // Whether a name is one of the folder's: of the kind, the directory's own (no path in it).
+    [[nodiscard]] bool takes(std::string_view name) const;
+    // Every file's name, in order.
+    [[nodiscard]] std::vector<std::string> names() const;
+    // Every file's text; what is written and not on disk yet is what a file is.
+    [[nodiscard]] std::map<std::string, std::string> texts() const;
+    // One file's text as `texts()` has it, reading that file alone (none: not one of them).
+    [[nodiscard]] std::optional<std::string> text(std::string_view name) const;
+    // One file written (by a name the folder takes).
+    std::expected<void, std::string> put(std::string_view name, std::string_view text);
+    // These in place of the folder's: each that differs written, each no longer among them removed (a name not of the
+    // kind is left alone: what may be written is the caller's to check first). A file an earlier write could not keep is
+    // written first; failing still, nothing is. Answers {"changed":[…],"removed":[…]}.
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts);
+    // Every name and text hashed (no directory and no version: 0).
+    [[nodiscard]] std::uint64_t hash() const;
+};
+
+// A text's hash: what tells a kept value from one of another text.
+[[nodiscard]] std::uint64_t text_hash(std::string_view text);
+
+// What was made of a file's text, kept by the file's name while its text is the same.
+template <class T>
+class Kept {
+public:
+    // What is kept for `name`, made of this very text (none: nothing, or of another text).
+    [[nodiscard]] T* find(std::string_view name, std::string_view text) {
+        const auto found = kept_.find(name);
+        return found != kept_.end() && found->second.text == text_hash(text) ? &found->second.value : nullptr;
+    }
+    // Something is kept for `name`, of whatever text.
+    [[nodiscard]] bool has(std::string_view name) const { return kept_.contains(name); }
+    T& keep(std::string_view name, std::string_view text, T value) {
+        return kept_.insert_or_assign(std::string(name), One{text_hash(text), std::move(value)}).first->second.value;
+    }
+    void drop(std::string_view name) {
+        if (const auto found = kept_.find(name); found != kept_.end()) kept_.erase(found);
+    }
+
+private:
+    struct One {
+        std::uint64_t text;
+        T value;
+    };
+    std::map<std::string, One, std::less<>> kept_;
+};
+// "sha256:…" of files, each read again when its size or its time changes.
+class FileHashes {
+public:
+    // None: the file is not there, or does not read.
+    [[nodiscard]] std::optional<std::string> of(const std::filesystem::path& file);
+
+private:
+    struct One {
+        std::uintmax_t size = 0;
+        std::filesystem::file_time_type when;
+        std::string hash;
+    };
+    std::map<std::filesystem::path, One> known_;
+};
+
+}  // namespace meng::agent::documents

@@ -17,41 +17,24 @@ export import :catalog;
 
 export namespace hanim::machine::tool {
 
-class Machines final : public meng::agent::DesignSubject, public meng::agent::Sources {
+class Machines final : public meng::agent::documents::Designed {
 public:
     // The machines of `directory` (its own *.machine.xdef.json), designed; a request's relative file is its. None:
     // each request names its file, no design.
     explicit Machines(std::filesystem::path directory = {});
 
-    [[nodiscard]] std::string_view name() const noexcept override { return "machine"; }
-    [[nodiscard]] std::string_view interface_name() const noexcept override { return "hanim.machine@1"; }
-    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
-    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
-    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return tool::guide; }
-    [[nodiscard]] std::string_view listing() const noexcept override { return tool::listing; }
-    // Its directory's texts hashed (none: its state is the files it is given).
-    [[nodiscard]] std::uint64_t state_hash() const override { return files_.hash(); }
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
     // The design (over a directory).
-    [[nodiscard]] meng::agent::Design* design() noexcept override { return files_.directory.empty() ? nullptr : this; }
     [[nodiscard]] meng::agent::Facets facets() const noexcept override {
         return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = false, .time = true};
     }
-    [[nodiscard]] meng::agent::Sources* sources() noexcept override { return this; }
-    [[nodiscard]] std::optional<Place> place_of(const meng::agent::Request& request) const override { return files_.place_of(request); }
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
     [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
 
-    // Its sources: the machines' texts, by their file names; each read before any is written.
-    [[nodiscard]] std::map<std::string, std::string> texts() override { return files_.texts(); }
-    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason) override { return files_.apply(texts); }
-    [[nodiscard]] std::string state() override { return std::format("{:016x}", state_hash()); }
-
 private:
-    meng::agent::documents::Files files_;
 };
 
 }  // namespace hanim::machine::tool

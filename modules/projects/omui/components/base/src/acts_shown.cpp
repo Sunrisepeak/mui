@@ -24,7 +24,8 @@ constexpr double most_behind = 1.0, usual = 0.55, stays = 0.16, fades = 0.16, co
 constexpr double fastest = 3.5;
 // Drawing out or carrying takes its time however short the way.
 constexpr double by_hand_least = 0.2;
-constexpr std::size_t most_begun = 64, most_waiting = 256, most_together = 24, trail_points = 18, most_places = 64;
+// (A trail of so many places has no corners to see, a whole window's width long.)
+constexpr std::size_t most_begun = 64, most_waiting = 256, most_together = 24, trail_points = 48, most_places = 64;
 
 Vec2 middle(const Rect& box) { return {box.x + box.width / 2.0, box.y + box.height / 2.0}; }
 Vec2 inside(const Rect& box, Vec2 grip) { return {box.x + box.width * grip.x, box.y + box.height * grip.y}; }

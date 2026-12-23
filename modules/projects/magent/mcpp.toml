@@ -62,6 +62,7 @@ mlibs.crypto = { path = "../../base/crypto", features = ["noise"] }
 [dependencies]
 mlibs.utils   = { path = "../../base/utils" }
 mlibs.json    = { path = "../../base/json" }
+mlibs.xdef    = { path = "../../base/xdef" }  # requests@1's head (:work)
 # Authority: every request of a subject is decided there first (openas).
 meng.agent.control = { path = "modules/control" }
 openlifa.openas = "0.2.8"

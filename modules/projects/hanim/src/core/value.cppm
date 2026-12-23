@@ -295,3 +295,12 @@ struct geodesic<Placement> {
 };
 
 }  // namespace hanim
+
+// The vector sums the core's courses and paths are made with (the module's own: not exported).
+namespace hanim {
+
+[[nodiscard]] constexpr Vec3 add(Vec3 a, Vec3 b) noexcept { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+[[nodiscard]] constexpr Vec3 sub(Vec3 a, Vec3 b) noexcept { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+[[nodiscard]] constexpr Vec3 times(Vec3 a, double k) noexcept { return {a.x * k, a.y * k, a.z * k}; }
+
+}  // namespace hanim

@@ -158,6 +158,8 @@ struct AuthorityOptions {
     std::function<double()> clock;
     // Where the participants are (meng.agent:presence), the owner's book: a remote one points and selects in it.
     std::shared_ptr<Presence> presence;
+    // What each participant did (meng.agent:acts), the owner's book.
+    std::shared_ptr<Acts> acts;
     // How long a handshake may take before the connection is given up.
     std::chrono::milliseconds wait{5000};
 };

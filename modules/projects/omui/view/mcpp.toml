@@ -72,7 +72,13 @@ mlibs.cts = { path = "../../../base/cts" }
 [features]
 default = []
 hanim = { sources = ["src/hanim/*.cppm", "src/hanim/*.cpp"] }
+# A film drawn by a cut (module omui.film): CutFrames and its caption, for what films a window without a screen.
+film = { sources = ["src/film/*.cppm", "src/film/*.cpp"] }
 
 [feature-deps.hanim]
 # `machine`: an animation state machine driven by signals (omui.hanim:machine).
 sunrisepeak.hanim = { path = "../../hanim", default-features = false, features = ["engine", "machine"] }
+
+[feature-deps.film]
+# A film's moments and its camera are the cut's (moment_at, framed).
+sunrisepeak.hanim = { path = "../../hanim", default-features = false, features = ["engine", "timeline"] }

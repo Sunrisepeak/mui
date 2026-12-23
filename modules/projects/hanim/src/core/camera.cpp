@@ -8,9 +8,6 @@ namespace {
 
 namespace linear = ::mlibs::math;
 
-Vec3 add(Vec3 a, Vec3 b) noexcept { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
-Vec3 sub(Vec3 a, Vec3 b) noexcept { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
-Vec3 times(Vec3 a, double k) noexcept { return {a.x * k, a.y * k, a.z * k}; }
 double length_of(Vec3 a) noexcept { return dm::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
 linear::Vec3 narrow(Vec3 a) noexcept { return {static_cast<float>(a.x), static_cast<float>(a.y), static_cast<float>(a.z)}; }
 

@@ -27,32 +27,18 @@ export import :catalog;
 
 export namespace meng::particles::agent {
 
-struct Options {
-    std::int64_t keep = 3600;        // steps of history kept
-    std::int64_t every = 60;         // a copy of the cloud every this many steps
-    std::int64_t most_steps = 3600;  // a request's most
-};
+class Scene final : public meng::agent::Carded<>, public meng::agent::Rewound {
+    friend struct meng::agent::Rewound;
 
-class Scene final : public meng::agent::Subject {
 public:
     // The cloud as it is (its steps are the first frame) among the owner's surfaces, which outlive the scene.
-    Scene(Cloud cloud, std::span<const Surface> world, Options options = {});
+    Scene(Cloud cloud, std::span<const Surface> world, meng::agent::StepLimits options = {});
 
     // One step with the emissions given for it (the owner's own way in: the same step a request makes).
     [[nodiscard]] std::expected<void, std::string> step();
     [[nodiscard]] const Cloud& cloud() const noexcept { return history_.world(); }
-    [[nodiscard]] std::int64_t frame() const noexcept { return history_.frame(); }
-    [[nodiscard]] std::int64_t earliest() const noexcept { return history_.earliest(); }
 
     // ── the cloud as a subject ────────────────────────────────────────
-    [[nodiscard]] std::string_view name() const noexcept override { return "particles"; }
-    [[nodiscard]] std::string_view interface_name() const noexcept override { return "meng.particles@0.1"; }
-    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override {
-        return {.observation = true, .budget = true, .control = true, .time = true, .causes = false, .provenance = false, .preview = true, .history = false};
-    }
-    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
-    [[nodiscard]] std::string_view listing() const noexcept override { return meng::particles::agent::listing; }
-    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return meng::particles::agent::guide; }
     [[nodiscard]] std::uint64_t state_hash() const override { return history_.world().fingerprint(); }
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
@@ -81,7 +67,7 @@ private:
         std::expected<void, std::string> advance(World& world, std::span<const Input> inputs);
     };
 
-    Options                      options_;
+    meng::agent::StepLimits options_;
     Stepping                     stepping_;  // for a branch's own frames
     mlibs::simulation::Rewind<Stepping> history_;
     std::optional<std::uint32_t> temperature_;

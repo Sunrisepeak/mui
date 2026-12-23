@@ -1,3 +1,12 @@
+== omui.film
+namespace omui {
+  [[nodiscard]] Element film_caption(Size window, std::string words, double level = 1);
+  template <class Window, class Step> class CutFrames {
+    CutFrames(Window& window, hanim::timeline::Timeline cut, int fps, std::string fixed, Step step) : window_(&window), cut_(std::move(cut)), fps_(std::max(1, fps)), fixed_(std::move(fixed)), step_(std::move(step));
+    [[nodiscard]] std::size_t count() const;
+    [[nodiscard]] std::expected<const mrender::raster::Surface*, std::string> frame(std::size_t index);
+  };
+}
 == omui.hanim
 export import :binding;
 export import :playback;
@@ -304,6 +313,7 @@ namespace omui {
     [[nodiscard]] virtual const ShownFrames& shown_frames() const = 0;
     [[nodiscard]] virtual std::string_view renderer() const;
     [[nodiscard]] virtual bool time_paused() const;
+    [[nodiscard]] virtual bool less_motion() const;
     [[nodiscard]] virtual Rect bounds(NodeId node) const = 0;
     [[nodiscard]] virtual Rect drawn_bounds(NodeId node) const = 0;
     [[nodiscard]] virtual std::optional<Point> pointer() const;
@@ -355,7 +365,10 @@ namespace omui {
     [[nodiscard]] virtual std::vector<meng::agent::Claim> claims() const;
     virtual void follow_actions(NodeId node, bool follow);
     [[nodiscard]] virtual const meng::agent::Presence* presence() const noexcept;
+    [[nodiscard]] virtual meng::agent::Acts* acts() const noexcept;
+    [[nodiscard]] virtual std::vector<Rect> foreseen(std::uint64_t act) const;
     [[nodiscard]] virtual std::string_view window_person() const noexcept;
+    [[nodiscard]] virtual std::string role_of(std::string_view participant) const;
     virtual void follow_presence(NodeId node, bool follow);
     virtual void point_out(NodeId by, std::string_view path);
     virtual hanim::Engine& engine() = 0;
@@ -1201,7 +1214,11 @@ namespace omui {
     void set_input_actor(std::optional<Actor> actor, std::shared_ptr<const AgentSession> session = {…}, InputFrom from = InputFrom::virtual_devices);
     [[nodiscard]] std::vector<PointerFocus> pointers_and_focuses() const;
     [[nodiscard]] const meng::agent::Presence* presence() const noexcept override;
+    [[nodiscard]] meng::agent::Acts* acts() const noexcept override;
+    [[nodiscard]] bool less_motion() const override;
+    [[nodiscard]] std::vector<Rect> foreseen(std::uint64_t act) const override;
     [[nodiscard]] std::string_view window_person() const noexcept override;
+    [[nodiscard]] std::string role_of(std::string_view participant) const override;
     void follow_presence(NodeId node, bool follow) override;
     [[nodiscard]] std::vector<InputNotice> take_input_notices(const Actor& participant);
     void set_agent_access(std::shared_ptr<AgentAccess> access);
@@ -1346,6 +1363,8 @@ namespace omui {
       std::function<std::vector<meng::agent::Subject*>(std::string_view operation)> wake;
       std::function<std::shared_ptr<const meng::agent::Role>(const openas::Actor& actor)> role_of;
       std::shared_ptr<meng::agent::Presence> presence;
+      std::shared_ptr<meng::agent::Acts> acts;
+      std::function<std::vector<Rect>(std::uint64_t act)> foreseen;
       std::string person;
     };
     [[nodiscard]] KernelBooks& kernel_books() noexcept;
@@ -1379,6 +1398,7 @@ namespace omui {
     [[nodiscard]] bool time_paused() const override;
     [[nodiscard]] Rect bounds(NodeId node) const override;
     [[nodiscard]] Rect drawn_bounds(NodeId node) const override;
+    [[nodiscard]] Rect ink_bounds(NodeId node) const;
     [[nodiscard]] std::optional<Point> pointer() const override;
     void watch_pointer(NodeId node) override;
     [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> text_selection(NodeId node) const override;
@@ -1614,6 +1634,40 @@ namespace omui {
     friend bool operator==(const MarkStyle&, const MarkStyle&) noexcept;
   };
   [[nodiscard]] std::map<std::string, MarkStyle, std::less<>> default_marks();
+  class Theme;
+  struct ActPiece {
+    std::string draw = "frame";
+    std::string play;
+    double amount = 0;
+    std::string text;
+    double at = 0;
+    double lasts = 0;
+    double stays = 0;
+    std::string color;
+    float width = 0;
+    friend bool operator==(const ActPiece&, const ActPiece&) noexcept;
+  };
+  struct ActMotion {
+    bool hidden = false;
+    std::string hand = "press";
+    std::vector<ActPiece> pieces;
+    bool reversed = false;
+    std::string sound;
+    friend bool operator==(const ActMotion&, const ActMotion&) noexcept;
+  };
+  struct TravelStyle {
+    float bend = 0.08f;
+    float least = 0.12f, most = 0.6f;
+    std::string trail = "line";
+    float lasts = 0.28f;
+    float width = 4;
+    friend bool operator==(const TravelStyle&, const TravelStyle&) noexcept;
+  };
+  [[nodiscard]] std::map<std::string, ActMotion, std::less<>> default_acts();
+  struct ActsProblem {
+    std::string pointer, message, hint;
+  };
+  [[nodiscard]] std::expected<void, std::vector<ActsProblem>> put_acts(Theme& theme, const Value& table);
   class Theme {
     std::string name = "light";
     bool dark = false;
@@ -1627,6 +1681,8 @@ namespace omui {
     std::map<std::string, float, std::less<>> radius;
     std::map<std::string, ShadowToken, std::less<>> shadows;
     std::map<std::string, MarkStyle, std::less<>> marks = default_marks();
+    std::map<std::string, ActMotion, std::less<>> acts = default_acts();
+    TravelStyle travel;
     std::map<std::string, Transition, std::less<>> motion;
     std::vector<MotionRule> motion_rules = default_motion_rules();
     std::map<std::string, MotionSpec, std::less<>> motion_library = default_motion_library();
@@ -1637,6 +1693,7 @@ namespace omui {
     [[nodiscard]] Transition transition(std::string_view token) const;
     [[nodiscard]] float scaled(float v) const noexcept;
     [[nodiscard]] const MarkStyle& mark(std::string_view part, std::string_view participant = {…}, std::string_view role = {…}) const;
+    [[nodiscard]] const ActMotion& act(std::string_view kind, std::string_view operation = {…}, std::string_view participant = {…}, std::string_view role = {…}, std::uint64_t number = 0) const;
     [[nodiscard]] Value describe() const;
     [[nodiscard]] static Theme light();
     [[nodiscard]] static Theme dark_theme();

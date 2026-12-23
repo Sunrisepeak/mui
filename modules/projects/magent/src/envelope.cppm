@@ -47,6 +47,14 @@ struct Request {
     // Who asks, as the session answers it: the line's `actor` where it may name one, else the session's own (CONTRACT, "Who asks").
     // A subject records it with what it changes.
     openas::Actor actor{openas::Kind::agent, {}, {}};
+    // Who sends it for `actor`, where that is not `actor`'s own hand: the connection that asks in its name, or the one
+    // acting for it (`Acting::by`); empty: `actor` itself.
+    std::string through;
+    // The approval that let it run, where it was asked about first (0: none was asked).
+    std::uint64_t approved = 0;
+    // Whether a person asks it, by their own hand (their connection, or one of a person's that names them): what is a
+    // person's to decide is taken from this, or from an approval — never from what asks in their name.
+    [[nodiscard]] bool persons_own() const noexcept { return actor.kind == openas::Kind::person && (through.empty() || through.starts_with("person:")); }
     std::shared_ptr<const mlibs::json::Document> document;
     // For an operation whose effect is what it runs (`delegated`: a node's action, a verb): whether it may run an
     // effect, decided as an operation's own decision is (the session's access and the agent's own level; one asked

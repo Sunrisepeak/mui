@@ -143,8 +143,11 @@ fs::path project_of(const agent::Arguments& arguments, const fs::path& file) {
 
 work::Opens opens_here(std::shared_ptr<std::vector<std::string>> told, std::shared_ptr<Drawing> drawing) {
     return [told = std::move(told), drawing = std::move(drawing)](const fs::path& copy) {
-        Opening opening{.directory = copy, .domains = domains([drawing] { return drawing->device(); }), .plugins = {}, .installed = installed_plugins(copy), .carried = {}, .document = "", .follows = {}, .person = {},
-                        .told = [told](std::string_view what) { told->emplace_back(what); }};
+        Opening opening{.directory = copy, .domains = domains([drawing] { return drawing->device(); }), .plugins = {}, .installed = installed_plugins(copy), .agreements = user_agreements(), .carried = {}, .document = "", .follows = {}, .person = {},
+                        // (A film opens the project more than once: each thing is said once.)
+                        .told = [told, said = std::make_shared<std::set<std::string, std::less<>>>()](std::string_view what) {
+                            if (said->emplace(what).second) told->emplace_back(what);
+                        }};
         if (auto carried = designers(os::dirs::cache().value_or(fs::temp_directory_path()) / "mstudio")) opening.carried = std::move(*carried);
         return opening;
     };

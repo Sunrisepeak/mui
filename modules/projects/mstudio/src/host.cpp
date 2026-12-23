@@ -85,13 +85,50 @@ struct Authored {
     }
 };
 
+// The most a plugin's requests may do: the highest effect its manifest declares, narrowed by what its author may.
+openas::Effect most_of(const Manifest& plugin, const std::function<openas::Cap(const openas::Actor&)>& author_cap) {
+    openas::Effect most = openas::Effect::read;
+    for (const std::string& effect : plugin.effects)
+        if (const auto parsed = openas::parse_effect(effect)) most = std::max(most, *parsed);
+    const auto author = plugin.author.empty() ? std::nullopt : openas::parse(plugin.author);
+    if (author && author_cap) most = std::min(most, author_cap(*author).effect.value_or(openas::Effect::read));
+    return most;
+}
+// Who a plugin is where it acts: a program of its name, whatever its manifest says of who wrote it.
+openas::Actor program_of(const Manifest& plugin) { return {openas::Kind::program, plugin.name, {}}; }
+
+// What a script is answered: `{"data":…}` or `{"error":{"code","text"}}`, its answer waited for a moment where it comes
+// later.
+std::string answered_to(meng::agent::Session& session, std::string_view request) {
+    const meng::agent::Answered answered = meng::agent::answer_to(session, request, std::chrono::milliseconds(250));
+    std::string data = "null";
+    for (const std::string& record : std::views::reverse(answered.records)) {
+        const auto read = mlibs::json::Document::parse(record, "record");
+        if (!read) continue;
+        const auto root = read->root();
+        if (root["kind"].text() == "error")
+            return std::format(R"({{"error":{{"code":{},"text":{}}}}})", meng::agent::json_text(root["code"].text().value_or("")), meng::agent::json_text(root["text"].text().value_or("")));
+        if (root["kind"].text() == "data") data = root["data"].dump();
+    }
+    if (!answered.finished) return std::format(R"({{"error":{{"code":{},"text":"it was not answered within 250 ms"}}}})", meng::agent::json_text(openas::error_code::failed));
+    return std::format(R"({{"data":{}}})", data);
+}
+
+// Whose request a plugin's code is answering while it runs: what it asks then is that asker's (`Request::delegate`).
+// Outside one — its start, a facet of its design — what it asks is its own.
+struct Serving {
+    const meng::agent::Request* request = nullptr;
+    bool facet = false;  // a facet of its design is asked: it only reads
+};
+
 // A script plugin's operations as a subject: named as its catalog's product, each operation its code's. What it
 // keeps (`state`) is its sources; what it designs (`design`) its structure and properties. Both facets are its own,
 // inherited privately: reached through `design()` and `sources()`, which say whether this plugin has them.
 class ScriptSubject final : public meng::agent::Subject, private meng::agent::Design, private meng::agent::Sources {
 public:
-    ScriptSubject(std::string name, std::string plugin, std::unique_ptr<OwnedCatalog> catalog, std::unique_ptr<ScriptContext> script, PluginUsage* usage, Authored authored)
-        : name_(std::move(name)), plugin_(std::move(plugin)), catalog_(std::move(catalog)), script_(std::move(script)), usage_(usage), authored_(std::move(authored)),
+    ScriptSubject(std::string name, std::string plugin, std::unique_ptr<OwnedCatalog> catalog, std::unique_ptr<ScriptContext> script, PluginUsage* usage, Authored authored,
+                  std::shared_ptr<Serving> serving)
+        : name_(std::move(name)), plugin_(std::move(plugin)), catalog_(std::move(catalog)), script_(std::move(script)), usage_(usage), authored_(std::move(authored)), serving_(std::move(serving)),
           keeps_(script_->keeps_state()), designs_(script_->designs()) {}
     std::string_view name() const noexcept override { return name_; }
     std::string_view interface_name() const noexcept override { return "mstudio.script@1"; }
@@ -120,7 +157,12 @@ public:
                                                                            std::format(R"({{"op":"describe","subject":{}}})", meng::agent::json_text(name_))),
                                            meng::agent::way_out("the agents' levels, which a person may raise (`workbench.policy.set`)", R"({"op":"workbench.policy.get"})")));
         hashed_.reset();
-        auto result = script_->call(operation, request.document ? request.document->root().dump() : std::string("{}"));
+        auto result = [&] {
+            const Serving before = std::exchange(*serving_, {.request = &request, .facet = false});
+            auto called = script_->call(operation, request.document ? request.document->root().dump() : std::string("{}"));
+            *serving_ = before;
+            return called;
+        }();
         if (!result) return answer.fail(openas::error_code::failed, std::format("`{}` threw: {}", operation, result.error()));
         // What it changed, and the request that takes it back, as it says them.
         if (auto said = mlibs::json::Document::parse(*result, "answer"); said && said->root().is_object()) {
@@ -230,7 +272,9 @@ private:
     // A facet of its design asked of its code, with an address: what it answered, read.
     std::expected<mlibs::json::Document, std::string> asked(std::string_view facet, std::string_view address) {
         if (!designs_) return std::unexpected(std::format("`{}` has no design: design({{ children, properties }}) gives it", plugin_));
+        const Serving before = std::exchange(*serving_, {.request = nullptr, .facet = true});
         auto said = script_->design(facet, meng::agent::json_text(address));
+        *serving_ = before;
         if (!said) return std::unexpected(std::format("`{}`'s {}: {}", plugin_, facet, said.error()));
         auto read = mlibs::json::Document::parse(*said, std::string(facet));
         if (!read) return std::unexpected(std::format("`{}`'s {} gave no JSON: {}", plugin_, facet, read.error().message));
@@ -243,6 +287,7 @@ private:
     std::unique_ptr<ScriptContext> script_;
     PluginUsage* usage_;
     Authored authored_;
+    std::shared_ptr<Serving> serving_;
     bool keeps_ = false, designs_ = false;
     mutable std::optional<std::uint64_t> hashed_;
 };
@@ -547,9 +592,61 @@ struct PluginHost::Impl {
         one.entry.service = ServiceNow{.state = one.service->state(), .met = one.served_by_service->proxy().here() == true, .process = one.service->process(), .ends = one.service->ends(), .last = one.service->why(), .bounds = service_bounds()};
     }
 
+    bool agrees = true;  // (false: what others did is played; nothing is agreed to)
+    // The agreements this run made, beside those kept in the user's file: (name, code).
+    std::set<std::pair<std::string, std::string>> agreements;
+    [[nodiscard]] std::set<std::pair<std::string, std::string>> kept_agreements() const {
+        std::set<std::pair<std::string, std::string>> out = agreements;
+        if (options.agreements.empty()) return out;
+        if (const auto text = mcpplibs::os::fs::read(options.agreements))
+            if (const auto read = mlibs::json::Document::parse(*text, "agreements"))
+                for (const auto& one : read->root()["plugins"].items()) out.emplace(one["name"].text().value_or(""), one["code"].text().value_or(""));
+        return out;
+    }
+    // What is agreed to: the manifest and every file of its directory, by path (a design's history and a repository's
+    // apart), with the program it names wherever that is.
+    static std::string digest_of(const Held& one) {
+        std::string all;
+        const auto add = [&all](std::string_view part) { all += std::format("{}:", part.size()), all += part; };
+        add(one.entry.manifest.name), add(version_text(one.entry.manifest.version));
+        if (!one.manifest_file.empty()) add(read_text(one.manifest_file));
+        if (!one.entry.directory.empty()) {
+            std::vector<std::filesystem::path> files;
+            std::error_code error;
+            for (auto file = std::filesystem::recursive_directory_iterator(one.entry.directory, error); file != std::filesystem::recursive_directory_iterator();
+                 file.increment(error)) {
+                const std::string name = mcpplibs::os::fs::utf8(file->path().filename());
+                if (file->is_directory(error) && (name == ".mstudio" || name == ".git")) {
+                    file.disable_recursion_pending();
+                    continue;
+                }
+                if (file->is_regular_file(error)) files.push_back(file->path());
+            }
+            std::ranges::sort(files);
+            for (const auto& file : files) add(mcpplibs::os::fs::generic_utf8(file.lexically_relative(one.entry.directory))), add(read_text(file));
+            if (!one.entry.manifest.entry.empty()) add(read_text(one.entry.directory / mcpplibs::os::fs::from_utf8(one.entry.manifest.entry)));
+        }
+        return mlibs::hash::sha256_hex(all);
+    }
+    [[nodiscard]] bool agreed(const Held& one) const {
+        if (one.entry.builtin) return true;
+        if (!options.shipped.empty()) {
+            const auto rest = one.entry.directory.lexically_normal().lexically_relative(options.shipped.lexically_normal());
+            if (!rest.empty() && *rest.begin() != ".." && *rest.begin() != ".") return true;
+        }
+        return kept_agreements().contains({one.entry.manifest.name, digest_of(one)});
+    }
+
     std::expected<void, std::string> start(Held& one) {
         Manifest& manifest = one.entry.manifest;
         if (one.entry.state == PluginState::active) return {};
+        // A program is run as it was agreed to: changed since, it waits to be enabled again.
+        if (manifest.tier == Tier::service && !options.agreements.empty() && !agreed(one)) {
+            one.entry.state = PluginState::found;
+            one.entry.why = std::format("`{}`'s program is not the one this user agreed to run: a person enables it again", manifest.name);
+            tell("refused", one);
+            return std::unexpected(one.entry.why);
+        }
         for (const Requirement& requirement : manifest.requirements) {
             Held* other = find(requirement.name);
             if (!other || (other->entry.state != PluginState::enabled && other->entry.state != PluginState::active))
@@ -575,10 +672,19 @@ struct PluginHost::Impl {
             ScriptLimits limits = options.limits;
             if (manifest.time_budget.count() > 0) limits.time = std::min(limits.time, manifest.time_budget);
             if (manifest.memory_budget > 0) limits.memory_bytes = std::min(limits.memory_bytes, manifest.memory_budget);
+            const auto serving = std::make_shared<Serving>();
             auto script = ScriptContext::open(one.entry.directory / mcpplibs::os::fs::from_utf8(manifest.entry),
-                                              [this, copy](std::string_view request) {
+                                              [this, copy, serving](std::string_view request) {
+                                                  // Answering somebody's request: theirs, through the plugin.
+                                                  if (const meng::agent::Request* const asked = serving->request; asked && asked->delegate) {
+                                                      const auto theirs = asked->delegate({.by = openas::short_form(program_of(copy)), .most = most_of(copy, options.author_cap)});
+                                                      return answered_to(*theirs, request);
+                                                  }
                                                   if (!options.request) return std::string(R"({"error":{"code":"refused","text":"this host answers no plugin's requests"}})");
-                                                  return options.request(copy, request);
+                                                  Manifest own = copy;
+                                                  if (serving->facet) own.effects = {"read"};
+                                                  else own.effects = {std::string(openas::name(most_of(copy, options.author_cap)))};
+                                                  return options.request(own, request);
                                               },
                                               limits);
             if (!script) return fail(std::format("`{}`: {}", manifest.name, script.error()));
@@ -706,22 +812,15 @@ struct PluginHost::Impl {
     }
 };
 
-std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects, std::shared_ptr<meng::agent::Facts> facts,
-                          std::shared_ptr<meng::agent::Presence> presence, std::shared_ptr<meng::agent::Acts> acts) {
-    const auto author = plugin.author.empty() ? std::nullopt : openas::parse(plugin.author);
-    meng::agent::SubjectSession session(std::move(subjects), {.actor = author.value_or(openas::Actor{openas::Kind::program, plugin.name, {}}), .facts = std::move(facts), .presence = std::move(presence), .acts = std::move(acts)});
-    const meng::agent::Answered answered = meng::agent::answer_to(session, request, std::chrono::milliseconds(250));
-    std::string data = "null";
-    for (const std::string& record : std::views::reverse(answered.records)) {
-        const auto read = mlibs::json::Document::parse(record, "record");
-        if (!read) continue;
-        const auto root = read->root();
-        if (root["kind"].text() == "error")
-            return std::format(R"({{"error":{{"code":{},"text":{}}}}})", meng::agent::json_text(root["code"].text().value_or("")), meng::agent::json_text(root["text"].text().value_or("")));
-        if (root["kind"].text() == "data") data = root["data"].dump();
-    }
-    if (!answered.finished) return std::format(R"({{"error":{{"code":{},"text":"it was not answered within 250 ms"}}}})", meng::agent::json_text(openas::error_code::failed));
-    return std::format(R"({{"data":{}}})", data);
+std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects, meng::agent::SessionOptions books) {
+    // What it asks unasked is its own: nobody's level, grants or name are its; nothing a person must answer for runs.
+    books.actor = program_of(plugin);
+    books.acting = {.by = openas::short_form(books.actor), .most = most_of(plugin, {})};
+    books.session = nullptr;
+    books.role = nullptr;
+    books.approvals = nullptr;
+    meng::agent::SubjectSession session(std::move(subjects), std::move(books));
+    return answered_to(session, request);
 }
 
 PluginHost::PluginHost(HostOptions options) : impl_(std::make_unique<Impl>()) { impl_->options = std::move(options); }
@@ -886,6 +985,38 @@ bool PluginHost::changed(std::string_view name) const {
     const Impl::Held* one = impl_->find(name);
     return one && !one->manifest_file.empty() && Impl::code_of(*one) != one->entry.code;
 }
+
+std::filesystem::path user_agreements() {
+    const auto config = mcpplibs::os::dirs::config();
+    return config ? *config / "mstudio" / "agreed-plugins.json" : std::filesystem::path();
+}
+
+bool PluginHost::agreed(std::string_view name) const {
+    const Impl::Held* one = impl_->find(name);
+    return one && impl_->agreed(*one);
+}
+
+std::expected<void, std::string> PluginHost::agree(std::string_view name) {
+    const Impl::Held* one = impl_->find(name);
+    if (!one) return std::unexpected(std::format("no plugin `{}` is here", name));
+    if (impl_->agreed(*one)) return {};
+    if (!impl_->agrees) return std::unexpected(std::format("`{}` is not agreed to here, and no agreement is made in a film of work", name));
+    impl_->agreements.emplace(one->entry.manifest.name, Impl::digest_of(*one));
+    const std::filesystem::path& file = impl_->options.agreements;
+    if (file.empty()) return {};
+    std::string out;
+    for (const auto& [plugin, code] : impl_->kept_agreements())
+        out += std::format(R"({}{{"name":{},"code":{}}})", out.empty() ? "" : ",", meng::agent::json_text(plugin), meng::agent::json_text(code));
+    std::error_code error;
+    std::filesystem::create_directories(file.parent_path(), error);
+    if (!mcpplibs::os::fs::write_atomic(file, std::format(R"({{"$format":"agreed-plugins@1","plugins":[{}]}})", out) + "\n"))
+        return std::unexpected(std::format("your agreement to `{}` cannot be kept in {}", name, mcpplibs::os::fs::utf8(file)));
+    return {};
+}
+
+void PluginHost::agrees_to_nothing() noexcept { impl_->agrees = false; }
+
+const std::filesystem::path& PluginHost::project() const noexcept { return impl_->options.project; }
 
 void PluginHost::bound_authors(std::function<openas::Cap(const openas::Actor& author)> cap) { impl_->options.author_cap = std::move(cap); }
 

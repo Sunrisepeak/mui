@@ -71,8 +71,11 @@ struct Opening {
     std::filesystem::path directory;
     std::string name;                                // what the window calls it (none: its directory's name)
     std::vector<Domain> domains;                     // each enabled, in order: the editors open the first's documents first
-    std::vector<std::filesystem::path> plugins;      // directories of script plugins, each enabled
-    std::vector<std::string> installed;              // the plugins in .mstudio/plugins enabled, by name
+    std::vector<std::filesystem::path> plugins;      // directories of script plugins, each enabled (given by who opens it: their agreement)
+    std::vector<std::string> installed;              // the plugins the project lists from .mstudio/plugins: enabled where this user agreed to them
+    // What this user agreed to run (D-455): `mstudio::user_agreements()` for a program of theirs; empty: nothing kept,
+    // so what a project lists is found and waits for a person.
+    std::filesystem::path agreements;
     std::filesystem::path carried;                   // a directory of plugins that come with the program (`designers`), enabled; one of the same name found before is the person's, and kept
     std::string document;                            // what the preview opens on, `film` or in a subject of its name `timeline:film` (none: what it showed last, or the first there is)
     // Another's project followed (`mstudio join --window`, a page's `join`): the directory is this participant's copy of it,

@@ -6,6 +6,7 @@ import std;
 import openas;
 import meng.agent;
 import meng.agent.control;
+import meng.agent.documents;
 import mlibs.json;
 import mlibs.hash;
 import mlibs.log;
@@ -245,6 +246,7 @@ struct Declared {
     std::string value, initial;  // as JSON
     std::string_view doc;        // what the workbench's own is
     std::span<const std::string_view> values;  // … and a choice's words
+    bool persons = false;                       // the person's own to set (D-455)
 };
 
 // The workbench's own settings, each person's: how the others' work is shown (D-436, D-437), how the window looks.
@@ -253,6 +255,7 @@ constexpr std::array<std::string_view, 3> appearance_words{"system", "light", "d
 struct OwnSetting {
     std::string_view name, type, initial, doc;
     std::span<const std::string_view> values;
+    bool persons = true;  // how this person sees the work and its window: theirs to set (D-455)
 };
 constexpr std::array<OwnSetting, 4> own_settings{{
     {"participants.shown", "choice", R"("full")",
@@ -261,6 +264,46 @@ constexpr std::array<OwnSetting, 4> own_settings{{
     {"participants.acts", "json", "{}", "How each kind of act is shown, over the theme's, the plugins' and the project's: a table of acts (`acts`), its `travel` with the trail", {}},
     {"window.appearance", "choice", R"("system")", "How the window looks: light, dark, or as the system is", appearance_words},
 }};
+
+// What is a person's to decide (D-455): asked of them, taken from their own hand or from an approval.
+struct Yes {
+    std::string why;              // what is asked, and whose it is to decide
+    std::string again;            // the request as a person sends it, agreeing
+    std::string look;             // a way out: what to read first
+    std::string about;            // what the approval is about
+    bool asks_them = false;       // a person's own request is not yet their yes: they say "answer":"yes"
+    std::string_view unbooked;    // how another is answered where no book of approvals is kept
+};
+// Whether it is agreed to: by a person's own request (and their "answer":"yes" where they are asked), by the approval
+// that let the request run, or by one of its own. False: the answer has ended, asking. Never by "answer" of another's.
+bool persons_yes(const meng::agent::Request& request, meng::agent::Answer& answer, const Governance& rule, const Yes& yes) {
+    const std::string agreed = meng::agent::way_out("the same request, once a person agrees", yes.again);
+    if (request.persons_own()) {
+        if (!yes.asks_them || request.answer == "yes") return true;
+        answer.fail(openas::error_code::needs_answer, std::format("{}; send it again with \"answer\":\"yes\"", yes.why), openas::exit_code::needs_answer,
+                    std::format("[{},{}]", yes.look, agreed));
+        return false;
+    }
+    if (request.approved) return true;
+    if (!rule.approvals) {
+        answer.fail(yes.unbooked, yes.why, yes.unbooked == openas::error_code::needs_answer ? openas::exit_code::needs_answer : openas::exit_code::failed,
+                    std::format("[{},{}]", yes.look, agreed));
+        return false;
+    }
+    const auto given = request["approval"].integer();
+    const std::string who = openas::short_form(request.actor);
+    if (rule.approvals->admits(given && *given > 0 ? std::optional<std::uint64_t>(static_cast<std::uint64_t>(*given)) : std::nullopt, who, request.op, request.through, yes.about))
+        return true;
+    const std::uint64_t waits = rule.approvals->ask({.id = 0, .subject = "workbench", .operation = request.op, .request = request.document->root().dump(), .actor = request.actor,
+                                                     .effect = openas::Effect::reversible, .basis = yes.why, .state = {}, .scope = {}, .by = {}, .through = {},
+                                                     .via = request.through, .about = yes.about});
+    answer.data(std::format(R"({{"pending":{}}})", waits));
+    answer.fail(openas::error_code::needs_answer,
+                std::format("{}: approval {} waits for a person. Go on with other work; send it again with \"approval\":{} once it is granted", yes.why, waits, waits),
+                openas::exit_code::needs_answer,
+                std::format("[{},{}]", yes.look, meng::agent::way_out("whether it is answered", std::format(R"({{"op":"approvals","approval":{}}})", waits))));
+    return false;
+}
 
 }  // namespace
 
@@ -322,15 +365,15 @@ struct Workbench::Impl {
     // The workbench's own settings and those the enabled plugins declare, with their values (set, or their defaults).
     [[nodiscard]] std::vector<Declared> declared_settings() const {
         std::vector<Declared> out;
-        const auto add = [&](std::string name, std::string_view type, std::string_view initial, std::string_view doc, std::span<const std::string_view> values) {
+        const auto add = [&](std::string name, std::string_view type, std::string_view initial, std::string_view doc, std::span<const std::string_view> values, bool persons) {
             const auto set = settings.find(name);
             std::string value = set == settings.end() ? std::string(initial) : set->second;
-            out.push_back({std::move(name), std::string(type), std::move(value), std::string(initial), doc, values});
+            out.push_back({std::move(name), std::string(type), std::move(value), std::string(initial), doc, values, persons});
         };
-        for (const OwnSetting& own : own_settings) add(std::string(own.name), own.type, own.initial, own.doc, own.values);
+        for (const OwnSetting& own : own_settings) add(std::string(own.name), own.type, own.initial, own.doc, own.values, own.persons);
         for (const PluginEntry* entry : plugins->plugins()) {
             if (entry->state != PluginState::enabled && entry->state != PluginState::active) continue;
-            for (const Setting& setting : entry->manifest.settings) add(std::format("{}.{}", entry->manifest.name, setting.name), setting.type, setting.value, {}, {});
+            for (const Setting& setting : entry->manifest.settings) add(std::format("{}.{}", entry->manifest.name, setting.name), setting.type, setting.value, {}, {}, false);
         }
         return out;
     }
@@ -705,11 +748,22 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         const auto head_json = [](const mlibs::hash::Head& head) { return std::format(R"({{"count":{},"hash":"{}"}})", head.count, mlibs::hash::hex(head.hash)); };
         if (operation == "workbench.facts.export") {
             if (!book) return answer.fail(openas::error_code::not_found, "this workbench keeps no book of facts (its host gave it none)", openas::exit_code::failed);
-            std::filesystem::path file = mcpplibs::os::fs::from_utf8(request["file"].text().value_or(""));
-            if (file.empty()) {
-                if (book->file().empty()) return wrong("this book is kept for the run: name the `file` it goes to");
-                file = book->file().parent_path() / std::format("facts.{}.jsonl", book->head().count);
+            // A file of the project's out/, one not there yet (D-455); a person's own request may name a path instead.
+            const std::string asked = request["file"].text().value_or("");
+            const std::filesystem::path& project = impl.plugins->project();
+            const bool name = meng::agent::documents::below(asked) && !asked.contains('/');
+            if (!asked.empty() && !name && !request.persons_own())
+                return wrong(std::format("`file` is a file's name, written in the project's out/: {} is none", json_text(asked)));
+            std::filesystem::path file = mcpplibs::os::fs::from_utf8(asked);
+            if (asked.empty() || name) {
+                const std::string called = asked.empty() ? std::format("facts.{}.jsonl", book->head().count) : asked;
+                if (!project.empty()) file = project / "out" / mcpplibs::os::fs::from_utf8(called);
+                else if (!request.persons_own() || book->file().empty()) return wrong("no project's out/ is here: a person names the `file` it goes to");
+                else if (asked.empty()) file = book->file().parent_path() / mcpplibs::os::fs::from_utf8(called);
             }
+            std::error_code there;
+            if (std::filesystem::exists(std::filesystem::symlink_status(file, there)))
+                return answer.fail(openas::error_code::refused, std::format("{} is there already: an export replaces nothing; name another", mcpplibs::os::fs::utf8(file)), openas::exit_code::failed);
             const auto copied = book->copy_to(file);
             if (!copied) return answer.fail(openas::error_code::failed, copied.error(), openas::exit_code::failed);
             answer.data(std::format(R"({{"file":{},"head":{}}})", json_text(mcpplibs::os::fs::utf8(file)), head_json(*copied)));
@@ -756,7 +810,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             answer.data(out + "]}");
             return answer.result();
         }
-        if (request.actor.kind != openas::Kind::person)
+        if (!request.persons_own())
             return answer.fail(openas::error_code::refused, "roles are a person's to define and give: an agent asks its person", openas::exit_code::failed);
         if (operation == "workbench.role.define") {
             auto read = meng::agent::read_role(request["role"].dump());
@@ -829,7 +883,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             if (!agent.empty() && !named) return wrong("`agent` is an actor as openas writes one (`agent:helper`)");
             const control::Level before = named ? rule.levels->of(*named) : rule.levels->level;
             // Raised by a person alone (or the project's file): an agent lowers, never raises.
-            if (static_cast<int>(*level) > static_cast<int>(before) && request.actor.kind != openas::Kind::person)
+            if (static_cast<int>(*level) > static_cast<int>(before) && !request.persons_own())
                 return answer.fail(openas::error_code::refused, std::format("only a person raises a level ({} to {}): an agent may lower its own", control::level_name(before),
                                                                             control::level_name(*level)),
                                    openas::exit_code::failed);
@@ -861,7 +915,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             return answer.result();
         }
         if (operation == "workbench.grant") {
-            if (request.actor.kind != openas::Kind::person)
+            if (!request.persons_own())
                 return answer.fail(openas::error_code::refused, "a grant is given by a person (openas §5.4): an agent asks its person, or works within what it has",
                                    openas::exit_code::failed);
             const std::string text = request["grant"].text().value_or("");
@@ -1026,36 +1080,31 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         const PluginState was = entry->state;
         std::expected<void, std::string> done;
         std::string undo = "null";
+        // What runs here that this user has not agreed to is a person's decision (D-455): a plugin found in a project or
+        // a directory, whatever its manifest names as its author, and a service whose code is another than agreed to.
+        const bool runs = operation == "workbench.plugin.enable" ? was == PluginState::found : operation == "workbench.plugin.reload" && entry->manifest.tier == Tier::service && was != PluginState::found;
+        if (runs && !impl.plugins->agreed(name)) {
+            const Manifest& manifest = entry->manifest;
+            // Who is said to have written it is only ever a reason to ask more: a claim lets nothing through.
+            const auto author = entry->author().empty() ? std::nullopt : openas::parse(entry->author());
+            const bool agents = author && author->kind != openas::Kind::person;
+            const bool service = manifest.tier == Tier::service;
+            const std::string why =
+                service ? std::format("`{}` is a program (`{}`) that would run on this machine in the project's directory, {}: a person decides", name, manifest.entry,
+                                      std::ranges::contains(manifest.effects, "external") ? "and reach the network" : "without the network")
+                        : std::format("`{}` was found here{} and declares the effects {}: enabling it is a person's decision", name,
+                                      agents ? std::format(", written by {},", openas::short_form(*author)) : std::string(), strings_json(manifest.effects));
+            const Yes yes{.why = why,
+                          .again = std::format(R"({{"op":"{}","name":{},"answer":"yes"}})", operation, json_text(name)),
+                          .look = meng::agent::way_out("what it declares, for the person to read", std::format(R"({{"op":"workbench.plugin.describe","name":{}}})", json_text(name))),
+                          .about = name,
+                          // Their own request is the yes, but where it is a program's run or an agent's work: then they are asked.
+                          .asks_them = service || agents,
+                          .unbooked = service ? openas::error_code::needs_answer : openas::error_code::refused};
+            if (!persons_yes(request, answer, impl.governance, yes)) return;
+            if (auto kept = impl.plugins->agree(name); !kept) return answer.fail(openas::error_code::refused, kept.error(), openas::exit_code::failed);
+        }
         if (operation == "workbench.plugin.enable") {
-            // A service is a program run on this machine: a person says so, whoever wrote it.
-            if (entry->manifest.tier == Tier::service && was == PluginState::found && request.answer != "yes") {
-                const std::string again = std::format(R"({{"op":"workbench.plugin.enable","name":{},"answer":"yes"}})", json_text(name));
-                return answer.fail(openas::error_code::needs_answer,
-                                   std::format("`{}` is a program (`{}`) that would run on this machine in the project's directory, {}: a person decides", name, entry->manifest.entry,
-                                               std::ranges::contains(entry->manifest.effects, "external") ? "and reach the network" : "without the network"),
-                                   openas::exit_code::needs_answer,
-                                   std::format("[{},{}]", meng::agent::way_out("what it declares", std::format(R"({{"op":"workbench.plugin.describe","name":{}}})", json_text(name))),
-                                               meng::agent::way_out("the same request, once a person agrees", again)));
-            }
-            // A plugin an agent wrote is enabled by a person, who is shown what it declares it may do (the design
-            // 2026-12-20 §13.8): the agent's own dev session runs it; handing it to the workbench is not the agent's call.
-            if (const auto author = entry->author().empty() ? std::nullopt : openas::parse(entry->author());
-                author && author->kind != openas::Kind::person && was == PluginState::found) {
-                const std::string effects = strings_json(entry->manifest.effects);
-                const std::string again = std::format(R"({{"op":"workbench.plugin.enable","name":{},"answer":"yes"}})", json_text(name));
-                if (request.actor.kind != openas::Kind::person)
-                    return answer.fail(openas::error_code::refused,
-                                       std::format("`{}` was written by {} and declares the effects {}: enabling it is a person's decision", name,
-                                                   openas::short_form(*author), effects),
-                                       openas::exit_code::failed,
-                                       std::format("[{},{}]", meng::agent::way_out("what it declares, for the person to read", std::format(R"({{"op":"workbench.plugin.describe","name":{}}})", json_text(name))),
-                                                   meng::agent::way_out("the request a person sends, once they agree", again)));
-                if (request.answer != "yes")
-                    return answer.fail(openas::error_code::needs_answer,
-                                       std::format("`{}` was written by {} and declares the effects {}: send it again with \"answer\":\"yes\" to enable it", name,
-                                                   openas::short_form(*author), effects),
-                                       openas::exit_code::needs_answer, std::format("[{}]", meng::agent::way_out("the same request, agreed", again)));
-            }
             done = impl.plugins->enable(name);
             if (was == PluginState::found) undo = std::format(R"({{"op":"workbench.plugin.disable","name":{}}})", json_text(name));
         } else if (operation == "workbench.plugin.disable") {
@@ -1128,6 +1177,15 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
                     said += std::format("{}{}: {}{}{}", said.empty() ? "" : "; ", fault.pointer, fault.message, fault.hint.empty() ? "" : " — ", fault.hint);
                 if (!said.empty()) return wrong(std::format("`{}`: {}", name, said));
             }
+        }
+        if (setting->persons) {
+            const Yes yes{.why = std::format("`{}` is the person's own setting: a participant other than a person asks them", name),
+                          .again = std::format(R"({{"op":"workbench.settings.set","name":{},"value":{}}})", json_text(name), value.dump()),
+                          .look = meng::agent::way_out("the setting as it stands", std::format(R"({{"op":"workbench.settings.get","name":{}}})", json_text(name))),
+                          .about = name,
+                          .asks_them = false,
+                          .unbooked = openas::error_code::needs_answer};
+            if (!persons_yes(request, answer, impl.governance, yes)) return;
         }
         const std::string undo = std::format(R"({{"op":"workbench.settings.set","name":{},"value":{}}})", json_text(name), setting->value);
         impl.settings[name] = value.dump();

@@ -865,6 +865,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // Authority first: nothing reaches a subject undecided — at the place it reaches, where its subject tells it.
     const std::optional<std::string> place = place_in(subject, request);
     Verdict let;  // what let it through: spent once it reaches the subject
+    std::uint64_t approved = 0;  // … and the approval, where it was asked about first
     // Decided by the host's access, narrowed by levels and a role; a role with no host access is decided by its level.
     if (options_.access || std::ranges::any_of(asking, [](const Asker& one) { return one.role != nullptr; })) {
         // An operation whose effect is what it runs (an action of a node, a verb: `delegated`) declares the most
@@ -880,6 +881,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
             if (const auto admitted = options_.approvals->admits(approval ? std::optional(approval) : std::nullopt, openas::short_form(options_.actor), request.op, via())) {
                 decision = openas::Decision::run;
                 basis += std::format("; {}", approved_text(*admitted));
+                approved = admitted->id;
             } else {
                 const std::uint64_t id = options_.approvals->ask({.id = 0, .subject = std::string(subject->name()), .operation = request.op, .request = std::string(line),
                                                                   .actor = options_.actor, .effect = found->operation.effect, .basis = basis, .state = {}, .scope = {}, .by = {},
@@ -972,6 +974,8 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // Who asks is the session's to say: its owner when it has one, never the line's own claim.
     Request decided = request;
     decided.actor = options_.session ? options_.session->attribute(options_.actor) : options_.actor;
+    decided.through = on_behalf();
+    decided.approved = approved;
     // What a delegated operation runs is decided where it runs, by this session's access too (the stricter wins).
     // An effect asked about first runs only as the operation itself would: answered yes, or approved (an approval
     // looked up once a request, so one granted once covers every effect it runs); else it is queued once, as the

@@ -9,6 +9,7 @@ import mlibs.i18n;
 import mlibs.json;
 import mlibs.time;
 import meng.agent;
+import meng.agent.control;
 import hanim.timeline;
 import mrender.raster;
 import mstudio;
@@ -88,13 +89,32 @@ struct Scratch {
 constexpr std::array<std::string_view, 6> left{"out", "target", "build", "boards", ".git", ".omui"};
 constexpr std::array<std::string_view, 6> own{"workbench.json", "facts.jsonl", "history", "trust.json", "following.json", "work"};
 
+// What is in `from` copied to `to`: a link into the project as what it leads to, one that leads out of it left behind,
+// so that nothing done on the copy reaches past it (D-455).
+void copy_within(const fs::path& from, const fs::path& to, const fs::path& project, std::error_code& error, int depth = 0) {
+    std::error_code gone;
+    if (fs::is_symlink(fs::symlink_status(from, gone))) {
+        const fs::path target = fs::weakly_canonical(from, gone);
+        const fs::path rest = target.lexically_relative(project);
+        if (gone || rest.empty() || *rest.begin() == ".." || depth > 8 || !fs::exists(target, gone)) return;
+    }
+    if (fs::is_directory(from, gone)) {
+        fs::create_directories(to, error);
+        for (auto entries = fs::directory_iterator(from, error); !error && entries != fs::directory_iterator(); entries.increment(error))
+            copy_within(entries->path(), to / entries->path().filename(), project, error, depth + 1);
+    } else if (fs::is_regular_file(from, gone)) {
+        fs::copy_file(from, to, error);
+    }
+}
+
 // The project copied to work on it.
 std::expected<void, std::string> copy_project(const fs::path& from, const fs::path& to) {
     std::error_code error;
     fs::create_directories(to, error);
+    const fs::path project = fs::weakly_canonical(from, error);
     for (auto entries = fs::directory_iterator(from, error); !error && entries != fs::directory_iterator(); entries.increment(error)) {
         if (std::ranges::contains(left, named(entries->path().filename()))) continue;
-        fs::copy(entries->path(), to / entries->path().filename(), fs::copy_options::recursive | fs::copy_options::copy_symlinks, error);
+        copy_within(entries->path(), to / entries->path().filename(), project, error);
     }
     if (error) return std::unexpected(std::format("`{}` cannot be copied to be worked on: {}", named(from), error.message()));
     for (const std::string_view name : own) fs::remove_all(to / ".mstudio" / name, error);
@@ -124,6 +144,7 @@ public:
         const auto opened = [&] {
             Opening opening = opens(stage->copy_);
             opening.directory = stage->copy_, opening.record = false, opening.watches = false;
+            stage->say_ = opening.told;
             for (const agent::Requested& one : work.record.requests)
                 if (!one.by_others() && one.by.kind == openas::Kind::person) opening.person = one.by;
             return Project::open(std::move(opening));
@@ -143,6 +164,7 @@ public:
         omui::Runtime& runtime = stage->window.runtime();
         if (auto language = mlibs::i18n::Locale::parse(look.language)) omui::languages().request({std::move(*language)});
         stage->project_->attach(runtime);
+        stage->bound();
         // The film's look, whatever the system prefers and the person here has set.
         if (const auto put = editors::set_appearance(runtime, look.theme); !put) return std::unexpected(put.error());
         stage->project_->studio().refresh();  // (the tables of acts go over the look)
@@ -190,6 +212,7 @@ public:
     }
     // Of a record: the file the request asked last left otherwise than it did then.
     [[nodiscard]] std::optional<agent::Differs> differs() const {
+        if (refused_) return std::nullopt;  // the copy is what this film may do to it
         return work_.record.recorded ? agent::differs(work_.record, asking, project_->history().sources()->texts()) : std::nullopt;
     }
     void show(std::string_view shown) { window.runtime().set(window.runtime().find(omui::agent_presence_slot), "shown", omui::Value(std::string(shown))); }
@@ -242,11 +265,14 @@ private:
     }
 
     // The person asks through the window's studio, each agent through a session of its own on the books the window keeps.
-    // Who may do what was decided when it was done: nothing is decided, or asks a person, anew.
+    // What the work's requests may do here is what its actors could do inside the copy (D-455): a record or a list is a
+    // claim about what was done, whoever it names. Nothing asks a person; what is refused is said once and left out.
     std::expected<void, std::string> ask(const agent::Requested& asked) {
+        if (const std::string outside = leaves(asked.request); !outside.empty()) return refuse(asked, std::format("`{}` names a path outside the project's copy", outside));
         if (asked.by.kind == openas::Kind::person) {
             const auto reply = project_->studio().ask(asked.request);
             if (reply.later) return std::unexpected(std::string("not answered at once"));
+            if (!reply.done && (reply.code == openas::error_code::refused || reply.code == openas::error_code::needs_answer)) return refuse(asked, reply.text);
             if (!reply.done) return std::unexpected(std::format("refused ({}): {}", reply.code, reply.text));
             return {};
         }
@@ -255,7 +281,7 @@ private:
         if (!session) {
             const Governance rule = project_->workbench().governance();
             session = std::make_unique<agent::SubjectSession>(project_->studio().held(),
-                                                              agent::SessionOptions{.actor = asked.by, .facts = rule.facts, .changes = rule.changes, .annotations = rule.annotations,
+                                                              agent::SessionOptions{.access = rule.access, .actor = asked.by, .facts = rule.facts, .changes = rule.changes, .annotations = rule.annotations,
                                                                                     .claims = rule.claims, .clock = rule.clock, .presence = rule.presence, .acts = rule.acts,
                                                                                     .wake = books.wake, .role_of = books.role_of});
         }
@@ -272,14 +298,57 @@ private:
         // What is answered later is waited for with the clock held: how long it takes here is not in the picture.
         if (!ended) (void)window.wait([&] { return session->poll(), ended.has_value(); }, answered_within);
         if (!ended) return std::unexpected(std::format("not answered within {}", answered_within));
+        if (*ended != 0 && (code == openas::error_code::refused || code == openas::error_code::needs_answer)) return refuse(asked, text);
         if (*ended != 0) return std::unexpected(std::format("refused ({}): {}", code, text));
         return {};
+    }
+
+    // Left out, and said.
+    std::expected<void, std::string> refuse(const agent::Requested& asked_of, std::string_view why) {
+        refused_ = true;
+        if (say_) say_(std::format("/requests/{} ({}, {}) is left out of this film, which reads and changes only its own copy of the project: {}", asking,
+                                     openas::format(asked_of.by), asked_of.op, why));
+        return {};
+    }
+
+    // A path a request names that does not stay in the copy (the members that name files).
+    static std::string leaves(std::string_view request) {
+        const auto parsed = mlibs::json::Document::parse(request, "request");
+        if (!parsed) return {};
+        for (const std::string_view member : {"file", "path", "out", "dir", "directory", "from", "to", "source"}) {
+            const std::string value = parsed->root()[member].text().value_or("");
+            if (value.empty()) continue;
+            std::string parted = value;
+            std::ranges::replace(parted, '\\', '/');
+            const bool whole = parted.front() == '/' || (parted.size() > 1 && parted[1] == ':');
+            if (whole || std::ranges::any_of(std::views::split(parted, '/'), [](const auto& part) { return std::string_view(part.begin(), part.end()) == ".."; })) return value;
+        }
+        return {};
+    }
+
+    // The window's sessions bounded to the copy: reading and reversible changes, no question to anyone, no agreement
+    // to run what this user has not agreed to.
+    void bound() {
+        namespace control = agent::control;
+        control::Policy policy;
+        policy.mode = control::Mode::dual_user;
+        policy.cap = openas::Cap{openas::Effect::reversible};
+        policy.source = "a film of work";
+        Governance rule = project_->workbench().governance();
+        rule.access = std::make_shared<control::Access>(std::move(policy));
+        rule.levels = nullptr;
+        rule.approvals = nullptr;
+        project_->workbench().govern(rule);
+        project_->studio().share(rule);
+        project_->plugins().agrees_to_nothing();
     }
 
     const Work& work_;
     double work_time_ = 0, clock_ = 0;  // the moment of the work it is at, and the window's clock then
     Scratch scratch_;
     fs::path copy_;
+    std::function<void(std::string_view)> say_;  // (what opening it says: the command's)
+    bool refused_ = false;
     std::unique_ptr<Project> project_;
     std::map<std::string, std::unique_ptr<agent::SubjectSession>> agents_;
 };

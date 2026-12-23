@@ -36,7 +36,7 @@ sources = ["src/native/system/*.cpp"]
 sources = ["src/native/web/*.cpp"]
 
 [dependencies]
-meng.agent     = { path = "../magent", features = ["host"] }
+meng.agent     = { path = "../magent", features = ["host", "documents"] }
 "meng.agent.control" = { path = "../magent/modules/control" }
 openlifa.openas = "0.2.8"
 mlibs.json     = { path = "../../base/json", features = ["reader"] }

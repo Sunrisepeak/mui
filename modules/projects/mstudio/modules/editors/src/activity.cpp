@@ -168,10 +168,31 @@ omui::Element participants(Studio& studio, const Area& area) {
         (void)studio.policy.get();
         (void)studio.state.get();
         (void)studio.governed.get();
+        (void)studio.presented.get();
         std::vector<omui::Element> out;
         out.push_back(omui::button({.id = base + ".stop", .text = words("participants.stop"), .variant = omui::ButtonVariant::danger, .on_activated = [&studio] {
                                        (void)studio.ask(R"({"op":"workbench.stop"})");
                                    }}));
+        // How others' work is shown to the person: their settings, and what of a table of acts is left out.
+        const auto set = [&studio](std::string name) {
+            return [&studio, name = std::move(name)](std::string chosen) {
+                (void)studio.ask(std::format(R"({{"op":"workbench.settings.set","name":{},"value":{}}})", mlibs::json::quote(name), chosen));
+            };
+        };
+        out.push_back(omui::row({.id = base + ".presented", .gap = 8, .align = "center"},
+                                {omui::field({.id = base + ".shown",
+                                              .type = "choice",
+                                              .value = studio.workbench().setting("participants.shown"),
+                                              .values = {"full", "pointer", "marks", "off"},
+                                              .label = words("participants.shown"),
+                                              .on_changed = set("participants.shown")}),
+                                 omui::field({.id = base + ".pace",
+                                              .type = "number",
+                                              .value = studio.workbench().setting("participants.pace"),
+                                              .label = words("participants.pace"),
+                                              .on_changed = set("participants.pace")})}));
+        for (std::size_t index = 0; index < studio.left_out_of_acts().size(); ++index)
+            out.push_back(omui::text({.id = std::format("{}.left_out.{}", base, index), .text = studio.left_out_of_acts()[index], .style = "caption", .color = "danger"}));
         const auto who = data_of(studio.ask(R"({"op":"workbench.participants"})"));
         if (!who) {
             out.push_back(said(words("participants.none"), base + ".none"));

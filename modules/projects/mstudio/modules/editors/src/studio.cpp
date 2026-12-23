@@ -72,6 +72,7 @@ struct Studio::Impl {
     std::optional<meng::agent::DesignState> marked;
     // The domains that draw their moments in vectors, by subject.
     std::map<std::string, Drawer, std::less<>> drawers;
+    ActsLayers acts;  // how others' work is shown (shows_in)
     // The window's runtime (attach), and each plugin view shown: by area, the plugin, its file, the code it was read
     // at and the view running it. The plugins' operations registered as the runtime's verbs, by name.
     omui::Services* services = nullptr;
@@ -208,6 +209,16 @@ Studio::Studio(Workbench& workbench, std::vector<meng::agent::Subject*> domains,
     }
     impl_->rebuild();
     impl_->make_session();
+    // The person's own table of acts is read where it is set, so what is wrong with it is said there.
+    workbench.reads_acts([](std::string_view table) {
+        std::vector<ActsFault> faults;
+        const auto value = omui::parse_json(table);
+        if (!value) return std::vector<ActsFault>{{"", value.error().text(), ""}};
+        omui::Theme theme;
+        if (const auto put = omui::put_acts(theme, *value); !put)
+            for (const omui::ActsProblem& problem : put.error()) faults.push_back({problem.pointer, problem.message, problem.hint});
+        return faults;
+    });
     // What changes the workbench elsewhere (an agent's request on another session) shows here too, and a plugin
     // reloaded (its design edited) at once.
     workbench.on_change([this](std::string_view operation) { refresh(operation); });
@@ -668,6 +679,13 @@ void Studio::Impl::read_states(const std::set<std::string, std::less<>>* only) {
 
 void Studio::refresh(std::string_view operation) { read_again(operation, nullptr); }
 
+void Studio::shows_in(omui::Runtime* runtime, std::filesystem::path project) {
+    impl_->acts.into(runtime, std::move(project));
+    if (impl_->acts.lay(*impl_->workbench)) presented.set(presented.peek() + 1);
+}
+
+const std::vector<std::string>& Studio::left_out_of_acts() const noexcept { return impl_->acts.left_out(); }
+
 void Studio::read_again(std::string_view operation, const std::set<std::string, std::less<>>* only) {
     // The domains' states are read from their sources (a domain's files): not for a change of the workbench alone, or
     // of who points at or has selected what.
@@ -750,8 +768,14 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
                 return omui::Rect{};
             },
             &impl_->came);
+        // Each with its participant's role here: a theme's mark may be a role's.
+        if (rule.roles)
+            for (omui::ParticipantMark& mark : marks)
+                if (const auto actor = openas::parse(mark.participant))
+                    if (const auto role = rule.roles->of(*actor)) mark.role = role->name;
         presence.set(std::move(marks));
     });
+    if (impl_->acts.lay(*impl_->workbench)) presented.set(presented.peek() + 1);
 }
 
 void Studio::follow_changes(omui::Services& services) {

@@ -623,6 +623,7 @@ namespace mstudio {
     void sharing(std::function<std::string()> told);
     [[nodiscard]] std::optional<Unsaved> unsaved() const;
     [[nodiscard]] Personal personal() const;
+    [[nodiscard]] std::string setting(std::string_view name) const;
     void personalize(const Personal& personal);
     [[nodiscard]] meng::agent::Sources& sources() noexcept;
     [[nodiscard]] std::string_view name() const noexcept override;

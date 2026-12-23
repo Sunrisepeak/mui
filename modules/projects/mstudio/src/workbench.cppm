@@ -121,6 +121,8 @@ public:
     // What was laid over the project here — its layout as arranged, the settings set — as it stands now; and put back,
     // as a program does that opens the project again.
     [[nodiscard]] Personal personal() const;
+    // A setting's value as it holds now — the one set, else its default — as JSON; "" where none is declared.
+    [[nodiscard]] std::string setting(std::string_view name) const;
     void personalize(const Personal& personal);
     // The layout as a design's sources: `studio.workbench.xdef.json`.
     [[nodiscard]] meng::agent::Sources& sources() noexcept;

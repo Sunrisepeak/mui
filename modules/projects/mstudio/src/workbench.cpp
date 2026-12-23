@@ -357,6 +357,12 @@ std::optional<Unsaved> Workbench::unsaved() const {
     return impl_->keeping->unsaved ? impl_->keeping->unsaved() : Unsaved{};
 }
 
+std::string Workbench::setting(std::string_view name) const {
+    for (const Declared& one : impl_->declared_settings())
+        if (one.name == name) return one.value;
+    return {};
+}
+
 Personal Workbench::personal() const {
     Personal out = personal_of(impl_->project, impl_->layout);
     out.settings = impl_->settings;

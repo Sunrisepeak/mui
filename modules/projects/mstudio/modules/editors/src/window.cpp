@@ -194,8 +194,9 @@ omui::Element window(Studio& studio) {
                                                                                        status_bar(studio)});
 }
 
-void attach(Studio& studio, omui::Runtime& runtime) {
+void attach(Studio& studio, omui::Runtime& runtime, const std::filesystem::path& project) {
     studio.serve(runtime);  // the workbench, the domains and the active plugins' subjects, to its agents
+    studio.shows_in(&runtime, project);
     // The agents are governed here: the runtime's access, a level for all (open in development, else edit) and one
     // an agent, what waits for the person, and the books every session shares.
     auto& books = runtime.kernel_books();
@@ -233,6 +234,7 @@ void attach(Studio& studio, omui::Runtime& runtime) {
 }
 
 void detach(Studio& studio, omui::Runtime& runtime) {
+    studio.shows_in(nullptr);
     studio.unserve();
     runtime.kernel_books().wake = nullptr;
     runtime.kernel_books().role_of = nullptr;

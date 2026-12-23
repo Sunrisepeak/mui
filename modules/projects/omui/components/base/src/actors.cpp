@@ -498,6 +498,7 @@ void mark(const Services& services, std::vector<AgentPresenceState>& states, std
     std::erase_if(marks, [&](const ParticipantMark& one) { return one.participant == services.window_person(); });
     for (AgentPresenceState& state : states) {
         state.hue = static_cast<std::size_t>(std::ranges::find(came, state.actor) - came.begin());
+        state.role = services.role_of(state.actor);
         for (const ParticipantMark& one : marks)
             if (one.participant == state.actor) state.marks.push_back(one);
         auto pointer = std::ranges::find(state.marks, MarkKind::pointer, &ParticipantMark::kind);
@@ -509,6 +510,7 @@ void mark(const Services& services, std::vector<AgentPresenceState>& states, std
         if (pointer != state.marks.end() && state.now) pointer->doing = state.now->action;
         if (pointer != state.marks.end()) pointer->framed = framed(state.marks, *pointer);
         name_one(state.marks, [](const ParticipantMark&) { return true; });
+        for (ParticipantMark& one : state.marks) one.role = state.role;
     }
 }
 
@@ -1027,7 +1029,7 @@ void AgentPresence::paint(PaintContext& ctx) const {
         // Acting by calls alone, or said by a note to be at a node: there.
         if (!pointed && (!known || !known->pointer) && one.now && !one.now->bounds.empty()) pointed = meng::agent::Pointed{.target = {"ui", one.now->path}, .place = {}, .time = {}, .doing = {}}, since = one.now->at;
         shown.acts.point(pointed, since);
-        seen[index] = &shown.acts.at(now, {.theme = &ctx.theme, .participant = one.actor, .role = {}, .level = rank < followed ? level : std::max(level, ActsLevel::pointer), .pace = props.pace}, where);
+        seen[index] = &shown.acts.at(now, {.theme = &ctx.theme, .participant = one.actor, .role = one.role, .level = rank < followed ? level : std::max(level, ActsLevel::pointer), .pace = props.pace}, where);
         moving = moving || seen[index]->moving;
         again = std::min({again, seen[index]->next, seen[index]->goes_on ? now + 1.0 / 60 : again});
     }

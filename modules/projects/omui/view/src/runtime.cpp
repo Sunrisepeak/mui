@@ -1449,6 +1449,12 @@ meng::agent::Acts* Runtime::acts() const noexcept { return impl_->kernel_books.a
 std::vector<Rect> Runtime::foreseen(std::uint64_t act) const { return impl_->kernel_books.foreseen ? impl_->kernel_books.foreseen(act) : std::vector<Rect>{}; }
 bool Runtime::less_motion() const { return impl_->reduce_motion || impl_->motion_now() != MotionLevel::full; }
 std::string_view Runtime::window_person() const noexcept { return impl_->kernel_books.person; }
+std::string Runtime::role_of(std::string_view participant) const {
+    if (!impl_->kernel_books.role_of) return {};
+    const auto actor = openas::parse(participant);
+    const auto role = actor ? impl_->kernel_books.role_of(*actor) : nullptr;
+    return role ? role->name : std::string{};
+}
 
 void Runtime::follow_presence(NodeId node, bool follow) {
     Impl& d = *impl_;

@@ -187,6 +187,33 @@ static UTest cases{"ui.base.acts_layer", [] {
         expect(place_shown(rt, {"ui", "main/extra"}) == there);
     };
 
+    "a role's own motions and marks are those of whoever has it here"_test = [] {
+        Page page("full");
+        Runtime& rt = page.h.runtime();
+        rt.kernel_books().role_of = [](const openas::Actor& actor) {
+            return actor.id == "ada" ? std::make_shared<const meng::agent::Role>(meng::agent::Role{.name = "reviewer"}) : nullptr;
+        };
+        Theme theme = rt.theme();
+        const auto put = put_acts(theme, *parse_json(R"({"set@reviewer": {"pieces": ["underline"]}, "set": {"pieces": ["frame"]}})"));
+        expect(fatal(put.has_value()));
+        rt.set_theme(theme);
+        // What of an act is drawn for one participant, a moment after it was done: its box.
+        const auto drawn = [&](std::string_view who) {
+            page.act(std::string(who), ActKind::set, "main/actions/save", [] {});
+            page.h.advance(seconds(0.9));
+            const auto vectors = page.h.svg();
+            const std::string text = vectors ? vectors->svg : std::string();
+            const std::size_t at = text.find(std::format(R"(data-part="act" data-id="{}|)", who));
+            return at == std::string::npos ? std::string() : text.substr(at, text.find('>', at) - at);
+        };
+        const auto states = agent_presence_states(rt);
+        const std::string ada = drawn("agent:ada"), bo = drawn("agent:bo");
+        expect(!ada.empty() && !bo.empty()) << ada << " | " << bo;
+        expect(ada.substr(ada.find("|")) != bo.substr(bo.find("|"))) << ada << " | " << bo;
+        for (const AgentPresenceState& one : agent_presence_states(rt)) expect(one.role == (one.actor == "agent:ada" ? "reviewer" : "")) << one.actor << one.role;
+        (void)states;
+    };
+
     "where a person wants less motion, everyone is marked and nothing moves"_test = [] {
         Page less("full");
         less.h.runtime().set_reduce_motion(true);

@@ -509,6 +509,9 @@ public:
     [[nodiscard]] virtual std::vector<Rect> foreseen(std::uint64_t act) const { return (void)act, std::vector<Rect>{}; }
     // The person at this window as the books name them, where an application said ("": only the devices' own name).
     [[nodiscard]] virtual std::string_view window_person() const noexcept { return {}; }
+    // The role a participant has here (role@1), as the application that governs them gave it: a theme's marks and motions
+    // may be a role's ("": none).
+    [[nodiscard]] virtual std::string role_of(std::string_view participant) const { return (void)participant, std::string{}; }
     virtual void follow_presence(NodeId node, bool follow) { (void)node, (void)follow; }
     // A node pointed out over the frame by another — the one an action's
     // record acted on, its record hovered — outlined until another is

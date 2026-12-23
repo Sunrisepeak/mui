@@ -118,6 +118,7 @@ struct PresenceStep {
 };
 struct AgentPresenceState {
     std::string                  actor;  // empty: none of these actors is here
+    std::string                  role;   // the role they have here ("": none)
     std::optional<PresenceStep>  now;
     std::vector<PresenceStep>    trail;
     bool                         asking = false;  // its last request waits for the person's answer

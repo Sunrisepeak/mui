@@ -48,7 +48,7 @@ mlibs.pipeline = { path = "../../../base/pipeline" }
 # islands' pixels encoded as PNG.
 mrender.vector = { path = "../../mrender/vector" }
 mlibs.image    = { path = "../../../base/image" }
-mcpplibs.os      = "0.4.21"
+mcpplibs.os      = "0.4.22"
 
 # The files of tests/agent/ are one program, run a file at a time: one link of the closure for all of them.
 [test]
@@ -58,8 +58,6 @@ programs = "directory"
 mlibs.text.harfbuzz = { path = "../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)
 # Tests are mtest's (D-147).
 mcpplibs.mtest = "0.11.7"
-# contract_test: the agent contract's suite on the interface as a subject (D-174).
-meng.agent.cts = { path = "../../magent/modules/cts" }
-# state_test, contract_test: pages of the official components (text_box, toggle, slider).
-omui.ui.base = { path = "../components/base" }
+# What a page of the official components is needed for (the contract's suite on the interface, claims, state,
+# several participants at once) is tested where those components are: ../components/base/tests/agent.
 mlibs.cts = { path = "../../../base/cts" }

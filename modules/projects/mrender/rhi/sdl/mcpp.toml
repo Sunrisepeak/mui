@@ -42,4 +42,4 @@ mrender.particle.gpu = { path = "../../particle/gpu", features = ["cts"] }  # it
 mrender.film = { path = "../../film", features = ["cts"] }                  # … and the film's
 mrender.graph = { path = "../../graph" }
 mlibs.image = { path = "../../../../base/image" }
-mcpplibs.os     = "0.4.21"
+mcpplibs.os     = "0.4.22"

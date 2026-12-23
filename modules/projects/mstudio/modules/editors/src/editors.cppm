@@ -550,6 +550,9 @@ void make_commands(Studio& studio);
 [[nodiscard]] bool holds(std::string_view node, std::string_view address);
 // An area's state with one member set to a JSON value ("" taken out), its others kept (timeline.cpp).
 [[nodiscard]] std::string state_with(std::string_view state, std::string_view member, std::string_view json);
+// A place of a source shown (`src/stage.ts:41`), its line marked: in the source area there is, else one opened at the
+// window's foot (timeline.cpp).
+void show_place(Studio& studio, std::string_view subject, std::string_view place);
 // Several requests as one edit, in order: a transaction where there are more than one, taken back whole where one is
 // refused (views.cpp). The last one's answer, or the refusal's.
 Studio::Reply together(Studio& studio, std::span<const std::string> requests);

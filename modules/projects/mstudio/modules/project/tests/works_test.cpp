@@ -264,6 +264,57 @@ UTest cases{"mstudio.project.works", [] {
         expect(!open.studio().ask(R"({"op":"work.film","cut":"first","out":"../outside.webm"})").done);
     };
 
+    "a record and a cut of it open in the window as any design does: among the project's, an act with its values, who acted when, the cut's picture"_test = [] {
+        const Worked work = worked("works-window");
+        const auto stand = std::make_shared<Stand>();
+        auto opened = mstudio::Project::open(
+            {.directory = work.directory,
+             .domains = {mstudio::animation({}, [stand](const fs::path& project) -> mstudio::TimelinePictures { return mstudio::work::pictures(project, stand_ins(stand)); }), mstudio::works(stand_ins(stand))},
+             .record = false});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        mstudio::Project& project = **opened;
+        mstudio::editors::Studio& studio = project.studio();
+        omui::Headless window{[] {
+            omui::HeadlessOptions options;
+            options.size = {1280, 800};
+            return options;
+        }()};
+        project.attach(window.runtime());
+        window.mount("main", mstudio::editors::window(studio));
+        window.settle();
+        (void)studio.ask(std::format(R"({{"op":"work.cut","record":"{}","name":"first"}})", work.record));
+        project.workbench().plugins().poll();
+        studio.refresh();
+        for (const std::string_view request : {R"({"op":"workbench.area.open","editor":"timeline","beside":"preview","side":"bottom","id":"when"})",
+                                               R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"what"})"})
+            expect(studio.ask(request).done) << request;
+        window.settle();
+        const auto designs = studio.designs();
+        expect(std::ranges::contains(designs, "work") && std::ranges::contains(designs, "timeline")) << designs.size();
+
+        // The record: a row for each who acted, and one act's values where any node's are.
+        expect(studio.show("work", work.record).done);
+        expect(studio.ask(std::format(R"({{"op":"select","subject":"work","at":["{}/agent:ada/#2"]}})", work.record)).done);
+        window.settle();
+        const std::string rows = window.text("timeline.when.tracks", "rows");
+        expect(rows.contains("agent:ada") && rows.contains("person:you")) << rows;
+        expect(window.text("properties.what.at") == "#2" && window.bounds("properties.what.intent").width > 0) << window.text("properties.what.at");
+        expect(window.save_png(temp_dir() / "record.png").has_value());
+
+        // Its cut: a timeline as any other, its picture the work's, drawn elsewhere and here a moment later.
+        expect(studio.show("timeline", "first").done);
+        for (int turn = 0; turn < 4; ++turn) {
+            project.workbench().plugins().poll();
+            studio.refresh();
+            window.settle();
+        }
+        expect(std::ranges::contains(stand->asked, "mstudio.work.still")) << stand->asked.size();
+        const auto shown = studio.ask(R"({"op":"preview","subject":"timeline","at":"first","time":0})");
+        expect(shown.done && shown.data.contains(R"("width":64)")) << shown.text << shown.data.substr(0, 200);
+        expect(window.save_png(temp_dir() / "cut.png").has_value());
+        project.detach(window.runtime());
+    };
+
     "a cut's picture: blank until it is drawn, one asked at a time, the latest moment next; a timeline of no work is not its to draw"_test = [] {
         const Worked work = worked("works-picture");
         const auto stand = std::make_shared<Stand>();

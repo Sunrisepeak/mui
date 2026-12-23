@@ -12,8 +12,8 @@ A UI framework in which one semantic tree drives pixels, strong motion, accessib
 |---|---|---|
 | 一棵语义树驱动像素、无障碍、Agent 与测试，它们不会不一致 | 稳定 | [semantic_test](semantic/tests/semantic_test.cpp)、[sdl3_test](host/sdl3/tests/sdl3/sdl3_test.cpp) |
 | Agent 原生：事务、撤销、预演、区域像素与授权（openas）内建在协议里，开发与发布分级 | 稳定 | [agent_session_test](agent/tests/agent/agent_session_test.cpp) |
-| 强动画而组件不写动画：任何状态变化都能变形（按节点、语义或字形匹配），可打断、可减弱，任意时刻可采样 | 稳定 | [motion_test](view/tests/view/motion_test.cpp)、[component_motion_sweep_test](host/headless/tests/component_motion_sweep_test.cpp) |
-| 无头像素在各平台与 Web 上逐字节一致 | 稳定 | [headless_test](host/headless/tests/headless_test.cpp)、[Web 的 drawing_test](host/web/tests/drawing_test.cpp) |
+| 强动画而组件不写动画：任何状态变化都能变形（按节点、语义或字形匹配），可打断、可减弱，任意时刻可采样 | 稳定 | [motion_test](view/tests/view/motion_test.cpp)、[component_motion_sweep_test](viewdoc/tests/component_motion_sweep_test.cpp) |
+| 无头像素在各平台与 Web 上逐字节一致 | 稳定 | [headless_test](components/base/tests/headless_test.cpp)、[Web 的 drawing_test](host/web/tests/drawing_test.cpp) |
 | 一棵树多种渲染：窗口、终端字符格、页面自己的 HTML，Markdown 可无损读回 | 稳定 | [终端宿主](host/terminal/README.md)、[ui.markdown](components/markdown/README.md) |
 
 ## 开始

@@ -188,139 +188,139 @@ omui::Element timeline(Studio& studio, const Area& area) {
                                           .set("holds", mark.kind == omui::MarkKind::claim));
                  }
 
-             // The moment, its own region over the areas' states: moved, it and the playhead are drawn again alone.
-             out.push_back(omui::dynamic([&studio, area_id, document, domain, base, length, rate, kept, rows = std::move(rows), spans = std::move(spans),
-                                          markers = std::move(markers), others = std::move(others), chosen = std::move(chosen)] {
+             // The moment: what the previews of the document show, while one plays the one it is at. The words, the slider and
+             // the playhead follow it; the clips are not made again for it.
+             const omui::Computed<double> moment = omui::computed([&studio, area_id, document, domain] {
                  (void)studio.states.get();
                  const auto& played = studio.running.get();
-                 const double moment = played && played->subject == domain && shows(played->document, document) && !played->player.expired() ? played->time : moment_of(studio, domain, document, area_id);
-                 // Moved, every preview of the document follows, and this area keeps it (each area's state, the request an
-                 // agent sends).
-                 const auto seek = [&studio, area_id, document, domain](double time) {
-                     for (const Area* each : areas_of(studio.workbench().layout()))
-                         if (each->id == area_id || previews(studio, *each, domain, document))
-                             (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::quote::json(each->id),
-                                                          state_with(each->state, "time", std::format("{}", time))));
+                 return played && played->subject == domain && shows(played->document, document) && !played->player.expired() ? played->time : moment_of(studio, domain, document, area_id);
+             });
+             // Moved, every preview of the document follows, and this area keeps it (each area's state, the request an
+             // agent sends).
+             const auto seek = [&studio, area_id, document, domain](double time) {
+                 for (const Area* each : areas_of(studio.workbench().layout()))
+                     if (each->id == area_id || previews(studio, *each, domain, document))
+                         (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::quote::json(each->id),
+                                                      state_with(each->state, "time", std::format("{}", time))));
+             };
+             // A gesture made: its requests sent as one edit, what it held let go.
+             const auto made = [&studio, domain, kept](const std::vector<std::string>& requests) {
+                 if (!requests.empty())
+                     if (const Studio::Reply reply = together(studio, requests); !reply.done && !reply.later) studio.say(reply.text.empty() ? reply.code : reply.text);
+                 for (const std::string& address : std::exchange(kept->held, {}))
+                     (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(address)));
+             };
+             const auto span_of = [kept](std::string_view id) -> const Sends* {
+                 const auto found = kept->spans.find(id);
+                 return found == kept->spans.end() ? nullptr : &found->second;
+             };
+             // One span's beginning or end dragged to a time, by the request `of` names: `lasting`, its new length.
+             const auto edge = [made, span_of](std::string Sends::* of, bool lasting) {
+                 return [made, span_of, of, lasting](std::string id, double time) {
+                     std::vector<std::string> requests;
+                     if (const Sends* span = span_of(id))
+                         if (auto request = with(span->*of, lasting ? time - span->start : time)) requests.push_back(std::move(*request));
+                     made(requests);
                  };
-                 // A gesture made: its requests sent as one edit, what it held let go.
-                 const auto made = [&studio, domain, kept](const std::vector<std::string>& requests) {
-                     if (!requests.empty())
-                         if (const Studio::Reply reply = together(studio, requests); !reply.done && !reply.later) studio.say(reply.text.empty() ? reply.code : reply.text);
-                     for (const std::string& address : std::exchange(kept->held, {}))
-                         (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(address)));
-                 };
-                 const auto span_of = [kept](std::string_view id) -> const Sends* {
-                     const auto found = kept->spans.find(id);
-                     return found == kept->spans.end() ? nullptr : &found->second;
-                 };
-                 // One span's beginning or end dragged to a time, by the request `of` names: `lasting`, its new length.
-                 const auto edge = [made, span_of](std::string Sends::* of, bool lasting) {
-                     return [made, span_of, of, lasting](std::string id, double time) {
+             };
+             out.push_back(omui::row(
+                 {.gap = measures::gap, .align = "center"},
+                 {omui::text({.id = base + ".at", .text = omui::derive([moment] { return std::format("{:.2f} s", moment.get()); }), .style = "caption"}),
+                  omui::slider({.id = base + ".moment",
+                                .label = words("timeline.moment", omui::Value{}.set("of", document)),
+                                .max = std::max(length, 0.001),
+                                .min = 0.0,
+                                .step = 1.0 / std::max(rate, 1.0),
+                                .value = moment,
+                                .on_changed = seek,
+                                .grow = 1})}));
+             const bool none = spans.empty();
+             out.push_back(omui::tracks({
+                 .id = base + ".tracks",
+                 .label = words("timeline.label"),
+                 .markers = omui::Value(std::move(markers)),
+                 .others = omui::Value(std::move(others)),
+                 .rate = rate,
+                 .row_height = double{measures::row},
+                 .rows = omui::Value(std::move(rows)),
+                 .selected = omui::Value(std::move(chosen)),
+                 .spans = omui::Value(std::move(spans)),
+                 .time = moment,
+                 .on_begun = edge(&Sends::starts, false),
+                 // A drag under way holds what it drags: an agent's write there waits until the hand lets go.
+                 .on_changing =
+                     [&studio, domain, kept](std::string item, std::string) {
+                         std::vector<std::string> taken{item};
+                         if (const std::vector<std::string> chosen = omui::untracked([&] { return studio.chosen(domain); }); std::ranges::contains(chosen, item))
+                             for (const std::string& address : chosen)
+                                 if (kept->spans.contains(address)) taken.push_back(address);
+                         for (const std::string& address : taken)
+                             if (kept->held.insert(address).second)
+                                 (void)studio.ask(std::format(R"({{"op":"claim","subject":{},"at":{},"intent":"moving it","seconds":{}}})", mlibs::quote::json(domain),
+                                                              mlibs::quote::json(address), meng::agent::Claims::gesture_seconds));
+                     },
+                 .on_ended = edge(&Sends::write, true),
+                 // The pointer over a span is the person's pointer at it (`point`), for the others to see.
+                 .on_hovered =
+                     [&studio, domain](std::string id) {
+                         (void)studio.ask(id.empty() ? std::string(R"({"op":"point"})")
+                                                     : std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(id)));
+                     },
+                 .on_moved =
+                     [made, span_of](omui::Value items) {
+                         std::vector<std::pair<double, std::string>> moves;  // where each was, and its request
+                         double toward = 0;
+                         if (const omui::Value::List* list = items.list())
+                             for (const omui::Value& item : *list) {
+                                 const std::string id = text_of(item, "id"), row = text_of(item, "row");
+                                 const Sends* span = span_of(id);
+                                 const omui::Value* start = item.get("start");
+                                 if (!span || !start) continue;
+                                 const double to = start->as_double();
+                                 if (auto request = with(span->moves, to, row.empty() || row == id ? std::string_view(span->row) : std::string_view(row)))
+                                     moves.emplace_back(span->start, std::move(*request));
+                                 toward += to - span->start;
+                             }
+                         // The one in front goes first, so that none meets another not yet moved.
+                         std::ranges::sort(moves);
+                         if (toward > 0) std::ranges::reverse(moves);
                          std::vector<std::string> requests;
-                         if (const Sends* span = span_of(id))
-                             if (auto request = with(span->*of, lasting ? time - span->start : time)) requests.push_back(std::move(*request));
+                         for (auto& [start, request] : moves) requests.push_back(std::move(request));
                          made(requests);
-                     };
-                 };
-                 std::vector<omui::Element> drawn{omui::row(
-                     {.gap = measures::gap, .align = "center"},
-                     {omui::text({.id = base + ".at", .text = std::format("{:.2f} s", moment), .style = "caption"}),
-                      omui::slider({.id = base + ".moment",
-                                    .label = words("timeline.moment", omui::Value{}.set("of", document)),
-                                    .max = std::max(length, 0.001),
-                                    .min = 0.0,
-                                    .step = 1.0 / std::max(rate, 1.0),
-                                    .value = moment,
-                                    .on_changed = seek,
-                                    .grow = 1})})};
-                 drawn.push_back(omui::tracks({
-                     .id = base + ".tracks",
-                     .label = words("timeline.label"),
-                     .markers = omui::Value(markers),
-                     .others = omui::Value(others),
-                     .rate = rate,
-                     .row_height = double{measures::row},
-                     .rows = omui::Value(rows),
-                     .selected = omui::Value(chosen),
-                     .spans = omui::Value(spans),
-                     .time = moment,
-                     .on_begun = edge(&Sends::starts, false),
-                     // A drag under way holds what it drags: an agent's write there waits until the hand lets go.
-                     .on_changing =
-                         [&studio, domain, kept](std::string item, std::string) {
-                             std::vector<std::string> taken{item};
-                             if (const std::vector<std::string> chosen = omui::untracked([&] { return studio.chosen(domain); }); std::ranges::contains(chosen, item))
-                                 for (const std::string& address : chosen)
-                                     if (kept->spans.contains(address)) taken.push_back(address);
-                             for (const std::string& address : taken)
-                                 if (kept->held.insert(address).second)
-                                     (void)studio.ask(std::format(R"({{"op":"claim","subject":{},"at":{},"intent":"moving it","seconds":{}}})", mlibs::quote::json(domain),
-                                                                  mlibs::quote::json(address), meng::agent::Claims::gesture_seconds));
-                         },
-                     .on_ended = edge(&Sends::write, true),
-                     // The pointer over a span is the person's pointer at it (`point`), for the others to see.
-                     .on_hovered =
-                         [&studio, domain](std::string id) {
-                             (void)studio.ask(id.empty() ? std::string(R"({"op":"point"})")
-                                                         : std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(id)));
-                         },
-                     .on_moved =
-                         [made, span_of](omui::Value items) {
-                             std::vector<std::pair<double, std::string>> moves;  // where each was, and its request
-                             double toward = 0;
-                             if (const omui::Value::List* list = items.list())
-                                 for (const omui::Value& item : *list) {
-                                     const std::string id = text_of(item, "id"), row = text_of(item, "row");
-                                     const Sends* span = span_of(id);
-                                     const omui::Value* start = item.get("start");
-                                     if (!span || !start) continue;
-                                     const double to = start->as_double();
-                                     if (auto request = with(span->moves, to, row.empty() || row == id ? std::string_view(span->row) : std::string_view(row)))
-                                         moves.emplace_back(span->start, std::move(*request));
-                                     toward += to - span->start;
-                                 }
-                             // The one in front goes first, so that none meets another not yet moved.
-                             std::ranges::sort(moves);
-                             if (toward > 0) std::ranges::reverse(moves);
-                             std::vector<std::string> requests;
-                             for (auto& [start, request] : moves) requests.push_back(std::move(request));
-                             made(requests);
-                         },
-                     .on_removed =
-                         [made, span_of](bool close, omui::Value items) {
-                             std::vector<std::pair<double, std::string>> taken;
-                             if (const omui::Value::List* list = items.list())
-                                 for (const omui::Value& id : *list)
-                                     if (const Sends* span = span_of(id.as_string()))
-                                         if (auto request = with(close ? span->closes : span->removes)) taken.emplace_back(span->start, std::move(*request));
-                             // The later ones first: a gap closed moves only what comes after it.
-                             std::ranges::sort(taken, std::greater<>{});
-                             std::vector<std::string> requests;
-                             for (auto& [start, request] : taken) requests.push_back(std::move(request));
-                             made(requests);
-                         },
-                     .on_selected =
-                         [&studio, domain](omui::Value items) {
-                             std::string addresses;
-                             if (const omui::Value::List* list = items.list())
-                                 for (const omui::Value& id : *list) addresses += std::format("{}{}", addresses.empty() ? "" : ",", mlibs::quote::json(id.as_string()));
-                             (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::quote::json(domain), addresses));
-                         },
-                     .on_sought = seek,
-                     .on_split =
-                         [made, span_of](omui::Value items, double time) {
-                             std::vector<std::string> requests;
-                             if (const omui::Value::List* list = items.list())
-                                 for (const omui::Value& id : *list)
-                                     if (const Sends* span = span_of(id.as_string()))
-                                         if (auto request = with(span->splits, time)) requests.push_back(std::move(*request));
-                             made(requests);
-                         },
-                     .on_stretched = edge(&Sends::stretches, true),
-                 }));
-                 if (spans.empty()) drawn.push_back(say(words("timeline.empty", omui::Value{}.set("of", document)), base + ".empty"));
-                 return drawn;
+                     },
+                 .on_removed =
+                     [made, span_of](bool close, omui::Value items) {
+                         std::vector<std::pair<double, std::string>> taken;
+                         if (const omui::Value::List* list = items.list())
+                             for (const omui::Value& id : *list)
+                                 if (const Sends* span = span_of(id.as_string()))
+                                     if (auto request = with(close ? span->closes : span->removes)) taken.emplace_back(span->start, std::move(*request));
+                         // The later ones first: a gap closed moves only what comes after it.
+                         std::ranges::sort(taken, std::greater<>{});
+                         std::vector<std::string> requests;
+                         for (auto& [start, request] : taken) requests.push_back(std::move(request));
+                         made(requests);
+                     },
+                 .on_selected =
+                     [&studio, domain](omui::Value items) {
+                         std::string addresses;
+                         if (const omui::Value::List* list = items.list())
+                             for (const omui::Value& id : *list) addresses += std::format("{}{}", addresses.empty() ? "" : ",", mlibs::quote::json(id.as_string()));
+                         (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::quote::json(domain), addresses));
+                     },
+                 .on_sought = seek,
+                 .on_split =
+                     [made, span_of](omui::Value items, double time) {
+                         std::vector<std::string> requests;
+                         if (const omui::Value::List* list = items.list())
+                             for (const omui::Value& id : *list)
+                                 if (const Sends* span = span_of(id.as_string()))
+                                     if (auto request = with(span->splits, time)) requests.push_back(std::move(*request));
+                         made(requests);
+                     },
+                 .on_stretched = edge(&Sends::stretches, true),
              }));
+             if (none) out.push_back(say(words("timeline.empty", omui::Value{}.set("of", document)), base + ".empty"));
              return out;
          })})});
 }
@@ -399,14 +399,40 @@ omui::Element operations(Studio& studio, const Area& area) {
 // The designed domain's sources, one at a time: the one the area names, else the one the selected node is written in,
 // else the first. Changed — by anyone — the lines that are others are marked in that one's colour and scrolled to, for a
 // moment; so is the line a node is written on when the person selects it.
+namespace {
+
+// The line of a source an area's state asks for (0 none).
+std::int64_t line_in(std::string_view state) {
+    const auto read = mlibs::json::Document::parse(state.empty() ? std::string_view("{}") : state, "state");
+    return read ? read->root()["line"].integer().value_or(0) : 0;
+}
+
+}  // namespace
+
+void show_place(Studio& studio, std::string_view subject, std::string_view place) {
+    const std::size_t colon = place.rfind(':');
+    const std::string file(place.substr(0, colon)), line(colon == std::string_view::npos ? std::string_view("0") : place.substr(colon + 1));
+    const std::string what = std::format(R"("editor":"source","of":{},"subject":{})", mlibs::quote::json(file), mlibs::quote::json(subject));
+    std::string id;
+    for (const Area* each : areas_of(studio.workbench().layout()))
+        if (id.empty() && each->editor == "source") id = each->id;
+    const Studio::Reply reply = id.empty() ? studio.ask(std::format(R"({{"op":"workbench.area.open",{},"side":"bottom"}})", what))
+                                           : studio.ask(std::format(R"({{"op":"workbench.area.switch","area":{},{}}})", mlibs::quote::json(id), what));
+    if (!reply.done) return;
+    if (id.empty())
+        if (const auto opened = mlibs::json::Document::parse(reply.data, "opened")) id = opened->root()["area"].text().value_or("");
+    (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{{"line":{}}}}})", mlibs::quote::json(id), line));
+    (void)studio.ask(std::format(R"({{"op":"workbench.area.show","area":{}}})", mlibs::quote::json(id)));
+}
+
 omui::Element source(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;
     const std::string base = "source." + id_of(area_id);
-    // What was last shown, to tell where it is another now; the lines marked.
+    // What was last shown, to tell where it is another now; the lines marked. `line`: the one the area was asked for.
     struct Shown {
         std::string name, text, selected;
         std::uint64_t seen = 0, marking = 0;
-        std::int64_t from = 0, to = 0, hue = -1;
+        std::int64_t from = 0, to = 0, hue = -1, line = 0;
     };
     auto shown = std::make_shared<Shown>();
     auto unmarked = omui::signal<std::uint64_t>(0);
@@ -440,6 +466,9 @@ omui::Element source(Studio& studio, const Area& area) {
         if (shown->name == name && shown->text != chosen->second) {
             const meng::agent::LineChange change = meng::agent::changed_lines(shown->text, chosen->second);
             mark(change.line, change.line + static_cast<std::size_t>(std::ranges::count(change.after, '\n')), studio.hue_since(shown->seen));
+        } else if (const std::int64_t asked = line_in(area.state); asked > 0 && (shown->line != asked || shown->name != name)) {
+            mark(static_cast<std::size_t>(asked), static_cast<std::size_t>(asked), -1);
+            shown->line = asked;
         } else if (place && place->path == name && (shown->selected != selected || shown->name != name)) {
             mark(place->line, place->line, -1);
         }

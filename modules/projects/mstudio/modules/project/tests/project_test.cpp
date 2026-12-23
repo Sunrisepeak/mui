@@ -65,7 +65,8 @@ UTest cases{"mstudio.project", [] {
                            "[package.metadata.openmui.entries]\nfilm = \"src/film.ts\"\n");
         write("src/film.ts", "import { film } from \"meng/video\";\nimport { greet } from \"./shots/greet.ts\";\nexport default film({ size: [64, 32], fps: 30, cut: [{ animation: greet }] });\n");
         write("src/shots/greet.ts", "import { animation } from \"hanim\";\nconst shade = \"#ff0000\";\n"
-                                    "export const wave = animation({ size: [64, 32], objects: [{ id: \"dot\", shape: { circle: 8 }, fill: shade, at: [32, 16] }], program: { do: \"wait\", duration: 1 } });\n"
+                                    "const across = (x: number): [number, number] => [x, 16];\n"
+                                    "export const wave = animation({ size: [64, 32], objects: [{ id: \"dot\", shape: { circle: 8 }, fill: shade, at: across(32) }], program: { do: \"wait\", duration: 1 } });\n"
                                     "export const greet = animation({ version: 1, size: [64, 32], background: \"#ffffff\",\n"
                                     "  objects: [{ id: \"dot\", shape: { circle: 8 }, fill: shade, at: [32, 16] }],\n"
                                     "  program: { do: \"sequence\", items: [{ do: \"wait\", duration: 1 }, { do: \"fade_out\", object: \"dot\", duration: 1 }] } });\n");
@@ -99,6 +100,18 @@ UTest cases{"mstudio.project", [] {
         window.settle();
         expect(window.text("workbench.told") == "1 other value changed with it") << window.text("workbench.told");
         expect(studio.told.peek().more == "src/shots/greet.ts#wave /objects/0/fill") << studio.told.peek().more;
+        // What code computes is said where the value is, and leads to the line that does.
+        expect(studio.ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"what"})").done);
+        expect(studio.ask(R"({"op":"select","subject":"document","at":["src/shots/greet.ts#wave/objects/dot"]})").done);
+        window.settle();
+        expect(window.bounds("properties.what.fill.code").width == 0 && window.click("properties.what.at.code"));
+        window.settle();
+        const auto areas = mstudio::areas_of((*opened)->workbench().layout());
+        const auto code = std::ranges::find(areas, "source", &mstudio::Area::editor);
+        expect(fatal(code != areas.end()));
+        expect((*code)->of == "src/shots/greet.ts" && (*code)->state.contains("\"line\":3")) << (*code)->of << (*code)->state;
+        expect(window.text("source." + (*code)->id + ".text").contains("const across")) << window.text("source." + (*code)->id + ".name");
+        expect(window.save_png(temp_dir() / "computed.png").has_value());
         // An import nobody offers: said where the project is looked at.
         write("src/film.ts", "import { film } from \"meng/vidéo\";\nexport default film({});\n");
         studio.refresh();

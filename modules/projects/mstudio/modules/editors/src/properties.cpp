@@ -105,11 +105,16 @@ omui::Element properties(Studio& studio, const Area& area) {
                                           }};
                  for (const auto& word : property["values"].items())
                      if (auto text = word.text()) field.values.push_back(*text);
-                 // Its name at the left, its field beside it: a column of names a person runs down.
+                 // Its name at the left, its field beside it: a column of names a person runs down. One that code computes
+                 // says so, and leads there.
+                 const std::string computed = property["computed"].text().value_or("");
                  out.push_back(omui::row({.gap = measures::gap, .align = "center"},
                                          {origin_of(studio, changed, name, std::format("properties.{}.{}.by", id_of(area_id), name)),
                                           omui::box({.width = mlibs::layout::pct(32), .shrink = 0.0f}, {omui::text({.text = name, .style = "caption", .color = "text_muted", .max_lines = 1})}),
-                                          omui::box({.min_width = 0, .grow = 1}, {omui::field(std::move(field))})}));
+                                          omui::box({.min_width = 0, .grow = 1}, {omui::field(std::move(field))}),
+                                          computed.empty() ? omui::box()
+                                                           : tool(std::format("properties.{}.{}.code", id_of(area_id), name), "code", spoken("properties.computed", {{"at", computed}}),
+                                                                  [&studio, domain, computed] { show_place(studio, domain, computed); })}));
              }
              if (out.size() == 1) say(words("properties.no_properties", omui::Value{}.set("at", at)), "no-properties");
              return out;

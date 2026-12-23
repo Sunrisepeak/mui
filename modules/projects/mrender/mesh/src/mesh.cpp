@@ -74,15 +74,11 @@ int clipped(Polygon& polygon, int count) noexcept {
     return count;
 }
 
-// Linear light to an sRGB byte, by a table made once with mlibs.math's own powers (a platform's `pow` differs).
+// Linear light to an sRGB byte, by a table of mlibs.math's display curve.
 std::uint8_t encoded(float linear) noexcept {
     static const std::array<std::uint8_t, 4096> table = [] {
         std::array<std::uint8_t, 4096> made{};
-        for (std::size_t index = 0; index < made.size(); ++index) {
-            const double value = static_cast<double>(index) / 4095.0;
-            const double curved = value <= 0.0031308 ? 12.92 * value : 1.055 * math::det::pow(value, 1.0 / 2.4) - 0.055;
-            made[index] = static_cast<std::uint8_t>(std::clamp(curved * 255.0 + 0.5, 0.0, 255.0));
-        }
+        for (std::size_t index = 0; index < made.size(); ++index) made[index] = math::color::byte_of_linear(static_cast<double>(index) / 4095.0);
         return made;
     }();
     const float held = linear >= 0 ? (linear <= 1 ? linear : 1) : 0;  // not a number: 0
@@ -94,8 +90,8 @@ float shown_as(float linear) noexcept {
     static const std::array<float, 4097> table = [] {
         std::array<float, 4097> made{};
         for (std::size_t index = 0; index < made.size(); ++index) {
-            const double root = static_cast<double>(index) / 4096.0, value = root * root;
-            made[index] = static_cast<float>(255 * (value <= 0.0031308 ? 12.92 * value : 1.055 * math::det::pow(value, 1.0 / 2.4) - 0.055));
+            const double root = static_cast<double>(index) / 4096.0;
+            made[index] = static_cast<float>(255 * math::color::display_of_linear(root * root));
         }
         return made;
     }();
@@ -2166,13 +2162,10 @@ std::optional<Texture> Texture::made_of_sizes(std::span<const std::span<const st
         if (given[size].size() < static_cast<std::size_t>(extent(width, size)) * static_cast<std::size_t>(extent(height, size)) * 4) return std::nullopt;
         if (size > 0 && extent(width, size - 1) == 1 && extent(height, size - 1) == 1) return std::nullopt;  // past a texel
     }
-    // The display's curve taken off, by a table made once with mlibs.math's own powers.
+    // The display's curve taken off, by a table of mlibs.math's.
     static const std::array<float, 256> decoded = [] {
         std::array<float, 256> table{};
-        for (std::size_t byte = 0; byte < table.size(); ++byte) {
-            const double value = static_cast<double>(byte) / 255.0;
-            table[byte] = static_cast<float>(value <= 0.04045 ? value / 12.92 : math::det::pow((value + 0.055) / 1.055, 2.4));
-        }
+        for (std::size_t byte = 0; byte < table.size(); ++byte) table[byte] = math::color::linear_of_byte(static_cast<std::uint8_t>(byte));
         return table;
     }();
     Texture texture;

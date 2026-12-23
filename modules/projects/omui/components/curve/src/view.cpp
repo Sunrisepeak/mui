@@ -34,7 +34,6 @@ std::string number_text(double value, double step) {
 
 [[nodiscard]] Rect rect_at(Point centre, float half) { return {centre.x - half, centre.y - half, 2 * half, 2 * half}; }
 [[nodiscard]] float distance(Point a, Point b) { return std::hypot(a.x - b.x, a.y - b.y); }
-[[nodiscard]] spec::Rect in_window(const Rect& node, const Rect& part) { return {node.x + part.x, node.y + part.y, part.width, part.height}; }
 
 }  // namespace
 
@@ -325,33 +324,26 @@ void CurveEditor::paint(PaintContext& ctx) const {
     if (ctx.state.focus_visible && chosen)
         if (const auto where = position_of(props.selected))
             parts::focus_ring(ctx, rect_at(*where, chosen->kind == curve::Address::Kind::key ? key_radius + 4 : handle_half + 4), CornerRadii::all(chosen->kind == curve::Address::Kind::key ? key_radius + 4 : 3));
-    if (!problem_.empty()) {
-        parts::Label words;
-        words.set_style("caption");
-        words.set_text(problem_);
-        words.paint(ctx, {p.x + 8, p.y + 8}, theme.color("danger"));
-    }
+    if (!problem_.empty()) parts::caption(ctx, problem_, {p.x + 8, p.y + 8}, theme.color("danger"));
 }
 
 // ── Pointer and keys ────────────────────────────────────────────────────
 
 bool CurveEditor::on_event(EventContext& ctx, const InputEvent& e) {
     const Size size = drawn_;
-    if (const auto* key = std::get_if<KeyEvent>(&e); key && key->kind == KeyKind::down) {
-        const bool shift = key->mods.has(Modifier::shift), plain = !key->mods.has(Modifier::ctrl) && !key->mods.has(Modifier::alt) && !key->mods.has(Modifier::meta);
-        if (key->key == omui::Key::tab && !key->mods.has(Modifier::ctrl) && !key->mods.has(Modifier::alt)) {
-            if (!step(shift ? -1 : 1).ok) return false;  // past the end: the page's order goes on
+    if (const KeyEvent* key = parts::key_down(e)) {
+        const bool shift = key->mods.has(Modifier::shift);
+        if (const auto by = parts::tab_step(*key)) {
+            if (!step(*by).ok) return false;  // past the end: the page's order goes on
             ctx.handled = true;
             return true;
         }
-        if (!plain && !(shift && !key->mods.has(Modifier::ctrl) && !key->mods.has(Modifier::alt) && !key->mods.has(Modifier::meta))) return false;
+        if (!parts::plain(*key)) return false;
         const double amount = shift ? 10.0 : 1.0;
         double dx = 0, dy = 0;
-        switch (key->key) {
-            case omui::Key::left: dx = -step_x() * amount; break;
-            case omui::Key::right: dx = step_x() * amount; break;
-            case omui::Key::up: dy = step_y() * amount; break;
-            case omui::Key::down: dy = -step_y() * amount; break;
+        // A curve's values rise upwards.
+        if (const auto way = parts::arrow_direction(key->key)) dx = way->x * step_x() * amount, dy = 0.0 - way->y * step_y() * amount;
+        else switch (key->key) {
             case omui::Key::equal: zoom_about(1.25, 1.25, {(view().x_min + view().x_max) / 2, (view().y_min + view().y_max) / 2}), ctx.handled = true; return true;
             case omui::Key::minus: zoom_about(0.8, 0.8, {(view().x_min + view().x_max) / 2, (view().y_min + view().y_max) / 2}), ctx.handled = true; return true;
             default: return false;
@@ -491,7 +483,7 @@ spec::SemanticNode CurveEditor::item_node(std::string_view path, const Curve& cu
         node.name = std::format("{}, key {}", label, address.key + 1);
         node.description = std::format("at {}, value {}; the easing after it is {}", key.at, key.value, address.key + 1 < curve.keys.size() ? hanim::to_string(key.ease) : "none");
         node.value = Value{}.set("value", key.value).set("min", view().y_min).set("max", view().y_max).set("step", step_y());
-        if (const auto where_is = position_of(where)) node.bounds = in_window(box, rect_at(*where_is, hit_key));
+        if (const auto where_is = position_of(where)) node.bounds = parts::in_window(box, rect_at(*where_is, hit_key));
         act("select");
         if (editable) {
             act("increment"), act("decrement");
@@ -507,7 +499,7 @@ spec::SemanticNode CurveEditor::item_node(std::string_view path, const Curve& cu
         node.name = std::format("{}, easing after key {}, control {}", label, address.key + 1, address.handle);
         node.description = std::format("x {} of the way along the time, y {} of the way along the change, from {} to {}", bezier[base], bezier[base + 1], from.value, to.value);
         node.value = Value{}.set("value", bezier[base + 1]).set("step", 0.01);
-        if (const auto where_is = position_of(where)) node.bounds = in_window(box, rect_at(*where_is, hit_handle));
+        if (const auto where_is = position_of(where)) node.bounds = parts::in_window(box, rect_at(*where_is, hit_handle));
         act("select");
         if (editable) {
             act("increment"), act("decrement");

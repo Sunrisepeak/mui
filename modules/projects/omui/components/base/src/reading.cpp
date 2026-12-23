@@ -40,8 +40,6 @@ std::vector<std::string_view> split(std::string_view text, char by) {
     return out;
 }
 
-spec::Rect in_window(const Rect& node, const Rect& part) { return {node.x + part.x, node.y + part.y, part.width, part.height}; }
-
 bool command_is_meta() { return primary_modifier() == Modifier::meta; }
 
 }  // namespace
@@ -373,7 +371,7 @@ spec::SemanticNode DescriptionList::item(std::string_view path, std::size_t inde
     n.role = Role::list_item;
     n.name = props.terms[index];
     n.value = Value(index < props.details.size() ? props.details[index] : std::string());
-    if (index < rows_.size() && attached()) n.bounds = in_window(services().bounds(node()), rows_[index]);
+    if (index < rows_.size() && attached()) n.bounds = parts::in_window(services().bounds(node()), rows_[index]);
     return n;
 }
 

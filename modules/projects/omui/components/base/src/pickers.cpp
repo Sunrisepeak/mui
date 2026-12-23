@@ -22,8 +22,6 @@ constexpr std::array<std::string_view, 7> weekday_names{"Mo", "Tu", "We", "Th", 
 
 spec::Rect window_rect(const Rect& r) { return {r.x, r.y, r.width, r.height}; }
 
-bool primary(const PointerEvent& p) { return p.type != PointerType::mouse || p.button == MouseButton::left; }
-
 // A field as the select draws it: a surface, its border (the accent while open), a focus ring.
 void field(PaintContext& ctx, bool open, bool off) {
     const Theme& th = ctx.theme;
@@ -31,27 +29,6 @@ void field(PaintContext& ctx, bool open, bool off) {
     const CornerRadii r = CornerRadii::all(th.corner("medium", 8)).fitted(ctx.size);
     ctx.list.fill_round_rect(box, r, mrender::Paint::solid(mix(th.color("surface"), th.color("surface_variant"), !off && ctx.state.hovered ? 1.0f : 0.0f)));
     ctx.list.stroke_round_rect({0.5f, 0.5f, box.width - 1, box.height - 1}, r, 1, mrender::Paint::solid(open ? th.color("accent") : th.color("border")), mrender::PixelAlign::device);
-}
-
-void popup_surface(PaintContext& ctx) {
-    const Theme& th = ctx.theme;
-    const Rect box{0, 0, ctx.size.width, ctx.size.height};
-    const CornerRadii r = CornerRadii::all(th.corner("medium", 10)).fitted(ctx.size);
-    parts::shadow(ctx, "lg", box, r);
-    ctx.list.fill_round_rect(box, r, mrender::Paint::solid(th.color("surface")));
-    ctx.list.stroke_round_rect({0.5f, 0.5f, box.width - 1, box.height - 1}, r, 1, mrender::Paint::solid(th.color("border")), mrender::PixelAlign::device);
-}
-
-// An arrow pointing left or right, centred at c (a calendar's months).
-void arrow(PaintContext& ctx, Point c, bool right, Color color) {
-    const float s = 5, d = right ? 1.0f : -1.0f;
-    mrender::Path p;
-    p.move_to({c.x - d * s / 2, c.y - s}).line_to({c.x + d * s / 2, c.y}).line_to({c.x - d * s / 2, c.y + s});
-    mrender::StrokeStyle st;
-    st.width = 1.75f;
-    st.cap = mrender::LineCap::round;
-    st.join = mrender::LineJoin::round;
-    ctx.list.stroke_path(p, st, mrender::Paint::solid(color));
 }
 
 chr::year_month_day shifted(chr::year_month_day d, int days) { return chr::year_month_day{chr::sys_days{d} + chr::days{days}}; }
@@ -263,7 +240,7 @@ void DatePicker::paint_over(PaintContext& ctx) const {
 
 bool DatePicker::on_event(EventContext& ctx, const InputEvent& e) {
     const auto* p = std::get_if<PointerEvent>(&e);
-    if (!p || props.disabled || p->kind != PointerKind::up || !primary(*p)) return false;
+    if (!p || props.disabled || p->kind != PointerKind::up || !parts::primary(*p)) return false;
     const Rect b = services().bounds(node());
     if (ctx.local.x < 0 || ctx.local.y < 0 || ctx.local.x >= b.width || ctx.local.y >= b.height) return false;  // its calendar's presses bubble through it
     open(!expanded());
@@ -288,9 +265,7 @@ spec::SemanticNode DatePicker::day_item(std::string_view path, chr::year_month_d
     const bool ok = allowed(d) && !props.disabled;
     n.states.set(State::disabled, !ok);
     if (const NodeId c = expanded() ? calendar() : NodeId{}) {
-        const Value at = services().get(c, std::format("at:{}", key));
-        if (const Value::List* l = at.list(); l && l->size() == 4)
-            n.bounds = spec::Rect{static_cast<float>((*l)[0].as_double()), static_cast<float>((*l)[1].as_double()), static_cast<float>((*l)[2].as_double()), static_cast<float>((*l)[3].as_double())};
+        if (const auto bounds = parts::stated_bounds(services().get(c, std::format("at:{}", key)))) n.bounds = *bounds;
     }
     if (ok && key != props.value) n.actions.push_back({"activate", Effect::reversible, {}, {}, {}});
     return n;
@@ -317,9 +292,7 @@ std::optional<spec::SemanticNode> DatePicker::virtual_item(std::string_view path
         n.id = std::format("{}/{}", path, key);
         n.role = Role::button;
         n.name = key == "previous_month" ? "Previous month" : "Next month";
-        const Value at = services().get(c, key == "previous_month" ? "at:previous" : "at:next");
-        if (const Value::List* l = at.list(); l && l->size() == 4)
-            n.bounds = spec::Rect{static_cast<float>((*l)[0].as_double()), static_cast<float>((*l)[1].as_double()), static_cast<float>((*l)[2].as_double()), static_cast<float>((*l)[3].as_double())};
+        if (const auto bounds = parts::stated_bounds(services().get(c, key == "previous_month" ? "at:previous" : "at:next"))) n.bounds = *bounds;
         n.actions.push_back({"activate", Effect::read, {}, {}, {}});
         return n;
     }
@@ -372,10 +345,7 @@ Value DateCalendar::get_prop(std::string_view k) const {
     // Where a day (or a month's arrow) is in the window, for the picker's items.
     if (k.starts_with("at:") && services_) {
         const Rect me = services_->bounds(node_);
-        auto rect = [&](const Rect& r) {
-            return Value(Value::List{Value(static_cast<double>(me.x + r.x)), Value(static_cast<double>(me.y + r.y)), Value(static_cast<double>(r.width)),
-                                     Value(static_cast<double>(r.height))});
-        };
+        auto rect = [&](const Rect& r) { return parts::bounds_value({me.x + r.x, me.y + r.y, r.width, r.height}); };
         const std::string_view what = k.substr(3);
         if (what == "previous") return rect(prev_at_);
         if (what == "next") return rect(next_at_);
@@ -404,7 +374,7 @@ chr::year_month_day DateCalendar::first_cell() const {
 
 void DateCalendar::paint(PaintContext& ctx) const {
     const Theme& th = ctx.theme;
-    popup_surface(ctx);
+    parts::raised(ctx, "medium", 10);
     // The month and its arrows.
     title_.set_style("label");
     title_.set_text(std::format("{} {}", month_names[static_cast<unsigned>(month_.month()) - 1], static_cast<int>(month_.year())));
@@ -415,7 +385,7 @@ void DateCalendar::paint(PaintContext& ctx) const {
     for (int i = 0; i < 2; ++i) {
         const Rect& r = i ? next_at_ : prev_at_;
         if (hover_ == 100 + i) ctx.list.fill_round_rect(r, CornerRadii::all(6), mrender::Paint::solid(th.color("surface_variant")));
-        arrow(ctx, r.center(), i == 1, th.color("text_muted"));
+        parts::arrowhead(ctx, r.center(), i == 1, th.color("text_muted"));
     }
     // The days of the week, from the picker's first.
     const bool sunday = picker("week_start").as_string() == "sunday";
@@ -502,14 +472,11 @@ bool DateCalendar::on_event(EventContext& ctx, const InputEvent& e) {
     }
     const auto* p = std::get_if<PointerEvent>(&e);
     if (!p) return false;
-    int over = -1;
-    for (std::size_t i = 0; i < 42; ++i)
-        if (cells_[i].contains(ctx.local)) over = static_cast<int>(i);
-    if (prev_at_.contains(ctx.local)) over = 100;
-    if (next_at_.contains(ctx.local)) over = 101;
-    if (p->kind == PointerKind::leave) over = -1;
-    if (over != hover_) hover_ = over, ctx.repaint();
-    if (p->kind != PointerKind::up || !primary(*p)) return p->kind == PointerKind::down;
+    int at = parts::under(cells_, ctx.local);
+    if (prev_at_.contains(ctx.local)) at = 100;
+    if (next_at_.contains(ctx.local)) at = 101;
+    const int over = parts::hovered(ctx, *p, at, hover_);
+    if (p->kind != PointerKind::up || !parts::primary(*p)) return p->kind == PointerKind::down;
     if (over == 100 || over == 101) turn(over == 100 ? -1 : 1);
     else if (over >= 0) pick(shifted(first_cell(), over));
     return true;
@@ -635,7 +602,7 @@ bool TimePicker::on_event(EventContext& ctx, const InputEvent& e) {
         return false;
     }
     const auto* p = std::get_if<PointerEvent>(&e);
-    if (!p || p->kind != PointerKind::down || !primary(*p)) return false;
+    if (!p || p->kind != PointerKind::down || !parts::primary(*p)) return false;
     for (int part = 0; part < parts_count(); ++part)
         if (at_[static_cast<std::size_t>(part)].contains(ctx.local)) focus_ = part;
     typed_.clear();
@@ -900,7 +867,7 @@ void ColorPicker::paint_over(PaintContext& ctx) const {
 
 bool ColorPicker::on_event(EventContext& ctx, const InputEvent& e) {
     const auto* p = std::get_if<PointerEvent>(&e);
-    if (!p || props.disabled || p->kind != PointerKind::up || !primary(*p)) return false;
+    if (!p || props.disabled || p->kind != PointerKind::up || !parts::primary(*p)) return false;
     const Rect b = services().bounds(node());
     if (ctx.local.x < 0 || ctx.local.y < 0 || ctx.local.x >= b.width || ctx.local.y >= b.height) return false;
     open(!expanded());
@@ -941,9 +908,7 @@ spec::SemanticNode ColorPicker::item(std::string_view path, std::string_view key
         at = std::format("at:swatch_{}", i);
     }
     if (const NodeId p = expanded() ? panel() : NodeId{}) {
-        const Value r = services().get(p, at);
-        if (const Value::List* l = r.list(); l && l->size() == 4)
-            n.bounds = spec::Rect{static_cast<float>((*l)[0].as_double()), static_cast<float>((*l)[1].as_double()), static_cast<float>((*l)[2].as_double()), static_cast<float>((*l)[3].as_double())};
+        if (const auto bounds = parts::stated_bounds(services().get(p, at))) n.bounds = *bounds;
     }
     return n;
 }
@@ -1025,8 +990,7 @@ Value ColorPanel::get_prop(std::string_view k) const {
         else if (k == "at:hue") r = hue_rect();
         else if (k.starts_with("at:swatch_")) r = swatch_rect(std::stoul(std::string(k.substr(10))));
         else return {};
-        return Value(Value::List{Value(static_cast<double>(me.x + r.x)), Value(static_cast<double>(me.y + r.y)), Value(static_cast<double>(r.width)),
-                                 Value(static_cast<double>(r.height))});
+        return parts::bounds_value({me.x + r.x, me.y + r.y, r.width, r.height});
     }
     return {};
 }
@@ -1043,7 +1007,7 @@ Size ColorPanel::measure(MeasureContext&, std::optional<float>, std::optional<fl
 
 void ColorPanel::paint(PaintContext& ctx) const {
     const Theme& th = ctx.theme;
-    popup_surface(ctx);
+    parts::raised(ctx, "medium", 10);
     const auto hsv = picking::to_hsv(picking::parse_hex(picker("value").as_string()).value_or(Color{}));
     // The field: the picker's hue at full strength, whitened to the left, darkened downwards.
     const double h = picker("hue_now").as_double(hsv.h);
@@ -1134,7 +1098,7 @@ bool ColorPanel::on_event(EventContext& ctx, const InputEvent& e) {
     if (!p) return false;
     switch (p->kind) {
         case PointerKind::down: {
-            if (!primary(*p)) return false;
+            if (!parts::primary(*p)) return false;
             const Rect hr = hue_rect();
             if (field_rect().contains(ctx.local)) dragging_ = 1;
             else if (Rect{hr.x, hr.y - 6, hr.width, hr.height + 12}.contains(ctx.local)) dragging_ = 2;
@@ -1156,7 +1120,7 @@ bool ColorPanel::on_event(EventContext& ctx, const InputEvent& e) {
                 services_->emit(node_, "picked", p->kind == PointerKind::cancel ? Value{}.set("cancelled", true) : Value{});
                 return true;
             }
-            if (p->kind != PointerKind::up || !primary(*p)) return false;
+            if (p->kind != PointerKind::up || !parts::primary(*p)) return false;
             const Value swatches = picker("swatches");
             if (const Value::List* sw = swatches.list())
                 for (std::size_t i = 0; i < sw->size(); ++i)

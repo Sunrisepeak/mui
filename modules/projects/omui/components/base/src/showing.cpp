@@ -12,10 +12,6 @@ namespace {
 constexpr float chart_w = 360, chart_h = 220, axis_gap = 6, x_labels_h = 20, legend_h = 20, chart_pad = 8;  // a chart
 constexpr float arrow_d = 32, dot_d = 8, dot_gap = 6;                                                       // a carousel
 
-bool primary(const PointerEvent& p) { return p.type != PointerType::mouse || p.button == MouseButton::left; }
-
-spec::Rect in_window(const Rect& node, const Rect& part) { return {node.x + part.x, node.y + part.y, part.width, part.height}; }
-
 // The colours a chart's series take in turn, where the theme names none.
 Color palette(std::size_t index) {
     static constexpr std::array<std::uint32_t, 6> hues{0x6366f1, 0x10b981, 0xf59e0b, 0xef4444, 0x8b5cf6, 0x06b6d4};
@@ -252,7 +248,7 @@ spec::SemanticNode Chart::point(std::string_view path, std::size_t series, std::
     n.value = Value(series_[series].values[step]);
     if (attached() && drawn_.width > 0) {
         const Point at_point = at(series, step, drawn_);
-        n.bounds = in_window(services().bounds(node()), {at_point.x - 4, at_point.y - 4, 8, 8});
+        n.bounds = parts::in_window(services().bounds(node()), {at_point.x - 4, at_point.y - 4, 8, 8});
     }
     return n;
 }
@@ -353,7 +349,7 @@ void Carousel::paint_over(PaintContext& ctx) const {
 
 bool Carousel::on_event(EventContext& ctx, const InputEvent& e) {
     const auto* p = std::get_if<PointerEvent>(&e);
-    if (!p || !primary(*p)) return false;
+    if (!p || !parts::primary(*p)) return false;
     const Size size = services().bounds(node()).size();
     const auto perform_go = [&](std::int64_t index) { (void)services().perform(node(), "set_index", Value{}.set("index", index)); };
     switch (p->kind) {
@@ -456,7 +452,7 @@ std::optional<spec::SemanticNode> Carousel::virtual_item(std::string_view path, 
     n.name = std::format("Slide {} of {}", index + 1, slides());
     const bool here = static_cast<std::int64_t>(index) == props.index;
     n.states.set(State::selected, here);
-    if (attached()) n.bounds = in_window(services().bounds(node()), dot(index, services().bounds(node()).size()));
+    if (attached()) n.bounds = parts::in_window(services().bounds(node()), dot(index, services().bounds(node()).size()));
     if (!here) n.actions.push_back({"activate", Effect::reversible, {}, {}, {}});
     return n;
 }

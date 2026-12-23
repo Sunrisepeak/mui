@@ -18,6 +18,9 @@ import :query;
 
 export namespace omui::semantic {
 
+// The same box, but for what adding a scrolled offset back leaves in the last bits.
+[[nodiscard]] bool same_place(const std::optional<spec::Rect>& a, const std::optional<spec::Rect>& b);
+
 struct TreeOptions {
     bool compact = true;
     // For a reader that places each node in what the views around it scroll (the Web's mirror, whose views scroll by

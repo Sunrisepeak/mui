@@ -43,6 +43,26 @@ private:
     float                        width_ = 0;  // stroked so many units wide; 0: filled
 };
 
+// A part's box as the semantic tree states bounds: in the window (the node's own box, then the part in it).
+[[nodiscard]] spec::Rect in_window(const Rect& node, const Rect& part) noexcept;
+// Bounds as a popup answers them for one of its parts (`get_prop("at:…")`): four numbers, of a box in the window.
+[[nodiscard]] Value bounds_value(const Rect& box);
+// … and read back into the semantic tree: none where the answer is not four numbers.
+[[nodiscard]] std::optional<spec::Rect> stated_bounds(const Value& answered);
+
+// A press a component takes: a touch or a pen, or the mouse's left button.
+[[nodiscard]] bool primary(const PointerEvent& p) noexcept;
+// Which of `places` holds `at`, the last where they lie over each other; -1 where none does.
+[[nodiscard]] int under(std::span<const Rect> places, Point at) noexcept;
+// What the pointer is over, kept in `hover` and painted again when it changes: `over`, or -1 once the pointer has left.
+int hovered(EventContext& ctx, const PointerEvent& p, int over, int& hover);
+// The entry a list's keys go to from `index` of `count` (above zero): Down the next and Up the one before, round the
+// ends; Home the first and End the last.
+[[nodiscard]] std::size_t stepped(Key key, std::size_t index, std::size_t count) noexcept;
+
+// What a choice from a list says of itself: its name, the value among the options, whether the list is open.
+void choice_semantics(spec::SemanticNode& node, std::string_view label, const std::string& value, std::span<const std::string> options, bool expanded);
+
 // A small downward chevron (selects, menus), centred on `c`.
 void chevron(PaintContext& ctx, Point c, float size, Color color);
 
@@ -53,6 +73,13 @@ void focus_ring(PaintContext& ctx, const Rect& r, const CornerRadii& radii);
 // arm `arm` long — the one mark of an agent's attention, wherever it is
 // drawn (the presence over a page, the promo's agent, a game's intent).
 void agent_corners(mrender::DisplayList& list, const Rect& box, Color ink, float arm, float width = 2);
+
+// A pointed head to the left or the right, centred on `c` (a breadcrumb's trail, a calendar's months).
+void arrowhead(PaintContext& ctx, Point c, bool right, Color color);
+
+// An overlay's surface, the whole of the node: its shadow ("lg", faded to `shadow_opacity`), its ground and its border,
+// the corners the theme's `corner`, `fallback` where it names none.
+void raised(PaintContext& ctx, std::string_view corner, float fallback, float shadow_opacity = 1);
 
 // A small ×, centred on `c` (a close or a remove button).
 void cross(PaintContext& ctx, Point c, float size, Color color);
@@ -139,5 +166,28 @@ private:
     bool                              dirty_ = true;
     std::optional<Point>              painted_at_;  // in its node, where it was last painted
 };
+
+// A line of caption words from `at` (what a command said, a surface's problem in its corner).
+void caption(PaintContext& ctx, const std::string& words, Point at, Color color);
+
+// A key held with none of Control, Alt and Meta: a surface's own key, not a command's.
+[[nodiscard]] bool plain(const KeyEvent& key) noexcept;
+// The key pressed down that `e` is; none where it is no key, or one let go.
+[[nodiscard]] const KeyEvent* key_down(const InputEvent& e) noexcept;
+// Tab on a surface steps through what it holds (Shift back), Control and Alt held being another's: the step, +1 or -1;
+// none for another key.
+[[nodiscard]] std::optional<int> tab_step(const KeyEvent& key) noexcept;
+// The way an arrow key moves something in a view's coordinates (y down), a step of one; none for another key.
+[[nodiscard]] std::optional<Point> arrow_direction(Key key) noexcept;
+
+// A command palette: a field on top, the commands listed under it in the room kept for them, what the last said under those.
+inline constexpr float command_row = 34, command_rows = 8, said_row = 22;
+void palette_style(mlibs::layout::Style& s, bool open, float width, std::size_t commands, bool said);
+// Its surface and the line over its commands; where the first of them begins.
+float palette_surface(PaintContext& ctx, std::size_t commands, bool said);
+// One command in the list: lit where it is the chosen one (a part of the picture, `role` and `reference`), its title.
+void command_entry(PaintContext& ctx, const Rect& row, bool chosen, std::string_view role, std::string_view reference, Label& title);
+// Up and Down in the palette's field, stopping at the ends: whether `key` was one of them.
+bool move_choice(std::string_view key, std::size_t& chosen, std::size_t count) noexcept;
 
 }  // namespace omui::parts

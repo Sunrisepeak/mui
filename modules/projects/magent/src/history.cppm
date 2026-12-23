@@ -16,6 +16,8 @@ import mlibs.json;
 
 export namespace meng::agent {
 
+class Answer;  // :envelope's; HistoryOperations::refuse says a refusal to one
+
 struct Commit {
     std::string id;
     std::vector<std::string> parents;
@@ -287,6 +289,9 @@ public:
     // The last refusal's ways out, a JSON array of {why, request} (empty: none of its own): a merge's conflicts, each
     // with the request that takes theirs and the merge again keeping ours.
     std::string refused_next;
+    // The last run's refusal said to `answer`: its kind, `said` (what run answered), and its ways out — where it has
+    // none of its own, the history as it is (`history_request`, the domain's request that lists it).
+    void refuse(Answer& answer, std::string_view said, std::string_view history_request) const;
     // What the last run changed of the sources (a switch, a revert, a merge), and the request that takes it back (a `switch`
     // under the domain's name): the branch as it was — at the commit it was at, so what a merge took in can be merged
     // again — with the changes not committed then, refused where a source has changed since. Empty: nothing changed.

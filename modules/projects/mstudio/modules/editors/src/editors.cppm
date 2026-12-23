@@ -17,6 +17,7 @@ import std;
 export import omui.view;
 export import mstudio;
 import meng.agent;
+import mlibs.json;
 export import meng.agent.remote;
 import omui.ui.base;
 import mlibs.rhi;
@@ -528,6 +529,14 @@ constexpr float bar = 34, head = 28, tool = 22, tool_padding = 4, status = 24, r
 [[nodiscard]] omui::Element tool(std::string id, std::string_view icon, omui::Source label, std::function<void()> pressed, omui::Prop<bool> disabled = false);
 // A line said beside something: small, muted, never wrapped.
 [[nodiscard]] omui::Element quiet_text(std::string id, omui::Prop<std::string> text);
+// An editor's column under its head, made again when what it reads changes: `shown` fills it from the domain the area
+// reads and what is chosen there.
+[[nodiscard]] omui::Element read_column(Studio& studio, const Area& area, std::string_view editor,
+                                        std::function<std::vector<omui::Element>(const std::string& domain, const std::vector<std::string>& selected)> shown);
+// A line of muted caption an editor says where it has nothing to show, named `<editor>.<area>.<why>`.
+[[nodiscard]] omui::Element told(std::string_view editor, std::string_view area, std::string_view why, std::string what);
+// What the studio answers `request` with, parsed (`name`: what it is, for a problem); else why not, in words.
+[[nodiscard]] std::expected<mlibs::json::Document, std::string> answered(Studio& studio, const std::string& request, std::string_view name);
 // An area's title: its editor's name and what it shows.
 [[nodiscard]] std::string title_of(const Area& area);
 // An area under its head (heads.cpp): of a tab group the one in front, the group's tabs in the head (`group`); `main`,

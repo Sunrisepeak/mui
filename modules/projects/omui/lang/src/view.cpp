@@ -3,6 +3,7 @@ module omui.lang;
 import std;
 import nlohmann.json;
 import omui.abi;
+import mlibs.ascii;
 import :host;
 import :view;
 
@@ -86,19 +87,7 @@ Expr fmt(std::string_view pattern, std::vector<Expr> args) {
     return call("format", std::move(args));
 }
 
-std::string contract_name(std::string_view s) {
-    std::string out;
-    for (std::size_t i = 0; i < s.size(); ++i) {
-        const char c = s[i];
-        if (c >= 'A' && c <= 'Z') {
-            if (i > 0 && s[i - 1] != '_' && s[i - 1] != '-') out += '_';
-            out += static_cast<char>(c - 'A' + 'a');
-        } else {
-            out += c == '-' ? '_' : c;
-        }
-    }
-    return out;
-}
+std::string contract_name(std::string_view s) { return mlibs::ascii::snake_case(s); }
 
 // ── the element tree the bindings' own layers send ──────────────────────────────
 

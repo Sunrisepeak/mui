@@ -13,7 +13,6 @@ namespace mp = manipulate;
 namespace {
 
 [[nodiscard]] Rect rect_of(const mp::Box& box) { return {static_cast<float>(box.x), static_cast<float>(box.y), static_cast<float>(box.width), static_cast<float>(box.height)}; }
-[[nodiscard]] spec::Rect in_window(const Rect& node, const Rect& part) { return {node.x + part.x, node.y + part.y, part.width, part.height}; }
 
 [[nodiscard]] std::optional<double> number_of(const Value* value) {
     if (!value || !value->is_number() || !std::isfinite(value->as_double())) return std::nullopt;
@@ -232,12 +231,7 @@ void Manipulator::paint(PaintContext& ctx) const {
             out.stroke_round_rect(r, CornerRadii::all(0), 1, mrender::Paint::solid(accent));
         });
     }
-    if (!problem_.empty()) {
-        parts::Label words;
-        words.set_style("caption");
-        words.set_text(problem_);
-        words.paint(ctx, {8, 8}, theme.color("danger"));
-    }
+    if (!problem_.empty()) parts::caption(ctx, problem_, {8, 8}, theme.color("danger"));
 }
 
 // ── Pointer and keys ────────────────────────────────────────────────────
@@ -347,7 +341,7 @@ bool Manipulator::on_event(EventContext& ctx, const InputEvent& e) {
             ctx.handled = true;
             return true;
         }
-        const bool plain = !key->mods.has(Modifier::ctrl) && !key->mods.has(Modifier::alt) && !key->mods.has(Modifier::meta);
+        const bool plain = parts::plain(*key);
         if (key->key == omui::Key::tab && plain) {
             if (!step(key->mods.has(Modifier::shift) ? -1 : 1).ok) return false;  // past the end: the page's order goes on
             ctx.handled = true;
@@ -356,13 +350,10 @@ bool Manipulator::on_event(EventContext& ctx, const InputEvent& e) {
         if (!plain) return false;
         const double amount = key->mods.has(Modifier::shift) ? 10 : 1;
         double dx = 0, dy = 0;
-        switch (key->key) {
-            case omui::Key::left: dx = -(props.grid_x > 0 ? props.grid_x : 1) * amount; break;
-            case omui::Key::right: dx = (props.grid_x > 0 ? props.grid_x : 1) * amount; break;
-            case omui::Key::up: dy = -(props.grid_y > 0 ? props.grid_y : 1) * amount; break;
-            case omui::Key::down: dy = (props.grid_y > 0 ? props.grid_y : 1) * amount; break;
-            default: return false;
-        }
+        const auto way = parts::arrow_direction(key->key);
+        if (!way) return false;
+        dx = way->x * (props.grid_x > 0 ? props.grid_x : 1) * amount;
+        dy = way->y * (props.grid_y > 0 ? props.grid_y : 1) * amount;
         if (chosen().empty()) return false;
         (void)services().perform(node(), "move_by", Value{}.set("dx", dx).set("dy", dy).set("ids", Value(Value::List{})));  // as the person: into the history
         ctx.handled = true;
@@ -441,7 +432,7 @@ std::optional<spec::SemanticNode> Manipulator::virtual_item(std::string_view pat
     node.value = Value{}.set("x", item->box.x).set("y", item->box.y).set("width", item->box.width).set("height", item->box.height);
     node.states.set(State::selected, std::ranges::contains(props.selected, item->id));
     if (item->locked || props.disabled) node.states.set(State::disabled, true);
-    if (attached()) node.bounds = in_window(services().bounds(this->node()), drawn_rect(item->box));
+    if (attached()) node.bounds = parts::in_window(services().bounds(this->node()), drawn_rect(item->box));
     node.actions.push_back({"select", Effect::reversible, {}, {}, {}});
     if (!item->locked && !props.disabled) {
         node.actions.push_back({"nudge", Effect::reversible, {}, {}, {{"dx", "f64"}, {"dy", "f64"}}});

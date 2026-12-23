@@ -877,6 +877,7 @@ namespace meng::agent {
 }
 == meng.agent:history
 namespace meng::agent {
+  class Answer;
   struct Commit {
     std::string id;
     std::vector<std::string> parents;
@@ -988,6 +989,7 @@ namespace meng::agent {
     std::expected<std::string, std::string> run(std::string_view operation, mlibs::json::Node parameters, std::string_view actor);
     std::string_view refused_as;
     std::string refused_next;
+    void refuse(Answer& answer, std::string_view said, std::string_view history_request) const;
     SourceChanges changed;
     std::string undo;
     [[nodiscard]] std::string shown_now() const;

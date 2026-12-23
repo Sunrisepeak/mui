@@ -29,21 +29,6 @@ std::string nearest(std::string_view name, const Names& names) {
     return said.starts_with("did you mean") ? said : std::string();
 }
 
-// "TextBox" and "text-box" are written text_box.
-std::string snake(std::string_view s) {
-    std::string out;
-    for (std::size_t i = 0; i < s.size(); ++i) {
-        const char c = s[i];
-        if (c >= 'A' && c <= 'Z') {
-            if (i > 0 && s[i - 1] != '_' && s[i - 1] != '-') out += '_';
-            out += static_cast<char>(c - 'A' + 'a');
-        } else {
-            out += c == '-' ? '_' : c;
-        }
-    }
-    return out;
-}
-
 std::string escape_token(std::string_view key) {
     std::string out;
     for (char c : key) {
@@ -226,7 +211,7 @@ private:
             if (doc_.name.empty()) error(p, "name", "a component document has a `name`: its type", R"("name": "search_box")");
             else if (!(doc_.name[0] >= 'a' && doc_.name[0] <= 'z') || !std::ranges::all_of(doc_.name, lower))
                 error(at(p, "name"), "name", std::format("`{}`: a component's name is lower case words joined by _", doc_.name),
-                      std::format("\"{}\"", snake(doc_.name)));
+                      std::format("\"{}\"", mlibs::ascii::snake_case(doc_.name)));
             if (const Value* iface = v.get("interface")) interface(*iface, at(p, "interface"));
         } else if (v.get("interface")) {
             error(at(p, "interface"), "interface", "only a component document has an interface", R"(write "component" rather than "view")");
@@ -674,7 +659,7 @@ private:
         n.type = type.type() == Value::Type::text ? std::string(type.as_string()) : "";
         n.component = type_named(n.type);
         if (!n.component) {
-            const std::string lower = snake(n.type);
+            const std::string lower = mlibs::ascii::snake_case(n.type);
             std::string hint = left_out(lower);  // one the application's closure did not carry: how to carry it (B7b)
             if (hint.empty() && lower != n.type && type_named(lower)) hint = std::format("component names are lower case: `{}`", lower);
             if (hint.empty()) {

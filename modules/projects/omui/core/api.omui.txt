@@ -93,6 +93,7 @@ namespace omui {
   [[nodiscard]] constexpr Rect from_spec(const spec::Rect& r) noexcept;
   [[nodiscard]] constexpr spec::Point to_spec(Point p) noexcept;
   [[nodiscard]] constexpr Point from_spec(spec::Point p) noexcept;
+  [[nodiscard]] std::pair<std::string, std::string> first_error(const Envelope& answer);
 }
 == omui.core:diag
 export import mlibs.log;

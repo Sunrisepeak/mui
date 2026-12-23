@@ -8,6 +8,8 @@ namespace omui::cli {
   [[nodiscard]] bool declares_runtime(std::string_view manifest);
   [[nodiscard]] std::expected<std::string, std::string> manifest_snapshot(std::string_view manifest);
   [[nodiscard]] std::expected<void, std::string> write_snapshot(const std::filesystem::path& directory);
+  void answer_written(meng::agent::Answer& answer, std::string_view op, int code, const std::string& out, const std::string& err, int exit_code);
+  [[nodiscard]] std::optional<std::string> take_option(std::vector<std::string>& words, std::string_view option);
   int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err);
   using Transport = std::function<std::vector<Value>(const Value& request, std::chrono::milliseconds limit)>;
   struct Verbs {

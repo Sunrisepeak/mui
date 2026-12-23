@@ -129,6 +129,7 @@ namespace omui::semantic {
 }
 == omui.semantic:tree
 namespace omui::semantic {
+  [[nodiscard]] bool same_place(const std::optional<spec::Rect>& a, const std::optional<spec::Rect>& b);
   struct TreeOptions {
     bool compact = true;
     bool scrolled_places = false;

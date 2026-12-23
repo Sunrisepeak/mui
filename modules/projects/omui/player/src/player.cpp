@@ -16,19 +16,19 @@ using mlibs::log::Log;
 
 namespace omui::player {
 
+void collect(void* user, const char* data, std::size_t size) { static_cast<std::string*>(user)->append(data, size); }
+
+std::optional<std::string> read_file(const std::filesystem::path& file) {
+    auto read = mcpplibs::os::fs::read(file);
+    if (!read) return std::nullopt;
+    return std::move(*read);
+}
+
 namespace {
 
 constexpr Log log{"player"};
 
 abi::OmuiString str(std::string_view s) { return {s.data(), s.size()}; }
-
-void collect(void* user, const char* data, std::size_t size) { static_cast<std::string*>(user)->append(data, size); }
-
-std::optional<std::string> read_file(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return std::nullopt;
-    return std::string(std::istreambuf_iterator<char>(in), {});
-}
 
 std::filesystem::file_time_type stamp_of(const std::filesystem::path& file) {
     std::error_code ec;

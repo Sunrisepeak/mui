@@ -6,6 +6,7 @@
 // their hashes, their descriptions beside the project's.
 module mstudio.cli;
 
+import :key;
 import std;
 import mcpplibs.os;
 import mlibs.hash;
@@ -26,23 +27,11 @@ using meng::agent::json_text;
 
 // The publisher's key: a file holding its seed as hex, or the keyring's (`mstudio`, `publisher`), made there on first use.
 std::expected<mlibs::crypto::SigningKey, std::string> publisher_key(const std::optional<std::string>& file) {
-    if (file) {
-        const auto text = os::fs::read(os::fs::from_utf8(*file));
-        if (!text) return std::unexpected(std::format("`--key {}`: {}", *file, text.error().message()));
-        std::string hex = *text;
-        while (!hex.empty() && (hex.back() == '\n' || hex.back() == '\r' || hex.back() == ' ')) hex.pop_back();
-        const auto seed = mlibs::crypto::from_hex(hex);
-        if (!seed) return std::unexpected(std::format("`--key {}`: its seed as 64 hexadecimal digits", *file));
-        auto key = mlibs::crypto::SigningKey::from_seed(*seed);
-        if (!key) return std::unexpected(std::format("`--key {}`: {}", *file, key.error().text()));
-        return std::move(*key);
-    }
-    const mlibs::crypto::KeyName name{.service = "mstudio", .account = "publisher"};
-    if (auto kept = mlibs::crypto::load(name)) return std::move(*kept);
-    auto made = mlibs::crypto::SigningKey::generate();
-    if (auto stored = mlibs::crypto::store(made, name); !stored)
-        return std::unexpected(std::format("no publisher's key: the keyring cannot keep one ({}); name a file with its seed (`--key FILE`)", stored.error().text()));
-    return made;
+    auto found = key_of(file, "publisher");
+    if (!found) return std::unexpected(std::move(found.error()));
+    // A publisher's key is kept, or it is none: what it signs is told apart by it.
+    if (found->not_kept) return std::unexpected(std::format("no publisher's key: the keyring cannot keep one ({}); name a file with its seed (`--key FILE`)", *found->not_kept));
+    return std::move(found->key);
 }
 
 bool has_plugin(const std::filesystem::path& directory) {

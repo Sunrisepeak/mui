@@ -1,5 +1,7 @@
 == omui.player
 namespace omui::player {
+  [[nodiscard]] std::optional<std::string> read_file(const std::filesystem::path& file);
+  void collect(void* user, const char* data, std::size_t size);
   struct Script {
     std::string lang;
     std::filesystem::path entry;

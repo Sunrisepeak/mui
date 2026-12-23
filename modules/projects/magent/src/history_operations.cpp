@@ -299,4 +299,9 @@ std::expected<std::string, std::string> HistoryOperations::perform(std::string_v
     return refuse(std::format("the history has no operation `{}`", operation));
 }
 
+void HistoryOperations::refuse(Answer& answer, std::string_view said, std::string_view history_request) const {
+    answer.fail(refused_as.empty() ? std::string_view(openas::error_code::failed) : refused_as, said, openas::exit_code::failed,
+                refused_next.empty() ? std::format("[{}]", way_out("the history as it is", history_request)) : refused_next);
+}
+
 }  // namespace meng::agent

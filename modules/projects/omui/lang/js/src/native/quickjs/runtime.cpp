@@ -34,13 +34,7 @@ struct Script::Impl final : Engine {
     std::map<std::string, std::string>          ran;  // each script's text as it last ran (keep_built_at: where its elements were built)
 
     explicit Impl(Session& s) : session(s) {
-        // The text that ran for a file: a script's (its JavaScript keeps the TypeScript's places), an edited module's, the file's.
-        natives.text_of = [this](std::string_view file) -> std::optional<std::string> {
-            if (const auto it = ran.find(std::string(file)); it != ran.end()) return it->second;
-            if (const auto it = overrides.find(std::string(file)); it != overrides.end()) return it->second;
-            if (auto read = mcpplibs::os::fs::read(mcpplibs::os::fs::from_utf8(file))) return std::move(*read);
-            return std::nullopt;
-        };
+        natives.text_of = [this](std::string_view file) { return source_text(ran, overrides, file); };
     }
 
     void release(int id) override {

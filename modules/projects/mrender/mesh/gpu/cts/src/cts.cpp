@@ -1432,10 +1432,7 @@ Cases suite_of() {
     // added, are what one picture of it is; and the device draws an instant of eight as the reference does
     add(suite, "mesh.instants", [](Rig& rig) {
         rhi::Device* const device = &rig.device;
-        const auto level = [](float linear) {
-            const float held = std::clamp(linear, 0.0f, 1.0f);
-            return static_cast<std::uint8_t>(255 * (held <= 0.0031308f ? held * 12.92f : 1.055f * std::pow(held, 1.0f / 2.4f) - 0.055f) + 0.5f);
-        };
+        const auto level = [](float linear) { return math::color::byte_of_linear(linear); };
         // The reference's light of `yard` under `options`, the mean of `pictures` of them.
         const auto light_of = [](const Yard& yard, mesh::Options options, std::uint32_t pictures) {
             scene::Extracted seen;
@@ -2407,10 +2404,7 @@ Cases suite_of() {
         if (!(expect(pass->load(yard.meshes).has_value()))) return;
         pass->use(yard.materials);
         // Both pictures' light through the display's curve, the reference's where `apart` reads its colour.
-        const auto level = [](float linear) {
-            const float held = std::clamp(linear, 0.0f, 1.0f);
-            return static_cast<std::uint8_t>(255 * (held <= 0.0031308f ? held * 12.92f : 1.055f * std::pow(held, 1.0f / 2.4f) - 0.055f) + 0.5f);
-        };
+        const auto level = [](float linear) { return math::color::byte_of_linear(linear); };
         const mesh::Options options{.shadows = false, .samples = 4};
         for (const bool glazed : {false, true}) {
             if (glazed)

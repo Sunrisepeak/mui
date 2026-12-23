@@ -2,6 +2,7 @@
 module omui.lang.js;
 
 import std;
+import mcpplibs.os;
 import nlohmann.json;
 import omui.abi;
 import omui.lang;
@@ -294,6 +295,13 @@ std::optional<std::string> native_module(Session& session, std::string_view modu
     }
     out += std::format("export const {0} = {{ {1} }};\nexport default {0};\n", module, members);
     return out;
+}
+
+std::optional<std::string> source_text(const std::map<std::string, std::string>& ran, const std::map<std::string, std::string>& overrides, std::string_view file) {
+    if (const auto it = ran.find(std::string(file)); it != ran.end()) return it->second;
+    if (const auto it = overrides.find(std::string(file)); it != overrides.end()) return it->second;
+    if (auto read = mcpplibs::os::fs::read(mcpplibs::os::fs::from_utf8(file))) return std::move(*read);
+    return std::nullopt;
 }
 
 }  // namespace omui::lang::js

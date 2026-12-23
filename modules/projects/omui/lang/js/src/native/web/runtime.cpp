@@ -44,12 +44,7 @@ struct Script::Impl final : Engine {
     std::map<std::string, std::string>             ran;  // each script's text as it last ran (keep_built_at)
 
     Impl(Session& s, int number) : session(s), id(number) {
-        natives.text_of = [this](std::string_view file) -> std::optional<std::string> {
-            if (const auto it = ran.find(std::string(file)); it != ran.end()) return it->second;
-            if (const auto it = overrides.find(std::string(file)); it != overrides.end()) return it->second;
-            if (auto read = mcpplibs::os::fs::read(mcpplibs::os::fs::from_utf8(file))) return std::move(*read);
-            return std::nullopt;
-        };
+        natives.text_of = [this](std::string_view file) { return source_text(ran, overrides, file); };
     }
 
     std::optional<std::string> call(int function, std::string_view argument, bool parse) override {

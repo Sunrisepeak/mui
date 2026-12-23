@@ -9,12 +9,8 @@ namespace omui {
 
 namespace {
 
-constexpr float palette_w = 480, command_h = 34, palette_rows = 8;  // a command palette
+constexpr float palette_w = 480;  // a command palette
 constexpr float place_h = 36, rail_w = 56, side_w = 220, side_pad = 8;  // a sidebar
-
-bool primary(const PointerEvent& p) { return p.type != PointerType::mouse || p.button == MouseButton::left; }
-
-spec::Rect in_window(const Rect& node, const Rect& part) { return {node.x + part.x, node.y + part.y, part.width, part.height}; }
 
 // The element an attached overlay is for: the one before it, else its parent.
 NodeId element_before(Services& services, NodeId node) {
@@ -25,16 +21,6 @@ NodeId element_before(Services& services, NodeId node) {
         target = child;
     }
     return target;
-}
-
-// A raised surface: an overlay's.
-void raised(PaintContext& ctx, std::string_view corner, float fallback) {
-    const Theme& theme = ctx.theme;
-    const Rect box{0, 0, ctx.size.width, ctx.size.height};
-    const CornerRadii corners = CornerRadii::all(theme.corner(corner, fallback)).fitted(ctx.size);
-    parts::shadow(ctx, "lg", box, corners);
-    ctx.list.fill_round_rect(box, corners, mrender::Paint::solid(theme.color("surface")));
-    ctx.list.stroke_round_rect({0.5f, 0.5f, box.width - 1, box.height - 1}, corners, 1, mrender::Paint::solid(theme.color("border")), mrender::PixelAlign::device);
 }
 
 std::string lower(std::string_view text) {
@@ -120,7 +106,7 @@ void ContextMenu::style(const Theme&, mlibs::layout::Style& s) const {
     s.border = Insets::all(1);
 }
 
-void ContextMenu::paint(PaintContext& ctx) const { raised(ctx, "medium", 8); }
+void ContextMenu::paint(PaintContext& ctx) const { parts::raised(ctx, "medium", 8); }
 
 void ContextMenu::semantics(SemanticsContext&, spec::SemanticNode& node) const {
     if (node.name.empty()) node.name = props.label;
@@ -204,7 +190,7 @@ void HoverCard::style(const Theme&, mlibs::layout::Style& s) const {
     s.border = Insets::all(1);
 }
 
-void HoverCard::paint(PaintContext& ctx) const { raised(ctx, "large", 12); }
+void HoverCard::paint(PaintContext& ctx) const { parts::raised(ctx, "large", 12); }
 
 void HoverCard::semantics(SemanticsContext&, spec::SemanticNode& node) const {
     if (node.name.empty()) node.name = props.label;
@@ -299,23 +285,11 @@ void CommandPalette::set_open(bool open) {
 }
 
 void CommandPalette::style(const Theme&, mlibs::layout::Style& s) const {
-    // The field on top; the commands listed under it, in the room kept for them.
-    const float rows = std::min(palette_rows, static_cast<float>(shown_.size()));
-    s.display = props.open ? mlibs::layout::Display::flex : mlibs::layout::Display::none;
-    s.direction = mlibs::layout::Direction::column;
-    s.width = mlibs::layout::pt(palette_w);
-    s.padding = {8, 8, 8 + rows * command_h + (outcome_.empty() ? 0.0f : 22.0f), 8};
-    s.border = Insets::all(1);
+    parts::palette_style(s, props.open, palette_w, shown_.size(), !outcome_.empty());
 }
 
 std::vector<Element> CommandPalette::compose() {
-    Element field;
-    field.type = &component_type<TextBox>();
-    field.id = "field";
-    field.prop("text", Source{Value(props.query), {}, {}});
-    field.prop("placeholder", Source{Value(props.placeholder), {}, {}});
-    field.prop("label", Source{Value(props.label), {}, {}});
-    field.prop("bare", Source{Value(true), {}, {}});
+    Element field = parts::bare_field("field", props.query, props.placeholder, props.label);
     field.on("changed", [this](const Value& args) {
         const std::string text(args.get("text") ? args.get("text")->as_string() : std::string_view{});
         if (text == props.query) return;
@@ -326,10 +300,10 @@ std::vector<Element> CommandPalette::compose() {
     // The field keeps the arrows and Enter: they are the palette's while it is open.
     field.on("key_down", [this](const Value& args) {
         const std::string_view key = args.get("key") ? args.get("key")->as_string() : std::string_view{};
-        if (key == "Down") chosen_ = shown_.empty() ? 0 : std::min(chosen_ + 1, shown_.size() - 1);
-        else if (key == "Up") chosen_ = chosen_ > 0 ? chosen_ - 1 : 0;
-        else if (key == "Escape") set_open(false);
-        else return;
+        if (!parts::move_choice(key, chosen_, shown_.size())) {
+            if (key != "Escape") return;
+            set_open(false);
+        }
         services().invalidate_paint(node());
     });
     field.on("submitted", [this](const Value&) {
@@ -339,36 +313,23 @@ std::vector<Element> CommandPalette::compose() {
 }
 
 void CommandPalette::paint(PaintContext& ctx) const {
-    raised(ctx, "large", 12);
-    const Theme& theme = ctx.theme;
-    const float top = ctx.size.height - 8 - std::min(palette_rows, static_cast<float>(shown_.size())) * command_h - (outcome_.empty() ? 0.0f : 22.0f);
-    ctx.list.fill_rect({8, top - 4, ctx.size.width - 16, 1}, theme.color("border"), mrender::PixelAlign::device);
-    for (std::size_t index = 0; index < shown_.size() && index < static_cast<std::size_t>(palette_rows); ++index) {
-        const Rect row{8, top + static_cast<float>(index) * command_h, ctx.size.width - 16, command_h};
-        if (index == chosen_)
-            ctx.part({.role = "selection", .reference = shown_[index].verb, .allocation = row, .kind = mrender::PartKind::box},
-                     [&] { ctx.list.fill_round_rect(row, CornerRadii::all(6), mrender::Paint::solid(theme.color("accent").with_alpha(0.12f))); });
-        const Color ink = index == chosen_ ? theme.color("accent") : theme.color("text");
-        const Size text = titles_[index].measure(ctx.services, ink);
-        titles_[index].paint(ctx, {row.x + 10, row.y + (row.height - text.height) / 2}, ink);
+    const float top = parts::palette_surface(ctx, shown_.size(), !outcome_.empty());
+    for (std::size_t index = 0; index < shown_.size() && index < static_cast<std::size_t>(parts::command_rows); ++index) {
+        const Rect row{8, top + static_cast<float>(index) * parts::command_row, ctx.size.width - 16, parts::command_row};
+        parts::command_entry(ctx, row, index == chosen_, "selection", shown_[index].verb, titles_[index]);
     }
-    if (!outcome_.empty()) {
-        parts::Label said;
-        said.set_style("caption");
-        said.set_text(outcome_);
-        said.paint(ctx, {16, ctx.size.height - 8 - 20}, theme.color("danger"));
-    }
+    if (!outcome_.empty()) parts::caption(ctx, outcome_, {16, ctx.size.height - 8 - 20}, ctx.theme.color("danger"));
 }
 
 bool CommandPalette::on_event(EventContext& ctx, const InputEvent& e) {
     const auto* p = std::get_if<PointerEvent>(&e);
     if (!p || !props.open) return false;
-    const float top = ctx.services.bounds(ctx.node).height - 8 - std::min(palette_rows, static_cast<float>(shown_.size())) * command_h - (outcome_.empty() ? 0.0f : 22.0f);
+    const float top = ctx.services.bounds(ctx.node).height - 8 - std::min(parts::command_rows, static_cast<float>(shown_.size())) * parts::command_row - (outcome_.empty() ? 0.0f : parts::said_row);
     if (ctx.local.y < top) return false;
-    const auto index = static_cast<std::size_t>((ctx.local.y - top) / command_h);
+    const auto index = static_cast<std::size_t>((ctx.local.y - top) / parts::command_row);
     if (index >= shown_.size()) return false;
     if (p->kind == PointerKind::move && index != chosen_) chosen_ = index, ctx.repaint();
-    if (p->kind == PointerKind::up && primary(*p)) {
+    if (p->kind == PointerKind::up && parts::primary(*p)) {
         chosen_ = index;
         (void)run_verb(shown_[index].verb);
         return true;
@@ -536,12 +497,8 @@ void Sidebar::paint(PaintContext& ctx) const {
 bool Sidebar::on_event(EventContext& ctx, const InputEvent& e) {
     const auto* p = std::get_if<PointerEvent>(&e);
     if (!p) return false;
-    int over = -1;
-    for (std::size_t index = 0; index < at_.size(); ++index)
-        if (at_[index].contains(ctx.local)) over = static_cast<int>(index);
-    if (p->kind == PointerKind::leave) over = -1;
-    if (over != hover_) hover_ = over, ctx.repaint();
-    if (p->kind == PointerKind::up && over >= 0 && primary(*p)) {
+    const int over = parts::hovered(ctx, *p, parts::under(at_, ctx.local), hover_);
+    if (p->kind == PointerKind::up && over >= 0 && parts::primary(*p)) {
         (void)services().perform(node(), "set_selected", Value{}.set("selected", props.items[static_cast<std::size_t>(over)]));
         return true;
     }
@@ -596,7 +553,7 @@ spec::SemanticNode Sidebar::item(std::string_view path, std::size_t index) const
     n.name = label_of(index);
     const bool here = props.items[index] == props.selected;
     n.states.set(State::selected, here);
-    if (index < at_.size() && attached()) n.bounds = in_window(services().bounds(node()), at_[index]);
+    if (index < at_.size() && attached()) n.bounds = parts::in_window(services().bounds(node()), at_[index]);
     if (!here) n.actions.push_back({"activate", Effect::reversible, {}, {}, {}});
     return n;
 }

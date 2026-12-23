@@ -81,14 +81,7 @@ ActResult Menu::dismiss(ActContext&) {
 }
 
 void Menu::paint(PaintContext& ctx) const {
-    const Theme& th = ctx.theme;
-    const float k = static_cast<float>(std::clamp(open_, 0.0, 1.0));
-    const Rect box{0, 0, ctx.size.width, ctx.size.height};
-    const CornerRadii r = CornerRadii::all(th.corner("medium", 8)).fitted(ctx.size);
-    if (auto it = th.shadows.find("lg"); it != th.shadows.end())
-        paint_shadow(ctx.list, box, r, it->second, k);
-    ctx.list.fill_round_rect(box, r, mrender::Paint::solid(th.color("surface")));
-    ctx.list.stroke_round_rect({0.5f, 0.5f, box.width - 1, box.height - 1}, r, 1, mrender::Paint::solid(th.color("border")), mrender::PixelAlign::device);
+    parts::raised(ctx, "medium", 8, static_cast<float>(std::clamp(open_, 0.0, 1.0)));
 }
 
 void Menu::semantics(SemanticsContext&, spec::SemanticNode& node) const { node.states.set(State::expanded, props.open); }
@@ -150,11 +143,7 @@ bool MenuItem::on_event(EventContext&, const InputEvent& e) {
     if (items.empty()) return true;
     auto it = std::ranges::find(items, node());
     std::size_t i = it == items.end() ? 0 : static_cast<std::size_t>(it - items.begin());
-    if (k->key == Key::down) i = (i + 1) % items.size();
-    else if (k->key == Key::up) i = (i + items.size() - 1) % items.size();
-    else if (k->key == Key::home) i = 0;
-    else i = items.size() - 1;
-    services().focus(items[i]);
+    services().focus(items[parts::stepped(k->key, i, items.size())]);
     return true;
 }
 

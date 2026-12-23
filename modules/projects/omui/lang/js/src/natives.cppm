@@ -85,4 +85,8 @@ private:
 // fuzzy } from "openmui:native/fuzzy"`; nothing when the program registered no such module.
 [[nodiscard]] std::optional<std::string> native_module(Session& session, std::string_view module);
 
+// The text that ran for a file, for where its elements were built: a script's as it last ran (its JavaScript keeps the
+// TypeScript's places), an edited module's (`overrides`), else the file's.
+[[nodiscard]] std::optional<std::string> source_text(const std::map<std::string, std::string>& ran, const std::map<std::string, std::string>& overrides, std::string_view file);
+
 }  // namespace omui::lang::js

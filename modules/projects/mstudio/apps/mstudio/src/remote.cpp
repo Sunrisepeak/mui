@@ -6,6 +6,7 @@
 // for a participant that cannot reach the authority, ciphertext alone.
 module mstudio.cli;
 
+import :key;
 import std;
 import mcpplibs.os;
 import mlibs.crypto;
@@ -24,23 +25,10 @@ using meng::agent::json_text;
 // An identity: a file holding its seed as hex, or the keyring's under `account` (made there on first use), or — the
 // keyring unavailable — one for this run alone (said).
 std::expected<mlibs::crypto::SigningKey, std::string> identity_of(const std::optional<std::string>& file, std::string_view account, std::ostream& err) {
-    if (file) {
-        const auto text = os::fs::read(os::fs::from_utf8(*file));
-        if (!text) return std::unexpected(std::format("`--key {}`: {}", *file, text.error().message()));
-        std::string hex = *text;
-        while (!hex.empty() && (hex.back() == '\n' || hex.back() == '\r' || hex.back() == ' ')) hex.pop_back();
-        const auto seed = mlibs::crypto::from_hex(hex);
-        if (!seed) return std::unexpected(std::format("`--key {}`: its seed as 64 hexadecimal digits", *file));
-        auto key = mlibs::crypto::SigningKey::from_seed(*seed);
-        if (!key) return std::unexpected(std::format("`--key {}`: {}", *file, key.error().text()));
-        return std::move(*key);
-    }
-    const mlibs::crypto::KeyName name{.service = "mstudio", .account = account};
-    if (auto kept = mlibs::crypto::load(name)) return std::move(*kept);
-    auto made = mlibs::crypto::SigningKey::generate();
-    if (auto stored = mlibs::crypto::store(made, name); !stored)
-        err << std::format("mstudio: the keyring keeps no key ({}): this run's identity is its own; `--key FILE` keeps one\n", stored.error().text());
-    return made;
+    auto found = key_of(file, account);
+    if (!found) return std::unexpected(std::move(found.error()));
+    if (found->not_kept) err << std::format("mstudio: the keyring keeps no key ({}): this run's identity is its own; `--key FILE` keeps one\n", *found->not_kept);
+    return std::move(found->key);
 }
 
 // A connection to an authority, under TLS where its address says so. Its certificate is not what tells the authority: its

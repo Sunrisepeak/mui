@@ -11,8 +11,6 @@ namespace {
 constexpr float alert_pad = 14, alert_icon = 18, alert_gap = 12, alert_close = 16;
 constexpr float step_marker = 26, step_gap = 8, step_connector = 32, step_row = 32;
 
-spec::Rect in_window(const Rect& node, const Rect& part) { return {node.x + part.x, node.y + part.y, part.width, part.height}; }
-
 std::optional<std::int64_t> index_key(std::string_view key) {
     std::int64_t i = 0;
     if (key.empty() || std::from_chars(key.data(), key.data() + key.size(), i).ec != std::errc{}) return std::nullopt;
@@ -277,11 +275,7 @@ void Stepper::paint_over(PaintContext& ctx) const {
 bool Stepper::on_event(EventContext& ctx, const InputEvent& e) {
     const auto* p = std::get_if<PointerEvent>(&e);
     if (!p) return false;
-    int over = -1;
-    for (std::size_t i = 0; i < at_.size(); ++i)
-        if (at_[i].contains(ctx.local)) over = static_cast<int>(i);
-    if (p->kind == PointerKind::leave) over = -1;
-    if (over != hover_) hover_ = over, ctx.repaint();
+    const int over = parts::hovered(ctx, *p, parts::under(at_, ctx.local), hover_);
     if (p->kind == PointerKind::up && over >= 0 && reachable(static_cast<std::size_t>(over))) {
         (void)services().perform(node(), "set_value", Value{}.set("value", static_cast<std::int64_t>(over)));
         return true;
@@ -329,7 +323,7 @@ spec::SemanticNode Stepper::item(std::string_view path, std::size_t i) const {
     n.name = props.steps[i];
     n.value = Value(std::string(i < cur ? "done" : i == cur ? "current" : "ahead"));
     n.states.set(State::selected, i == cur);
-    if (i < at_.size() && attached()) n.bounds = in_window(services().bounds(node()), at_[i]);
+    if (i < at_.size() && attached()) n.bounds = parts::in_window(services().bounds(node()), at_[i]);
     if (reachable(i)) n.actions.push_back({"activate", Effect::reversible, {}, {}, {}});
     return n;
 }

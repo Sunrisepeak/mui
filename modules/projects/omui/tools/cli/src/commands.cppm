@@ -33,6 +33,12 @@ inline constexpr std::string_view release_version = "0.1.0";
 // writes it before the launcher reads it, `omui package` with what it packs.
 [[nodiscard]] std::expected<void, std::string> write_snapshot(const std::filesystem::path& directory);
 
+// What an operation run by a command line wrote, as its answer: each record a data record, anything else its text;
+// refused where it did not end with 0 (2: the request's; another: the operation's), with `exit_code`.
+void answer_written(meng::agent::Answer& answer, std::string_view op, int code, const std::string& out, const std::string& err, int exit_code);
+// The value of `option` among `words`, both taken out of them; none where it is not there.
+[[nodiscard]] std::optional<std::string> take_option(std::vector<std::string>& words, std::string_view option);
+
 // Runs a command line (argv[0] included); writes to `out` and `err`.
 int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err);
 

@@ -3,6 +3,7 @@
 module mstudio.editors;
 
 import std;
+import mlibs.json;
 import omui.ui.base;
 import omui.theme;
 import omui.theme.compact;
@@ -98,6 +99,26 @@ omui::Element low(omui::Element button, float height, float padding) {
 
 omui::Element quiet_text(std::string id, omui::Prop<std::string> text) {
     return omui::text({.id = std::move(id), .text = std::move(text), .style = "caption", .color = "text_muted", .wrap = false, .max_lines = 1});
+}
+
+omui::Element read_column(Studio& studio, const Area& area, std::string_view editor,
+                          std::function<std::vector<omui::Element>(const std::string&, const std::vector<std::string>&)> shown) {
+    return omui::column({.id = std::format("{}.{}", editor, id_of(area.id)), .padding = omui::Edges(8), .gap = 6, .grow = 1},
+                        {omui::dynamic([&studio, area, shown = std::move(shown)] {
+                            const std::string domain = studio.reads(area);
+                            return shown(domain, studio.chosen(domain));
+                        })});
+}
+
+omui::Element told(std::string_view editor, std::string_view area, std::string_view why, std::string what) {
+    return omui::text({.id = std::format("{}.{}.{}", editor, id_of(area), why), .text = std::move(what), .style = "caption", .color = "text_muted"});
+}
+
+std::expected<mlibs::json::Document, std::string> answered(Studio& studio, const std::string& request, std::string_view name) {
+    const auto reply = studio.ask(request);
+    auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), std::string(name));
+    if (!reply.done || !parsed) return std::unexpected(reply.text.empty() ? words("properties.error") : reply.text);
+    return std::move(*parsed);
 }
 
 }  // namespace mstudio::editors

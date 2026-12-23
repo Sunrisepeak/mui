@@ -134,6 +134,29 @@ int serve_mcp(const meng::agent::Arguments& a, std::ostream& err, std::span<cons
     return 0;
 }
 
+std::optional<std::string> take_option(std::vector<std::string>& words, std::string_view option) {
+    const auto at = std::ranges::find(words, option);
+    if (at == words.end() || at + 1 == words.end()) return std::nullopt;
+    std::string value = *(at + 1);
+    words.erase(at, at + 2);
+    return value;
+}
+
+void answer_written(meng::agent::Answer& answer, std::string_view op, int code, const std::string& out, const std::string& err, int exit_code) {
+    std::istringstream lines(out);
+    std::string text;
+    for (std::string line; std::getline(lines, line);) {
+        if (line.starts_with('{')) answer.data(line);
+        else if (!line.empty()) text += line + "\n";
+    }
+    if (!text.empty()) answer.data(Value{}.set("text", text).json());
+    if (code != 0) {
+        std::string said = err;
+        while (!said.empty() && said.back() == '\n') said.pop_back();
+        answer.fail(code == 2 ? std::string_view(openas::error_code::invalid_argument) : std::string_view("failed"), said.empty() ? std::format("{} ended with {}", op, code) : said, exit_code);
+    }
+}
+
 int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err) {
     std::vector<std::string> words(argv.begin() + static_cast<std::ptrdiff_t>(std::min<std::size_t>(argv.size(), 1)), argv.end());
     // `--dir DIR` before the command is the command's own (where endpoints and the bridge say where they are).
@@ -142,11 +165,7 @@ int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err)
     const auto running = [](bool paired_page) {
         return [paired_page](std::span<const std::string_view> rest, std::ostream& out, std::ostream& err) {
             std::vector<std::string> words(rest.begin(), rest.end());
-            std::optional<std::string> dir;
-            if (const auto at = std::ranges::find(words, std::string("--dir")); at != words.end() && at + 1 != words.end()) {
-                dir = *(at + 1);
-                words.erase(at, at + 2);
-            }
+            const std::optional<std::string> dir = take_option(words, "--dir");
             if (paired_page) return page(std::move(words), dir ? std::optional(mcpplibs::os::fs::from_utf8(*dir)) : std::nullopt, out, err);
             return agent(std::move(words), dir, out, err);
         };

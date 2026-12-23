@@ -6,6 +6,21 @@ import omui.view;
 import mlibs.unicode;
 import mrender.text;
 
+namespace omui::parts {
+
+Element bare_field(std::string_view id, std::string text, std::string placeholder, std::string label) {
+    Element field;
+    field.type = &component_type<TextBox>();
+    field.id = id;
+    field.prop("text", Source{Value(std::move(text)), {}, {}});
+    field.prop("placeholder", Source{Value(std::move(placeholder)), {}, {}});
+    field.prop("label", Source{Value(std::move(label)), {}, {}});
+    field.prop("bare", Source{Value(true), {}, {}});
+    return field;
+}
+
+}  // namespace omui::parts
+
 namespace omui {
 
 using parts::focus_ring;

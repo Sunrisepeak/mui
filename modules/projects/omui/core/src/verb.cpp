@@ -218,4 +218,12 @@ Envelope& failed(Envelope& answer, const Failure& failure) {
     return answer.error(std::string(mlibs::error::name(failure.kind)), failure.message, std::move(extra)).result(spec::exit_code::failure);
 }
 
+std::pair<std::string, std::string> first_error(const Envelope& answer) {
+    for (const spec::Record& record : answer.records())
+        if (record.kind == spec::RecordKind::error)
+            return {std::string(record.body.get("code") ? record.body.get("code")->as_string() : spec::error_code::failed),
+                    std::string(record.body.get("text") ? record.body.get("text")->as_string() : std::string_view{})};
+    return {std::string(spec::error_code::failed), {}};
+}
+
 }  // namespace omui

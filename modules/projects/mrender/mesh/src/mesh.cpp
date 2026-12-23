@@ -169,6 +169,16 @@ Rounding rounding_of(const std::array<Vec3, 3>& at, const std::array<Vec3, 3>& n
     return out;
 }
 
+// Whether what is behind the scene is the surroundings' picture, and else the background's light at a pixel: one
+// colour, or from the middle's to the edges' (`Options::edges`).
+bool pictured_behind(const Options& options) noexcept { return options.environment.on && options.environment.picture && options.environment.behind; }
+Vec3 backdrop(const Options& options, int column, int row, int width, int height) noexcept {
+    if (!options.edges) return options.background;
+    const float across = 2 * (static_cast<float>(column) + 0.5f) / static_cast<float>(width) - 1, down = 2 * (static_cast<float>(row) + 0.5f) / static_cast<float>(height) - 1;
+    const float far = std::min(1.0f, (across * across + down * down) / 1.5f);
+    return options.background + (*options.edges - options.background) * (far * (2 - far));
+}
+
 struct Raster {
     Targets&       out;
     const Options& options;
@@ -939,13 +949,15 @@ struct Raster {
                 float clear = 0;  // how much of the background shows through it
                 if (behind && !material.unlit) {
                     const ComeThrough came = transmitted(normal, place, {(static_cast<float>(column) + 0.5f) / static_cast<float>(out.width), (static_cast<float>(row) + 0.5f) / static_cast<float>(out.height)});
-                    colour = colour + came.light + options.background * came.clear, clear = came.clear;
+                    colour = colour + came.light + backdrop(options, column, row, out.width, out.height) * came.clear, clear = came.clear;
                 }
                 if (fog) {
                     const Vec3 to = place - eye;
                     const float apart = math::length(to);
-                    const float share = apart > 0 ? through(options.fog, eye, to * (1.0f / apart), apart) : 1.0f;
-                    colour = options.fog.colour + (colour - options.fog.colour) * share;
+                    const Vec3 way = apart > 0 ? to * (1.0f / apart) : Vec3{};
+                    const float share = apart > 0 ? through(options.fog, eye, way, apart) : 1.0f;
+                    const Vec3 into = !options.fog.into_background ? options.fog.colour : pictured_behind(options) && apart > 0 ? options.environment.picture->toward(way) : backdrop(options, column, row, out.width, out.height);
+                    colour = into + (colour - into) * share;
                     ++stats->fogged;
                 }
                 if (laid) {
@@ -1472,6 +1484,10 @@ Vec3 reflected_ambient(const Material& material) noexcept {
 
 float through(const Fog& fog, Vec3 eye, Vec3 toward, float length) noexcept {
     if (!(fog.density > 0) || !(length > 0)) return 1;
+    if (fog.clear > 0) {
+        if (!(length > fog.clear)) return 1;
+        eye = eye + toward * fog.clear, length -= fog.clear;  // (an endless ray stays endless)
+    }
     // The density where the eye is; and how fast it thins along the ray (a unit of length).
     const double here = static_cast<double>(fog.density) * (fog.falloff > 0 ? math::det::exp(std::clamp(-static_cast<double>(fog.falloff) * (eye.y - fog.base), -60.0, 60.0)) : 1.0);
     const double thins = static_cast<double>(fog.falloff) * toward.y;
@@ -1621,19 +1637,22 @@ void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, co
     const auto stage_of = [](const Material& material) { return material.see_through ? 2 : material.transmission > 0 ? 1 : 0; };
     // The background at a pixel: the frame's own, or through the fog a surface infinitely far along the pixel's ray — the
     // picture of the surroundings there, where that is what is behind.
-    const bool pictured_behind = options.environment.on && options.environment.picture && options.environment.behind;
-    const std::optional<Mat4> back_from = raster.fog || pictured_behind ? math::inverse(clip) : std::nullopt;
-    const float open = pictured_behind ? 0.0f : 1.0f;  // how much of the background shows where nothing is drawn (`Targets::clear`)
+    const bool pictured = pictured_behind(options);
+    const std::optional<Mat4> back_from = raster.fog || pictured ? math::inverse(clip) : std::nullopt;
+    const bool varies = back_from || options.edges;  // else one colour, which the picture was filled with
+    // Whether the background goes through the fog itself: not where surfaces fade into it.
+    const bool fogs_behind = raster.fog && !options.fog.into_background;
+    const float open = pictured ? 0.0f : 1.0f;  // how much of the background shows where nothing is drawn (`Targets::clear`)
     const auto background_at = [&](int column, int row) {
-        if (!back_from) return options.background;
+        if (!back_from) return backdrop(options, column, row, out.width, out.height);
         const Vec3 through_pixel = math::point(*back_from, {(static_cast<float>(column) + 0.5f) / static_cast<float>(out.width) * 2 - 1, 1 - (static_cast<float>(row) + 0.5f) / static_cast<float>(out.height) * 2, 0.5f});
         const Vec3 to = through_pixel - raster.eye;
         const float apart = math::length(to);
-        if (!(apart > 0)) return options.background;
+        if (!(apart > 0)) return backdrop(options, column, row, out.width, out.height);
         const Vec3 way = to * (1.0f / apart);
-        const Vec3 far = pictured_behind ? options.environment.picture->toward(way) : options.background;
-        const float share = raster.fog ? through(options.fog, raster.eye, way, std::numeric_limits<float>::infinity()) : 1.0f;
-        return raster.fog ? options.fog.colour + (far - options.fog.colour) * share : far;
+        const Vec3 far = pictured ? options.environment.picture->toward(way) : backdrop(options, column, row, out.width, out.height);
+        const float share = fogs_behind ? through(options.fog, raster.eye, way, std::numeric_limits<float>::infinity()) : 1.0f;
+        return fogs_behind ? options.fog.colour + (far - options.fog.colour) * share : far;
     };
     // What is drawn so far as a picture: the background where nothing is, and of a pixel's four places the mean — of the
     // colours as the display takes them for the colour, to the nearest, as a device's own mean of four.
@@ -1645,19 +1664,19 @@ void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, co
                 const std::size_t pixel = static_cast<std::size_t>(row) * out.width + column;
                 const auto put = [&](std::size_t channel, int level) { out.colour[pixel * 4 + channel] = static_cast<std::uint8_t>(level); };
                 if (!raster.looks) {
-                    if (!back_from || out.ids[pixel].draw != none || !first_time) continue;
+                    if (!varies || out.ids[pixel].draw != none || !first_time) continue;
                     const Vec3 colour = background_at(column, row);
                     out.light[pixel] = colour;
                     put(0, encoded(colour.x)), put(1, encoded(colour.y)), put(2, encoded(colour.z));
-                    if (raster.fog) ++fogged;
+                    if (fogs_behind) ++fogged;
                     continue;
                 }
                 const std::array<float, 4>& depth = looks_.depth[pixel];
                 if (looks_.met[pixel] == 0) {  // one light for all of it, or nothing
                     if (depth[0] == empty_depth) {
-                        if (!back_from) continue;
+                        if (!varies) continue;
                         out.light[pixel] = background_at(column, row);
-                        fogged += raster.fog && first_time;
+                        fogged += fogs_behind && first_time;
                     }
                     const Vec3 colour = out.light[pixel];
                     put(0, encoded(colour.x)), put(1, encoded(colour.y)), put(2, encoded(colour.z));
@@ -1670,7 +1689,7 @@ void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, co
                 bool worked_out = false;
                 for (std::size_t place = 0; place < 4; ++place) {
                     const bool drawn = depth[place] != empty_depth;
-                    if (!drawn && !worked_out) behind = background_at(column, row), worked_out = true, fogged += raster.fog && first_time;
+                    if (!drawn && !worked_out) behind = background_at(column, row), worked_out = true, fogged += fogs_behind && first_time;
                     const Vec3 colour = drawn ? apart.light[place] : behind;
                     light = light + colour * 0.25f, clear += (drawn ? apart.clear[place] : open) * 0.25f;
                     level[0] += encoded(colour.x), level[1] += encoded(colour.y), level[2] += encoded(colour.z);

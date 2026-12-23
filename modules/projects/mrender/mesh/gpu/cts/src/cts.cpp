@@ -912,6 +912,34 @@ Cases suite_of() {
         expect(lt(all.mean, 0.1));
     });
 
+    // and the background that goes from one light to another toward the edges, with surfaces that fade into what is behind
+    // them from so far off — into that light, or into the picture of the surroundings drawn there
+    add(suite, "mesh.backdrop", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        const Yard yard;
+        const mesh::Fog fade{.colour = {1, 0, 0}, .density = 0.12f, .clear = 6, .into_background = true};  // (the colour is not used)
+        std::vector<float> rgb(64 * 32 * 3);
+        for (int row = 0; row < 32; ++row)
+            for (int column = 0; column < 64; ++column) {
+                const std::size_t at = (static_cast<std::size_t>(row) * 64 + static_cast<std::size_t>(column)) * 3;
+                rgb[at] = static_cast<float>(column) / 64, rgb[at + 1] = static_cast<float>(row) / 32, rgb[at + 2] = 0.5f;
+            }
+        const auto surroundings = mesh::Surroundings::made(rgb, 64, 32);
+        if (!(expect(surroundings.has_value()))) return;
+        const mesh::Options backed{.background = {0.3f, 0.2f, 0.5f}, .edges = math::Vec3{0.02f, 0.15f, 0.05f}, .fog = fade};
+        mesh::Options pictured{.fog = fade, .environment = {.on = true, .picture = &*surroundings, .behind = true}};
+        for (const auto& [named, options, about] : {std::tuple{"two lights", backed, static_cast<const mesh::Surroundings*>(nullptr)}, std::tuple{"the picture", pictured, &*surroundings}}) {
+            const auto drawn = both(*device, yard, options, about);
+            if (!drawn) return;
+            keep(drawn->device, about ? "yard-fade-picture" : "yard-fade");
+            const Apart all = apart(drawn->reference, drawn->device, false, 6);
+            std::println("surfaces fading into {}: {} of {} pixels further than 6 levels from the reference ({:.3f}%), mean {:.3f}, worst {}", named, all.off, all.compared,
+                         100.0 * static_cast<double>(all.off) / static_cast<double>(all.compared), all.mean, all.worst);
+            expect(lt(static_cast<double>(all.off), 0.001 * static_cast<double>(all.compared)));
+            expect(lt(all.mean, 0.1));
+        }
+    });
+
     // who drew a pixel, asked of the device: its ids picture names the reference's draw at every pixel but an edge's; and a pixel of the ball is the ball
     add(suite, "mesh.ids", [](Rig& rig) {
         rhi::Device* const device = &rig.device;

@@ -303,6 +303,11 @@ struct Fog {
     Vec3  colour{0.5f, 0.6f, 0.7f};
     float density = 0;  // 0: no fog — the pass does nothing for it
     float base = 0, falloff = 0;
+    // So far from the eye nothing is lost: the density counts from there on.
+    float clear = 0;
+    // What is lost turns into the background at that pixel rather than into `colour` (the picture of the surroundings,
+    // where that is behind), and the background itself is not fogged: things fade into what is behind them.
+    bool into_background = false;
 };
 // The share of a surface's light that reaches the eye through `fog`, along a ray from `eye` toward `toward` (of
 // length 1) for `length` (which may be infinite). Deterministic (`mlibs.math`'s exp): the same bits everywhere.
@@ -453,6 +458,11 @@ inline constexpr std::uint64_t reflection_stream = 0x6d6972726f72u;
 
 struct Options {
     Vec3 background{0.02f, 0.02f, 0.03f};
+    // The background's light at the picture's edges, `background` being the middle's (none: one colour): at a pixel
+    // `across` and `down` of the picture (−1 … 1), far = min(1, (across² + down²) / 1.5), and the light is
+    // background + (edges − background) · far · (2 − far). What a surface sees of the sky it is not (a reflection,
+    // the light from everywhere) is `background`'s.
+    std::optional<Vec3> edges;
     // Light from everywhere: the one implementation there is of the indirect light (a constant), behind which
     // baked light and probes come.
     Vec3 ambient{0.06f, 0.06f, 0.07f};

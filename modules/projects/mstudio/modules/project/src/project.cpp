@@ -107,6 +107,7 @@ struct Project::Impl {
     std::unique_ptr<meng::agent::remote::Authority> authority;
     std::optional<editors::Following::Options> follows;
     std::unique_ptr<editors::Following> following;
+    bool watches = true;             // Opening::watches
     std::unique_ptr<Notice> notice;  // the project's files, told of as they are saved, while a window shows it
     std::string link;   // how it follows, as the status bar last said it
     std::string trust;  // what its file has of the keys the authority decided about, and when it is looked at again
@@ -273,6 +274,7 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     impl.directory = dir;
     impl.record = opening.record;
     impl.record_pointer = opening.record_pointer;
+    impl.watches = opening.watches;
     impl.told = opening.told;
     impl.plugins = std::make_unique<PluginHost>(HostOptions{.workbench_major = workbench_major,
                                                                   .request = [&impl](const Manifest& plugin, std::string_view request) { return impl.answered(plugin, request); },
@@ -407,7 +409,7 @@ void Project::attach(omui::Runtime& runtime) {
     impl_->runtime = &runtime;
     impl_->tell_time();
     // A file another program saves is on the window at its next frame.
-    impl_->notice = std::make_unique<Notice>(impl_->directory, [impl = impl_.get(), &runtime, still = std::weak_ptr<int>(impl_->alive), owed = std::make_shared<std::atomic<bool>>(false)] {
+    if (impl_->watches) impl_->notice = std::make_unique<Notice>(impl_->directory, [impl = impl_.get(), &runtime, still = std::weak_ptr<int>(impl_->alive), owed = std::make_shared<std::atomic<bool>>(false)] {
         if (owed->exchange(true)) return;  // what is owed reads this too
         runtime.queue().post([impl, still, owed, &runtime] {
             *owed = false;
@@ -445,6 +447,7 @@ std::expected<meng::agent::remote::Authority*, std::string> Project::share(meng:
 }
 editors::Following* Project::following() noexcept { return impl_->following.get(); }
 ProjectHistory& Project::history() noexcept { return *impl_->history; }
+void Project::save() { impl_->save(); }
 
 void Project::detach(omui::Runtime& runtime) {
     if (impl_->recorder) impl_->recorder->look(runtime.now().count());

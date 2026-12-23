@@ -159,32 +159,14 @@ struct Window {
         if (!reply.code.empty()) return std::format(R"({{"error":{{"code":{},"text":{}}}}})", agent::json_text(reply.code), agent::json_text(reply.text));
         return std::format(R"({{"data":{}}})", reply.data.empty() ? std::string("null") : reply.data);
     }
-    omui::NodeId node(std::string_view tail) {
-        omui::Runtime& runtime = headless.runtime();
-        std::vector<omui::NodeId> stack{runtime.root()};
-        while (!stack.empty()) {
-            const omui::NodeId at = stack.back();
-            stack.pop_back();
-            if (runtime.path(at).ends_with(tail)) return at;
-            std::ranges::copy(runtime.children(at), std::back_inserter(stack));
-        }
-        return {};
-    }
+    omui::NodeId node(std::string_view id) { return headless.find(id); }
     // The middle of an item a component draws (a key): a node of the semantic tree, not of the runtime.
     omui::Point item(std::string_view id) {
-        for (const auto& each : headless.tree().snapshot({}).nodes)
-            if (each.id.ends_with(std::format("/{}", id)) && each.bounds) return {each.bounds->x + each.bounds->width / 2, each.bounds->y + each.bounds->height / 2};
-        return {-1, -1};
+        const omui::Rect box = headless.bounds(id);
+        return box.empty() ? omui::Point{-1, -1} : box.center();
     }
     // A click at a node's middle.
-    bool press(std::string_view tail) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return false;
-        const omui::Rect box = headless.runtime().drawn_bounds(found);
-        headless.click({box.x + box.width / 2, box.y + box.height / 2});
-        headless.settle();
-        return true;
-    }
+    bool press(std::string_view id) { return headless.click(id) && headless.settle() > 0; }
     void step(omui::PointerKind kind, omui::Point at) {
         headless.step({omui::PointerEvent{.kind = kind, .position = at, .button = omui::MouseButton::left, .buttons = kind == omui::PointerKind::up ? 0u : 1u}});
     }
@@ -195,12 +177,7 @@ struct Window {
         step(omui::PointerKind::up, to);
         headless.settle();
     }
-    std::string text(std::string_view tail) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return "(none)";
-        const omui::Value value = headless.runtime().get(found, "text");
-        return value.type() == omui::Value::Type::text ? std::string(value.as_string()) : std::string("(not text)");
-    }
+    std::string text(std::string_view id) { return headless.text(id); }
     double number(std::string_view tail) {
         const omui::NodeId found = node(tail);
         if (!headless.runtime().valid(found)) return -1;

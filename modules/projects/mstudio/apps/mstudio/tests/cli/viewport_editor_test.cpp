@@ -61,32 +61,10 @@ struct Window {
     }
     ~Window() { editors::detach(*studio, headless.runtime()); }
 
-    omui::NodeId node(std::string_view tail) {
-        omui::Runtime& runtime = headless.runtime();
-        std::vector<omui::NodeId> stack{runtime.root()};
-        while (!stack.empty()) {
-            const omui::NodeId at = stack.back();
-            stack.pop_back();
-            if (runtime.path(at).ends_with(tail)) return at;
-            std::ranges::copy(runtime.children(at), std::back_inserter(stack));
-        }
-        return {};
-    }
+    omui::NodeId node(std::string_view id) { return headless.find(id); }
     // One of the viewport's actions, as an agent on the interface sends it (the same path a handle's drag takes):
     // empty when done, else what it answered.
-    std::string act(std::string_view action, omui::Value args) {
-        const omui::NodeId view = node("viewport.world.view");
-        if (!headless.runtime().valid(view)) return "no viewport";
-        omui::Invocation call;
-        call.actor = {"person", "you", {}};
-        call.args = std::move(args);
-        const auto answer = headless.tree().act(headless.runtime().path(view), action, call);
-        headless.settle();
-        if (answer.exit_code() == std::optional<int>(0)) return {};
-        std::string said = std::format("{} at {}:", action, headless.runtime().path(view));
-        for (const auto& record : answer.records()) said += " " + record.json();
-        return said;
-    }
+    std::string act(std::string_view action, omui::Value args) { return headless.act("viewport.world.view", action, std::move(args)); }
     std::string scene() {
         const omui::NodeId view = node("viewport.world.view");
         return headless.runtime().valid(view) ? headless.runtime().get(view, "scene").json() : std::string();

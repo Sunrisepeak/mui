@@ -134,45 +134,18 @@ struct Window {
         if (!reply.code.empty()) return std::format(R"({{"error":{{"code":{},"text":{}}}}})", agent::json_text(reply.code), agent::json_text(reply.text));
         return std::format(R"({{"data":{}}})", reply.data.empty() ? std::string("null") : reply.data);
     }
-    omui::NodeId node(std::string_view tail) {
-        omui::Runtime& runtime = headless.runtime();
-        std::vector<omui::NodeId> stack{runtime.root()};
-        while (!stack.empty()) {
-            const omui::NodeId at = stack.back();
-            stack.pop_back();
-            if (runtime.path(at).ends_with(tail)) return at;
-            std::ranges::copy(runtime.children(at), std::back_inserter(stack));
-        }
-        return {};
-    }
-    std::string get(std::string_view tail, std::string_view property) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return "(none)";
-        const omui::Value value = headless.runtime().get(found, property);
-        return value.type() == omui::Value::Type::text ? std::string(value.as_string()) : value.json();
-    }
+    omui::NodeId node(std::string_view id) { return headless.find(id); }
+    std::string get(std::string_view id, std::string_view property) { return headless.text(id, property); }
     void click(omui::Point at) {
         headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1}});
         headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = at, .button = omui::MouseButton::left}});
         headless.settle();
     }
     // One of a node's actions, as an agent on the interface sends it: empty when done, else what it said.
-    std::string act(std::string_view tail, std::string_view action, omui::Value args) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return std::format("no node {}", tail);
-        omui::Invocation call;
-        call.actor = {"person", "you", {}};
-        call.args = std::move(args);
-        const auto answer = headless.tree().act(headless.runtime().path(found), action, call);
-        headless.settle();
-        if (answer.exit_code() == std::optional<int>(0)) return {};
-        std::string said = std::string(action) + ":";
-        for (const auto& record : answer.records()) said += " " + record.json();
-        return said;
-    }
+    std::string act(std::string_view id, std::string_view action, omui::Value args) { return headless.act(id, action, std::move(args)); }
     // A click over the viewport, place after place, until the face it names starts with `wanted`.
     bool choose(std::string_view wanted) {
-        const omui::Rect box = headless.runtime().drawn_bounds(node("/view"));
+        const omui::Rect box = headless.runtime().drawn_bounds(node("view"));
         for (float y = box.y + 8; y < box.y + box.height; y += 6)
             for (float x = box.x + 8; x < box.x + box.width; x += 6) {
                 click({x, y});
@@ -195,18 +168,18 @@ static UTest cases{"mstudio.part_designer", [] {
         const Project project("chosen");
         Window window(project);
         expect(window.get("shown/title", "text").starts_with("plate · 6 mm")) << window.get("shown/title", "text") << " — " << window.get("area.design.missing", "text");
-        const std::string scene = window.get("/view", "scene");
+        const std::string scene = window.get("view", "scene");
         expect(scene.contains("\"path\"") && scene.contains("hole-1") && scene.contains("\"thickness\":6")) << scene;
         expect(fatal(window.choose("hole-"))) << "no click named a hole";
         const std::string face = window.get("face.shown", "text");
         expect(face.ends_with("· radius 4 mm")) << face;
-        expect(window.get("/view", "selected").starts_with("object.plate/hole-")) << window.get("/view", "selected");
+        expect(window.get("view", "selected").starts_with("object.plate/hole-")) << window.get("view", "selected");
         const std::string before = read(project.document);
         expect(window.act("dimension.value", "set_value", omui::Value{}.set("value", 5.0)).empty()) << "the dimension's field";
         expect(window.get("face.shown", "text").ends_with("· radius 5 mm")) << window.get("face.shown", "text");
         expect(read(project.document).contains("\"hole-radius\": 5"));
         // (The arcs' radii in the path on screen, as the solver left them.)
-        const std::string shown = window.get("/view", "scene");
+        const std::string shown = window.get("view", "scene");
         std::size_t arcs = 0, wrong = 0;
         for (std::size_t at = shown.find('A'); at != std::string::npos; at = shown.find('A', at + 1), ++arcs)
             wrong += std::abs(std::strtod(shown.c_str() + at + 1, nullptr) - 5) > 1e-9;

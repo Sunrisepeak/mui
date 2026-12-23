@@ -105,16 +105,11 @@ struct Sheet {
     std::string text() { return mcpplibs::os::fs::read(project / "promo.timeline.xdef.json").value_or(""); }
     // An item the sheet draws (a key): its middle in the window.
     omui::Point item(std::string_view id) {
-        for (const auto& each : headless.tree().snapshot({}).nodes)
-            if (each.id.ends_with(std::format("/{}", id)) && each.bounds) return {each.bounds->x + each.bounds->width / 2, each.bounds->y + each.bounds->height / 2};
-        return {-1, -1};
+        const omui::Rect box = headless.bounds(std::format("keys.keys.sheet/{}", id));
+        return box.empty() ? omui::Point{-1, -1} : box.center();
     }
     // The sheet's value: its rows and the keys chosen.
-    omui::Value seen() {
-        for (const auto& each : headless.tree().snapshot({}).nodes)
-            if (each.id.ends_with("keys.keys.sheet")) return each.value;
-        return {};
-    }
+    omui::Value seen() { return headless.runtime().semantic_node(headless.find("keys.keys.sheet")).value; }
     std::vector<std::string> chosen() {
         std::vector<std::string> out;
         const omui::Value value = seen();

@@ -136,48 +136,10 @@ struct Window {
         if (!reply.code.empty()) return std::format(R"({{"error":{{"code":{},"text":{}}}}})", agent::json_text(reply.code), agent::json_text(reply.text));
         return std::format(R"({{"data":{}}})", reply.data.empty() ? std::string("null") : reply.data);
     }
-    omui::NodeId node(std::string_view tail) {
-        omui::Runtime& runtime = headless.runtime();
-        std::vector<omui::NodeId> stack{runtime.root()};
-        while (!stack.empty()) {
-            const omui::NodeId at = stack.back();
-            stack.pop_back();
-            if (runtime.path(at).ends_with(tail)) return at;
-            std::ranges::copy(runtime.children(at), std::back_inserter(stack));
-        }
-        return {};
-    }
-    std::string get(std::string_view tail, std::string_view property) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return "(none)";
-        const omui::Value value = headless.runtime().get(found, property);
-        return value.type() == omui::Value::Type::text ? std::string(value.as_string()) : value.json();
-    }
-    bool click(std::string_view tail) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return false;
-        const omui::Rect box = headless.runtime().drawn_bounds(found);
-        if (box.width <= 0 || box.height <= 0 || box.x + box.width / 2 >= 900 || box.y + box.height / 2 >= 640) return false;
-        const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
-        headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1}});
-        headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = at, .button = omui::MouseButton::left}});
-        headless.settle();
-        return true;
-    }
+    std::string get(std::string_view id, std::string_view property) { return headless.text(id, property); }
+    bool click(std::string_view id) { return headless.click(id) && headless.settle() > 0; }
     // One of the viewport's actions on the view, as an agent on the interface sends it: empty when done, else what it said.
-    std::string act(std::string_view action, omui::Value args) {
-        const omui::NodeId view = node("/view");
-        if (!headless.runtime().valid(view)) return "no viewport";
-        omui::Invocation call;
-        call.actor = {"person", "you", {}};
-        call.args = std::move(args);
-        const auto answer = headless.tree().act(headless.runtime().path(view), action, call);
-        headless.settle();
-        if (answer.exit_code() == std::optional<int>(0)) return {};
-        std::string said = std::string(action) + ":";
-        for (const auto& record : answer.records()) said += " " + record.json();
-        return said;
-    }
+    std::string act(std::string_view action, omui::Value args) { return headless.act("view", action, std::move(args)); }
     // A node of the world as the document has it now.
     std::string world_node(const Project& project, std::string_view id) {
         auto parsed = mlibs::json::Document::parse(read(project.document), "document");
@@ -195,7 +157,7 @@ static UTest cases{"mstudio.scene_designer", [] {
         const Project project("shown");
         Window window(project);
         expect(window.get("header/title", "text").starts_with("yard/world")) << window.get("header/title", "text") << " — " << window.get("area.scene.missing", "text");
-        const std::string scene = window.get("/view", "scene");
+        const std::string scene = window.get("view", "scene");
         for (const std::string_view id : {"yard_world_floor", "yard_world_crate", "yard_world_ball"}) expect(scene.contains(id)) << id << " in " << scene;
         expect(window.get("yard_world_ball/name", "text").starts_with("ball · sphere")) << window.get("yard_world_ball/name", "text");
     };

@@ -47,16 +47,7 @@ bool comes_to(const std::filesystem::path& file, const std::function<bool(const 
 }
 
 // Whether a node of this id is in the window (a path's last segment).
-bool shows(omui::Runtime& runtime, std::string_view id) {
-    std::vector<omui::NodeId> left{runtime.root()};
-    while (!left.empty()) {
-        const omui::NodeId at = left.back();
-        left.pop_back();
-        if (runtime.path(at).ends_with(std::format("/{}", id))) return true;
-        std::ranges::copy(runtime.children(at), std::back_inserter(left));
-    }
-    return false;
-}
+bool shows(const omui::Headless& window, std::string_view id) { return static_cast<bool>(window.find(id)); }
 
 std::vector<mstudio::Domain> every_domain() {
     return {mstudio::animation(), mstudio::behaviors(), mstudio::worlds(), mstudio::material_lab(), mstudio::project_assets(), mstudio::vector_operations(), mstudio::parts()};
@@ -282,7 +273,7 @@ UTest cases{"mstudio.project", [] {
             project->attach(headless.runtime());
             headless.mount("main", editors::window(project->studio()));
             headless.settle();
-            expect(shows(headless.runtime(), "workbench.save")) << "the status bar says whether it is saved";
+            expect(shows(headless, "workbench.save")) << "the status bar says whether it is saved";
             expect(project->studio().ask(R"({"op":"workbench.saved"})").data.contains(R"("where":"disk")"));
             expect(project->studio().ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right"})").done);
             expect(!std::filesystem::exists(file)) << "written once it rests, not at each change";

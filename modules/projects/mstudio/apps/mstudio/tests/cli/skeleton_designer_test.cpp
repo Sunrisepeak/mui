@@ -140,48 +140,11 @@ struct Window {
         if (!reply.code.empty()) return std::format(R"({{"error":{{"code":{},"text":{}}}}})", agent::json_text(reply.code), agent::json_text(reply.text));
         return std::format(R"({{"data":{}}})", reply.data.empty() ? std::string("null") : reply.data);
     }
-    omui::NodeId node(std::string_view tail) {
-        omui::Runtime& runtime = headless.runtime();
-        std::vector<omui::NodeId> stack{runtime.root()};
-        while (!stack.empty()) {
-            const omui::NodeId at = stack.back();
-            stack.pop_back();
-            if (runtime.path(at).ends_with(tail)) return at;
-            std::ranges::copy(runtime.children(at), std::back_inserter(stack));
-        }
-        return {};
-    }
-    std::string get(std::string_view tail, std::string_view property) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return "(none)";
-        const omui::Value value = headless.runtime().get(found, property);
-        return value.type() == omui::Value::Type::text ? std::string(value.as_string()) : value.json();
-    }
-    bool click(std::string_view tail) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return false;
-        const omui::Rect box = headless.runtime().drawn_bounds(found);
-        if (box.width <= 0 || box.height <= 0 || box.x + box.width / 2 >= 900 || box.y + box.height / 2 >= 1100) return false;
-        const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
-        headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1}});
-        headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = at, .button = omui::MouseButton::left}});
-        headless.settle();
-        return true;
-    }
+    omui::NodeId node(std::string_view id) { return headless.find(id); }
+    std::string get(std::string_view id, std::string_view property) { return headless.text(id, property); }
+    bool click(std::string_view id) { return headless.click(id) && headless.settle() > 0; }
     // One of the viewport's actions on the view, as an agent on the interface sends it: empty when done, else what it said.
-    std::string act(std::string_view action, omui::Value args, std::string_view on = "/view") {
-        const omui::NodeId view = node(on);
-        if (!headless.runtime().valid(view)) return std::format("no {}", on);
-        omui::Invocation call;
-        call.actor = {"person", "you", {}};
-        call.args = std::move(args);
-        const auto answer = headless.tree().act(headless.runtime().path(view), action, call);
-        headless.settle();
-        if (answer.exit_code() == std::optional<int>(0)) return {};
-        std::string said = std::string(action) + ":";
-        for (const auto& record : answer.records()) said += " " + record.json();
-        return said;
-    }
+    std::string act(std::string_view action, omui::Value args, std::string_view on = "view") { return headless.act(on, action, std::move(args)); }
     // A bone chosen in the tree, as a press or an arrow does.
     std::string choose(std::string_view bone) { return act("set_value", omui::Value{}.set("value", std::string(bone)), "/bones"); }
     // What the tree says of a bone.
@@ -210,7 +173,7 @@ static UTest cases{"mstudio.skeleton_designer", [] {
         expect(window.row("lower").starts_with("lower · 36 long")) << window.row("lower");
         const std::string before = read(project.document);
         expect(fatal(window.choose("lower").empty())) << window.choose("lower");
-        expect(fatal(window.click("/child")));
+        expect(fatal(window.click("child")));
         expect(read(project.document).contains(R"("name": "lower-2")")) << read(project.document);
         expect(window.studio->ask(R"({"op":"undo"})").done);
         expect(read(project.document) == before) << "taken back to the byte";
@@ -221,10 +184,10 @@ static UTest cases{"mstudio.skeleton_designer", [] {
         Window window(project);
         const std::string before = read(project.document);
         expect(fatal(window.choose("upper").empty())) << window.choose("upper");
-        const omui::NodeId brush = window.node("/weights");
+        const omui::NodeId brush = window.node("weights");
         expect(fatal(window.headless.runtime().valid(brush)));
         auto* painter = window.headless.runtime().component<omui::PointBrush>(brush);
-        expect(fatal(painter != nullptr && painter->points().size() == 4u)) << window.get("/weights", "points");
+        expect(fatal(painter != nullptr && painter->points().size() == 4u)) << window.get("weights", "points");
         expect(painter->points()[1].value == 0 && painter->points()[0].value == 0.5) << "the hand's far end has nothing of the upper arm, its near end a half";
         // Along the hand's upper edge, 4 above it (y down in the picture).
         const omui::Rect box = window.headless.runtime().drawn_bounds(brush);
@@ -240,7 +203,7 @@ static UTest cases{"mstudio.skeleton_designer", [] {
         window.headless.settle();
         const std::string now = read(project.document);
         expect(now.contains(R"({ "bone": "upper", "at": [76, 6], "weight": 0.3 })")) << "half of 1 − 4/10, at the brush's own strength" << now;
-        painter = window.headless.runtime().component<omui::PointBrush>(window.node("/weights"));
+        painter = window.headless.runtime().component<omui::PointBrush>(window.node("weights"));
         expect(fatal(painter != nullptr));
         expect(std::abs(painter->points()[1].value - 0.3) < 1e-6) << "shown";
         expect(window.studio->ask(R"({"op":"undo"})").done && read(project.document) == before) << "one change, taken back to the byte";
@@ -250,13 +213,13 @@ static UTest cases{"mstudio.skeleton_designer", [] {
         const Project project("reach");
         Window window(project);
         expect(fatal(window.choose("spare").empty())) << window.choose("spare");
-        expect(fatal(window.click("/reach")));
+        expect(fatal(window.click("reach")));
         expect(read(project.document).contains(R"("name": "spare-reach")") && read(project.document).contains(R"("name": "spare-target")")) << read(project.document);
         expect(window.get("arm_ik_spare-reach/constraint.name", "text").contains("spare reaches spare-target · mix 1")) << window.get("arm_ik_spare-reach/constraint.name", "text");
         const std::string before = read(project.document);
-        expect(fatal(window.click("/on")));
+        expect(fatal(window.click("on")));
         expect(read(project.document).contains(R"("bone": "spare", "channel": "rotate")") && read(project.document).contains(R"({ "time": 0, "value": 15 })")) << read(project.document);
-        expect(fatal(window.click("/unkey")));
+        expect(fatal(window.click("unkey")));
         expect(read(project.document) == before) << read(project.document);
     };
 
@@ -269,7 +232,7 @@ static UTest cases{"mstudio.skeleton_designer", [] {
         const auto acted = [&](std::string_view action, omui::Value args) { return window.act(action, std::move(args)); };
         // The left arm chosen by its joint in the viewport, turned 30 degrees about its own z.
         expect(fatal(window.choose("arm_l").empty())) << window.choose("arm_l");
-        expect(eq(window.get("/view", "selected"), std::string("object.joint-arm_l")));
+        expect(eq(window.get("view", "selected"), std::string("object.joint-arm_l")));
         const auto out = std::filesystem::temp_directory_path() / "mstudio-skeleton-designer";
         const std::string turned = acted("drag_handle", omui::Value{}.set("handle", "z").set("by", 30.0).set("then", 0.0));
         expect(turned.empty()) << turned;
@@ -279,7 +242,7 @@ static UTest cases{"mstudio.skeleton_designer", [] {
         expect(window.studio->ask(R"({"op":"undo"})").done && read(document) == before) << "one change, taken back to the byte";
         window.headless.settle();
         // The handles put joints elsewhere: the hand dragged up reaches for where it was left.
-        expect(fatal(window.click("/tool")));
+        expect(fatal(window.click("tool")));
         expect(fatal(window.choose("hand_l").empty())) << window.choose("hand_l");
         const std::string placed = acted("nudge", omui::Value{}.set("dx", 0.0).set("dy", 0.25).set("dz", 0.0));
         expect(placed.empty()) << placed;

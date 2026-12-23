@@ -101,17 +101,16 @@ std::expected<void, std::string> copy_project(const fs::path& from, const fs::pa
     return {};
 }
 
-std::expected<void, std::string> put(const fs::path& directory, const agent::FilesPut& files) {
+// Files as the record has them put into the project: each by its domain, whose name its path begins with.
+std::expected<void, std::string> put(Project& project, const agent::FilesPut& files) {
+    if (files.empty()) return {};
+    agent::Sources& sources = *project.history().sources();
+    std::map<std::string, std::string> texts = sources.texts();
     for (const auto& [path, text] : files) {
-        const fs::path file = directory / os::fs::from_utf8(path);
-        std::error_code error;
-        if (!text) {
-            fs::remove(file, error);
-            continue;
-        }
-        fs::create_directories(file.parent_path(), error);
-        if (const auto written = os::fs::write_atomic(file, *text); !written) return std::unexpected(std::format("`{}` cannot be put as the record has it", path));
+        if (text) texts.insert_or_assign(path, *text);
+        else texts.erase(path);
     }
+    if (const auto done = sources.apply(texts, agent::Sources::Reason::switch_to); !done) return std::unexpected(std::format("the files cannot be put as the record has them: {}", done.error()));
     return {};
 }
 
@@ -124,7 +123,7 @@ public:
         if (const auto copied = copy_project(work.project, stage->copy_); !copied) return std::unexpected(copied.error());
         const auto opened = [&] {
             Opening opening = opens(stage->copy_);
-            opening.directory = stage->copy_, opening.record = false;
+            opening.directory = stage->copy_, opening.record = false, opening.watches = false;
             for (const agent::Requested& one : work.record.requests)
                 if (!one.by_others() && one.by.kind == openas::Kind::person) opening.person = one.by;
             return Project::open(std::move(opening));
@@ -135,15 +134,18 @@ public:
             if (!now) return std::unexpected(now.error());
             const auto files = agent::as_begun(work.record, work.texts, (*now)->history().sources()->texts());
             if (!files) return std::unexpected(files.error());
-            if (const auto back = put(stage->copy_, *files); !back) return std::unexpected(back.error());
+            if (const auto back = put(**now, *files); !back) return std::unexpected(back.error());
+            (*now)->save();  // opened again below, from its files
         }
         auto project = opened();
         if (!project) return std::unexpected(project.error());
         stage->project_ = std::move(*project);
         omui::Runtime& runtime = stage->window.runtime();
-        runtime.set_theme(look.theme == "dark" ? omui::Theme::dark_theme() : omui::Theme::light());
         if (auto language = mlibs::i18n::Locale::parse(look.language)) omui::languages().request({std::move(*language)});
         stage->project_->attach(runtime);
+        // The film's look, whatever the system prefers and the person here has set.
+        if (const auto put = editors::set_appearance(runtime, look.theme); !put) return std::unexpected(put.error());
+        stage->project_->studio().refresh();  // (the tables of acts go over the look)
         stage->window.mount("main", editors::window(stage->project_->studio()));
         // Who is at work, over the window as its host mounts it; a spectator's: the person here is marked too.
         runtime.set_slot_presented(omui::agent_presence_slot, false);
@@ -172,6 +174,7 @@ public:
     // Asks everything up to `moment` of the work not asked yet. Error: what was refused, its place in the work first.
     std::expected<void, std::string> ask_until(double moment) {
         const std::vector<agent::Requested>& requests = work_.record.requests;
+        const std::size_t first = next;
         for (; next < requests.size() && requests[next].at <= moment; ++next) {
             const agent::Requested& one = requests[next];
             asking = next;
@@ -180,6 +183,8 @@ public:
                 return std::unexpected(std::format("/requests/{} (at {} s, {}, {}) {}", next, one.at, one.by_others() ? "another program" : openas::format(one.by),
                                                    one.by_others() ? "a file written" : one.op, done.error()));
         }
+        // Written before a frame is drawn: what the window says of its files is not how fast a disk was.
+        if (next != first) project_->save();
         if (std::isfinite(moment)) reach(moment);
         return {};
     }
@@ -218,16 +223,18 @@ private:
     std::expected<void, std::string> write(const agent::Requested& one) {
         const auto files = agent::written_by_others(one, work_.texts);
         if (!files) return std::unexpected(files.error());
-        if (const auto done = put(copy_, *files); !done) return done;
+        if (const auto done = put(*project_, *files); !done) return done;
         project_->studio().refresh();
         return {};
     }
 
     // What changed nothing then changes nothing now: the act is told, a look costing no reading.
     std::expected<void, std::string> tell(const agent::Requested& one) {
-        agent::Acts& book = *window.runtime().kernel_books().acts;
+        auto& books = window.runtime().kernel_books();
+        agent::Acts& book = *books.acts;
         agent::Act act = *one.act;
         act.at = window.now().count();
+        if (books.presence) books.presence->come(act.actor, act.at);
         act.number = book.begin(act);
         act.ended = act.at;
         book.end(act);

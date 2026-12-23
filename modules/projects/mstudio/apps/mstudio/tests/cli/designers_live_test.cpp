@@ -33,16 +33,7 @@ constexpr std::string_view bounce = R"json({
 })json";
 
 // Whether a node of this id is in the window (a path's last segment).
-bool shows(omui::Runtime& runtime, std::string_view id) {
-    std::vector<omui::NodeId> left{runtime.root()};
-    while (!left.empty()) {
-        const omui::NodeId at = left.back();
-        left.pop_back();
-        if (runtime.path(at).ends_with(std::format("/{}", id))) return true;
-        std::ranges::copy(runtime.children(at), std::back_inserter(left));
-    }
-    return false;
-}
+bool shows(const omui::Headless& window, std::string_view id) { return static_cast<bool>(window.find(id)); }
 
 struct Reply {
     bool done = false;
@@ -106,18 +97,18 @@ static UTest cases{"mstudio.designers", [] {
             const auto edit = [&](const std::string& text) {
                 return ask(helper, std::format(R"({{"op":"plugin.edit","path":{},"text":{}}})", agent::json_text(editor.view), agent::json_text(text)));
             };
-            expect(!shows(headless.runtime(), "seen-by-an-agent"));
+            expect(!shows(headless, "seen-by-an-agent"));
             const Reply done = edit(with(R"({ type: "text", id: "seen-by-an-agent", props: { text: "Seen by an agent" } }, )"));
             expect(done.done) << name << ": " << done.text;
             (void)headless.advance(omui::seconds(1.0 / 60));
-            expect(shows(headless.runtime(), "seen-by-an-agent")) << name << ": not in the next frame";
+            expect(shows(headless, "seen-by-an-agent")) << name << ": not in the next frame";
             // One that is no view: the view stays as it is.
             (void)edit(with("{ type: 7 }, "));
             (void)headless.advance(omui::seconds(1.0 / 60));
-            expect(shows(headless.runtime(), "seen-by-an-agent")) << name << ": a view that does not read took the place of one that does";
+            expect(shows(headless, "seen-by-an-agent")) << name << ": a view that does not read took the place of one that does";
             for (int turn = 0; turn < 2 && ask(helper, R"({"op":"undo"})").done; ++turn) {}
             (void)headless.advance(omui::seconds(1.0 / 60));
-            expect(!shows(headless.runtime(), "seen-by-an-agent")) << name << ": taken back";
+            expect(!shows(headless, "seen-by-an-agent")) << name << ": taken back";
             expect(mcpplibs::os::fs::read(file).value_or("") == view) << name << ": to the byte";
         }
         project.detach(headless.runtime());

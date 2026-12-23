@@ -60,6 +60,9 @@ struct Opening {
     // they turn that on (D-148).
     bool record = true;
     bool record_pointer = false;
+    // What another program saves in the project is shown at the window's next frame, whenever that is. Off where what is
+    // seen is a function of what is asked (a film of work).
+    bool watches = true;
 };
 
 // A project open. It stays where it is: the plugins, the workbench and the studio name each other.
@@ -76,6 +79,8 @@ public:
     [[nodiscard]] Workbench& workbench() noexcept;
     [[nodiscard]] editors::Studio& studio() noexcept;
 
+    // What it holds written to its files, before this returns.
+    void save();
     // The record of the session under way (none: not attached, or not recorded).
     [[nodiscard]] std::filesystem::path record() const;
 

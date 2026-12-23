@@ -179,51 +179,13 @@ struct Window {
         if (!reply.code.empty()) return std::format(R"({{"error":{{"code":{},"text":{}}}}})", agent::json_text(reply.code), agent::json_text(reply.text));
         return std::format(R"({{"data":{}}})", reply.data.empty() ? std::string("null") : reply.data);
     }
-    omui::NodeId node(std::string_view tail) {
-        omui::Runtime& runtime = headless.runtime();
-        std::vector<omui::NodeId> stack{runtime.root()};
-        while (!stack.empty()) {
-            const omui::NodeId at = stack.back();
-            stack.pop_back();
-            if (runtime.path(at).ends_with(tail)) return at;
-            std::ranges::copy(runtime.children(at), std::back_inserter(stack));
-        }
-        return {};
-    }
-    std::string text(std::string_view tail) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return "(none)";
-        const omui::Value value = headless.runtime().get(found, "text");
-        return value.type() == omui::Value::Type::text ? std::string(value.as_string()) : std::string("(not text)");
-    }
+    std::string text(std::string_view id) { return headless.text(id); }
     // The graph the editor holds, as JSON.
-    std::string graph() {
-        const omui::NodeId found = node("machine/states");
-        return headless.runtime().valid(found) ? headless.runtime().get(found, "graph").json() : std::string("(none)");
-    }
+    std::string graph() { return headless.text("machine/states", "graph"); }
     // A person's action on the graph editor (what a gesture or a key performs), then the window settled.
-    bool act(std::string_view action, omui::Value args) {
-        const omui::NodeId found = node("machine/states");
-        if (!headless.runtime().valid(found)) return false;
-        omui::Invocation invocation;
-        invocation.actor = {"person", "you", {}};
-        invocation.args = std::move(args);
-        const bool done = headless.tree().act(headless.runtime().path(found), action, invocation).exit_code() == std::optional<int>(0);
-        headless.settle();
-        return done;
-    }
+    bool act(std::string_view action, omui::Value args) { return headless.act("machine/states", action, std::move(args)).empty(); }
     // A person's click on a node: down and up at its middle (false when it is not drawn within the window).
-    bool click(std::string_view tail) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return false;
-        const omui::Rect box = headless.runtime().drawn_bounds(found);
-        if (box.width <= 0 || box.height <= 0 || box.x + box.width / 2 >= 900 || box.y + box.height / 2 >= 640) return false;
-        const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
-        headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1}});
-        headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = at, .button = omui::MouseButton::left}});
-        headless.settle();
-        return true;
-    }
+    bool click(std::string_view id) { return headless.click(id) && headless.settle() > 0; }
     // The machine as `machine.check` reads it now: its transitions, as JSON.
     std::string transitions() {
         agent::SubjectSession session({&machines}, {});
@@ -259,7 +221,7 @@ static UTest cases{"mstudio.machine_designer", [] {
         expect(fatal(edges.size() == 4u)) << window.graph();
         expect(edges[0]["id"].text() == "t0" && edges[0]["label"].text() == "when hovered · 0.25 s") << window.graph();
         expect(edges[2]["label"].text() == "when press fired" && edges[3]["label"].text() == "after 0.4 s · 0.1 s") << window.graph();
-        expect(window.text("input.hovered/value") == "true" && window.text("input.press/write") != "(none)") << window.text("input.hovered/value");
+        expect(window.text("input.hovered/value") == "true" && !window.text("input.press/write").empty()) << window.text("input.hovered/value");
         expect(window.text("source0/playing").starts_with("glow (hover)")) << window.text("source0/playing");
     };
 
@@ -316,7 +278,7 @@ static UTest cases{"mstudio.machine_designer", [] {
         expect(fatal(nodes.size() == 2u && edges.size() == 3u)) << window.graph();
         expect(nodes[0]["id"].text() == "idle" && nodes[0]["kind"].text() == "initial" && nodes[1]["at"].dump() == "[260,40]") << window.graph();
         expect(edges[0]["label"].text() == "on pointer_down when hit != null && !vars.locked" && edges[1]["label"].text() == "on pointer_up") << window.graph();
-        expect(window.text("input.locked/value") == "boolean" && window.text("input.locked/write") == "(none)") << window.text("input.locked/value");
+        expect(window.text("input.locked/value") == "boolean" && window.text("input.locked/write").empty()) << window.text("input.locked/value");
         expect(window.text("t1/playing") == "carrying on pointer_move: move(hit.node, delta.world)") << window.text("t1/playing");
         expect(fatal(window.act("disconnect", omui::Value{}.set("edge", "t3"))));
         expect(!read(project.behavior).contains("pointer_cancel") && read(project.behavior).contains("// as far as the pointer went")) << read(project.behavior);

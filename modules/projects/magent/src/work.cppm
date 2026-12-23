@@ -1,0 +1,111 @@
+// meng.agent:work — what a session's work is recorded as (D-438): the `requests@1` a film's list is written in by hand,
+// kept by the kernel as JSON lines while the participants work — each request that changed something (a pointer, a
+// claim, a transaction as much as a file; not a reading, one refused or one waiting) as it came, at the second it had
+// ended, by whom, the fact it is on record as and the hashes of the files it left changed. The start is every file's hash; a file's text
+// is kept by its hash before its first change (only what changes takes room); a file another program changed is a
+// write of its own, its text kept. Played again on a copy, the same requests leave the same hashes, or the step and the
+// file where they differ are named (D-439).
+//
+//   {"$format":"requests@1","work":{"began":"2026-12-23T06:05:00Z","files":{"src/walk.ts":"sha256:9f2c…"}}}
+//   {"at":12.345,"as":"agent:ada","request":{"op":"document.set",…},"fact":88,"files":{"src/walk.ts":"sha256:41ab…"}}
+//   {"at":13.02,"files":{"src/walk.ts":"sha256:77d0…"}}
+//
+//     auto recorder = Recorder::start(acts, {.directory = project / ".mstudio/work", .texts = …, .began = …});
+export module meng.agent:work;
+
+import std;
+import openas;
+import :acts;
+
+export namespace meng::agent {
+
+// A file's text's hash, by its path; "" : no such file (taken away).
+using FileStates = std::map<std::string, std::string>;
+
+// One step of a record: a request — when, by whom, as its JSON line — or, with none, a write no request made.
+struct Requested {
+    double        at = 0;
+    openas::Actor by{openas::Kind::agent, {}, {}};
+    std::string   op, request;  // both "": a write by another program
+    std::uint64_t fact = 0;
+    FileStates    files;        // what it left changed
+};
+
+struct Requests {
+    bool                   recorded = false;  // read from a record: it says each file's hashes (a list written by hand does not)
+    std::string            began;             // when the session began
+    FileStates             files;  // each file's hash then
+    std::vector<Requested> requests;
+};
+
+// A record (JSON lines) or a list's snapshot (`{"$format":"requests@1","requests":[{at, as, request}, …]}`), each step
+// at or after the one before it. Error: what is wrong, at its line or its pointer.
+[[nodiscard]] std::expected<Requests, std::string> read_requests(std::string_view text, std::string_view name);
+
+struct RecordOptions {
+    std::filesystem::path directory;  // where records are kept (`.mstudio/work`): one file a session, `objects/` beside
+    // The files of the work as they are now, by path: what is written and not on disk yet included (Sources::texts).
+    std::function<std::map<std::string, std::string>()> texts;
+    std::string name;   // the record's file name, without its ending ("2026-12-23T06-05-00Z")
+    std::string began;  // when, as RFC 3339
+    // Where a person's own pointer went is theirs: recorded once they turn it on (D-148).
+    bool persons_pointer = false;
+    // The host calls `look` when another program changes a file (its watch says so). Else each act that may write
+    // looks first.
+    bool watched = false;
+};
+
+// Follows a book of acts and writes the record as they end. It holds nothing back and animates nothing.
+class Recorder {
+public:
+    [[nodiscard]] static std::expected<std::unique_ptr<Recorder>, std::string> start(std::shared_ptr<Acts> acts, RecordOptions options);
+    ~Recorder();
+    Recorder(const Recorder&) = delete;
+    Recorder& operator=(const Recorder&) = delete;
+
+    [[nodiscard]] const std::filesystem::path& file() const noexcept;
+    // The files looked at now: what no act changed is recorded as a write (a host calls it when its watch says so).
+    void look(double now);
+    // Why the record is not whole ("": it is): the first write of it that failed.
+    [[nodiscard]] std::string_view failed() const noexcept;
+
+    struct State;
+
+private:
+    explicit Recorder(std::unique_ptr<State> state);
+    std::unique_ptr<State> state_;
+};
+
+// ── played again ──
+// The record is taken step by step: the copy's files put as they were when the work began, then each step — its
+// request asked, or what another program wrote put in —, then the files compared. `replayed` is that loop; a film
+// draws between the steps and may skip or go back, and takes them one at a time.
+
+// Texts to put into a copy's files, by path (none: the file taken away).
+using FilesPut = std::map<std::string, std::optional<std::string>>;
+
+// What makes a copy whose files are `now` as they were when the work began: those that differ alone. `objects` is the
+// record's `objects/`. A list written by hand says nothing of it. Error: the file whose text is not kept.
+[[nodiscard]] std::expected<FilesPut, std::string> as_begun(const Requests& record, const std::filesystem::path& objects, const std::map<std::string, std::string>& now);
+// Of a step with no request: the texts another program wrote, to put. Error: the file whose text is not kept.
+[[nodiscard]] std::expected<FilesPut, std::string> written_by_others(const Requested& step, const std::filesystem::path& objects);
+
+struct Differs {
+    std::size_t step = 0;  // of `requests`, from 0
+    std::string file;      // "": the step itself failed
+    std::string why;
+};
+// After step `step`, with the copy's files `now`: the first file that is not as it was then. None: all are.
+[[nodiscard]] std::optional<Differs> differs(const Requests& record, std::size_t step, const std::map<std::string, std::string>& now);
+
+// The copy a record is played on.
+struct Replayer {
+    std::function<std::expected<void, std::string>(const FilesPut& files)> put;
+    std::function<std::map<std::string, std::string>()>                    texts;
+    // A request asked, ended when this returns. Error: it was not done.
+    std::function<std::expected<void, std::string>(const Requested& step)> ask;
+};
+// The whole record played: the start, each step, the files compared after each.
+[[nodiscard]] std::expected<void, Differs> replayed(const Requests& record, const std::filesystem::path& objects, const Replayer& copy);
+
+}  // namespace meng::agent

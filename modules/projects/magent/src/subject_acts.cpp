@@ -16,8 +16,12 @@ namespace {
 // What only asks who is here or what happened: no act.
 constexpr std::array<std::string_view, 12> asking{"subjects", "help", "describe", "find", "log", "changes", "presence", "acts", "role", "chain", "seats", "approvals"};
 
-// The session's own requests that do something, and the kind of act each is.
-constexpr std::array<std::pair<std::string_view, ActKind>, 10> own{{{"point", ActKind::point},
+// The session's own requests that do something, and the kind of act each is. (`begin`, `release` and `leave` too: a
+// record plays again only with them.)
+constexpr std::array<std::pair<std::string_view, ActKind>, 13> own{{{"begin", ActKind::run},
+                                                                     {"release", ActKind::hold},
+                                                                     {"leave", ActKind::hold},
+                                                                     {"point", ActKind::point},
                                                                      {"select", ActKind::select},
                                                                      {"claim", ActKind::hold},
                                                                      {"sit", ActKind::hold},

@@ -15,6 +15,7 @@
 //   → {"op":"find","q":"set something on fire"}       what answers an intent, across the subjects: operations, tasks,
 //                                                     what a subject's content names — each with requests to send
 //   → {"op":"log","since":12}                          what was asked here, as facts: every change, every failure (:facts)
+//   → {"op":"acts","since":12,"of":"agent:ada"}        what each participant did, as acts (:acts); a person's as their place
 //   → {"op":"tree","subject":"document"}               a designed subject's nodes; `props`, `time`, `preview`, `at` its other
 //                                                     facets (meng.agent.design@1, :design), each decided as a reading
 //   → {"op":"place","of":"w","at":"w/n","position":[0,1,0]}   a world's node placed: the requests its placement names,
@@ -348,6 +349,12 @@ private:
     void changes_request(const Request& request, Answer& answer);
     void annotations_request(const Request& request, Answer& answer);
     void presence_request(const Request& request, std::string_view line, Answer& answer);
+    void acts_request(const Request& request, std::string_view line, Answer& answer);
+    // Whether this session reads where the people are and what they did (D-148): a person, and an agent in
+    // development or once they agree. `asked` names one of them alone ("": everyone). None: answered that it
+    // waits for their answer (`theirs` says what of theirs).
+    [[nodiscard]] std::optional<bool> reads_people(const Request& request, std::string_view line, std::string_view subject, std::string_view asked, std::string_view theirs,
+                                                   Answer& answer) const;
     // Moves the asker's pointer to the address a request of a subject's names, where it names one.
     void pointed_by(Subject& subject, const Request& request);
     void undo_request(const Request& request, Answer& answer);

@@ -1,0 +1,285 @@
+// meng.agent:work — see work.cppm.
+module meng.agent;
+
+import std;
+import openas;
+import mcpplibs.os;
+import mlibs.hash;
+import mlibs.json;
+import mlibs.xdef;
+
+namespace meng::agent {
+
+namespace {
+
+namespace os = mcpplibs::os;
+
+std::string hash_of(std::string_view text) { return "sha256:" + mlibs::hash::sha256_hex(text); }
+
+FileStates states_of(const std::map<std::string, std::string>& texts) {
+    FileStates out;
+    for (const auto& [path, text] : texts) out.emplace(path, hash_of(text));
+    return out;
+}
+
+// What differs from `before` to `now`: each file's hash now, "" for one taken away.
+FileStates changed_between(const FileStates& before, const FileStates& now) {
+    FileStates out;
+    for (const auto& [path, hash] : now)
+        if (const auto found = before.find(path); found == before.end() || found->second != hash) out.emplace(path, hash);
+    for (const auto& [path, hash] : before)
+        if (!now.contains(path)) out.emplace(path, "");
+    return out;
+}
+
+std::string states_json(const FileStates& files) {
+    std::string out = "{";
+    for (const auto& [path, hash] : files) out += std::format("{}{}:{}", out.size() > 1 ? "," : "", mlibs::json::quote(path), mlibs::json::quote(hash));
+    return out + "}";
+}
+
+std::filesystem::path object_of(const std::filesystem::path& objects, std::string_view hash) {
+    return objects / std::string(hash.substr(hash.starts_with("sha256:") ? 7 : 0));
+}
+
+std::expected<FileStates, std::string> read_states(const mlibs::json::Node& node) {
+    FileStates out;
+    if (!node) return out;
+    if (!node.is_object()) return std::unexpected("`files` is each file's hash by its path");
+    for (const auto& [path, hash] : node.members()) {
+        const auto text = hash.text();
+        if (!text) return std::unexpected("`files` is each file's hash by its path");
+        out.emplace(std::string(path), std::string(*text));
+    }
+    return out;
+}
+
+std::expected<Requested, std::string> read_step(const mlibs::json::Node& entry, bool recorded) {
+    constexpr std::string_view form = "{ at: seconds from the start, as: \"person:…\" or \"agent:…\", request: { op, … } }";
+    Requested out;
+    const auto at = entry["at"].number();
+    if (!at || *at < 0) return std::unexpected(std::string(form));
+    out.at = *at;
+    auto files = read_states(entry["files"]);
+    if (!files) return std::unexpected(files.error());
+    out.files = std::move(*files);
+    out.fact = static_cast<std::uint64_t>(std::max<std::int64_t>(0, entry["fact"].integer().value_or(0)));
+    if (recorded && !entry["request"] && !entry["as"] && !out.files.empty()) return out;  // another program's write
+    const auto who = entry["as"].text();
+    const auto op = entry["request"]["op"].text();
+    const std::size_t known = 3 + (recorded ? static_cast<std::size_t>(static_cast<bool>(entry["fact"])) + static_cast<std::size_t>(static_cast<bool>(entry["files"])) : 0);
+    if (!who || !op || entry.size() != known) return std::unexpected(std::string(form));
+    const auto actor = openas::parse(*who);
+    if (!actor || (actor->kind != openas::Kind::person && actor->kind != openas::Kind::agent))
+        return std::unexpected(std::format("`as` is a person or an agent as openas writes one (person:ana, agent:ada), not `{}`", *who));
+    out.by = *actor;
+    out.op = std::string(*op);
+    out.request = entry["request"].dump();
+    return out;
+}
+
+}  // namespace
+
+std::expected<Requests, std::string> read_requests(std::string_view text, std::string_view name) {
+    Requests out;
+    const auto add = [&](Requested step) -> bool {
+        if (!out.requests.empty() && step.at < out.requests.back().at) return false;
+        out.requests.push_back(std::move(step));
+        return true;
+    };
+    // A list's snapshot: one object with its requests.
+    if (const auto whole = mlibs::json::Document::parse(text, std::string(name)); whole && whole->root()["requests"]) {
+        const auto root = whole->root();
+        if (const auto wrong = mlibs::xdef::format_problem(root["$format"].text(), "requests", 1)) return std::unexpected(std::format("{}: {}", name, *wrong));
+        if (!root["requests"].is_array() || root["requests"].size() == 0) return std::unexpected(std::format("{}: /requests: a list of {{ at, as, request }}, at least one", name));
+        for (const auto& entry : root["requests"].items()) {
+            auto step = read_step(entry, false);
+            if (!step) return std::unexpected(std::format("{}: /requests/{}: {}", name, out.requests.size(), step.error()));
+            if (!add(std::move(*step))) return std::unexpected(std::format("{}: /requests/{}: `at` is before the entry before it", name, out.requests.size()));
+        }
+        return out;
+    }
+    std::size_t number = 0;
+    bool headed = false;
+    while (!text.empty()) {
+        const std::size_t end = text.find('\n');
+        const std::string_view line = text.substr(0, end);
+        text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
+        ++number;
+        if (line.empty() || line == "\r") continue;
+        const auto parsed = mlibs::json::Document::parse(line, std::string(name));
+        // A session that ended while a line was being written: what is whole stands.
+        if (!parsed && text.empty() && headed) break;
+        if (!parsed || !parsed->root().is_object()) return std::unexpected(std::format("{}: line {}: not a JSON object", name, number));
+        const auto root = parsed->root();
+        if (!headed) {
+            if (const auto wrong = mlibs::xdef::format_problem(root["$format"].text(), "requests", 1)) return std::unexpected(std::format("{}: {}", name, *wrong));
+            out.began = root["work"]["began"].text().value_or("");
+            auto files = read_states(root["work"]["files"]);
+            if (!files) return std::unexpected(std::format("{}: line {}: {}", name, number, files.error()));
+            out.files = std::move(*files);
+            headed = out.recorded = true;
+            continue;
+        }
+        auto step = read_step(root, true);
+        if (!step) return std::unexpected(std::format("{}: line {}: {}", name, number, step.error()));
+        if (!add(std::move(*step))) return std::unexpected(std::format("{}: line {}: `at` is before the line before it", name, number));
+    }
+    if (!headed) return std::unexpected(std::format("{}: a record begins with its {{\"$format\":\"requests@1\",\"work\":…}}", name));
+    return out;
+}
+
+// ── recording ──
+
+struct Recorder::State {
+    std::shared_ptr<Acts> acts;
+    RecordOptions         options;
+    std::filesystem::path file, objects;
+    std::ofstream         out;
+    std::map<std::string, std::string> texts;     // the files as last looked at (compared as they are: nothing hashed that did not change)
+    std::set<std::string>              of_start;  // those there were at the start and have not changed since
+    std::string           failed;
+    double                last = 0;  // the latest `at` written
+    std::shared_ptr<void> followed;
+
+    void fail(std::string why) {
+        if (failed.empty()) failed = std::move(why);
+    }
+    void keep(const std::string& hash, std::string_view text) {
+        const std::filesystem::path object = object_of(objects, hash);
+        std::error_code ignored;
+        if (std::filesystem::exists(object, ignored)) return;
+        if (const auto written = os::fs::write_atomic(object, text); !written) fail(written.error().message());
+    }
+    void line(std::string_view written) {
+        out << written << '\n';
+        out.flush();
+        if (!out) fail("the record cannot be written");
+    }
+    // What changed since the files were last looked at, each file's hash now; a start's text is kept before it goes.
+    FileStates changes() {
+        std::map<std::string, std::string> now = options.texts();
+        FileStates changed;
+        for (const auto& [path, text] : now)
+            if (const auto was = texts.find(path); was == texts.end() || was->second != text) changed.emplace(path, hash_of(text));
+        for (const auto& [path, text] : texts)
+            if (!now.contains(path)) changed.emplace(path, "");
+        for (const auto& [path, hash] : changed)
+            if (of_start.erase(path) > 0) keep(hash_of(texts.at(path)), texts.at(path));
+        texts = std::move(now);
+        return changed;
+    }
+    void outside(double at) {
+        const FileStates changed = changes();
+        if (changed.empty()) return;
+        for (const auto& [path, hash] : changed)
+            if (!hash.empty()) keep(hash, texts.at(path));
+        last = std::max(last, at);
+        line(std::format("{{\"at\":{:.3f},\"files\":{}}}", last, states_json(changed)));
+    }
+    void told(const Act& act) {
+        // What changes no file costs no look at them.
+        const bool reading = act.kind == ActKind::look || act.kind == ActKind::point || act.kind == ActKind::select || act.kind == ActKind::hold || act.kind == ActKind::say;
+        if (act.ended < 0) {
+            if (!reading && !options.watched) outside(act.at);
+            return;
+        }
+        // What changed nothing is no step of it: a request refused or waiting, a pure reading.
+        if (act.kind == ActKind::refuse || act.kind == ActKind::ask || act.kind == ActKind::look) return;
+        if (act.kind == ActKind::point && act.actor.starts_with("person") && !options.persons_pointer) return;
+        const FileStates changed = reading ? FileStates{} : changes();
+        last = std::max(last, act.ended);
+        std::string written = std::format("{{\"at\":{:.3f},\"as\":{},\"request\":{}", last, mlibs::json::quote(act.actor), act.request);
+        if (act.fact) written += std::format(",\"fact\":{}", act.fact);
+        if (!changed.empty()) written += std::format(",\"files\":{}", states_json(changed));
+        line(written + "}");
+    }
+};
+
+Recorder::Recorder(std::unique_ptr<State> state) : state_(std::move(state)) {}
+Recorder::~Recorder() = default;
+
+std::expected<std::unique_ptr<Recorder>, std::string> Recorder::start(std::shared_ptr<Acts> acts, RecordOptions options) {
+    auto state = std::make_unique<State>();
+    state->file = options.directory / (options.name + ".requests.jsonl");
+    state->objects = options.directory / "objects";
+    std::error_code error;
+    std::filesystem::create_directories(state->objects, error);
+    if (error) return std::unexpected(std::format("`{}`: {}", os::fs::utf8(state->objects), error.message()));
+    state->out.open(state->file, std::ios::binary | std::ios::trunc);
+    if (!state->out) return std::unexpected(std::format("`{}` cannot be written", os::fs::utf8(state->file)));
+    state->texts = options.texts();
+    for (const auto& [path, content] : state->texts) state->of_start.insert(path);
+    state->line(std::format(R"({{"$format":"requests@1","work":{{"began":{},"files":{}}}}})", mlibs::json::quote(options.began), states_json(states_of(state->texts))));
+    state->options = std::move(options);
+    state->acts = std::move(acts);
+    State* const raw = state.get();
+    state->followed = state->acts->on_act([raw](const Act& act) { raw->told(act); });
+    return std::unique_ptr<Recorder>(new Recorder(std::move(state)));
+}
+
+const std::filesystem::path& Recorder::file() const noexcept { return state_->file; }
+void Recorder::look(double now) { state_->outside(now); }
+std::string_view Recorder::failed() const noexcept { return state_->failed; }
+
+namespace {
+
+// The texts of these hashes, from the record's objects ("": the file taken away). Error: one not kept.
+std::expected<FilesPut, std::string> kept_texts(const FileStates& files, const std::filesystem::path& objects, std::string_view what) {
+    FilesPut out;
+    for (const auto& [path, hash] : files) {
+        if (hash.empty()) {
+            out.emplace(path, std::nullopt);
+            continue;
+        }
+        auto text = os::fs::read(object_of(objects, hash));
+        if (!text) return std::unexpected(std::format("`{}`: {} is not kept", path, what));
+        out.emplace(path, std::string(std::move(*text)));
+    }
+    return out;
+}
+
+}  // namespace
+
+std::expected<FilesPut, std::string> as_begun(const Requests& record, const std::filesystem::path& objects, const std::map<std::string, std::string>& now) {
+    if (!record.recorded) return FilesPut{};
+    return kept_texts(changed_between(states_of(now), record.files), objects, "what it was at the start");
+}
+
+std::expected<FilesPut, std::string> written_by_others(const Requested& step, const std::filesystem::path& objects) {
+    return kept_texts(step.files, objects, "what another program wrote");
+}
+
+std::optional<Differs> differs(const Requests& record, std::size_t step, const std::map<std::string, std::string>& now) {
+    if (!record.recorded) return std::nullopt;
+    FileStates then = record.files;
+    for (std::size_t index = 0; index < std::min(step + 1, record.requests.size()); ++index)
+        for (const auto& [path, hash] : record.requests[index].files) {
+            if (hash.empty()) then.erase(path);
+            else then.insert_or_assign(path, hash);
+        }
+    const FileStates other = changed_between(then, states_of(now));
+    if (other.empty()) return std::nullopt;
+    return Differs{step, other.begin()->first, "it is not what it was then"};
+}
+
+std::expected<void, Differs> replayed(const Requests& record, const std::filesystem::path& objects, const Replayer& copy) {
+    const auto back = as_begun(record, objects, copy.texts());
+    if (!back) return std::unexpected(Differs{0, {}, back.error()});
+    if (!back->empty())
+        if (const auto put = copy.put(*back); !put) return std::unexpected(Differs{0, {}, put.error()});
+    for (std::size_t index = 0; index < record.requests.size(); ++index) {
+        const Requested& step = record.requests[index];
+        if (step.request.empty()) {
+            const auto written = written_by_others(step, objects);
+            if (!written) return std::unexpected(Differs{index, {}, written.error()});
+            if (const auto put = copy.put(*written); !put) return std::unexpected(Differs{index, {}, put.error()});
+        } else if (const auto done = copy.ask(step); !done) {
+            return std::unexpected(Differs{index, {}, done.error()});
+        }
+        if (auto other = differs(record, index, copy.texts())) return std::unexpected(std::move(*other));
+    }
+    return {};
+}
+
+}  // namespace meng::agent

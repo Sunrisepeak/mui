@@ -17,6 +17,7 @@ export import :replay;
 export import :role;
 export import :host;
 export import :subject;
+export import :work;
 == meng.agent.documents
 export import :files;
 namespace meng::agent::documents {
@@ -1271,4 +1272,55 @@ namespace meng::agent {
     std::size_t asked = 0;
   };
   [[nodiscard]] std::expected<Conversed, std::string> converse(Session& session, std::istream& in, std::ostream& out, const std::filesystem::path& kept = {…});
+}
+== meng.agent:work
+namespace meng::agent {
+  using FileStates = std::map<std::string, std::string>;
+  struct Requested {
+    double at = 0;
+    openas::Actor by{…};
+    std::string op, request;
+    std::uint64_t fact = 0;
+    FileStates files;
+  };
+  struct Requests {
+    bool recorded = false;
+    std::string began;
+    FileStates files;
+    std::vector<Requested> requests;
+  };
+  [[nodiscard]] std::expected<Requests, std::string> read_requests(std::string_view text, std::string_view name);
+  struct RecordOptions {
+    std::filesystem::path directory;
+    std::function<std::map<std::string, std::string>()> texts;
+    std::string name;
+    std::string began;
+    bool persons_pointer = false;
+    bool watched = false;
+  };
+  class Recorder {
+    [[nodiscard]] static std::expected<std::unique_ptr<Recorder>, std::string> start(std::shared_ptr<Acts> acts, RecordOptions options);
+    ~Recorder();
+    Recorder(const Recorder&) = delete;
+    Recorder& operator=(const Recorder&) = delete;
+    [[nodiscard]] const std::filesystem::path& file() const noexcept;
+    void look(double now);
+    [[nodiscard]] std::string_view failed() const noexcept;
+    struct State;
+  };
+  using FilesPut = std::map<std::string, std::optional<std::string>>;
+  [[nodiscard]] std::expected<FilesPut, std::string> as_begun(const Requests& record, const std::filesystem::path& objects, const std::map<std::string, std::string>& now);
+  [[nodiscard]] std::expected<FilesPut, std::string> written_by_others(const Requested& step, const std::filesystem::path& objects);
+  struct Differs {
+    std::size_t step = 0;
+    std::string file;
+    std::string why;
+  };
+  [[nodiscard]] std::optional<Differs> differs(const Requests& record, std::size_t step, const std::map<std::string, std::string>& now);
+  struct Replayer {
+    std::function<std::expected<void, std::string>(const FilesPut& files)> put;
+    std::function<std::map<std::string, std::string>()> texts;
+    std::function<std::expected<void, std::string>(const Requested& step)> ask;
+  };
+  [[nodiscard]] std::expected<void, Differs> replayed(const Requests& record, const std::filesystem::path& objects, const Replayer& copy);
 }

@@ -36,8 +36,26 @@ std::string CurveEditor::why_not(const Curve& curve) const {
 }
 
 ActResult CurveEditor::edited(std::string what, std::string curve, std::string item, std::vector<Curve> after, std::string undo_action, Value undo_args) {
+    // An edit is not a choice: the chosen key stays the chosen one when keys before it are taken out or put in (D-419),
+    // the one of the same time and value; a chosen key that was taken out leaves the one at its place chosen.
+    std::optional<curve::Address> chosen = curve::parse_address(props.selected);
+    std::optional<curve::Key>     was;
+    std::size_t                   count = 0;
+    if (chosen && chosen->curve == curve && chosen->kind != curve::Address::Kind::curve)
+        if (const Curve* before = curve_named(curves_, curve); before && chosen->key < before->keys.size()) was = before->keys[chosen->key], count = before->keys.size();
     curves_ = std::move(after);
     problem_.clear();
+    if (const Curve* now = was ? curve_named(curves_, curve) : nullptr; now && !now->keys.empty()) {
+        const auto same = [&](std::size_t index) { return index < now->keys.size() && now->keys[index].at == was->at && now->keys[index].value == was->value; };
+        std::size_t at = same(chosen->key) ? chosen->key : 0;
+        while (at < now->keys.size() && !same(at)) ++at;
+        if (at < now->keys.size() && at != chosen->key) {
+            chosen->key = at;
+            write_selected(curve::address_of(*chosen));
+        } else if (at == now->keys.size() && now->keys.size() < count) {
+            write_selected(curve::key_address(curve, std::min(chosen->key, now->keys.size() - 1)));
+        }
+    }
     write_curves(curve::write(curves_));
     if (attached()) emit_edited(curve, props.curves, item, what);
     changed();
@@ -191,7 +209,6 @@ ActResult CurveEditor::take_key(std::string_view id, std::size_t index) {
     Curve& curve = *find_in(after, id);
     curve.keys.erase(curve.keys.begin() + static_cast<std::ptrdiff_t>(index));
     ActResult result = edited("remove_key", std::string(id), curve::key_address(id, index), std::move(after), "set_keys", Value{}.set("curve", std::string(id)).set("keys", keys_value(*found)));
-    if (curve::parse_address(props.selected) && curve::parse_address(props.selected)->curve == id) choose(curve::key_address(id, std::min(index, found->keys.size() - 2)));  // the key that took its place
     return result;
 }
 
@@ -222,10 +239,7 @@ ActResult CurveEditor::set_keys(ActContext&, const SetKeysArgs& args) {
     std::vector<Curve> after = curves_;
     Curve& curve = *find_in(after, id);
     curve.keys = std::move((*parsed)[0].keys);
-    const std::size_t stays = std::min(curve::parse_address(props.selected) && curve::parse_address(props.selected)->kind == curve::Address::Kind::key ? curve::parse_address(props.selected)->key : 0, curve.keys.size() - 1);
-    ActResult result = edited("set_keys", std::string(id), std::string(id), std::move(after), "set_keys", Value{}.set("curve", std::string(id)).set("keys", keys_value(*found)));
-    if (const auto chosen = curve::parse_address(props.selected); chosen && chosen->curve == id && chosen->kind == curve::Address::Kind::key) choose(curve::key_address(id, stays));
-    return result;
+    return edited("set_keys", std::string(id), std::string(id), std::move(after), "set_keys", Value{}.set("curve", std::string(id)).set("keys", keys_value(*found)));
 }
 
 ActResult CurveEditor::nudge(ActContext&, const NudgeArgs& args) {

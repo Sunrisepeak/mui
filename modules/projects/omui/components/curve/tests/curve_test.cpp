@@ -226,6 +226,25 @@ UTest cases{"ui.curve", [] {
         expect(e.edits.size() == 5 + 5 + 5) << "an `edited` for each make, undo and redo";
     };
 
+    "an agent's edit is no choice: the key the person chose stays chosen when keys before it are put in or taken out"_test = [] {
+        Editor e;
+        expect(e.act("select", Value{}.set("item", "fade.k2")));
+        expect(e.act("add_key", Value{}.set("curve", "fade").set("at", 0.25)));
+        expect(eq(e.editor().props.selected, std::string("fade.k3"))) << "the same key, one later";
+        expect(e.act("remove_key", Value{}.set("curve", "fade").set("key", 1)));
+        expect(eq(e.editor().props.selected, std::string("fade.k2"))) << "and back";
+        expect(e.act("remove_key", Value{}.set("curve", "fade").set("key", 0)));
+        expect(eq(e.editor().props.selected, std::string("fade.k1")));
+        expect(e.act("undo"));
+        expect(eq(e.editor().props.selected, std::string("fade.k2"))) << "the undo put a key back before it";
+        expect(e.act("remove_key", Value{}.set("curve", "fade").set("key", 2)));
+        expect(eq(e.editor().props.selected, std::string("fade.k1"))) << "the chosen key itself went: the one at its place";
+        expect(e.act("select", Value{}.set("item", "ease")));
+        expect(e.act("add_key", Value{}.set("curve", "ease").set("at", 0.5)));
+        expect(e.act("remove_key", Value{}.set("curve", "ease").set("key", 1)));
+        expect(eq(e.editor().props.selected, std::string("ease"))) << "a chosen curve stays the curve";
+    };
+
     "an agent adds and removes keys: the line stays where it was, and undo restores the keys to the byte"_test = [] {
         Editor e;
         const std::string original = e.text();

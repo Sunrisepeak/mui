@@ -790,6 +790,20 @@ static UTest cases{"ui.base.more", [] {
         expect(value.get("marked") && value.get("marked")->list()->front().as_int() == 150) << value.json();
     };
 
+    "code editor: another text and another mark in one update: the field shows the new text"_test = [] {
+        Headless h(options({480, 360}));
+        auto text = signal<std::string>("one\ntwo");
+        auto marked = signal<std::int64_t>(1);
+        h.mount("main", column({}, {code_editor({.id = "code", .mark_from = marked, .mark_to = marked, .text = text})}));
+        h.settle();
+        batch([&] {
+            marked.set(0);
+            text.set("three\nfour");
+        });
+        h.settle();
+        expect(sem(h, "main/code/text")->value.as_string() == "three\nfour") << sem(h, "main/code/text")->value.json();
+    };
+
     "code editor: the caret's line shaded while focused and nothing is chosen; a selection's runs with soft corners (B6)"_test = [] {
         Headless h(options({480, 360}));
         h.mount("main", column({.padding = 8}, {code_editor({.id = "code", .text = std::string("int main() {\n    return 0;\n}")})}));

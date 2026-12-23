@@ -92,10 +92,7 @@ std::expected<std::string, std::string> DocumentSources::apply(const std::map<st
     return folder_.apply(texts);
 }
 
-namespace {
-
-// A place in a document as the design service names it: the node a pointer is in and the rest of the pointer below it.
-std::pair<std::string, std::string> place_of(std::string_view stem, const mlibs::json::Node& root, std::string_view pointer) {
+std::pair<std::string, std::string> node_place(std::string_view stem, const mlibs::json::Node& root, std::string_view pointer) {
     std::vector<std::string> words;
     if (!pointer.empty())
         for (const auto part : std::views::split(pointer.substr(1), '/')) words.emplace_back(part.begin(), part.end());
@@ -134,8 +131,6 @@ std::pair<std::string, std::string> place_of(std::string_view stem, const mlibs:
     }
     return {std::string(stem), rest(0)};
 }
-
-}  // namespace
 
 std::optional<std::expected<meng::agent::Merged, std::string>> DocumentSources::merge(const std::map<std::string, std::string>& base,
                                                                                    const std::map<std::string, std::string>& ours,
@@ -181,7 +176,7 @@ std::optional<std::expected<meng::agent::Merged, std::string>> DocumentSources::
             text = std::move(*edited);
         }
         for (const mlibs::json::Conflict& conflict : merged.conflicts) {
-            const auto [address, property] = place_of(stem, conflict.in_theirs ? third->root() : second->root(), conflict.pointer);
+            const auto [address, property] = node_place(stem, conflict.in_theirs ? third->root() : second->root(), conflict.pointer);
             const std::string value = conflict.theirs.empty() ? std::string("null") : conflict.theirs;
             out.conflicts.push_back({.address = address,
                                      .property = property,

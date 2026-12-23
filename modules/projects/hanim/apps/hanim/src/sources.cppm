@@ -8,6 +8,15 @@ export module hanim.studio:sources;
 import std;
 import meng.agent;
 import meng.agent.documents;
+import mlibs.json;
+
+namespace hanim::studio {
+
+// A place in a document as the design service names it: the node a pointer into its value is in, and the rest of the
+// pointer below it (`stem/objects/<id>`, `fill`).
+[[nodiscard]] std::pair<std::string, std::string> node_place(std::string_view stem, const mlibs::json::Node& root, std::string_view pointer);
+
+}  // namespace hanim::studio
 
 export namespace hanim::studio {
 

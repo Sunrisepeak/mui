@@ -416,6 +416,13 @@ bool same_value(std::string_view one, std::string_view other) {
     return first && second && same(first->root(), second->root());
 }
 
+std::string called(std::string_view address) {
+    if (const auto hash = address.rfind('#'); hash != std::string_view::npos) return std::string(address.substr(hash + 1));
+    if (!address.ends_with(".ts")) return std::string(address);
+    std::string_view file = address.substr(address.rfind('/') + 1);
+    return std::string(file.substr(0, file.find('.')));
+}
+
 std::string as_values(std::string_view why) {
     constexpr std::string_view undefined = " is not defined";
     std::string_view name;

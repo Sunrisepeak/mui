@@ -24,13 +24,6 @@ constexpr std::int32_t rate = 48000;
 bool of_sound(std::string_view kind) { return kind == "sound" || kind == "music"; }
 std::string_view node_kind(std::string_view kind) { return kind == "sound" ? "bank" : "music"; }
 
-// An export's name in the tree: its own, or its file's for a default one.
-std::string label_of(const Export& one) {
-    if (one.name != "default") return one.name;
-    const std::size_t slash = one.address.find_last_of('/');
-    return one.address.substr(slash == std::string::npos ? 0 : slash + 1);
-}
-
 std::string singular(std::string_view word) {
     for (const std::string_view end : {"ches", "shes", "sses", "xes", "uses"})
         if (word.ends_with(end)) return std::string(word.substr(0, word.size() - 2));
@@ -214,7 +207,7 @@ std::expected<std::vector<agent::DesignNode>, std::string> Sounds::children(std:
         for (const auto& one : in->contents.exports) {
             if (!of_sound(one.data.kind)) continue;
             const auto found = at_of(*project_, one.address);
-            out.push_back({.address = one.address, .kind = std::string(node_kind(one.data.kind)), .label = label_of(one), .children = found ? inside(*found).size() : 0});
+            out.push_back({.address = one.address, .kind = std::string(node_kind(one.data.kind)), .label = meng::agent::documents::called(one.address), .children = found ? inside(*found).size() : 0});
         }
         return out;
     }

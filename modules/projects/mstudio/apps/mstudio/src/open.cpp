@@ -17,6 +17,7 @@ import mstudio.project.parts;
 import mstudio.project.vector;
 import mstudio.project.designers;
 import mstudio.project.content;
+import meng.agent.documents.code;
 import meng.cli;
 import omui;
 import mstudio.plugin.cts;
@@ -81,7 +82,10 @@ std::vector<Domain> domains(std::function<mlibs::rhi::Device*()> draws_on, work:
     // A cut of recorded work is drawn by who plays the work.
     std::function<TimelinePictures(const std::filesystem::path&)> cuts;
     if (played) cuts = [played](const std::filesystem::path& project) -> TimelinePictures { return work::pictures(project, played); };
-    return {animation(std::move(draws_on), std::move(cuts)), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts(), works(std::move(played)), content(meng::cli::video_sources())};
+    // One project a directory: what hanim's documents and the films read and write of its code.
+    const auto projects = std::make_shared<meng::agent::documents::code::Projects>();
+    return {animation(std::move(draws_on), std::move(cuts), projects), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts(), works(std::move(played)),
+            content(meng::cli::video_sources(), {}, projects)};
 }
 
 std::vector<plugin::cts::Provided> project_plugins() {

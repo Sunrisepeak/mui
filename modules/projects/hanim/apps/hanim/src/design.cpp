@@ -10,6 +10,7 @@ import mlibs.rhi;
 import openas;
 import meng.agent;
 import meng.agent.documents;
+import meng.agent.documents.code;
 import mlibs.json;
 import mlibs.ts;
 import mlibs.hash;
@@ -24,6 +25,7 @@ namespace hanim::studio {
 namespace {
 
 namespace agent = meng::agent;
+namespace code = meng::agent::documents::code;
 using agent::DesignNode;
 using agent::DesignProperty;
 using agent::ValueType;
@@ -35,13 +37,43 @@ constexpr std::string_view suffix = ".animation.xdef.json";
 bool in_code(std::string_view name) { return name.ends_with(".ts") || name.contains(".ts#"); }
 
 std::string stem_of(std::string_view file) { return std::string(in_code(file) ? file : file.substr(0, file.size() - suffix.size())); }
-// What a document made in code is called: its export's name, a default one's its module's; another, its stem.
-std::string name_of(const std::string& stem) {
-    if (const auto hash = stem.rfind('#'); hash != std::string::npos) return stem.substr(hash + 1);
-    if (!stem.ends_with(".ts")) return stem;
-    const auto slash = stem.rfind('/');
-    const std::string file = slash == std::string::npos ? stem : stem.substr(slash + 1);
-    return file.substr(0, file.find('.'));
+// An animation a module exports as the JSON a document's file holds; one that is not data, why (which does not read,
+// and says so where it is asked for).
+std::string document_of(const mlibs::ts::Export& one) {
+    std::string text = one.problem.empty() ? one.data.json : one.problem;
+    if (one.problem.empty() && text.starts_with("{"))
+        if (const auto parsed = mlibs::json::Document::parse(text, one.address); parsed && !parsed->root()["version"])
+            text = text == "{}" ? std::string(R"({"version":1})") : R"({"version":1,)" + text.substr(1);
+    return text;
+}
+
+// What an animation is, told to its project: the node a pointer of one is in, and why one that changed is not read —
+// whoever changes it, `code.write` too. A document opened to check it is kept, the one shown next.
+void reads(code::Project& project, std::filesystem::path directory, std::shared_ptr<agent::documents::Kept<Studio>> opened) {
+    project.reads({.kind = "animation",
+                   .subject = "document",
+                   .node =
+                       [](const mlibs::ts::Export& one, std::string_view pointer) {
+                           const auto read = mlibs::json::Document::parse(document_of(one), one.address);
+                           if (!read) return agent::Design::Place{.address = one.address, .property = std::string(pointer), .reach = {}};
+                           auto [address, property] = node_place(one.address, read->root(), pointer);
+                           return agent::Design::Place{.address = std::move(address), .property = std::move(property), .reach = {}};
+                       },
+                   .refused = [directory = std::move(directory), opened = std::move(opened)](const mlibs::ts::Export& one) -> std::optional<std::string> {
+                       const std::string text = document_of(one);
+                       if (opened->find(one.address, text)) return std::nullopt;
+                       auto document = read(text, extensions());
+                       if (!document) {
+                           std::string problems;
+                           for (const Problem& problem : document.error()) problems += std::format("{}{}: {}", problems.empty() ? "" : "; ", problem.where, problem.text);
+                           return problems;
+                       }
+                       document->directory = directory;
+                       auto studio = Studio::open(*document);
+                       if (!studio) return std::format("it would not open: {}", to_text(studio.error()));
+                       opened->keep(one.address, text, std::move(*studio));
+                       return std::nullopt;
+                   }});
 }
 
 // A node's address, read: its document and what is inside it.
@@ -316,13 +348,14 @@ struct Documents::Held {
         std::optional<double> time, moved;  // the first moment it is asked for is not a move
     };
     std::map<std::string, Shown, std::less<>> shown;
-    std::unique_ptr<agent::documents::Writes> writes;  // where its edits are written off the caller's thread (before `sources`: it outlives them)
-    agent::documents::Replaced replaced;  // the texts its changes were made of
+    // The project's code (D-425), its owner's: evaluated, changed and written there, shared with what else reads it —
+    // and where edits are written off the caller's thread, the files' too (before `sources`: it outlives them).
+    std::shared_ptr<code::Project> project = std::make_shared<code::Project>(std::filesystem::path(), std::vector<mlibs::ts::NamedModule>());
+    agent::documents::Replaced replaced;  // the texts its changes of files were made of
     std::optional<DocumentSources> sources;
-    std::vector<mlibs::ts::NamedModule> modules;  // what the project's code imports by name, carried here
     // Another state of the documents (`version`): their texts by file name, read in place of the directory's.
     std::optional<std::map<std::string, std::string>> fixed;
-    agent::documents::Kept<Studio> opened;  // by file name
+    std::shared_ptr<agent::documents::Kept<Studio>> opened = std::make_shared<agent::documents::Kept<Studio>>();  // by file name
     // A document's JSON, parsed once while its text is the same (a tree of every document reads each a few times).
     agent::documents::Kept<mlibs::json::Document> parsed;  // by file name
     agent::documents::FileHashes hashes;                   // of the files the documents name
@@ -336,94 +369,43 @@ struct Documents::Held {
         return &parsed.keep(file, text, std::move(*document));
     }
 
-    // Content made in code (D-425): where the directory is a project's, what its modules export that is an
-    // animation, each a document by its address — read again when a file they reach changes.
-    struct Code {
-        mlibs::xdef::Made project;
-        std::uint64_t key = 0;  // of the files' texts; 0: read again (not yet read, or it did not evaluate)
-        mlibs::ts::Contents contents;
-        std::map<std::string, std::string> documents;  // by address
-        std::string problem;  // why the modules did not evaluate last (the documents are the last that did)
-    };
-    std::optional<Code> made;
-    bool looked = false;
-
-    // A module's text as the latest write gives it, or as it is on disk.
-    [[nodiscard]] std::string module_text(const std::filesystem::path& file) const {
-        return agent::documents::read_through(writes.get(), file).value_or(std::string());
-    }
-    // Edits of modules not on disk yet.
-    [[nodiscard]] std::map<std::filesystem::path, std::string> unwritten() const {
-        std::map<std::filesystem::path, std::string> out;
-        if (writes && made)
-            for (auto& [file, text] : writes->pending(made->project.root))
-                if (text && file.extension() == ".ts") out.emplace(file, std::move(*text));
-        return out;
-    }
-    [[nodiscard]] std::uint64_t key_of(const mlibs::ts::Contents& contents) const {
-        mlibs::hash::Fnv1a hash;
-        hash.str(module_text(made->project.root / "mcpp.toml"));
-        for (const auto& file : contents.files) hash.str(module_text(file));
-        return hash.value() | 1;
-    }
-    // The documents a project's content gives: an animation as the JSON a document's file holds; one that is not data,
-    // why (which does not read, and says so where it is asked for).
-    static std::map<std::string, std::string> documents_of(const mlibs::ts::Contents& contents) {
+    // What the project's code gives, a document by its address: the animations its modules export, as of what the
+    // project holds (none: the directory is no project with content made in code, or a state of its documents is given).
+    std::map<std::string, std::string> coded_;
+    std::uint64_t coded_at_ = 0;
+    [[nodiscard]] const code::Project::Now* code() { return fixed ? nullptr : project->now(); }
+    [[nodiscard]] static std::map<std::string, std::string> documents_of(const mlibs::ts::Contents& contents) {
         std::map<std::string, std::string> out;
-        for (const auto& one : contents.exports) {
-            if (one.data.kind != "animation") continue;
-            std::string text = one.problem.empty() ? one.data.json : one.problem;
-            if (one.problem.empty() && text.starts_with("{"))
-                if (const auto parsed = mlibs::json::Document::parse(text, one.address); parsed && !parsed->root()["version"])
-                    text = text == "{}" ? std::string(R"({"version":1})") : R"({"version":1,)" + text.substr(1);
-            out.emplace(one.address, std::move(text));
-        }
+        for (const auto& one : contents.exports)
+            if (one.data.kind == "animation") out.emplace(one.address, document_of(one));
         return out;
     }
-    void install(mlibs::ts::Contents contents) {
-        made->documents = documents_of(contents);
-        made->key = key_of(contents);
-        made->contents = std::move(contents);
-        made->problem.clear();
-    }
-    // The project's content as it is now (none: the directory is no project with content made in code).
-    [[nodiscard]] Code* code() {
-        if (fixed || directory.empty()) return nullptr;
-        if (!looked) {
-            looked = true;
-            std::error_code error;
-            if (std::filesystem::is_regular_file(directory / "mcpp.toml", error)) {
-                auto project = mlibs::xdef::Made::open(directory, modules);
-                if (!project) made.emplace(Code{.project = {}, .problem = project.error()});
-                else if (!project->entries.empty()) made.emplace(Code{.project = std::move(*project)});
-            }
-        }
-        if (!made || made->project.entries.empty()) return made ? &*made : nullptr;
-        if (made->key == 0 || made->key != key_of(made->contents)) {
-            auto read = made->project.contents(unwritten());
-            if (read) install(std::move(*read));
-            else made->problem = read.error(), made->key = 0;
-        }
-        return &*made;
+    [[nodiscard]] const std::map<std::string, std::string>& coded() { return coded(code()); }
+    [[nodiscard]] const std::map<std::string, std::string>& coded(const code::Project::Now* in) {  // `in`: `code()`, just read
+        if (!in) coded_.clear(), coded_at_ = 0;
+        else if (std::exchange(coded_at_, project->revision()) != project->revision()) coded_ = documents_of(in->contents);
+        return coded_;
     }
 
     [[nodiscard]] std::map<std::string, std::string> texts() {
         if (fixed) return *fixed;
         auto out = sources ? sources->texts() : std::map<std::string, std::string>{};
-        if (const Code* in = code()) out.insert(in->documents.begin(), in->documents.end());
+        const auto& made = coded();
+        out.insert(made.begin(), made.end());
         return out;
     }
     // A document's text by its stem: its file alone read (a tree of every document asks once a node).
     [[nodiscard]] std::expected<std::pair<std::string, std::string>, std::string> text_of(std::string_view stem) {
         const std::string file = in_code(stem) ? std::string(stem) : std::format("{}{}", stem, suffix);
         std::optional<std::string> text;
-        if (const Code* in = stem == "mcpp.toml" ? code() : nullptr; in && !in->problem.empty()) return std::unexpected(in->problem);  // the project's code, not read
+        if (const auto* in = stem == "mcpp.toml" ? code() : nullptr; in && !in->problem.empty()) return std::unexpected(in->problem);  // the project's code, not read
         if (fixed) {
             if (const auto found = fixed->find(file); found != fixed->end()) text = found->second;
         } else if (in_code(stem)) {
-            const Code* in = code();
+            const auto* in = code();
             if (!in) return std::unexpected(std::format("no document `{}` here: a design of its project's directory holds it", stem));
-            if (const auto found = in->documents.find(file); found != in->documents.end()) text = found->second;
+            const auto& documents = coded(in);
+            if (const auto found = documents.find(file); found != documents.end()) text = found->second;
             else if (!in->problem.empty()) return std::unexpected(std::format("`{}` is not read: {}", stem, in->problem));
         } else if (directory.empty()) {
             // A command run alone keeps no directory: a document is the file of its name beside whoever asks.
@@ -449,11 +431,11 @@ struct Documents::Held {
     [[nodiscard]] std::expected<Studio*, std::string> studio_of(std::string_view stem) {
         auto text = text_of(stem);
         if (!text) return std::unexpected(text.error());
-        if (Studio* kept = opened.find(text->first, text->second)) return kept;
+        if (Studio* kept = opened->find(text->first, text->second)) return kept;
         auto studio = Studio::open(text->second, directory);
         if (!studio) return std::unexpected(std::format("{}: {}", text->first, to_text(studio.error())));
-        if (opened.has(text->first)) touch();  // changed outside: its file, a module
-        return &opened.keep(text->first, text->second, std::move(*studio));
+        if (opened->has(text->first)) touch();  // changed outside: its file, a module
+        return &opened->keep(text->first, text->second, std::move(*studio));
     }
 
     // The design's sources: the directory's documents, and where it is a project's, the modules its content is made
@@ -463,50 +445,26 @@ struct Documents::Held {
         Held& held;
 
         [[nodiscard]] static bool document(std::string_view path) { return path.ends_with(suffix) && !path.contains('/') && !path.contains('\\'); }
-        // The module a source's path names: one of the project's, below its root and not hidden.
-        [[nodiscard]] static std::optional<std::filesystem::path> module_file(const Code& in, std::string_view path) {
-            const auto relative = mcpplibs::os::fs::from_utf8(path);
-            const std::string extension = mcpplibs::os::fs::generic_utf8(relative.extension());
-            if (relative.is_absolute() || relative != relative.lexically_normal() || path.contains('\\') || (extension != ".ts" && extension != ".js" && extension != ".json"))
-                return std::nullopt;
-            for (const auto& part : relative)
-                if (const std::string word = mcpplibs::os::fs::generic_utf8(part); word.empty() || word.front() == '.') return std::nullopt;
-            return in.project.root / relative;
+        // The project with these modules in place of its own: it evaluates, and every document it changes opens.
+        [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> checked(const std::map<std::string, std::string>& given) const {
+            auto files = files_of(given);
+            if (!files) return std::unexpected(files.error());
+            return held.project->with(*files);
         }
-        // The modules as they are now.
-        [[nodiscard]] std::map<std::string, std::string> modules() {
-            std::map<std::string, std::string> out;
-            const Code* in = held.code();
-            if (!in) return out;
-            for (const auto& file : in->contents.files) {
-                const auto inside = file.lexically_relative(in->project.root);
-                if (!inside.empty() && *inside.begin() != "..") out.emplace(mcpplibs::os::fs::generic_utf8(inside), held.module_text(file));
+        // Modules by their paths, as their files.
+        [[nodiscard]] std::expected<std::map<std::filesystem::path, std::optional<std::string>>, std::string> files_of(const std::map<std::string, std::string>& given) const {
+            std::map<std::filesystem::path, std::optional<std::string>> out;
+            for (const auto& [path, text] : given) {
+                const auto file = held.project->module_file(path);
+                if (!file) return std::unexpected(std::format("{} is no source of this design: an animation document of this directory, or a module of its project", path));
+                out.emplace(*file, text);
             }
             return out;
-        }
-        // The project with these modules in place of its own: it evaluates, and every document it changes opens.
-        [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> checked(const Code& in, const std::map<std::string, std::string>& given) const {
-            auto texts = held.unwritten();
-            for (const auto& [path, text] : given) {
-                const auto file = module_file(in, path);
-                if (!file) return std::unexpected(std::format("{} is no source of this design: an animation document of this directory, or a module of its project", path));
-                texts.insert_or_assign(*file, text);
-            }
-            auto read = in.project.contents(texts);
-            if (!read) return std::unexpected(read.error());
-            for (const auto& [address, text] : documents_of(*read)) {
-                if (const auto was = in.documents.find(address); was != in.documents.end() && was->second == text) continue;
-                auto document = hanim::document::read(text, extensions());
-                if (!document) return std::unexpected(std::format("{} would not read: {}", address, to_text(document.error())));
-                document->directory = held.directory;
-                if (auto opened = Studio::open(*document); !opened) return std::unexpected(std::format("{} would not open: {}", address, to_text(opened.error())));
-            }
-            return std::move(*read);
         }
 
         [[nodiscard]] std::map<std::string, std::string> texts() override {
             auto out = held.sources->texts();
-            out.merge(modules());
+            out.merge(held.project->modules());
             return out;
         }
         // The documents and the modules that differ written, once all of it reads; a module no longer reached is left
@@ -514,31 +472,30 @@ struct Documents::Held {
         std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override {
             std::map<std::string, std::string> documents, given;
             for (const auto& [path, text] : texts) (document(path) ? documents : given).emplace(path, text);
-            const Code* in = held.code();
+            const auto* in = held.code();
             if (given.empty() || !in) {
                 if (!given.empty()) documents.merge(given);  // refused there, by its name
                 auto out = held.sources->apply(documents, reason);
                 if (out) held.touch();
                 return out;
             }
-            const auto now = modules();
+            const auto now = held.project->modules();
             std::map<std::string, std::string> differ;
             for (const auto& [path, text] : given)
                 if (const auto was = now.find(path); was == now.end() || was->second != text) differ.emplace(path, text);
             std::optional<mlibs::ts::Contents> read;
             if (!differ.empty()) {
-                auto one = checked(*in, differ);
+                auto one = checked(differ);
                 if (!one) return std::unexpected(one.error());
                 read = std::move(*one);
             }
             auto said = held.sources->apply(documents, reason);
             if (!said) return said;
-            for (const auto& [path, text] : differ) {
-                const auto file = *module_file(*in, path);
-                if (auto written = agent::documents::write_through(held.writes.get(), file, text); !written)
-                    return std::unexpected(std::format("{}: {}", path, written.error()));
+            if (read) {
+                const auto files = files_of(differ);
+                if (!files) return std::unexpected(files.error());
+                if (auto kept = held.project->keep(*files, std::move(*read)); !kept) return std::unexpected(kept.error());
             }
-            if (read) held.install(std::move(*read));
             held.touch();
             const auto answered = mlibs::json::Document::parse(*said, "apply");
             std::string changed, removed;
@@ -552,16 +509,16 @@ struct Documents::Held {
         }
         [[nodiscard]] std::string state() override {
             std::string documents = held.sources->state();
-            const Code* in = held.code();
-            if (!in) return documents;
+            if (!held.code()) return documents;
             mlibs::hash::Fnv1a hash;
             hash.str(documents);
-            for (const auto& [address, text] : in->documents) hash.str(address).str(text);
+            for (const auto& [address, text] : held.coded()) hash.str(address).str(text);
             return std::format("{:016x}", hash.value());
         }
         [[nodiscard]] std::map<std::string, std::string> files() override {
             auto documents = held.sources->texts();
-            if (const Code* in = held.code()) documents.insert(in->documents.begin(), in->documents.end());
+            const auto& made = held.coded();
+            documents.insert(made.begin(), made.end());
             return held.sources->files_named(documents);
         }
         [[nodiscard]] std::expected<std::string, std::string> file_bytes(std::string_view name) override {
@@ -587,8 +544,8 @@ struct Documents::Held {
             if (documents && !*documents) return documents;
             agent::Merged out = documents ? std::move(**documents) : agent::merge_lines(part(base, true), part(ours, true), part(theirs, true));
             auto lines = agent::merge_lines(base_modules, our_modules, their_modules);
-            if (const Code* in = held.code(); in && lines.conflicts.empty() && lines.texts != our_modules)
-                if (auto read = checked(*in, lines.texts); !read) return std::unexpected(std::format("the merged modules do not read: {}", read.error()));
+            if (held.code() && lines.conflicts.empty() && lines.texts != our_modules)
+                if (auto read = checked(lines.texts); !read) return std::unexpected(std::format("the merged modules do not read: {}", read.error()));
             out.texts.merge(lines.texts);
             std::ranges::move(lines.conflicts, std::back_inserter(out.conflicts));
             return out;
@@ -598,11 +555,12 @@ struct Documents::Held {
 };
 
 Documents::Documents() : held_(std::make_unique<Held>()) {}
-Documents::Documents(std::filesystem::path directory, std::vector<mlibs::ts::NamedModule> modules) : held_(std::make_unique<Held>()) {
-    held_->modules = std::move(modules);
-    held_->modules.push_back({"hanim", std::string(hanim::document::typescript())});
+Documents::Documents(std::filesystem::path directory, std::vector<mlibs::ts::NamedModule> modules, code::Projects* projects) : held_(std::make_unique<Held>()) {
+    modules.push_back({"hanim", std::string(hanim::document::typescript())});
     held_->directory = directory.empty() ? std::filesystem::path() : agent::documents::directory_of(std::move(directory));
-    held_->sources.emplace(held_->directory);
+    held_->project = projects ? projects->of(held_->directory, modules) : std::make_shared<code::Project>(held_->directory, std::move(modules));
+    reads(*held_->project, held_->directory, held_->opened);
+    held_->sources.emplace(held_->directory, held_->project->writes());
     held_->designed = std::make_unique<Held::Designed>(*held_);
 }
 Documents::~Documents() = default;
@@ -614,23 +572,23 @@ void Documents::clock(std::function<double()> now) {
 void Documents::draw_on(std::function<mlibs::rhi::Device*()> device) { held_->device = std::move(device); }
 
 void Documents::write_behind(bool on) {
-    // A page has no thread to write on, and needs none: its files are memory, kept by the page's store behind it.
-    if constexpr (mcpplibs::os::is_emscripten) on = false;
-    if (held_->directory.empty() || on == static_cast<bool>(held_->writes)) return;
-    if (held_->writes) held_->writes->flush();
-    held_->sources.reset();
-    held_->writes = on ? std::make_unique<agent::documents::Writes>() : nullptr;
-    held_->sources.emplace(held_->directory, held_->writes.get());
+    if (held_->directory.empty() || on == static_cast<bool>(held_->project->writes())) return;
+    held_->sources.reset();  // (it writes where the project does)
+    held_->project->write_behind(on);
+    held_->sources.emplace(held_->directory, held_->project->writes());
 }
 
-agent::documents::Writes::Waiting Documents::waiting() const { return held_->writes ? held_->writes->waiting() : agent::documents::Writes::Waiting{}; }
+agent::documents::Writes::Waiting Documents::waiting() const {
+    const auto* writes = held_->project->writes();
+    return writes ? writes->waiting() : agent::documents::Writes::Waiting{};
+}
 
 void Documents::flush() {
-    if (held_->writes) held_->writes->flush();
+    if (auto* writes = held_->project->writes()) writes->flush();
 }
 
 std::expected<std::string, std::string> Documents::read_file(const std::filesystem::path& file) const {
-    return agent::documents::read_through(held_->writes.get(), file);
+    return agent::documents::read_through(held_->project->writes(), file);
 }
 
 std::uint64_t Documents::state_hash() const {
@@ -638,7 +596,7 @@ std::uint64_t Documents::state_hash() const {
     mlibs::hash::Fnv1a hash;
     for (const auto& [file, text] : held_->texts()) hash.str(file).str(text);
     if (held_->designed)
-        for (const auto& [file, text] : held_->designed->modules()) hash.str(file).str(text);
+        for (const auto& [file, text] : held_->project->modules()) hash.str(file).str(text);
     return hash.value();
 }
 
@@ -703,9 +661,8 @@ std::expected<std::unique_ptr<agent::Design>, std::string> Documents::version(co
         state.insert_or_assign(path, text);
     }
     if (!modules.empty()) {
-        const Held::Code* in = held_->code();
-        if (!in) return std::unexpected(std::format("{} is no animation document of this directory (<name>{})", modules.begin()->first, suffix));
-        auto contents = held_->designed->checked(*in, modules);
+        if (!held_->code()) return std::unexpected(std::format("{} is no animation document of this directory (<name>{})", modules.begin()->first, suffix));
+        auto contents = held_->designed->checked(modules);
         if (!contents) return std::unexpected(contents.error());
         std::erase_if(state, [](const auto& one) { return in_code(one.first); });
         for (auto& [address, text] : Held::documents_of(*contents)) state.insert_or_assign(address, std::move(text));
@@ -731,11 +688,11 @@ std::expected<std::vector<DesignNode>, std::string> Documents::children(std::str
     if (address.empty()) {
         const auto& texts = held_->texts();
         std::map<std::string, int, std::less<>> called;
-        for (const auto& [file, text] : texts) ++called[name_of(stem_of(file))];
+        for (const auto& [file, text] : texts) ++called[agent::documents::called(stem_of(file))];
         for (const auto& [file, text] : texts) {
             const auto parsed = held_->parsed_of(file, text);
             // By its name where it is the only one called so, else by its address.
-            std::string label = name_of(stem_of(file));
+            std::string label = agent::documents::called(stem_of(file));
             if (called[label] > 1) label = stem_of(file);
             if (parsed) {
                 const auto size = (*parsed)->root()["size"].items();
@@ -746,7 +703,7 @@ std::expected<std::vector<DesignNode>, std::string> Documents::children(std::str
             const std::size_t inner = parsed ? ((*parsed)->root()["world"].is_object() ? 3u : 2u) : 0u;
             out.push_back({.address = stem_of(file), .kind = "document", .label = std::move(label), .children = inner});
         }
-        if (const Held::Code* in = held_->code(); in && !in->problem.empty())
+        if (const auto* in = held_->code(); in && !in->problem.empty())
             out.push_back({.address = "mcpp.toml", .kind = "document", .label = std::format("content made in code is not read: {}", in->problem), .children = 0});
         return out;
     }
@@ -890,14 +847,14 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::properties(st
     auto out = written_properties(address);
     const Address split_address = split(address);
     if (!out || !in_code(split_address.document)) return out;
-    Held::Code* in = held_->code();
+    const auto* in = held_->code();
     auto text = held_->text_of(split_address.document);
     if (!in || !text) return out;
     const auto parsed = held_->parsed_of(text->first, text->second);
     if (!parsed) return out;
     const auto located = locate((*parsed)->root(), split_address);
     if (!located) return out;
-    mlibs::xdef::Places places(in->project, in->contents, held_->unwritten());
+    mlibs::xdef::Places places(in->made, in->contents, held_->project->unwritten());
     for (DesignProperty& property : *out) {
         if (property.write.empty()) continue;
         const auto request = mlibs::json::Document::parse(property.write, "write");
@@ -1246,9 +1203,9 @@ std::expected<agent::SourcePlace, std::string> Documents::source_of(std::string_
         if (!place) return std::unexpected(place.error());
         return agent::SourcePlace{.path = text->first, .line = place->line, .column = place->column};
     }
-    const Held::Code* in = held_->code();
+    const auto* in = held_->code();
     if (!in) return std::unexpected(std::format("no document `{}` here", split_address.document));
-    mlibs::xdef::Places places(in->project, in->contents, held_->unwritten());
+    mlibs::xdef::Places places(in->made, in->contents, held_->project->unwritten());
     const auto written = places.written(split_address.document, pointer);
     if (!written) return std::unexpected(written.error());
     return agent::SourcePlace{.path = written->file, .line = written->place.line, .column = written->place.column};
@@ -1302,7 +1259,7 @@ std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::
                        .moves = {},
                        .sizes = {}});
     // In a document made in code, what code computes is not moved by hand (`properties` says where it is computed).
-    Held::Code* const in = in_code(split_address.document) ? held_->code() : nullptr;
+    const auto* const in = in_code(split_address.document) ? held_->code() : nullptr;
     std::optional<std::pair<std::string, std::string>> text;
     if (in)
         if (auto read = held_->text_of(split_address.document)) text = std::move(*read);
@@ -1319,7 +1276,7 @@ std::expected<std::vector<agent::DesignBox>, std::string> Documents::boxes(std::
                              .moves = {"at/0", "at/1"},
                              .sizes = {}};
         if (text) {
-            if (!places) places.emplace(in->project, in->contents, held_->unwritten());
+            if (!places) places.emplace(in->made, in->contents, held_->project->unwritten());
             const auto parsed = held_->parsed_of(text->first, text->second);
             const auto located = parsed ? std::optional(locate((*parsed)->root(), split(box.address))) : std::nullopt;
             if (located && *located && places->computed(split_address.document, (*located)->pointer + "/at")) box.moves = {};
@@ -1396,9 +1353,8 @@ void Documents::change(std::string_view operation, const agent::Request& request
         std::string text_before, text;  // the document's text before this edit and after it
         std::string said, where, property, kind, value, undo;
     };
-    // Of documents made in code: the modules the edits so far change, and the project with them.
-    std::map<std::filesystem::path, std::string> modules;
-    std::optional<mlibs::ts::Contents> staged;
+    // Of documents made in code: the values the edits so far change where the modules write them.
+    std::optional<code::Changing> changing;
     struct Refused {
         std::string_view code;
         std::string text;
@@ -1510,16 +1466,15 @@ void Documents::change(std::string_view operation, const agent::Request& request
             // is kept and spread under the new name. A data file's text is its own.
             std::string written;
             if (in_code(held->first)) {
-                Held::Code* in = held_->code();
+                const auto* in = held_->code();
                 if (!in || !in->problem.empty()) return wrong(in ? in->problem : std::format("`{}` is of a project: design its directory", held->first));
-                auto texts = held_->unwritten();
-                for (const auto& [module, text] : modules) texts.insert_or_assign(module, text);
-                mlibs::xdef::Places places(in->project, staged ? *staged : in->contents, texts);
+                const auto texts = changing ? changing->texts() : held_->project->unwritten();
+                mlibs::xdef::Places places(in->made, changing ? changing->contents() : in->contents, texts);
                 const auto where = places.written(held->first, located->pointer);
                 if (!where) return wrong(where.error());
                 if (where->absent || where->place.what == "a spread")
                     return wrong(std::format("`{}` is given by a spread ({}:{}): copy it in the code", *from, where->file, where->place.line));
-                const std::filesystem::path module = in->project.root / mcpplibs::os::fs::from_utf8(where->file);
+                const std::filesystem::path module = in->made.root / mcpplibs::os::fs::from_utf8(where->file);
                 std::string text;
                 if (const auto unwritten = texts.find(module); unwritten != texts.end()) text = unwritten->second;
                 else if (auto read = read_file(module)) text = std::move(*read);
@@ -1545,12 +1500,11 @@ void Documents::change(std::string_view operation, const agent::Request& request
             const auto value = asked["value"];
             if ((op == "document.set" || op == "document.insert") && !value && !copy)
                 return wrong(op == "document.set" ? "`document.set` needs `value` (null: an optional member taken out)" : "`document.insert` needs `value`: the object or step");
-            Held::Code* in = held_->code();
+            const auto* in = held_->code();
             if (!in || !in->problem.empty()) return wrong(in ? in->problem : std::format("`{}` is of a project: design its directory", file));
-            auto texts = held_->unwritten();
-            for (const auto& [module, text] : modules) texts.insert_or_assign(module, text);
+            if (!changing) changing.emplace(*held_->project);
             if (!parsed) {
-                const auto documents = Held::documents_of(staged ? *staged : in->contents);
+                const auto documents = Held::documents_of(changing->contents());
                 const auto found = documents.find(file);
                 if (found == documents.end()) return missing(std::format("no document `{}` here (ask `tree`)", file));
                 auto document = mlibs::json::Document::parse(found->second, file);
@@ -1596,19 +1550,19 @@ void Documents::change(std::string_view operation, const agent::Request& request
                 change.index = static_cast<std::size_t>(*index);
                 place = agent::documents::index_of(pointer.substr(list.size() + 1)).value_or(0);
             }
-            auto changed = mlibs::xdef::change(in->project, change, texts, staged ? &*staged : &in->contents);
+            auto done = changing->change(change, "document");
             // A copy whose source does not give its value where it lands (a name not known there): the values it gave.
             std::string note;
-            if (!changed && copy) {
-                const std::string why = changed.error();
+            if (!done && copy) {
+                const std::string why = done.error();
                 change.written.clear();
                 if (!lone)
                     if (const auto put = mlibs::json::Document::parse(wanted, "value")) change.written = agent::documents::inline_text(put->root(), true);
-                if (auto again = mlibs::xdef::change(in->project, change, texts, staged ? &*staged : &in->contents))
-                    changed = std::move(again), note = agent::documents::as_values(why);
+                if (auto again = changing->change(change, "document")) done = std::move(again), note = agent::documents::as_values(why);
             }
-            if (!changed) return wrong(changed.error());
-            const std::string was = changed->was.empty() ? "null" : changed->was, module = mcpplibs::os::fs::generic_utf8(changed->file.lexically_relative(in->project.root));
+            if (!done) return wrong(done.error());
+            const mlibs::xdef::Change* changed = &done->change;
+            const std::string was = changed->was.empty() ? "null" : changed->was, module = done->module;
             std::string also;
             for (const std::string& other : changed->also) also += (also.empty() ? "" : ",") + agent::json_text(other);
             // What takes it back: each written as it was written before.
@@ -1618,7 +1572,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
             const std::string written = changed->written.empty() ? std::string() : std::format(R"(,"written":{})", agent::json_text(changed->written));
             const std::string own_list = changed->pointer.substr(0, changed->pointer.rfind('/'));
             // The document asked, as it is with the change: what a next edit of the same `document.edit` is worked out on.
-            auto documents = Held::documents_of(changed->contents);
+            auto documents = Held::documents_of(changing->contents());
             Prepared out{.file = file, .path = changed->file, .text_before = {}, .text = std::move(documents[file]),
                          .said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{},"module":{},"also":[{}]{}}})", agent::json_text(changed->address),
                                              agent::json_text(changed->pointer), was, wanted.empty() ? std::string("null") : wanted, agent::json_text(module), also, note),
@@ -1634,8 +1588,6 @@ void Documents::change(std::string_view operation, const agent::Request& request
                 const std::size_t ended = change.index > place ? change.index - 1 : change.index;
                 out.undo = back("document.move", std::format("{}/{}", own_list, ended), std::format(R"(,"to":{},"index":{})", agent::json_text(own_list), place > ended ? place + 1 : place));
             }
-            modules.insert_or_assign(changed->file, std::move(changed->after));
-            staged = std::move(changed->contents);
             return out;
         }
         const auto path = file_of(file);
@@ -1751,13 +1703,13 @@ void Documents::change(std::string_view operation, const agent::Request& request
         stage.emplace("document.write", "hanim.studio");
         if (text != text_before) {
             // A file an earlier write could not keep is written first: failing still, this edit waits, saying why.
-            if (held_->writes && !held_->directory.empty())
-                if (auto settled = held_->writes->settle(held_->directory); !settled) {
+            if (held_->project->writes() && !held_->directory.empty())
+                if (auto settled = held_->project->writes()->settle(held_->directory); !settled) {
                     answer.fail(openas::error_code::failed, settled.error());
                     return false;
                 }
             const bool behind = !held_->directory.empty() && path.parent_path() == held_->directory;
-            if (auto written = agent::documents::write_through(behind ? held_->writes.get() : nullptr, path, text); !written) {
+            if (auto written = agent::documents::write_through(behind ? held_->project->writes() : nullptr, path, text); !written) {
                 answer.fail(openas::error_code::failed, std::format("{}: {}", file, written.error()));
                 return false;
             }
@@ -1766,47 +1718,24 @@ void Documents::change(std::string_view operation, const agent::Request& request
         stage.reset();
         // The studio opened to check the edit is the one shown next: a document of this directory is not opened twice.
         if (!held_->directory.empty() && path.parent_path() == held_->directory)
-            held_->opened.keep(mcpplibs::os::fs::utf8(path.filename()), text, std::move(*opened));
+            held_->opened->keep(mcpplibs::os::fs::utf8(path.filename()), text, std::move(*opened));
         held_->touch();
         return true;
     };
-    // The edits of modules, written: every document they change read and opened first, so what is kept always opens.
+    // The edits of modules, written: every document they change read and opened first (the project's check, ours
+    // among its domains'), so what is kept always opens; what they changed for other domains told under their subjects.
     const auto keep_code = [&]() -> bool {
-        const auto before = held_->made->documents;
-        std::map<std::string, std::pair<std::string, Studio>> checked;  // the studios opened to check are the ones shown next
-        for (const auto& [address, text] : Held::documents_of(*staged)) {
-            if (const auto was = before.find(address); was != before.end() && was->second == text) continue;
-            auto document = read(text, extensions());
-            if (!document) {
-                std::string problems;
-                for (const Problem& problem : document.error()) problems += std::format("{}{}: {}", problems.empty() ? "" : "; ", problem.where, problem.text);
-                answer.fail(openas::error_code::invalid_argument, std::format("{} would not read: {}", address, problems));
-                return false;
-            }
-            document->directory = held_->directory;
-            auto opened = Studio::open(*document);
-            if (!opened) {
-                answer.fail(openas::error_code::invalid_argument, std::format("{} would not open: {}", address, to_text(opened.error())));
-                return false;
-            }
-            checked.insert_or_assign(address, std::pair{text, std::move(*opened)});
+        if (auto why = held_->project->refusal(changing->contents())) {
+            answer.fail(openas::error_code::invalid_argument, std::move(*why));
+            return false;
         }
-        if (held_->writes)
-            if (auto settled = held_->writes->settle(held_->directory); !settled) {
-                answer.fail(openas::error_code::failed, settled.error());
-                return false;
-            }
-        for (auto& [file, text] : modules) {
-            std::string was = held_->module_text(file);
-            text = held_->replaced.back(std::move(text), was, mlibs::ts::source::same_code);
-            if (auto written = agent::documents::write_through(held_->writes.get(), file, text); !written) {
-                answer.fail(openas::error_code::failed, std::format("{}: {}", mcpplibs::os::fs::generic_utf8(file), written.error()));
-                return false;
-            }
-            held_->replaced.step(std::move(was), text);
+        auto kept = changing->keep();
+        if (!kept) {
+            answer.fail(openas::error_code::failed, kept.error());
+            return false;
         }
-        held_->install(std::move(*staged));
-        for (auto& [address, one] : checked) held_->opened.keep(address, one.first, std::move(one.second));
+        std::erase_if(*kept, [](const code::Changed& one) { return one.subject == "document" || one.subject == "code"; });
+        code::tell(answer, "document", *kept);
         held_->touch();
         return true;
     };
@@ -1836,7 +1765,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
             done.push_back(std::move(*one));
             ++index;
         }
-        if (!(staged ? keep_code() : keep(done.front().file, done.front().path, done.front().text_before, done.back().text))) return;
+        if (!(changing ? keep_code() : keep(done.front().file, done.front().path, done.front().text_before, done.back().text))) return;
         std::string undo, said;
         for (std::size_t at = 0; at < done.size(); ++at) {
             const Prepared& one = done[at];
@@ -1853,7 +1782,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
     agent::documents::Placing placing(inside, std::span(&asked, 1));
     auto one = prepare(operation, asked, nullptr);
     if (!one) return answer.fail(one.error().code, one.error().text);
-    if (!(staged ? keep_code() : keep(one->file, one->path, one->text_before, one->text))) return;
+    if (!(changing ? keep_code() : keep(one->file, one->path, one->text_before, one->text))) return;
     tell(*one, placing.now(0));
     answer.undo(one->undo);
     // What was done, and the request that takes it back: as the other kinds of document answer.

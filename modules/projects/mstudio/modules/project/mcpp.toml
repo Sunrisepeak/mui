@@ -63,7 +63,6 @@ sunrisepeak.hanim = { path = "../../../hanim", features = ["timeline"] }
 omui.ui.base = { path = "../../../omui/components/base" }  # how long an act takes to be seen
 
 [feature-deps.content]
-meng.agent      = { path = "../../../magent", features = ["code"] }
 meng.audio      = { path = "../../../meng/kernel/audio", features = ["design"] }
 "meng.video.tool" = { path = "../../../meng/kernel/video/tool" }
 sunrisepeak.hanim.document = { path = "../../../hanim/modules/document" }
@@ -81,7 +80,7 @@ features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "design
 [dependencies]
 mstudio         = { path = "../.." }
 "mstudio.editors" = { path = "../editors" }
-meng.agent      = { path = "../../../magent" }
+meng.agent      = { path = "../../../magent", features = ["code"] }  # `code`: the projects its domains share
 openlifa.openas = "0.2.8"
 sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
 meng.audio      = { path = "../../../meng/kernel/audio" }  # what a project's code imports from it, and from the next

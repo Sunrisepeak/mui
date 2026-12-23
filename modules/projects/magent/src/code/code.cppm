@@ -76,8 +76,15 @@ public:
     // The same texts written whole, and `contents` (what `with` gave) held from now on.
     [[nodiscard]] std::expected<void, std::string> keep(const std::map<std::filesystem::path, std::optional<std::string>>& texts, mlibs::ts::Contents contents);
 
-    // The domains that read its exports.
-    void reads(Reader reader) { readers_.push_back(std::move(reader)); }
+    // The domains that read its exports (one a kind: a domain made again takes its place).
+    void reads(Reader reader) {
+        std::erase_if(readers_, [&](const Reader& one) { return one.kind == reader.kind; });
+        readers_.push_back(std::move(reader));
+    }
+    // Why the data a change gives would not be read by the domains of its exports (none: it would).
+    [[nodiscard]] std::optional<std::string> refusal(const mlibs::ts::Contents& contents) const;
+    // Names its modules may import besides: a domain that shares it offers its own.
+    void carry(std::span<const mlibs::ts::NamedModule> modules);
     [[nodiscard]] const Reader* reader(std::string_view kind) const {
         const auto found = std::ranges::find(readers_, kind, &Reader::kind);
         return found == readers_.end() ? nullptr : &*found;
@@ -88,6 +95,8 @@ public:
     // Writes off the caller's thread (a window's), or at once.
     void write_behind(bool on);
     [[nodiscard]] Writes* writes() noexcept { return writes_.get(); }
+    // What value changes replaced, so that one taken back is the bytes as they were.
+    [[nodiscard]] Replaced& replaced() noexcept { return replaced_; }
 
 private:
     [[nodiscard]] std::uint64_t key_of(const mlibs::ts::Contents& contents) const;
@@ -100,6 +109,17 @@ private:
     bool looked_ = false;
     std::uint64_t revision_ = 0;
     std::vector<Reader> readers_;
+    Replaced replaced_;
+};
+
+// One project a directory, shared by the domains a program opens on it: they evaluate it once, and each reads what
+// another wrote before it is on disk. Kept while one of them holds it.
+class Projects {
+public:
+    [[nodiscard]] std::shared_ptr<Project> of(const std::filesystem::path& directory, std::span<const mlibs::ts::NamedModule> modules);
+
+private:
+    std::map<std::filesystem::path, std::weak_ptr<Project>> open_;
 };
 
 // What changed in the project told to who asked: the nodes of `own` as its changes, those of other domains under their
@@ -121,8 +141,9 @@ public:
     };
     // One change. Error: what computes the value and where, or why it does not come out; nothing of it is taken.
     [[nodiscard]] std::expected<Done, std::string> change(mlibs::xdef::Asked asked, std::string_view prefix);
-    // The project with every change so far (as it is before one).
+    // The project with every change so far (as it is before one), and the modules not on disk with them.
     [[nodiscard]] const mlibs::ts::Contents& contents() const;
+    [[nodiscard]] std::map<std::filesystem::path, std::string> texts() const;
     // Everything written; what changed, by the domains' nodes.
     [[nodiscard]] std::expected<std::vector<Changed>, std::string> keep();
     // What takes all of it back: one request, or `<prefix>.edit` of them in turn.

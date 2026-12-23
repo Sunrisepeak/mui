@@ -36,6 +36,7 @@ namespace meng::agent::documents {
   [[nodiscard]] std::expected<std::string, std::string> assign(std::string_view text, std::string_view pointer, std::string_view value);
   [[nodiscard]] std::string inline_text(const mlibs::json::Node& value, bool module = false);
   [[nodiscard]] std::string as_values(std::string_view why);
+  [[nodiscard]] std::string called(std::string_view address);
   class Replaced {
     void keep(std::string_view file, std::string value, std::string text);
     [[nodiscard]] std::optional<std::string> text(std::string_view file, std::string_view value) const;
@@ -122,10 +123,16 @@ namespace meng::agent::documents::code {
     [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> with(const std::map<std::filesystem::path, std::optional<std::string>>& texts);
     [[nodiscard]] std::expected<void, std::string> keep(const std::map<std::filesystem::path, std::optional<std::string>>& texts, mlibs::ts::Contents contents);
     void reads(Reader reader);
+    [[nodiscard]] std::optional<std::string> refusal(const mlibs::ts::Contents& contents) const;
+    void carry(std::span<const mlibs::ts::NamedModule> modules);
     [[nodiscard]] const Reader* reader(std::string_view kind) const;
     [[nodiscard]] std::vector<Changed> changed(const mlibs::ts::Contents& before, const mlibs::ts::Contents& after) const;
     void write_behind(bool on);
     [[nodiscard]] Writes* writes() noexcept;
+    [[nodiscard]] Replaced& replaced() noexcept;
+  };
+  class Projects {
+    [[nodiscard]] std::shared_ptr<Project> of(const std::filesystem::path& directory, std::span<const mlibs::ts::NamedModule> modules);
   };
   std::vector<std::string> tell(Answer& answer, std::string_view own, std::span<const Changed> changes);
   class Changing {
@@ -137,6 +144,7 @@ namespace meng::agent::documents::code {
     };
     [[nodiscard]] std::expected<Done, std::string> change(mlibs::xdef::Asked asked, std::string_view prefix);
     [[nodiscard]] const mlibs::ts::Contents& contents() const;
+    [[nodiscard]] std::map<std::filesystem::path, std::string> texts() const;
     [[nodiscard]] std::expected<std::vector<Changed>, std::string> keep();
     [[nodiscard]] std::string undo(std::string_view prefix) const;
   };

@@ -54,6 +54,10 @@ struct Located {
 // not known there, where `why` (the evaluation's refusal) names one.
 [[nodiscard]] std::string as_values(std::string_view why);
 
+// What an export of a project's content is called, by its address: its own name, a default one's its module's
+// (`src/shots/walk.ts#walk` → `walk`, `src/film.ts` → `film`); an address that names no module, as it is.
+[[nodiscard]] std::string called(std::string_view address);
+
 // What changes replaced or took out, as its text was — its line breaks, its spacing, a module's own way of writing it —,
 // so that an undo gives the bytes back and a value put elsewhere in its file is still its writer's.
 class Replaced {

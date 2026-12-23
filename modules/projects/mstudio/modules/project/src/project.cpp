@@ -3,6 +3,7 @@ module mstudio.project;
 import std;
 import openas;
 import meng.agent;
+import meng.agent.documents.code;
 import mlibs.json;
 import mlibs.project;
 import mlibs.rhi;
@@ -28,8 +29,8 @@ struct AnimationDomain final : Plugin {
     hanim::rig::tool::Rigs rigs;                 // the project's two-dimensional rigs, designed (`rig`)
     // A project's code imports what the owners of its kinds offer (D-420): carried here, since a project of its own is in no
     // workspace that offers them.
-    AnimationDomain(const std::filesystem::path& directory, TimelinePictures cuts)
-        : documents(directory, {{"meng/audio", std::string(meng::audio::typescript())}, {"meng/video", std::string(meng::video::typescript())}}), timelines(directory, std::move(cuts.draw), std::move(cuts.look)), machines(directory),
+    AnimationDomain(const std::filesystem::path& directory, TimelinePictures cuts, meng::agent::documents::code::Projects* projects)
+        : documents(directory, {{"meng/audio", std::string(meng::audio::typescript())}, {"meng/video", std::string(meng::video::typescript())}}, projects), timelines(directory, std::move(cuts.draw), std::move(cuts.look)), machines(directory),
           rigs(directory) {
         documents.write_behind(true);  // a window's frame does not wait for the disk
         timelines.write_behind(true);
@@ -96,10 +97,11 @@ Manifest domain_manifest(std::string name) {
     return manifest;
 }
 
-Domain animation(std::function<mlibs::rhi::Device*()> draws_on, std::function<TimelinePictures(const std::filesystem::path& project)> cuts) {
+Domain animation(std::function<mlibs::rhi::Device*()> draws_on, std::function<TimelinePictures(const std::filesystem::path& project)> cuts,
+                 std::shared_ptr<meng::agent::documents::code::Projects> projects) {
     return {.manifest = domain_manifest("hanim.documents"),
-            .make = [draws_on = std::move(draws_on), cuts = std::move(cuts)](const std::filesystem::path& project) -> std::unique_ptr<Plugin> {
-                auto domain = std::make_unique<AnimationDomain>(project, cuts ? cuts(project) : TimelinePictures{});
+            .make = [draws_on = std::move(draws_on), cuts = std::move(cuts), projects = std::move(projects)](const std::filesystem::path& project) -> std::unique_ptr<Plugin> {
+                auto domain = std::make_unique<AnimationDomain>(project, cuts ? cuts(project) : TimelinePictures{}, projects.get());
                 if (draws_on) domain->documents.draw_on(draws_on);
                 return domain;
             },

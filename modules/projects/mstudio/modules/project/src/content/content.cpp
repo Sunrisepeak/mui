@@ -24,20 +24,20 @@ struct ContentDomain final : Plugin {
     meng::audio::design::Sounds sounds;
     code::Code written;
 
-    ContentDomain(const std::filesystem::path& directory, const meng::video::tool::Sources& sources, std::vector<mlibs::ts::NamedModule> modules)
-        : project(std::make_shared<code::Project>(directory, std::move(modules))), films(project, sources, false), sounds(project, false), written(project, false) {}
+    ContentDomain(std::shared_ptr<code::Project> of, const meng::video::tool::Sources& sources)
+        : project(std::move(of)), films(project, sources, false), sounds(project, false), written(project, false) {}
     std::vector<meng::agent::Subject*> subjects() override { return {&written, &films, &sounds}; }
 };
 
 }  // namespace
 
-Domain content(meng::video::tool::Sources films, std::vector<mlibs::ts::NamedModule> modules) {
+Domain content(meng::video::tool::Sources films, std::vector<mlibs::ts::NamedModule> modules, std::shared_ptr<code::Projects> projects) {
     modules.push_back({"hanim", std::string(hanim::document::typescript())});
     modules.push_back({"meng/audio", std::string(meng::audio::typescript())});
     modules.push_back({"meng/video", std::string(meng::video::typescript())});
     return {.manifest = domain_manifest("mstudio.content"),
-            .make = [films = std::move(films), modules = std::move(modules)](const std::filesystem::path& project) -> std::unique_ptr<Plugin> {
-                return std::make_unique<ContentDomain>(project, films, modules);
+            .make = [films = std::move(films), modules = std::move(modules), projects = std::move(projects)](const std::filesystem::path& directory) -> std::unique_ptr<Plugin> {
+                return std::make_unique<ContentDomain>(projects ? projects->of(directory, modules) : std::make_shared<code::Project>(directory, modules), films);
             },
             .draws = {}};
 }

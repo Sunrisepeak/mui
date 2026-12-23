@@ -215,6 +215,39 @@ std::map<fs::path, std::string> Project::unwritten() const {
     return out;
 }
 
+std::optional<std::string> Project::refusal(const mlibs::ts::Contents& contents) const {
+    if (!now_) return std::nullopt;
+    for (const auto& one : contents.exports) {
+        const auto was = std::ranges::find(now_->contents.exports, one.address, &mlibs::ts::Export::address);
+        const bool stood = was != now_->contents.exports.end();
+        if (!one.problem.empty() && (!stood || was->problem.empty())) return std::format("{} would not be data: {}", one.address, one.problem);
+        if (!one.problem.empty() || (stood && was->data.json == one.data.json)) continue;
+        if (const Reader* of = reader(one.data.kind); of && of->refused)
+            if (const auto why = of->refused(one)) return std::format("{} would not read: {}", one.address, *why);
+    }
+    return std::nullopt;
+}
+
+void Project::carry(std::span<const mlibs::ts::NamedModule> modules) {
+    for (const auto& module : modules) {
+        if (std::ranges::contains(modules_, module.name, &mlibs::ts::NamedModule::name)) continue;
+        modules_.push_back(module);
+        looked_ = false, key_ = 0;  // opened again with it
+        now_.reset();
+    }
+}
+
+std::shared_ptr<Project> Projects::of(const std::filesystem::path& directory, std::span<const mlibs::ts::NamedModule> modules) {
+    const std::filesystem::path at = directory.empty() ? directory : directory_of(directory);
+    if (auto open = open_[at].lock()) {
+        open->carry(modules);
+        return open;
+    }
+    auto out = std::make_shared<Project>(at, std::vector<mlibs::ts::NamedModule>(modules.begin(), modules.end()));
+    open_[at] = out;
+    return out;
+}
+
 std::expected<mlibs::ts::Contents, std::string> Project::with(const std::map<fs::path, std::optional<std::string>>& texts) {
     const Now* in = now();
     if (!in || in->made.entries.empty()) return std::unexpected(std::string(in ? in->problem : "this directory is no project with content made in code"));
@@ -229,14 +262,7 @@ std::expected<mlibs::ts::Contents, std::string> Project::with(const std::map<fs:
         if (!removed.empty()) return std::unexpected(std::format("{} would be left empty and taken away, and the project does not read without it: {}", removed, read.error()));
         return std::unexpected(read.error());
     }
-    for (const auto& one : read->exports) {
-        const auto was = std::ranges::find(in->contents.exports, one.address, &mlibs::ts::Export::address);
-        const bool stood = was != in->contents.exports.end();
-        if (!one.problem.empty() && (!stood || was->problem.empty())) return std::unexpected(std::format("{} would not be data: {}", one.address, one.problem));
-        if (!one.problem.empty() || (stood && was->data.json == one.data.json)) continue;
-        if (const auto reader = std::ranges::find(readers_, one.data.kind, &Reader::kind); reader != readers_.end() && reader->refused)
-            if (const auto why = reader->refused(one)) return std::unexpected(std::format("{} would not read: {}", one.address, *why));
-    }
+    if (auto why = refusal(*read)) return std::unexpected(std::move(*why));
     return std::move(*read);
 }
 
@@ -326,6 +352,12 @@ const mlibs::ts::Contents& Changing::contents() const {
     return in ? in->contents : none;
 }
 
+std::map<std::filesystem::path, std::string> Changing::texts() const {
+    std::map<std::filesystem::path, std::string> out = project_.unwritten();
+    for (const auto& [file, text] : texts_) out.insert_or_assign(file, text);
+    return out;
+}
+
 std::expected<Changing::Done, std::string> Changing::change(mlibs::xdef::Asked asked, std::string_view prefix) {
     const Project::Now* in = project_.now();
     if (!in || !in->problem.empty()) return std::unexpected(in ? in->problem : std::string("this directory is no project with content made in code"));
@@ -333,9 +365,7 @@ std::expected<Changing::Done, std::string> Changing::change(mlibs::xdef::Asked a
     // A value put in is written as its module writes one.
     if (asked.what == What::insert && asked.written.empty())
         if (const auto put = mlibs::json::Document::parse(asked.value, "value")) asked.written = inline_text(put->root(), true);
-    std::map<std::filesystem::path, std::string> texts = project_.unwritten();
-    for (const auto& [file, text] : texts_) texts.insert_or_assign(file, text);
-    auto changed = mlibs::xdef::change(in->made, asked, texts, &contents());
+    auto changed = mlibs::xdef::change(in->made, asked, texts(), &contents());
     if (!changed) return std::unexpected(changed.error());
     const std::string was = changed->was.empty() ? std::string("null") : changed->was;
     const std::string written = changed->written.empty() ? std::string() : std::format(R"(,"written":{})", json_text(changed->written));
@@ -366,10 +396,19 @@ std::expected<Changing::Done, std::string> Changing::change(mlibs::xdef::Asked a
 std::expected<std::vector<Changed>, std::string> Changing::keep() {
     const Project::Now* in = project_.now();
     if (!in || !contents_) return std::vector<Changed>{};
+    if (auto why = project_.refusal(*contents_)) return std::unexpected(std::move(*why));
     std::vector<Changed> changes = project_.changed(in->contents, *contents_);
     std::map<std::filesystem::path, std::optional<std::string>> texts;
-    for (auto& [file, text] : texts_) texts.emplace(file, std::move(text));
+    // A change taken back is the text it was made of, the comments beside what it took out with it.
+    std::vector<std::pair<std::string, std::string>> steps;
+    for (auto& [file, text] : texts_) {
+        std::string was = project_.text(file).value_or(std::string());
+        std::string now = project_.replaced().back(std::move(text), was, mlibs::ts::source::same_code);
+        steps.emplace_back(std::move(was), now);
+        texts.emplace(file, std::move(now));
+    }
     if (auto kept = project_.keep(texts, std::move(*contents_)); !kept) return std::unexpected(kept.error());
+    for (auto& [was, now] : steps) project_.replaced().step(std::move(was), now);
     texts_.clear(), contents_.reset();
     return changes;
 }

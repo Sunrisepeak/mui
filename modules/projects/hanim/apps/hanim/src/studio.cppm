@@ -26,6 +26,7 @@ export import meng.agent;
 export import :catalog;
 export import :sources;
 import meng.agent.documents;
+import meng.agent.documents.code;
 import mlibs.rhi;
 import mlibs.ts;
 
@@ -207,8 +208,9 @@ class Documents final : public meng::agent::DesignSubject {
 public:
     Documents();
     // `modules`: what a project's code may import by name beside "hanim", carried by the program — outside a workspace
-    // that offers them there is no other.
-    explicit Documents(std::filesystem::path directory, std::vector<mlibs::ts::NamedModule> modules = {});
+    // that offers them there is no other. `projects`: the program's projects, where another domain reads and writes the
+    // same code (none: its own).
+    explicit Documents(std::filesystem::path directory, std::vector<mlibs::ts::NamedModule> modules = {}, meng::agent::documents::code::Projects* projects = nullptr);
     ~Documents() override;
     Documents(const Documents&) = delete;
     Documents& operator=(const Documents&) = delete;

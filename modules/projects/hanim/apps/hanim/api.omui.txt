@@ -192,7 +192,7 @@ namespace hanim::studio {
   };
   class Documents final : public meng::agent::DesignSubject {
     Documents();
-    explicit Documents(std::filesystem::path directory, std::vector<mlibs::ts::NamedModule> modules = {…});
+    explicit Documents(std::filesystem::path directory, std::vector<mlibs::ts::NamedModule> modules = {…}, meng::agent::documents::code::Projects* projects = nullptr);
     ~Documents() override;
     Documents(const Documents&) = delete;
     Documents& operator=(const Documents&) = delete;

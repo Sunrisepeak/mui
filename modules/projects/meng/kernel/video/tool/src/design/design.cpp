@@ -30,12 +30,6 @@ constexpr std::array<List, 5> lists{{{"music", "/audio/music", "music", ""},
                                      {"effects", "/audio/effects", "effects", "effect"},
                                      {"cues", "/audio/cues", "cues", "cue"}}};
 
-std::string label_of(const Export& one) {
-    if (one.name != "default") return one.name;
-    const std::size_t slash = one.address.find_last_of('/');
-    return one.address.substr(slash == std::string::npos ? 0 : slash + 1);
-}
-
 // A node: its film, the pointer of its value and its kind ("film": the export itself).
 struct At {
     const Export* one = nullptr;
@@ -270,7 +264,7 @@ std::expected<std::vector<agent::DesignNode>, std::string> Films::children(std::
         for (const auto& one : in->contents.exports) {
             if (one.data.kind != "video") continue;
             const auto film = at_of(*project_, one.address);
-            out.push_back({.address = one.address, .kind = "film", .label = label_of(one), .children = film ? parts(*film).size() : 0});
+            out.push_back({.address = one.address, .kind = "film", .label = meng::agent::documents::called(one.address), .children = film ? parts(*film).size() : 0});
         }
         return out;
     }

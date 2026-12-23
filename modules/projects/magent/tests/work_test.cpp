@@ -56,14 +56,20 @@ constexpr std::array<control::Parameter, 6> any{{{"file", "string", "", true}, {
 constexpr control::CatalogEntry op(std::string_view name) {
     return {{name, openas::Effect::reversible, false}, name, any, "json", control::Cost::instant, "", false, false, false};
 }
-constexpr std::array<control::CatalogEntry, 4> tree_operations{{op("tree.set"), op("tree.insert"), op("tree.remove"), op("tree.move")}};
+constexpr std::array<control::CatalogEntry, 5> tree_operations{{op("tree.set"), op("tree.insert"), op("tree.remove"), op("tree.move"), op("tree.show")}};
 
 class Trees final : public documents::Designed {
 public:
     explicit Trees(const std::filesystem::path& directory)
         : documents::Designed({.name = "tree", .interface_name = "example.tree@1", .capabilities = {.observation = true, .control = true}, .operations = tree_operations}, trees(directory)) {}
     [[nodiscard]] agent::Facets facets() const noexcept override { return {.sources = true}; }
-    void operate(std::string_view operation, const agent::Request& request, agent::Answer& answer) override { files_.change(operation, request, answer); }
+    void operate(std::string_view operation, const agent::Request& request, agent::Answer& answer) override {
+        if (operation != "tree.show") return files_.change(operation, request, answer);
+        // How the tree is shown to whoever looks: nothing of the work.
+        answer.changed("settings/shown", {}, "set", request["value"].dump());
+        answer.undo(R"({"op":"tree.show","value":"full"})");
+        answer.result();
+    }
 };
 
 std::string ask(agent::Session& session, std::string_view line) {
@@ -158,6 +164,34 @@ static UTest cases{"meng.agent.work", [] {
         const auto at = agent::replayed(other, records / "objects", another.replayer());
         expect(fatal(!at.has_value()));
         expect(at.error().step == 1u && at.error().file == "one.tree.xdef.json") << at.error().why;
+    };
+
+    "a person's view is no work: the same work, shown or not, gives the same record"_test = [] {
+        const auto worked = [](std::string_view shown) {
+            const auto directory = fresh(std::format("shown-{}", shown));
+            write(directory / "one.tree.xdef.json", tree);
+            Trees subject(directory);
+            auto book = std::make_shared<agent::Acts>();
+            auto recorder = agent::Recorder::start(book, {.directory = fresh(std::format("shown-{}-records", shown)), .texts = [&] { return subject.sources()->texts(); },
+                                                          .name = "session", .began = "x", .view = [](const agent::Act& act) { return act.operation == "tree.show"; }});
+            expect(fatal(recorder.has_value()));
+            double now = 0;
+            agent::SubjectSession ada({&subject}, {.actor = named(openas::Kind::agent, "ada"), .clock = [&] { return now; }, .acts = book});
+            now = 1, ask(ada, R"({"op":"tree.set","node":"one/a","property":"size","value":3})");
+            now = 2;
+            const std::string set = ask(ada, std::format(R"({{"op":"tree.show","value":"{}"}})", shown));
+            expect(set.contains("\"exitCode\":0")) << set;
+            now = 3;
+            const std::string back = ask(ada, R"({"op":"undo"})");  // of how it is shown
+            expect(back.contains("\"exitCode\":0")) << back;
+            now = 4, ask(ada, R"({"op":"tree.set","node":"one/b","property":"size","value":4})");
+            return read((*recorder)->file());
+        };
+        const std::string full = worked("full"), off = worked("off");
+        expect(full == off) << full << off;
+        const auto record = agent::read_requests(full, "session");
+        expect(fatal(record.has_value()));
+        expect(record->requests.size() == 2u && record->requests[0].op == "tree.set" && record->requests[1].op == "tree.set") << full;
     };
 
     "a step taken alone: the start put back, what others wrote, the file that differs"_test = [] {

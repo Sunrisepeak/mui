@@ -768,9 +768,14 @@ struct Drawing {
     };
     using Result = std::expected<agent::Picture, std::string>;
     static constexpr std::size_t most = 32;
+    static constexpr double      unasked_for = 600;  // no moment asked this long: the process ends
 
     fs::path                            project, scratch;
     Processes                           processes;
+    std::function<double()>             clock;
+    std::string                         asked;  // the cut asked last, its file's name
+    double                              asked_at = 0;
+    bool                                asked_there = false;  // that file was in the project then
     std::unique_ptr<agent::Session>     session;  // one, kept: what it played it goes on from
     std::shared_ptr<Heard>              heard;
     std::optional<Want>                 drawing, wanted;
@@ -847,12 +852,8 @@ struct Drawing {
                 clip.source = utf8(whole);
             }
         }
-        // Who looked has finished: the process ends, and what it was drawing is not waited for.
-        if (ask_of.time < 0) {
-            session.reset(), heard.reset(), drawing.reset(), wanted.reset();
-            latest.reset(), kept.clear();
-            return agent::Picture{.format = std::string(agent::rgba8), .width = 1, .height = 1, .bytes = std::string(4, '\0'), .sharp = false};
-        }
+        std::error_code error;
+        asked = name, asked_at = clock(), asked_there = fs::exists(project / path_of(name + std::string(cut_suffix)), error);
         const double at = std::clamp(ask_of.time, 0.0, mlibs::time::to_seconds(cut->duration()));
         // (At the cut's own size, whatever scale is asked: another size is another film to the process, its window's
         // pixels, begun again each time the two are asked in turn. Who shows it fits it to its place.)
@@ -867,13 +868,26 @@ struct Drawing {
             pump();
         }
         if (const Result* found = have(key)) return *found;
+        // Not drawn yet: the last one drawn of it, else nothing.
         if (latest && latest_of == name) {
             agent::Picture out = *latest;
-            out.sharp = true;
+            out.pending = true;
             return out;
         }
         const auto width = static_cast<std::uint32_t>(cut->width), height = static_cast<std::uint32_t>(cut->height);
-        return agent::Picture{.format = std::string(agent::rgba8), .width = width, .height = height, .bytes = std::string(std::size_t{width} * height * 4, '\0'), .sharp = true};
+        return agent::Picture{.format = std::string(agent::rgba8), .width = width, .height = height, .bytes = std::string(std::size_t{width} * height * 4, '\0'), .pending = true};
+    }
+
+    // Once a pump: the process ends where nobody wants its pictures any more, and what it was drawing is not waited for.
+    void look() {
+        if (!session) return;
+        std::error_code error;
+        const bool gone = asked_there && !fs::exists(project / path_of(asked + std::string(cut_suffix)), error);
+        if (!gone && clock() - asked_at < unasked_for) return;
+        session.reset(), heard.reset(), drawing.reset(), wanted.reset();
+        kept.clear();
+        // (The last one drawn stays while the cut does: what a moment asked again shows until it is drawn.)
+        if (gone) latest.reset();
     }
 };
 
@@ -922,13 +936,15 @@ std::vector<hanim::timeline::Happening> bursts(std::span<const Shown> acts, doub
     return out;
 }
 
-Pictures pictures(std::filesystem::path project, Processes processes) {
+Pictures pictures(std::filesystem::path project, Processes processes, std::function<double()> clock) {
     auto drawing = std::make_shared<Drawing>();
+    drawing->clock = clock ? std::move(clock) : [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
     std::error_code error;
     const fs::path whole = fs::absolute(project, error);
     drawing->project = (error ? project : whole).lexically_normal();
     drawing->processes = std::move(processes);
-    return [drawing](std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask_of) { return drawing->picture(stem, text, ask_of); };
+    return {.draw = [drawing](std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask_of) { return drawing->picture(stem, text, ask_of); },
+            .look = [drawing] { drawing->look(); }};
 }
 
 }  // namespace mstudio::work

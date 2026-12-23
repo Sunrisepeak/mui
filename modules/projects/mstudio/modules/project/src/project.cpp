@@ -28,7 +28,7 @@ struct AnimationDomain final : Plugin {
     // A project's code imports what the owners of its kinds offer (D-420): carried here, since a project of its own is in no
     // workspace that offers them.
     AnimationDomain(const std::filesystem::path& directory, TimelinePictures cuts)
-        : documents(directory, {{"meng/audio", std::string(meng::audio::typescript())}, {"meng/video", std::string(meng::video::typescript())}}), timelines(directory, std::move(cuts)), machines(directory),
+        : documents(directory, {{"meng/audio", std::string(meng::audio::typescript())}, {"meng/video", std::string(meng::video::typescript())}}), timelines(directory, std::move(cuts.draw), std::move(cuts.look)), machines(directory),
           rigs(directory) {
         documents.write_behind(true);  // a window's frame does not wait for the disk
         timelines.write_behind(true);
@@ -46,6 +46,12 @@ struct HistoryService final : Plugin {
 }  // namespace
 
 namespace {
+
+// Whether a step only looks at the record, or at what is made of it: the subject `work`'s. Told when the record is played
+// and not asked again (D-445): the copy it is played on has no record of itself to look at.
+bool looks_at_the_record(const meng::agent::Act& act) {
+    return act.operation.starts_with("work.") || std::ranges::any_of(act.targets, [](const auto& one) { return one.subject == "work"; });
+}
 
 // Whether its motions are shown, their pace (the settings `participants.*`): a person's view of the work and no work,
 // so no step of its record (D-438). Nor is looking at what was missed (D-445): what asks for the passing cut.
@@ -160,7 +166,8 @@ struct Project::Impl {
                                                                                   .view = [this](const meng::agent::Act& act) {
                                                                                       // The person's arranging of areas while what was missed plays is of the view too.
                                                                                       return of_the_view(act) || (studio->catching_up() && act.operation.starts_with("workbench.") && act.actor.starts_with("person"));
-                                                                                  }});
+                                                                                  },
+                                                                                  .looking = looks_at_the_record});
         if (started) recorder = std::move(*started);
         else if (told) told(std::format("the session is not recorded: {}", started.error()));
     }

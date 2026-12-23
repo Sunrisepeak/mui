@@ -49,7 +49,7 @@ namespace mstudio::editors {
     std::expected<std::size_t, std::string> write_keys(std::string_view subject, const omui::Value& rows, const omui::Value& places);
     void hold_keys(std::string_view subject, const omui::Value& places);
     [[nodiscard]] std::string person() const;
-    [[nodiscard]] std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> picture(std::string_view of, double time, double scale, std::string_view subject = {…});
+    [[nodiscard]] std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> picture(std::string_view of, double time, double scale, std::string_view subject = {…}, bool* pending = nullptr);
     [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);
     void draws(std::string_view subject, Drawer drawer);
     [[nodiscard]] std::expected<Drawing, std::string> drawing(std::string_view of, double time, std::string_view subject = {…});
@@ -109,6 +109,20 @@ namespace mstudio::editors {
     omui::Signal<Told> told = omui::signal(Told{…});
     void tell(Told what);
     void say(std::string why);
+    struct Missed {
+      enum class State : std::uint8_t { none, offered, playing, paused };
+      State state = State::none;
+      std::size_t changes = 0;
+      int minutes = 0;
+      bool operator==(const Missed&) const = default;
+    };
+    omui::Signal<Missed> missed = omui::signal(Missed{…});
+    [[nodiscard]] bool catching_up() const;
+    void stop_catching_up();
+    [[nodiscard]] std::optional<double> missed_moment(std::string_view area) const;
+    omui::Signal<std::uint64_t> missed_step = omui::signal<std::uint64_t>(0);
+    struct Away;
+    std::shared_ptr<Away> away;
     omui::Signal<std::string> in_front = omui::signal<std::string>("");
     [[nodiscard]] std::string front() const;
     [[nodiscard]] omui::Element plugin_view(const Area& area);

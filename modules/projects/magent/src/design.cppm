@@ -184,6 +184,8 @@ struct Picture {
     // Drawn while the design was being changed, without the motion blur: asked again once it has stood a moment, the
     // whole picture.
     bool sharp = false;
+    // Not drawn yet: what is there is the last one drawn, or nothing; ask again.
+    bool pending = false;
 };
 
 // A state of a design as its structure and properties read it (the `diff` facet's two sides; D-349): every node by

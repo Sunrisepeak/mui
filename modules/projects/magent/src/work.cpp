@@ -152,6 +152,7 @@ struct Recorder::State {
     std::ofstream         out;
     std::map<std::string, std::string> texts;     // the files as last looked at (compared as they are: nothing hashed that did not change)
     std::set<std::string>              of_start;  // those there were at the start and have not changed since
+    std::map<std::string, std::string> aside;     // what a looking step left, by path, not in the record yet
     std::string           failed;
     double                last = 0;  // the latest `at` written
     std::shared_ptr<void> followed;
@@ -191,6 +192,20 @@ struct Recorder::State {
         last = std::max(last, at);
         line(std::format("{{\"at\":{:.3f},\"files\":{}}}", last, states_json(changed)));
     }
+    // What a looking step left that this one reaches for, written before it: its file changed by it, or named in it.
+    void reached(const Act& act, const FileStates& changed) {
+        for (auto one = aside.begin(); one != aside.end();) {
+            const std::string_view path = one->first, file = path.substr(path.rfind('/') + 1), name = file.substr(0, file.find('.'));
+            if (!changed.contains(one->first) && !act.request.contains(std::format("\"{}\"", name)) && !act.request.contains(std::format("\"{}/", name))) {
+                ++one;
+                continue;
+            }
+            const std::string hash = hash_of(one->second);
+            keep(hash, one->second);
+            line(std::format("{{\"at\":{:.3f},\"files\":{}}}", last, states_json(FileStates{{one->first, hash}})));
+            one = aside.erase(one);
+        }
+    }
     void told(const Act& act) {
         // What changes no file costs no look at them.
         const bool reading = act.kind == ActKind::look || act.kind == ActKind::point || act.kind == ActKind::select || act.kind == ActKind::hold || act.kind == ActKind::say;
@@ -199,15 +214,23 @@ struct Recorder::State {
             return;
         }
         if (act.kind == ActKind::point && act.actor.starts_with("person") && !options.persons_pointer) return;
-        if (options.view) {
-            const Act* undone = act.undoes ? acts->of_batch(act.undoes) : nullptr;
-            if (options.view(act) || (undone && options.view(*undone))) return;
-        }
+        const Act* undone = act.undoes ? acts->of_batch(act.undoes) : nullptr;
+        if (options.view && (options.view(act) || (undone && options.view(*undone)))) return;
         last = std::max(last, act.ended);
+        if (options.looking && (options.looking(act) || (undone && options.looking(*undone)))) {
+            // (What it wrote is no part of the next step's: kept aside.)
+            if (!reading)
+                for (const auto& [path, hash] : changes()) {
+                    if (hash.empty()) aside.erase(path);
+                    else aside.insert_or_assign(path, texts.at(path));
+                }
+            return line(std::format("{{\"at\":{:.3f},\"as\":{},\"act\":{}}}", last, mlibs::quote::json(act.actor), what_of(act)));
+        }
         // What changed nothing is not done again when the record is played: kept as the act it was.
         if (act.kind == ActKind::look || act.kind == ActKind::refuse || act.kind == ActKind::ask || act.operation == "approve")
             return line(std::format("{{\"at\":{:.3f},\"as\":{},\"act\":{}}}", last, mlibs::quote::json(act.actor), what_of(act)));
         const FileStates changed = reading ? FileStates{} : changes();
+        reached(act, changed);
         std::string written = std::format("{{\"at\":{:.3f},\"as\":{},\"request\":{},\"kind\":\"{}\"", last, mlibs::quote::json(act.actor), act.request, act_kind_name(act.kind));
         if (act.fact) written += std::format(",\"fact\":{}", act.fact);
         if (!changed.empty()) written += std::format(",\"files\":{}", states_json(changed));

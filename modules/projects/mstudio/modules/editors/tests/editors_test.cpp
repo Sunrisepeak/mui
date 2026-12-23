@@ -524,6 +524,46 @@ static UTest cases{"mstudio.editors", [] {
         editors::detach(*desk.studio, desk.headless.runtime());
     };
 
+    test("a picture still owed is not kept: the views ask again at the next frame until it is drawn") = [] {
+        // A domain whose picture is drawn elsewhere: asked the first few times after a change, it has nothing yet.
+        struct Later final : agent::DesignSubject {
+            std::uint64_t version = 1;
+            int owed = 0, asked = 0;
+            std::string_view name() const noexcept override { return "later"; }
+            std::string_view interface_name() const noexcept override { return "later@1"; }
+            agent::Capabilities capabilities() const noexcept override { return {.observation = true}; }
+            std::span<const agent::control::CatalogEntry> operations() const noexcept override { return {}; }
+            std::uint64_t state_hash() const override { return version; }
+            void operate(std::string_view, const agent::Request&, agent::Answer& answer) override { answer.result(); }
+            agent::Facets facets() const noexcept override { return {.preview = true}; }
+            std::expected<agent::Picture, std::string> preview(const agent::PreviewAsk&) override {
+                ++asked;
+                const bool not_yet = owed > 0;
+                if (not_yet) --owed;
+                std::string bytes(160 * 96 * 4, '\0');
+                for (std::size_t at = 0; at < bytes.size(); at += 4) bytes[at + (not_yet ? 0 : 2)] = not_yet ? '\0' : '\xff', bytes[at + 3] = '\xff';
+                return agent::Picture{.format = std::string(agent::rgba8), .width = 160, .height = 96, .bytes = std::move(bytes), .pending = not_yet};
+            }
+        } later;
+        Desk desk(&later);
+        editors::attach(*desk.studio, desk.headless.runtime());
+        desk.headless.settle();
+        later.owed = 6, later.asked = 0, ++later.version;
+        desk.studio->refresh();
+        desk.headless.settle();  // a run does not wait for what is owed
+        expect(later.asked >= 1 && desk.pixel(80, 48)[2] < 60) << "nothing of the new one yet";
+        const auto frames = [&](int count) {
+            for (int frame = 0; frame < count; ++frame) desk.headless.advance(omui::seconds(1.0 / 60)), desk.headless.settle();
+        };
+        frames(30);
+        const auto there = desk.pixel(80, 48);
+        expect(later.owed == 0 && there[2] > 200) << std::format("drawn once it is there: {} {} {}", there[0], there[1], there[2]);
+        const int asked = later.asked;
+        frames(30);
+        expect(later.asked == asked) << "drawn: kept, and not asked again";
+        editors::detach(*desk.studio, desk.headless.runtime());
+    };
+
     test("a tab chosen is workbench.area.show; the tab group draws its front area") = [] {
         Desk desk;
         expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"outline","beside":"preview","side":"tab","id":"layers"})").done);

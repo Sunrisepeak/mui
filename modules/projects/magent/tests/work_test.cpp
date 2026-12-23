@@ -115,6 +115,43 @@ struct Copy {
 }  // namespace
 
 static UTest cases{"meng.agent.work", [] {
+    "what only looks at the record is told and not asked, and what it wrote is put in once something reaches for it"_test = [] {
+        const auto directory = fresh("looking");
+        write(directory / "one.tree.xdef.json", tree);
+        write(directory / "two.tree.xdef.json", tree);
+        const auto records = fresh("looking-records");
+        Trees subject(directory);
+        auto book = std::make_shared<agent::Acts>();
+        // (Here an insert is what only looks: it writes, as a first cut of a record does.)
+        auto recorder = agent::Recorder::start(book, {.directory = records, .texts = [&] { return subject.sources()->texts(); }, .name = "session", .began = "2026-12-23T06:05:00Z",
+                                                      .looking = [](const agent::Act& act) { return act.operation == "tree.insert"; }});
+        expect(fatal(recorder.has_value()));
+        auto changes = std::make_shared<agent::Changes>();
+        double now = 0;
+        agent::SubjectSession ada({&subject}, {.actor = named(openas::Kind::agent, "ada"), .changes = changes, .clock = [&] { return now; }, .acts = book});
+        now = 1, ask(ada, R"({"op":"tree.insert","node":"one/a","value":{"name":"a1"}})");
+        now = 2, ask(ada, R"({"op":"tree.set","node":"two/b","property":"size","value":5})");  // reaches for nothing of it
+        now = 3, ask(ada, R"({"op":"tree.set","node":"one/b","property":"size","value":9})");  // changes the file it wrote
+        now = 4, ask(ada, R"({"op":"tree.insert","node":"two/a","value":{"name":"a2"}})");
+        now = 5, ask(ada, R"({"op":"point","subject":"tree","at":"two/a"})");  // names it
+        expect((*recorder)->failed().empty()) << (*recorder)->failed();
+
+        const auto record = agent::read_requests(read((*recorder)->file()), "session");
+        expect(fatal(record.has_value())) << (record ? "" : record.error());
+        std::vector<std::string> ops;
+        for (const agent::Requested& step : record->requests) ops.push_back(step.op);
+        expect(fatal(ops == std::vector<std::string>{"tree.insert", "tree.set", "", "tree.set", "tree.insert", "", "point"})) << std::format("{}", ops);
+        expect(record->requests[0].act && record->requests[0].request.empty() && record->requests[0].files.empty());
+        expect(record->requests[2].by_others() && record->requests[2].files.contains("one.tree.xdef.json") && record->requests[5].files.contains("two.tree.xdef.json"));
+
+        Copy copy(fresh("looking-begun"), "looking-replayed");
+        write(copy.directory / "one.tree.xdef.json", tree);
+        write(copy.directory / "two.tree.xdef.json", tree);
+        const auto played = agent::replayed(*record, records / "objects", copy.replayer());
+        expect(played.has_value()) << (played ? "" : std::format("step {} `{}`: {}", played.error().step, played.error().file, played.error().why));
+        expect(copy.subject.sources()->texts() == subject.sources()->texts());
+    };
+
     "a session is recorded as it goes and plays again to the same files"_test = [] {
         const auto directory = fresh("project");
         write(directory / "one.tree.xdef.json", tree);

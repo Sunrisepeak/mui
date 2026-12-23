@@ -394,6 +394,7 @@ namespace mstudio::project_catalog {
 }
 == mstudio:project_history
 namespace mstudio {
+  inline constexpr std::string_view passing_cut = ".catch-up";
   class ProjectHistory final : public meng::agent::DesignSubject {
     ProjectHistory(std::function<std::vector<meng::agent::Subject*>()> served, std::filesystem::path directory);
     ~ProjectHistory() override;

@@ -71,11 +71,13 @@ private:
 
 // A cut's picture for the timeline editor (`hanim.timeline.tool`'s slot): the timeline as `text` has it, at the moment
 // asked, as the film has it there, at the cut's own size whatever scale is asked (who shows it fits it) — drawn by a
-// process of its own, one asked at a time and the latest moment next. Answered at once with the latest picture there is, `sharp` while the moment asked is still being drawn. A moment
-// before 0 lets the process go (whoever looked has finished); it is started again when a picture is next asked. Error: a
-// timeline whose track `work` names no record is not its to draw; or why the work could not be played.
-using Pictures = std::function<std::expected<meng::agent::Picture, std::string>(std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask)>;
-[[nodiscard]] Pictures pictures(std::filesystem::path project, Processes processes);
+// process of its own, one asked at a time and the latest moment next. Answered at once with the latest picture there is,
+// `pending` while the moment asked is not drawn yet. The process ends by itself at a pump (`look`) once the cut asked
+// last is gone from the project or no moment has been asked for ten minutes (by `clock`, seconds; none: the machine's
+// steady clock), and is started again when a picture is next asked. Error: a timeline whose track `work` names no record
+// is not its to draw; or why the work could not be played.
+using Pictures = TimelinePictures;
+[[nodiscard]] Pictures pictures(std::filesystem::path project, Processes processes, std::function<double()> clock = {});
 
 }  // namespace mstudio::work
 

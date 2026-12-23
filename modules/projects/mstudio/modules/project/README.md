@@ -33,7 +33,9 @@ at once, from the record alone, a timeline in the project (its camera track has 
 one act of it or says how it moves (a table beside the cut), one undo for both files; `work.film` is a job (`work.job`,
 `work.cancel`); `work::pictures` draws a cut's moment for a timeline editor (a moment before 0 lets its process go).
 The cut named `.catch-up` is what a window shows of what was missed (D-445): no source of the history, so no step of a
-record, and taken away when the project is opened. Records are read by the library; the work is played by a process
+record, and taken away when the project is opened. A step that looks at the record itself (`work.*`, or anything of the
+subject `work`) is told when the record is played and not asked again: a film shows who did it, as that act, and what it
+wrote — a cut — only from the first later step that changes or names it. Records are read by the library; the work is played by a process
 the program names (`mstudio open` starts `mstudio serve`), never by the window. A window designs one subject, the first domain's that has a structure: `work`'s
 where it is that domain.
 

@@ -20,13 +20,14 @@ struct Studio::Away {
     // The stretch offered: its record, its seconds, how long it plays, and the request that takes its cut away.
     std::string record, remove;
     double      from = 0, to = 0, length = 0;
-    double      offered_at = 0;  // on the window's clock
     bool        ready = false;   // the first picture has been drawn
     // Playing: the areas it plays in, the layout as it was, where the film is.
     std::string           preview, layout;
     double                at = 0, stated = 0;
-    std::optional<double> began;      // the window's clock at the film's 0 (none: its first picture is waited for)
-    std::uint64_t         looks = 0;  // each look at a picture another moment, so that it is drawn or heard again
+    std::optional<double> began;  // the window's clock at the film's 0 (none: its first picture is waited for)
+    // What is done while a film plays is not in it: when the last one began and ended, on the window's clock.
+    std::optional<double> unshown;
+    double                film_began = 0, film_ended = 0;
 
     omui::Runtime*       runtime = nullptr;
     std::uint64_t        timer = 0;
@@ -35,12 +36,10 @@ struct Studio::Away {
 
 namespace {
 
-constexpr double           away_after = 60;    // seconds of nothing from the person's devices
-constexpr double           longest = 20;       // the stretch as a film, at most
-constexpr double           ready_for = 600;    // what draws it ends when it is not looked at within this
-constexpr double           every = 1.0 / 30;   // the film's steps
-constexpr double           beside_zero = 1e-7;  // another moment that draws the same picture
-const std::string          passing{mstudio::passing_cut};
+constexpr double    away_after = 60;   // seconds of nothing from the person's devices
+constexpr double    longest = 20;      // the stretch as a film, at most
+constexpr double    every = 1.0 / 30;  // the film's steps
+const std::string   passing{mstudio::passing_cut};
 
 Studio::Away& kept(Studio& studio) {
     if (!studio.away) studio.away = std::make_shared<Studio::Away>();
@@ -60,17 +59,12 @@ Studio::Reply requested(Studio& studio, const std::string& request) {
     return reply;
 }
 
-// Whether the picture at `time` has been drawn (a picture still owed is blank). Error: why it cannot be.
+// Whether the picture at `time` has been drawn (else it is asked for, and on its way). Error: why it cannot be.
 std::expected<bool, std::string> drawn(Studio& studio, double time) {
-    const auto picture = studio.picture(passing, time, 1, "timeline");
+    bool       pending = false;
+    const auto picture = studio.picture(passing, time, 1, "timeline", &pending);
     if (!picture) return std::unexpected(picture.error());
-    return std::ranges::any_of(std::as_bytes(std::span((*picture)->pixels())), [](std::byte one) { return one != std::byte{0}; });
-}
-
-// What draws the passing cut is let go: a moment before 0 (`work::pictures`).
-void let_go(Studio& studio, Studio::Away& held) {
-    (void)studio.picture(passing, -1 - static_cast<double>(++held.looks), 1, "timeline");
-    held.ready = false;
+    return !pending;
 }
 
 double time_of(Studio& studio, std::string_view area) {
@@ -83,10 +77,10 @@ double time_of(Studio& studio, std::string_view area) {
 }
 
 void step(Studio& studio);
-void schedule(Studio& studio, double after = every) {
+void schedule(Studio& studio) {
     Studio::Away& held = kept(studio);
     if (held.timer || !held.runtime) return;
-    held.timer = held.runtime->ambient_after(omui::seconds(after), [&studio, alive = std::weak_ptr<int>(held.alive)] {
+    held.timer = held.runtime->ambient_after(omui::seconds(every), [&studio, alive = std::weak_ptr<int>(held.alive)] {
         if (alive.expired()) return;
         kept(studio).timer = 0;
         step(studio);
@@ -103,18 +97,12 @@ void step(Studio& studio) {
     const Studio::Missed missed = studio.missed.peek();
     const double         now = held.runtime->now().count();
     if (missed.state == Studio::Missed::State::offered) {
-        // Readied while it is offered, so that the press shows it at once; let go when it is not looked at.
-        const double left = held.offered_at + ready_for - now;
-        if (left <= 0) {
-            if (held.ready) let_go(studio, held);
-            return;
-        }
-        if (!held.ready) {
-            const auto there = drawn(studio, static_cast<double>(++held.looks) * beside_zero);
-            if (!there) return;  // (said when it is pressed)
-            held.ready = *there;
-        }
-        schedule(studio, held.ready ? left : every);
+        // Readied while it is offered, so that the press shows it at once. (What draws it ends by its own rule.)
+        if (held.ready) return;
+        const auto there = drawn(studio, 0);
+        if (!there) return;  // (said when it is pressed)
+        held.ready = *there;
+        if (!held.ready) schedule(studio);
         return;
     }
     if (missed.state == Studio::Missed::State::none) return;
@@ -126,7 +114,7 @@ void step(Studio& studio) {
     }
     if (missed.state == Studio::Missed::State::playing) {
         if (!held.began) {
-            const auto there = drawn(studio, static_cast<double>(++held.looks) * beside_zero);
+            const auto there = drawn(studio, held.at);
             if (!there) {
                 const std::string why = there.error();
                 studio.stop_catching_up();
@@ -146,8 +134,12 @@ void step(Studio& studio) {
 
 // The person is back: what others changed since they left, offered with its cut made and its picture readied.
 void came_back(Studio& studio, Studio::Away& held, double left, double back) {
-    const bool   offered = studio.missed.peek().state == Studio::Missed::State::offered;
-    const double from = offered ? held.from : left;  // (not looked at yet: from when they first left)
+    const bool offered = studio.missed.peek().state == Studio::Missed::State::offered;
+    double     from = offered ? held.from : left;  // (not looked at yet: from when they first left)
+    // Gone again straight after watching a film: what was done while it played was not in it, so the stretch begins where
+    // that film did.
+    if (held.unshown && left - held.film_ended < away_after) from = std::min(from, *held.unshown);
+    held.unshown.reset();
     const auto since = read(requested(studio, std::format(R"({{"op":"work.since","participant":{},"from":{:.3f}}})", mlibs::quote::json(studio.person()), from)));
     if (!since) return;  // (no record, or no work here)
     const auto root = since->root();
@@ -161,7 +153,6 @@ void came_back(Studio& studio, Studio::Away& held, double left, double back) {
     held.length = made["seconds"].number().value_or(0);
     held.remove = std::format(R"({{"op":"work.restore","files":[{{"file":{},"text":null,"left":{}}}]}})", mlibs::quote::json(made["file"].text().value_or("")),
                               mlibs::quote::json(made["hash"].text().value_or("")));
-    held.offered_at = held.runtime->now().count();
     held.ready = false;
     unschedule(held);
     studio.missed.set({.state = Studio::Missed::State::offered, .changes = static_cast<std::size_t>(count), .minutes = std::max(1, static_cast<int>((back - from) / 60))});
@@ -202,6 +193,7 @@ void play(Studio& studio) {
     held.layout = layout.data;
     held.at = held.stated = 0;
     held.began.reset();
+    held.film_began = held.runtime->now().count();
     unschedule(held);
     // (Playing before anything is arranged: what arranges it is of the view, no step of a record.)
     missed.state = Studio::Missed::State::playing;
@@ -242,8 +234,7 @@ bool Studio::catching_up() const {
 
 std::optional<double> Studio::missed_moment(std::string_view area) const {
     if (!catching_up() || !away || away->preview != area) return std::nullopt;
-    // (While the first picture is waited for, another moment each look: asked again until it is drawn.)
-    return away->began || missed.peek().state == Missed::State::paused ? away->at : away->at + static_cast<double>(away->looks) * beside_zero;
+    return away->at;
 }
 
 void Studio::stop_catching_up() {
@@ -251,9 +242,10 @@ void Studio::stop_catching_up() {
     if (!away || state == Missed::State::none) return;
     Away& held = *away;
     unschedule(held);
-    let_go(*this, held);
     const bool played = state != Missed::State::offered;
     if (played) {
+        held.unshown = held.film_began;
+        if (held.runtime) held.film_ended = held.runtime->now().count();
         running.set(std::nullopt);
         (void)requested(*this, std::format(R"({{"op":"workbench.layout.set","layout":{}}})", held.layout));
     }

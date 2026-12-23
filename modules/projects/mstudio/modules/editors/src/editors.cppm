@@ -164,9 +164,10 @@ public:
     [[nodiscard]] std::string person() const;
     // A document's picture at a moment and scale, RGBA8: read in the process from the subject's design — the pixels
     // the request `preview` answers as base64 — and kept while the subject's state, the moment and the scale are the
-    // same.
+    // same. One not drawn yet (`meng::agent::Picture::pending`: the last one drawn, or nothing) is not kept, sets
+    // `*pending`, and the views ask again at the next frame.
     [[nodiscard]] std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> picture(std::string_view of, double time, double scale,
-                                                                                                     std::string_view subject = {});
+                                                                                                     std::string_view subject = {}, bool* pending = nullptr);
     // The image in a window's store an area draws its picture from: one an area, updated in place when the picture
     // changes (what an editor of a plugin draws a picture with, too).
     [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);

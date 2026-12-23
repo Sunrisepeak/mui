@@ -534,6 +534,27 @@ UTest cases{"agent.subject", [] {
         expect(ask(limited, R"({"op":"counter.add"})").next() == Ways{R"({"op":"describe","subject":"counter"})"});
     };
 
+    "a picture not drawn yet says so, and one that is does not"_test = [] {
+        // A design whose picture another process draws: owed once, then there.
+        struct Later final : agent::DesignSubject {
+            int asked = 0;
+            std::string_view name() const noexcept override { return "later"; }
+            std::string_view interface_name() const noexcept override { return "later@1"; }
+            agent::Capabilities capabilities() const noexcept override { return {.observation = true}; }
+            std::span<const control::CatalogEntry> operations() const noexcept override { return {}; }
+            std::uint64_t state_hash() const override { return 1; }
+            void operate(std::string_view, const agent::Request&, agent::Answer& answer) override { answer.result(); }
+            agent::Facets facets() const noexcept override { return {.preview = true}; }
+            std::expected<agent::Picture, std::string> preview(const agent::PreviewAsk&) override {
+                return agent::Picture{.format = std::string(agent::rgba8), .width = 1, .height = 1, .bytes = std::string(4, '\0'), .pending = asked++ == 0};
+            }
+        } later;
+        agent::SubjectSession session({&later});
+        const auto owed = ask(session, R"({"op":"preview","subject":"later","time":0})"), there = ask(session, R"({"op":"preview","subject":"later","time":0})");
+        expect(owed.records.front().root()["data"]["pending"].boolean() == true);
+        expect(!there.records.front().root()["data"]["pending"] && there.records.front().root()["data"]["hash"]) << "an empty picture that is one says nothing of it";
+    };
+
     "an operation runs and answers its data; what is not here is not-found; a line that is no request is said so"_test = [] {
         Counter counter;
         agent::SubjectSession session({&counter});

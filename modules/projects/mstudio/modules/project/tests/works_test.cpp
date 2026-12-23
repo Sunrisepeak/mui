@@ -422,23 +422,37 @@ UTest cases{"mstudio.project.works", [] {
         const std::string cut = read(work.directory / "first.timeline.xdef.json");
         const int made = stand->made;
         {
-            const mstudio::work::Pictures pictures = mstudio::work::pictures(work.directory, stand_ins(stand));
-            const auto at = [&](double time) { return pictures("first", cut, {.at = "first", .asset = {}, .time = time, .format = {}, .scale = 1}); };
+            double now = 0;  // the clock by which the process ends unasked
+            const mstudio::work::Pictures pictures = mstudio::work::pictures(work.directory, stand_ins(stand), [&now] { return now; });
+            const auto at = [&](double time) { return pictures.draw("first", cut, {.at = "first", .asset = {}, .time = time, .format = {}, .scale = 1}); };
             stand->asked.clear();
             // The stand-in answers at the next look at it, which the call itself is: a picture is there at once, or soon.
             auto first = at(0.5);
             expect(fatal(first.has_value())) << (first ? "" : first.error());
-            for (int turn = 0; turn < 3 && first->sharp; ++turn) first = at(0.5);
-            expect(!first->sharp && first->width == 64 && first->height == 32 && first->format == agent::rgba8);
+            for (int turn = 0; turn < 3 && first->pending; ++turn) first = at(0.5);
+            expect(!first->pending && first->width == 64 && first->height == 32 && first->format == agent::rgba8);
             expect(first->bytes.size() == std::size_t{64} * 32 * 4 && static_cast<std::uint8_t>(first->bytes.front()) == 200);
             expect(stand->asked.size() == 1u) << "kept, not asked again";
             expect(at(0.5).has_value() && stand->asked.size() == 1u);
 
-            const auto plain = pictures("made", hanim::timeline::write_timeline({.name = "made"}), {.at = "made", .asset = {}, .time = 0, .format = {}, .scale = 1});
+            // It ends by its own rule: not asked for ten minutes, or its cut gone; a picture asked starts it again.
+            const int ended = stand->ended;
+            now = 599, pictures.look();
+            expect(stand->ended == ended) << "kept while it was asked of late";
+            now = 600, pictures.look();
+            expect(stand->ended == ended + 1) << "not asked for ten minutes";
+            expect(at(0.7).has_value() && stand->made == made + 2) << "started again";
+            pictures.look();
+            expect(stand->ended == ended + 1);
+            std::filesystem::remove(work.directory / "first.timeline.xdef.json");
+            pictures.look();
+            expect(stand->ended == ended + 2) << "its cut is gone";
+
+            const auto plain = pictures.draw("made", hanim::timeline::write_timeline({.name = "made"}), {.at = "made", .asset = {}, .time = 0, .format = {}, .scale = 1});
             expect(!plain.has_value() && plain.error().contains("no cut of work")) << (plain ? "" : plain.error());
         }
-        expect(stand->made == made + 1) << "one process, kept";
-        expect(stand->ended == stand->made) << "and ended with the pictures";
+        expect(stand->made == made + 2) << "one process at a time, kept";
+        expect(stand->ended == stand->made) << "and none left";
     };
 
     "back after a while, what others did is offered, played in the preview and put away: the window and the files as they were"_test = [] {
@@ -496,5 +510,44 @@ UTest cases{"mstudio.project.works", [] {
 
         at.back_after_two_minutes();
         expect(!at.shows("workbench.catchup.away")) << "nobody else changed anything";
+    };
+
+    "what is done while the film plays reaches the project at once, and is offered the next time they are back"_test = [] {
+        const Worked work = worked("works-meanwhile");
+        Attended at(work.directory);
+        at.colour("#00ff00");
+        at.back_after_two_minutes();
+        expect(fatal(at.window.click("workbench.catchup.play")));
+        (void)at.window.advance(omui::seconds(0.2));
+        at.colour("#00ffff");
+        expect(read(work.directory / "bounce.animation.xdef.json").contains("#00ffff")) << "done at once, on the project the film plays a copy of";
+        at.window.key(omui::Key::escape);
+        (void)at.window.advance(omui::seconds(0.5));
+        expect(fatal(!at.project->studio().catching_up()));
+        // Gone again: the film did not show what was done while it played, so the stretch begins where the film did.
+        at.back_after_two_minutes();
+        expect(fatal(at.shows("workbench.catchup.away")));
+        expect(at.window.text("workbench.catchup.away") == "Away 2 min, 1 change") << at.window.text("workbench.catchup.away");
+    };
+
+    "closed while it plays: the passing cut is gone, what drew it has ended, and the person's layout on disk is as it was"_test = [] {
+        const Worked work = worked("works-closed");
+        const fs::path cut = work.directory / ".catch-up.timeline.xdef.json", kept = work.directory / ".mstudio" / "workbench.json";
+        auto at = std::make_unique<Attended>(work.directory);
+        const auto stand = at->stand;
+        expect(at->project->studio().ask(R"({"op":"workbench.area.maximize","area":"preview"})").done);
+        at->colour("#00ff00");
+        at->back_after_two_minutes();
+        (void)at->window.advance(omui::seconds(1));  // (at rest: kept)
+        const std::string layout = read(kept);
+        expect(fatal(!layout.empty())) << "the person has a layout of their own";
+        expect(fatal(at->window.click("workbench.catchup.play")));
+        (void)at->window.advance(omui::seconds(1));
+        expect(at->project->studio().catching_up() && there(cut) && stand->made > stand->ended);
+        expect(read(kept) == layout) << "not the person's to keep while it plays";
+        at.reset();
+        expect(!there(cut)) << "its passing cut";
+        expect(eq(stand->ended, stand->made)) << "what drew it";
+        expect(read(kept) == layout) << read(kept) << "\n" << layout;
     };
 }};

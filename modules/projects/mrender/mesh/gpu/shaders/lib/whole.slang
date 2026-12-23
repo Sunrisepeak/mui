@@ -21,6 +21,9 @@ float2 placed(Whole whole, float4 both) {
 // Whether the surface is turned away from the eye: by the way round of its triangle's corners, as the reference tells it;
 // the other way where its place mirrors it.
 bool turned_away(Whole whole, bool front) { return front == (whole.cut.w > 0.5); }
+// Whether the surface is cut out where the mesh's own colour hides `hides_at` of it and its picture covers `cover`
+// (1: it has none).
+bool cut_away(Whole whole, float hides_at, float cover) { return whole.cut.y * hides_at * cover < whole.cut.x; }
 // True where nothing of the surface is drawn at this pixel: turned away (and of one side), beyond the view's far
 // cut (`eye_w` 1 or −1: a depth past the half that way; 2 or −2: there is no cut to make), or cut out. `depth`:
 // the pixel's own; `hides_at`: what the mesh's colour hides there; `uv`: the mesh's two sets; `right` and
@@ -29,9 +32,8 @@ bool left_out(Whole whole, float eye_w, float depth, float hides_at, float4 uv, 
     if (whole.cut.z < 0.5 && turned_away(whole, front)) return true;
     if (abs(eye_w) < 1.5 && (depth - 0.5) * eye_w > 0) return true;
     if (whole.cut.x > 0) {
-        float hides = whole.cut.y * hides_at;
-        if (whole.picture.z > 0.5) hides *= picture_over(picture_map, whole.picture, placed(whole, uv), right, down).a;
-        if (hides < whole.cut.x) return true;
+        const float cover = whole.picture.z > 0.5 ? picture_over(picture_map, whole.picture, placed(whole, uv), right, down).a : 1.0;
+        if (cut_away(whole, hides_at, cover)) return true;
     }
     return false;
 }

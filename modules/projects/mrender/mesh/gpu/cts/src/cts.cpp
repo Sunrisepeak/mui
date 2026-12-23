@@ -132,7 +132,14 @@ struct Yard {
         eye = {-0.6f, 2.3f, 10.5f}, target = {0.2f, 0.2f, 0};
     }
     math::Vec3 eye{0.5f, 2.2f, 7.5f}, target{0.2f, 0, 0};
-    [[nodiscard]] scene::View view() const { return {.view = math::look_at(eye, target, {0, 1, 0}), .projection = math::perspective(1.0f, 16.0f / 9.0f, 0.5f, 100.0f)}; }
+    float       size = 1;  // how many times as large as it is made (`enlarge`)
+    [[nodiscard]] scene::View view() const { return {.view = math::look_at(eye, target, {0, 1, 0}), .projection = math::perspective(1.0f, 16.0f / 9.0f, 0.5f * size, 100.0f * size)}; }
+    // Every thing where it is, and the eye, `times` as far from the middle of the world and as large.
+    void enlarge(float times) {
+        size = times, eye = eye * times, target = target * times;
+        const std::vector<scene::Instance> stood(world.instances().begin(), world.instances().end());
+        for (const scene::Instance& one : stood) expect(world.move(one.id, math::scaling({times, times, times}) * one.world).has_value());
+    }
 };
 
 // A small ball with two targets: the first draws it up tall, the second swells its upper half toward +x; each
@@ -253,19 +260,23 @@ std::optional<std::vector<std::byte>> finished(rhi::Device& device, mesh::gpu::P
 // `loaded`: what the device is given at first, where it is not the yard's meshes; `before`: recorded first on the
 // frame's list.
 std::optional<Drawn> both(rhi::Device& device, const Yard& yard, mesh::Options options, const mesh::Surroundings* about = nullptr, std::span<const geom::ClusteredMesh* const> loaded_first = {},
-                          const std::function<void(rhi::CommandList&, mesh::gpu::Pass&)>& before = {}) {
+                          const std::function<void(rhi::CommandList&, mesh::gpu::Pass&)>& before = {}, std::span<const mesh::Texture* const> textures = {}) {
     Drawn out;
     scene::Extracted seen;
     scene::extract(yard.world, yard.view(), seen);
     options.shadows = false;
     out.reference.resize(static_cast<int>(width), static_cast<int>(height));
     mesh::Pass reference;
-    reference.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, {}}, out.reference, as_device(options));
+    reference.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, {}, textures}, out.reference, as_device(options));
 
     auto pass = mesh::gpu::Pass::make(device, false, false, options.samples);
     if (!(expect(pass.has_value()) << (pass ? "" : pass.error().message))) return std::nullopt;
     const auto loaded = pass->load(loaded_first.empty() ? std::span<const geom::ClusteredMesh* const>(yard.meshes) : loaded_first);
     if (!(expect(loaded.has_value()) << (loaded ? "" : loaded.error().message))) return std::nullopt;
+    if (!textures.empty()) {
+        const auto given = pass->load_textures(textures);
+        if (!(expect(given.has_value()) << (given ? "" : given.error().message))) return std::nullopt;
+    }
     if (about) {
         const auto wrapped = pass->load_surroundings(about);
         if (!(expect(wrapped.has_value()) << (wrapped ? "" : wrapped.error().message))) return std::nullopt;
@@ -311,6 +322,14 @@ Moved moved_apart(const mesh::Targets& reference, std::span<const std::byte> rea
     return all;
 }
 
+// A picture of one colour, `bytes` as they are stored.
+mesh::Texture plain_picture(std::array<std::uint8_t, 3> bytes, mesh::Coding coding) {
+    std::vector<std::uint8_t> texels(16 * 4, 255);
+    for (std::size_t texel = 0; texel < 16; ++texel)
+        for (std::size_t channel = 0; channel < 3; ++channel) texels[texel * 4 + channel] = bytes[channel];
+    return *mesh::Texture::made(texels, 4, 4, coding);
+}
+
 // What a case is given.
 struct Rig {
     rhi::Device& device;
@@ -322,6 +341,89 @@ struct Listed {
 };
 using Cases = std::vector<Listed>;
 void add(Cases& suite, std::string id, std::function<void(Rig&)> body, std::vector<std::string> needs = {}) { suite.push_back({std::move(id), std::move(body), std::move(needs)}); }
+
+// How open the yard's places are (`mesh::gpu::Open`, rays as far as `reach`) against the reference's rays, a pixel's
+// rays being its own on each side: blocks of 15 x 15 pixels, each block's mean green.
+struct Opened {
+    double darkened_reference = 0, darkened_device = 0, off_with = 0, off_without = 0, worst = 0;
+    int    dark_blocks = 0, dark_both = 0;
+};
+std::optional<Opened> opened_against(Rig& rig, Yard& yard, std::span<const mesh::Texture* const> textures, float reach, std::string_view name) {
+    rhi::Device* const device = &rig.device;
+    expect(yard.world.remove_light(1).has_value());  // the sun: the light from everywhere alone is compared
+    scene::Extracted seen;
+    scene::extract(yard.world, yard.view(), seen);
+    const mesh::Options plainly{.background = {0.5f, 0.6f, 0.7f}, .ambient = {0.5f, 0.6f, 0.7f}, .shadows = false};
+    mesh::Options by_rays = plainly;
+    by_rays.shadows = true, by_rays.occlusion_rays = 32, by_rays.occlusion_reach = reach;
+    mesh::Targets plain, traced;
+    plain.resize(static_cast<int>(width), static_cast<int>(height)), traced.resize(static_cast<int>(width), static_cast<int>(height));
+    mesh::Pass on_cpu;
+    on_cpu.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, {}, textures}, plain, as_device(plainly));
+    on_cpu.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, yard.trees, textures}, traced, as_device(by_rays));
+    expect(gt(on_cpu.last().occluded, std::uint64_t{10000}));
+
+    auto pass = mesh::gpu::Pass::make(*device);
+    auto open = mesh::gpu::Open::make(*device);
+    if (!(expect(pass.has_value() && open.has_value()) << (pass ? (open ? "" : open.error().message) : pass.error().message))) return std::nullopt;
+    if (!(expect(pass->load(yard.meshes).has_value()))) return std::nullopt;
+    if (!textures.empty() && !(expect(pass->load_textures(textures).has_value()))) return std::nullopt;
+    const auto target = [&](rhi::Format format, std::string_view label) {
+        const auto made = device->create(rhi::TextureDesc{format, width, height, rhi::is_depth(format) ? rhi::TextureUsage::depth_target : rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, label});
+        if (!(expect(made.has_value()) << (made ? "" : made.error().message))) return rhi::Texture{};
+        return *made;
+    };
+    const rhi::Texture colour = target(rhi::Format::rgba8_unorm, "mesh.colour"), depth = target(rhi::Format::d32_float, "mesh.depth"), surface = target(rhi::Format::rgba16_float, "mesh.surface"),
+                       opened = target(rhi::Format::r32_float, "mesh.open");
+    const auto drawn = [&](bool with_open) {
+        rhi::CommandList list;
+        mesh::gpu::Shadows about{};
+        if (with_open) {
+            pass->record_surface(list, yard.world, seen, yard.view(), surface, depth, width, height, by_rays);
+            open->record(list, yard.view(), surface, opened, width, height, by_rays);
+            about.open = opened;
+        }
+        pass->record(list, yard.world, seen, yard.view(), yard.materials, colour, depth, width, height, plainly, &about);
+        const auto submitted = device->submit(list);
+        if (!(expect(submitted.has_value()) << (submitted ? "" : submitted.error().message))) return std::vector<std::byte>{};
+        expect(device->wait(*submitted).has_value());
+        auto pixels = device->read(colour, rhi::Region{0, 0, width, height});
+        if (!(expect(pixels.has_value()) << (pixels ? "" : pixels.error().message))) return std::vector<std::byte>{};
+        return std::move(*pixels);
+    };
+    const std::vector<std::byte> without = drawn(false), with = drawn(true), again = drawn(true);
+    keep(with, name);
+    expect(with == again) << "the same picture each time";
+    expect(lt(static_cast<double>(apart(plain, without, false, 6).off), 0.002 * static_cast<double>(plain.ids.size()))) << "with no picture of it every place is open: the pass as before";
+
+    // A pixel's rays are its own on each side, so pixels are compared in blocks of 15 × 15: each block's mean
+    // green, the reference's with rays against the device's, and against the device's with none.
+    constexpr int block = 15;
+    double off_with = 0, off_without = 0, darkened_reference = 0, darkened_device = 0, worst = 0;
+    int blocks = 0, dark_blocks = 0, dark_both = 0;
+    for (int top = 0; top + block <= static_cast<int>(height); top += block)
+        for (int left = 0; left + block <= static_cast<int>(width); left += block) {
+            double reference = 0, lit = 0, device_with = 0, device_without = 0;
+            for (int y = top; y < top + block; ++y)
+                for (int x = left; x < left + block; ++x) {
+                    const std::size_t at = (static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)) * 4 + 1;
+                    reference += traced.colour[at], lit += plain.colour[at], device_with += std::to_integer<int>(with[at]), device_without += std::to_integer<int>(without[at]);
+                }
+            const double count = block * block;
+            reference /= count, lit /= count, device_with /= count, device_without /= count;
+            off_with += std::abs(device_with - reference), off_without += std::abs(device_without - reference), worst = std::max(worst, std::abs(device_with - reference));
+            darkened_reference += lit - reference, darkened_device += device_without - device_with;
+            const bool dark = lit - reference > 4, dark_on_device = device_without - device_with > 2;
+            dark_blocks += dark, dark_both += dark && dark_on_device, ++blocks;
+        }
+    off_with /= blocks, off_without /= blocks, darkened_reference /= blocks, darkened_device /= blocks;
+    std::println("{}, 32 rays to {}: the reference darkens a block by {:.2f} levels on the whole, the device by {:.2f}; a block is {:.2f} levels from the reference with it, {:.2f} without "
+                 "(worst {:.1f}); of {} blocks the reference darkens by over 4 levels the device darkens {}",
+                 name, reach, darkened_reference, darkened_device, off_with, off_without, worst, dark_blocks, dark_both);
+    static_cast<void>(device->wait_idle());
+    device->destroy(colour), device->destroy(depth), device->destroy(surface), device->destroy(opened);
+    return Opened{darkened_reference, darkened_device, off_with, off_without, worst, dark_blocks, dark_both};
+}
 
 // The yard by rays: the reference's traced shadows and reflections, and the device's through the same trees
 // (`Pass::cast`), with no maps.
@@ -1132,6 +1234,40 @@ Cases suite_of() {
         expect(lt(static_cast<double>(all.off), 0.001 * static_cast<double>(all.compared)));
         expect(lt(all.mean, 0.1));
     });
+    // a surface is matt by what it is at the pixel: with a coat or a sheen it is not, whatever its pictures say of its
+    // roughness and metal; where a coat's picture leaves no coat it is
+    add(suite, "mesh.coat.matt", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        Yard yard;
+        const mesh::Texture whole = plain_picture({255, 255, 255}, mesh::Coding::plain), none = plain_picture({0, 0, 0}, mesh::Coding::plain);
+        const std::array<const mesh::Texture*, 2> textures{&whole, &none};
+        yard.materials[0].clearcoat = 1, yard.materials[0].clearcoat_roughness = 0.15f, yard.materials[0].surface = 0;  // the box: lacquered
+        yard.materials[3].sheen = {1, 0.5f, 0.7f}, yard.materials[3].sheen_roughness = 0.5f, yard.materials[3].surface = 0;  // the post: velvet
+        yard.materials[2].clearcoat = 1, yard.materials[2].clearcoat_roughness = 0.1f, yard.materials[2].coat = 1;  // the ball: its coat's picture leaves none
+        const auto drawn = both(*device, yard, {.environment = {.on = true}}, nullptr, {}, {}, textures);
+        if (!drawn) return;
+        keep(drawn->device, "yard-coat-matt");
+        const Apart all = apart(drawn->reference, drawn->device, false, 6);
+        std::println("a lacquered box and a velvet post with their surface's picture, a ball whose coat's picture leaves no coat: {} of {} pixels further than 6 levels from the reference ({:.2f}%), mean {:.3f}, worst {}",
+                     all.off, all.compared, 100.0 * static_cast<double>(all.off) / static_cast<double>(all.compared), all.mean, all.worst);
+        expect(lt(static_cast<double>(all.off), 0.001 * static_cast<double>(all.compared)));
+        expect(lt(all.mean, 0.1));
+    });
+    // a coat over a thin film: the film colours what the surface mirrors, not what its coat does
+    add(suite, "mesh.coat.film", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        Yard yard(false, true);
+        for (const std::size_t which : {std::size_t{2}, std::size_t{3}})
+            yard.materials[which].iridescence = 1, yard.materials[which].film_thickness = 380, yard.materials[which].clearcoat = 1, yard.materials[which].clearcoat_roughness = 0.08f;
+        const auto drawn = both(*device, yard, {.environment = {.on = true}});
+        if (!drawn) return;
+        keep(drawn->device, "yard-coat-film");
+        const Apart all = apart(drawn->reference, drawn->device, false, 6);
+        std::println("a filmed ball and a filmed post under a coat: {} of {} pixels further than 6 levels from the reference ({:.2f}%), mean {:.3f}, worst {}", all.off, all.compared,
+                     100.0 * static_cast<double>(all.off) / static_cast<double>(all.compared), all.mean, all.worst);
+        expect(lt(static_cast<double>(all.off), 0.001 * static_cast<double>(all.compared)));
+        expect(lt(all.mean, 0.1));
+    });
     // lit by a picture of the surroundings — a sky, a ground and a lamp — the yard's matt floor and box, its polished ball and its gold post are on the device what the reference draws: the same numbers, read the same way
     add(suite, "mesh.about", [](Rig& rig) {
         rhi::Device* const device = &rig.device;
@@ -1759,88 +1895,40 @@ Cases suite_of() {
     });
     // how open a place is, on the device: rays stepped through what the eye sees darken the yard where the reference's rays through the scene do — under the ball, by the box and the post
     add(suite, "mesh.open", [](Rig& rig) {
-        rhi::Device* const device = &rig.device;
-        // No lights: the light from everywhere alone, so that what is compared is how much of it arrives.
         Yard yard(true);
-        expect(yard.world.remove_light(1).has_value());
-        scene::Extracted seen;
-        scene::extract(yard.world, yard.view(), seen);
-        const mesh::Options plainly{.background = {0.5f, 0.6f, 0.7f}, .ambient = {0.5f, 0.6f, 0.7f}, .shadows = false};
-        mesh::Options by_rays = plainly;
-        by_rays.shadows = true, by_rays.occlusion_rays = 32, by_rays.occlusion_reach = 1.5f;
-        mesh::Targets plain, traced;
-        plain.resize(static_cast<int>(width), static_cast<int>(height)), traced.resize(static_cast<int>(width), static_cast<int>(height));
-        mesh::Pass on_cpu;
-        on_cpu.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, {}}, plain, as_device(plainly));
-        on_cpu.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, yard.trees}, traced, as_device(by_rays));
-        expect(gt(on_cpu.last().occluded, std::uint64_t{10000}));
-
-        auto pass = mesh::gpu::Pass::make(*device);
-        auto open = mesh::gpu::Open::make(*device);
-        if (!(expect(pass.has_value() && open.has_value()) << (pass ? (open ? "" : open.error().message) : pass.error().message))) return;
-        if (!(expect(pass->load(yard.meshes).has_value()))) return;
-        const auto target = [&](rhi::Format format, std::string_view label) {
-            const auto made = device->create(rhi::TextureDesc{format, width, height, rhi::is_depth(format) ? rhi::TextureUsage::depth_target : rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, label});
-            if (!(expect(made.has_value()) << (made ? "" : made.error().message))) return rhi::Texture{};
-            return *made;
-        };
-        const rhi::Texture colour = target(rhi::Format::rgba8_unorm, "mesh.colour"), depth = target(rhi::Format::d32_float, "mesh.depth"), surface = target(rhi::Format::rgba16_float, "mesh.surface"),
-                           opened = target(rhi::Format::r32_float, "mesh.open");
-        const auto drawn = [&](bool with_open) {
-            rhi::CommandList list;
-            mesh::gpu::Shadows about{};
-            if (with_open) {
-                pass->record_surface(list, yard.world, seen, yard.view(), surface, depth, width, height, by_rays);
-                open->record(list, yard.view(), surface, opened, width, height, by_rays);
-                about.open = opened;
-            }
-            pass->record(list, yard.world, seen, yard.view(), yard.materials, colour, depth, width, height, plainly, &about);
-            const auto submitted = device->submit(list);
-            if (!(expect(submitted.has_value()) << (submitted ? "" : submitted.error().message))) return std::vector<std::byte>{};
-            expect(device->wait(*submitted).has_value());
-            auto pixels = device->read(colour, rhi::Region{0, 0, width, height});
-            if (!(expect(pixels.has_value()) << (pixels ? "" : pixels.error().message))) return std::vector<std::byte>{};
-            return std::move(*pixels);
-        };
-        const std::vector<std::byte> without = drawn(false), with = drawn(true), again = drawn(true);
-        keep(with, "yard-open");
-        expect(with == again) << "the same picture each time";
-        expect(lt(static_cast<double>(apart(plain, without, false, 6).off), 0.002 * static_cast<double>(plain.ids.size()))) << "with no picture of it every place is open: the pass as before";
-
-        // A pixel's rays are its own on each side, so pixels are compared in blocks of 15 × 15: each block's mean
-        // green, the reference's with rays against the device's, and against the device's with none.
-        constexpr int block = 15;
-        double off_with = 0, off_without = 0, darkened_reference = 0, darkened_device = 0, worst = 0;
-        int blocks = 0, dark_blocks = 0, dark_both = 0;
-        for (int top = 0; top + block <= static_cast<int>(height); top += block)
-            for (int left = 0; left + block <= static_cast<int>(width); left += block) {
-                double reference = 0, lit = 0, device_with = 0, device_without = 0;
-                for (int y = top; y < top + block; ++y)
-                    for (int x = left; x < left + block; ++x) {
-                        const std::size_t at = (static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)) * 4 + 1;
-                        reference += traced.colour[at], lit += plain.colour[at], device_with += std::to_integer<int>(with[at]), device_without += std::to_integer<int>(without[at]);
-                    }
-                const double count = block * block;
-                reference /= count, lit /= count, device_with /= count, device_without /= count;
-                off_with += std::abs(device_with - reference), off_without += std::abs(device_without - reference), worst = std::max(worst, std::abs(device_with - reference));
-                darkened_reference += lit - reference, darkened_device += device_without - device_with;
-                const bool dark = lit - reference > 4, dark_on_device = device_without - device_with > 2;
-                dark_blocks += dark, dark_both += dark && dark_on_device, ++blocks;
-            }
-        off_with /= blocks, off_without /= blocks, darkened_reference /= blocks, darkened_device /= blocks;
-        std::println("how open a place is, 32 rays to 1.5: the reference darkens a block by {:.2f} levels on the whole, the device by {:.2f}; a block is {:.2f} levels from the reference with it, {:.2f} without "
-                     "(worst {:.1f}); of {} blocks the reference darkens by over 4 levels the device darkens {}",
-                     darkened_reference, darkened_device, off_with, off_without, worst, dark_blocks, dark_both);
+        const auto found = opened_against(rig, yard, {}, 1.5f, "yard-open");
+        if (!found) return;
         // Measured on lavapipe: the reference darkens a block by 1.69 levels on the whole and the device by 1.45 (it
         // knows what the eye sees: the far side of the ball shuts nothing); a block is 0.27 levels from the
         // reference with it and 1.69 without, the worst 5.3; all 65 blocks the reference darkens, the device darkens.
-        expect(gt(dark_blocks, 40)) << "under the ball, by the box, by the post";
-        expect(ge(dark_both * 100, dark_blocks * 95)) << "where the reference's rays darken, the device's do";
-        expect(lt(off_with, 0.3 * off_without) && lt(off_with, 0.5)) << "and by about as much: " << off_with << " against " << off_without;
-        expect(lt(darkened_device, darkened_reference * 1.05) && gt(darkened_device, darkened_reference * 0.7)) << "a little less, never more: what the eye does not see shuts nothing";
-        expect(lt(worst, 9.0));
-        static_cast<void>(device->wait_idle());
-        device->destroy(colour), device->destroy(depth), device->destroy(surface), device->destroy(opened);
+        expect(gt(found->dark_blocks, 40)) << "under the ball, by the box, by the post";
+        expect(ge(found->dark_both * 100, found->dark_blocks * 95)) << "where the reference's rays darken, the device's do";
+        expect(lt(found->off_with, 0.3 * found->off_without) && lt(found->off_with, 0.5)) << "and by about as much: " << found->off_with << " against " << found->off_without;
+        expect(lt(found->darkened_device, found->darkened_reference * 1.05) && gt(found->darkened_device, found->darkened_reference * 0.7)) << "a little less, never more: what the eye does not see shuts nothing";
+        expect(lt(found->worst, 9.0));
+    });
+    // … and a surface's own colour there is the pixel's: its picture's and its mesh's colour with the material's factor
+    add(suite, "mesh.open.coloured", [](Rig& rig) {
+        Yard yard(true);
+        const mesh::Texture dark = plain_picture({63, 63, 63}, mesh::Coding::colour);  // a twentieth of the light
+        const std::array<const mesh::Texture*, 1> textures{&dark};
+        for (const std::size_t which : {std::size_t{0}, std::size_t{1}, std::size_t{2}, std::size_t{3}}) yard.materials[which].base = {1, 1, 1}, yard.materials[which].texture = 0;
+        const auto found = opened_against(rig, yard, textures, 1.5f, "yard-open-coloured");
+        if (!found) return;
+        expect(gt(found->darkened_reference, 0.3)) << found->darkened_reference;
+        expect(lt(found->off_with, 0.3 * found->off_without) && lt(found->off_with, 0.5)) << found->off_with << " against " << found->off_without;
+        expect(lt(found->darkened_device, found->darkened_reference * 1.05) && gt(found->darkened_device, found->darkened_reference * 0.7)) << found->darkened_device << " of " << found->darkened_reference;
+    });
+    // … and as far off as any surface is: the yard and the eye a hundred times as large
+    add(suite, "mesh.open.far", [](Rig& rig) {
+        Yard yard(true);
+        yard.enlarge(100);
+        const auto found = opened_against(rig, yard, {}, 150.0f, "yard-open-far");
+        if (!found) return;
+        expect(gt(found->dark_blocks, 40)) << found->dark_blocks;
+        expect(ge(found->dark_both * 100, found->dark_blocks * 95)) << found->dark_both << " of " << found->dark_blocks;
+        expect(lt(found->off_with, 0.3 * found->off_without) && lt(found->off_with, 0.5)) << found->off_with << " against " << found->off_without;
+        expect(lt(found->darkened_device, found->darkened_reference * 1.05) && gt(found->darkened_device, found->darkened_reference * 0.7)) << found->darkened_device << " of " << found->darkened_reference;
     });
     // a floor of tiles on the device is the reference's: sharp near, the mean of its tiles far away, each size of the picture read as the reference reads it
     add(suite, "mesh.textures", [](Rig& rig) {
@@ -2278,6 +2366,53 @@ Cases suite_of() {
         expect(lt(floor.mean, 0.8) && lt(box.mean, 0.8) && lt(ball.mean, 0.8));
         static_cast<void>(device->wait_idle());
         device->destroy(*colour), device->destroy(*depth);
+    });
+    // how far off each surface is (`record_surface`, what the particles, the opening and the thick glass ask) is told
+    // as far as it is: no nearer distance stands in for a long one; past the farthest a half float holds, "that or farther"
+    add(suite, "mesh.surface.far", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        const geom::ClusteredMesh wall = *geom::clustered(geom::sheet(1, 1, 2, 2));
+        const std::array<const geom::ClusteredMesh*, 1> meshes{&wall};
+        const std::vector<mesh::Material> materials{{}};
+        auto pass = mesh::gpu::Pass::make(*device);
+        if (!(expect(pass.has_value()) << (pass ? "" : pass.error().message))) return;
+        if (!(expect(pass->load(meshes).has_value()))) return;
+        const auto surface = device->create(rhi::TextureDesc{rhi::Format::rgba16_float, width, height, rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, "mesh.surface"});
+        const auto depth = device->create(rhi::TextureDesc{rhi::Format::d32_float, width, height, rhi::TextureUsage::depth_target, "mesh.depth"});
+        if (!(expect(surface.has_value() && depth.has_value()))) return;
+        constexpr float farthest = 65024;  // ids.slang's `farthest_known`
+        for (const float away : {10.0f, 249.0f, 500.0f, 3000.0f, 40000.0f, 200000.0f}) {
+            scene::Scene world;
+            expect(world.add({.id = 1, .mesh = 0, .material = 0,
+                              .world = math::translation({0, 0, -away}) * math::rotation(math::Quat::about({1, 0, 0}, 1.5707964f)) * math::scaling({4 * away, 4 * away, 4 * away}),
+                              .bounds = geom::bounds(wall.mesh)})
+                       .has_value());
+            const scene::View view{.view = math::look_at({0, 0, 0}, {0, 0, -1}, {0, 1, 0}), .projection = math::perspective(1.0f, static_cast<float>(width) / height, away * 0.001f, away * 10)};
+            scene::Extracted seen;
+            scene::extract(world, view, seen);
+            rhi::CommandList list;
+            pass->record_surface(list, world, seen, view, *surface, *depth, width, height);
+            const auto submitted = device->submit(list);
+            if (!(expect(submitted.has_value()) << (submitted ? "" : submitted.error().message))) return;
+            expect(device->wait(*submitted).has_value());
+            const auto read = device->read(*surface, rhi::Region{0, 0, width, height});
+            if (!(expect(read.has_value()) << (read ? "" : read.error().message))) return;
+            double worst = 0;
+            for (const std::array<std::uint32_t, 2> at : {std::array<std::uint32_t, 2>{width / 2, height / 2}, {7, 9}, {width - 3, height / 3}}) {
+                std::array<std::uint16_t, 4> halves{};
+                std::memcpy(halves.data(), read->data() + (static_cast<std::size_t>(at[1]) * width + at[0]) * 8, 8);
+                const float told = of_half(halves[2]) + of_half(halves[3]);
+                // The eye's way through the pixel's middle, to the wall `away` ahead.
+                const float tangent = std::tan(0.5f), across = ((static_cast<float>(at[0]) + 0.5f) / width * 2 - 1) * tangent * width / height,
+                            down = (1 - (static_cast<float>(at[1]) + 0.5f) / height * 2) * tangent;
+                const float far = std::min(away * std::sqrt(1 + across * across + down * down), farthest);
+                worst = std::max(worst, static_cast<double>(std::abs(told - far) / far));
+            }
+            std::println("a wall {} ahead: told at most {:.6f} of the distance wrong", away, worst);
+            expect(lt(worst, 2e-4)) << "a wall " << away << " ahead";
+        }
+        static_cast<void>(device->wait_idle());
+        device->destroy(*surface), device->destroy(*depth);
     });
     // surfaces seen from both sides and cut out by their picture, on the device: a fence of pickets seen from before and one seen from behind are the reference's — in the colour, in the shadows the pickets throw and the gaps do not, in who drew each pixel
     add(suite, "mesh.cut", [](Rig& rig) {
@@ -2854,6 +2989,81 @@ Cases suite_of() {
             expect(lt(static_cast<double>(all.off), 0.002 * static_cast<double>(all.compared)));
             expect(lt(all.mean, 0.2));
         }
+        static_cast<void>(device->wait_idle());
+        for (const rhi::Texture made : all_made) device->destroy(made);
+    });
+    // a solid seen through that lets light through, in a frame with a solid of glass too: its layer goes the thickness
+    // its material gives (the layers' slots hold the layers' depths, not the far sides), as the reference does with no
+    // tree to walk
+    add(suite, "mesh.through.solid", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        Yard yard(true);
+        const std::uint32_t first = static_cast<std::uint32_t>(yard.materials.size());
+        yard.materials.push_back({.base = {1, 1, 1}, .roughness = 0.08f, .transmission = 1, .thickness = 1.6f});
+        yard.materials.push_back({.base = {0.6f, 0.95f, 0.7f}, .roughness = 0.08f, .opacity = 0.8f, .see_through = true, .transmission = 1, .thickness = 1.6f});
+        expect(yard.world.add({.id = 40, .mesh = 2, .material = first, .world = math::Transform{{-1.7f, 0.0f, 2.2f}, {}, {0.75f, 0.75f, 0.75f}}.matrix(), .bounds = geom::bounds(yard.made[2].mesh)}).has_value());
+        expect(yard.world.add({.id = 41, .mesh = 2, .material = first + 1, .world = math::Transform{{1.6f, 0.0f, 2.2f}, {}, {0.75f, 0.75f, 0.75f}}.matrix(), .bounds = geom::bounds(yard.made[2].mesh)}).has_value());
+        scene::Extracted seen;
+        scene::extract(yard.world, yard.view(), seen);
+        auto pass = mesh::gpu::Pass::make(*device, false, true);
+        if (!(expect(pass.has_value()) << (pass ? "" : pass.error().message))) return;
+        if (!(expect(pass->load(yard.meshes).has_value()))) return;
+        pass->use(yard.materials);
+        auto glow = mesh::gpu::Glow::make(*device);
+        if (!(expect(glow.has_value()) << (glow ? "" : glow.error().message))) return;
+        std::vector<rhi::Texture> all_made;
+        const auto target = [&](rhi::Format format, std::string_view label) {
+            const auto made = device->create(rhi::TextureDesc{format, width, height, rhi::is_depth(format) ? rhi::TextureUsage::depth_target : rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, label});
+            if (!(expect(made.has_value()) << (made ? "" : made.error().message))) return rhi::Texture{};
+            all_made.push_back(*made);
+            return *made;
+        };
+        const rhi::Texture light = target(rhi::Format::rgba16_float, "mesh.light"), one = target(rhi::Format::rgba16_float, "mesh.glow.one"), other = target(rhi::Format::rgba16_float, "mesh.glow.other"),
+                           colour = target(rhi::Format::rgba8_unorm, "mesh.colour"), depth = target(rhi::Format::d32_float, "mesh.depth");
+        mesh::gpu::Layers layers;
+        layers.behind = target(rhi::Format::r32_float, "mesh.through.behind"), layers.deep[0] = target(rhi::Format::r32_float, "mesh.through.deep.0");
+        layers.deep[1] = target(rhi::Format::r32_float, "mesh.through.deep.1"), layers.depth = target(rhi::Format::d32_float, "mesh.through.depth");
+        layers.layer = target(rhi::Format::rgba16_float, "mesh.through.layer"), layers.gathered = target(rhi::Format::rgba16_float, "mesh.through.gathered");
+        if (std::ranges::any_of(all_made, [](rhi::Texture made) { return !made; })) return;
+        mesh::Targets reference;
+        reference.resize(static_cast<int>(width), static_cast<int>(height));
+        mesh::Pass on_cpu;
+        on_cpu.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, {}}, reference, as_device({.shadows = false}));
+        mesh::Glow shown_on_cpu;
+        shown_on_cpu.show(reference.light, static_cast<int>(width), static_cast<int>(height), {}, reference.colour);
+        rhi::CommandList list;
+        pass->record(list, yard.world, seen, yard.view(), yard.materials, light, depth, width, height, {.shadows = false}, nullptr, &layers);
+        const mesh::gpu::Stats told = pass->last();
+        glow->record(list, light, one, other, colour, width, height, {});
+        const auto submitted = device->submit(list);
+        if (!(expect(submitted.has_value()) << (submitted ? "" : submitted.error().message))) return;
+        expect(device->wait(*submitted).has_value());
+        const auto pixels = device->read(colour, rhi::Region{0, 0, width, height});
+        if (!(expect(pixels.has_value()) << (pixels ? "" : pixels.error().message))) return;
+        keep(*pixels, "yard-through-solid");
+        std::vector<std::byte> of_reference(reference.colour.size());
+        std::memcpy(of_reference.data(), reference.colour.data(), reference.colour.size());
+        keep(of_reference, "yard-through-solid-reference");
+        expect(eq(told.through, 1u) && eq(told.layers, 4u) && eq(told.glass, 2u)) << told.through << ' ' << told.layers << ' ' << told.glass;
+        // The pixels within the ball seen through (the reference's own: each of its eight neighbours is its too).
+        std::vector<bool> its(std::size_t{width} * height, false);
+        for (const mesh::Through& laid : reference.through) its[laid.pixel] = true;
+        std::size_t within = 0, off = 0;
+        double levels = 0;
+        for (std::uint32_t y = 1; y + 1 < height; ++y)
+            for (std::uint32_t x = 1; x + 1 < width; ++x) {
+                const std::size_t pixel = std::size_t{y} * width + x;
+                bool inside = true;
+                for (int down = -1; down <= 1; ++down)
+                    for (int across = -1; across <= 1; ++across) inside = inside && its[static_cast<std::size_t>(static_cast<int>(pixel) + down * static_cast<int>(width) + across)];
+                if (!inside) continue;
+                int most = 0;
+                for (std::size_t channel = 0; channel < 3; ++channel) most = std::max(most, std::abs(static_cast<int>(reference.colour[pixel * 4 + channel]) - std::to_integer<int>((*pixels)[pixel * 4 + channel])));
+                ++within, off += most > 6, levels += most;
+            }
+        std::println("a ball seen through beside a ball of glass: {} of its {} pixels further than 6 levels from the reference, {:.2f} levels on average", off, within, levels / static_cast<double>(std::max<std::size_t>(within, 1)));
+        expect(gt(within, std::size_t{1500})) << within;
+        expect(lt(static_cast<double>(off), 0.002 * static_cast<double>(within))) << off << " of " << within;
         static_cast<void>(device->wait_idle());
         for (const rhi::Texture made : all_made) device->destroy(made);
     });

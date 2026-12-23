@@ -4,6 +4,8 @@
 // columns to agree on.
 #include "lib/corners.slang"
 #include "lib/picture.slang"
+#include "lib/folded.slang"
+#include "lib/about.slang"
 struct VOut {
     float4 clip : SV_Position;
     centroid float3 place : TEXCOORD0;   // in the world; centroid: of a pixel an outline crosses, a place the triangle has
@@ -52,7 +54,7 @@ struct Surface {
     float4 eye;        // w: how many lamps
     float4 fog;        // rgb; w: its density (0: none)
     float4 fog_shape;  // x: the height the density is given at; y: how fast it thins above it
-    float4 shine;        // x: roughness (0.04 … 1); y: metallic; z: 1 where the surface is matt (the plain path)
+    float4 shine;        // x: roughness (0.04 … 1); y: metallic; z: —
     float4 above;        // what is about the scene, above; w: 1 where there is an environment
     float4 level;
     float4 below;
@@ -100,7 +102,7 @@ struct Surface {
     float4 film;                // a thin film (mrender.mesh's `Material::iridescence`): x how much, y its index, z how thick (nanometres)
     float4 drawn;               // a highlight drawn out (mrender.mesh's `Material::anisotropy`): x how much; y, z the way's turn (cosine, sine)
     // x: over 0.5 — the far sides of the solids that let light through are drawn (`before_map`) and how far what is
-    // whole is (`behind_map`), each as ids.slang's `folded_far`; zw: one over the frame's width and height.
+    // whole is (`behind_map`), each as `folded_far`; zw: one over the frame's width and height.
     float4 solid;
     // The materials' other pictures on one sheet (`more_map`; mrender.mesh.gpu's `More`): x over 0.5 — it is there;
     // zw one over its width and height. A picture each — a clear coat's, its roughness's and its normal's, a sheen's
@@ -222,13 +224,7 @@ float2 moved_by(float4 difference, int laid) {
     const float2 by = set_of(difference, laid);
     return float2(dot(surface.placing[laid].xy, by), dot(surface.placing[laid + 1].xy, by));
 }
-// The surroundings as a picture of light (mrender.mesh's `Surroundings`), every square of it on one sheet with a
-// texel about each square that is the texel across its edge (a read between four texels at an edge is then the
-// reference's). Only `mesh_about_fs` asks them.
-struct About {
-    float4 shape;        // xy: one over the sheet's width and height; z: the last roughness's number
-    float4 squares[18];  // xy: where a square's first texel is; z: how far across it is — 0 … 15 the roughnesses, 16 what falls on a matt surface, 17 the shares
-};
+// The sheet of the surroundings' squares (`lib/about.slang`). Only `mesh_about_fs` asks them.
 [[vk::binding(15, 2)]] Sampler2D about_map : register(t15, space2) : register(s15, space2);
 [[vk::binding(1, 3)]] ConstantBuffer<About> about : register(b1, space3);
 
@@ -339,13 +335,6 @@ float3 mirrored(float3 normal, float3 toward_eye) {
     const float glance = 1.0 - seen, glance5 = glance * glance * glance * glance * glance;
     const float3 share = mirrors_at(glance5 * (1.0 - rough), seen);
     return share * blurred;
-}
-// A way's place in a square: an octahedron's eight faces unfolded (mrender.mesh's `Surroundings`).
-float2 square_of(float3 way) {
-    const float3 size = abs(way);
-    float2 at = way.xz / (size.x + size.y + size.z);
-    if (way.y < 0) at = (float2(1, 1) - abs(at.yx)) * float2(at.x < 0 ? -1.0 : 1.0, at.y < 0 ? -1.0 : 1.0);
-    return at * 0.5 + 0.5;
 }
 float3 about_at(float4 square, float2 place) { return about_map.SampleLevel((square.xy + place * square.z) * about.shape.xy, 0).rgb; }
 // From all about a surface: what falls on it, what of that its own colour and its head-on share take, and what
@@ -474,16 +463,10 @@ float4 behind_size(int size, float2 uv) {
 // At a footprint (mrender.mesh's `Texture::seen_at`): the size whose texels are about that many across mixed with
 // the next.
 float4 behind_at(float2 uv, float footprint) {
-    const int sizes = int(surface.behind.y);
-    int size = 0;
-    float covers = max(footprint, 1.0);
-    while (covers >= 2 && size + 1 < sizes) {
-        covers *= 0.5;
-        ++size;
-    }
-    const float toward_next = size + 1 < sizes ? covers - 1.0 : 0.0;
+    const float2 level = level_at(surface.behind.y, footprint);
+    const int size = int(level.x);
     const float4 here = behind_size(size, uv);
-    return toward_next > 0 ? here + (behind_size(size + 1, uv) - here) * toward_next : here;
+    return level.y > 0 ? here + (behind_size(size + 1, uv) - here) * level.y : here;
 }
 float through_inside(float colour, float times) { return colour >= 1 ? 1.0 : colour <= 0 ? 0.0 : pow(colour, times); }
 // A place in the world on the frame (0 … 1 across and down; unjittered), and whether it is before the eye.
@@ -491,12 +474,10 @@ float3 on_frame(float4 place) {
     const float4 at = float4(dot(surface.to_screen[0], place), dot(surface.to_screen[1], place), dot(surface.to_screen[2], place), dot(surface.to_screen[3], place));
     return at.w > 0 ? float3(at.x / at.w * 0.5 + 0.5, 0.5 - at.y / at.w * 0.5, 1) : float3(0, 0, 0);
 }
-// A picture of ids.slang's `folded_far` at a place on the frame: the normal unfolded (of length 1), and how far (0: nothing there).
+// A picture of `folded_far` at a place on the frame: the normal unfolded (of length 1), and how far (0: nothing there).
 float4 unfolded_at(Sampler2D map, float2 uv) {
     const float4 held = map.SampleLevel(uv, 0);
-    float3 normal = float3(held.xy, 1.0 - abs(held.x) - abs(held.y));
-    if (normal.z < 0) normal.xy = (1.0 - abs(normal.yx)) * float2(normal.x >= 0 ? 1 : -1, normal.y >= 0 ? 1 : -1);
-    return float4(normalize(normal), held.z + held.w);
+    return float4(unfolded_normal(held.xy), far_of(held));
 }
 // The light that comes through the surface at `place` from what is whole behind it, and how much of the
 // background shows through it (mrender.mesh's `transmitted`): read where the eye's ray, bent into the surface,
@@ -793,6 +774,8 @@ float3 of_ball(float3 normal, float3 drawn_way, float3 toward_eye, float3 to, fl
 float3 coated<A : IAbout>(float3 coat_normal, float3 normal, float3 toward_eye, float3 place, float3 everywhere_in, float shaded) {
     const float3 was_base = base_colour, was_head = head_here;
     const float was_rough = rough_here, was_metal = metal_here, was_lets = lets_here, was_edge = edge_here;
+    const float2 was_film = film_here;
+    film_here = float2(0, 0);
     base_colour = float3(0, 0, 0), metal_here = 0, lets_here = 0, rough_here = coat_here.y, head_here = float3(0.04, 0.04, 0.04), edge_here = 1;
     float3 sent = A::takes(0) * everywhere_in + A::mirrors(coat_normal, toward_eye, shaded);
     const int count = int(surface.eye.w);
@@ -822,6 +805,7 @@ float3 coated<A : IAbout>(float3 coat_normal, float3 normal, float3 toward_eye, 
         if (facing > 0 && lamp.shape.z < 0.5) sent += shine.w > 0 ? of_ball(coat_normal, float3(0, 0, 0), toward_eye, to, lamp.ball.w) * shine.rgb : reflected(coat_normal, toward_eye, along, facing) * arriving;
     }
     base_colour = was_base, head_here = was_head, rough_here = was_rough, metal_here = was_metal, lets_here = was_lets, edge_here = was_edge;
+    film_here = was_film;
     return sent;
 }
 // Whether the surface is turned away from the eye: by the way round of its triangle's corners, as the reference tells it,
@@ -861,7 +845,7 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
     base_colour = surface.base.rgb * point.colour.rgb, given_off = surface.emissive.rgb;
     rough_here = surface.shine.x, metal_here = surface.shine.y, rough_said = surface.own.x;
     lets_here = surface.lets.x, thick_here = surface.lets.y;
-    bool matt = surface.shine.z > 0.5;
+    float metal_said = surface.own.y;  // as `rough_said`: before it is held to what the model takes
     float shaded = 1.0;
     float hides = surface.cut.z * point.colour.a;
     if (surface.picture.z > 0.5) {
@@ -876,8 +860,7 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
         // picture's share is taken of what the material says, then held the same way (mrender.mesh's `reflected`).
         const float3 said = picture_over(surface_map, surface.surface_picture, placed(point.uv, surface_laid), moved_by(right_both, surface_laid), moved_by(down_both, surface_laid)).rgb;
         const float rough = surface.own.x * said.g, metal = surface.own.y * said.b;
-        rough_said = rough;
-        matt = rough >= 1 && metal <= 0;
+        rough_said = rough, metal_said = metal;
         rough_here = clamp(rough, 0.04, 1.0), metal_here = clamp(metal, 0.0, 1.0);
     }
     if (surface.clearness_picture.z > 0.5)
@@ -896,6 +879,9 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
     if (has_more(film_more)) film_here.x *= more_over(film_more, more_placed(point.uv, film_more), more_moved(right_both, film_more), more_moved(down_both, film_more)).r;
     if (has_more(film_thick_more))
         film_here.y = surface.film.w + (surface.film.z - surface.film.w) * more_over(film_thick_more, more_placed(point.uv, film_thick_more), more_moved(right_both, film_thick_more), more_moved(down_both, film_thick_more)).g;
+    // Matt (mrender.mesh's `Material::matt`, asked of the pixel's own numbers): rough to the full, no metal, and neither
+    // a coat nor a sheen over it.
+    const bool matt = rough_said >= 1 && metal_said <= 0 && !(coat_here.x > 0) && !any(sheen_here > 0);
     float3 coat_normal = normal;  // the coat's: the surface's own before its normal picture, or its own picture's
     if (has_more(coat_normal_more) && coat_here.x > 0) {
         const float2 right = more_moved(right_both, coat_normal_more), down = more_moved(down_both, coat_normal_more);
@@ -943,7 +929,7 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
     float3 reaching = float3(shaded, shaded, shaded);
     if (surface.open.x > 0.5) {
         const float open = open_map.SampleLevel(point.clip.xy * surface.open.zw, 0).r;
-        if (open < 1) reaching *= open / (1.0 - clamp(surface.base.rgb, 0.0, 0.98) * (1.0 - open));
+        if (open < 1) reaching *= open / (1.0 - clamp(base_colour, 0.0, 0.98) * (1.0 - open));
     }
     float3 everywhere_in = A::falling(normal) * reaching;
     float3 light = everywhere_in;

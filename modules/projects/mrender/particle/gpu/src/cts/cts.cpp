@@ -28,18 +28,21 @@ mlibs::cts::Said expect(bool held, std::source_location at = std::source_locatio
 
 constexpr std::uint32_t width = 320, height = 180;
 
-// A floor and a wall behind it, grey; the sun; the eye a little above the floor looking at the wall.
+// A floor and a wall behind it, grey; the sun; the eye a little above the floor looking at the wall. All of it
+// `size` times as large as it is told here.
 struct Room {
     std::vector<geom::ClusteredMesh> made;
     std::vector<const geom::ClusteredMesh*> meshes;
     std::vector<mesh::Material> materials{{{0.4f, 0.4f, 0.4f}, {}}};
     scene::Scene world;
-    scene::View view{.view = math::look_at({0, 1, 4}, {0, 0.6f, -2}, {0, 1, 0}), .projection = math::perspective(1.0f, static_cast<float>(width) / height, 0.1f, 100.0f)};
-    Room() {
-        made.push_back(*geom::clustered(geom::sheet(20, 20, 2, 2)));
+    scene::View view;
+    explicit Room(float size = 1)
+        : view{.view = math::look_at(math::Vec3{0, 1, 4} * size, math::Vec3{0, 0.6f, -2} * size, {0, 1, 0}),
+               .projection = math::perspective(1.0f, static_cast<float>(width) / height, 0.1f * size, 100.0f * size)} {
+        made.push_back(*geom::clustered(geom::sheet(20 * size, 20 * size, 2, 2)));
         meshes.push_back(&made[0]);
         expect(world.add({.id = 1, .mesh = 0, .material = 0, .world = math::Mat4{}, .bounds = geom::bounds(made[0].mesh)}).has_value());
-        expect(world.add({.id = 2, .mesh = 0, .material = 0, .world = math::translation({0, 0, -3}) * math::rotation(math::Quat::about({1, 0, 0}, 1.5707964f)), .bounds = geom::bounds(made[0].mesh)}).has_value());
+        expect(world.add({.id = 2, .mesh = 0, .material = 0, .world = math::translation(math::Vec3{0, 0, -3} * size) * math::rotation(math::Quat::about({1, 0, 0}, 1.5707964f)), .bounds = geom::bounds(made[0].mesh)}).has_value());
         expect(world.add(scene::Light{.id = 1, .kind = scene::LightKind::sun, .colour = {1, 1, 1}, .intensity = 0.8f, .toward = {-0.3f, -1, -0.4f}}).has_value());
     }
 };
@@ -303,6 +306,21 @@ Cases suite_of() {
         const std::array<particle::Batch, 1> aside{put.batch({.blend = particle::Blend::add, .soft = 0.05f, .id = 73})};
         held(aside, "particles put aside at once, before", {.at = 0.2f, .before = 0.1f});
         held(aside, "particles put aside at once, after", {.at = 0.35f, .before = 0.2f});
+    }});
+    // particles far off are hidden by what is nearer than they are and by nothing farther: the room a hundred times as
+    // large, its surfaces some hundreds away
+    suite.push_back({"particle.far", [](Rig& rig) {
+        const Room room(100);
+        Particles made;
+        for (std::vector<particle::Particle>* some : {&made.sparks, &made.puffs})
+            for (particle::Particle& one : *some) one.at = one.at * 100, one.size *= 100;
+        const std::array<particle::Batch, 2> batches{particle::Batch{.particles = made.sparks, .blend = particle::Blend::add, .soft = 5, .id = 80},
+                                                     particle::Batch{.particles = made.puffs, .blend = particle::Blend::over, .soft = 40, .id = 81}};
+        const auto found = compared(rig, room, batches, "particles over a room a hundred times as large");
+        if (!found) return;
+        expect(found->changed > 2000) << found->changed << " pixels changed";
+        expect(static_cast<double>(found->off) < 0.01 * static_cast<double>(found->changed)) << found->off << " of " << found->changed;
+        expect(found->mean < 0.01);
     }});
     // what a batch's version says is there already is not given again, and what is another is
     suite.push_back({"particle.kept", [](Rig& rig) {

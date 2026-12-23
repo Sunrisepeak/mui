@@ -3,6 +3,8 @@
 // how far from the eye it is — then, a pixel at a time, rays about the surface's normal stepped through that
 // picture (shaders/ids.slang's `surface_fs`). A ray is shut where a step lies behind what the eye sees there, by no more than a thing is thick.
 // What the eye does not see (behind things, off the picture) shuts nothing: said in the README.
+#include "lib/folded.slang"
+
 struct VIn {
     float3 position : TEXCOORD0;  // already in clip space
     float3 normal : TEXCOORD1;    // not used: the pass's one layout of corners
@@ -39,11 +41,9 @@ uint mixed(uint value) {
 [shader("fragment")]
 float4 open_fs(CoverOut point) : SV_Target {
     const float4 here = surface_map.SampleLevel(point.clip.xy * open.size.zw, 0);
-    const float far = here.z + here.w;
-    if (!(far > 0) || far >= 250.0) return float4(1, 0, 0, 1);
-    float3 normal = float3(here.xy, 1.0 - abs(here.x) - abs(here.y));
-    if (normal.z < 0) normal.xy = (1.0 - abs(normal.yx)) * float2(normal.x >= 0 ? 1 : -1, normal.y >= 0 ? 1 : -1);
-    normal = normalize(normal);
+    const float far = far_of(here);
+    if (!(far > 0) || far >= farthest_known) return float4(1, 0, 0, 1);  // nothing there, or farther than is known: open
+    const float3 normal = unfolded_normal(here.xy);
     // Where the pixel's surface is: along the pixel's own ray, as far as the picture says.
     const float4 through_pixel = float4(point.clip.x * open.size.z * 2.0 - 1.0, 1.0 - point.clip.y * open.size.w * 2.0, 0.5, 1);
     const float4 there = float4(dot(open.from_clip[0], through_pixel), dot(open.from_clip[1], through_pixel), dot(open.from_clip[2], through_pixel), dot(open.from_clip[3], through_pixel));
@@ -79,7 +79,7 @@ float4 open_fs(CoverOut point) : SV_Target {
             const float2 on_picture = float2(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
             if (on_picture.x < 0 || on_picture.x >= 1 || on_picture.y < 0 || on_picture.y >= 1) break;
             const float4 seen = surface_map.SampleLevel((floor(on_picture * open.size.xy) + 0.5) * open.size.zw, 0);
-            const float seen_far = seen.z + seen.w;
+            const float seen_far = far_of(seen);
             if (!(seen_far > 0)) continue;
             const float behind = length(at.xyz - open.eye.xyz) - seen_far;
             // Behind what the eye sees there — by more than the picture's own grain, by less than a thing is thick.

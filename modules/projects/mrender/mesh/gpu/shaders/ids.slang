@@ -3,6 +3,7 @@
 // away is not drawn.
 #include "lib/corners.slang"
 #include "lib/whole.slang"
+#include "lib/folded.slang"
 
 struct VOut {
     float4 clip : SV_Position;
@@ -45,17 +46,7 @@ float4 who_fs(VOut point, bool front : SV_IsFrontFace) : SV_Target {
     return float4(float(who.number), 0, 0, 1);
 }
 
-// The surface at a pixel, in a picture of half floats: the normal folded onto a square (two numbers), and how
-// far from the eye in two parts — eighths, which a half float holds exactly to 256, and what is left over,
-// which it then holds to a few hundred-thousandths. Nothing there: 0 far.
-float4 folded_far(float3 normal, float far_off) {
-    const float3 folded = normal / (abs(normal.x) + abs(normal.y) + abs(normal.z));
-    float2 on_square = folded.xy;
-    if (folded.z < 0) on_square = (1.0 - abs(folded.yx)) * float2(folded.x >= 0 ? 1 : -1, folded.y >= 0 ? 1 : -1);
-    const float far = min(far_off, 250.0);
-    const float eighths = floor(far * 8.0) * 0.125;
-    return float4(on_square, eighths, far - eighths);
-}
+// The surface at a pixel: the way it faces the eye and how far it is (`lib/folded.slang`).
 [shader("fragment")]
 float4 surface_fs(VOut point, bool front : SV_IsFrontFace) : SV_Target {
     const float2 right = ddx(placed(who.whole, point.uv)), down = ddy(placed(who.whole, point.uv));

@@ -1574,7 +1574,7 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
         for (int row = 0; row < 3; ++row) uniforms.to_world[row] = row_of(instance.world, row), uniforms.normals[row] = row_of(for_normals, row);
         const Material& material = materials[draw.material];
         surface.base = of(material.base), surface.emissive = of(material.emissive);
-        surface.shine = {std::clamp(material.roughness, 0.04f, 1.0f), std::clamp(material.metallic, 0.0f, 1.0f), material.matt() ? 1.0f : 0.0f, light_ ? 1.0f : 0.0f};
+        surface.shine = {std::clamp(material.roughness, 0.04f, 1.0f), std::clamp(material.metallic, 0.0f, 1.0f), 0.0f, light_ ? 1.0f : 0.0f};
         // Its picture, where the material names one that is loaded and the mesh says where its corners are in it
         // by the set the picture is laid by.
         const auto sheet_of = [&](std::uint32_t which, const Placing& placing) {
@@ -1743,7 +1743,10 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
         }
         list.end_render();
     }
-    // The layers, from the nearest: each drawn by itself, then put under the ones before it.
+    // The layers, from the nearest: each drawn by itself, then put under the ones before it. In them the slots of the
+    // solids' pictures hold the layers' depths, so no solid's far side is asked: a see-through surface that lets light
+    // through goes its material's thickness straight on.
+    surface.solid = {};
     struct LaidUniforms {
         Row size;
     } const laid{{static_cast<float>(width), static_cast<float>(height), 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height)}};

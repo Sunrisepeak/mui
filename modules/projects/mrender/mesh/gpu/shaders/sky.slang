@@ -30,6 +30,7 @@ struct Sky {
 [[vk::binding(0, 3)]] ConstantBuffer<Sky> sky : register(b0, space3);
 
 #include "lib/encoded.slang"
+#include "lib/about.slang"
 
 // The way through a pixel, from the eye.
 float3 way_through(VOut point) {
@@ -70,19 +71,9 @@ float3 flat_behind(VOut point) {
 float4 sky_fs(VOut point) : SV_Target { return through_fog(way_through(point), flat_behind(point), 0); }
 
 // Behind everything the picture of the surroundings, as the eye sees it (mrender.mesh's `Environment::behind`):
-// the pass's sheet of squares (mesh.slang's `About`), its first square the picture itself.
-struct About {
-    float4 shape;
-    float4 squares[18];
-};
+// the pass's sheet of squares (`lib/about.slang`), its first square the picture itself.
 [[vk::binding(0, 2)]] Sampler2D about_map : register(t0, space2) : register(s0, space2);
 [[vk::binding(1, 3)]] ConstantBuffer<About> about : register(b1, space3);
-float2 square_of(float3 way) {
-    const float3 size = abs(way);
-    float2 at = way.xz / (size.x + size.y + size.z);
-    if (way.y < 0) at = (float2(1, 1) - abs(at.yx)) * float2(at.x < 0 ? -1.0 : 1.0, at.y < 0 ? -1.0 : 1.0);
-    return at * 0.5 + 0.5;
-}
 [shader("fragment")]
 float4 sky_about_fs(VOut point) : SV_Target {
     const float3 toward = way_through(point);

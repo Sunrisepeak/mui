@@ -5,6 +5,7 @@ import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
 import omui.host.headless;  // the film read back (mlibs.image)
+import meng.video.tool;
 import mstudio.cli;
 
 using namespace mcpplibs::mtest;
@@ -46,7 +47,25 @@ struct Desk {
         return {code, out.str() + err.str()};
     }
     [[nodiscard]] std::string document() const { return mcpplibs::os::fs::read(project / "bounce.animation.xdef.json").value_or(""); }
+    // What the films `mstudio render` draws with answer to `op` of a film written here.
+    std::string films(std::string_view op, std::string_view cut, std::string_view more = "") const {
+        const fs::path file = project / "film.video.xdef.json";
+        expect(fatal(mcpplibs::os::fs::write_atomic(file, std::format(R"({{"$format": "video@1", "video": {{"width": 720, "height": 480, "fps": 60, "from": {{"cut": {}}}}}}})", cut)).has_value()));
+        meng::video::tool::Video video(mstudio::cli::film_sources());
+        meng::agent::SubjectSession session({&video});
+        std::string said;
+        session.request(std::format(R"({{"op":"{}","file":"{}"{}}})", op, file.generic_string(), more), [&](std::string_view record) { said += record, said += '\n'; });
+        return said;
+    }
 };
+
+std::vector<std::uint8_t> pixels_of(const fs::path& picture) {
+    const auto loaded = mlibs::image::load(picture);
+    expect(fatal(loaded.has_value())) << picture.generic_string();
+    std::vector<std::uint8_t> bytes;
+    for (int row = 0; row < loaded->height; ++row) bytes.insert(bytes.end(), loaded->row(row).begin(), loaded->row(row).begin() + static_cast<std::ptrdiff_t>(loaded->width) * 4);
+    return bytes;
+}
 
 }  // namespace
 
@@ -169,6 +188,45 @@ static UTest cases{"mstudio.film", [] {
         const Ran wrong = desk.film(R"(  { at: 1, as: "agent:ada", act: { kind: "dance" } },
 )");
         expect(eq(wrong.code, 2) && wrong.said.contains("/requests/0") && wrong.said.contains("kind")) << wrong.said;
+    };
+
+    "a film's shot of recorded work is the work film's own frames, byte for byte at that stretch"_test = [] {
+        const Desk desk("a-shot");
+        const fs::path list = desk.project / "boards" / "shown.requests.xdef.ts";
+        expect(fatal(mcpplibs::os::fs::write_atomic(list, R"(import { defineRequests } from "mstudio/define";
+export default defineRequests([
+  { at: 0, as: "person:ana", request: { op: "workbench.area.open", editor: "source", beside: "preview", side: "right" } },
+  { at: 0.6, as: "agent:ada", request: { op: "document.set", node: "bounce/objects/ball", property: "fill", value: "#3366ff" } },
+]);
+)")
+                         .has_value()));
+        // Half a second of an animation, then half a second of the work from 0.5 s: frames 30 to 59 are the work's 30 to 59.
+        const std::string cut = R"([{"animation": "bounce.animation.xdef.json", "seconds": 0.5}, {"work": "boards/shown.requests.xdef.ts", "start": 0.5, "seconds": 0.5, "with": {"size": [720, 480]}}])";
+        const std::string rendered = desk.films("video.render", cut, std::format(R"(,"out":"{}","device":"cpu")", (desk.project / "out" / "frame-{:03}.png").generic_string()));
+        expect(fatal(rendered.contains(R"("exitCode":0)"))) << rendered;
+        for (const int frame : {30, 45, 59}) {
+            const fs::path still = desk.project / "out" / std::format("still-{}.png", frame);
+            const Ran ran = desk.run("still", list, {"--at", std::format("{:.6f}", frame / 60.0), "--size", "720x480", "--device", "cpu", "--out", mcpplibs::os::fs::utf8(still)});
+            expect(fatal(eq(ran.code, 0))) << ran.said;
+            expect(pixels_of(desk.project / "out" / std::format("frame-{:03}.png", frame)) == pixels_of(still)) << "frame " << frame;
+        }
+        expect(pixels_of(desk.project / "out" / "frame-030.png") != pixels_of(desk.project / "out" / "frame-059.png")) << "the work moves in the stretch";
+        expect(desk.document() == bounce) << "the project is read, not changed";
+    };
+
+    "what a work shot's `with` does not know is refused at its place, before anything is played"_test = [] {
+        const Desk desk("with");
+        const auto checked = [&](std::string_view with) {
+            return desk.films("video.check", std::format(R"([{{"work": "boards/none.requests.xdef.ts", "seconds": 1, "with": {}}}])", with));
+        };
+        const std::string unknown = checked(R"({"theem": "dark"})");
+        expect(unknown.contains("/video/from/cut/0/with/theem") && unknown.contains("`work` reads no `theem`") && unknown.contains("theme")) << unknown;
+        const std::string theme = checked(R"({"theme": "blue"})");
+        expect(theme.contains("/video/from/cut/0/with/theme") && theme.contains("light or dark")) << theme;
+        const std::string size = checked(R"({"size": [640, 640]})");
+        expect(size.contains("/video/from/cut/0/with/size") && size.contains("720x480")) << size;
+        const std::string gone = checked("{}");
+        expect(gone.contains("there is no work") && gone.contains("none.requests.xdef.ts")) << gone;
     };
 
     "a cut: the first one written from what was done, a moment of it drawn, the film as long as it says"_test = [] {

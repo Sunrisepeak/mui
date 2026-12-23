@@ -18,6 +18,7 @@ module mstudio.cli:work;
 
 import std;
 import meng.agent;
+import mlibs.time;
 import hanim.timeline;
 import mrender.raster;
 import omui.core;
@@ -82,13 +83,14 @@ struct Seen {
 // did pressed, the camera at what changed, the intents as captions.
 [[nodiscard]] hanim::timeline::Timeline first(const Seen& seen, const omui::Theme& theme, const Look& look, const hanim::timeline::Direction& rules = {}, double after = 1.5);
 
-// A film of it, a frame at a time, in order. `work` and `seen` stay with whoever asks for it.
+// A film of it at `rate`, a frame at a time, onwards: those passed over are stepped and not drawn. `work` and `seen` stay
+// with whoever asks for it.
 class Film {
 public:
     virtual ~Film() = default;
     [[nodiscard]] virtual std::size_t count() const = 0;
     [[nodiscard]] virtual std::expected<const mrender::raster::Surface*, std::string> frame(std::size_t index) = 0;
 };
-[[nodiscard]] std::expected<std::unique_ptr<Film>, std::string> film(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, int fps, const Opens& opens);
+[[nodiscard]] std::expected<std::unique_ptr<Film>, std::string> film(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, mlibs::time::Rate rate, const Opens& opens);
 
 }  // namespace mstudio::cli::work

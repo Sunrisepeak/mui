@@ -62,6 +62,16 @@ mstudio relay --to HOST:PORT [--listen HOST:PORT]
 
 Every command is an operation of its catalog ([`mstudio.ops.xdef.ts`](mstudio.ops.xdef.ts)), the subject `mstudio` behind the tool kernel: `mstudio describe`, `mstudio find WORDS`, `mstudio <command> --help`. `open` and `mcp` hold the terminal: a person's command line runs them. `mstudio agent` and `mstudio mcp` are omui's own command and server (`omui::cli::agent`, `omui::cli::serve_mcp`) given the designer's catalog (`omui::cli::Verbs`): omui types and lists the verbs a tool above it carries, and knows none itself. `mstudio connect` writes the server where each client reads its servers — Claude Code a project's `.mcp.json` (its person approves a project's server once), Cursor a project's `.cursor/mcp.json` or the user's `~/.cursor/mcp.json`, Codex its own `$CODEX_HOME/config.toml` (`~/.codex` by default; a project's `.codex/config.toml` is read only in a project Codex trusts) — beside the servers it has; the command is the bare `mstudio` when PATH finds this program, else its absolute path; the answer's `undo` takes it out. `mstudio pack` writes a bundle (mlibs.delivery's `bundle@1`: the manifest signed by the publisher's Ed25519 key, then the files): a plugin's directory, named and versioned by its manifest, or a project's assets, each description with the block it names; the key is a file holding its seed or the keyring's (`mstudio`/`publisher`, made there on first use). `mstudio install` checks the signature and every file (and, given `--publisher`, who signed it); a plugin is unpacked beside those installed, held to Meng Studio's suite there and only when it passes placed in `.mstudio/plugins/<name>` and recorded enabled in `.mstudio/installed.json`, which `mstudio open` enables; assets go into the project's store by their hashes, a description that differs from one there refused unless `--replace`.
 
+## Recorded work in a film
+
+A film's cut takes a stretch of recorded work beside its animations and views, and `mstudio check` and `render` read and draw it (meng.video's source `work`; its types, [`typescript/work.d.ts`](typescript/work.d.ts), written beside a project with the others):
+
+```ts
+cut: [title, { work: "making/bench.timeline.xdef.json", start: 12, seconds: 6, with: { theme: "dark", pace: 1.5 } }]
+```
+
+The work is a record, a list or a cut, drawn by the same `Film` as `mstudio work film`, onwards, on a copy of its project: the frames are that film's own, byte for byte. `with` says how it is shown (`size`, `scale`, `theme`, `language`, `shown`, `pace`); a member or a value it does not know is refused at its place, before anything is played. The window is a cut's own, else 1152 wide in the film's shape, drawn at the film's pixels.
+
 It offers itself to meng (`[package.metadata.meng.contributes] toolkit = { name = "studio", program = "mstudio" }`): `meng studio …` runs it.
 
 Tests: `mcpp test -p mstudio.cli` (plugin new, check and dev; design sync into git, the designer's verbs typed, the MCP server's design_* tools and their hints; the three clients' configurations connected and taken out; a plugin and a project's assets packed, installed, and refused when altered, signed by another, or failing the suite).

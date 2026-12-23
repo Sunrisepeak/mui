@@ -67,6 +67,30 @@ static UTest cases{"mstudio.project_commands", [] {
         expect(!hash(first.out).empty() && hash(first.out) == hash(second.out)) << first.out;
     };
 
+    "a film's cut takes a stretch of recorded work: typed, checked and rendered by the same commands"_test = [] {
+        const Scratch scratch;
+        expect(fatal(eq(invoke({"new", "hello", "--dir", scratch.at("hello")}).code, 0)));
+        std::filesystem::create_directories(scratch.dir / "hello" / "data");
+        expect(os::fs::write_atomic(scratch.at("hello/data/shown.requests.xdef.ts"), R"(import { defineRequests } from "mstudio/define";
+export default defineRequests([
+  { at: 0.2, as: "person:ana", request: { op: "workbench.area.open", editor: "source", beside: "preview", side: "right" } },
+]);
+)")
+                   .has_value());
+        scratch.change("hello/src/film.ts", "{ animation: leave, dissolve: 0.4 }]", "{ animation: leave, dissolve: 0.4 }, { work: \"data/shown.requests.xdef.ts\", seconds: 0.5, with: { shown: \"pointer\" } }]");
+        const Ran read = invoke({"check", "--dir", scratch.at("hello")});
+        expect(eq(read.code, 0) && read.out.contains(R"("entry":"film","ok":true)") && !read.out.contains(R"("rule":"types")")) << read.out << read.err;
+        const Ran made = invoke({"render", "--dir", scratch.at("hello"), "--size", "320x180"});
+        expect(eq(made.code, 0) && std::filesystem::exists(scratch.dir / "hello" / "out" / "film.webm")) << made.out << made.err;
+
+        // What the types say and the reader refuses: a theme that is none.
+        scratch.change("hello/src/film.ts", "shown: \"pointer\"", "theme: \"blue\"");
+        const Ran wrong = invoke({"check", "--dir", scratch.at("hello")});
+        expect(wrong.code == 1 && wrong.out.contains("light or dark")) << wrong.out << wrong.err;
+        std::error_code error;
+        if (os::env::find_executable("tsc")) expect(wrong.out.contains(R"("rule":"types")") && wrong.out.contains("src/film.ts")) << wrong.out;
+    };
+
     "what is wrong is said where it is: in an entry's module, in the layout, an entry nobody named"_test = [] {
         const Scratch scratch;
         expect(fatal(eq(invoke({"new", "hello", "--dir", scratch.at("hello")}).code, 0)));

@@ -129,7 +129,7 @@ public:
             return Project::open(std::move(opening));
         };
         // A record says what each file was when the work began: those that are otherwise since are put back.
-        if (!work.record.files.empty()) {
+        if (work.record.recorded) {
             const auto now = opened();
             if (!now) return std::unexpected(now.error());
             const auto files = agent::as_begun(work.record, work.texts, (*now)->history().sources()->texts());
@@ -182,8 +182,7 @@ public:
     }
     // Of a record: the file the request asked last left otherwise than it did then.
     [[nodiscard]] std::optional<agent::Differs> differs() const {
-        if (work_.record.files.empty()) return std::nullopt;
-        return agent::differs(work_.record, asking, project_->history().sources()->texts());
+        return work_.record.recorded ? agent::differs(work_.record, asking, project_->history().sources()->texts()) : std::nullopt;
     }
     void show(std::string_view shown) { window.runtime().set(window.runtime().find(omui::agent_presence_slot), "shown", omui::Value(std::string(shown))); }
 
@@ -375,7 +374,6 @@ private:
         const auto track = std::ranges::find(cut_.tracks, "acts", &hanim::timeline::Track::name);
         if (track == cut_.tracks.end() || track->muted) return {};
         omui::Runtime& runtime = stage_->window.runtime();
-        const auto& role_of = runtime.kernel_books().role_of;
         omui::Theme theme = runtime.theme();
         for (const hanim::timeline::Clip& clip : track->clips) {
             const auto table = look_.tables.find(clip.source);
@@ -386,8 +384,8 @@ private:
             for (const Done& done : seen_.acts) {
                 const auto due = hanim::timeline::film_time(cut_, mlibs::time::from_seconds(done.act.at));
                 if (!due || !clip.covers(*due)) continue;
-                const std::string role = role_of ? std::string(role_of(done.act.actor)) : std::string();
-                theme.acts.insert_or_assign(std::format("#{}", done.act.number), with.act(agent::act_kind_name(done.act.kind), done.act.operation, done.act.actor, role, done.act.number));
+                theme.acts.insert_or_assign(std::format("#{}", done.act.number),
+                                            with.act(agent::act_kind_name(done.act.kind), done.act.operation, done.act.actor, runtime.role_of(done.act.actor), done.act.number));
             }
         }
         runtime.set_theme(std::move(theme));

@@ -11,6 +11,7 @@ import mstudio.designer;
 import omui.semantic;
 import omui.ui.base;
 import omui.host.headless;
+import omui.film;
 import mlibs.image;
 import hanim.timeline;
 import omui.generate;
@@ -117,9 +118,9 @@ public:
     void wait_scripts() override {}  // its language runs on the caller's thread: nothing to wait for
     std::expected<std::vector<std::uint8_t>, omui::ViewFailure> png() override { return host_.png(); }
     const mrender::raster::Surface& pixels() override { return host_.pixels(); }
-    std::expected<std::vector<std::uint8_t>, omui::ViewFailure> framed_png(Rect frame, std::string_view fixed) override {
+    std::expected<const mrender::raster::Surface*, omui::ViewFailure> framed(Rect frame, std::string_view fixed) override {
         cameras.push_back(frame);
-        return host_.framed_png(frame, fixed);
+        return host_.framed(frame, fixed);
     }
     static inline std::vector<Rect> cameras;  // every camera a film asked of a twin, in order
 
@@ -596,6 +597,61 @@ static UTest cases{"designer", [] {
         // Put away.
         expect(eq(invoke("design.timeline", Value{}.set("show", false)).first, 0));
         expect(!h.tree().node("design-timeline/panel/bar/back").has_value());
+    };
+
+    "a cut drawn frame by frame: asked in order, the camera on what the cut says, its caption as much as the cut says"_test = [] {
+        namespace timeline = hanim::timeline;
+        Headless h(HeadlessOptions{.level = HeadlessLevel::pixels, .size = {320, 240}});
+        h.mount("main", column({.width = 320, .height = 240}, {box({.id = "mark", .width = 40, .height = 40, .background = Fill(std::string("#ff0000"))})}));
+        // A second at 10 a second, the camera twice as near at the top-left corner, words coming over two frames.
+        timeline::Timeline cut;
+        cut.rate = {10, 1};
+        cut.width = 320;
+        cut.height = 240;
+        const mlibs::time::Flicks length = cut.rate.frame_time(10);
+        timeline::Property x{.name = "x"}, y{.name = "y"}, zoom{.name = "zoom"};
+        x.keys.key(hanim::seconds{0}, 80);
+        y.keys.key(hanim::seconds{0}, 60);
+        zoom.keys.key(hanim::seconds{0}, 2);
+        cut.tracks.push_back({.name = "camera", .kind = timeline::Kind::animation, .clips = {{.name = "camera", .source = "camera", .length = length, .properties = {x, y, zoom}}}});
+        cut.tracks.push_back({.name = "captions", .kind = timeline::Kind::events,
+                              .clips = {{.name = "some words", .source = "caption", .length = length, .fade = {.in = cut.rate.frame_time(2)}}}});
+        std::vector<double> stepped;
+        CutFrames frames(h, cut, 10, "caption", [&](const timeline::Moment& moment, double at) -> std::expected<void, std::string> {
+            stepped.push_back(at);
+            h.mount("caption", film_caption(h.runtime().size(), std::string(moment.words), moment.words_level));
+            h.step();
+            return {};
+        });
+        expect(eq(frames.count(), std::size_t{10}));
+        expect(!frames.frame(1).has_value()) << "not before frame 0";
+        const auto first = frames.frame(0);
+        expect(fatal(first.has_value())) << (first ? "" : first.error());
+        expect(frames.frame(0).has_value() && stepped.size() == 1) << "the last again, nothing stepped";
+        // The bytes of a picture's rows from `top` down, and whether a pixel is the mark's red.
+        const auto rows = [](const mrender::raster::Surface& picture, int top) {
+            std::string bytes;
+            for (int row = top; row < picture.height(); ++row) bytes.append(reinterpret_cast<const char*>(picture.row(row)), static_cast<std::size_t>(picture.width()) * 4);
+            return bytes;
+        };
+        const auto red = [](const mrender::raster::Surface& picture, int column, int row) {
+            const auto* pixel = reinterpret_cast<const std::uint8_t*>(picture.row(row)) + column * 4;
+            return pixel[0] == 255 && pixel[1] == 0 && pixel[2] == 0;
+        };
+        expect(red(**first, 70, 70)) << "the 40 px mark, twice as near, covers 80 px";
+        expect(!red(h.pixels(), 70, 70)) << "the window itself is as it was";
+        const std::string none(rows(**first, 180).size(), '\xff');
+        expect(rows(**first, 180) == none) << "at the start the words are not there yet";
+        std::vector<std::string> foot;
+        for (std::size_t k = 1; k < frames.count(); ++k) {
+            const auto picture = frames.frame(k);
+            expect(fatal(picture.has_value())) << (picture ? "" : picture.error());
+            foot.push_back(rows(**picture, 180));
+        }
+        expect(foot[0] != none && foot[0] != foot[1]) << "half there at the second frame";
+        expect(foot[1] == foot.back() && foot[1] != none) << "all there from the third, then still";
+        expect(!frames.frame(10).has_value() && !frames.frame(3).has_value()) << "past the end, or back";
+        expect(eq(stepped.size(), std::size_t{10}) && std::abs(stepped.back() - 0.9) < 1e-12);
     };
 
     "the design as a film: each step run in a twin as it was presented, under its caption, frame by frame; a description for the video command"_test = [] {

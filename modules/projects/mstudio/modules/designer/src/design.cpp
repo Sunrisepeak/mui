@@ -13,6 +13,7 @@ import omui.abi;
 import omui.semantic;
 import omui.agent;
 import omui.player;
+import mlibs.image;
 import meng.agent;
 import mrender.raster;
 import hanim.timeline;
@@ -28,6 +29,12 @@ namespace {
 constexpr Log log{"designer"};
 
 using player::Language, player::Player, player::Twin;
+
+// A picture written as a PNG file.
+std::expected<void, std::string> write_picture(const std::filesystem::path& file, const mrender::raster::Surface& picture) {
+    return mlibs::image::save_png(file, {reinterpret_cast<const std::uint8_t*>(picture.row(0)), picture.width(), picture.height(), picture.width() * 4,
+                                         mlibs::image::Alpha::premultiplied});
+}
 
 void collect(void* user, const char* data, std::size_t size) { static_cast<std::string*>(user)->append(data, size); }
 
@@ -695,9 +702,8 @@ private:
         auto made = twin(false);
         if (!made) return std::unexpected(made.error().text());
         Twin& page = **made;
-        auto frames = filmer(page, *text, fps, [&](std::size_t frame, std::span<const std::uint8_t> png) -> std::expected<void, std::string> {
-            std::ofstream(out / "frames" / std::format("{:05}.png", frame), std::ios::binary).write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
-            return {};
+        auto frames = filmer(page, *text, fps, [&](std::size_t frame, const mrender::raster::Surface& picture) {
+            return write_picture(out / "frames" / std::format("{:05}.png", frame), picture);
         });
         if (!frames) return std::unexpected(frames.error());
         const Size window = page.runtime().size();
@@ -775,10 +781,13 @@ private:
                 const Rect now{lerp(camera.x, target.x, eased), lerp(camera.y, target.y, eased), lerp(camera.width, target.width, eased),
                                lerp(camera.height, target.height, eased)};
                 const bool all = std::abs(now.x) < 0.25f && std::abs(now.y) < 0.25f && std::abs(now.width - whole.width) < 0.25f && std::abs(now.height - whole.height) < 0.25f;
-                auto png = all ? shown.png() : shown.framed_png(now, "design-caption");
-                if (!png) return std::unexpected(png.error().text());
-                std::ofstream(out / "frames" / std::format("{:05}.png", frame), std::ios::binary)
-                    .write(reinterpret_cast<const char*>(png->data()), static_cast<std::streamsize>(png->size()));
+                const mrender::raster::Surface* picture = &shown.pixels();
+                if (!all) {
+                    auto close = shown.framed(now, "design-caption");
+                    if (!close) return std::unexpected(close.error().text());
+                    picture = *close;
+                }
+                if (auto kept = write_picture(out / "frames" / std::format("{:05}.png", frame), *picture); !kept) return std::unexpected(kept.error());
             }
             camera = target;
         }

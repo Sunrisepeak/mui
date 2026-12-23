@@ -117,7 +117,10 @@ public:
     [[nodiscard]] std::expected<std::vector<std::uint8_t>, ViewFailure> png(std::optional<Rect> region = {});
     // The window's picture with a camera on `frame` (logical pixels): that region filling the
     // window, its shape kept and centred, drawn at the window's resolution (a film's close-up).
-    // What the slot `fixed` holds (a caption) is drawn over it as it is, outside the camera.
+    // What the slot `fixed` holds (a caption) is drawn over it as it is, outside the camera. Good until the next
+    // call of it.
+    [[nodiscard]] std::expected<const mrender::raster::Surface*, ViewFailure> framed(Rect frame, std::string_view fixed = {});
+    // `framed`, as PNG.
     [[nodiscard]] std::expected<std::vector<std::uint8_t>, ViewFailure> framed_png(Rect frame, std::string_view fixed = {});
     std::expected<void, ViewFailure> save_png(const std::filesystem::path& file, std::optional<Rect> region = {});
     // The same frame as vectors (mrender.vector.svg): SVG at any size, each

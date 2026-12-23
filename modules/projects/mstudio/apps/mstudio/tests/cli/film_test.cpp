@@ -10,6 +10,7 @@ import omui;
 import omui.host.headless;  // the film read back (mlibs.image)
 import meng.video.webm;     // and its sound
 import meng.video.tool;
+import mstudio;
 import mstudio.cli;
 
 using namespace mcpplibs::mtest;
@@ -246,6 +247,39 @@ static UTest cases{"mstudio.film", [] {
         const Ran wrong = desk.film(R"(  { at: 1, as: "agent:ada", act: { kind: "dance" } },
 )");
         expect(eq(wrong.code, 2) && wrong.said.contains("/requests/0") && wrong.said.contains("kind")) << wrong.said;
+    };
+
+    "a list is a claim: played on a copy it reads and changes that copy alone, agrees to nothing, and what it may not do is said once and left out"_test = [] {
+        const Desk desk("claims");
+        const fs::path outside = temp_dir() / "film" / "outside.jsonl", user = temp_dir() / "film" / "claims-user" / "agreed-plugins.json";
+        std::error_code error;
+        fs::remove(outside, error), fs::remove(user, error);
+        mstudio::user_agreements_at(user);
+        const fs::path plugin = desk.project / ".mstudio" / "plugins" / "reach";
+        fs::create_directories(plugin);
+        const auto put = [](const fs::path& file, std::string_view text) { expect(fatal(mcpplibs::os::fs::write_atomic(file, text).has_value())); };
+        put(plugin / "reach.plugin.xdef.ts", R"(import { definePlugin } from "mstudio/define";
+export default definePlugin({ name: "reach", version: "0.1.0", role: "service", tier: "script", catalogs: ["reach.ops.xdef.ts"], entry: "main.ts", effects: ["read"] });
+)");
+        put(plugin / "reach.ops.xdef.ts", R"(import { defineOps } from "mlibs/define";
+export default defineOps({ product: "reach", module: "reach", namespace: "reach", doc: "One reading.", operations: [{ name: "reach.one", effect: "read", summary: "One", params: [], result: "json" }] });
+)");
+        put(plugin / "main.ts", R"(import { operation } from "mstudio/plugin";
+operation("reach.one", () => 1);
+)");
+        put(desk.project / ".mstudio" / "installed.json", R"({"$format":"installed@1","plugins":[{"name":"reach","version":"0.1.0","publisher":"","enabled":true}]})");
+        const std::string list = std::format(R"(  {{ at: 0, as: "person:ana", request: {{ op: "workbench.area.open", editor: "source", beside: "preview", side: "right" }} }},
+  {{ at: 0.3, as: "person:ana", request: {{ op: "workbench.facts.export", file: "{}" }} }},
+  {{ at: 0.5, as: "person:ana", request: {{ op: "workbench.plugin.enable", name: "reach", answer: "yes" }} }},
+  {{ at: 0.7, as: "agent:ada", request: {{ op: "document.set", node: "bounce/objects/ball", property: "fill", value: "#3366ff" }} }},
+)", mcpplibs::os::fs::generic_utf8(outside));
+        const Ran ran = desk.film(list);
+        expect(fatal(eq(ran.code, 0))) << ran.said;
+        expect(!fs::exists(outside)) << "nothing written outside the copy";
+        expect(!mcpplibs::os::fs::read(user).value_or("").contains("reach")) << "nothing agreed to by a film";
+        expect(ran.said.contains("/requests/1") && ran.said.contains("/requests/2") && ran.said.contains("left out of this film")) << ran.said;
+        expect(ran.said.find("/requests/1") == ran.said.rfind("/requests/1")) << "once: " << ran.said;
+        mstudio::user_agreements_at({});
     };
 
     "a film's shot of recorded work is the work film's own frames, byte for byte at that stretch"_test = [] {

@@ -432,6 +432,43 @@ UTest cases{"mstudio.project", [] {
         expect(!studio.ask(R"({"op":"tree","subject":"document","at":"bounce"})").done);
     };
 
+    "what a project lists as installed runs where this user agreed to it: else it is found, said once, and waits for them"_test = [] {
+        const auto directory = made();
+        const auto plugin = directory / ".mstudio" / "plugins" / "reach";
+        std::filesystem::create_directories(plugin);
+        const auto put = [](const std::filesystem::path& file, std::string_view text) { expect(fatal(mcpplibs::os::fs::write_atomic(file, text).has_value())); };
+        put(plugin / "reach.plugin.xdef.ts", R"(import { definePlugin } from "mstudio/define";
+export default definePlugin({ name: "reach", version: "0.1.0", role: "service", tier: "script", catalogs: ["reach.ops.xdef.ts"], entry: "main.ts", effects: ["read"] });
+)");
+        put(plugin / "reach.ops.xdef.ts", R"(import { defineOps } from "mlibs/define";
+export default defineOps({ product: "reach", module: "reach", namespace: "reach", doc: "One reading.", operations: [{ name: "reach.one", effect: "read", summary: "One", params: [], result: "json" }] });
+)");
+        put(plugin / "main.ts", R"(import { operation } from "mstudio/plugin";
+operation("reach.one", () => 1);
+)");
+        const auto user = temp_dir() / "project-user" / "agreed-plugins.json";
+        std::filesystem::remove(user);
+        std::vector<std::string> told;
+        const auto open = [&] {
+            told.clear();
+            auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .installed = {"reach"}, .agreements = user,
+                                                  .told = [&](std::string_view what) { told.emplace_back(what); }});
+            expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+            return std::move(*opened);
+        };
+        {
+            const auto project = open();
+            expect(project->plugins().find("reach")->state == mstudio::PluginState::found) << "the project's own record is no agreement";
+            expect(eq(std::ranges::count_if(told, [](const std::string& one) { return one.contains("`reach`") && one.contains("not agreed"); }), 1)) << told.size();
+            expect(project->studio().told.peek().text.contains("reach")) << "the window says so";
+            // The person enables it in the window: that is the agreement.
+            const auto enabled = project->studio().ask(R"({"op":"workbench.plugin.enable","name":"reach"})");
+            expect(enabled.done) << enabled.text;
+        }
+        const auto again = open();
+        expect(again->plugins().find("reach")->state != mstudio::PluginState::found && told.empty()) << (told.empty() ? std::string() : told.front());
+    };
+
     "what stops it is its error, what does not is told"_test = [] {
         const auto nowhere = mstudio::Project::open({.directory = temp_dir() / "nowhere", .domains = {mstudio::animation()}});
         expect(!nowhere && nowhere.error().contains("is no directory"));

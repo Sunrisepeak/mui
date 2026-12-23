@@ -986,7 +986,17 @@ bool PluginHost::changed(std::string_view name) const {
     return one && !one->manifest_file.empty() && Impl::code_of(*one) != one->entry.code;
 }
 
+namespace {
+std::filesystem::path& agreements_elsewhere() {
+    static std::filesystem::path file;
+    return file;
+}
+}  // namespace
+
+void user_agreements_at(std::filesystem::path file) { agreements_elsewhere() = std::move(file); }
+
 std::filesystem::path user_agreements() {
+    if (!agreements_elsewhere().empty()) return agreements_elsewhere();
     const auto config = mcpplibs::os::dirs::config();
     return config ? *config / "mstudio" / "agreed-plugins.json" : std::filesystem::path();
 }

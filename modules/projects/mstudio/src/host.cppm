@@ -114,6 +114,8 @@ struct HostOptions {
 
 // The file this user's agreements to run plugins are kept in, in their configuration directory (empty: they have none).
 [[nodiscard]] std::filesystem::path user_agreements();
+// Kept in `file` from now on (empty: the configuration directory again): a program that keeps them elsewhere, a test.
+void user_agreements_at(std::filesystem::path file);
 
 class PluginHost {
 public:

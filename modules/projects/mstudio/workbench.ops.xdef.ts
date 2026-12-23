@@ -185,7 +185,7 @@ export default defineOps({
     {
       name: "workbench.facts.export", effect: "reversible", summary: "This workbench's book of facts as a file a reader checks without it (each fact a line with its link), and the head to keep and check it against",
       result: "json", cost: "bounded", keywords: "audit save book chain",
-      params: [{ name: "file", type: "path", doc: "where it goes (none: beside the book, facts.<count>.jsonl)", optional: true }],
+      params: [{ name: "file", type: "path", doc: "a new file's name in the project's out/ (none: facts.<count>.jsonl); a person's own request may name a path; a file there is not replaced", optional: true }],
       undo: "delete the file it names", examples: [{ op: "workbench.facts.export", file: "facts.copy.jsonl" }],
     },
     { name: "workbench.plugin.list", effect: "read", summary: "The plugins here: each one's name, version, role, tier, state, why it is refused or failed, its code's hash", result: "json" },
@@ -194,7 +194,7 @@ export default defineOps({
       params: [{ name: "name", type: "string" }], examples: [{ op: "workbench.plugin.describe", name: "notes" }],
     },
     {
-      name: "workbench.plugin.enable", effect: "reversible", summary: "Enable a plugin: checked against this host and its requirements, activated by what names it. A person enables one an agent wrote, and one that is a program (a service): the request again with `answer`", result: "json", cost: "bounded",
+      name: "workbench.plugin.enable", effect: "reversible", summary: "Enable a plugin: checked against this host and its requirements, activated by what names it. One this user has not agreed to run (found in a project or a directory, not shipped) is a person's decision: their own request (with `answer` for a program or an agent's work), or their approval of another's; enabling is the agreement", result: "json", cost: "bounded",
       params: [{ name: "name", type: "string" }], undo: "workbench.plugin.disable", examples: [{ op: "workbench.plugin.enable", name: "notes" }],
     },
     {
@@ -202,7 +202,7 @@ export default defineOps({
       params: [{ name: "name", type: "string" }], undo: "workbench.plugin.enable", examples: [{ op: "workbench.plugin.disable", name: "notes" }],
     },
     {
-      name: "workbench.plugin.reload", effect: "reversible", summary: "Read a plugin again from where it was found and serve its change at once", result: "json", cost: "bounded",
+      name: "workbench.plugin.reload", effect: "reversible", summary: "Read a plugin again from where it was found and serve its change at once; a program (a service) whose code changed is agreed to again first, as enabling asks", result: "json", cost: "bounded",
       params: [{ name: "name", type: "string" }], undo: "none: what it reads is its files; their history takes it back", examples: [{ op: "workbench.plugin.reload", name: "notes" }],
     },
     { name: "workbench.shared", effect: "read", summary: "Whether the project is shared with other machines: this window its authority (where it listens, how many are here), or a participant's that follows one (as whom, the link and its round trip, the changes not answered yet, the branch its offline edits were offered as, why it is away or refused)", result: "json", cost: "instant", keywords: "collaborate remote participant offline join", params: [], examples: [{ op: "workbench.shared" }] },
@@ -216,7 +216,7 @@ export default defineOps({
       params: [{ name: "name", type: "string", optional: true }],
     },
     {
-      name: "workbench.settings.set", effect: "reversible", summary: "Set a setting to a value of its type", result: "json", cost: "instant",
+      name: "workbench.settings.set", effect: "reversible", summary: "Set a setting to a value of its type. How the work and the window are shown to the person (`participants.*`, `window.appearance`) is theirs: another participant asks them, by an approval", result: "json", cost: "instant",
       params: [{ name: "name", type: "string", doc: "a setting as workbench.settings.get names it" }, { name: "value", type: "json" }],
       undo: "the answer's `undo`",
       examples: [{ op: "workbench.settings.set", name: "participants.shown", value: "pointer" }, { op: "workbench.settings.set", name: "participants.acts", value: { travel: { trail: "shadow" } } }],

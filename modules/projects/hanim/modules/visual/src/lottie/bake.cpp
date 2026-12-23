@@ -83,7 +83,10 @@ lt::Color colour_of(const Rgba& rgba) { return {rgba.r, rgba.g, rgba.b, std::nul
 std::expected<Baked, std::string> bake(const Sampler& sample, const BakeOptions& options) {
     if (!(options.frame_rate > 0) || !(options.duration.count() >= 0) || options.width <= 0 || options.height <= 0)
         return std::unexpected("a frame rate, a duration and a size above zero");
-    const auto frames = static_cast<std::size_t>(std::floor(options.duration.count() * options.frame_rate + 1e-9)) + 1;
+    // (A document's length comes from a file: a loop a million times over is not a file to bake.)
+    const double counted = std::floor(options.duration.count() * options.frame_rate + 1e-9) + 1;
+    if (!(counted <= 1e6)) return std::unexpected(std::format("{:.0f} frames: a file is baked of 1000000 at most (a shorter stretch, or a lower rate)", counted));
+    const auto frames = static_cast<std::size_t>(counted);
     // Every part's state frame by frame, by its id; a part not drawn at a frame is transparent there.
     struct Course {
         std::string id;

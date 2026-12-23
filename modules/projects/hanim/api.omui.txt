@@ -623,6 +623,7 @@ namespace hanim {
 }
 == hanim.core:repeater
 namespace hanim {
+  inline constexpr double most_copies = 10'000;
   struct Repeater {
     double copies = 3;
     double offset = 0;
@@ -2186,7 +2187,7 @@ namespace hanim::timeline {
     std::size_t track = 0, index = 0;
     Clip clip;
   };
-  enum class EditError : std::uint8_t { no_track, no_clip, no_place, no_length, before_start, no_speed, overlap, other_kind, outside, unknown_step };
+  enum class EditError : std::uint8_t { no_track, no_clip, no_place, no_length, before_start, before_source, no_speed, overlap, other_kind, outside, unknown_step };
   [[nodiscard]] constexpr mlibs::error::Description describe(EditError error) noexcept;
   using EditFailure = mlibs::error::Error<EditError>;
   struct Change {

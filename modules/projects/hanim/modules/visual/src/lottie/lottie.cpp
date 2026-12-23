@@ -194,6 +194,8 @@ struct Mask {
     Keyed<double> opacity{100, {}, {}, {}};
 };
 
+constexpr int deepest = 32;  // how deep one precomposition is drawn inside another
+
 enum class LayerKind : std::uint8_t { shape, solid, precomposition, null, text, nothing };
 
 // A text document as the caller set it: from its frame on, its glyphs filled and stroked as it says.
@@ -731,7 +733,9 @@ PathContour ellipse(Vec2 centre, Lanes2 size) {
 // A star or polygon as lottie-web draws it: from straight up (turned by its rotation), its points' roundness as
 // tangents along the circle a fraction of the arc between points.
 PathContour star(Vec2 centre, double points, double outer, double inner, double outer_round, double inner_round, double turn, bool is_star) {
-    const int count = std::max(1, static_cast<int>(std::floor(points)));
+    // A file's count: past a few thousand a star is a disc drawn slowly. (Not a number: one.)
+    const double whole = std::floor(points);
+    const int count = whole >= 1 ? static_cast<int>(std::min(whole, 4096.0)) : 1;
     const int corners = is_star ? count * 2 : count;
     const double step = 2 * pi / corners;
     double angle = -pi / 2 + turn * radians;
@@ -830,6 +834,14 @@ void trim(const Item& item, double frame, std::vector<PathContour>& geometry) {
 // A group's paints with what each lays its ink on. A modifier changes every shape before it, whoever paints it: a trim
 // after a stroke, or after a group whose strokes are its own, trims what they paint (the format's rendering model).
 // `later`: the modifiers that come after this group in those that hold it, the nearest first.
+constexpr std::size_t most_drawn = 65536;  // what one repeater and those inside it lay
+// How many things `ops` draw, a repeater's as many times as it repeats them.
+std::size_t weight(const std::vector<Op>& ops) {
+    std::size_t total = 0;
+    for (const Op& op : ops) total += (op.item->kind == Kind::repeater ? op.copies.size() : 1) * std::max<std::size_t>(weight(op.child), 1);
+    return total;
+}
+
 std::vector<Op> plan(const Group& group, double frame, std::vector<PathContour>& geometry, std::span<const Item* const> later = {}) {
     std::vector<Op> ops;
     for (std::size_t index = 0; index < group.items.size(); ++index) {
@@ -881,6 +893,9 @@ std::vector<Op> plan(const Group& group, double frame, std::vector<PathContour>&
                 const double count = std::max(1.0, std::ceil(repeater.copies));
                 repeater.last_opacity = repeater.first_opacity + (at(item.end_opacity, frame) / 100 - repeater.first_opacity) * (count - 1) / count;
                 repeater.later_above = item.above;
+                // Repeaters one inside another multiply: what they lay together is bounded, the outer one's copies fewer.
+                const std::size_t each = std::max({weight(ops), geometry.size(), std::size_t{1}});
+                repeater.copies = std::min(repeater.copies, static_cast<double>(std::max<std::size_t>(most_drawn / each, 1)));
                 Op op{.item = &item, .child = std::move(ops), .copies = repeat(repeater)};
                 // What comes after sees every copy's geometry.
                 std::vector<PathContour> copied;
@@ -1122,7 +1137,7 @@ struct Drawer {
                 break;
             case LayerKind::precomposition: {
                 const auto found = scene.precompositions.find(layer.reference);
-                if (found == scene.precompositions.end() || depth > 32) break;
+                if (found == scene.precompositions.end() || depth > deepest) break;
                 const double inner = layer.time_remap ? at(*layer.time_remap, local) * scene.frame_rate : local / layer.stretch;
                 list.push_clip(mrender::Rect{0, 0, static_cast<float>(layer.width), static_cast<float>(layer.height)});
                 composition_at(found->second, inner, list, depth + 1);
@@ -1220,6 +1235,31 @@ Scene import(const mlibs::lottie::Animation& animation, const Options& options) 
     out.width = animation.width, out.height = animation.height;
     out.frame_rate = data->frame_rate;
     out.in_point = animation.in_point, out.out_point = animation.out_point;
+    // Precompositions drawn by several layers, one inside another, multiply: what the whole lays is bounded here.
+    constexpr std::size_t most_layers = 100'000;
+    std::map<std::pair<const Composition*, int>, std::size_t> counted;
+    const auto inner = [&](this const auto& self, const Layer& layer, int depth) -> std::size_t {
+        if (layer.kind != LayerKind::precomposition || depth > deepest) return 0;
+        const auto found = data->precompositions.find(layer.reference);
+        if (found == data->precompositions.end()) return 0;
+        const auto [kept, first] = counted.try_emplace({&found->second, depth}, 0);
+        if (first) {
+            std::size_t total = 0;
+            for (const Layer& held : found->second.layers) total = std::min(most_layers + 1, total + 1 + self(held, depth + 1));
+            kept->second = total;
+        }
+        return kept->second;
+    };
+    std::size_t laid = 0;
+    for (Layer& layer : data->root.layers) {
+        const std::size_t with = 1 + inner(layer, 0);
+        if (laid + with <= most_layers) {
+            laid += with;
+            continue;
+        }
+        mapper.refuse(layer.at, std::format("layers that draw more than {} layers, precompositions drawn in each other again and again", most_layers), "draw each precomposition once", true);
+        layer.kind = LayerKind::nothing;
+    }
     out.refused = std::move(mapper.refused);
     out.data_ = std::move(data);
     return out;

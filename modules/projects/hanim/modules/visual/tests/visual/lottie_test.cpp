@@ -110,6 +110,36 @@ static UTest cases_lottie{"hanim.lottie", [] {
         expect(refusals("slots.json").empty()) << "slots are given their values";
     };
 
+    "a file's counts are not what memory or time is asked for: a star's points, repeaters in repeaters, precompositions in each other, a length to bake"_test = [] {
+        // A hundred thousand points are drawn as a star of a few thousand.
+        const auto star = layer_of(R"({"ty":"sr","sy":1,"pt":{"a":0,"k":100000},"p":{"a":0,"k":[100,50]},"or":{"a":0,"k":40},"ir":{"a":0,"k":20},"os":{"a":0,"k":0},"is":{"a":0,"k":0},"r":{"a":0,"k":0}},)"
+                                   R"({"ty":"fl","c":{"a":0,"k":[1,0,0,1]},"o":{"a":0,"k":100}})");
+        mrender::DisplayList drawn;
+        star.draw_frame(0, drawn);
+        expect(mrender::encode(drawn).size() < 1'000'000u) << mrender::encode(drawn).size();
+        expect(picture(star, 0).at(100, 50).r > 200);
+        // A thousand copies of a thousand copies.
+        const std::string repeater = R"({"ty":"rp","c":{"a":0,"k":1000},"o":{"a":0,"k":0},"tr":{"ty":"tr","p":{"a":0,"k":[1,0]},"so":{"a":0,"k":100},"eo":{"a":0,"k":100}}})";
+        const auto many = layer_of(std::format(R"({{"ty":"gr","it":[{},{},{{"ty":"tr","o":{{"a":0,"k":100}}}}]}},{})", bar(15, "1,0,0,1"), repeater, repeater));
+        mrender::DisplayList copies;
+        many.draw_frame(0, copies);
+        expect(mrender::encode(copies).size() < 60'000'000u) << mrender::encode(copies).size();
+        expect(picture(many, 0).at(15, 50).r > 200);
+        // Eighteen precompositions, each drawing the one before twice: a quarter of a million layers.
+        std::string assets = R"({"id":"p0","layers":[{"ty":1,"ind":1,"sw":10,"sh":10,"sc":"#ff0000","ip":0,"op":10,"st":0,"ks":{}}]})";  // OWNER-OK: a file as a player is given it, not read here
+        const auto drawing = [](int which, int at) { return std::format(R"({{"ty":0,"ind":{},"refId":"p{}","w":200,"h":100,"ip":0,"op":10,"st":0,"ks":{{}}}})", at, which); };  // OWNER-OK: a file as a player is given it, not read here
+        for (int level = 1; level <= 18; ++level) assets += std::format(R"(,{{"id":"p{}","layers":[{},{}]}})", level, drawing(level - 1, 1), drawing(level - 1, 2));
+        const auto model = mlibs::lottie::read(std::format(R"({{"v":"5.7.0","fr":10,"ip":0,"op":10,"w":200,"h":100,"assets":[{}],"layers":[{},{}]}})", assets, drawing(2, 1), drawing(18, 2)), "deep.json");
+        expect(fatal(model.has_value())) << (model ? "" : model.error().front().text());
+        const auto deep = hanim::lottie::import(*model);
+        expect(deep.refused.size() == 1u && deep.refused.front().at == "/layers/1" && deep.refused.front().left_out) << (deep.refused.empty() ? "nothing refused" : deep.refused.front().text());
+        expect(picture(deep, 0).at(5, 5).r > 200) << "what costs little is drawn";
+        // A length no file holds.
+        const auto baked = hanim::lottie::bake([](hanim::seconds) -> std::expected<std::vector<hanim::lottie::BakedPart>, std::string> { return std::vector{hanim::lottie::BakedPart{.id = "a"}}; },
+                                               {.duration = hanim::seconds{1e12}});
+        expect(!baked.has_value() && baked.error().contains("frames")) << (baked ? "baked" : baked.error());
+    };
+
     "a radial gradient's highlight is its focal point (MR7): along the start→end direction turned by its angle"_test = [] {
         // A 100 × 100 square filled from its centre (50, 50) to (90, 50): black at the focal point, white on the circle
         // (tests/data/lottie-keys/highlight-*.json).

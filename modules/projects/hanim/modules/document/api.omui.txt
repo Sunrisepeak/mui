@@ -186,6 +186,7 @@ namespace hanim::document {
     double light = 1;
     double rim = 0.6;
     double vary = 0.5;
+    double lamps = 1;
     std::uint64_t seed = 1;
     FormSpec form;
   };

@@ -450,10 +450,10 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // what answers later has a copy of it.
     struct Asking {
         SessionOptions&             options;
-        std::optional<Asker>&       through;
+        std::shared_ptr<const Asker>& through;
         openas::Actor               actor;
         std::shared_ptr<const Role> role;
-        std::optional<Asker>        was;
+        std::shared_ptr<const Asker> was;
         ~Asking() { options.actor = std::move(actor), options.role = std::move(role), through = std::move(was); }
     } const own{options_, through_, options_.actor, options_.role, through_};
     if (const std::string named = request["actor"].text().value_or(""); !named.empty()) {
@@ -469,7 +469,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                                    person ? std::format("a person asks over their own connection, not by being named: `{}` cannot ask as `{}`", openas::short_form(connection), openas::short_form(*asker))
                                           : std::format("this connection is proven to be `{}` and asks as itself", openas::short_form(connection)),
                                    openas::exit_code::failed, ways({way_out("the request as this connection's own, without `actor`", R"({"op":"subjects"})")}));
-            if (!through_) through_ = Asker{options_.actor, options_.role};
+            if (!through_) through_ = std::make_shared<const Asker>(Asker{options_.actor, options_.role});
             options_.actor = *asker;
             if (options_.role_of) options_.role = options_.role_of(*asker);
         }
@@ -1216,7 +1216,7 @@ void SubjectSession::presence_request(const Request& request, std::string_view l
     for (const Participant& one : book.all()) {
         const bool own = one.actor == self;
         if (!asked.empty() && one.actor != asked) continue;
-        if (!own && one.actor.starts_with("person") && !(*people)(one.actor)) {
+        if (!own && one.actor.starts_with("person") && !people(one.actor)) {
             ++withheld;
             continue;
         }
@@ -1246,8 +1246,8 @@ void SubjectSession::presence_request(const Request& request, std::string_view l
                                 .text = std::format("read where {} others are", others), .request = std::string(line), .at = {}, .basis = {}, .seal = seal_});
 }
 
-std::optional<SubjectSession::ReadsPerson> SubjectSession::reads_people(const Request& request, std::string_view line, std::string_view subject, std::string_view asked,
-                                                                       std::string_view theirs, Answer& answer) const {
+SubjectSession::ReadsPerson SubjectSession::reads_people(const Request& request, std::string_view line, std::string_view subject, std::string_view asked,
+                                                         std::string_view theirs, Answer& answer) const {
     // A person reads anyone's; an agent reads a person's in development, or once that person has agreed.
     const ReadsPerson anyone = [](std::string_view) { return true; };
     if (options_.actor.kind == openas::Kind::person) return anyone;
@@ -1269,7 +1269,7 @@ std::optional<SubjectSession::ReadsPerson> SubjectSession::reads_people(const Re
     if (!options_.approvals) {
         answer.fail(openas::error_code::needs_answer, std::format("{}: ask them, then send this again with \"answer\":\"yes\"", theirs), openas::exit_code::needs_answer,
                     ways({way_out("the same request, once they agree", answered(request))}));
-        return std::nullopt;
+        return {};
     }
     const std::uint64_t waits = options_.approvals->ask({.id = 0, .subject = std::string(subject), .operation = "presence", .request = std::string(line), .actor = options_.actor,
                                                          .effect = openas::Effect::read, .basis = std::format("{}'s place and acts are read once they agree", asked),
@@ -1277,7 +1277,7 @@ std::optional<SubjectSession::ReadsPerson> SubjectSession::reads_people(const Re
     answer.data(std::format(R"({{"pending":{}}})", waits));
     answer.fail(openas::error_code::needs_answer, std::format("{}: approval {} waits for their answer", theirs, waits), openas::exit_code::needs_answer,
                 ways({way_out("whether it is answered", std::format(R"({{"op":"approvals","approval":{}}})", waits))}));
-    return std::nullopt;
+    return {};
 }
 
 void SubjectSession::acts_request(const Request& request, std::string_view line, Answer& answer) {
@@ -1300,7 +1300,7 @@ void SubjectSession::acts_request(const Request& request, std::string_view line,
     for (const Act& act : book.read(since, asked, std::numeric_limits<std::size_t>::max())) {
         if (shown == limit) break;
         const bool own = act.actor == self;
-        if (!own && ((act.actor.starts_with("person") && !(*people)(act.actor)) || (bounded && (act.targets.empty() || !std::ranges::all_of(act.targets, seen))))) {
+        if (!own && ((act.actor.starts_with("person") && !people(act.actor)) || (bounded && (act.targets.empty() || !std::ranges::all_of(act.targets, seen))))) {
             ++withheld;
             continue;
         }

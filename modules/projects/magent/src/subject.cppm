@@ -356,10 +356,10 @@ private:
     void acts_request(const Request& request, std::string_view line, Answer& answer);
     // Which of the people this session reads where they are and what they did (D-148): a person, and an agent in
     // development, everyone's; else those who agreed — a yes is about the one it was asked of. `asked` names one
-    // of them alone ("": everyone). None: answered that it waits for their answer (`theirs` says what of theirs).
+    // of them alone ("": everyone). Empty: answered that it waits for their answer (`theirs` says what of theirs).
     using ReadsPerson = std::function<bool(std::string_view person)>;
-    [[nodiscard]] std::optional<ReadsPerson> reads_people(const Request& request, std::string_view line, std::string_view subject, std::string_view asked,
-                                                          std::string_view theirs, Answer& answer) const;
+    [[nodiscard]] ReadsPerson reads_people(const Request& request, std::string_view line, std::string_view subject, std::string_view asked,
+                                           std::string_view theirs, Answer& answer) const;
     // Who asks, or the connection asking in another's name: an actor and its role.
     struct Asker {
         openas::Actor               actor;
@@ -419,7 +419,7 @@ private:
     };
     Sending                      sending_;
     std::string                  seal_;               // the request under way's signature, kept with its facts
-    std::optional<Asker>         through_;            // the connection's own, while it asks in another's name
+    std::shared_ptr<const Asker> through_;            // the connection's own, while it asks in another's name
     std::shared_ptr<Doing>       doing_;              // the act under way, if the request is one
     bool                         inner_ = false;      // sending a request for one under way: part of its act, none of its own
     std::shared_ptr<void>        follows_;            // this session's following of the book of acts

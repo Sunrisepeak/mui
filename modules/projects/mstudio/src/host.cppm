@@ -27,6 +27,9 @@ class Plugin {
 public:
     virtual ~Plugin() = default;
     [[nodiscard]] virtual std::vector<meng::agent::Subject*> subjects() { return {}; }
+    // Whether an answer one of its subjects gave `later` is still owed (another program's work): the window then pumps
+    // every frame, as it does for a service.
+    [[nodiscard]] virtual bool owes() const { return false; }
 };
 using Builtin = std::function<std::unique_ptr<Plugin>(const Manifest&)>;
 
@@ -154,10 +157,10 @@ public:
     [[nodiscard]] std::vector<std::string> order() const;
     // What a service plugin's program is started with. Error: it is none, or its program is not there.
     [[nodiscard]] std::expected<ServiceLaunch, std::string> launch_of(std::string_view name) const;
-    // At the owner's safe point: the services' answers read, those whose program ended started again or given up; a
-    // script's state that has come to rest kept with the project (`<project>/.mstudio/state/<plugin>.json`: what a
-    // plugin was asked to remember is there when the project is opened again). Whether something is awaited of a
-    // service: poll again soon.
+    // At the owner's safe point: built-in subjects polled; the services' answers read, those whose program ended started
+    // again or given up; a script's state that has come to rest kept with the project (`<project>/.mstudio/state/<plugin>.json`: what a
+    // plugin was asked to remember is there when the project is opened again). Whether an answer is awaited, of a
+    // service or of a built-in plugin that owes one: poll again soon.
     bool poll();
     // Every script's state kept now; how many are not (one that could not be written, one that changed a moment ago).
     void save();

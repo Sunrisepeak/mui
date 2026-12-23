@@ -104,6 +104,7 @@ namespace mstudio {
   class Plugin {
     virtual ~Plugin() = default;
     [[nodiscard]] virtual std::vector<meng::agent::Subject*> subjects();
+    [[nodiscard]] virtual bool owes() const;
   };
   using Builtin = std::function<std::unique_ptr<Plugin>(const Manifest&)>;
   enum class PluginState : std::uint8_t { found, enabled, active, refused, failed, };

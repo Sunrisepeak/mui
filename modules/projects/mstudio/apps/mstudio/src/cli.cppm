@@ -12,6 +12,7 @@ import std;
 import mstudio.plugin.cts;
 import mstudio.editors;  // a project another shares, followed (joining)
 import mstudio.project;  // the domains a workbench opens
+export import mstudio.project.works;  // what plays recorded work beside a window
 import mlibs.rhi;
 export import meng.agent;
 
@@ -42,6 +43,8 @@ public:
     // The command line's own streams: what holds the terminal writes there as it goes (none: this process's).
     std::ostream* live_out = nullptr;
     std::ostream* live_errors = nullptr;
+    // The program this is, as it is started again to play recorded work beside a window (`mstudio serve`).
+    std::filesystem::path program;
 
 private:
     std::shared_ptr<void> played_;  // of recorded work, what a moment asked next is gone on to from (work/commands.cpp)
@@ -59,10 +62,10 @@ int project_render(const meng::agent::Arguments& arguments, std::ostream& out, s
 // mstudio design sync (design.cpp): Live Design's history (.omui/design) carried into git as design/<branch>.
 int design_sync(const std::filesystem::path& app, bool json, std::ostream& out, std::ostream& err);
 // mstudio open (open.cpp): the workbench's window on a project's directory, until it closes.
-int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+int open_workbench(const meng::agent::Arguments& arguments, const std::filesystem::path& program, std::ostream& out, std::ostream& err);
 // The domains a workbench here opens (open.cpp).
-// `draws_on`: `animation`'s.
-[[nodiscard]] std::vector<mstudio::Domain> domains(std::function<mlibs::rhi::Device*()> draws_on = {});
+// `draws_on`: `animation`'s. `played`: `works`' (none: its records are read, none is cut or filmed).
+[[nodiscard]] std::vector<mstudio::Domain> domains(std::function<mlibs::rhi::Device*()> draws_on = {}, mstudio::work::Processes played = {});
 // mstudio work list | cut | still | film (work/commands.cpp): a session's record, or a list of requests, played again in
 // the workbench on a copy of its project: its first cut, a moment of a cut, the whole as a film.
 int work_list(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);

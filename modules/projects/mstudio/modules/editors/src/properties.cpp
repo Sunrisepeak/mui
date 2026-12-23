@@ -77,9 +77,9 @@ omui::Element properties(Studio& studio, const Area& area) {
                                          named > 0 ? quiet_text({}, at.substr(0, named - 1)) : omui::box()}));
              const std::vector<Studio::Changed> changed = studio.changed_by_others(at, domain);
              for (const auto& property : parsed->root()["properties"].items()) {
-                 const std::string name = property["name"].text().value_or("");
+                 const std::string name = property["name"].text().value_or(""), id = std::format("properties.{}.{}", id_of(area_id), id_of(name));
                  const std::string write = property["write"].is_null() ? std::string() : property["write"].dump();
-                 omui::FieldOptions field{.id = std::format("properties.{}.{}", id_of(area_id), name),
+                 omui::FieldOptions field{.id = id,
                                           .type = property["type"].text().value_or("json"),
                                           .value = property["value"] ? property["value"].dump() : std::string("null"),
                                           .values = {},
@@ -109,11 +109,11 @@ omui::Element properties(Studio& studio, const Area& area) {
                  // says so, and leads there.
                  const std::string computed = property["computed"].text().value_or("");
                  out.push_back(omui::row({.gap = measures::gap, .align = "center"},
-                                         {origin_of(studio, changed, name, std::format("properties.{}.{}.by", id_of(area_id), name)),
+                                         {origin_of(studio, changed, name, id + ".by"),
                                           omui::box({.width = mlibs::layout::pct(32), .shrink = 0.0f}, {omui::text({.text = name, .style = "caption", .color = "text_muted", .max_lines = 1})}),
                                           omui::box({.min_width = 0, .grow = 1}, {omui::field(std::move(field))}),
                                           computed.empty() ? omui::box()
-                                                           : tool(std::format("properties.{}.{}.code", id_of(area_id), name), "code", spoken("properties.computed", {{"at", computed}}),
+                                                           : tool(id + ".code", "code", spoken("properties.computed", {{"at", computed}}),
                                                                   [&studio, domain, computed] { show_place(studio, domain, computed); })}));
              }
              if (out.size() == 1) say(words("properties.no_properties", omui::Value{}.set("at", at)), "no-properties");

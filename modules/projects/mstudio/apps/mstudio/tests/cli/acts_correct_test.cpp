@@ -3,8 +3,10 @@
 // world and a canvas behaviour, asked in the workbench four times: the participants shown in full; not at all; in full
 // at a quarter of the pace; in full by a table whose every motion is four seconds long and draws every piece there is.
 // Request by request the four are the same: how the request ended, every source's text, the answers about what it
-// touched, the semantic tree but for the layer's own node, and the drawing under the layer at every frame; a change is in
-// the picture at the frame after its request; a still picture taken while motions run has nothing of them in it.
+// touched, the semantic tree but for the layer's own node and who is here, which the window's bar says; the drawing under
+// the layer at every frame, in the three that show them (shown not at all, the rows and the bar have no marks either:
+// `mstudio.shown` holds that window to one without a layer); a change is in the picture at the frame after its request; a
+// still picture taken while motions run has nothing of them in it.
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
@@ -230,11 +232,15 @@ public:
         (void)renderer_.render({&layer, 1}, surface, how);
         return surface;
     }
-    // The semantic tree but for the layer's own node, a line a node.
+    // The semantic tree but for the layer's own node and who is here at the top of the window, a line a node.
     [[nodiscard]] std::string tree() {
         std::string out;
-        for (const auto& node : window.tree().snapshot().nodes)
-            if (!node.id.starts_with(omui::agent_presence_slot)) out += omui::spec::to_value(node).json() + "\n";
+        const auto left = [](const std::string& id) { return id.starts_with(omui::agent_presence_slot) || id.contains("/people."); };
+        for (auto node : window.tree().snapshot().nodes) {
+            if (left(node.id)) continue;
+            std::erase_if(node.children, left);
+            out += omui::spec::to_value(node).json() + "\n";
+        }
         return out;
     }
     [[nodiscard]] std::string sources() {
@@ -452,10 +458,11 @@ std::string first_apart(const std::string& one, const std::string& other) {
     return std::format("\n  {}\n  {}", one.substr(from, 300), other.substr(std::min(from, other.size()), 300));
 }
 
-// `what` of every request is the same in all four runs.
-void same_in_all(std::string_view what, const std::function<std::string(const Step&)>& of) {
+// `what` of every request is the same in all four runs; or in those that show the participants.
+void same_in_all(std::string_view what, const std::function<std::string(const Step&)>& of, bool shown_alone = false) {
     const Trace& full = played(0);
     for (std::size_t variant = 1; variant < variants.size(); ++variant) {
+        if (shown_alone && variant == off) continue;
         const Trace& other = played(variant);
         expect(fatal(full.steps.size() == other.steps.size()));
         for (std::size_t number = 0; number < full.steps.size(); ++number) {
@@ -536,16 +543,16 @@ static UTest cases{"mstudio.acts_correct", [] {
         expect(asked >= 30u) << asked;
     };
 
-    "the semantic tree is the same but for the layer's own node"_test = [] {
+    "the semantic tree is the same but for the layer's own node and who is here"_test = [] {
         same_in_all("the tree", [](const Step& step) { return step.tree; });
     };
 
-    "the drawing under the layer is the same at every frame"_test = [] {
+    "the drawing under the layer is the same at every frame, however the participants are shown"_test = [] {
         same_in_all("the drawing under the layer", [](const Step& step) {
             std::string out;
             for (std::size_t frame = 0; frame < step.under.size(); ++frame) out += std::format("frame {}: {:016x}\n", frame + 1, step.under[frame]);
             return out;
-        });
+        }, true);
     };
 
     "a change is in the picture at the frame after its request, in all four"_test = [] {

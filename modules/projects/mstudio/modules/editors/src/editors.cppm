@@ -143,7 +143,8 @@ public:
     // What the person has chosen in a subject, followed ("" the window's; another than the window's: nothing).
     [[nodiscard]] std::vector<std::string> chosen(std::string_view subject = {});
     // A document of a subject shown here, as one edit of the layout: the nearest around `at` that is drawn, in the area in
-    // front that previews (else the first that does; none: one opened), and in every area that showed what it did.
+    // front that previews (else the first that does; none: one opened), and in every area that showed what it did. What
+    // has no picture but lasts (a record of work): on a timeline, the same way.
     Reply show(std::string_view subject, std::string_view at);
     // A subject's state now (its structure and properties, meng.agent's `read_state`). Error: it has no structure.
     [[nodiscard]] std::expected<meng::agent::DesignState, std::string> snapshot(std::string_view subject = {});
@@ -281,6 +282,12 @@ public:
     omui::Signal<Told> told = omui::signal(Told{});
     void tell(Told what);
     void say(std::string why) { tell({.text = std::move(why), .more = {}, .refused = true}); }
+    // What the person may take back now, and do again, each said by what it changed ("": nothing): the bar's two arrows.
+    struct Steps {
+        std::string back, again;
+        bool operator==(const Steps&) const = default;
+    };
+    omui::Signal<Steps> steps = omui::signal(Steps{});
     // The area the person's pointer entered last ("": none yet): what a command of the window's own acts on.
     omui::Signal<std::string> in_front = omui::signal<std::string>("");
     [[nodiscard]] std::string front() const;
@@ -507,7 +514,7 @@ constexpr float bar = 34, head = 28, tool = 22, tool_padding = 4, status = 24, r
 // A button as low as a bar's, `padding` at its sides.
 [[nodiscard]] omui::Element low(omui::Element button, float height, float padding);
 // A small button of an icon alone, `label` what it does.
-[[nodiscard]] omui::Element tool(std::string id, std::string_view icon, omui::Source label, std::function<void()> pressed);
+[[nodiscard]] omui::Element tool(std::string id, std::string_view icon, omui::Source label, std::function<void()> pressed, omui::Prop<bool> disabled = false);
 // A line said beside something: small, muted, never wrapped.
 [[nodiscard]] omui::Element quiet_text(std::string id, omui::Prop<std::string> text);
 // An area's title: its editor's name and what it shows.

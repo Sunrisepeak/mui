@@ -127,7 +127,18 @@ Layout first_layout(std::string_view document, std::string_view subject) {
     return layout;
 }
 
-// The bar over the main window: its title, and the way to everything that can be done here.
+// An arrow of the bar: the person's own last change taken back, or what they took back done again; at rest where there is none.
+omui::Element step_button(Studio& studio, std::string_view name, std::string_view keys, std::string Studio::Steps::* what) {
+    return tool(std::format("workbench.{}", name), name, omui::Prop<std::string>(omui::derive([&studio, what, name = std::string(name), keys = omui::Kbd::written(keys)] {
+                                                                 const std::string changed = studio.steps.get().*what;
+                                                                 return changed.empty() ? words(std::format("window.{}_none", name))
+                                                                                        : words(std::format("window.{}", name), omui::Value{}.set("what", changed).set("keys", keys));
+                                                             })).source(),
+                [&studio, request = std::format(R"({{"op":"{}"}})", name)] { (void)studio.ask(request); }, omui::derive([&studio, what] { return (studio.steps.get().*what).empty(); }));
+}
+
+// The bar over the main window: its title, the person's last step back and forth, who is here, and the way to
+// everything that can be done here.
 omui::Element top_bar(Studio& studio) {
     return omui::row({.id = "workbench.bar", .height = measures::bar, .padding = omui::Edges(0, 2 * measures::gap), .gap = measures::gap, .align = "center", .shrink = 0.0f, .background = "surface_variant"},
                      {omui::text({.id = "workbench.title",
@@ -137,6 +148,7 @@ omui::Element top_bar(Studio& studio) {
                                       return layout.windows.empty() ? std::string() : layout.windows.front().title;
                                   }),
                                   .style = "label"}),
+                      omui::box({.width = measures::gap}), step_button(studio, "undo", "Mod+Z", &Studio::Steps::back), step_button(studio, "redo", "Mod+Shift+Z", &Studio::Steps::again),
                       omui::spacer(), people_of(studio), omui::box({.width = measures::gap}),
                       low(omui::button({.id = "workbench.find", .icon = "search", .text = spoken("window.find"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio] { studio.finding.set(true); }}),
                           measures::tool, 1.5f * measures::gap),

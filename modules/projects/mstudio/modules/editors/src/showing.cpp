@@ -1,5 +1,6 @@
 // mstudio.editors: a document brought into the window (editors.cppm, `Studio::show`; D-447) — the area that previews goes
-// to it, and with it every area that showed what it did.
+// to it, and with it every area that showed what it did; what has no picture but lasts, as a record of work does, is
+// shown on a timeline.
 module mstudio.editors;
 
 import std;
@@ -11,10 +12,11 @@ namespace {
 
 using mlibs::quote::json;
 
-// The document around a node: the nearest that its subject draws ("" none does).
-std::string drawn_around(Studio& studio, std::string_view subject, std::string_view at) {
+// The nearest around a node of which this is so, the node itself first ("" none).
+template <class So>
+std::string nearest(std::string_view at, const So& so) {
     for (std::string_view around = at; !around.empty();) {
-        if (studio.drawing(around, 0, subject) || studio.picture(around, 0, 0.125, subject)) return std::string(around);
+        if (so(around)) return std::string(around);
         const auto last = around.find_last_of("/#");
         around = around.substr(0, last == std::string_view::npos ? 0 : last);
     }
@@ -25,20 +27,31 @@ std::string drawn_around(Studio& studio, std::string_view subject, std::string_v
 
 Studio::Reply Studio::show(std::string_view subject, std::string_view at) {
     const std::vector<const Area*> areas = areas_of(workbench().layout());
-    const auto previews = [](const Area* area) { return area->editor == "preview"; };
     const std::string before = front();
-    auto shown = std::ranges::find_if(areas, [&](const Area* area) { return previews(area) && area->id == before; });
-    if (shown == areas.end()) shown = std::ranges::find_if(areas, previews);
+    // The area of an editor's: the one in front, else the first.
+    const auto area_with = [&](std::string_view editor) {
+        const auto is = [&](const Area* area) { return area->editor == editor; };
+        const auto one = std::ranges::find_if(areas, [&](const Area* area) { return is(area) && area->id == before; });
+        return one != areas.end() ? one : std::ranges::find_if(areas, is);
+    };
     // Shown already: the document it is inside of.
-    if (shown != areas.end() && !(*shown)->of.empty() && holds((*shown)->of, at) && domain(**shown) == subject) return {.done = true};
-    const std::string document = drawn_around(*this, subject, at);
+    const auto there = [&](auto area) { return area != areas.end() && !(*area)->of.empty() && holds((*area)->of, at) && domain(**area) == subject; };
+    std::string_view editor = "preview", side = "right";
+    auto shown = area_with(editor);
+    if (there(shown)) return {.done = true};
+    std::string document = nearest(at, [&](std::string_view around) { return drawing(around, 0, subject) || picture(around, 0, 0.125, subject); });
+    if (document.empty()) {
+        editor = "timeline", side = "bottom", shown = area_with(editor);
+        if (there(shown)) return {.done = true};
+        document = nearest(at, [&](std::string_view around) { return ask(std::format(R"({{"op":"time","subject":{},"at":{}}})", json(subject), json(around))).done; });
+    }
     if (document.empty()) return {.done = false, .text = words("window.not_drawn", omui::Value{}.set("at", std::string(at)))};
     const std::string of = std::format(R"("of":{},"subject":{})", json(document), json(subject));
-    if (shown == areas.end()) return ask(std::format(R"({{"op":"workbench.area.open","editor":"preview",{},"beside":{},"side":"right"}})", of, json(before)));
+    if (shown == areas.end()) return ask(std::format(R"({{"op":"workbench.area.open","editor":"{}",{},"beside":{},"side":"{}"}})", editor, of, json(before), side));
     const std::string was = (*shown)->of, in = domain(**shown);
     std::vector<std::string> requests;
     for (const Area* area : areas)
-        if (area == *shown || (!was.empty() && area->of == was && domain(*area) == in))
+        if (area == *shown || (editor == "preview" && !was.empty() && area->of == was && domain(*area) == in))
             requests.push_back(std::format(R"({{"op":"workbench.area.switch","area":{},"editor":{},{}}})", json(area->id), json(area->editor), of));
     return together(*this, requests);
 }

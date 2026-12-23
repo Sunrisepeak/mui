@@ -7,6 +7,7 @@ import mcpplibs.mtest;
 import mcpplibs.os;
 import mlibs.image;
 import mlibs.json;
+import mlibs.testing;
 import meng.agent;
 import openas;
 import hanim.timeline;
@@ -266,6 +267,7 @@ UTest cases{"mstudio.project.works", [] {
 
     "a record and a cut of it open in the window as any design does: among the project's, an act with its values, who acted when, the cut's picture"_test = [] {
         const Worked work = worked("works-window");
+        const fs::path pictures = mlibs::testing::scratch_dir("mstudio-works");  // kept, to be looked at
         const auto stand = std::make_shared<Stand>();
         auto opened = mstudio::Project::open(
             {.directory = work.directory,
@@ -298,8 +300,8 @@ UTest cases{"mstudio.project.works", [] {
         window.settle();
         const std::string rows = window.text("timeline.when.tracks", "rows");
         expect(rows.contains("agent:ada") && rows.contains("person:you")) << rows;
-        expect(window.text("properties.what.at") == "#2" && window.bounds("properties.what.intent").width > 0) << window.text("properties.what.at");
-        expect(window.save_png(temp_dir() / "record.png").has_value());
+        expect(window.text("properties.what.at") == "#2" && window.bounds("properties.what.why").width > 0) << window.text("properties.what.at");
+        expect(window.save_png(pictures / "record.png").has_value());
 
         // Its cut: a timeline as any other, its picture the work's, drawn elsewhere and here a moment later.
         expect(studio.show("timeline", "first").done);
@@ -311,7 +313,7 @@ UTest cases{"mstudio.project.works", [] {
         expect(std::ranges::contains(stand->asked, "mstudio.work.still")) << stand->asked.size();
         const auto shown = studio.ask(R"({"op":"preview","subject":"timeline","at":"first","time":0})");
         expect(shown.done && shown.data.contains(R"("width":64)")) << shown.text << shown.data.substr(0, 200);
-        expect(window.save_png(temp_dir() / "cut.png").has_value());
+        expect(window.save_png(pictures / "cut.png").has_value());
         project.detach(window.runtime());
     };
 

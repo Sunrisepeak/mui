@@ -104,7 +104,8 @@ struct Window {
     [[nodiscard]] std::uint64_t picture() {
         const auto pixels = headless.pixels();
         mlibs::hash::Fnv1a hash;
-        for (int y = 0; y < pixels.height(); ++y) hash.bytes(std::as_bytes(std::span(pixels.row(y), static_cast<std::size_t>(pixels.width()))));
+        // (Under the bar: its arrows say what this window's person may take back, their own table of motions too.)
+        for (int y = static_cast<int>(headless.bounds("workbench.bar").bottom()); y < pixels.height(); ++y) hash.bytes(std::as_bytes(std::span(pixels.row(y), static_cast<std::size_t>(pixels.width()))));
         return hash.value();
     }
 

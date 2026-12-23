@@ -5,6 +5,7 @@
 module mrender.rhi.webgl.api:page;
 
 import std;
+import mlibs.rhi;
 
 namespace mrender::rhi::webgl::page {
 
@@ -25,8 +26,6 @@ struct Context {
 [[nodiscard]] std::expected<Context, std::string> open(std::string_view selector);
 void close();
 
-enum class Kind : std::uint32_t { buffer, texture, sampler, graphics, compute };
-
 // Each false: the page failed (error() says why).
 bool buffer(std::uint32_t id, std::uint32_t size, std::uint32_t usage);
 bool texture(std::uint32_t id, std::uint32_t format, std::uint32_t width, std::uint32_t height, std::uint32_t samples, std::uint32_t levels);
@@ -35,7 +34,7 @@ bool sampler(std::uint32_t id, std::uint32_t min, std::uint32_t mag, std::uint32
 // `words`: the pipeline's (rhi::wire::encode); the code ESSL.
 bool graphics(std::uint32_t id, std::span<const std::uint32_t> words, std::span<const std::byte> vs, std::span<const std::byte> fs,
               std::string_view label);
-void destroy(Kind kind, std::uint32_t id);
+void destroy(mlibs::rhi::wire::Kind kind, std::uint32_t id);
 // rhi's wire words of a validated list.
 bool run(std::span<const std::uint32_t> words);
 bool read(std::uint32_t texture, std::uint32_t x, std::uint32_t y, std::uint32_t width, std::uint32_t height, std::span<std::byte> out);

@@ -435,11 +435,8 @@ protected:
         };
         std::array<SDL_GPUColorTargetDescription, max_color_targets> targets{};
         targets[0] = described(d.target, d.blend);
-        GraphicsPipelineInfo described_info{counts(*d.vertex), counts(*d.fragment), static_cast<std::uint32_t>(d.vertex_buffers.size()), d.target, d.depth_target, d.samples, {}, 0};
-        for (const MoreTarget& another : d.more_targets) {
-            targets[1 + described_info.more] = described(another.format, another.blend);
-            described_info.more_targets[described_info.more++] = another.format;
-        }
+        const GraphicsPipelineInfo described_info = info_of(d);
+        for (std::uint32_t index = 0; index < described_info.more; ++index) targets[1 + index] = described(d.more_targets[index].format, d.more_targets[index].blend);
 
         SDL_GPUGraphicsPipelineCreateInfo info{};
         info.vertex_shader = *vs;

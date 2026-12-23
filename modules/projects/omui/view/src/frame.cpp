@@ -77,6 +77,8 @@ FrameOutput Runtime::frame(const FrameInput& input) {
         d.last_failure.clear();
     }
     if (!d.dirty_taken) d.dirty = dirty_none;  // no bounds stage (H0): nothing waits for the changes
+    // Who may have opened a dialog held for their act and this frame, which shows what it did: a later one is not theirs.
+    d.modal_asker.reset();
     for (const mlibs::pipeline::StageTime& st : d.frames->timings()) {
         double* into = st.name == "timers" ? &t.timers
                      : st.name == "input" ? &t.input
@@ -320,7 +322,10 @@ void Runtime::Impl::run_timers() {
     std::ranges::sort(due, [](const Timer& a, const Timer& b) { return a.due != b.due ? a.due < b.due : a.token < b.token; });
     for (Timer& x : due) {
         timer_asker = x.asker;
-        batch([&] { x.fn(); });
+        batch([&] {
+            if (x.asker) note_opener();  // what it opens is whose it is
+            x.fn();
+        });
         timer_asker.reset();
     }
 }
@@ -439,6 +444,9 @@ void Runtime::Impl::trap_focus() {
         modal_focus.pop_back();
         if (ParticipantInput* whose = owner_of(held.whose); whose && alive(held.before))
             as_owner(*whose, [&] { set_focus(held.before, whose->focus_visible); });
+        // The person who moved into another's dialog with a key goes back to where they were.
+        if (alive(held.persons_before) && (!alive(system_input.focus) || (alive(held.modal) && contains(held.modal, system_input.focus))))
+            as_owner(system_input, [&] { set_focus(held.persons_before, system_input.focus_visible); });
         // Nobody's is left in what is closed: where nothing was focused before, nothing is.
         const auto leave = [&](ParticipantInput& one) {
             if (alive(held.modal) && alive(one.focus) && contains(held.modal, one.focus)) as_owner(one, [&] { set_focus({}, false); });

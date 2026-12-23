@@ -25,6 +25,8 @@ public:
     [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
     [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
     ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    // The spans a gesture holds (S-14): the one pressed and those that move with it.
+    [[nodiscard]] std::vector<std::string> held_items() const;
 
     ActResult select(ActContext& ctx, const Value& items);
     ActResult move_spans(ActContext& ctx, const MoveSpansArgs& args);
@@ -50,7 +52,7 @@ private:
         bool splits = false, removes = false, closes = false;
     };
 
-    [[nodiscard]] lanes::View view() const noexcept { return {props.start, props.zoom, props.time}; }
+    [[nodiscard]] lanes::View view() const noexcept { return lanes::in_range({props.start, props.zoom, props.time}); }
     void read();
     void read_others();
     void changed();
@@ -63,6 +65,9 @@ private:
     [[nodiscard]] spec::SemanticNode item_node(std::string_view path, std::size_t span) const;
     // Spans moved as a gesture or an action leaves them.
     ActResult tell_moved(const lanes::Gesture& done);
+    ActResult move(std::span<const std::size_t> spans, double by, const std::string& row);
+    ActResult cut(std::span<const std::size_t> spans, double at);
+    ActResult take(std::span<const std::size_t> spans, bool closing);
     ActResult tell_edge(lanes::Grip grip, bool stretch, std::size_t span, double time);
 
     lanes::Model                model_;

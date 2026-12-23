@@ -792,6 +792,15 @@ static UTest cases{"ui.base.more", [] {
         expect(drop("d", "c", "into") != 0 && said.empty()) << "it is not dragged";
         expect(drop("a", "a1", "after") != 0) << "into itself";
         expect(drop("a", "c", "under") != 0 && drop("a", "", "before") != 0) << "no such place";
+        // What a row's own flags keep the hand from, a request is kept from too.
+        expect(drop("b", "a1", "into") != 0 && said.empty()) << "a1 takes nothing into it";
+        rows.set(Value(Value::List{row("a", "", true, true), row("b", "", true, false), row("e", "", true, true).set("beside", false)}));
+        h.settle();
+        expect(drop("b", "e", "before") != 0 && drop("b", "e", "after") != 0 && said.empty()) << "nothing goes beside e";
+        expect(drop("b", "e", "into") == 0 && said == Said{"b into e"}) << std::format("{}", said);
+        rows.set(Value(Value::List{row("a", "", true, true), row("a1", "a", true, false), row("a2", "a", true, false), row("b", "", true, false),
+                                   row("c", "", true, true), row("d", "", false, false)}));
+        h.settle();
         expect(items(h, "main/moved")[0].value.get("draggable") != nullptr) << "a reader is told what drags";
     };
 
@@ -851,6 +860,13 @@ static UTest cases{"ui.base.more", [] {
         h.key(Key::space);
         h.step();
         expect(chosen.peek().size() == 2) << std::format("{} chosen", chosen.peek().size());
+        // An agent's toggle names its row: the person's cursor stays where their keys left it.
+        const std::vector<std::string> before = chosen.peek();
+        const std::string other = std::ranges::contains(before, std::string("linus")) ? "ada" : "linus";
+        expect(act(h, "main/people/" + other, "toggle") == 0 && chosen.peek().size() == 3);
+        h.key(Key::space);
+        h.step();
+        expect(chosen.peek().size() == 2 && std::ranges::contains(chosen.peek(), other)) << "Space took the person's row out, not the agent's";
     };
 
     "data grid: once rows have gone under its header, the header casts a small shadow; at the top, none (B6)"_test = [] {

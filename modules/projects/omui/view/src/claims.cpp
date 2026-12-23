@@ -54,9 +54,9 @@ std::optional<meng::agent::Claim> Runtime::claim_over(NodeId node, std::string_v
     return impl_->held_claims.over(path(node), actor, impl_->now().count());
 }
 
-std::optional<Envelope> Runtime::Impl::held_by_claim(const Invocation& call, Effect effect, NodeId node, std::string_view what) const {
+std::optional<Envelope> Runtime::Impl::held_by_claim(const Invocation& call, Effect effect, std::string_view path, std::string_view what) const {
     if (effect == Effect::read || replaying != 0 || person(call.actor) || held_claims.empty()) return std::nullopt;
-    const auto held = self.claim_over(node, call.actor.text());
+    const auto held = held_claims.over(path, call.actor.text(), now().count());
     if (!held) return std::nullopt;
     const double left = std::max(0.0, held->until - now().count());
     Envelope env;

@@ -102,6 +102,9 @@ public:
     // A request as the person sends it: decided and recorded as an agent's. After a change, the signals below are
     // read again.
     Reply ask(std::string_view request);
+    // The same asked as another participant — a palette command an agent ran: decided by its own level and role, and
+    // recorded as its own, never as the person's.
+    Reply ask_as(const openas::Actor& by, std::string_view request);
     // A reading for a view, asked each time the view is made: as `ask`; where the answer comes later — a subject on another
     // machine — the last one it gave, and the view, which follows `answered`, is made again with the new one when it comes.
     Reply look(std::string_view request);
@@ -337,6 +340,7 @@ public:
     [[nodiscard]] omui::Element plugin_view(const Area& area);
 
 private:
+    Reply asked(meng::agent::SubjectSession& session, std::string_view request);
     [[nodiscard]] omui::Element plugin_element(const Area& area);
     // `only`: the subjects whose states are read again, the others as they were read last (none: every one).
     void read_again(std::string_view operation, const std::set<std::string, std::less<>>* only);

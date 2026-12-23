@@ -17,18 +17,22 @@ struct Placed {
 };
 
 // Each row's keys sorted again after their times changed, a key that moved after one that did not at the same
-// time; the chosen keys' addresses as they are now.
-Moved settle(Rows rows, const std::vector<std::vector<bool>>& chosen) {
+// time; the followed keys' addresses as they are now.
+Moved settle(Rows rows, const std::vector<std::vector<bool>>& moved, const std::vector<std::vector<bool>>& followed) {
     Moved out;
     for (std::size_t index = 0; index < rows.size(); ++index) {
         Row& row = rows[index];
-        std::vector<std::pair<Key, bool>> keys;
-        for (std::size_t key = 0; key < row.keys.size(); ++key) keys.emplace_back(std::move(row.keys[key]), chosen[index][key]);
-        std::ranges::stable_sort(keys, [](const auto& a, const auto& b) { return a.first.at < b.first.at || (a.first.at == b.first.at && !a.second && b.second); });
+        struct Placed {
+            Key  key;
+            bool moved, followed;
+        };
+        std::vector<Placed> keys;
+        for (std::size_t key = 0; key < row.keys.size(); ++key) keys.push_back({std::move(row.keys[key]), moved[index][key], followed[index][key]});
+        std::ranges::stable_sort(keys, [](const Placed& a, const Placed& b) { return a.key.at < b.key.at || (a.key.at == b.key.at && !a.moved && b.moved); });
         row.keys.clear();
         for (std::size_t key = 0; key < keys.size(); ++key) {
-            if (keys[key].second) out.chosen.push_back({row.id, key});
-            row.keys.push_back(std::move(keys[key].first));
+            if (keys[key].followed) out.chosen.push_back({row.id, key});
+            row.keys.push_back(std::move(keys[key].key));
         }
     }
     out.rows = std::move(rows);
@@ -145,7 +149,16 @@ Moved moved(const Rows& rows, std::span<const Address> chosen, double by) {
     for (std::size_t index = 0; index < out.size(); ++index)
         for (std::size_t key = 0; key < out[index].keys.size(); ++key)
             if (marked[index][key]) out[index].keys[key].at += by;
-    return settle(std::move(out), marked);
+    return settle(std::move(out), marked, marked);
+}
+
+Moved moved_alone(const Rows& rows, const Address& key, double by, std::span<const Address> followed) {
+    const auto marked = marks(rows, std::span(&key, 1));
+    Rows out = rows;
+    for (std::size_t index = 0; index < out.size(); ++index)
+        for (std::size_t at = 0; at < out[index].keys.size(); ++at)
+            if (marked[index][at]) out[index].keys[at].at = std::max(0.0, out[index].keys[at].at + by);
+    return settle(std::move(out), marked, marks(rows, followed));
 }
 
 Moved scaled(const Rows& rows, std::span<const Address> chosen, double factor, double about) {
@@ -154,7 +167,7 @@ Moved scaled(const Rows& rows, std::span<const Address> chosen, double factor, d
     for (std::size_t index = 0; index < out.size(); ++index)
         for (std::size_t key = 0; key < out[index].keys.size(); ++key)
             if (marked[index][key]) out[index].keys[key].at = std::max(0.0, about + (out[index].keys[key].at - about) * factor);
-    return settle(std::move(out), marked);
+    return settle(std::move(out), marked, marked);
 }
 
 std::vector<Address> within(const Rows& rows, double from, double to, std::size_t first, std::size_t last) {

@@ -573,6 +573,8 @@ struct EventContext {
     Point     local;          // pointer position in the node's coordinates
     bool      handled = false;
     bool      stopped = false;
+    // Whose input this is (openas): what a component acts on their behalf as. Null for an event no one gave.
+    const Actor* actor = nullptr;
 
     void stop() noexcept { stopped = handled = true; }
     void emit(std::string_view event, const Value& args = {}) { services.emit(node, event, args); }
@@ -738,6 +740,9 @@ struct ComponentType {
     // Without it the items are read each time the semantic tree is.
     std::uint64_t (*items_revision)(const void*) = nullptr;
     bool (*reveal)(void*, std::string_view key) = nullptr;
+    // The keys of the items a gesture holds (S-14): what a drag of one clip, row or key leaves to others. None: it
+    // cannot say which, or holds none, and what is held is the component whole.
+    std::vector<std::string> (*held_items)(const void*) = nullptr;
     // A virtualising component whose items need not become nodes to be acted
     // on (a canvas's thousands): one item's semantics by key, stated or not,
     // and its actions, performed by the component.
@@ -790,6 +795,8 @@ template <class C>
             x.act_item = [](void* p, ActContext& ctx, std::string_view key, std::string_view a) { return static_cast<C*>(p)->act_item(ctx, key, a); };
         if constexpr (requires(C& c, std::string_view k) { { c.reveal(k) } -> std::same_as<bool>; })
             x.reveal = [](void* p, std::string_view key) { return static_cast<C*>(p)->reveal(key); };
+        if constexpr (requires(const C& c) { { c.held_items() } -> std::same_as<std::vector<std::string>>; })
+            x.held_items = [](const void* p) { return static_cast<const C*>(p)->held_items(); };
         if constexpr (requires(C& c) { c.laid_out(); })
             x.laid_out = [](void* p) { static_cast<C*>(p)->laid_out(); };
         if constexpr (requires(C& c, hanim::seconds t) { c.retimed(t); })

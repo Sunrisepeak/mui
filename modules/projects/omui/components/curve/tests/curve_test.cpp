@@ -129,6 +129,19 @@ bool within(double a, double b, double tolerance = 1e-9) { return std::abs(a - b
 }  // namespace
 
 UTest cases{"ui.curve", [] {
+    "a view no curve can be drawn in is brought into one, and the frame ends"_test = [] {
+        for (const auto& [low, high] : {std::pair{0.0, std::numeric_limits<double>::infinity()}, std::pair{1e20, 2e20}, std::pair{1e17, 1e17 + 64},
+                                       std::pair{std::numeric_limits<double>::quiet_NaN(), 1.0}}) {
+            Editor e;
+            auto& editor = *e.h.runtime().component<CurveEditor>(e.h.runtime().find("main"));
+            editor.props.x_min = low, editor.props.x_max = high, editor.props.y_min = low, editor.props.y_max = high;
+            e.h.runtime().invalidate_paint(e.h.runtime().find("main"));
+            e.h.step();
+            (void)e.h.pixels();
+            expect(e.h.tree().node("main").has_value());
+        }
+    };
+
 
     "the model: curves read and written to the very same value, problems said with their place"_test = [] {
         const auto read = curve::read(curves());

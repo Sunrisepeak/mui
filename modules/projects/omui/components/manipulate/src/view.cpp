@@ -421,6 +421,10 @@ void Manipulator::semantics(SemanticsContext&, spec::SemanticNode& node) const {
     if (props.disabled) node.states.set(State::disabled, true);
 }
 
+std::vector<std::string> Manipulator::held_items() const {
+    return gesture_.active && gesture_.what != What::marquee ? gesture_.moving : std::vector<std::string>{};
+}
+
 std::optional<spec::SemanticNode> Manipulator::virtual_item(std::string_view path, std::string_view key) const {
     const mp::Item* item = find(key);
     if (!item) return std::nullopt;

@@ -319,6 +319,18 @@ UTest cases{"ui.graph", [] {
         }
     };
 
+    "a view no graph can be drawn in is brought into one, and the frame ends"_test = [] {
+        for (const auto& [x, y, zoom] : {std::tuple{1e20, 0.0, 1.0}, std::tuple{0.0, std::numeric_limits<double>::infinity(), 1.0}, std::tuple{5.0, 5.0, 1e300},
+                                        std::tuple{std::numeric_limits<double>::quiet_NaN(), 0.0, 1.0}}) {
+            Editor e;
+            e.editor().props.x = x, e.editor().props.y = y, e.editor().props.zoom = zoom;
+            e.editor().changed();
+            e.h.step();
+            (void)e.pixels();
+            expect(e.h.tree().node("main").has_value());
+        }
+    };
+
     "pinned: the grid, four nodes and their ports, three edges, the chosen one"_test = [] {
         Editor e;
         expect(e.act("select", Value{}.set("item", "edge.e2")));

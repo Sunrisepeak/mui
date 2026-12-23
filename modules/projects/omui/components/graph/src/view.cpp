@@ -76,11 +76,19 @@ Size GraphEditor::measure(MeasureContext&, std::optional<float> width, std::opti
 // While the application gives no view and nobody has taken hold of it, every node is shown, no larger than life; the
 // first press, wheel, key or move of the view leaves it in `x`, `y` and `zoom` from then on.
 world::Camera GraphEditor::camera() const noexcept {
-    const world::Camera given{.x = props.x, .y = props.y, .zoom = props.zoom > 1e-6 && std::isfinite(props.zoom) ? props.zoom : 1.0};
-    if (held_ || props.x != 0 || props.y != 0 || props.zoom != 1) return given;
+    // Whatever was given (or a graph's far places fit to), a view a frame can be drawn of.
+    const auto in_range = [](world::Camera camera) {
+        constexpr double far = 1e9, closest = 1e3, farthest = 1e-3;
+        camera.x = std::isfinite(camera.x) ? std::clamp(camera.x, -far, far) : 0.0;
+        camera.y = std::isfinite(camera.y) ? std::clamp(camera.y, -far, far) : 0.0;
+        camera.zoom = camera.zoom > 1e-6 && std::isfinite(camera.zoom) ? std::clamp(camera.zoom, farthest, closest) : 1.0;
+        return camera;
+    };
+    const world::Camera given{.x = props.x, .y = props.y, .zoom = props.zoom};
+    if (held_ || props.x != 0 || props.y != 0 || props.zoom != 1) return in_range(given);
     const graph::Bounds bounds = extent();
-    if (bounds.empty() || drawn_.empty()) return given;
-    return world::Camera::fit({bounds.low.x, bounds.low.y, bounds.high.x - bounds.low.x, bounds.high.y - bounds.low.y}, drawn_, 32, 0.05, 1);
+    if (bounds.empty() || drawn_.empty()) return in_range(given);
+    return in_range(world::Camera::fit({bounds.low.x, bounds.low.y, bounds.high.x - bounds.low.x, bounds.high.y - bounds.low.y}, drawn_, 32, 0.05, 1));
 }
 Point GraphEditor::screen_of(Vec at) const noexcept { return camera().to_screen(at.x, at.y, drawn_); }
 Vec GraphEditor::graph_at(Point screen) const noexcept {

@@ -7,6 +7,7 @@ import std;
 import meng.agent;
 import mlibs.json;
 import mlibs.quote;
+import omui.core;
 import omui.ui.base;
 import omui.ui.palette;
 
@@ -35,18 +36,18 @@ constexpr std::string_view default_keys = R"json({"$format":"keymap@1","keymap":
 void make_commands(Studio& studio) {
     auto& set = omui::palette::command_set(studio.command_set());
     set = {};
-    // A catalog's operation: the request it is, asked as the person.
+    // A catalog's operation: the request it is, asked as whoever ran the command.
     const omui::palette::Runner asks = [&studio](const omui::palette::Call& call) -> omui::palette::Outcome {
         omui::Value request = call.args.map() ? call.args : omui::Value(omui::Value::Map{});
         request.set("op", call.operation);
         if (!call.answer.empty()) request.set("answer", call.answer);
-        const Studio::Reply reply = studio.ask(request.json());
+        const Studio::Reply reply = call.actor.kind == "person" ? studio.ask(request.json()) : studio.ask_as(omui::to_openas(call.actor), request.json());
         auto data = omui::parse_json(reply.data.empty() ? std::string_view("null") : std::string_view(reply.data));
         return {.ok = reply.done, .text = reply.done ? std::string() : reply.text, .data = data ? std::move(*data) : omui::Value{}};
     };
     const auto own = [&](std::string_view name, std::function<Studio::Reply()> run) {
         omui::palette::Command command{.id = std::format("window.{}", name), .source = "window", .operation = std::format("window.{}", name), .title = words(std::format("command.{}", name)),
-                                       .keywords = {}, .params = {}, .effect = omui::Effect::reversible, .person = false};
+                                       .keywords = {}, .params = {}, .effect = omui::Effect::reversible, .person = true};  // what they select, their history, their window
         set.add(std::move(command), [run = std::move(run)](const omui::palette::Call&) -> omui::palette::Outcome {
             const Studio::Reply reply = run();
             return {.ok = reply.done, .text = reply.text, .data = {}};

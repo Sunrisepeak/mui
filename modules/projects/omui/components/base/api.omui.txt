@@ -441,6 +441,7 @@ namespace omui {
     [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
     [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
     ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    [[nodiscard]] std::vector<std::string> held_items() const;
     ActResult set_value(ActContext& ctx, const Value& value);
     ActResult set_selected(ActContext& ctx, const Value& keys);
     ActResult set_expanded(ActContext& ctx, const SetExpandedArgs& args);
@@ -2185,6 +2186,7 @@ namespace omui::palette {
     std::string source, operation;
     Value args;
     std::string answer;
+    Actor actor;
   };
   struct Outcome {
     bool ok = true;
@@ -2199,7 +2201,7 @@ namespace omui::palette {
     [[nodiscard]] const std::vector<Command>& commands() const noexcept;
     [[nodiscard]] const Command* find(std::string_view id) const noexcept;
     [[nodiscard]] std::vector<const Command*> match(std::string_view words) const;
-    [[nodiscard]] Outcome run(const Command& command, const Value& args, std::string_view answer) const;
+    [[nodiscard]] Outcome run(const Command& command, const Value& args, std::string_view answer, const Actor& by) const;
   };
   [[nodiscard]] CommandSet& command_set(std::string_view name);
   [[nodiscard]] std::expected<Value, std::string> read_argument(const Param& param, std::string_view text);

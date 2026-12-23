@@ -241,6 +241,7 @@ void Runtime::Impl::reveal(NodeId id, bool at_start, std::optional<Rect> part) {
     for (NodeId c = at(id).parent; alive(c); c = at(c).parent) {
         Node& sc = at(c);
         if (!sc.type->scroll_offset || !sc.type->act) continue;
+        if (const Actor* who = asker(); who && pressing_inside(c, *who)) continue;  // another drags in it: it stays
         const Point off = sc.type->scroll_offset(sc.instance);
         const Rect view = sc.bounds;
         float x = off.x, y = off.y;
@@ -312,18 +313,12 @@ Envelope Runtime::Impl::perform(NodeId id, std::string_view action, const Invoca
             return stop(std::move(env));
         }
     if (a && a->person && call.remote) return stop(person_only(std::format("{} on '{}'", action, where)));
-    // One control, one participant (S-14, D-419): an agent's change waits for whoever operates it, refused, not queued.
-    if (effect != Effect::read && replaying == 0 && (call.remote || call.actor.kind == "agent"))
-        if (const auto hold = held_against(id, call.actor, takes_input(id))) {
-            const Actor& by = hold->by->actor;
-            const std::string holder = by.kind == "person" ? std::string("a person") : by.kind + ":" + by.name;
-            env.error(spec::error_code::conflict, std::format("{} is {} '{}' now: try again in {:.1f} s (S-14)", holder, hold->doing, where, hold->retry_after),
-                      Value{}.set("retry_after", hold->retry_after).set("holder", by.kind + ":" + by.name))
-                .result(spec::exit_code::failure);
-            return stop(std::move(env));
-        }
-    if (auto held = held_by_person(call, effect, std::format("{} on '{}'", action, where))) return stop(std::move(*held));
-    if (auto held = held_by_claim(call, effect, id, std::format("{} on '{}'", action, where))) return stop(std::move(*held));
+    if (auto kept = kept_from(id, {}, effect, call, std::format("{} on '{}'", action, where))) return stop(std::move(*kept));
+    // Scrolling what holds another's drag would move it from under their hand.
+    if (const NodeId scrolled = action == "scroll_into_view" ? at(id).parent
+                                : at(id).type->scroll_offset && (action == "scroll_to" || action == "scroll_by") ? id
+                                                                                                                : NodeId{})
+        if (auto kept = kept_in_place(scrolled, call, std::format("{} on '{}'", action, where))) return stop(std::move(*kept));
     // Over the bus, an action is decided by the verb it invokes, or by its own name (S-11).
     const openas::Decision clear = clearance(a && !a->verb.empty() ? std::string_view(a->verb) : action, effect, a && a->person, call);
     if (clear == openas::Decision::refuse) return stop(above_cap(std::format("{} on '{}' ({})", action, where, spec::name(effect)), call));
@@ -423,6 +418,50 @@ Envelope Runtime::Impl::perform(NodeId id, std::string_view action, const Invoca
     return env;
 }
 
+const Runtime::Impl::ParticipantInput* Runtime::Impl::pressing_inside(NodeId node, const Actor& asker) const {
+    const auto meets = [&](const ParticipantInput& one) {
+        const NodeId held = alive(one.capture) ? one.capture : one.pressed;
+        return one.held && !same_participant(one.actor, asker) && alive(held) && contains(node, held);
+    };
+    if (meets(system_input)) return &system_input;
+    for (const auto& one : others)
+        if (meets(*one)) return one.get();
+    return nullptr;
+}
+
+std::optional<Envelope> Runtime::Impl::kept_in_place(NodeId from, const Invocation& call, std::string_view what) const {
+    if (replaying != 0 || !(call.remote || call.actor.kind == "agent")) return std::nullopt;
+    for (NodeId c = from; alive(c) && c != root; c = at(c).parent) {
+        if (!at(c).type->scroll_offset) continue;
+        if (const ParticipantInput* one = pressing_inside(c, call.actor)) {
+            const std::string holder = one->actor.kind == "person" ? std::string("a person") : one->actor.kind + ":" + one->actor.name;
+            Envelope env;
+            env.error(spec::error_code::conflict, std::format("{} drags in '{}' now: {} would move it from under their hand; try again in 0.5 s (S-14)", holder, self.path(c), what),
+                      Value{}.set("retry_after", 0.5).set("holder", one->actor.kind + ":" + one->actor.name))
+                .result(spec::exit_code::failure);
+            return env;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<Envelope> Runtime::Impl::kept_from(NodeId id, std::string_view item, Effect effect, const Invocation& call, std::string_view what) const {
+    const std::string where = item.empty() ? self.path(id) : std::format("{}/{}", self.path(id), item);
+    // One control, one participant: an agent's change waits for whoever operates it, refused, not queued.
+    if (effect != Effect::read && replaying == 0 && (call.remote || call.actor.kind == "agent"))
+        if (const auto hold = held_against(id, call.actor, takes_input(id), item)) {
+            const Actor& by = hold->by->actor;
+            const std::string holder = by.kind == "person" ? std::string("a person") : by.kind + ":" + by.name;
+            Envelope env;
+            env.error(spec::error_code::conflict, std::format("{} is {} '{}' now: try again in {:.1f} s (S-14)", holder, hold->doing, where, hold->retry_after),
+                      Value{}.set("retry_after", hold->retry_after).set("holder", by.kind + ":" + by.name))
+                .result(spec::exit_code::failure);
+            return env;
+        }
+    if (auto held = held_by_person(call, effect, what)) return held;
+    return held_by_claim(call, effect, where, what);
+}
+
 Envelope Runtime::act(NodeId node, std::string_view action, const Invocation& given) {
     Impl& d = *impl_;
     Invocation copy;
@@ -482,7 +521,24 @@ Envelope Runtime::Impl::perform_item(NodeId holder, std::string_view key, std::s
     }
     effect = a->effect;
     if (out) out->effect = effect;
+    if (at(holder).state.removing) {
+        env.error(spec::error_code::refused, std::format("'{}' is being removed (spec S-4)", where)).result(spec::exit_code::failure);
+        return stop(std::move(env));
+    }
+    if (effect != Effect::read && replaying == 0 && (at(holder).state.disabled || item->states.has(State::disabled))) {
+        env.error(spec::error_code::refused, std::format("'{}' is disabled", where)).result(spec::exit_code::failure);
+        return stop(std::move(env));
+    }
+    if (auto it = at(holder).props.find("readonly"); it != at(holder).props.end() && effect != Effect::read)
+        if (auto why = readonly_of(&it->second)) {
+            env.error(spec::error_code::refused, why->empty() ? std::format("'{}' is read-only", where) : std::format("'{}' is read-only: {}", where, *why))
+                .result(spec::exit_code::failure);
+            return stop(std::move(env));
+        }
     if (a->person && call.remote) return stop(person_only(std::format("{} on '{}'", action, where)));
+    if (auto kept = kept_from(holder, key, effect, call, std::format("{} on '{}'", action, where))) return stop(std::move(*kept));
+    if (action == "scroll_into_view")
+        if (auto kept = kept_in_place(holder, call, std::format("{} on '{}'", action, where))) return stop(std::move(*kept));
     const openas::Decision clear = clearance(!a->verb.empty() ? std::string_view(a->verb) : action, a->effect, a->person, call);
     if (clear == openas::Decision::refuse) return stop(above_cap(std::format("{} on '{}' ({})", action, where, spec::name(a->effect)), call));
     if (transaction && !replaying && spec::requires_answer(effect))

@@ -230,6 +230,35 @@ UTest cases{"ui.timeline.dope", [] {
         expect(eq(s.chosen().size(), std::size_t{5}));
     };
 
+    "an agent's action on a key leaves what the person chose, which follows its own keys"_test = [] {
+        Sheet s;
+        s.h.step({pointer(s.of("opacity.k1"), PointerKind::down), pointer(s.of("opacity.k1"), PointerKind::up)});
+        expect(eq(s.chosen(), std::vector<std::string>{"opacity.k1"}));
+        expect(s.act("main/x.k0", "increment"));
+        expect(close_to(s.at("x", 0), 0.5 + 1.0 / 30) && eq(s.chosen(), std::vector<std::string>{"opacity.k1"})) << "it moves the key it names";
+        expect(!s.act("main/bg.k0", "nudge")) << "a locked row";
+        expect(!s.act("main/x.k1", "set_value", Value{}.set("value", "soon")));
+        expect(eq(s.chosen(), std::vector<std::string>{"opacity.k1"})) << "a refusal changes nothing chosen";
+        // Moved past the person's key: theirs is still chosen, at the place it has now.
+        expect(s.act("main/opacity.k0", "set_value", Value{}.set("value", 1.0)));
+        expect(close_to(s.at("opacity", 0), 0.5) && close_to(s.at("opacity", 1), 1.0)) << std::format("{} {}", s.at("opacity", 0), s.at("opacity", 1));
+        expect(eq(s.chosen(), std::vector<std::string>{"opacity.k0"}));
+        expect(s.act("undo") && eq(s.chosen(), std::vector<std::string>{"opacity.k1"}) && close_to(s.at("opacity", 0), 0.0));
+    };
+
+    "a view and a rate no sheet can draw are brought into theirs"_test = [] {
+        Sheet s;
+        const NodeId main = s.h.runtime().find("main");
+        s.h.runtime().set(main, "start", Value(-std::numeric_limits<double>::infinity()));
+        s.h.runtime().set(main, "end", Value(std::numeric_limits<double>::infinity()));
+        s.h.runtime().set(main, "rate", Value(1e300));
+        (void)s.pixels();  // drawn: a frame that ends
+        s.h.runtime().set(main, "start", Value(1e300));
+        s.h.runtime().set(main, "end", Value(2e300));
+        (void)s.pixels();
+        expect(s.node("main").has_value());
+    };
+
     "a screen reader reads every key as a slider of its time, steps it a frame and sets it; a locked key is read only"_test = [] {
         Sheet s;
         const auto item = s.node("main/opacity.k1");

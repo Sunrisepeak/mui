@@ -496,6 +496,7 @@ struct Runtime::Impl {
         NodeId                       modal;
         NodeId                       before;
         std::shared_ptr<const Asker> whose;
+        NodeId                       persons_before = {};  // where the person was, who moved into another's with a key
     };
     std::vector<Trapped> modal_focus;
     // The participant who last did what may have opened one (an action, a press or a key of its own); none: the person.
@@ -546,6 +547,7 @@ struct Runtime::Impl {
         std::vector<NodeId> hover_chain;  // the hovered node and its ancestors
         NodeId        focus;
         bool          focus_visible = false;
+        Key           swallowed = Key::unknown;  // the key that only moved into another's dialog: nothing until it is up
         TextSelection selection;
         std::vector<std::pair<NodeId, std::pair<std::size_t, std::size_t>>> selected;
         NodeId        typed;  // the node it last typed into, and when
@@ -587,6 +589,11 @@ struct Runtime::Impl {
     void as_participant(ParticipantInput& who, mlibs::memory::FunctionRef<void()> run);  // as its own input would be handled
     void unpress();                            // the dispatching participant's press let go
     [[nodiscard]] NodeId keyed_to() const;     // where its keys and text go
+    // The dialog in front that another participant opened, while the person's focus is still behind it (D-419).
+    [[nodiscard]] NodeId anothers_dialog() const;
+    // Their keys do not answer it unasked, nor press what is behind it: whether the event was kept for that.
+    [[nodiscard]] bool before_anothers_dialog(const InputEvent& e);
+    void enter_dialog(NodeId modal);  // the focus moved into it: to its first control that takes nothing back
     void blur_everywhere(NodeId id);           // whoever focuses it (disabled)
     [[nodiscard]] bool moves_anothers(NodeId id) const;  // scrolling to it would move what another holds
     [[nodiscard]] Value heard(Value args) const;  // a handler's arguments: `virtual` where the devices are
@@ -621,20 +628,30 @@ struct Runtime::Impl {
     [[nodiscard]] NodeId control_of(NodeId id) const;
     [[nodiscard]] bool shown_whole(NodeId id) const;  // it and everything it is in
     // A hold of someone else than `asker` that `target` meets: itself, around it, or (`around`) inside it.
-    [[nodiscard]] std::optional<Hold> held_against(NodeId target, const Actor& asker, bool around) const;
+    [[nodiscard]] std::optional<Hold> held_against(NodeId target, const Actor& asker, bool around, std::string_view item = {}) const;
     // Whether an event of the dispatching participant's may reach `node` (bubbling stops at another's hold).
     [[nodiscard]] bool blocked(NodeId node, bool pointer) const;
     // Before the dispatching participant's input takes effect on `target`: a person takes over an agent's hold;
     // another's otherwise refuses it (told, journalled). Whether it goes on.
     [[nodiscard]] bool contest(NodeId target, bool around);
-    void take_over_from(ParticipantInput& holder);
+    // `person` takes what `holder` holds: its gesture cancelled, so that what it changed is put back, and it is told.
+    void take_over_from(ParticipantInput& holder, const Actor& person);
     void notice(InputNotice notice);
     std::deque<InputNotice> notices;  // the latest few, until asked for
     // While the person has taken over (S-14): an agent's (or any remote)
     // change refused, `conflict` without retry_after; reading stays open.
     [[nodiscard]] std::optional<Envelope> held_by_person(const Invocation& call, Effect effect, std::string_view what) const;
     // An agent's change to a node another holds (D-160): refused, `conflict`, with the claim.
-    [[nodiscard]] std::optional<Envelope> held_by_claim(const Invocation& call, Effect effect, NodeId node, std::string_view what) const;
+    [[nodiscard]] std::optional<Envelope> held_by_claim(const Invocation& call, Effect effect, std::string_view path, std::string_view what) const;
+    // What another keeps a change from: it is being operated (a press, a drag, typing — of one item, that item, where
+    // its component says which are held), the person has taken over, or another agent has claimed it (S-14, D-419,
+    // D-160). For a node, and for an item of `id` (`item` its key).
+    [[nodiscard]] std::optional<Envelope> kept_from(NodeId id, std::string_view item, Effect effect, const Invocation& call, std::string_view what) const;
+    [[nodiscard]] static bool same_participant(const Actor& a, const Actor& b);  // by kind and name
+    // Another than `asker` with a press inside `node`, whose place scrolling it would move under their hand.
+    [[nodiscard]] const ParticipantInput* pressing_inside(NodeId node, const Actor& asker) const;
+    // Why an agent may not scroll `from` or anything around it now: someone else drags something it holds (S-14).
+    [[nodiscard]] std::optional<Envelope> kept_in_place(NodeId from, const Invocation& call, std::string_view what) const;
     // A node gone (or going): nothing any participant focuses, captures, presses or hovers points at it.
     void forget(NodeId id);
     void unfocus(NodeId id);
@@ -1002,6 +1019,8 @@ struct Runtime::Impl {
     void   pointer_event(const PointerEvent& e);
     void   wheel_event(const WheelEvent& e);
     void   key_event(const KeyEvent& e);
+    [[nodiscard]] bool key_at(NodeId node, const KeyEvent& e);  // one node's: its component, its handlers, its bindings
+    bool   key_to(NodeId from, NodeId within, const KeyEvent& e);  // from a node up to `within`, until one takes it
     // A person asks for a context menu at `window` — each platform's gesture for it (a right
     // button, Control and a click on macOS, a touch held, the menu key or Shift+F10); `source`:
     // mouse, touch or key. The event `context` goes to the first that listens, from `target` up.

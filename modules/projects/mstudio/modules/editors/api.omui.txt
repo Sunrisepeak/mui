@@ -23,6 +23,7 @@ namespace mstudio::editors {
       std::string next;
     };
     Reply ask(std::string_view request);
+    Reply ask_as(const openas::Actor& by, std::string_view request);
     Reply look(std::string_view request);
     omui::Signal<std::uint64_t> answered = omui::signal<std::uint64_t>(0);
     [[nodiscard]] Workbench& workbench() noexcept;

@@ -35,6 +35,7 @@ struct Call {
     std::string source, operation;
     Value       args;
     std::string answer;  // "yes" for what asks
+    Actor       actor;   // who asks: a runner acts as them, never as more than them
 };
 
 struct Outcome {
@@ -60,8 +61,8 @@ public:
     [[nodiscard]] std::vector<const Command*> match(std::string_view words) const;
     // Runs a command with arguments as data: they are checked against its parameters first (a parameter missing, a
     // word outside a closed set, a value of the wrong type), so a runner is only given what fits. A command that asks
-    // and is given no "yes" does not run, and says so.
-    [[nodiscard]] Outcome run(const Command& command, const Value& args, std::string_view answer) const;
+    // and is given no "yes" does not run, and says so; a command that is the person's runs for a person alone.
+    [[nodiscard]] Outcome run(const Command& command, const Value& args, std::string_view answer, const Actor& by) const;
 
 private:
     struct Entry {

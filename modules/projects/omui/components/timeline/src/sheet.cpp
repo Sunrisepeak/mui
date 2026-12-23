@@ -6,6 +6,7 @@ import omui.core;
 import omui.view;
 import mrender.vector;
 import omui.ui.base;
+import :lanes;
 
 namespace omui {
 
@@ -68,13 +69,13 @@ Size DopeSheet::measure(MeasureContext&, std::optional<float> width, std::option
 }
 
 float DopeSheet::x_of(double seconds) const noexcept {
-    const double span = std::max(props.end - props.start, 1e-6);
-    return names_width_ + static_cast<float>((seconds - props.start) / span) * std::max(drawn_.width - names_width_, 1.0f);
+    const auto [start, end] = range();
+    return names_width_ + static_cast<float>((seconds - start) / (end - start)) * std::max(drawn_.width - names_width_, 1.0f);
 }
 
 double DopeSheet::time_at(float x) const noexcept {
-    const double span = std::max(props.end - props.start, 1e-6);
-    return props.start + static_cast<double>(x - names_width_) / std::max(drawn_.width - names_width_, 1.0f) * span;
+    const auto [start, end] = range();
+    return start + static_cast<double>(x - names_width_) / std::max(drawn_.width - names_width_, 1.0f) * (end - start);
 }
 
 std::optional<std::size_t> DopeSheet::row_at(float y) const noexcept {
@@ -104,8 +105,16 @@ std::optional<dope::Address> DopeSheet::hit(Point at) const {
     return best;
 }
 
+std::pair<double, double> DopeSheet::range() const noexcept {
+    const auto time = [](double given, double otherwise) { return std::isfinite(given) ? std::clamp(given, -lanes::time_most, lanes::time_most) : otherwise; };
+    const double start = time(props.start, 0), end = time(props.end, start + 10);
+    return {start, std::max(end, start + 1e-3)};
+}
+
+double DopeSheet::rate() const noexcept { return std::isfinite(props.rate) && props.rate > 0 ? std::min(props.rate, lanes::rate_most) : 0.0; }
+
 void DopeSheet::write_view(double start, double end) {
-    if (!(end > start)) return;
+    if (!(end > start) || !std::isfinite(start) || !std::isfinite(end)) return;
     write_start(start);
     write_end(end);
     changed();
@@ -154,19 +163,21 @@ void DopeSheet::paint(PaintContext& ctx) const {
     ctx.part({.role = "ruler", .reference = "ruler", .allocation = {0, 0, ctx.size.width, ruler}}, [&] {
         out.fill_rect({names_width_, ruler - 1, ctx.size.width - names_width_, 1}, border, mrender::PixelAlign::device);
         // The finest round step whose numbers are 56 pixels apart at least.
+        const auto [start, end] = range();
         double step = 60;
         for (const double each : {0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0})
-            if (x_of(props.start + each) - x_of(props.start) >= 56) {
+            if (x_of(start + each) - x_of(start) >= 56) {
                 step = each;
                 break;
             }
-        for (double t = std::ceil(props.start / step) * step; t <= props.end + 1e-9; t += step) {
+        while (x_of(start + step) - x_of(start) < 56) step *= 2;  // a range of days
+        for (double t = std::ceil(start / step) * step; t <= end + 1e-9; t += step) {
             const float x = x_of(t);
             out.fill_rect({std::round(x), ruler - 7, 1, 7}, muted, mrender::PixelAlign::device);
             say(std::format("{}s", std::round(t * 100) / 100), {x + 3, ruler / 2 - 2}, muted, 60);
         }
-        if (props.rate > 0 && (x_of(props.start + 1 / props.rate) - x_of(props.start)) >= 6)
-            for (double t = std::ceil(props.start * props.rate) / props.rate; t <= props.end; t += 1 / props.rate)
+        if (const double frames = rate(); frames > 0 && (x_of(start + 1 / frames) - x_of(start)) >= 6)
+            for (double t = std::ceil(start * frames) / frames; t <= end; t += 1 / frames)
                 out.fill_rect({std::round(x_of(t)), ruler - 3, 1, 3}, border, mrender::PixelAlign::device);
     });
     // The rows: a band each, its name in the header, its keys as diamonds at their times.
@@ -242,11 +253,13 @@ bool DopeSheet::on_event(EventContext& ctx, const InputEvent& e) {
         // As the wheel moves `tracks` and a canvas: a mouse's and Ctrl zoom, nearer as turned away; a trackpad's sideways goes along.
         if (wheel->precise && !wheel->mods.has(Modifier::ctrl) && !wheel->mods.has(Modifier::meta)) {
             if (std::abs(wheel->delta.x) <= std::abs(wheel->delta.y)) return false;
-            const double by = static_cast<double>(wheel->delta.x) * (props.end - props.start) / std::max(drawn_.width - names_width_, 1.0f);
-            write_view(props.start + by, props.end + by);
+            const auto [start, end] = range();
+            const double by = static_cast<double>(wheel->delta.x) * (end - start) / std::max(drawn_.width - names_width_, 1.0f);
+            write_view(start + by, end + by);
         } else {
             const double at = time_at(ctx.local.x), factor = std::exp(-static_cast<double>(wheel->delta.y) * (wheel->precise ? 0.01 : 0.0025));
-            write_view(at - (at - props.start) / factor, at + (props.end - at) / factor);
+            const auto [start, end] = range();
+            write_view(at - (at - start) / factor, at + (end - at) / factor);
         }
         ctx.handled = true;
         return true;
@@ -309,9 +322,9 @@ bool DopeSheet::on_event(EventContext& ctx, const InputEvent& e) {
             if (drag_.scaling) {
                 const double from = drag_.pressed - drag_.about;
                 drag_.factor = std::abs(from) > 1e-9 ? std::max((now - drag_.about) / from, 0.0) : 1.0;
-                if (!free && props.rate > 0) {
+                if (!free && rate() > 0) {
                     // The pressed time lands on a frame: the factor that puts it there.
-                    const double target = dope::snap(drag_.about + from * drag_.factor, props.rate);
+                    const double target = dope::snap(drag_.about + from * drag_.factor, rate());
                     drag_.factor = std::abs(from) > 1e-9 ? std::max((target - drag_.about) / from, 0.0) : 1.0;
                 }
                 auto made = dope::scaled(rows_, chosen_, drag_.factor, drag_.about);
@@ -319,7 +332,7 @@ bool DopeSheet::on_event(EventContext& ctx, const InputEvent& e) {
                 preview_chosen_ = std::move(made.chosen);
                 if (attached()) emit_changing(drag_.item, "scale_keys");
             } else {
-                drag_.by = free ? now - drag_.pressed : dope::snap(now - drag_.pressed, props.rate);
+                drag_.by = free ? now - drag_.pressed : dope::snap(now - drag_.pressed, rate());
                 auto made = dope::moved(rows_, chosen_, drag_.by);
                 preview_ = std::move(made.rows);
                 preview_chosen_ = std::move(made.chosen);
@@ -368,6 +381,13 @@ ActResult DopeSheet::edited(std::string what, dope::Moved after) {
     return ActResult::done(Value(what)).undo_by("set_rows", Value{}.set("rows", Value{}.set("rows", std::move(before)).set("selected", std::move(chosen_before))));
 }
 
+ActResult DopeSheet::move_alone(const dope::Address& key, double seconds) {
+    if (props.disabled) return ActResult::fail("the dope sheet is disabled: it shows the keys and takes no edit");
+    const auto row = std::ranges::find(rows_, key.row, &dope::Row::id);
+    if (row == rows_.end() || row->locked) return ActResult::fail(std::format("the row `{}` is locked: its keys are not moved", key.row));
+    return edited("move_keys", dope::moved_alone(rows_, key, seconds, chosen_));
+}
+
 ActResult DopeSheet::select(ActContext&, const Value& items) {
     if (!items.is_null() && !items.list()) return ActResult::fail("`select` takes a list of keys' addresses: [\"opacity.k0\", \"opacity.k2\"]");
     const Value before = addresses_value(chosen_);
@@ -412,7 +432,7 @@ ActResult DopeSheet::scale_keys(ActContext&, const ScaleKeysArgs& args) {
 ActResult DopeSheet::nudge(ActContext& ctx, const Value& frames) {
     const auto count = number_of(frames);
     if (!count) return ActResult::fail("`nudge` takes whole frames: {\"frames\": -1}");
-    return move_keys(ctx, Value(std::round(*count) / (props.rate > 0 ? props.rate : 30.0)));
+    return move_keys(ctx, Value(std::round(*count) / (rate() > 0 ? rate() : 30.0)));
 }
 
 ActResult DopeSheet::set_rows(ActContext&, const Value& given) {
@@ -428,7 +448,7 @@ ActResult DopeSheet::set_rows(ActContext&, const Value& given) {
 ActResult DopeSheet::zoom(ActContext&, const ZoomArgs& args) {
     const auto factor = number_of(args.factor), at = number_of(args.at);
     if (!factor || *factor <= 0 || !at) return ActResult::fail("`zoom` takes a factor above 0 and a time: {\"factor\": 2, \"at\": 1}");
-    const double start = props.start, end = props.end;
+    const auto [start, end] = range();
     write_view(*at - (*at - start) / *factor, *at + (end - *at) / *factor);
     return ActResult::done(Value{}.set("start", props.start).set("end", props.end)).undo_by("zoom", Value{}.set("factor", 1.0 / *factor).set("at", *at));
 }
@@ -454,7 +474,7 @@ spec::SemanticNode DopeSheet::item_node(std::string_view path, const dope::Addre
     item.role = Role::slider;
     item.name = std::format("{}, key {}", row->name.empty() ? row->id : row->name, address.key + 1);
     item.description = std::format("at {}", seconds_text(key.at));
-    item.value = Value{}.set("value", key.at).set("min", 0.0).set("max", std::max(props.end, key.at)).set("step", props.rate > 0 ? 1 / props.rate : 0.01);
+    item.value = Value{}.set("value", key.at).set("min", 0.0).set("max", std::max(range().second, key.at)).set("step", rate() > 0 ? 1 / rate() : 0.01);
     item.states.set(State::selected, std::ranges::contains(chosen_, address));
     if (props.disabled || row->locked) item.states.set(State::disabled, true);
     const Rect box = attached() ? services().bounds(this->node()) : Rect{};
@@ -474,7 +494,7 @@ void DopeSheet::semantics(SemanticsContext&, spec::SemanticNode& node) const {
     if (node.name.empty()) node.name = props.label;
     std::size_t keys = 0;
     for (const dope::Row& row : rows_) keys += row.keys.size();
-    node.description = !problem_.empty() ? problem_ : std::format("{} rows, {} keys, {} chosen; from {} to {}", rows_.size(), keys, chosen_.size(), seconds_text(props.start), seconds_text(props.end));
+    node.description = !problem_.empty() ? problem_ : std::format("{} rows, {} keys, {} chosen; from {} to {}", rows_.size(), keys, chosen_.size(), seconds_text(range().first), seconds_text(range().second));
     node.value = Value{}.set("rows", dope::write(rows_)).set("selected", addresses_value(chosen_));
     if (props.disabled) node.states.set(State::disabled, true);
 }
@@ -500,20 +520,28 @@ ActResult DopeSheet::act_item(ActContext& ctx, std::string_view key, std::string
     if (action == "select") return select(ctx, addresses_value(std::array{*address}));
     // A key's edit is taken back on the key, as the sheet's is: by the rows before it.
     if (action == "set_rows") return set_rows(ctx, ctx.args.get("rows") ? *ctx.args.get("rows") : ctx.args);
-    // A key's own edits are its alone: chosen, then moved.
+    // A key's own edits move it alone; the chosen keys, which the person's keys act on, stay the ones chosen.
     const auto row = std::ranges::find(rows_, address->row, &dope::Row::id);
     if (action == "set_value") {
         const Value* value = ctx.args.get("value");
         if (!value || !number_of(*value)) return ActResult::fail("`set_value` takes the key's time in seconds: {\"value\": 1.5}");
-        choose({*address});
-        return move_keys(ctx, Value(*number_of(*value) - row->keys[address->key].at));
+        return move_alone(*address, *number_of(*value) - row->keys[address->key].at);
     }
     if (action == "increment" || action == "decrement" || action == "nudge") {
         const Value* frames = ctx.args.get("frames");
-        choose({*address});
-        return nudge(ctx, action == "nudge" ? (frames ? *frames : Value(1)) : Value(action == "increment" ? 1 : -1));
+        const Value given = action == "nudge" ? (frames ? *frames : Value(1)) : Value(action == "increment" ? 1 : -1);
+        const auto count = number_of(given);
+        if (!count) return ActResult::fail("`nudge` takes whole frames: {\"frames\": -1}");
+        return move_alone(*address, std::round(*count) / (rate() > 0 ? rate() : 30.0));
     }
     return ActResult::fail(std::format("`{}` is no action of a key (select, increment, decrement, set_value, nudge)", action));
+}
+
+std::vector<std::string> DopeSheet::held_items() const {
+    std::vector<std::string> out;
+    if (drag_.editing)
+        for (const dope::Address& key : chosen_) out.push_back(dope::address_of(key));
+    return out;
 }
 
 void register_dope_sheet() { register_type(component_type<DopeSheet>()); }

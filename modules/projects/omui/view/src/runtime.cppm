@@ -940,6 +940,8 @@ public:
     Model& model(std::string_view name) override;
     [[nodiscard]] Signal<std::optional<Element>> outlet(std::string_view name) override;
     NodeId reveal(std::string_view path) override;
+    // Why revealing `path` for `call` waits: another drags something in a view that would scroll to show it (S-14).
+    [[nodiscard]] std::optional<Envelope> reveal_kept(std::string_view path, const Invocation& call) const;
     // A virtualising node's items as the semantic tree states them (S-7).
     [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(NodeId node) const override;
     [[nodiscard]] std::vector<std::pair<NodeId, Rect>> shown(const meng::agent::Target& target, const meng::agent::Place* place) const override;

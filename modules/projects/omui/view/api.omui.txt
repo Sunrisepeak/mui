@@ -406,6 +406,7 @@ namespace omui {
     Point local;
     bool handled = false;
     bool stopped = false;
+    const Actor* actor = nullptr;
     void stop() noexcept;
     void emit(std::string_view event, const Value& args = {…});
     void repaint();
@@ -497,6 +498,7 @@ namespace omui {
     std::vector<spec::SemanticNode> (*virtual_items)(const void*, std::string_view path) = nullptr;
     std::uint64_t (*items_revision)(const void*) = nullptr;
     bool (*reveal)(void*, std::string_view key) = nullptr;
+    std::vector<std::string> (*held_items)(const void*) = nullptr;
     std::optional<spec::SemanticNode> (*virtual_item)(const void*, std::string_view path, std::string_view key) = nullptr;
     ActResult (*act_item)(void*, ActContext&, std::string_view key, std::string_view action) = nullptr;
     void (*laid_out)(void*) = nullptr;
@@ -1428,6 +1430,7 @@ namespace omui {
     Model& model(std::string_view name) override;
     [[nodiscard]] Signal<std::optional<Element>> outlet(std::string_view name) override;
     NodeId reveal(std::string_view path) override;
+    [[nodiscard]] std::optional<Envelope> reveal_kept(std::string_view path, const Invocation& call) const;
     [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(NodeId node) const override;
     [[nodiscard]] std::vector<std::pair<NodeId, Rect>> shown(const meng::agent::Target& target, const meng::agent::Place* place) const override;
     [[nodiscard]] std::optional<std::uint64_t> items_revision(NodeId node) const;
@@ -1674,6 +1677,7 @@ namespace omui {
   [[nodiscard]] std::map<std::string, ActMotion, std::less<>> default_acts();
   struct ActsProblem {
     std::string pointer, message, hint;
+    bool unnamed_icon = false;
   };
   [[nodiscard]] std::expected<void, std::vector<ActsProblem>> put_acts(Theme& theme, const Value& table);
   struct IconStyle {

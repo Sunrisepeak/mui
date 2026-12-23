@@ -120,6 +120,22 @@ Outcome run(bool person, bool typing, bool dragging) {
 }  // namespace
 
 static UTest cases{"agent.participants", [] {
+    "a take-over said before a request began is not about it: the next request runs whole"_test = [] {
+        Page page;
+        std::vector<Value> first, second;
+        page.ada.request(ada_types(), [&](std::string_view line) { first.push_back(parse_json(line).value()); });
+        page.settle();
+        expect(exit_of(first) == 0) << whole(first);
+        // The person clicks where ada typed just now: it is taken over, and ada is owed that word.
+        const Point name = page.along("main/name", 0.5f);
+        for (const auto& events : drag_of(name, name)) page.frame(events);
+        const Point from = page.along("main/pan", 0.1f), to = page.along("main/pan", 0.6f);
+        page.ada.request(std::format(R"({{"op":"input","actor":"agent:ada","events":[{{"type":"drag","from":[{},{}],"to":[{},{}]}}]}})", from.x, from.y, to.x, to.y),
+                         [&](std::string_view line) { second.push_back(parse_json(line).value()); });
+        page.settle();
+        expect(exit_of(second) == 0 && page.pan.peek() > 50) << whole(second) << " pan " << page.pan.peek();
+    };
+
     "a person drags a slider while one agent types and another drags a second slider: each result as alone"_test = [] {
         const Outcome alone_person = run(true, false, false), alone_ada = run(false, true, false), alone_bo = run(false, false, true);
         const Outcome together = run(true, true, true);

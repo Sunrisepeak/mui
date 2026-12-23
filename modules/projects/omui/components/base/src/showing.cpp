@@ -18,6 +18,8 @@ Color palette(std::size_t index) {
     return Color::hex(hues[index % hues.size()]);
 }
 
+constexpr double number_most = 1e15;  // of a chart's values: past it a double no longer tells neighbours apart
+
 void text_at(PaintContext& ctx, std::string text, std::string_view style, Color ink, Point where, float align) {
     parts::Label label;
     label.set_style(std::string(style));
@@ -39,7 +41,8 @@ std::vector<Chart::Series> Chart::read(const Value& series) {
         if (const Value* name = one.get("name")) made.name = std::string(name->as_string());
         if (const Value* values = one.get("values"); values && values->list())
             for (const Value& value : *values->list())
-                if (value.is_number()) made.values.push_back(value.as_double());
+                // Within what a scale is drawn for: a number past it is drawn at its end.
+                if (value.is_number()) made.values.push_back(std::isnan(value.as_double()) ? 0.0 : std::clamp(value.as_double(), -number_most, number_most));
         if (const Value* color = one.get("color")) made.color = Color::parse(color->as_string());
         out.push_back(std::move(made));
     }
@@ -75,7 +78,8 @@ Chart::Scale Chart::scale() const {
         for (const double value : one.values) low = std::min(low, value), high = std::max(high, value);
     if (!std::isfinite(low)) low = 0, high = 1;
     if (props.zero || props.kind == ChartKind::bar) low = std::min(low, 0.0), high = std::max(high, 0.0);
-    if (high == low) high = low + 1;
+    // A spread too small for the numbers it is among would give a step that does not move them.
+    if (!(high - low > std::max({std::abs(low), std::abs(high), 1.0}) * 1e-9)) high = low + std::max(1.0, std::abs(low) * 1e-6);
     const double step = step_for(low, high);
     return {std::floor(low / step) * step, std::ceil(high / step) * step, step};
 }

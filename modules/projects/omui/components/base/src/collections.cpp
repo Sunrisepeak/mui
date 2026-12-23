@@ -521,6 +521,11 @@ void TreeView::settle() {
     services().invalidate_paint(node());
 }
 
+std::vector<std::string> TreeView::held_items() const {
+    if (!carried_) return {};
+    return carried_->keys.empty() ? std::vector<std::string>{carried_->key} : carried_->keys;
+}
+
 ActResult TreeView::drop(ActContext&, const DropArgs& args) {
     const std::string key(args.key.as_string()), onto(args.onto.as_string()), where(args.where.as_string());
     if (!model_ || !model_->find(key)) return ActResult::fail(std::format("no row `{}`", key));
@@ -529,6 +534,11 @@ ActResult TreeView::drop(ActContext&, const DropArgs& args) {
     if (!onto.empty() && !model_->find(onto)) return ActResult::fail(std::format("no row `{}`", onto));
     if (onto.empty() && where != "into") return ActResult::fail("beside which row: `onto` names none (`into` with it empty is the end of the top)");
     if (!onto.empty() && within(onto, carried_with(key))) return ActResult::fail(std::format("`{}` is what is dragged, or is inside it", onto));
+    // What the pointer cannot drop there, a request cannot either.
+    if (!onto.empty() && where == "into" && !flag(onto, "into", has_children(onto)))
+        return ActResult::fail(std::format("`{}` takes nothing into it: drop `before` or `after` it, or into a row that does", onto));
+    if (!onto.empty() && where != "into" && !flag(onto, "beside", true))
+        return ActResult::fail(std::format("nothing goes beside `{}`: drop `into` it, or beside another row", onto));
     emit_dropped(key, onto, where);
     return ActResult::done();
 }
@@ -1100,7 +1110,10 @@ ActResult DataGrid::activate(ActContext&) {
 
 ActResult DataGrid::toggle(ActContext&) {
     if (focus_ >= order().size()) return ActResult::done();
-    const std::string key = model_->at(order()[focus_]).key;
+    return toggle_row(model_->at(order()[focus_]).key);
+}
+
+ActResult DataGrid::toggle_row(std::string key) {
     if (!props.multiple) return select({key});
     auto keys = props.selected;
     if (chosen(key)) std::erase(keys, key);
@@ -1175,15 +1188,17 @@ std::optional<spec::SemanticNode> DataGrid::virtual_item(std::string_view path, 
 ActResult DataGrid::act_item(ActContext& ctx, std::string_view key, std::string_view action) {
     if (key.starts_with("col_") && action == "activate") return sort_to(sort_after(key.substr(4)));
     if (const auto i = position_of(key)) {
+        // A row acted on is that row: the cursor the person's keys use moves with their own acts alone.
+        const bool persons = !ctx.actor || ctx.actor->kind == "person";
         if (action == "activate") {
-            focus_ = *i;
+            if (persons) focus_ = *i;
             ActResult r = select({std::string(key)});
             emit_activated(std::string(key));
             return r;
         }
         if (action == "toggle") {
-            focus_ = *i;
-            return toggle(ctx);
+            if (persons) focus_ = *i;
+            return toggle_row(std::string(key));
         }
         if (action == "scroll_into_view") {
             show(*i);

@@ -28,6 +28,8 @@ public:
     [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
     [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
     ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    // The items a drag holds (S-14): an agent's change to another is not the person's hand's concern.
+    [[nodiscard]] std::vector<std::string> held_items() const;
 
     ActResult select(ActContext& ctx, const SelectArgs& args);
     ActResult select_all(ActContext& ctx);

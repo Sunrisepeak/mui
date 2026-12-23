@@ -40,6 +40,8 @@ public:
     [[nodiscard]] const dope::Rows& model() const noexcept { return rows_; }
     [[nodiscard]] const std::string& problem() const noexcept { return problem_; }
     [[nodiscard]] const std::vector<dope::Address>& chosen() const noexcept { return chosen_; }
+    // The keys a gesture holds (S-14): the chosen ones a drag moves or scales.
+    [[nodiscard]] std::vector<std::string> held_items() const;
     // A time's place across the node and back, as it was last laid out; a key's middle (none: no such key).
     [[nodiscard]] float x_of(double seconds) const noexcept;
     [[nodiscard]] double time_at(float x) const noexcept;
@@ -56,8 +58,12 @@ private:
     // Applies one edit of the rows and the keys chosen after it, gives them out (`rows`, `selected`, `edited`) and
     // answers how it is taken back (set_rows of the rows before, the choice with them).
     ActResult edited(std::string what, dope::Moved after);
+    ActResult move_alone(const dope::Address& key, double seconds);
     void choose(std::vector<dope::Address> chosen);
     void write_view(double start, double end);
+    // The view and the rate as they are drawn: whatever was given, ones a frame can be drawn of (0: no frames).
+    [[nodiscard]] std::pair<double, double> range() const noexcept;
+    [[nodiscard]] double rate() const noexcept;
     [[nodiscard]] std::optional<dope::Address> hit(Point at) const;
     [[nodiscard]] std::optional<std::size_t> row_at(float y) const noexcept;
     [[nodiscard]] spec::SemanticNode item_node(std::string_view path, const dope::Address& address) const;

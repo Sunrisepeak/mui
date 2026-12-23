@@ -129,6 +129,52 @@ Value list(std::initializer_list<std::string_view> ids) {
 
 UTest cases{"omui.ui.timeline.tracks", [] {
 
+    test("an agent's action on a clip leaves what the person chose, refused or done") = [] {
+        Board board;
+        board.click({x_of(1), y_of(0)});  // the person chooses the title
+        expect(eq(board.last("selected"), std::string(R"({"items":["title"]})")));
+        expect(board.act("main/fight", "increment"));
+        expect(eq(board.last("moved"), std::string(R"({"items":[{"id":"fight","start":3.033333333333333,"row":"v"}]})"))) << "it moves the clip it names";
+        expect(!board.act("main/theme", "end_span", Value{}.set("time", 6))) << "not dragged";
+        expect(board.act("main/fight", "split_spans", Value{}.set("time", 3.5)));
+        expect(board.act("main/fight", "remove_spans"));
+        expect(eq(board.count("selected"), std::size_t{0})) << "the person's choice is theirs";
+        const auto title = board.node("main/title"), fight = board.node("main/fight");
+        expect(fatal(title && fight));
+        expect(title->states.has(State::selected) && !fight->states.has(State::selected));
+        // Said by the action whose name says it chooses: that one does.
+        expect(board.act("main/fight", "select"));
+        expect(eq(board.last("selected"), std::string(R"({"items":["fight"]})")));
+    };
+
+    test("a clip the person drags is held, the others are not") = [] {
+        Board board;
+        board.h.step({board.event(PointerKind::down, {x_of(1), y_of(0)})});
+        board.h.step({board.event(PointerKind::move, {x_of(1.5), y_of(0)})});
+        const auto act = [&](std::string_view path) {
+            Invocation call;
+            call.actor = {"agent", "ada", {}};
+            call.remote = true;
+            return board.h.runtime().act_item(board.h.runtime().find("main"), path, "increment", call).exit_code().value_or(-1);
+        };
+        expect(act("title") == 1) << "under the person's hand";
+        expect(act("fight") == 0) << "another clip";
+        board.h.step({board.event(PointerKind::up, {x_of(1.5), y_of(0)})});
+    };
+
+    test("a zoom, a start and a rate no view can be are brought into theirs") = [] {
+        for (const double zoom : {0.0, -10.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+            Board board;
+            board.h.runtime().set(board.h.runtime().find("main"), "zoom", Value(zoom));
+            board.h.runtime().set(board.h.runtime().find("main"), "start", Value(-std::numeric_limits<double>::infinity()));
+            board.h.runtime().set(board.h.runtime().find("main"), "rate", Value(std::numeric_limits<double>::infinity()));
+            (void)board.pixels();  // drawn: a frame that ends
+            const auto node = board.node("main");
+            expect(fatal(node.has_value()));
+            expect(node->value.get("zoom") != nullptr);
+        }
+    };
+
     test("data read: a row each, one of its own for a span with none; what is wrong said, the rest shown") = [] {
         Board board(Value::List{span("title", "v", 0, 2), Value{}.set("id", "loose").set("start", 1).set("end", 2), Value{}.set("id", "title").set("start", 0).set("end", 1)});
         const auto node = board.node("main");

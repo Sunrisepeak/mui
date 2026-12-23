@@ -121,6 +121,12 @@ void Runtime::take_over() {
     if (d.taken_over) return;
     d.taken_over = true;
     d.held_claims.clear();  // what the agents held is the person's now (D-160)
+    // What an agent presses or drags is let go as the person's own press on it would take it: what it changed put back.
+    const Actor person{"person", "user", {}};
+    std::vector<Impl::ParticipantInput*> holding{&d.system_input};
+    for (const auto& one : d.others) holding.push_back(one.get());
+    for (Impl::ParticipantInput* one : holding)
+        if (one->actor.kind == "agent" && (one->held || d.alive(one->locked))) d.take_over_from(*one, person);
     d.actions_changed();  // what shows the agents (their presence) shows it
 }
 
@@ -1119,6 +1125,17 @@ NodeId Runtime::reveal(std::string_view path) {
         const NodeId next = find(path.substr(0, cut + 1 + key.size()));
         return valid(next) && next != holder ? reveal(path) : NodeId{};
     }
+}
+
+std::optional<Envelope> Runtime::reveal_kept(std::string_view path, const Invocation& call) const {
+    // From the deepest node of the path that there is: what would scroll to materialise the rest.
+    for (std::string_view at = path; !at.empty();) {
+        if (const NodeId node = find(at); valid(node))
+            return impl_->kept_in_place(at == path ? impl_->at(node).parent : node, call, std::format("showing '{}'", path));
+        const auto cut = at.rfind('/');
+        at = cut == std::string_view::npos ? std::string_view{} : at.substr(0, cut);
+    }
+    return std::nullopt;
 }
 
 std::vector<std::pair<NodeId, Rect>> Runtime::shown(const meng::agent::Target& target, const meng::agent::Place* place) const {

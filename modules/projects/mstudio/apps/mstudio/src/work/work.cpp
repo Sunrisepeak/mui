@@ -1,0 +1,422 @@
+// Work played again, and made into a film (work.cppm).
+module mstudio.cli;
+
+import std;
+import openas;
+import mcpplibs.os;
+import mlibs.json;
+import mlibs.time;
+import meng.agent;
+import hanim.timeline;
+import mrender.raster;
+import mstudio;
+import mstudio.editors;
+import mstudio.project;
+import omui;
+import omui.film;
+import omui.host.headless;
+import :work;
+
+namespace mstudio::cli::work {
+
+namespace {
+
+namespace agent = meng::agent;
+namespace fs = std::filesystem;
+namespace os = mcpplibs::os;
+using omui::Rect;
+
+// How long before it is done an act is told, so that its pointer can come from anywhere and its hand do its part; and how
+// long an answer that comes later is waited for, the window's clock standing still.
+constexpr double told_ahead = 1.4;
+constexpr std::chrono::seconds answered_within{60};
+constexpr std::string_view caption_slot = "work-caption";
+// The place of what is not shown.
+constexpr Rect nowhere{std::numeric_limits<float>::quiet_NaN(), 0, 0, 0};
+
+std::string named(const fs::path& path) { return os::fs::utf8(path); }
+
+}  // namespace
+
+std::expected<Work, std::string> read(const fs::path& file, fs::path project) {
+    const std::string name = named(file);
+    Work work{.project = std::move(project), .record = {}, .texts = {}};
+    std::string text;
+    if (file.extension() == ".jsonl") {
+        const auto recorded = os::fs::read(file);
+        if (!recorded) return std::unexpected(std::format("{}: {}", name, recorded.error().message()));
+        text = std::string(*recorded), work.texts = file.parent_path() / "objects";
+    } else {
+        auto snapshot = declared_snapshot(file, "requests");
+        if (!snapshot) return std::unexpected(to_text(snapshot.error()));
+        text = std::move(*snapshot);
+    }
+    auto record = agent::read_requests(text, name);
+    if (!record) return std::unexpected(record.error());
+    work.record = std::move(*record);
+    std::optional<openas::Actor> person;
+    for (std::size_t index = 0; index < work.record.requests.size(); ++index) {
+        const agent::Requested& one = work.record.requests[index];
+        if (one.request.empty() || one.by.kind != openas::Kind::person) continue;
+        if (person && openas::format(*person) != openas::format(one.by))
+            return std::unexpected(std::format("{}: /requests/{}: a window has one person at it, `{}` here", name, index, openas::format(*person)));
+        person = one.by;
+    }
+    return work;
+}
+
+namespace {
+
+// ── the workbench on a copy of the project ─────────────────────────────────
+
+// A directory of the system's for one run, gone with it.
+struct Scratch {
+    fs::path path = fs::temp_directory_path() / std::format("mstudio-work-{:08x}", std::random_device{}());
+    Scratch() = default;
+    Scratch(const Scratch&) = delete;
+    Scratch& operator=(const Scratch&) = delete;
+    ~Scratch() {
+        std::error_code ignored;
+        fs::remove_all(path, ignored);
+    }
+};
+
+// The project copied to work on it: what was made from it (out, target, build, boards), its repository and the designer's
+// history stay where they are, and so does what one person arranged and did in the workbench there (.mstudio's).
+std::expected<void, std::string> copy_project(const fs::path& from, const fs::path& to) {
+    constexpr std::array<std::string_view, 6> left{"out", "target", "build", "boards", ".git", ".omui"};
+    std::error_code error;
+    fs::create_directories(to, error);
+    for (auto entries = fs::directory_iterator(from, error); !error && entries != fs::directory_iterator(); entries.increment(error)) {
+        if (std::ranges::contains(left, named(entries->path().filename()))) continue;
+        fs::copy(entries->path(), to / entries->path().filename(), fs::copy_options::recursive | fs::copy_options::copy_symlinks, error);
+    }
+    if (error) return std::unexpected(std::format("`{}` cannot be copied to be worked on: {}", named(from), error.message()));
+    for (const std::string_view own : {"workbench.json", "facts.jsonl", "history", "trust.json", "following.json", "work"}) fs::remove_all(to / ".mstudio" / own, error);
+    return {};
+}
+
+std::expected<void, std::string> put(const fs::path& directory, const agent::FilesPut& files) {
+    for (const auto& [path, text] : files) {
+        const fs::path file = directory / os::fs::from_utf8(path);
+        std::error_code error;
+        if (!text) {
+            fs::remove(file, error);
+            continue;
+        }
+        fs::create_directories(file.parent_path(), error);
+        if (const auto written = os::fs::write_atomic(file, *text); !written) return std::unexpected(std::format("`{}` cannot be put as the record has it", path));
+    }
+    return {};
+}
+
+// The workbench on a copy of the project, as the work found it.
+class Stage {
+public:
+    static std::expected<std::unique_ptr<Stage>, std::string> open(const Work& work, const Look& look, const Opens& opens, bool drawn) {
+        auto stage = std::unique_ptr<Stage>(new Stage(work, look, drawn));
+        stage->copy_ = stage->scratch_.path / work.project.filename();
+        if (const auto copied = copy_project(work.project, stage->copy_); !copied) return std::unexpected(copied.error());
+        const auto opened = [&] {
+            Opening opening = opens(stage->copy_);
+            opening.directory = stage->copy_, opening.record = false;
+            for (const agent::Requested& one : work.record.requests)
+                if (!one.request.empty() && one.by.kind == openas::Kind::person) opening.person = one.by;
+            return Project::open(std::move(opening));
+        };
+        // A record says what each file was when the work began: those that are otherwise since are put back.
+        if (!work.record.files.empty()) {
+            const auto now = opened();
+            if (!now) return std::unexpected(now.error());
+            const auto files = agent::as_begun(work.record, work.texts, (*now)->history().sources()->texts());
+            if (!files) return std::unexpected(files.error());
+            if (const auto back = put(stage->copy_, *files); !back) return std::unexpected(back.error());
+        }
+        auto project = opened();
+        if (!project) return std::unexpected(project.error());
+        stage->project_ = std::move(*project);
+        omui::Runtime& runtime = stage->window.runtime();
+        stage->project_->attach(runtime);
+        stage->window.mount("main", editors::window(stage->project_->studio()));
+        // Who is at work, over the window as its host mounts it; a spectator's: the person here is marked too.
+        runtime.set_slot_presented(omui::agent_presence_slot, false);
+        runtime.mount(omui::agent_presence_slot, omui::agent_presence({.id = "presence"}));
+        runtime.kernel_books().person.clear();
+        runtime.set(runtime.find(omui::agent_presence_slot), "pace", omui::Value(look.pace));
+        if (!look.acts.is_null()) {
+            omui::Theme theme = runtime.theme();
+            if (const auto over = omui::put_acts(theme, look.acts); !over)
+                return std::unexpected(std::format("the motions of acts: {}: {}", over.error().front().pointer, over.error().front().message));
+            runtime.set_theme(std::move(theme));
+        }
+        stage->show(look.shown);
+        // What is asked at the start sets the window up: the film begins once it is at rest.
+        if (const auto set_up = stage->ask_until(0); !set_up) return std::unexpected(set_up.error());
+        (void)stage->window.settle();
+        return stage;
+    }
+    ~Stage() {
+        if (project_) project_->detach(window.runtime());
+    }
+    Stage(const Stage&) = delete;
+    Stage& operator=(const Stage&) = delete;
+
+    // Asks everything up to `moment` of the work not asked yet. Error: what was refused, its place in the work first.
+    std::expected<void, std::string> ask_until(double moment) {
+        const std::vector<agent::Requested>& requests = work_.record.requests;
+        for (; next < requests.size() && requests[next].at <= moment; ++next) {
+            const agent::Requested& one = requests[next];
+            asking = next;
+            if (const auto done = one.request.empty() ? write(one) : ask(one); !done)
+                return std::unexpected(std::format("/requests/{} (at {} s, {}, {}) {}", next, one.at, one.request.empty() ? "another program" : openas::format(one.by),
+                                                   one.request.empty() ? "a file written" : one.op, done.error()));
+        }
+        return {};
+    }
+    // Of a record: the file the request asked last left otherwise than it did then.
+    [[nodiscard]] std::optional<agent::Differs> differs() const {
+        if (work_.record.files.empty()) return std::nullopt;
+        return agent::differs(work_.record, asking, project_->history().sources()->texts());
+    }
+    void show(std::string_view shown) { window.runtime().set(window.runtime().find(omui::agent_presence_slot), "shown", omui::Value(std::string(shown))); }
+
+    omui::Headless window;
+    std::size_t next = 0, asking = 0;  // the first not asked yet, and the one asked last
+
+private:
+    Stage(const Work& work, const Look& look, bool drawn)
+        : window([&] {
+              omui::HeadlessOptions options;
+              options.level = drawn ? omui::HeadlessLevel::pixels : omui::HeadlessLevel::layout;
+              options.size = look.window;
+              options.scale = static_cast<float>(look.scale);
+              options.app = "dev.meng.studio";
+              return options;
+          }()),
+          work_(work) {}
+
+    // What another program wrote while the work was done.
+    std::expected<void, std::string> write(const agent::Requested& one) {
+        const auto files = agent::written_by_others(one, work_.texts);
+        if (!files) return std::unexpected(files.error());
+        if (const auto done = put(copy_, *files); !done) return done;
+        project_->studio().refresh();
+        return {};
+    }
+
+    // The person asks through the window's studio, each agent through a session of its own on the books the window keeps,
+    // governed as one an agent reaches the window by.
+    std::expected<void, std::string> ask(const agent::Requested& asked) {
+        if (asked.by.kind == openas::Kind::person) {
+            const auto reply = project_->studio().ask(asked.request);
+            if (reply.later) return std::unexpected(std::string("not answered at once"));
+            if (!reply.done) return std::unexpected(std::format("refused ({}): {}", reply.code, reply.text));
+            return {};
+        }
+        auto& session = agents_[openas::format(asked.by)];
+        auto& books = window.runtime().kernel_books();
+        if (!session) {
+            const Governance rule = project_->workbench().governance();
+            session = std::make_unique<agent::SubjectSession>(project_->studio().held(),
+                                                              agent::SessionOptions{.access = rule.access, .actor = asked.by, .facts = rule.facts, .changes = rule.changes,
+                                                                                    .annotations = rule.annotations, .claims = rule.claims, .clock = rule.clock,
+                                                                                    .presence = rule.presence, .acts = rule.acts, .wake = books.wake,
+                                                                                    .approvals = rule.approvals, .levels = rule.levels, .role_of = books.role_of});
+        }
+        std::optional<std::int64_t> ended;
+        std::string code, text;
+        session->request(asked.request, [&](std::string_view record) {
+            const auto parsed = mlibs::json::Document::parse(record, "record");
+            if (!parsed) return;
+            const auto root = parsed->root();
+            const auto kind = root["kind"].text().value_or("");
+            if (kind == "error") code = root["code"].text().value_or(""), text = root["text"].text().value_or("");
+            if (kind == "result") ended = root["exitCode"].integer().value_or(-1);
+        });
+        // What is answered later is waited for with the clock held: how long it takes here is not in the picture.
+        if (!ended) (void)window.wait([&] { return session->poll(), ended.has_value(); }, answered_within);
+        if (!ended) return std::unexpected(std::format("not answered within {}", answered_within));
+        if (*ended != 0) return std::unexpected(std::format("refused ({}): {}", code, text));
+        return {};
+    }
+
+    const Work& work_;
+    Scratch scratch_;
+    fs::path copy_;
+    std::unique_ptr<Project> project_;
+    std::map<std::string, std::unique_ptr<agent::SubjectSession>> agents_;
+};
+
+}  // namespace
+
+// ── a first run ────────────────────────────────────────────────────────────
+
+std::expected<Seen, std::string> seen(const Work& work, const Look& look, const Opens& opens) {
+    Look unseen = look;
+    unseen.shown = "off";
+    auto opened = Stage::open(work, unseen, opens, false);
+    if (!opened) return std::unexpected(opened.error());
+    Stage& stage = **opened;
+    omui::Runtime& runtime = stage.window.runtime();
+    const std::vector<agent::Requested>& requests = work.record.requests;
+    Seen out{.acts = {}, .length = requests.empty() ? 0 : requests.back().at};
+    const auto told = runtime.kernel_books().acts->on_act([&](const agent::Act& act) {
+        if (act.ended >= 0) out.acts.push_back({.act = act, .asked = stage.asking, .places = {}});
+    });
+    // What is due at one moment, then a frame to lay out what came of it: where its places are now.
+    std::size_t placed = 0;
+    while (stage.next < requests.size()) {
+        if (const auto asked = stage.ask_until(requests[stage.next].at); !asked) return std::unexpected(asked.error());
+        if (const auto differs = stage.differs())
+            return std::unexpected(std::format("/requests/{} (at {} s, {}) left `{}` otherwise than when it was recorded: {}", differs->step, requests[differs->step].at, requests[differs->step].op, differs->file,
+                                               differs->why));
+        (void)stage.window.step();
+        for (; placed < out.acts.size(); ++placed) {
+            Done& done = out.acts[placed];
+            for (std::size_t each = 0; each < done.act.targets.size(); ++each)
+                done.places.push_back(omui::place_shown(runtime, done.act.targets[each], each == 0 && done.act.place.count ? &done.act.place : nullptr).value_or(nowhere));
+            const double lasted = std::max(0.0, done.act.ended - done.act.at);
+            done.act.at = requests[done.asked].at, done.act.ended = done.act.at + lasted;
+        }
+    }
+    return out;
+}
+
+hanim::timeline::Timeline whole(const Seen& seen, const Look& look, double after) {
+    using namespace hanim::timeline;
+    Timeline cut{.name = "work"};
+    cut.width = static_cast<std::int32_t>(std::lround(look.window.width)), cut.height = static_cast<std::int32_t>(std::lround(look.window.height));
+    cut.tracks.push_back({.name = "work", .kind = Kind::video, .muted = false, .clips = {}});
+    cut.tracks.back().clips.push_back({.name = "", .source = "work", .at = 0, .length = mlibs::time::from_seconds(seen.length + after)});
+    return cut;
+}
+
+hanim::timeline::Timeline first(const Seen& seen, const omui::Theme& theme, const Look& look, const hanim::timeline::Direction& rules, double after) {
+    const auto happened = happenings(seen, theme, look);
+    auto cut = hanim::timeline::first_cut(happened, seen.length + after, static_cast<std::int32_t>(std::lround(look.window.width)), static_cast<std::int32_t>(std::lround(look.window.height)), rules);
+    cut.name = "work";
+    return cut;
+}
+
+// ── the film ───────────────────────────────────────────────────────────────
+
+namespace {
+
+class Played final : public Film {
+public:
+    Played(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, int fps, const Opens& opens)
+        : work_(work), seen_(seen), cut_(std::move(cut)), look_(look), fps_(fps), opens_(opens), frames_(window_, cut_, fps, std::string(caption_slot), Step{this}) {}
+
+    std::expected<void, std::string> open() {
+        auto opened = Stage::open(work_, look_, opens_, true);
+        if (!opened) return std::unexpected(opened.error());
+        window_.of = &(*opened)->window;
+        stage_ = std::move(*opened);
+        clip_.reset(), told_ = 0, said_.clear();
+        // Where an act's places will be: as the first run saw them, by the number every run gives it.
+        stage_->window.runtime().kernel_books().foreseen = [this](std::uint64_t number) -> std::vector<Rect> {
+            const auto found = std::ranges::find(seen_.acts, number, [](const Done& done) { return done.act.number; });
+            return found == seen_.acts.end() ? std::vector<Rect>{} : found->places;
+        };
+        return {};
+    }
+    std::size_t count() const override { return frames_.count(); }
+    std::expected<const mrender::raster::Surface*, std::string> frame(std::size_t index) override { return frames_.frame(index); }
+
+private:
+    // The window of the moment: a cut that goes back in the work opens it anew.
+    struct Window {
+        omui::Headless* of = nullptr;
+        [[nodiscard]] omui::Runtime& runtime() const { return of->runtime(); }
+        [[nodiscard]] const mrender::raster::Surface& pixels() const { return of->pixels(); }
+        [[nodiscard]] auto framed(Rect shown, std::string_view fixed) const { return of->framed(shown, fixed); }
+    };
+    struct Step {
+        Played* film;
+        std::expected<void, std::string> operator()(const hanim::timeline::Moment& moment, double at) const { return film->step(moment, at); }
+    };
+
+    // A frame `at` seconds into the film: the window where the work is then, its clock there.
+    std::expected<void, std::string> step(const hanim::timeline::Moment& moment, double at) {
+        if (moment.record)
+            if (const auto there = go_to(at, mlibs::time::to_seconds(*moment.record)); !there) return there;
+        if (said_ != moment.words || level_ != moment.words_level) {
+            said_ = moment.words, level_ = moment.words_level;
+            omui::Runtime& runtime = stage_->window.runtime();
+            if (said_.empty()) runtime.unmount(caption_slot);
+            else runtime.mount(caption_slot, omui::film_caption(look_.window, said_, level_));
+        }
+        (void)stage_->window.step({}, omui::seconds(offset_ + at));
+        return {};
+    }
+
+    // The stage brought to where the work is at a moment of the film: what a cut leaves out is asked unseen, what lies
+    // before the moment it is at is worked anew; then what comes next is told, and what is due asked.
+    std::expected<void, std::string> go_to(double at, double record) {
+        const hanim::timeline::Track& track = *std::ranges::find(cut_.tracks, "work", &hanim::timeline::Track::name);
+        const mlibs::time::Flicks film = mlibs::time::flicks_per_second * std::llround(at * fps_) / fps_;
+        const auto clip = static_cast<std::size_t>(std::ranges::find_if(track.clips, [&](const hanim::timeline::Clip& one) { return one.covers(film); }) - track.clips.begin());
+        const auto ends = [&](std::size_t index) { return track.clips[index].source_at(track.clips[index].end()); };
+        // Clips that follow one another in the record too are one stretch of it.
+        const auto follows = [&](std::size_t index) { return index > 0 && std::abs(track.clips[index].in - ends(index - 1)) <= 1; };
+        if (clip_ != clip && !(clip_ && clip == *clip_ + 1 && follows(clip))) {
+            const double from = mlibs::time::to_seconds(track.clips[clip].in);
+            const std::vector<agent::Requested>& requests = work_.record.requests;
+            if (stage_->next > 0 && requests[stage_->next - 1].at > from)
+                if (const auto anew = open(); !anew) return anew;
+            // Up to where the stretch begins, but not what is asked just then.
+            if (stage_->next < requests.size() && requests[stage_->next].at < from) {
+                stage_->show("off");
+                if (const auto skipped = stage_->ask_until(std::nextafter(from, 0.0)); !skipped) return skipped;
+                (void)stage_->window.settle(omui::seconds(2));
+                stage_->show(look_.shown);
+            }
+            offset_ = stage_->window.now().count() + 1.0 / fps_ - at;
+            told_ = static_cast<std::size_t>(std::ranges::find_if(seen_.acts, [&](const Done& done) { return done.act.at >= from && done.act.at > 0; }) - seen_.acts.begin());
+        }
+        clip_ = clip;
+        std::size_t last = clip;
+        while (last + 1 < track.clips.size() && follows(last + 1)) ++last;
+        const double until = mlibs::time::to_seconds(ends(last));
+        for (; told_ < seen_.acts.size() && seen_.acts[told_].act.at < until; ++told_) {
+            agent::Act act = seen_.acts[told_].act;
+            const auto due = hanim::timeline::film_time(cut_, mlibs::time::from_seconds(act.at));
+            if (!due) continue;
+            // The frame it is first seen done in.
+            const double seen_at = std::ceil(mlibs::time::to_seconds(*due) * fps_ - 1e-6) / fps_;
+            if (seen_at - at > told_ahead) break;
+            if (seen_at <= at) continue;
+            act.ended = offset_ + seen_at + std::max(0.0, act.ended - act.at);
+            act.at = offset_ + seen_at;
+            stage_->window.runtime().kernel_books().acts->expect(act);
+        }
+        return stage_->ask_until(record);
+    }
+
+    const Work& work_;
+    const Seen& seen_;
+    hanim::timeline::Timeline cut_;
+    Look look_;
+    int fps_;
+    Opens opens_;
+    std::unique_ptr<Stage> stage_;
+    Window window_;
+    omui::CutFrames<Window, Step> frames_;
+    std::string said_;                 // the words over it, and how much they are there
+    double level_ = 0;
+    std::optional<std::size_t> clip_;  // of the track `work`, the one it is in
+    double offset_ = 0;                // the window's clock when the film begins
+    std::size_t told_ = 0;             // the acts told, those before this one
+};
+
+}  // namespace
+
+std::expected<std::unique_ptr<Film>, std::string> film(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, int fps, const Opens& opens) {
+    if (const auto wrong = hanim::timeline::check(cut); !wrong.empty()) return std::unexpected(std::format("the cut does not hold together: {}", wrong.front()));
+    if (std::ranges::find(cut.tracks, "work", &hanim::timeline::Track::name) == cut.tracks.end()) return std::unexpected(std::string("the cut shows nothing of the work: it has no track `work`"));
+    auto played = std::make_unique<Played>(work, seen, std::move(cut), look, fps, opens);
+    if (const auto opened = played->open(); !opened) return std::unexpected(opened.error());
+    return played;
+}
+
+}  // namespace mstudio::cli::work

@@ -431,6 +431,8 @@ struct GraphicsPipelineInfo {
     std::array<Format, max_more_targets> more_targets{};
     std::uint32_t                        more = 0;
 };
+// What `d` is described as once made: what a device keeps and validation reads.
+[[nodiscard]] GraphicsPipelineInfo info_of(const GraphicsPipelineDesc& d) noexcept;
 struct ComputePipelineInfo {
     Counts shader;
 };

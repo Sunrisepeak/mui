@@ -7,6 +7,7 @@ import mlibs.rhi;
 import mlibs.memory;
 import mlibs.testing;
 import mcpplibs.mtest;
+import mcpplibs.os;
 
 using namespace mlibs::testing;
 using namespace mcpplibs::mtest;
@@ -637,6 +638,7 @@ UTest cases{"rhi", [] {
     };
 
     "a device shared by threads has one of them at a time: every list runs, every resource is made and let go"_test = [] {
+        if constexpr (mcpplibs::os::is_emscripten) return void(skip("no threads on this platform"));
         // One that says when two were in it at once.
         class Alone final : public Device {
         public:

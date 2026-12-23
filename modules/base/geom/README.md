@@ -63,6 +63,8 @@ The plate's mesh, for a view: each edge is cut at halves of halves — finely wh
 
 `:turned` is a region turned about the y axis (`turned(region)`, all of it on x ≥ 0): each edge sweeps a surface that is a part of the edge's name, what lies on the axis sweeps nothing. Each edge's surface is cut into blocks of up to 8 by 8 cells, halved only where the view has it, the eye faces it and its two bends together ask; a side two blocks or two edges share holds every corner either has there, so the mesh is closed. `capsule(radius, half_height)` and `cone(radius, height)` are its profiles. Held by tests/region_turned_test.cpp: a capsule within 0.1 px at distances 3 × 10⁴ to 3 × 10⁻⁷, at most 72,864 triangles; a mesh for a view 0.25–0.45 ms at the median and 7–13.5 ms at the 99th in a hundred (release, the development machine at load 70–97, 2026-12-23; a plate’s is 0.7 ms).
 
+`:ribbon` is a line along points as wide at each as said, round at its ends, as one closed contour: `ribbon(along, halves, out)` gives it to anything with `move_to`, `line_to`, `cubic_to` and `close` — a trail, a way seen in depth. A half width of 0 at an end is a point there; a point nearer than 0.1 to the one before (in the points' units, meant as pixels) is passed over; fewer than two points are nothing.
+
 ## Three dimensions
 
 | Partition | What it holds |

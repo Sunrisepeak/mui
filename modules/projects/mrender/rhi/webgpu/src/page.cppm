@@ -5,6 +5,7 @@
 module mrender.rhi.webgpu.api:page;
 
 import std;
+import mlibs.rhi;
 
 namespace mrender::rhi::webgpu::page {
 
@@ -21,8 +22,6 @@ struct Adapter {
 // Whether the program was linked to suspend for the page's promises.
 [[nodiscard]] bool suspends();
 
-enum class Kind : std::uint32_t { buffer, texture, sampler, graphics, compute };
-
 // Each false: the page failed (error() says why).
 bool buffer(std::uint32_t id, std::uint32_t size, std::uint32_t usage, std::string_view label);
 bool texture(std::uint32_t id, std::uint32_t format, std::uint32_t width, std::uint32_t height, std::uint32_t usage, std::uint32_t samples,
@@ -33,7 +32,7 @@ bool sampler(std::uint32_t id, std::uint32_t min, std::uint32_t mag, std::uint32
 bool graphics(std::uint32_t id, std::span<const std::uint32_t> words, std::span<const std::byte> vs, std::string_view vs_entry,
               std::span<const std::byte> fs, std::string_view fs_entry, std::string_view label);
 bool compute(std::uint32_t id, std::span<const std::uint32_t> words, std::span<const std::byte> cs, std::string_view entry, std::string_view label);
-void destroy(Kind kind, std::uint32_t id);
+void destroy(mlibs::rhi::wire::Kind kind, std::uint32_t id);
 // rhi's wire words of a validated list.
 bool run(std::span<const std::uint32_t> words);
 

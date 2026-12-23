@@ -79,6 +79,7 @@ export import :status;
 export import :surfaces;
 export import :navigation;
 export import :number_input;
+export import :acts_shown;
 export import :actors;
 export import :choices;
 export import :notices;
@@ -141,13 +142,14 @@ namespace omui {
     std::string doing;
     double rested = 0;
     bool named = true;
+    bool framed = false;
     friend bool operator==(const ParticipantMark&, const ParticipantMark&) noexcept;
   };
+  [[nodiscard]] std::optional<Rect> place_shown(const Services& services, const meng::agent::Target& target, const meng::agent::Place* place = nullptr);
   [[nodiscard]] std::string mark_said(const ParticipantMark& mark);
   [[nodiscard]] std::string_view mark_part(MarkKind kind) noexcept;
-  void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label, std::vector<Rect>* taken = nullptr, std::span<const Rect> avoid = {…});
+  void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label, std::vector<Rect>* taken = nullptr, std::span<const Rect> avoid = {…}, const hanim::RecipePose& look = {…});
   [[nodiscard]] Element presence_marks(std::vector<ParticipantMark> marks, std::string id = {…});
-  using MarkPlace = std::function<std::optional<Rect>(const meng::agent::Target& target, const meng::agent::Place* place)>;
   [[nodiscard]] std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book, std::span<const meng::agent::Claim> claims, std::string_view self, double now, const MarkPlace& place, std::vector<std::string>* came = nullptr);
   struct PresenceStep {
     std::string path, action;
@@ -180,6 +182,52 @@ namespace omui {
     [[nodiscard]] AgentPresenceState state() const;
     [[nodiscard]] std::vector<AgentPresenceState> states() const;
     [[nodiscard]] std::string said() const;
+    [[nodiscard]] ActsLevel level() const;
+  };
+}
+== omui.ui.base:acts_shown
+namespace omui {
+  enum class ActsLevel : std::uint8_t { full, pointer, marks, off };
+  [[nodiscard]] std::optional<ActsLevel> parse_acts_level(std::string_view name) noexcept;
+  using MarkPlace = std::function<std::optional<Rect>(const meng::agent::Target& target, const meng::agent::Place* place)>;
+  [[nodiscard]] double seen_for(const ActMotion& motion);
+  struct PieceSeen {
+    const ActPiece* piece = nullptr;
+    meng::agent::ActKind kind = meng::agent::ActKind::look;
+    std::uint64_t act = 0;
+    std::size_t index = 0;
+    Rect box;
+    hanim::RecipePose look;
+    std::string_view words;
+  };
+  struct ActsSeen {
+    std::optional<Point> pointer;
+    hanim::PresencePose hand;
+    float there = 1;
+    bool under_way = false;
+    const meng::agent::Target* at = nullptr;
+    double since = 0;
+    std::span<const hanim::TrailPoint> trail;
+    std::span<const PieceSeen> pieces;
+    const meng::agent::Act* act = nullptr;
+    double behind = 0;
+    bool moving = false;
+    bool goes_on = false;
+    double next = std::numeric_limits<double>::infinity();
+  };
+  class ActsShown {
+    struct Manner {
+      const Theme* theme = nullptr;
+      std::string_view participant, role;
+      ActsLevel level = ActsLevel::full;
+      double pace = 1;
+    };
+    void tell(const meng::agent::Act& act, const meng::agent::Act* undone, double known, const MarkPlace& place, std::span<const Rect> foreseen = {…});
+    void point(const std::optional<meng::agent::Pointed>& where, double since);
+    [[nodiscard]] const ActsSeen& at(double time, const Manner& manner, const MarkPlace& place);
+    [[nodiscard]] hanim::RecipePose frame(meng::agent::ActKind kind, const meng::agent::Target& target, double time) const noexcept;
+    [[nodiscard]] double told() const noexcept;
+    [[nodiscard]] bool idle(double time) const noexcept;
   };
 }
 == omui.ui.base:button

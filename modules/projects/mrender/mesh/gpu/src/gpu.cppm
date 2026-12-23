@@ -252,21 +252,7 @@ private:
         bool               bent = false;  // given new corners since the last velocity
         std::unique_ptr<Moves> moves;     // none: nothing moves it but what `bend` is given
     };
-    // The device, as the one that releases what was made on it: moved, the one moved from no longer holds it — so
-    // a pass moves member by member (its handles are values) and only the one holding the device releases them.
-    struct Held {
-        mlibs::rhi::Device* device = nullptr;
-        Held() = default;
-        Held(mlibs::rhi::Device* on) noexcept : device(on) {}
-        Held(Held&& other) noexcept : device(std::exchange(other.device, nullptr)) {}
-        Held& operator=(Held&& other) noexcept {
-            device = std::exchange(other.device, nullptr);
-            return *this;
-        }
-        mlibs::rhi::Device* operator->() const noexcept { return device; }
-        operator mlibs::rhi::Device*() const noexcept { return device; }
-    };
-    Held                         device_;
+    mlibs::rhi::MadeOn           device_;
     mlibs::rhi::GraphicsPipeline depth_pipeline_;  // how deep what stops the eye is (`record_depth`)
     // What lays the surfaces seen through — a layer of them; how deep what stops the eye is; a layer under those before
     // it; all over the frame —, each made the first time a frame lays any: a driver takes half a second over a layer's,

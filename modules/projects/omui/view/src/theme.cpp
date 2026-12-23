@@ -302,9 +302,9 @@ std::span<const ComponentMotionRecipe> default_component_motion_recipes() {
         {"tag_input", "default.structure", "default.focus", "default.reveal", "default.reveal"},
         {"code_editor", "none", "default.focus", "default.reveal", "default.reveal"},
         {"actor_log", "default.structure", "default.focus", "default.reveal", "default.reveal"},
-        // Another actor at work (D-160): its frame carried from node to node, its tag and card in and out, by the
-        // style's recipes like every part; the framework's default, for every host and style pack.
-        {"agent_presence", "default.structure", "none", "default.notice", "default.notice"},
+        // Who else is at work (D-160): what they do is drawn over time from what they did, by the theme's own table of acts
+        // (Theme::acts, D-435) — a change between two drawings has nothing to add.
+        {"agent_presence", "none", "none", "none", "none"},
         // A course of steps on any shape (G8): its playhead and the part played carried to the step.
         {"timeline", "default.value", "default.focus", "default.reveal", "default.reveal"},
         // A vector shape (G5): one shape becoming another (the site's mark becoming Mui) and its stroke drawn further,
@@ -671,6 +671,190 @@ std::map<std::string, MarkStyle, std::less<>> default_marks() {
             {"label", {.radius = 4}}};
 }
 
+bool operator==(const ActPiece&, const ActPiece&) noexcept = default;
+bool operator==(const ActMotion&, const ActMotion&) noexcept = default;
+bool operator==(const TravelStyle&, const TravelStyle&) noexcept = default;
+
+std::map<std::string, ActMotion, std::less<>> default_acts() {
+    using Pieces = std::vector<ActPiece>;
+    const auto motion = [](std::string hand, Pieces pieces) { return ActMotion{.hand = std::move(hand), .pieces = std::move(pieces)}; };
+    std::map<std::string, ActMotion, std::less<>> out;
+    out["look"] = motion("", Pieces{{.draw = "corners", .play = "zoom_in", .amount = 1.25, .lasts = 0.28, .stays = 0.2}});
+    out["point"] = motion("press", Pieces{{.draw = "ring", .play = "zoom_out", .amount = 2.6, .lasts = 0.5}});
+    out["select"] = motion("press", Pieces{{.draw = "frame", .play = "write_in", .lasts = 0.34}});
+    out["hold"] = motion("", Pieces{{.draw = "frame", .play = "write_in", .lasts = 0.45}});
+    out["set"] = motion("press", Pieces{{.draw = "frame", .play = "flash", .amount = 1, .lasts = 0.36},
+                                        {.draw = "words", .play = "rise_in", .amount = 8, .text = "{property} {before} → {after}", .lasts = 0.24, .stays = 0.9}});
+    out["type"] = motion("", Pieces{{.draw = "underline", .play = "write_in", .lasts = 0.4, .stays = 0.3},
+                                    {.draw = "words", .play = "rise_in", .amount = 8, .text = "{property}", .lasts = 0.24, .stays = 0.6}});
+    out["insert"] = motion("drag", Pieces{{.draw = "frame"}, {.draw = "wash", .play = "fade_in", .lasts = 0.16, .stays = 0.24}});
+    out["remove"] = motion("press", Pieces{{.draw = "frame", .play = "settle_out", .amount = 0.5, .lasts = 0.36}, {.draw = "wash", .play = "fade_out", .lasts = 0.36}});
+    out["move"] = motion("carry", Pieces{{.draw = "ghost"}, {.draw = "frame", .play = "flash", .amount = 1, .lasts = 0.3}});
+    out["run"] = motion("", Pieces{{.draw = "ring", .play = "spin"}});
+    out["undo"] = ActMotion{.hand = "press", .reversed = true};
+    out["ask"] = motion("bob", {});
+    out["refuse"] = motion("shake", Pieces{{.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 1.6, .color = "danger"}});
+    out["say"] = motion("", {});
+    // The kernel's own requests that are not what their kind looks like: what is let go is gone to, its frame goes by itself.
+    out["release"] = out["leave"] = motion("", {});
+    out["begin"] = out["discard"] = ActMotion{.hidden = true, .hand = {}, .pieces = {}, .reversed = false, .sound = {}};
+    return out;
+}
+
+namespace {
+
+// A table of acts read: each entry whole, every mistake at its pointer.
+struct ActsReader {
+    std::vector<ActsProblem> problems;
+
+    void wrong(std::string pointer, std::string message, std::string hint = {}) { problems.push_back({std::move(pointer), std::move(message), std::move(hint)}); }
+    static std::string listed(std::span<const std::string_view> names) {
+        std::string out;
+        for (const std::string_view name : names) out += std::format("{}{}", out.empty() ? "" : ", ", name);
+        return out;
+    }
+    template <std::size_t N>
+    void only(const Value& value, const std::string& at, const std::array<std::string_view, N>& keys, std::string_view what) {
+        for (const auto& [key, member] : *value.map())
+            if (!std::ranges::contains(keys, key)) wrong(std::format("{}/{}", at, key), std::format("`{}` is not a key of {}", key, what), listed(keys));
+    }
+    void number(const Value& from, std::string_view key, const std::string& at, double low, double high, auto& into) {
+        const Value* value = from.get(key);
+        if (!value) return;
+        if (!value->is_number() || !(value->as_double() >= low && value->as_double() <= high)) return wrong(std::format("{}/{}", at, key), std::format("`{}` is a number from {} to {}", key, low, high));
+        into = static_cast<std::remove_reference_t<decltype(into)>>(value->as_double());
+    }
+    void words(const Value& from, std::string_view key, const std::string& at, std::string& into) {
+        const Value* value = from.get(key);
+        if (!value) return;
+        if (value->type() != Value::Type::text) return wrong(std::format("{}/{}", at, key), std::format("`{}` is text", key));
+        into = std::string(value->as_string());
+    }
+
+    ActPiece piece(const Value& value, const std::string& at) {
+        ActPiece out;
+        if (value.type() == Value::Type::text) {
+            out.draw = std::string(value.as_string());
+        } else if (!value.map()) {
+            wrong(at, "a piece is { draw, play, … }, or what it draws alone");
+            return out;
+        } else {
+            constexpr std::array<std::string_view, 9> keys{"draw", "play", "amount", "text", "at", "lasts", "stays", "color", "width"};
+            only(value, at, keys, "a piece");
+            words(value, "draw", at, out.draw), words(value, "play", at, out.play), words(value, "text", at, out.text), words(value, "color", at, out.color);
+            number(value, "amount", at, -10000, 10000, out.amount), number(value, "at", at, 0, 10, out.at), number(value, "lasts", at, 0, 10, out.lasts);
+            number(value, "stays", at, 0, 30, out.stays), number(value, "width", at, 0, 40, out.width);
+        }
+        constexpr std::array<std::string_view, 7> drawn{"frame", "corners", "wash", "underline", "ring", "words", "ghost"};
+        if (!std::ranges::contains(drawn, out.draw))
+            if (const auto path = mlibs::geom::parse_path_data(out.draw); !path || path->verbs.empty())
+                wrong(std::format("{}/draw", at), std::format("`{}` is nothing a piece draws", out.draw), std::format("{}, or SVG path data in the place's box, 0 to 1", listed(drawn)));
+        if (!out.play.empty())
+            if (const auto made = hanim::Recipe::named(out.play, out.amount, hanim::seconds(out.lasts)); !made) {
+                const bool known = made.error() != hanim::PresenceError::unknown_presence;
+                wrong(std::format("{}/{}", at, known ? "amount" : "play"), known ? std::format("`{}` takes no such amount or length", out.play) : std::format("no recipe is called `{}`", out.play),
+                      std::format("{}, {}", listed(hanim::presence_names()), listed(hanim::cue_names())));
+            }
+        return out;
+    }
+
+    ActMotion motion(const Value& value, const std::string& at) {
+        ActMotion out;
+        if (value.type() == Value::Type::text) {
+            if (value.as_string() == "none") out.hidden = true;
+            else wrong(at, "an act's motion is { hand, pieces, … }, or \"none\"");
+            return out;
+        }
+        if (!value.map()) {
+            wrong(at, "an act's motion is { hand, pieces, … }, or \"none\"");
+            return out;
+        }
+        constexpr std::array<std::string_view, 4> keys{"hand", "pieces", "reversed", "sound"};
+        only(value, at, keys, "an act's motion");
+        words(value, "hand", at, out.hand), words(value, "sound", at, out.sound);
+        if (const Value* hand = value.get("hand"); hand && hand->as_string() == "none") out.hand.clear();
+        if (!out.hand.empty() && out.hand != "press" && out.hand != "drag" && out.hand != "carry" && !std::ranges::contains(hanim::cue_names(), out.hand))
+            wrong(std::format("{}/hand", at), std::format("a hand does no `{}`", out.hand), std::format("press, drag, carry, none, or a cue: {}", listed(hanim::cue_names())));
+        if (const Value* reversed = value.get("reversed")) {
+            if (reversed->type() == Value::Type::boolean) out.reversed = reversed->as_bool();
+            else wrong(std::format("{}/reversed", at), "`reversed` is true or false");
+        }
+        if (const Value* pieces = value.get("pieces")) {
+            if (!pieces->list() || pieces->list()->size() > 8) wrong(std::format("{}/pieces", at), "`pieces` is a list of at most 8");
+            else
+                for (std::size_t index = 0; index < pieces->list()->size(); ++index) out.pieces.push_back(piece((*pieces->list())[index], std::format("{}/pieces/{}", at, index)));
+        }
+        return out;
+    }
+
+    TravelStyle travel(const Value& value, TravelStyle out) {
+        const std::string at = "/travel";
+        if (value.type() == Value::Type::text && value.as_string() == "straight") return out.bend = 0, out;
+        if (!value.map()) {
+            wrong(at, "`travel` is { bend, least, most, trail, lasts, width }, or \"straight\"");
+            return out;
+        }
+        constexpr std::array<std::string_view, 6> keys{"bend", "least", "most", "trail", "lasts", "width"};
+        only(value, at, keys, "`travel`");
+        number(value, "bend", at, -1, 1, out.bend), number(value, "least", at, 0, 5, out.least), number(value, "most", at, 0, 5, out.most);
+        number(value, "lasts", at, 0, 3, out.lasts), number(value, "width", at, 0, 40, out.width), words(value, "trail", at, out.trail);
+        constexpr std::array<std::string_view, 4> trails{"line", "shadow", "both", "none"};
+        if (!std::ranges::contains(trails, out.trail)) wrong(at + "/trail", std::format("no trail is called `{}`", out.trail), listed(trails));
+        if (out.most < out.least) wrong(at + "/most", "`most` is no less than `least`");
+        return out;
+    }
+};
+
+}  // namespace
+
+std::expected<void, std::vector<ActsProblem>> put_acts(Theme& theme, const Value& table) {
+    ActsReader reader;
+    if (!table.map()) return std::unexpected(std::vector<ActsProblem>{{"", "a table of acts is an object: a kind of act or an operation, and its motion", ""}});
+    std::vector<std::pair<std::string, ActMotion>> read;
+    TravelStyle travel = theme.travel;
+    for (const auto& [name, value] : *table.map()) {
+        if (name == "travel") {
+            travel = reader.travel(value, travel);
+            continue;
+        }
+        // A kind, or an operation or a family of them; for anyone, a role or a participant. Or one act, by its number.
+        const std::string_view of = std::string_view(name).substr(0, name.find_first_of(":@"));
+        const bool alone = name.size() > 1 && name.starts_with('#') && std::ranges::all_of(name.substr(1), [](char digit) { return digit >= '0' && digit <= '9'; });
+        if (!alone && !of.contains('.') && !meng::agent::parse_act_kind(of) && !meng::agent::session_request(of))
+            reader.wrong("/" + name, std::format("`{}` is no kind of act", of), std::format("{}; or an operation (`align.run`, `align.*`)", ActsReader::listed(meng::agent::act_kind_names())));
+        read.emplace_back(name, reader.motion(value, "/" + name));
+    }
+    if (!reader.problems.empty()) return std::unexpected(std::move(reader.problems));
+    for (auto& [name, motion] : read) theme.acts.insert_or_assign(std::move(name), std::move(motion));
+    theme.travel = std::move(travel);
+    return {};
+}
+
+const ActMotion& Theme::act(std::string_view kind, std::string_view operation, std::string_view participant, std::string_view role, std::uint64_t number) const {
+    if (number)
+        if (const auto alone = acts.find(std::format("#{}", number)); alone != acts.end()) return alone->second;
+    // One name for one participant, else their role, else anyone.
+    const auto of = [&](std::string_view name) -> const ActMotion* {
+        const auto at = [this](std::string_view key) -> const ActMotion* {
+            const auto found = acts.find(key);
+            return found == acts.end() ? nullptr : &found->second;
+        };
+        if (!participant.empty())
+            if (const ActMotion* own = at(std::format("{}:{}", name, participant))) return own;
+        if (!role.empty())
+            if (const ActMotion* of_role = at(std::format("{}@{}", name, role))) return of_role;
+        return at(name);
+    };
+    if (!operation.empty()) {
+        if (const ActMotion* whole = of(operation)) return *whole;
+        for (auto dot = operation.rfind('.'); dot != std::string_view::npos && dot > 0; dot = operation.rfind('.', dot - 1))
+            if (const ActMotion* family = of(std::format("{}.*", operation.substr(0, dot)))) return *family;
+    }
+    if (const ActMotion* found = of(kind)) return *found;
+    static const ActMotion plain;
+    return plain;
+}
+
 const MarkStyle& Theme::mark(std::string_view part, std::string_view participant, std::string_view role) const {
     const auto at = [this](std::string_view key) -> const MarkStyle* {
         const auto found = marks.find(key);
@@ -700,7 +884,7 @@ Value Theme::describe() const {
     Value out(Value::Map{});
     out.set("name", name).set("dark", dark).set("density", static_cast<double>(density)).set("colors", std::move(colours));
     out.set("spacing", std::move(lengths)).set("radius", std::move(corners)).set("text", names(text)).set("shadows", names(shadows));
-    out.set("motion", names(motion)).set("motions", names(motion_library)).set("marks", names(marks));
+    out.set("motion", names(motion)).set("motions", names(motion_library)).set("marks", names(marks)).set("acts", names(acts));
     return out;
 }
 

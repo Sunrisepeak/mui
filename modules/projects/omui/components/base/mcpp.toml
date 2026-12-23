@@ -78,5 +78,7 @@ mrender.text = { path = "../../../mrender/text" }
 omui.host.headless = { path = "../../host/headless" }
 # platform_styles_test: the platform packs (fluent, cupertino, material) over the components.
 omui.theme = { path = "../../theme" }
+# acts_strips_test: its strips beside the kept picture's.
+mlibs.image = { path = "../../../../base/image" }
 # window_test: the window's strings in every language.
 mlibs.i18n.cldr = { path = "../../../../content/i18n/cldr" }

@@ -380,11 +380,6 @@ std::optional<Where> where_shown(const Services& services, const meng::agent::Ta
     return out;
 }
 
-std::optional<Rect> shown_at(const Services& services, const meng::agent::Target& target, const meng::agent::Place* place) {
-    const std::optional<Where> found = where_shown(services, target, place);
-    return found ? std::optional<Rect>(found->at) : std::nullopt;
-}
-
 // The participants here, in the order they came in — acting, saying, holding, pointing — and when each was last at work.
 struct Came {
     std::vector<std::string>      order;
@@ -435,7 +430,7 @@ AgentPresenceState presence_of(const Services& services, const std::string& acto
     if (known && known->pointer) {
         const meng::agent::Target& target = known->pointer->target;
         const NodeId n = node_of(services, target);
-        const std::optional<Rect> at = n ? std::optional<Rect>(services.bounds(n)) : shown_at(services, target, nullptr);
+        const std::optional<Rect> at = n ? std::optional<Rect>(services.bounds(n)) : place_shown(services, target, nullptr);
         if (at) {
             // A domain's place is said by its subject and address.
             PresenceStep step{n ? services.path(n) : std::format("{}/{}", target.subject, target.at), {}, *at, known->pointed};
@@ -463,6 +458,11 @@ AgentPresenceState presence_of(const Services& services, const std::string& acto
     return out;
 }
 
+// Whether one of a participant's own frames is round what they point at whole.
+bool framed(std::span<const ParticipantMark> marks, const ParticipantMark& pointer) {
+    return std::ranges::any_of(marks, [&](const ParticipantMark& one) { return one.kind != MarkKind::pointer && one.participant == pointer.participant && one.subject == pointer.subject && one.address == pointer.address; });
+}
+
 // The one mark that says a participant's name, of those `says` lets say it: the pointer, else where it types, else
 // what it has selected, else what it holds; the others are the colour alone.
 template <class Says>
@@ -478,6 +478,14 @@ void name_one(std::span<ParticipantMark> marks, const Says& says) {
     for (ParticipantMark& one : marks) one.named = &one == named;
 }
 
+// Where the place of a step is now: a node's box, or what shows a domain's place, said as its subject and address.
+Rect place_of_step(const Services& services, std::string_view path) {
+    if (const NodeId node = services.find(path)) return services.bounds(node);
+    const auto slash = path.find('/');
+    if (slash == std::string_view::npos) return {};
+    return place_shown(services, {std::string(path.substr(0, slash)), std::string(path.substr(slash + 1))}, nullptr).value_or(Rect{});
+}
+
 // Each state its colour (the order in `came`) and its marks: the books' where they are on the page, and a pointer at
 // where it is when the book has none to place.
 void mark(const Services& services, std::vector<AgentPresenceState>& states, std::vector<std::string> came) {
@@ -486,7 +494,7 @@ void mark(const Services& services, std::vector<AgentPresenceState>& states, std
     static const meng::agent::Presence nobody;
     const meng::agent::Presence* book = services.presence();
     marks = participant_marks(book ? *book : nobody, claims, own_participant, services.now().count(),
-                              [&](const meng::agent::Target& target, const meng::agent::Place* place) { return shown_at(services, target, place); }, &came);
+                              [&](const meng::agent::Target& target, const meng::agent::Place* place) { return place_shown(services, target, place); }, &came);
     std::erase_if(marks, [&](const ParticipantMark& one) { return one.participant == services.window_person(); });
     for (AgentPresenceState& state : states) {
         state.hue = static_cast<std::size_t>(std::ranges::find(came, state.actor) - came.begin());
@@ -499,11 +507,17 @@ void mark(const Services& services, std::vector<AgentPresenceState>& states, std
             pointer = std::prev(state.marks.end());
         }
         if (pointer != state.marks.end() && state.now) pointer->doing = state.now->action;
+        if (pointer != state.marks.end()) pointer->framed = framed(state.marks, *pointer);
         name_one(state.marks, [](const ParticipantMark&) { return true; });
     }
 }
 
 }  // namespace
+
+std::optional<Rect> place_shown(const Services& services, const meng::agent::Target& target, const meng::agent::Place* place) {
+    const std::optional<Where> found = where_shown(services, target, place);
+    return found ? std::optional<Rect>(found->at) : std::nullopt;
+}
 
 AgentPresenceState agent_presence_state(const Services& services, std::string_view actors, std::size_t trail, std::string_view except) {
     const Came came = who_came(services, actors, except);
@@ -564,12 +578,149 @@ std::string mark_said(const ParticipantMark& mark) {
     return std::string(name);
 }
 
-void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label, std::vector<Rect>* taken, std::span<const Rect> avoid) {
+namespace {
+
+Color faded(Color ink, double opacity) { return opacity >= 1 ? ink : ink.with_alpha(ink.a * static_cast<float>(std::max(0.0, opacity))); }
+Point point_of(hanim::Vec2 at) { return {static_cast<float>(at.x), static_cast<float>(at.y)}; }
+
+// A recipe's pose about a point.
+mlibs::geom::Affine posed(const hanim::PresencePose& pose, Point about) {
+    using mlibs::geom::Affine;
+    Affine out = Affine::translate(about.x + static_cast<float>(pose.offset.x), about.y + static_cast<float>(pose.offset.y));
+    if (pose.rotation != 0) out = out * Affine::rotation(static_cast<float>(hanim::dm::cos(pose.rotation)), static_cast<float>(hanim::dm::sin(pose.rotation)));
+    return out * Affine::scale(static_cast<float>(pose.scale.x), static_cast<float>(pose.scale.y)) * Affine::translate(-about.x, -about.y);
+}
+template <class Draw>
+void with_pose(mrender::DisplayList& out, const hanim::PresencePose& pose, Point about, Draw&& draw) {
+    if (pose == hanim::PresencePose{}) return std::invoke(draw);
+    out.push_transform(posed(pose, about));
+    std::invoke(draw);
+    out.pop_transform();
+}
+
+// A frame's line, as much of it as is drawn.
+void paint_frame(mrender::DisplayList& out, const Theme& theme, const MarkStyle& style, Color ink, const Rect& frame, const hanim::RecipePose& look, float width) {
+    const Color seen = faded(ink, look.opacity);
+    if (seen.a <= 0 || look.to <= look.from || frame.width <= 0 || frame.height <= 0) return;
+    with_pose(out, look.pose, frame.center(), [&] {
+        if (style.dash.empty() && look.from <= 0 && look.to >= 1) return out.stroke_round_rect(frame, theme.radii(style.radius), width, mrender::Paint::solid(seen));
+        mrender::Path path;
+        path.add_rounded_rect(frame, theme.radii(style.radius));
+        out.stroke_path(path, {.width = width, .dashes = style.dash, .trim_start = static_cast<float>(look.from), .trim_end = static_cast<float>(look.to)},
+                        mrender::Paint::solid(seen));
+    });
+}
+
+// A pointer's figure with its hot spot at `at`, held as `pose` says; `dot`: how far it has become the dot it is at rest.
+void paint_figure(mrender::DisplayList& out, const Theme& theme, const MarkStyle& style, Color ink, Point at, const hanim::PresencePose& pose, float opacity, float dot) {
+    const MarkFigure& figure = style.figure;
+    const Color edge = theme.color(figure.edge_color, Color::white());
+    const std::optional<mrender::Path> shape = figure.path.empty() ? std::nullopt : parts::shape_of(figure.path);
+    if (!shape) dot = 1;
+    if (dot < 1) {
+        const float left = opacity * (1 - dot);
+        const float size = 1 - 0.5f * dot;
+        with_pose(out, pose, at, [&] {
+            out.push_transform(mlibs::geom::Affine::translate(at.x, at.y) * mlibs::geom::Affine::scale(size, size) * mlibs::geom::Affine::translate(-figure.hot.x, -figure.hot.y));
+            if (figure.edge > 0) out.stroke_path(*shape, {.width = 2 * figure.edge, .join = mrender::LineJoin::round}, mrender::Paint::solid(faded(edge, left)));
+            out.fill_path(*shape, mrender::FillRule::nonzero, mrender::Paint::solid(faded(ink, left)));
+            out.pop_transform();
+        });
+    }
+    if (dot > 0) {
+        mrender::Path round;
+        round.add_circle(at, 4);
+        if (figure.edge > 0) out.stroke_path(round, {.width = 2 * figure.edge}, mrender::Paint::solid(faded(edge, opacity * dot)));
+        out.fill_path(round, mrender::FillRule::nonzero, mrender::Paint::solid(faded(ink, opacity * dot)));
+    }
+}
+
+// The line behind a pointer: as wide as what is left of it at each place, clearer towards its end.
+void paint_trail(mrender::DisplayList& out, std::span<const hanim::TrailPoint> behind, Color ink, float width, float opacity) {
+    std::array<Point, 32> along;
+    std::array<double, 32> halves;
+    const std::size_t count = std::min(behind.size(), along.size());
+    for (std::size_t index = 0; index < count; ++index) along[index] = point_of(behind[index].at), halves[index] = width / 2 * behind[index].left;
+    mrender::Path line;
+    mlibs::geom::ribbon(std::span<const Point>(along).first(count), std::span<const double>(halves).first(count), line);
+    if (line.empty()) return;
+    const std::array<mrender::GradientStop, 2> stops{{{0, ink.with_alpha(ink.a * 0.75f * opacity)}, {1, ink.with_alpha(0)}}};
+    mrender::Paint paint;
+    paint.kind = mrender::Paint::Kind::gradient;
+    paint.gradient = {.start = along[0], .end = along[count - 1], .stops = stops};
+    out.fill_path(line, mrender::FillRule::nonzero, paint);
+}
+
+Color mark_ink(const Theme& theme, const MarkStyle& style, std::size_t hue) {
+    return style.color.empty() ? agent_ink(theme, hue) : theme.color(style.color, agent_ink(theme, hue));
+}
+
+// A pill of a size at a place, kept within what is painted on.
+Rect within(const PaintContext& ctx, float x, float y, Size size) {
+    return {std::clamp(x, 0.0f, std::max(0.0f, ctx.size.width - size.width)), std::clamp(y, 0.0f, std::max(0.0f, ctx.size.height - size.height)), size.width, size.height};
+}
+// How much a pill covers of what it should not: what it names, the names taken, the page's words and its controls.
+float covers(const PaintContext& ctx, const Rect& pill, const Rect& subject, const std::vector<Rect>* taken, std::span<const Rect> avoid) {
+    const Rect origin = ctx.services.bounds(ctx.node);
+    float covered = overlap(pill, subject) * 4;
+    for (const Rect& other : avoid) covered += overlap(pill, other);
+    if (taken)
+        for (const Rect& other : *taken) covered += overlap(pill, other) * 4;
+    for (const float x : {0.1f, 0.5f, 0.9f})
+        for (const float y : {0.2f, 0.8f})
+            if (ctx.services.control_at({origin.x + pill.x + pill.width * x, origin.y + pill.y + pill.height * y})) covered += pill.width * pill.height / 6;
+    return covered;
+}
+// Where a pill of a size stands beside `subject`: `first`, where it would rather be, then above, below, right or left of
+// it, the first that lies within what is painted on and covers nothing it should not; else the one that covers least.
+Rect beside(const PaintContext& ctx, const Rect& subject, Size size, const std::vector<Rect>* taken, std::span<const Rect> avoid, const Rect* first = nullptr) {
+    constexpr float gap = 2;
+    const float middle = subject.y + (subject.height - size.height) / 2;
+    const std::array<Rect, 5> sides{first ? *first : Rect{}, within(ctx, subject.x, subject.y - size.height - gap, size), within(ctx, subject.x, subject.bottom() + gap, size),
+                                    within(ctx, subject.right() + gap, middle, size), within(ctx, subject.x - gap - size.width, middle, size)};
+    Rect pill;
+    float least = std::numeric_limits<float>::infinity();
+    for (const Rect& side : std::span(sides).subspan(first ? 0 : 1)) {
+        const float covered = covers(ctx, side, subject, taken, avoid);
+        if (covered < least) least = covered, pill = side;
+        if (covered == 0) break;
+    }
+    return pill;
+}
+
+// A name's label, shaped; its pill's size.
+Size name_size(PaintContext& ctx, parts::Label& label, std::string text) {
+    label.set_style("caption");
+    label.set_max_lines(1);
+    label.set_text(std::move(text));
+    const Size size = label.measure(ctx.services, ctx.theme.color("on_accent", Color::white()));
+    return {size.width + 10, size.height + 4};
+}
+void paint_name(PaintContext& ctx, parts::Label& label, std::string_view id, const MarkStyle& words, Color ink, const Rect& pill, double opacity) {
+    const Theme& theme = ctx.theme;
+    ctx.part({.role = "label", .id = id, .allocation = pill}, [&] {
+        ctx.list.fill_round_rect(pill, CornerRadii::all(words.radius), mrender::Paint::solid(faded(words.color.empty() ? ink : theme.color(words.color, ink), opacity)));
+        label.paint(ctx, {pill.x + 5, pill.y + 2}, faded(theme.color("on_accent", Color::white()), opacity));
+    });
+}
+
+std::string pointing_words(const ParticipantMark& mark) {
+    return mark.doing.empty() ? std::string(who(mark.participant)) : std::format("{} · {}", who(mark.participant), mark.doing);
+}
+
+// A thing pointed at whole, no point of it known: corners round it, a little outside.
+constexpr float outside = 5;
+Rect corners_of(const Rect& box) { return {box.x - outside, box.y - outside, box.width + 2 * outside, box.height + 2 * outside}; }
+float arm_of(const Rect& box) { return std::clamp(std::min(box.width, box.height) * 0.3f, 6.0f, 14.0f); }
+
+}  // namespace
+
+void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label, std::vector<Rect>* taken, std::span<const Rect> avoid, const hanim::RecipePose& look) {
     const Theme& theme = ctx.theme;
     const MarkStyle& style = theme.mark(mark_part(mark.kind), mark.participant, mark.role);
-    if (style.hidden) return;
+    if (style.hidden || look.opacity <= 0) return;
     auto& out = ctx.list;
-    const Color ink = style.color.empty() ? agent_ink(theme, mark.hue) : theme.color(style.color, agent_ink(theme, mark.hue));
+    const Color ink = mark_ink(theme, style, mark.hue);
     const MarkStyle& words = theme.mark("label", mark.participant, mark.role);
     // One part a participant for what moves as one thing (its pointer, its focus); one a place for what they hold or have selected.
     const bool single = mark.kind == MarkKind::pointer || mark.kind == MarkKind::focus;
@@ -578,82 +729,32 @@ void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& la
     // The name on a pill of the participant's colour, beside `subject` (what it names).
     const auto name = [&](std::string text, const Rect& subject) {
         if (words.hidden || !mark.named) return;
-        const Color on = theme.color("on_accent", Color::white());
-        label.set_style("caption");
-        label.set_max_lines(1);
-        label.set_text(std::move(text));
-        const Size size = label.measure(ctx.services, on);
-        const float width = size.width + 10, height = size.height + 4, gap = 2;
-        const auto within = [&](float x, float y) {
-            return Rect{std::clamp(x, 0.0f, std::max(0.0f, ctx.size.width - width)), std::clamp(y, 0.0f, std::max(0.0f, ctx.size.height - height)), width, height};
-        };
-        const float middle = subject.y + (subject.height - height) / 2;
-        const std::array<Rect, 4> sides{within(subject.x, subject.y - height - gap), within(subject.x, subject.bottom() + gap), within(subject.right() + gap, middle),
-                                        within(subject.x - gap - width, middle)};
-        const Rect origin = ctx.services.bounds(ctx.node);
-        Rect pill = sides.front();
-        float least = std::numeric_limits<float>::infinity();
-        for (const Rect& side : sides) {
-            float covered = overlap(side, subject) * 4;  // pushed back onto what it names
-            for (const Rect& other : avoid) covered += overlap(side, other);
-            if (taken)
-                for (const Rect& other : *taken) covered += overlap(side, other) * 4;
-            for (const float x : {0.1f, 0.5f, 0.9f})
-                for (const float y : {0.2f, 0.8f})
-                    if (ctx.services.control_at({origin.x + side.x + side.width * x, origin.y + side.y + side.height * y})) covered += side.width * side.height / 6;
-            if (covered < least) least = covered, pill = side;
-            if (covered == 0) break;
-        }
+        const Rect pill = beside(ctx, subject, name_size(ctx, label, std::move(text)), taken, avoid);
         if (taken) taken->push_back(pill);
-        ctx.part({.role = "label", .id = std::format("{}|{}", id, kind), .allocation = pill}, [&] {
-            out.fill_round_rect(pill, CornerRadii::all(words.radius), mrender::Paint::solid(words.color.empty() ? ink : theme.color(words.color, ink)));
-            label.paint(ctx, {pill.x + 5, pill.y + 2}, on);
-        });
+        paint_name(ctx, label, std::format("{}|{}", id, kind), words, ink, pill, look.opacity);
     };
-    const std::string pointing = mark.doing.empty() ? std::string(who(mark.participant)) : std::format("{} · {}", who(mark.participant), mark.doing);
     if (mark.kind == MarkKind::pointer && (mark.box.width > 0 || mark.box.height > 0)) {
-        // At a whole thing, no point of it known: corners round it, a little outside.
-        constexpr float outside = 5;
-        const Rect frame{mark.box.x - outside, mark.box.y - outside, mark.box.width + 2 * outside, mark.box.height + 2 * outside};
-        const float arm = std::clamp(std::min(mark.box.width, mark.box.height) * 0.3f, 6.0f, 14.0f);
-        ctx.part({.role = "pointer", .id = id, .allocation = frame, .kind = mrender::PartKind::box},
-                 [&] { parts::agent_corners(out, frame, ink, arm, style.width); });
-        name(pointing, frame);
+        const Rect frame = corners_of(mark.box);
+        ctx.part({.role = "pointer", .id = id, .allocation = frame, .kind = mrender::PartKind::box}, [&] {
+            if (!mark.framed) parts::agent_corners(out, frame, faded(ink, look.opacity), arm_of(mark.box), style.width);
+        });
+        name(pointing_words(mark), frame);
         return;
     }
     if (mark.kind == MarkKind::pointer) {
         const Point at{mark.box.x, mark.box.y};
         const MarkFigure& figure = style.figure;
-        const Color edge = theme.color(figure.edge_color, Color::white());
+        // At rest (or a figure that does not read): a dot at the place pointed at.
         const bool resting = style.stay > 0 && mark.rested >= style.stay;
         const Rect drawn{at.x - figure.hot.x, at.y - figure.hot.y, figure.box.width, figure.box.height};
-        ctx.part({.role = "pointer", .id = id, .allocation = drawn}, [&] {
-            const std::optional<mrender::Path> shape = figure.path.empty() ? std::nullopt : parts::shape_of(figure.path);
-            if (resting || !shape) {
-                // At rest (or a figure that does not read): a dot at the place pointed at.
-                mrender::Path dot;
-                dot.add_circle(at, 4);
-                if (figure.edge > 0) out.stroke_path(dot, {.width = 2 * figure.edge}, mrender::Paint::solid(edge));
-                out.fill_path(dot, mrender::FillRule::nonzero, mrender::Paint::solid(ink));
-                return;
-            }
-            out.push_transform(mlibs::geom::Affine::translate(at.x - figure.hot.x, at.y - figure.hot.y));
-            if (figure.edge > 0) out.stroke_path(*shape, {.width = 2 * figure.edge, .join = mrender::LineJoin::round}, mrender::Paint::solid(edge));
-            out.fill_path(*shape, mrender::FillRule::nonzero, mrender::Paint::solid(ink));
-            out.pop_transform();
-        });
+        ctx.part({.role = "pointer", .id = id, .allocation = drawn}, [&] { paint_figure(out, theme, style, ink, at, look.pose, static_cast<float>(look.opacity), resting ? 1.0f : 0.0f); });
         // The name stands off the figure's box, never over the place pointed at; a dot at rest goes unnamed.
-        if (!resting) name(pointing, drawn);
+        if (!resting) name(pointing_words(mark), drawn);
         return;
     }
     const float grow = mark.kind == MarkKind::focus ? 3.0f : 2.0f;
     const Rect frame{mark.box.x - grow, mark.box.y - grow, mark.box.width + 2 * grow, mark.box.height + 2 * grow};
-    ctx.part({.role = kind, .id = id, .allocation = frame, .kind = mrender::PartKind::box}, [&] {
-        if (style.dash.empty()) return out.stroke_round_rect(frame, theme.radii(style.radius), style.width, mrender::Paint::solid(ink));
-        mrender::Path path;
-        path.add_rounded_rect(frame, theme.radii(style.radius));
-        out.stroke_path(path, {.width = style.width, .dashes = style.dash}, mrender::Paint::solid(ink));
-    });
+    ctx.part({.role = kind, .id = id, .allocation = frame, .kind = mrender::PartKind::box}, [&] { paint_frame(out, theme, style, ink, frame, look, style.width); });
     // Held, it is said whole: who, the property, what for.
     name(mark.kind == MarkKind::claim ? mark_said(mark) : std::string(who(mark.participant)), frame);
 }
@@ -699,6 +800,8 @@ std::vector<ParticipantMark> participant_marks(const meng::agent::Presence& book
             out.push_back({.kind = MarkKind::claim, .participant = actor, .role = {}, .hue = colour, .box = *at, .address = target.at, .subject = target.subject, .property = held.property,
                            .subtree = held.subtree, .doing = held.intent, .rested = 0});
     }
+    for (ParticipantMark& mark : out)
+        if (mark.kind == MarkKind::pointer) mark.framed = framed(out, mark);
     // Pointers over frames, in the order they were found.
     std::ranges::stable_partition(out, [](const ParticipantMark& mark) { return mark.kind != MarkKind::pointer; });
     return out;
@@ -739,23 +842,58 @@ void AgentPresence::mounted() {
     card_.set_max_lines(2);
     services().follow_actions(node(), true);
     services().follow_presence(node(), true);
+    follow();
 }
 
 AgentPresence::~AgentPresence() {
-    if (resting_ && attached()) services().cancel(resting_);
+    if (again_ && attached()) services().cancel(again_);
 }
 
-void AgentPresence::rest_at(double when) const {
-    if (resting_) services().cancel(resting_);
-    resting_ = 0;
+void AgentPresence::again_at(double when) const {
+    if (again_) services().cancel(again_);
+    again_ = 0;
     if (when == std::numeric_limits<double>::infinity()) return;
-    resting_ = services().ambient_after(seconds(std::max(0.0, when - services().now().count())), [this] {
-        resting_ = 0;
+    again_ = services().ambient_after(seconds(std::max(0.0, when - services().now().count())), [this] {
+        again_ = 0;
+        services().invalidate_paint(node());
+    });
+}
+
+ActsLevel AgentPresence::level() const {
+    if (props.skin == AgentPresenceSkin::none || props.shown == AgentPresenceShown::off) return ActsLevel::off;
+    const ActsLevel wanted = props.shown == AgentPresenceShown::full ? ActsLevel::full : props.shown == AgentPresenceShown::pointer ? ActsLevel::pointer : ActsLevel::marks;
+    return attached() && services().less_motion() ? std::max(wanted, ActsLevel::marks) : wanted;
+}
+
+MarkPlace AgentPresence::place() const {
+    return [this, self = services().bounds(node())](const meng::agent::Target& target, const meng::agent::Place* place) {
+        std::optional<Rect> at = place_shown(services(), target, place);
+        if (at) at->x -= self.x, at->y -= self.y;
+        return at;
+    };
+}
+
+void AgentPresence::follow() const {
+    meng::agent::Acts* const book = services().acts();
+    if (book == book_) return;
+    book_ = book;
+    told_.reset();
+    if (!book) return;
+    // Told as an act begins — where its places are before its request runs — and as it has ended.
+    told_ = book->on_act([this, book](const meng::agent::Act& act) {
+        if (!attached() || !at_work(act.actor, props.actors) || act.actor == services().window_person() || level() == ActsLevel::off) return;
+        const meng::agent::Act* undone = act.kind == meng::agent::ActKind::undo ? book->of_batch(act.undoes) : nullptr;
+        const double now = services().now().count();
+        std::vector<Rect> foreseen = act.at > now ? services().foreseen(act.number) : std::vector<Rect>{};
+        const Rect self = services().bounds(node());
+        for (Rect& box : foreseen) box.x -= self.x, box.y -= self.y;
+        shown_[act.actor].acts.tell(act, undone, now, place(), foreseen);
         services().invalidate_paint(node());
     });
 }
 
 void AgentPresence::prop_changed(AgentPresenceProp) {
+    known_ = {};
     if (!attached()) return;
     services().invalidate_paint(node());
     services().invalidate_semantics(node());
@@ -807,30 +945,111 @@ std::string AgentPresence::said_of(const AgentPresenceState& now) const {
     return now.now->action.empty() ? std::format("{} {}", agent, short_path(now.now->path)) : std::format("{} {} {}", agent, now.now->action, short_path(now.now->path));
 }
 
-void AgentPresence::paint(PaintContext& ctx) const {
-    if (props.skin == AgentPresenceSkin::none) return;
-    // Each one at work, in the order they came in; their names and cards kept apart.
-    std::vector<Rect> taken;
-    const std::vector<AgentPresenceState> all = states();
-    std::vector<Rect> words;  // the page's text and controls without parts, which a name keeps off
-    if (std::ranges::any_of(all, [](const AgentPresenceState& now) { return !now.marks.empty(); })) {
-        const Rect self = services().bounds(node());
-        words = page_leaves(services(), node(), {});
-        for (Rect& leaf : words) leaf.x -= self.x, leaf.y -= self.y;
+const std::vector<AgentPresenceState>& AgentPresence::known() const {
+    const Services& from = services();
+    const auto journal = from.action_journal();
+    const auto notes = from.agent_notes();
+    const std::vector<meng::agent::Claim> claims = from.claims();
+    const meng::agent::Presence* const book = from.presence();
+    // What each book has said last: the same, and only where things are is another.
+    std::uint64_t held = claims.size();
+    for (const meng::agent::Claim& claim : claims) held = held * 31 + std::bit_cast<std::uint64_t>(claim.since) + std::bit_cast<std::uint64_t>(claim.until);
+    std::uint64_t said = notes.size();
+    for (const AgentNote& note : notes) said = said * 31 + std::bit_cast<std::uint64_t>(note.at);
+    const std::array<std::uint64_t, 8> of{1, journal.size(), journal.empty() ? 0 : journal.back().id, said, held, book ? book->revision() : 0, from.taken_over() ? 1u : 0u,
+                                          std::hash<std::string_view>{}(from.window_person())};
+    if (of != known_.of) {
+        known_.of = of;
+        known_.states = states();
+        return known_.states;
     }
-    for (const AgentPresenceState& now : all) paint_one(ctx, now, taken, words);
-    // A pointer resting becomes a dot when its theme says.
-    double due = std::numeric_limits<double>::infinity();
-    for (const AgentPresenceState& now : all)
-        for (const ParticipantMark& mark : now.marks) {
-            const float stay = ctx.theme.mark("pointer", mark.participant, mark.role).stay;
-            if (mark.kind == MarkKind::pointer && mark.box.width == 0 && mark.box.height == 0 && stay > 0 && mark.rested < stay)
-                due = std::min(due, services().now().count() + stay - mark.rested);
-        }
-    rest_at(due);
+    std::vector<std::string> came;
+    for (AgentPresenceState& state : known_.states) {
+        if (came.size() <= state.hue) came.resize(state.hue + 1);
+        came[state.hue] = state.actor;
+        state.marks.clear();
+        if (state.now) state.now->bounds = place_of_step(from, state.now->path);
+        for (PresenceStep& step : state.trail) step.bounds = place_of_step(from, step.path);
+    }
+    mark(from, known_.states, std::move(came));
+    return known_.states;
 }
 
-void AgentPresence::paint_one(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, std::span<const Rect> words) const {
+std::span<const Rect> AgentPresence::Page::words() {
+    if (!found) {
+        const Rect self = of.services().bounds(of.node());
+        found = page_leaves(of.services(), of.node(), {});
+        for (Rect& leaf : *found) leaf.x -= self.x, leaf.y -= self.y;
+    }
+    return *found;
+}
+
+void AgentPresence::paint(PaintContext& ctx) const {
+    if (props.skin == AgentPresenceSkin::none) return;
+    follow();
+    const ActsLevel level = this->level();
+    if (level == ActsLevel::off) return;
+    const double now = services().now().count();
+    // Each one at work, in the order they came in; their names and cards kept apart.
+    std::vector<Rect> taken;
+    const std::vector<AgentPresenceState>& all = known();
+    Page page{*this, std::nullopt};
+    double again = std::numeric_limits<double>::infinity();
+    if (level == ActsLevel::marks) {
+        for (const AgentPresenceState& one : all) paint_still(ctx, one, taken, page);
+        // A pointer resting becomes a dot when its theme says.
+        for (const AgentPresenceState& one : all)
+            for (const ParticipantMark& mark : one.marks) {
+                const float stay = ctx.theme.mark("pointer", mark.participant, mark.role).stay;
+                if (mark.kind == MarkKind::pointer && mark.box.width == 0 && mark.box.height == 0 && stay > 0 && mark.rested < stay) again = std::min(again, now + stay - mark.rested);
+            }
+        return again_at(again);
+    }
+
+    // What each one's acts come to at this moment: how it is seen, never what is. The book has where they point.
+    const MarkPlace where = place();
+    const meng::agent::Presence* const book = services().presence();
+    // The three that acted last in full, the others their pointers alone: more than that no one follows.
+    constexpr std::size_t followed = 3;
+    std::vector<std::pair<double, const AgentPresenceState*>> latest;
+    for (const AgentPresenceState& one : all) latest.emplace_back(-shown_[one.actor].acts.told(), &one);
+    std::ranges::stable_sort(latest, {}, [](const auto& one) { return one.first; });
+    bool moving = false;
+    std::vector<const ActsSeen*> seen(all.size());
+    for (std::size_t index = 0; index < all.size(); ++index) {
+        const AgentPresenceState& one = all[index];
+        const std::size_t rank = static_cast<std::size_t>(std::ranges::find(latest, &one, [](const auto& each) { return each.second; }) - latest.begin());
+        Shown& shown = shown_[one.actor];
+        const meng::agent::Participant* known = book ? book->of(one.actor) : nullptr;
+        std::optional<meng::agent::Pointed> pointed = known ? known->pointer : std::nullopt;
+        double since = known ? std::min(known->pointed, now) : now;
+        if (pointed && !where(pointed->target, nullptr)) pointed.reset(), since = now;  // not shown here now
+        // Acting by calls alone, or said by a note to be at a node: there.
+        if (!pointed && (!known || !known->pointer) && one.now && !one.now->bounds.empty()) pointed = meng::agent::Pointed{.target = {"ui", one.now->path}, .place = {}, .time = {}, .doing = {}}, since = one.now->at;
+        shown.acts.point(pointed, since);
+        seen[index] = &shown.acts.at(now, {.theme = &ctx.theme, .participant = one.actor, .role = {}, .level = rank < followed ? level : std::max(level, ActsLevel::pointer), .pace = props.pace}, where);
+        moving = moving || seen[index]->moving;
+        again = std::min({again, seen[index]->next, seen[index]->goes_on ? now + 1.0 / 60 : again});
+    }
+    for (std::size_t index = 0; index < all.size(); ++index) {
+        Shown& shown = shown_[all[index].actor];
+        paint_moving(ctx, all[index], shown, *seen[index], taken, page);
+        moving = moving || !shown.leaving.empty() || now < shown.name.arrives().count();
+        const float stay = ctx.theme.mark("pointer", all[index].actor).stay;
+        if (seen[index]->pointer && stay > 0) {
+            const double due = seen[index]->since + stay;
+            if (now < due) again = std::min(again, due);
+            else moving = moving || now < due + 0.25;
+        }
+    }
+    // Those gone are forgotten.
+    std::erase_if(shown_, [&](const auto& one) { return std::ranges::none_of(all, [&](const AgentPresenceState& each) { return each.actor == one.first; }) && one.second.acts.idle(now); });
+    if (moving) services().moving(node()), services().invalidate_paint(node());
+    again_at(again);
+}
+
+// Where everyone is, nothing moving.
+void AgentPresence::paint_still(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, Page& page) const {
     const Theme& th = ctx.theme;
     const Color ink = agent_ink(th, now.hue);
     const Rect self = services().bounds(node());
@@ -860,57 +1079,287 @@ void AgentPresence::paint_one(PaintContext& ctx, const AgentPresenceState& now, 
 
     // Its marks: what it holds, has selected and types into, and where it points — those of what is not covered, and its
     // name at one of them: the pointer (a dot at rest says none), else the focus, else the selection, else what it holds.
-    std::vector<ParticipantMark> drawn;
-    for (const ParticipantMark& one : now.marks) {
-        if (th.mark(mark_part(one.kind), one.participant, one.role).hidden) continue;
-        const std::optional<Where> at = where_shown(services(), {one.subject, one.address}, nullptr);
-        if (!at || reached(services(), at->node, one.box)) drawn.push_back(one);
-    }
-    const auto says = [&](const ParticipantMark& one) {
+    std::vector<ParticipantMark> drawn = uncovered(now, th);
+    name_one(drawn, [&](const ParticipantMark& one) {
         const float stay = th.mark(mark_part(one.kind), one.participant, one.role).stay;
         return !(one.kind == MarkKind::pointer && one.box.width == 0 && one.box.height == 0 && stay > 0 && one.rested >= stay);
-    };
-    name_one(drawn, says);
-    for (const ParticipantMark& one : drawn) {
-        ParticipantMark local_mark = one;
-        local_mark.box.x -= self.x, local_mark.box.y -= self.y;
-        paint_mark(ctx, local_mark, tag_, &taken, words);
-    }
-    if (!now.now || now.now->bounds.empty()) return;
-    const Rect at = local(now.now->bounds);
-    const Rect box{at.x - 5, at.y - 5, at.width + 10, at.height + 10};
+    });
+    for (ParticipantMark& one : drawn) one.box = local(one.box), paint_mark(ctx, one, tag_, &taken, one.named ? page.words() : std::span<const Rect>());
+    paint_card(ctx, now, taken, others);
+}
 
-    // Waiting for the person, held by them, or saying what it is about to do: a card beside the node. Nothing on it answers (S-10).
-    if (now.asking || now.taken_over || now.note) {
-        card_.set_text(said_of(now));
-        const Size t = card_.measure(ctx.services, th.color("text"), 260);
-        // Beside the node, else under or over it — the first place on the page that hides nothing of it
-        // (what it acts on least of all); where every place hides something, the one that hides least.
-        const float width = t.width + 24, height = t.height + 16;
-        const float across = std::clamp(box.x, 0.0f, std::max(0.0f, ctx.size.width - width));
-        const std::array<Rect, 4> places{Rect{box.right() + 12, box.y + (box.height - height) / 2, width, height},
-                                         Rect{box.x - 12 - width, box.y + (box.height - height) / 2, width, height},
-                                         Rect{across, box.bottom() + 30, width, height}, Rect{across, box.y - 12 - height, width, height}};
-        std::vector<Rect> leaves = page_leaves(services(), node(), now.now->bounds);
-        for (Rect& leaf : leaves) leaf = local(leaf);
-        leaves.insert(leaves.end(), taken.begin(), taken.begin() + static_cast<std::ptrdiff_t>(others));  // what another's names took
-        Rect card = places[2];
-        float least = std::numeric_limits<float>::infinity();
-        for (const Rect& place : places) {
-            if (place.x < 0 || place.y < 0 || place.right() > ctx.size.width || place.bottom() > ctx.size.height) continue;
-            float hidden = overlap(place, box) * 4;
-            for (const Rect& leaf : leaves) hidden += overlap(place, leaf);
-            if (hidden < least) least = hidden, card = place;
-            if (hidden == 0) break;
+std::vector<ParticipantMark> AgentPresence::uncovered(const AgentPresenceState& now, const Theme& theme) const {
+    std::vector<ParticipantMark> out;
+    for (const ParticipantMark& one : now.marks) {
+        if (theme.mark(mark_part(one.kind), one.participant, one.role).hidden) continue;
+        const std::optional<Where> at = where_shown(services(), {one.subject, one.address}, nullptr);
+        if (!at || reached(services(), at->node, one.box)) out.push_back(one);
+    }
+    return out;
+}
+
+// One at work, at this moment of their acts: the frames of what they hold and have selected, the pieces of what they are
+// doing, the line behind their pointer, the pointer and their name.
+void AgentPresence::paint_moving(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const ActsSeen& seen, std::vector<Rect>& taken, Page& page) const {
+    const Theme& th = ctx.theme;
+    const double time = services().now().count();
+    const Rect self = services().bounds(node());
+    const std::size_t others = taken.size();
+    const MarkStyle &style = th.mark("pointer", now.actor), &label = th.mark("label", now.actor);
+    const Color ink = mark_ink(th, style, now.hue);
+
+    std::vector<ParticipantMark> drawn = uncovered(now, th);
+    for (ParticipantMark& one : drawn) one.box.x -= self.x, one.box.y -= self.y;
+    const auto book_pointer = std::ranges::find(drawn, MarkKind::pointer, &ParticipantMark::kind);
+    const std::optional<ParticipantMark> pointed = book_pointer == drawn.end() ? std::nullopt : std::optional(*book_pointer);
+    std::erase_if(drawn, [](const ParticipantMark& one) { return one.kind == MarkKind::pointer; });
+
+    // Frames: each drawn as its act draws it, then whole; one no longer there fades where it was.
+    name_one(drawn, [&](const ParticipantMark&) { return !seen.pointer; });
+    const auto same = [](const ParticipantMark& a, const ParticipantMark& b) { return a.kind == b.kind && a.subject == b.subject && a.address == b.address && a.property == b.property; };
+    constexpr double fades = 0.16;
+    if (!shown.leaving.empty() && time - shown.left >= fades) shown.leaving.clear();
+    for (const ParticipantMark& was : shown.frames)
+        if (std::ranges::none_of(drawn, [&](const ParticipantMark& one) { return same(one, was); })) {
+            if (shown.leaving.empty()) shown.left = time;
+            shown.leaving.push_back(was);
         }
-        taken.push_back(card);
-        ctx.part({.role = "card", .id = now.actor, .allocation = card, .kind = mrender::PartKind::box}, [&] {
-            if (auto it = th.shadows.find("md"); it != th.shadows.end()) paint_shadow(ctx.list, card, th.radii(10), it->second);
-            ctx.list.fill_round_rect(card, th.radii(10), mrender::Paint::solid(th.color("surface")));
-            ctx.list.fill_round_rect({card.x, card.y + 8, 3, card.height - 16}, CornerRadii::all(1.5f), mrender::Paint::solid(ink));
-            card_.paint(ctx, {card.x + 14, card.y + 8}, th.color("text"));
+    std::erase_if(shown.leaving, [&](const ParticipantMark& was) { return std::ranges::any_of(drawn, [&](const ParticipantMark& one) { return same(one, was); }); });
+    for (ParticipantMark& gone : shown.leaving) gone.named = false, paint_mark(ctx, gone, tag_, nullptr, {}, {.pose = {}, .opacity = 1 - (time - shown.left) / fades});
+    for (const ParticipantMark& one : drawn) {
+        const meng::agent::ActKind made_by = one.kind == MarkKind::selection ? meng::agent::ActKind::select : one.kind == MarkKind::claim ? meng::agent::ActKind::hold : meng::agent::ActKind::type;
+        paint_mark(ctx, one, tag_, &taken, one.named ? page.words() : std::span<const Rect>(),
+                   one.kind == MarkKind::focus ? hanim::RecipePose{} : shown.acts.frame(made_by, {one.subject, one.address}, time));
+    }
+    shown.frames = std::move(drawn);
+
+    for (const PieceSeen& piece : seen.pieces)
+        if (piece.piece->draw != "words") paint_piece(ctx, now, piece);
+
+    if (seen.pointer && !style.hidden) {
+        const Point at = *seen.pointer;
+        const TravelStyle& travel = th.travel;
+        const float there = seen.there;
+        if (!seen.trail.empty())
+            ctx.part({.role = "trail", .id = now.actor, .kind = mrender::PartKind::content}, [&] {
+                if (travel.trail == "shadow" || travel.trail == "both")
+                    for (std::size_t index = seen.trail.size() * 3 / 4; index > 0; index -= std::min<std::size_t>(index, seen.trail.size() / 4))
+                        paint_figure(ctx.list, th, style, ink, point_of(seen.trail[index].at), seen.hand, there * 0.4f * static_cast<float>(seen.trail[index].left), 0);
+                if (travel.trail == "line" || travel.trail == "both") paint_trail(ctx.list, seen.trail, ink, travel.width, there);
+            });
+        // At rest it becomes a dot at a place, and leaves a whole thing to the corners round it.
+        const float gone = style.stay > 0 ? static_cast<float>(std::clamp((time - seen.since - style.stay) / 0.2, 0.0, 1.0)) : 0.0f;
+        const bool whole = pointed && (pointed->box.width > 0 || pointed->box.height > 0) && seen.at && seen.at->at == pointed->address && seen.at->subject == pointed->subject;
+        const Rect figure{at.x - style.figure.hot.x, at.y - style.figure.hot.y, style.figure.box.width, style.figure.box.height};
+        if (whole && seen.pieces.empty() && !pointed->framed) {
+            const Rect frame = corners_of(pointed->box);
+            const double drawn_in = std::clamp((time - seen.since) / 0.15, 0.0, 1.0);
+            ctx.part({.role = "pointer", .id = std::format("{}|corners", now.actor), .allocation = frame, .kind = mrender::PartKind::box},
+                     [&] { parts::agent_corners(ctx.list, frame, faded(ink, drawn_in * there), arm_of(pointed->box), style.width); });
+        }
+        if (!whole || gone < 1)
+            ctx.part({.role = "pointer", .id = now.actor, .allocation = figure},
+                     [&] { paint_figure(ctx.list, th, style, ink, at, seen.hand, whole ? there * (1 - gone) : there, whole ? 0.0f : gone); });
+
+        // Its name goes beside it; where it stands is looked for once it is still, and it goes there without a jump.
+        if (!label.hidden && (whole || gone < 1)) {
+            ParticipantMark said{.kind = MarkKind::pointer, .participant = now.actor, .role = {}, .hue = now.hue, .box = {}, .address = {}, .subject = {}, .property = {}, .subtree = false,
+                                 .doing = pointed ? pointed->doing : std::string(), .rested = 0};
+            const Size size = name_size(ctx, shown.label, pointing_words(said));
+            const hanim::Vec2 beside_it{style.figure.box.width - style.figure.hot.x - 2.0, style.figure.box.height - style.figure.hot.y + 1.0};
+            const bool rested = whole && gone >= 1;
+            if (seen.under_way) {
+                shown.still.reset(), shown.stands = beside_it;
+            } else if (const std::pair still{seen.since, rested}; shown.still != still) {
+                // Where it went along with the pointer, unless that covers more than another side; rested, beside the whole thing.
+                const Rect along = within(ctx, at.x + static_cast<float>(beside_it.x), at.y + static_cast<float>(beside_it.y), size);
+                const Rect pill = beside(ctx, rested ? corners_of(pointed->box) : figure, size, &taken, page.words(), rested ? nullptr : &along);
+                shown.still = still, shown.stands = {pill.x - at.x, pill.y - at.y};
+            }
+            const hanim::Vec2 stands = shown.stands;
+            if (!shown.named) shown.name = hanim::Travel::standing(stands), shown.named = true;
+            else if (std::abs(stands.x - shown.name.to().x) > 0.5 || std::abs(stands.y - shown.name.to().y) > 0.5)
+                shown.name = shown.name.onward(seconds(time), stands, {.bend = 0, .least = seconds(0.14), .most = seconds(0.2)});
+            const Point from = point_of(shown.name.at(seconds(time)));
+            const Rect pill{std::clamp(at.x + from.x, 0.0f, std::max(0.0f, ctx.size.width - size.width)), std::clamp(at.y + from.y, 0.0f, std::max(0.0f, ctx.size.height - size.height)), size.width, size.height};
+            // (The place it goes to is the one others keep off.)
+            const Point settles = point_of(shown.name.to());
+            taken.push_back(within(ctx, at.x + settles.x, at.y + settles.y, size));
+            paint_name(ctx, shown.label, std::format("{}|pointer", now.actor), label, ink, pill, whole ? there : there * (1 - gone));
+        }
+    } else {
+        shown.named = false;
+    }
+    std::erase_if(shown.words, [&](const Shown::Words& one) { return std::ranges::none_of(seen.pieces, [&](const PieceSeen& piece) { return piece.act == one.act && piece.piece->draw == "words"; }); });
+    for (const PieceSeen& piece : seen.pieces)
+        if (piece.piece->draw == "words" && !piece.words.empty()) paint_words(ctx, now, shown, piece, taken, page);
+    paint_card(ctx, now, taken, others);
+}
+
+// What an act came to in words, by where it was done: a colour named is shown, not spelt.
+void AgentPresence::paint_words(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const PieceSeen& seen, std::vector<Rect>& taken, Page& page) const {
+    const Theme& th = ctx.theme;
+    const ActPiece& piece = *seen.piece;
+    const Color own = mark_ink(th, th.mark("pointer", now.actor), now.hue);
+    const Color ink = faded(piece.color.empty() ? own : th.color(piece.color, own), seen.look.opacity), on = faded(th.color("text"), seen.look.opacity);
+    constexpr float swatch = 12, edge = 7, apart = 5;
+    auto found = std::ranges::find(shown.words, seen.act, &Shown::Words::act);
+    if (found == shown.words.end() || found->of != seen.words) {
+        if (found == shown.words.end()) found = shown.words.insert(shown.words.end(), Shown::Words{});
+        found->act = seen.act, found->of = std::string(seen.words), found->parts.clear(), found->size = {2 * edge, 0};
+        const auto text = [&](std::string_view part) {
+            while (part.starts_with(' ')) part.remove_prefix(1);
+            while (part.ends_with(' ')) part.remove_suffix(1);
+            if (part.empty()) return;
+            auto& made = found->parts.emplace_back();
+            made.label.set_style("caption");
+            made.label.set_max_lines(1);
+            made.label.set_text(std::string(part));
+            const Size size = made.label.measure(ctx.services, th.color("text"), 280);
+            made.width = size.width, found->size.height = std::max(found->size.height, size.height + 6);
+        };
+        std::string_view rest = found->of;
+        while (!rest.empty()) {
+            // `#rrggbb`, or with its alpha.
+            std::size_t at = rest.find('#'), length = 0;
+            for (; at != std::string_view::npos; at = rest.find('#', at + 1)) {
+                length = 1;
+                while (at + length < rest.size() && std::isxdigit(static_cast<unsigned char>(rest[at + length]))) ++length;
+                if (length == 7 || length == 9) break;
+            }
+            if (at == std::string_view::npos) {
+                text(rest);
+                break;
+            }
+            text(rest.substr(0, at));
+            found->parts.push_back({.colour = th.color(rest.substr(at, 7)), .label = {}, .width = swatch});
+            rest.remove_prefix(at + length);
+        }
+        for (const auto& part : found->parts) found->size.width += part.width;
+        if (!found->parts.empty()) found->size.width += apart * static_cast<float>(found->parts.size() - 1);
+        found->size.height = std::max(found->size.height, swatch + 8);
+        // Under the pointer's name, or where it covers least: found once, so that it stays as the name settles.
+        const Point stood{seen.box.x, seen.box.y};
+        const MarkFigure& figure = th.mark("pointer", now.actor).figure;
+        const Rect under = within(ctx, stood.x + figure.box.width - figure.hot.x - 2, stood.y + figure.box.height - figure.hot.y + 24, found->size);
+        const Rect pill = beside(ctx, {stood.x - 2, stood.y - 2, 16, 20}, found->size, &taken, page.words(), &under);
+        found->stands = {pill.x - stood.x, pill.y - stood.y};
+    }
+    const Rect pill{seen.box.x + found->stands.x, seen.box.y + found->stands.y, found->size.width, found->size.height};
+    taken.push_back(pill);
+    ctx.part({.role = "act", .id = std::format("{}|{}|{}", now.actor, seen.act, seen.index), .allocation = pill, .kind = mrender::PartKind::box}, [&] {
+        with_pose(ctx.list, seen.look.pose, pill.center(), [&] {
+            if (const auto shadow = th.shadows.find("sm"); shadow != th.shadows.end()) paint_shadow(ctx.list, pill, th.radii(6), shadow->second, static_cast<float>(seen.look.opacity));
+            ctx.list.fill_round_rect(pill, th.radii(6), mrender::Paint::solid(faded(th.color("surface"), seen.look.opacity)));
+            ctx.list.stroke_round_rect(pill, th.radii(6), 1, mrender::Paint::solid(faded(ink, 0.6)));
+            float x = pill.x + edge;
+            for (auto& part : found->parts) {
+                if (part.colour) {
+                    const Rect patch{x, pill.y + (pill.height - swatch) / 2, swatch, swatch};
+                    ctx.list.fill_round_rect(patch, CornerRadii::all(3), mrender::Paint::solid(faded(*part.colour, seen.look.opacity)));
+                    ctx.list.stroke_round_rect(patch, CornerRadii::all(3), 1, mrender::Paint::solid(faded(on, 0.25)));
+                } else {
+                    part.label.paint(ctx, {x, pill.y + 3}, on);
+                }
+                x += part.width + apart;
+            }
+        });
+    });
+}
+
+// A piece of an act's motion as its recipe has it now.
+void AgentPresence::paint_piece(PaintContext& ctx, const AgentPresenceState& now, const PieceSeen& seen) const {
+    using enum meng::agent::ActKind;
+    const Theme& th = ctx.theme;
+    const ActPiece& piece = *seen.piece;
+    const MarkStyle& style = th.mark(seen.kind == hold ? "claim" : seen.kind == type ? "focus" : "selection", now.actor);
+    // What is chosen or held keeps its frame: that one is drawn by the act, not a second.
+    if (piece.draw == "frame" && (seen.kind == select || seen.kind == hold)) return;
+    const Color own = mark_ink(th, th.mark("pointer", now.actor), now.hue);
+    const Color ink = faded(piece.color.empty() ? own : th.color(piece.color, own), seen.look.opacity);
+    if (ink.a <= 0) return;
+    auto& out = ctx.list;
+    const float width = piece.width > 0 ? piece.width : std::max(style.width, 2.0f);
+    const Rect& box = seen.box;
+    const Rect frame{box.x - 2, box.y - 2, box.width + 4, box.height + 4};
+    const auto drawn = [&](const Rect& allocation, auto&& draw) {
+        ctx.part({.role = "act", .id = std::format("{}|{}|{}", now.actor, seen.act, seen.index), .allocation = allocation, .kind = mrender::PartKind::box}, draw);
+    };
+    const mrender::StrokeStyle line{.width = width, .cap = mrender::LineCap::round, .join = mrender::LineJoin::round, .trim_start = static_cast<float>(seen.look.from), .trim_end = static_cast<float>(seen.look.to)};
+    if (piece.draw == "ring") {
+        // Round the place pointed at; one that turns shows its turning by a gap.
+        const bool turns = seen.kind == run;
+        const Rect round{box.x - 11, box.y - 11, 22, 22};
+        drawn(round, [&] {
+            with_pose(out, seen.look.pose, {box.x, box.y}, [&] {
+                mrender::Path ring;
+                ring.add_circle({box.x, box.y}, 11);
+                mrender::StrokeStyle around = line;
+                if (turns) around.trim_end = 0.72f;
+                out.stroke_path(ring, around, mrender::Paint::solid(ink));
+            });
+        });
+        return;
+    }
+    if (box.width <= 0 && box.height <= 0) return;  // a point: nothing of it to frame
+    if (piece.draw == "frame") return drawn(frame, [&] { paint_frame(out, th, style, ink, frame, {.pose = seen.look.pose, .opacity = 1, .from = seen.look.from, .to = seen.look.to}, width); });
+    if (piece.draw == "corners")
+        return drawn(corners_of(box), [&] { with_pose(out, seen.look.pose, box.center(), [&] { parts::agent_corners(out, corners_of(box), ink, arm_of(box), width); }); });
+    if (piece.draw == "wash" || piece.draw == "ghost") {
+        return drawn(box, [&] {
+            with_pose(out, seen.look.pose, box.center(), [&] {
+                out.fill_round_rect(box, th.radii(style.radius), mrender::Paint::solid(faded(ink, 0.14)));
+                if (piece.draw == "ghost") out.stroke_round_rect(box, th.radii(style.radius), width, mrender::Paint::solid(ink));
+            });
         });
     }
+    std::optional<mrender::Path> shape;
+    if (piece.draw == "underline") {
+        shape.emplace();
+        shape->move_to({box.x, box.bottom() + 3}).line_to({box.right(), box.bottom() + 3});
+    } else if (auto own_shape = parts::shape_of(piece.draw)) {
+        shape = own_shape->transformed({box.width, 0, 0, box.height, box.x, box.y});
+    }
+    if (shape) drawn(box, [&] { with_pose(out, seen.look.pose, box.center(), [&] { out.stroke_path(*shape, line, mrender::Paint::solid(ink)); }); });
+}
+
+// Waiting for the person, held by them, or saying what it is about to do: a card beside the node. Nothing on it answers (S-10).
+void AgentPresence::paint_card(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, std::size_t others) const {
+    if (!now.now || now.now->bounds.empty() || !(now.asking || now.taken_over || now.note)) return;
+    const Theme& th = ctx.theme;
+    const Color ink = agent_ink(th, now.hue);
+    const Rect self = services().bounds(node());
+    const auto local = [&](const Rect& r) { return Rect{r.x - self.x, r.y - self.y, r.width, r.height}; };
+    const Rect at = local(now.now->bounds);
+    const Rect box{at.x - 5, at.y - 5, at.width + 10, at.height + 10};
+    card_.set_text(said_of(now));
+    const Size t = card_.measure(ctx.services, th.color("text"), 260);
+    // Beside the node, else under or over it — the first place on the page that hides nothing of it
+    // (what it acts on least of all); where every place hides something, the one that hides least.
+    const float width = t.width + 24, height = t.height + 16;
+    const float across = std::clamp(box.x, 0.0f, std::max(0.0f, ctx.size.width - width));
+    const std::array<Rect, 4> places{Rect{box.right() + 12, box.y + (box.height - height) / 2, width, height},
+                                     Rect{box.x - 12 - width, box.y + (box.height - height) / 2, width, height},
+                                     Rect{across, box.bottom() + 30, width, height}, Rect{across, box.y - 12 - height, width, height}};
+    std::vector<Rect> leaves = page_leaves(services(), node(), now.now->bounds);
+    for (Rect& leaf : leaves) leaf = local(leaf);
+    leaves.insert(leaves.end(), taken.begin(), taken.begin() + static_cast<std::ptrdiff_t>(others));  // what another's names took
+    Rect card = places[2];
+    float least = std::numeric_limits<float>::infinity();
+    for (const Rect& place : places) {
+        if (place.x < 0 || place.y < 0 || place.right() > ctx.size.width || place.bottom() > ctx.size.height) continue;
+        float hidden = overlap(place, box) * 4;
+        for (const Rect& leaf : leaves) hidden += overlap(place, leaf);
+        if (hidden < least) least = hidden, card = place;
+        if (hidden == 0) break;
+    }
+    taken.push_back(card);
+    ctx.part({.role = "card", .id = now.actor, .allocation = card, .kind = mrender::PartKind::box}, [&] {
+        if (auto it = th.shadows.find("md"); it != th.shadows.end()) paint_shadow(ctx.list, card, th.radii(10), it->second);
+        ctx.list.fill_round_rect(card, th.radii(10), mrender::Paint::solid(th.color("surface")));
+        ctx.list.fill_round_rect({card.x, card.y + 8, 3, card.height - 16}, CornerRadii::all(1.5f), mrender::Paint::solid(ink));
+        card_.paint(ctx, {card.x + 14, card.y + 8}, th.color("text"));
+    });
 }
 
 void AgentPresence::semantics(SemanticsContext&, spec::SemanticNode& node) const {

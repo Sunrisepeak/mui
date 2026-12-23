@@ -50,6 +50,8 @@ meng.matter = { path = "../../modules/projects/meng/kernel/matter" }
 omui.sdk             = { path = "../../modules/projects/omui/sdk" }
 mlibs.text.harfbuzz  = { path = "../../modules/content/text/harfbuzz" }  # the shaper its scenes' fonts are read with
 omui.view            = { path = "../../modules/projects/omui/view", features = ["hanim"] }
+# What participants do, as its book tells it (ui/presence/acts-8).
+meng.agent           = { path = "../../modules/projects/magent" }
 # The mirror assistive technology reads (core/list-scroll/reading).
 omui.accessibility   = { path = "../../modules/projects/omui/accessibility" }
 mlibs.utils           = { path = "../../modules/base/utils" }

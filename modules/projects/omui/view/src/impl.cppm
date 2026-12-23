@@ -510,7 +510,7 @@ struct Runtime::Impl {
     bool                                  agent_players = false;
     std::vector<meng::agent::Subject*>   subjects;  // beside the interface, for agents (Services::add_subject)
     Runtime::KernelBooks                 kernel_books{std::make_shared<meng::agent::Facts>(), std::make_shared<meng::agent::Changes>(),
-                                                      std::make_shared<meng::agent::Claims>(), nullptr, nullptr, std::make_shared<meng::agent::Annotations>(), nullptr, nullptr, std::make_shared<meng::agent::Presence>()};
+                                                      std::make_shared<meng::agent::Claims>(), nullptr, nullptr, std::make_shared<meng::agent::Annotations>(), nullptr, nullptr, std::make_shared<meng::agent::Presence>(), std::make_shared<meng::agent::Acts>()};
     struct ShownPicture {
         std::uint32_t                                                 handle = 0;
         std::function<std::optional<mrender::raster::ImageView>()>    pixels;   // or

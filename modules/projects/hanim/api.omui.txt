@@ -110,6 +110,9 @@ export import :timeline;
 export import :set;
 export import :choreography;
 export import :presence;
+export import :cue;
+export import :recipe;
+export import :travel;
 export import :camera;
 export import :trim;
 export import :repeater;
@@ -179,6 +182,38 @@ namespace hanim {
   enum class StaggerOrder : std::uint8_t { forward, reverse, center, edges, random };
   [[nodiscard]] inline std::vector<std::size_t> stagger_slots(std::span<const std::uint64_t> keys, StaggerOrder order, std::uint64_t seed);
   template <class Course> [[nodiscard]] double repeated(double elapsed, double cycle, std::uint32_t repeat, bool alternate, Course&& course);
+}
+== hanim.core:cue
+namespace hanim {
+  struct CueLeg {
+    double share = 1;
+    PresencePose pose;
+    double opacity = 1;
+    Ease ease = ease::in_out_sine;
+  };
+  struct Cue {
+    static constexpr std::size_t most_legs = 8;
+    std::string name;
+    std::array<CueLeg, most_legs> legs{…};
+    std::size_t count = 0;
+    std::uint32_t rounds = 1;
+    seconds duration{…};
+    bool loops = false;
+    Vec2 anchor{…};
+    [[nodiscard]] PresencePose pose(double progress) const noexcept;
+    [[nodiscard]] double opacity(double progress) const noexcept;
+  };
+  struct CueOptions {
+    std::optional<Vec2> offset;
+    std::optional<double> distance;
+    std::optional<Vec2> scale;
+    std::optional<double> radians;
+    std::optional<std::uint32_t> times;
+    std::optional<seconds> duration;
+    std::optional<Ease> ease;
+  };
+  [[nodiscard]] std::expected<Cue, PresenceError> cue(std::string_view name, const CueOptions& options = {…});
+  [[nodiscard]] std::span<const std::string_view> cue_names() noexcept;
 }
 == hanim.core:ease
 namespace hanim {
@@ -569,6 +604,23 @@ namespace hanim {
   }
   [[nodiscard]] inline std::vector<double> select(const RangeSelector& selector, std::span<const std::uint64_t> keys);
 }
+== hanim.core:recipe
+namespace hanim {
+  struct RecipePose {
+    PresencePose pose;
+    double opacity = 1;
+    double from = 0, to = 1;
+  };
+  class Recipe {
+    Recipe() = default;
+    [[nodiscard]] static std::expected<Recipe, PresenceError> named(std::string_view name, double amount = 0, seconds lasts = seconds{…});
+    [[nodiscard]] seconds duration() const noexcept;
+    [[nodiscard]] bool comes() const noexcept;
+    [[nodiscard]] bool goes() const noexcept;
+    [[nodiscard]] bool loops() const noexcept;
+    [[nodiscard]] RecipePose at(seconds elapsed) const noexcept;
+  };
+}
 == hanim.core:repeater
 namespace hanim {
   struct Repeater {
@@ -801,6 +853,38 @@ namespace hanim {
     template <class Sink> requires std::invocable<Sink&, std::string_view, const Value&> void sample(seconds t, Sink&& sink) const;
     [[nodiscard]] std::vector<std::pair<std::string, Value>> sample(seconds t) const;
   };
+}
+== hanim.core:travel
+namespace hanim {
+  struct TravelRules {
+    double bend = 0.08;
+    double bow = 48;
+    double size = 24;
+    seconds least{…}, most{…};
+    double pace = 1;
+  };
+  [[nodiscard]] seconds travel_time(double distance, const TravelRules& rules = {…}) noexcept;
+  class Travel {
+    Travel() = default;
+    [[nodiscard]] static Travel standing(Vec2 place) noexcept;
+    [[nodiscard]] Travel onward(seconds start, Vec2 to, const TravelRules& rules = {…}, Vec2 passing = {…}) const noexcept;
+    [[nodiscard]] Travel ending(Vec2 to) const noexcept;
+    [[nodiscard]] Vec2 at(seconds time) const noexcept;
+    [[nodiscard]] Vec2 at(seconds time, Vec2 to) const noexcept;
+    [[nodiscard]] Vec2 velocity(seconds time) const noexcept;
+    [[nodiscard]] seconds starts() const noexcept;
+    [[nodiscard]] seconds arrives() const noexcept;
+    [[nodiscard]] Vec2 from() const noexcept;
+    [[nodiscard]] Vec2 to() const noexcept;
+  };
+  struct Trail {
+    seconds lasts{…};
+  };
+  struct TrailPoint {
+    Vec2 at{…};
+    double left = 1;
+  };
+  template <class Where> requires std::invocable<Where&, seconds> std::size_t trail(Where&& where, seconds now, const Trail& rules, std::span<TrailPoint> out);
 }
 == hanim.core:trim
 namespace hanim {
@@ -2045,6 +2129,13 @@ namespace hanim::timeline {
     std::uint32_t appeared = 0, removed = 0, retexted = 0, moved = 0, restyled = 0;
     double moving = 0;
   };
+  struct Happening {
+    double at = 0, lasts = 0;
+    std::string words;
+    std::string who;
+    std::vector<Region> regions;
+    double seen = 0;
+  };
   struct Direction {
     Rate rate{…};
     double shortest = 0.8;
@@ -2058,6 +2149,9 @@ namespace hanim::timeline {
     double deepest = 3;
     double stay = 0.15;
     double move = 0.6;
+    double idle = 1;
+    double pause = 0.3;
+    double fade = 0.16;
     std::string appear = "settle_in";
     std::string vanish = "fade_out";
     std::string retext = "morph";
@@ -2068,6 +2162,21 @@ namespace hanim::timeline {
     [[nodiscard]] bool operator==(const Direction& other) const;
   };
   [[nodiscard]] Timeline direct(std::span<const Beat> beats, std::int32_t width, std::int32_t height, const Direction& rules = {…});
+  [[nodiscard]] Timeline first_cut(std::span<const Happening> happenings, double length, std::int32_t width, std::int32_t height, const Direction& rules = {…});
+  [[nodiscard]] std::optional<Flicks> record_time(const Timeline& cut, Flicks film);
+  [[nodiscard]] std::optional<Flicks> film_time(const Timeline& cut, Flicks record);
+  struct Moment {
+    std::optional<Flicks> record;
+    double speed = 1;
+    double x = 0, y = 0;
+    double zoom = 1;
+    std::string_view words;
+    double words_level = 0;
+    std::string_view who;
+    std::optional<std::string_view> source;
+  };
+  [[nodiscard]] Moment moment_at(const Timeline& cut, Flicks film);
+  [[nodiscard]] Region framed(const Moment& moment, double width, double height);
   [[nodiscard]] std::expected<Direction, std::vector<mlibs::json::Problem>> read_direction(std::string_view text, std::string_view file);
 }
 == hanim.timeline:edit

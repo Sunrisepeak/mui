@@ -16,7 +16,10 @@ import { FakeGl, canvas } from './fake_gl.mjs';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const source = readFileSync(here('../../src/js/omui_webgl.js'), 'utf8');
+const wireSource = readFileSync(here('../../../../../../gfx/rhi/src/js/omui_wire.js'), 'utf8');
 const plain = (v) => JSON.parse(JSON.stringify(v));
+// rhi's numbers on the wire, as omui_wire.js says them.
+const W = (() => { let lib; vm.runInNewContext(wireSource, { addToLibrary: (o) => { lib = o; } }); return lib.$omuiWire; })();
 // Values made in the library's realm, compared as data.
 const same = (actual, expected, message) => assert.deepEqual(plain(actual), plain(expected), message);
 
@@ -36,9 +39,10 @@ function load({ gl = new FakeGl(), page = true, selected = null } = {}) {
       querySelector: (s) => (s === '#canvas' ? (selected ??= canvas(gl, 16, 12)) : null),
     };
   }
-  let lib = null;
-  context.addToLibrary = (o) => { lib = o; };
+  const lib = {};
+  context.addToLibrary = (o) => { Object.assign(lib, o); };
   vm.createContext(context);
+  vm.runInContext(wireSource, context, { filename: 'omui_wire.js' });
   vm.runInContext(source, context, { filename: 'omui_webgl.js' });
   for (const [k, v] of Object.entries(lib)) {
     if (k.includes('__')) continue;
@@ -57,7 +61,7 @@ class Heap {
 const f = (x) => new Uint32Array(new Float32Array([x]).buffer)[0];
 const NONE = 0xffffffff;
 function wire(G) {
-  const O = G.OP, words = [];
+  const O = W.OP, words = [];
   const add = (op, ...fields) => { words.push(op | (fields.length << 8), ...fields); return api; };
   const api = {
     words,
@@ -127,12 +131,12 @@ test('the page and the C++ agree: rhi\'s enumerations, the wire\'s ops, the kind
   same(G.COMPARES, enumerators(types, 'Compare').map((c) => ({ less_equal: 'LEQUAL', not_equal: 'NOTEQUAL', greater_equal: 'GEQUAL' })[c] ?? c.toUpperCase()));
   same(G.ADDRESS, enumerators(types, 'AddressMode').map((a) => ({ clamp: 'CLAMP_TO_EDGE', repeat: 'REPEAT', mirror: 'MIRRORED_REPEAT' })[a]));
   same(G.FILTERS, enumerators(types, 'Filter').map((x) => x.toUpperCase()));
-  same(Object.keys(G.STAGE), enumerators(types, 'Stage'));
-  same(Object.keys(G.LOAD), enumerators('../../../../../../gfx/rhi/src/commands.cppm', 'LoadOp'));
-  same(G.TEX, bits(types, 'TextureUsage'));
-  same(G.BUF, bits(types, 'BufferUsage'));
-  same(Object.entries(G.OP).sort((a, b) => a[1] - b[1]).map((e) => e[0]), enumerators('../../../../../../gfx/rhi/src/wire.cppm', 'Op'));
-  same(Object.keys(G.KIND), enumerators('../../src/page.cppm', 'Kind'));
+  same(Object.keys(W.STAGE), enumerators(types, 'Stage'));
+  same(Object.keys(W.LOAD), enumerators('../../../../../../gfx/rhi/src/commands.cppm', 'LoadOp'));
+  same(W.TEX, bits(types, 'TextureUsage'));
+  same(W.BUF, bits(types, 'BufferUsage'));
+  same(Object.entries(W.OP).sort((a, b) => a[1] - b[1]).map((e) => e[0]), enumerators('../../../../../../gfx/rhi/src/wire.cppm', 'Op'));
+  same(Object.keys(W.KIND), enumerators('../../../../../../gfx/rhi/src/wire.cppm', 'Kind'));
 });
 
 test('a context: the canvas present() shows on, or one of the page\'s own; none without WebGL2', () => {
@@ -164,8 +168,8 @@ test('a context: the canvas present() shows on, or one of the page\'s own; none 
 
 test('resources by slot: buffers by their kind, immutable textures, renderbuffers for samples, samplers', () => {
   const { c, G, gl } = opened();
-  c.omui_webgl_buffer(0, 64, G.BUF.vertex);
-  c.omui_webgl_buffer(1, 6, G.BUF.index);
+  c.omui_webgl_buffer(0, 64, W.BUF.vertex);
+  c.omui_webgl_buffer(1, 6, W.BUF.index);
   same(gl.calls('bindBuffer').map((x) => x[1]), ['COPY_WRITE_BUFFER', 'ELEMENT_ARRAY_BUFFER'], 'an index buffer bound as one from the start');
   same(gl.calls('bufferData').map((x) => x.slice(1)), [['COPY_WRITE_BUFFER', 64, 'DYNAMIC_DRAW'], ['ELEMENT_ARRAY_BUFFER', 6, 'DYNAMIC_DRAW']]);
   c.omui_webgl_texture(0, 1, 8, 4, 1, 1);
@@ -175,7 +179,7 @@ test('resources by slot: buffers by their kind, immutable textures, renderbuffer
   c.omui_webgl_sampler(0, 0, 1, 1, 2, 0);
   same(gl.calls('samplerParameteri').map((x) => x.slice(2)),
        [['TEXTURE_MIN_FILTER', 'NEAREST_MIPMAP_NEAREST'], ['TEXTURE_MAG_FILTER', 'LINEAR'], ['TEXTURE_WRAP_S', 'REPEAT'], ['TEXTURE_WRAP_T', 'MIRRORED_REPEAT']]);
-  c.omui_webgl_destroy(G.KIND.texture, 1);
+  c.omui_webgl_destroy(W.KIND.texture, 1);
   assert.equal(gl.calls('deleteRenderbuffer').length, 1);
   assert.equal(G.textures[1], null);
 });
@@ -236,8 +240,8 @@ test('a page that carries the shaders apart: ESSL wanted as the program loads wh
 test('a submission in its order: uploads, a cleared pass on its framebuffer, the pipeline\'s state, the draw\'s bindings', () => {
   const l = opened();
   const { c, G, gl, heap } = l;
-  c.omui_webgl_buffer(0, 96, G.BUF.vertex);
-  c.omui_webgl_buffer(1, 24, G.BUF.vertex);
+  c.omui_webgl_buffer(0, 96, W.BUF.vertex);
+  c.omui_webgl_buffer(1, 24, W.BUF.vertex);
   c.omui_webgl_texture(0, 0, 8, 8, 1, 1);
   c.omui_webgl_texture(1, 0, 2, 2, 1, 1);
   c.omui_webgl_sampler(0, 0, 0, 0, 0, 0);
@@ -248,7 +252,7 @@ test('a submission in its order: uploads, a cleared pass on its framebuffer, the
   const scale = heap.bytes(Array.from({ length: 16 }, () => 7));
   const tint = heap.bytes(Array.from({ length: 16 }, () => 9));
   const w = wire(G).upload_buffer(0, 0, vertices, 96).push_uniforms(0, 0, scale, 16)
-    .begin_render(0, G.LOAD.clear, [0, 0, 0, 1]).set_pipeline(0).bind_vertex_buffer(0, 0).bind_vertex_buffer(1, 1, 8)
+    .begin_render(0, W.LOAD.clear, [0, 0, 0, 1]).set_pipeline(0).bind_vertex_buffer(0, 0).bind_vertex_buffer(1, 1, 8)
     .bind_texture(1, 0, 1, 0).push_uniforms(1, 0, tint, 16).set_scissor(6, 6, 4, 4).draw(6, 2, 0, 1).end_render().words;
   assert.equal(c.omui_webgl_run(heap.words(w), w.length), 1);
   // Uniforms first, in one write; then the list in order.
@@ -274,8 +278,8 @@ test('a submission in its order: uploads, a cleared pass on its framebuffer, the
 
   // Indexed: the vertex offset moved into the per-vertex pointers, the first index into bytes.
   gl.log = [];
-  c.omui_webgl_buffer(2, 36, G.BUF.index);
-  const w2 = wire(G).begin_render(0, G.LOAD.load, [0, 0, 0, 0]).set_pipeline(0).bind_vertex_buffer(0, 0).bind_vertex_buffer(1, 1)
+  c.omui_webgl_buffer(2, 36, W.BUF.index);
+  const w2 = wire(G).begin_render(0, W.LOAD.load, [0, 0, 0, 0]).set_pipeline(0).bind_vertex_buffer(0, 0).bind_vertex_buffer(1, 1)
     .bind_texture(1, 0, 1, 0).bind_index_buffer(2, 0, true).draw_indexed(6, 1, 3, 2, 0).end_render().words;
   assert.equal(c.omui_webgl_run(heap.words(w2), w2.length), 1);
   same(gl.calls('vertexAttribPointer').map((x) => x[6]), [48, 56, 0], 'two vertices of 24 bytes on');
@@ -295,8 +299,8 @@ test('several colour targets: one framebuffer of them all, each cleared its own 
   assert.equal(pipeline(l, three), 1);
   same(G.pipelines[0].more, [{ src: 1, dst: 0x303, op: 0x8006, srcAlpha: 1, dstAlpha: 0x303, opAlpha: 0x8006 }, null]);
   gl.log = [];
-  const O = G.OP;
-  const begin = [0, G.LOAD.clear, f(0), f(0), f(0), f(1), NONE, NONE, 0, f(1), 0, 0, 2, 1, G.LOAD.clear, f(0), f(1), f(0), f(1), 2, G.LOAD.clear, f(7.5), f(0), f(0), f(0)];
+  const O = W.OP;
+  const begin = [0, W.LOAD.clear, f(0), f(0), f(0), f(1), NONE, NONE, 0, f(1), 0, 0, 2, 1, W.LOAD.clear, f(0), f(1), f(0), f(1), 2, W.LOAD.clear, f(7.5), f(0), f(0), f(0)];
   const w = [O.begin_render | (begin.length << 8), ...begin, O.set_pipeline | (1 << 8), 0, O.end_render];
   assert.equal(c.omui_webgl_run(heap.words(w), w.length), 1);
   same(gl.calls('framebufferTexture2D').map((x) => x[2]), ['COLOR_ATTACHMENT0', 'COLOR_ATTACHMENT1', 'COLOR_ATTACHMENT2']);
@@ -313,7 +317,7 @@ test('several colour targets: one framebuffer of them all, each cleared its own 
   gl.log = [];
   assert.equal(c.omui_webgl_run(heap.words(w), w.length), 1);
   assert.equal(gl.calls('createFramebuffer').length, 0);
-  c.omui_webgl_destroy(G.KIND.texture, 2);
+  c.omui_webgl_destroy(W.KIND.texture, 2);
   assert.equal(gl.calls('deleteFramebuffer').length, 1, 'a framebuffer goes with a target after its first too');
 
   // A context without the extension says so (the device then refuses a pipeline whose targets blend differently), and asks it nothing.
@@ -323,7 +327,7 @@ test('several colour targets: one framebuffer of them all, each cleared its own 
   plain.c.omui_webgl_texture(1, 0, 8, 8, 1, 1);
   const alike = [...quadWords({ blend: [0, 1, 0, 0, 1, 0, 0] }), 1, 0, 0, 1, 0, 0, 1, 0, 0];
   assert.equal(pipeline(plain, alike), 1);
-  const begin2 = [0, G.LOAD.clear, f(0), f(0), f(0), f(1), NONE, NONE, 0, f(1), 0, 0, 1, 1, G.LOAD.load, f(0), f(0), f(0), f(0)];
+  const begin2 = [0, W.LOAD.clear, f(0), f(0), f(0), f(1), NONE, NONE, 0, f(1), 0, 0, 1, 1, W.LOAD.load, f(0), f(0), f(0), f(0)];
   const w2 = [O.begin_render | (begin2.length << 8), ...begin2, O.set_pipeline | (1 << 8), 0, O.end_render];
   assert.equal(plain.c.omui_webgl_run(plain.heap.words(w2), w2.length), 1);
   assert.equal(plain.gl.calls('clearBufferfv').length, 1, 'a target that loads is not cleared');
@@ -340,7 +344,7 @@ test('levels of a texture: its storage of them all, an upload to the one it name
   c.omui_webgl_sampler(1, 1, 1, 0, 0, 0);
   same(gl.calls('samplerParameteri').filter((x) => x[2] === 'TEXTURE_MIN_FILTER').map((x) => x[3]), ['NEAREST_MIPMAP_LINEAR', 'LINEAR_MIPMAP_NEAREST']);
   const texels = heap.bytes(Array.from({ length: 8 }, (_, i) => i));
-  const O = G.OP;
+  const O = W.OP;
   // Level 2 is 2 × 1: the word after the row's pitch names it; without it, level 0.
   const w = [O.upload_texture | (10 << 8), 0, 0, 0, 2, 1, texels, 0, 8, 0, 2, O.upload_texture | (9 << 8), 0, 0, 0, 2, 1, texels, 0, 8, 0];
   assert.equal(c.omui_webgl_run(heap.words(w), w.length), 1);
@@ -354,7 +358,7 @@ test('copies and resolves read one framebuffer and draw another, both made befor
   c.omui_webgl_texture(1, 0, 8, 8, 1, 1);
   c.omui_webgl_texture(2, 0, 8, 8, 4, 1);
   gl.log = [];
-  const w = wire(G).copy_texture(0, 1, 1, 2, 2, 1, 5, 5).begin_render(2, G.LOAD.clear, [0, 0, 0, 0], 0).end_render().words;
+  const w = wire(G).copy_texture(0, 1, 1, 2, 2, 1, 5, 5).begin_render(2, W.LOAD.clear, [0, 0, 0, 0], 0).end_render().words;
   assert.equal(c.omui_webgl_run(heap.words(w), w.length), 1);
   const binds = gl.calls('bindFramebuffer').filter((b) => b[1] !== 'FRAMEBUFFER');
   same(binds.map((b) => [b[1], b[2].id]).slice(0, 2), [['READ_FRAMEBUFFER', G.framebuffers.get('0:' + NONE).id],
@@ -405,7 +409,7 @@ test('textures: bgra8\'s bytes swapped both ways, rows at their pitch; r8, half 
 test('buffers read back where they are; GL\'s errors and a lost context go to the next call', () => {
   const l = opened();
   const { c, G, gl, heap } = l;
-  c.omui_webgl_buffer(0, 16, G.BUF.vertex);
+  c.omui_webgl_buffer(0, 16, W.BUF.vertex);
   const data = heap.bytes(Array.from({ length: 16 }, (_, i) => 100 + i));
   const w = wire(G).upload_buffer(0, 0, data, 16).words;
   c.omui_webgl_run(heap.words(w), w.length);
@@ -425,7 +429,7 @@ test('buffers read back where they are; GL\'s errors and a lost context go to th
 test('a steady frame reads no GL error (each read waits for the GPU process); one is said by the next look: a wait, a readback, a frame after something is made; every one when checked', () => {
   const l = opened();
   const { c, G, gl, heap } = l;
-  c.omui_webgl_buffer(0, 16, G.BUF.vertex);
+  c.omui_webgl_buffer(0, 16, W.BUF.vertex);
   const data = heap.bytes(Array.from({ length: 16 }, (_, i) => i));
   const w = wire(G).upload_buffer(0, 0, data, 16).words;
   const reads = () => gl.calls('getError').length;

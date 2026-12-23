@@ -11,6 +11,7 @@ export import :frames;
 export import :history;
 export import :pace;
 export import :presence;
+export import :acts;
 export import :proxy;
 export import :replay;
 export import :role;
@@ -283,6 +284,45 @@ namespace meng::agent::session {
     std::expected<void, std::string> save(const std::filesystem::path& file) const;
     [[nodiscard]] static std::expected<Session, std::string> load(const std::filesystem::path& file);
   };
+}
+== meng.agent:acts
+namespace meng::agent {
+  enum class ActKind : std::uint8_t { look, point, select, hold, set, type, insert, remove, move, run, undo, ask, refuse, say };
+  [[nodiscard]] std::span<const std::string_view> act_kind_names() noexcept;
+  [[nodiscard]] std::string_view act_kind_name(ActKind kind) noexcept;
+  [[nodiscard]] std::optional<ActKind> parse_act_kind(std::string_view name) noexcept;
+  struct Act {
+    std::uint64_t number = 0;
+    std::string actor;
+    ActKind kind = ActKind::look;
+    std::string operation;
+    std::vector<Target> targets;
+    Place place;
+    std::optional<double> time;
+    std::string property;
+    std::string before, after;
+    std::string intent;
+    std::string code, text;
+    double at = 0;
+    double ended = -1;
+    std::uint64_t fact = 0;
+    std::uint64_t batch = 0;
+    std::uint64_t undoes = 0;
+    std::string request;
+  };
+  class Acts {
+    explicit Acts(std::size_t capacity = 512) : capacity_(capacity);
+    std::uint64_t begin(Act act);
+    void end(Act act);
+    void expect(const Act& act);
+    using Told = std::function<void(const Act& act)>;
+    [[nodiscard]] std::shared_ptr<void> on_act(Told told);
+    [[nodiscard]] bool followed() const noexcept;
+    [[nodiscard]] std::vector<Act> read(std::uint64_t since, std::string_view actor = {…}, std::size_t limit = 200) const;
+    [[nodiscard]] const Act* of_batch(std::uint64_t batch) const noexcept;
+    [[nodiscard]] std::uint64_t last() const noexcept;
+  };
+  [[nodiscard]] std::string json_of(const Act& act);
 }
 == meng.agent:annotations
 namespace meng::agent {

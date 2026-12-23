@@ -52,6 +52,8 @@ export default defineTheme({
 - **A motion token** is another token's name (`"motion.instant"`), a tween (`duration` in milliseconds, `easing`, `delay`) or a spring (`stiffness`, `damping`, `mass`).
 - **Marks** (`marks: { pointer: { figure: { path: "…", hot: [2, 1] } }, "pointer:agent:ada": { hidden: true }, "pointer@reviewer": { color: "danger" } }`) are how other participants' pointers, selections, claims, focuses and name labels look (D-419): a part, or one participant's or a role's, which starts from its part; each field on its own.
 
+- **Acts** (`acts: { travel: { trail: "both" }, set: { hand: "press", pieces: [{ draw: "frame", play: "flash" }] }, "align.*": { … }, "look@reviewer": "none" }`) are how what participants do is shown (D-435): how a pointer goes from one act to the next, and for each kind of act or operation what the pointer does there and the pieces drawn, each playing one of hanim's recipes by name. An entry is written whole, `travel` field by field; `omui.view`'s `put_acts` reads the same table from a plugin, a project or a person's settings.
+
 Every mistake in a file is reported in one reading, at its JSON pointer (`/theme/dark/colors/backgruond`) and with the fix where there is one. A file added again replaces what it declared, all or nothing: the player reloads an application's theme files when they are saved, and a broken edit changes nothing. A name declared by another file is refused.
 
 ## Where themes come from

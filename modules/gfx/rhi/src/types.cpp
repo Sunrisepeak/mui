@@ -188,4 +188,10 @@ std::string check(const ComputePipelineDesc& d, ShaderFormats accepted) {
     return check(*d.shader, accepted);
 }
 
+GraphicsPipelineInfo info_of(const GraphicsPipelineDesc& d) noexcept {
+    GraphicsPipelineInfo info{counts(*d.vertex), counts(*d.fragment), static_cast<std::uint32_t>(d.vertex_buffers.size()), d.target, d.depth_target, d.samples, {}, 0};
+    for (const MoreTarget& another : d.more_targets) info.more_targets[info.more++] = another.format;
+    return info;
+}
+
 }  // namespace mlibs::rhi

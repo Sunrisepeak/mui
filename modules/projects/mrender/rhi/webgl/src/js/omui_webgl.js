@@ -27,7 +27,7 @@
 // is GL's). bgra8 is kept as RGBA8 (WebGL2 has no BGRA), its bytes swapped
 // where they cross: uploads and readback.
 addToLibrary({
-  $omuiGl__deps: ['$UTF8ToString', '$addRunDependency', '$removeRunDependency'],
+  $omuiGl__deps: ['$omuiWire', '$UTF8ToString', '$addRunDependency', '$removeRunDependency'],
   $omuiGl__postset: 'omuiGl.start();',
   $omuiGl: {
     // rhi's Format: internal format, format, type, bytes a texel, kind, R/B swapped.
@@ -60,18 +60,6 @@ addToLibrary({
     COMPARES: ['NEVER', 'LESS', 'EQUAL', 'LEQUAL', 'GREATER', 'NOTEQUAL', 'GEQUAL', 'ALWAYS'],
     ADDRESS: ['CLAMP_TO_EDGE', 'REPEAT', 'MIRRORED_REPEAT'],
     FILTERS: ['NEAREST', 'LINEAR'],
-    TEX: { sampled: 1, color_target: 2, storage_read: 4, compute_read: 8, compute_write: 16, depth_target: 32 },
-    BUF: { vertex: 1, index: 2, indirect: 4, storage_read: 8, compute_read: 16, compute_write: 32 },
-    LOAD: { clear: 0, load: 1, dont_care: 2 },
-    STAGE: { vertex: 0, fragment: 1, compute: 2 },
-    OP: {
-      upload_buffer: 0, upload_texture: 1, copy_texture: 2, begin_render: 3, end_render: 4, set_pipeline: 5, set_viewport: 6,
-      set_scissor: 7, bind_vertex_buffer: 8, bind_index_buffer: 9, bind_texture: 10, bind_storage_texture: 11,
-      bind_storage_buffer: 12, draw: 13, draw_indexed: 14, begin_compute: 15, end_compute: 16, set_compute_pipeline: 17,
-      dispatch: 18, push_uniforms: 19,
-    },
-    NONE: 0xffffffff,
-    KIND: { buffer: 0, texture: 1, sampler: 2, graphics: 3, compute: 4 },
     VERTEX_UNITS: 16,     // a vertex stage's sampler slot i is on unit 16 + i
     FRAGMENT_POINTS: 4,   // a fragment stage's uniform slot i is at point 4 + i
 
@@ -244,7 +232,7 @@ addToLibrary({
         if (t.renderbuffer) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, point, gl.RENDERBUFFER, t.renderbuffer);
         else gl.framebufferTexture2D(gl.FRAMEBUFFER, point, gl.TEXTURE_2D, t.texture, 0);
       };
-      if (color !== G.NONE) attach(gl.COLOR_ATTACHMENT0, G.textures[color]);
+      if (color !== omuiWire.NONE) attach(gl.COLOR_ATTACHMENT0, G.textures[color]);
       if (more && more.length) {
         var points = [gl.COLOR_ATTACHMENT0];
         for (var a = 0; a < more.length; ++a) {
@@ -253,7 +241,7 @@ addToLibrary({
         }
         gl.drawBuffers(points);  // the framebuffer's own state: set once
       }
-      if (depth !== G.NONE) {
+      if (depth !== omuiWire.NONE) {
         var z = G.textures[depth];
         attach(z.f[1] === 'DEPTH_STENCIL' ? gl.DEPTH_STENCIL_ATTACHMENT : gl.DEPTH_ATTACHMENT, z);
       }
@@ -329,7 +317,7 @@ addToLibrary({
       };
       p.blend = blend(9);
       p.mode = gl[G.TOPOLOGIES[w[16]]];
-      p.depth = w[17] !== G.NONE ? { test: w[18] !== 0, write: w[18] !== 0 && w[19] !== 0, func: gl[G.COMPARES[w[20]]] } : null;
+      p.depth = w[17] !== omuiWire.NONE ? { test: w[18] !== 0, write: w[18] !== 0 && w[19] !== 0, func: gl[G.COMPARES[w[20]]] } : null;
       var at = 22, n = w[at++];
       for (var b = 0; b < n; ++b) {
         var layout = { stride: w[at++], instance: w[at++] !== 0, attributes: [] }, count = w[at++];
@@ -348,7 +336,7 @@ addToLibrary({
 
     // One submission: rhi's wire words, already validated.
     run: function (w) {
-      var G = omuiGl, gl = G.gl, O = G.OP, NONE = G.NONE;
+      var G = omuiGl, gl = G.gl, O = omuiWire.OP, NONE = omuiWire.NONE;
       var f32 = new Float32Array(w.buffer, w.byteOffset, w.length);
       var i, op, len;
       // The uniforms the list pushes, written once at their offsets.
@@ -469,7 +457,7 @@ addToLibrary({
             gl.viewport(0, 0, target.width, target.height);
             gl.disable(gl.SCISSOR_TEST);
             var cleared = function (texture, point, at) {
-              if (w[at] !== G.LOAD.clear) return;
+              if (w[at] !== omuiWire.LOAD.clear) return;
               gl.colorMask(true, true, true, true);
               var clear = [f32[at + 1], f32[at + 2], f32[at + 3], f32[at + 4]];
               if (texture.f[4] === 'uint') gl.clearBufferuiv(gl.COLOR, point, new Uint32Array(clear));
@@ -477,7 +465,7 @@ addToLibrary({
             };
             cleared(target, 0, k + 1);
             for (m = 0; m < others.length; ++m) cleared(G.textures[others[m]], 1 + m, k + 14 + 6 * m);
-            if (w[k + 7] !== NONE && w[k + 8] === G.LOAD.clear) {
+            if (w[k + 7] !== NONE && w[k + 8] === omuiWire.LOAD.clear) {
               gl.depthMask(true);
               if (G.textures[w[k + 7]].f[1] === 'DEPTH_STENCIL') gl.clearBufferfi(gl.DEPTH_STENCIL, 0, f32[k + 9], w[k + 10]);
               else gl.clearBufferfv(gl.DEPTH, 0, [f32[k + 9]]);
@@ -561,7 +549,7 @@ addToLibrary({
             break;
           }
           case O.push_uniforms: {
-            if (w[k] !== G.STAGE.compute) uniforms[w[k]][w[k + 1]] = { offset: pushAt, size: w[k + 4] };
+            if (w[k] !== omuiWire.STAGE.compute) uniforms[w[k]][w[k + 1]] = { offset: pushAt, size: w[k + 4] };
             pushAt += G.align(w[k + 4], G.uboAlign);
             uniformsDirty = true;
             break;
@@ -635,7 +623,7 @@ addToLibrary({
 
     read: function (id, x, y, width, height, out) {
       var G = omuiGl, gl = G.gl, t = G.textures[id], f = t.f, n = width * height;
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, G.framebuffer(id, G.NONE));
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, G.framebuffer(id, omuiWire.NONE));
       if (f[4] === 'unorm' && f[0] === 'RGBA8') {
         gl.readPixels(x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, HEAPU8, out);
         if (f[5]) for (var p = out; p < out + n * 4; p += 4) { var b = HEAPU8[p]; HEAPU8[p] = HEAPU8[p + 2]; HEAPU8[p + 2] = b; }
@@ -703,7 +691,7 @@ addToLibrary({
       var b = gl.createBuffer();
       // An index buffer is bound as one from its first binding on (WebGL2's
       // rule); every other kind takes its data through COPY_WRITE_BUFFER.
-      var index = (usage & G.BUF.index) !== 0;
+      var index = (usage & omuiWire.BUF.index) !== 0;
       var target = index ? gl.ELEMENT_ARRAY_BUFFER : gl.COPY_WRITE_BUFFER;
       gl.bindBuffer(target, b);
       gl.bufferData(target, size, gl.DYNAMIC_DRAW);
@@ -761,7 +749,7 @@ addToLibrary({
 
   omui_webgl_destroy__deps: ['$omuiGl'],
   omui_webgl_destroy: function (kind, id) {
-    var G = omuiGl, gl = G.gl, K = G.KIND;
+    var G = omuiGl, gl = G.gl, K = omuiWire.KIND;
     if (!gl) return;
     if (kind === K.buffer && G.buffers[id]) { gl.deleteBuffer(G.buffers[id].buffer); G.buffers[id] = null; }
     else if (kind === K.texture && G.textures[id]) {
@@ -841,7 +829,7 @@ addToLibrary({
     try {
       var c = G.canvas, t = G.textures[id];
       if (!c.width || !c.height) return 0;
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, G.framebuffer(id, G.NONE));
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, G.framebuffer(id, omuiWire.NONE));
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
       gl.disable(gl.SCISSOR_TEST);
       var same = t.width === c.width && t.height === c.height;

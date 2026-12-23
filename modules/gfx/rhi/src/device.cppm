@@ -102,4 +102,23 @@ protected:
 // first problem, with the command's index and kind.
 [[nodiscard]] std::string validate(const CommandList& list, const Device& device);
 
+// The device things were made on, as whoever releases them holds it: moved, the one moved from no longer holds
+// it — so what keeps handles moves member by member (they are values) and only the one holding the device
+// releases them.
+class MadeOn {
+public:
+    MadeOn() = default;
+    MadeOn(Device* device) noexcept : device_(device) {}
+    MadeOn(MadeOn&& other) noexcept : device_(std::exchange(other.device_, nullptr)) {}
+    MadeOn& operator=(MadeOn&& other) noexcept {
+        device_ = std::exchange(other.device_, nullptr);
+        return *this;
+    }
+    Device* operator->() const noexcept { return device_; }
+    operator Device*() const noexcept { return device_; }
+
+private:
+    Device* device_ = nullptr;
+};
+
 }  // namespace mlibs::rhi

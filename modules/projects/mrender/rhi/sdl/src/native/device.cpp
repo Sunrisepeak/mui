@@ -435,11 +435,8 @@ protected:
         };
         std::array<SDL_GPUColorTargetDescription, max_color_targets> targets{};
         targets[0] = described(d.target, d.blend);
-        GraphicsPipelineInfo described_info{counts(*d.vertex), counts(*d.fragment), static_cast<std::uint32_t>(d.vertex_buffers.size()), d.target, d.depth_target, d.samples, {}, 0};
-        for (const MoreTarget& another : d.more_targets) {
-            targets[1 + described_info.more] = described(another.format, another.blend);
-            described_info.more_targets[described_info.more++] = another.format;
-        }
+        const GraphicsPipelineInfo described_info = info_of(d);
+        for (std::uint32_t index = 0; index < described_info.more; ++index) targets[1 + index] = described(d.more_targets[index].format, d.more_targets[index].blend);
 
         SDL_GPUGraphicsPipelineCreateInfo info{};
         info.vertex_shader = *vs;
@@ -1141,7 +1138,7 @@ std::size_t Ending::finish() noexcept {
     return left_;
 }
 
-Ending end_async(std::unique_ptr<Device> device, std::move_only_function<void()> before) {
+Ending end_async(std::unique_ptr<Device> device, std::packaged_task<void()> before) {
     Ending ending;
     bool ours = false;
     {
@@ -1149,7 +1146,7 @@ Ending end_async(std::unique_ptr<Device> device, std::move_only_function<void()>
         ours = std::ranges::contains(made_devices, static_cast<const Device*>(device.get()));
     }
     if (!ours) {
-        if (before) before();
+        if (before.valid()) before();
         return ending;
     }
     auto* made = static_cast<SdlDevice*>(device.get());
@@ -1158,7 +1155,7 @@ Ending end_async(std::unique_ptr<Device> device, std::move_only_function<void()>
     ending.video_held_ = true;
     ending.ended_ = std::async(std::launch::async, [gone = std::move(device), first = std::move(before)]() mutable -> std::size_t {
         mlibs::trace::Span span("device.end", "rhi");
-        if (first) first();
+        if (first.valid()) first();
         const std::size_t left = gone->live();
         if (left > 0) static_cast<void>(gone.release());
         else gone.reset();

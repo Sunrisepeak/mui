@@ -620,23 +620,27 @@ std::vector<Joined> joined_parts(const Unknowns& all, std::span<const Equation> 
     return out;
 }
 
-// The smallest set of the constraints of a part that will not hold: each in turn left out, and left out for good where the
-// rest still will not (from any of a few starts).
+// The smallest set of the constraints of a part that will not hold: half of them left out, then quarters, down to one at a
+// time, each for good where the rest still will not hold (from any of a few starts) — so a few among hundreds are found in
+// some tens of tries, most of them on small systems.
 std::vector<Id> contradiction(const Sketch& sketch, const System& system, Effort effort) {
-    std::set<std::size_t> in;
+    std::set<std::size_t> all;
     for (const Equation& equation : system.equations)
-        if (equation.constraint != std::numeric_limits<std::size_t>::max()) in.insert(equation.constraint);
+        if (equation.constraint != std::numeric_limits<std::size_t>::max()) all.insert(equation.constraint);
+    std::vector<std::size_t> in(all.begin(), all.end());
     effort.restarts = std::min<std::size_t>(effort.restarts, 4);
-    const auto fails = [&](const std::set<std::size_t>& set) {
+    const auto fails = [&](std::span<const std::size_t> some) {
         System trial = system;
-        std::erase_if(trial.equations, [&](const Equation& equation) { return equation.constraint != std::numeric_limits<std::size_t>::max() && !set.contains(equation.constraint); });
+        std::erase_if(trial.equations, [&](const Equation& equation) { return equation.constraint != std::numeric_limits<std::size_t>::max() && !std::ranges::binary_search(some, equation.constraint); });
         return !trial.attempt(effort, trial.size).solved;
     };
-    for (const std::size_t each : std::vector<std::size_t>(in.begin(), in.end())) {
-        std::set<std::size_t> without = in;
-        without.erase(each);
-        if (fails(without)) in = std::move(without);
-    }
+    for (std::size_t many = std::bit_ceil(std::max<std::size_t>(in.size(), 2)) / 2; many > 0; many /= 2)
+        for (std::size_t from = 0; from < in.size();) {
+            std::vector<std::size_t> without = in;
+            without.erase(without.begin() + static_cast<std::ptrdiff_t>(from), without.begin() + static_cast<std::ptrdiff_t>(std::min(from + many, in.size())));
+            if (fails(without)) in = std::move(without);
+            else from += many;
+        }
     std::vector<Id> out;
     for (const std::size_t each : in) out.push_back(sketch.constraints[each].id);
     std::ranges::sort(out);

@@ -72,6 +72,10 @@ std::expected<void, std::string> Catalog::add(std::string_view key, std::string_
     return {};
 }
 
+void Catalog::add(Catalog other) {
+    for (auto& [key, message] : other.messages_) messages_.insert_or_assign(key, std::move(message));
+}
+
 const Message* Catalog::find(std::string_view key) const noexcept {
     const auto it = messages_.find(key);
     return it == messages_.end() ? nullptr : &it->second;

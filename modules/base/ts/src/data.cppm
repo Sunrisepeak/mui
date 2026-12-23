@@ -33,6 +33,7 @@ struct DataOptions {
     std::vector<NamedModule> modules;             // what it may import by name
     std::string exported = "default";             // which of its exports is asked for
     std::map<std::filesystem::path, std::string> texts;  // a file's text in place of the file's: a write in flight
+    bool calls = false;  // a project's contents say in which calls each object and list was made (`Export::called`)
 };
 
 // What a module exports, as it is written: `src/film.ts` (its default export), `src/film.ts#teaser`.
@@ -84,6 +85,9 @@ struct Export {
     // What made each object and list of its value, as its JSON has them in order, a held one and what is in it left out:
     // which of `Contents::literals`, from 1 (0: none of the project's, an owner's function made it).
     std::vector<std::uint32_t> made;
+    // And, where it was asked for, the calls each was made in: which of `Contents::calls`, from 1 (0: in none, its module
+    // made it as it ran). As long as `made`.
+    std::vector<std::uint32_t> called;
 };
 
 // A number a module gives to the interface to turn (`knob("pace", 1.15, { min: 0.5, max: 2 })` of "mlibs/knob"): the
@@ -107,6 +111,7 @@ struct Contents {
     std::vector<std::filesystem::path> files;  // every file the entries reach: a change of one asks for them again
     std::vector<Knob> knobs;                   // by file and line; a name is one knob of its file
     std::vector<Literal> literals;             // of the files, as they ran (none: they were not told apart)
+    std::vector<std::vector<CalledAt>> calls;  // the calls something was made in, the innermost first; files from the root
 };
 
 // Every content export of the entries and of every file they reach, in one run of one host: each module evaluated once,

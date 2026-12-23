@@ -125,6 +125,9 @@ public:
     // A designed subject's sources, by name, as their texts are now (none: it keeps none). `subject`: which, here and
     // below ("" the window's, `domain()`).
     [[nodiscard]] std::map<std::string, std::string> sources(std::string_view subject = {});
+    // The subject whose sources a subject's design is written in: its own, or — of one that keeps none, as a project's
+    // films, which are written in its modules — the one that keeps them.
+    [[nodiscard]] std::string written_in(std::string_view subject);
     // Where the node at `address` is written in its sources (none: it cannot say).
     [[nodiscard]] std::optional<meng::agent::SourcePlace> place_of(std::string_view address, std::string_view subject = {});
     // The book of changes' place now (0: none kept), and the colour of who changed last after `seen`: a participant's, as

@@ -191,7 +191,7 @@ UTest cases{"mlibs.xdef.tool", [] {
             expect(back && back->after == scene) << shown(back) << " taken back, the point it was";
         }
         const auto given = of_near("/world/nodes/0/id", "\"z\"");
-        expect(!given && given.error().contains("computed at src/keys.ts:3")) << shown(given) << " a parameter's is its caller's";
+        expect(given && given->file == songs && given->after == with("lamp(\"a\"", "lamp(\"z\"") && given->also.empty()) << shown(given) << " a parameter's is its caller's";
         // A list a function was given, too.
         const auto lamps = xdef::change(*made, {.address = "src/songs/all.ts#near", .pointer = "/world/nodes", .value = "{\"id\":\"d\"}", .written = "{ id: \"d\" }", .what = What::insert, .index = 1});
         expect(lamps && lamps->after.contains("[lamp(\"a\", [1, 2]), { id: \"d\" }, { ...lamp(\"b\", [3, 4]), size: 2 }]")) << shown(lamps);
@@ -220,6 +220,58 @@ UTest cases{"mlibs.xdef.tool", [] {
         expect(plain && plain->text() == "{\"a\":1}" && plain->data.kind.empty() && plain->base == root / "a") << "any other file as it is";
         const auto twice = xdef::Registry::read(workspace("content-twice", "[package.metadata.typescript.contributes]\nmodule = [{ name = \"x\", file = \"x.js\" }, { name = \"y\" }]\n"));
         expect(twice && twice->problems.size() == 2) << "one that is not there, one that says no file";
+    };
+
+    "what a function makes for several is changed for one in the call that made it, and taken back to the byte"_test = [] {
+        const auto root = workspace("calls", "[package.metadata.typescript.contributes]\nmodule = { name = \"demo/tune\", file = \"typescript/tune.js\" }\n");
+        write(root / "b" / "typescript" / "tune.js", "export const tune = (value) => ({ kind: \"tune\", format: \"tune@1\", value });\n");
+        write(root / "a" / "mcpp.toml", "[package]\nnamespace = \"demo\"\nname = \"a\"\n[package.metadata.openmui.entries]\nfilm = \"src/film.ts\"\n");
+        write(root / "a" / "src" / "heard.ts", "export const START = 10;\n"
+                                               "export const heard = (sound: string, after: number, more: { gain?: number } = {}) => ({ sound, at: START + after, bus: \"all\", ...more });\n"
+                                               "export const steps = (every: number, count: number) => Array.from({ length: count }, (_, index) => heard(\"step\", index * every, { gain: 0.5 }));\n");
+        const std::string film = "import { tune } from \"demo/tune\";\nimport { heard, steps } from \"./heard\";\n"
+                                 "export default tune({ cues: [\n"
+                                 "  heard(\"falls\", 0.5), /* 落 */ heard(\"strikes\", 2, { gain: 0.36 }),\n"
+                                 "  ...steps(0.5, 3),\n"
+                                 "  heard(\"rests\", 4),\n"
+                                 "] });\n";
+        const auto file = root / "a" / "src" / "film.ts";
+        write(file, film);
+        const auto made = xdef::Made::open(root / "a");
+        expect(made.has_value()) << (made ? "" : made.error());
+        if (!made) return;
+        const auto cue = [&](std::string_view pointer, std::string_view value, std::string_view written = {}, const std::map<std::filesystem::path, std::string>& texts = {}) {
+            return xdef::change(*made, {.address = "src/film.ts", .pointer = std::string(pointer), .value = std::string(value), .written = std::string(written)}, texts);
+        };
+        const auto shown = [](const auto& one) { return one ? one->after : one.error(); };
+        const auto held = [&](const auto& change, std::string_view was, std::string_view now) {
+            std::string out = film;
+            out.replace(out.find(was), was.size(), now);
+            expect(change && change->file == file && change->after == out && change->also.empty()) << shown(change);
+            if (!change) return;
+            const auto back = cue(change->pointer, change->was.empty() ? "null" : change->was, change->written, {{file, change->after}});
+            expect(back && back->after == film) << shown(back) << " taken back";
+        };
+        held(cue("/cues/0/at", "11.25"), "\"falls\", 0.5", "\"falls\", 1.25");
+        held(cue("/cues/1/at", "11"), "\"strikes\", 2", "\"strikes\", 1");
+        held(cue("/cues/1/gain", "0.5"), "gain: 0.36", "gain: 0.5");
+        held(cue("/cues/1/gain", "null"), "{ gain: 0.36 }", "{}");
+        held(cue("/cues/5/sound", "\"stays\""), "\"rests\"", "\"stays\"");
+        held(cue("/cues/0/gain", "0.8"), "\"falls\", 0.5)", "\"falls\", 0.5, { gain: 0.8 })");
+        held(cue("/cues/1/pan", "-0.5"), "{ gain: 0.36 }", "{ gain: 0.36, pan: -0.5 }");
+        // Written once for all of them, as itself: changed there, and said.
+        const auto bus = cue("/cues/0/bus", "\"one\"");
+        expect(bus && bus->file == root / "a" / "src" / "heard.ts" && bus->also.size() == 5) << shown(bus);
+        // One of those a loop makes has no call of its own.
+        const auto step = cue("/cues/3/at", "12"), louder = cue("/cues/3/gain", "0.9"), aside = cue("/cues/3/pan", "1");
+        expect(!step && step.error().contains("src/heard.ts:2")) << shown(step);
+        expect(!louder && louder.error().contains("makes others by the same code")) << shown(louder);
+        expect(!aside && aside.error().contains("makes others by the same code")) << shown(aside);
+        const auto now = made->contents();
+        if (!now) return;
+        xdef::Places places(*made, *now);
+        for (const std::string_view may : {"/cues/0/at", "/cues/1/gain", "/cues/0/gain", "/cues/5/sound", "/cues/0/bus"}) expect(!places.computed("src/film.ts", may)) << may;
+        expect(places.computed("src/film.ts", "/cues/3/at") == "src/heard.ts:2" && places.computed("src/film.ts", "/cues/3/pan").has_value()) << "what `change` refuses is said beforehand";
     };
 
     "the checker: an unregistered kind, a stale snapshot"_test = [] {

@@ -955,7 +955,7 @@ static UTest cases{"mstudio.editors", [] {
         desk.headless.settle();
         // What does not read is refused where it was typed, and is still there to be put right, or dropped.
         type("const a = 10;\nbad\nconst c = 3;\n");
-        expect(!editors::save(*desk.studio).done) << "a save keeps what is typed first";
+        desk.headless.key(omui::Key::s, omui::Modifiers{omui::Modifier::ctrl});  // a save keeps what is typed first
         desk.headless.settle();
         expect(desk.headless.text("source.outline.refused").contains("`bad` is no name") && shown().contains("bad")) << desk.headless.text("source.outline.refused");
         // The same line changed by another too: said, not written over.

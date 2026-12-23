@@ -167,6 +167,21 @@ struct Taken {
 [[nodiscard]] std::expected<Taken, std::string> remove(const From& list, std::size_t index, const Imports& imports);
 [[nodiscard]] std::expected<Module, std::string> move(const From& list, std::size_t index, std::size_t before, const Imports& imports);
 
+// A call written in a module: where what is called begins, where its brackets open and past where they close.
+struct Call {
+    std::size_t begin = 0, open = 0, end = 0;
+};
+// The call of `function` at a place `Contents::calls` says: around it, the innermost by that name; by no such name (it was
+// imported by another), the innermost there is. None: no call by a name stands there.
+[[nodiscard]] std::optional<Call> call_at(std::string_view text, std::size_t line, std::size_t column, std::string_view function);
+// What may be written in a call so that what it makes has `value` (source; empty: nothing there) at the pointer `under`, where
+// it has `now` (JSON; empty: nothing): each a whole module, the likelier first. Which of them does it, evaluating says.
+struct InCall {
+    std::vector<Module> changed;  // the member as an object the call is given writes it (`lamp({ size: 2 })`); an argument that is `now`
+    std::vector<Module> added;    // the member put into such an object; one more argument, an object with it or the value itself
+};
+[[nodiscard]] InCall in_call(const Module& module, const Call& call, std::string_view under, std::string_view value, std::string_view now, const Imports& imports);
+
 // The numbers written in the expression at `begin`..`end` of a text (`STEM.x + 1.5`: 1.5), those added and taken away
 // before the others: changing one gives it another value, and leaves it the expression it is.
 struct Number {

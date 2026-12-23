@@ -50,6 +50,11 @@ struct Opened {
         project->attach(window.runtime());
         window.mount("main", editors::window(project->studio()));
         window.settle();
+        // Every word is a message somebody has: with the frame's own words beside them, as a desktop's window has.
+        omui::register_window_components();
+        const std::string said = omui::semantic::essence(window.tree());
+        const auto key = said.find("'studio.");
+        expect(key == std::string::npos) << said.substr(key == std::string::npos ? said.size() : key, 80);
     }
     ~Opened() { project->detach(window.runtime()); }
 

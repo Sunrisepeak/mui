@@ -39,6 +39,13 @@ struct Position {
     std::uint32_t line = 0, column = 0;
 };
 
+// Where a function was called: its name as the engine knows it (`<anonymous>` where it has none), and a place in the call —
+// what is called there, or the last thing its arguments name.
+struct CalledAt {
+    std::string function;
+    Position at;
+};
+
 struct ScriptError {
     std::string message;
     Position    at;     // where it was thrown, when known
@@ -76,6 +83,9 @@ public:
     [[nodiscard]] Ref keep(std::size_t i);                         // an argument kept (a function: ask `is_function`)
     // Where this call is written in the script (asked: it costs a stack's reading).
     [[nodiscard]] std::optional<Position> at();
+    // The same, and where each function around it was called, the innermost first: as far as the engine keeps a stack; the
+    // registered modules' own places left out.
+    [[nodiscard]] std::vector<CalledAt> called_from();
     [[nodiscard]] Host& host() const noexcept;
     struct Impl;
     explicit Call(Impl& held) : impl(held) {}

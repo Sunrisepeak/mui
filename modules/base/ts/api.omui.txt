@@ -18,6 +18,7 @@ namespace mlibs::ts {
     std::vector<NamedModule> modules;
     std::string exported = "default";
     std::map<std::filesystem::path, std::string> texts;
+    bool calls = false;
   };
   struct Address {
     std::filesystem::path file;
@@ -48,6 +49,7 @@ namespace mlibs::ts {
     std::string problem;
     std::vector<Held> held;
     std::vector<std::uint32_t> made;
+    std::vector<std::uint32_t> called;
   };
   struct Knob {
     std::string name;
@@ -65,6 +67,7 @@ namespace mlibs::ts {
     std::vector<std::filesystem::path> files;
     std::vector<Knob> knobs;
     std::vector<Literal> literals;
+    std::vector<std::vector<CalledAt>> calls;
   };
   [[nodiscard]] std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::path> entries, const DataOptions& options = {…});
   [[nodiscard]] std::string define_module(std::span<const DefinedKind> kinds);
@@ -88,6 +91,10 @@ namespace mlibs::ts {
   struct Position {
     std::string file;
     std::uint32_t line = 0, column = 0;
+  };
+  struct CalledAt {
+    std::string function;
+    Position at;
   };
   struct ScriptError {
     std::string message;
@@ -117,6 +124,7 @@ namespace mlibs::ts {
     [[nodiscard]] std::vector<Ref> functions(std::size_t i);
     [[nodiscard]] Ref keep(std::size_t i);
     [[nodiscard]] std::optional<Position> at();
+    [[nodiscard]] std::vector<CalledAt> called_from();
     [[nodiscard]] Host& host() const noexcept;
     struct Impl;
     explicit Call(Impl& held) : impl(held);
@@ -239,6 +247,15 @@ namespace mlibs::ts::source {
   };
   [[nodiscard]] std::expected<Taken, std::string> remove(const From& list, std::size_t index, const Imports& imports);
   [[nodiscard]] std::expected<Module, std::string> move(const From& list, std::size_t index, std::size_t before, const Imports& imports);
+  struct Call {
+    std::size_t begin = 0, open = 0, end = 0;
+  };
+  [[nodiscard]] std::optional<Call> call_at(std::string_view text, std::size_t line, std::size_t column, std::string_view function);
+  struct InCall {
+    std::vector<Module> changed;
+    std::vector<Module> added;
+  };
+  [[nodiscard]] InCall in_call(const Module& module, const Call& call, std::string_view under, std::string_view value, std::string_view now, const Imports& imports);
   struct Number {
     std::size_t begin = 0, end = 0;
     double value = 0;

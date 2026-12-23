@@ -20,6 +20,8 @@ class Catalog {
 public:
     // A key's message; an error says the key and what is wrong.
     std::expected<void, std::string> add(std::string_view key, std::string_view source);
+    // Another's messages put beside these; a key both have is the other's from now on.
+    void add(Catalog other);
     [[nodiscard]] const Message* find(std::string_view key) const noexcept;
     [[nodiscard]] std::size_t size() const noexcept { return messages_.size(); }
     [[nodiscard]] std::vector<std::string> keys() const;

@@ -51,8 +51,9 @@ public:
     // Runs `change` on the library (packs, catalogs) under the languages'
     // lock, then remakes the translator; texts follow as on a request.
     void edit(const std::function<void(mlibs::i18n::Library&)>& change);
-    // A catalog for a locale — its JSON, what a `*.messages.xdef.ts` evaluates
-    // to; every problem located.
+    // Messages for a locale — their JSON, what a `*.messages.xdef.ts` evaluates to; every problem located. They join
+    // what the locale has: the framework's, a package's and the application's stand beside one another, and a key given
+    // again is the later one's.
     std::expected<void, std::vector<mlibs::json::Problem>> add_messages(const mlibs::i18n::Locale& locale, std::string_view json, std::string_view file);
 
     // The person's languages, best first; `fallback` is the source language,

@@ -10,6 +10,18 @@ namespace mlibs::ts {
 using namespace mcpplibs::mwrap::quickjs_ng;          // quickjs.h's API
 using namespace mcpplibs::mwrap::quickjs_ng::macros;  // its macros (JS_UNDEFINED, JS_EVAL_TYPE_MODULE …)
 
+namespace {
+
+// A file's name without the version a changed module has in its own (`/a/stage.ts#v2`): that alone, for a directory may
+// have a `#` in its name.
+std::string_view unversioned(std::string_view name) {
+    const auto mark = name.rfind("#v");
+    if (mark == std::string_view::npos || mark + 2 == name.size()) return name;
+    return std::ranges::all_of(name.substr(mark + 2), [](char letter) { return letter >= '0' && letter <= '9'; }) ? name.substr(0, mark) : name;
+}
+
+}  // namespace
+
 struct Host::Impl {
     Language language;
     Limits   limits;
@@ -73,15 +85,22 @@ struct Host::Impl {
         return out;
     }
 
-    // The first place a stack names in a file of the script's: "    at f (/path/file.ts:3:12)".
-    static std::optional<Position> place_in(std::string_view stack, const std::function<bool(std::string_view)>& not_the_scripts = {}) {
-        while (!stack.empty()) {
+    // The places a stack names in files of the script's, the innermost first: "    at f (/path/file.ts:3:12)".
+    static std::vector<CalledAt> places_in(std::string_view stack, std::size_t most, const std::function<bool(std::string_view)>& not_the_scripts = {}) {
+        std::vector<CalledAt> places;
+        std::string_view inner;  // the function of the line before: what this line's place calls
+        while (!stack.empty() && places.size() < most) {
             const std::size_t end = stack.find('\n');
             std::string_view line = stack.substr(0, end);
             stack = end == std::string_view::npos ? std::string_view{} : stack.substr(end + 1);
-            if (line.ends_with(')')) line.remove_suffix(1);
-            if (const auto open = line.rfind('('); open != std::string_view::npos) line.remove_prefix(open + 1);
-            else if (const auto at = line.find("at "); at != std::string_view::npos) line.remove_prefix(at + 3);
+            const std::string_view called = inner;
+            inner = {};
+            if (const auto at = line.find("at "); at != std::string_view::npos) line.remove_prefix(at + 3);
+            // (The first ` (`: a directory's name may hold brackets of its own.)
+            if (const auto open = line.find(" ("); open != std::string_view::npos && line.ends_with(')')) {
+                inner = line.substr(0, open);
+                line = line.substr(open + 2, line.size() - open - 3);
+            }
             const auto column = line.rfind(':');
             if (column == std::string_view::npos) continue;
             const auto row = line.rfind(':', column - 1);
@@ -91,13 +110,12 @@ struct Host::Impl {
                 return std::from_chars(digits.data(), digits.data() + digits.size(), into).ec == std::errc{};
             };
             if (!read(line.substr(row + 1, column - row - 1), out.line) || !read(line.substr(column + 1), out.column)) continue;
-            std::string_view file = line.substr(0, row);
-            file = file.substr(0, file.find('#'));  // a changed module's version is not the file's name
+            const std::string_view file = unversioned(line.substr(0, row));
             if (file.empty() || file.front() == '<' || (not_the_scripts && not_the_scripts(file))) continue;
             out.file = std::string(file);
-            return out;
+            places.push_back({std::string(called), std::move(out)});
         }
-        return std::nullopt;
+        return places;
     }
 
     // What was thrown (freed here).
@@ -109,7 +127,7 @@ struct Host::Impl {
         if (!timed_out && JS_IsString(stack)) out.stack = text_of(stack);
         JS_FreeValue(context, stack);
         JS_FreeValue(context, value);
-        if (auto at = place_in(out.stack)) out.at = std::move(*at);
+        if (auto places = places_in(out.stack, 1); !places.empty()) out.at = std::move(places.front().at);
         return out;
     }
     ScriptError thrown() const { return thrown(JS_GetException(context)); }
@@ -195,7 +213,7 @@ char* normalize(JSContext* context, const char* base, const char* name, void*) {
     Host::Impl& impl = of(context);
     if (!by_path(name)) return js_strdup(context, name);
     std::string_view from = base;
-    from = from.substr(0, from.find('#'));
+    from = unversioned(from);
     std::string file = file_of(from, name, [&](const std::string& candidate) { return impl.overrides.contains(candidate); });
     impl.importers[file].insert(std::string(from));
     if (const auto version = impl.versions.find(file); version != impl.versions.end() && version->second > 0) file += std::format("#v{}", version->second);
@@ -222,7 +240,7 @@ JSModuleDef* load(JSContext* context, const char* name, void*) {
             return compiled(context, **source, name);
         }
     }
-    const std::string file(asked.substr(0, asked.find('#')));
+    const std::string file(unversioned(asked));
     const auto path = mcpplibs::os::fs::from_utf8(file).lexically_normal();
     if (impl.modules.root) {
         const auto inside = path.lexically_relative(*impl.modules.root);
@@ -356,11 +374,15 @@ std::vector<Ref> Call::functions(std::size_t i) {
     return out;
 }
 std::optional<Position> Call::at() {
+    auto places = called_from();
+    return places.empty() ? std::nullopt : std::optional(std::move(places.front().at));
+}
+std::vector<CalledAt> Call::called_from() {
     // The engine records a stack where an error is thrown: one thrown and caught here is the call's.
     JSContext* const context = impl.host.context;
     (void)JS_ThrowPlainError(context, "at");
     const ScriptError here = impl.host.thrown();
-    return Host::Impl::place_in(here.stack, [&](std::string_view file) { return impl.host.named.contains(file); });
+    return Host::Impl::places_in(here.stack, 64, [&](std::string_view file) { return impl.host.named.contains(file); });
 }
 Host& Call::host() const noexcept { return *impl.host.host; }
 

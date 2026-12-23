@@ -89,8 +89,8 @@ struct Made {
     std::vector<mlibs::ts::NamedModule> modules;  // what its modules import by name
 
     [[nodiscard]] static std::expected<Made, std::string> open(const std::filesystem::path& project, std::span<const mlibs::ts::NamedModule> built_in = {});
-    // `texts` stand in place of files (writes in flight).
-    [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::map<std::filesystem::path, std::string>& texts = {}) const;
+    // `texts` stand in place of files (writes in flight); `calls`: in which calls each object and list was made, too.
+    [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::map<std::filesystem::path, std::string>& texts = {}, bool calls = false) const;
 };
 // `Made::open` and its contents, once.
 [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::filesystem::path& project,
@@ -122,6 +122,10 @@ struct Asked {
 // A value held from another export is that one's to change. The project is evaluated again with the change, which is
 // kept only if the value then comes out as asked; nothing outside the project is changed. A number an expression gives
 // is changed by one number in it (`STEM.x + 1.5` made 0.2 more: `STEM.x + 1.7`), the one that changes least beside it.
+//
+// What a function makes for several (`const cue = (sound, after, more = {}) => ({ sound, at: START + after, ...more })`) is
+// changed for one of them in the call that made it: its argument, or a member of an object given there. Only what is written
+// there as itself is changed for all of them, and said in `also`; the rest is refused, with the place.
 // `read`: the project as it is, when the caller has it (an evaluation saved). Error: what computes the value and where; it
 // does not come out.
 [[nodiscard]] std::expected<Change, std::string> change(const Made& project, const Asked& asked,

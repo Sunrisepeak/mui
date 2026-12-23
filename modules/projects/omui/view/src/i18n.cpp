@@ -62,7 +62,7 @@ void Languages::edit(const std::function<void(mlibs::i18n::Library&)>& change) {
 std::expected<void, std::vector<mlibs::json::Problem>> Languages::add_messages(const mlibs::i18n::Locale& locale, std::string_view json, std::string_view file) {
     auto catalog = mlibs::i18n::read_messages(json, file);
     if (!catalog) return std::unexpected(std::move(catalog.error()));
-    edit([&](mlibs::i18n::Library& lib) { lib.catalog(locale) = std::move(*catalog); });
+    edit([&](mlibs::i18n::Library& lib) { lib.catalog(locale).add(std::move(*catalog)); });
     return {};
 }
 

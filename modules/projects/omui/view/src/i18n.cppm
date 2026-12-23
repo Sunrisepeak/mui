@@ -53,7 +53,7 @@ public:
     void edit(const std::function<void(mlibs::i18n::Library&)>& change);
     // A catalog for a locale — its JSON, what a `*.messages.xdef.ts` evaluates
     // to; every problem located.
-    std::expected<void, std::vector<mlibs::i18n::Diagnostic>> add_messages(const mlibs::i18n::Locale& locale, std::string_view json, std::string_view file);
+    std::expected<void, std::vector<mlibs::json::Problem>> add_messages(const mlibs::i18n::Locale& locale, std::string_view json, std::string_view file);
 
     // The person's languages, best first; `fallback` is the source language,
     // the one every key has (English unless the application says).

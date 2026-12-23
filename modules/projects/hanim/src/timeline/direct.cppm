@@ -18,6 +18,7 @@
 export module hanim.timeline:direct;
 
 import std;
+import mlibs.json;
 import :model;
 import :file;
 
@@ -76,6 +77,6 @@ struct Direction {
 // The rules a show states, as data: `{ "$format": "direction@1", "direction": { … } }` with any of Direction's keys
 // (`rate` frames a second, the rest numbers of seconds, shares or recipe names); a key absent keeps its default.
 // Every problem at its JSON pointer, line and column, the nearest right word with it.
-[[nodiscard]] std::expected<Direction, std::vector<Problem>> read_direction(std::string_view text, std::string_view file);
+[[nodiscard]] std::expected<Direction, std::vector<mlibs::json::Problem>> read_direction(std::string_view text, std::string_view file);
 
 }  // namespace hanim::timeline

@@ -357,7 +357,7 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
     const std::filesystem::path directory = probe.directory;
     const std::vector<Provided> provided = probe.provided;
     const auto file = manifest_in(directory);
-    const auto manifest = file ? load_manifest(*file) : std::expected<Manifest, std::vector<Problem>>(std::unexpected(std::vector<Problem>{}));
+    const auto manifest = file ? load_manifest(*file) : std::expected<Manifest, std::vector<mlibs::json::Problem>>(std::unexpected(std::vector<mlibs::json::Problem>{}));
     if (who.subject.empty()) who.subject = manifest ? manifest->name : mcpplibs::os::fs::utf8(directory.filename());
     const std::vector<std::string> has = capabilities(directory, provided);
     who.has = [has](std::string_view capability) { return std::ranges::contains(has, capability); };
@@ -481,7 +481,7 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
             mlibs::cts::declare(
                 {.id = "plugin.views.ids", .contract = of, .level = Level::semantic, .needs = {"face"}, .body = [directory](Check& check) {
                      const auto found = manifest_in(directory);
-                     const auto read = found ? load_manifest(*found) : std::expected<Manifest, std::vector<Problem>>(std::unexpected(std::vector<Problem>{}));
+                     const auto read = found ? load_manifest(*found) : std::expected<Manifest, std::vector<mlibs::json::Problem>>(std::unexpected(std::vector<mlibs::json::Problem>{}));
                      if (!check.that(read.has_value(), "the manifest reads")) return;
                      registered();
                      std::size_t nodes = 0;

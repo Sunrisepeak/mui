@@ -19,8 +19,8 @@ namespace meng::video {
   [[nodiscard]] std::vector<float> card_track(const Format& format);
 }
 == meng.video:description
+export import mlibs.json;
 namespace meng::video {
-  using Problem = audio::Problem;
   [[nodiscard]] constexpr bool is_content(std::string_view source) noexcept;
   [[nodiscard]] std::string content_snapshot(std::string_view kind, std::string_view content);
   [[nodiscard]] std::string source_name(std::string_view kind, std::string_view source);
@@ -71,20 +71,20 @@ namespace meng::video {
     [[nodiscard]] Format format() const noexcept;
     bool operator==(const Description&) const = default;
   };
-  [[nodiscard]] std::expected<Description, std::vector<Problem>> read_description(std::string_view text, std::string_view file);
+  [[nodiscard]] std::expected<Description, std::vector<mlibs::json::Problem>> read_description(std::string_view text, std::string_view file);
   [[nodiscard]] std::string write_description(const Description& description);
   using DataReader = std::function<std::expected<std::string, std::string>(const std::filesystem::path&)>;
-  [[nodiscard]] std::expected<Description, std::vector<Problem>> with_timeline(Description description, const std::filesystem::path& base, const DataReader& read = {…});
+  [[nodiscard]] std::expected<Description, std::vector<mlibs::json::Problem>> with_timeline(Description description, const std::filesystem::path& base, const DataReader& read = {…});
   struct Heard {
     std::int32_t rate = 0, channels = 0;
     std::vector<float> samples;
   };
   using SoundReader = std::function<std::expected<Heard, std::string>(const std::filesystem::path&)>;
-  [[nodiscard]] std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Description& description, const std::filesystem::path& base, const DataReader& read = {…}, const SoundReader& sound = {…});
+  [[nodiscard]] std::expected<std::vector<float>, std::vector<mlibs::json::Problem>> soundtrack(const Description& description, const std::filesystem::path& base, const DataReader& read = {…}, const SoundReader& sound = {…});
   using ShotOpener = std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& shot)>;
   [[nodiscard]] std::unique_ptr<FrameSource> cut_source(const Description& description, ShotOpener open);
   [[nodiscard]] std::int64_t cut_frames(const Description& description);
-  [[nodiscard]] std::expected<std::unique_ptr<FrameSource>, std::vector<Problem>> frame_source(const Description& description, const std::filesystem::path& base);
+  [[nodiscard]] std::expected<std::unique_ptr<FrameSource>, std::vector<mlibs::json::Problem>> frame_source(const Description& description, const std::filesystem::path& base);
   [[nodiscard]] std::optional<std::string> frame_name(std::string_view pattern, std::int64_t index);
 }
 == meng.video:encode

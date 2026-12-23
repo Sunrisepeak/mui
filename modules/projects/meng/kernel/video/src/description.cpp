@@ -2,6 +2,7 @@
 module meng.video;
 
 import std;
+import mlibs.json;
 import mlibs.image;
 import meng.audio;
 import mlibs.math;
@@ -21,7 +22,7 @@ std::optional<std::string> read_text(const std::filesystem::path& p) {
     return std::string{std::istreambuf_iterator<char>(in), {}};
 }
 
-Problem problem(std::string_view file, std::string message, std::string hint = {}) { return {std::string(file), 0, 0, std::move(message), std::move(hint)}; }
+mlibs::json::Problem problem(std::string_view file, std::string message, std::string hint = {}) { return {.file = std::string(file), .message = std::move(message), .hint = std::move(hint)}; }
 
 // PNG files, one a frame.
 class PngFrames final : public FrameSource {
@@ -196,7 +197,7 @@ std::optional<std::string> frame_name(std::string_view pattern, std::int64_t ind
     return std::string(pattern.substr(0, open)) + digits + std::string(pattern.substr(close + 1));
 }
 
-std::expected<std::unique_ptr<FrameSource>, std::vector<Problem>> frame_source(const Description& d, const std::filesystem::path& base) {
+std::expected<std::unique_ptr<FrameSource>, std::vector<mlibs::json::Problem>> frame_source(const Description& d, const std::filesystem::path& base) {
     switch (d.from) {
         case FramesFrom::card: return std::make_unique<Card>(d.format());
         case FramesFrom::png:
@@ -217,7 +218,7 @@ constexpr std::string_view evaluated_elsewhere = "code: the video command evalua
 
 }  // namespace
 
-std::expected<Description, std::vector<Problem>> with_timeline(Description d, const std::filesystem::path& base, const DataReader& read) {
+std::expected<Description, std::vector<mlibs::json::Problem>> with_timeline(Description d, const std::filesystem::path& base, const DataReader& read) {
     if (d.timeline.empty()) return d;
     const std::string name = d.timeline;
     const auto file = base / path_of(name);
@@ -229,11 +230,7 @@ std::expected<Description, std::vector<Problem>> with_timeline(Description d, co
     }
     if (!text) return std::unexpected(std::vector{problem(name, std::format("the sound's timeline: {}", text.error()))});
     auto timeline = hanim::timeline::read_timeline(*text, name);
-    if (!timeline) {
-        std::vector<Problem> problems;
-        for (const auto& p : timeline.error()) problems.push_back({p.file, p.line, p.column, p.message, p.hint, p.at});
-        return std::unexpected(std::move(problems));
-    }
+    if (!timeline) return std::unexpected(std::move(timeline.error()));
     // Its files are named from where it is: written from the description's directory.
     const std::filesystem::path beside = path_of(name).parent_path();
     const auto from_here = [&](std::string_view source) {
@@ -263,7 +260,7 @@ std::expected<Description, std::vector<Problem>> with_timeline(Description d, co
     return d;
 }
 
-std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Description& described, const std::filesystem::path& base, const DataReader& read, const SoundReader& sound) {
+std::expected<std::vector<float>, std::vector<mlibs::json::Problem>> soundtrack(const Description& described, const std::filesystem::path& base, const DataReader& read, const SoundReader& sound) {
     auto written = with_timeline(described, base, read);
     if (!written) return std::unexpected(std::move(written.error()));
     const Description& d = *written;
@@ -280,7 +277,7 @@ std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Descrip
     if (!d.audio) return std::vector<float>{};
     mlibs::trace::Span span("video.soundtrack", "video");
     const Format f = d.format();
-    std::vector<Problem> problems;
+    std::vector<mlibs::json::Problem> problems;
     audio::Mixer mixer({.rate = d.rate, .queue = 1024});
     for (const auto& [name, file] : d.recordings) {
         const auto text = read_text(base / path_of(file));

@@ -70,7 +70,7 @@ Diagnostics slangc_diagnostics(std::string_view message, const std::filesystem::
         if (const std::size_t at = line.find("error["); at != std::string_view::npos || trim(line).starts_with("error:")) {
             const std::string_view rest = at != std::string_view::npos ? line.substr(at) : trim(line);
             const std::size_t colon = rest.find("]: ") != std::string_view::npos ? rest.find("]: ") + 3 : rest.find(": ") + 2;
-            Diagnostic d{utf8(shader), 0, 0, std::string(trim(rest.substr(colon))), ""};
+            mlibs::json::Problem d{.file = utf8(shader), .message = std::string(trim(rest.substr(colon)))};
             for (std::size_t j = i + 1; j < lines.size() && j < i + 8; ++j) {
                 const std::string_view l = trim(lines[j]);
                 if (l.starts_with("error")) break;
@@ -80,8 +80,8 @@ Diagnostics slangc_diagnostics(std::string_view message, const std::filesystem::
                     const std::size_t c2 = where.rfind(':'), c1 = c2 == std::string_view::npos ? c2 : where.rfind(':', c2 - 1);
                     if (c1 != std::string_view::npos && number(where.substr(c1 + 1, c2 - c1 - 1)) > 0) {
                         d.file = std::string(where.substr(0, c1));
-                        d.line = number(where.substr(c1 + 1, c2 - c1 - 1));
-                        d.column = std::max(0, number(where.substr(c2 + 1)));
+                        d.line = static_cast<std::size_t>(number(where.substr(c1 + 1, c2 - c1 - 1)));
+                        d.column = static_cast<std::size_t>(std::max(0, number(where.substr(c2 + 1))));
                     }
                 } else if (const std::size_t caret = l.find('^'); caret != std::string_view::npos && l.starts_with("|")) {
                     std::string_view label = l.substr(caret);
@@ -99,9 +99,9 @@ Diagnostics slangc_diagnostics(std::string_view message, const std::filesystem::
         const int n = number(line.substr(open + 1, close - open - 1));
         if (n < 0) continue;
         const std::size_t colon = rest.find(':');
-        out.push_back({std::string(line.substr(0, open)), n, 0, std::string(trim(rest.substr(colon == std::string_view::npos ? 0 : colon + 1))), ""});
+        out.push_back({.file = std::string(line.substr(0, open)), .line = static_cast<std::size_t>(n), .message = std::string(trim(rest.substr(colon == std::string_view::npos ? 0 : colon + 1)))});
     }
-    if (out.empty()) out.push_back({utf8(shader), 0, 0, std::string(message), ""});
+    if (out.empty()) out.push_back({.file = utf8(shader), .message = std::string(message)});
     return out;
 }
 
@@ -145,10 +145,10 @@ struct Library::Impl {
             {
                 std::ofstream out(part, std::ios::binary);
                 out.write(text.data(), static_cast<std::streamsize>(text.size()));
-                if (!out) return std::unexpected(Diagnostics{{utf8(file), 0, 0, "the effect template could not be written", "a writable temporary directory"}});
+                if (!out) return std::unexpected(Diagnostics{{.file = utf8(file), .message = "the effect template could not be written", .hint = "a writable temporary directory"}});
             }
             std::filesystem::rename(part, file, ec);  // whole, or not at all: another process may be reading it
-            if (ec) return std::unexpected(Diagnostics{{utf8(file), 0, 0, std::format("the effect template could not be placed: {}", ec.message()), ""}});
+            if (ec) return std::unexpected(Diagnostics{{.file = utf8(file), .message = std::format("the effect template could not be placed: {}", ec.message())}});
         }
         template_dir = dir;
         return template_dir;
@@ -166,12 +166,11 @@ struct Library::Impl {
         const std::string where = utf8(file);
         const bool module = where.ends_with(module_suffix);
         if (module && !options.data)
-            return std::unexpected(Diagnostics{{where, 0, 0, "a TypeScript data module, which this program does not evaluate",
-                                                std::format("its JSON (xdef snapshot): {}", where.substr(0, where.size() - module_suffix.size()) + std::string(json_suffix))}});
+            return std::unexpected(Diagnostics{{.file = where, .message = "a TypeScript data module, which this program does not evaluate", .hint = std::format("its JSON (xdef snapshot): {}", where.substr(0, where.size() - module_suffix.size()) + std::string(json_suffix))}});
         std::expected<std::string, std::string> text = std::unexpected(std::string("the file cannot be read"));
         if (module) text = options.data(file);
         else if (auto read_ = read_text(file)) text = std::move(*read_);
-        if (!text) return std::unexpected(Diagnostics{{where, 0, 0, text.error(), ""}});
+        if (!text) return std::unexpected(Diagnostics{{.file = where, .message = text.error()}});
         auto declared = read(*text, where);
         if (!declared) return std::unexpected(std::move(declared.error()));
         auto owned = std::make_shared<Owned>();
@@ -179,12 +178,11 @@ struct Library::Impl {
         const Declaration& d = owned->declaration;
         const std::string_view suffix = module ? module_suffix : json_suffix;
         if (utf8(file.filename()) != d.name + std::string(suffix))
-            return std::unexpected(Diagnostics{{where, 1, 1, std::format("the effect `{}` is in {}", d.name, utf8(file.filename())),
-                                                std::format("name the file {}{}", d.name, suffix)}});
+            return std::unexpected(Diagnostics{{.file = where, .line = 1, .column = 1, .message = std::format("the effect `{}` is in {}", d.name, utf8(file.filename())), .hint = std::format("name the file {}{}", d.name, suffix)}});
 
         // The shader, for the device.
         const auto format = format_for(options.formats);
-        if (!format) return std::unexpected(Diagnostics{{where, 0, 0, "the device takes no shader format an effect can be compiled to", "SPIR-V, MSL, DXIL or DXBC"}});
+        if (!format) return std::unexpected(Diagnostics{{.file = where, .message = "the device takes no shader format an effect can be compiled to", .hint = "SPIR-V, MSL, DXIL or DXBC"}});
         auto dir = templates();
         if (!dir) return std::unexpected(std::move(dir.error()));
         const auto shader = file.parent_path() / d.shader;
@@ -195,13 +193,12 @@ struct Library::Impl {
         if (!program) return std::unexpected(slangc_diagnostics(program.error(), shader));
         owned->program = std::move(*program);
         const mlibs::shader::Entry* entry = owned->program.entry(d.entry);
-        if (!entry) return std::unexpected(Diagnostics{{utf8(shader), 0, 0, std::format("no fragment entry point `{}`", d.entry), "[shader(\"fragment\")]"}});
+        if (!entry) return std::unexpected(Diagnostics{{.file = utf8(shader), .message = std::format("no fragment entry point `{}`", d.entry), .hint = "[shader(\"fragment\")]"}});
         // Only what the template offers (architecture §8): the source and aux
         // textures, the uniforms, nothing written.
         const mlibs::rhi::Counts c = entry->counts;
         if (c.samplers > 2 || c.uniform_buffers > 1 || c.storage_textures || c.storage_buffers || c.rw_storage_textures || c.rw_storage_buffers)
-            return std::unexpected(Diagnostics{{utf8(shader), 0, 0, std::format("`{}` binds resources of its own", d.entry),
-                                                "an effect reads what the template declares (effect_source, effect_aux, effect) and nothing else"}});
+            return std::unexpected(Diagnostics{{.file = utf8(shader), .message = std::format("`{}` binds resources of its own", d.entry), .hint = "an effect reads what the template declares (effect_source, effect_aux, effect) and nothing else"}});
         owned->label = std::format("effect {}", d.name);
         owned->desc = mlibs::shader::desc(*entry, owned->codes, owned->label);
 
@@ -234,8 +231,7 @@ struct Library::Impl {
             if (const auto existing = registry.find(d.name)) {
                 const mrender::EffectInfo* other = registry.info(*existing);
                 if (!other || other->source.empty())
-                    return std::unexpected(Diagnostics{{where, 1, 1, std::format("an effect named `{}` is registered already", d.name),
-                                                        "the built-ins are dissolve, wipe, reveal, displace, noise, chromatic, blur, pixelate, particles"}});
+                    return std::unexpected(Diagnostics{{.file = where, .line = 1, .column = 1, .message = std::format("an effect named `{}` is registered already", d.name), .hint = "the built-ins are dissolve, wipe, reveal, displace, noise, chromatic, blur, pixelate, particles"}});
                 ref = *existing;
                 registry.replace(ref, std::move(info));
             } else {
@@ -278,7 +274,7 @@ std::expected<std::vector<Loaded>, Diagnostics> Library::load_directory(const st
             if (!impl_->options.data || !std::filesystem::exists(module, missing)) files.push_back(e.path());
         }
     }
-    if (ec) return std::unexpected(Diagnostics{{utf8(dir), 0, 0, std::format("the directory cannot be read: {}", ec.message()), ""}});
+    if (ec) return std::unexpected(Diagnostics{{.file = utf8(dir), .message = std::format("the directory cannot be read: {}", ec.message())}});
     std::ranges::sort(files);
     std::vector<Loaded> loaded;
     Diagnostics problems;

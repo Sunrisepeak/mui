@@ -46,11 +46,10 @@ Tree convert(const mlibs::json::Document& doc, const mlibs::json::Node& n, std::
 
 }  // namespace
 
-std::expected<Tree, world::BehaviorProblem> parse_tree(std::string_view text, std::string_view file) {
+std::expected<Tree, mlibs::json::Problem> parse_tree(std::string_view text, std::string_view file) {
     auto doc = mlibs::json::Document::parse(text, std::string(file));
     if (!doc) {
-        const auto& p = doc.error();
-        return std::unexpected(world::BehaviorProblem{p.file, static_cast<int>(p.line), static_cast<int>(p.column), p.message, "", ""});
+        return std::unexpected(doc.error());
     }
     return convert(*doc, doc->root(), {});
 }

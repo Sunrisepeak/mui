@@ -102,16 +102,9 @@ std::expected<void, Error> told(MatchingStage& stage, const Scene::Input& input)
     stage.go(input.velocity, input.facing);
     return {};
 }
-template <typename Crowds>
-std::vector<std::uint8_t> saved(const Crowds& crowd) {
-    return std::visit([](const auto& one) { return one.save(); }, crowd);
-}
 }  // namespace
 
-Scene::Scene(Characters crowd, Options options) : options_(options), crowd_(std::move(crowd)) {
-    options_.every = std::max<std::int64_t>(1, options_.every);
-    checkpoints_.emplace(frame(), saved(crowd_));
-}
+Scene::Scene(Characters crowd, Options options) : options_(options), history_({}, std::move(crowd), options.keep, options.every) {}
 
 std::expected<void, Error> Scene::give(Characters& characters, const Input& input) {
     return std::visit([&](auto& crowd) -> std::expected<void, Error> {
@@ -124,36 +117,24 @@ std::expected<void, Error> Scene::give(Characters& characters, const Input& inpu
 
 std::expected<void, Error> Scene::apply(Input input) {
     input.frame = frame();
-    auto given = give(crowd_, input);
-    if (given) given_.push_back(std::move(input));
+    auto given = give(history_.world(), input);
+    if (given) history_.given(std::move(input));
     return given;
 }
 
-void Scene::step() {
-    std::visit([](auto& crowd) { crowd.step(); }, crowd_);
-    const std::int64_t now = frame();
-    if (now % options_.every == 0) checkpoints_.insert_or_assign(now, saved(crowd_));
-    while (checkpoints_.size() > 1 && std::next(checkpoints_.begin())->first <= now - options_.keep) checkpoints_.erase(checkpoints_.begin());
-    std::erase_if(given_, [&](const Input& input) { return input.frame < earliest(); });
+std::int64_t Scene::Stepping::frame(const World& world) const { return std::visit([](const auto& crowd) { return static_cast<std::int64_t>(crowd.steps()); }, world); }
+Scene::Stepping::Image Scene::Stepping::save(const World& world) const { return std::visit([](const auto& crowd) { return crowd.save(); }, world); }
+bool Scene::Stepping::restore(World& world, const Image& image) const { return std::visit([&](auto& crowd) { return crowd.restore(image).has_value(); }, world); }
+std::expected<void, std::string> Scene::Stepping::advance(World& world, std::span<const Input> inputs) {
+    for (const Input& input : inputs) (void)give(world, input);
+    std::visit([](auto& crowd) { crowd.step(); }, world);
+    return {};
 }
 
-bool Scene::seek(std::int64_t target) {
-    if (target > frame() || target < earliest()) return false;
-    const auto checkpoint = std::prev(checkpoints_.upper_bound(target));
-    if (!std::visit([&](auto& crowd) { return crowd.restore(checkpoint->second).has_value(); }, crowd_)) return false;
-    for (std::int64_t at = checkpoint->first; at < target; ++at) {
-        for (const Input& input : given_)
-            if (input.frame == at) (void)give(crowd_, input);
-        std::visit([](auto& crowd) { crowd.step(); }, crowd_);
-    }
-    // What came after the frame (inputs given at it too) is another branch's.
-    std::erase_if(given_, [&](const Input& input) { return input.frame >= target; });
-    checkpoints_.erase(checkpoints_.upper_bound(target), checkpoints_.end());
-    return true;
-}
+void Scene::step() { (void)history_.step(); }
 
 std::string Scene::status() const {
-    return std::format("{{\"frame\":{},\"hash\":\"{:016x}\",\"earliest\":{},\"latest\":{}}}", frame(), state_hash(), earliest(), frame());
+    return meng::agent::frames_status(frame(), earliest(), frame(), std::format("\"hash\":\"{:016x}\"", state_hash()));
 }
 
 namespace {
@@ -197,16 +178,10 @@ std::string Scene::observed(const Characters& characters, std::optional<std::int
 
 void Scene::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     const auto invalid = [&](std::string_view why) { answer.fail(openas::error_code::invalid_argument, why); };
-    const Rig& rig = *std::visit([](const auto& crowd) { return crowd.rig(); }, crowd_);
-    const std::size_t count = std::visit([](const auto& crowd) { return crowd.characters().size(); }, crowd_);
-    const auto character_said = [&](std::uint32_t character) { return std::visit([&](const auto& crowd) { return character_json(crowd, character); }, crowd_); };
-    const auto player_of = [&](std::uint32_t character) -> const Player& { return std::visit([&](const auto& crowd) -> const Player& { return crowd.characters()[character].player; }, crowd_); };
-    const auto steps_of = [&]() -> std::optional<std::int64_t> {
-        const std::int64_t steps = request["steps"].integer().value_or(1);
-        if (steps < 1 || steps > options_.most_steps) return std::nullopt;
-        return steps;
-    };
-    const std::string no_steps = std::format("`steps` is 1 … {}", options_.most_steps);
+    const Rig& rig = *std::visit([](const auto& crowd) { return crowd.rig(); }, history_.world());
+    const std::size_t count = std::visit([](const auto& crowd) { return crowd.characters().size(); }, history_.world());
+    const auto character_said = [&](std::uint32_t character) { return std::visit([&](const auto& crowd) { return character_json(crowd, character); }, history_.world()); };
+    const auto player_of = [&](std::uint32_t character) -> const Player& { return std::visit([&](const auto& crowd) -> const Player& { return crowd.characters()[character].player; }, history_.world()); };
     const auto character_of = [&]() -> std::optional<std::uint32_t> {
         const auto value = request["character"].integer();
         if (!value || *value < 0 || static_cast<std::size_t>(*value) >= count) return std::nullopt;
@@ -230,7 +205,7 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
     };
 
     // What characters of the other kind are asked is not this kind's.
-    const bool finds = std::holds_alternative<CrowdOf<MatchingStage>>(crowd_);
+    const bool finds = std::holds_alternative<CrowdOf<MatchingStage>>(history_.world());
     if (finds && (operation == "skeleton.play" || operation == "skeleton.set"))
         return answer.fail(openas::error_code::not_found, "these characters find their next pose among the moments of their clips and have no states or parameters: skeleton.go says where to go");
     if (!finds && (operation == "skeleton.go" || operation == "skeleton.considered"))
@@ -238,7 +213,7 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
 
     if (operation == "skeleton.observe") {
         const auto budget = request["budget"].integer();
-        const std::string out = observed(crowd_, budget);
+        const std::string out = observed(history_.world(), budget);
         if (budget && out.size() > static_cast<std::size_t>(std::max<std::int64_t>(0, *budget)))
             return invalid(std::format("`budget` {}: the least this answers, with every character left out, is {} bytes", *budget, out.size()));
         return answer.data(out);
@@ -278,7 +253,7 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
         if (!character) return invalid(no_character);
         const auto most = request["count"].integer().value_or(5);
         if (most < 1 || most > 100) return invalid("`count` is 1 … 100");
-        const MatchingStage& stage = std::get<CrowdOf<MatchingStage>>(crowd_).characters()[*character].stage;
+        const MatchingStage& stage = std::get<CrowdOf<MatchingStage>>(history_.world()).characters()[*character].stage;
         std::string among = "[";
         for (const Considered& one : stage.considered(static_cast<std::size_t>(most))) {
             std::string by = "{";
@@ -362,22 +337,16 @@ void Scene::operate(std::string_view operation, const meng::agent::Request& requ
             return invalid(std::format("`budget` {}: the least this answers, with every joint left out, is {} bytes", *budget, out.size()));
         return answer.data(out);
     }
-    if (operation == "skeleton.step") {
-        const auto steps = steps_of();
-        if (!steps) return invalid(no_steps);
-        for (std::int64_t played = 0; played < *steps; ++played) step();
-        return answer.data(status());
-    }
+    const auto where = [&] { return status(); };
+    if (operation == "skeleton.step") return meng::agent::answer_steps(request, answer, options_.most_steps, [this] { step(); }, where);
     if (operation == "skeleton.seek") {
-        const auto target = request["frame"].integer();
-        if (!target) return invalid("`frame`: the frame to return to");
-        if (!seek(*target)) return answer.fail(openas::error_code::stale, std::format("frame {} is outside the history kept ({} … {})", *target, earliest(), frame()));
-        return answer.data(status());
+        (void)meng::agent::answer_seek(request, answer, history_, where);
+        return;
     }
     if (operation == "skeleton.branch") {
-        const auto steps = steps_of();
-        if (!steps) return invalid(no_steps);
-        Characters future = crowd_;  // a crowd of its own: this one is not touched
+        const auto steps = meng::agent::steps_asked(request, options_.most_steps);
+        if (!steps) return invalid(steps.error());
+        Characters future = history_.world();  // a crowd of its own: this one is not touched
         if (request["character"]) {
             const auto character = character_of();
             if (!character) return invalid(no_character);

@@ -38,6 +38,22 @@ namespace mlibs::simulation {
     bool seek(std::int64_t f);
     void branch() noexcept;
   };
+  template <class G> concept Saveable = requires(G how, const G& kept, typename G::World& world, const typename G::World& read, const typename G::Image& image, std::span<const typename G::Input> inputs) {…};
+  template <Saveable G> class Rewind {
+    using World = typename G::World;
+    using Input = typename G::Input;
+    Rewind(G how, World world, std::int64_t keep = 3600, std::int64_t every = 60) : how_(std::move(how)), world_(std::move(world)), keep_(keep), every_(std::max<std::int64_t>(1, every));
+    [[nodiscard]] World& world() noexcept;
+    [[nodiscard]] const World& world() const noexcept;
+    [[nodiscard]] std::int64_t frame() const;
+    [[nodiscard]] std::int64_t latest() const;
+    [[nodiscard]] std::int64_t earliest() const;
+    void queue(Input input);
+    [[nodiscard]] std::span<const Input> queued() const noexcept;
+    void given(Input input);
+    std::expected<void, std::string> step();
+    bool seek(std::int64_t target);
+  };
   enum class Fidelity : std::uint8_t { cosmetic, plausible, accurate };
   enum class Determinism : std::uint8_t { none, same_binary, cross_platform, fixed_point };
   enum class Backend : std::uint8_t { cpu_reference, simd, gpu };

@@ -183,9 +183,9 @@ UTest cases{"audio", [] {
         std::vector<std::string> texts;
         for (const auto& p : bad.error()) texts.push_back(p.text());
         auto has = [&](std::string_view t) { return std::ranges::any_of(texts, [&](const std::string& x) { return x == t; }); };
-        expect(has("bad.sound.xdef.json:2:12: /sound/x/layers/0/wave: `sqaure` is not a wave (sine, triangle, square, saw, noise, recording) (did you mean `square`?)")) << std::format("{}", texts);
+        expect(has("bad.sound.xdef.json:2:12: /sound/x/layers/0/wave: `sqaure` is not a wave (did you mean `square`?)")) << std::format("{}", texts);
         expect(has("bad.sound.xdef.json:2:31: /sound/x/layers/0/ptich: sound `x`'s layer has no key `ptich` (did you mean `pitch`?)")) << std::format("{}", texts);
-        expect(has("bad.sound.xdef.json:2:44: /sound/x/layers/0/length: a layer's `length` (seconds) is 0.001–60, not -1")) << std::format("{}", texts);
+        expect(has("bad.sound.xdef.json:2:44: /sound/x/layers/0/length: a layer's `length` (seconds) is 0.001 … 60, not -1")) << std::format("{}", texts);
     };
 
     "a recording plays as recorded, faster and slower, at another rate; a WAV read back; a recording's layer read and written back"_test = [] {

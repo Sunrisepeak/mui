@@ -147,7 +147,7 @@ UTest cases{"statechart json", [] {
             return chart ? std::string() : chart.error().text();
         };
         const std::string unknown_key = problem(R"({ "states": [{ "name": "a", "colour": 1 }] })");
-        expect(unknown_key.contains("x.json:1:") && unknown_key.contains("/states/0/colour") && unknown_key.contains("`colour` is not a key of a state") &&
+        expect(unknown_key.contains("x.json:1:") && unknown_key.contains("/states/0/colour") && unknown_key.contains("a state has no key `colour`") &&
                unknown_key.contains("`name`"))
             << unknown_key;
         const std::string bad_input = problem(R"({ "states": [{ "name": "a" }, { "name": "b" }],
@@ -173,6 +173,6 @@ UTest cases{"statechart json", [] {
         const auto chart = mlibs::statechart::read(*document, document->root(), also);
         expect(chart.has_value()) << (chart ? "" : chart.error().text());
         const auto refused = mlibs::statechart::read(*document, document->root());
-        expect(!refused && refused.error().text().contains("`sources` is not a key of a chart")) << "without them: refused";
+        expect(!refused && refused.error().text().contains("a chart has no key `sources`")) << "without them: refused";
     };
 }};

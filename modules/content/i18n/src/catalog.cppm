@@ -31,7 +31,7 @@ private:
 // A catalog's JSON — what a `*.messages.xdef.ts` evaluates to,
 // `{"messages": {…}}`: keys whose values are messages, or objects of them
 // (`{ inbox: { count: "…" } }` is `inbox.count`); every problem, located.
-[[nodiscard]] std::expected<Catalog, std::vector<Diagnostic>> read_messages(std::string_view json, std::string_view file = "messages.xdef.json");
+[[nodiscard]] std::expected<Catalog, std::vector<mlibs::json::Problem>> read_messages(std::string_view json, std::string_view file = "messages.xdef.json");
 
 // What a catalog says that its reference does not (keys missing or extra,
 // variables a translation drops or adds), for `omui-gen i18n --check`.

@@ -36,6 +36,7 @@ cxxflags = ["-fno-fast-math", "-ffp-contract=off", "-O2"]
 agent = { sources = ["src/agent/*.cppm", "src/agent/*.cpp"] }
 
 [feature-deps.agent]
+mlibs.simulation = { path = "../../../../base/simulation" }
 meng.agent = { path = "../../../magent" }
 
 [dependencies]

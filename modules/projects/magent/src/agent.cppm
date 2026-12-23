@@ -13,6 +13,7 @@ export import :design;
 export import :endpoint;
 export import :envelope;
 export import :facts;
+export import :frames;
 export import :history;
 export import :pace;
 export import :presence;

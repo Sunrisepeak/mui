@@ -12,7 +12,7 @@ VOut cover_vs(uint corner : SV_VertexID) {
     return made;
 }
 
-static const int most_lamps = 16;
+static const int most_lamps = 64;  // passes.cppm's
 struct Plane {
     float4 size;                // xy: one over the picture's width and height; z: what it gives off beside what it shows; w: how many lamps
     float4 place[most_lamps];   // xy: a lamp's middle, pixels; z: how far it reaches; w: —

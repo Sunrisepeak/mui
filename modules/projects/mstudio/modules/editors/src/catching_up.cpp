@@ -277,7 +277,7 @@ omui::Element missed_of(Studio& studio) {
         omui::languages().track();
         if (missed.state == Studio::Missed::State::offered) {
             out.push_back(omui::text({.id = "workbench.catchup.away",
-                                      .text = words("window.missed", omui::Value{}.set("minutes", static_cast<std::int64_t>(missed.minutes)).set("count", static_cast<std::int64_t>(missed.changes))),
+                                      .text = words("window.missed", omui::Value{}.set("minutes", static_cast<std::int64_t>(missed.minutes)).set("count", static_cast<double>(missed.changes))),
                                       .style = "caption",
                                       .wrap = false}));
             out.push_back(button("workbench.catchup.play", "play", words("window.catch_up"), [&studio] { play(studio); }));

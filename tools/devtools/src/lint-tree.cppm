@@ -149,6 +149,7 @@ std::set<std::string> closure_of(const Workspace& workspace, const std::string& 
 // The groups' checks.
 std::vector<Problem> check_manifests(const Workspace& workspace);  // toml, members, manifest, layering, modules, determinism's flags
 std::vector<Problem> check_projects(const Workspace& workspace);   // project-dag
+std::vector<Problem> check_members(const Workspace& workspace);    // member-dag
 std::vector<Problem> check_repos(const Workspace& workspace);      // repo-dag
 std::vector<Problem> check_layout(const Workspace& workspace);     // layout
 std::vector<Problem> check_licences(const Workspace& workspace);   // licenses

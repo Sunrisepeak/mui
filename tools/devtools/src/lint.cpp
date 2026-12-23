@@ -46,7 +46,7 @@ constexpr Rule all_rules[]{
     {"platform", "no operating-system header, environment or process access: through mcpplibs.os"},
     {"thirdparty", "a wrapped C library (mcpplibs.mwrap.*) only in a native/ unit (D-83); no third-party header, no compat.* in a manifest, one wrap a library (D-355)"},
     {"legacy-import", "no removed forwarder, Lua or Python binding, omui:: alias of another owner, or the engine's old name (D-106, D-138, D-234)"},
-    {"testing", "mlibs.testing only in test programs (tests/)"},
+    {"testing", "mlibs.testing only in test programs (tests/); a suite under tests/<name>/ is its file's own (`static`): the directory is one program"},
     {"cmdline", "a program's command line declared with mcpplibs.cmdline, never scanned by hand (D-56)"},
     {"naming", "no bare `mui`: the owner's name (openmui, omui, a product, mlibs, meng); the system's own files keep theirs"},
     {"exceptions", "no throw / try in runtime and module sources; a native/ unit may catch a library's"},
@@ -61,6 +61,7 @@ constexpr Rule all_rules[]{
     {"layering", "a member depends only on the layers below it (D-82)"},
     {"modules", "an independent component (mlibs, the kernels) depends on nothing above it (D-55)"},
     {"project-dag", "no project depends on one not below it, nor on a tier above its own, its tests included (D-161, D-231)"},
+    {"member-dag", "no package reaches itself through its dependencies, its tests' and its build's among them: packages in a circle cannot be planned together"},
     {"repo-dag", "every file lands in one repository (system.repos.xdef.ts); a dependency into another repository is one its identity declares, at its layer or below, with no cycle (design 2026-12-17)"},
     {"layout", "a library's directory is its name; a directory with packages lists them in its README (D-80)"},
     {"licenses", "every index package is in tools/lint/licenses.toml; no GPL or AGPL; LGPL only dynamic (D-83)"},
@@ -356,6 +357,8 @@ struct Patterns {
     // The agent kernel and its control were mlibs': magent's since 2026-12-20 (`meng.agent`, `meng.agent.control`).
     std::regex moved_agent{R"((^|[^\w])mlibs(\.(agent|control|session)\b|::(agent|control|session)::))"};
     std::regex testing_import{R"((export\s+)?import\s+(mlibs|openmui)\.testing\b)"};
+    std::regex shared_suite{R"((mcpplibs::mtest::)?UTest\s+\w+\s*[{(=])"};       // at the line's start: not `static`, not in a function
+    std::regex directory_test{R"((^|.*/)tests/[^/]+/[^/]+\.cpp$)"};
     std::regex hand_parsed{R"(==\s*"--[A-Za-z]|starts_with\("--[A-Za-z]|\bargv\[[a-z_]\w*\])"};
     std::regex bare_mui{R"(\bmui(::|_[a-z])|\bMUI_|\bnamespace\s+mui\b|\bmodule\s+mui\b|import\s+mui\b)"};
     std::regex thrown{R"(\bthrow\b)"};
@@ -407,6 +410,7 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
     if (dot != std::string_view::npos && std::ranges::contains(header_suffixes, rel.substr(dot)) && !is_the_header)
         add("headers", std::string(rel), "a header file; openmui has one header (openmui.h), the rest are modules");
 
+    const bool of_directory = in_tests && match_start(rel, re.directory_test);
     for (std::size_t index = 0; index < lines.size(); ++index) {
         const std::size_t no = index + 1;
         const std::string_view line = lines[index];
@@ -449,6 +453,8 @@ void check_source(std::string_view rel, std::string_view text, const Patterns& r
             if (match_start(stripped, re.testing_import) && !in_tests && !rel.starts_with("modules/base/utils/src/testing/"))
                 add("testing", at(no), "mlibs.testing is for test programs (tests/): no artifact carries it");
         }
+        if (of_directory && line.contains("UTest") && match_start(line, re.shared_suite))
+            add("testing", at(no), "a suite seen by the other files of its directory's program: `static UTest …` (two of a name do not link)");
         if (line.contains("omui::") && search(line, re.legacy_alias))
             add("legacy-import", at(no), "an omui:: alias of another owner's namespace (D-106): name the owner");
         if (stripped.contains("xengine") && search(stripped, re.renamed_engine))
@@ -783,6 +789,7 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
             lap(part);
         };
         checked("projects", check_projects(workspace));
+        checked("members", check_members(workspace));
         checked("repositories", check_repos(workspace));
         checked("layout", check_layout(workspace));
         checked("licences", check_licences(workspace));
@@ -1014,6 +1021,7 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
                                                              "tier: \"foundation\", dependsOn: [], lint: { deterministic: [\".\"] } });\n"}}},
         {"platform", "modules/ui/core/src/native/io.cpp", "module;\n#include <unistd.h>\nmodule x;\n"},
         {"testing", "modules/ui/core/src/t.cpp", "module x;\nimport mlibs.testing;\n"},
+        {"testing", "modules/ui/core/tests/core/t_test.cpp", "import mcpplibs.mtest;\nUTest cases{\"core\", [] {}};\n"},
         {"cmdline", "tools/x/src/main.cpp",
          "int main(int argc, char** argv) {\n    for (int i = 1; i < argc; ++i) if (std::string_view(argv[i]) == \"--json\") return 1;\n}\n"},
         {"legacy-import", "modules/ui/core/src/l.cpp", "module x;\nimport openmui.geom;\n"},
@@ -1041,6 +1049,9 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         {.rule = "layering", .dependencies = {{"spec", "[dependencies]\ncore = { path = \"../modules/ui/core\" }\n"}}, .also_unexpected = {"project-dag"}},
         {.rule = "modules", .dependencies = {{"modules/gfx/hanim", "[dependencies]\ncore = { path = \"../../ui/core\" }\n"}}},
         {.rule = "project-dag", .dependencies = {{"modules/base/hanim/core", "[dev-dependencies]\nopenlifa.openmui = { path = \"../../../../spec\" }\n"}}},
+        // two packages of one project, each needing the other for its tests
+        {.rule = "member-dag", .dependencies = {{"modules/gfx/hanim", "[dependencies]\nhanim.core = { path = \"../../base/hanim/core\" }\n"},
+                                                {"modules/base/hanim/core", "[dev-dependencies]\nhanim = { path = \"../../../gfx/hanim\" }\n"}}},
         // a project of the foundation whose part above it is reached: allowed by the project's list, refused by the tiers (D-231)
         {.rule = "project-dag", .dependencies = {{"modules/projects/thing", "[dependencies]\ntop = { path = \"top\" }\n"}},
          .also_unexpected = {"agent-surface"},

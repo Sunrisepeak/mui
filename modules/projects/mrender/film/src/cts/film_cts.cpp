@@ -170,6 +170,26 @@ std::vector<Listed> suite_of() {
         instant.halos = halos, instant.planes = planes, instant.lamps = lamps;
         alike(check, rig, "light in the air, two planes and a lamp on them", {{instant, 1.0f}}, {.bloom = {.threshold = 1, .radius = 9, .strength = 0.6f}, .tone = {.neutral = true}}, 0.01, 3);
     });
+    one("film.lamps", [](Check& check, Rig& rig) {
+        // A page under a hundred lamps: the same sixty-four light it on the device and on the reference.
+        DisplayList page;
+        page.fill_rect({0, 0, width, height}, Color{0.5f, 0.5f, 0.5f, 1});
+        const std::array<Plane, 1> planes{Plane{.list = &page}};
+        std::vector<Lamp> lamps;
+        for (int index = 0; index < 100; ++index)
+            lamps.push_back({.at = {static_cast<float>(24 + 48 * (index % 10)), static_cast<float>(14 + 27 * (index / 10))}, .reach = 20 + static_cast<float>(index * 7 % 23), .colour = {1.5f, 0.2f + 0.01f * static_cast<float>(index), 0.4f}});
+        alike(check, rig, "a page under a hundred lamps", {{Instant{.options = {.background = {0, 0, 0}}, .planes = planes, .lamps = lamps}, 1.0f}}, {}, 0.01, 3);
+    });
+    one("film.what-the-reference-counts-alone", [](Check& check, Rig& rig) {
+        auto on = Film::on(rig.device);
+        check.that(on.has_value(), on ? "" : on.error());
+        if (!on) return;
+        const Stage stage;
+        mesh::Options open = night();
+        open.occlusion_rays = 8;
+        const Done exposed = on->begin(width, height).and_then([&] { return on->expose(stage.instant(open)); });
+        check.that(!exposed && exposed.error().contains("occlusion_rays"), "how open a place is, asked of a device: refused, not left out");
+    });
     one("film.instants", [](Check& check, Rig& rig) {
         std::array<Stage, 8> stages;
         Exposed instants;

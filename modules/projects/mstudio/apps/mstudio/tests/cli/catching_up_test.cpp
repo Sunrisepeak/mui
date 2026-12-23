@@ -122,7 +122,7 @@ struct Attended {
     void works(int count, double gap) {
         constexpr std::array<std::string_view, 5> fills{"#3366ff", "#22aa66", "#aa3377", "#ddaa00", "#335577"};
         for (int number = 0; number < count; ++number) {
-            (void)window.step({}, window.now() + omui::seconds(gap));
+            (void)window.advance(omui::seconds(gap));
             const std::string change = number % 2 ? std::format(R"("property":"scale","value":{})", 1.0 + 0.05 * (number % 9 + 1))
                                                   : std::format(R"("property":"fill","value":"{}")", fills[static_cast<std::size_t>(number / 2) % fills.size()]);
             std::string said;
@@ -142,7 +142,7 @@ static UTest cases{"mstudio.catching_up", [] {
         const fs::path record = at.project->record();
         expect(fatal(!record.empty()));
         const std::string file = mcpplibs::os::fs::utf8(record.filename()), name = file.substr(0, file.find(".requests"));
-        (void)at.window.step({}, at.window.now() + omui::seconds(1));
+        (void)at.window.advance(omui::seconds(1));
         std::string said;
         at.ada->request(std::format(R"({{"op":"work.cut","record":{},"name":"mid"}})", mlibs::quote::json(name)), [&](std::string_view answered) { said += answered; });
         expect(fatal(said.contains(R"("exitCode":0)"))) << said;
@@ -208,19 +208,28 @@ static UTest cases{"mstudio.catching_up", [] {
             });
             expect(fatal(moves())) << name;
             keep(at.window.pixels(), pictures / "pressed.png");
-            for (int frame = 0; frame < 150; ++frame) (void)at.window.advance(omui::seconds(1.0 / 30));
+            // (200 acts half a second apart on one object are one thing done to the director: a film under a second,
+            // which ends by itself; 9 s apart they are 200, pressed into 20 s, and stopped in the middle.)
+            const bool brief = gap < 1;
+            for (int frame = 0; frame < (brief ? 6 : 150); ++frame) (void)at.window.advance(omui::seconds(1.0 / 30));
             keep(at.window.pixels(), pictures / "playing.png");
             expect(fatal(at.window.find("workbench.catchup.stop").valid())) << name;
-            expect(fatal(at.window.click("workbench.catchup.stop")));
+            if (brief) {
+                for (int frame = 0; frame < 630 && at.window.find("workbench.catchup.stop").valid(); ++frame) (void)at.window.advance(omui::seconds(1.0 / 30));
+            } else {
+                expect(fatal(at.window.click("workbench.catchup.stop")));
+            }
             (void)at.window.advance(omui::seconds(0.2));
-            expect(!at.window.find("workbench.catchup.stop").valid() && !at.window.find("workbench.catchup.away").valid()) << name << "back to now";
+            expect(!at.window.find("workbench.catchup.stop").valid() && !at.window.find("workbench.catchup.away").valid())
+                << name << "back to now: playing " << at.project->studio().catching_up() << ", stop " << at.window.find("workbench.catchup.stop").valid() << ", offered "
+                << (at.window.find("workbench.catchup.away").valid() ? std::string(at.window.text("workbench.catchup.away")) : std::string("nothing"));
 
             // Not pressed for ten minutes: what draws it is let go, and the press starts it again.
             at.works(200, gap);
             at.here();
             expect(fatal(at.window.find("workbench.catchup.play").valid())) << name;
             (void)at.window.advance(omui::seconds(1));
-            (void)at.window.step({}, at.window.now() + omui::seconds(601));
+            (void)at.window.advance(omui::seconds(601));
             (void)at.window.advance(omui::seconds(0.2));
             double cold = 0;
             const double restarted = milliseconds([&] {

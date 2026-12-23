@@ -660,6 +660,8 @@ agent::DesignProperty said(std::string name, agent::ValueType type, std::string 
 // A value as the record has it: JSON where it is, else the words.
 std::string as_json(const std::string& value) { return mlibs::json::Document::parse(value, "value") ? value : quoted_json(value); }
 
+std::string acts_counted(std::size_t count) { return std::format("{} {}", count, count == 1 ? "act" : "acts"); }
+
 }  // namespace
 
 std::expected<std::vector<meng::agent::DesignNode>, std::string> Works::children(std::string_view address) {
@@ -669,7 +671,7 @@ std::expected<std::vector<meng::agent::DesignNode>, std::string> Works::children
         for (const Found& found : found_in(state.project)) {
             const Read& read = state.of(found);
             out.push_back({.address = read.name, .kind = read.record ? "record" : "list",
-                           .label = read.problem.empty() ? std::format("{} · {} acts", read.name, read.acts.size()) : std::format("{}: {}", read.name, read.problem), .children = read.actors.size()});
+                           .label = read.problem.empty() ? std::format("{} · {}", read.name, acts_counted(read.acts.size())) : std::format("{}: {}", read.name, read.problem), .children = read.actors.size()});
         }
         return out;
     }
@@ -679,7 +681,7 @@ std::expected<std::vector<meng::agent::DesignNode>, std::string> Works::children
     if (at->actor.empty()) {
         for (const std::string& actor : read->actors) {
             const std::size_t count = read->count_of(actor);
-            out.push_back({.address = std::format("{}/{}", read->name, actor), .kind = "participant", .label = std::format("{} · {} acts", actor, count), .children = count});
+            out.push_back({.address = std::format("{}/{}", read->name, actor), .kind = "participant", .label = std::format("{} · {}", actor, acts_counted(count)), .children = count});
         }
         return out;
     }

@@ -109,6 +109,11 @@ namespace mstudio::editors {
     omui::Signal<Told> told = omui::signal(Told{…});
     void tell(Told what);
     void say(std::string why);
+    struct Steps {
+      std::string back, again;
+      bool operator==(const Steps&) const = default;
+    };
+    omui::Signal<Steps> steps = omui::signal(Steps{…});
     struct Missed {
       enum class State : std::uint8_t { none, offered, playing, paused };
       State state = State::none;

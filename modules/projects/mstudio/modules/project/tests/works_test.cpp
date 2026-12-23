@@ -6,8 +6,10 @@ import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
 import mlibs.i18n;
+import mlibs.i18n.cldr;
 import mlibs.image;
 import mlibs.json;
+import mlibs.testing;
 import meng.agent;
 import openas;
 import hanim.timeline;
@@ -155,6 +157,8 @@ struct Attended {
     float                                          where = 4;
 
     explicit Attended(const fs::path& directory) {
+        // Each language's way of counting, as an application carries it (omui.sdk adds it to a window of its own).
+        omui::languages().edit([](mlibs::i18n::Library& library) { mlibs::i18n::cldr::add_to(library); });
         auto cuts = [held = stand](const fs::path& of) -> mstudio::TimelinePictures { return mstudio::work::pictures(of, stand_ins(held)); };
         auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation({}, cuts), mstudio::works(stand_ins(stand))}});
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
@@ -180,9 +184,10 @@ struct Attended {
         ada->request(std::format(R"({{"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"{}"}})", fill), [](std::string_view) {});
         (void)window.advance(omui::seconds(1));
     }
-    // Two minutes with nothing from the person, then their hand again.
+    // Two minutes with nothing from the person, then their hand again. (The frames between are drawn: a frame asked at a
+    // time of its own is followed by frames at their count's time, which is earlier.)
     void back_after_two_minutes() {
-        (void)window.step({}, window.now() + omui::seconds(120));
+        (void)window.advance(omui::seconds(120));
         here();
     }
     std::string layout() { return project->studio().ask(R"({"op":"workbench.layout.get"})").data; }
@@ -204,7 +209,7 @@ UTest cases{"mstudio.project.works", [] {
 
         const auto tree = open.studio().ask(std::format(R"({{"op":"tree","subject":"work","at":"{}","depth":2}})", work.record));
         expect(fatal(tree.done)) << tree.text;
-        for (const std::string_view line : {"person:you · 1 acts", "agent:ada · 2 acts", "#1 · document.set", "#2 · document.set", "#3 · props"}) expect(tree.data.contains(line)) << line << tree.data;
+        for (const std::string_view line : {"person:you · 1 act", "agent:ada · 2 acts", "#1 · document.set", "#2 · document.set", "#3 · props"}) expect(tree.data.contains(line)) << line << tree.data;
 
         const auto set = open.studio().ask(std::format(R"({{"op":"props","subject":"work","at":"{}/agent:ada/#2"}})", work.record));
         expect(fatal(set.done)) << set.text;
@@ -362,6 +367,7 @@ UTest cases{"mstudio.project.works", [] {
 
     "a record and a cut of it open in the window as any design does: among the project's, an act with its values, who acted when, the cut's picture"_test = [] {
         const Worked work = worked("works-window");
+        const fs::path pictures = mlibs::testing::scratch_dir("mstudio-works");  // kept, to be looked at
         const auto stand = std::make_shared<Stand>();
         auto opened = mstudio::Project::open(
             {.directory = work.directory,
@@ -394,8 +400,8 @@ UTest cases{"mstudio.project.works", [] {
         window.settle();
         const std::string rows = window.text("timeline.when.tracks", "rows");
         expect(rows.contains("agent:ada") && rows.contains("person:you")) << rows;
-        expect(window.text("properties.what.at") == "#2" && window.bounds("properties.what.intent").width > 0) << window.text("properties.what.at");
-        expect(window.save_png(temp_dir() / "record.png").has_value());
+        expect(window.text("properties.what.at") == "#2" && window.bounds("properties.what.why").width > 0) << window.text("properties.what.at");
+        expect(window.save_png(pictures / "record.png").has_value());
 
         // Its cut: a timeline as any other, its picture the work's, drawn elsewhere and here a moment later.
         expect(studio.show("timeline", "first").done);
@@ -407,7 +413,7 @@ UTest cases{"mstudio.project.works", [] {
         expect(std::ranges::contains(stand->asked, "mstudio.work.still")) << stand->asked.size();
         const auto shown = studio.ask(R"({"op":"preview","subject":"timeline","at":"first","time":0})");
         expect(shown.done && shown.data.contains(R"("width":64)")) << shown.text << shown.data.substr(0, 200);
-        expect(window.save_png(temp_dir() / "cut.png").has_value());
+        expect(window.save_png(pictures / "cut.png").has_value());
         project.detach(window.runtime());
     };
 

@@ -64,6 +64,7 @@ mrender.film     = { path = "../../../mrender/film" }     # what the project's a
 mrender.rhi.sdl  = { path = "../../../mrender/rhi/sdl" }
 mlibs.rhi        = { path = "../../../../gfx/rhi" }
 mlibs.image      = { path = "../../../../base/image" }
+mlibs.signal     = { path = "../../../../base/signal" }  # a film of work's loudness and true peak
 mlibs.i18n       = { path = "../../../../content/i18n" }  # and the language its window speaks
 "mlibs.xdef.tool" = { path = "../../../../base/xdef/tool" }  # the project a file is in
 mlibs.xdef       = { path = "../../../../base/xdef" }
@@ -90,7 +91,7 @@ programs = "directory"  # tests/cli/: one program, each file run and filtered as
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"
 omui.mcp       = { path = "../../../omui/tools/mcp" }
-"meng.agent.control" = { path = "../../../magent/modules/control" }
+meng.agent.control = { path = "../../../magent/modules/control" }
 # The domains themselves, where a test looks at one beside the window: documents, worlds, a material lab, behaviours, vector operations.
 sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
 meng.runtime    = { path = "../../../meng/game/runtime", features = ["world"] }

@@ -890,9 +890,15 @@ void Runtime::Impl::key_event(const KeyEvent& e) {
         Invocation call;
         call.actor = dispatching->actor;
         const bool redo = e.key == Key::y || e.mods.has(Modifier::shift);
-        const NodeId scope = scope_of(target);
-        if (const ScopeHistory* h = find_history(scope); h && !(redo ? h->redo : h->undo).empty())
+        // (With nothing focused, of what is mounted as any key: the last with something to take back, then the root.)
+        for (const NodeId start : starts) {
+            if (!alive(start)) continue;
+            const NodeId scope = scope_of(start);
+            const ScopeHistory* h = find_history(scope);
+            if (!h || (redo ? h->redo : h->undo).empty()) continue;
             (void)self.act(scope, redo ? "redo" : "undo", call);
+            break;
+        }
     }
 }
 

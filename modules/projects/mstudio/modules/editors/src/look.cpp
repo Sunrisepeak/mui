@@ -80,8 +80,8 @@ std::string subject_icon(std::string_view subject) {
     return std::string(icon.empty() ? "plug" : icon);
 }
 
-omui::Element tool(std::string id, std::string_view icon, omui::Source label, std::function<void()> pressed) {
-    omui::Element button = omui::button({.id = std::move(id), .icon = std::string(icon), .variant = omui::ButtonVariant::ghost, .on_activated = std::move(pressed), .width = measures::tool});
+omui::Element tool(std::string id, std::string_view icon, omui::Source label, std::function<void()> pressed, omui::Prop<bool> disabled) {
+    omui::Element button = omui::button({.id = std::move(id), .disabled = std::move(disabled), .icon = std::string(icon), .variant = omui::ButtonVariant::ghost, .on_activated = std::move(pressed), .width = measures::tool});
     button.prop("label", label);
     // What it does, said by its picture alone: in words too, as it is pointed at.
     omui::Element said = omui::tooltip({});

@@ -870,6 +870,18 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
         if (rule.levels) said = words("window.agents", omui::Value{}.set("level", words(std::format("level.{}", meng::agent::control::level_name(rule.levels->level)))));
         policy.set(said);
         unsaved.set(impl_->workbench->unsaved());
+        if (rule.changes) {
+            // By the place it changed; of several, how many more.
+            const auto said_of = [](const std::vector<meng::agent::Delta>& changed) {
+                if (changed.empty()) return std::string();
+                const meng::agent::Delta& first = changed.front();
+                std::string out = first.address.substr(first.address.rfind('/') + 1);
+                if (!first.property.empty()) out += (out.empty() ? "" : " · ") + first.property;
+                if (out.empty()) out = first.subject;
+                return changed.size() > 1 ? std::format("{} +{}", out, changed.size() - 1) : out;
+            };
+            steps.set({.back = said_of(rule.changes->last_of(person())), .again = said_of(rule.changes->last_taken_back(person()).changes)});
+        }
         {
             const std::optional<Unsaved>& left = unsaved.peek();
             const double now = rule.clock ? rule.clock() : 0;

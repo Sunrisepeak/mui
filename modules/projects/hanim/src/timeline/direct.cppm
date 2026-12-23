@@ -108,9 +108,10 @@ struct Direction {
 // function; no happenings, the record as it is with its long stretches pressed.
 [[nodiscard]] Timeline first_cut(std::span<const Happening> happenings, double length, std::int32_t width, std::int32_t height, const Direction& rules = {});
 
-// The camera over a cut already made, at what happened: pushed in on each happening's place as the film comes to it, as
-// `first_cut` frames them; its track `camera` replaced. For a cut made before the places were known, once they are (some
-// of them or all: one the cut leaves out, or with no place, moves nothing). A pure function.
+// The camera over a cut already made, at what happened: as the film comes to each of the cut's beats (its markers; without
+// any, to each happening) it is pushed in on the places of what happens there, as `first_cut` frames its shots; the
+// track `camera` replaced, nothing else touched. For a cut made before the places were known, once they are (some of
+// them or all: a happening the cut leaves out, or with no place, moves nothing). A pure function.
 [[nodiscard]] Timeline framed_on(Timeline cut, std::span<const Happening> happenings, const Direction& rules = {});
 
 // Where in the record the film is at its moment `film`, by the `work` track: the clip's own `source_at`, never at or

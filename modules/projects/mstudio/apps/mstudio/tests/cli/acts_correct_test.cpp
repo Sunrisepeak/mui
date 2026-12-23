@@ -3,8 +3,10 @@
 // world and a canvas behaviour, asked in the workbench four times: the participants shown in full; not at all; in full
 // at a quarter of the pace; in full by a table whose every motion is four seconds long and draws every piece there is.
 // Request by request the four are the same: how the request ended, every source's text, the answers about what it
-// touched, the semantic tree but for the layer's own node, and the drawing under the layer at every frame; a change is in
-// the picture at the frame after its request; a still picture taken while motions run has nothing of them in it.
+// touched, the semantic tree but for the layer's own node and who is here, which the window's bar says; the drawing under
+// the layer at every frame, in the three that show them (shown not at all, the rows and the bar have no marks either:
+// `mstudio.shown` holds that window to one without a layer); a change is in the picture at the frame after its request; a
+// still picture taken while motions run has nothing of them in it.
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
@@ -128,6 +130,9 @@ fs::path fresh_project(std::string_view under) {
     return directory;
 }
 
+// A window's semantic nodes by their ids, each member as JSON.
+using Tree = std::map<std::string, std::map<std::string, std::string>>;
+
 // How a request ended, and what it answered.
 struct Said {
     bool        done = false;
@@ -233,11 +238,19 @@ public:
         (void)renderer_.render({&layer, 1}, surface, how);
         return surface;
     }
-    // The semantic tree but for the layer's own node, a line a node.
-    [[nodiscard]] std::string tree() {
-        std::string out;
-        for (const auto& node : window.tree().snapshot().nodes)
-            if (!node.id.starts_with(omui::agent_presence_slot)) out += omui::spec::to_value(node).json() + "\n";
+    // The semantic tree, each node's members by its id, but for the layer's own node and who is here: at the top of the
+    // window, in an area's head, and on the outline's rows, which say it, and whose dots come and go.
+    [[nodiscard]] Tree tree() {
+        Tree out;
+        const auto left = [](const std::string& id) { return id.starts_with(omui::agent_presence_slot) || id.contains("/people.") || id.contains(".here"); };
+        for (auto node : window.tree().snapshot().nodes) {
+            if (left(node.id)) continue;
+            std::erase_if(node.children, left);
+            if (node.id.contains("/outline.outline")) node.description.clear(), node.states.set(omui::State::animating, false);
+            auto& members = out[node.id];
+            const omui::Value value = omui::spec::to_value(node);
+            for (const auto& [name, member] : *value.map()) members.insert_or_assign(std::string(name), member.json());
+        }
         return out;
     }
     [[nodiscard]] std::string sources() {
@@ -320,7 +333,8 @@ std::string still(Desk& desk, std::string_view subject, std::string_view documen
 
 // What one request came to in one run.
 struct Step {
-    std::string ended, sources, tree, stills;
+    std::string ended, sources, stills;
+    Tree tree;
     std::vector<std::pair<std::string, std::string>> answers;  // each reading, and what it answered
     std::string end_value;                                     // of a set: the property as asked while its change is being shown
     std::vector<std::uint64_t> under;                          // the drawing under the layer, a hash a frame
@@ -487,10 +501,11 @@ std::string first_apart(const std::string& one, const std::string& other) {
     return std::format("\n  {}\n  {}", one.substr(from, 300), other.substr(std::min(from, other.size()), 300));
 }
 
-// `what` of every request is the same in all four runs.
-void same_in_all(std::string_view what, const std::function<std::string(const Step&)>& of) {
+// `what` of every request is the same in all four runs; or in those that show the participants.
+void same_in_all(std::string_view what, const std::function<std::string(const Step&)>& of, bool shown_alone = false) {
     const Trace& full = played(0);
     for (std::size_t variant = 1; variant < variants.size(); ++variant) {
+        if (shown_alone && variant == off) continue;
         const Trace& other = played(variant);
         expect(fatal(full.steps.size() == other.steps.size()));
         for (std::size_t number = 0; number < full.steps.size(); ++number) {
@@ -571,16 +586,35 @@ static UTest cases{"mstudio.acts_correct", [] {
         expect(asked >= 30u) << asked;
     };
 
-    "the semantic tree is the same but for the layer's own node"_test = [] {
-        same_in_all("the tree", [](const Step& step) { return step.tree; });
+    "the semantic tree is the same but for the layer's own node and who is here"_test = [] {
+        const Trace& full = played(0);
+        for (std::size_t variant = 1; variant < variants.size(); ++variant) {
+            const Trace& other = played(variant);
+            std::map<std::string, std::string> apart;  // each node or member that differs, and where it first does
+            const auto look = [&](std::size_t number, const Tree& these, const Tree& those) {
+                for (const auto& [id, members] : these) {
+                    const auto found = those.find(id);
+                    if (found == those.end()) apart.try_emplace(id, std::format("request {}: in one alone", number));
+                    else
+                        for (const auto& [name, member] : members)
+                            if (const auto same = found->second.find(name); same == found->second.end() || same->second != member)
+                                apart.try_emplace(std::format("{} {}", id, name), std::format("request {}: {} | {}", number, member.substr(0, 120), same == found->second.end() ? "-" : same->second.substr(0, 120)));
+                }
+            };
+            for (std::size_t number = 0; number < full.steps.size(); ++number)
+                look(number, full.steps[number].tree, other.steps[number].tree), look(number, other.steps[number].tree, full.steps[number].tree);
+            std::string said;
+            for (const auto& [what, where] : apart | std::views::take(20)) said += std::format("\n  {} ({})", what, where);
+            expect(apart.empty()) << std::format("`{}` and `{}` differ in {} places:{}", variants[0].name, variants[variant].name, apart.size(), said);
+        }
     };
 
-    "the drawing under the layer is the same at every frame"_test = [] {
+    "the drawing under the layer is the same at every frame, however the participants are shown"_test = [] {
         same_in_all("the drawing under the layer", [](const Step& step) {
             std::string out;
             for (std::size_t frame = 0; frame < step.under.size(); ++frame) out += std::format("frame {}: {:016x}\n", frame + 1, step.under[frame]);
             return out;
-        });
+        }, true);
     };
 
     "a change is in the picture at the frame after its request, in all four"_test = [] {
@@ -622,7 +656,7 @@ static UTest cases{"mstudio.acts_correct", [] {
                                                  mcpplibs::os::fs::utf8(cut)};
         expect(fatal(mstudio::cli::run(arguments, out, err) == 0)) << out.str() << err.str();
         auto made = hanim::timeline::read_timeline(mcpplibs::os::fs::read(cut).value_or(""), "follows.timeline.xdef.json");
-        expect(fatal(made.has_value()));
+        expect(fatal(made.has_value())) << (made ? "" : std::format("{}: {}", made.error().front().at, made.error().front().message));
         for (hanim::timeline::Track& track : made->tracks)
             if (track.name == "camera") track.clips.clear();
         expect(fatal(mcpplibs::os::fs::write_atomic(cut, hanim::timeline::write_timeline(*made)).has_value()));

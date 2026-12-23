@@ -62,7 +62,7 @@ constexpr std::string_view sparks = R"({"op":"particles.emit","at":[0,1,0],"velo
 
 }  // namespace
 
-UTest cases{"meng.particles.agent", [] {
+static UTest cases{"meng.particles.agent", [] {
     "the agent contract on a cloud: what it has passes, what it says it has not is unsupported"_test = [] {
         const contract::Probe probe{
             .make = []() -> std::unique_ptr<agent::Subject> {

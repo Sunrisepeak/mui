@@ -335,7 +335,7 @@ public:
             began_at_.erase(act.number);
             // (One that names its places only once it is done: as they still are in the last frame.)
             if (before.size() != act.targets.size()) before = places_of(act);
-            out_.acts.push_back({.act = act, .asked = stage_->asking, .before = std::move(before), .places = {}});
+            out_.acts.push_back({.act = act, .asked = stage_->asking, .before = std::move(before), .places = {}, .role = stage_->window.runtime().role_of(act.actor)});
         });
         return {};
     }
@@ -473,27 +473,13 @@ private:
         std::expected<void, std::string> operator()(const hanim::timeline::Moment& moment, double at) const { return film->step(moment, at); }
     };
 
-    // The acts the cut shows otherwise: each one seen while a clip of its track `acts` lasts moves as the table that clip
-    // names has it, under its own number in the theme's table.
+    // The acts the cut shows otherwise (put_cut_acts) over the window's theme.
     std::expected<void, std::string> rewrite() {
-        const auto track = std::ranges::find(cut_.tracks, "acts", &hanim::timeline::Track::name);
-        if (track == cut_.tracks.end() || track->muted) return {};
         omui::Runtime& runtime = stage_->window.runtime();
         omui::Theme theme = runtime.theme();
-        for (const hanim::timeline::Clip& clip : track->clips) {
-            const auto table = look_.tables.find(clip.source);
-            if (table == look_.tables.end()) return std::unexpected(std::format("the cut's track `acts` names `{}`, which was not read", clip.source));
-            omui::Theme with = runtime.theme();
-            if (const auto over = omui::put_acts(with, table->second); !over)
-                return std::unexpected(std::format("{}: {}: {}", clip.source, over.error().front().pointer, over.error().front().message));
-            for (const Done& done : seen_.acts) {
-                const auto due = hanim::timeline::film_time(cut_, mlibs::time::from_seconds(done.act.at));
-                if (!due || !clip.covers(*due)) continue;
-                theme.acts.insert_or_assign(std::format("#{}", done.act.number),
-                                            with.act(agent::act_kind_name(done.act.kind), done.act.operation, done.act.actor, runtime.role_of(done.act.actor), done.act.number));
-            }
-        }
-        runtime.set_theme(std::move(theme));
+        const auto put = put_cut_acts(theme, cut_, look_, seen_);
+        if (!put) return std::unexpected(put.error());
+        if (*put) runtime.set_theme(std::move(theme));
         return {};
     }
 

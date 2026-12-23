@@ -38,7 +38,7 @@ sources = ["src/native/web/*.cpp"]
 meng.agent     = { path = "../magent", features = ["host"] }
 "meng.agent.control" = { path = "../magent/modules/control" }
 openlifa.openas = "0.2.8"
-mlibs.json     = { path = "../../base/json" }
+mlibs.json     = { path = "../../base/json", features = ["reader"] }
 mlibs.ts       = { path = "../../base/ts" }    # declarations evaluated to their snapshots
 mlibs.xdef     = { path = "../../base/xdef" }  # a snapshot's format checked before it is read
 mlibs.statechart = { path = "../../base/statechart" }  # a service plugin's life: started, ready, ended, given up

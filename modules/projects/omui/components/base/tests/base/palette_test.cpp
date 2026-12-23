@@ -320,7 +320,7 @@ UTest cases{"ui.palette", [] {
         if (!bad) {
             expect(bad.error()[0].contains("bad.keymap.xdef.json") && bad.error()[0].contains("/keymap/bindings/0/keys") && bad.error()[0].contains("`Ctrl+Bogus` is not a chord")) << bad.error()[0];
             expect(bad.error()[1].contains("/keymap/bindings/1") && bad.error()[1].contains("`command`")) << bad.error()[1];
-            expect(bad.error()[2].contains("a binding has no key `wen`") && bad.error()[2].contains("keys, command, when, doc")) << bad.error()[2];
+            expect(bad.error()[2].contains("a binding has no key `wen`") && bad.error()[2].contains("did you mean `when`?")) << bad.error()[2];
         }
         expect(!palette::Keymap::read("{not json"));
     };

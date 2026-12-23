@@ -13,6 +13,7 @@
 export module mstudio:host;
 
 import std;
+import mlibs.json;
 import openas;
 import meng.agent;
 import :plugin;
@@ -112,9 +113,9 @@ public:
     void add_builtin(Manifest manifest, Builtin make);
     // The plugins of a directory: each a directory of its own holding `<name>.plugin.xdef.ts` (or its snapshot, `.json`).
     // What could not be read is said, each problem where it is; a name found twice is said.
-    std::vector<Problem> discover(const std::filesystem::path& directory);
+    std::vector<mlibs::json::Problem> discover(const std::filesystem::path& directory);
     // The plugin in this directory (its manifest inside it): its name, or what could not be read.
-    std::expected<std::string, std::vector<Problem>> discover_plugin(const std::filesystem::path& directory);
+    std::expected<std::string, std::vector<mlibs::json::Problem>> discover_plugin(const std::filesystem::path& directory);
 
     // Enabled: checked against this host (its workbench interface) and its requirements; activated at once when nothing
     // in particular activates it. Error: why it is refused, and the way out.

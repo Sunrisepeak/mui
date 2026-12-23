@@ -4,7 +4,7 @@ module meng.audio;
 
 import std;
 import mlibs.xdef;
-import mlibs.json;
+import mlibs.json.reader;
 import mlibs.names;
 import :detail;
 
@@ -26,108 +26,62 @@ using detail::layer_waves;
 
 using mlibs::json::Node;
 
-struct Reader {
-    const mlibs::json::Document& doc;
-    std::vector<Problem>         out;
+struct Reading : mlibs::json::Reader {
+    using mlibs::json::Reader::Reader;
 
-    void error(const Node& n, std::string message, std::string hint = {}) { out.push_back(detail::problem_of(doc.problem(n, std::move(message), std::move(hint)))); }
-    template <std::size_t N>
-    void only(const Node& t, const std::array<std::string_view, N>& keys, std::string_view what) {
-        for (const auto& [key, value] : t.members())
-            if (std::ranges::find(keys, key) == keys.end()) error(value, std::format("{} has no key `{}`", what, key), nearest(key, keys));
-    }
-    std::optional<double> number(const Node& n, std::string_view what, double lo, double hi) {
-        if (!n) return std::nullopt;
-        const auto v = n.number();
-        if (!v) {
-            error(n, std::format("{} is a number", what));
-            return std::nullopt;
-        }
-        if (*v < lo || *v > hi) {
-            error(n, std::format("{} is {}–{}, not {}", what, lo, hi, *v));
-            return std::nullopt;
-        }
-        return v;
-    }
     // A number, or [from, to].
-    std::optional<std::array<float, 2>> glide(const Node& n, std::string_view what, double lo, double hi) {
+    std::optional<std::array<float, 2>> glide(const Node& n, std::string_view what, mlibs::json::Range range) {
         if (!n) return std::nullopt;
         if (n.is_array()) {
             if (n.size() != 2) {
-                error(n, std::format("{} is a number, or [from, to]", what), "pitch: [180, 60]");
+                say(n, std::format("{} is a number, or [from, to]", what), "pitch: [180, 60]");
                 return std::nullopt;
             }
-            auto x = number(n[0], what, lo, hi), y = number(n[1], what, lo, hi);
+            auto x = number(n[0], what, range), y = number(n[1], what, range);
             if (!x || !y) return std::nullopt;
             return std::array<float, 2>{static_cast<float>(*x), static_cast<float>(*y)};
         }
-        auto x = number(n, what, lo, hi);
+        auto x = number(n, what, range);
         if (!x) return std::nullopt;
         return std::array<float, 2>{static_cast<float>(*x), static_cast<float>(*x)};
     }
-    template <std::size_t N>
-    std::optional<std::size_t> choice(const Node& n, std::string_view what, const std::array<std::string_view, N>& names) {
-        if (!n) return std::nullopt;
-        const auto s = n.text();
-        if (!s) {
-            error(n, std::format("{} is a name", what));
-            return std::nullopt;
-        }
-        const auto k = std::ranges::find(names, *s);
-        if (k == names.end()) {
-            error(n, std::format("`{}` is not {}", *s, what), nearest(*s, names));
-            return std::nullopt;
-        }
-        return static_cast<std::size_t>(k - names.begin());
-    }
-
     Layer layer(const Node& t, std::string_view where) {
-        only(t, layer_keys, std::format("{}'s layer", where));
+        object(t, layer_keys, std::format("{}'s layer", where));
         Layer l;
-        if (auto k = choice(t["wave"], "a wave (sine, triangle, square, saw, noise, recording)", layer_waves)) l.wave = static_cast<Wave>(*k);
-        if (auto v = number(t["at"], "a layer's `at` (seconds)", 0, 60)) l.at = static_cast<float>(*v);
+        if (auto k = choice(t["wave"], layer_waves, "a wave")) l.wave = static_cast<Wave>(*k);
+        if (auto v = number(t["at"], "a layer's `at` (seconds)", {0, 60})) l.at = static_cast<float>(*v);
         if (l.wave == Wave::recording) {  // a recording plays to its end unless cut short, held at its level
             l.length = 0;
             l.envelope.sustain = 1;
             if (const Node rn = t["recording"]) {
                 if (auto name = rn.text(); name && !name->empty()) l.recording = *name;
-                else error(rn, "a layer's `recording` is a recording's name", "recording: \"fight\"");
+                else say(rn, "a layer's `recording` is a recording's name", "recording: \"fight\"");
             } else {
-                error(t, "a recording's layer names its recording", "wave: \"recording\", recording: \"fight\"");
+                say(t, "a recording's layer names its recording", "wave: \"recording\", recording: \"fight\"");
             }
-            if (auto v = glide(t["speed"], "a layer's `speed` (1: as recorded)", 0.05, 8)) l.speed = *v;
+            if (auto v = glide(t["speed"], "a layer's `speed` (1: as recorded)", {0.05, 8})) l.speed = *v;
         } else {
             for (std::string_view k : {"recording", "speed"})
-                if (const Node n = t[k]) error(n, std::format("`{}` is a recording's layer's", k), "wave: \"recording\"");
+                if (const Node n = t[k]) say(n, std::format("`{}` is a recording's layer's", k), "wave: \"recording\"");
         }
-        if (auto v = number(t["length"], "a layer's `length` (seconds)", 0.001, 60)) l.length = static_cast<float>(*v);
-        if (auto v = glide(t["pitch"], "a layer's `pitch` (Hz)", 1, 20000)) l.pitch = *v;
-        if (const Node e = t["envelope"]) {
-            if (e.is_object()) {
-                only(e, envelope_keys, "an envelope");
-                if (auto v = number(e["attack"], "an envelope's `attack`", 0, 60)) l.envelope.attack = static_cast<float>(*v);
-                if (auto v = number(e["hold"], "an envelope's `hold`", 0, 60)) l.envelope.hold = static_cast<float>(*v);
-                if (auto v = number(e["decay"], "an envelope's `decay`", 0, 60)) l.envelope.decay = static_cast<float>(*v);
-                if (auto v = number(e["sustain"], "an envelope's `sustain` (0–1)", 0, 1)) l.envelope.sustain = static_cast<float>(*v);
-                if (auto v = number(e["release"], "an envelope's `release`", 0, 60)) l.envelope.release = static_cast<float>(*v);
-            } else {
-                error(e, "an envelope is an object", "envelope: { attack: 0.002, decay: 0.1, sustain: 0, release: 0.02 }");
-            }
+        if (auto v = number(t["length"], "a layer's `length` (seconds)", {0.001, 60})) l.length = static_cast<float>(*v);
+        if (auto v = glide(t["pitch"], "a layer's `pitch` (Hz)", {1, 20000})) l.pitch = *v;
+        if (const Node e = t["envelope"]; object(e, envelope_keys, "an envelope", "envelope: { attack: 0.002, decay: 0.1, sustain: 0, release: 0.02 }")) {
+                if (auto v = number(e["attack"], "an envelope's `attack`", {0, 60})) l.envelope.attack = static_cast<float>(*v);
+                if (auto v = number(e["hold"], "an envelope's `hold`", {0, 60})) l.envelope.hold = static_cast<float>(*v);
+                if (auto v = number(e["decay"], "an envelope's `decay`", {0, 60})) l.envelope.decay = static_cast<float>(*v);
+                if (auto v = number(e["sustain"], "an envelope's `sustain` (0–1)", {0, 1})) l.envelope.sustain = static_cast<float>(*v);
+                if (auto v = number(e["release"], "an envelope's `release`", {0, 60})) l.envelope.release = static_cast<float>(*v);
         }
-        if (const Node f = t["filter"]) {
-            if (f.is_object()) {
-                only(f, filter_keys, "a filter");
-                if (auto k = choice(f["kind"], "a filter (lowpass, highpass, bandpass)", filters)) l.filter = static_cast<FilterKind>(*k);
-                if (auto v = glide(f["cutoff"], "a filter's `cutoff` (Hz)", 10, 24000)) l.cutoff = *v;
-                if (auto v = number(f["q"], "a filter's `q`", 0.05, 40)) l.q = static_cast<float>(*v);
-            } else {
-                error(f, "a filter is an object", "filter: { kind: \"lowpass\", cutoff: [3000, 600], q: 0.7 }");
-            }
+        if (const Node f = t["filter"]; object(f, filter_keys, "a filter", "filter: { kind: \"lowpass\", cutoff: [3000, 600], q: 0.7 }")) {
+                if (auto k = choice(f["kind"], filters, "a filter")) l.filter = static_cast<FilterKind>(*k);
+                if (auto v = glide(f["cutoff"], "a filter's `cutoff` (Hz)", {10, 24000})) l.cutoff = *v;
+                if (auto v = number(f["q"], "a filter's `q`", {0.05, 40})) l.q = static_cast<float>(*v);
         }
-        if (auto v = number(t["gain"], "a layer's `gain`", 0, 8)) l.gain = static_cast<float>(*v);
-        if (auto v = number(t["pan"], "a layer's `pan` (−1–1)", -1, 1)) l.pan = static_cast<float>(*v);
-        if (auto v = number(t["drive"], "a layer's `drive` (0–1)", 0, 1)) l.drive = static_cast<float>(*v);
-        if (auto v = number(t["seed"], "a layer's `seed`", 1, 4294967295.0)) l.seed = static_cast<std::uint32_t>(*v);
+        if (auto v = number(t["gain"], "a layer's `gain`", {0, 8})) l.gain = static_cast<float>(*v);
+        if (auto v = number(t["pan"], "a layer's `pan` (−1–1)", {-1, 1})) l.pan = static_cast<float>(*v);
+        if (auto v = number(t["drive"], "a layer's `drive` (0–1)", {0, 1})) l.drive = static_cast<float>(*v);
+        if (auto v = number(t["seed"], "a layer's `seed`", {1, 4294967295.0})) l.seed = static_cast<std::uint32_t>(*v);
         return l;
     }
 };
@@ -152,60 +106,43 @@ std::string json_text(std::string_view text) {
 
 }  // namespace
 
-Problem detail::problem_of(const mlibs::json::Problem& p) {
-    return {p.file, static_cast<int>(p.line), static_cast<int>(p.column), p.message, p.hint, p.at};
-}
-
-std::string Problem::text() const {
-    return std::format("{}:{}:{}: {}{}{}", file, line, column, at.empty() ? "" : std::format("{}: ", at), message, hint.empty() ? "" : std::format(" ({})", hint));
-}
-
-std::expected<std::vector<Sound>, std::vector<Problem>> read_sounds(std::string_view text, std::string_view file) {
+std::expected<std::vector<Sound>, std::vector<mlibs::json::Problem>> read_sounds(std::string_view text, std::string_view file) {
     auto doc = mlibs::json::Document::parse(text, std::string(file));
-    if (!doc) return std::unexpected(std::vector<Problem>{detail::problem_of(doc.error())});
-    Reader r{*doc, {}};
+    if (!doc) return std::unexpected(std::vector<mlibs::json::Problem>{doc.error()});
+    Reading r(*doc);
     const Node root = doc->root();
     constexpr std::string_view shape = "{ \"$format\": \"sound@1\", \"sound\": { <name>: { layers: [ … ] } } }, as sounds({ … }) evaluates";
     // A reader's first check (D-209): the snapshot names its format.
     if (const auto wrong = mlibs::xdef::format_problem(root["$format"].text(), "sound", 1)) {
-        r.error(root["$format"] ? root["$format"] : root, *wrong, std::string(shape));
-        return std::unexpected(std::move(r.out));
+        r.say(root["$format"] ? root["$format"] : root, *wrong, std::string(shape));
+        return std::unexpected(std::move(r.problems));
     }
     for (const auto& [key, value] : root.members())
-        if (key != "sound" && key != "$format") r.error(value, std::format("a sound file has no key `{}`", key), std::string(shape));
+        if (key != "sound" && key != "$format") r.say(value, std::format("a sound file has no key `{}`", key), std::string(shape));
     const Node all = root["sound"];
     if (!all.is_object()) {
-        r.error(all, "a sound file is an object of named sounds", std::string(shape));
-        return std::unexpected(std::move(r.out));
+        r.say(all, "a sound file is an object of named sounds", std::string(shape));
+        return std::unexpected(std::move(r.problems));
     }
     std::vector<Sound> sounds;
     // In name order, as they have always been numbered: a file's order changes no sound's id.
     for (const auto& [name, t] : all.members_by_key()) {
         if (!t.is_object()) {
-            r.error(t, std::format("sound `{}` is an object", name));
+            r.say(t, std::format("sound `{}` is an object", name));
             continue;
         }
-        r.only(t, sound_keys, std::format("sound `{}`", name));
+        r.object(t, sound_keys, std::format("sound `{}`", name));
         Sound s;
         s.name = name;
-        if (auto g = r.number(t["gain"], "a sound's `gain`", 0, 8)) s.gain = static_cast<float>(*g);
-        if (const Node b = t["bus"]) {
-            if (auto bs = b.text()) s.bus = *bs;
-            else r.error(b, "a sound's `bus` is a name", "bus: \"sfx\"");
-        }
-        if (const Node layers = t["layers"]) {
-            if (layers.is_array()) {
-                for (const Node& l : layers.items())
-                    if (l.is_object()) s.layers.push_back(r.layer(l, std::format("sound `{}`", s.name)));
-                    else r.error(l, "a layer is an object", "{ wave: \"sine\", pitch: 220, length: 0.2 }");
-            } else {
-                r.error(layers, "a sound's `layers` is a list", "layers: [{ wave: \"sine\", pitch: 220, length: 0.2 }]");
-            }
-        }
-        if (s.layers.empty()) r.error(t, std::format("sound `{}` has no layer", s.name), "layers: [{ wave: \"sine\", pitch: 220, length: 0.2 }]");
+        if (auto g = r.number(t["gain"], "a sound's `gain`", {0, 8})) s.gain = static_cast<float>(*g);
+        if (auto bus = r.text(t["bus"], "a sound's `bus`", "bus: \"sfx\"")) s.bus = *bus;
+        for (const Node& l : r.list(t["layers"], "a sound's `layers`", "layers: [{ wave: \"sine\", pitch: 220, length: 0.2 }]"))
+            if (l.is_object()) s.layers.push_back(r.layer(l, std::format("sound `{}`", s.name)));
+            else r.say(l, "a layer is an object", "{ wave: \"sine\", pitch: 220, length: 0.2 }");
+        if (s.layers.empty()) r.say(t, std::format("sound `{}` has no layer", s.name), "layers: [{ wave: \"sine\", pitch: 220, length: 0.2 }]");
         sounds.push_back(std::move(s));
     }
-    if (!r.out.empty()) return std::unexpected(std::move(r.out));
+    if (!r.problems.empty()) return std::unexpected(std::move(r.problems));
     return sounds;
 }
 

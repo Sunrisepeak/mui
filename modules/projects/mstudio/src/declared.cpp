@@ -2,6 +2,7 @@
 module mstudio;
 
 import std;
+import mlibs.json;
 import mlibs.ts;
 import mcpplibs.os;
 
@@ -12,10 +13,10 @@ std::string define_module() {
     return mlibs::ts::define_module(kinds);
 }
 
-std::expected<std::string, std::vector<Problem>> declared_snapshot(const std::filesystem::path& file, std::string_view kind) {
+std::expected<std::string, std::vector<mlibs::json::Problem>> declared_snapshot(const std::filesystem::path& file, std::string_view kind) {
     const std::string name = mcpplibs::os::fs::utf8(file);
     const auto failed = [&](std::string text, std::string hint = {}) {
-        return std::unexpected(std::vector<Problem>{{.pointer = "", .text = std::format("{}: {}", name, std::move(text)), .hint = std::move(hint)}});
+        return std::unexpected(std::vector<mlibs::json::Problem>{{.message = std::format("{}: {}", name, std::move(text)), .hint = std::move(hint)}});
     };
     if (name.ends_with(".json")) {
         auto text = mcpplibs::os::fs::read(file);

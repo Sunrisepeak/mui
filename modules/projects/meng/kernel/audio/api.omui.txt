@@ -106,6 +106,7 @@ namespace meng::audio::space {
   };
 }
 == meng.audio:mix
+export import mlibs.json;
 namespace meng::audio {
   inline constexpr std::int32_t block_frames = 128;
   enum class Wave : std::uint8_t { sine, triangle, square, saw, noise, recording };
@@ -140,14 +141,7 @@ namespace meng::audio {
     std::string bus = "sfx";
     [[nodiscard]] float length() const noexcept;
   };
-  struct Problem {
-    std::string file;
-    int line = 0, column = 0;
-    std::string message, hint;
-    std::string at;
-    [[nodiscard]] std::string text() const;
-  };
-  [[nodiscard]] std::expected<std::vector<Sound>, std::vector<Problem>> read_sounds(std::string_view text, std::string_view file);
+  [[nodiscard]] std::expected<std::vector<Sound>, std::vector<mlibs::json::Problem>> read_sounds(std::string_view text, std::string_view file);
   [[nodiscard]] std::string write_sounds(std::span<const Sound> sounds);
   class Effect {
     virtual ~Effect() = default;
@@ -431,13 +425,13 @@ namespace meng::audio {
     std::vector<Hit> hits;
     std::int32_t bars = 0;
   };
-  [[nodiscard]] std::expected<Hits, std::vector<Problem>> hits(const Pattern& pattern, const Music& music);
-  [[nodiscard]] std::expected<Music, std::vector<Problem>> read_music(std::string_view text, std::string_view file);
+  [[nodiscard]] std::expected<Hits, std::vector<mlibs::json::Problem>> hits(const Pattern& pattern, const Music& music);
+  [[nodiscard]] std::expected<Music, std::vector<mlibs::json::Problem>> read_music(std::string_view text, std::string_view file);
   [[nodiscard]] std::string write_music(const Music& music);
-  [[nodiscard]] std::vector<EffectSpec> read_effects(const mlibs::json::Document& document, const mlibs::json::Node& list, std::vector<Problem>& problems);
+  [[nodiscard]] std::vector<EffectSpec> read_effects(const mlibs::json::Document& document, const mlibs::json::Node& list, std::vector<mlibs::json::Problem>& problems);
   [[nodiscard]] std::string write_effect(const EffectSpec& effect);
   class Sequencer final : public Source {
-    [[nodiscard]] static std::expected<std::shared_ptr<Sequencer>, std::vector<Problem>> attach(const Music& music, Mixer& mixer);
+    [[nodiscard]] static std::expected<std::shared_ptr<Sequencer>, std::vector<mlibs::json::Problem>> attach(const Music& music, Mixer& mixer);
     ~Sequencer() override;
     Sequencer(const Sequencer&) = delete;
     Sequencer& operator=(const Sequencer&) = delete;
@@ -462,5 +456,5 @@ namespace meng::audio {
     std::vector<float> samples;
     LimiterStats limiter;
   };
-  [[nodiscard]] std::expected<MusicRender, std::vector<Problem>> render_music(const Music& music, double seconds, std::span<const Cue> cues = {…}, std::span<const std::string> solo = {…}, Options options = {…});
+  [[nodiscard]] std::expected<MusicRender, std::vector<mlibs::json::Problem>> render_music(const Music& music, double seconds, std::span<const Cue> cues = {…}, std::span<const std::string> solo = {…}, Options options = {…});
 }

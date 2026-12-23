@@ -28,14 +28,13 @@
 export module meng.video:description;
 
 import std;
+export import mlibs.json;  // the problems a reader answers with
 import hanim.core;
 import meng.audio;
 import :timing;
 import :encode;
 
 export namespace meng::video {
-
-using Problem = audio::Problem;
 
 // Where an animation, a piece or a bank is said to come from: a file's name, relative to the description — or the content
 // itself, its JSON, as a film made in code holds what other modules made (D-421). Content begins with `{`.
@@ -111,7 +110,7 @@ struct Description {
     bool operator==(const Description&) const = default;
 };
 
-[[nodiscard]] std::expected<Description, std::vector<Problem>> read_description(std::string_view text, std::string_view file);
+[[nodiscard]] std::expected<Description, std::vector<mlibs::json::Problem>> read_description(std::string_view text, std::string_view file);
 // Written so that it reads back as the same description (the one way it is written).
 [[nodiscard]] std::string write_description(const Description& description);
 
@@ -124,7 +123,7 @@ using DataReader = std::function<std::expected<std::string, std::string>(const s
 // The description with its timeline's sound written out (`timeline`: its music and its cues, the file read through
 // `read` relative to `base`), and as long as the timeline when it gave no length. A timeline whose music is placed in
 // clips (started later, from a point in the piece, faded) is refused for now: its music is one piece from 0.
-[[nodiscard]] std::expected<Description, std::vector<Problem>> with_timeline(Description description, const std::filesystem::path& base,
+[[nodiscard]] std::expected<Description, std::vector<mlibs::json::Problem>> with_timeline(Description description, const std::filesystem::path& base,
                                                                             const DataReader& read = {});
 
 // The sound track, offline (the same bits everywhere): the music (its
@@ -138,7 +137,7 @@ struct Heard {
     std::vector<float> samples;  // interleaved
 };
 using SoundReader = std::function<std::expected<Heard, std::string>(const std::filesystem::path&)>;
-[[nodiscard]] std::expected<std::vector<float>, std::vector<Problem>> soundtrack(const Description& description, const std::filesystem::path& base,
+[[nodiscard]] std::expected<std::vector<float>, std::vector<mlibs::json::Problem>> soundtrack(const Description& description, const std::filesystem::path& base,
                                                                                 const DataReader& read = {}, const SoundReader& sound = {});
 
 // The shots one after another as one source: each opened (`open`: a film of that shot alone) when its first frame is asked
@@ -150,7 +149,7 @@ using ShotOpener = std::function<std::expected<std::unique_ptr<FrameSource>, std
 
 // The card, or the PNG files (each the video's size; relative to `base`).
 // A view is a host's: a problem here.
-[[nodiscard]] std::expected<std::unique_ptr<FrameSource>, std::vector<Problem>> frame_source(const Description& description,
+[[nodiscard]] std::expected<std::unique_ptr<FrameSource>, std::vector<mlibs::json::Problem>> frame_source(const Description& description,
                                                                                             const std::filesystem::path& base);
 
 // A file's name from a frame pattern ("shots/{:05}.png" and 7 → "shots/00007.png"):

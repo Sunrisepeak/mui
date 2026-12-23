@@ -72,6 +72,6 @@ static UTest cases{"mstudio.layout", [] {
         if (!layout) return;
         const std::vector<std::string> known{"outline", "preview", "properties"};
         const auto problems = mstudio::check_editors(*layout, known);
-        expect(eq(problems.size(), std::size_t{1}) && problems[0].text.contains("`source`")) << mstudio::to_text(problems);
+        expect(eq(problems.size(), std::size_t{1}) && problems[0].message.contains("`source`")) << mstudio::to_text(problems);
     };
 }};

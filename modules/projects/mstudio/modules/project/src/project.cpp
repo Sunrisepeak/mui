@@ -248,7 +248,7 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     // Script plugins: a directory's, each enabled (what activates it, activates it); those installed in the project
     // (`mstudio install`, held to the suite as they were installed), the ones its record says are enabled.
     const auto discover = [&](const std::filesystem::path& directory) {
-        for (const Problem& problem : plugins.discover(directory)) told(problem.text);
+        for (const mlibs::json::Problem& problem : plugins.discover(directory)) told(problem.message);
     };
     const auto enable = [&](const std::string& name) {
         if (auto enabled = plugins.enable(name); !enabled) told(enabled.error());
@@ -275,7 +275,7 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
             if (there) continue;
             if (auto found = plugins.discover_plugin(folder.path())) enable(*found);
             else
-                for (const Problem& problem : found.error()) told(problem.text);
+                for (const mlibs::json::Problem& problem : found.error()) told(problem.message);
         }
     // The domains the project declares (its mcpp.toml's `[package.metadata.openmui] domains`): each activates the
     // plugins that serve it.

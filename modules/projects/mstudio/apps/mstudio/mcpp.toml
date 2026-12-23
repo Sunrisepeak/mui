@@ -53,6 +53,7 @@ meng.cli         = { path = "../../../meng/tools/cli" }
 "sunrisepeak.hanim.document" = { path = "../../../hanim/modules/document" }
 meng.audio       = { path = "../../../meng/kernel/audio" }
 meng.video       = { path = "../../../meng/kernel/video" }
+"meng.video.tool" = { path = "../../../meng/kernel/video/tool" }  # the subject `video`, with mstudio's source `work`
 # mstudio work: recorded work played again in a window without a screen (src/work), cut by the timeline, drawn, encoded.
 "meng.video.webm" = { path = "../../../meng/kernel/video/webm" }
 omui.host.headless = { path = "../../../omui/host/headless" }

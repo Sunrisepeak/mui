@@ -1,7 +1,8 @@
 // mstudio work list | cut | still | film (cli.cppm): a session's record, or a list of requests written by hand, played
 // again in the workbench on a copy of its project (work.cppm) — its first cut written, a moment of a cut drawn, the
 // whole made into a film. The project is read, never written; what did not happen as the record says is said with its
-// place, and no film is written.
+// place, and no film is written. And a film's shot of recorded work (`{ work: "making/bench.timeline.xdef.json" }`, meng.video's
+// source `work`), drawn by the same `Film`.
 module mstudio.cli;
 
 import std;
@@ -12,7 +13,9 @@ import mlibs.json;
 import mlibs.image;
 import mlibs.xdef;
 import meng.agent;
+import meng.cli;
 import meng.video;
+import meng.video.tool;
 import meng.video.webm;
 import hanim.timeline;
 import mrender.raster;
@@ -22,6 +25,7 @@ import mlibs.rhi;
 import mstudio;
 import mstudio.project;
 import mstudio.project.designers;
+import mlibs.xdef.tool;
 import omui;
 import :work;
 
@@ -162,57 +166,82 @@ std::expected<omui::Value, Wrong> acts_of(const fs::path& file, std::string_view
     return *table->get("acts");
 }
 
+// The work a file names, read: a record or a list of requests, or a cut, whose track `work` names one beside it and whose
+// track `acts` the tables of motions shown while its clips last. `named`: the file as it was named, for what is said.
+struct Named {
+    work::Work                                      work;
+    std::optional<hanim::timeline::Timeline>        cut;
+    fs::path                                        file, cut_file;  // of the requests; the cut's ("": none)
+    std::map<std::string, omui::Value, std::less<>> tables;
+};
+std::expected<Named, Wrong> read_named(const fs::path& file, std::string_view named, const std::function<fs::path(const fs::path&)>& project_for) {
+    Named out;
+    out.file = file;
+    if (named.contains(".timeline.xdef.")) {
+        const auto snapshot = declared_snapshot(out.file, "timeline");
+        if (!snapshot) return std::unexpected(Wrong{to_text(snapshot.error()), 2});
+        auto read = hanim::timeline::read_timeline(*snapshot, named);
+        if (!read) return std::unexpected(Wrong{std::format("{}: {}", named, to_text(read.error())), 2});
+        out.cut = std::move(*read);
+        const auto track = std::ranges::find(out.cut->tracks, "work", &hanim::timeline::Track::name);
+        if (track == out.cut->tracks.end() || track->clips.empty() || track->clips.front().source.empty())
+            return std::unexpected(Wrong{std::format("{}: its track `work` names no record: a clip's `source` is one, beside the cut", named), 2});
+        out.cut_file = out.file, out.file = out.file.parent_path() / path_of(track->clips.front().source);
+        if (const auto rewritten = std::ranges::find(out.cut->tracks, "acts", &hanim::timeline::Track::name); rewritten != out.cut->tracks.end())
+            for (const hanim::timeline::Clip& clip : rewritten->clips) {
+                if (out.tables.contains(clip.source)) continue;
+                auto table = acts_of(out.cut_file.parent_path() / path_of(clip.source), clip.source);
+                if (!table) return std::unexpected(table.error());
+                out.tables.emplace(clip.source, std::move(*table));
+            }
+    }
+    auto read = work::read(out.file, project_for(out.file));
+    if (!read) return std::unexpected(Wrong{read.error(), 2});
+    out.work = std::move(*read);
+    if (std::error_code error; !fs::is_directory(out.work.project, error)) return std::unexpected(Wrong{std::format("`{}` is no directory: name a project's (`--dir`)", utf8(out.work.project)), 2});
+    return out;
+}
+
+// What draws for `--device`, one for the process: a program that answers many questions opens the graphics card once.
+std::expected<std::shared_ptr<Drawing>, std::string> drawing_on(const std::string& device) {
+    static std::map<std::string, std::shared_ptr<Drawing>> drawings;
+    if (device != "auto" && device != "gpu" && device != "cpu") return std::unexpected(std::format("`--device {}` is auto, gpu or cpu", device));
+    auto& drawing = drawings[device];
+    if (!drawing) drawing = std::make_shared<Drawing>(Drawing{.asked = device, .drawer = {}, .wrong = {}});
+    if (device == "gpu" && !drawing->device()) return std::unexpected(drawing->wrong);  // asked for: said before anything is played
+    return drawing;
+}
+
+// What a first run was made from: the same, and it comes to the same.
+std::string made_from(const work::Work& work, const fs::path& file, const work::Look& look) {
+    std::error_code gone;
+    return std::format("{}|{}|{}|{}x{}|{}", utf8(file), fs::file_size(file, gone), fs::last_write_time(file, gone).time_since_epoch().count(), look.window.width, look.window.height, work::state_of(work.project));
+}
+
 // The work a command names, played a first time: a record, a list, or a cut, whose track `work` names one beside it.
 // `whole`: with no cut of its own, all of it at its own pace; else its first cut. `before`: what was played before it.
 std::expected<Given, Wrong> given(const agent::Arguments& arguments, bool whole, const Played* before = nullptr) {
     Given out;
     const auto named = arguments.value("work");
     if (!named) return std::unexpected(Wrong{"name a record (.mstudio/work/<when>.requests.jsonl), a list (<name>.requests.xdef.ts) or a cut of one (<name>.timeline.xdef.json)", 2});
-    out.file = fs::absolute(path_of(*named));
     auto look = look_of(arguments);
     if (!look) return std::unexpected(look.error());
     out.look = std::move(*look);
-    std::optional<hanim::timeline::Timeline> cut;
-    if (named->contains(".timeline.xdef.")) {
-        const auto snapshot = declared_snapshot(out.file, "timeline");
-        if (!snapshot) return std::unexpected(Wrong{to_text(snapshot.error()), 2});
-        auto read = hanim::timeline::read_timeline(*snapshot, *named);
-        if (!read) return std::unexpected(Wrong{std::format("{}: {}", *named, to_text(read.error())), 2});
-        cut = std::move(*read);
-        const auto track = std::ranges::find(cut->tracks, "work", &hanim::timeline::Track::name);
-        if (track == cut->tracks.end() || track->clips.empty() || track->clips.front().source.empty())
-            return std::unexpected(Wrong{std::format("{}: its track `work` names no record: a clip's `source` is one, beside the cut", *named), 2});
-        out.cut_file = out.file, out.file = out.file.parent_path() / path_of(track->clips.front().source);
-        if (!arguments.value("size")) out.look.window = {static_cast<float>(cut->width), static_cast<float>(cut->height)};
-        if (const auto rewritten = std::ranges::find(cut->tracks, "acts", &hanim::timeline::Track::name); rewritten != cut->tracks.end())
-            for (const hanim::timeline::Clip& clip : rewritten->clips) {
-                if (out.look.tables.contains(clip.source)) continue;
-                auto table = acts_of(out.cut_file.parent_path() / path_of(clip.source), clip.source);
-                if (!table) return std::unexpected(table.error());
-                out.look.tables.emplace(clip.source, std::move(*table));
-            }
-    }
-    auto read = work::read(out.file, project_of(arguments, out.file));
-    if (!read) return std::unexpected(Wrong{read.error(), 2});
-    out.work = std::move(*read);
-    if (std::error_code error; !fs::is_directory(out.work.project, error)) return std::unexpected(Wrong{std::format("`{}` is no directory: name a project's (`--dir`)", utf8(out.work.project)), 2});
+    auto read = read_named(fs::absolute(path_of(*named)), *named, [&](const fs::path& requests) { return project_of(arguments, requests); });
+    if (!read) return std::unexpected(read.error());
+    out.work = std::move(read->work), out.file = std::move(read->file), out.cut_file = std::move(read->cut_file), out.look.tables = std::move(read->tables);
+    std::optional<hanim::timeline::Timeline> cut = std::move(read->cut);
+    if (cut && !arguments.value("size")) out.look.window = {static_cast<float>(cut->width), static_cast<float>(cut->height)};
     if (const auto acts = arguments.value("acts")) {
         auto table = acts_of(fs::absolute(path_of(*acts)), *acts);
         if (!table) return std::unexpected(table.error());
         out.look.acts = std::move(*table);
     }
-    // One for the process: a program that answers many questions opens the graphics card once.
-    static std::map<std::string, std::shared_ptr<Drawing>> drawings;
-    const std::string device = arguments.value("device").value_or("auto");
-    if (device != "auto" && device != "gpu" && device != "cpu") return std::unexpected(Wrong{std::format("`--device {}` is auto, gpu or cpu", device), 2});
-    auto& drawing = drawings[device];
-    if (!drawing) drawing = std::make_shared<Drawing>(Drawing{.asked = device, .drawer = {}, .wrong = {}});
-    if (device == "gpu" && !drawing->device()) return std::unexpected(Wrong{drawing->wrong});  // asked for: said before anything is played
-    out.drawing = drawing;
-    out.opens = opens_here(out.told, drawing);
-    std::error_code gone;
-    out.seen_of = std::format("{}|{}|{}|{}x{}|{}", utf8(out.file), fs::file_size(out.file, gone), fs::last_write_time(out.file, gone).time_since_epoch().count(), out.look.window.width, out.look.window.height,
-                              work::state_of(out.work.project));
+    auto drawing = drawing_on(arguments.value("device").value_or("auto"));
+    if (!drawing) return std::unexpected(Wrong{drawing.error(), arguments.value("device") == "gpu" ? 1 : 2});
+    out.drawing = *drawing;
+    out.opens = opens_here(out.told, *drawing);
+    out.seen_of = made_from(out.work, out.file, out.look);
     if (before && before->of.seen_of == out.seen_of) {
         out.seen = before->of.seen;
     } else {
@@ -355,7 +384,191 @@ std::expected<std::vector<fs::path>, std::string> as_webm(work::Film& film, cons
     return std::vector{file};
 }
 
+// ── a film's shot of recorded work ──
+
+constexpr std::array<std::string_view, 6> look_words{"size", "theme", "language", "shown", "pace", "scale"};
+
+// What a shot's `with` says of the look; its size and scale apart, since they make its pictures the film's size.
+struct Said {
+    work::Look                look;
+    std::optional<omui::Size> size;
+    std::optional<double>     scale;
+};
+std::expected<Said, vid::tool::Source::Refused> said_by(std::string_view with) {
+    using Refused = vid::tool::Source::Refused;
+    Said out;
+    if (with.empty()) return out;
+    if (auto unknown = vid::tool::unread("work", with, look_words)) return std::unexpected(std::move(*unknown));
+    const auto document = mlibs::json::Document::parse(with, "with");
+    if (!document) return std::unexpected(Refused{.message = "`with` is an object", .hint = {}, .with = ""});
+    const auto root = document->root();
+    const auto refused = [](std::string_view member, std::string message, std::string hint) {
+        return std::unexpected(Refused{.message = std::move(message), .hint = std::move(hint), .with = std::format("/{}", member)});
+    };
+    if (const auto size = root["size"]) {
+        const auto width = size[0uz].integer(), height = size[1uz].integer();
+        if (!size.is_array() || size.size() != 2 || !width || !height || *width < 320 || *height < 200 || *width > 8192 || *height > 8192)
+            return refused("size", "`size` is the window's, [width, height], at least [320, 200]", "size: [1152, 648]");
+        out.size = omui::Size{static_cast<float>(*width), static_cast<float>(*height)};
+    }
+    if (const auto scale = root["scale"]) {
+        const auto value = scale.number();
+        if (!value || !(*value >= 0.5 && *value <= 4)) return refused("scale", "`scale` is pixels a point, from 0.5 to 4", "scale: 2");
+        out.scale = *value;
+    }
+    if (const auto pace = root["pace"]) {
+        const auto value = pace.number();
+        if (!value || !(*value >= 0.25 && *value <= 4)) return refused("pace", "`pace` is how fast their motions are, from 0.25 to 4", "pace: 1.5");
+        out.look.pace = *value;
+    }
+    if (const auto theme = root["theme"]) {
+        const auto value = theme.text();
+        if (!value || (*value != "light" && *value != "dark")) return refused("theme", "`theme` is light or dark", "theme: \"dark\"");
+        out.look.theme = *value;
+    }
+    if (const auto language = root["language"]) {
+        const auto value = language.text();
+        if (!value || !mlibs::i18n::Locale::parse(*value)) return refused("language", "`language` is a language's tag", "language: \"zh-Hans\"");
+        out.look.language = *value;
+    }
+    if (const auto shown = root["shown"]) {
+        const auto value = shown.text();
+        if (!value || !omui::parse_acts_level(*value)) return refused("shown", "`shown` is full, pointer, marks or off", "shown: \"pointer\"");
+        out.look.shown = *value;
+    }
+    return out;
+}
+
+// The window and the scale that make pictures of the film's size: as `with` says; else a cut's own window, or the
+// command's width in the film's shape; drawn at the film's pixels, not enlarged.
+std::expected<void, std::string> fit(work::Look& look, const Said& said, const std::optional<hanim::timeline::Timeline>& cut, int width, int height) {
+    const auto across = static_cast<float>(width), down = static_cast<float>(height);
+    if (said.size) look.window = *said.size;
+    else if (said.scale) look.window = {across / static_cast<float>(*said.scale), down / static_cast<float>(*said.scale)};
+    else if (cut) look.window = {static_cast<float>(cut->width), static_cast<float>(cut->height)};
+    else look.window = {look.window.width, look.window.width * down / across};
+    look.scale = said.scale ? *said.scale : static_cast<double>(across / look.window.width);
+    const auto scale = static_cast<float>(look.scale);
+    // (As the window without a screen rounds its pixels.)
+    if (std::lround(look.window.width * scale) == width && std::lround(look.window.height * scale) == height) return {};
+    return std::unexpected(std::format("a window of {}x{} at {} is not the film's {}x{}: give the film the window's shape, or the window the film's (`size`, or `scale` alone)", look.window.width,
+                                       look.window.height, look.scale, width, height));
+}
+
+// The project a film's work is of: a record's, whose `.mstudio/work` it lies in; else the film's own directory (a module's:
+// its project), where the work lies under it; else the package the work's file is in.
+fs::path project_for(const fs::path& requests, const fs::path& base) {
+    const fs::path kept = requests.parent_path();
+    if (kept.filename() == "work" && kept.parent_path().filename() == ".mstudio") return kept.parent_path().parent_path();
+    if (const fs::path below = requests.lexically_relative(base); !below.empty() && *below.begin() != "..") return base;
+    const fs::path package = mlibs::xdef::project_of(requests);
+    std::error_code error;
+    return fs::is_regular_file(package / "mcpp.toml", error) ? package : base;
+}
+
+// What a shot names, read, and what its `with` says: refused at its place before anything is played.
+struct Asked {
+    Said  said;
+    Named named;
+};
+std::expected<Asked, vid::tool::Source::Refused> asked_of(const vid::Description& shot, const fs::path& base) {
+    using Refused = vid::tool::Source::Refused;
+    auto said = said_by(shot.with);
+    if (!said) return std::unexpected(std::move(said.error()));
+    // (A window said makes the film's pictures or does not, whatever the work is.)
+    if (said->size) {
+        work::Look look;
+        if (const auto fits = fit(look, *said, {}, shot.width, shot.height); !fits) return std::unexpected(Refused{.message = fits.error(), .hint = {}, .with = "/size"});
+    }
+    if (vid::is_content(shot.source))
+        return std::unexpected(Refused{.message = "a work is a file: a record (`.requests.jsonl`), a list (`<name>.requests.xdef.ts`) or a cut of one (`<name>.timeline.xdef.json`)", .hint = {}, .with = {}});
+    const fs::path home = fs::absolute(base.empty() ? fs::path(".") : base).lexically_normal();
+    const fs::path file = (home / path_of(shot.source)).lexically_normal();
+    if (std::error_code error; !fs::is_regular_file(file, error)) return std::unexpected(Refused{.message = std::format("there is no work `{}`", utf8(file)), .hint = {}, .with = {}});
+    auto named = read_named(file, shot.source, [&](const fs::path& requests) { return project_for(requests, home); });
+    if (!named) return std::unexpected(Refused{.message = std::move(named.error().what), .hint = {}, .with = {}});
+    return Asked{std::move(*said), std::move(*named)};
+}
+
+// The shot's frames: the work film's, onwards.
+class Shown final : public vid::FrameSource {
+public:
+    work::Work                        work;
+    work::Look                        look;
+    work::Opens                       opens;
+    std::shared_ptr<const work::Seen> seen;
+    std::unique_ptr<work::Film>       film;  // of the four above
+
+    std::expected<mlibs::image::View, std::string> frame(std::int64_t index) override {
+        return film->frame(static_cast<std::size_t>(index)).transform([](const mrender::raster::Surface* picture) { return view_of(*picture); });
+    }
+    [[nodiscard]] bool forward_only() const noexcept override { return true; }
+};
+
 }  // namespace
+
+vid::tool::Source work_source() {
+    using Source = vid::tool::Source;
+    struct Kept {
+        std::shared_ptr<Drawing>                                             drawing;  // what the film's tool chose
+        std::map<std::string, std::shared_ptr<const work::Seen>, std::less<>> seen;    // first runs, by what each was made from
+    };
+    const auto kept = std::make_shared<Kept>();
+    Source source;
+    source.extent = [](const vid::Description& shot, const fs::path& base) -> std::expected<Source::Extent, Source::Refused> {
+        const auto asked = asked_of(shot, base);
+        if (!asked) return std::unexpected(asked.error());
+        // A cut's length; else the work whole: a second and a half past the last request.
+        const auto& requests = asked->named.work.record.requests;
+        const double seconds = asked->named.cut ? mlibs::time::to_seconds(asked->named.cut->duration()) : (requests.empty() ? 0.0 : requests.back().at) + 1.5;
+        return Source::Extent{.width = 0, .height = 0, .seconds = seconds};
+    };
+    source.frames = [kept](const vid::Description& shot, const fs::path& base, std::int64_t) -> std::expected<std::unique_ptr<vid::FrameSource>, Source::Refused> {
+        const auto refused = [](std::string why) { return std::unexpected(Source::Refused{.message = std::move(why), .hint = {}, .with = {}}); };
+        auto asked = asked_of(shot, base);
+        if (!asked) return std::unexpected(std::move(asked.error()));
+        auto out = std::make_unique<Shown>();
+        out->look = asked->said.look;
+        out->look.tables = std::move(asked->named.tables);
+        if (const auto fits = fit(out->look, asked->said, asked->named.cut, shot.width, shot.height); !fits) return refused(fits.error());
+        if (!kept->drawing) {
+            auto drawing = drawing_on("auto");
+            if (!drawing) return refused(drawing.error());
+            kept->drawing = std::move(*drawing);
+        }
+        const auto told = std::make_shared<std::vector<std::string>>();
+        out->opens = opens_here(told, kept->drawing);
+        out->work = std::move(asked->named.work);
+        const std::string from = std::format("{}|{}|{}", made_from(out->work, asked->named.file, out->look), out->look.theme, out->look.language);
+        auto& first = kept->seen[from];
+        if (!first) {
+            auto run = work::seen(out->work, out->look, out->opens);
+            if (!run) return refused(std::move(run.error()));
+            first = std::make_shared<const work::Seen>(std::move(*run));
+        }
+        out->seen = first;
+        auto film = work::film(out->work, *out->seen, asked->named.cut ? std::move(*asked->named.cut) : work::whole(*out->seen, out->look), out->look, shot.fps, out->opens);
+        if (!film) return refused(std::move(film.error()));
+        out->film = std::move(*film);
+        return out;
+    };
+    source.draw_on = [kept](std::string_view device) -> std::expected<void, std::string> {
+        auto drawing = drawing_on(std::string(device));
+        if (!drawing) return std::unexpected(std::move(drawing.error()));
+        kept->drawing = std::move(*drawing);
+        return {};
+    };
+    source.drawn = [kept] {
+        return kept->drawing ? Source::Drawn{.on = std::string(kept->drawing->on()), .no_device = kept->drawing->wrong} : Source::Drawn{};
+    };
+    return source;
+}
+
+vid::tool::Sources film_sources() {
+    vid::tool::Sources sources = meng::cli::video_sources();
+    sources.kinds.emplace("work", work_source());
+    return sources;
+}
 
 int work_list(const agent::Arguments& arguments, std::ostream& out, std::ostream& err) {
     const fs::path project = fs::absolute(path_of(arguments.value("dir").value_or("."))), kept = project / ".mstudio" / "work";
@@ -416,7 +629,7 @@ int work_still(const agent::Arguments& arguments, std::ostream& out, std::ostrea
     const auto frame_at = static_cast<std::size_t>(std::llround(at * fps));
     if (const std::string shown_by = of->shown_by(); !played || !played->film || played->shown_by != shown_by || played->next > frame_at + 1) {
         kept = played = std::make_shared<Played>(Played{.of = std::move(*of), .shown_by = shown_by, .film = nullptr, .next = 0});
-        auto film = work::film(played->of.work, played->of.seen, played->of.cut, played->of.look, fps, played->of.opens);
+        auto film = work::film(played->of.work, played->of.seen, played->of.cut, played->of.look, {fps, 1}, played->of.opens);
         if (!film) return failed(err, "still", {film.error()});
         played->film = std::move(*film);
     }
@@ -445,7 +658,7 @@ int work_film(const agent::Arguments& arguments, std::ostream& out, std::ostream
     int fps = webm ? 60 : 10, quality = webm ? 24 : 80;
     if (const auto read = number(arguments, "fps", fps, 1, 60); !read) return failed(err, "film", read.error());
     if (const auto read = number(arguments, "quality", quality, 0, webm ? 63 : 100); !read) return failed(err, "film", read.error());
-    auto film = work::film(of->work, of->seen, of->cut, of->look, fps, of->opens);
+    auto film = work::film(of->work, of->seen, of->cut, of->look, {fps, 1}, of->opens);
     if (!film) return failed(err, "film", {film.error()});
     const auto files = webm ? as_webm(**film, *of, file, fps, quality) : as_webp(**film, file, fps, quality);
     tell(*of, err, "film");

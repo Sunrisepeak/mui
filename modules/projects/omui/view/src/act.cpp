@@ -459,7 +459,9 @@ std::optional<Envelope> Runtime::Impl::kept_from(NodeId id, std::string_view ite
             return env;
         }
     if (auto held = held_by_person(call, effect, what)) return held;
-    return held_by_claim(call, effect, where, what);
+    if (auto held = held_by_claim(call, effect, where, what)) return held;
+    // What an item's action changes is the node's: a claim of the node keeps its items.
+    return item.empty() ? std::nullopt : held_by_claim(call, effect, self.path(id), what);
 }
 
 Envelope Runtime::act(NodeId node, std::string_view action, const Invocation& given) {

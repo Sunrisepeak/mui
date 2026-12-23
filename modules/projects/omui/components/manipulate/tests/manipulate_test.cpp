@@ -133,9 +133,9 @@ UTest cases{"ui.manipulate", [] {
         const auto area = [&](std::string id) {
             return dock_area({.id = id, .dock_id = id, .handle = 30, .on_docked = [&docked](std::string from, std::string onto, std::string side) { docked.push_back(from + " " + onto + " " + side); },
                               .width = 280, .height = 300},
-                             {text(id)});
+                             {text({.text = id})});
         };
-        h.mount("main", row({.gap = 10, .padding = 10}, {area("left"), area("right")}));
+        h.mount("main", row({.padding = 10, .gap = 10}, {area("left"), area("right")}));
         h.step();
         const NodeId first = h.runtime().find("main/left"), second = h.runtime().find("main/right");
         h.runtime().focus(first);

@@ -796,10 +796,10 @@ static UTest several{"view.participants.several", [] {
         rt.hand_back();
         items.done.clear();
         expect(rt.claim({.part = "main/shelf/one", .property = {}, .subtree = false, .intent = "mine", .seconds = 60}, bo).has_value());
-        expect(code(act(ada)) == 1 && items.done.empty()) << "bo's claim";
+        expect(code(act(ada)) == 1 && items.done.empty()) << "bo's claim of the item";
         expect(rt.release_claim("main/shelf/one", "", bo));
         expect(rt.claim({.part = "main/shelf", .property = {}, .subtree = false, .intent = "mine", .seconds = 60}, bo).has_value());
-        expect(code(act(ada)) == 1 && items.done.empty()) << "bo holds the shelf";
+        expect(code(act(ada)) == 1 && items.done.empty()) << "bo holds the shelf: its items are not changed either";
         expect(rt.release_claim("main/shelf", "", bo));
         rt.set(holder, "readonly", Value(true));
         (void)rt.frame({});
@@ -824,16 +824,24 @@ static UTest several{"view.participants.several", [] {
             return rt.act(rt.find(path), action, call).exit_code().value_or(-1);
         };
         const auto offset = [&] { return rt.scroll_offset(rt.find("main/area")).value_or(Point{}).y; };
+        // A scroll glides: looked at when it has come to rest.
+        double now = 0;
+        const auto settled = [&] {
+            (void)rt.frame({seconds(now += 2), {}});
+            return offset();
+        };
         give(rt, {at(PointerKind::down, handle.x, handle.y), at(PointerKind::move, handle.x + 10, handle.y)});
-        expect(act("main/area/far", "scroll_into_view", {}, ada) == 1 && offset() == 0) << offset();
-        expect(act("main/area", "scroll_by", Value{}.set("dx", 0).set("dy", 40), ada) == 1 && offset() == 0) << offset();
-        expect(act("main/area", "scroll_to", Value{}.set("x", 0).set("y", 40), ada) == 1 && offset() == 0) << offset();
+        expect(act("main/area/far", "scroll_into_view", {}, ada) == 1);
+        expect(act("main/area", "scroll_by", Value{}.set("dx", 0).set("dy", 40), ada) == 1);
+        expect(act("main/area", "scroll_to", Value{}.set("x", 0).set("y", 40), ada) == 1);
+        expect(settled() == 0.0f) << "nothing moved from under the hand";
         rt.scroll_into_view(rt.find("main/area/far"));
-        expect(offset() > 0) << "the application's own scroll is not an agent's";
+        expect(settled() > 0) << "the application's own scroll is not an agent's";
         expect(act("main/area", "scroll_to", Value{}.set("x", 0).set("y", 0), Actor{"person", "user", {}}) == 0);
+        expect(settled() == 0.0f);
         give(rt, {at(PointerKind::up, handle.x + 10, handle.y)});
-        (void)rt.frame({seconds(2), {}});
-        expect(act("main/area/far", "scroll_into_view", {}, ada) == 0 && offset() > 0) << offset();
+        expect(act("main/area/far", "scroll_into_view", {}, ada) == 0);
+        expect(settled() > 0) << "let go, it is scrolled for whoever asks";
     };
 
     "while the person has taken over, an agent's raw input does nothing either"_test = [] {

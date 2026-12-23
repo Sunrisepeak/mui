@@ -234,9 +234,9 @@ UTest cases{"ui.timeline.dope", [] {
         Sheet s;
         s.h.step({pointer(s.of("opacity.k1"), PointerKind::down), pointer(s.of("opacity.k1"), PointerKind::up)});
         expect(eq(s.chosen(), std::vector<std::string>{"opacity.k1"}));
-        expect(s.act("main/x.k0", "increment"));
+        expect(s.act("main/x.k0", "increment", Value{}));
         expect(close_to(s.at("x", 0), 0.5 + 1.0 / 30) && eq(s.chosen(), std::vector<std::string>{"opacity.k1"})) << "it moves the key it names";
-        expect(!s.act("main/bg.k0", "nudge")) << "a locked row";
+        expect(!s.act("main/bg.k0", "nudge", Value{})) << "a locked row";
         expect(!s.act("main/x.k1", "set_value", Value{}.set("value", "soon")));
         expect(eq(s.chosen(), std::vector<std::string>{"opacity.k1"})) << "a refusal changes nothing chosen";
         // Moved past the person's key: theirs is still chosen, at the place it has now.

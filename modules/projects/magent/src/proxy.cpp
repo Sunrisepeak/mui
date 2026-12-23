@@ -274,7 +274,8 @@ std::expected<std::vector<DesignProperty>, std::string> ProxySubject::properties
                        .maximum = property["maximum"].number(),
                        .animatable = property["animatable"].boolean().value_or(false),
                        .optional = property["optional"].boolean().value_or(false),
-                       .write = request_of(property["write"])});
+                       .write = request_of(property["write"]),
+                       .computed = text_of(property["computed"])});
     return out;
 }
 
@@ -300,7 +301,7 @@ std::expected<Picture, std::string> ProxySubject::preview(const PreviewAsk& ask)
     if (!page) return std::unexpected(page.error());
     const auto root = (*page)->root();
     Picture out{.format = text_of(root["format"]), .width = static_cast<std::uint32_t>(root["width"].integer().value_or(0)), .height = static_cast<std::uint32_t>(root["height"].integer().value_or(0)),
-                .bytes = text_of(root["bytes"])};
+                .bytes = text_of(root["bytes"]), .sharp = root["sharp"].boolean().value_or(false)};
     if (root["encoding"].text() == "base64") {
         const auto bytes = mlibs::base64::decode(out.bytes);
         if (!bytes) return std::unexpected(std::string("its picture's bytes are no base64"));

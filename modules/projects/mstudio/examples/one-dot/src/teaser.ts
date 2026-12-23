@@ -1,10 +1,10 @@
 // The film in fifteen seconds: parts of its shots, the music's quiet and its height. `mstudio render teaser`.
 import { film } from "meng/video";
-import { fall } from "./shots/fall";
+import { fall, strikes } from "./shots/fall";
 import { wake } from "./shots/wake";
-import { touch } from "./shots/touch";
+import { rests, touch } from "./shots/touch";
 import { reveal } from "./shots/reveal";
-import { throws } from "./shots/throws";
+import { leaves, throws } from "./shots/throws";
 import { light } from "./shots/light";
 import { home } from "./shots/home";
 import { bank } from "./sounds";
@@ -14,7 +14,7 @@ const shots = { fall, wake, touch, reveal, throws, light, home };
 type Shot = keyof typeof shots;
 /** From where in a shot, and for how long. */
 const parts: { [shot in Shot]: [start: number, seconds: number] } = {
-  fall: [1.2, 1.9], wake: [3.4, 1.9], touch: [2.6, 1.5], reveal: [4.2, 2.5], throws: [1.9, 1.7], light: [0, 3.4], home: [BARS.home * BAR - 2.4, 2.4],
+  fall: [1.5, 1.7], wake: [3.4, 2.1], touch: [2.6, 1.5], reveal: [4.2, 2.5], throws: [1.9, 1.7], light: [0, 3.4], home: [BARS.home * BAR - 2.4, 2.4],
 };
 const order = Object.keys(parts) as Shot[];
 const begins = (shot: Shot) => order.slice(0, order.indexOf(shot)).reduce((sum, one) => sum + parts[one][1], 0);
@@ -32,7 +32,7 @@ export default film({
     sounds: bank,
     effects: [{ kind: "reverb", size: 0.92, damping: 0.3, predelay: 0.02, wet: 0.35, dry: 0.9 }],
     cues: [
-      heard("fall", "strikes", 2.3, { gain: 0.36 }), heard("throws", "leaves", 2.5), heard("light", "lands", 0, { gain: 0.72 }),
+      heard("fall", "strikes", strikes, { gain: 0.36 }), heard("touch", "rests", rests, { gain: 0.34 }), heard("throws", "leaves", leaves - 0.12), heard("light", "lands", 0, { gain: 0.72 }),
       ...[3, 2, 4, 1, 0].map((letter, index) => heard("light", "letter", 0.1 + 0.17 * Math.abs(letter - 3), { pitch: [1, 1.26, 1.5, 1.682, 2][index], pan: (letter - 2) * 0.3 })),
       heard("home", "rests", BARS.home * BAR - 1.6, { gain: 0.26 }),
     ],

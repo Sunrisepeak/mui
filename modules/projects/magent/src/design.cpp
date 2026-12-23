@@ -271,6 +271,7 @@ std::string property_json(const DesignProperty& property, bool brief) {
         if (property.optional) out += ",\"optional\":true";
         out += property.write.empty() ? std::string(",\"write\":null") : std::format(",\"write\":{}", request_json(property.write));
     }
+    if (!property.computed.empty()) out += std::format(",\"computed\":{}", json_text(property.computed));  // why it is not written: said briefly too
     return out + "}";
 }
 
@@ -423,6 +424,7 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
         std::string out = std::format("{{\"subject\":{},\"time\":{},\"format\":{},\"width\":{},\"height\":{},\"size\":{},\"hash\":\"{:016x}\"", json_text(subject),
                                       number_text(ask.time), json_text(picture->format), picture->width, picture->height, picture->bytes.size(),
                                       mlibs::hash::fnv1a(std::string_view(picture->bytes)));
+        if (picture->sharp) out += ",\"sharp\":true";
         // Bytes only when wanted: an agent comparing two moments needs the hashes alone.
         if (request["bytes"].boolean().value_or(true)) {
             if (text) out += std::format(",\"encoding\":\"text\",\"bytes\":{}", json_text(picture->bytes));

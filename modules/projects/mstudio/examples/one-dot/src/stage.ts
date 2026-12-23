@@ -10,7 +10,7 @@ export const BEAT = 60 / 103.5;
 export const BAR = 4 * BEAT;
 /** How long each shot is, in bars: what `film.ts` cuts by. */
 export const BARS = {
-  fall: 2, wake: 3, touch: 2, walk: 3, reveal: 3, missing: 1.2, run: 2.4, throws: 1.6, flight: 1.6, light: 2.6, gone: 1.7, home: 3.2,
+  fall: 2, wake: 3, touch: 2, walk: 3, reveal: 3, missing: 1.2, run: 2.4, throws: 1.6, flight: 1.2, light: 2.6, gone: 1.7, home: 4,
 };
 
 // ── the word: stones ten times a person's height, the ı without its dot ──
@@ -35,7 +35,7 @@ export const GLOWS = 0.24;
 export const lamps = (lit = true): WorldNode[] =>
   LETTERS.map((_, index) => ({ id: `lamp-${index}`, mesh: { sphere: 0.02 }, hidden: true, color: lit ? COLOURS[index] : "#000000", glow: 1.7, reach: 24, at: [X[index], 5, STEM.front + 7] }));
 
-export const word = (lit = false, colour = "#0e1220"): WorldNode[] =>
+export const word = (lit = false, colour = "#434960"): WorldNode[] =>
   LETTERS.map((letter, index) => ({
     id: `letter-${index}`,
     mesh: { text: { text: letter, size: SIZE, weight: 800, thickness: DEPTH } },
@@ -62,7 +62,7 @@ export const ring = ([x, z]: [number, number], from: number, { speed = 5, height
   const off = `sqrt((x-(${cut(x)}))^2+(z-(${cut(z)}))^2)`;
   return `+${height}*exp(-((${off}-${speed}*(t-${from}))/${width})^2-${cut(0.9 / speed)}*${off})`;
 };
-export const water: WorldNode = { id: "water", mesh: { box: [600, 0.1, 600] }, color: "#05070f", roughness: 0.22, at: [0, -0.1, -40] };
+export const water: WorldNode = { id: "water", mesh: { box: [600, 0.1, 600] }, color: "#05070f", roughness: 0.16, at: [0, -0.1, -40] };
 
 // ── the one who carries it ──
 export const figure = (at: Vec3, turn: number, character: NonNullable<WorldNode["character"]>, hidden = false): WorldNode => ({
@@ -82,8 +82,26 @@ export const beside = (at: Vec3, turn: number, [right, up, ahead]: Vec3): Vec3 =
 export const LANTERN: Vec3 = [0.28, 1.4, 0.46];
 export const spark = (at: Vec3, glow = 7, reach = 16, radius = 0.07): WorldNode => ({ id: "dot", mesh: { sphere: radius }, color: ORANGE, glow, reach, at });
 
+/** Seen near, the light is grains too, as the sea is and the one it woke: balls of them one in another, as dense each, so
+ *  that it is hotter inward and has no edge. What lights the rest is a lamp in its middle, unseen. */
+const BALLS = 8;
+export const BALL_PARTS = Array.from({ length: BALLS }, (_, index) => `ball-${index}`);
+export const ball = (at: Vec3, radius: number): WorldNode[] => [
+  { ...spark(at, 4, 34, radius * 0.5), hidden: true },
+  ...BALL_PARTS.map((id, index): WorldNode => {
+    const part = 1 - index / (BALLS + 1);
+    const color = index < 3 ? "#ff7a08" : index < 6 ? "#ff9a24" : "#ffbe58";
+    return { id, at, color: "#ffffff", mesh: { cloud: { count: Math.round(80000 * part ** 3), size: 0.028, light: 0.52, lamps: 0, color, seed: index + 1, form: { ball: radius * part } } } };
+  }),
+];
+
+/** The light in its right hand, just out of the fingers: a hand about it would put it out. */
+export const held = (glow = 7, reach = 16, radius = 0.07): WorldNode => ({ ...spark([0, 0, 0], glow, reach, radius), at: { node: "one", joint: "hand_r", plus: [0, 0.13, 0], turned: true } });
+
 // ── light ──
 export const MOON = { toward: [0.25, -0.5, 0.8] as Vec3, color: "#8fb0ff", strength: 1.7 };
+/** The moon once the word is lit: no more than a rim, and no pool of it on the water. */
+export const FAINT = { ...MOON, strength: 0.35 };
 export const SOFT = { toward: [0.35, -0.8, 0.5] as Vec3, color: "#8fb0ff", strength: 0.8 };
 
 // ── words for steps ──
@@ -101,14 +119,16 @@ export const hand = (amount: number, rate: number, seconds = 0.5): Step => ({ do
 // ── a shot ──
 const NIGHT_SKY: [string, string] = ["#0b1430", "#02040a"];
 /** A sky the stones stand black against. */
-export const BEFORE_DAWN: [string, string] = ["#22357a", "#050a22"];
+export const BEFORE_DAWN: [string, string] = ["#2d469a", "#060c28"];
 /** The night the light goes up into: the stones still stand out from it. */
 export const DEEP_NIGHT: [string, string] = ["#101c48", "#03061a"];
-export const shot = (seconds: number, eye: NonNullable<NonNullable<Animation["world"]>["camera"]>, nodes: WorldNode[], steps: Step[], light: typeof MOON = MOON, sky: [string, string] = NIGHT_SKY): Animation => ({
+/** Its light and its sky, and how far off (metres) things have gone into the air. */
+interface Night { light?: typeof MOON; sky?: [string, string]; fade?: number }
+export const shot = (seconds: number, eye: NonNullable<NonNullable<Animation["world"]>["camera"]>, nodes: WorldNode[], steps: Step[], { light = MOON, sky = NIGHT_SKY, fade = 60 }: Night = {}): Animation => ({
   size: [1920, 804],
   background: sky,
   look: {
-    like: "night", bloom: { threshold: 0.7, radius: 30, strength: 0.6 }, air: { haze: 0.035, fade: 60 }, vignette: 0.35, rate: 24,
+    like: "night", bloom: { threshold: 0.7, radius: 30, strength: 0.6 }, air: { haze: 0.035, fade }, vignette: 0.35, rate: 24,
     grade: { contrast: 1.08, saturation: 0.94, shadows: "#8fa6ff", lights: "#fff0dd" }, grain: 0.035,
   },
   objects: [],

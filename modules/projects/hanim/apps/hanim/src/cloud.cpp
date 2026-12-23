@@ -448,7 +448,7 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
         const Rgba mixed = hanim::lerp(spec_.colors[from_color], spec_.colors[from_color + 1], through - static_cast<double>(from_color));
         colours[step] = at(srgb_to_linear(mixed.r), srgb_to_linear(mixed.g), srgb_to_linear(mixed.b));
     }
-    const auto light = static_cast<float>(spec_.light), size = static_cast<float>(spec_.size), vary = static_cast<float>(spec_.vary);
+    const auto light = static_cast<float>(spec_.light), size = static_cast<float>(spec_.size), vary = static_cast<float>(spec_.vary), taken = light * static_cast<float>(spec_.lamps);
     each_point(spec_.count, [&](std::uint32_t point) {
         const Placed one = of(point, spec_.seed);
         const Vec3 here = now_.at[point];
@@ -461,14 +461,14 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
         const auto  chance = static_cast<float>(one.u * one.u);
         const float bright = light * lit[point] * shade_[point] * (1 + vary * (3 * chance - 1));
         Vec3        shown{colour.x * tint.x * bright, colour.y * tint.y * bright, colour.z * tint.z * bright};
-        for (const Lamp& lamp : eye.lamps) {
+        if (taken > 0) for (const Lamp& lamp : eye.lamps) {
             const Vec3  off = lamp.at - here;
             const float away = mlibs::math::length(off), left = 1 - away * away / (lamp.reach * lamp.reach);
             if (left <= 0) continue;
             // A surface takes what it faces, and a little of what it does not (its points are light, not paint).
             const Vec3  faces = now_.out[point];
             const float toward = faces.x == 0 && faces.y == 0 && faces.z == 0 ? 1.0f : 0.25f + 0.75f * std::max(0.0f, mlibs::math::dot(faces, off) / std::max(away, 1e-6f));
-            shown = shown + lamp.colour * (light * std::min(lit[point], 1.0f) * std::max(shade_[point], 0.3f) * (shade_[point] > 0 ? 1.0f : 0.0f) * left * left * toward);
+            shown = shown + lamp.colour * (taken * std::min(lit[point], 1.0f) * std::max(shade_[point], 0.3f) * (shade_[point] > 0 ? 1.0f : 0.0f) * left * left * toward);
         }
         float wide = size * (1 + vary * (1.2f * static_cast<float>(one.v) - 0.6f));
         const float off = mlibs::math::length(here - eye.at);

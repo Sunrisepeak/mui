@@ -126,6 +126,50 @@ UTest cases{"mrender.particle", [] {
         expect(!particle::pick(batches, room.view, 2, 2, width, height).has_value()) << "a corner of the frame: nothing";
     };
 
+    "a grain's light is the same wherever it falls on the pixel grid, small or large: it does not twinkle as it moves"_test = [] {
+        const Room room(false);
+        const float a_pixel = 2 * 3 * std::tan(0.5f) / height;  // the world a pixel is, 3 ahead
+        // Widths in pixels: under one, about one, and more, up to where the shape is looked at.
+        for (const float across : {0.3f, 0.75f, 1.5f, 2.4f}) {
+            float least = std::numeric_limits<float>::max(), most = 0, all = 0;
+            for (int step = 0; step < 10; ++step) {
+                const float aside = static_cast<float>(step) / 10 * a_pixel;
+                const std::array<particle::Particle, 1> grain{{{.at = {aside, aside * 0.7f, -3}, .size = across * a_pixel, .colour = {1, 1, 1, 1}}}};
+                mesh::Targets frame = room.frame();
+                particle::draw(std::array<particle::Batch, 1>{{{.particles = grain, .blend = particle::Blend::add}}}, room.view, frame);
+                float sum = 0;
+                for (const math::Vec3& light : frame.light) sum += light.x;
+                least = std::min(least, sum), most = std::max(most, sum), all += sum;
+            }
+            // The round spot's light: 0.575 of its disc.
+            const float whole = 0.575f * 3.14159265f * across * across / 4, mean = all / 10;
+            std::println("a grain {} pixels across: its light {:.4f} … {:.4f} over ten places in a pixel, {:.4f} all told", across, least, most, whole);
+            expect(lt((most - least) / mean, 0.02f)) << across << ": " << least << " … " << most;
+            expect(lt(std::abs(mean - whole) / whole, 0.03f)) << across << ": " << mean << " of " << whole;
+        }
+    };
+
+    "from 3 pixels across a grain is its shape as the pixels' middles see it, nothing laid"_test = [] {
+        const Room room(false);
+        const float a_pixel = 2 * 3 * std::tan(0.5f) / height;
+        for (const float across : {3.0f, 4.5f}) {
+            const float aside = 0.3f * a_pixel;
+            const std::array<particle::Particle, 1> grain{{{.at = {aside, aside, -3}, .size = across * a_pixel, .colour = {1, 1, 1, 1}}}};
+            mesh::Targets frame = room.frame();
+            particle::draw(std::array<particle::Batch, 1>{{{.particles = grain, .blend = particle::Blend::add}}}, room.view, frame);
+            float apart = 0;
+            for (int y = 0; y < height; ++y)
+                for (int x = 0; x < width; ++x) {
+                    // The round spot at the pixel's middle: whole to half its radius, smoothly down to nothing at its edge.
+                    const float radius = std::hypot(static_cast<float>(x) + 0.5f - (width / 2.0f + 0.3f), static_cast<float>(y) + 0.5f - (height / 2.0f - 0.3f)) / (across / 2);
+                    const float edge = std::clamp((radius - 0.5f) * 2, 0.0f, 1.0f);
+                    const float spot = radius >= 1 ? 0 : 1 - edge * edge * (3 - 2 * edge);
+                    apart = std::max(apart, std::abs(frame.light[static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)].x - spot));
+                }
+            expect(lt(apart, 1e-3f)) << across << ": " << apart;
+        }
+    };
+
     "a picture's shape and light: a ring lets the middle through, turned a quarter its stripe stands up"_test = [] {
         const Room room(false);
         // A ring: there between 0.5 and 0.9 of its half-width; and a stripe: the left half, red.

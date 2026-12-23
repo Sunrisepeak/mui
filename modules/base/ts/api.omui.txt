@@ -16,7 +16,14 @@ namespace mlibs::ts {
     std::size_t stack_bytes = script_stack();
     std::chrono::milliseconds time{…};
     std::vector<NamedModule> modules;
+    std::string exported = "default";
+    std::map<std::filesystem::path, std::string> texts;
   };
+  struct Address {
+    std::filesystem::path file;
+    std::string exported = "default";
+  };
+  [[nodiscard]] Address address_of(std::string_view written);
   struct Data {
     std::string kind;
     std::string json;
@@ -29,6 +36,31 @@ namespace mlibs::ts {
   };
   [[nodiscard]] std::expected<Data, TsFailure> evaluate(const std::filesystem::path& file, const DataOptions& options = {…});
   [[nodiscard]] std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::string_view name, const DataOptions& options = {…});
+  struct Held {
+    std::string pointer;
+    std::string address;
+  };
+  struct Export {
+    std::string address;
+    std::filesystem::path file;
+    std::string name;
+    Data data;
+    std::string problem;
+    std::vector<Held> held;
+  };
+  struct Knob {
+    std::string name;
+    double value = 0;
+    std::optional<double> min, max, step;
+    std::string file;
+    std::uint32_t line = 0, column = 0;
+  };
+  struct Contents {
+    std::vector<Export> exports;
+    std::vector<std::filesystem::path> files;
+    std::vector<Knob> knobs;
+  };
+  [[nodiscard]] std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::path> entries, const DataOptions& options = {…});
   [[nodiscard]] std::string define_module(std::span<const DefinedKind> kinds);
 }
 == mlibs.ts:error
@@ -41,6 +73,7 @@ namespace mlibs::ts {
 namespace mlibs::ts {
   enum class Language : std::uint8_t { plain, full };
   [[nodiscard]] std::size_t script_stack() noexcept;
+  [[nodiscard]] std::optional<std::filesystem::path> imported_file(const std::filesystem::path& from, std::string_view specifier);
   struct Limits {
     std::chrono::milliseconds time{…};
     std::size_t memory_bytes = 64 * 1024 * 1024;
@@ -162,6 +195,19 @@ namespace mlibs::ts::source {
   [[nodiscard]] std::expected<std::string, std::string> rename(std::string_view text, std::string_view pointer, std::string_view name);
   [[nodiscard]] std::expected<std::string, std::string> remove(std::string_view text, std::string_view pointer);
   [[nodiscard]] std::expected<std::string, std::string> move(std::string_view text, std::string_view pointer, std::string_view to, std::size_t index);
+  struct Module {
+    std::string file, text;
+  };
+  using Imports = std::function<std::optional<Module>(std::string_view file, std::string_view specifier)>;
+  struct Written {
+    std::string file;
+    Place place;
+    bool absent = false;
+  };
+  [[nodiscard]] std::expected<Written, std::string> place(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports, std::span<const std::string> ids = {…});
+  [[nodiscard]] std::expected<Module, std::string> set(const Module& module, std::string_view exported, std::string_view pointer, std::string_view value, const Imports& imports, std::span<const std::string> ids = {…});
+  [[nodiscard]] std::expected<Module, std::string> unset(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports, std::span<const std::string> ids = {…});
+  [[nodiscard]] std::expected<std::string, std::string> set_knob(std::string_view text, std::size_t line, std::string_view name, std::string_view value);
 }
 == mlibs.ts:strip
 namespace mlibs::ts {

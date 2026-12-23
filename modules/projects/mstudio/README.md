@@ -2,8 +2,6 @@
 
 Live Design's product: the application is its own designer, people and several agents work on one design, and its course replays as a work.
 
-No picture of its own yet: its course is shown by the system's page in [meng-engine/site](https://github.com/meng-engine/site), designed live by an agent.
-
 ## Signature features
 
 | Feature | Label | Evidence |
@@ -49,27 +47,7 @@ mount("main", App());
 
 ## A film, made in code
 
-```sh
-mstudio new hello        # a project: src/film.ts, a module a shot in src/shots/, src/sounds.ts
-mstudio check            # the layout, the modules' types, every entry read; each problem at its place
-mstudio render           # out/film.webm; the same code gives the same bytes
-```
-
-<!-- code: templates/film/src/film.ts -->
-```ts
-// The film whole: its shots one after another, and what is heard beside them. `mstudio render film`.
-import { film } from "meng/video";
-import { bank } from "./sounds";
-import { greet } from "./shots/greet";
-import { leave } from "./shots/leave";
-
-export default film({
-  size: [1280, 720],
-  fps: 30,
-  cut: [greet, { animation: leave, dissolve: 0.4 }],
-  audio: { sounds: bank, cues: [{ sound: "rise", at: 0.2 }, { sound: "land", at: 1.2 }] },
-});
-```
+`mstudio new hello` writes a project whose film renders as it is; `mstudio check` reads the layout, the modules' types and every entry, and says each problem at its place; `mstudio render` makes `out/film.webm`, the same bytes from the same code. [One Dot](examples/one-dot) is one.
 
 Every source file is code or data. `src/` holds what runs, `assets/` material with its source and licence, `data/` definitions and texts, `plugins/` the project's own plugins, `out/` what is made and not kept; a manifest names the entries (`film = "src/film.ts"`) and says what any other directory holds. `animation` comes from `"hanim"`, `music` and `sounds` from `"meng/audio"`, `film` from `"meng/video"`: each owner's module, with its types. An app and a plugin begin through the same command (`--kind app`, `--kind plugin`).
 

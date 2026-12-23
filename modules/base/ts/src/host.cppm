@@ -23,6 +23,10 @@ enum class Language : std::uint8_t { plain, full };
 // is the script's problem and not the program's end.
 [[nodiscard]] std::size_t script_stack() noexcept;
 
+// The file an import by path (`./walk`, `../stage`) names from the file `from`, as a host resolves it (`.ts`,
+// `/index.ts` …); none when the specifier is no path or no file is there.
+[[nodiscard]] std::optional<std::filesystem::path> imported_file(const std::filesystem::path& from, std::string_view specifier);
+
 struct Limits {
     std::chrono::milliseconds time{2000};  // each entry into the script; 0: as long as it takes
     std::size_t memory_bytes = 64 * 1024 * 1024;  // its heap; 0: no limit
@@ -80,7 +84,8 @@ private:
     Impl& impl;
 };
 
-// How a promise an async function gave back is settled, later, on the script's thread; settling runs the jobs.
+// How a promise an async function gave back is settled, later, on the script's thread; settling runs the jobs. Once:
+// a second settling does nothing.
 class Settle {
 public:
     void operator()(std::expected<std::string, std::string> outcome) const;

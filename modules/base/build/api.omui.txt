@@ -42,6 +42,7 @@ namespace mlibs::build {
     std::string dir;
     std::string suffix;
     std::string tag;
+    bool evaluated = false;
     bool index = false;
     bool left_out = false;
     std::string out_dir = std::string(mcpp::out_dir());

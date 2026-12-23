@@ -1,18 +1,24 @@
 # One Dot — a short film: a word lacks its dot; someone made of light gives it the only light there is. The film is code
 # (src/), two pieces of material (assets/), a story (data/story.md). `mstudio render film` makes it.
+#
+#   mstudio check                  every shot, the sounds and the cut read; each problem at its place
+#   mstudio render [teaser]        out/film.webm, out/teaser.webm
+#   mcpp test                      both read, and moments of them drawn without a window
 [package]
 namespace   = "mstudio.example"
-name        = "one-dot"
+name        = "one_dot"
 version     = "0.1.0"
 description = "One Dot: a short film made in code, as a Meng Studio project"
 license     = "Apache-2.0"
-platforms   = ["linux", "macos", "windows"]
 
 [package.metadata.openmui]
+maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
+separate = "product: Meng Studio's example one-dot, a film"
 kind = "example"
-maturity = "preview"
+agent = { library = "a film: its code is read, checked and rendered by the subjects `video` (meng.video.tool) and `mstudio`" }
 domains = ["hanim", "meng.video", "meng.audio"]
 
+# What it starts from, by name: `mstudio render film`.
 [package.metadata.openmui.entries]
 film = "src/film.ts"
 teaser = "src/teaser.ts"  # fifteen seconds of it
@@ -21,4 +27,10 @@ teaser = "src/teaser.ts"  # fifteen seconds of it
 boards = { holds = "data", doc = "pictures of the stages it went through, oldest first" }
 
 [dev-dependencies]
+meng.cli       = { path = "../../../meng/tools/cli" }  # films as a subject: hanim's animations drawn, meng.video's cut
+sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }  # the shots designed where they are made
+mlibs.json     = { path = "../../../../base/json" }
+mlibs.image    = { path = "../../../../base/image" }
+mlibs.utils    = { path = "../../../../base/utils" }  # mlibs.testing: a scratch directory
+mcpplibs.os    = "0.4.21"
 mcpplibs.mtest = "0.11.7"

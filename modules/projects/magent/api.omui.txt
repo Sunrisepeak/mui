@@ -482,6 +482,7 @@ namespace meng::agent {
     bool animatable = false;
     bool optional = false;
     std::string write;
+    std::string computed;
   };
   struct TimeSpan {
     std::string address, label;
@@ -523,6 +524,7 @@ namespace meng::agent {
     std::string format;
     std::uint32_t width = 0, height = 0;
     std::string bytes;
+    bool sharp = false;
   };
   struct DesignState {
     struct Node {

@@ -283,6 +283,7 @@ struct CloudSpec {
     double light = 1;             // how bright each is (points add up)
     double rim = 0.6;             // how much of that light is where the form turns away from the eye (0: as bright all over)
     double vary = 0.5;            // how unlike one another they are, in size and in light (0: all alike)
+    double lamps = 1;             // how much of the lamps' light they show beside their own (0: what is itself a light)
     std::uint64_t seed = 1;
     FormSpec form;
 };

@@ -23,8 +23,8 @@ kind = "lib"
 [build]
 sources = ["src/*.cppm", "src/*.cpp"]
 
-# QuickJS-ng where its wrap builds (64-bit targets); on the Web (wasm32) the
-# page's own engine runs the scripts (src/native/web, and src/js/omui_script.js
+# mlibs.ts's script host (QuickJS-ng) on the desktop and servers; on the Web
+# (wasm32) the page's own engine runs the scripts (src/native/web, and src/js/omui_script.js
 # linked as an Emscripten library by build.mcpp: D-237, G1).
 [target.'cfg(not(os = "emscripten"))'.build]
 sources = ["src/native/quickjs/*.cpp", "src/checker/*.cpp"]  # checker/: the declarations a type checker reads (none on the Web)
@@ -36,15 +36,12 @@ sources = ["src/native/web/*.cpp"]
 omui.lang    = { path = ".." }
 "omui.lang.ts" = { path = "../ts" }
 sunrisepeak.hanim = { path = "../../../hanim", default-features = false, features = ["timeline"] }  # checker/: "hanim/define"'s declarations
-mlibs.ts = { path = "../../../../base/ts" }  # TypeScript blanked (re-exported: what a script binding compiles with)
+mlibs.ts = { path = "../../../../base/ts" }  # the script host, and TypeScript blanked (re-exported: what a script binding compiles with)
 omui.abi    = { path = "../../abi" }
 omui.player = { path = "../../player" }
 openlifa.openmui = { path = "../../../../../spec" }
 mcpplibs.os       = "0.4.21"
 nlohmann.json     = "3.12.0"
-
-[target.'cfg(not(os = "emscripten"))'.dependencies]
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["quickjs_ng"] }
 
 [test]
 programs = "directory"  # tests/js/: one program, each file run and filtered as before

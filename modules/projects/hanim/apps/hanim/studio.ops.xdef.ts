@@ -173,17 +173,18 @@ export default defineOps({
     {
       name: "document.set",
       effect: "reversible",
-      summary: "Set one value of a document — by `file` and a JSON `pointer`, or by a designed subject's `node` and its `property` — the text changed there alone, the whole document read before it is written; null takes an optional member out",
+      summary: "Set one value of a document — by `file` and a JSON `pointer`, or by a designed subject's `node` and its `property` — the text changed there alone, the whole document read before it is written; null takes an optional member out. Of a designed project's directory, a document may also be an animation made in code, named by module and export (`src/shots/walk.ts#walk`): the value is then changed where its module writes it, evaluated again, and written only if it comes out; a computed value is refused with where it is computed",
       params: [
         { name: "value", type: "json", doc: "the new value (null: an optional member taken out)" },
         { name: "file", type: "path", doc: "a <name>.animation.xdef.json (with `pointer`)", optional: true },
         { name: "pointer", type: "string", doc: "the value's JSON pointer: /objects/1/fill (with `file`)", optional: true },
         { name: "node", type: "string", doc: "a node's address, as `tree` gives it (with `property`)", optional: true },
         { name: "property", type: "string", doc: "the property's name, as `props` gives it (with `node`)", optional: true },
+        { name: "written", type: "string", doc: "of content made in code: the literal to write, as a taken-back change answers it (`'#fff'`, `1.10`); it must give `value`", optional: true },
       ],
       result: "json",
       cost: "bounded",
-      undo: "document.set with the answer's `before`",
+      undo: "document.set with the answer's `before` (content made in code: the answer's `undo` request, which gives the bytes back)",
       examples: [
         { op: "document.set", file: "bounce.animation.xdef.json", pointer: "/objects/1/fill", value: "#3366ff" },
         { op: "document.set", node: "bounce/objects/ball", property: "fill", value: "#3366ff" },

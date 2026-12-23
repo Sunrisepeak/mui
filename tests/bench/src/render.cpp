@@ -4,6 +4,7 @@ import std;
 import mrender.scene;
 import mrender.mesh;
 import mrender.mesh.gpu;
+import mrender.particle;
 import mrender.rhi.sdl;
 import mlibs.rhi;
 
@@ -184,9 +185,10 @@ void add_render_benchmarks() {
             mesh::Pass pass;
             mesh::Targets frame;
             frame.resize(480, 270);
-            pass.draw(world, seen, view, {meshes, materials}, frame);
+            const mesh::Options options{.workers = 1};  // one thread: what a pixel costs, on any machine
+            pass.draw(world, seen, view, {meshes, materials}, frame, options);
             s.items(480 * 270);
-            while (s.next()) pass.draw(world, seen, view, {meshes, materials}, frame);
+            while (s.next()) pass.draw(world, seen, view, {meshes, materials}, frame, options);
             s.note("scope", std::format("{} pixels written, {} hidden; {} of {} triangles filled; one thread", pass.last().written, pass.last().hidden, pass.last().filled, pass.last().triangles));
         });
     // The yard on this machine's device, as a frame is made of it. `panes`: four sheets of glass before it, laid over the frame in four layers.
@@ -402,6 +404,62 @@ void add_render_benchmarks() {
             static_cast<void>(on.wait_idle());
             on.destroy(*colour), on.destroy(*depth);
         });
+    add("render/mesh-reference-lit", "the CPU reference as a film asks of it, on every thread: a smooth floor, a box and twelve balls under a sun and six lamps, shadows and six reflection rays by rays, four looks a pixel, 960x402",
+        [](State& s) {
+            namespace mesh = mrender::mesh;
+            namespace geom = mlibs::geom;
+            const std::array<geom::ClusteredMesh, 3> made{*geom::clustered(geom::sheet(40, 40, 4, 4)), *geom::clustered(geom::box({1, 1, 1})), *geom::clustered(geom::sphere(0.6f, 24, 48), 64)};
+            const std::array<const geom::ClusteredMesh*, 3> meshes{&made[0], &made[1], &made[2]};
+            const std::array<geom::Bvh, 3> grown{geom::bvh_of(made[0].mesh), geom::bvh_of(made[1].mesh), geom::bvh_of(made[2].mesh)};
+            const std::array<const geom::Bvh*, 3> trees{&grown[0], &grown[1], &grown[2]};
+            const std::array<mesh::Material, 3> materials{{{{0.4f, 0.42f, 0.45f}, {}, 0.15f, 0}, {{0.8f, 0.3f, 0.2f}, {}, 0.6f, 0}, {{0.9f, 0.75f, 0.4f}, {}, 0.3f, 1}}};
+            scene::Scene world;
+            const auto put = [&](scene::Id id, std::uint32_t which, const math::Mat4& where) {
+                (void)world.add({.id = id, .mesh = which, .material = which, .world = where, .bounds = geom::bounds(made[which].mesh)});
+            };
+            put(1, 0, math::translation({0, -0.6f, 0}));
+            put(2, 1, math::translation({0, 0, 0}));
+            for (std::uint32_t ball = 0; ball < 12; ++ball) {
+                const float turn = static_cast<float>(ball) * 0.5236f;
+                put(10 + ball, 2, math::translation({std::cos(turn) * 3.2f, 0, std::sin(turn) * 3.2f}));
+            }
+            (void)world.add(scene::Light{.id = 1, .intensity = 0.7f, .toward = {-0.4f, -1, -0.5f}});
+            for (std::uint32_t lamp = 0; lamp < 6; ++lamp) {
+                const float turn = static_cast<float>(lamp) * 1.0472f;
+                (void)world.add(scene::Light{.id = 2 + lamp, .kind = scene::LightKind::point, .colour = {1, 0.7f, 0.4f}, .intensity = 2, .at = {std::cos(turn) * 4, 2, std::sin(turn) * 4}, .range = 12});
+            }
+            const scene::View view{.view = math::look_at({0.5f, 2.4f, 8}, {0, 0, 0}, {0, 1, 0}), .projection = math::perspective(0.8f, 960.0f / 402.0f, 0.5f, 100.0f)};
+            scene::Extracted seen;
+            scene::extract(world, view, seen);
+            mesh::Pass pass;
+            mesh::Targets frame;
+            frame.resize(960, 402);
+            const mesh::Assets assets{meshes, materials, trees};
+            const mesh::Options options{.samples = 4, .reflection_rays = 6};
+            pass.draw(world, seen, view, assets, frame, options);
+            s.items(960 * 402);
+            while (s.next()) pass.draw(world, seen, view, assets, frame, options);
+            s.note("scope", std::format("{} shadow rays and {} reflection rays a frame", pass.last().rays, pass.last().reflection_rays));
+        });
+    add("render/particles-reference", "the CPU reference of particles, on every thread: 200,000 round points filling a ball, added over an empty 960x402 frame",
+        [](State& s) {
+            namespace mesh = mrender::mesh;
+            std::vector<mrender::particle::Particle> points(200000);
+            math::SplitMix64 random{11};
+            for (std::uint32_t at = 0; at < points.size(); ++at) {
+                const math::Vec3 way = math::normalized(math::Vec3{unit(random) - 0.5f, unit(random) - 0.5f, unit(random) - 0.5f});
+                points[at] = {.at = way * (1 + 2 * unit(random)), .size = 0.01f + 0.05f * unit(random), .colour = {0.02f, 0.015f, 0.01f, 1}, .id = at};
+            }
+            const std::array<mrender::particle::Batch, 1> batches{{{.particles = points, .soft = 0}}};
+            const scene::View view{.view = math::look_at({0, 0, 8}, {0, 0, 0}, {0, 1, 0}), .projection = math::perspective(0.8f, 960.0f / 402.0f, 0.5f, 100.0f)};
+            mesh::Targets frame;
+            frame.resize(960, 402);
+            std::ranges::fill(frame.depth, 1.0f);  // nothing drawn behind them
+            mrender::particle::Drawn drawn = mrender::particle::draw(batches, view, frame);
+            s.items(points.size());
+            while (s.next()) drawn = mrender::particle::draw(batches, view, frame);
+            s.note("scope", std::format("{} pixels reached by {} particles", drawn.pixels, drawn.particles));
+        });
     add("render/mesh-reference-glow", "the CPU reference of the glow: a picture of light, 480x270 with a lamp's globe and its pool of light brighter than the display, spread by 7 pixels three times each way and shown",
         [](State& s) {
             namespace mesh = mrender::mesh;
@@ -416,7 +474,7 @@ void add_render_benchmarks() {
                 }
             mesh::Glow glow;
             std::vector<std::uint8_t> colour;
-            const mesh::Bloom bloom{.threshold = 1, .radius = 7, .strength = 0.6f};
+            const mesh::Bloom bloom{.threshold = 1, .radius = 7, .strength = 0.6f, .workers = 1};
             mesh::Glow::Told told = glow.show(light, width, height, bloom, colour);
             s.items(width * height);
             while (s.next()) told = glow.show(light, width, height, bloom, colour);

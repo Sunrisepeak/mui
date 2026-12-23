@@ -341,9 +341,9 @@ UTest cases{"hanim.studio", [] {
         expect(count >= 20) << std::format("{} examples", count);
     };
 
-    "the film: read with its figure beside it, and every moment sought backwards is the moment played"_test = [] {
-        const auto dir = std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / "films";
-        auto document = hanim::document::read(mcpplibs::os::fs::read(dir / "one-dot.animation.xdef.json").value_or(""), studio::extensions());
+    "one document with all the format has: read with its figure, and every moment sought backwards is the moment played"_test = [] {
+        const auto tests = std::filesystem::path(std::source_location::current().file_name()).parent_path(), dir = tests.parent_path() / "examples";
+        auto document = hanim::document::read(mcpplibs::os::fs::read(tests / "data" / "any-moment.animation.xdef.json").value_or(""), studio::extensions());
         expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
         document->directory = dir;
         document->look.shutter.reset();
@@ -485,6 +485,44 @@ UTest cases{"hanim.studio", [] {
         const int needed = ripple(R"({"angle": 180})"), eight = ripple(R"({"angle": 180, "samples": 8})");
         expect(needed <= 12) << "columns " << needed << " levels apart";
         expect(eight > 60) << "counted, as written: " << eight;
+    };
+
+    "a cloud's points that move fast are lines of light however few the looks: as bright all told, no row of dots; and from a jump there is no line"_test = [] {
+        // Grains thrown out from the middle of a still picture, a couple of pixels wide: in a frame's exposure each goes some
+        // twenty pixels, three between two of eight looks.
+        const auto exposed = [](std::string_view shutter, std::string_view program, double time) {
+            const auto document = hanim::document::read(std::format(R"json({{"version": 1, "size": [320, 180], "background": "#000000", "look": {{"shutter": {}, "rate": 24}},
+                "objects": [], "world": {{"camera": {{"at": [0, 0, 4], "look": [0, 0, 0], "fov": 40}}, "nodes": [{{"id": "dust", "mesh": {{"cloud": {{"count": 400, "size": 0.03, "light": 0.9, "color": ["#ffb27a", "#ffd9b0"], "along": [0, 1, 0], "form": {{"sphere": 0.2}}}}}}}}]}},
+                "program": {}}})json", shutter, program), studio::extensions());
+            expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+            auto opened = studio::Studio::open(*document);
+            expect(fatal(opened.has_value()));
+            mrender::raster::Surface surface(320, 180);
+            expect(fatal(opened->render(hanim::seconds(time), surface).has_value()));
+            const auto bytes = surface.bytes();
+            return std::vector<std::uint8_t>(bytes.begin(), bytes.end());
+        };
+        constexpr std::string_view thrown = R"({"do": "burst", "node": "dust", "from": [0, 0, 0], "speed": [16, 4], "gravity": 0, "color": "#ffffff", "duration": 1})";
+        const auto apart = [](const std::vector<std::uint8_t>& one, const std::vector<std::uint8_t>& other) {
+            std::uint64_t sum = 0;
+            for (std::size_t index = 0; index < one.size(); ++index)
+                if (index % 4 != 3) sum += static_cast<std::uint64_t>(std::abs(int(one[index]) - int(other[index])));
+            return sum;
+        };
+        // Against the exposure looked at as often as it ever is, by how much light it has at all.
+        const auto whole = exposed(R"({"angle": 180, "samples": 64})", thrown, 0.3), dark = std::vector<std::uint8_t>(whole.size(), 0);
+        const auto light = apart(whole, dark);
+        for (const int looks : {4, 8, 16}) {
+            const auto fewer = apart(exposed(std::format(R"({{"angle": 180, "samples": {}}})", looks), thrown, 0.3), whole);
+            std::println("a burst of grains, {} looks: {:.3f} of its light is elsewhere than in 64", looks, static_cast<double>(fewer) / static_cast<double>(light));
+            expect(fewer * 10 < light) << looks << " looks: " << fewer << " of " << light;
+        }
+        // A node put elsewhere in no time did not go there: its points are at the one place, then at the other.
+        const auto put = exposed(R"({"angle": 180, "samples": 8})", R"({"do": "sequence", "items": [{"do": "wait", "duration": 0.01}, {"do": "place_to", "node": "dust", "to": [1.3, 0, 0], "duration": 0}, {"do": "wait", "duration": 1}]})", 0);
+        std::uint64_t between = 0;
+        for (int y = 0; y < 180; ++y)
+            for (int x = 195; x < 215; ++x) between += put[static_cast<std::size_t>(y * 320 + x) * 4];
+        expect(between == 0) << "light on the way it did not go: " << between;
     };
 
     "variants: one value set several ways, each read again; a wrong one carries its problem, a pointer to nowhere refuses all"_test = [] {
@@ -1037,5 +1075,48 @@ UTest cases{"hanim.studio", [] {
         session.request(std::format(R"({{"op":"document.export","file":"sine.animation.xdef.json","out":{}}})", mlibs::json::quote((directory / "sine.json").string())),
                         [&](std::string_view record) { answer += record; });
         expect(answer.contains(R"("ok":true)") && answer.contains("written as its first colour")) << answer;
+    };
+
+    "a sharp picture is the shutter's one look at its middle: a still scene's but for edges, a moving disc where its blur's middle is"_test = [] {
+        const auto opened = [](std::string_view program) {
+            auto document = hanim::document::read(std::format(R"json({{"version": 1, "size": [200, 80], "background": "#ffffff", "look": {{"shutter": {{"angle": 180}}, "rate": 30}},
+                "objects": [{{"id": "disc", "shape": {{"circle": 16}}, "fill": "#000000", "at": [40, 40]}}], "program": {}}})json", program), studio::extensions());
+            expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
+            auto studio = studio::Studio::open(*document);
+            expect(fatal(studio.has_value())) << (studio ? "" : hanim::document::to_text(studio.error()));
+            return std::move(*studio);
+        };
+        const auto drawn = [](studio::Studio& studio, double time, bool sharp) {
+            mrender::raster::Surface surface(200, 80);
+            expect(studio.render(hanim::seconds(time), surface, {.sharp = sharp}).has_value());
+            return surface;
+        };
+        auto still = opened(R"({"do": "wait", "duration": 1})");
+        const auto whole = drawn(still, 0.5, false), quick = drawn(still, 0.5, true);
+        double worst_inside = 0, worst_edge = 0;
+        for (int y = 0; y < 80; ++y)
+            for (int x = 0; x < 200; ++x) {
+                const double edge = std::abs(std::hypot(x + 0.5 - 40, y + 0.5 - 40) - 16), apart = std::abs(int(whole.at(x, y).r) - int(quick.at(x, y).r));
+                (edge > 1.5 ? worst_inside : worst_edge) = std::max(edge > 1.5 ? worst_inside : worst_edge, apart);
+            }
+        std::println("    a still disc, sharp against whole: {} levels away from its edge, {} on it", worst_inside, worst_edge);
+        expect(worst_inside <= 1) << "colour and light are the whole picture's";
+        // 1200 units a second: a shutter of half a frame at 30 a second sees 20 of them go by.
+        auto moving = opened(R"({"do": "move_by", "object": "disc", "by": [120, 0], "duration": 0.1, "ease": "linear"})");
+        const auto blurred = drawn(moving, 0.04, false), sharp = drawn(moving, 0.04, true);
+        const auto measured = [](const mrender::raster::Surface& picture) {
+            double mass = 0, weighted = 0;
+            int partial = 0;
+            for (int x = 0; x < 200; ++x) {
+                const int dark = 255 - picture.at(x, 40).r;
+                mass += dark, weighted += dark * (x + 0.5), partial += dark > 8 && dark < 247;
+            }
+            return std::pair{weighted / mass, partial};
+        };
+        const auto [blur_middle, smeared] = measured(blurred);
+        const auto [sharp_middle, edges] = measured(sharp);
+        std::println("    a moving disc: its middle at {:.2f} blurred ({} columns between), {:.2f} sharp ({})", blur_middle, smeared, sharp_middle, edges);
+        expect(std::abs(blur_middle - sharp_middle) < 1) << "the same place";
+        expect(edges <= 4 && smeared > 2 * edges) << "one is blurred, the other not";
     };
 }};

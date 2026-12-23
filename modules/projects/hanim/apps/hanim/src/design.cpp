@@ -288,6 +288,9 @@ bool container(std::string_view kind) { return kind == "sequence" || kind == "pa
 
 struct Documents::Held {
     std::filesystem::path directory;  // empty: not designed
+    // When a document last changed: a picture asked within a moment of it is a sharp one (Studio::Drawing).
+    std::optional<std::chrono::steady_clock::time_point> changed;
+    [[nodiscard]] bool changing() const { return changed && std::chrono::steady_clock::now() - *changed < std::chrono::milliseconds(300); }
     std::unique_ptr<DocumentWrites> writes;  // where its edits are written off the caller's thread (before `sources`: it outlives them)
     std::optional<DocumentSources> sources;
     // Another state of the documents (`version`): their texts by file name, read in place of the directory's.
@@ -432,6 +435,7 @@ struct Documents::Held {
         if (!opened_one.studio || opened_one.text != hash) {
             auto studio = Studio::open(text->second, directory);
             if (!studio) return std::unexpected(std::format("{}: {}", text->first, to_text(studio.error())));
+            if (opened_one.studio) changed = std::chrono::steady_clock::now();  // changed outside: its file, a module
             opened_one = {.text = hash, .studio = std::move(*studio)};
         }
         return &*opened_one.studio;
@@ -968,8 +972,9 @@ std::expected<agent::Picture, std::string> Documents::preview(const agent::Previ
     const auto scale = static_cast<float>(ask.scale);
     const int width = std::max(1, static_cast<int>(std::ceil(document.width * scale))), height = std::max(1, static_cast<int>(std::ceil(document.height * scale)));
     mrender::raster::Surface surface(width, height);
-    if (auto drawn = (*studio)->render(seconds(ask.time), surface, {.scale = scale, .objects = false}); !drawn) return std::unexpected(to_text(drawn.error()));
-    agent::Picture picture{.format = std::string(agent::rgba8), .width = static_cast<std::uint32_t>(width), .height = static_cast<std::uint32_t>(height), .bytes = {}};
+    const bool sharp = held_->changing() && document.look.shutter.has_value();  // only a shutter's blur is left out
+    if (auto drawn = (*studio)->render(seconds(ask.time), surface, {.scale = scale, .objects = false, .sharp = sharp}); !drawn) return std::unexpected(to_text(drawn.error()));
+    agent::Picture picture{.format = std::string(agent::rgba8), .width = static_cast<std::uint32_t>(width), .height = static_cast<std::uint32_t>(height), .bytes = {}, .sharp = sharp};
     const auto bytes = surface.bytes();  // over the document's opaque background: the same as straight alpha
     picture.bytes.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     return picture;
@@ -1369,6 +1374,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
         // The studio opened to check the edit is the one shown next: a document of this directory is not opened twice.
         if (!held_->directory.empty() && path.parent_path() == held_->directory)
             held_->opened[mcpplibs::os::fs::utf8(path.filename())] = {.text = mlibs::hash::fnv1a(text), .studio = std::move(*opened)};
+        held_->changed = std::chrono::steady_clock::now();
         return true;
     };
     // The edits of modules, written: every document they change read and opened first, so what is kept always opens.
@@ -1406,6 +1412,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
         }
         held_->install(std::move(*staged));
         for (auto& [address, one] : checked) held_->opened[address] = std::move(one);
+        held_->changed = std::chrono::steady_clock::now();
         return true;
     };
     // Several edits of one document as one change (`document.edit`): each worked out on the text the ones before it

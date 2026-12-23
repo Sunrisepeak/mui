@@ -524,6 +524,7 @@ namespace meng::agent {
     std::string format;
     std::uint32_t width = 0, height = 0;
     std::string bytes;
+    bool sharp = false;
   };
   struct DesignState {
     struct Node {
@@ -1094,6 +1095,8 @@ namespace meng::agent {
     std::shared_ptr<std::string> last;
     bool command_line = false;
     std::function<std::string(const mlibs::hash::Head& head)> sign_head;
+    bool proven = false;
+    std::function<std::shared_ptr<const Role>(const openas::Actor& actor)> role_of;
   };
   struct Found {
     std::string kind, subject, name, text;

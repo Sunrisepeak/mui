@@ -71,6 +71,9 @@ static UTest cases{"hanim.studio.light", [] {
         // The sphere is 54 pixels about the middle; the lamp stands 81 to the right.
         const double right = light(with, 125, 60, 150, 140).red - light(without, 125, 60, 150, 140).red, left = light(with, 50, 60, 75, 140).red - light(without, 50, 60, 75, 140).red;
         expect(right > 2000 && right > 10 * std::max(left, 1.0)) << std::format("red added on the lamp's side {}, on the other {}", right, left);
+        // What is itself a light shows none of it.
+        auto own = opened(cloud(R"("color": "#1030ff", "lamps": 0, "form": {"sphere": 1})", still, lamp(R"(, "reach": 2)")));
+        expect(std::ranges::equal(std::as_bytes(at(own, 0, 200, 200).pixels()), std::as_bytes(without.pixels()))) << "with `lamps` 0, as if there were no lamp";
     };
 
     "a lamp may be the first of the nodes, or the only one: the sun beside it"_test = [] {

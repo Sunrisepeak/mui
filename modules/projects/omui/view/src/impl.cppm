@@ -235,6 +235,7 @@ struct Node {
     std::map<std::string, Source, std::less<>>     sources;   // where bound properties come from
     std::map<std::string, Watch, std::less<>>      bindings;
     std::vector<std::pair<std::string, Handler>>   handlers;
+    std::function<std::optional<Rect>(const Showing&)> shows;  // Element::shows
     std::map<std::string, Transition, std::less<>> transitions;
 
     Visual               visual;

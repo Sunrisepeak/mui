@@ -20,7 +20,7 @@ export const home = animation({
     [
       ...BALL_PARTS.flatMap((part, index) => [
         sequence(grow(part, 1.04, 0.3, "in_out_sine"), grow(part, 1, 0.5, "in_out_sine")),
-        { do: "turn_to", node: part, to: { axis: [0.2, 0.97, 0.1] as Vec3, degrees: 80 - 15 * index }, duration: seconds, ease: "linear" },
+        { do: "turn_to", node: part, to: { axis: [0.2, 0.97, 0.1] as Vec3, degrees: 80 - 8 * index }, duration: seconds, ease: "linear" },
       ]),
       // As the eye goes back it rises to where it belongs, and leaves room for who sits under it.
       ...["dot", ...BALL_PARTS].map((part) => sequence(wait(3), move(part, above, settled - 3, "in_out_cubic"))),

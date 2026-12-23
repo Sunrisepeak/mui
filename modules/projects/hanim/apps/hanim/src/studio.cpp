@@ -1697,6 +1697,11 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
         const int width = surface.width(), height = surface.height();
         d.composed_last = false;
         std::vector<Exposure> instants = look.shutter ? exposures(*look.shutter, time, seconds(1 / look.rate)) : std::vector<Exposure>{{time, 1.0}};
+        if (drawing.sharp && instants.size() > 1) {  // one look, at the middle of what the shutter sees
+            double middle = 0, weights = 0;
+            for (const Exposure& one : instants) middle += one.at.count() * one.weight, weights += one.weight;
+            instants = {{seconds(middle / weights), 1.0}};
+        }
         if (look.shutter && !look.counted && instants.size() > 1) {
             // So many looks that nothing goes further than a pixel or so between two: fewer are seen one by one.
             const auto gone = farthest(instants.front().at, instants.back().at, width, height);

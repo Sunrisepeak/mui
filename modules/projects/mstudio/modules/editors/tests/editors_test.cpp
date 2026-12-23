@@ -131,7 +131,7 @@ static UTest cases{"mstudio.editors", [] {
         // An agent reads the person's selection by the catalog.
         agent::SubjectSession other({&desk.workbench}, {.actor = {openas::Kind::agent, "helper", {}}, .presence = desk.workbench.governance().presence});
         std::string answered;
-        other.request(R"({"op":"presence","actor":"person:you","answer":"yes"})", [&](std::string_view record) {
+        other.request(R"({"op":"presence","of":"person:you","answer":"yes"})", [&](std::string_view record) {
             if (record.contains("\"kind\":\"data\"")) answered = record;
         });
         expect(answered.contains("sky/sun")) << answered;
@@ -492,6 +492,63 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.studio->presence_at("ground").empty());
         (void)mlibs::testing::scratch_dir("mstudio-editors");
         expect(desk.headless.save_png(mlibs::testing::scratch_dir("mstudio-editors") / "presence.png").has_value());
+    };
+
+    test("an agent's pointer and selection at a node are drawn where the preview shows it, named once; the person's hover is their pointer, not drawn to them") = [] {
+        Desk desk;
+        omui::Runtime& runtime = desk.headless.runtime();
+        desk.headless.mount(omui::agent_presence_slot, omui::agent_presence({.id = "presence"}));
+        runtime.kernel_books().person = "person:you";
+        const std::vector<std::string> merges;
+        mstudio::Governance rule{.access = std::make_shared<meng::agent::control::Access>(meng::agent::control::policy_of(meng::agent::control::Level::edit, merges)),
+                                 .levels = std::make_shared<meng::agent::control::Levels>(),
+                                 .approvals = std::make_shared<agent::Approvals>(),
+                                 .claims = std::make_shared<agent::Claims>(),
+                                 .facts = std::make_shared<agent::Facts>(),
+                                 .changes = std::make_shared<agent::Changes>(),
+                                 .presence = runtime.kernel_books().presence,
+                                 .clock = [] { return 0.0; }};
+        desk.workbench.govern(rule);
+        desk.studio->share(rule);
+        agent::SubjectSession helper({&desk.workbench, &desk.poster}, {.access = rule.access, .actor = {openas::Kind::agent, "helper", {}}, .facts = rule.facts,
+                                                                       .changes = rule.changes, .claims = rule.claims, .clock = rule.clock, .presence = rule.presence,
+                                                                       .approvals = rule.approvals, .levels = rule.levels});
+        std::string answered;
+        helper.request(R"({"op":"point","subject":"poster","at":"sky/sun"})", [&](std::string_view record) { answered += record; });
+        helper.request(R"({"op":"select","subject":"poster","at":["sky/sun"]})", [&](std::string_view record) { answered += record; });
+        expect(!answered.contains("\"kind\":\"error\"")) << answered;
+        desk.studio->refresh();
+        desk.headless.settle();
+        const auto drawn = [&] {
+            runtime.invalidate_paint(runtime.find(omui::agent_presence_slot));
+            desk.headless.settle();
+            const auto vectors = desk.headless.svg();
+            return vectors ? vectors->svg : std::string();
+        };
+        std::string now = drawn();
+        expect(now.contains(R"(data-part-id="agent:helper|pointer")")) << "the pointer arrives at the node";
+        const omui::Rect picture = desk.picture();
+        const omui::AgentPresenceState state = omui::agent_presence_state(runtime, "agent:", 0);
+        expect(state.marks.size() == 2u) << state.marks.size();
+        for (const omui::ParticipantMark& mark : state.marks)
+            expect(mark.box.width > 0 && mark.box.x >= picture.x - 1 && mark.box.right() <= picture.right() + 1 && mark.box.y >= picture.y - 1 && mark.box.bottom() <= picture.bottom() + 1)
+                << "in the picture, where the node is" << mark.box.x << mark.box.y << mark.box.width << mark.box.height;
+        expect(now.find(R"(data-part="label")") != std::string::npos && now.find(R"(data-part="label")") == now.rfind(R"(data-part="label")")) << "named once";
+        expect(desk.headless.save_png(mlibs::testing::scratch_dir("mstudio-editors") / "marks.png").has_value());
+        // The person's pointer over a row, and over the picture: said to the others, not drawn to them.
+        const omui::Rect row = desk.bounds("outline.outline.ground");
+        desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::move, .position = {row.x + row.width / 2, row.y + row.height / 2}}});
+        desk.headless.settle();
+        const meng::agent::Participant* you = rule.presence->of("person:you");
+        expect(you && you->pointer && you->pointer->target == meng::agent::Target{"poster", "ground"}) << "at the row's node";
+        const omui::Rect place = desk.picture();
+        const auto probe = agent::cts::Poster::probe();
+        desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::move,
+                                               .position = {static_cast<float>(place.x + (probe.x + 0.5) * place.width / 160), static_cast<float>(place.y + (probe.y + 0.5) * place.height / 96)}}});
+        desk.headless.settle();
+        you = rule.presence->of("person:you");
+        expect(you && you->pointer && you->pointer->target == meng::agent::Target{"poster", std::string(probe.drawn)}) << "at the node that drew the pixel under it";
+        expect(!drawn().contains("person:you|"));
     };
 
     test("the history: what differs since a state marked, by address, from the structure and properties of the two") = [] {

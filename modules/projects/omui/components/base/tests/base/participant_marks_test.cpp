@@ -112,20 +112,20 @@ static UTest cases{"ui.base.participant_marks", [] {
             }
     };
 
-    "names stay within what is painted on: at its right and lower edges they go to the other side"_test = [] {
+    "names stay within what is painted on: at its right and lower edges they stay inside"_test = [] {
         // The page is 240 x 200, hue 1 is 0x7c3aed. A pill's right and lower padding holds no letters.
         const mlibs::geom::Point hot = Theme::light().mark("pointer", "agent:ada").figure.hot;
         {
             Drawn drawn({pointer_at(232, 192)});
-            expect(near(drawn.at(static_cast<int>(232 - hot.x) - 3, static_cast<int>(192 - hot.y) - 9), 0x7c, 0x3a, 0xed)) << "above and left of the figure";
+            expect(near(drawn.at(237, static_cast<int>(192 - hot.y) - 12), 0x7c, 0x3a, 0xed)) << "above the figure, ending at the page's edge";
         }
         {
             ParticipantMark held = pointer_at(196, 184);
             held.kind = MarkKind::selection;
             held.box = {216, 184, 20, 12};
             Drawn drawn({held});
-            // The frame is 2 outside the box; its name above it, ending where the frame ends.
-            expect(near(drawn.at(236 - 1, 182 - 9), 0x7c, 0x3a, 0xed)) << "the name ends with the frame";
+            // The frame is 2 outside the box; its name above it, ending at the page's edge.
+            expect(near(drawn.at(237, 182 - 12), 0x7c, 0x3a, 0xed)) << "above the frame, inside the page";
         }
     };
 

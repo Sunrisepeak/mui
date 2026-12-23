@@ -49,7 +49,7 @@ export type Mesh =
     | { text: { text: string; size?: number; weight?: number; spacing?: number; thickness?: number } }
     | { plate: { path: string; thickness?: number; unit?: number } }
     | { surface: { y: string; x?: Vec2; z?: Vec2; cells?: number } } | { axes: number } | { gltf: string }
-    | { cloud: { form: Form; count?: number; size?: number; color?: Color | Color[]; along?: Vec3; light?: number; rim?: number; vary?: number; seed?: number } };
+    | { cloud: { form: Form; count?: number; size?: number; color?: Color | Color[]; along?: Vec3; light?: number; lamps?: number; rim?: number; vary?: number; seed?: number } };
 /** What points of light lie on. */
 export type Form =
     | { sphere: number } | { box: Vec3 } | { torus: Vec2 } | { surface: { y: string; x?: Vec2; z?: Vec2 } }

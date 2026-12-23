@@ -210,6 +210,13 @@ omui::Element participants(Studio& studio, const Area& area) {
                                                (void)studio.ask(std::format(R"({{"op":"workbench.role.set","participant":{},"role":{}}})", mlibs::json::quote(actor), chosen));
                                            }}));
             out.push_back(omui::row({.id = id, .gap = 8, .align = "center"}, std::move(row)));
+            // Where they point and type (`participants`' answer; nothing said where there is neither).
+            std::string where;
+            for (const auto& [field, key] : {std::pair{"pointer", "participants.points"}, std::pair{"focus", "participants.types"}}) {
+                if (const auto at = one[field]["at"].text(); at && !at->empty())
+                    where += std::format("{}{}", where.empty() ? "" : " · ", words(key, omui::Value{}.set("at", std::string(*at))));
+            }
+            if (!where.empty()) out.push_back(omui::text({.id = id + ".where", .text = std::move(where), .style = "caption", .color = "text_muted", .max_lines = 1}));
         }
         // What waits for the person: each with why it asked, answered here (only a person answers).
         if (const auto waiting = data_of(studio.ask(R"({"op":"approvals","waiting":true})")))

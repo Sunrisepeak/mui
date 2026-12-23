@@ -10,6 +10,7 @@
 //   → {"op":"props","subject":"poster","at":"shapes/sun"}          a node's typed properties and the requests that write them
 //   → {"op":"time","subject":"poster"}                             its length, markers, and when each timed node runs
 //   → {"op":"preview","subject":"poster","time":0.5}               a moment as a picture: a format and its bytes
+//     ("sharp": true of a picture drawn while the design was being changed, without motion blur: ask again)
 //   → {"op":"at","subject":"poster","x":120,"y":40,"time":0.5}     the node that drew a pixel, then those bearing on it
 //   → {"op":"space","subject":"poster","time":0.5}                 where each node is drawn, and what moves and sizes it
 //   → {"op":"diff","subject":"poster","from":{"poster.json":"…"}}   what differs from another state, by address
@@ -162,6 +163,9 @@ struct Picture {
     std::string format;
     std::uint32_t width = 0, height = 0;
     std::string bytes;
+    // Drawn while the design was being changed, without the motion blur: asked again once it has stood a moment, the
+    // whole picture.
+    bool sharp = false;
 };
 
 // A state of a design as its structure and properties read it (the `diff` facet's two sides; D-349): every node by

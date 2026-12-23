@@ -440,13 +440,14 @@ public:
             problem(where, "a cloud is {\"form\": {\"sphere\": 1}, \"count\": 20000, \"size\": 0.012, \"color\": [\"#4488ff\", \"#ff66aa\"], \"light\": 1}");
             return result;
         }
-        keys(value, where, {"form", "count", "size", "color", "along", "light", "rim", "vary", "seed"});
+        keys(value, where, {"form", "count", "size", "color", "along", "light", "lamps", "rim", "vary", "seed"});
         result.form = form(value["form"], where + "/form");
         if (value.contains("count")) result.count = static_cast<std::uint32_t>(number(value["count"], where + "/count", 1, 1'000'000).value_or(20000));
         if (value.contains("size")) result.size = number(value["size"], where + "/size", 1e-5, 1e3).value_or(0.012);
         if (value.contains("light")) result.light = number(value["light"], where + "/light", 0, 1e3).value_or(1);
         if (value.contains("rim")) result.rim = number(value["rim"], where + "/rim", 0, 1).value_or(0.6);
         if (value.contains("vary")) result.vary = number(value["vary"], where + "/vary", 0, 1).value_or(0.5);
+        if (value.contains("lamps")) result.lamps = number(value["lamps"], where + "/lamps", 0, 1).value_or(1);
         if (value.contains("seed")) result.seed = static_cast<std::uint64_t>(number(value["seed"], where + "/seed", 0, 9e15).value_or(1));
         if (value.contains("color")) {
             const Json& given = value["color"];

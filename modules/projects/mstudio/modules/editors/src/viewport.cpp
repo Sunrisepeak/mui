@@ -147,6 +147,16 @@ omui::Element viewport(Studio& studio, const Area& area) {
                                                    .label = words("viewport.label", omui::Value{}.set("of", of)),
                                                    .scene = omui::Value{}.set("objects", omui::Value(std::move(objects))),
                                                    .selected = chosen});
+        // Where the viewport shows a node of the world: the object that stands for it.
+        view.shows = [domain, shown](const omui::Showing& asked) -> std::optional<omui::Rect> {
+            if (asked.target.subject != domain) return std::nullopt;
+            for (const auto& [id, placed] : *shown) {
+                if (placed.address != asked.target.at) continue;
+                for (const auto& item : asked.services.virtual_items(asked.node))
+                    if (item.id.ends_with("/object." + id) && item.bounds) return omui::Rect{item.bounds->x, item.bounds->y, item.bounds->width, item.bounds->height};
+            }
+            return std::nullopt;
+        };
         // A gesture under way holds the node: an agent's write there waits until the hand lets go.
         view.on("changing", [&studio, domain, shown](const omui::Value& event) {
             const omui::Value* item = event.get("item");
@@ -189,6 +199,14 @@ omui::Element viewport(Studio& studio, const Area& area) {
                                                  mlibs::json::quote(was.address), parts));
                 (void)studio.ask(std::format(R"({{"op":"release","subject":{},"at":{}}})", mlibs::json::quote(domain), mlibs::json::quote(was.address)));
             }
+        });
+        // The pointer over an object is the person's pointer at its node (`point`), for the others to see.
+        view.on("hovered", [&studio, shown](const omui::Value& event) {
+            const omui::Value* item = event.get("item");
+            const std::string object = item && item->type() == omui::Value::Type::text ? std::string(item->as_string()) : std::string();
+            const auto found = shown->find(object.starts_with("object.") ? std::string_view(object).substr(7) : std::string_view(object));
+            (void)studio.ask(found == shown->end() ? std::string(R"({"op":"point"})")
+                                                   : std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::json::quote(studio.domain()), mlibs::json::quote(found->second.address)));
         });
         // A press on a pixel: the node that drew it is the person's selection (the background: none).
         view.on("picked", [&studio, shown](const omui::Value& event) {

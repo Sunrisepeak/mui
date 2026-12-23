@@ -184,7 +184,7 @@ static UTest cases{"agent.levels", [] {
         ada.request(R"({"op":"desk.note"})", [](std::string_view) {});
         bo.request(R"({"op":"desk.note"})", [](std::string_view) {});
         std::string answered;
-        bo.request(R"({"op":"log","actor":"agent:ada"})", [&](std::string_view record) {
+        bo.request(R"({"op":"log","of":"agent:ada"})", [&](std::string_view record) {
             if (record.contains("\"kind\":\"data\"")) answered = record;
         });
         expect(answered.contains("\"name\":\"ada\"") && !answered.contains("\"name\":\"bo\"")) << answered;
@@ -192,7 +192,7 @@ static UTest cases{"agent.levels", [] {
         expect(!kept.empty() && kept.back().operation == "log" && kept.back().text.contains("read 1 facts of others")) << (kept.empty() ? "none" : kept.back().text);
         // Its own alone: nothing new on record.
         const auto before = facts->last();
-        ada.request(R"({"op":"log","actor":"agent:ada"})", [](std::string_view) {});
+        ada.request(R"({"op":"log","of":"agent:ada"})", [](std::string_view) {});
         expect(facts->last() == before);
     };
 }};

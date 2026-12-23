@@ -45,7 +45,7 @@ constexpr std::string_view session_tools[][3] = {
     {"find", "What answers an intent, in words, across the subjects: operations, tasks and content, each with requests to send",
      R"({"type":"object","properties":{"q":{"type":"string"},"limit":{"type":"integer"}},"required":["q"]})"},
     {"log", "What was asked here, as facts: every change, and every request that failed and why",
-     R"({"type":"object","properties":{"since":{"type":"integer"},"subject":{"type":"string"},"actor":{"type":"string"},"failed":{"type":"boolean"},"limit":{"type":"integer"}}})"},
+     R"({"type":"object","properties":{"since":{"type":"integer"},"subject":{"type":"string"},"of":{"type":"string","description":"whose record alone, as openas writes an actor"},"failed":{"type":"boolean"},"limit":{"type":"integer"}}})"},
     {"chain", "The book of facts as a hash chain: its head (signed where an authority signs it), its links from a place, or whether the book is as its chain says",
      R"({"type":"object","properties":{"verify":{"type":"boolean"},"from":{"type":"integer"},"limit":{"type":"integer"}}})"},
     {"changes", "What changed, by address, after a cursor: the same sequence for every reader, resumed from its cursor; with `duties`, a role's review duties alone",

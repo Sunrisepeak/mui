@@ -239,6 +239,14 @@ private:
     std::weak_ptr<const void> life_;  // the granting runtime's
 };
 
+// A place of a domain's, asked of a node that may show it (Element::shows).
+struct Showing {
+    const meng::agent::Target& target;
+    const meng::agent::Place*  place;  // within the target, in its own space; none: the whole of it
+    const Services&            services;
+    NodeId                     node;  // the node asked
+};
+
 class Services {
 public:
     virtual ~Services() = default;
@@ -252,6 +260,13 @@ public:
     virtual std::uint64_t on(NodeId node, std::string event, Handler handler) = 0;
     virtual void off(std::uint64_t token) = 0;
     [[nodiscard]] virtual std::string path(NodeId node) const = 0;
+    // What is under a point of the window, as a pointer finds it: the topmost node there that takes hits, the root
+    // where none does. What is covered is not found.
+    [[nodiscard]] virtual NodeId hit_test(Point window) const = 0;
+    // A component's items: what it holds that is no node of its own, each with where it is (window coordinates).
+    [[nodiscard]] virtual std::vector<spec::SemanticNode> virtual_items(NodeId node) const = 0;
+    // The nodes that show a place of a domain's (Element::shows), each with where, in window coordinates.
+    [[nodiscard]] virtual std::vector<std::pair<NodeId, Rect>> shown(const meng::agent::Target& target, const meng::agent::Place* place) const = 0;
     // The node at a path, if it is there (nothing is materialised: see reveal).
     [[nodiscard]] virtual NodeId find(std::string_view path) const { (void)path; return {}; }
     // The node's default style depends on what changed (a menu that closed).
@@ -483,6 +498,8 @@ public:
     // window's sessions, what their marks are drawn from (an address of subject `ui` is a node's path, a place is in
     // that node's own box). While followed, the node is drawn again when anyone's changes.
     [[nodiscard]] virtual const meng::agent::Presence* presence() const noexcept { return nullptr; }
+    // The person at this window as the books name them, where an application said ("": only the devices' own name).
+    [[nodiscard]] virtual std::string_view window_person() const noexcept { return {}; }
     virtual void follow_presence(NodeId node, bool follow) { (void)node, (void)follow; }
     // A node pointed out over the frame by another — the one an action's
     // record acted on, its record hovered — outlined until another is

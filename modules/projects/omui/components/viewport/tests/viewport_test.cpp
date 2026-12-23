@@ -51,6 +51,7 @@ struct Viewer {
     Headless                 h;
     std::vector<std::string> edits;    // what `edited` told: "what item"
     std::vector<std::string> picks;    // what `picked` told
+    std::vector<std::string> hovers;   // what `hovered` told
     int                      changing = 0;
     explicit Viewer(std::string tool = "translate", Value given = yard()) : h([] {
         HeadlessOptions options;
@@ -63,6 +64,7 @@ struct Viewer {
         e.on("edited", [this](const Value& args) { edits.push_back(std::format("{} {}", args.get("what")->as_string(), args.get("item")->as_string())); });
         e.on("picked", [this](const Value& args) { picks.push_back(std::string(args.get("item")->as_string())); });
         e.on("changing", [this](const Value&) { ++changing; });
+        e.on("hovered", [this](const Value& args) { hovers.push_back(std::string(args.get("item")->as_string())); });
         h.mount("main", std::move(e));
         h.step();
     }
@@ -181,6 +183,23 @@ UTest cases{"ui.viewport", [] {
         other.click(*other.view().screen_of(other.at("crate").position));
         v.click(*crate);
         expect(eq(v.pixels(), other.pixels())) << "the same scene, view and choice: the same pixels";
+    };
+
+    "what is under the pointer is told as it changes, the background as nothing"_test = [] {
+        Viewer v;
+        const auto over = [&](Point at) {
+            PointerEvent e;
+            e.kind = PointerKind::move, e.position = at;
+            v.h.step({e});
+        };
+        const Point crate = *v.view().screen_of(v.at("crate").position), ball = *v.view().screen_of(v.at("ball").position);
+        over(crate);
+        over({crate.x + 2, crate.y});
+        expect(v.hovers == std::vector<std::string>{"object.crate"}) << "once while over one";
+        over(ball);
+        over({4, 4});
+        expect(v.hovers == std::vector<std::string>{"object.crate", "object.ball", ""});
+        expect(v.view().props.selected.empty() && v.picks.empty()) << "hovering chooses nothing";
     };
 
     "a drag on a handle is one edit: snapped along its axis, nothing else moves, undone with one Ctrl+Z"_test = [] {

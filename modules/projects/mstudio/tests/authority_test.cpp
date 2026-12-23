@@ -209,6 +209,21 @@ export default definePlugin({
         expect(!afresh.done && afresh.code == "needs-answer") << "the approval was for once: " << afresh.text;
     };
 
+    "a script agreed to is agreed to as it is edited here, not as it is changed outside"_test = [] {
+        const fs::path root = fresh("authority-edited");
+        write_reach(root / "plugins" / "reach");
+        Room room(root);
+        expect(fatal(room.plugins->discover(root / "plugins").empty()));
+        expect(fatal(room.plugins->agree("reach").has_value() && room.plugins->enable("reach").has_value()));
+        mstudio::PluginDesign design(*room.plugins, "reach");
+        agent::SubjectSession editor({&design}, {.actor = {openas::Kind::agent, "helper", {}}, .changes = room.rule.changes});
+        const Reply edited = ask(editor, R"({"op":"plugin.edit","path":"main.ts","find":"const started = raise();","put":"const started = raise();  // tried"})");
+        expect(fatal(edited.done)) << edited.text;
+        expect(room.plugins->agreed("reach")) << "edited in this workbench";
+        std::ofstream(root / "plugins" / "reach" / "main.ts", std::ios::app) << "// from outside\n";
+        expect(!room.plugins->agreed("reach"));
+    };
+
     "how others' work is shown to the person is theirs to set: another's asks them"_test = [] {
         const fs::path root = fresh("authority-settings");
         Room room(root);

@@ -7,6 +7,7 @@ import meng.agent;
 import meng.agent.control;
 import mlibs.hash;
 import mlibs.json;
+import mlibs.log;
 import mcpplibs.os;
 
 namespace mstudio {
@@ -112,6 +113,10 @@ struct PluginDesign::Impl {
                 }
             return changed;
         };
+        // A script this user agreed to run is agreed to as edited here: its author's edits in this workbench keep the
+        // agreement (D-455); a service's program is agreed to again.
+        const PluginEntry* const entry = host->find(name);
+        const bool keeps = entry && entry->manifest.tier == Tier::script && host->agreed(name);
         const std::vector<std::string> changed = write(texts, before);
         if (changed.empty()) return std::string(R"({"changed":[]})");
         if (auto reloaded = host->reload(name); !reloaded) {
@@ -119,6 +124,8 @@ struct PluginDesign::Impl {
             (void)host->reload(name);
             return std::unexpected(std::format("`{}` does not load so: {} (its files are as they were)", name, reloaded.error()));
         }
+        if (keeps)
+            if (const auto kept = host->agree(name); !kept) mlibs::log::log(mlibs::log::Level::warning, "studio.plugin", kept.error(), std::source_location::current());
         std::string said;
         for (const std::string& path : changed) said += std::format("{}{}", said.empty() ? "" : ",", json_text(path));
         return std::format(R"({{"changed":[{}],"reloaded":{}}})", said, json_text(name));

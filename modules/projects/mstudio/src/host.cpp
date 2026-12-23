@@ -95,7 +95,7 @@ openas::Effect most_of(const Manifest& plugin, const std::function<openas::Cap(c
     return most;
 }
 // Who a plugin is where it acts: a program of its name, whatever its manifest says of who wrote it.
-openas::Actor program_of(const Manifest& plugin) { return {openas::Kind::program, plugin.name, {}}; }
+openas::Actor actor_of(const Manifest& plugin) { return {openas::Kind::program, plugin.name, {}}; }
 
 // What a script is answered: `{"data":…}` or `{"error":{"code","text"}}`, its answer waited for a moment where it comes
 // later.
@@ -677,7 +677,7 @@ struct PluginHost::Impl {
                                               [this, copy, serving](std::string_view request) {
                                                   // Answering somebody's request: theirs, through the plugin.
                                                   if (const meng::agent::Request* const asked = serving->request; asked && asked->delegate) {
-                                                      const auto theirs = asked->delegate({.by = openas::short_form(program_of(copy)), .most = most_of(copy, options.author_cap)});
+                                                      const auto theirs = asked->delegate({.by = openas::short_form(actor_of(copy)), .most = most_of(copy, options.author_cap)});
                                                       return answered_to(*theirs, request);
                                                   }
                                                   if (!options.request) return std::string(R"({"error":{"code":"refused","text":"this host answers no plugin's requests"}})");
@@ -704,7 +704,7 @@ struct PluginHost::Impl {
                                         std::format("declares `{}`, beyond its author {}: those of its operations are refused", effect, one.entry.author()),
                                         std::source_location::current());
             one.script = std::make_unique<ScriptSubject>(std::move(subject), manifest.name, std::make_unique<OwnedCatalog>(*catalog), std::move(*script), &one.entry.usage,
-                                                         std::move(authored));
+                                                         std::move(authored), serving);
             // What it kept before a reload, given back; else what the project keeps of it.
             if (one.kept && one.script->script().keeps_state()) {
                 if (auto restored = one.script->script().restore(*one.kept); !restored) {
@@ -814,7 +814,7 @@ struct PluginHost::Impl {
 
 std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects, meng::agent::SessionOptions books) {
     // What it asks unasked is its own: nobody's level, grants or name are its; nothing a person must answer for runs.
-    books.actor = program_of(plugin);
+    books.actor = actor_of(plugin);
     books.acting = {.by = openas::short_form(books.actor), .most = most_of(plugin, {})};
     books.session = nullptr;
     books.role = nullptr;

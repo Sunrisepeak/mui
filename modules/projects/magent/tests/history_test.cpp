@@ -25,6 +25,40 @@ std::filesystem::path fresh(std::string_view name) {
 }  // namespace
 
 UTest cases{"agent.history", [] {
+    "one stretch of a source put anew: there once, or refused saying where; line breaks the text's own"_test = [] {
+        const std::string text = "one\nlet colour = red;\nlet other = red;\nfour\n";
+        const auto once = agent::with_stretch(text, "colour = red", "colour = blue");
+        expect(fatal(once.has_value())) << (once ? "" : once.error());
+        expect(eq(*once, std::string("one\nlet colour = blue;\nlet other = red;\nfour\n")));
+        const auto none = agent::with_stretch(text, "green", "blue");
+        expect(!none && none.error().contains("not in it")) << (none ? *none : none.error());
+        const auto twice = agent::with_stretch(text, "red", "blue");
+        expect(!twice && twice.error().contains("2 times, at lines 2, 3")) << (twice ? *twice : twice.error());
+        const auto told = agent::with_stretch(text, "other = red;\n", "other = blue;\nlet more = 1;\n");
+        expect(fatal(told.has_value())) << (told ? "" : told.error());
+        expect(eq(*told, std::string("one\nlet colour = red;\nlet other = blue;\nlet more = 1;\nfour\n")));
+        expect(!agent::with_stretch(text, "", "x")) << "nothing to find";
+        // A text of CR LF lines keeps them, however the request's lines are broken.
+        const std::string windows = "one\r\ntwo\r\nthree\r\n";
+        for (const std::string_view find : {"one\ntwo", "one\r\ntwo"}) {
+            const auto made = agent::with_stretch(windows, find, "1\n2\n2b");
+            expect(fatal(made.has_value())) << (made ? "" : made.error());
+            expect(eq(*made, std::string("1\r\n2\r\n2b\r\nthree\r\n")));
+        }
+        // Among the changes a request carries: whole texts, a stretch, one taken out; and where each was changed.
+        const Texts now{{"a.ts", text}, {"b.ts", "kept\n"}, {"c.ts", "gone\n"}};
+        const auto carried = mlibs::json::Document::parse(R"({"a.ts":{"find":"colour = red","put":"colour = blue"},"c.ts":null,"d.ts":"new\ntwo\n"})", "texts");
+        expect(fatal(carried.has_value()));
+        const auto changes = agent::read_source_edits(carried->root(), now);
+        expect(fatal(changes.has_value())) << (changes ? "" : changes.error());
+        const Texts after = agent::with_changes(now, *changes);
+        expect(eq(after.at("a.ts"), *once) && eq(after.at("b.ts"), std::string("kept\n")) && !after.contains("c.ts") && eq(after.at("d.ts"), std::string("new\ntwo\n")));
+        expect(eq(agent::changed_lines_json(now, after), std::string(R"({"a.ts":[2,2],"d.ts":[1,2]})"))) << agent::changed_lines_json(now, after);
+        const auto absent = mlibs::json::Document::parse(R"({"e.ts":{"find":"x","put":"y"}})", "texts");
+        const auto refused = agent::read_source_edits(absent->root(), now);
+        expect(!refused && refused.error().contains("`e.ts`") && refused.error().contains("whole text")) << (refused ? "" : refused.error());
+    };
+
     "commits by content: the same texts are no commit; a commit's texts come back; ids, prefixes and `~n` name commits"_test = [] {
         agent::History history(fresh("agent-history-commits"));
         expect(eq(history.head_branch(), std::string("main")) && !history.resolve("HEAD")) << "before the first commit: main, and nothing to name";

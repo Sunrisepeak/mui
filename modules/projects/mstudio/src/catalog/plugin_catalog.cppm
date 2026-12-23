@@ -7,54 +7,56 @@ import meng.agent.control;
 
 // The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
 namespace mstudio::plugin_catalog::carried {
-inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1399\0" "" R"words(the file, inside the plugin's directory (ui/notes.view.xdef.ts)its whole new text; null takes the file out; {"base64": …} where its bytes are no text (a picture)several files at once, path → text (null takes one out; {"base64": …} where the bytes are no text): a catalog and the code that defines it change togetherwhose commits (the one designed on when absent)at most this many (50)what this state of the plugin isletters, digits, - _ . /a branch, a tag, a commita branch, a tag or a commitdrop changes not committedwith a branch: the commit to put it at (what the undo of a merge asks)changes not committed to have there besides, path → text (what an undo puts back)path → the hash its text has now, as an answer gave it; refused as a conflict where one is another by nowa commit: an id, a tag, a branch, or name~na commit (HEAD when absent)a commit (the files now when absent)a branch (or a commit)the commit the texts were made from (the head when the participant left)each source's path to its text: the state made offline, wholethe branch's last word (`edits` when absent)letters, digits, - _ . /a commitplugin.sources lists the files; `props` of a view's file gives its text and the request that writes it; plugin.edit with the new text reloads the plugin (its state kept) and the window shows the view at its next frame; plugin.history.commit keeps it; `undo` puts the bytes back.)words";
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1572\0" "" R"words(the file, inside the plugin's directory (ui/notes.view.xdef.ts)its whole new text; null takes the file out; {"base64": …} where its bytes are no text (a picture)one stretch of the file's text, there exactly once, put anew by `put` (in place of `text`; its line breaks are kept)what stands where `find` wasseveral files at once, path → text or {"find": …, "put": …} (null takes one out; {"base64": …} where the bytes are no text): a catalog and the code that defines it change togetherwhose commits (the one designed on when absent)at most this many (50)what this state of the plugin isletters, digits, - _ . /a branch, a tag, a commita branch, a tag or a commitdrop changes not committedwith a branch: the commit to put it at (what the undo of a merge asks)changes not committed to have there besides, path → text (what an undo puts back)path → the hash its text has now, as an answer gave it; refused as a conflict where one is another by nowa commit: an id, a tag, a branch, or name~na commit (HEAD when absent)a commit (the files now when absent)a branch (or a commit)the commit the texts were made from (the head when the participant left)each source's path to its text: the state made offline, wholethe branch's last word (`edits` when absent)letters, digits, - _ . /a commitplugin.sources lists the files; `props` of a view's file gives its text and the request that writes it; plugin.edit with the new text reloads the plugin (its state kept) and the window shows the view at its next frame; plugin.history.commit keeps it; `undo` puts the bytes back.)words";
 inline constexpr const char* words = words_block + 22;
 }  // namespace mstudio::plugin_catalog::carried
 
 export namespace mstudio::plugin_catalog {
 
-inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_plugin_edit{{
+inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_plugin_edit{{
     {"path", "string", std::string_view{carried::words + 0, 63}, true},
     {"text", "string", std::string_view{carried::words + 63, 100}, true},
-    {"files", "json", std::string_view{carried::words + 163, 158}, true},
+    {"find", "string", std::string_view{carried::words + 163, 116}, true},
+    {"put", "string", std::string_view{carried::words + 279, 28}, true},
+    {"files", "json", std::string_view{carried::words + 307, 187}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history{{
-    {"branch", "string", std::string_view{carried::words + 321, 47}, true},
-    {"limit", "integer", std::string_view{carried::words + 368, 22}, true},
+    {"branch", "string", std::string_view{carried::words + 494, 47}, true},
+    {"limit", "integer", std::string_view{carried::words + 541, 22}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_plugin_history_commit{{
-    {"message", "string", std::string_view{carried::words + 390, 32}, false},
+    {"message", "string", std::string_view{carried::words + 563, 32}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history_branch{{
-    {"name", "string", std::string_view{carried::words + 422, 24}, false},
-    {"at", "string", std::string_view{carried::words + 446, 25}, true},
+    {"name", "string", std::string_view{carried::words + 595, 24}, false},
+    {"at", "string", std::string_view{carried::words + 619, 25}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_plugin_history_switch{{
-    {"to", "string", std::string_view{carried::words + 471, 27}, false},
-    {"force", "bool", std::string_view{carried::words + 498, 26}, true},
-    {"at", "string", std::string_view{carried::words + 524, 70}, true},
-    {"texts", "json", std::string_view{carried::words + 594, 83}, true},
-    {"expects", "json", std::string_view{carried::words + 677, 107}, true},
+    {"to", "string", std::string_view{carried::words + 644, 27}, false},
+    {"force", "bool", std::string_view{carried::words + 671, 26}, true},
+    {"at", "string", std::string_view{carried::words + 697, 70}, true},
+    {"texts", "json", std::string_view{carried::words + 767, 83}, true},
+    {"expects", "json", std::string_view{carried::words + 850, 107}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_plugin_history_revert{{
-    {"to", "string", std::string_view{carried::words + 784, 43}, false},
+    {"to", "string", std::string_view{carried::words + 957, 43}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history_diff{{
-    {"from", "string", std::string_view{carried::words + 827, 27}, true},
-    {"to", "string", std::string_view{carried::words + 854, 36}, true},
+    {"from", "string", std::string_view{carried::words + 1000, 27}, true},
+    {"to", "string", std::string_view{carried::words + 1027, 36}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_plugin_history_merge{{
-    {"from", "string", std::string_view{carried::words + 890, 22}, false},
+    {"from", "string", std::string_view{carried::words + 1063, 22}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_plugin_history_offer{{
-    {"base", "string", std::string_view{carried::words + 912, 72}, false},
-    {"texts", "json", std::string_view{carried::words + 984, 61}, false},
-    {"name", "string", std::string_view{carried::words + 1045, 44}, true},
+    {"base", "string", std::string_view{carried::words + 1085, 72}, false},
+    {"texts", "json", std::string_view{carried::words + 1157, 61}, false},
+    {"name", "string", std::string_view{carried::words + 1218, 44}, true},
     {"message", "string", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_plugin_history_tag{{
-    {"name", "string", std::string_view{carried::words + 1089, 24}, false},
-    {"at", "string", std::string_view{carried::words + 1113, 8}, true},
+    {"name", "string", std::string_view{carried::words + 1262, 24}, false},
+    {"at", "string", std::string_view{carried::words + 1286, 8}, true},
 }};
 inline constexpr std::array<std::string_view, 1> examples_plugin_sources{{
     "{\"op\":\"plugin.sources\"}",
@@ -113,7 +115,7 @@ inline constexpr std::array<std::string_view, 2> steps_change_a_view{{
     "{\"op\":\"plugin.history\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{{
-    {"change-a-view", "Change a plugin's view, see it, keep it or take it back", steps_change_a_view, std::string_view{carried::words + 1121, 278}},
+    {"change-a-view", "Change a plugin's view, see it, keep it or take it back", steps_change_a_view, std::string_view{carried::words + 1294, 278}},
 }};
 inline constexpr meng::agent::control::Guide guide{"A plugin of Meng Studio designed while it runs (`mstudio plugin dev`): its files are its sources — `plugin.sources` lists them, `props` of one gives its text and the request that writes it — and an edit (`plugin.edit`) is put in by reloading the plugin with its state kept, or refused with nothing changed when it does not load. Its history is the design's: `plugin.history.commit` keeps the files as they are, `branch`, `switch`, `revert`, `diff`, `merge` and `tag` as for any design. An agent's edit makes it the plugin's author: its operations do no more than that agent may.", guide_tasks};
 }  // namespace mstudio::plugin_catalog
@@ -121,7 +123,7 @@ inline constexpr meng::agent::control::Guide guide{"A plugin of Meng Studio desi
 // The listing (plugin.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::plugin_catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9392\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9662\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "plugin",
@@ -132,7 +134,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9392\0" "" R"lis
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "plugin.edit", "description": "Writes one of the plugin's files (or several at once) and reloads the plugin, its state kept — or, when it does not load, puts the file back and says why, nothing changed. The editor becomes its author", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "the answer's `undo`: plugin.edit with the text it had", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"plugin.edit","path":"notes.cases.xdef.ts","text":"// …"}],
-     "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "the file, inside the plugin's directory (ui/notes.view.xdef.ts)"}, "text": {"type": "string", "description": "its whole new text; null takes the file out; {\"base64\": …} where its bytes are no text (a picture)"}, "files": {"description": "several files at once, path → text (null takes one out; {\"base64\": …} where the bytes are no text): a catalog and the code that defines it change together"}}, "required": []}},
+     "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "the file, inside the plugin's directory (ui/notes.view.xdef.ts)"}, "text": {"type": "string", "description": "its whole new text; null takes the file out; {\"base64\": …} where its bytes are no text (a picture)"}, "find": {"type": "string", "description": "one stretch of the file's text, there exactly once, put anew by `put` (in place of `text`; its line breaks are kept)"}, "put": {"type": "string", "description": "what stands where `find` was"}, "files": {"description": "several files at once, path → text or {\"find\": …, \"put\": …} (null takes one out; {\"base64\": …} where the bytes are no text): a catalog and the code that defines it change together"}}, "required": []}},
     {"name": "plugin.history", "description": "The plugin's history: the branch designed on, every branch and tag at its commit, a branch's commits newest first (message, who, when), and whether its files have changes not committed", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"plugin.history"}],
      "inputSchema": {"type": "object", "properties": {"branch": {"type": "string", "description": "whose commits (the one designed on when absent)"}, "limit": {"type": "integer", "description": "at most this many (50)"}}, "required": []}},
@@ -174,5 +176,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9392\0" "" R"lis
 }  // namespace mstudio::plugin_catalog::carried
 
 export namespace mstudio::plugin_catalog {
-inline constexpr std::string_view listing{carried::listing + 22, 9392};
+inline constexpr std::string_view listing{carried::listing + 22, 9662};
 }  // namespace mstudio::plugin_catalog

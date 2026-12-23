@@ -145,6 +145,10 @@ UTest cases{"matter.lab", [] {
         std::string columns(told(session, R"({"op":"lab.read","path":"columns.json"})")["text"].text().value_or(""));
         columns.insert(columns.rfind('}'), R"(, "hardness": {"unit": "Mohs", "doc": "how hard it is to scratch", "most": 10})");
         told(session, std::format(R"({{"op":"lab.edit","path":"columns.json","text":{}}})", agent::json_text(columns)));
+        // One stretch of it, the rest not said again: the lines it changed named (a change the world shows nothing of is kept
+        // by none).
+        told(session, R"({"op":"lab.edit","path":"columns.json","find":"how hard it is to scratch","put":"how hard it is to mark"})");
+        expect(std::string(told(session, R"({"op":"lab.read","path":"columns.json"})")["text"].text().value_or("")).contains("how hard it is to mark"));
         const auto property_of = [&](std::string_view address, std::string_view name) {
             const Answered props = told(session, std::format(R"({{"op":"props","subject":"lab","at":"{}"}})", address));
             for (const auto& property : props["properties"].items())
@@ -275,6 +279,7 @@ UTest cases{"matter.lab", [] {
         refused(R"({"op":"lab.material","name":"ash","remove":true})", "materials/");
         refused(R"({"op":"lab.material","name":"wood","properties":{"look":{"color":"brown"}}})", "materials/wood.json /look");
         refused(R"({"op":"lab.edit","path":"materials/Bad Name.json","text":"{}"})", "`path`");
+        refused(R"({"op":"lab.edit","path":"materials/wood.json","find":"no such words","put":"x"})", "not in it");
         refused(R"({"op":"lab.edit","path":"look.json","text":"{\"materials\":{\"wood\":{\"color\":\"#000000\"}}}"})", "its own row");
         refused(R"({"op":"lab.edit","path":"laws.json","text":"[{\"name\": \"burns\""})", "line 1");
         refused(R"({"op":"lab.edit","path":"scene.json","text":"{\"shape\":[24,12],\"filled\":\"air\",\"edits\":[{\"step\":0,\"place\":\"unobtainium\",\"region\":[0,0,1,1]}]}"})", "scene.json /edits/0");

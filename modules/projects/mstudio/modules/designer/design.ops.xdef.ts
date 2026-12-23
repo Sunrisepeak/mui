@@ -67,7 +67,9 @@ export default defineOps({
       summary: "Runs new text as a script, at once, its state kept: the semantic changes it made and how long it took — or its problems, with their lines, and nothing changed. The edit stays until design.commit writes it to the file or design.discard drops it",
       params: [
         { name: "path", type: "string", doc: "a script or a module it imports, as design.sources names it" },
-        { name: "text", type: "string", doc: "its whole new text" },
+        { name: "text", type: "string", doc: "its whole new text", optional: true },
+        { name: "find", type: "string", doc: "in place of `text`: one stretch of it, there exactly once, put anew by `put` (its line breaks are kept)", optional: true },
+        { name: "put", type: "string", doc: "what stands where `find` was", optional: true },
         { name: "say", type: "string", doc: "what the step does, in words: its commit's message, its caption in the film and the replay (what it did, mechanically, when absent)", optional: true },
       ],
       result: "json",

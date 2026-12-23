@@ -674,12 +674,16 @@ float covers(const PaintContext& ctx, const Rect& pill, const Rect& subject, con
     return covered;
 }
 // Where a pill of a size stands beside `subject`: `first`, where it would rather be, then above, below, right or left of
-// it, the first that lies within what is painted on and covers nothing it should not; else the one that covers least.
+// it, then as much farther as it is large, the first that lies within what is painted on and covers nothing it should
+// not; else the one that covers least.
 Rect beside(const PaintContext& ctx, const Rect& subject, Size size, const std::vector<Rect>* taken, std::span<const Rect> avoid, const Rect* first = nullptr) {
     constexpr float gap = 2;
-    const float middle = subject.y + (subject.height - size.height) / 2;
-    const std::array<Rect, 5> sides{first ? *first : Rect{}, within(ctx, subject.x, subject.y - size.height - gap, size), within(ctx, subject.x, subject.bottom() + gap, size),
-                                    within(ctx, subject.right() + gap, middle, size), within(ctx, subject.x - gap - size.width, middle, size)};
+    const float middle = subject.y + (subject.height - size.height) / 2, down = size.height + gap, across = size.width + gap;
+    const std::array<Rect, 9> sides{first ? *first : Rect{},
+                                    within(ctx, subject.x, subject.y - down, size), within(ctx, subject.x, subject.bottom() + gap, size),
+                                    within(ctx, subject.right() + gap, middle, size), within(ctx, subject.x - across, middle, size),
+                                    within(ctx, subject.x, subject.y - 2 * down, size), within(ctx, subject.x, subject.bottom() + gap + down, size),
+                                    within(ctx, subject.right() + gap + across, middle, size), within(ctx, subject.x - 2 * across, middle, size)};
     Rect pill;
     float least = std::numeric_limits<float>::infinity();
     for (const Rect& side : std::span(sides).subspan(first ? 0 : 1)) {

@@ -16,7 +16,7 @@ A word lacks its dot. Someone made of light gives it the only light there is.
 | 8 | [throw](../src/shots/throws.ts) | It bends, and gives the light away. Every sound stops. | Resolve |
 | 9 | [flight](../src/shots/flight.ts) | Up beside the stone, to where it hangs, nearly out. | Held breath |
 | 10 | [light](../src/shots/light.ts) | It lands. The word is alive, and the whole sea with it. | Joy |
-| 11 | [gone](../src/shots/gone.ts) | The one who gave it goes with the wind. | Loss |
-| 12 | [home](../src/shots/home.ts) | The dot stirs; time turns; someone sits beside the light. | Warmth |
+| 11 | [gone](../src/shots/gone.ts) | The one who gave it stands before the word, and goes after the light. | Loss |
+| 12 | [home](../src/shots/home.ts) | The light stirs, and gives back what went into it. It rises to its place; someone sits under it. | Warmth |
 
 One orange, the dot's alone. The rest is night until shot 10, then the word's own colours. The cuts fall on the music's bars (103.5 beats a minute); the only silence is the light's flight.

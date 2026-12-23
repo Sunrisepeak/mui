@@ -598,6 +598,7 @@ namespace meng::agent {
     std::string write;
     std::string starts{…}, moves{…};
     std::string row{…};
+    std::string stretches{…}, splits{…}, removes{…}, closes{…};
   };
   struct TimeMarker {
     std::string name;
@@ -696,6 +697,7 @@ namespace meng::agent {
   struct Filled {
     std::string value, parent, address;
     std::optional<std::int64_t> index;
+    std::string row{…};
   };
   [[nodiscard]] std::expected<std::string, std::string> fill(std::string_view request, const Filled& with);
   [[nodiscard]] std::string operation_of(std::string_view request);

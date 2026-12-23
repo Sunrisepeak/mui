@@ -11,10 +11,19 @@
 // does the same through the actions. Every edit is hanim.timeline's change
 // with its exact inverse, and after each the `edited` event carries the
 // document as it now is.
+//
+// `tracks` is the same drawing and gestures over data alone: rows of spans, markers and where others are, each
+// gesture told as one event for whoever owns the data to carry out.
+//
+//     tracks({.id = "cut", .rows = rows, .spans = spans, .on_moved = move})
 export module omui.ui.timeline;
 
 export import :timeline_editor_contract;
 export import :view;
+// Rows of clips over time as data (`tracks`), and the drawing and gestures it shares with the editor above.
+export import :tracks_contract;
+export import :lanes;
+export import :clips;
 // And the dope sheet (`dope_sheet`): rows of keys over time, chosen alone or by a box, moved together, their times
 // scaled — what an animation's keyframes are edited in.
 export import :dope_sheet_contract;

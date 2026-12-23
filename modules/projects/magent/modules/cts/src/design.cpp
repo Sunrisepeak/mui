@@ -424,11 +424,25 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                          if (!span["write"].is_null()) owns(check, *subject, span["write"].dump(), std::format("`{}`'s length", address));
                                          if (const auto starts = span["starts"]) owns(check, *subject, starts.dump(), std::format("`{}`'s start, its end staying", address));
                                          if (const auto moves = span["moves"]) owns(check, *subject, moves.dump(), std::format("`{}` moved", address));
+                                         for (const std::string_view name : {"stretches", "splits", "removes", "closes"})
+                                             if (const auto further = span[name]) owns(check, *subject, further.dump(), std::format("`{}`'s `{}`", address, name));
                                          if (const auto row = span["row"].text())
                                              check.that(std::ranges::any_of(root["rows"].items(), [&](const auto& one) { return one["address"].text() == *row; }), std::format("`{}`'s row `{}` is one of them", address, *row));
                                      }
                                      for (const auto& row : root["rows"].items())
                                          check.that(std::ranges::contains(walked.addresses, std::string(row["address"].text().value_or(""))), std::format("the row `{}` is a node", row["address"].text().value_or("")));
+                                     // One taken out by its span's request is put back to the byte.
+                                     for (const auto& span : root["spans"].items()) {
+                                         const auto removes = span["removes"];
+                                         if (!removes) continue;
+                                         // The texts, where they are offered (a proxy's are not), and the tree.
+                                         const std::string address = span["address"].text().value_or(""), texts = texts_of(*subject);
+                                         check.that(ask(session, removes.dump()).done, "a span is taken out by its `removes`");
+                                         check.that(!std::ranges::contains(walk(session, subject->name()).addresses, address), std::format("`{}` is no longer a node", address));
+                                         check.that(ask(session, R"({"op":"undo"})").done && texts_of(*subject) == texts, "taken back: the sources byte for byte as they were");
+                                         check.that(std::ranges::contains(walk(session, subject->name()).addresses, address), std::format("`{}` is a node again", address));
+                                         break;
+                                     }
                                  }},
                                 at);
             mlibs::cts::declare({.id = "design.preview.same", .contract = of, .level = Level::exact, .needs = {"preview"}, .body = [&probe](Check& check) {

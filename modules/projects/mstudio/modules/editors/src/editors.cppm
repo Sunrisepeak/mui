@@ -575,14 +575,18 @@ void make_commands(Studio& studio);
 // window's foot (timeline.cpp).
 void show_place(Studio& studio, std::string_view subject, std::string_view place);
 // Several requests as one edit, in order: a transaction where there are more than one, taken back whole where one is
-// refused (views.cpp). The last one's answer, or the refusal's.
-Studio::Reply together(Studio& studio, std::span<const std::string> requests);
+// refused; one not `needed` any more as its turn comes (by its index) is left out (views.cpp). The last one's answer,
+// or the refusal's.
+Studio::Reply together(Studio& studio, std::span<const std::string> requests, const std::function<bool(std::size_t)>& needed = {});
 
 // The structure of a design changed by hand (structure.cpp): the requests its kinds give (`NodeKind`), filled in for
 // what the person has chosen, so every domain's and every plugin's design is added to, taken out of and put in another
 // order the same way.
 struct Structural {
-    std::vector<std::string> remove;  // what is chosen taken out, the last in the design first
+    struct Removal {
+        std::string address, request;
+    };
+    std::vector<Removal> remove;      // what is chosen taken out, the last in the design first
     std::string insert;               // one put into what is chosen, or beside it
     std::string up, down;             // it one place up, or down, among those beside it
     bool duplicate = false;           // what is chosen copied beside itself, or remembered to be pasted

@@ -225,6 +225,14 @@ static UTest cases{"mstudio.part_designer", [] {
         expect(!read(project.document).contains("\"lower\"") && !read(project.document).contains("\"left\"")) << read(project.document);
         expect(window.undo());
         expect(read(project.document) == before) << "byte for byte";
+        // A line of its and a constraint on it chosen with it: each is gone with the point, or before it; one change still.
+        expect(window.studio->ask(R"({"op":"select","subject":"part","at":["plate/steps/1/1","plate/steps/1/5","plate/steps/1/15"]})").done);
+        window.headless.settle();
+        window.headless.key(omui::Key::delete_);
+        window.headless.settle();
+        expect(window.headless.text("workbench.told") == "5 others went with it") << window.headless.text("workbench.told");
+        expect(window.undo());
+        expect(read(project.document) == before) << "byte for byte";
     };
 
     "`mstudio plugin check` passes on the designer as it is in the repository"_test = [] {

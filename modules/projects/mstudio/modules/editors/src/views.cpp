@@ -11,16 +11,18 @@ bool holds(std::string_view node, std::string_view address) {
     return address.starts_with(node) && (address.size() == node.size() || address[node.size()] == '/' || address[node.size()] == '#');
 }
 
-Studio::Reply together(Studio& studio, std::span<const std::string> requests) {
+Studio::Reply together(Studio& studio, std::span<const std::string> requests, const std::function<bool(std::size_t)>& needed) {
     if (requests.empty()) return {.done = true};
     if (requests.size() == 1) return studio.ask(requests.front());
     if (Studio::Reply begun = studio.ask(R"({"op":"begin"})"); !begun.done) return begun;
     Studio::Reply last;
-    for (const std::string& request : requests)
-        if (last = studio.ask(request); !last.done && !last.later) {
-            (void)studio.ask(R"({"op":"discard"})");
-            return last;
-        }
+    for (std::size_t index = 0; index < requests.size(); ++index) {
+        if (needed && !needed(index)) continue;
+        last = studio.ask(requests[index]);
+        if (last.done || last.later) continue;
+        (void)studio.ask(R"({"op":"discard"})");
+        return last;
+    }
     if (Studio::Reply ended = studio.ask(R"({"op":"commit"})"); !ended.done && !ended.later) return ended;
     return last;
 }

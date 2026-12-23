@@ -276,7 +276,7 @@ Structural structure_of(Studio& studio) {
             out.remove.clear();
             break;
         }
-        out.remove.push_back(std::move(request));
+        out.remove.push_back({.address = node.address, .request = std::move(request)});
     }
     // One place up or down: before the one above it, or before the one after the next (an index is a place as it is before
     // the move).
@@ -330,7 +330,10 @@ Studio::Reply restructure(Studio& studio, Structure what) {
     if (what == Structure::remove) {
         if (can.remove.empty()) return refused(selection.empty() ? "nothing" : "stays");
         const std::uint64_t before = studio.changes_seen();
-        const Studio::Reply reply = together(studio, can.remove);
+        std::vector<std::string> requests;
+        for (const Structural::Removal& one : can.remove) requests.push_back(one.request);
+        // One of them that went with another before it (a line with the point it ends on) is gone when its turn comes.
+        const Studio::Reply reply = together(studio, requests, [&](std::size_t index) { return !Tree{.studio = studio, .subject = subject}.way_to(can.remove[index].address).empty(); });
         if (!reply.done) return reply;
         (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[]}})", json(subject)));
         // What stood on what was taken out went with it, as the change told: said, so that nothing goes unseen.

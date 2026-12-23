@@ -30,6 +30,8 @@ static UTest cases{"view.acts_table", [] {
         }
         expect(theme.act("set") != theme.act("insert") && theme.act("insert") != theme.act("remove") && theme.act("select") != theme.act("look"));
         expect(theme.act("undo").reversed);
+        // What the kernel tells as a kind and is not like it: a claim let go is no claim drawn.
+        expect(theme.act("hold", "release").pieces.empty() && !theme.act("hold", "release").hidden && theme.act("run", "begin").hidden);
         expect(theme.travel.trail == "line" && theme.travel.least < theme.travel.most);
     };
 
@@ -43,6 +45,7 @@ static UTest cases{"view.acts_table", [] {
             "document.align.*": {"pieces": [{"draw": "M0 .5 H1"}]},
             "document.align.left": "none",
             "#41": {"hand": "bounce"},
+            "release": {"hand": "nudge"},
             "travel": {"most": 0.3, "trail": "shadow"}})"));
         expect(fatal(put.has_value())) << (put ? std::string() : put.error().front().message);
         const auto draws = [&](const ActMotion& motion) { return motion.pieces.empty() ? motion.hidden ? std::string("nothing") : motion.hand : motion.pieces.front().draw; };
@@ -53,6 +56,7 @@ static UTest cases{"view.acts_table", [] {
         expect(eq(draws(theme.act("move", "document.align.top")), std::string("M0 .5 H1"))) << "the longest family";
         expect(eq(draws(theme.act("move", "document.align.left")), std::string("nothing")));
         expect(eq(draws(theme.act("set", "document.align.left", "agent:ada", "", 41)), std::string("bounce")));
+        expect(eq(draws(theme.act("hold", "release")), std::string("nudge"))) << "a request of the kernel's own";
         expect(eq(draws(theme.act("no-such-kind")), std::string("press"))) << "a kind unknown here: the pointer alone";
         const Theme plain = Theme::light();
         expect(theme.travel.most == 0.3f && theme.travel.trail == "shadow" && theme.travel.least == plain.travel.least && theme.travel.bend == plain.travel.bend);

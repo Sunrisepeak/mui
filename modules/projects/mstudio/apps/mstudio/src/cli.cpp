@@ -106,7 +106,10 @@ int operation(std::string_view op, const meng::agent::Arguments& a, const openas
     if (name == "check") return project_check(a, out, err);
     if (name == "render") return project_render(a, out, err);
     if (name == "open") return open_workbench(a, out, err);
-    if (name == "workbench.film") return workbench_film(a, out, err);
+    if (name == "work.list") return work_list(a, out, err);
+    if (name == "work.cut") return work_cut(a, out, err);
+    if (name == "work.still") return work_still(a, out, err);
+    if (name == "work.film") return work_film(a, out, err);
     if (name == "plugin.new") return plugin_new(a, actor, out, err);
     if (name == "plugin.check") return plugin_check(a, out, err);
     if (name == "plugin.index") return plugin_index(a, out, err);

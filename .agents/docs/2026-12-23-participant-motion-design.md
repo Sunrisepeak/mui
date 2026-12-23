@@ -197,21 +197,21 @@ export default defineActs({
 - **粗剪**：`hanim.timeline` 的导演由动作得到第一版——压缩空闲，给每个动作足够看清的时间，镜头推向改动处。同样的记录与规则得到逐位相同的时间线。
 - **换一种样子再渲染**：主题、语言、分辨率、画幅、工作台的布局与动效表都是渲染的参数，矢量重画，不是放大像素。
 - **接入成片**：影片可以作为 hanim 文档里的画面，与标题、三维镜头和音乐合成。
-- **命令**：`mstudio work list`、`work cut`（粗剪）、`work film`（出片）。工作台里预览任意时刻与影片同一时刻的像素相同。
+- **命令**：`mstudio work list`（做过什么、谁、在哪里）、`work cut`（粗剪）、`work still`（一个时刻的画面）、`work film`（出片）。工作台里预览任意时刻与影片同一时刻的像素相同。
 
 ## 8. 任务
 
-| 编号 | 内容 | 归属 | 依赖 |
-|---|---|---|---|
-| P1 | 动作：种类、起止、改动前后的值、订阅；CTS | `meng.agent:acts` | — |
-| P2 | 走过去、拖尾、提示类配方的姿态 | `hanim.core` | — |
-| P3 | 动效表与读取；求值；叠加层；四级开关 | `omui.view`、`omui.ui.base` | P1、P2 |
-| P4 | 设置、插件的 `contributes.acts`、工程的 `acts@1` | Meng Studio | P3 |
-| P5 | 工作记录：写、起点、核对 | `meng.agent:work`、Meng Studio | P1 |
-| P6 | 由记录出片；指针先到；动画开关与记录无关 | Meng Studio | P3、P5 |
-| P7 | 粗剪与剪辑的求值 | `hanim.timeline`、Meng Studio | P6 |
-| P8 | 工作台里的后期：预览、逐个动作的改写 | Meng Studio | P7 |
-| P9 | One Dot 的幕后片用它做 | 作品 | P7 |
+| 编号 | 内容 | 归属 | 依赖 | 状态 |
+|---|---|---|---|---|
+| P1 | 动作：种类、起止、改动前后的值、订阅；CTS | `meng.agent:acts` | — | 完成 |
+| P2 | 走过去、拖尾、提示类配方的姿态 | `hanim.core` | — | 完成 |
+| P3 | 动效表与读取；求值；叠加层；四级开关 | `omui.view`、`omui.ui.base` | P1、P2 | 完成 |
+| P4 | 设置、插件的 `contributes.acts`、工程的 `acts@1` | Meng Studio | P3 | 测试中 |
+| P5 | 工作记录：写、起点、核对 | `meng.agent:work`、Meng Studio | P1 | 测试中 |
+| P6 | 由记录出片；指针先到；动画开关与记录无关 | Meng Studio | P3、P5 | 已写，待编译 |
+| P7 | 粗剪与剪辑的求值 | `hanim.timeline`、Meng Studio | P6 | 求值完成；粗剪已写，待编译 |
+| P8 | 工作台里的后期：预览、逐个动作的改写 | Meng Studio | P7 | 未开始 |
+| P9 | One Dot 的幕后片用它做 | 作品 | P7 | 未开始 |
 
 ## 9. 验收
 

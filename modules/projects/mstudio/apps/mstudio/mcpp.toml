@@ -33,7 +33,7 @@ kind = "bin"
 main = "src/main.cpp"
 
 [build]
-sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm"]
+sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/work/*.cppm", "src/work/*.cpp"]
 
 [dependencies]
 # The tool kernel (T0): the subject `mstudio`, its command line and MCP entries.
@@ -53,8 +53,15 @@ meng.cli         = { path = "../../../meng/tools/cli" }
 "sunrisepeak.hanim.document" = { path = "../../../hanim/modules/document" }
 meng.audio       = { path = "../../../meng/kernel/audio" }
 meng.video       = { path = "../../../meng/kernel/video" }
+# mstudio work: recorded work played again in a window without a screen (src/work), cut by the timeline, drawn, encoded.
+"meng.video.webm" = { path = "../../../meng/kernel/video/webm" }
+omui.host.headless = { path = "../../../omui/host/headless" }
+omui.view        = { path = "../../../omui/view", features = ["film"] }
+sunrisepeak.hanim = { path = "../../../hanim", features = ["timeline"] }
+mrender.raster   = { path = "../../../mrender/raster" }
+mlibs.image      = { path = "../../../../base/image" }
 "mlibs.xdef.tool" = { path = "../../../../base/xdef/tool" }  # the project a file is in
-mlibs.xdef       = { path = "../../../../base/xdef" }  # a list of requests' format checked (workbench film)
+mlibs.xdef       = { path = "../../../../base/xdef" }
 # mstudio open: a project opened (its domains, plugins, layout) in the workbench's window, the application omui runs.
 mstudio.editors  = { path = "../../modules/editors" }
 mstudio.project  = { path = "../../modules/project", features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers"] }
@@ -87,7 +94,6 @@ omui.ui.canvas  = { path = "../../../omui/components/canvas", features = ["desig
 mstudio.vector  = { path = "../../modules/vector" }
 mstudio.part    = { path = "../../modules/part" }
 # acceptance_test: the workbench's window headless, over hanim's documents (the design 2026-12-20 §20).
-omui.host.headless = { path = "../../../omui/host/headless" }
 omui.agent     = { path = "../../../omui/agent" }  # item 14: two agents over the window's endpoint
 omui.ui.manipulate = { path = "../../../omui/components/manipulate" }  # DS5: a stroke over the skeleton designer's brush
 omui.accessibility = { path = "../../../omui/accessibility" }  # ED10: the window as a screen reader reads it

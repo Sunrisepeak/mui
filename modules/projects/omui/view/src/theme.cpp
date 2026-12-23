@@ -695,6 +695,9 @@ std::map<std::string, ActMotion, std::less<>> default_acts() {
     out["ask"] = motion("bob", {});
     out["refuse"] = motion("shake", Pieces{{.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 1.6, .color = "danger"}});
     out["say"] = motion("", {});
+    // The kernel's own requests that are not what their kind looks like: what is let go is gone to, its frame goes by itself.
+    out["release"] = out["leave"] = motion("", {});
+    out["begin"] = out["discard"] = ActMotion{.hidden = true, .hand = {}, .pieces = {}, .reversed = false, .sound = {}};
     return out;
 }
 
@@ -817,7 +820,7 @@ std::expected<void, std::vector<ActsProblem>> put_acts(Theme& theme, const Value
         // A kind, or an operation or a family of them; for anyone, a role or a participant. Or one act, by its number.
         const std::string_view of = std::string_view(name).substr(0, name.find_first_of(":@"));
         const bool alone = name.size() > 1 && name.starts_with('#') && std::ranges::all_of(name.substr(1), [](char digit) { return digit >= '0' && digit <= '9'; });
-        if (!alone && !of.contains('.') && !meng::agent::parse_act_kind(of))
+        if (!alone && !of.contains('.') && !meng::agent::parse_act_kind(of) && !meng::agent::session_request(of))
             reader.wrong("/" + name, std::format("`{}` is no kind of act", of), std::format("{}; or an operation (`align.run`, `align.*`)", ActsReader::listed(meng::agent::act_kind_names())));
         read.emplace_back(name, reader.motion(value, "/" + name));
     }

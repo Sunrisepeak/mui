@@ -2067,6 +2067,7 @@ namespace hanim::timeline {
     double move = 0.6;
     double idle = 1;
     double pause = 0.3;
+    double fade = 0.16;
     std::string appear = "settle_in";
     std::string vanish = "fade_out";
     std::string retext = "morph";
@@ -2080,6 +2081,18 @@ namespace hanim::timeline {
   [[nodiscard]] Timeline first_cut(std::span<const Happening> happenings, double length, std::int32_t width, std::int32_t height, const Direction& rules = {…});
   [[nodiscard]] std::optional<Flicks> record_time(const Timeline& cut, Flicks film);
   [[nodiscard]] std::optional<Flicks> film_time(const Timeline& cut, Flicks record);
+  struct Moment {
+    std::optional<Flicks> record;
+    double speed = 1;
+    double x = 0, y = 0;
+    double zoom = 1;
+    std::string_view words;
+    double words_level = 0;
+    std::string_view who;
+    std::optional<std::string_view> source;
+  };
+  [[nodiscard]] Moment moment_at(const Timeline& cut, Flicks film);
+  [[nodiscard]] Region framed(const Moment& moment, double width, double height);
   [[nodiscard]] std::expected<Direction, std::vector<mlibs::json::Problem>> read_direction(std::string_view text, std::string_view file);
 }
 == hanim.timeline:edit

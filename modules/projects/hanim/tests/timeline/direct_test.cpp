@@ -147,7 +147,12 @@ UTest cases{"timeline.direct", [] {
         mlibs::testing::Hash hash;
         hash.text(first);
         std::println("    timeline.direct {:016x}", hash.value());
-        expect(eq(hash.value(), std::uint64_t{0x64d6274d4172a078})) << "the same on every platform (GCC, LLVM and wasm)";
+        expect(eq(hash.value(), std::uint64_t{0xdde37ac81c80a308})) << "the same on every platform (GCC, LLVM and wasm)";
+        tl::Direction abrupt;
+        abrupt.fade = 0;
+        mlibs::testing::Hash unfaded;
+        unfaded.text(tl::write_timeline(tl::direct(beats, 1280, 800, abrupt)));
+        expect(eq(unfaded.value(), std::uint64_t{0x64d6274d4172a078})) << "the fade is all the captions' coming and going adds";
         expect(tl::direct({}, 1280, 800).duration() == 0) << "no beats, no show";
     };
 
@@ -250,6 +255,31 @@ UTest first_cuts{"timeline.first_cut", [] {
             << std::format("{}", frames(cut, work[1].length));
     };
 
+    "a moment of a cut, in any order: the record, the camera, the words and how much they are there, who"_test = [] {
+        const tl::Timeline cut = tl::first_cut(record(), 20, 1280, 800);
+        const auto at = [&](std::int64_t frame) { return tl::moment_at(cut, cut.rate.frame_time(frame)); };
+        const tl::Moment shown = at(48);
+        expect(shown.record == std::optional(moment(2.5)) && shown.speed == 1 && shown.who == "agent:ada, person:ana" && !shown.source);
+        expect(shown.words == "Make the title blue" && shown.words_level == 1);
+        expect(eq(shown.zoom, 3.0) && std::abs(shown.x - 1280.0 / 6) < 1e-9 && std::abs(shown.y - 800.0 / 6) < 1e-9);
+        expect(at(18).words_level == 0 && at(23).words_level > 0 && at(23).words_level < 1 && at(80).words_level < 1) << "they come and go in 0.16 s";
+        const tl::Moment idle = at(0);
+        expect(idle.who.empty() && idle.words.empty() && idle.words_level == 0 && idle.speed > 6 && idle.record == std::optional(moment(0)));
+        for (const tl::Moment& outside : {tl::moment_at(cut, -1), tl::moment_at(cut, cut.duration())})
+            expect(!outside.record && outside.words.empty() && outside.x == 640 && outside.y == 400 && outside.zoom == 1);
+        expect(at(48).record == shown.record && at(48).zoom == shown.zoom) << "asked again, after others";
+        const tl::Region near = tl::framed(shown, 1280, 800);
+        expect(near.x == 0 && near.y == 0 && std::abs(near.width - 1280.0 / 3) < 1e-9 && std::abs(near.height - 800.0 / 3) < 1e-9) << "kept inside the frame";
+        const tl::Region whole = tl::framed(tl::moment_at(cut, -1), 1280, 800);
+        expect(whole.x == 0 && whole.y == 0 && whole.width == 1280 && whole.height == 800);
+    };
+
+    "a design's show names what each moment shows"_test = [] {
+        const tl::Timeline show = tl::direct(history(), 1280, 800);
+        const tl::Moment first = tl::moment_at(show, 0);
+        expect(first.source == std::optional<std::string_view>("design:site#1") && !first.record && first.who.empty() && first.words == "A page begins");
+    };
+
     "with nothing done, the record with its long stretches pressed; with no record, nothing"_test = [] {
         const tl::Timeline nothing = tl::first_cut({}, 10, 1280, 800);
         expect(tl::check(nothing).empty() && nothing.duration() == nothing.rate.frame_time(18));
@@ -260,6 +290,8 @@ UTest first_cuts{"timeline.first_cut", [] {
         expect(tl::first_cut({}, 10, 1280, 800, rules).duration() == nothing.rate.frame_time(600)) << "nothing is long under a longer `idle`";
         const auto read = tl::read_direction(R"({"$format":"direction@1","direction":{"idle":2,"pause":0.5}})", "cut.direction.xdef.json");
         expect(read && read->idle == 2 && read->pause == 0.5);
+        const auto still = tl::read_direction(R"({"$format":"direction@1","direction":{"fade":0}})", "cut.direction.xdef.json");
+        expect(still && tl::first_cut(record(), 20, 1280, 800, *still).tracks[2].clips[0].fade.in == 0) << "no fade: the words there at once";
     };
 
     "a pure function: the same happenings and rules, the same cut to the bit — written, read back and written again"_test = [] {
@@ -274,6 +306,6 @@ UTest first_cuts{"timeline.first_cut", [] {
         mlibs::testing::Hash hash;
         hash.text(first);
         std::println("    timeline.first_cut {:016x}", hash.value());
-        expect(eq(hash.value(), std::uint64_t{0x6118ff8fb364a1c7})) << "the same on every platform (GCC, LLVM and wasm)";
+        expect(eq(hash.value(), std::uint64_t{0x0d1bc90736b7d618})) << "the same on every platform (GCC, LLVM and wasm)";
     };
 }};

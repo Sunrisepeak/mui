@@ -95,6 +95,12 @@ std::int64_t frames_of(double seconds, Rate rate) {
     return std::max<std::int64_t>(1, static_cast<std::int64_t>(std::round(frames)));
 }
 
+// A caption over [at, at + length): its words come and go in `fade`.
+Clip caption(std::string words, Flicks at, Flicks length, const Direction& rules) {
+    const Flicks turn = rules.fade > 0 ? std::min(rules.rate.frame_time(frames_of(rules.fade, rules.rate)), length / 2) : 0;
+    return {.name = std::move(words), .source = "caption", .at = at, .length = length, .fade = {.in = turn, .out = turn}};
+}
+
 // The frames it takes to read `count` characters.
 std::int64_t reading(std::size_t count, const Direction& rules) {
     return frames_of(std::max(rules.glance, static_cast<double>(count) / rules.reading), rules.rate);
@@ -158,7 +164,7 @@ void sound(Timeline& show, std::span<const Place> places, std::span<const std::i
 bool Direction::operator==(const Direction& other) const {
     return rate == other.rate && shortest == other.shortest && longest == other.longest && full == other.full && still == other.still &&
            reading == other.reading && glance == other.glance && near == other.near && fill == other.fill && deepest == other.deepest &&
-           stay == other.stay && move == other.move && idle == other.idle && pause == other.pause && appear == other.appear &&
+           stay == other.stay && move == other.move && idle == other.idle && pause == other.pause && fade == other.fade && appear == other.appear &&
            vanish == other.vanish && retext == other.retext && relocate == other.relocate && otherwise == other.otherwise && score == other.score &&
            cue == other.cue;
 }
@@ -235,7 +241,7 @@ Timeline direct(std::span<const Beat> beats, std::int32_t width, std::int32_t he
     for (std::size_t index = 0; index < groups.size(); ++index) {
         if (words[index].empty()) continue;
         const std::int64_t from = starts[groups[index].first], to = starts[groups[index].last + 1];
-        captions.clips.push_back({.name = words[index], .source = "caption", .at = rules.rate.frame_time(from), .length = rules.rate.frame_time(to - from)});
+        captions.clips.push_back(caption(words[index], rules.rate.frame_time(from), rules.rate.frame_time(to - from), rules));
     }
 
     show.tracks.push_back(std::move(states));
@@ -379,8 +385,7 @@ Timeline first_cut(std::span<const Happening> happenings, double length, std::in
         places.push_back(place);
         starts.push_back(first), frames.push_back(work.frames - first);
         if (!shot.words.empty())
-            captions.clips.push_back(
-                {.name = shot.words, .source = "caption", .at = rules.rate.frame_time(first), .length = rules.rate.frame_time(work.frames - first)});
+            captions.clips.push_back(caption(shot.words, rules.rate.frame_time(first), rules.rate.frame_time(work.frames - first), rules));
         cut.markers.push_back({rules.rate.frame_time(first), std::format("beat {}", index + 1)});
     }
     work.pass("idle", reached, record_end);
@@ -405,13 +410,21 @@ Flicks covered_by(const Clip& clip) { return std::max<Flicks>(1, std::llround(st
 // Where in the record it is at `film`: a slow clip's last flicks do not round past its stretch.
 Flicks shown_at(const Clip& clip, Flicks film) { return std::min(clip.source_at(film), clip.in + covered_by(clip) - 1); }
 
+// The clip of the track so named that covers `film` (a track's clips are by `at`, none overlapping).
+const Clip* clip_at(const Timeline& cut, std::string_view track, Flicks film) {
+    const auto found = std::ranges::find(cut.tracks, track, &Track::name);
+    if (found == cut.tracks.end()) return nullptr;
+    const auto after = std::ranges::upper_bound(found->clips, film, std::ranges::less{}, &Clip::at);
+    if (after == found->clips.begin() || !std::prev(after)->covers(film)) return nullptr;
+    return &*std::prev(after);
+}
+
 }  // namespace
 
 std::optional<Flicks> record_time(const Timeline& cut, Flicks film) {
-    if (const Track* work = work_of(cut))
-        for (const Clip& clip : work->clips)
-            if (clip.speed > 0 && clip.covers(film)) return shown_at(clip, film);
-    return std::nullopt;
+    const Clip* const clip = clip_at(cut, "work", film);
+    if (!clip || clip->speed <= 0) return std::nullopt;
+    return shown_at(*clip, film);
 }
 
 std::optional<Flicks> film_time(const Timeline& cut, Flicks record) {
@@ -431,13 +444,38 @@ std::optional<Flicks> film_time(const Timeline& cut, Flicks record) {
     return std::nullopt;
 }
 
+Moment moment_at(const Timeline& cut, Flicks film) {
+    Moment moment{.record = record_time(cut, film), .x = cut.width / 2.0, .y = cut.height / 2.0};
+    if (const Clip* const work = clip_at(cut, "work", film)) {
+        moment.speed = work->speed;
+        if (work->name != "idle") moment.who = work->name;
+    }
+    if (const Clip* const camera = clip_at(cut, "camera", film)) {
+        moment.x = camera->value("x", film, moment.x);
+        moment.y = camera->value("y", film, moment.y);
+        moment.zoom = camera->value("zoom", film, moment.zoom);
+    }
+    if (const Clip* const words = clip_at(cut, "captions", film)) {
+        moment.words = words->name;
+        moment.words_level = words->level_at(film);
+    }
+    if (const Clip* const state = clip_at(cut, "states", film)) moment.source = state->source;
+    return moment;
+}
+
+Region framed(const Moment& moment, double width, double height) {
+    const double zoom = std::max(1.0, moment.zoom);
+    const double across = width / zoom, down = height / zoom;
+    return {std::clamp(moment.x - across / 2, 0.0, width - across), std::clamp(moment.y - down / 2, 0.0, height - down), across, down, 1};
+}
+
 namespace {
 
 using mlibs::json::Node;
 
-constexpr std::array<std::string_view, 22> direction_keys{"rate",  "shortest", "longest", "full",   "still",  "reading",  "glance",   "near",      "fill",
+constexpr std::array<std::string_view, 23> direction_keys{"rate",  "shortest", "longest", "full",   "still",  "reading",  "glance",   "near",      "fill",
                                                           "deepest", "stay",   "move",    "appear", "vanish", "retext",   "relocate", "otherwise", "score",
-                                                          "cue",     "idle",     "pause",  "doc"};
+                                                          "cue",     "idle",     "pause",  "fade",   "doc"};
 
 }  // namespace
 
@@ -485,6 +523,7 @@ std::expected<Direction, std::vector<mlibs::json::Problem>> read_direction(std::
     number("move", rules.move, {0.0, more}, "seconds the camera takes to a new place");
     number("idle", rules.idle, {0.0, more}, "seconds of a record with nothing happening above which a stretch is pressed");
     number("pause", rules.pause, {1.0 / 120, more}, "seconds a pressed stretch takes");
+    number("fade", rules.fade, {0.0, more}, "seconds a caption's words take to come and to go");
     if (rules.longest < rules.shortest)
         read.say(rules_node["longest"] ? rules_node["longest"] : rules_node, std::format("`longest` ({}) is shorter than `shortest` ({})", rules.longest, rules.shortest));
     for (const auto& [key, into] : {std::pair<std::string_view, std::string*>{"appear", &rules.appear},

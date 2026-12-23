@@ -28,6 +28,9 @@
 // long enough to see the last one and to read the shot's words — slower than the record where the work went faster
 // than that. Wherever nothing happens for longer than `idle`, the stretch takes `pause`. `record_time` and
 // `film_time` are the two ways through the track.
+//
+// Whoever draws a cut — a design's film, a show, a film of recorded work — reads it one way: `moment_at` says what it
+// shows at a moment of the film, and `framed` the part of the frame the camera has then.
 export module hanim.timeline:direct;
 
 import std;
@@ -82,6 +85,7 @@ struct Direction {
     double      move = 0.6;           // seconds the camera takes to a new place (within its beat)
     double      idle = 1;             // of a record: a stretch longer than this with nothing happening
     double      pause = 0.3;          // takes this in the film
+    double      fade = 0.16;          // seconds a caption's words take to come, and to go
     std::string appear = "settle_in";  // the transition into a beat that added nodes,
     std::string vanish = "fade_out";   // that removed some,
     std::string retext = "morph";      // that changed words,
@@ -112,6 +116,26 @@ struct Direction {
 // a moment cut out. Monotone inverses of each other as far as whole flicks allow: `film_time(record_time(f)) == f`
 // where the film is not slower than the record, `record_time(film_time(r)) == r` where it is not faster.
 [[nodiscard]] std::optional<Flicks> film_time(const Timeline& cut, Flicks record);
+
+// What a cut (or a show) shows at a moment of its film.
+struct Moment {
+    std::optional<Flicks>           record;            // of `work`; none where it shows no record
+    double                          speed = 1;         // … record seconds a film second there
+    double                          x = 0, y = 0;      // the camera: the frame's point at the picture's centre
+    double                          zoom = 1;          // … and how near (1: the whole frame)
+    std::string_view                words;             // the caption's ("": none)
+    double                          words_level = 0;   // how much they are there, 0 … 1
+    std::string_view                who;               // of `work`: who acted ("": nobody, or no such track)
+    std::optional<std::string_view> source;            // of `states`: what a design's show shows
+};
+
+// The moment at `film`, from the tracks `work`, `states`, `camera` and `captions`, each where it has a clip then; no
+// camera, the middle of the frame, whole. Pure, any moment in any order, nothing allocated; what it names is the cut's.
+[[nodiscard]] Moment moment_at(const Timeline& cut, Flicks film);
+
+// The part of a `width` × `height` frame the camera shows at a moment: that of the frame, `zoom` times smaller each
+// way, about (x, y), kept inside the frame.
+[[nodiscard]] Region framed(const Moment& moment, double width, double height);
 
 // The rules a show states, as data: `{ "$format": "direction@1", "direction": { … } }` with any of Direction's keys
 // (`rate` frames a second, the rest numbers of seconds, shares or recipe names); a key absent keeps its default.

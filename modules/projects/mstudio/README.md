@@ -56,7 +56,7 @@ Every source file is code or data. `src/` holds what runs, `assets/` material wi
 
 One protocol (`meng.agent`) serves a person's window, an agent's session and a command line: each request is decided, kept on record, and an edit answers its `undo`. Its subjects: `design` ([operations](modules/designer/design.ops.xdef.ts)) in an application with the designer linked; `mstudio` ([operations](apps/mstudio/mstudio.ops.xdef.ts)), the command, where `describe` and `find` say what there is and `mstudio agent design.sources <app>` reaches a running application; in the workbench `workbench` ([operations](workbench.ops.xdef.ts)), `replay` ([operations](replay.ops.xdef.ts)) and each domain's own; `plugin` ([operations](plugin.ops.xdef.ts)) while a plugin is written.
 
-Levels, roles and grants, plugins an agent wrote, sharing with another machine, the chained book of facts and the record of the work: [docs/design.md](docs/design.md).
+Levels, roles and grants, plugins an agent wrote, sharing with another machine and the chained book of facts: [docs/design.md](docs/design.md). The record of the work, and films made of it: [docs/work-films.md](docs/work-films.md).
 
 ## Packages
 

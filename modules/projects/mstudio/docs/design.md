@@ -100,7 +100,7 @@ The window shows the level and how many requests wait for the person in a status
 
 A window's session is recorded as it goes, in `.mstudio/work/<when>.requests.jsonl` (requests@1, `meng.agent:work`): each request that changed something, when and by whom, the hashes of the files it left changed, and a file's text before its first change. Asked again on a copy of the project, the same requests leave the same files, or the step that does not is named. How the work was shown is a person's view and no step of it (the settings `participants.*`); a person's own pointer is in it once they turn that on (`Opening::record_pointer`; `record` turns recording off).
 
-`mstudio work` plays it again: `list` says what is on record, `cut` makes a first cut (a timeline@1: which stretches, how fast, the camera, the intents as captions), `still` draws a moment of a cut and `film` the whole. The picture is a function of the record, the cut and the look, so a session worked with every motion off gives the film of one worked with them on. Each act is told to the window before it is done: its pointer has come as the thing changes.
+`mstudio work` plays it again: `list` says what is on record, `cut` makes a first cut (a timeline@1: which stretches, how fast, the camera, the intents as captions), `still` draws a moment of a cut and `film` the whole. The picture is a function of the record, the cut and the look, so a session worked with every motion off gives the film of one worked with them on. Each act is told to the window before it is done: its pointer has come as the thing changes. How to make one: [work-films.md](work-films.md).
 
 ## Domains built in
 

@@ -187,6 +187,10 @@ struct Recorder::State {
         // What changed nothing is no step of it: a request refused or waiting, a pure reading.
         if (act.kind == ActKind::refuse || act.kind == ActKind::ask || act.kind == ActKind::look) return;
         if (act.kind == ActKind::point && act.actor.starts_with("person") && !options.persons_pointer) return;
+        if (options.view) {
+            const Act* undone = act.undoes ? acts->of_batch(act.undoes) : nullptr;
+            if (options.view(act) || (undone && options.view(*undone))) return;
+        }
         const FileStates changed = reading ? FileStates{} : changes();
         last = std::max(last, act.ended);
         std::string written = std::format("{{\"at\":{:.3f},\"as\":{},\"request\":{}", last, mlibs::json::quote(act.actor), act.request);

@@ -716,13 +716,20 @@ static UTest cases{"designer", [] {
         const auto [again, refilmed] = invoke("design.film", Value{}.set("fps", 10).set("seconds", 0.3));
         expect(eq(again, 0)) << refilmed.json();
         expect(refilmed.get("steps")->as_int() == 2 && refilmed.get("frames")->as_int() == 13) << "0.3 s and 1 s at 10 a second: " << refilmed.json();
-        expect(fatal(StubTwin::cameras.size() == 10)) << "the last shot's frames through the camera";
+        expect(fatal(StubTwin::cameras.size() == 9)) << "the last shot's frames through the camera, its first still the whole window";
         const Rect first_move = StubTwin::cameras.front(), landed = StubTwin::cameras.back();
-        // Where it lands: the node as the person's window lays it out (the same design), with 16 px around it.
-        const Rect node = h.runtime().drawn_bounds(h.runtime().find("side/hello"));
-        expect(std::abs(landed.x - (node.x - 16)) < 0.5f && std::abs(landed.y - (node.y - 16)) < 0.5f && std::abs(landed.width - (node.width + 32)) < 0.5f &&
-               std::abs(landed.height - (node.height + 32)) < 0.5f)
-            << "on the node, with its margin: " << landed.width << "x" << landed.height;
+        // Where it lands: on what the node draws in the person's window (the same design), with 16 px around it — the
+        // window's shape, inside the window, as near as that fits. The text is stretched over its column: its words
+        // are approached, not its box.
+        const Rect node = h.runtime().ink_bounds(h.runtime().find("side/hello"));
+        expect(h.runtime().drawn_bounds(h.runtime().find("side/hello")).width > 319 && node.width < 160) << "stretched, its words narrow: " << node.width;
+        expect(std::abs(landed.width / landed.height - 320.0f / 240.0f) < 0.01f) << "the window's shape: " << landed.width << "x" << landed.height;
+        expect(landed.x > -0.01f && landed.y > -0.01f && landed.x + landed.width < 320.01f && landed.y + landed.height < 240.01f) << "never past the window";
+        expect(landed.x <= std::max(0.0f, node.x) + 0.5f && landed.y <= std::max(0.0f, node.y) + 0.5f && landed.x + landed.width >= node.x + node.width - 0.5f &&
+               landed.y + landed.height >= node.y + node.height - 0.5f)
+            << "the node in it";
+        expect(std::abs(landed.width - (node.width + 32)) < 0.5f || std::abs(landed.height - (node.height + 32)) < 0.5f)
+            << "as near as the node with its margin fits: " << landed.width << "x" << landed.height << " on " << node.width << "x" << node.height;
         expect(first_move.height < 240 && first_move.height > landed.height) << "moving from the whole window toward it, eased";
         expect(std::abs(StubTwin::cameras[6].width - landed.width) < 0.01f) << "arrived after 0.6 s, then still";
         const std::string kept = file_text(script_file);

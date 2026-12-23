@@ -53,6 +53,9 @@ struct RecordOptions {
     // The host calls `look` when another program changes a file (its watch says so). Else each act that may write
     // looks first.
     bool watched = false;
+    // Which requests are a person's view of the work and no work (whether its motions are shown, their pace): no step of
+    // the record, and the `undo` of one is none either.
+    std::function<bool(const Act& act)> view;
 };
 
 // Follows a book of acts and writes the record as they end. It holds nothing back and animates nothing.

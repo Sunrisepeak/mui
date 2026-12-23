@@ -81,6 +81,9 @@ public:
     // rectangles before they became rows (for the repaint overlay and devtools).
     [[nodiscard]] bool full() const noexcept { return full_; }
     [[nodiscard]] std::span<const Rect> rects() const noexcept { return rects_; }
+    // After an update: the device bounds of what `node` and the nodes in it drew in that list, clipped as they are
+    // drawn, every time it is drawn (empty: nothing).
+    [[nodiscard]] Rect drawn(std::uint32_t node) const noexcept;
 
     // Bands closer than this many rows are merged (one pass over the list
     // costs more than drawing a few extra rows).

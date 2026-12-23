@@ -65,6 +65,81 @@ std::vector<mstudio::Domain> every_domain() {
 }  // namespace
 
 UTest cases{"mstudio.project", [] {
+    "a window's session is recorded as it goes, and plays again on a copy to the same files"_test = [] {
+        const auto begun = [](std::string_view name) {
+            const auto directory = temp_dir() / std::string(name);
+            std::filesystem::remove_all(directory);
+            std::filesystem::create_directories(directory);
+            expect(fatal(mcpplibs::os::fs::write_atomic(directory / "bounce.animation.xdef.json", bounce).has_value()));
+            return directory;
+        };
+        const auto directory = begun("project-recorded");
+        // Settings of how participants are shown, as whoever draws them would declare.
+        mstudio::Domain shown{.manifest = mstudio::domain_manifest("participants"), .make = [](const std::filesystem::path&) { return std::make_unique<mstudio::Plugin>(); }};
+        shown.manifest.role = mstudio::Role::service;
+        shown.manifest.design.clear();
+        shown.manifest.settings = {{"shown", "text", "\"full\""}};
+        auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation(), shown}});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        mstudio::Project& project = **opened;
+        std::filesystem::path record;
+        std::map<std::string, std::string> left;
+        {
+            omui::Headless headless{omui::HeadlessOptions{}};
+            expect(project.record().empty()) << "not before a window shows it";
+            project.attach(headless.runtime());
+            record = project.record();
+            expect(fatal(!record.empty()));
+            headless.settle();
+            expect(project.studio().ask(R"({"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#2266ff"})").done);
+            const auto& books = project.workbench().governance();
+            meng::agent::SubjectSession helper(project.studio().subjects(), {.actor = {openas::Kind::agent, "helper", {}}, .facts = books.facts, .changes = books.changes, .claims = books.claims,
+                                                                             .clock = books.clock, .acts = books.acts});
+            helper.request(R"({"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#aa00ff"})", [](std::string_view) {});
+            helper.request(R"({"op":"tree","subject":"document"})", [](std::string_view) {});  // a reading: no step of it
+            const auto viewed = project.studio().ask(R"({"op":"workbench.settings.set","name":"participants.shown","value":"off"})");
+            expect(viewed.done) << viewed.text;  // how the work is shown: no step of it
+            expect(project.studio().ask(R"({"op":"undo"})").done);  // nor is its undo
+            left = project.history().sources()->texts();
+            project.detach(headless.runtime());
+            expect(project.record().empty()) << "closed";
+        }
+        const auto written = meng::agent::read_requests(read(record), "record");
+        expect(fatal(written.has_value())) << (written ? "" : written.error());
+        std::vector<std::string> steps;
+        for (const meng::agent::Requested& step : written->requests) steps.push_back(std::format("{} {}", openas::short_form(step.by), step.op));
+        expect(steps == std::vector<std::string>{"person:you document.set", "agent:helper document.set"}) << std::format("{}", steps);
+
+        const auto copy = begun("project-replayed");
+        auto again = mstudio::Project::open({.directory = copy, .domains = {mstudio::animation()}, .record = false});
+        expect(fatal(again.has_value())) << (again ? "" : again.error());
+        meng::agent::Sources& sources = *(*again)->history().sources();
+        std::map<std::string, std::unique_ptr<meng::agent::SubjectSession>> sessions;
+        const auto played = meng::agent::replayed(
+            *written, record.parent_path() / "objects",
+            {.put = [&](const meng::agent::FilesPut& files) -> std::expected<void, std::string> {
+                 auto texts = sources.texts();
+                 for (const auto& [path, content] : files) {
+                     if (content) texts.insert_or_assign(path, *content);
+                     else texts.erase(path);
+                 }
+                 const auto applied = sources.apply(texts, meng::agent::Sources::Reason::edit);
+                 if (!applied) return std::unexpected(applied.error());
+                 return {};
+             },
+             .texts = [&] { return sources.texts(); },
+             .ask = [&](const meng::agent::Requested& step) -> std::expected<void, std::string> {
+                 auto& session = sessions[openas::short_form(step.by)];
+                 if (!session) session = std::make_unique<meng::agent::SubjectSession>((*again)->studio().subjects(), meng::agent::SessionOptions{.actor = step.by});
+                 std::string said;
+                 session->request(step.request, [&](std::string_view answer) { said += answer; });
+                 if (said.contains("\"exitCode\":0")) return {};
+                 return std::unexpected(said);
+             }});
+        expect(played.has_value()) << (played ? "" : std::format("step {} `{}`: {}", played.error().step, played.error().file, played.error().why));
+        expect(sources.texts() == left);
+    };
+
     "a file another program saves is read at the window's next frame, the document as saved and not half of it"_test = [] {
         {
             const auto watcher = mcpplibs::os::fs::watcher::open();

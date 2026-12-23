@@ -211,6 +211,24 @@ std::expected<EngineFrame, std::string> Stage::frame(Engine& engine, PlaybackRef
     return *frame;
 }
 
+mrender::Paint picture_paint(mrender::ImageRef image, int width, int height, Vec2 box) {
+    const double scale = std::max(box.x / std::max(width, 1), box.y / std::max(height, 1));
+    mrender::Paint paint;
+    paint.kind = mrender::Paint::Kind::image;
+    paint.color = {1, 1, 1, 1};
+    paint.image = image;
+    paint.image_transform = mlibs::geom::Affine::translate(static_cast<float>(-width * scale / 2), static_cast<float>(-height * scale / 2)) *
+                            mlibs::geom::Affine::scale(static_cast<float>(scale), static_cast<float>(scale));
+    return paint;
+}
+
+void Recorder::show(std::size_t object, const mrender::Paint& paint) {
+    const auto found = shows_.find(object);
+    if (found != shows_.end() && found->second.image == paint.image && found->second.image_transform == paint.image_transform) return;
+    shows_.insert_or_assign(object, paint);
+    std::erase_if(bindings_, [object](const auto& bound) { return bound.second.first == object; });
+}
+
 std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list) {
     list.clear();
     shown_.clear();
@@ -256,11 +274,13 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
                 materials.push_back({.part = "shape", .from = paint(found->second.from, stops[0]), .to = paint(found->second.to, stops[1])});
             if (const auto found = stage.strokes_.find(frame->segment_index); found != stage.strokes_.end())
                 materials.push_back({.part = "shape", .from = paint(found->second.from, stops[2]), .to = paint(found->second.to, stops[3]), .stroke = true});
+            if (const auto found = shows_.find(index); found != shows_.end()) materials.push_back({.part = "shape", .from = found->second, .to = found->second});
             auto made = vector_render::PreparedVector::bind(*frame->animation, frame->effects ? *frame->effects : PreparedEffects{}, materials);
             if (!made) return std::unexpected("it cannot be drawn: " + made.error().text());
-            bound = bindings_.emplace(frame->segment_index, std::move(*made)).first;
+            bound = bindings_.emplace(frame->segment_index, std::pair{index, std::move(*made)}).first;
         }
-        const auto needs = bound->second.requirements();
+        const vector_render::PreparedVector& drawing = bound->second.second;
+        const auto needs = drawing.requirements();
         world_.resize(std::max(world_.size(), needs.world_transforms));
         parameters_.resize(std::max(parameters_.size(), needs.backend_parameters));
         layers_.resize(std::max(layers_.size(), needs.effect_layers));
@@ -269,7 +289,7 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
             if (seen <= 0) return {};
             list.begin_node(static_cast<std::uint32_t>(index + 1));
             if (seen < 1) list.push_layer(static_cast<float>(seen));
-            const auto recorded = bound->second.record(frame->geometry, frame->effect_values, list, {&recording_, world_, parameters_, layers_});
+            const auto recorded = drawing.record(frame->geometry, frame->effect_values, list, {&recording_, world_, parameters_, layers_});
             if (seen < 1) list.pop_layer();
             list.end_node();
             if (!recorded) return std::unexpected("drawing failed: " + recorded.error().text());

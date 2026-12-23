@@ -52,6 +52,7 @@ std::expected<std::pair<std::vector<Contour>, double>, std::string> contour_of(c
         start = {-0.5, 0};
         segments = {ShapeSegment::line({0.5, 0})};
         break;
+    case ShapeKind::picture:  // its box, a rectangle
     case ShapeKind::rect: {
         const double w = shape.size.x / 2, h = shape.size.y / 2, r = shape.radius, k = r * (1 - circle_handle);
         bottom = h;
@@ -365,13 +366,19 @@ std::expected<Built, Problems> build(Engine& engine, const Document& document, c
             built.refs.push_back(*made);
             continue;
         }
+        if (spec.shape.kind == ShapeKind::picture && !extensions.pictures) {
+            problems.push_back({where + "/shape", "a picture is drawn by a host with hanim.studio (`hanim document.render`); here, draw its outline as a `rect`"});
+            continue;
+        }
         auto contour = contour_of(spec.shape);
         if (!contour) {
             problems.push_back({where + "/shape", contour.error()});
             continue;
         }
         // One part an object, the same id for all: a morph pairs parts by id.
-        PartDescription part{.id = "shape", .local = placed, .contours = contour->first, .fill = spec.fill, .stroke = spec.stroke};
+        // (A picture's fill is what it is shown, Recorder::show: none of its own.)
+        const std::optional<Rgba> fill = spec.shape.kind == ShapeKind::picture ? std::optional(Rgba{0, 0, 0, 0}) : spec.fill;
+        PartDescription part{.id = "shape", .local = placed, .contours = contour->first, .fill = fill, .stroke = spec.stroke};
         if (falling.contains(spec.id)) part.deformers.push_back(deform::squash({0, contour->second}));
         auto made = engine.create_object({{std::move(part)}});
         if (!made) {

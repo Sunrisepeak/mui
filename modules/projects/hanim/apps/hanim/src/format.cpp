@@ -18,10 +18,10 @@ constexpr std::array parts{
         "A strike is three things: what comes before it, the contact (squashed, a flash, sparks), and what it moves a few frames later. What changes has a shape at every moment: draw the moments between (`document render --at`), five to a change, not its ends. "
         "The next scene begins in what is left of the last: no empty stage between. A beat still before the next; the last picture held a second.",
         ""},
-    FormatPart{"shapes", "what an object is: rect, circle, ellipse, polygon, star, path, text, formula, graph",
+    FormatPart{"shapes", "what an object is: rect, circle, ellipse, polygon, star, path, text, formula, graph, picture",
         "One key says the shape, about the object's own origin, which stands `at` [x, y]. `rect` [w, h], or {\"size\", \"radius\"}; `circle` r; `ellipse` [rx, ry]; `polygon` its points; `star` {\"points\", \"outer\", \"inner\"}; "
         "`path` SVG path data; `formula` {\"latex\", \"size\"}, its origin the start of its baseline, a term in a colour of its own by `\\textcolor{#ff8a3d}{\\theta}`; `graph` functions of x on axes, its origin the top left. An object may have `rotation` (degrees), `scale`, `stroke`; "
-        "`hidden`: drawn only while a step moves it, as a morph's target is; `pinned`: `view_to` does not move it. An outline made of others' is `combine`, a part of its own; `line` and `trace` are in `links`.",
+        "`hidden`: drawn only while a step moves it, as a morph's target is; `pinned`: `view_to` does not move it. An outline made of others' is `combine`, a part of its own; `line` and `trace` are in `links`, a file or another animation in `picture`.",
         R"json("objects": [{"id": "card", "shape": {"rect": {"size": [160, 90], "radius": 12}}, "fill": "#223", "stroke": {"color": "#8af", "width": 2}, "at": [120, 80], "rotation": 5},
   {"id": "oval", "shape": {"ellipse": [40, 20]}, "fill": "#4c8"}, {"id": "arrow", "shape": {"polygon": [[0, -10], [20, 0], [0, 10]]}, "fill": "#fff"},
   {"id": "star", "shape": {"star": {"points": 5, "outer": 30, "inner": 13}}, "fill": "#fc4"}, {"id": "tick", "shape": {"path": "M0 0L10 12L30 -14"}, "stroke": {"color": "#4c8", "width": 5}},
@@ -44,6 +44,12 @@ constexpr std::array parts{
     {"id": "pen", "shape": {"circle": 5}, "fill": "#fff", "at": [240, {"y": "dot"}]}, {"id": "reach", "shape": {"line": ["dot", "pen"]}, "stroke": {"color": "#8af8", "width": 1}},
     {"id": "wave", "shape": {"trace": {"of": "pen"}}, "stroke": {"color": {"linear": [[240, 0], [440, 0]], "stops": ["#ffd23d", "#ff6b6b"]}, "width": 3}}],
   "program": {"do": "parallel", "items": [{"do": "orbit", "object": "dot", "radius": 70, "period": 2}, {"do": "move_by", "object": "pen", "by": [200, 0], "duration": 2, "ease": "linear"}]})json"},
+    FormatPart{"picture", "a picture in the picture: a file, moving or still, or another animation",
+        "{\"picture\": {\"file\": \"boards/a.webp\" | \"animation\": {…a document}, \"size\": [w, h], \"radius\", \"start\", \"speed\", \"loop\"}}: a box about the origin filled with it, centred, what sticks out cut; placed, turned, scaled and faded like any object, not filled or morphed. "
+        "At the object's moment t it shows its own `start` + `speed` × t (0 holds one), held at its end unless `loop`. A file: PNG, JPEG, WebP, or a moving WebP or PNG, beside the document. An animation: drawn with its world and look at the size it is seen; `animation({…})` of another module.",
+        R"json("size": [400, 200], "objects": [{"id": "screen", "shape": {"picture": {"size": [180, 100], "radius": 10, "loop": true, "animation":
+    {"version": 1, "size": [180, 100], "objects": [{"id": "dot", "shape": {"circle": 12}, "fill": "#ff8a3d", "at": [30, 50]}], "program": {"do": "move_to", "object": "dot", "to": [150, 50], "duration": 1}}}}, "at": [200, 100]}],
+  "program": {"do": "wait", "duration": 2})json"},
     FormatPart{"text", "words, whole or a letter at a time",
         "`text` words, or {\"text\", \"size\": pixels an em, \"weight\": 100 … 900, \"spacing\", \"align\": centre | left | right}. Its origin is the middle of the line (its left or right end by `align`). Whole, it is one outline: it morphs into and out of any shape. "
         "`split`: \"letters\" or \"words\": a step on it is taken by each in turn, `each` seconds apart. A gradient lies over all of it.",

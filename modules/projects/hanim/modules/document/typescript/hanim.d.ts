@@ -19,6 +19,11 @@ export type Ease = string;
 export type Turn = [number, number, number, number] | { axis: Vec3; degrees: number };
 export type Gradient = { linear: [Vec2, Vec2]; stops: Color[] } | { radial: [number, number, number]; stops: Color[] };
 
+/** A picture in the picture: a file (PNG, JPEG, WebP, or a moving WebP or PNG) or another animation, filling a box of
+ *  `size` about the object's origin; at the object's moment t it shows its own `start + speed * t`. */
+export type Picture = { size: Vec2; radius?: number; start?: number; speed?: number; loop?: boolean }
+    & ({ file: string } | { animation: Animation | Content<"animation"> });
+
 /** What an object of the plane is: one key says it. */
 export type Shape =
     | { rect: Vec2 | { size: Vec2; radius?: number } } | { circle: number } | { ellipse: Vec2 }
@@ -27,6 +32,7 @@ export type Shape =
     | { formula: { latex: string; size?: number } }
     | { graph: { x: number[]; y: number[]; size: Vec2; functions: { y: string; color?: Color }[] } }
     | { combine: { how: "unite" | "subtract" | "intersect" | "exclude"; of: string[]; keep?: boolean } }
+    | { picture: Picture }
     | { [link: string]: unknown };
 export interface PlaneObject {
     id: string;

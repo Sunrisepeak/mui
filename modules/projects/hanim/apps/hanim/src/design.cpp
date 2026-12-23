@@ -499,19 +499,31 @@ std::expected<std::vector<agent::DesignAsset>, std::string> Documents::assets() 
         auto parsed = held_->parsed_of(file, text);
         if (!parsed) continue;
         const std::string stem = stem_of(file);
-        for (const auto& node : (*parsed)->root()["world"]["nodes"].items()) {
-            const auto named = node["mesh"]["gltf"].text();
-            if (!named) continue;
-            auto asset = std::ranges::find(out, *named, &agent::DesignAsset::id);
+        const auto name = [&](const std::string& named, std::string_view kind, std::string by) {
+            auto asset = std::ranges::find(out, named, &agent::DesignAsset::id);
             if (asset == out.end()) {
-                agent::DesignAsset made{.id = *named, .kind = "scene", .label = *named, .hash = {}, .origin = "a file beside the documents", .license = {}, .uses = {}, .used_by = {}};
-                if (!named->contains("..") && !held_->directory.empty())
-                    if (auto bytes = mcpplibs::os::fs::read(held_->directory / mcpplibs::os::fs::from_utf8(*named))) made.hash = "sha256:" + mlibs::hash::sha256_hex(*bytes);
+                agent::DesignAsset made{.id = named, .kind = std::string(kind), .label = named, .hash = {}, .origin = "a file beside the documents", .license = {}, .uses = {}, .used_by = {}};
+                if (!named.contains("..") && !held_->directory.empty())
+                    if (auto bytes = mcpplibs::os::fs::read(held_->directory / mcpplibs::os::fs::from_utf8(named))) made.hash = "sha256:" + mlibs::hash::sha256_hex(*bytes);
                 out.push_back(std::move(made));
                 asset = out.end() - 1;
             }
-            asset->used_by.push_back(std::format("{}/world/{}", stem, node["id"].text().value_or("")));
-        }
+            asset->used_by.push_back(std::move(by));
+        };
+        // A document's files, those of the animations its pictures show among them.
+        const auto look = [&](this const auto& self, const auto& document, const std::string& at) -> void {
+            for (const auto& node : document["world"]["nodes"].items())
+                if (const auto named = node["mesh"]["gltf"].text()) name(std::string(*named), "scene", std::format("{}/world/{}", at, node["id"].text().value_or("")));
+            for (const auto& object : document["objects"].items()) {
+                const auto picture = object["shape"]["picture"];
+                const std::string by = std::format("{}/objects/{}", at, object["id"].text().value_or(""));
+                if (const auto named = picture["file"].text()) name(std::string(*named), "image", by);
+                // Written as data, as a snapshot (`$format`), or as `animation({…})` gives it in a module (`value`).
+                const auto inner = picture["animation"];
+                if (inner.is_object()) self(inner["value"].is_object() ? inner["value"] : inner["animation"].is_object() ? inner["animation"] : inner, by);
+            }
+        };
+        look((*parsed)->root(), stem);
     }
     return out;
 }

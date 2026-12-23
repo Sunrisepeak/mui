@@ -51,6 +51,8 @@ bool color(geom::Color c) noexcept {
 bool paint(const render::Paint& p) noexcept {
     if (p.material) return false;
     if (p.kind == render::Paint::Kind::solid) return color(p.color);
+    // An image laid on a part's outline (a picture), its colour the tint.
+    if (p.kind == render::Paint::Kind::image) return p.image.id != 0 && color(p.color) && finite(p.image_transform);
     if (p.kind != render::Paint::Kind::gradient) return false;
     const auto& g = p.gradient;
     if (g.kind != render::GradientKind::linear && g.kind != render::GradientKind::radial && g.kind != render::GradientKind::conic) return false;
@@ -69,8 +71,10 @@ geom::Point point(Vec2 p) noexcept { return {static_cast<float>(p.x), static_cas
 bool same_part(const MorphPartInfo& a, const MorphPartInfo& b) noexcept {
     return a.id == b.id && a.from_ref == b.from_ref && a.to_ref == b.to_ref && a.parent == b.parent;
 }
-// The same gradient, to the bit.
-bool same_gradient(const render::Paint& a, const render::Paint& b) noexcept {
+// The same gradient, or the same image laid the same way, to the bit: nothing to go between.
+bool same_still(const render::Paint& a, const render::Paint& b) noexcept {
+    if (a.kind == render::Paint::Kind::image && b.kind == render::Paint::Kind::image)
+        return a.image == b.image && a.image_transform == b.image_transform && a.sampling == b.sampling && a.color.a == b.color.a;
     if (a.kind != render::Paint::Kind::gradient || b.kind != render::Paint::Kind::gradient) return false;
     const auto &one = a.gradient, &other = b.gradient;
     const auto point = [](const auto& p, const auto& q) { return p.x == q.x && p.y == q.y; };
@@ -365,7 +369,7 @@ std::expected<PreparedVector, VectorFailure> PreparedVector::bind(
         auto& still = (material.stroke ? data->stroke_stills : data->stills)[index];
         if (bound || still) return refuse(VectorError::duplicate_material, i);
         if (!it->contour_count || !paint(material.from) || !paint(material.to)) return refuse(VectorError::invalid_material, i);
-        if (same_gradient(material.from, material.to)) {
+        if (same_still(material.from, material.to)) {
             still.emplace(material.from, std::vector<render::GradientStop>(material.from.gradient.stops.begin(), material.from.gradient.stops.end()));
             still->paint.gradient.stops = still->stops;
             continue;

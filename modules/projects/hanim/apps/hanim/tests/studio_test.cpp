@@ -5,6 +5,7 @@
 import std;
 import hanim.studio;
 import mrender.vector.svg;
+import mlibs.image;
 import mlibs.image.gif;
 import mlibs.lottie;
 import mlibs.json;
@@ -65,9 +66,166 @@ double off_aim(const hanim::CameraPose& pose, const hanim::Vec3& what) {
     const double far = std::hypot(to.x, to.y, to.z);
     return apart(ahead, {to.x / far, to.y / far, to.z / far});
 }
+// A directory of its own for a case's files.
+std::filesystem::path fresh(std::string_view name) {
+    const auto directory = std::filesystem::temp_directory_path() / std::format("hanim-{}", name);
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    return directory;
+}
+// A picture `width` × `height`, each column of the colour `of` says.
+mlibs::image::Image painted(int width, int height, const std::function<std::array<std::uint8_t, 3>(int x)>& of) {
+    mlibs::image::Image made{.width = width, .height = height, .rgba = std::vector<std::uint8_t>(static_cast<std::size_t>(width) * height * 4)};
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x) {
+            const auto colour = of(x);
+            const auto row = made.row(y);
+            std::copy_n(colour.begin(), 3, row.begin() + x * 4);
+            row[static_cast<std::size_t>(x) * 4 + 3] = 255;
+        }
+    return made;
+}
+using Pixels = std::vector<std::array<int, 3>>;
+// The stage at `time`, a unit `scale` pixels: every pixel's red, green, blue, a row after a row.
+Pixels drawn_at(studio::Studio& stage, double time, float scale = 1) {
+    const auto& document = stage.document();
+    mrender::raster::Surface surface(static_cast<int>(document.width * scale), static_cast<int>(document.height * scale));
+    const auto done = stage.render(hanim::seconds(time), surface, {.scale = scale});
+    expect(fatal(done.has_value())) << (done ? "" : hanim::document::to_text(done.error()));
+    Pixels out;
+    for (int y = 0; y < surface.height(); ++y)
+        for (int x = 0; x < surface.width(); ++x) out.push_back({surface.row(y)[x].r, surface.row(y)[x].g, surface.row(y)[x].b});
+    return out;
+}
+bool near(std::array<int, 3> pixel, int red, int green, int blue, int by = 2) {
+    return std::abs(pixel[0] - red) <= by && std::abs(pixel[1] - green) <= by && std::abs(pixel[2] - blue) <= by;
+}
+// A picture of `shows` in a box 100 × 100 about the middle of a black stage 200 × 200, `program` played.
+std::string screen(std::string_view shows, std::string_view program, std::string_view more = "") {
+    return std::format(R"json({{"version": 1, "size": [200, 200], "background": "#000000",
+        "objects": [{{"id": "screen", "shape": {{"picture": {{{}, "size": [100, 100]}}}}, "at": [100, 100]{}}}], "program": {}}})json", shows, more, program);
+}
+std::expected<studio::Studio, hanim::document::Problems> opened_in(const std::filesystem::path& directory, std::string_view text) {
+    return studio::Studio::open(text, directory);
+}
+// An animation with a world, a look and a moving node: what a picture shows with all of it.
+constexpr std::string_view lit = R"json({"version": 1, "size": [160, 100], "background": "#101830",
+    "objects": [{"id": "mark", "shape": {"circle": 9}, "fill": "#ffd23d", "at": [20, 80], "glow": 1, "reach": 60}],
+    "look": {"bloom": {"threshold": 0.6, "radius": 6, "strength": 0.8}},
+    "world": {"camera": {"at": [0, 0.5, 3], "look": [0, 0, 0], "fov": 40}, "nodes": [{"id": "ball", "mesh": {"sphere": 0.4}, "color": "#ff6b6b", "at": [-0.8, 0, 0]}]},
+    "program": {"do": "place_to", "node": "ball", "to": [0.8, 0, 0], "duration": 2, "ease": "linear"}})json";
 }  // namespace
 
 UTest cases{"hanim.studio", [] {
+
+    "a picture of a file fills its box, centred, cut to its corner, and fades as any object"_test = [] {
+        const auto directory = fresh("picture-still");
+        const auto halves = painted(200, 100, [](int x) { return x < 100 ? std::array<std::uint8_t, 3>{255, 0, 0} : std::array<std::uint8_t, 3>{0, 255, 0}; });
+        expect(fatal(mlibs::image::save_png(directory / "halves.png", mlibs::image::view(halves)).has_value()));
+        auto stage = opened_in(directory, screen(R"("file": "halves.png", "radius": 20)", R"({"do": "fade_to", "object": "screen", "opacity": 0.5, "duration": 1, "ease": "linear"})"));
+        expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+        const Pixels start = drawn_at(*stage, 0);
+        const auto at = [](const Pixels& pixels, int x, int y) { return pixels[static_cast<std::size_t>(y) * 200 + static_cast<std::size_t>(x)]; };
+        // As large as covers the box: 100 of the picture's columns at its middle, its red half left, its green right.
+        expect(near(at(start, 80, 100), 255, 0, 0) && near(at(start, 120, 100), 0, 255, 0)) << at(start, 80, 100)[0] << " " << at(start, 120, 100)[1];
+        expect(near(at(start, 40, 100), 0, 0, 0) && near(at(start, 160, 100), 0, 0, 0)) << "nothing outside its box";
+        expect(near(at(start, 52, 52), 0, 0, 0) && near(at(start, 62, 62), 255, 0, 0)) << "cut to its corner of 20";
+        const Pixels faded = drawn_at(*stage, 1);
+        expect(near(at(faded, 80, 100), 128, 0, 0) && near(at(faded, 120, 100), 0, 128, 0)) << at(faded, 80, 100)[0];
+        expect(!stage->display(hanim::seconds(0)).has_value()) << "its vectors are not the whole of it";
+        expect(!stage->baked(hanim::seconds(0)).has_value()) << "Lottie does not carry it";
+    };
+
+    "a moving file shows the frame of its moment, held at its end or looping, the same in any order"_test = [] {
+        const auto directory = fresh("picture-moving");
+        std::vector<mlibs::image::Image> frames;
+        for (const auto& colour : {std::array<std::uint8_t, 3>{255, 0, 0}, {0, 255, 0}, {0, 0, 255}}) frames.push_back(painted(64, 64, [colour](int) { return colour; }));
+        std::vector<mlibs::image::View> views;
+        for (const auto& frame : frames) views.push_back(mlibs::image::view(frame));
+        expect(fatal(mlibs::image::save_apng(directory / "three.png", views, {.delay_num = 1, .delay_den = 2}).has_value()));
+        expect(fatal(mlibs::image::save_animated_webp(directory / "three.webp", views, {.delay_num = 1, .delay_den = 2, .lossless = true}).has_value()));
+        constexpr std::string_view waits = R"({"do": "wait", "duration": 3})";
+        const auto middle = [](studio::Studio& stage, double time) { return drawn_at(stage, time)[100 * 200 + 100]; };
+        for (const std::string_view file : {"three.png", "three.webp"}) {
+            auto once = opened_in(directory, screen(std::format(R"("file": "{}")", file), waits));
+            expect(fatal(once.has_value())) << (once ? "" : hanim::document::to_text(once.error()));
+            expect(near(middle(*once, 0.25), 255, 0, 0) && near(middle(*once, 0.75), 0, 255, 0) && near(middle(*once, 1.25), 0, 0, 255)) << file;
+            expect(near(middle(*once, 2.5), 0, 0, 255)) << file << ": held at its end";
+            const Pixels late = drawn_at(*once, 2.5), early = drawn_at(*once, 0.25);
+            expect(drawn_at(*once, 2.5) == late && drawn_at(*once, 0.25) == early) << file << ": sought back and forth, the same pixels";
+        }
+        auto loop = opened_in(directory, screen(R"("file": "three.png", "loop": true)", waits));
+        expect(fatal(loop.has_value()));
+        expect(near(middle(*loop, 1.75), 255, 0, 0) && near(middle(*loop, 2.25), 0, 255, 0)) << "1.5 s, then again";
+        auto held = opened_in(directory, screen(R"("file": "three.png", "start": 0.75, "speed": 0)", waits));
+        expect(fatal(held.has_value()));
+        expect(near(middle(*held, 0), 0, 255, 0) && near(middle(*held, 2.9), 0, 255, 0)) << "speed 0 holds the frame at `start`";
+    };
+
+    "an animation inside is drawn with its own world and look, at the size it is seen, at its own moment"_test = [] {
+        auto inside = opened_in({}, lit);
+        expect(fatal(inside.has_value())) << (inside ? "" : hanim::document::to_text(inside.error()));
+        // A box of the inner stage's own size at the corner of a black stage: the inner film's pixels, at any scale of the outer.
+        const std::string outer = std::format(R"json({{"version": 1, "size": [320, 200], "background": "#000000",
+            "objects": [{{"id": "screen", "shape": {{"picture": {{"size": [160, 100], "start": 0.5, "animation": {}}}}}, "at": [80, 50]}}],
+            "program": {{"do": "wait", "duration": 2}}}})json", lit);
+        auto stage = studio::Studio::open(outer, {});
+        expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
+        for (const auto& [time, scale] : {std::pair{0.0, 1.0f}, std::pair{1.0, 1.0f}, std::pair{0.5, 2.0f}, std::pair{0.0, 1.0f}}) {
+            const Pixels whole = drawn_at(*stage, time, scale), own = drawn_at(*inside, time + 0.5, scale);
+            const int across = static_cast<int>(160 * scale), down = static_cast<int>(100 * scale);
+            int apart = 0;
+            for (int y = 0; y < down; ++y)
+                for (int x = 0; x < across; ++x)
+                    for (std::size_t part = 0; part < 3; ++part)
+                        apart = std::max(apart, std::abs(whole[static_cast<std::size_t>(y) * 320 * static_cast<std::size_t>(scale) + static_cast<std::size_t>(x)][part] -
+                                                         own[static_cast<std::size_t>(y) * static_cast<std::size_t>(across) + static_cast<std::size_t>(x)][part]));
+            expect(apart <= 1) << "at " << time << " × " << scale << ": " << apart;
+            expect(near(whole.back(), 0, 0, 0)) << "beside it, the outer stage";
+        }
+        expect(drawn_at(*inside, 0.5) != drawn_at(*inside, 1.5)) << "and what it shows does move";
+    };
+
+    "a picture's moment: its start and speed, held at its ends, or round"_test = [] {
+        using hanim::document::PictureSpec;
+        const auto moment = [](PictureSpec picture, double time, double duration) { return hanim::document::picture_moment(picture, time, duration); };
+        const double endless = std::numeric_limits<double>::infinity();
+        expect(moment({}, 0.5, 2) == 0.5 && moment({}, 3, 2) == 2 && moment({.start = 1, .speed = -1}, 3, 2) == 0);
+        expect(moment({.loop = true}, 2.5, 2) == 0.5 && moment({.speed = -1, .loop = true}, 0.5, 2) == 1.5);
+        expect(moment({.start = 0.25, .speed = 2}, 1, endless) == 2.25 && moment({}, 4, 0) == 0);
+    };
+
+    "a picture that cannot be shown is refused where it says it"_test = [] {
+        const auto directory = fresh("picture-refused");
+        expect(fatal(mcpplibs::os::fs::write(directory / "note.png", "not a picture").has_value()));
+        const auto problems = [&](std::string_view text) {
+            auto stage = opened_in(directory, text);
+            return stage ? hanim::document::Problems{} : stage.error();
+        };
+        constexpr std::string_view waits = R"({"do": "wait", "duration": 1})";
+        const std::string shape = "/objects/0/shape/picture";
+        expect(says(problems(screen(R"("start": 0)", waits)), shape, "\"file\"")) << "neither a file nor an animation";
+        expect(says(problems(screen(R"("file": "../a.png")", waits)), shape + "/file", "beside the document"));
+        expect(says(problems(screen(R"("file": "none.png")", waits)), shape + "/file", "cannot be read"));
+        expect(says(problems(screen(R"("file": "note.png")", waits)), shape + "/file", "not a PNG"));
+        expect(says(problems(screen(R"("file": "note.png")", waits, R"(, "fill": "#fff")")), "/objects/0/fill", "its own colour"));
+        expect(says(problems(screen(R"("file": "note.png")", R"({"do": "fill_to", "object": "screen", "color": "#fff"})")), "/program", "not filled or morphed"));
+        const std::string wrong = R"json("animation": {"version": 1, "objects": [{"id": "a", "shape": {"circle": 9}, "fill": "#fff"}], "program": {"do": "nope"}})json";
+        const auto within = problems(screen(wrong, waits));
+        expect(std::ranges::any_of(within, [&](const auto& one) { return one.where.starts_with(shape + "/animation/program"); })) << hanim::document::to_text(within);
+        std::string nested = R"json({"version": 1, "objects": [{"id": "a", "shape": {"circle": 9}, "fill": "#fff"}], "program": {"do": "wait", "duration": 1}})json";
+        for (int deep = 0; deep < 5; ++deep) nested = screen(std::format(R"("animation": {})", nested), waits);
+        const auto too_deep = problems(nested);
+        expect(std::ranges::any_of(too_deep, [](const auto& one) { return one.text.contains("4 deep"); })) << hanim::document::to_text(too_deep);
+        // A reader without the studio's extensions, and a page's player, refuse it by name.
+        const std::string one = screen(R"("file": "note.png")", waits);
+        const auto plain = hanim::document::read(one, {});
+        expect(!plain.has_value() && says(plain.error(), shape, "hanim.studio"));
+        const auto read = hanim::document::read(one, studio::extensions());
+        expect(fatal(read.has_value()));
+        const auto player = hanim::document::Player::open(*read);
+        expect(!player.has_value() && says(player.error(), "/objects/0/shape", "hanim.studio"));
+    };
 
     "a camera follows a node as it is at each moment, late by its lag, and is a function of the time"_test = [] {
         auto stage = filmed(R"json({"at": {"node": "runner", "plus": [0, 1, 5]}, "look": {"node": "runner", "plus": [0, 1, 0]}, "fov": 40})json",
@@ -329,6 +487,12 @@ UTest cases{"hanim.studio", [] {
             expect(opened->render(hanim::seconds(length * .1), a).has_value() && opened->render(hanim::seconds(length * .5), b).has_value() &&
                       opened->render(hanim::seconds(length), c).has_value()) << std::format("{} draws", name);
             expect(!std::ranges::equal(a.bytes(), b.bytes()) || !std::ranges::equal(b.bytes(), c.bytes())) << std::format("{} moves", name);
+            // A picture is drawn as pixels: its document's vectors are refused by name.
+            if (std::ranges::any_of(document->objects, [](const auto& object) { return object.shape.kind == hanim::document::ShapeKind::picture; })) {
+                const auto list = opened->display(hanim::seconds(0));
+                expect(!list && says(list.error(), "/objects/0/shape/picture", "pixels")) << name;
+                continue;
+            }
             // Every frame of it as SVG is vectors alone: shapes, paths, fades (the opacity
             // effect), trimmed strokes — nothing left as pixels.
             for (const double at : {0.0, length * .25, length * .5, length * .75, length}) {

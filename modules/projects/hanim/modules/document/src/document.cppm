@@ -46,7 +46,19 @@ using Problems = std::vector<Problem>;
 [[nodiscard]] std::string_view typescript() noexcept;
 [[nodiscard]] std::string_view typescript_types() noexcept;  // its declarations, for a type checker and an editor
 
-enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine, line, trace };
+enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine, line, trace, picture };
+struct Document;
+// A picture an object shows: a file beside the document (a PNG, JPEG or WebP, or a moving WebP or PNG), or another
+// animation, drawn by the host at the size it is seen. It fills the object's box, centred, what sticks out cut off. At
+// the object's moment t it shows its own moment `start + speed × t` (`speed` 0 holds one), held at its ends unless it loops.
+struct PictureSpec {
+    std::string file;
+    std::shared_ptr<const Document> animation;
+    double start = 0, speed = 1;
+    bool loop = false;
+};
+// The moment of its own a picture shows at `time`, the picture `duration` long (infinite: it never ends).
+[[nodiscard]] double picture_moment(const PictureSpec& picture, double time, double duration) noexcept;
 // A graph's numbers along an axis: from, to, a tick every step.
 struct GraphRange {
     double from = -5, to = 5, step = 1;
@@ -68,6 +80,7 @@ struct GraphSpec {
 // a formula (LaTeX, set by mlibs.text's math in Latin Modern Math, its origin the
 // start of its baseline: a part a term, `shape.<address>`); a graph (axes or a
 // number plane and functions of x, hanim.math's: parts `shape.axes…`, `shape.function.<k>`);
+// a picture, about its middle as a rectangle is, filled with what its file or its animation shows (`PictureSpec`);
 // or what other objects' outlines make together (`combine`), its origin where the first of them stands as written —
 // `at` elsewhere sets it down there, the others staying where they are; a stroke between two places (`line`); or the way
 // an object has gone since a moment (`trace`). A line and a trace lie where what they are found from does.
@@ -111,14 +124,15 @@ struct TraceSpec {
 };
 struct ShapeSpec {
     ShapeKind kind = ShapeKind::rect;
-    Vec2 size{};                // rect: width, height; ellipse: the two radii
-    double radius = 0;          // rect: corner; circle and star: outer
+    Vec2 size{};                // rect and picture: width, height; ellipse: the two radii
+    double radius = 0;          // rect and picture: corner; circle and star: outer
     double inner = 0;           // star: inner radius
     int count = 5;              // star: its points
     std::vector<Vec2> points;   // polygon
     std::string data;           // path: SVG path data (one contour or several); formula: its LaTeX
     double font_size = 48;      // formula: pixels an em
     GraphSpec graph;            // graph
+    PictureSpec picture;        // picture
     // combine: how, of which objects (two or more ids, `subtract` taking each later one from the first), whether those
     // are drawn too, and where the first of them stands as written.
     mlibs::geom::Combine how = mlibs::geom::Combine::unite;
@@ -511,7 +525,11 @@ struct Extensions {
     // The world, made in the engine once the plane's objects are.
     std::function<std::expected<World, Problems>(Engine& engine, const Document& document)> world;
     Links links;
+    bool pictures = false;  // the host draws pictures (Recorder::show); without it they are refused
 };
+// The paint that fills a picture's box `box` (about the object's origin) with an image of `width` × `height` pixels:
+// centred, as large as covers it, what sticks out cut by the box's outline.
+[[nodiscard]] mrender::Paint picture_paint(mrender::ImageRef image, int width, int height, Vec2 box);
 
 // A document made in an Engine: its objects (in the document's order), the world's object when it has one, and
 // the program — what stands still held where it is, the steps under their JSON pointers (hanim::labelled) — with
@@ -625,9 +643,14 @@ public:
     [[nodiscard]] std::span<const Shown> shown() const noexcept { return shown_; }
     [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek,
                                                           mrender::DisplayList& list);
+    // What fills object `object`'s outline from here on (a picture's image, `picture_paint`); a picture shown nothing
+    // is not filled. The same paint again changes nothing.
+    void show(std::size_t object, const mrender::Paint& paint);
 
 private:
-    std::map<std::size_t, vector_render::PreparedVector> bindings_;
+    // Each segment's binding, and whose it is.
+    std::map<std::size_t, std::pair<std::size_t, vector_render::PreparedVector>> bindings_;
+    std::map<std::size_t, mrender::Paint> shows_;
     mrender::DisplayList recording_;
     std::vector<mlibs::geom::Affine> world_;
     std::vector<float> parameters_;

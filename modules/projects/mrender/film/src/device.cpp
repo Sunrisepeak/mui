@@ -113,7 +113,7 @@ public:
         static const scene::Scene nothing;
         // How far each surface is: what the points before it are seen over, and those behind it are not.
         pass_->record_surface(list_, world.scene ? *world.scene : nothing, seen_, world.view, *surface_, *depth_, across(), down(), instant.options);
-        if (auto drawn = points_->record(list_, instant.points, world.view, *light_, *surface_, across(), down()); !drawn) return failed("points", drawn.error());
+        if (auto drawn = points_->record(list_, instant.points, world.view, *light_, *surface_, across(), down(), instant.moment); !drawn) return failed("points", drawn.error());
         return {};
     }
 
@@ -167,9 +167,7 @@ public:
     Done develop(const Develop& how, rhi::Texture onto) override {
         if (auto ready = target(one_, rhi::Format::rgba16_float, "mrender.film.spread").and_then([&] { return target(other_, rhi::Format::rgba16_float, "mrender.film.spread.other"); }); !ready) return ready;
         shown_ = onto ? onto : *colour_;
-        mesh::Bloom bloom = how.bloom;
-        bloom.wide = how.wide;
-        glow_->record(list_, kept_ ? *sum_ : *light_, *one_, *other_, shown_, across(), down(), {.bloom = bloom, .vignette = how.vignette, .grade = how.grade, .grain = how.grain, .frame = how.frame, .tone = how.tone});
+        glow_->record(list_, kept_ ? *sum_ : *light_, *one_, *other_, shown_, across(), down(), how);
         return submit();
     }
 

@@ -52,7 +52,7 @@ public:
     }
 
     Done points(const Instant& instant) override {
-        last_.points = particle::draw(instant.points, instant.world.view, targets_);
+        last_.points = particle::draw(instant.points, instant.world.view, targets_, instant.moment);
         return {};
     }
 
@@ -116,9 +116,7 @@ public:
 
     Done develop(const Develop& how, mlibs::rhi::Texture) override {
         std::vector<Vec3>& light = kept_ ? sum_ : targets_.light;
-        mesh::Bloom bloom = how.bloom;
-        bloom.wide = how.wide;
-        last_.bright = glow_.show(light, width_, height_, {.bloom = bloom, .vignette = how.vignette, .grade = how.grade, .grain = how.grain, .frame = how.frame, .tone = how.tone}, shown_).bright;
+        last_.bright = glow_.show(light, width_, height_, how, shown_).bright;
         return {};
     }
 

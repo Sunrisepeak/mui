@@ -66,21 +66,15 @@ struct Instant {
     mesh::Options                    options;  // the backdrop, the light from everywhere, the air between (`fog`), how finely it is looked at
     World                            world;
     std::span<const particle::Batch> points;   // in the world: what stands before them hides them
+    std::optional<particle::Moment>  moment;   // where the instant is in the stretch its points are known over (none: they stand)
     std::span<const Halo>            halos;    // over the world and its points
     std::span<const Plane>           planes;   // over all, in order
     std::span<const Lamp>            lamps;    // the planes'
 };
 
-// How what was exposed is shown (until `mesh::Develop` says it).
-struct Develop {
-    mesh::Bloom   bloom;
-    bool          wide = false;
-    float         vignette = 0;
-    mesh::Grade   grade;
-    float         grain = 0;
-    std::uint64_t frame = 0;
-    mesh::Tone    tone;
-};
+// How what was exposed is shown.
+using mesh::Develop;
+
 // How a device keeps a light from a surface and shows a smooth one the others: by rays through the scene as the reference
 // does (`mrender.mesh.gpu`), or by what each light sees, drawn first — for a frame in a few milliseconds, and for a device
 // whose shaders read no buffers (WebGL2) — and then no reflections.

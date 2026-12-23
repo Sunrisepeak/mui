@@ -359,7 +359,7 @@ void Cloud::shade(const Set& set, const Eye& eye, std::vector<float>& out) const
     });
 }
 
-std::span<const mrender::particle::Particle> Cloud::points(double time, const mlibs::math::Mat4& world, Vec3 tint, const Around& around, const Eye& eye) {
+void Cloud::points(double time, const mlibs::math::Mat4& world, Vec3 tint, const Around& around, const Eye& eye, std::vector<mrender::particle::Particle>& into) {
     // Only what is on its way is worked out: the last form reached, and those begun after it (a burst reaches none).
     std::size_t from = 0;
     const Form* reached = &first_;
@@ -439,7 +439,7 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
     float low = std::numeric_limits<float>::infinity(), high = -low;
     for (std::uint32_t point = 0; point < spec_.count; ++point)
         if (hot[point] <= 0) low = std::min(low, reach(now_.at[point])), high = std::max(high, reach(now_.at[point]));
-    out_.resize(spec_.count);
+    into.resize(spec_.count);
     constexpr std::size_t steps = 128;
     std::array<Vec3, steps + 1> colours;  // from each to the next through OKLab
     for (std::size_t step = 0; step < colours.size(); ++step) {
@@ -479,9 +479,8 @@ std::span<const mrender::particle::Particle> Cloud::points(double time, const ml
             const float now = std::sqrt(wide * wide + spread * spread);
             shown = shown * (wide * wide / (now * now)), wide = now;
         }
-        out_[point] = {.at = here, .size = wide, .colour = {shown.x, shown.y, shown.z, 1}, .turn = 0, .id = point};
+        into[point] = {.at = here, .size = wide, .colour = {shown.x, shown.y, shown.z, 1}, .turn = 0, .id = point};
     });
-    return out_;
 }
 
 }  // namespace hanim::studio

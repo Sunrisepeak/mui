@@ -268,7 +268,7 @@ void render(Answer& answer, const std::string& file, Studio opened, const Docume
         };
         const auto at = stage.state(hanim::seconds(times[index]));
         if (!at) return std::unexpected(at.error());
-        auto png = mlibs::image::encode_png(view(surface));
+        auto png = mlibs::image::encode_png(view(surface), {.fast = times.size() > frames_told});
         if (!png) return std::unexpected(Problems{{"", "PNG encoding failed: " + png.error()}});
         const std::string name = std::format("{}-{:03}.png", out, first + index);
         if (auto saved = save(name, std::string_view(reinterpret_cast<const char*>(png->data()), png->size())); !saved) return saved;

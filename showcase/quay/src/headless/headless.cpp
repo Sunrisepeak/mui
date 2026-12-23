@@ -120,4 +120,13 @@ std::string observe(const State& state, bool full) {
     return out + "}";
 }
 
+std::expected<State, std::string> Play::begin(std::string_view heading) {
+    if (heading.empty()) return start(level::harbour());
+    if (!heading.starts_with("level ")) return std::unexpected(std::format("line 1: `level NAME`, not `{}`", heading));
+    const std::string_view name = heading.substr(6);
+    const auto level = level::named(name);
+    if (!level) return std::unexpected(std::format("line 1: no level is named `{}` (harbour, flawed, second-night)", name));
+    return start(*level);
+}
+
 }  // namespace quay

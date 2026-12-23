@@ -38,6 +38,8 @@ struct Play {
     static constexpr std::int32_t steps_per_second = quay::steps_per_second;
     static void step(State& state, const Input& input) { quay::step(state, input); }
     [[nodiscard]] static std::uint64_t checksum(const State& state) noexcept { return quay::checksum(state); }
+    // The game a recording's heading names: the harbour (no heading), or `level NAME`.
+    [[nodiscard]] static std::expected<State, std::string> begin(std::string_view heading);
     static void play(Input& input, const meng::Actions& actions) { input.player = actions; }
     [[nodiscard]] static bool over(const State& state) noexcept { return state.outcome != Outcome::playing; }
     [[nodiscard]] static std::string observe(const State& state, bool full) { return quay::observe(state, full); }

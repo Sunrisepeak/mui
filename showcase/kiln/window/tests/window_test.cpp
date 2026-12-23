@@ -33,7 +33,7 @@ UTest cases{"kiln.window", [] {
         options.size = {1100, 560};
         options.fonts = &fonts();
         omui::Headless host(options);
-        const omui::AppSpec spec = kiln::window::app({.hearing = kiln::window::Hearing::silent});
+        const omui::AppSpec spec = kiln::window::app({.hearing = meng::ui::Hearing::silent});
         spec.setup(host.runtime());
         host.mount("main", spec.view());
         host.step();
@@ -70,15 +70,15 @@ UTest cases{"kiln.window", [] {
         expect(lt(highest, state.cat.y - 2)) << "W jumps";
         expect(ge(state.casts - casts_before, 1u)) << "the left button casts toward the pointer";
         expect(kiln::window::hud()->mana.get() == std::format("Mana {}", state.cat.mana)) << kiln::window::hud()->mana.get();
-        expect(eq(cavern->picture().width(), 128 * kiln::window::Cavern::scale) && eq(cavern->picture().height(), 64 * kiln::window::Cavern::scale));
+        expect(eq(cavern->picture()->frame().width(), 128 * kiln::window::Picture::scale) && eq(cavern->picture()->frame().height(), 64 * kiln::window::Picture::scale));
         // The picture is the cavern: its rock is not the background.
         std::size_t lit = 0;
-        for (const auto pixel : cavern->picture().pixels()) lit += pixel.r + pixel.g + pixel.b > 60;
+        for (const auto pixel : cavern->picture()->frame().pixels()) lit += pixel.r + pixel.g + pixel.b > 60;
         expect(gt(lit, std::size_t{20000})) << "the cavern drawn";
         // What the window played is the headless game.
-        const std::string lines = kiln::window::recorded(*cavern->game());
+        const std::string lines = cavern->recorded();
         expect(lines.starts_with("level first\n"));
-        const auto alone = kiln::window::replayed(lines);
+        const auto alone = meng::runtime::replayed<kiln::Play>(lines);
         expect(fatal(alone.has_value())) << (alone ? "" : alone.error());
         std::println("the recording, {} steps, played alone: hash {:016x}, the window's {:016x}", alone->frame, kiln::checksum(*alone), kiln::checksum(state));
         expect(eq(alone->frame, state.frame) && eq(kiln::checksum(*alone), kiln::checksum(state)));
@@ -90,7 +90,7 @@ UTest cases{"kiln.window", [] {
         options.size = {1100, 560};
         options.fonts = &fonts();
         omui::Headless host(options);
-        const omui::AppSpec spec = kiln::window::app({.hearing = kiln::window::Hearing::none});
+        const omui::AppSpec spec = kiln::window::app({.hearing = meng::ui::Hearing::none});
         spec.setup(host.runtime());
         host.mount("main", spec.view());
         host.step();
@@ -112,7 +112,7 @@ UTest cases{"kiln.window", [] {
         std::println("a gamepad: walked {:.1f} cells, {} cast", state.cat.x - x_before, state.casts - casts_before);
         expect(gt(state.cat.x - x_before, 8.0f)) << "the left stick right walks right";
         expect(ge(state.casts - casts_before, 1u)) << "the right trigger casts";
-        const auto alone = kiln::window::replayed(kiln::window::recorded(*cavern->game()));
+        const auto alone = meng::runtime::replayed<kiln::Play>(cavern->recorded());
         expect(fatal(alone.has_value())) << (alone ? "" : alone.error());
         expect(eq(kiln::checksum(*alone), kiln::checksum(state)));
     };

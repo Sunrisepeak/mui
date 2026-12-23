@@ -47,3 +47,93 @@ namespace meng::ui {
     void semantics(omui::SemanticsContext&, omui::spec::SemanticNode& node) const;
   };
 }
+== meng.ui.game
+export import omui.core;
+export import omui.view;
+export import meng.ui;
+export import meng.input;
+export import meng.runtime;
+export import meng.audio;
+export import meng.audio.device;
+namespace meng::ui {
+  enum class Hearing : std::uint8_t { speakers, silent, none, };
+  struct PictureShape {
+    std::string label;
+    float width = 0, height = 0;
+    bool look = false;
+    bool cells = false;
+  };
+  struct Frame {
+    double alpha = 1;
+    mlibs::rhi::Device* device = nullptr;
+    std::uint32_t width = 0, height = 0;
+  };
+  template <class P, class State> concept GamePicture = requires(P& picture, const State& state, double alpha) {…};
+  template <class P, class State> concept DevicePicture = GamePicture<P, State> && requires(P& picture, const State& state, const Frame& frame) {…};
+  struct LookRates {
+    double turn = 0, look = 0, per_pixel = 0;
+  };
+  class MouseLook {
+    void give(omui::Point moved, const LookRates& rates, double steps_per_second, Actions& actions) noexcept;
+  };
+  class Output {
+    Output() = default;
+    Output(const Output&) = delete;
+    Output& operator=(const Output&) = delete;
+    ~Output();
+    [[nodiscard]] std::expected<void, std::string> open(audio::Mixer& mixer, Hearing hearing);
+    void fill(audio::Mixer& mixer) noexcept;
+    void close() noexcept;
+    [[nodiscard]] const audio::Device* device() const noexcept;
+    [[nodiscard]] const audio::Feed* feed() const noexcept;
+  };
+  struct GameOptions {
+    std::filesystem::path record;
+    Hearing hearing = Hearing::speakers;
+    std::string heading;
+  };
+  class GameView {
+    static constexpr bool focusable = true;
+    static constexpr bool gamepads = true;
+    GameView() = default;
+    GameView(const GameView&) = delete;
+    GameView& operator=(const GameView&) = delete;
+    omui::Size measure(omui::MeasureContext& ctx, std::optional<float> width, std::optional<float> height, mlibs::layout::Available across, mlibs::layout::Available down);
+    void paint(omui::PaintContext& ctx) const;
+    void semantics(omui::SemanticsContext& ctx, omui::spec::SemanticNode& node) const;
+    [[nodiscard]] const Viewport& viewport() const noexcept;
+    [[nodiscard]] const audio::Device* output() const noexcept;
+    [[nodiscard]] const audio::Feed* feed() const noexcept;
+    [[nodiscard]] std::uint64_t sounds_begun() const noexcept;
+  };
+  template <class G, class State> struct SoundOf {
+    using type = std::monostate;
+  };
+  template <class G, class State> requires requires(G& game, const State& state);
+  struct SoundOf<G, State> {
+    using type = typename std::remove_cvref_t<decltype(std::declval<G&>().sound(std::declval<const State&>()))>::value_type;
+  };
+  template <class G> class GameWindow : public GameView {
+    using Play = typename G::Play;
+    using State = typename Play::State;
+    using Runtime = meng::runtime::Runtime<Play>;
+    using Sound = typename SoundOf<G, State>::type;
+    using Picture = typename std::remove_cvref_t<decltype(*std::declval<G&>().picture(std::declval<const State&>(), std::string_view{…}))>::element_type;
+    static constexpr std::string_view name = G::name;
+    static constexpr bool blends = requires(Picture& picture, const State& state) {…};
+    GameWindow() : sampler_(G::bindings());
+    ~GameWindow();
+    [[nodiscard]] static GameOptions& options();
+    void mount(omui::Services& services, omui::NodeId node);
+    bool on_event(omui::EventContext& ctx, const omui::InputEvent& event);
+    void device_leaves();
+    [[nodiscard]] const Runtime* game() const noexcept;
+    [[nodiscard]] const G& rules() const noexcept;
+    [[nodiscard]] const Picture* picture() const noexcept;
+    [[nodiscard]] bool drawn_on_device() const noexcept;
+    [[nodiscard]] const Sound* sound() const noexcept;
+    [[nodiscard]] std::string recorded() const;
+  };
+  template <class G> [[nodiscard]] const GameWindow<G>* window_of(omui::Runtime& runtime);
+  template <class G, class Spec> [[nodiscard]] Spec game_app(Spec made, GameOptions options, std::function<omui::Element(omui::Element world)> around);
+}

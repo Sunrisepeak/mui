@@ -18,14 +18,16 @@ int main(int argc, char** argv) {
         .option(Option("record").takes_value().value_name("FILE").help("each step's input, written when the window closes"));
     auto command = omui::command_line(std::move(line), argc, argv);
     if (!command) return command.error();
-    swarm::window::Options options;
+    meng::ui::GameOptions options;
     if (const auto file = command->args.value("record")) options.record = mcpplibs::os::fs::from_utf8(*file);
-    if (const auto seed = command->args.value("seed")) {
-        const std::string_view text = *seed;
-        if (const auto read = std::from_chars(text.data(), text.data() + text.size(), options.seed); read.ec != std::errc{} || read.ptr != text.data() + text.size()) {
+    if (const auto given = command->args.value("seed")) {
+        const std::string_view text = *given;
+        std::uint64_t seed = 0;
+        if (const auto read = std::from_chars(text.data(), text.data() + text.size(), seed); read.ec != std::errc{} || read.ptr != text.data() + text.size()) {
             std::println(std::cerr, "swarm: --seed takes a whole number, not `{}`", text);
             return 2;
         }
+        options.heading = std::format("seed {}", seed);
     }
     return omui::run(swarm::window::app(options), command->options);
 }

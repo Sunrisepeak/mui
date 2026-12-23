@@ -41,21 +41,6 @@ struct Reading : mlibs::json::Reader {
 std::string num(double v) { return std::format("{}", v); }
 std::string num(float v) { return std::format("{}", v); }
 
-std::string json_text(std::string_view s) {
-    std::string out = "\"";
-    for (const char c : s) {
-        switch (c) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\t': out += "\\t"; break;
-            case '\r': out += "\\r"; break;
-            default: out += c;
-        }
-    }
-    return out + "\"";
-}
-
 }  // namespace
 
 std::expected<Description, std::vector<mlibs::json::Problem>> read_description(std::string_view text, std::string_view file) {
@@ -63,19 +48,10 @@ std::expected<Description, std::vector<mlibs::json::Problem>> read_description(s
     if (!doc) return std::unexpected(std::vector<mlibs::json::Problem>{doc.error()});
     Reading r(*doc);
     constexpr std::string_view shape = "{ \"$format\": \"video@1\", \"video\": { width, height, fps, seconds, from: { card: \"sync\" }, audio: { … } } }, as film({ … }) evaluates";
-    // A reader's first check (D-209): the snapshot names its format.
-    if (const auto wrong = mlibs::xdef::format_problem(doc->root()["$format"].text(), "video", 1)) {
-        r.say(doc->root()["$format"] ? doc->root()["$format"] : doc->root(), *wrong, std::string(shape));
-        return std::unexpected(std::move(r.problems));
-    }
-    for (const auto& [key, value] : doc->root().members())
-        if (key != "video" && key != "$format") r.say(value, std::format("a video description has no key `{}`", key), std::string(shape));
-    const Node v = doc->root()["video"];
+    const auto found = mlibs::xdef::body(r, doc->root(), "video", 1, {.file = "a video description", .otherwise = "a video description is an object", .shape = shape});
+    if (!found) return std::unexpected(std::move(r.problems));
+    const Node v = *found;
     Description d;
-    if (!v.is_object()) {
-        r.say(v, "a video description is an object", std::string(shape));
-        return std::unexpected(std::move(r.problems));
-    }
     r.object(v, video_keys, "a video description");
     if (auto s = r.text(v["doc"], "`doc`")) d.doc = *s;
     if (auto w = r.whole(v["width"], "`width`", {2, 16384})) d.width = static_cast<std::int32_t>(*w);
@@ -207,11 +183,11 @@ std::string content_snapshot(std::string_view kind, std::string_view content) { 
 std::string source_name(std::string_view kind, std::string_view source) { return is_content(source) ? std::format("the film's {}", kind) : std::string(source); }
 
 std::string write_description(const Description& d) {
-    const auto said = [](std::string_view source) { return is_content(source) ? std::string(source) : json_text(source); };
+    const auto said = [](std::string_view source) { return is_content(source) ? std::string(source) : mlibs::json::quote(source); };
     std::string s = "{\"$format\": \"video@1\", \"video\": {\n";
-    if (!d.doc.empty()) s += std::format("  \"doc\": {},\n", json_text(d.doc));
+    if (!d.doc.empty()) s += std::format("  \"doc\": {},\n", mlibs::json::quote(d.doc));
     s += std::format("  \"width\": {}, \"height\": {}, \"fps\": {}, ", d.width, d.height,
-                     d.fps.den == 1 ? std::format("{}", d.fps.num) : json_text(rate_text(d.fps)));
+                     d.fps.den == 1 ? std::format("{}", d.fps.num) : mlibs::json::quote(rate_text(d.fps)));
     if (d.seconds > 0 || d.frames > 0) s += d.seconds > 0 ? std::format("\"seconds\": {}", num(d.seconds)) : std::format("\"frames\": {}", d.frames);
     else s.resize(s.size() - 2);  // as long as its sound's timeline, or its animation
     if (d.from == FramesFrom::cut) {
@@ -239,18 +215,18 @@ std::string write_description(const Description& d) {
             fields.push_back(list + "]");
         }
         if (!d.sounds.empty()) fields.push_back(std::format("\"sounds\": {}", said(d.sounds)));
-        if (!d.timeline.empty()) fields.push_back(std::format("\"timeline\": {}", json_text(d.timeline)));
+        if (!d.timeline.empty()) fields.push_back(std::format("\"timeline\": {}", mlibs::json::quote(d.timeline)));
         if (!d.recordings.empty()) {
             std::string map = "\"recordings\": {";
             bool first = true;
-            for (const auto& [k, f] : d.recordings) map += std::format("{}{}: {}", std::exchange(first, false) ? "" : ", ", json_text(k), json_text(f));
+            for (const auto& [k, f] : d.recordings) map += std::format("{}{}: {}", std::exchange(first, false) ? "" : ", ", mlibs::json::quote(k), mlibs::json::quote(f));
             fields.push_back(map + "}");
         }
         if (!d.laid.empty()) {
             std::string list = "\"laid\": [";
             for (std::size_t i = 0; i < d.laid.size(); ++i) {
                 const Laid& one = d.laid[i];
-                list += std::format("{}\n    {{\"file\": {}", i ? "," : "", json_text(one.file));
+                list += std::format("{}\n    {{\"file\": {}", i ? "," : "", mlibs::json::quote(one.file));
                 for (const auto [name, value] : {std::pair{"at", one.at}, std::pair{"from", one.from}, std::pair{"to", one.to}, std::pair{"fade_in", one.fade_in}, std::pair{"fade_out", one.fade_out}})
                     if (value > 0) list += std::format(", \"{}\": {}", name, num(value));
                 if (one.gain != 1) list += std::format(", \"gain\": {}", num(one.gain));
@@ -262,7 +238,7 @@ std::string write_description(const Description& d) {
             std::string list = "\"cues\": [";
             for (std::size_t i = 0; i < d.cues.size(); ++i) {
                 const SoundCue& c = d.cues[i];
-                list += std::format("{}\n    {{\"sound\": {}, ", i ? "," : "", json_text(c.sound));
+                list += std::format("{}\n    {{\"sound\": {}, ", i ? "," : "", mlibs::json::quote(c.sound));
                 list += c.frame >= 0 ? std::format("\"frame\": {}", c.frame) : std::format("\"at\": {}", num(c.at));
                 if (c.gain != 1) list += std::format(", \"gain\": {}", num(c.gain));
                 if (c.pan != 0) list += std::format(", \"pan\": {}", num(c.pan));

@@ -4,22 +4,19 @@ module meng.dynamics.design;
 import std;
 import mlibs.json;
 import mlibs.expr;
+import mlibs.blank;
 import :behavior;
 
 namespace meng::dynamics::design {
 
 namespace {
 
+using mlibs::blank::trimmed;
+
 template <class Member>
 std::size_t offset_of(Member Brain::* member) {
     const Brain value{};
     return static_cast<std::size_t>(reinterpret_cast<const std::byte*>(&(value.*member)) - reinterpret_cast<const std::byte*>(&value));
-}
-
-std::string_view trimmed(std::string_view text) {
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t' || text.front() == '\n' || text.front() == '\r')) text.remove_prefix(1);
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\n' || text.back() == '\r')) text.remove_suffix(1);
-    return text;
 }
 
 bool is_word(std::string_view text) {

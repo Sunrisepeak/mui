@@ -44,4 +44,30 @@ inline constexpr std::string_view format_key = "$format";
 // passes the text whatever JSON library it reads with, and admits `$format` among the root's keys.
 [[nodiscard]] std::optional<std::string> format_problem(std::optional<std::string_view> found, std::string_view kind, int major);
 
+// What a snapshot of one kind says where its head is wrong: its file in words ("an effect file"), what is said when its
+// member is no object, and the shape it takes (the hint).
+struct Head {
+    std::string_view file, otherwise, shape;
+};
+
+// A snapshot's head (D-209), each problem said where it is written: `$format` names `kind@major`, nothing stands beside
+// it but the member named after the kind, and that member is an object. Nothing: another format, or no object. A reader
+// is any with `say(node, message, hint)`; a node is mlibs.json's.
+template <class Reader, class Node>
+[[nodiscard]] std::optional<Node> body(Reader& read, const Node& root, std::string_view kind, int major, const Head& head) {
+    const Node named = root[format_key];
+    if (const auto wrong = format_problem(named.text(), kind, major)) {
+        read.say(named ? named : root, *wrong, std::string(head.shape));
+        return std::nullopt;
+    }
+    for (const auto& [key, value] : root.members())
+        if (key != kind && key != format_key) read.say(value, std::format("{} has no key `{}`", head.file, key), std::string(head.shape));
+    Node found = root[kind];
+    if (!found.is_object()) {
+        read.say(found, std::string(head.otherwise), std::string(head.shape));
+        return std::nullopt;
+    }
+    return found;
+}
+
 }  // namespace mlibs::xdef

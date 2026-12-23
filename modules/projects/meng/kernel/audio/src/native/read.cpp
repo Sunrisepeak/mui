@@ -89,21 +89,6 @@ struct Reading : mlibs::json::Reader {
 // A number as JSON writes it: a float's shortest digits ("0.1", not "0.10000000149011612").
 std::string num(float v) { return std::format("{}", v); }
 
-std::string json_text(std::string_view text) {
-    std::string out = "\"";
-    for (const char c : text) {
-        switch (c) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\t': out += "\\t"; break;
-            case '\r': out += "\\r"; break;
-            default: out += c;
-        }
-    }
-    return out + "\"";
-}
-
 }  // namespace
 
 std::expected<std::vector<Sound>, std::vector<mlibs::json::Problem>> read_sounds(std::string_view text, std::string_view file) {
@@ -112,18 +97,9 @@ std::expected<std::vector<Sound>, std::vector<mlibs::json::Problem>> read_sounds
     Reading r(*doc);
     const Node root = doc->root();
     constexpr std::string_view shape = "{ \"$format\": \"sound@1\", \"sound\": { <name>: { layers: [ … ] } } }, as sounds({ … }) evaluates";
-    // A reader's first check (D-209): the snapshot names its format.
-    if (const auto wrong = mlibs::xdef::format_problem(root["$format"].text(), "sound", 1)) {
-        r.say(root["$format"] ? root["$format"] : root, *wrong, std::string(shape));
-        return std::unexpected(std::move(r.problems));
-    }
-    for (const auto& [key, value] : root.members())
-        if (key != "sound" && key != "$format") r.say(value, std::format("a sound file has no key `{}`", key), std::string(shape));
-    const Node all = root["sound"];
-    if (!all.is_object()) {
-        r.say(all, "a sound file is an object of named sounds", std::string(shape));
-        return std::unexpected(std::move(r.problems));
-    }
+    const auto found = mlibs::xdef::body(r, root, "sound", 1, {.file = "a sound file", .otherwise = "a sound file is an object of named sounds", .shape = shape});
+    if (!found) return std::unexpected(std::move(r.problems));
+    const Node all = *found;
     std::vector<Sound> sounds;
     // In name order, as they have always been numbered: a file's order changes no sound's id.
     for (const auto& [name, t] : all.members_by_key()) {
@@ -150,15 +126,15 @@ std::string write_sounds(std::span<const Sound> sounds) {
     std::string s = "{\"$format\": \"sound@1\", \"sound\": {";
     for (std::size_t index = 0; index < sounds.size(); ++index) {
         const Sound& sound = sounds[index];
-        s += std::format("{}\n  {}: {{", index ? "," : "", json_text(sound.name));
+        s += std::format("{}\n  {}: {{", index ? "," : "", mlibs::json::quote(sound.name));
         if (sound.gain != 1) s += std::format("\"gain\": {}, ", num(sound.gain));
-        if (sound.bus != "sfx") s += std::format("\"bus\": {}, ", json_text(sound.bus));
+        if (sound.bus != "sfx") s += std::format("\"bus\": {}, ", mlibs::json::quote(sound.bus));
         s += "\"layers\": [";
         for (std::size_t k = 0; k < sound.layers.size(); ++k) {
             const Layer& l = sound.layers[k];
             s += std::format("{}\n    {{\"wave\": \"{}\"", k ? "," : "", layer_waves[static_cast<std::size_t>(l.wave)]);
             if (l.wave == Wave::recording) {
-                s += std::format(", \"recording\": {}", json_text(l.recording));
+                s += std::format(", \"recording\": {}", mlibs::json::quote(l.recording));
                 if (l.speed != std::array<float, 2>{1, 1}) s += std::format(", \"speed\": [{}, {}]", num(l.speed[0]), num(l.speed[1]));
             }
             if (l.at != 0) s += std::format(", \"at\": {}", num(l.at));

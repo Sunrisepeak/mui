@@ -3,11 +3,14 @@
 module mlibs.svg;
 
 import std;
+import mlibs.blank;
 import mlibs.geom;
 
 namespace mlibs::svg {
 
 namespace {
+
+using mlibs::blank::trimmed;
 
 constexpr std::array<std::pair<std::string_view, std::uint32_t>, 148> named{{
     {"aliceblue", 0xf0f8ff},
@@ -165,16 +168,6 @@ std::string lowered(std::string_view text) {
     for (char& letter : out)
         letter = static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
     return out;
-}
-
-std::string_view trimmed(std::string_view text) {
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t' || text.front() == '\n' ||
-                             text.front() == '\r'))
-        text.remove_prefix(1);
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\n' ||
-                             text.back() == '\r'))
-        text.remove_suffix(1);
-    return text;
 }
 
 float clamped(double value) {

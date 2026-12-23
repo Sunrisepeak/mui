@@ -106,21 +106,6 @@ struct Reading : mlibs::json::Reader {
 
 std::string number_text(double v) { return std::format("{}", v); }
 
-std::string json_text(std::string_view s) {
-    std::string out = "\"";
-    for (const char c : s) {
-        switch (c) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\t': out += "\\t"; break;
-            case '\r': out += "\\r"; break;
-            default: out += c;
-        }
-    }
-    return out + "\"";
-}
-
 }  // namespace
 
 std::expected<Timeline, std::vector<mlibs::json::Problem>> read_timeline(std::string_view text, std::string_view file) {
@@ -128,19 +113,10 @@ std::expected<Timeline, std::vector<mlibs::json::Problem>> read_timeline(std::st
     if (!doc) return std::unexpected(std::vector<mlibs::json::Problem>{doc.error()});
     Reading r(*doc);
     constexpr std::string_view shape = "{ \"$format\": \"timeline@1\", \"timeline\": { name, rate, size, markers: […], tracks: […] } }, as defineTimeline({ … }) evaluates";
-    // A reader's first check (D-209): the snapshot names its format.
-    if (const auto wrong = mlibs::xdef::format_problem(doc->root()["$format"].text(), "timeline", 1)) {
-        r.say(doc->root()["$format"] ? doc->root()["$format"] : doc->root(), *wrong, std::string(shape));
-        return std::unexpected(std::move(r.problems));
-    }
-    for (const auto& [key, value] : doc->root().members())
-        if (key != "timeline" && key != "$format") r.say(value, std::format("a timeline file has no key `{}`", key), std::string(shape));
-    const Node t = doc->root()["timeline"];
+    const auto found = mlibs::xdef::body(r, doc->root(), "timeline", 1, {.file = "a timeline file", .otherwise = "a timeline file is a timeline: an object", .shape = shape});
+    if (!found) return std::unexpected(std::move(r.problems));
+    const Node t = *found;
     Timeline tl;
-    if (!t.is_object()) {
-        r.say(t, "a timeline file is a timeline: an object", std::string(shape));
-        return std::unexpected(std::move(r.problems));
-    }
     r.object(t, timeline_keys, "a timeline");
     if (auto s = r.text(t["name"], "the timeline's `name`")) tl.name = *s;
     if (const Node rn = t["rate"]) {
@@ -195,15 +171,15 @@ std::expected<Timeline, std::vector<mlibs::json::Problem>> read_timeline(std::st
 
 std::string write_timeline(const Timeline& tl) {
     const Rate rate = tl.rate;
-    auto when = [&](Flicks t) { return json_text(time_text(t, rate)); };
-    std::string s = std::format("{{\"$format\": \"timeline@1\", \"timeline\": {{\n  \"name\": {}, \"rate\": {}, \"sample_rate\": {}, \"size\": [{}, {}]", json_text(tl.name),
+    auto when = [&](Flicks t) { return mlibs::json::quote(time_text(t, rate)); };
+    std::string s = std::format("{{\"$format\": \"timeline@1\", \"timeline\": {{\n  \"name\": {}, \"rate\": {}, \"sample_rate\": {}, \"size\": [{}, {}]", mlibs::json::quote(tl.name),
                                 rate.den == 1 ? std::format("{}", rate.num) : std::format("\"{}/{}\"", rate.num, rate.den), tl.sample_rate, tl.width, tl.height);
     if (!tl.markers.empty()) {
         s += ",\n  \"markers\": [";
         for (std::size_t i = 0; i < tl.markers.size(); ++i)
         {
             const Marker& marker = tl.markers[i];
-            s += std::format("{}\n    {{\"at\": {}, \"name\": {}", i ? "," : "", when(marker.at), json_text(marker.name));
+            s += std::format("{}\n    {{\"at\": {}, \"name\": {}", i ? "," : "", when(marker.at), mlibs::json::quote(marker.name));
             if (marker.kind != MarkerKind::cue) s += std::format(", \"kind\": \"{}\"", marker_kinds[static_cast<std::size_t>(marker.kind)]);
             if (marker.strength != 1) s += std::format(", \"strength\": {}", marker.strength);
             s += "}";
@@ -213,32 +189,32 @@ std::string write_timeline(const Timeline& tl) {
     s += ",\n  \"tracks\": [";
     for (std::size_t t = 0; t < tl.tracks.size(); ++t) {
         const Track& track = tl.tracks[t];
-        s += std::format("{}\n    {{\"name\": {}, \"kind\": \"{}\"", t ? "," : "", json_text(track.name), kinds[static_cast<std::size_t>(track.kind)]);
+        s += std::format("{}\n    {{\"name\": {}, \"kind\": \"{}\"", t ? "," : "", mlibs::json::quote(track.name), kinds[static_cast<std::size_t>(track.kind)]);
         if (track.muted) s += ", \"muted\": true";
         s += ", \"clips\": [";
         for (std::size_t k = 0; k < track.clips.size(); ++k) {
             const Clip& c = track.clips[k];
-            s += std::format("{}\n      {{\"name\": {}", k ? "," : "", json_text(c.name));
-            if (!c.source.empty()) s += std::format(", \"source\": {}", json_text(c.source));
+            s += std::format("{}\n      {{\"name\": {}", k ? "," : "", mlibs::json::quote(c.name));
+            if (!c.source.empty()) s += std::format(", \"source\": {}", mlibs::json::quote(c.source));
             s += std::format(", \"at\": {}, \"length\": {}", when(c.at), when(c.length));
             if (c.in != 0) s += std::format(", \"in\": {}", when(c.in));
             if (c.speed != 1) s += std::format(", \"speed\": {}", number_text(c.speed));
             if (c.level != 1) s += std::format(", \"level\": {}", number_text(c.level));
             if (c.fade.in != 0 || c.fade.out != 0) {
                 s += std::format(", \"fade\": {{\"in\": {}, \"out\": {}", when(c.fade.in), when(c.fade.out));
-                if (!(c.fade.ease == hanim::ease::linear)) s += std::format(", \"ease\": {}", json_text(hanim::to_string(c.fade.ease)));
+                if (!(c.fade.ease == hanim::ease::linear)) s += std::format(", \"ease\": {}", mlibs::json::quote(hanim::to_string(c.fade.ease)));
                 s += "}";
             }
             if (!c.properties.empty()) {
                 s += ", \"properties\": [";
                 for (std::size_t p = 0; p < c.properties.size(); ++p) {
                     const Property& property = c.properties[p];
-                    s += std::format("{}{{\"name\": {}, \"keys\": [", p ? ", " : "", json_text(property.name));
+                    s += std::format("{}{{\"name\": {}, \"keys\": [", p ? ", " : "", mlibs::json::quote(property.name));
                     bool first = true;
                     for (const auto& key : property.keys.keys()) {
                         s += std::format("{}[{}, {}", first ? "" : ", ", when(from_seconds(key.time.count())), number_text(key.value));
                         if (key.hold) s += ", \"hold\"";
-                        else if (!(key.ease == hanim::ease::linear)) s += std::format(", {}", json_text(hanim::to_string(key.ease)));
+                        else if (!(key.ease == hanim::ease::linear)) s += std::format(", {}", mlibs::json::quote(hanim::to_string(key.ease)));
                         s += "]";
                         first = false;
                     }

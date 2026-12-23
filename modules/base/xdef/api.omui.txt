@@ -18,6 +18,10 @@ namespace mlibs::xdef {
   [[nodiscard]] std::string format_id(const Format& format);
   inline constexpr std::string_view format_key = "$format";
   [[nodiscard]] std::optional<std::string> format_problem(std::optional<std::string_view> found, std::string_view kind, int major);
+  struct Head {
+    std::string_view file, otherwise, shape;
+  };
+  template <class Reader, class Node> [[nodiscard]] std::optional<Node> body(Reader& read, const Node& root, std::string_view kind, int major, const Head& head);
 }
 == mlibs.xdef.compose
 namespace mlibs::xdef::compose {

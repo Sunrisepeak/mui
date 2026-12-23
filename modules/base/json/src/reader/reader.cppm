@@ -55,4 +55,24 @@ private:
     const Document* document_ = nullptr;
 };
 
+// A reader whose first problem is its answer, as an error of its own kind (`E`: a code with `format`, the message,
+// where): a chart's reader, or a kind's that holds one.
+template <class E>
+struct FirstProblem : Reader {
+    using Reader::Reader;
+    [[nodiscard]] E first() const { return E{decltype(E::code)::format, problems.front().text(), problems.front().at}; }
+    [[nodiscard]] E problem(const Node& at, std::string message, std::string hint = {}) {
+        say(at, std::move(message), std::move(hint));
+        return first();
+    }
+    // An object of these keys — and of `beside`, a domain's — and no other; the problem when it is not.
+    [[nodiscard]] std::optional<E> only(const Node& at, std::initializer_list<std::string_view> keys, std::string_view what, std::span<const std::string_view> beside = {}) {
+        std::vector<std::string_view> all(keys);
+        all.append_range(beside);
+        object(at, all, what);
+        if (!problems.empty()) return first();
+        return std::nullopt;
+    }
+};
+
 }  // namespace mlibs::json

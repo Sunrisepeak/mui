@@ -1,7 +1,7 @@
 // One Dot designed where it is made: a shot's module is a document of the project; one number of it changed in the
 // design changes that place in the source and nothing else, the picture is drawn anew, and taking the change back
-// gives the bytes back. What the steps take is printed; none is asserted (a shot's picture takes the CPU over a
-// second: the bar of 200 ms from a change to its picture is not met).
+// gives the bytes back. The picture that answers a change is sharp (no motion blur), the whole one follows when the
+// shot has stood a moment. What the steps take is printed; none is asserted.
 import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
@@ -90,18 +90,26 @@ UTest cases{"one_dot.design", [] {
         const Said changed = ask(session, set);
         const double edit = milliseconds(asked);
         expect(fatal(eq(changed.code, 0))) << changed.error;
-        // Its picture on the CPU: a shot seen through its look has no list a device draws (`drawn`).
-        const auto rendering = std::chrono::steady_clock::now();
-        const auto second = documents.preview(ask_picture);
-        std::println("    the CPU picture alone {:.0f} ms", milliseconds(rendering));
+        // Its picture on the CPU: a shot seen through its look has no list a device draws (`drawn`). The one that
+        // answers a change is sharp (no motion blur); the whole one follows when the shot has stood a moment.
         auto quarter = ask_picture;
         quarter.scale = 0.25;
-        const auto small = std::chrono::steady_clock::now();
-        expect(documents.preview(quarter).has_value());
-        std::println("    the CPU picture at a quarter {:.0f} ms", milliseconds(small));
+        const auto small = documents.preview(quarter);
         const double shown = milliseconds(asked);
-        std::println("    a number changed in {:.0f} ms, its picture ({}×{}) {:.0f} ms after it was asked", edit, first->width, first->height, shown);
-        expect(second.has_value() && second->bytes != first->bytes) << "the picture is the new one";
+        const auto rendering = std::chrono::steady_clock::now();
+        const auto second = documents.preview(ask_picture);
+        const double half = milliseconds(rendering);
+        expect(fatal(small.has_value() && second.has_value())) << (second ? "" : second.error());
+        expect(small->sharp && second->sharp && !first->sharp) << "which of the two it is";
+        expect(second->bytes != first->bytes) << "the picture is the new one";
+        std::println("    a number changed in {:.0f} ms; its picture ({}×{}) {:.0f} ms after it was asked; {}×{} in {:.0f} ms", edit, small->width, small->height, shown,
+                     second->width, second->height, half);
+        std::this_thread::sleep_for(std::chrono::milliseconds(350));
+        const auto settled = std::chrono::steady_clock::now();
+        const auto whole = documents.preview(quarter);
+        expect(fatal(whole.has_value())) << (whole ? "" : whole.error());
+        std::println("    the whole picture ({}×{}) once it has stood: {:.0f} ms", whole->width, whole->height, milliseconds(settled));
+        expect(!whole->sharp) << "the whole one";
 
         auto expected = before;
         std::string& walk = expected.at("src/shots/walk.ts");

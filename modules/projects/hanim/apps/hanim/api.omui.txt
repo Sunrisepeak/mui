@@ -171,6 +171,7 @@ namespace hanim::studio {
     struct Drawing {
       float scale = 1;
       bool objects = false;
+      bool sharp = false;
     };
     [[nodiscard]] std::expected<void, Problems> render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing);
     [[nodiscard]] std::optional<std::size_t> object_at(int x, int y, int width) const;

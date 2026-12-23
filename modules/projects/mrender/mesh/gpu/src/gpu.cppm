@@ -282,6 +282,11 @@ private:
     [[nodiscard]] static mlibs::rhi::Result<Looked> looked(mlibs::rhi::Device& device, mlibs::rhi::GraphicsPipelineDesc desc, std::uint32_t most);
     static void destroy(mlibs::rhi::Device& device, Looked& held) noexcept;
     Looked                       pipeline_, sky_pipeline_;
+    // The pass's own pipelines (the plain one, and the one that reads the surroundings' picture) are each made the first
+    // time a frame draws with it — a driver takes two thirds of a second over one, and a frame drawn by rays draws with
+    // neither. False where one could not be made: the frame is the background, every draw told as missing.
+    bool                         drawing_unable_ = false;
+    [[nodiscard]] bool made_for(Looked& held, const mlibs::rhi::ShaderDesc& fragment, const char* label);
     mlibs::rhi::GraphicsPipeline ids_pipeline_, shadow_pipeline_, lamp_shadow_pipeline_, who_pipeline_, velocity_pipeline_, velocity_who_pipeline_, surface_pipeline_;
     mlibs::rhi::Sampler          nearest_;
     mlibs::rhi::Sampler          pictures_;  // a material's picture: between texels and between levels, repeating

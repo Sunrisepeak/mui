@@ -179,16 +179,6 @@ rhi::Result<Pass> Pass::make(rhi::Device& device, bool reversed_depth, bool ligh
     // Four looks: on targets the pass keeps, their mean — of the light too, as the reference's — in the colour given.
     samples = samples >= 4 && device.caps().max_samples >= 4 ? 4 : 1;
     const std::array<rhi::VertexBufferLayout, 1> layout{rhi::VertexBufferLayout{sizeof(Corner), false, attributes}};
-    auto pipeline = looked(device, {.vertex = &shaders::mesh::mesh_vs,
-                                    .fragment = &shaders::mesh::mesh_fs,
-                                    .vertex_buffers = layout,
-                                    .target = shown_as,
-                                    .blend = rhi::Blend::replace(),
-                                    .depth_target = rhi::Format::d32_float,
-                                    .depth = {.test = true, .write = true, .compare = reversed_depth ? rhi::Compare::greater : rhi::Compare::less},
-                                    .label = "mrender.mesh"},
-                           samples);
-    if (!pipeline) return std::unexpected(pipeline.error());
     auto ids = device.create(rhi::GraphicsPipelineDesc{.vertex = &shaders::ids::ids_vs,
                                                        .fragment = &shaders::ids::ids_fs,
                                                        .vertex_buffers = layout,
@@ -197,10 +187,7 @@ rhi::Result<Pass> Pass::make(rhi::Device& device, bool reversed_depth, bool ligh
                                                        .depth_target = rhi::Format::d32_float,
                                                        .depth = {.test = true, .write = true, .compare = reversed_depth ? rhi::Compare::greater : rhi::Compare::less},
                                                        .label = "mrender.mesh.ids"});
-    if (!ids) {
-        destroy(device, *pipeline);
-        return std::unexpected(ids.error());
-    }
+    if (!ids) return std::unexpected(ids.error());
     auto sky = looked(device, {.vertex = &shaders::sky::sky_vs,
                                .fragment = &shaders::sky::sky_fs,
                                .vertex_buffers = layout,
@@ -328,7 +315,7 @@ rhi::Result<Pass> Pass::make(rhi::Device& device, bool reversed_depth, bool ligh
     auto shares = device.create(rhi::TextureDesc{.format = rhi::Format::rgba16_float, .width = static_cast<std::uint32_t>(share_table_side), .height = static_cast<std::uint32_t>(share_table_side), .usage = rhi::TextureUsage::sampled, .label = "mrender.mesh.shares"});
     auto share_between = device.create(rhi::SamplerDesc{rhi::Filter::linear, rhi::Filter::linear, rhi::AddressMode::clamp, rhi::AddressMode::clamp});
     Pass pass;
-    pass.device_ = &device, pass.pipeline_ = *pipeline, pass.ids_pipeline_ = *ids, pass.reversed_ = reversed_depth, pass.light_ = light, pass.samples_ = samples;
+    pass.device_ = &device, pass.ids_pipeline_ = *ids, pass.reversed_ = reversed_depth, pass.light_ = light, pass.samples_ = samples;
     if (sky) pass.sky_pipeline_ = *sky;
     if (cover) pass.cover_ = *cover;
     if (shadow) pass.shadow_pipeline_ = *shadow;
@@ -778,6 +765,23 @@ void Pass::unload(std::uint32_t which) noexcept {
     meshes_[which] = {};
 }
 
+bool Pass::made_for(Looked& held, const rhi::ShaderDesc& fragment, const char* label) {
+    if (held[0] || drawing_unable_) return static_cast<bool>(held[0]);
+    const std::array<rhi::VertexBufferLayout, 1> layout{rhi::VertexBufferLayout{sizeof(Corner), false, attributes}};
+    const auto made = looked(*device_, {.vertex = &shaders::mesh::mesh_vs,
+                                        .fragment = &fragment,
+                                        .vertex_buffers = layout,
+                                        .target = light_ ? rhi::Format::rgba16_float : rhi::Format::rgba8_unorm,
+                                        .blend = rhi::Blend::replace(),
+                                        .depth_target = rhi::Format::d32_float,
+                                        .depth = {.test = true, .write = true, .compare = reversed_ ? rhi::Compare::greater : rhi::Compare::less},
+                                        .label = label},
+                             samples_);
+    if (made) held = *made;
+    else drawing_unable_ = true;
+    return static_cast<bool>(held[0]);
+}
+
 bool Pass::layers_made(bool traced, bool pictured) {
     if (layers_unable_ || device_->caps().max_color_targets < 2) return false;
     const std::array<rhi::VertexBufferLayout, 1> layout{rhi::VertexBufferLayout{sizeof(Corner), false, attributes}};
@@ -964,21 +968,10 @@ rhi::Result<void> Pass::load_surroundings(const Surroundings* surroundings) {
     if (about_.sheet) device_->destroy(about_.sheet);
     about_.sheet = {};
     if (!surroundings || surroundings->sizes.empty() || surroundings->falls.side <= 0 || surroundings->shares_side <= 0) return {};
-    if (!about_.pipeline[0]) {
-        // The pass's own pipelines, with the shader that asks the picture.
+    if (!about_.between) {
+        // The picture behind everything, and how its sheet is read. (The shader that asks the picture as it draws is
+        // the frame's: `made_for`.)
         const std::array<rhi::VertexBufferLayout, 1> layout{rhi::VertexBufferLayout{sizeof(Corner), false, attributes}};
-        const rhi::DepthState nearest_wins{.test = true, .write = true, .compare = reversed_ ? rhi::Compare::greater : rhi::Compare::less};
-        auto pipeline = looked(*device_, {.vertex = &shaders::mesh::mesh_vs,
-                                          .fragment = &shaders::mesh::mesh_about_fs,
-                                          .vertex_buffers = layout,
-                                          .target = light_ ? rhi::Format::rgba16_float : rhi::Format::rgba8_unorm,
-                                          .blend = rhi::Blend::replace(),
-                                          .depth_target = rhi::Format::d32_float,
-                                          .depth = nearest_wins,
-                                          .label = "mrender.mesh.about"},
-                               samples_);
-        if (!pipeline) return std::unexpected(pipeline.error());
-        about_.pipeline = *pipeline;
         auto behind = looked(*device_, {.vertex = &shaders::sky::sky_vs,
                                         .fragment = &shaders::sky::sky_about_fs,
                                         .vertex_buffers = layout,
@@ -1504,8 +1497,13 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
     const bool glass = std::ranges::any_of(extracted.draws, [&](const scene::Draw& draw) { return there(draw) && lets_through(draw); });
     // Where the target holds the light itself its fourth is how much is drawn at a pixel (the reference's
     // `Targets::clear`, one less it): nothing yet. The depth is kept where the glass is drawn after.
-    if (many && !looks(width, height)) {
-        // No targets to look on: the background alone, and every draw told as missing.
+    // Lit by the surroundings' picture: the options name one and one is loaded.
+    const bool pictured = options.environment.on && options.environment.picture && about_.sheet;
+    // What draws the frame: the pass with rays; else the one that reads the picture, or the pass's own — each made the
+    // first time a frame draws with it.
+    const bool drawable = traced || (pictured ? made_for(about_.pipeline, shaders::mesh::mesh_about_fs, "mrender.mesh.about") : made_for(pipeline_, shaders::mesh::mesh_fs, "mrender.mesh"));
+    if (!drawable || (many && !looks(width, height))) {
+        // Nothing to draw it with, or to look on: the background alone, and every draw told as missing.
         list.begin_render({colour, rhi::LoadOp::clear, {shown(options.background.x), shown(options.background.y), shown(options.background.z), 1.0f}});
         list.end_render();
         last_.missing += static_cast<std::uint32_t>(extracted.draws.size());
@@ -1515,8 +1513,6 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
     if (many) onto.texture = many_colour_, onto.resolve = colour;
     list.begin_render(onto, {.texture = many ? many_depth_ : depth, .load = rhi::LoadOp::clear, .clear_depth = reversed_ ? 0.0f : 1.0f, .store = glass});
     list.set_viewport(0, 0, static_cast<float>(width), static_cast<float>(height));
-    // Lit by the surroundings' picture: the options name one and one is loaded.
-    const bool pictured = options.environment.on && options.environment.picture && about_.sheet && about_.pipeline[0];
     // The background through the fog, before anything: each pixel along its own ray — the surroundings' picture
     // there, where that is what is behind.
     const bool behind = pictured && options.environment.behind && about_sky_[0];

@@ -53,6 +53,28 @@ UTest cases{"rhi.sdl", [] {
         for (const std::uint32_t vendor : sdl::display_vendors()) expect(vendor != 0) << "this machine's display vendors read";
     };
 
+    "a program on xlings' own C library: the machine's NVIDIA driver as xlings links it, the newest; none on the system's"_test = [] {
+        const auto kept = mlibs::testing::scratch_dir("rhi-sdl-linked");
+        const auto link = [&](std::string_view home, std::string_view version, int age) {
+            const auto manifest = kept / home / "xpkgs" / "xim-x-nvidia-gl-host-link" / version / "share" / "vulkan" / "icd.d" / "10_nvidia.json";
+            std::filesystem::create_directories(manifest.parent_path());
+            std::ofstream(manifest) << "{}";
+            std::filesystem::last_write_time(manifest, std::filesystem::file_time_type::clock::now() - std::chrono::hours(age));
+            return manifest;
+        };
+        const auto maps = [](const std::filesystem::path& library) { return std::format("7000-7001 r--p 00000000 08:01 1    /usr/lib/locale/C.utf8\n7002-7003 r-xp 00000000 08:01 2    {}\n", library.generic_string()); };
+        const std::string own = maps(kept / "registry" / "xpkgs" / "xim-x-glibc" / "2.44.3" / "lib64" / "libc.so.6"), system = maps("/lib/x86_64-linux-gnu/libc.so.6");
+        const std::vector<std::filesystem::path> homes{kept / "home" / "xpkgs", kept / "nowhere"};
+        expect(!sdl::linked_driver(own, homes)) << "nothing is linked";
+        const auto older = link("home", "0.1.3", 48);
+        expect(sdl::linked_driver(own, homes) == older);
+        const auto newer = link("home", "0.1.4", 24);
+        expect(sdl::linked_driver(own, homes) == newer);
+        const auto beside = link("registry", "0.2.0", 1);
+        expect(sdl::linked_driver(own, homes) == beside) << "beside the C library it runs on";
+        expect(!sdl::linked_driver(system, homes)) << "the system's own loader finds the system's driver";
+    };
+
     "what draws pictures no window shows: the reference when asked, a device or why there is none, another word refused"_test = [] {
         const auto formats = mlibs::rhi::formats({mlibs::rhi::ShaderFormat::spirv, mlibs::rhi::ShaderFormat::msl, mlibs::rhi::ShaderFormat::dxil});
         const auto reference = sdl::drawer("cpu", formats);

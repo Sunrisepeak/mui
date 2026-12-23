@@ -47,6 +47,7 @@ using TimelinePictures = std::function<std::expected<meng::agent::Picture, std::
 
 struct Opening {
     std::filesystem::path directory;
+    std::string name;                                // what the window calls it (none: its directory's name)
     std::vector<Domain> domains;                     // each enabled, in order: the editors open the first's documents first
     std::vector<std::filesystem::path> plugins;      // directories of script plugins, each enabled
     std::vector<std::string> installed;              // the plugins in .mstudio/plugins enabled, by name
@@ -79,6 +80,7 @@ public:
     Project& operator=(const Project&) = delete;
 
     [[nodiscard]] const std::filesystem::path& directory() const noexcept;
+    [[nodiscard]] const std::string& name() const noexcept;
     [[nodiscard]] PluginHost& plugins() noexcept;
     [[nodiscard]] Workbench& workbench() noexcept;
     [[nodiscard]] editors::Studio& studio() noexcept;

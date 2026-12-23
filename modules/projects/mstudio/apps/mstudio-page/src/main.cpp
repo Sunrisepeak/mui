@@ -92,6 +92,7 @@ struct Page {
         auto designers = mstudio::designers(mcpplibs::os::is_emscripten ? std::filesystem::path("/") : directory / ".mstudio");
         if (!designers) std::println(std::cerr, "mstudio: without its designers: {}", designers.error());
         auto opened = mstudio::Project::open({.directory = directory,
+                                              .name = "Meng Studio",
                                               .domains = {mstudio::animation(), mstudio::behaviors(), mstudio::worlds(), mstudio::material_lab(), mstudio::project_assets(), mstudio::vector_operations()},
                                               .plugins = {},
                                               .installed = {},

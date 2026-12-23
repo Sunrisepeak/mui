@@ -94,7 +94,7 @@ export default defineOps({
       name: "mstudio.open",
       effect: "reversible",
       terminal: true,
-      summary: "Meng Studio's workbench on a project: a window of editors over its designed domains — hanim's documents (*.animation.xdef.json): the outline beside the preview; its assets (images, fonts) in the asset browser —, each gesture a request on the person's record; the workbench and the domains served to agents beside the interface, what an agent changes shown as it happens",
+      summary: "Meng Studio's workbench on a project: its outline, the preview over its timeline, the properties; hanim's documents (*.animation.xdef.json, and what the project's modules export), its films and its assets, each gesture a request on the person's record; the workbench and the domains served to agents beside the interface, what an agent changes shown as it happens",
       params: [
         { name: "dir", type: "path", doc: "the project's directory (here when absent): its documents, and its layout `studio.workbench.xdef.json` when it has one", optional: true },
         { name: "document", type: "string", doc: "the document the preview opens on: `walk`, or one of a subject by its name, `timeline:film` (default: what it showed last, else the first there is)", optional: true },
@@ -104,7 +104,7 @@ export default defineOps({
         { name: "gpu", type: "bool", doc: "draw on the GPU (true) or the CPU (false); absent: the program's choice", optional: true },
         { name: "no_devices", type: "bool", doc: "take no input from the system's devices: a window under test, whose pointer only the test moves", optional: true },
         { name: "position", type: "string", doc: "where the window opens, X,Y in the screen's coordinates (a second screen's origin to open there)", optional: true },
-        { name: "agent_name", type: "string", doc: "the name agents reach the window by (`omui agent … NAME`); absent: the application's id", optional: true },
+        { name: "agent_name", type: "string", doc: "the name agents reach the window by (`mstudio agent call NAME …`); absent: the project's, its directory's", optional: true },
         { name: "agent_dir", type: "path", doc: "the directory its endpoint is in; absent: this machine's default", optional: true },
         { name: "frames", type: "integer", doc: "end after this many frames (a measured run)", optional: true },
         { name: "profile", type: "path", doc: "write the run's frame profile here when it ends", optional: true },

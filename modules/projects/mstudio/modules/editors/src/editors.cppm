@@ -6,7 +6,7 @@
 // the workbench's layout out: splits as rows and columns, tab groups with their tabs, each area its editor's view.
 //
 //     mstudio::PluginHost plugins;
-//     mstudio::Workbench workbench(mstudio::editors::first_layout("bounce"), plugins);
+//     mstudio::Workbench workbench(mstudio::editors::first_layout({.document = "bounce"}), plugins);
 //     mstudio::editors::add_editors(workbench);
 //     mstudio::editors::Studio studio(workbench, {&documents});      // a designed subject: hanim's documents
 //     omui::AppSpec spec{.title = "Meng Studio", .view = [&] { return mstudio::editors::window(studio); }};
@@ -389,8 +389,13 @@ void register_components();
 [[nodiscard]] omui::Element assets(Studio& studio, const Area& area);
 
 // A layout a project starts with when it has none: the outline beside the preview of `document`, of `subject` where it
-// says one (`Area::subject`).
-[[nodiscard]] Layout first_layout(std::string_view document, std::string_view subject = {});
+// says one (`Area::subject`); and, where asked for, the document's timeline under the preview and what is chosen in the
+// properties at the other side. `title`: the window's, a project's name.
+struct FirstLayout {
+    std::string document, subject, title = "Meng Studio";
+    bool timeline = false, properties = false;
+};
+[[nodiscard]] Layout first_layout(const FirstLayout& with);
 // The workbench's main window as a view: its splits as rows and columns, its tab groups with their tabs, each area
 // its editor's view under a title. Laid out again after each change.
 [[nodiscard]] omui::Element window(Studio& studio);

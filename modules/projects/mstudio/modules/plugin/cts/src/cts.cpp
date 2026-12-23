@@ -519,21 +519,24 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                      Desk desk(directory, provided);
                      if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
                      auto person = desk.session();
-                     // Each example is asked three times: whatever else the machine does only adds to a call, so an
-                     // operation's shortest is its own cost, and the plugin's the longest of those.
+                     const ScriptLimits host{};
+                     const auto given = desk.entry()->manifest.time_budget;
+                     const double time = static_cast<double>((given.count() > 0 ? given : host.time).count());
+                     // Whatever else the machine does only adds to a call: an operation's shortest is its own cost, and
+                     // the plugin's the longest of those. Each example is asked once, one over the budget again.
                      std::map<std::string, double, std::less<>> own;
-                     for (int round = 0; round < 3; ++round)
+                     for (int round = 0; round < 12; ++round)
                          for (const control::CatalogEntry& example : desk.plugin()->operations()) {
+                             const auto known = own.find(example.operation.name);
+                             if (known != own.end() && known->second * 1000 <= time) continue;
                              const double before = desk.entry()->usage.seconds;
                              (void)ask(*person, example_of(example));
                              const double took = desk.entry()->usage.seconds - before;
-                             const auto [known, first] = own.emplace(example.operation.name, took);
-                             if (!first) known->second = std::min(known->second, took);
+                             if (known == own.end()) own.emplace(example.operation.name, took);
+                             else known->second = std::min(known->second, took);
                          }
                      const PluginEntry& entry = *desk.entry();
                      const auto longest = std::ranges::max_element(own, {}, [](const auto& one) { return one.second; });
-                     const ScriptLimits host{};
-                     const double time = static_cast<double>((entry.manifest.time_budget.count() > 0 ? entry.manifest.time_budget : host.time).count());
                      const std::size_t memory = entry.manifest.memory_budget > 0 ? entry.manifest.memory_budget : host.memory_bytes;
                      check.that(entry.usage.calls > 0, "its examples were asked");
                      if (longest != own.end())

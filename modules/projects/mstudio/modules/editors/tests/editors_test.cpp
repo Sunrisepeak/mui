@@ -89,7 +89,7 @@ struct Desk {
     agent::cts::Poster poster;
     agent::Subject* domain = &poster;
     // The poster is one picture: its preview names no document ("").
-    mstudio::Workbench workbench{editors::first_layout(""), plugins};
+    mstudio::Workbench workbench{editors::first_layout({}), plugins};
     std::unique_ptr<editors::Studio> studio;
     omui::Headless headless{[] {
         omui::HeadlessOptions options;
@@ -1015,7 +1015,7 @@ static UTest cases{"mstudio.editors", [] {
         (void)mcpplibs::os::fs::write_atomic(project / "art" / "badge.png", std::string_view(reinterpret_cast<const char*>(png->data()), png->size()));
         mstudio::assets::Assets kept(project);
         mstudio::PluginHost plugins;
-        mstudio::Workbench workbench{editors::first_layout(""), plugins};
+        mstudio::Workbench workbench{editors::first_layout({}), plugins};
         editors::add_editors(workbench);
         agent::cts::Poster poster;
         Wall wall;

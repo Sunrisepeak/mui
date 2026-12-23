@@ -267,9 +267,10 @@ export declare function defineMotion(motion: { [field: string]: unknown }): Defi
 
 // ── how participants' acts are shown (omui.view's put_acts; D-435) ───────
 
-/** What a piece draws at an act's place: a frame, corners, a wash, an underline, a ring, words, a ghost of what was
- *  there — or SVG path data in the place's box, 0 to 1. */
-export type ActDraw = "frame" | "corners" | "wash" | "underline" | "ring" | "words" | "ghost" | (string & {});
+/** What a piece draws at an act's place: a frame, the handles of what is chosen, corners, a wash, an underline, a ring,
+ *  words, a ghost of what was there; an icon of the style's by the pointer (`icon:eye`) — or SVG path data in the
+ *  place's box, 0 to 1. */
+export type ActDraw = "frame" | "handles" | "corners" | "wash" | "underline" | "ring" | "words" | "ghost" | `icon:${string}` | (string & {});
 export interface ActPiece {
     draw?: ActDraw;
     /** One of hanim's recipes by its name, an entrance, an exit or a cue ("write_in", "flash"); none: there at once. */

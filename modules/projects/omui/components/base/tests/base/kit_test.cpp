@@ -276,6 +276,27 @@ static UTest cases{"ui.base.kit", [] {
         expect(shown(100, false) == "100 px");
     };
 
+    "number input: without its buttons it takes the width it is given, its name before the number; the whole of it scrubs"_test = [] {
+        Headless h(options());
+        auto across = signal(160.0);
+        const auto one = [](std::string id, Prop<double> value) {
+            return number_input({.id = std::move(id), .buttons = false, .digits = 3, .label = "at x", .prefix = "x", .suffix = "px", .value = std::move(value), .zeros = false, .min_width = 0, .grow = 1});
+        };
+        h.mount("main", row({.id = "at", .width = 190, .gap = 4}, {one("x", across), one("y", -1234.625)}));
+        h.step();
+        const Rect left = h.bounds("main/at/x"), right = h.bounds("main/at/y");
+        expect(left.width > 60 && left.width < 130 && right.width > 60 && right.right() <= 190.5f) << left.width << " and " << right.width << " px of 190";
+        // Pressed where a button would be, it is focused and nothing steps; dragged from there, it scrubs.
+        const Point end{left.right() - 6, left.y + left.height / 2};
+        h.step({PointerEvent{.kind = PointerKind::down, .position = end, .button = MouseButton::left, .buttons = 1}});
+        h.step({PointerEvent{.kind = PointerKind::up, .position = end, .button = MouseButton::left}});
+        expect(eq(across.peek(), 160.0));
+        h.step({PointerEvent{.kind = PointerKind::down, .position = end, .button = MouseButton::left, .buttons = 1}});
+        h.step({PointerEvent{.kind = PointerKind::move, .position = {end.x + 8, end.y}, .buttons = 1}});
+        h.step({PointerEvent{.kind = PointerKind::up, .position = {end.x + 8, end.y}, .button = MouseButton::left}});
+        expect(eq(across.peek(), 162.0));
+    };
+
     "number input: a drag across it scrubs it — told as the hand moves, kept once when it lets go, one change of the history"_test = [] {
         Headless h(options());
         auto qty = signal(2.0);

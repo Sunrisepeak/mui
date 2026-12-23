@@ -116,14 +116,20 @@ void follow(Studio& studio, omui::Runtime& runtime, double read = -1, bool owed 
 
 }  // namespace
 
-Layout first_layout(std::string_view document, std::string_view subject) {
+Layout first_layout(const FirstLayout& with) {
+    const auto area = [](std::string_view editor, std::string of = {}, std::string subject = {}) {
+        return LayoutNode{.kind = LayoutNode::Kind::area, .row = true, .sizes = {}, .children = {}, .active = 0,
+                          .area = {.id = std::string(editor), .editor = std::string(editor), .of = std::move(of), .state = {}, .subject = std::move(subject)}};
+    };
+    const auto split = [](bool row, std::vector<double> sizes, std::vector<LayoutNode> children) {
+        return LayoutNode{.kind = LayoutNode::Kind::split, .row = row, .sizes = std::move(sizes), .children = std::move(children), .active = 0, .area = {}};
+    };
+    LayoutNode seen = area("preview", with.document, with.subject);
+    if (with.timeline) seen = split(false, {7, 3}, {std::move(seen), area("timeline", with.document, with.subject)});
     Layout layout;
     layout.home = "preview";
-    LayoutNode root{.kind = LayoutNode::Kind::split, .row = true, .sizes = {1, 3}, .children = {}, .active = 0, .area = {}};
-    root.children.push_back({.kind = LayoutNode::Kind::area, .row = true, .sizes = {}, .children = {}, .active = 0, .area = {.id = "outline", .editor = "outline", .of = {}, .state = {}}});
-    root.children.push_back(
-        {.kind = LayoutNode::Kind::area, .row = true, .sizes = {}, .children = {}, .active = 0, .area = {.id = "preview", .editor = "preview", .of = std::string(document), .state = {}, .subject = std::string(subject)}});
-    layout.windows.push_back({.id = "main", .title = "Meng Studio", .root = std::move(root)});
+    layout.windows.push_back({.id = "main", .title = with.title,
+                              .root = with.properties ? split(true, {3, 9, 4}, {area("outline"), std::move(seen), area("properties")}) : split(true, {1, 3}, {area("outline"), std::move(seen)})});
     return layout;
 }
 

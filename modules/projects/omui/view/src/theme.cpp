@@ -677,17 +677,24 @@ bool operator==(const ActPiece&, const ActPiece&) noexcept = default;
 bool operator==(const ActMotion&, const ActMotion&) noexcept = default;
 bool operator==(const TravelStyle&, const TravelStyle&) noexcept = default;
 
+std::string_view act_icon(std::string_view draw) noexcept {
+    constexpr std::string_view prefix = "icon:";
+    return draw.starts_with(prefix) ? draw.substr(prefix.size()) : std::string_view();
+}
+
 std::map<std::string, ActMotion, std::less<>> default_acts() {
     using Pieces = std::vector<ActPiece>;
     const auto motion = [](std::string hand, Pieces pieces) { return ActMotion{.hand = std::move(hand), .pieces = std::move(pieces)}; };
     std::map<std::string, ActMotion, std::less<>> out;
-    out["look"] = motion("", Pieces{{.draw = "corners", .play = "zoom_in", .amount = 1.25, .lasts = 0.28, .stays = 0.2}});
+    // Where the way of moving does not tell the act by itself, an icon by the pointer does.
+    const auto icon = [](std::string_view name, double stays) { return ActPiece{.draw = std::format("icon:{}", name), .play = "zoom_in", .amount = 0.5, .lasts = 0.18, .stays = stays}; };
+    out["look"] = motion("", Pieces{icon("eye", 0.7), {.draw = "corners", .play = "zoom_in", .amount = 1.25, .lasts = 0.28, .stays = 0.2}});
     out["point"] = motion("press", Pieces{{.draw = "ring", .play = "zoom_out", .amount = 2.6, .lasts = 0.5}});
-    out["select"] = motion("press", Pieces{{.draw = "frame", .play = "write_in", .lasts = 0.34}});
-    out["hold"] = motion("", Pieces{{.draw = "frame", .play = "write_in", .lasts = 0.45}});
+    out["select"] = motion("press", Pieces{{.draw = "frame", .play = "write_in", .lasts = 0.24}, {.draw = "handles", .play = "zoom_in", .amount = 1.3, .at = 0.16, .lasts = 0.18, .stays = 0.9}});
+    out["hold"] = motion("", Pieces{icon("lock", 0.9), {.draw = "frame", .play = "write_in", .lasts = 0.45}});
     out["set"] = motion("press", Pieces{{.draw = "frame", .play = "flash", .amount = 1, .lasts = 0.36},
                                         {.draw = "words", .play = "rise_in", .amount = 8, .text = "{property} {before} → {after}", .lasts = 0.24, .stays = 0.9}});
-    out["type"] = motion("", Pieces{{.draw = "underline", .play = "write_in", .lasts = 0.4, .stays = 0.3},
+    out["type"] = motion("", Pieces{icon("text", 0.8), {.draw = "underline", .play = "write_in", .lasts = 0.4, .stays = 0.3},
                                     {.draw = "words", .play = "rise_in", .amount = 8, .text = "{property}", .lasts = 0.24, .stays = 0.6}});
     out["insert"] = motion("drag", Pieces{{.draw = "frame"}, {.draw = "wash", .play = "fade_in", .lasts = 0.16, .stays = 0.24}});
     out["remove"] = motion("press", Pieces{{.draw = "frame", .play = "settle_out", .amount = 0.5, .lasts = 0.36}, {.draw = "wash", .play = "fade_out", .lasts = 0.36}});
@@ -699,7 +706,7 @@ std::map<std::string, ActMotion, std::less<>> default_acts() {
                                       {.draw = "words", .play = "rise_in", .amount = 8, .text = "{intent|operation}?", .lasts = 0.24, .stays = 1.6, .color = "warning"}});
     out["refuse"] = motion("shake", Pieces{{.draw = "frame", .play = "shake", .amount = 5, .lasts = 0.36, .stays = 0.7, .color = "danger"},
                                            {.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 1.6, .color = "danger"}});
-    out["say"] = motion("", Pieces{{.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 2.2}});
+    out["say"] = motion("", Pieces{icon("chat", 2.2), {.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 2.2}});
     out["resolve"] = motion("press", Pieces{{.draw = "frame", .play = "flash", .amount = 1, .lasts = 0.5, .color = "success"}});
     out["approve"] = motion("press", Pieces{{.draw = "frame", .play = "flash", .amount = 1, .lasts = 0.5, .color = "success"},
                                              {.draw = "words", .play = "rise_in", .amount = 8, .text = "{intent|text}", .lasts = 0.24, .stays = 1.2, .color = "success"}});
@@ -719,6 +726,7 @@ namespace {
 
 // A table of acts read: each entry whole, every mistake at its pointer.
 struct ActsReader {
+    const Theme& theme;  // whose icons a piece may name
     std::vector<ActsProblem> problems;
 
     void wrong(std::string pointer, std::string message, std::string hint = {}) { problems.push_back({std::move(pointer), std::move(message), std::move(hint)}); }
@@ -759,10 +767,12 @@ struct ActsReader {
             number(value, "amount", at, -10000, 10000, out.amount), number(value, "at", at, 0, 10, out.at), number(value, "lasts", at, 0, 10, out.lasts);
             number(value, "stays", at, 0, 30, out.stays), number(value, "width", at, 0, 40, out.width);
         }
-        constexpr std::array<std::string_view, 7> drawn{"frame", "corners", "wash", "underline", "ring", "words", "ghost"};
-        if (!std::ranges::contains(drawn, out.draw))
+        constexpr std::array<std::string_view, 8> drawn{"frame", "handles", "corners", "wash", "underline", "ring", "words", "ghost"};
+        if (const std::string_view icon = act_icon(out.draw); !icon.empty()) {
+            if (!theme.icon(icon)) wrong(std::format("{}/draw", at), std::format("no icon is called `{}`", icon), listed(icon_names()));
+        } else if (!std::ranges::contains(drawn, out.draw))
             if (const auto path = mlibs::geom::parse_path_data(out.draw); !path || path->verbs.empty())
-                wrong(std::format("{}/draw", at), std::format("`{}` is nothing a piece draws", out.draw), std::format("{}, or SVG path data in the place's box, 0 to 1", listed(drawn)));
+                wrong(std::format("{}/draw", at), std::format("`{}` is nothing a piece draws", out.draw), std::format("{}, an icon by the pointer (`icon:eye`), or SVG path data in the place's box, 0 to 1", listed(drawn)));
         if (!out.play.empty())
             if (const auto made = hanim::Recipe::named(out.play, out.amount, hanim::seconds(out.lasts)); !made) {
                 const bool known = made.error() != hanim::PresenceError::unknown_presence;
@@ -822,7 +832,7 @@ struct ActsReader {
 }  // namespace
 
 std::expected<void, std::vector<ActsProblem>> put_acts(Theme& theme, const Value& table) {
-    ActsReader reader;
+    ActsReader reader{.theme = theme, .problems = {}};
     if (!table.map()) return std::unexpected(std::vector<ActsProblem>{{"", "a table of acts is an object: a kind of act or an operation, and its motion", ""}});
     std::vector<std::pair<std::string, ActMotion>> read;
     TravelStyle travel = theme.travel;

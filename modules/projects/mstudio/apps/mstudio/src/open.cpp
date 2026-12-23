@@ -164,7 +164,7 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
         options.position = std::array<int, 2>{x, y};
     }
     options.devices = !arguments.flag("no_devices");
-    if (const auto name = arguments.value("agent_name")) options.agent_name = *name;
+    options.agent_name = arguments.value("agent_name").value_or(project.name());
     if (const auto directory = arguments.value("agent_dir")) options.agent_dir = mcpplibs::os::fs::from_utf8(*directory);
     if (const auto frames = arguments.value("frames")) {
         int count = 0;
@@ -177,7 +177,7 @@ int open_workbench(const meng::agent::Arguments& arguments, const std::filesyste
     if (const auto profile = arguments.value("profile")) options.profile = mcpplibs::os::fs::from_utf8(*profile);
     omui::AppSpec spec;
     spec.id = "dev.meng.studio";
-    spec.title = "Meng Studio";
+    spec.title = std::format("{} — Meng Studio", project.name());
     spec.size = {1280, 800};
     spec.view = [&studio] { return editors::window(studio); };
     // Shared with other machines (`--share HOST:PORT`, CO1): the window is the project's authority; its address and key

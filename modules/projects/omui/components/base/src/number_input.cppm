@@ -3,7 +3,9 @@
 // keeps them, within min and max, on the step; Escape drops them), the −
 // and + buttons and the arrow keys step it, and a drag across it scrubs it:
 // the value follows the hand, a step every 4 px, told as it changes
-// (`changed`) and kept once, when the hand lets go (`committed`). Every
+// (`changed`) and kept once, when the hand lets go (`committed`). Without the
+// buttons it is as narrow as it is made: its name before the number, its unit
+// where there is room. Every
 // change is an action of the history (S-12), taken back to the value it
 // replaced exactly; a scrub is one.
 export module omui.ui.base:number_input;
@@ -34,8 +36,8 @@ public:
     ActResult decrement(ActContext& ctx);
     ActResult set_value(ActContext& ctx, const Value& value);
 
-    // The value as shown: its digits after the point, its unit.
-    [[nodiscard]] std::string shown() const;
+    // The value as shown: its digits after the point, and its unit.
+    [[nodiscard]] std::string shown(bool unit = true) const;
     // A value within min and max, on the step (counted from min when it is finite, else from 0).
     [[nodiscard]] double kept(double v) const noexcept;
 
@@ -45,7 +47,11 @@ private:
     [[nodiscard]] Rect minus_box(Size size) const;
     [[nodiscard]] Rect plus_box(Size size) const;
 
-    mutable parts::Label text_;
+    void write();  // what is drawn, from the value or what is being typed
+    // What its name before the number takes, the gap after it too.
+    [[nodiscard]] float before(Services& services) const;
+
+    mutable parts::Label text_, plain_, before_;  // the number with its unit, without it, and its name
     std::optional<std::string> draft_;  // what is being typed
     int  hover_ = 0;                    // -1 the minus, 1 the plus
     bool focused_ = false;

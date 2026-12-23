@@ -206,7 +206,8 @@ struct MarkStyle {
 // application's or a plugin's: a kind of act or an operation → its motion (Theme::acts).
 class Theme;
 struct ActPiece {
-    std::string draw = "frame";  // frame, corners, wash, underline, ring, words, ghost; or SVG path data, the place's box 0 … 1
+    std::string draw = "frame";  // frame, handles, corners, wash, underline, ring, words, ghost; an icon by the pointer
+                                 // (`icon:eye`); or SVG path data, the place's box 0 … 1
     std::string play;            // an entrance, an exit or a cue ("write_in", "settle_out", "flash"); "": there at once
     double      amount = 0;      // the course's own number: how large, how far (0: its default)
     std::string text;            // of `words`: {property}, {before}, {after}, {operation}, {intent}, {text} filled in; of
@@ -236,6 +237,8 @@ struct TravelStyle {
     float       width = 4;                   // the line's at the pointer
     friend bool operator==(const TravelStyle&, const TravelStyle&) noexcept;
 };
+// The icon a piece draws by the pointer (`icon:eye`): its name; "" where it draws something else.
+[[nodiscard]] std::string_view act_icon(std::string_view draw) noexcept;
 // The framework's, a kind of act each (meng.agent's `act_kind_names`).
 [[nodiscard]] std::map<std::string, ActMotion, std::less<>> default_acts();
 // How acts are shown as data — what a style, a plugin, a project and a person's settings write alike —, put over a

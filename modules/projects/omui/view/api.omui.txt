@@ -1666,6 +1666,7 @@ namespace omui {
     float width = 4;
     friend bool operator==(const TravelStyle&, const TravelStyle&) noexcept;
   };
+  [[nodiscard]] std::string_view act_icon(std::string_view draw) noexcept;
   [[nodiscard]] std::map<std::string, ActMotion, std::less<>> default_acts();
   struct ActsProblem {
     std::string pointer, message, hint;

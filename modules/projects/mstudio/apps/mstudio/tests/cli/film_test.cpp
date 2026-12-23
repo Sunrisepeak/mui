@@ -188,6 +188,9 @@ static UTest cases{"mstudio.film", [] {
 
     "how much of the participants is shown is the film's to say: the same work, its pointers going from act to act, or nothing of them"_test = [] {
         const Desk desk("shown-or-not");
+        // The preview alone: what else a window has moves by itself as a value in it changes.
+        expect(fatal(mcpplibs::os::fs::write_atomic(desk.project / "studio.workbench.xdef.json",
+                                                    R"({"$format":"workbench@1","workbench":{"windows":[{"id":"main","root":{"area":"preview","editor":"preview","of":"bounce"}}]}})").has_value()));
         constexpr std::string_view list = R"(  { at: 0, as: "person:ana", request: { op: "select", subject: "document", at: "bounce/objects/ball" } },
   { at: 0.8, as: "agent:ada", request: { op: "document.set", node: "bounce/objects/ball", property: "fill", value: "#3366ff" } },
   { at: 1.6, as: "agent:ada", request: { op: "document.set", node: "bounce/objects/ball", property: "scale", value: 1.5 } },

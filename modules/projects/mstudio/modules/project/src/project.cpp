@@ -47,6 +47,14 @@ struct HistoryService final : Plugin {
 
 namespace {
 
+// A project is called what its directory is.
+std::string called(const std::filesystem::path& directory) {
+    std::error_code error;
+    std::filesystem::path whole = std::filesystem::weakly_canonical(directory, error);
+    if (error) whole = directory;
+    return mcpplibs::os::fs::utf8((whole.has_filename() ? whole : whole.parent_path()).filename());
+}
+
 // Whether its motions are shown, their pace (the settings `participants.*`): a person's view of the work and no work,
 // so no step of its record (D-438).
 bool of_the_view(const meng::agent::Act& act) {
@@ -100,6 +108,7 @@ Domain animation(std::function<mlibs::rhi::Device*()> draws_on, std::function<Ti
 
 struct Project::Impl {
     std::filesystem::path directory;
+    std::string name;
     // What each domain serves while it is active, by its name: a drawer asks it, or says it is not active.
     std::map<std::string, Plugin*, std::less<>> served;
     std::unique_ptr<PluginHost> plugins;
@@ -264,6 +273,7 @@ Project::~Project() {
 
 std::filesystem::path Project::record() const { return impl_->recorder ? impl_->recorder->file() : std::filesystem::path(); }
 const std::filesystem::path& Project::directory() const noexcept { return impl_->directory; }
+const std::string& Project::name() const noexcept { return impl_->name; }
 PluginHost& Project::plugins() noexcept { return *impl_->plugins; }
 Workbench& Project::workbench() noexcept { return *impl_->workbench; }
 editors::Studio& Project::studio() noexcept { return *impl_->studio; }
@@ -278,6 +288,7 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     std::unique_ptr<Project> out(new Project(std::make_unique<Impl>()));
     Impl& impl = *out->impl_;
     impl.directory = dir;
+    impl.name = opening.name.empty() ? called(dir) : opening.name;
     impl.record = opening.record;
     impl.record_pointer = opening.record_pointer;
     impl.watches = opening.watches;
@@ -368,7 +379,12 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
             if (!design || !design->facets().structure || !design->facets().preview) continue;
             if (const auto first = design->children(""); first && !first->empty()) shown = first->front().address;
         }
-        layout = editors::first_layout(shown, subject);
+        // Its timeline too, where what is shown has a time.
+        const auto timed = [&](meng::agent::Subject* each) {
+            meng::agent::Design* const design = subject.empty() || each->name() == subject ? each->design() : nullptr;
+            return design && design->facets().time && design->properties(shown).has_value();
+        };
+        layout = editors::first_layout({.document = shown, .subject = subject, .title = impl.name, .timeline = !shown.empty() && std::ranges::any_of(domains, timed), .properties = true});
     }
     // What was laid over it the last time; a document asked for is what the preview shows of it.
     Personal personal;

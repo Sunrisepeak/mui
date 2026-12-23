@@ -67,7 +67,7 @@ const solid = {
 };
 const figure = {
   for: "figure",
-  in: "figure",
+  in: "figures",
   body: [
     {
       type: "column",
@@ -171,7 +171,7 @@ export default defineView({
       of: { type: "string", provided: true },
       moment: { type: "double", provided: true },
     },
-    models: { working: "working", bones: "bone", figure: "figure", meshes: "mesh", weights: "shown", constraints: "constraint", clips: "clip", tracks: "track" },
+    models: { workings: "working", bones: "bone", figures: "figure", meshes: "mesh", weights: "shown", constraints: "constraint", clips: "clip", tracks: "track" },
     root: {
       type: "column",
       id: "skeleton",
@@ -179,7 +179,7 @@ export default defineView({
       children: [
         {
           for: "working",
-          in: "working",
+          in: "workings",
           body: [
             {
               type: "row",

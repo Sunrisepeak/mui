@@ -143,7 +143,11 @@ namespace mstudio::editors {
   [[nodiscard]] omui::Element activity(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element plugins(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element assets(Studio& studio, const Area& area);
-  [[nodiscard]] Layout first_layout(std::string_view document, std::string_view subject = {…});
+  struct FirstLayout {
+    std::string document, subject, title = "Meng Studio";
+    bool timeline = false, properties = false;
+  };
+  [[nodiscard]] Layout first_layout(const FirstLayout& with);
   [[nodiscard]] omui::Element window(Studio& studio);
   [[nodiscard]] omui::Element window_of(Studio& studio, std::string_view window);
   struct WindowsHost {

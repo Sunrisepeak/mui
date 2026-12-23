@@ -66,6 +66,15 @@ static UTest cases{"view.acts_table", [] {
         expect(theme.act("insert") == plain.act("insert"));
     };
 
+    "a piece may be an icon of the style's by the pointer, by its name; one it has not is refused with those it has"_test = [] {
+        Theme theme = Theme::light();
+        expect(put_acts(theme, table(R"({"look": {"pieces": ["icon:eye", "handles"]}})")).has_value());
+        expect(act_icon(theme.act("look").pieces.front().draw) == "eye" && act_icon("handles").empty());
+        const auto none = put_acts(theme, table(R"({"look": {"pieces": ["icon:nothing"]}})"));
+        expect(fatal(!none.has_value()));
+        expect(none.error().front().pointer == "/look/pieces/0/draw" && none.error().front().hint.contains("eye")) << none.error().front().hint;
+    };
+
     "every mistake at its pointer, and nothing put"_test = [] {
         Theme theme = Theme::light();
         const auto put = put_acts(theme, table(R"({

@@ -22,7 +22,7 @@ std::string json_string(std::string_view text) {
 }
 
 // A number input of one value: what number, integer, duration and each vector component are.
-Element number_of(const FieldOptions& options, std::string id, std::string label, double value, bool integer, std::function<void(double)> committed) {
+NumberInputOptions number_of(const FieldOptions& options, std::string id, std::string label, double value, bool integer, std::function<void(double)> committed) {
     const bool whole = integer;
     NumberInputOptions input{.id = std::move(id), .label = std::move(label)};
     input.disabled = options.disabled;
@@ -37,7 +37,7 @@ Element number_of(const FieldOptions& options, std::string id, std::string label
     else if (options.type == "rotation") input.suffix = std::string("°");
     input.on_committed = std::move(committed);
     if (options.on_editing) input.on_changed = [editing = options.on_editing, whole](double number) { editing(number_json(number, whole)); };
-    return number_input(std::move(input));
+    return input;
 }
 
 }  // namespace
@@ -56,7 +56,7 @@ Element field(FieldOptions options, std::source_location where) {
 
     if (type == "number" || type == "integer" || type == "duration") {
         const bool integer = type == "integer";
-        return number_of(options, options.id, options.label, value.as_double(0), integer, [changed, integer](double number) { changed(number_json(number, integer)); });
+        return number_input(number_of(options, options.id, options.label, value.as_double(0), integer, [changed, integer](double number) { changed(number_json(number, integer)); }));
     }
     if (type == "boolean") {
         ToggleOptions toggled{.id = options.id};
@@ -94,21 +94,23 @@ Element field(FieldOptions options, std::source_location where) {
         return combobox(std::move(chosen));
     }
     if ((type == "vector" || type == "rotation") && value.list() && !value.list()->empty()) {
-        // A number input a component; a change of one sends the whole vector.
+        // A number input a component, sharing the width there is; a change of one sends the whole vector.
         auto components = std::make_shared<std::vector<double>>();
         for (const Value& component : *value.list()) components->push_back(component.as_double(0));
         std::vector<Element> inputs;
         for (std::size_t index = 0; index < components->size(); ++index) {
             const std::string name = component_name(index, components->size());
-            inputs.push_back(number_of(options, std::format("{}.{}", options.id, name), std::format("{} {}", options.label, name), (*components)[index], false,
-                                       [changed, components, index](double number) {
-                                           (*components)[index] = number;
-                                           std::string out = "[";
-                                           for (std::size_t each = 0; each < components->size(); ++each) out += (each ? "," : "") + number_json((*components)[each], false);
-                                           changed(out + "]");
-                                       }));
+            NumberInputOptions input = number_of(options, std::format("{}.{}", options.id, name), std::format("{} {}", options.label, name), (*components)[index], false,
+                                                 [changed, components, index](double number) {
+                                                     (*components)[index] = number;
+                                                     std::string out = "[";
+                                                     for (std::size_t each = 0; each < components->size(); ++each) out += (each ? "," : "") + number_json((*components)[each], false);
+                                                     changed(out + "]");
+                                                 });
+            input.prefix = name, input.buttons = false, input.min_width = 0, input.grow = 1;
+            inputs.push_back(number_input(std::move(input)));
         }
-        return row({.id = options.id, .gap = 4, .label = options.label}, std::move(inputs));
+        return row({.id = options.id, .width = mlibs::layout::pct(100), .gap = 4, .label = options.label}, std::move(inputs));
     }
     if (type == "text" && (value.is_null() || value.type() == Value::Type::text)) {
         TextBoxOptions typed{.id = options.id};

@@ -70,7 +70,7 @@ struct Window {
         manifest.acts = over.plugin;
         plugins.add_builtin(std::move(manifest), [](const mstudio::Manifest&) { return std::make_unique<PosterPlugin>(); });
         expect(fatal(plugins.enable("poster").has_value()));
-        workbench = std::make_unique<mstudio::Workbench>(editors::first_layout(""), plugins);
+        workbench = std::make_unique<mstudio::Workbench>(editors::first_layout({}), plugins);
         editors::add_editors(*workbench);
         studio = std::make_unique<editors::Studio>(*workbench, plugins.subjects());
         editors::attach(*studio, headless.runtime(), project);

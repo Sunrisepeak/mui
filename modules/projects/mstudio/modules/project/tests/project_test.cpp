@@ -86,6 +86,10 @@ UTest cases{"mstudio.project", [] {
         const auto drawn = studio.drawing("src/shots/greet.ts#greet", 0);
         expect(drawn.has_value() && drawn->width == 64) << (drawn ? "" : drawn.error());
         expect(shows(window, "preview.preview")) << "the first of them in the preview";
+        // The window it opens in, under its own name: the outline, the preview over its timeline, the properties.
+        expect(window.text("workbench.title") == "project-code") << window.text("workbench.title");
+        for (const std::string_view area : {"area.outline", "area.timeline", "area.properties"}) expect(shows(window, area)) << area;
+        expect(window.bounds("area.timeline").y > window.bounds("area.preview").y && window.bounds("area.properties").x > window.bounds("area.preview").x);
         // A step is named by its place: put a place down it is still what is chosen, and its code moved with it.
         const std::string step = "src/shots/greet.ts#greet/program/";
         expect(studio.ask(std::format(R"({{"op":"select","subject":"document","at":["{}0"]}})", step)).done);
@@ -99,7 +103,7 @@ UTest cases{"mstudio.project", [] {
         // A colour two shots share is written once: changed in one, the bar says that another changed with it, and which.
         expect(studio.ask(R"({"op":"document.set","node":"src/shots/greet.ts#greet/objects/dot","property":"fill","value":"#0000ff"})").done);
         (void)window.step();  // (said for six seconds)
-        expect(window.text("workbench.told").starts_with("1 other value")) << window.text("workbench.told");
+        expect(window.text("workbench.told") == "1 other value changed with it") << window.text("workbench.told");
         expect(studio.told.peek().more == "src/shots/greet.ts#wave /objects/0/fill") << studio.told.peek().more;
         // What code computes is said where the value is, and leads to the line that does.
         expect(studio.ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"what"})").done);

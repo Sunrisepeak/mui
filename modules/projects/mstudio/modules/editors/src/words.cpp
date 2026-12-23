@@ -5,6 +5,7 @@ module mstudio.editors;
 
 import std;
 import mlibs.i18n;
+import mlibs.i18n.cldr;
 import omui.view;
 
 namespace mstudio::editors {
@@ -19,6 +20,9 @@ constexpr std::string_view words_zh_hans = R"words({"$format": "messages@1", "me
 void load_words() {
     static const bool loaded = [] {
         omui::Languages& languages = omui::languages();
+        // The languages' own rules (what is one, what is several) wherever the window is shown: in a program omui runs, in
+        // a film of work, in a test.
+        languages.edit([](mlibs::i18n::Library& library) { mlibs::i18n::cldr::add_to(library); });
         for (const auto& [tag, json] : {std::pair{"en", words_en}, {"zh-Hans", words_zh_hans}})
             if (const auto locale = mlibs::i18n::Locale::parse(tag))
                 if (auto read = languages.add_messages(*locale, json, std::format("mstudio.editors.{}.messages.xdef.json", tag)); !read)

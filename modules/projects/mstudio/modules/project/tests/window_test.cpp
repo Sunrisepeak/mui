@@ -44,7 +44,7 @@ struct Opened {
               options.size = size;
               return options;
           }()) {
-        auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .record = false});
+        auto opened = mstudio::Project::open({.directory = directory, .name = "hello", .domains = {mstudio::animation()}, .record = false});
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
         project = std::move(*opened);
         project->attach(window.runtime());
@@ -76,6 +76,12 @@ struct Opened {
         for (int row = static_cast<int>(at.y); row < static_cast<int>(at.bottom()); ++row)
             hash.bytes(std::as_bytes(std::span(drawn.row(row), static_cast<std::size_t>(drawn.width())).subspan(static_cast<std::size_t>(at.x), static_cast<std::size_t>(at.width))));
         return hash.value();
+    }
+    // The shot's own picture at its start: what is chosen in the window, and by whom, is no part of it.
+    std::uint64_t picture() {
+        const auto drawn = project->studio().drawing("src/shots/greet.ts#greet", 0);
+        expect(fatal(drawn.has_value() && drawn->list != nullptr)) << (drawn ? "" : drawn.error());
+        return drawn->list->hash();
     }
     // What an actor asked that changes something, in order.
     std::vector<meng::agent::Fact> asked(std::string_view actor) const {
@@ -130,11 +136,11 @@ UTest cases{"mstudio.project.window", [] {
         expect(changed.contains("rotation: ") && !changed.contains("rotation: 0.5 ")) << changed;
         expect(hand.window.save_png(pictures() / "hand-changed.png").has_value());
 
-        // Every press was a request on record. An agent sends the same to a window of its own.
+        // Every press that changed something was a request, kept. An agent sends the same to a window of its own.
         const auto asked = hand.asked("person:you");
         std::vector<std::string> operations;
         for (const auto& fact : asked) operations.push_back(fact.operation);
-        expect(operations == std::vector<std::string>{"workbench.area.open", "workbench.area.switch", "workbench.area.open", "workbench.area.switch", "select", "document.set"}) << std::format("{}", operations);
+        expect(operations == std::vector<std::string>{"workbench.area.open", "workbench.area.switch", "workbench.area.open", "workbench.area.switch", "document.set"}) << std::format("{}", operations);
         Opened other("window-requests", dot, {1280, 800});
         const auto& books = other.project->workbench().governance();
         meng::agent::SubjectSession ada(other.project->studio().subjects(), {.actor = {openas::Kind::agent, "ada", {}}, .facts = books.facts, .changes = books.changes, .claims = books.claims, .clock = books.clock});
@@ -147,7 +153,7 @@ UTest cases{"mstudio.project.window", [] {
         for (const auto& fact : asked) send(fact.request);
         expect(eq(other.layout(), hand.layout()));
         expect(comes_to(other, [&](const std::string& code) { return code == changed; })) << other.code();
-        expect(other.shown() == hand.shown()) << "and the preview the same picture";
+        expect(other.picture() == hand.picture()) << "and the shot the same picture";
 
         // Taken back: by the bar's arrow, by the request.
         expect(fatal(hand.press("workbench.undo")));

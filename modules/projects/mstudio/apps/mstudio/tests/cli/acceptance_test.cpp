@@ -124,7 +124,7 @@ struct Desk {
             if (plugin.manifest.name == "hanim.documents" && (what == "deactivated" || what == "disabled")) made = nullptr;
         });
         rule.clock = [this] { return now; };
-        workbench = std::make_unique<mstudio::Workbench>(editors::first_layout("bounce"), plugins);
+        workbench = std::make_unique<mstudio::Workbench>(editors::first_layout({.document = "bounce"}), plugins);
         editors::add_editors(*workbench);
         studio = std::make_unique<editors::Studio>(*workbench, plugins.subjects());
         // hanim's moments in vectors, as `mstudio open` gives them: the preview draws them with the window's renderer.

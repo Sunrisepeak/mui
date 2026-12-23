@@ -16,7 +16,13 @@ namespace mlibs::ts {
     std::size_t stack_bytes = script_stack();
     std::chrono::milliseconds time{…};
     std::vector<NamedModule> modules;
+    std::string exported = "default";
   };
+  struct Address {
+    std::filesystem::path file;
+    std::string exported = "default";
+  };
+  [[nodiscard]] Address address_of(std::string_view written);
   struct Data {
     std::string kind;
     std::string json;

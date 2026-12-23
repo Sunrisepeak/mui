@@ -80,7 +80,8 @@ private:
     Impl& impl;
 };
 
-// How a promise an async function gave back is settled, later, on the script's thread; settling runs the jobs.
+// How a promise an async function gave back is settled, later, on the script's thread; settling runs the jobs. Once:
+// a second settling does nothing.
 class Settle {
 public:
     void operator()(std::expected<std::string, std::string> outcome) const;

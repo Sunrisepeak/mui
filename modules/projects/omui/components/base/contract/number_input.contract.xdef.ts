@@ -13,6 +13,7 @@ export default defineContract({
       max: { type: "f64", default: 1e+300 },
       step: { type: "f64", default: 1 },
       digits: { type: "i64", default: 0, doc: "Digits after the point shown." },
+      zeros: { type: "bool", default: true, doc: "Zeros at the end of those digits are shown (320.500); without, 320.5 and 320." },
       label: { type: "string", default: "", doc: "The accessible name." },
       suffix: { type: "string", default: "", doc: "A unit shown after the number (px, %, kg)." },
       disabled: { type: "bool", default: false },

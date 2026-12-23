@@ -341,9 +341,12 @@ void paint(PaintContext& ctx, const Model& model, const View& view, const Gestur
     head.move_to({head_x - 6, 0}).line_to({head_x + 6, 0}).line_to({head_x, 8}).close();
     out.fill_path(head, mrender::FillRule::nonzero, mrender::Paint::solid(theme.color("danger")));
     out.pop_clip();
-    // The heads: each row's name and kind, over its band.
+    // The heads: the moment the playhead is at, over them each row's name and kind.
     out.fill_rect({0, 0, header, height}, head_surface);
     out.fill_rect({header - 1, 0, 1, height}, line);
+    labels.moment.set_style("caption");
+    labels.moment.set_text(std::format("{:.2f} s", view.time));
+    labels.moment.paint(ctx, {14, 5}, text);
     if (labels.rows.size() < model.rows.size()) labels.rows.resize(model.rows.size());
     if (labels.icons.size() < model.rows.size()) labels.icons.resize(model.rows.size());
     const float high = model.row_height;

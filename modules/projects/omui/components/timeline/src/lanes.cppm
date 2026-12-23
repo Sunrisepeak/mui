@@ -126,6 +126,7 @@ bool wheel(View& view, const WheelEvent& event, Point local) noexcept;
 // The labels the drawing keeps.
 struct Labels {
     std::vector<parts::Label> spans, rows, seconds;
+    parts::Label              moment;  // the playhead's, in the corner
     std::vector<parts::Icon>  icons;
 };
 void paint(PaintContext& ctx, const Model& model, const View& view, const Gesture& gesture, std::span<const std::size_t> chosen, std::optional<std::size_t> hovered,

@@ -562,8 +562,8 @@ static UTest cases{"mstudio.editors", [] {
         Desk desk;
         expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"timeline","beside":"preview","side":"bottom","id":"tl"})").done);
         desk.headless.settle();
-        expect(desk.bounds("timeline.tl.moment").width > 0 && desk.bounds("timeline.tl.tracks").width > 0);
-        expect(desk.headless.runtime().perform(desk.node("timeline.tl.moment"), "set_value", omui::Value{}.set("value", 1.0)));
+        expect(desk.bounds("timeline.tl.tracks").width > 0);
+        expect(desk.headless.act("timeline.tl.tracks", "seek_to", omui::Value{}.set("time", 1.0)).empty());
         desk.headless.settle();
         const mstudio::Area* shown = nullptr;
         for (const mstudio::Area* each : mstudio::areas_of(desk.workbench.layout()))

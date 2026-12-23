@@ -608,6 +608,7 @@ namespace mstudio {
     std::string id;
     std::vector<std::string> opens;
     std::string plugin;
+    bool follows = false;
   };
   struct ActsFault {
     std::string pointer, message, hint;

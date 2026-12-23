@@ -29,6 +29,7 @@ Element number_of(const FieldOptions& options, std::string id, std::string label
     input.value = value;
     input.step = integer ? 1.0 : options.type == "duration" ? 0.05 : options.type == "rotation" ? 1.0 : 0.1;
     input.digits = integer ? 0 : 3;
+    input.zeros = false;
     if (options.minimum) input.min = *options.minimum;
     if (options.maximum) input.max = *options.maximum;
     if (!options.unit.empty()) input.suffix = options.unit;

@@ -262,6 +262,20 @@ static UTest cases{"ui.base.kit", [] {
         expect(eq(qty.peek(), 3.5));
     };
 
+    "number input: the zeros that say nothing are left out where asked"_test = [] {
+        NumberInput input;
+        input.props.digits = 3;
+        const auto shown = [&](double value, bool zeros) {
+            input.props.value = value;
+            input.props.zeros = zeros;
+            return input.shown();
+        };
+        expect(shown(320, true) == "320.000" && shown(320, false) == "320" && shown(0.5, false) == "0.5" && shown(100.25, false) == "100.25" && shown(-0.0001, false) == "0") << shown(-0.0001, false);
+        input.props.suffix = "px";
+        input.props.digits = 0;
+        expect(shown(100, false) == "100 px");
+    };
+
     "number input: a drag across it scrubs it — told as the hand moves, kept once when it lets go, one change of the history"_test = [] {
         Headless h(options());
         auto qty = signal(2.0);

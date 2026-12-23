@@ -24,13 +24,14 @@ constexpr std::array editor_icons = std::to_array<Pair>({
 // Kinds of nodes whose word is not an icon's, by the icon they are drawn with. Any other is drawn with the style's icon
 // of its own word, where it has one.
 constexpr std::array kind_icons = std::to_array<Pair>({
-    {"assets", "folder"},     {"attachment", "picture"}, {"axes", "formula"},   {"binding", "sliders"},   {"bindings", "sliders"}, {"bones", "person"},
+    {"act", "command"},       {"assets", "folder"},      {"attachment", "picture"}, {"axes", "formula"}, {"binding", "sliders"}, {"bindings", "sliders"}, {"bones", "person"},
     {"card", "plane"},        {"circle", "sphere"},      {"clip", "animation"}, {"clips", "animation"},   {"directory", "folder"}, {"document", "file"},
     {"drawing", "shape"},     {"entities", "group"},     {"entity", "shape"},   {"font", "text"},         {"function", "formula"}, {"image", "picture"},
     {"input", "sliders"},     {"inputs", "sliders"},     {"joint", "person"},   {"joints", "person"},     {"layer", "plane"},      {"look", "material"},
     {"looks", "material"},    {"machine", "state"},      {"music", "sound"},    {"node", "shape"},        {"object", "shape"},     {"objects", "group"},
-    {"part", "box"},          {"path", "curve"},         {"paths", "curve"},    {"pattern", "sequence"},  {"play", "animation"},   {"plays", "animation"},
-    {"plugin", "plug"},       {"rect", "plane"},         {"rig", "person"},     {"row", "list"},          {"rule", "formula"},     {"scene", "film"},
+    {"part", "box"},          {"participant", "person"}, {"path", "curve"},     {"paths", "curve"},       {"pattern", "sequence"}, {"play", "animation"},
+    {"plays", "animation"},   {"plugin", "plug"},        {"record", "history"}, {"rect", "plane"},        {"rig", "person"},       {"row", "list"},
+    {"rule", "formula"},      {"scene", "film"},
     {"set", "group"},         {"shot", "film"},          {"skin", "person"},    {"skins", "person"},      {"states", "state"},     {"steps", "sequence"},
     {"table", "list"},        {"term", "formula"},       {"tile", "plane"},     {"track", "timeline"},    {"transforms", "sliders"}, {"transition", "curve"},
     {"transitions", "curve"}, {"video", "film"},         {"world", "box"},

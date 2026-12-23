@@ -6,7 +6,7 @@ import { defineProject } from "mlibs/define";
 export default defineProject({
     name: "mstudio",
     display: "Meng Studio",
-    summary: "Live Design's product: the application is its own designer, people and several agents work on one design, and its course replays as a work.",
+    summary: "People and agents design one project together, an application, an animation, a film or a world, and the work itself plays back and becomes a film.",
     packages: "mstudio",
     programs: ["mstudio", "mstudio-player", "mstudio-devhost"],
     tier: "product",

@@ -39,6 +39,10 @@ void NumberInput::prop_changed(NumberInputProp) {
 std::string NumberInput::shown() const {
     const int digits = static_cast<int>(std::clamp<std::int64_t>(props.digits, 0, 12));
     std::string s = std::format("{:.{}f}", props.value, digits);
+    if (!props.zeros && digits > 0) {
+        s.erase(s.find_last_not_of('0') + 1);
+        if (s.ends_with('.')) s.pop_back();
+    }
     if (s == "-0" || (s.starts_with("-0.") && std::ranges::all_of(s.substr(3), [](char c) { return c == '0'; }))) s.erase(0, 1);
     return props.suffix.empty() ? s : s + " " + props.suffix;
 }

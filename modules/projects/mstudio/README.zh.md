@@ -1,6 +1,6 @@
 # Meng Studio
 
-Live Design's product: the application is its own designer, people and several agents work on one design, and its course replays as a work.
+People and agents design one project together, an application, an animation, a film or a world, and the work itself plays back and becomes a film.
 
 Live Design 的产品：应用即设计器，人与多个 Agent 在同一份设计上工作，过程可以回放成作品。
 

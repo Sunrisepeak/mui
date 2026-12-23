@@ -489,7 +489,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         std::string out = "{\"editors\":[";
         bool comma = false;
         for (const EditorType& type : impl.editors()) {
-            out += std::format("{}{{\"id\":{},\"opens\":{},\"plugin\":{}}}", comma ? "," : "", json_text(type.id), strings_json(type.opens), json_text(type.plugin));
+            out += std::format("{}{{\"id\":{},\"opens\":{},\"plugin\":{},\"follows\":{}}}", comma ? "," : "", json_text(type.id), strings_json(type.opens), json_text(type.plugin), type.follows);
             comma = true;
         }
         answer.data(out + "]}");
@@ -619,8 +619,10 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             if (!known_editor(editor)) return;
             area->editor = editor;
             area->state.clear();
-            // Another thing shown is in the subject said with it; none said, in the first that has it.
+            // Another thing shown is in the subject said with it; none said, in the first that has it. An editor that
+            // follows the choice takes over no place from the one before it.
             if (const auto of = request["of"].text()) area->of = *of, area->subject.clear();
+            else if (std::ranges::any_of(impl.editors(), [&](const EditorType& type) { return type.id == editor && type.follows; })) area->of.clear(), area->subject.clear();
             if (const auto subject = request["subject"].text()) area->subject = *subject;
         } else {
             area->state = request["state"].dump();

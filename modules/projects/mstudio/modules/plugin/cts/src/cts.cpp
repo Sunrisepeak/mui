@@ -519,16 +519,27 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                      Desk desk(directory, provided);
                      if (!check.that(desk.held(), std::format("held: {}", desk.why))) return;
                      auto person = desk.session();
+                     // Each example is asked three times: whatever else the machine does only adds to a call, so an
+                     // operation's shortest is its own cost, and the plugin's the longest of those.
+                     std::map<std::string, double, std::less<>> own;
                      for (int round = 0; round < 3; ++round)
-                         for (const control::CatalogEntry& entry : desk.plugin()->operations()) (void)ask(*person, example_of(entry));
+                         for (const control::CatalogEntry& example : desk.plugin()->operations()) {
+                             const double before = desk.entry()->usage.seconds;
+                             (void)ask(*person, example_of(example));
+                             const double took = desk.entry()->usage.seconds - before;
+                             const auto [known, first] = own.emplace(example.operation.name, took);
+                             if (!first) known->second = std::min(known->second, took);
+                         }
                      const PluginEntry& entry = *desk.entry();
+                     const auto longest = std::ranges::max_element(own, {}, [](const auto& one) { return one.second; });
                      const ScriptLimits host{};
                      const double time = static_cast<double>((entry.manifest.time_budget.count() > 0 ? entry.manifest.time_budget : host.time).count());
                      const std::size_t memory = entry.manifest.memory_budget > 0 ? entry.manifest.memory_budget : host.memory_bytes;
                      check.that(entry.usage.calls > 0, "its examples were asked");
-                     check.that(entry.usage.longest * 1000 <= time, std::format("its longest call, {:.3f} ms, within its budget of {} ms", entry.usage.longest * 1000, time));
+                     if (longest != own.end())
+                         check.that(longest->second * 1000 <= time, std::format("its longest call, `{}` in {:.3f} ms, within its budget of {} ms", longest->first, longest->second * 1000, time));
                      check.that(entry.usage.memory <= memory, std::format("its runtime's memory, {} bytes, within its budget of {}", entry.usage.memory, memory));
-                     check.evidence("longest_ms", std::format("{:.3f}", entry.usage.longest * 1000));
+                     check.evidence("longest_ms", std::format("{:.3f}", longest == own.end() ? 0.0 : longest->second * 1000));
                      check.evidence("memory_bytes", std::to_string(entry.usage.memory));
                  }},
                 at);

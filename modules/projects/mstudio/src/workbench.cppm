@@ -70,11 +70,13 @@ struct View {
     double x = 0, y = 0, zoom = 1;
 };
 
-// An editor type the workbench knows: its id, the kinds of data it opens, and whose it is (empty: built in).
+// An editor type the workbench knows: its id, the kinds of data it opens, whose it is (empty: built in), and whether it
+// shows what is chosen where no place is named: put where another editor was, it follows the choice, not that one's place.
 struct EditorType {
     std::string id;
     std::vector<std::string> opens;
     std::string plugin;
+    bool follows = false;
 };
 
 // What is wrong with a table of acts (D-436), at its pointer in the table, as whoever draws acts reads one (omui's

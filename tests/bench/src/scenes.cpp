@@ -1549,6 +1549,51 @@ void add_framework_benchmarks() {
     add("core/list-scroll/reading", "the same drawn by the CPU, with assistive technology reading: each frame's changes told to the accessibility mirror",
         list_scroll(false, true));
 
+    // An outline of 5,000 rows, Meng Studio's tree at its largest (window design §6): the wheel scrolling it, or a row
+    // carried over it — each frame the pointer a little further, the line where it would go moved with it.
+    const auto outline = [](bool carried) {
+        return [carried](State& s) {
+            HeadlessOptions o = scene_options();
+            o.size = {360, 1000};
+            Headless h(o);
+            Value::List rows;
+            std::vector<std::string> open;
+            for (int i = 0; i < 5000; ++i) {
+                Value one = Value{}.set("key", std::format("n{}", i)).set("label", std::format("node {}", i)).set("icon", "dot").set("note", "rect").set("drag", true).set("into", i % 10 == 0);
+                if (i % 10 != 0) one.set("parent", std::format("n{}", i - i % 10));
+                else open.push_back(std::format("n{}", i));
+                rows.push_back(std::move(one));
+            }
+            h.mount("main", column({.padding = 0, .background = "background"},
+                                   {tree_view({.id = "outline", .expanded = open, .rows = Value(std::move(rows)), .width = Dim(360.0f), .height = Dim(1000.0f)})}));
+            h.settle();
+            (void)h.pixels();
+            const auto at = [&](PointerKind kind, float y) {
+                PointerEvent event;
+                event.kind = kind, event.position = {120, y};
+                if (kind != PointerKind::move) event.button = MouseButton::left;
+                h.step({event});
+            };
+            if (carried) at(PointerKind::move, 51), at(PointerKind::down, 51);
+            float y = 80, position = 0, direction = 1;
+            while (s.next()) {
+                if (carried) {
+                    y += 7 * direction;
+                    if (y > 900 || y < 80) direction = -direction;
+                    at(PointerKind::move, y);
+                } else {
+                    position += 60 * direction;
+                    if (position > 30.0f * 4900 || position <= 0) direction = -direction;
+                    h.scroll({180, 500}, {0, 60 * direction});
+                }
+                (void)h.pixels();
+            }
+            if (carried) at(PointerKind::up, y);
+        };
+    };
+    add("ui/outline-5000/scroll", "a tree of 5,000 rows, the wheel scrolling 60 px every frame at 360×1000: the frame, drawn by the CPU", outline(false));
+    add("ui/outline-5000/drag", "the same tree, a row carried over it, 7 px further every frame: the frame, drawn by the CPU", outline(true));
+
     const auto live = [](bool on_gpu) {
         return [on_gpu](State& s) {
             std::optional<Gpu> gpu;

@@ -39,6 +39,7 @@ WebAssembly, with the method and the numbers.
 | `ui/mount` | building, mounting and laying out the dashboard |
 | `core/engine-start`, `core/first-frame/counter`, `core/start-to-first-pixels/counter` | D-247: the runtime made; a counter's first frame as a list; from nothing to its first pixels |
 | `core/tap-to-commit/counter`, `core/tap-to-pixels/counter` | one tap on the counter, to the frame's list and to its pixels |
+| `ui/outline-5000/scroll`, `/drag` | a tree of 5,000 rows (Meng Studio's outline at its largest) at 360×1000: the wheel scrolling it, or a row carried over it, a frame a step |
 | `core/list-scroll/frame`, `-gpu` | 10,000 rows scrolled 60 px every frame at 1896×1030 |
 | `core/list-scroll/raster`, `-workers-64`, `-serial` | red 160: the list scrolled a notch (40 px) a frame, its changed rows rasterised by the frame crew in bands by their work, by a task a 64-row band on the pool's workers (before), on one thread; each frame's processor on every thread to the end of a 3 ms rest (`cpu_ms`), the helpers it woke (`wakes`), its bands and estimated work |
 | `core/live-dashboard/frame`, `-gpu` | 22 live sparklines, a 40-level book and a 30-row tape changing every frame at 1896×1030 |

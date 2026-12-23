@@ -1301,6 +1301,8 @@ namespace meng::agent {
     std::optional<Act> act;
     std::uint64_t fact = 0;
     FileStates files;
+    std::string was;
+    std::optional<ActKind> kind;
     [[nodiscard]] bool by_others() const noexcept;
   };
   struct Requests {

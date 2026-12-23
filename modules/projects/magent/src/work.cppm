@@ -33,6 +33,8 @@ struct Requested {
     std::optional<Act> act;          // what changed nothing: told again as it was, never asked
     std::uint64_t      fact = 0;
     FileStates         files;        // what it left changed
+    std::string        was;          // of a request that set one value: the value before it (JSON; "": not said)
+    std::optional<ActKind> kind;     // of a request: the kind of act it was (none: the record does not say)
     [[nodiscard]] bool by_others() const noexcept { return request.empty() && !act; }  // another program's write
 };
 

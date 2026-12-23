@@ -82,7 +82,7 @@ namespace mrender::mesh::gpu {
     Glow(Glow&& other) noexcept;
     Glow& operator=(Glow&& other) noexcept;
     ~Glow();
-    void record(mlibs::rhi::CommandList& list, mlibs::rhi::Texture light, mlibs::rhi::Texture one, mlibs::rhi::Texture other, mlibs::rhi::Texture colour, std::uint32_t width, std::uint32_t height, const Bloom& bloom, const Tone& tone = {…});
+    void record(mlibs::rhi::CommandList& list, mlibs::rhi::Texture light, mlibs::rhi::Texture one, mlibs::rhi::Texture other, mlibs::rhi::Texture colour, std::uint32_t width, std::uint32_t height, const Develop& how);
   };
   class Temporal {
     [[nodiscard]] static mlibs::rhi::Result<Temporal> make(mlibs::rhi::Device& device);

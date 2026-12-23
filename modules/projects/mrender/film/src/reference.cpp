@@ -117,28 +117,9 @@ public:
 
     Done develop(const Develop& how, mlibs::rhi::Texture) override {
         std::vector<Vec3>& light = kept_ ? sum_ : targets_.light;
-        if (how.vignette > 0)
-            over_rows(0, height_, [&](int y) {
-                for (int x = 0; x < width_; ++x) {
-                    const float across = 2 * (static_cast<float>(x) + 0.5f) / static_cast<float>(width_) - 1, down = 2 * (static_cast<float>(y) + 0.5f) / static_cast<float>(height_) - 1;
-                    const float far = (across * across + down * down) / 2;
-                    Vec3& pixel = light[static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x)];
-                    pixel = pixel * (1 - how.vignette * far * far * (3 - 2 * far));
-                }
-            });
-        if (how.wide && how.bloom.radius > 0) {
-            const std::vector<Vec3> sharp = light;
-            for (const auto& [wide, share] : {std::pair{0.35f, 0.5f}, std::pair{1.0f, 0.32f}, std::pair{2.8f, 0.18f}}) {
-                glow_.gather(sharp, width_, height_, {.threshold = how.bloom.threshold, .radius = how.bloom.radius * wide, .strength = 1});
-                const auto spread = glow_.spread();
-                const float strength = how.bloom.strength * share;
-                if (spread.size() == light.size())
-                    for (std::size_t pixel = 0; pixel < light.size(); ++pixel) light[pixel] = light[pixel] + spread[pixel] * strength;
-            }
-        }
-        mesh::graded(light, how.grade);
-        mesh::grained(light, width_, height_, how.grain, how.frame);
-        last_.bright = glow_.show(light, width_, height_, how.wide ? mesh::Bloom{} : how.bloom, shown_, how.tone).bright;
+        mesh::Bloom bloom = how.bloom;
+        bloom.wide = how.wide;
+        last_.bright = glow_.show(light, width_, height_, {.bloom = bloom, .vignette = how.vignette, .grade = how.grade, .grain = how.grain, .frame = how.frame, .tone = how.tone}, shown_).bright;
         return {};
     }
 

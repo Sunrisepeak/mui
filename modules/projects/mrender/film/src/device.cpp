@@ -167,7 +167,9 @@ public:
     Done develop(const Develop& how, rhi::Texture onto) override {
         if (auto ready = target(one_, rhi::Format::rgba16_float, "mrender.film.spread").and_then([&] { return target(other_, rhi::Format::rgba16_float, "mrender.film.spread.other"); }); !ready) return ready;
         shown_ = onto ? onto : *colour_;
-        glow_->record(list_, kept_ ? *sum_ : *light_, *one_, *other_, shown_, across(), down(), how.bloom, how.tone);
+        mesh::Bloom bloom = how.bloom;
+        bloom.wide = how.wide;
+        glow_->record(list_, kept_ ? *sum_ : *light_, *one_, *other_, shown_, across(), down(), {.bloom = bloom, .vignette = how.vignette, .grade = how.grade, .grain = how.grain, .frame = how.frame, .tone = how.tone});
         return submit();
     }
 

@@ -7,6 +7,7 @@ export import :design;
 export import :endpoint;
 export import :envelope;
 export import :facts;
+export import :frames;
 export import :history;
 export import :pace;
 export import :presence;
@@ -727,6 +728,13 @@ namespace meng::agent {
     [[nodiscard]] std::expected<mlibs::hash::Head, std::string> copy_to(const std::filesystem::path& file) const;
   };
   [[nodiscard]] std::expected<Facts::Verified, mlibs::hash::Break> verify_book(const std::filesystem::path& file, std::optional<mlibs::hash::Head> head = std::nullopt);
+}
+== meng.agent:frames
+namespace meng::agent {
+  [[nodiscard]] std::expected<std::int64_t, std::string> steps_asked(const Request& request, std::int64_t most);
+  [[nodiscard]] std::string frames_status(std::int64_t frame, std::int64_t earliest, std::int64_t latest, std::string_view state, std::string_view after = {…});
+  template <class Step, class Status> void answer_steps(const Request& request, Answer& answer, std::int64_t most, const Step& step, const Status& status);
+  template <class History, class Status> [[nodiscard]] bool answer_seek(const Request& request, Answer& answer, History& history, const Status& status, bool way_out = false);
 }
 == meng.agent:history
 namespace meng::agent {

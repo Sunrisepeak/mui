@@ -21,6 +21,7 @@ import openas;
 import meng.agent;
 import meng.agent.control;
 import mlibs.json;
+import mlibs.simulation;
 export import meng.particles;
 export import :catalog;
 
@@ -39,9 +40,9 @@ public:
 
     // One step with the emissions given for it (the owner's own way in: the same step a request makes).
     [[nodiscard]] std::expected<void, std::string> step();
-    [[nodiscard]] const Cloud& cloud() const noexcept { return cloud_; }
-    [[nodiscard]] std::int64_t frame() const noexcept { return static_cast<std::int64_t>(cloud_.steps()); }
-    [[nodiscard]] std::int64_t earliest() const noexcept { return copies_.empty() ? frame() : copies_.begin()->first; }
+    [[nodiscard]] const Cloud& cloud() const noexcept { return history_.world(); }
+    [[nodiscard]] std::int64_t frame() const noexcept { return history_.frame(); }
+    [[nodiscard]] std::int64_t earliest() const noexcept { return history_.earliest(); }
 
     // ── the cloud as a subject ────────────────────────────────────────
     [[nodiscard]] std::string_view name() const noexcept override { return "particles"; }
@@ -52,7 +53,7 @@ public:
     [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
     [[nodiscard]] std::string_view listing() const noexcept override { return meng::particles::agent::listing; }
     [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return meng::particles::agent::guide; }
-    [[nodiscard]] std::uint64_t state_hash() const override { return cloud_.fingerprint(); }
+    [[nodiscard]] std::uint64_t state_hash() const override { return history_.world().fingerprint(); }
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
 private:
@@ -63,20 +64,27 @@ private:
         Spawn         spawn;
         float         spread = 0;
     };
-    [[nodiscard]] std::expected<void, std::string> advance(Cloud& cloud, std::span<const Emission> emissions) const;
     [[nodiscard]] std::string observed(const Cloud& cloud, std::optional<std::int64_t> budget) const;
     [[nodiscard]] std::string particle_json(const Cloud& cloud, std::size_t particle) const;
     [[nodiscard]] std::string status() const;
-    [[nodiscard]] bool seek(std::int64_t frame);
 
-    Options                                options_;
-    Cloud                                  cloud_;
-    std::span<const Surface>               world_;
-    std::optional<std::uint32_t>           temperature_;
-    std::map<std::int64_t, Cloud>          copies_;   // frame → the cloud then
-    std::vector<Emission>                  given_;    // since the earliest copy, in order
-    std::vector<Emission>                  pending_;  // for the next step
-    mutable std::vector<Spawn>             spawns_;   // room a step reuses
+    // How the cloud is stepped and kept (mlibs.simulation's Rewind).
+    struct Stepping {
+        using World = Cloud;
+        using Input = Emission;
+        using Image = Cloud;
+        std::span<const Surface> surfaces;
+        std::vector<Spawn>       spawns;  // room a step reuses
+        [[nodiscard]] std::int64_t frame(const World& world) const;
+        [[nodiscard]] Image save(const World& world) const;
+        bool restore(World& world, const Image& image) const;
+        std::expected<void, std::string> advance(World& world, std::span<const Input> inputs);
+    };
+
+    Options                      options_;
+    Stepping                     stepping_;  // for a branch's own frames
+    mlibs::simulation::Rewind<Stepping> history_;
+    std::optional<std::uint32_t> temperature_;
 };
 
 }  // namespace meng::particles::agent

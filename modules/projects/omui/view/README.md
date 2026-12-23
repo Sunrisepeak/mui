@@ -80,7 +80,9 @@ The retained and immediate view runtime (plan §3–§5):
   `InputFrom::virtual_devices` or `system_devices`); `Services::focus`, the captures, the pointer lock and `pointer`
   act on the one whose input is being handled, so components are written for one and serve several. `NodeState`'s
   hovered, pressed and focused are everyone's together; the focus ring a control draws is the system's. The kernel's
-  book of presence (`KernelBooks::presence`, `meng.agent:presence`) is told where each one's pointer and focus are.
+  book of presence (`KernelBooks::presence`, `meng.agent:presence`) is told where each one's pointer and focus are. `person_input()` is when the person's own devices last
+  said anything (pointer, wheel, keys, text or touch; no participant's, no synthetic system device's), so a window knows
+  when they were away.
 
 | One control, one participant (the control: the nearest node that takes input, the root never) | |
 |---|---|
@@ -203,7 +205,7 @@ sampling does not measure live frame pacing or replace human motion review.
 
 ## Films drawn by a cut
 
-The `film` feature (module `omui.film`) draws a cut of [hanim.timeline](../../hanim) on a window without a screen: `CutFrames` brings the window — a headless host, or a player's twin — to each moment of the cut in turn and hands out what the cut's camera has of it, a picture a frame at the film's rate (24, 30, 30000/1001 a second), asked for onwards (a video's encoder pulls them; a later frame is stepped to and only it drawn); `film_caption` is the one caption over them. A design's film, a film of a replay and a film of recorded work are drawn by it, so they have one camera and one caption rule. It names no host, so a library draws a film with it and a program brings the window.
+The `film` feature (module `omui.film`) draws a cut of [hanim.timeline](../../hanim) on a window without a screen: `CutFrames` brings the window — a headless host, or a player's twin — to each moment of the cut in turn and hands out what the cut's camera has of it, a picture a frame at the film's rate (24, 30, 30000/1001 a second), asked for onwards (a video's encoder pulls them; a later frame is stepped to and only it drawn; `skip_to` goes on to one far ahead without stepping what lies between, and `camera` takes the camera track worked out as the film is played); `film_caption` is the one caption over them. A design's film, a film of a replay and a film of recorded work are drawn by it, so they have one camera and one caption rule. It names no host, so a library draws a film with it and a program brings the window.
 
 ```cpp
 omui::CutFrames frames(window, cut, {30, 1}, "caption", [&](const hanim::timeline::Moment& moment, double) -> std::expected<void, std::string> {

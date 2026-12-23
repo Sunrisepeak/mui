@@ -7,6 +7,7 @@ import openas;
 import mcpplibs.os;
 import mlibs.hash;
 import mlibs.json;
+import mlibs.log;
 import mlibs.xdef;
 
 namespace meng::agent {
@@ -179,7 +180,8 @@ struct Recorder::State {
     std::set<std::string>              of_start;  // those there were at the start and have not changed since
     std::map<std::string, std::string> aside;     // what a looking step left, by path, not in the record yet
     std::string           failed;
-    double                last = 0;  // the latest `at` written
+    std::size_t           lines = 0;  // written, the header the first
+    double                last = 0;   // the latest `at` written
     std::shared_ptr<void> followed;
 
     void fail(std::string why) {
@@ -192,6 +194,7 @@ struct Recorder::State {
         if (const auto written = os::fs::write_atomic(object, text); !written) fail(written.error().message());
     }
     void line(std::string_view written) {
+        ++lines;
         out << written << '\n';
         out.flush();
         if (!out) fail("the record cannot be written");
@@ -265,7 +268,16 @@ struct Recorder::State {
 };
 
 Recorder::Recorder(std::unique_ptr<State> state) : state_(std::move(state)) {}
-Recorder::~Recorder() = default;
+// A session in which no step was written leaves no record. (No text was put into `objects` for it either: one is put
+// only with the step that says it.)
+Recorder::~Recorder() {
+    state_->followed.reset();
+    if (state_->lines > 1) return;
+    state_->out.close();
+    std::error_code error;
+    std::filesystem::remove(state_->file, error);
+    if (error) mlibs::log::warn("meng.agent", "`{}` holds no step and is left: {}", os::fs::utf8(state_->file), error.message());
+}
 
 std::expected<std::unique_ptr<Recorder>, std::string> Recorder::start(std::shared_ptr<Acts> acts, RecordOptions options) {
     auto state = std::make_unique<State>();

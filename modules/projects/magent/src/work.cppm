@@ -69,7 +69,9 @@ struct RecordOptions {
     std::function<bool(const Act& act)> looking;
 };
 
-// Follows a book of acts and writes the record as they end. It holds nothing back and animates nothing.
+// Follows a book of acts and writes the record as they end. It holds nothing back and animates nothing. One that ends
+// with no step written takes its file away again; a process that falls over leaves the header alone, which reads as a
+// record of no steps.
 class Recorder {
 public:
     [[nodiscard]] static std::expected<std::unique_ptr<Recorder>, std::string> start(std::shared_ptr<Acts> acts, RecordOptions options);

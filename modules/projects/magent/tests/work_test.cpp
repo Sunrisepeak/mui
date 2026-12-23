@@ -115,6 +115,39 @@ struct Copy {
 }  // namespace
 
 static UTest cases{"meng.agent.work", [] {
+    "a session in which nothing was done leaves no record, and one cut short at its header reads as one of no steps"_test = [] {
+        const auto directory = fresh("nothing");
+        write(directory / "one.tree.xdef.json", tree);
+        const auto records = fresh("nothing-records");
+        Trees subject(directory);
+        auto book = std::make_shared<agent::Acts>();
+        const auto start = [&](std::string name) {
+            return agent::Recorder::start(book, {.directory = records, .texts = [&] { return subject.sources()->texts(); }, .name = std::move(name), .began = "2026-12-23T06:05:00Z"});
+        };
+        std::filesystem::path file;
+        {
+            auto recorder = start("idle");
+            expect(fatal(recorder.has_value()));
+            file = (*recorder)->file();
+            // What a process that fell over now would leave.
+            const auto cut = agent::read_requests(read(file), "idle");
+            expect(fatal(cut.has_value())) << (cut ? "" : cut.error());
+            expect(cut->recorded && cut->requests.empty() && cut->began == "2026-12-23T06:05:00Z");
+        }
+        expect(!std::filesystem::exists(file));
+        expect(std::filesystem::is_empty(records / "objects"));
+
+        // One step, and it stays.
+        {
+            auto recorder = start("busy");
+            expect(fatal(recorder.has_value()));
+            file = (*recorder)->file();
+            agent::SubjectSession ada({&subject}, {.actor = named(openas::Kind::agent, "ada"), .acts = book});
+            ask(ada, R"({"op":"tree.set","node":"one/a","property":"size","value":7})");
+        }
+        expect(std::filesystem::exists(file));
+    };
+
     "what only looks at the record is told and not asked, and what it wrote is put in once something reaches for it"_test = [] {
         const auto directory = fresh("looking");
         write(directory / "one.tree.xdef.json", tree);

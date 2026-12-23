@@ -393,7 +393,8 @@ AgentPresenceState presence_of(const Services& services, const std::string& acto
     for (const meng::agent::Claim& held : services.claims())
         if (theirs(held.actor)) out.claims.push_back(held);
 
-    // Where they are: the book's pointer; the journal's newest node only where the book has nothing of them.
+    // Where they are: the book's pointer; the journal's newest node where they have never had one (an agent acting by
+    // calls, whose focus or selection alone the book holds).
     const meng::agent::Presence* book = services.presence();
     const meng::agent::Participant* known = book ? book->of(actor) : nullptr;
     if (known && known->pointer) {
@@ -405,7 +406,7 @@ AgentPresenceState presence_of(const Services& services, const std::string& acto
             else if (known->pointer->doing.find('.') == std::string::npos) step.action = known->pointer->doing;
             out.now = std::move(step);
         }
-    } else if (!known && !acted.empty()) {
+    } else if ((!known || known->pointed == 0) && !acted.empty()) {
         out.now = step_of(*acted.front());
     }
     // A note that names a node points there while they are nowhere else (a replay's step: its maker at what it built).

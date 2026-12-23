@@ -47,6 +47,9 @@ struct Version {
 };
 [[nodiscard]] std::optional<Version> parse_version(std::string_view text);
 [[nodiscard]] std::string version_text(const Version& version);
+// Whether it is a plugin's name as a manifest writes one: words of lowercase letters, digits, '-' and '_', a '.'
+// between — and so a directory's name, never a path (D-455).
+[[nodiscard]] bool dotted_name(std::string_view name);
 
 // Another plugin a plugin needs, and which of its versions: `name@^0.1` (the same major, at least this), `name@0.1.2`
 // (that one), `name@*` (any).

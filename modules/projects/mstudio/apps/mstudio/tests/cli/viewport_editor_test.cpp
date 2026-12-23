@@ -144,12 +144,17 @@ static UTest cases{"mstudio.viewport_editor", [] {
         expect(fatal(sized.empty())) << sized;
         const auto ball = window.world_node("ball");
         expect(std::abs(ball.root()["scale"].number().value_or(0) - 2) < 1e-6) << "0.7 across made 1.4: twice, as one number: " << ball.root().dump();
-        // The middle of the view, from the camera's first place, is the crate's.
+        // The viewport's own first view (not the document's camera): the crate left of its middle, at the middle the
+        // wave's surface, drawn as a flat plane.
         const omui::NodeId view = window.node("viewport.world.view");
         const omui::Rect box = window.headless.runtime().drawn_bounds(view);
-        window.headless.click({box.x + box.width / 2, box.y + box.height / 2});
-        window.headless.settle();
-        const auto selection = window.studio->selection.peek();
-        expect(selection.size() == 1u && selection.front() == "world-orbit/world/crate") << (selection.empty() ? std::string("nothing") : selection.front());
+        const auto pressed = [&](float across, float down) {
+            window.headless.click({box.x + box.width * across, box.y + box.height * down});
+            window.headless.settle();
+            const auto selection = window.studio->selection.peek();
+            return selection.size() == 1u ? selection.front() : std::format("{} selected", selection.size());
+        };
+        const std::string middle = pressed(0.5f, 0.5f), crate = pressed(0.44f, 0.485f);
+        expect(middle == "world-orbit/world/wave" && crate == "world-orbit/world/crate") << middle << ", " << crate;
     };
 }};

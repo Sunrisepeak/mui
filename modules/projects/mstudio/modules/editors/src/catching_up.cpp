@@ -83,14 +83,19 @@ double time_of(Studio& studio, std::string_view area) {
 }
 
 void step(Studio& studio);
-void schedule(Studio& studio) {
+void schedule(Studio& studio, double after = every) {
     Studio::Away& held = kept(studio);
     if (held.timer || !held.runtime) return;
-    held.timer = held.runtime->ambient_after(omui::seconds(every), [&studio, alive = std::weak_ptr<int>(held.alive)] {
+    held.timer = held.runtime->ambient_after(omui::seconds(after), [&studio, alive = std::weak_ptr<int>(held.alive)] {
         if (alive.expired()) return;
         kept(studio).timer = 0;
         step(studio);
     });
+}
+
+void unschedule(Studio::Away& held) {
+    if (held.timer && held.runtime) held.runtime->cancel(held.timer);
+    held.timer = 0;
 }
 
 void step(Studio& studio) {
@@ -99,14 +104,17 @@ void step(Studio& studio) {
     const double         now = held.runtime->now().count();
     if (missed.state == Studio::Missed::State::offered) {
         // Readied while it is offered, so that the press shows it at once; let go when it is not looked at.
-        if (now - held.offered_at > ready_for) {
+        const double left = held.offered_at + ready_for - now;
+        if (left <= 0) {
             if (held.ready) let_go(studio, held);
             return;
         }
-        if (held.ready) return;
-        const auto there = drawn(studio, static_cast<double>(++held.looks) * beside_zero);
-        held.ready = there.value_or(false);
-        if (there && !*there) schedule(studio);
+        if (!held.ready) {
+            const auto there = drawn(studio, static_cast<double>(++held.looks) * beside_zero);
+            if (!there) return;  // (said when it is pressed)
+            held.ready = *there;
+        }
+        schedule(studio, held.ready ? left : every);
         return;
     }
     if (missed.state == Studio::Missed::State::none) return;
@@ -155,6 +163,7 @@ void came_back(Studio& studio, Studio::Away& held, double left, double back) {
                               mlibs::quote::json(made["hash"].text().value_or("")));
     held.offered_at = held.runtime->now().count();
     held.ready = false;
+    unschedule(held);
     studio.missed.set({.state = Studio::Missed::State::offered, .changes = static_cast<std::size_t>(count), .minutes = std::max(1, static_cast<int>((back - from) / 60))});
     schedule(studio);
 }
@@ -193,6 +202,7 @@ void play(Studio& studio) {
     held.layout = layout.data;
     held.at = held.stated = 0;
     held.began.reset();
+    unschedule(held);
     // (Playing before anything is arranged: what arranges it is of the view, no step of a record.)
     missed.state = Studio::Missed::State::playing;
     studio.missed.set(missed);
@@ -240,8 +250,7 @@ void Studio::stop_catching_up() {
     const Missed::State state = missed.peek().state;
     if (!away || state == Missed::State::none) return;
     Away& held = *away;
-    if (held.timer && held.runtime) held.runtime->cancel(held.timer);
-    held.timer = 0;
+    unschedule(held);
     let_go(*this, held);
     const bool played = state != Missed::State::offered;
     if (played) {

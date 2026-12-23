@@ -372,7 +372,9 @@ struct Works::State {
         const double length = (stretch.to ? std::min(*stretch.to, of_record->length) : of_record->length) + 1.5;
         timeline::Timeline made = timeline::first_cut(happened, length, 1152, 648, rules);
         made.name = name;
+        // (A camera track with nothing on it: the film's camera follows what is done.)
         std::erase_if(made.tracks, [](const timeline::Track& track) { return track.name == "camera"; });
+        made.tracks.push_back({.name = "camera", .kind = timeline::Kind::animation, .muted = false, .clips = {}});
         const std::string source = utf8(of_record->file.lexically_relative(project));
         for (timeline::Track& track : made.tracks)
             if (track.name == "work")
@@ -756,13 +758,13 @@ namespace {
 struct Drawing {
     struct Key {
         std::uint64_t text = 0;  // the cut and the tables it names
-        std::int64_t  at = 0, scale = 0;  // thousandths
+        std::int64_t  at = 0;  // thousandths
         bool operator==(const Key&) const = default;
     };
     struct Want {
         Key         key;
         std::string cut;  // as the process reads it: its sources whole paths
-        double      at = 0, scale = 1;
+        double      at = 0;
     };
     using Result = std::expected<agent::Picture, std::string>;
     static constexpr std::size_t most = 32;
@@ -808,7 +810,7 @@ struct Drawing {
         if (!os::fs::write_atomic(cut, want.cut)) return keep(want.key, std::unexpected(std::format("{} cannot be written", utf8(cut))));
         fs::remove(picture, error);
         latest_next = stem;
-        heard = ask(*session, std::format(R"({{"op":"mstudio.work.still","work":{},"dir":{},"at":{},"scale":{},"out":{}}})", path_json(cut), path_json(project), want.at, want.scale, path_json(picture)));
+        heard = ask(*session, std::format(R"({{"op":"mstudio.work.still","work":{},"dir":{},"at":{},"out":{}}})", path_json(cut), path_json(project), want.at, path_json(picture)));
         drawing = std::move(want);
     }
     std::string latest_next;  // whose the picture on its way is
@@ -852,14 +854,15 @@ struct Drawing {
             return agent::Picture{.format = std::string(agent::rgba8), .width = 1, .height = 1, .bytes = std::string(4, '\0'), .sharp = false};
         }
         const double at = std::clamp(ask_of.time, 0.0, mlibs::time::to_seconds(cut->duration()));
-        const double scale = std::clamp(ask_of.scale, 0.5, 4.0);
-        const Key key{.text = hash.value(), .at = std::llround(at * 1000), .scale = std::llround(scale * 1000)};
+        // (At the cut's own size, whatever scale is asked: another size is another film to the process, its window's
+        // pixels, begun again each time the two are asked in turn. Who shows it fits it to its place.)
+        const Key key{.text = hash.value(), .at = std::llround(at * 1000)};
         pump();
         if (!have(key)) {
             if (drawing && drawing->key == key) wanted.reset();
-            else wanted = Want{.key = key, .cut = timeline::write_timeline(*cut), .at = at, .scale = scale};
+            else wanted = Want{.key = key, .cut = timeline::write_timeline(*cut), .at = at};
             // A moment is reached by stepping the film to it, at its own rate.
-            send(name, {.width = static_cast<std::uint32_t>(std::lround(cut->width * scale)), .height = static_cast<std::uint32_t>(std::lround(cut->height * scale)),
+            send(name, {.width = static_cast<std::uint32_t>(cut->width), .height = static_cast<std::uint32_t>(cut->height),
                         .frames = static_cast<std::size_t>(std::ceil(mlibs::time::to_seconds(cut->duration()) * 60))});
             pump();
         }
@@ -869,7 +872,7 @@ struct Drawing {
             out.sharp = true;
             return out;
         }
-        const auto width = static_cast<std::uint32_t>(std::lround(cut->width * scale)), height = static_cast<std::uint32_t>(std::lround(cut->height * scale));
+        const auto width = static_cast<std::uint32_t>(cut->width), height = static_cast<std::uint32_t>(cut->height);
         return agent::Picture{.format = std::string(agent::rgba8), .width = width, .height = height, .bytes = std::string(std::size_t{width} * height * 4, '\0'), .sharp = true};
     }
 };

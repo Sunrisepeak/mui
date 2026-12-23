@@ -94,10 +94,14 @@ public:
 // did pressed, the camera at what changed, the intents as captions.
 [[nodiscard]] hanim::timeline::Timeline first(const Seen& seen, const omui::Theme& theme, const Look& look, const hanim::timeline::Direction& rules = {}, double after = 1.5);
 
+// A cut whose track `camera` has nothing on it: the camera follows what is done, worked out as it is played. A first
+// cut made from the record alone is such a one.
+[[nodiscard]] bool follows_camera(const hanim::timeline::Timeline& cut);
+
 // A film of it at `rate`, a frame at a time, onwards: those passed over are stepped and not drawn — but a frame far
 // ahead is come to as a seek: what lies before its last stretch is applied with nothing stepped. `work` and `seen` stay
 // with whoever asks for it; `seeing`, when `seen` is one's that goes on, is asked as far as the film tells ahead. A cut
-// with no track `camera` is framed on what was done as the places come to be known.
+// that follows (below) is framed on what was done as the places come to be known.
 class Film {
 public:
     virtual ~Film() = default;

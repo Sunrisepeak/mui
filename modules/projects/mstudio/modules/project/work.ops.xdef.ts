@@ -43,7 +43,7 @@ export default defineOps({
     {
       name: "work.cut",
       effect: "reversible",
-      summary: "The first cut of a record, a timeline to go on from (`<name>.timeline.xdef.json` in the project), made at once from the record alone (its times, kinds and places' names): each act long enough to be seen and its intent read, the stretches where nothing happened pressed. Where the camera goes is worked out as it is played",
+      summary: "The first cut of a record, a timeline to go on from (`<name>.timeline.xdef.json` in the project), made at once from the record alone (its times, kinds and places' names): each act long enough to be seen and its intent read, the stretches where nothing happened pressed. Its camera track has nothing on it: the camera follows what is done, worked out as it is played",
       params: [
         record,
         { name: "name", type: "string", doc: "the cut's name (the record's): letters, digits, `-` and `_`. `.catch-up` is the stretch looked at and thrown away: no part of the history or of the record, made again over what is there, taken away when the project is opened", optional: true },

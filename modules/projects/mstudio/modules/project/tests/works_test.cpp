@@ -252,7 +252,9 @@ UTest cases{"mstudio.project.works", [] {
         expect(stand->made == 0) << "no process";
         const auto made = hanim::timeline::read_timeline(read(cut), "first.timeline.xdef.json");
         expect(fatal(made.has_value()));
-        expect(std::ranges::find(made->tracks, "camera", &hanim::timeline::Track::name) == made->tracks.end()) << "the camera is worked out as it is played";
+        const auto camera = std::ranges::find(made->tracks, "camera", &hanim::timeline::Track::name);
+        expect(fatal(camera != made->tracks.end()));
+        expect(camera->clips.empty()) << "the camera is worked out as it is played";
         expect(made->tracks.front().name == "work" && made->tracks.front().clips.front().source.ends_with(std::format("{}.requests.jsonl", work.record)));
 
         const auto again = open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"first"}})", work.record));

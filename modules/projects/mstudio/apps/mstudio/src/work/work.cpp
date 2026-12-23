@@ -423,7 +423,7 @@ class Played final : public Film {
 public:
     Played(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, mlibs::time::Rate rate, const Opens& opens, Seeing* seeing)
         : work_(work), seen_(seen), cut_(std::move(cut)), look_(look), rate_(rate), opens_(opens), frames_(window_, cut_, rate, std::string(caption_slot), Step{this}), seeing_(seeing),
-          follows_(std::ranges::find(cut_.tracks, "camera", &hanim::timeline::Track::name) == cut_.tracks.end()) {}
+          follows_(follows_camera(cut_)) {}
 
     std::expected<void, std::string> open() {
         auto opened = Stage::open(work_, look_, opens_);
@@ -461,7 +461,7 @@ private:
         [[nodiscard]] const mrender::raster::Surface& pixels() const { return of->pixels(); }
         [[nodiscard]] auto framed(Rect shown, std::string_view fixed) const { return of->framed(shown, fixed); }
     };
-    // The camera of a cut that has none: on what was done, as far as it has been seen.
+    // The camera of a cut that follows: on what was done, as far as it has been seen.
     void follow() {
         if (!follows_ || followed_ == seen_.acts.size()) return;
         followed_ = seen_.acts.size();
@@ -579,11 +579,16 @@ private:
     std::size_t next_ = 0;             // the frame after the last drawn
     bool jumped_ = false;              // come to by a seek: its stretch begins where the record is then
     Seeing* seeing_ = nullptr;
-    bool follows_ = false;             // the cut has no camera: the film's follows what was done
+    bool follows_ = false;             // the camera is the film's to work out, from what was done
     std::size_t followed_ = 0;         // the acts it is framed on
 };
 
 }  // namespace
+
+bool follows_camera(const hanim::timeline::Timeline& cut) {
+    const auto camera = std::ranges::find(cut.tracks, "camera", &hanim::timeline::Track::name);
+    return camera != cut.tracks.end() && camera->clips.empty() && !camera->muted;
+}
 
 std::expected<std::unique_ptr<Film>, std::string> film(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, mlibs::time::Rate rate, const Opens& opens, Seeing* seeing) {
     if (const auto wrong = hanim::timeline::check(cut); !wrong.empty()) return std::unexpected(std::format("the cut does not hold together: {}", wrong.front()));

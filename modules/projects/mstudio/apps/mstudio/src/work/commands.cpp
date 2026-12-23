@@ -246,7 +246,7 @@ std::expected<Given, Wrong> given(const agent::Arguments& arguments, bool whole,
     out.opens = opens_here(out.told, *drawing);
     // A stretch of the record is history: what is written after it changes nothing of what it shows.
     const hanim::timeline::Track* shown = nullptr;
-    if (stretch && cut && std::ranges::find(cut->tracks, "camera", &hanim::timeline::Track::name) == cut->tracks.end())
+    if (stretch && cut && work::follows_camera(*cut))
         if (const auto track = std::ranges::find(cut->tracks, "work", &hanim::timeline::Track::name); track != cut->tracks.end() && !track->clips.empty()) shown = &*track;
     out.seen_of = shown ? std::format("{}|from {}|{}x{}", utf8(out.file), shown->clips.front().in, out.look.window.width, out.look.window.height) : made_from(out.work, out.file, out.look);
     if (before && before->of.seen_of == out.seen_of) {

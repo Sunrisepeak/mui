@@ -53,7 +53,8 @@ meng.cli         = { path = "../../../meng/tools/cli" }
 "sunrisepeak.hanim.document" = { path = "../../../hanim/modules/document" }
 meng.audio       = { path = "../../../meng/kernel/audio" }
 meng.video       = { path = "../../../meng/kernel/video" }
-mlibs.xdef.tool  = { path = "../../../../base/xdef/tool" }  # the project a file is in
+"mlibs.xdef.tool" = { path = "../../../../base/xdef/tool" }  # the project a file is in
+mlibs.xdef       = { path = "../../../../base/xdef" }  # a list of requests' format checked (workbench film)
 # mstudio open: a project opened (its domains, plugins, layout) in the workbench's window, the application omui runs.
 mstudio.editors  = { path = "../../modules/editors" }
 mstudio.project  = { path = "../../modules/project", features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers"] }

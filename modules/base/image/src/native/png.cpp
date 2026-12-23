@@ -8,7 +8,7 @@ using namespace mcpplibs::mwrap::libpng::macros;  // PNG_IMAGE_VERSION, PNG_FORM
 
 namespace mlibs::image {
 
-std::expected<std::vector<std::uint8_t>, std::string> encode_png(const View& pixels, PngOptions) {
+std::expected<std::vector<std::uint8_t>, std::string> encode_png(const View& pixels, PngOptions options) {
     if (!pixels.rgba || pixels.width <= 0 || pixels.height <= 0) return std::unexpected("empty image");
     const Straight src = straight(pixels);  // files are straight alpha
     png_image image{};
@@ -16,13 +16,14 @@ std::expected<std::vector<std::uint8_t>, std::string> encode_png(const View& pix
     image.width = static_cast<png_uint_32>(pixels.width);
     image.height = static_cast<png_uint_32>(pixels.height);
     image.format = PNG_FORMAT_RGBA;
-    png_alloc_size_t size = 0;
-    if (!png_image_write_to_memory(&image, nullptr, &size, 0, src.rgba, src.stride, nullptr))
-        return std::unexpected(std::string("png: ") + image.message);
+    if (options.fast) image.flags |= PNG_IMAGE_FLAG_FAST;
+    // Written once into the most it can take (asked for its size first, it is all compressed twice).
+    png_alloc_size_t size = PNG_IMAGE_PNG_SIZE_MAX(image);
     std::vector<std::uint8_t> out(size);
     if (!png_image_write_to_memory(&image, out.data(), &size, 0, src.rgba, src.stride, nullptr))
         return std::unexpected(std::string("png: ") + image.message);
     out.resize(size);
+    out.shrink_to_fit();
     png_image_free(&image);
     return out;
 }

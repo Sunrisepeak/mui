@@ -23,6 +23,7 @@ namespace mstudio::cli::ops {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_check{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_mstudio_render{…};
   inline constexpr std::array<meng::agent::control::Parameter, 19> parameters_mstudio_open{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_mstudio_workbench_film{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_mstudio_plugin_new{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_mstudio_plugin_check{…};
   inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_mstudio_plugin_dev{…};
@@ -40,6 +41,7 @@ namespace mstudio::cli::ops {
   inline constexpr std::array<std::string_view, 1> examples_mstudio_check{…};
   inline constexpr std::array<std::string_view, 1> examples_mstudio_render{…};
   inline constexpr std::array<std::string_view, 1> examples_mstudio_open{…};
+  inline constexpr std::array<std::string_view, 1> examples_mstudio_workbench_film{…};
   inline constexpr std::array<std::string_view, 1> examples_mstudio_plugin_new{…};
   inline constexpr std::array<std::string_view, 1> examples_mstudio_plugin_check{…};
   inline constexpr std::array<std::string_view, 1> examples_mstudio_plugin_dev{…};
@@ -50,7 +52,7 @@ namespace mstudio::cli::ops {
   inline constexpr std::array<std::string_view, 1> examples_mstudio_plugin_index{…};
   inline constexpr std::array<std::string_view, 1> examples_mstudio_plugin_list{…};
   inline constexpr std::array<std::string_view, 2> examples_mstudio_connect{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 17> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 18> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_make_a_film{…};
   inline constexpr std::array<std::string_view, 2> steps_keep_the_design{…};
   inline constexpr std::array<std::string_view, 2> steps_make_a_plugin{…};

@@ -169,6 +169,16 @@ Rounding rounding_of(const std::array<Vec3, 3>& at, const std::array<Vec3, 3>& n
     return out;
 }
 
+// Whether what is behind the scene is the surroundings' picture, and else the background's light at a pixel: one
+// colour, or from the middle's to the edges' (`Options::edges`).
+bool pictured_behind(const Options& options) noexcept { return options.environment.on && options.environment.picture && options.environment.behind; }
+Vec3 backdrop(const Options& options, int column, int row, int width, int height) noexcept {
+    if (!options.edges) return options.background;
+    const float across = 2 * (static_cast<float>(column) + 0.5f) / static_cast<float>(width) - 1, down = 2 * (static_cast<float>(row) + 0.5f) / static_cast<float>(height) - 1;
+    const float far = std::min(1.0f, (across * across + down * down) / 1.5f);
+    return options.background + (*options.edges - options.background) * (far * (2 - far));
+}
+
 struct Raster {
     Targets&       out;
     const Options& options;
@@ -367,7 +377,7 @@ struct Raster {
 
     // Where a ray from `place` on the surface starts: off the face onto the smooth surface it is drawn for, and a
     // little off that, or it meets the surface it left.
-    [[nodiscard]] Vec3 leaving(Vec3 place, Vec3 normal) const noexcept { return place + rounded + normal * 2e-3f; }
+    [[nodiscard]] Vec3 leaving(Vec3 place, Vec3 normal) const noexcept { return place + rounded + normal * ray_lift; }
 
     // Whether anything is between `from` and a light `reach` away along `toward` (of length 1). The ray is taken
     // into each mesh's own space as it is — not made of length 1 again — so a distance along it is the world's.
@@ -427,19 +437,28 @@ struct Raster {
             const float far = math::length(to);
             return !(far > 0 && hidden_from(lifted, to * (1.0f / far), far));
         };
-        if (!closely || lamp.radius * 32 <= apart) return seen_at(draw) ? 1.0f : 0.0f;
-        // Four places on the square's edge (the disc's rim), turned by the pixel's draw.
-        const float along_side = 0.95f * (2 * draw.x - 1);
-        const std::array<Vec2, 4> rim{Vec2{0.975f, 0.5f + along_side / 2}, Vec2{0.5f - along_side / 2, 0.975f}, Vec2{0.025f, 0.5f - along_side / 2}, Vec2{0.5f + along_side / 2, 0.025f}};
-        int round = 0;
-        for (const Vec2 at : rim) round += seen_at(at);
-        if (round == 0 || round == 4) return round == 0 ? 0.0f : 1.0f;
-        // Sixteen places of the square, in sixteenths, turned about its sides by the pixel's draw: one in each sixteenth
-        // of either way (the first points of Sobol's sequence).
-        static constexpr std::array<std::array<int, 2>, 16> places{{{0, 0}, {8, 8}, {4, 12}, {12, 4}, {2, 10}, {10, 2}, {6, 6}, {14, 14}, {1, 15}, {9, 7}, {5, 3}, {13, 11}, {3, 5}, {11, 13}, {7, 9}, {15, 1}}};
+        if (!closely || lamp.radius * ball_rays.small <= apart) return seen_at(draw) ? 1.0f : 0.0f;
+        // The places asked of the sixteen: `count` from `first` on, turned about the square's sides by `turned`.
+        Vec2 turned = draw;
+        std::uint32_t first = 0, count = static_cast<std::uint32_t>(ball_rays.places.size());
+        if (options.instants >= 2) {
+            // One of the instants added: its share of them, turned without the jitter (`Options::instants`).
+            turned = {part(unevenly(column, row) + 0.5f + lamp.draw.x), part(unevenly(row + 31, column + 17) + 0.5f + lamp.draw.y)};
+            count = std::max(1u, (count + options.instants - 1) / options.instants), first = options.instant * count;
+        } else {
+            // Four places on the square's edge (the disc's rim), turned by the pixel's draw.
+            const float along_side = ball_rays.span * (2 * draw.x - 1), near = ball_rays.near, far = ball_rays.far;
+            const std::array<Vec2, 4> rim{Vec2{far, 0.5f + along_side / 2}, Vec2{0.5f - along_side / 2, far}, Vec2{near, 0.5f - along_side / 2}, Vec2{0.5f + along_side / 2, near}};
+            int round = 0;
+            for (const Vec2 at : rim) round += seen_at(at);
+            if (round == 0 || round == 4) return round == 0 ? 0.0f : 1.0f;
+        }
         int seen = 0;
-        for (const auto& [across, up] : places) seen += seen_at({part(draw.x + static_cast<float>(across) / 16), part(draw.y + static_cast<float>(up) / 16)});
-        return static_cast<float>(seen) / static_cast<float>(places.size());
+        for (std::uint32_t nth = 0; nth < count; ++nth) {
+            const auto& [across, up] = ball_rays.places[(first + nth) % ball_rays.places.size()];
+            seen += seen_at({part(turned.x + static_cast<float>(across) / 16), part(turned.y + static_cast<float>(up) / 16)});
+        }
+        return static_cast<float>(seen) / static_cast<float>(count);
     }
 
     // `light`, and what the lamps send a matt surface beside it, each unless something is between.
@@ -523,7 +542,9 @@ struct Raster {
         if (options.reflection_rays == 0 || casters.empty() || material.roughness > options.reflection_rough) return {0, 0, 0};
         const float seen = math::dot(normal, toward_eye);
         if (!(seen > 0)) return {0, 0, 0};
-        math::SplitMix64 random{math::mix64(math::mix64(options.occlusion_seed ^ 0x6d6972726f72u) + at_pixel)};
+        math::SplitMix64 random{math::mix64(math::mix64(options.occlusion_seed ^ reflection_stream) + at_pixel)};
+        // The instants added take the stream's rays one after another, two numbers a ray (`Options::instants`).
+        if (options.instants >= 2) random.state += math::golden * (std::uint64_t{2} * options.instant * options.reflection_rays);
         const Vec3  aside = math::normalized(math::cross(std::abs(normal.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}, normal)), other = math::cross(normal, aside), lifted = leaving(place, normal);
         const float rough = std::clamp(material.roughness, 0.0f, 1.0f), spread = std::max(rough * rough, 1e-4f);
         const Vec3  eye_here{math::dot(toward_eye, aside), math::dot(toward_eye, other), seen};
@@ -941,13 +962,15 @@ struct Raster {
                 float clear = 0;  // how much of the background shows through it
                 if (behind && !material.unlit) {
                     const ComeThrough came = transmitted(normal, place, {(static_cast<float>(column) + 0.5f) / static_cast<float>(out.width), (static_cast<float>(row) + 0.5f) / static_cast<float>(out.height)});
-                    colour = colour + came.light + options.background * came.clear, clear = came.clear;
+                    colour = colour + came.light + backdrop(options, column, row, out.width, out.height) * came.clear, clear = came.clear;
                 }
                 if (fog) {
                     const Vec3 to = place - eye;
                     const float apart = math::length(to);
-                    const float share = apart > 0 ? through(options.fog, eye, to * (1.0f / apart), apart) : 1.0f;
-                    colour = options.fog.colour + (colour - options.fog.colour) * share;
+                    const Vec3 way = apart > 0 ? to * (1.0f / apart) : Vec3{};
+                    const float share = apart > 0 ? through(options.fog, eye, way, apart) : 1.0f;
+                    const Vec3 into = !options.fog.into_background ? options.fog.colour : pictured_behind(options) && apart > 0 ? options.environment.picture->toward(way) : backdrop(options, column, row, out.width, out.height);
+                    colour = into + (colour - into) * share;
                     ++stats->fogged;
                 }
                 if (laid) {
@@ -1474,6 +1497,10 @@ Vec3 reflected_ambient(const Material& material) noexcept {
 
 float through(const Fog& fog, Vec3 eye, Vec3 toward, float length) noexcept {
     if (!(fog.density > 0) || !(length > 0)) return 1;
+    if (fog.clear > 0) {
+        if (!(length > fog.clear)) return 1;
+        eye = eye + toward * fog.clear, length -= fog.clear;  // (an endless ray stays endless)
+    }
     // The density where the eye is; and how fast it thins along the ray (a unit of length).
     const double here = static_cast<double>(fog.density) * (fog.falloff > 0 ? math::det::exp(std::clamp(-static_cast<double>(fog.falloff) * (eye.y - fog.base), -60.0, 60.0)) : 1.0);
     const double thins = static_cast<double>(fog.falloff) * toward.y;
@@ -1623,19 +1650,22 @@ void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, co
     const auto stage_of = [](const Material& material) { return material.see_through ? 2 : material.transmission > 0 ? 1 : 0; };
     // The background at a pixel: the frame's own, or through the fog a surface infinitely far along the pixel's ray — the
     // picture of the surroundings there, where that is what is behind.
-    const bool pictured_behind = options.environment.on && options.environment.picture && options.environment.behind;
-    const std::optional<Mat4> back_from = raster.fog || pictured_behind ? math::inverse(clip) : std::nullopt;
-    const float open = pictured_behind ? 0.0f : 1.0f;  // how much of the background shows where nothing is drawn (`Targets::clear`)
+    const bool pictured = pictured_behind(options);
+    const std::optional<Mat4> back_from = raster.fog || pictured ? math::inverse(clip) : std::nullopt;
+    const bool varies = back_from || options.edges;  // else one colour, which the picture was filled with
+    // Whether the background goes through the fog itself: not where surfaces fade into it.
+    const bool fogs_behind = raster.fog && !options.fog.into_background;
+    const float open = pictured ? 0.0f : 1.0f;  // how much of the background shows where nothing is drawn (`Targets::clear`)
     const auto background_at = [&](int column, int row) {
-        if (!back_from) return options.background;
+        if (!back_from) return backdrop(options, column, row, out.width, out.height);
         const Vec3 through_pixel = math::point(*back_from, {(static_cast<float>(column) + 0.5f) / static_cast<float>(out.width) * 2 - 1, 1 - (static_cast<float>(row) + 0.5f) / static_cast<float>(out.height) * 2, 0.5f});
         const Vec3 to = through_pixel - raster.eye;
         const float apart = math::length(to);
-        if (!(apart > 0)) return options.background;
+        if (!(apart > 0)) return backdrop(options, column, row, out.width, out.height);
         const Vec3 way = to * (1.0f / apart);
-        const Vec3 far = pictured_behind ? options.environment.picture->toward(way) : options.background;
-        const float share = raster.fog ? through(options.fog, raster.eye, way, std::numeric_limits<float>::infinity()) : 1.0f;
-        return raster.fog ? options.fog.colour + (far - options.fog.colour) * share : far;
+        const Vec3 far = pictured ? options.environment.picture->toward(way) : backdrop(options, column, row, out.width, out.height);
+        const float share = fogs_behind ? through(options.fog, raster.eye, way, std::numeric_limits<float>::infinity()) : 1.0f;
+        return fogs_behind ? options.fog.colour + (far - options.fog.colour) * share : far;
     };
     // What is drawn so far as a picture: the background where nothing is, and of a pixel's four places the mean — of the
     // colours as the display takes them for the colour, to the nearest, as a device's own mean of four.
@@ -1647,19 +1677,19 @@ void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, co
                 const std::size_t pixel = static_cast<std::size_t>(row) * out.width + column;
                 const auto put = [&](std::size_t channel, int level) { out.colour[pixel * 4 + channel] = static_cast<std::uint8_t>(level); };
                 if (!raster.looks) {
-                    if (!back_from || out.ids[pixel].draw != none || !first_time) continue;
+                    if (!varies || out.ids[pixel].draw != none || !first_time) continue;
                     const Vec3 colour = background_at(column, row);
                     out.light[pixel] = colour;
                     put(0, encoded(colour.x)), put(1, encoded(colour.y)), put(2, encoded(colour.z));
-                    if (raster.fog) ++fogged;
+                    if (fogs_behind) ++fogged;
                     continue;
                 }
                 const std::array<float, 4>& depth = looks_.depth[pixel];
                 if (looks_.met[pixel] == 0) {  // one light for all of it, or nothing
                     if (depth[0] == empty_depth) {
-                        if (!back_from) continue;
+                        if (!varies) continue;
                         out.light[pixel] = background_at(column, row);
-                        fogged += raster.fog && first_time;
+                        fogged += fogs_behind && first_time;
                     }
                     const Vec3 colour = out.light[pixel];
                     put(0, encoded(colour.x)), put(1, encoded(colour.y)), put(2, encoded(colour.z));
@@ -1672,7 +1702,7 @@ void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, co
                 bool worked_out = false;
                 for (std::size_t place = 0; place < 4; ++place) {
                     const bool drawn = depth[place] != empty_depth;
-                    if (!drawn && !worked_out) behind = background_at(column, row), worked_out = true, fogged += raster.fog && first_time;
+                    if (!drawn && !worked_out) behind = background_at(column, row), worked_out = true, fogged += fogs_behind && first_time;
                     const Vec3 colour = drawn ? apart.light[place] : behind;
                     light = light + colour * 0.25f, clear += (drawn ? apart.clear[place] : open) * 0.25f;
                     level[0] += encoded(colour.x), level[1] += encoded(colour.y), level[2] += encoded(colour.z);
@@ -2331,14 +2361,8 @@ void box_columns(const Vec3* from, Vec3* into, int wide, int tall, std::size_t c
 
 }  // namespace
 
-Glow::Told Glow::gather(std::span<const Vec3> light, int width, int height, const Bloom& bloom) {
-    Told told;
+std::uint32_t Glow::gather(std::span<const Vec3> light, int width, int height, const Bloom& bloom, int radius) {
     const std::size_t pixels = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-    const int radius = static_cast<int>(bloom.radius);
-    if (radius < 1) {
-        spread_.clear();
-        return told;
-    }
     spread_.assign(pixels, Vec3{0, 0, 0});
     other_.resize(pixels);
     const auto tall = static_cast<std::size_t>(height), wide = static_cast<std::size_t>(width);
@@ -2354,8 +2378,7 @@ Glow::Told Glow::gather(std::span<const Vec3> light, int width, int height, cons
         }
         bright += in_row;
     });
-    told.bright = bright;
-    if (told.bright == 0) return told;
+    if (bright == 0) return 0;
     for (int pass = 0; pass < 3; ++pass) {
         in_parallel(tall, bloom.workers, [&](std::size_t y) { box_line(&spread_[y * wide], &other_[y * wide], width, radius); });
         in_parallel((wide + together - 1) / together, bloom.workers, [&](std::size_t group) {
@@ -2363,22 +2386,75 @@ Glow::Told Glow::gather(std::span<const Vec3> light, int width, int height, cons
             box_columns(other_.data() + from, spread_.data() + from, width, height, std::min(together, wide - from), radius);
         });
     }
-    return told;
+    return bright;
 }
 
-Glow::Told Glow::show(std::span<const Vec3> light, int width, int height, const Bloom& bloom, std::vector<std::uint8_t>& colour, const Tone& tone) {
+Glow::Told Glow::show(std::span<const Vec3> light, int width, int height, const Develop& how, std::vector<std::uint8_t>& colour) {
     const std::size_t pixels = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    const auto across = static_cast<std::size_t>(std::max(width, 0)), down = static_cast<std::size_t>(std::max(height, 0));
     colour.resize(pixels * 4);
-    const bool spreads = static_cast<int>(bloom.radius) >= 1 && bloom.strength > 0;
-    const Told told = spreads ? gather(light, width, height, bloom) : Told{};
-    if (!spreads) spread_.clear();
-    in_parallel(static_cast<std::size_t>(std::max(height, 0)), bloom.workers, [&](std::size_t row) {
-    for (std::size_t pixel = row * static_cast<std::size_t>(width); pixel < (row + 1) * static_cast<std::size_t>(width); ++pixel) {
+    const Bloom& bloom = how.bloom;
+    Told told;
+    // What is added to each pixel before all else: nothing, the one spread, or the lens's three.
+    const std::vector<Vec3>* spread = nullptr;
+    float strength = 0;
+    if (bloom.strength > 0 && !bloom.wide) {
+        if (const int radius = static_cast<int>(bloom.radius); radius >= 1) told.bright = gather(light, width, height, bloom, radius), spread = &spread_, strength = bloom.strength;
+    } else if (bloom.strength > 0) {
+        for (const Vec2 one : lens_spreads) {
+            const int radius = static_cast<int>(bloom.radius * one.x);
+            if (radius < 1) continue;
+            told.bright = gather(light, width, height, bloom, radius);
+            if (!spread) lens_.assign(pixels, Vec3{0, 0, 0}), spread = &lens_, strength = bloom.strength;
+            in_parallel(down, bloom.workers, [&](std::size_t row) {
+                for (std::size_t pixel = row * across; pixel < (row + 1) * across; ++pixel) lens_[pixel] = lens_[pixel] + spread_[pixel] * one.y;
+            });
+        }
+    }
+    const Tone& tone = how.tone;
+    const bool graded = !(how.grade == Grade{}), grained = how.grain > 0;
+    // The grade's colours, their own lightness taken out of them, so that they lean and do not lighten.
+    constexpr float middle = 0.18f;
+    const auto bright_of = [](Vec3 of) { return 0.2126f * of.x + 0.7152f * of.y + 0.0722f * of.z; };
+    const auto even = [&](Vec3 of) { return of * (1 / std::max(bright_of(of), 1e-4f)); };
+    const Vec3 shadows = even(how.grade.shadows), lights = even(how.grade.lights);
+    const auto bent = [&](float value) { return value > 0 ? middle * static_cast<float>(mlibs::math::det::pow(static_cast<double>(value / middle), static_cast<double>(how.grade.contrast))) : 0.0f; };
+    // A number a grain, about 0, for each place of one frame; a pixel sees four, so that a grain is wider than a pixel.
+    const auto grain = [&how](std::size_t x, std::size_t y) {
+        const std::uint64_t bits = math::finalize((static_cast<std::uint64_t>(x) << 32 | static_cast<std::uint64_t>(y)) + how.frame * math::golden);
+        return static_cast<float>(bits & 0xffff) / 65535.0f + static_cast<float>(bits >> 16 & 0xffff) / 65535.0f - 1;
+    };
+    in_parallel(down, bloom.workers, [&](std::size_t row) {
+    std::vector<float> above, below;
+    if (grained) {
+        above.resize(across + 1), below.resize(across + 1);
+        for (std::size_t x = 0; x <= across; ++x) above[x] = grain(x, row), below[x] = grain(x, row + 1);
+    }
+    const float low = 2 * (static_cast<float>(row) + 0.5f) / static_cast<float>(height) - 1;
+    for (std::size_t column = 0; column < across; ++column) {
+        const std::size_t pixel = row * across + column;
         Vec3 shown = light[pixel];
-        if (spreads) shown = shown + spread_[pixel] * bloom.strength;
+        if (spread) shown = shown + (*spread)[pixel] * strength;
+        if (how.vignette > 0) {
+            const float aside = 2 * (static_cast<float>(column) + 0.5f) / static_cast<float>(width) - 1, far = (aside * aside + low * low) / 2;
+            shown = shown * (1 - how.vignette * far * far * (3 - 2 * far));
+        }
+        if (graded) {
+            const Vec3 now = how.grade.contrast == 1 ? shown : Vec3{bent(shown.x), bent(shown.y), bent(shown.z)};
+            const float level = bright_of(now);
+            const Vec3 coloured = Vec3{level, level, level} + (now - Vec3{level, level, level}) * how.grade.saturation;
+            const float lit = level / (level + middle);
+            const Vec3 lean = shadows * (1 - lit) + lights * lit;
+            shown = {std::max(coloured.x * lean.x, 0.0f), std::max(coloured.y * lean.y, 0.0f), std::max(coloured.z * lean.z, 0.0f)};
+        }
+        if (grained) {
+            const float level = bright_of(shown);
+            const float seen = 4 * middle * level / ((level + middle) * (level + middle));  // 1 at the middle grey, less either way
+            shown = shown * std::max(0.0f, 1 + how.grain * seen * (above[column] + above[column + 1] + below[column] + below[column + 1]));
+        }
         if (tone.filmic || tone.neutral || tone.exposure != 1) shown = tone.of(shown);
         if (tone.dithered) {
-            const float step = unevenly(static_cast<int>(pixel % static_cast<std::size_t>(width)), static_cast<int>(pixel / static_cast<std::size_t>(width)));
+            const float step = unevenly(static_cast<int>(column), static_cast<int>(row));
             const auto level = [&](float linear) { return static_cast<std::uint8_t>(std::min(255.0f, shown_as(linear) + step)); };
             colour[pixel * 4] = level(shown.x), colour[pixel * 4 + 1] = level(shown.y), colour[pixel * 4 + 2] = level(shown.z), colour[pixel * 4 + 3] = 255;
             continue;
@@ -2468,53 +2544,6 @@ void morph(const geom::ClusteredMesh& rest, std::span<const float> weights, geom
     morph(rest.mesh, weights, out.mesh);
     if (out.clusters.size() != rest.clusters.size()) out.clusters = rest.clusters;
     geom::refit(out, room);
-}
-
-void graded(std::span<Vec3> light, const Grade& grade) {
-    if (grade == Grade{}) return;
-    // The middle grey stays; a colour's own lightness is taken out of it, so that it leans and does not lighten.
-    constexpr float middle = 0.18f;
-    const auto bright = [](Vec3 of) { return 0.2126f * of.x + 0.7152f * of.y + 0.0722f * of.z; };
-    const auto even = [&](Vec3 of) { return of * (1 / std::max(bright(of), 1e-4f)); };
-    const Vec3 shadows = even(grade.shadows), lights = even(grade.lights);
-    const auto bent = [&](float value) { return value > 0 ? middle * static_cast<float>(mlibs::math::det::pow(static_cast<double>(value / middle), static_cast<double>(grade.contrast))) : 0.0f; };
-    constexpr std::size_t run = 4096;
-    in_parallel((light.size() + run - 1) / run, 0, [&](std::size_t which) {
-    for (Vec3& pixel : light.subspan(which * run, std::min(run, light.size() - which * run))) {
-        Vec3 now = grade.contrast == 1 ? pixel : Vec3{bent(pixel.x), bent(pixel.y), bent(pixel.z)};
-        const float level = bright(now);
-        now = Vec3{level, level, level} + (now - Vec3{level, level, level}) * grade.saturation;
-        const float lit = level / (level + middle);
-        const Vec3 lean = shadows * (1 - lit) + lights * lit;
-        pixel = {std::max(now.x * lean.x, 0.0f), std::max(now.y * lean.y, 0.0f), std::max(now.z * lean.z, 0.0f)};
-    }
-    });
-}
-
-void grained(std::span<Vec3> light, int width, int height, float amount, std::uint64_t frame) {
-    if (!(amount > 0)) return;
-    // A number a grain, about 0, for each place of one frame; a pixel sees four, so that a grain is wider than a pixel.
-    const auto grain = [frame](int x, int y) {
-        const std::uint64_t bits = math::finalize((static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32 | static_cast<std::uint32_t>(y)) + frame * math::golden);
-        return static_cast<float>(bits & 0xffff) / 65535.0f + static_cast<float>(bits >> 16 & 0xffff) / 65535.0f - 1;
-    };
-    constexpr int together = 16;  // rows a thread takes at a time
-    in_parallel(static_cast<std::size_t>((std::max(height, 0) + together - 1) / together), 0, [&](std::size_t run) {
-    const int from = static_cast<int>(run) * together;
-    std::vector<float> above(static_cast<std::size_t>(width) + 1), here(above.size());
-    for (int x = 0; x <= width; ++x) above[static_cast<std::size_t>(x)] = grain(x, from);
-    for (int y = from; y < std::min(height, from + together); ++y) {
-        for (int x = 0; x <= width; ++x) here[static_cast<std::size_t>(x)] = grain(x, y + 1);
-        for (int x = 0; x < width; ++x) {
-            const auto at = static_cast<std::size_t>(x);
-            Vec3& pixel = light[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + at];
-            const float level = 0.2126f * pixel.x + 0.7152f * pixel.y + 0.0722f * pixel.z;
-            const float shown = 4 * 0.18f * level / ((level + 0.18f) * (level + 0.18f));  // 1 at the middle grey, less either way
-            pixel = pixel * std::max(0.0f, 1 + amount * shown * (above[at] + above[at + 1] + here[at] + here[at + 1]));
-        }
-        above.swap(here);
-    }
-    });
 }
 
 }  // namespace mrender::mesh

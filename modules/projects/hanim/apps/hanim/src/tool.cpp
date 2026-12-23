@@ -10,10 +10,13 @@ import mlibs.image.gif;
 import mlibs.hash;
 import mlibs.json;
 import mlibs.names;
+import mlibs.rhi;
 import mcpplibs.os;
 import nlohmann.json;
+import mrender.film;
 import mrender.vector.svg;
 import mrender.asset;
+import mrender.rhi.sdl;
 import :examples;
 import :format;
 
@@ -215,7 +218,7 @@ void vary(Answer& answer, const std::string& file, const std::string& text, cons
 constexpr std::size_t frames_told = 24, most_frames = 7200, most_in_strip = 64;
 constexpr int         strip_width = 1920;  // the widest a strip of them is: a picture that can be looked at whole
 constexpr double      most_kept = 2e9;  // bytes of frames held at once
-void render(Answer& answer, const std::string& file, Studio& opened, const Document& document, const Request& request, std::vector<double> times, int frames, int fps,
+void render(Answer& answer, const std::string& file, Studio opened, const Document& document, const Request& request, std::vector<double> times, int frames, int fps,
             const std::vector<std::string>& formats) {
     const std::string out = request["out"].text().value_or("");
     if (out.empty()) return wrong(answer, "document.render takes --out PREFIX");
@@ -244,25 +247,28 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
     const bool stripped = times.size() <= most_in_strip, keeps = stripped || !formats.empty();
     if (!formats.empty() && static_cast<double>(times.size()) * width * height * 4 > most_kept)
         return wrong(answer, std::format("{} frames of {} × {} are more than an animated picture holds: fewer (`fps`, `at`), smaller, or a film (`meng video render {} --out film.webm`)", times.size(), width, height, file));
+    // Seen through its look, a document is drawn on a device where there is one; any other by the CPU, which is as fast.
+    const auto drawer = opened.developed() ? mrender::rhi::sdl::drawer(request["device"].text().value_or("auto"), mrender::film::Film::shader_formats())
+                                           : mrender::rhi::sdl::drawer("cpu", {});
+    if (!drawer) return wrong(answer, drawer.error());
+    std::optional<mlibs::rhi::SharedDevice> device;
+    if (drawer->device) device.emplace(*drawer->device);
     struct Drawn {
         std::optional<mrender::raster::Surface> picture;
         std::uint64_t                           pixels = 0;
         Json                                    told;
-        Problems                                problems;
         std::vector<std::uint8_t>               encoded;  // its PNG, kept where it is the strip as well
     };
     std::vector<Drawn> drawn(times.size());
-    const auto draw_one = [&](Studio& stage, std::size_t index) -> std::expected<void, Problems> {
+    const auto told = [&](Studio& stage, std::size_t index, const mrender::raster::Surface& surface) -> std::expected<void, Problems> {
         Drawn& one = drawn[index];
         const auto save = [](const std::string& name, std::string_view bytes) -> std::expected<void, Problems> {
             if (auto saved = os::fs::write_atomic(os::fs::from_utf8(name), bytes); !saved) return std::unexpected(Problems{{"", std::format("cannot write {}: {}", name, saved.error().message())}});
             return {};
         };
-        mrender::raster::Surface surface(width, height);
-        if (auto done = stage.render(hanim::seconds(times[index]), surface); !done) return done;
         const auto at = stage.state(hanim::seconds(times[index]));
         if (!at) return std::unexpected(at.error());
-        auto png = mlibs::image::encode_png(view(surface));
+        auto png = mlibs::image::encode_png(view(surface), {.fast = times.size() > frames_told});
         if (!png) return std::unexpected(Problems{{"", "PNG encoding failed: " + png.error()}});
         const std::string name = std::format("{}-{:03}.png", out, first + index);
         if (auto saved = save(name, std::string_view(reinterpret_cast<const char*>(png->data()), png->size())); !saved) return saved;
@@ -288,32 +294,17 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
             one.told["svg"] = svg_name;
             one.told["islands"] = picture->report.islands.size();
         }
-        if (keeps) one.picture = std::move(surface);
+        if (keeps) one.picture = surface;
         return {};
     };
-    // Any moment is drawn by itself: as many stages of the document as there are cores to draw it, each taking the next
-    // frame that is left. The frames are the same however many draw them.
-    std::atomic<std::size_t> next = 0;
-    const auto draw_on = [&](Studio& stage) {
-        for (std::size_t index = next++; index < times.size(); index = next++)
-            if (auto done = draw_one(stage, index); !done) {
-                drawn[index].problems = std::move(done.error());
-                next = times.size();
-            }
-    };
-    {
-        const std::size_t cores = mcpplibs::os::is_emscripten ? 1 : std::max<std::size_t>(1, std::thread::hardware_concurrency() * 9 / 10);
-        std::vector<std::jthread> beside;
-        for (std::size_t worker = 1; worker < std::min(cores, times.size() / 2); ++worker)
-            beside.emplace_back([&] {
-                if (auto stage = Studio::open(document)) draw_on(*stage);  // it opened once: a stage fewer if it does not again
-            });
-        draw_on(opened);
-    }
+    Frames drawing(std::move(opened), {.times = times, .device = device ? &*device : nullptr, .then = told});
+    const auto began = std::chrono::steady_clock::now();
+    if (auto done = drawing.all(); !done) return failed(answer, done.error());
+    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+    const Studio& stage = drawing.stage();
     Json list = Json::array();
     std::size_t held = 0;  // frames the same as the one before: WebP and PNG store such a run once, shown longer
     for (std::size_t index = 0; index < drawn.size(); ++index) {
-        if (!drawn[index].problems.empty()) return failed(answer, drawn[index].problems);
         held += index > 0 && drawn[index].pixels == drawn[index - 1].pixels;
         list.push_back(std::move(drawn[index].told));
     }
@@ -369,8 +360,9 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
         animations.push_back({{"file", name}, {"format", format}, {"size", {width, height}}, {"fps", fps}, {"frames", drawn.size()},
                               {"seconds", round3(static_cast<double>(drawn.size()) / fps)}, {"held", held}});
     }
-    Json report{{"kind", "hanim.render"}, {"version", 1}, {"ok", true}, {"file", file}, {"plan", plan(opened)},
-                {"renderer", "cpu"}, {"animations", std::move(animations)}, {"frames", std::move(list)}, {"outputs", std::move(outputs)}, {"operations", operations_of(opened)}};
+    Json report{{"kind", "hanim.render"}, {"version", 1}, {"ok", true}, {"file", file}, {"plan", plan(stage)},
+                {"drawn_on", drawer->name}, {"seconds", round3(took)}, {"animations", std::move(animations)}, {"frames", std::move(list)}, {"outputs", std::move(outputs)}, {"operations", operations_of(stage)}};
+    if (!drawer->why.empty()) report["no_device"] = drawer->why;
     const std::string report_name = out + ".report.xdef.json";
     if (!written(answer, report_name, report.dump(2) + "\n")) return;
     report["report"] = report_name;
@@ -555,7 +547,7 @@ void Documents::operate(std::string_view operation, const Request& request, Answ
         return answer.data(Json{{"ok", true}, {"plan", plan(*opened)}, {"samples", std::move(samples)}, {"operations", operations_of(*opened)}}.dump());
     }
     if (operation == "document.vary") return vary(answer, file, written->text, *document, request, *times, static_cast<int>(frames));
-    if (operation == "document.render") return render(answer, file, *opened, *document, request, *times, static_cast<int>(frames), static_cast<int>(fps), formats);
+    if (operation == "document.render") return render(answer, file, std::move(*opened), *document, request, *times, static_cast<int>(frames), static_cast<int>(fps), formats);
     if (operation == "document.export") return export_lottie(answer, file, *opened, *document, request, written->text.size());
 }
 

@@ -39,7 +39,7 @@ std::expected<Looked, std::string> looked(const Imported& imported, const scene:
     pass.draw(world, seen, view, {meshes, imported.materials, {}, textures}, frame, options);
     mesh::Glow glow;
     std::vector<std::uint8_t> large;
-    (void)glow.show(frame.light, frame.width, frame.height, {}, large, how.tone);
+    (void)glow.show(frame.light, frame.width, frame.height, {.tone = how.tone}, large);
     Looked out{how.width, how.height, std::vector<std::uint8_t>(static_cast<std::size_t>(how.width) * static_cast<std::size_t>(how.height) * 4, 0), pass.last()};
     for (int y = 0; y < how.height; ++y)
         for (int x = 0; x < how.width; ++x) {

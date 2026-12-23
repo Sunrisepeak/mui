@@ -172,23 +172,6 @@ void Spatial::rebuild(const Scene& scene) {
     ids_.clear(), boxes_.clear();
     for (const Instance& instance : scene.instances()) ids_.push_back(instance.id), boxes_.push_back(mlibs::geom::moved(instance.world, instance.bounds));
 }
-// The same tree over the boxes as they are now: each leaf the box of its things, each node within the box of its
-// two children — which come after it, so one pass from the last node to the first. False: not a tree of these.
-bool Spatial::refit() {
-    if (tree_.nodes.empty() || tree_.order.size() != boxes_.size()) return false;
-    for (std::size_t index = tree_.nodes.size(); index-- > 0;) {
-        mlibs::geom::Bvh::Node& node = tree_.nodes[index];
-        Box3 bounds;
-        if (node.count) {
-            for (std::uint32_t at = node.first; at < node.first + node.count; ++at) bounds.join(boxes_[tree_.order[at]]);
-        } else {
-            if (node.first <= index || node.first + 1 >= tree_.nodes.size()) return false;  // not the order it was made in
-            bounds.join(tree_.nodes[node.first].bounds), bounds.join(tree_.nodes[node.first + 1].bounds);
-        }
-        node.bounds = bounds;
-    }
-    return true;
-}
 
 Spatial::Followed Spatial::follow(const Scene& scene) {
     Followed did = Followed::nothing;
@@ -225,7 +208,7 @@ Spatial::Followed Spatial::follow(const Scene& scene) {
         }
     }
     if (did != Followed::nothing) {
-        if (reshaped || !refit()) {
+        if (reshaped || !mlibs::geom::refit(tree_, boxes_)) {
             // Another set of things: the tree of them at once, and a new one that was being made is of the old set.
             tree_ = mlibs::geom::bvh_of(boxes_), refits_ = 0;
             remaking_.drop();
@@ -238,7 +221,7 @@ Spatial::Followed Spatial::follow(const Scene& scene) {
     // A part of the new tree a frame; whole, it is fitted to the boxes as they are by now and takes the old one's place.
     if (remaking_.begun() && remaking_.step(rebuild_things)) {
         spare_ = std::exchange(tree_, remaking_.take());
-        if (!refit()) tree_ = mlibs::geom::bvh_of(boxes_);
+        if (!mlibs::geom::refit(tree_, boxes_)) tree_ = mlibs::geom::bvh_of(boxes_);
         refits_ = 0, ++remade_;
     }
     followed_ = scene.changed();

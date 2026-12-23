@@ -9,7 +9,8 @@ import mcpplibs.os;
 namespace mstudio {
 
 std::string define_module() {
-    constexpr std::array<mlibs::ts::DefinedKind, 3> kinds{mlibs::ts::DefinedKind{"plugin", 1}, mlibs::ts::DefinedKind{"workbench", 1}, mlibs::ts::DefinedKind{"cases", 1}};
+    constexpr std::array<mlibs::ts::DefinedKind, 4> kinds{mlibs::ts::DefinedKind{"plugin", 1}, mlibs::ts::DefinedKind{"workbench", 1}, mlibs::ts::DefinedKind{"cases", 1},
+                                                          mlibs::ts::DefinedKind{"requests", 1}};
     return mlibs::ts::define_module(kinds);
 }
 

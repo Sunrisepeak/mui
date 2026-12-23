@@ -11,13 +11,15 @@ namespace math = mlibs::math;
 using math::Mat4;
 using math::Vec2;
 
-// One particle as the eye sees it: its middle in the eye's space, half its width, its turn undone.
+// One particle as the eye sees it — or one of those it is laid as along its way —: its middle in the eye's space, half its
+// width, its turn undone, its light.
 struct Placed {
     Vec3          middle;     // in the eye's space (looking down −z)
     float         half = 0;
     float         cos_turn = 1, sin_turn = 0;
     float         distance = 0;  // −middle.z: how far in front of the eye
     std::uint32_t batch = 0, index = 0;
+    Vec4          colour;
 };
 
 // The eye's way through a pixel's middle, in the eye's space (any length; z below 0 ahead).
@@ -81,27 +83,35 @@ Shape shape_at(const Batch& batch, Vec2 at, float footprint) noexcept {
 constexpr std::size_t together = 8192;  // particles a thread takes at a time
 constexpr int         band_rows = 8;    // rows a thread draws at a time
 
-std::vector<Placed> placed_of(std::span<const Batch> batches, const Mat4& view, std::uint32_t& outside) {
+// Every particle in front of the eye, the farthest first, on a picture `width` × `height`; `moment`: laid along its way.
+std::vector<Placed> placed_of(std::span<const Batch> batches, const scene::View& view, const std::optional<Moment>& moment, int width, int height) {
     // By runs of each batch, a run a thread's; then put end to end as they come.
     struct Run {
-        std::uint32_t batch = 0, from = 0, count = 0, outside = 0;
+        std::uint32_t batch = 0, from = 0, count = 0;
         std::vector<Placed> placed;
     };
     std::vector<Run> runs;
     for (std::uint32_t batch = 0; batch < batches.size(); ++batch)
         for (std::size_t from = 0; from < batches[batch].particles.size(); from += together)
-            runs.push_back({batch, static_cast<std::uint32_t>(from), static_cast<std::uint32_t>(std::min(together, batches[batch].particles.size() - from)), 0, {}});
+            runs.push_back({batch, static_cast<std::uint32_t>(from), static_cast<std::uint32_t>(std::min(together, batches[batch].particles.size() - from)), {}});
     mesh::in_parallel(runs.size(), 0, [&](std::size_t which) {
         Run& run = runs[which];
+        const Batch& batch = batches[run.batch];
+        const bool goes = batch.first.size() == batch.particles.size() && batch.last.size() == batch.particles.size();
         run.placed.reserve(run.count);
         for (std::uint32_t index = run.from; index < run.from + run.count; ++index) {
-            const Particle& one = batches[run.batch].particles[index];
-            const Vec4 middle = view * Vec4{one.at, 1};
-            if (!(middle.z < 0) || !(one.size > 0)) {
-                ++run.outside;
-                continue;
+            const auto then = [&](float at) { return goes ? at_of(batch.first[index], batch.particles[index], batch.last[index], at) : batch.particles[index]; };
+            const Particle one = then(moment ? moment->at : 0.5f);
+            if (!(one.size > 0)) continue;
+            const Vec3 now = math::point(view.view, one.at);
+            const Laid laid = moment ? laid_along(now, math::point(moment->seen_before ? moment->seen_before->view : view.view, then(moment->before).at), one.size, view.projection, width, height) : Laid{};
+            const auto share = 1 / static_cast<float>(laid.count);
+            const auto cos_turn = static_cast<float>(math::det::cos(one.turn)), sin_turn = static_cast<float>(math::det::sin(one.turn));
+            for (std::uint32_t each = 0; each < laid.count; ++each) {
+                const Vec3 middle = laid.count == 1 ? now : now + laid.way * ((static_cast<float>(each) + 0.5f) * share - 0.5f);
+                if (!(middle.z < 0)) continue;
+                run.placed.push_back({middle, one.size * 0.5f, cos_turn, sin_turn, -middle.z, run.batch, index, {one.colour.x * share, one.colour.y * share, one.colour.z * share, one.colour.w * share}});
             }
-            run.placed.push_back({{middle.x, middle.y, middle.z}, one.size * 0.5f, static_cast<float>(math::det::cos(one.turn)), static_cast<float>(math::det::sin(one.turn)), -middle.z, run.batch, index});
         }
     });
     // The farthest first; at one distance, in the batches' order. A distance is above 0, so its bits are in its order:
@@ -111,10 +121,8 @@ std::vector<Placed> placed_of(std::span<const Batch> batches, const Mat4& view, 
         const Placed* placed = nullptr;
     };
     std::vector<Keyed> keyed, other;
-    for (const Run& run : runs) {
-        outside += run.outside;
+    for (const Run& run : runs)
         for (const Placed& one : run.placed) keyed.push_back({~std::bit_cast<std::uint32_t>(one.distance), &one});
-    }
     other.resize(keyed.size());
     for (int shift = 0; shift < 32; shift += 8) {
         std::array<std::size_t, 256> begins{};
@@ -180,6 +188,34 @@ mesh::Texture::Seen whole_of(const Batch& batch) noexcept {
     return batch.sprite->seen_at({0.5f, 0.5f}, static_cast<float>(std::max(batch.sprite->width, batch.sprite->height)));  // its smallest size: the mean
 }
 
+Particle at_of(const Particle& first, const Particle& middle, const Particle& last, float at) noexcept {
+    const bool begun = at < 0.5f;
+    const Particle& from = begun ? first : middle;
+    const Particle& to = begun ? middle : last;
+    const float part = begun ? at * 2 : at * 2 - 1;
+    Particle out = from;
+    // A curve of the second degree through the three is off the straight way from one to the next by its bend · part (1 − part) / 2.
+    // Taken whole while the bend is small beside the way itself, and not at all where all of the way is on one side of the
+    // middle: one that sets out then does not first go back.
+    const Vec3  bend = first.at + last.at - middle.at * 2;
+    const float gone = math::length(middle.at - first.at) + math::length(last.at - middle.at), bent = math::length(bend);
+    const float whole = gone > 0 ? 1 - bent * bent / (gone * gone) : 0;
+    out.at = from.at + (to.at - from.at) * part - bend * (part * (1 - part) * 0.5f * whole);
+    out.size = from.size + (to.size - from.size) * part, out.turn = from.turn + (to.turn - from.turn) * part;
+    out.colour = {from.colour.x + (to.colour.x - from.colour.x) * part, from.colour.y + (to.colour.y - from.colour.y) * part, from.colour.z + (to.colour.z - from.colour.z) * part,
+                  from.colour.w + (to.colour.w - from.colour.w) * part};
+    return out;
+}
+
+Laid laid_along(Vec3 now, Vec3 then, float size, const Mat4& projection, int width, int height) noexcept {
+    if (!(now.z < 0) || !(then.z < 0)) return {};
+    const float tall = std::abs(projection.at(1, 1)) * static_cast<float>(height) * 0.5f;  // pixels, of a unit seen from a unit off
+    const float across = now.x / -now.z - then.x / -then.z, up = now.y / -now.z - then.y / -then.z, gone = tall * std::sqrt(across * across + up * up);
+    if (!(gone < static_cast<float>(width) * put_there)) return {};
+    const float count = std::ceil(gone / std::max(1.0f, laid_apart * size * tall / -now.z));
+    return count > 1 ? Laid{static_cast<std::uint32_t>(count), now - then} : Laid{};
+}
+
 Grain grain_of(Vec3 middle, float half, float cover, const mlibs::math::Mat4& projection, int width, int height) noexcept {
     const Vec4 centre = projection * Vec4{middle.x, middle.y, middle.z, 1}, side = projection * Vec4{middle.x + half, middle.y, middle.z, 1};
     if (!(centre.w > 0) || !(side.w > 0)) return {};
@@ -195,14 +231,17 @@ Grain grain_of(Vec3 middle, float half, float cover, const mlibs::math::Mat4& pr
     return out;
 }
 
-Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Targets& frame) {
+Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Targets& frame, const std::optional<Moment>& moment) {
     Drawn out;
     const std::optional<Mat4> inverse = math::inverse(view.projection);
     if (!inverse || frame.width <= 0 || frame.height <= 0) return out;
     const Rays rays{*inverse, frame.width, frame.height};
     const Mat4 to_clip = view.projection;
-    const std::vector<Placed> placed = placed_of(batches, view.view, out.outside);
-    out.particles = static_cast<std::uint32_t>(placed.size()) + out.outside;
+    const std::vector<Placed> placed = placed_of(batches, view, moment, frame.width, frame.height);
+    std::vector<std::size_t> begins;  // each batch's first, among all the particles
+    std::size_t all = 0;
+    for (const Batch& batch : batches) begins.push_back(all), all += batch.particles.size();
+    std::vector<std::uint8_t> reached(all);  // the particles something of which is in the frame
     const bool deep = frame.depth.size() == static_cast<std::size_t>(frame.width) * static_cast<std::size_t>(frame.height);
     const float pixels_a_unit = std::abs(view.projection.at(1, 1)) * static_cast<float>(frame.height) * 0.5f;  // at a distance of 1
     std::vector<mesh::Texture::Seen> wholes(batches.size());
@@ -219,10 +258,11 @@ Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Target
     std::vector<std::vector<std::uint32_t>> bins(static_cast<std::size_t>((frame.height + band_rows - 1) / band_rows));
     for (std::uint32_t at = 0; at < placed.size(); ++at) {
         const Reach& reach = reaches[at];
-        if (reach.first_x > reach.last_x) ++out.outside;
-        else
-            for (int band = reach.first_y / band_rows; band <= reach.last_y / band_rows; ++band) bins[static_cast<std::size_t>(band)].push_back(at);
+        if (reach.first_x > reach.last_x) continue;
+        reached[begins[placed[at].batch] + placed[at].index] = 1;
+        for (int band = reach.first_y / band_rows; band <= reach.last_y / band_rows; ++band) bins[static_cast<std::size_t>(band)].push_back(at);
     }
+    out.particles = static_cast<std::uint32_t>(all), out.outside = static_cast<std::uint32_t>(std::ranges::count(reached, std::uint8_t{0}));
     std::vector<std::uint64_t> pixels(bins.size());
     mesh::in_parallel(bins.size(), 0, [&](std::size_t band) {
         if (bins[band].empty()) return;
@@ -232,10 +272,9 @@ Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Target
             const Placed& one = placed[at];
             const Reach& reach = reaches[at];
             const Batch& batch = batches[one.batch];
-            const Particle& particle = batch.particles[one.index];
             const Grain& grain = grains[at];
             const mesh::Texture::Seen& whole = wholes[one.batch];
-            const Vec3 tint{particle.colour.x, particle.colour.y, particle.colour.z};
+            const Vec3 tint{one.colour.x, one.colour.y, one.colour.z};
             for (int y = std::max(reach.first_y, top); y <= std::min(reach.last_y, bottom); ++y)
                 for (int x = reach.first_x; x <= reach.last_x; ++x) {
                     const float middle_x = static_cast<float>(x) + 0.5f, middle_y = static_cast<float>(y) + 0.5f;
@@ -273,8 +312,8 @@ Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Target
                     if (batch.blend == Blend::add) {
                         frame.light[pixel] = frame.light[pixel] + given;
                     } else {
-                        const float hides = std::clamp(particle.colour.w * shape.cover * fade, 0.0f, 1.0f);
-                        frame.light[pixel] = frame.light[pixel] * (1 - hides) + given * particle.colour.w;
+                        const float hides = std::clamp(one.colour.w * shape.cover * fade, 0.0f, 1.0f);
+                        frame.light[pixel] = frame.light[pixel] * (1 - hides) + given * one.colour.w;
                         if (pixel < frame.clear.size()) frame.clear[pixel] *= 1 - hides;
                     }
                 }
@@ -288,8 +327,7 @@ std::optional<Picked> pick(std::span<const Batch> batches, const scene::View& vi
     const std::optional<Mat4> inverse = math::inverse(view.projection);
     if (!inverse || width <= 0 || height <= 0) return std::nullopt;
     const Rays rays{*inverse, width, height};
-    std::uint32_t outside = 0;
-    const std::vector<Placed> placed = placed_of(batches, view.view, outside);
+    const std::vector<Placed> placed = placed_of(batches, view, {}, width, height);
     const float pixels_a_unit = std::abs(view.projection.at(1, 1)) * static_cast<float>(height) * 0.5f;
     // The nearest last: the list is farthest first.
     for (auto one = placed.rbegin(); one != placed.rend(); ++one) {

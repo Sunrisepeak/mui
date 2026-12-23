@@ -16,6 +16,11 @@
 // written but `light` and `clear`: particles are not a surface — they leave the depth, the normal, the velocity
 // and who drew a pixel to the meshes.
 //
+// Particles that go are known at three moments of a stretch of time — a shutter's —: where it begins, in its middle and where
+// it ends (`Batch::first`, `particles`, `last`). An instant of it (`Moment`) has each along the curve through the three, laid
+// along its way since the instant before: what is fast is a line of light, however few the instants are, and what the eye
+// itself does is in it. So a frame of many instants asks a carrier for three moments, not for one an instant.
+//
 // Determinism: + − × ÷ and sqrt in a fixed order, no contraction; a pixel takes a particle where its middle is
 // inside the particle's square; the same bits on every machine.
 export module mrender.particle;
@@ -37,12 +42,24 @@ struct Particle {
 };
 enum class Blend : std::uint8_t { add, over };
 struct Batch {
-    std::span<const Particle> particles;
+    std::span<const Particle> particles;     // where they go: as they are in the middle of the stretch
+    std::span<const Particle> first, last;   // the same particles, one for one, where the stretch begins and where it ends; none: they stand
     Blend                     blend = Blend::add;
     float                     soft = 0.1f;  // world units: nearer than this to what is behind it, it fades (0: cut where it goes in)
     const mesh::Texture*      sprite = nullptr;  // its shape and light; none: a round spot
     scene::Id                 id = 0;        // the batch's: an emitter's, said back by `pick`
+    // Another number, other particles: a device keeps those it was given while the number is the same (0: they are new each time).
+    std::uint64_t             version = 0;
 };
+// An instant of the stretch the batches are known over: `at` of it (0 … 1), the instant before it at `before`, as the eye had it
+// then (`seen_before`; none: as now).
+struct Moment {
+    float                      at = 0.5f, before = 0.5f;
+    std::optional<scene::View> seen_before;
+};
+// A particle at `at` of the stretch it is known over: its place on the curve through the three it is known at — straight from
+// one to the next where it sets out or stops at once —, its width, light and turn evenly from one to the next.
+[[nodiscard]] Particle at_of(const Particle& first, const Particle& middle, const Particle& last, float at) noexcept;
 // A grain as the picture's pixels take it. One under `spot_from` pixels from its middle to its square's edge (2.5 across)
 // is not looked at by the pixels' middles — a small one would fall between them, and come and go as it moves — but laid
 // on by area: a square about its middle, as bright all told as its shape is and at least a pixel across, each pixel taking
@@ -56,6 +73,16 @@ struct Grain {
     float cover = 0;     // how much a pixel the laid square covers whole takes
     float spot = 1;      // how much of the grain is its shape looked at by the pixels' middles; the rest is laid
 };
+// A particle that goes while an instant lasts is laid along its way as so many of it, each no farther from the next than a
+// pixel — or, of a wide one, `laid_apart` of its width, which is still whole —, and as much less light. One that has gone
+// `put_there` of the picture's width in an instant did not go: it was put there, and is seen where it is.
+inline constexpr float laid_apart = 0.4f, put_there = 0.125f;
+struct Laid {
+    std::uint32_t count = 1;
+    Vec3          way;  // from the first of them to where one more would be, in the eye's space; they lie evenly along it, its middle the particle's place
+};
+// Of a particle `size` across that is at `now` and was at `then`, both in the eye's space (each as the eye was).
+[[nodiscard]] Laid laid_along(Vec3 now, Vec3 then, float size, const mlibs::math::Mat4& projection, int width, int height) noexcept;
 // Of a particle `half` wide each way whose middle is at `middle` in the eye's space, its shape covering `cover` of its
 // square (`whole_of`'s), on a picture `width` × `height` seen through `projection`.
 [[nodiscard]] Grain grain_of(Vec3 middle, float half, float cover, const mlibs::math::Mat4& projection, int width, int height) noexcept;
@@ -63,12 +90,13 @@ struct Grain {
 [[nodiscard]] mesh::Texture::Seen whole_of(const Batch& batch) noexcept;
 struct Drawn {
     std::uint32_t particles = 0;  // looked at
-    std::uint32_t outside = 0;    // behind the eye or wholly off the frame
+    std::uint32_t outside = 0;    // of them, those behind the eye or wholly off the frame
     std::uint64_t pixels = 0;     // pixels a particle reached
 };
 // The batches drawn over `frame`'s light (`frame` as a mesh pass left it: its depth is what they fade at; a
-// frame with no depth is as empty as far as they see). `view` is the frame's.
-Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Targets& frame);
+// frame with no depth is as empty as far as they see). `view` is the frame's; `moment`: a shutter's instant (none: they stand
+// as their batches have them).
+Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Targets& frame, const std::optional<Moment>& moment = {});
 
 // Which particle is at a pixel of a view (`x`, `y` in pixels; a pixel's middle at +0.5), found without a frame:
 // the nearest whose square holds the point and whose shape is there (more than half its cover). What an agent

@@ -247,7 +247,7 @@ std::expected<std::vector<std::string>, std::string> Lab::at(std::string_view of
 std::expected<std::unique_ptr<meng::agent::Design>, std::string> Lab::version(const Texts& given) {
     Texts merged = texts();
     for (const auto& [path, text] : given) {
-        if (source_of(path) == Source::none) return std::unexpected(std::format("`{}` is no source of a lab", path));
+        if (lab::source_of(path) == Source::none) return std::unexpected(std::format("`{}` is no source of a lab", path));
         if (text.empty()) merged.erase(path);
         else merged[path] = text;
     }

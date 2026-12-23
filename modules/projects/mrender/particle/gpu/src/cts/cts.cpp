@@ -87,7 +87,7 @@ float of_half(std::uint16_t half) {
 }
 
 // The device's frame of light: the meshes, then (unless none) the batches over it.
-std::optional<std::vector<math::Vec3>> on_device(rhi::Device& device, const Room& room, std::span<const particle::Batch> batches) {
+std::optional<std::vector<math::Vec3>> on_device(rhi::Device& device, const Room& room, std::span<const particle::Batch> batches, const std::optional<particle::Moment>& moment = {}) {
     auto meshes = mesh::gpu::Pass::make(device, false, true);
     auto particles = Pass::make(device);
     if (!(expect(meshes.has_value() && particles.has_value()) << (meshes ? (particles ? "" : particles.error().message) : meshes.error().message))) return std::nullopt;
@@ -105,7 +105,7 @@ std::optional<std::vector<math::Vec3>> on_device(rhi::Device& device, const Room
     meshes->record(list, room.world, seen, room.view, room.materials, *light, *depth, width, height, options);
     meshes->record_surface(list, room.world, seen, room.view, *surface, *depth, width, height, options);
     if (!batches.empty()) {
-        const auto recorded = particles->record(list, batches, room.view, *light, *surface, width, height);
+        const auto recorded = particles->record(list, batches, room.view, *light, *surface, width, height, moment);
         if (!(expect(recorded.has_value()) << (recorded ? "" : recorded.error().message))) return std::nullopt;
     }
     const auto submitted = device.submit(list);
@@ -124,14 +124,14 @@ std::optional<std::vector<math::Vec3>> on_device(rhi::Device& device, const Room
     return out;
 }
 // The room as the device rasterizes it (its corners kept to `subpixel_bits`, rhi::Caps; red 107), the particles over it.
-std::vector<math::Vec3> on_cpu(const Room& room, std::span<const particle::Batch> batches, std::uint32_t subpixel_bits) {
+std::vector<math::Vec3> on_cpu(const Room& room, std::span<const particle::Batch> batches, std::uint32_t subpixel_bits, const std::optional<particle::Moment>& moment = {}) {
     mesh::Targets frame;
     frame.resize(static_cast<int>(width), static_cast<int>(height));
     scene::Extracted seen;
     scene::extract(room.world, room.view, seen);
     mesh::Pass pass;
     pass.draw(room.world, seen, room.view, {room.meshes, room.materials}, frame, {.shadows = false, .subpixel_bits = subpixel_bits});
-    particle::draw(batches, room.view, frame);
+    particle::draw(batches, room.view, frame, moment);
     return frame.light;
 }
 
@@ -144,11 +144,11 @@ struct Compared {
     std::size_t changed = 0, off = 0;
     double      mean = 0, worst = 0;
 };
-std::optional<Compared> compared(Rig& rig, const Room& room, std::span<const particle::Batch> batches, std::string_view what) {
-    const auto bare = on_device(rig.device, room, {}), drawn = on_device(rig.device, room, batches);
+std::optional<Compared> compared(Rig& rig, const Room& room, std::span<const particle::Batch> batches, std::string_view what, const std::optional<particle::Moment>& moment = {}) {
+    const auto bare = on_device(rig.device, room, {}), drawn = on_device(rig.device, room, batches, moment);
     if (!bare || !drawn) return std::nullopt;
     const std::uint32_t bits = rig.device.caps().subpixel_bits;
-    const std::vector<math::Vec3> reference_bare = on_cpu(room, {}, bits), reference = on_cpu(room, batches, bits);
+    const std::vector<math::Vec3> reference_bare = on_cpu(room, {}, bits), reference = on_cpu(room, batches, bits, moment);
     Compared out;
     double sum = 0;
     for (std::size_t pixel = 0; pixel < reference.size(); ++pixel) {
@@ -266,6 +266,79 @@ Cases suite_of() {
         for (std::size_t pixel = 0; pixel < drawn->size(); ++pixel)
             given += static_cast<double>(math::length((*drawn)[pixel] - (*bare)[pixel])), meant += static_cast<double>(math::length(reference[pixel] - reference_bare[pixel]));
         expect(std::abs(given - meant) < 0.01 * meant) << given << " of " << meant;
+    }});
+    // particles that go — known at three moments of a shutter, the eye going too — are laid along their way at an instant as the reference lays them: grains and spots, pictures that turn, smoke laid over; at one moment of it each stands where it is then
+    suite.push_back({"particle.going", [](Rig& rig) {
+        const Room room;
+        const Pictures pictures;
+        std::uint64_t seed = 23;
+        const auto unit = [&] {
+            seed = seed * 6364136223846793005ull + 1442695040888963407ull;
+            return static_cast<float>(seed >> 40) / static_cast<float>(1ull << 24);
+        };
+        // Known where the stretch begins, in its middle and where it ends: thrown, falling, growing or going out.
+        struct Known {
+            std::vector<particle::Particle> first, middle, last;
+            void add(particle::Particle one, math::Vec3 speed, float falls, float grows, float fades, float turns) {
+                const auto at = [&](float time) {
+                    particle::Particle out = one;
+                    out.at = one.at + speed * time + math::Vec3{0, -falls * time * time, 0}, out.size = one.size * (1 + grows * time), out.turn = one.turn + turns * time;
+                    out.colour = {one.colour.x * (1 - fades * time), one.colour.y * (1 - fades * time), one.colour.z * (1 - fades * time), one.colour.w};
+                    return out;
+                };
+                first.push_back(at(0)), middle.push_back(at(0.5f)), last.push_back(at(1));
+            }
+            [[nodiscard]] particle::Batch batch(particle::Batch how) const { return how.particles = middle, how.first = first, how.last = last, how; }
+        };
+        Known grains, rings, smoke;
+        for (std::uint32_t index = 0; index < 400; ++index)
+            grains.add({.at = {unit() * 4 - 2, 0.3f + unit() * 1.5f, unit() * 2 - 1.5f}, .size = 0.005f + unit() * unit() * 0.17f, .colour = {1.6f, 1.0f, 0.4f + unit(), 1}, .id = index},
+                       {unit() * 2 - 1, unit() - 0.5f, unit() - 0.5f}, 0.3f * unit(), 0.3f, 0.5f * unit(), 0);
+        for (std::uint32_t index = 0; index < 40; ++index)
+            rings.add({.at = {unit() * 4 - 2, 0.3f + unit() * 1.5f, unit() * 2 - 1.5f}, .size = 0.04f + unit() * 0.3f, .colour = {0.4f, 1.2f, 1.6f, 1}, .turn = unit() * 6, .id = index},
+                      {unit() * 2 - 1, unit() - 0.5f, unit() - 0.5f}, 0, 0.2f, 0, 1 + unit());
+        for (std::uint32_t index = 0; index < 12; ++index)
+            smoke.add({.at = {unit() * 3 - 1.5f, 0.4f + unit(), -1.5f + unit()}, .size = 0.3f + unit() * 0.4f, .colour = {0.6f, 0.62f, 0.66f, 0.4f}, .turn = unit() * 6, .id = index}, {0.3f * unit(), 0.3f, 0}, 0, 0.3f, 0, 0.4f);
+        scene::View before = room.view;
+        before.view = math::look_at({-0.03f, 1, 4.02f}, {0, 0.6f, -2}, {0, 1, 0});
+        const auto held = [&](std::span<const particle::Batch> batches, std::string_view what, const particle::Moment& moment) {
+            const auto found = compared(rig, room, batches, what, moment);
+            if (!found) return;
+            expect(found->changed > 1000) << found->changed << " pixels changed";
+            expect(static_cast<double>(found->off) < 0.01 * static_cast<double>(found->changed)) << what << ": " << found->off << " of " << found->changed;
+            expect(found->mean < 0.01);
+        };
+        const std::array<particle::Batch, 2> light{grains.batch({.blend = particle::Blend::add, .soft = 0.05f, .id = 70, .version = 1}), rings.batch({.blend = particle::Blend::add, .soft = 0.05f, .sprite = &pictures.ring, .id = 71, .version = 1})};
+        held(light, "particles that go, the eye too", {.at = 0.4f, .before = 0.3f, .seen_before = before});
+        held(light, "particles that go far in one instant", {.at = 0.9f, .before = 0.55f});
+        held(light, "particles that go, at one moment of it", {.at = 0.7f, .before = 0.7f});
+        const std::array<particle::Batch, 1> over{smoke.batch({.blend = particle::Blend::over, .soft = 0.4f, .id = 72})};
+        held(over, "smoke that goes", {.at = 0.6f, .before = 0.45f});
+    }});
+    // what a batch's version says is there already is not given again, and what is another is
+    suite.push_back({"particle.kept", [](Rig& rig) {
+        auto pass = Pass::make(rig.device);
+        const auto target = [&](const char* label) { return rig.device.create(rhi::TextureDesc{rhi::Format::rgba16_float, width, height, rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, label}); };
+        const auto light = target("particle.kept.light"), surface = target("particle.kept.surface");
+        if (!expect(pass && light && surface)) return;
+        const Room room;
+        std::vector<particle::Particle> first(100), middle(100), last(100);
+        for (std::uint32_t index = 0; index < 100; ++index) first[index].at = {-1, 1, -static_cast<float>(index) * 0.01f}, middle[index].at = {0, 1, 0}, last[index].at = {1, 1, 0};
+        particle::Batch batch{.particles = middle, .first = first, .last = last, .version = 4};
+        const auto given = [&](float at) {
+            rhi::CommandList list;
+            const auto recorded = pass->record(list, std::array<particle::Batch, 1>{batch}, room.view, *light, *surface, width, height, particle::Moment{.at = at, .before = at - 0.1f});
+            expect(recorded.has_value() && rig.device.submit(list).has_value());
+            return pass->last().given;
+        };
+        expect(given(0.1f) == 100) << "the first time";
+        expect(given(0.5f) == 0 && given(0.9f) == 0) << "the instants after it";
+        batch.version = 5;
+        expect(given(0.1f) == 100) << "another version, other particles";
+        batch.version = 0;
+        expect(given(0.1f) == 100 && given(0.1f) == 100) << "none: new each time";
+        static_cast<void>(rig.device.wait_idle());
+        rig.device.destroy(*light), rig.device.destroy(*surface);
     }});
     return suite;
 }

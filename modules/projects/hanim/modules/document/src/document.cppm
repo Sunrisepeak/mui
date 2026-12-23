@@ -656,6 +656,10 @@ public:
     [[nodiscard]] std::span<const Shown> shown() const noexcept { return shown_; }
     [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek,
                                                           mrender::DisplayList& list);
+    // The same into the list `into` has for each object by its place, and for the emitters between (none), asked in the
+    // order they are drawn: what a picture made of light lays one by one (an object that gives off light) has its own.
+    using Into = std::function<mrender::DisplayList&(std::optional<std::size_t> object)>;
+    [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, const Into& into);
     // What fills object `object`'s outline from here on (a picture's image, `picture_paint`); a picture shown nothing
     // is not filled. The same paint again changes nothing.
     void show(std::size_t object, const mrender::Paint& paint);

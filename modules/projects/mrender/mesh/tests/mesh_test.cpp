@@ -1038,6 +1038,50 @@ static UTest cases{"mrender.mesh", [] {
         expect(gt(mesh::through(thinning, {0, 6, 0}, {1, 0, 0}, 10.0f), mesh::through(thinning, {0, 1, 0}, {1, 0, 0}, 10.0f)));
     };
 
+    "a background from the middle's light to the edges': the corners are the edges', and with fog that counts from so far off and turns into what is behind, nothing near changes and the far fades into that pixel's background"_test = [] {
+        const scene::Scene world = yard();
+        const math::Vec3 middle{0.3f, 0.2f, 0.5f}, edge{0.02f, 0.15f, 0.05f};
+        const mesh::Options flat{.background = middle}, backed{.background = middle, .edges = edge};
+        const Frame plain = drawn(world, yard_camera, 480, 270, backed);
+        expect(plain.targets.ids[0].draw == mesh::none);
+        const math::Vec3 corner = plain.targets.light[0];
+        expect(lt(math::length(corner - edge), 1e-6f)) << "the corner is beyond far = 1";
+        // A pixel at the top of the middle column.
+        std::size_t at = 240;
+        const float aside = 1.0f / 480, down = 1.0f - 1.0f / 270, far = (aside * aside + down * down) / 1.5f, share = far * (2 - far);
+        expect(fatal(plain.targets.ids[at].draw == mesh::none));
+        expect(lt(math::length(plain.targets.light[at] - (middle + (edge - middle) * share)), 1e-4f));
+        // One colour asked for twice is the flat picture, to the bit.
+        expect(drawn(world, yard_camera, 480, 270, {.background = middle, .edges = middle}).targets.colour == drawn(world, yard_camera, 480, 270, flat).targets.colour);
+
+        const math::Vec3 eye{0, 2, 0};
+        const mesh::Fog later{.density = 0.05f, .clear = 5}, even{.density = 0.05f};
+        expect(eq(mesh::through(later, eye, {0, 0, -1}, 4.0f), 1.0f)) << "nothing lost so near";
+        expect(lt(std::abs(mesh::through(later, eye, {0, 0, -1}, 15.0f) - mesh::through(even, eye, {0, 0, -1}, 10.0f)), 1e-6f));
+
+        mesh::Options fading = backed;
+        fading.fog = {.colour = {1, 0, 0}, .density = 0.12f, .clear = 6, .into_background = true};
+        const Frame faded = drawn(world, yard_camera, 480, 270, fading);
+        std::size_t changed = 0, outside = 0, behind_changed = 0;
+        for (std::size_t pixel = 0; pixel < plain.targets.ids.size(); ++pixel) {
+            const math::Vec3 own = plain.targets.light[pixel], seen = faded.targets.light[pixel];
+            if (plain.targets.ids[pixel].draw == mesh::none) {
+                behind_changed += math::length(seen - own) > 0;
+                continue;
+            }
+            changed += math::length(seen - own) > 1e-3f;
+            // Between its own light and the background's there, never toward the fog's own colour.
+            const float across = 2 * (static_cast<float>(pixel % 480) + 0.5f) / 480 - 1, low = 2 * (static_cast<float>(pixel / 480) + 0.5f) / 270 - 1;
+            const float away = std::min(1.0f, (across * across + low * low) / 1.5f);
+            const math::Vec3 behind = middle + (edge - middle) * (away * (2 - away));
+            outside += seen.x < std::min(own.x, behind.x) - 1e-5f || seen.x > std::max(own.x, behind.x) + 1e-5f;
+        }
+        expect(eq(behind_changed, std::size_t{0})) << "the background itself is not fogged";
+        expect(eq(outside, std::size_t{0}));
+        expect(gt(changed, std::size_t{1000})) << "the far things fade";
+        expect(eq(faded.stats.fogged, faded.stats.written)) << "no background pixel goes through it";
+    };
+
     "the yard in fog: who drew each pixel and how deep is unchanged; each surface's light is between its own and the fog's, the far floor more the fog's than the near; the sky shows more the higher it is looked at"_test = [] {
         const scene::Scene world = yard();
         const mesh::Fog fog{.colour = {0.5f, 0.6f, 0.7f}, .density = 0.08f, .base = -1, .falloff = 0.35f};
@@ -1351,31 +1395,47 @@ static UTest cases{"mrender.mesh", [] {
     };
     "light brighter than the display shows spreads: one bright pixel's excess is all there about it, evenly, and nothing dimmer spreads; with no radius the frame is its light through the curve"_test = [] {
         const int width = 64, height = 48;
-        std::vector<math::Vec3> light(static_cast<std::size_t>(width) * height, math::Vec3{0.2f, 0.2f, 0.2f});
-        light[24 * width + 32] = {9, 5, 1};
+        std::vector<math::Vec3> light(static_cast<std::size_t>(width) * height, math::Vec3{0, 0, 0});
+        const math::Vec3 bright{2, 1.5f, 1};
+        light[24 * width + 32] = bright;  // over a threshold of 1 by half: its excess is (1, 0.75, 0.5)
         mesh::Glow glow;
         std::vector<std::uint8_t> colour;
-        const auto told = glow.show(light, width, height, {.threshold = 1, .radius = 3, .strength = 0.5f}, colour);
+        // Much of what spread is added and all of it dimmed, so that the display's 256 levels tell it finely.
+        const float strength = 100, exposure = 0.25f;
+        const auto told = glow.show(light, width, height, {.bloom = {.threshold = 1, .radius = 3, .strength = strength}, .tone = {.exposure = exposure}}, colour);
         expect(eq(told.bright, 1u));
-        const auto spread = glow.spread();
-        math::Vec3 sum{0, 0, 0};
-        float uneven = 0;
+        const auto linear = [&](int x, int y, int channel) {
+            const float shown = static_cast<float>(colour[static_cast<std::size_t>(y * width + x) * 4 + static_cast<std::size_t>(channel)]) / 255;
+            return shown <= 0.04045f ? shown / 12.92f : std::pow((shown + 0.055f) / 1.055f, 2.4f);
+        };
+        std::array<double, 3> sum{};
+        int uneven = 0;
         for (int y = 0; y < height; ++y)
             for (int x = 0; x < width; ++x) {
-                const math::Vec3 here = spread[static_cast<std::size_t>(y) * width + x];
-                sum = sum + here;
-                if (x > 0 && y > 0) uneven = std::max({uneven, std::abs(here.x - spread[static_cast<std::size_t>(y) * width + (64 - x)].x), std::abs(here.x - spread[static_cast<std::size_t>(48 - y) * width + x].x)});
-                if (std::abs(x - 32) > 9 || std::abs(y - 24) > 9) expect(eq(here.x, 0.0f)) << "three passes of 3 reach 9 and no farther";
+                for (int channel = 0; channel < 3; ++channel) {
+                    double here = linear(x, y, channel) / exposure;
+                    if (x == 32 && y == 24) here -= std::array<float, 3>{bright.x, bright.y, bright.z}[static_cast<std::size_t>(channel)];
+                    sum[static_cast<std::size_t>(channel)] += here / strength;
+                    if (x > 0 && y > 0) uneven = std::max({uneven, std::abs(colour[static_cast<std::size_t>(y * width + x) * 4] - colour[static_cast<std::size_t>(y * width + (64 - x)) * 4]),
+                                                           std::abs(colour[static_cast<std::size_t>(y * width + x) * 4] - colour[static_cast<std::size_t>((48 - y) * width + x) * 4])});
+                }
+                if (std::abs(x - 32) > 9 || std::abs(y - 24) > 9) expect(eq(colour[static_cast<std::size_t>(y * width + x) * 4], std::uint8_t{0})) << "three passes of 3 reach 9 and no farther";
             }
-        std::println("one pixel of (9, 5, 1) over a threshold of 1: ({:.4f}, {:.4f}, {:.4f}) spread in all — its excess is (8, 4.444, 0.889); the most at one pixel {:.4f}; unevenness {:.2e}", sum.x, sum.y, sum.z,
-                     spread[24 * width + 32].x, uneven);
-        expect(lt(std::abs(sum.x - 8.0f), 1e-3f) && lt(std::abs(sum.y - 8.0f * 5 / 9), 1e-3f) && lt(std::abs(sum.z - 8.0f / 9), 1e-3f)) << "its excess, in its own colour, neither more nor less";
-        expect(lt(uneven, 1e-6f)) << "the same to the left as to the right, above as below";
-        expect(gt(spread[24 * width + 32].x, spread[24 * width + 35].x) && gt(spread[24 * width + 35].x, spread[24 * width + 38].x)) << "most where it came from";
+        std::println("one pixel of (2, 1.5, 1) over a threshold of 1: ({:.4f}, {:.4f}, {:.4f}) spread in all — its excess is (1, 0.75, 0.5); unevenness {} levels", sum[0], sum[1], sum[2], uneven);
+        expect(lt(std::abs(sum[0] - 1.0), 0.02) && lt(std::abs(sum[1] - 0.75), 0.02) && lt(std::abs(sum[2] - 0.5), 0.02)) << "its excess, in its own colour, neither more nor less";
+        expect(eq(uneven, 0)) << "the same to the left as to the right, above as below";
+        expect(gt(colour[(24 * width + 35) * 4], colour[(24 * width + 38) * 4])) << "most where it came from";
         expect(gt(colour[(24 * width + 35) * 4], colour[(4 * width + 4) * 4])) << "its neighbours are lighter for it";
+
+        // As light in a lens falls: near it, about it and far from it — farther than one box of the same radius reaches, and
+        // the three by their shares spread as much in all.
+        std::vector<std::uint8_t> lens;
+        (void)glow.show(light, width, height, {.bloom = {.threshold = 1, .radius = 3, .strength = strength, .wide = true}, .tone = {.exposure = exposure}}, lens);
+        expect(eq(colour[(24 * width + 45) * 4], std::uint8_t{0}) && gt(lens[(24 * width + 45) * 4], std::uint8_t{0})) << "thirteen pixels out: the far one reaches it";
+        expect(gt(lens[(24 * width + 33) * 4], colour[(24 * width + 33) * 4])) << "and more of it close by";
         // Nothing above the threshold: nothing spreads, and the frame is what the pass itself wrote.
         const Frame frame = drawn(yard(), yard_camera, 160, 90);
-        const auto none = glow.show(frame.targets.light, 160, 90, {.threshold = 100, .radius = 6}, colour);
+        const auto none = glow.show(frame.targets.light, 160, 90, {.bloom = {.threshold = 100, .radius = 6}}, colour);
         expect(eq(none.bright, 0u));
         expect(colour == frame.targets.colour);
         (void)glow.show(frame.targets.light, 160, 90, {}, colour);
@@ -1387,7 +1447,7 @@ static UTest cases{"mrender.mesh", [] {
         const Frame frame = drawn(world, harbour_camera, width, height, harbour_night, true), unshadowed = drawn(world, harbour_camera, width, height, harbour_night);
         mesh::Targets shown = frame.targets;
         mesh::Glow glow;
-        const auto told = glow.show(frame.targets.light, width, height, {.threshold = 1, .radius = 7, .strength = 0.6f}, shown.colour);
+        const auto told = glow.show(frame.targets.light, width, height, {.bloom = {.threshold = 1, .radius = 7, .strength = 0.6f}}, shown.colour);
         const auto file = keep(shown, "harbour");
         (void)keep(frame.targets, "harbour-no-glow");
         std::uint32_t darker = 0, lighter = 0, glowing = 0, wet_bright = 0;
@@ -2706,40 +2766,55 @@ static UTest cases{"mrender.mesh", [] {
         const math::Vec3 hot = neutral.of({9, 5, 1.6f});
         expect(gt(hot.x, hot.y) && gt(hot.y, hot.z) && lt(hot.x, 1.0f) && gt(hot.z, 0.5f)) << std::format("{} {} {}", hot.x, hot.y, hot.z);
         expect(neutral.of({-1, 0.5f, 0.5f}).x == 0.0f);
-        (void)glow.show(lamp, 4, 4, {}, bent, {.exposure = 0.25f, .filmic = true});
+        (void)glow.show(lamp, 4, 4, {.tone = {.exposure = 0.25f, .filmic = true}}, bent);
         expect(eq(int(cut[0]), 255) && eq(int(cut[1]), 255) && eq(int(cut[2]), 255)) << "flat white";
         expect(gt(int(bent[0]), int(bent[1]) + 4) && gt(int(bent[1]), int(bent[2]) + 20)) << std::format("{} {} {}", bent[0], bent[1], bent[2]);
         (void)glow.show(dim, 4, 4, {}, plain);
-        (void)glow.show(dim, 4, 4, {}, same, {});
+        (void)glow.show(dim, 4, 4, {.tone = {}}, same);
         expect(plain == same);
     };
 
-    "a grade moves light and dark apart about a middle grey and leans their colours; a grain is each frame's own and lightens nothing"_test = [] {
-        std::vector<math::Vec3> light{{0.18f, 0.18f, 0.18f}, {0.02f, 0.02f, 0.02f}, {0.9f, 0.9f, 0.9f}, {0.4f, 0.1f, 0.05f}};
-        const auto as_it_was = light;
-        mesh::graded(light, {});
-        expect(light == as_it_was) << "none asked: none";
-        mesh::graded(light, {.contrast = 1.2f});
-        expect(lt(std::abs(light[0].x - 0.18f), 1e-4f) && lt(light[1].x, 0.02f) && gt(light[2].x, 0.9f));
-        light = as_it_was;
-        mesh::graded(light, {.saturation = 0});
-        expect(light[3].x == light[3].y && lt(std::abs(light[3].x - (0.2126f * 0.4f + 0.7152f * 0.1f + 0.0722f * 0.05f)), 1e-5f)) << "grey, as light as it was";
-        light = as_it_was;
-        mesh::graded(light, {.shadows = {0.5f, 0.6f, 1}, .lights = {1, 0.85f, 0.6f}});
-        expect(gt(light[1].z, light[1].x) && gt(light[2].x, light[2].z)) << "the dark leans to blue, the light to orange";
+    "a grade moves light and dark apart about a middle grey and leans their colours; a vignette darkens toward the corners; a grain is each frame's own and lightens nothing"_test = [] {
+        const std::vector<math::Vec3> light{{0.18f, 0.18f, 0.18f}, {0.02f, 0.02f, 0.02f}, {0.9f, 0.9f, 0.9f}, {0.4f, 0.1f, 0.05f}};
+        mesh::Glow glow;
+        const auto developed = [&](const mesh::Develop& how) {
+            std::vector<std::uint8_t> colour;
+            (void)glow.show(light, 4, 1, how, colour);
+            return colour;
+        };
+        const std::vector<std::uint8_t> plain = developed({});
+        expect(developed({.grade = {}}) == plain) << "none asked: none";
+        const std::vector<std::uint8_t> harder = developed({.grade = {.contrast = 1.2f}});
+        expect(eq(harder[0], plain[0]) && lt(harder[4], plain[4]) && gt(harder[8], plain[8])) << "the middle grey stays; dark darker, light lighter";
+        const std::vector<std::uint8_t> grey_now = developed({.grade = {.saturation = 0}});
+        expect(grey_now[12] == grey_now[13] && grey_now[13] == grey_now[14]) << "grey";
+        const std::vector<std::uint8_t> leaned = developed({.grade = {.shadows = {0.5f, 0.6f, 1}, .lights = {1, 0.85f, 0.6f}}});
+        expect(gt(leaned[6], leaned[4]) && gt(leaned[8], leaned[10])) << "the dark leans to blue, the light to orange";
+
         constexpr int wide = 96, high = 64;
-        std::vector<math::Vec3> grey(wide * high, {0.18f, 0.18f, 0.18f}), black(wide * high), next = grey;
-        mesh::grained(grey, wide, high, 0.05f, 7), mesh::grained(black, wide, high, 0.05f, 7), mesh::grained(next, wide, high, 0.05f, 8);
+        const std::vector<math::Vec3> middle(wide * high, {0.18f, 0.18f, 0.18f}), black(wide * high);
+        const auto of = [&](const std::vector<math::Vec3>& picture, const mesh::Develop& how) {
+            std::vector<std::uint8_t> colour;
+            (void)glow.show(picture, wide, high, how, colour);
+            return colour;
+        };
+        const std::vector<std::uint8_t> even = of(middle, {});
+        const std::vector<std::uint8_t> edged = of(middle, {.vignette = 0.5f});
+        const std::size_t centre = (high / 2 * wide + wide / 2) * 4, corner = 0;
+        expect(eq(edged[centre], even[centre]) && lt(edged[corner] + 20, even[corner])) << int(edged[centre]) << ' ' << int(edged[corner]);
+        const std::vector<std::uint8_t> grainy = of(middle, {.grain = 0.05f, .frame = 7});
         double mean = 0, spread = 0;
-        for (const math::Vec3& one : grey) mean += one.x;
+        for (std::size_t pixel = 0; pixel < wide * high; ++pixel) mean += grainy[pixel * 4];
         mean /= wide * high;
-        for (const math::Vec3& one : grey) spread += (one.x - mean) * (one.x - mean);
+        for (std::size_t pixel = 0; pixel < wide * high; ++pixel) spread += (grainy[pixel * 4] - mean) * (grainy[pixel * 4] - mean);
         spread = std::sqrt(spread / (wide * high));
-        expect(lt(std::abs(mean - 0.18), 0.001) && gt(spread, 0.004) && lt(spread, 0.02)) << mean << spread;
-        expect(grey != next && std::ranges::all_of(black, [](const math::Vec3& one) { return one.x == 0; }));
-        std::vector<math::Vec3> again(wide * high, {0.18f, 0.18f, 0.18f});
-        mesh::grained(again, wide, high, 0.05f, 7);
-        expect(again == grey) << "the same frame, the same grain";
+        expect(lt(std::abs(mean - even[0]), 0.4) && gt(spread, 1.0) && lt(spread, 6.0)) << mean << ' ' << spread;
+        const std::vector<std::uint8_t> dark = of(black, {.grain = 0.05f, .frame = 7});
+        expect(of(middle, {.grain = 0.05f, .frame = 8}) != grainy) << "each frame's own";
+        std::size_t speckled = 0;
+        for (std::size_t pixel = 0; pixel < wide * high; ++pixel) speckled += dark[pixel * 4] != 0;
+        expect(eq(speckled, std::size_t{0})) << "none in black";
+        expect(of(middle, {.grain = 0.05f, .frame = 7}) == grainy) << "the same frame, the same grain";
     };
 
     "a smooth floor shows what stands on it, upside down and the right way across; a rough one and one not asked do not"_test = [] {

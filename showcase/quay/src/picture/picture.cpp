@@ -501,7 +501,7 @@ const mesh::Targets& Picture::draw(const State& state, const Frame& frame, Betwe
     pass_.draw(world_, seen_, view_, assets(frame.shadows), targets_, options);
     rained_ = mrender::particle::draw(batches_, view_, targets_);
     shown_ = targets_.colour;
-    bright_ = frame.glow ? glow_.show(targets_.light, frame.width, frame.height, bloom(frame.width), shown_).bright : 0;
+    bright_ = frame.glow ? glow_.show(targets_.light, frame.width, frame.height, {.bloom = bloom(frame.width)}, shown_).bright : 0;
     return targets_;
     // docs: end
 }

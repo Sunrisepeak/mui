@@ -24,7 +24,7 @@ UTest cases{"mesh.gpu.sdl", [] {
             else std::println("no GPU device here ({}); set OMUI_REQUIRE_GPU=1 to make that a failure", device.error().message);
             return;
         }
-        expect(eq(mrender::mesh::gpu::cts::cases().size(), std::size_t{27}));
+        expect(eq(mrender::mesh::gpu::cts::cases().size(), std::size_t{34}));
         // The suite's cases, this program's own: <device>/mesh.yard, …
         mrender::mesh::gpu::cts::declare(**device, {.subject = (*device)->caps().device}, {.scratch = scratch_dir("mrender-mesh-gpu")});
     };

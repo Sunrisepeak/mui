@@ -1,6 +1,7 @@
 // mstudio:declared — the kinds Meng Studio owns (xdef, D-209), declared in TypeScript: `plugin@1`, `workbench@1` (a
-// workbench's layout) and `cases@1` (a plugin's cases), each defined by `mstudio/define` (`definePlugin`,
-// `defineWorkbench`, `defineCases`) and evaluated deterministically to its snapshot.
+// workbench's layout), `cases@1` (a plugin's cases) and `requests@1` (requests at their seconds, which `mstudio
+// workbench film` asks), each defined by `mstudio/define` (`definePlugin`, `defineWorkbench`, `defineCases`,
+// `defineRequests`) and evaluated deterministically to its snapshot.
 export module mstudio:declared;
 
 import std;
@@ -10,7 +11,7 @@ import :plugin;
 export namespace mstudio {
 
 inline constexpr std::string_view define_name = "mstudio/define";
-// The define module's JavaScript: `definePlugin`, `defineWorkbench`, `defineCases`.
+// The define module's JavaScript: `definePlugin`, `defineWorkbench`, `defineCases`, `defineRequests`.
 [[nodiscard]] std::string define_module();
 
 // A declaration's snapshot: `<name>.<kind>.xdef.ts` evaluated, or a `….xdef.json` read as it is; `kind` is the one it

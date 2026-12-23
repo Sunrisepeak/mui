@@ -118,9 +118,15 @@ public:
         // A picture made while something is being changed: one look at the moment, at the middle of what the shutter
         // sees, in place of its many — no motion blur. Colours, light and places are the whole picture's.
         bool sharp = false;
+        // What a developed picture (`developed`) is drawn on; none: the CPU, the same bytes on every machine. The studio keeps
+        // what it made there: the device outlives it.
+        mlibs::rhi::Device* device = nullptr;
     };
     // The stage at `time` drawn into `surface` (the document's size times the scale), as `drawing` says.
     [[nodiscard]] std::expected<void, Problems> render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing);
+    // A developed document's picture at `time` onto a texture of `device` (rgba8, a colour target of `width` × `height`): what
+    // a window shows of it. `sharp` as `Drawing`'s.
+    [[nodiscard]] std::expected<void, Problems> draw(seconds time, mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height, bool sharp = false);
     // After a render that kept them: the object (its index in the document) that drew the pixel, if one did.
     [[nodiscard]] std::optional<std::size_t> object_at(int x, int y, int width) const;
     // After a render that kept them: the world's node that drew the pixel, and the channels that placed and coloured
@@ -178,6 +184,9 @@ public:
                                                            std::uint32_t width, std::uint32_t height);
 
 private:
+    // A developed document's picture made on `drawing`'s device or the CPU, there to be copied or shown; `onto`: a texture
+    // of the device to make it on.
+    [[nodiscard]] std::expected<void, Problems> develop(seconds time, int width, int height, const Drawing& drawing, mlibs::rhi::Texture onto);
     struct Data;
     explicit Studio(std::unique_ptr<Data> data) noexcept;
     // How far, in the picture's pixels, what moves the most goes between two moments.
@@ -283,6 +292,36 @@ private:
     // A document file's text as its latest edit left it (written yet or not). Error: why it does not read.
     [[nodiscard]] std::expected<std::string, std::string> read_file(const std::filesystem::path& file) const;
     std::unique_ptr<Held> held_;
+};
+
+// A document's frames drawn several at once — each is a function of its time alone — and given in order: as many stages of
+// the document as there are cores, each taking the next frame that is left; on a device, as many as keep it busy.
+class Frames {
+public:
+    struct Asked {
+        std::vector<double>       times;             // a frame each, seconds
+        float                     scale = 1;         // pixels a unit of the document
+        mlibs::rhi::SharedDevice* device = nullptr;  // `Studio::Drawing::device`, the stages' together; it outlives this
+        // Done with a frame where it was drawn, on that thread: its picture written, its objects read.
+        std::function<std::expected<void, Problems>(Studio& stage, std::size_t index, const mrender::raster::Surface& picture)> then = {};
+    };
+    // `stage`: the document opened; the others are opened as they begin.
+    Frames(Studio stage, Asked asked);
+    ~Frames();
+    Frames(const Frames&) = delete;
+    Frames& operator=(const Frames&) = delete;
+
+    // Frame `index`: any one first, then the one after the last asked for. Waited for, while some after it are drawn; good
+    // until the next is asked for.
+    [[nodiscard]] std::expected<const mrender::raster::Surface*, Problems> frame(std::size_t index);
+    // Every frame that is left drawn, and done with.
+    [[nodiscard]] std::expected<void, Problems> all();
+    // The stage given, when nothing is being drawn on it: after the last frame.
+    [[nodiscard]] Studio& stage() noexcept;
+
+private:
+    struct Data;
+    std::unique_ptr<Data> data_;
 };
 
 }  // namespace hanim::studio

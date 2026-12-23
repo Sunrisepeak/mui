@@ -16,10 +16,11 @@ kind = "tool"
 reexports = ["meng.agent"]  # what its interface re-exports (lint module-closure)
 agent = { library = "the workbench's catalog `workbench` (with the host), each plugin's catalog; the design service's facets of the domains it holds" }
 
-# Declared data this package owns (xdef, D-209): a plugin's manifest and a workbench's layout.
+# Declared data this package owns (xdef, D-209): a plugin's manifest and cases, a workbench's layout, requests at their
+# seconds.
 [package.metadata.openmui.xdef]
-kinds   = { plugin = 1, workbench = 1, cases = 1 }  # a workbench's layout: `workbench`, since `layout` is a showcase's; a plugin's cases
-modules = { "mstudio/define" = ["plugin", "workbench", "cases"] }
+kinds   = { plugin = 1, workbench = 1, cases = 1, requests = 1 }  # a workbench's layout: `workbench`, since `layout` is a showcase's; a plugin's cases
+modules = { "mstudio/define" = ["plugin", "workbench", "cases", "requests"] }
 
 [targets.mstudio]
 kind = "lib"

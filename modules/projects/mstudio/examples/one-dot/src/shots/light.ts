@@ -23,4 +23,4 @@ export const light = animation(
       sequence(wait(0.02), colour("ring", "#ffffff", 0.05), { do: "burst", node: "ring", from: DOT, speed: [26, 20], gravity: 6, color: "#ff8a5a", duration: 2.6 }),
       sequence(wait(0.25), colour("dawn", "#ffffff", 1.3, "out_quad")),
       sequence(camera([STEM.x - 1.7, 7.2, -3], [STEM.x - 0.2, 10.6, -28], 0.9, "out_quad"), camera([0, 3.2, 17], [0, 7.4, -30], seconds - 0.9, "in_out_cubic", 56)),
-    ], FAINT));
+    ], { light: FAINT }));

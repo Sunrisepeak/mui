@@ -12,4 +12,4 @@ export const flight = animation(
       sequence(move("dot", [STEM.x, 14.6, STEM.front - 1.6], 1.4, "out_cubic"), wait(0.2), move("dot", DOT, seconds - 1.6, "in_quad")),
       sequence(wait(0.7), colour("dot", "#6a3015", 1.7)),
       camera([STEM.x + 1.3, STEM.top + 2, STEM.front + 4.2], [STEM.x, STEM.top + 2.1, STEM.front - 2.4], 1.7),
-    ], { toward: [-0.55, -0.6, 0.35], color: "#8fb0ff", strength: 1.5 }, DEEP_NIGHT));  // the moon beside the camera: nothing shines but the light
+    ], { light: { toward: [-0.55, -0.6, 0.35], color: "#8fb0ff", strength: 1.5 }, sky: DEEP_NIGHT }));  // the moon beside the camera: nothing shines but the light

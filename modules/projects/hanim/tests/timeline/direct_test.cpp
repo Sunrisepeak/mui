@@ -239,6 +239,17 @@ UTest first_cuts{"timeline.first_cut", [] {
         expect(tl::film_time(edited, moment(2)) == tl::film_time(cut, moment(2)));
     };
 
+    "a happening that takes long to be seen holds the film as long as it says"_test = [] {
+        auto happenings = record();
+        happenings[2].seen = 2.0;  // the first shot's last
+        happenings[4].seen = 0.2;  // less than the rules': the rules hold
+        const tl::Timeline cut = tl::first_cut(happenings, 20, 1280, 800);
+        const auto& work = track(cut, "work").clips;
+        // The first shot: 12 frames of its changes at pace, then 120 held; the last as before.
+        expect(eq(work.size(), std::size_t{7}) && frames(cut, work[1].length) == 132 && frames(cut, work[5].length) == 48)
+            << std::format("{}", frames(cut, work[1].length));
+    };
+
     "with nothing done, the record with its long stretches pressed; with no record, nothing"_test = [] {
         const tl::Timeline nothing = tl::first_cut({}, 10, 1280, 800);
         expect(tl::check(nothing).empty() && nothing.duration() == nothing.rate.frame_time(18));

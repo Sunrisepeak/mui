@@ -62,6 +62,7 @@ struct Happening {
     std::string         words;
     std::string         who;
     std::vector<Region> regions;
+    double              seen = 0;  // seconds it takes to be seen, as whoever shows it says (0: the rules')
 };
 
 // The director's rules, each a value with its default. The defaults are assumptions (the presentation design's

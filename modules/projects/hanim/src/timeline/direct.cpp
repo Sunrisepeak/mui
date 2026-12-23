@@ -363,6 +363,8 @@ Timeline first_cut(std::span<const Happening> happenings, double length, std::in
         // Then the film holds: long enough to see the last change, and, with what came before, to read the words.
         const Place place = place_of(shot.regions, frame_width, frame_height);
         std::int64_t held = frames_of(place.visible ? rules.shortest : rules.still, rules.rate);
+        for (const Done& one : shot.done)
+            if (one.what->seen > 0) held = std::max(held, frames_of(one.what->seen, rules.rate));
         if (!shot.words.empty()) {
             const auto lines = static_cast<std::size_t>(std::ranges::count(shot.words, '\n'));
             held = std::max(held, reading(characters(shot.words) - lines, rules) - (work.frames - first));

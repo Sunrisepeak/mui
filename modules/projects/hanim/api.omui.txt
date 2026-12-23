@@ -2050,6 +2050,7 @@ namespace hanim::timeline {
     std::string words;
     std::string who;
     std::vector<Region> regions;
+    double seen = 0;
   };
   struct Direction {
     Rate rate{…};

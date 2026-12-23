@@ -141,6 +141,7 @@ namespace mstudio::editors {
     omui::Signal<std::uint64_t> missed_step = omui::signal<std::uint64_t>(0);
     struct Away;
     std::shared_ptr<Away> away;
+    [[nodiscard]] std::shared_ptr<const mrender::raster::Surface> missed_picture(std::string_view of, double time) const;
     omui::Signal<std::string> in_front = omui::signal<std::string>("");
     [[nodiscard]] std::string front() const;
     [[nodiscard]] omui::Element plugin_view(const Area& area);

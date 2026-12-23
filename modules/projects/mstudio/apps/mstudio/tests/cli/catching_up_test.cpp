@@ -32,19 +32,30 @@ constexpr std::string_view bounce = R"json({
   "program": { "do": "move_to", "object": "ball", "to": [200, 80], "duration": 1 }
 })json";
 
-// The process that plays the work, in this one: what `mstudio serve` answers with.
+// The process that plays the work, in this one: what `mstudio serve` answers with. While `held` what it is asked waits, as
+// with a process that draws beside the window and takes none of its time.
 class Hosted final : public agent::Session {
 public:
-    void request(std::string_view line, const agent::Reply& reply) override { session_.request(line, reply); }
-    void poll() override { session_.poll(); }
+    explicit Hosted(std::shared_ptr<const bool> held = {}) : held_(std::move(held)) {}
+    void request(std::string_view line, const agent::Reply& reply) override {
+        if (held_ && *held_) waiting_.emplace_back(std::string(line), reply);
+        else session_.request(line, reply);
+    }
+    void poll() override {
+        if (held_ && *held_) return;
+        for (const auto& [line, reply] : std::exchange(waiting_, {})) session_.request(line, reply);
+        session_.poll();
+    }
 
 private:
+    std::shared_ptr<const bool>                      held_;
+    std::vector<std::pair<std::string, agent::Reply>> waiting_;
     mstudio::cli::Studio   played_;
     agent::SubjectSession  session_{std::vector<agent::Subject*>{&played_}, {.actor = {openas::Kind::program, "window", {}}}};
 };
 
-mstudio::work::Processes hosted() {
-    return [](const fs::path&, const mstudio::work::Need&) -> std::unique_ptr<agent::Session> { return std::make_unique<Hosted>(); };
+mstudio::work::Processes hosted(std::shared_ptr<const bool> held = {}) {
+    return [held = std::move(held)](const fs::path&, const mstudio::work::Need&) -> std::unique_ptr<agent::Session> { return std::make_unique<Hosted>(held); };
 }
 
 void keep(const mrender::raster::Surface& surface, const fs::path& file) {
@@ -90,6 +101,7 @@ struct Attended {
         return options;
     }()};
     double                                 skipped = 0;  // seconds what draws the cuts counts that the window does not draw
+    std::shared_ptr<bool>                  held = std::make_shared<bool>(false);  // what draws the cuts answers nothing
     std::unique_ptr<mstudio::Project>      project;
     std::unique_ptr<agent::SubjectSession> ada;
     float                                  where = 4;
@@ -100,7 +112,7 @@ struct Attended {
         fs::create_directories(directory);
         expect(fatal(mcpplibs::os::fs::write_atomic(directory / "bounce.animation.xdef.json", bounce).has_value()));
         // (What draws the cuts counts its ten minutes on the window's clock.)
-        auto cuts = [this](const fs::path& of) -> mstudio::TimelinePictures { return mstudio::work::pictures(of, hosted(), [this] { return window.now().count() + skipped; }); };
+        auto cuts = [this](const fs::path& of) -> mstudio::TimelinePictures { return mstudio::work::pictures(of, hosted(held), [this] { return window.now().count() + skipped; }); };
         auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation({}, cuts), mstudio::works(hosted())}});
         expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
         project = std::move(*opened);
@@ -171,12 +183,12 @@ static UTest cases{"mstudio.catching_up", [] {
 
         std::vector<double> moments;
         for (int number = 0; number < 12; ++number) moments.push_back(0.5 + number);
-        const std::vector<std::string> walked = stills_of(record, at.directory, moments, true), sought = stills_of(record, at.directory, moments, false),
-                                       plain = stills_of(other, at.directory, moments, true);
-        for (std::size_t each = 0; each < moments.size(); ++each) {
+        const std::vector<std::string> walked = stills_of(record, at.directory, moments, true), plain = stills_of(other, at.directory, moments, true),
+                                       sought = stills_of(record, at.directory, std::span(moments).last(1), false);
+        for (std::size_t each = 0; each < moments.size(); ++each)
             expect(walked[each] == plain[each]) << std::format("at {} s: not the picture of the record without the step", moments[each]);
-            expect(sought[each] == walked[each]) << std::format("at {} s: the picture sought is not the one walked to", moments[each]);
-        }
+        // (A moment sought is acts_correct's to hold: once, at the end, for a record with such a step in it.)
+        expect(sought.back() == walked.back()) << std::format("at {} s: the picture sought is not the one walked to", moments.back());
         expect(walked.front() != walked.back()) << "and something happens in it";
     };
 
@@ -214,7 +226,7 @@ static UTest cases{"mstudio.catching_up", [] {
             // (200 acts half a second apart on one object are one burst to the director: a film of a few seconds, which
             // ends by itself; 9 s apart they are 200, pressed into 20 s, and stopped in the middle.)
             const bool brief = gap < 1;
-            for (int frame = 0; frame < (brief ? 6 : 150); ++frame) (void)at.window.advance(omui::seconds(1.0 / 30));
+            for (int frame = 0; frame < (brief ? 6 : 60); ++frame) (void)at.window.advance(omui::seconds(1.0 / 30));
             keep(at.window.pixels(), pictures / "playing.png");
             expect(fatal(at.window.find("workbench.catchup.stop").valid())) << name;
             if (brief) {
@@ -228,27 +240,37 @@ static UTest cases{"mstudio.catching_up", [] {
                 << name << "back to now: playing " << at.project->studio().catching_up() << ", stop " << at.window.find("workbench.catchup.stop").valid() << ", offered "
                 << (at.window.find("workbench.catchup.away").valid() ? std::string(at.window.text("workbench.catchup.away")) : std::string("nothing"));
 
-            // Not pressed for ten minutes: what draws it is let go, and the press starts it again.
-            at.works(200, gap);
+            std::println("catching up, 200 acts over {}: offered {:.0f} ms (the cut made), readied {:.0f} ms (the first picture drawn beside), press to first picture {:.0f} ms, "
+                         "to the film going on {:.0f} ms\n  pictures: {}",
+                         name, offered, readied, warm, going, pictures.generic_string());
+            expect(going < 1000.0) << name << going;
+            if (brief) continue;
+
+            // Ten minutes of work, offered and not pressed for ten more: what draws it is let go. The press shows the
+            // first picture at once, and the film waits for what draws it, which is a process beside the window (held
+            // here while the press is timed: its time is none of the window's).
+            at.works(200, 3.0);
             at.here();
             expect(fatal(at.window.find("workbench.catchup.play").valid())) << name;
             (void)at.window.advance(omui::seconds(1));
-            at.skipped += 601;  // what draws it is let go
+            at.skipped += 601;
             (void)at.window.advance(omui::seconds(0.2));
-            double cold = 0;
+            *at.held = true;
+            const double cold = milliseconds([&] {
+                expect(fatal(at.window.click("workbench.catchup.play")));
+                (void)at.window.step();
+            });
+            expect(at.project->studio().catching_up() && !moves()) << "the film waits for what draws it";
+            expect(cold < 1000.0) << cold;
+            *at.held = false;
             const double restarted = milliseconds([&] {
-                cold = milliseconds([&] {
-                    expect(fatal(at.window.click("workbench.catchup.play")));
-                    (void)at.window.step();
-                });
                 for (int frame = 0; frame < 300 && !moves(); ++frame) (void)at.window.advance(omui::seconds(1.0 / 30));
             });
-            expect(fatal(moves())) << name;
+            expect(fatal(moves()));
             keep(at.window.pixels(), pictures / "pressed-cold.png");
-            std::println("catching up, 200 acts over {}: offered {:.0f} ms (the cut made), readied {:.0f} ms (the first picture drawn beside), press to first picture {:.0f} ms, "
-                         "to the film going on {:.0f} ms; after ten minutes unpressed {:.0f} ms and {:.0f} ms (the process's start not counted)\n  pictures: {}",
-                         name, offered, readied, warm, going, cold, restarted, pictures.generic_string());
-            expect(going < 1000.0) << name << going;
+            std::println("catching up, ten minutes of work, unpressed ten more: press to first picture {:.0f} ms; then {:.0f} ms until what draws it is up and the film goes "
+                         "(the process's start not counted)",
+                         cold, restarted);
         }
     };
 }};

@@ -3,6 +3,7 @@ module mrender.film;
 import std;
 import mlibs.geom;
 import mlibs.math;
+import mlibs.trace;
 import :passes;
 
 namespace mrender::film {
@@ -57,19 +58,29 @@ Done Film::begin(int width, int height) {
 Done Film::expose(const Instant& instant, float weight) {
     if (!begun_) return std::unexpected(std::string("no picture: `begin` one first"));
     Passes& passes = *passes_;
+    // Where a picture's time goes, a span each (on a device: making its commands ready).
+    const auto timed = [](const char* what) { return mlibs::trace::Span(what, "mrender.film"); };
     // The instant before goes in with the others: what is exposed once, whole, is developed as it is.
-    if (exposed_ > 0)
+    if (exposed_ > 0) {
+        const auto span = timed("film.keep");
         if (auto kept = passes.keep(weight_, exposed_ == 1); !kept) return kept;
+    }
     ++exposed_, weight_ = weight;
-    if (auto drawn = passes.world(instant); !drawn) return drawn;
-    if (!instant.points.empty())
+    {
+        const auto span = timed("film.world");
+        if (auto drawn = passes.world(instant); !drawn) return drawn;
+    }
+    if (!instant.points.empty()) {
+        const auto span = timed("film.points");
         if (auto drawn = passes.points(instant); !drawn) return drawn;
+    }
     for (const Halo& halo : instant.halos)
         if (halo.reach > 0 && halo.share > 0) passes.halo(halo);
     std::vector<Lamp> kept;
     const std::span<const Lamp> lamps = strongest(instant.lamps, kept);
     for (const Plane& plane : instant.planes) {
         if (!plane.list || plane.list->empty()) continue;
+        const auto span = timed("film.plane");
         if (auto laid = passes.plane(plane, lamps); !laid) return laid;
     }
     return {};
@@ -81,6 +92,7 @@ Done Film::develop(const Develop& how, mlibs::rhi::Texture onto) {
     if (summed)
         if (auto kept = passes_->keep(weight_, exposed_ == 1); !kept) return kept;
     exposed_ = 0;  // shown: what is exposed next is the next picture
+    const mlibs::trace::Span span("film.develop", "mrender.film");
     return passes_->develop(how, summed, onto);
 }
 

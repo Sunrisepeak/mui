@@ -6,6 +6,7 @@ module hanim.studio;
 
 import std;
 import mlibs.math;
+import mlibs.trace;
 import mlibs.text;
 import mlibs.text.math;
 import mlibs.text.harfbuzz;
@@ -520,6 +521,7 @@ struct Studio::Data {
         if (!device) return &film;
         if (!device_film || film_device != device) {
             device_film.reset();
+            const mlibs::trace::Span span("film.make", "hanim.studio");
             auto made = mrender::film::Film::on(*device);
             if (!made) return std::unexpected(Problems{{"", made.error()}});
             device_film.emplace(std::move(*made)), film_device = device;
@@ -1830,12 +1832,17 @@ std::expected<void, Problems> Studio::develop(seconds time, int width, int heigh
         shutter.samples = std::clamp(static_cast<std::uint32_t>(std::ceil(std::min(*gone, 1e6) / 1.25)), shutter.samples, 64u);
         if (shutter.samples > look.shutter->samples) instants = exposures(shutter, time, seconds(1 / look.rate));
     }
-    if (auto placed = d.know_points(instants, width, height); !placed) return placed;
+    {
+        const mlibs::trace::Span span("stage.points", "hanim.studio");
+        if (auto placed = d.know_points(instants, width, height); !placed) return placed;
+    }
     const auto failed = [](const std::string& why) { return std::unexpected(Problems{{"", why}}); };
     if (auto begun = film.begin(width, height); !begun) return failed(begun.error());
     for (std::size_t index = 0; index < instants.size(); ++index) {
         if (drawing.let_go.stop_requested()) return failed("let go before it was drawn");
+        std::optional<mlibs::trace::Span> span(std::in_place, "stage.instant", "hanim.studio");
         const auto instant = d.instant(instants[index].at, index ? instants[index - 1].at : d.opens, width, height, drawing.scale, {static_cast<std::uint32_t>(index), static_cast<std::uint32_t>(instants.size())});
+        span.reset();
         if (!instant) return std::unexpected(instant.error());
         if (auto exposed = film.expose(*instant, static_cast<float>(instants[index].weight)); !exposed) return failed(exposed.error());
     }

@@ -50,6 +50,7 @@ mrender.vector   = { path = "../vector" }
 mlibs.rhi        = { path = "../../../gfx/rhi" }
 mlibs.geom       = { path = "../../../base/geom" }
 mlibs.math       = { path = "../../../base/math" }
+mlibs.utils      = { path = "../../../base/utils" }  # mlibs.trace: where a picture's time goes
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

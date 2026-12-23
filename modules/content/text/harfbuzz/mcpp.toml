@@ -38,7 +38,7 @@ mcpplibs.os   = "0.4.21"  # path text (mcpplibs.os.fs)
 # 149); and without the APIs this shaper never calls (`harfbuzz-no-unused-api`: buffer serialisation, verification
 # and messages, the MATH and meta tables, the layout API no shaper uses, glyph names, style queries): its 57 `hb_*`
 # calls answer as before (the Web-program size design §14).
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["harfbuzz-no-freetype", "harfbuzz-no-unused-api"] }
+mcpplibs.mwrap = { version = "2026.12.23.1", features = ["harfbuzz-no-freetype", "harfbuzz-no-unused-api"] }
 
 [features]
 # A reduction (omui.sdk's `no-aat-text` forwards to it; mcpp-index#929's `no-aat-vertical`): HarfBuzz without Apple's AAT

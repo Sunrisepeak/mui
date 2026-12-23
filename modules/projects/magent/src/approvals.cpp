@@ -17,11 +17,14 @@ std::string_view state_name(Approval::State state) noexcept {
 }
 
 std::string json_of(const Approval& approval) {
-    return std::format(R"({{"approval":{},"subject":{},"operation":{},"effect":{},"by":{},"basis":{},"state":{},"scope":{},"answered_by":{},"through":{},"request":{}}})",
-                       approval.id, json_text(approval.subject), json_text(approval.operation), json_text(openas::name(approval.effect)),
-                       json_text(openas::short_form(approval.actor)), json_text(approval.basis), json_text(state_name(approval.state)), json_text(approval.scope),
-                       json_text(approval.by), approval.through.empty() ? std::string("null") : json_text(approval.through),
-                       approval.request.empty() ? std::string("null") : approval.request);
+    std::string out = std::format(R"({{"approval":{},"subject":{},"operation":{},"effect":{},"by":{},"basis":{},"state":{},"scope":{},"answered_by":{},"through":{},"request":{})",
+                                  approval.id, json_text(approval.subject), json_text(approval.operation), json_text(openas::name(approval.effect)),
+                                  json_text(openas::short_form(approval.actor)), json_text(approval.basis), json_text(state_name(approval.state)), json_text(approval.scope),
+                                  json_text(approval.by), approval.through.empty() ? std::string("null") : json_text(approval.through),
+                                  approval.request.empty() ? std::string("null") : approval.request);
+    if (!approval.via.empty()) out += std::format(",\"via\":{}", json_text(approval.via));
+    if (!approval.about.empty()) out += std::format(",\"about\":{}", json_text(approval.about));
+    return out + "}";
 }
 
 std::uint64_t Approvals::ask(Approval approval) {
@@ -52,15 +55,22 @@ std::expected<Approval, std::string> Approvals::answer(std::uint64_t id, bool ye
     found->scope = yes ? std::string(scope.empty() ? "once" : scope) : std::string();
     found->by = std::string(by);
     found->through = std::string(through);
-    if (yes && found->scope != "once") standing_.insert_or_assign({openas::short_form(found->actor), found->operation}, *found);
+    if (yes && found->scope != "once") standing_.insert_or_assign({openas::short_form(found->actor), found->operation, found->about, found->via}, *found);
     return *found;
 }
 
-std::optional<Approval> Approvals::admits(std::optional<std::uint64_t> id, std::string_view actor, std::string_view operation) {
-    if (const auto standing = standing_.find({std::string(actor), std::string(operation)}); standing != standing_.end()) return standing->second;
+std::optional<Approval> Approvals::admits(std::optional<std::uint64_t> id, std::string_view actor, std::string_view operation, std::string_view via,
+                                          std::string_view about) {
+    // Asked as itself (`via` empty), whatever connection the yes was asked over serves: it was a yes to the actor.
+    const auto standing = standing_.lower_bound({std::string(actor), std::string(operation), std::string(about), std::string(via)});
+    if (standing != standing_.end() && std::get<0>(standing->first) == actor && std::get<1>(standing->first) == operation && std::get<2>(standing->first) == about &&
+        (via.empty() || std::get<3>(standing->first) == via))
+        return standing->second;
     if (!id) return std::nullopt;
     const auto found = std::ranges::find(kept_, *id, &Approval::id);
-    if (found == kept_.end() || found->state != Approval::State::granted || openas::short_form(found->actor) != actor || found->operation != operation) return std::nullopt;
+    if (found == kept_.end() || found->state != Approval::State::granted || openas::short_form(found->actor) != actor || found->operation != operation ||
+        found->about != about || (!via.empty() && found->via != via))
+        return std::nullopt;
     const Approval used = *found;
     if (found->scope == "once") found->state = Approval::State::used;
     return used;

@@ -273,7 +273,8 @@ struct SessionOptions {
     // with the head. None: unsigned.
     std::function<std::string(const mlibs::hash::Head& head)> sign_head;
     // The session's `actor` is proven (a remote participant's key): a request cannot name another. Else a request's
-    // `actor` is who asks, taken for what it says — a person only where the session's own is one (D-419).
+    // `actor` is who asks, taken for what it says — a person only where the session's own is one (D-419) — and
+    // never raises: what is asked in another's name is decided as the stricter of the two.
     bool proven = false;
     // The role of whoever a request names, where that is not the session's own (`role` is its). None: `role` stands.
     std::function<std::shared_ptr<const Role>(const openas::Actor& actor)> role_of;
@@ -353,11 +354,39 @@ private:
     void annotations_request(const Request& request, Answer& answer);
     void presence_request(const Request& request, std::string_view line, Answer& answer);
     void acts_request(const Request& request, std::string_view line, Answer& answer);
-    // Whether this session reads where the people are and what they did (D-148): a person, and an agent in
-    // development or once they agree. `asked` names one of them alone ("": everyone). None: answered that it
-    // waits for their answer (`theirs` says what of theirs).
-    [[nodiscard]] std::optional<bool> reads_people(const Request& request, std::string_view line, std::string_view subject, std::string_view asked, std::string_view theirs,
-                                                   Answer& answer) const;
+    // Which of the people this session reads where they are and what they did (D-148): a person, and an agent in
+    // development, everyone's; else those who agreed — a yes is about the one it was asked of. `asked` names one
+    // of them alone ("": everyone). None: answered that it waits for their answer (`theirs` says what of theirs).
+    using ReadsPerson = std::function<bool(std::string_view person)>;
+    [[nodiscard]] std::optional<ReadsPerson> reads_people(const Request& request, std::string_view line, std::string_view subject, std::string_view asked,
+                                                          std::string_view theirs, Answer& answer) const;
+    // Who asks, or the connection asking in another's name: an actor and its role.
+    struct Asker {
+        openas::Actor               actor;
+        std::shared_ptr<const Role> role;
+    };
+    // Those whose limits bound what is asked: who asks, then the connection's own where it asks in another's name.
+    [[nodiscard]] std::vector<Asker> askers() const;
+    // The connection's own actor where it asks in another's name ("": it asks as itself) …
+    [[nodiscard]] std::string spoken_through() const;
+    // … and where that name could let it do more: not a person's, whom no name raises.
+    [[nodiscard]] std::string via() const;
+    // What the access, and each one's level and role, decide of an effect asked by `askers`: the strictest of
+    // them. `also`: the grant another of them would run within too (0: none), spent with it.
+    struct Verdict {
+        meng::agent::control::Access::Decided decided;
+        std::uint64_t                         also = 0;
+    };
+    struct Rules {
+        std::shared_ptr<const meng::agent::control::Access>  access;
+        std::shared_ptr<const meng::agent::control::Session> session;
+        std::shared_ptr<meng::agent::control::Levels>        levels;
+        std::shared_ptr<Changes>                             changes;
+        std::shared_ptr<Approvals>                           approvals;
+    };
+    [[nodiscard]] Rules rules() const;
+    [[nodiscard]] static Verdict verdict(const Rules& rules, std::span<const Asker> askers, std::string_view subject, std::string_view operation, openas::Effect effect,
+                                         bool person, const std::optional<std::string>& place);
     // Moves the asker's pointer to the address a request of a subject's names, where it names one.
     void pointed_by(Subject& subject, const Request& request);
     void undo_request(const Request& request, Answer& answer);
@@ -390,12 +419,15 @@ private:
     };
     Sending                      sending_;
     std::string                  seal_;               // the request under way's signature, kept with its facts
+    std::optional<Asker>         through_;            // the connection's own, while it asks in another's name
     std::shared_ptr<Doing>       doing_;              // the act under way, if the request is one
     bool                         inner_ = false;      // sending a request for one under way: part of its act, none of its own
     std::shared_ptr<void>        follows_;            // this session's following of the book of acts
     std::shared_ptr<Pending>     open_;               // the transaction under way, if one
     // The transaction under way where it is the asker's own.
     [[nodiscard]] std::shared_ptr<Pending> mine() const;
+    // `undo` and `redo` while it is under way: said, with the two ways out.
+    [[nodiscard]] bool refused_inside_transaction(std::string_view asked, Answer& answer) const;
     // `begin`, `commit`, `discard`; `approvals`, `approve`.
     void transaction_request(const Request& request, Answer& answer);
     void end_transaction(Pending& pending, bool discard, Answer& answer) const;

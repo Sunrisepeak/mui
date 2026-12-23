@@ -566,6 +566,20 @@ void actor_asked(const Probe& probe, Check& check) {
     check.that(ask(session, R"({"op":"begin","actor":"agent:contract-cts-named"})").exit == 0, "a transaction is begun by who asks");
     check.equal(ask(session, R"({"op":"commit"})").code, std::string(openas::error_code::not_found), "another does not end it");
     check.that(ask(session, R"({"op":"discard","actor":"agent:contract-cts-named"})").exit == 0, "its own does");
+    // A name never raises: over a connection held to observing, a change asked in another's name does not run.
+    if (!subject->capabilities().control || probe.change.empty()) return;
+    const auto held = probe.make();
+    const auto* changing = entry_of(*held, operation_of(probe.change));
+    if (!changing || changing->operation.effect == openas::Effect::read) return;
+    const auto levels = std::make_shared<meng::agent::control::Levels>();
+    levels->agents.emplace(std::format("agent:{}", actor_id), meng::agent::control::Level::observe);
+    SubjectSession narrowed({held.get()}, {.access = std::make_shared<meng::agent::control::Access>(meng::agent::control::Policy{}),
+                                           .actor = {openas::Kind::agent, std::string(actor_id), {}},
+                                           .levels = levels});
+    const std::uint64_t before = held->state_hash();
+    const Answered raised = ask(narrowed, std::format(R"({{"actor":"agent:contract-cts-named",{})", std::string_view(probe.change).substr(probe.change.find('{') + 1)));
+    check.equal(raised.code, std::string(openas::error_code::refused), "a name never raises: what this connection may not do is refused under another's name");
+    check.equal(hex(held->state_hash()), hex(before), "and nothing ran");
 }
 
 // The eight properties and the norms over them (D-186: 9 it guides itself, 10 every error carries a way out, 11 what was asked is a fact, 12 found by intent), as cases.

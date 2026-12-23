@@ -28,7 +28,7 @@ expect(contract::unsupported(game.capabilities()) == std::vector<std::string>{"a
 | 3 | Deterministic | `agent.time.replays` | time | The same requests on two: the same answers and the same hash after each |
 | 4 | Output traced to its source | `agent.source.chain` | provenance | From something it put out, a chain that is not empty |
 | 5 | The actor in the model | `agent.actor.recorded` | control, causes | The record of a change names the session's actor |
-| 5 | | `agent.actor.asked` | — | A request's `actor` is who asks: what it selects is that one's, and a transaction it begins is its own to end; a person named over an agent's session is `refused` with a way on, nothing said as them |
+| 5 | | `agent.actor.asked` | — | A request's `actor` is who asks: what it selects is that one's, and a transaction it begins is its own to end; a person named over an agent's session is `refused` with a way on, nothing said as them; with control, a change asked in another's name over a connection held to observing is `refused` and does not run |
 | 6 | Authority at the core | `agent.authority.first` | — | A request the policy refuses is answered `refused`, with no data, and did not run (the hash); allowed, the same request runs |
 | 7 | Observation made for an agent | `agent.read.pure` | observation | A reading is declared a read, leaves the hash, and repeats |
 | 7 | | `agent.observe.budget` | observation, budget | Asked within a budget, the answer is within it |

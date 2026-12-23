@@ -6,6 +6,7 @@ import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
 import meng.agent;
+import mlibs.i18n;
 import mlibs.json;
 import mlibs.testing;
 import openas;
@@ -237,6 +238,26 @@ static UTest cases{"mstudio.part_designer", [] {
         expect(window.headless.text("workbench.told") == "5 others went with it") << window.headless.text("workbench.told");
         expect(window.undo());
         expect(read(project.document) == before) << "byte for byte";
+    };
+
+    "the designer in Chinese, the language changed while it is open, and back; the picture kept"_test = [] {
+        const Project project("language");
+        Window window(project);
+        expect(fatal(window.choose("hole-")));
+        const auto speak = [&](std::string_view language) {
+            omui::languages().request({*mlibs::i18n::Locale::parse(language)});
+            window.headless.settle();
+        };
+        const std::string hole = window.get("face.shown", "text").substr(0, window.get("face.shown", "text").find(' '));
+        speak("zh-Hans");
+        expect(eq(window.get("shown/title", "text"), std::format("plate · 厚 6 mm · {}", hole)));
+        expect(eq(window.get("face.shown", "text"), std::format("{} · 半径 4 mm", hole)));
+        expect(eq(window.get("parameters.title", "text"), std::string("参数")));
+        expect(window.get("dimension.name", "text").starts_with("半径")) << window.get("dimension.name", "text");
+        const std::filesystem::path picture = mlibs::testing::scratch_dir("mstudio-part-designer-picture") / "designer-zh.png";
+        expect(window.headless.save_png(picture).has_value());
+        speak("en");
+        expect(eq(window.get("parameters.title", "text"), std::string("Parameters"))) << "and back";
     };
 
     "`mstudio plugin check` passes on the designer as it is in the repository"_test = [] {

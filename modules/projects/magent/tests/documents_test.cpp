@@ -327,6 +327,29 @@ UTest cases{"meng.agent.documents", [] {
         expect(folder.names() == std::vector<std::string>{"b.txt"}) << "a version's state is its own";
     };
 
+    "a project's declared files are in its data/ too: read from both places, each written where it is, a new one there"_test = [] {
+        const auto directory = fresh("project");
+        documents::Writes writes;
+        documents::Folder folder{.directory = directory, .holds = [](std::string_view name) { return name.ends_with(".txt"); }};
+        std::filesystem::create_directories(directory / "data" / "below");
+        write(directory / "data" / "a.txt", "in data");
+        expect(folder.names().empty() && folder.file("a.txt") == directory / "a.txt") << "a directory that is no project: its own files alone";
+        write(directory / "mcpp.toml", "[package]\nname = \"p\"\n");
+        write(directory / "b.txt", "its own"), write(directory / "data" / "b.txt", "hidden by the directory's"), write(directory / "data" / "below" / "c.txt", "below");
+        for (const bool behind : {false, true}) {
+            folder.writes = behind ? &writes : nullptr;
+            expect(folder.texts() == std::map<std::string, std::string>{{"a.txt", "in data"}, {"b.txt", "its own"}}) << behind;
+            expect(folder.put("a.txt", "again").has_value() && folder.put("b.txt", "again").has_value() && folder.put("new.txt", "new").has_value());
+            expect(folder.text("a.txt") == std::optional<std::string>("again") && folder.file("new.txt") == directory / "data" / "new.txt");
+            writes.flush();
+            expect(read(directory / "data" / "a.txt") == "again" && read(directory / "b.txt") == "again" && read(directory / "data" / "new.txt") == "new") << behind;
+            const auto applied = folder.apply({{"a.txt", "in data"}, {"b.txt", "its own"}});
+            expect(applied && *applied == R"({"changed":["a.txt","b.txt"],"removed":["new.txt"]})") << applied.value_or(applied ? "" : applied.error());
+            writes.flush();
+            expect(!std::filesystem::exists(directory / "data" / "new.txt") && read(directory / "data" / "b.txt") == "hidden by the directory's");
+        }
+    };
+
     "what was made of a text is kept while it is the same; a file's hash while the file is"_test = [] {
         documents::Kept<int> kept;
         expect(!kept.find("a", "text") && !kept.has("a"));

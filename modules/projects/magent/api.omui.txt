@@ -220,6 +220,7 @@ namespace meng::agent::documents {
     Writes* writes = nullptr;
     std::optional<std::map<std::string, std::string>> fixed = {…};
     [[nodiscard]] bool takes(std::string_view name) const;
+    [[nodiscard]] std::filesystem::path file(std::string_view name) const;
     [[nodiscard]] std::vector<std::string> names() const;
     [[nodiscard]] std::map<std::string, std::string> texts() const;
     [[nodiscard]] std::optional<std::string> text(std::string_view name) const;

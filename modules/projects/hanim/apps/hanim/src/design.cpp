@@ -680,7 +680,7 @@ std::expected<std::filesystem::path, std::string> Documents::file_of(std::string
     if (held_->directory.empty()) return mcpplibs::os::fs::from_utf8(file);
     if (!file.ends_with(suffix) || file.contains('/') || file.contains('\\') || file.starts_with('.'))
         return std::unexpected(std::format("`{}` is no document of this directory: a <name>{} there", file, suffix));
-    return held_->directory / mcpplibs::os::fs::from_utf8(file);
+    return held_->sources ? held_->sources->file(file) : held_->directory / mcpplibs::os::fs::from_utf8(file);
 }
 
 std::expected<std::vector<DesignNode>, std::string> Documents::children(std::string_view address) {
@@ -1694,7 +1694,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
             answer.fail(openas::error_code::invalid_argument, std::format("{} would not read: {}", file, problems));
             return false;
         }
-        document->directory = path.parent_path();
+        document->directory = held_->directory.empty() ? mlibs::xdef::base_of(path) : held_->directory;
         auto opened = Studio::open(*document);
         if (!opened) {
             answer.fail(openas::error_code::invalid_argument, std::format("{} would not open: {}", file, to_text(opened.error())));
@@ -1708,8 +1708,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
                     answer.fail(openas::error_code::failed, settled.error());
                     return false;
                 }
-            const bool behind = !held_->directory.empty() && path.parent_path() == held_->directory;
-            if (auto written = agent::documents::write_through(behind ? held_->project->writes() : nullptr, path, text); !written) {
+            if (auto written = agent::documents::write_through(held_->directory.empty() ? nullptr : held_->project->writes(), path, text); !written) {
                 answer.fail(openas::error_code::failed, std::format("{}: {}", file, written.error()));
                 return false;
             }
@@ -1717,7 +1716,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
         }
         stage.reset();
         // The studio opened to check the edit is the one shown next: a document of this directory is not opened twice.
-        if (!held_->directory.empty() && path.parent_path() == held_->directory)
+        if (!held_->directory.empty())
             held_->opened->keep(mcpplibs::os::fs::utf8(path.filename()), text, std::move(*opened));
         held_->touch();
         return true;

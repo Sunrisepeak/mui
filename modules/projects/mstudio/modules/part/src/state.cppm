@@ -2,6 +2,7 @@
 module mstudio.part:state;
 
 import std;
+import meng.agent.documents;
 import mlibs.shape;
 import :document;
 
@@ -10,7 +11,7 @@ namespace mstudio::part {
 namespace shape = mlibs::shape;
 
 struct Loaded {
-    std::string                  name, file;  // `file` from the project, '/' between
+    std::string                  name, file;  // `file` its file's name
     std::string                  text;
     std::optional<shape::Steps>  steps;       // none: the file does not read
     std::string                  wrong;       // why not, each problem a line
@@ -46,8 +47,8 @@ struct Loaded {
 }
 
 struct Files {
-    std::filesystem::path         project;  // empty: the files are those given (`version`)
-    std::map<std::string, Loaded> parts;    // by name
+    meng::agent::documents::Folder folder;
+    std::map<std::string, Loaded>  parts;  // by name
 };
 
 }  // namespace mstudio::part

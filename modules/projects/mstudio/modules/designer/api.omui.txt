@@ -84,7 +84,7 @@ namespace mstudio::designer {
 == mstudio.designer:view_sources
 namespace mstudio::designer {
   class ViewSources final : public meng::agent::Sources {
-    explicit ViewSources(std::filesystem::path directory) : directory_(std::move(directory));
+    explicit ViewSources(std::filesystem::path directory);
     [[nodiscard]] std::map<std::string, std::string> texts() override;
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
     [[nodiscard]] std::string state() override;

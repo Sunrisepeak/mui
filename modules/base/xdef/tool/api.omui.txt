@@ -27,6 +27,7 @@ namespace mlibs::xdef {
   };
   [[nodiscard]] std::expected<Content, std::string> content(std::string_view address, std::span<const mlibs::ts::NamedModule> built_in = {…});
   [[nodiscard]] std::filesystem::path project_of(const std::filesystem::path& file);
+  [[nodiscard]] std::filesystem::path base_of(const std::filesystem::path& file);
   struct Made {
     std::filesystem::path root;
     std::vector<std::filesystem::path> entries;

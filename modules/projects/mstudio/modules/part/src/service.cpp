@@ -27,8 +27,8 @@ using meng::agent::Request;
 using mlibs::math::Vec2d;
 
 constexpr std::array<std::string_view, 4> kind_names{"point", "line", "arc", "circle"};
-// Where a project keeps what it declares and what is made of it (D-422).
-constexpr std::string_view data_directory = "data/", made_directory = "out/";
+// Where a project keeps what is made of it (D-422).
+constexpr std::string_view made_directory = "out/";
 
 void wrong(Answer& answer, std::string_view text) { answer.fail(openas::error_code::invalid_argument, text); }
 void absent(Answer& answer, std::string_view text) { answer.fail(openas::error_code::not_found, text); }
@@ -46,47 +46,17 @@ bool word(std::string_view name) {
     return !name.empty() && std::ranges::all_of(name, [](char each) { return std::isalnum(static_cast<unsigned char>(each)) || each == '-' || each == '_'; });
 }
 
-// A directory a part is not looked for in: the program's own, what a build made, what was written out.
-bool passed_over(const std::filesystem::path& directory) {
-    const std::string name = fs::utf8(directory.filename());
-    return name.starts_with(".") || name == "target" || name == "out" || name == "node_modules";
-}
+std::string part_of_file(std::string_view file) { return std::string(file.substr(0, file.size() - file_suffix.size())); }
+std::string file_of_part(std::string_view name) { return std::string(name) + std::string(file_suffix); }
 
-// The project's part files: their paths from it, '/' between.
-std::map<std::string, std::string> files_of(const std::filesystem::path& project) {
-    std::map<std::string, std::string> out;
-    std::error_code error;
-    std::filesystem::recursive_directory_iterator entry(project, std::filesystem::directory_options::skip_permission_denied, error), end;
-    for (; !error && entry != end; entry.increment(error)) {
-        if (entry->is_directory(error)) {
-            if (passed_over(entry->path())) entry.disable_recursion_pending();
-            continue;
-        }
-        const std::string file = fs::utf8(entry->path().filename());
-        if (!file.ends_with(file_suffix) || file.size() == file_suffix.size()) continue;
-        const auto text = fs::read(entry->path());
-        if (!text) continue;
-        std::string relative = fs::utf8(entry->path().lexically_relative(project));
-        std::ranges::replace(relative, '\\', '/');
-        out.emplace(std::move(relative), *text);
-    }
-    return out;
-}
-std::string part_of_file(std::string_view file) {
-    const std::size_t slash = file.rfind('/');
-    const std::string_view name = slash == std::string_view::npos ? file : file.substr(slash + 1);
-    return std::string(name.substr(0, name.size() - file_suffix.size()));
-}
-// The parts the files are: of two of one name, the first by path.
+// The parts the files are, those of the same text kept as they were read before.
 std::map<std::string, Loaded> parts_of(const std::map<std::string, std::string>& files, std::map<std::string, Loaded>* before) {
     std::map<std::string, Loaded> out;
     for (const auto& [file, text] : files) {
-        const std::string name = part_of_file(file);
-        if (out.contains(name)) continue;
+        std::string name = part_of_file(file);
         if (before)
-            if (const auto known = before->find(name); known != before->end() && known->second.file == file && known->second.text == text) {
-                out.emplace(name, std::move(known->second));
-                before->erase(known);
+            if (auto known = before->extract(name); known && known.mapped().text == text) {
+                out.insert(std::move(known));
                 continue;
             }
         out.emplace(name, loaded(name, file, text));
@@ -95,9 +65,8 @@ std::map<std::string, Loaded> parts_of(const std::map<std::string, std::string>&
 }
 
 void refresh(Files& state) {
-    if (state.project.empty()) return;
     std::map<std::string, Loaded> before = std::move(state.parts);
-    state.parts = parts_of(files_of(state.project), &before);
+    state.parts = parts_of(state.folder.texts(), &before);
 }
 
 std::expected<void, std::string> write_file(const std::filesystem::path& path, std::string_view text) {
@@ -328,10 +297,10 @@ void commit(Files& state, std::string name, shape::Steps next, Answer& answer, c
         if (!answered) return unsolved(answer, name, at + 1, answered.error());
         if (!drawn || apart(drawn->sketch, answered->sketch) > 1e-6 * size_of(answered->sketch)) placed(*sketch, answered->sketch);
     }
-    const std::string text = write_part(next), file = before ? before->file : std::format("{}{}{}", data_directory, name, file_suffix);
+    const std::string text = write_part(next), file = file_of_part(name);
     // What is written reads again: a name a part cannot have is refused here, before the file.
     if (const auto read = read_part(text, file); !read) return wrong(answer, told(read.error()));
-    if (const auto written = write_file(state.project / fs::from_utf8(file), text); !written) return answer.fail(openas::error_code::failed, written.error());
+    if (const auto written = state.folder.put(file, text); !written) return answer.fail(openas::error_code::failed, written.error());
     const Json undo = put_back(name, before ? Json(before->text) : Json(), text);
     refresh(state);
     Json out = summary(state.parts.at(name));
@@ -790,7 +759,7 @@ void remove(Files& state, const Request& request, Answer& answer, const Change& 
     std::vector<std::string> words;
     for (const auto each : std::views::split(at, '/')) words.emplace_back(each.begin(), each.end());
     if (words.size() == 2 && at.starts_with(made_directory)) {
-        const std::filesystem::path file = state.project / fs::from_utf8(at);
+        const std::filesystem::path file = state.folder.directory / fs::from_utf8(at);
         std::error_code error;
         if (!meng::agent::documents::below(at) || !std::filesystem::is_regular_file(file, error)) return absent(answer, std::format("there is no file `{}`", at));
         if (!std::filesystem::remove(file, error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", at, error.message()));
@@ -803,7 +772,7 @@ void remove(Files& state, const Request& request, Answer& answer, const Change& 
     if (words.size() == 1) {
         const Json undo = put_back(part.name, part.text, nullptr);
         std::error_code error;
-        if (!std::filesystem::remove(state.project / fs::from_utf8(part.file), error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", part.file, error.message()));
+        if (!std::filesystem::remove(state.folder.file(part.file), error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", part.file, error.message()));
         answer.changed(part.name, {}, "remove");
         answer.undo(undo.dump());
         refresh(state);
@@ -912,13 +881,13 @@ void exported(Files& state, const Request& request, Answer& answer) {
     std::string name = std::format("{}.{}", part->name, format);
     for (int count = 2;; ++count) {
         std::error_code error;
-        const std::filesystem::path file = state.project / fs::from_utf8(made_directory) / fs::from_utf8(name);
+        const std::filesystem::path file = state.folder.directory / fs::from_utf8(made_directory) / fs::from_utf8(name);
         if (!std::filesystem::exists(file, error)) break;
         if (const auto there = fs::read(file); there && *there == bytes) return done(answer, {{"file", std::string(made_directory) + name}, {"bytes", bytes.size()}, {"unchanged", true}});
         name = std::format("{}-{}.{}", part->name, count, format);
     }
     const std::string file = std::string(made_directory) + name;
-    if (const auto written = write_file(state.project / fs::from_utf8(file), bytes); !written) return answer.fail(openas::error_code::failed, written.error());
+    if (const auto written = write_file(state.folder.directory / fs::from_utf8(file), bytes); !written) return answer.fail(openas::error_code::failed, written.error());
     const Json undo{{"op", "part.remove"}, {"at", file}};
     answer.changed(file, {}, "insert");
     answer.undo(undo.dump());
@@ -930,7 +899,7 @@ void put(Files& state, const Request& request, Answer& answer) {
     if (!word(name)) return wrong(answer, "`part` is a name of letters, digits, `-` and `_`");
     const auto found = state.parts.find(name);
     const bool there = found != state.parts.end();
-    const std::string file = there ? found->second.file : std::format("{}{}{}", data_directory, name, file_suffix);
+    const std::string file = file_of_part(name);
     const Json now = there ? Json(found->second.text) : Json();
     const auto document = request["document"], was = request["was"];
     if (!document || (!document.is_null() && !document.text())) return wrong(answer, "`document` is a part@1 file's text, or null");
@@ -952,14 +921,14 @@ void put(Files& state, const Request& request, Answer& answer) {
     if (!text) {
         if (!there) return done(answer, {{"part", name}});
         std::error_code error;
-        if (!std::filesystem::remove(state.project / fs::from_utf8(file), error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", file, error.message()));
+        if (!std::filesystem::remove(state.folder.file(file), error)) return answer.fail(openas::error_code::failed, std::format("{}: {}", file, error.message()));
     } else {
         const auto read = read_part(*text, file);
         if (!read) return wrong(answer, told(read.error()));
         for (std::size_t at = 0; at < read->steps.size(); ++at)
             if (const auto* sketch = std::get_if<shape::Sketch>(&read->steps[at].drawn))
                 if (const auto solved = shape::solve(dimensioned(*read, *sketch)); !solved) return unsolved(answer, name, at + 1, solved.error());
-        if (const auto written = write_file(state.project / fs::from_utf8(file), *text); !written) return answer.fail(openas::error_code::failed, written.error());
+        if (const auto written = state.folder.put(file, *text); !written) return answer.fail(openas::error_code::failed, written.error());
     }
     const Json undo = put_back(name, now, text ? Json(*text) : Json());
     refresh(state);
@@ -972,8 +941,10 @@ void put(Files& state, const Request& request, Answer& answer) {
 
 }  // namespace
 
-Parts::Parts(std::filesystem::path project) : state_(std::make_unique<Files>()) {
-    state_->project = std::move(project);
+Parts::Parts(std::filesystem::path project)
+    : state_(std::make_unique<Files>(Files{.folder = {.directory = meng::agent::documents::directory_of(std::move(project)),
+                                                      .holds = [](std::string_view file) { return file.ends_with(file_suffix) && file.size() > file_suffix.size(); }},
+                                           .parts = {}})) {
     refresh(*state_);
 }
 Parts::Parts(std::unique_ptr<Files> state) : state_(std::move(state)) {}
@@ -1046,27 +1017,13 @@ std::map<std::string, std::string> Parts::texts() {
 }
 
 std::expected<std::string, std::string> Parts::apply(const std::map<std::string, std::string>& texts, Reason) {
-    refresh(*state_);
     for (const auto& [file, text] : texts) {
-        if (!file.ends_with(file_suffix) || !meng::agent::documents::below(file)) return std::unexpected(std::format("`{}` is no part's file", file));
+        if (!state_->folder.takes(file)) return std::unexpected(std::format("`{}` is no part's file (<name>{})", file, file_suffix));
         if (const auto read = read_part(text, file); !read) return std::unexpected(told(read.error()));
     }
-    const std::map<std::string, std::string> now = this->texts();
-    Json changed = Json::array();
-    for (const auto& [file, text] : texts) {
-        const auto there = now.find(file);
-        if (there != now.end() && there->second == text) continue;
-        if (const auto written = write_file(state_->project / fs::from_utf8(file), text); !written) return std::unexpected(written.error());
-        changed.push_back(file);
-    }
-    for (const auto& [file, text] : now)
-        if (!texts.contains(file)) {
-            std::error_code error;
-            if (!std::filesystem::remove(state_->project / fs::from_utf8(file), error) && error) return std::unexpected(std::format("{}: {}", file, error.message()));
-            changed.push_back(file);
-        }
+    auto out = state_->folder.apply(texts);
     refresh(*state_);
-    return Json{{"changed", std::move(changed)}}.dump();
+    return out;
 }
 
 std::string Parts::state() { return std::format("{:016x}", state_hash()); }
@@ -1074,11 +1031,12 @@ std::string Parts::state() { return std::format("{:016x}", state_hash()); }
 std::expected<std::unique_ptr<meng::agent::Design>, std::string> Parts::version(const std::map<std::string, std::string>& given) {
     std::map<std::string, std::string> files = texts();
     for (const auto& [file, text] : given) {
-        if (!file.ends_with(file_suffix)) return std::unexpected(std::format("`{}` is no part's file", file));
+        if (!state_->folder.takes(file)) return std::unexpected(std::format("`{}` is no part's file (<name>{})", file, file_suffix));
         if (text.empty()) files.erase(file);
         else files[file] = text;
     }
     auto state = std::make_unique<Files>();
+    state->folder = {.directory = {}, .holds = state_->folder.holds, .fixed = files};
     state->parts = parts_of(files, nullptr);
     for (const auto& [name, part] : state->parts)
         if (!part.steps) return std::unexpected(part.wrong);

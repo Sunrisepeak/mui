@@ -51,6 +51,7 @@ std::filesystem::path project() {
     const std::filesystem::path out = root / std::format("project-{}", made++);
     std::filesystem::remove_all(out);
     std::filesystem::create_directories(out);
+    std::ofstream(out / "mcpp.toml") << "[package]\nname = \"parts\"\nversion = \"0.1.0\"\n";
     return out;
 }
 std::string read_file(const std::filesystem::path& file) {
@@ -176,7 +177,7 @@ static UTest cases{"mstudio.part service", [] {
         agent::SubjectSession session({&parts});
         plate(session);
         const std::string before = read_file(directory / "data" / "plate.part.xdef.json");
-        for (const std::string_view file : {"/tmp/away.part.xdef.json", "../away.part.xdef.json", "C:\\away.part.xdef.json", "data/../../away.part.xdef.json", "data//plate.part.xdef.json"})
+        for (const std::string_view file : {"/tmp/away.part.xdef.json", "../away.part.xdef.json", "C:\\away.part.xdef.json", "data/plate.part.xdef.json", ".."})
             expect(!parts.apply({{std::string(file), before}}, {}).has_value()) << file;
         for (const std::string_view at : {R"(out/..)", R"(out/C:\\\\x)", R"(out/)"}) expect(ask(session, std::format(R"({{"op":"part.remove","at":"{}"}})", at)).error == "not-found") << at;
         // A name with a `/` in raw elements, a corner's list of the wrong kind: refused before the file.

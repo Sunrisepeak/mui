@@ -50,6 +50,13 @@ std::expected<std::string, mlibs::ts::TsFailure> snapshot(const std::filesystem:
     return data->snapshot();
 }
 
+std::filesystem::path base_of(const std::filesystem::path& file) {
+    const std::filesystem::path in = file.parent_path().lexically_normal();
+    std::error_code error;
+    if (in.filename() != "data" || !std::filesystem::is_regular_file(in / ".." / "mcpp.toml", error)) return file.parent_path();
+    return in.has_parent_path() ? in.parent_path() : std::filesystem::path(".");
+}
+
 std::filesystem::path project_of(const std::filesystem::path& file) {
     std::error_code error;
     const auto own = std::filesystem::absolute(file, error).lexically_normal().parent_path();
@@ -86,12 +93,12 @@ std::expected<Content, std::string> content(std::string_view written, std::span<
     if (!name.ends_with(".ts")) {
         auto text = mcpplibs::os::fs::read(address.file);
         if (!text) return std::unexpected(std::format("{}: {}", written, text.error().message()));
-        return Content{{.kind = {}, .json = std::move(*text), .format = {}}, address.file.parent_path()};
+        return Content{{.kind = {}, .json = std::move(*text), .format = {}}, base_of(address.file)};
     }
     auto modules = modules_for(address.file, built_in);
     if (!modules) return std::unexpected(modules.error());
-    // A data module's paths are from its own directory, as its snapshot's beside it are.
-    const auto base = parse_name(name) ? address.file.parent_path() : project_of(address.file);
+    // A data module's paths start where its snapshot's beside it do.
+    const auto base = parse_name(name) ? base_of(address.file) : project_of(address.file);
     auto data = mlibs::ts::evaluate(address.file, {.root = project_of(address.file), .modules = std::move(*modules), .exported = address.exported});
     if (!data) return std::unexpected(data.error().text());
     return Content{std::move(*data), base};

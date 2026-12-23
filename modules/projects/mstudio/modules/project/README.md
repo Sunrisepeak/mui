@@ -24,6 +24,16 @@ program saves in the project is read at the window's next frame.
 | `mstudio.project.behaviors` (`behaviors`) | `behaviors()` | `behavior` |
 | `mstudio.project.assets` (`assets`) | `project_assets()` | `asset` |
 | `mstudio.project.vector` (`vector`) | `vector_operations()` | `vector` |
+| `mstudio.project.works` (`works`) | `works(processes)` | `work` |
+
+**The work on record** ([operations](work.ops.xdef.ts)). The subject `work` reads the project's records
+(`.mstudio/work/*.requests.jsonl`) and lists (`*.requests.xdef.ts`): the record, its participants, their acts in order,
+with what, where, from what to what, why and how each ended; nothing is run. `work.cut` makes a first cut of a record,
+a timeline in the project; `work.act` hides one act of it or says how it moves (a table beside the cut), one undo for
+both files; `work.film` is a job (`work.job`, `work.cancel`); `work::pictures` draws a cut's moment for a timeline
+editor. Records are read by the library; the work is played by a process the program names (`mstudio open` starts
+`mstudio serve`), never by the window. A window designs one subject, the first domain's that has a structure: `work`'s
+where it is that domain.
 
 The feature `designers` carries the workbench's own script plugins ([modules/plugins](../plugins)) in the program;
 `mstudio::designers(cache)` lays them in a directory once, `Opening::carried` enables them. A plugin of the same name

@@ -97,6 +97,8 @@ struct WebmReading {
     bool         sound = true;
 };
 [[nodiscard]] std::expected<DecodedWebm, std::string> decode_webm(std::span<const std::byte> file, const WebmReading& reading = {});
+// A recording to lay under a film (soundtrack's SoundReader): a WAV, or the sound of a WebM (Opus).
+[[nodiscard]] std::expected<Heard, std::string> read_sound(const std::filesystem::path& file);
 // What a file says of itself, nothing decoded: its size, its codecs, its length, its sound's rate and channels, and
 // how many pictures it holds.
 struct WebmFacts {

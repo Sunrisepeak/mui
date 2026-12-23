@@ -108,6 +108,23 @@ UTest cases{"mrender.film", [] {
         expect(level(still, 24, 20) == 0 && level(bright, 24, 20) > 20);
     };
 
+    "a plane is lit by the lamps that give it most, where there are more than it takes"_test = [] {
+        film::Film film;
+        mrender::DisplayList list;
+        list.fill_rect({0, 0, width, height}, mrender::Color{0.5f, 0.5f, 0.5f, 1});
+        const std::array<film::Plane, 1> page{{{.list = &list}}};
+        std::vector<film::Lamp> bright, all;
+        for (int index = 0; index < 70; ++index) {
+            const film::Lamp lamp{.at = {static_cast<float>(2 * index), 60}, .reach = 20, .colour = index % 12 == 5 ? math::Vec3{0.01f, 0.01f, 0.01f} : math::Vec3{1, 0.5f, 0.2f}};
+            all.push_back(lamp);
+            if (index % 12 != 5) bright.push_back(lamp);
+        }
+        expect(eq(bright.size(), std::size_t{64}));
+        const auto lit = [&](std::span<const film::Lamp> lamps) { return developed(film, film::Instant{.options = {.background = {0, 0, 0}}, .planes = page, .lamps = lamps}); };
+        expect(lit(all).hash() == lit(bright).hash());
+        expect(lit(all).hash() != lit(std::span(bright).first(40)).hash());
+    };
+
     "a lamp's light in the air is brightest at its middle, gone at its reach, and in front of the world"_test = [] {
         const Room room;
         film::Film film;

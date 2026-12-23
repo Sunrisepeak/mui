@@ -47,7 +47,7 @@
 ### 4.1 窗口
 
 ```
-┌ 工程名 · 正在看的文档                 参与者 ● ● ●   ⌘K ┐  36
+┌ 工程名 · 正在看的文档  ↶ ↷            参与者 ● ● ●   ⌘K ┐  36
 ├ 大纲 ────┬ 预览 · walk ────────────────┬ 属性 ─────────┤  区域头 26
 │ ▾ walk   │                             │ 位置  0  0  −3 │  行 24
 │   ▾ world│           画面              │ 颜色  ■ ff8a3d │
@@ -59,6 +59,7 @@
   Agent 等级 · 等人回答 1        离开 12 分钟，37 处改动 ▶ 补看      已保存   停止 24
 ```
 
+- 工程名之后的两个箭头撤销、重做本人的上一步，悬停说出改的是什么；没有可撤销的就停用。不用键盘也能找到。
 - 文字 12 与 13 点，行高 24；内容用正文色，种类与次要信息用弱色，强调色只给选中与焦点。
 - 分隔处拖动即改布局，放手时发一次 `workbench.area.resize`，只动它两边的区域，其余不变。
 - 一个区域可以占满窗口再恢复（`workbench.area.maximize`）；别的区域原样保留。
@@ -112,3 +113,18 @@
 3. 1920×1080 下大纲可见 38 行以上；窗口空闲不重画；五千个节点的大纲滚动一帧不超过 2 ms。
 4. 深浅两套、中英两种文字、100% 与 200% 缩放的图像各存一张，逐张看过；与 Blender、After Effects、Rive 的同类画面并排比较，逐项写明领先、持平或落后。
 5. 补看：离开期间 200 个动作，按下后 1 秒内出现第一格。
+
+## 7. 对照：人与 Agent 在一个窗口里（2026-12-23）
+
+取自各产品的公开说明；没有写明的不作推断。画面的对照在 §6 第 4 条测完后补。
+
+| 能力 | Meng Studio | Figma | After Effects 27.0 | Blender | Rive |
+|---|---|---|---|---|---|
+| Agent 怎么进入 | 任何 Agent 经端点以自己的身份进入正开着的窗口；命令行与 MCP 是同一份目录 | 画布内的 Agent，[2026-05 起测试](https://techcrunch.com/2026/05/20/figma-adds-an-ai-assistant-to-its-collaborative-canvas/)；外部工具经 [MCP 写入](https://www.idlen.io/news/figma-canvas-agents-mcp-server-skills-claude-codex-cursor/) | 内置助手，[2026-11 正式发布](https://community.adobe.com/announcements-527/after-effects-27-0-is-here-ai-assistant-3d-materials-and-what-to-try-first-1653289)；外部 Agent 的接入为[预览](https://voyager.so/blog/after-effects-mcp) | Blender Lab 的 [MCP 服务](https://getkeyframes.com/blogs/guides/video-editing-mcp-servers) | 内置 [Agent](https://rive.app/blog/free-rive-ai-agent)；[MCP](https://community.rive.app/c/announcements/rive-x-mcp-connect-rive-to-ai-tools)；命令行预览 |
+| 几个 Agent 同时工作 | 各占用要改的一处，互不覆盖；被占用时说明是谁、多久 | [一个文件里几个对话同时进行](https://itwire.com/business-it-news/business-software/figma-introduces-an-agent-directly-on-its-multiplayer-canvas-optimized-for-design-workflows-and-connected-to-the-right-context) | 未写明 | 未写明 | 未写明 |
+| 撤销 | 各人撤销各人的；别人之后改过则拒绝并说明 | [Agent 的修改可以撤销](https://help.figma.com/hc/en-us/articles/37998629035799-Work-with-the-Figma-agent-in-design-files)；[错过按钮之后靠版本历史](https://forum.figma.com/ask-the-community-7/does-figma-ai-agent-support-undo-55401) | 未写明 | 未写明 | 未写明 |
+| 看得出在做什么 | 指针、占用、改动处的动效，每种动作一种，由数据决定 | 未写明修改怎样显示 | 未写明 | 未写明 | 未写明 |
+| 离开之后 | 状态栏说出多久、几处；由记录剪成几秒，在窗口里放 | 版本历史 | — | — | — |
+| 工作过程 | 每个请求连同时刻与起点在记录里，可回放、剪辑、成片 | — | — | — | — |
+
+**落后之处。** 这几个产品有多年积累的界面：行内改名、成熟的曲线与图层操作、大量现成素材。工作台的行内改名未做，曲线编辑器只有基本操作。

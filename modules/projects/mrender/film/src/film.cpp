@@ -6,6 +6,23 @@ import mlibs.math;
 import :passes;
 
 namespace mrender::film {
+namespace {
+
+// The lamps a plane is lit by, in their order: of more than it can be, those that give the most light the farthest.
+std::span<const Lamp> strongest(std::span<const Lamp> lamps, std::vector<Lamp>& kept) {
+    if (lamps.size() <= most_lamps) return lamps;
+    const auto gives = [&](std::size_t which) { return lamps[which].reach * lamps[which].reach * std::max({lamps[which].colour.x, lamps[which].colour.y, lamps[which].colour.z}); };
+    std::vector<std::size_t> order(lamps.size());
+    std::ranges::iota(order, std::size_t{0});
+    std::ranges::stable_sort(order, std::ranges::greater{}, gives);
+    order.resize(most_lamps);
+    std::ranges::sort(order);
+    kept.clear();
+    for (const std::size_t which : order) kept.push_back(lamps[which]);
+    return kept;
+}
+
+}  // namespace
 
 Film::Film() : passes_(reference()) {}
 Film::Film(std::unique_ptr<Passes> passes) noexcept : passes_(std::move(passes)) {}
@@ -33,9 +50,11 @@ Done Film::expose(const Instant& instant, float weight) {
         if (auto drawn = passes.points(instant); !drawn) return drawn;
     for (const Halo& halo : instant.halos)
         if (halo.reach > 0 && halo.share > 0) passes.halo(halo);
+    std::vector<Lamp> kept;
+    const std::span<const Lamp> lamps = strongest(instant.lamps, kept);
     for (const Plane& plane : instant.planes) {
         if (!plane.list || plane.list->empty()) continue;
-        if (auto laid = passes.plane(plane, instant.lamps); !laid) return laid;
+        if (auto laid = passes.plane(plane, lamps); !laid) return laid;
     }
     return {};
 }

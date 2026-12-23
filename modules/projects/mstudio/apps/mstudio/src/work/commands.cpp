@@ -118,7 +118,7 @@ std::expected<hanim::timeline::Direction, Wrong> rules_of(const agent::Arguments
     const auto snapshot = declared_snapshot(fs::absolute(path_of(*rules)), "direction");
     if (!snapshot) return std::unexpected(Wrong{to_text(snapshot.error()), 2});
     const auto read = hanim::timeline::read_direction(*snapshot, *rules);
-    if (!read) return std::unexpected(Wrong{std::format("{}: {}", *rules, mlibs::json::to_text(read.error().front())), 2});
+    if (!read) return std::unexpected(Wrong{std::format("{}: {}", *rules, to_text(read.error())), 2});
     return *read;
 }
 
@@ -146,7 +146,7 @@ std::expected<Given, Wrong> given(const agent::Arguments& arguments, bool whole,
         const auto snapshot = declared_snapshot(out.file, "timeline");
         if (!snapshot) return std::unexpected(Wrong{to_text(snapshot.error()), 2});
         auto read = hanim::timeline::read_timeline(*snapshot, *named);
-        if (!read) return std::unexpected(Wrong{std::format("{}: {}", *named, mlibs::json::to_text(read.error().front())), 2});
+        if (!read) return std::unexpected(Wrong{std::format("{}: {}", *named, to_text(read.error())), 2});
         cut = std::move(*read);
         const auto track = std::ranges::find(cut->tracks, "work", &hanim::timeline::Track::name);
         if (track == cut->tracks.end() || track->clips.empty() || track->clips.front().source.empty())
@@ -301,7 +301,7 @@ std::expected<std::vector<fs::path>, std::string> as_webm(work::Film& film, cons
             if (!text) return std::unexpected(text.error().message());
             return std::string(*text);
         });
-        if (!sound) return std::unexpected(std::format("its sound: {}", mlibs::json::to_text(sound.error().front())));
+        if (!sound) return std::unexpected(std::format("its sound: {}", to_text(sound.error())));
         track = std::move(*sound);
     }
     vid::Format format = description.format();

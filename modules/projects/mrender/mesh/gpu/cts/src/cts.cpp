@@ -1447,6 +1447,68 @@ Cases suite_of() {
         expect(lt(static_cast<double>(all.off), 0.005 * static_cast<double>(all.compared)));
         expect(lt(static_cast<double>(blocks.off), 0.005 * static_cast<double>(blocks.compared)));
     });
+    // a shutter's instants share a ball's places and the reflections' rays between them: eight of a room that stands still,
+    // added, are what one picture of it is; and the device draws an instant of eight as the reference does
+    add(suite, "mesh.instants", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        const auto level = [](float linear) {
+            const float held = std::clamp(linear, 0.0f, 1.0f);
+            return static_cast<std::uint8_t>(255 * (held <= 0.0031308f ? held * 12.92f : 1.055f * std::pow(held, 1.0f / 2.4f) - 0.055f) + 0.5f);
+        };
+        // The reference's light of `yard` under `options`, the mean of `pictures` of them.
+        const auto light_of = [](const Yard& yard, mesh::Options options, std::uint32_t pictures) {
+            scene::Extracted seen;
+            scene::extract(yard.world, yard.view(), seen);
+            mesh::Targets targets;
+            targets.resize(static_cast<int>(width), static_cast<int>(height));
+            mesh::Pass on_cpu;
+            std::vector<math::Vec3> sum(static_cast<std::size_t>(width) * height, math::Vec3{0, 0, 0});
+            for (std::uint32_t instant = 0; instant < pictures; ++instant) {
+                if (pictures > 1) options.instant = instant, options.instants = pictures;
+                on_cpu.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, yard.trees}, targets, as_device(options));
+                for (std::size_t pixel = 0; pixel < sum.size(); ++pixel) sum[pixel] = sum[pixel] + targets.light[pixel] * (1.0f / static_cast<float>(pictures));
+            }
+            return sum;
+        };
+        const auto compared = [&](std::string_view what, const Yard& yard, const mesh::Options& one, const mesh::Options& each) {
+            const std::vector<math::Vec3> alone = light_of(yard, one, 1), added = light_of(yard, each, 8);
+            mesh::Targets single;
+            single.resize(static_cast<int>(width), static_cast<int>(height));
+            std::vector<std::byte> shown(alone.size() * 4);
+            for (std::size_t pixel = 0; pixel < alone.size(); ++pixel) {
+                const std::array<float, 3> was{alone[pixel].x, alone[pixel].y, alone[pixel].z}, now{added[pixel].x, added[pixel].y, added[pixel].z};
+                for (std::size_t channel = 0; channel < 3; ++channel) single.colour[pixel * 4 + channel] = level(was[channel]), shown[pixel * 4 + channel] = std::byte{level(now[channel])};
+            }
+            const Apart all = apart(single, shown, false, 6);
+            const Blocks8 blocks = blocks_apart(single, shown);
+            std::println("{}: eight instants added against one picture: {} of {} pixels further than 6 levels, mean {:.3f}, worst {}; the furthest block of 8 {:.2f}", what, all.off, all.compared, all.mean, all.worst, blocks.worst);
+            expect(lt(all.mean, 1.0)) << what;
+            expect(blocks.worst <= 2.0) << what;
+        };
+        Yard yard;
+        for (const std::uint32_t light : {2u, 3u}) {
+            auto sized = *yard.world.find_light(light);
+            sized.radius = 0.35f;
+            expect(yard.world.set(sized).has_value());
+        }
+        compared("soft shadows", yard, {.shadows = true}, {.shadows = true});
+        // (One ray an instant: together the eight the one picture sends.)
+        const Yard wet(Yard::AtNight{});
+        compared("reflections", wet, {.shadows = false, .reflection_rays = 8}, {.shadows = false, .reflection_rays = 1});
+        const auto drawn = traced_both(*device, yard, {.shadows = true, .instant = 3, .instants = 8});
+        if (!drawn) return;
+        if (drawn->stats.untraced) {
+            std::println("the device's shaders walk no trees: the maps draw its shadows");
+            return;
+        }
+        const Apart all = apart(drawn->reference, drawn->device, false, 6);
+        const Blocks8 blocks = blocks_apart(drawn->reference, drawn->device);
+        std::println("an instant of eight on the device: {} of {} pixels further than 6 levels from the reference ({:.3f}%), mean {:.3f}, worst {}; the furthest block of 8 {:.2f}", all.off, all.compared,
+                     100.0 * static_cast<double>(all.off) / static_cast<double>(all.compared), all.mean, all.worst, blocks.worst);
+        expect(lt(static_cast<double>(all.off), 0.002 * static_cast<double>(all.compared)));
+        expect(lt(all.mean, 0.15));
+        expect(blocks.worst <= 2.0);
+    });
     // one pass that takes four looks, drawing one, then four, then one: each the reference's at as many; with shadows by
     // rays, where a pixel an outline crosses must still be worked out on the triangle (a box's foot on the floor)
     add(suite, "mesh.looks.turns", [](Rig& rig) {

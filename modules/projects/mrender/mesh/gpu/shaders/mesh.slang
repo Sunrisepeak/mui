@@ -134,6 +134,7 @@ struct Surface {
     float4 ball_places[8]; // the sixteen places of the square, two a row
     float4 lamp_draw[8];   // xy: what a ball's places are turned by; z: its radius (0: a point)
     float4 edges;          // the background's light at the picture's edges; w: 1 where it goes from one colour to that
+    float4 of_instants;    // x: how many pictures are added (1: this one alone); y: which this is, mod 16; z: the places each asks of a ball; w: which this is
 };
 [[vk::binding(0, 2)]] Sampler2D shadow_map : register(t0, space2) : register(s0, space2);
 [[vk::binding(1, 2)]] Sampler2D lamp_map : register(t1, space2) : register(s1, space2);

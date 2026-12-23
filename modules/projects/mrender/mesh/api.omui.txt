@@ -203,6 +203,7 @@ namespace mrender::mesh {
     float occlusion_reach = 4;
     std::uint64_t occlusion_seed = 1;
     std::uint64_t lamp_seed = 1;
+    std::uint32_t instant = 0, instants = 1;
     std::uint32_t reflection_rays = 0;
     float reflection_rough = 0.5f;
     Environment environment;

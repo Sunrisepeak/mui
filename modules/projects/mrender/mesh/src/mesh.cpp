@@ -438,16 +438,27 @@ struct Raster {
             return !(far > 0 && hidden_from(lifted, to * (1.0f / far), far));
         };
         if (!closely || lamp.radius * ball_rays.small <= apart) return seen_at(draw) ? 1.0f : 0.0f;
-        // Four places on the square's edge (the disc's rim), turned by the pixel's draw.
-        const float along_side = ball_rays.span * (2 * draw.x - 1), near = ball_rays.near, far = ball_rays.far;
-        const std::array<Vec2, 4> rim{Vec2{far, 0.5f + along_side / 2}, Vec2{0.5f - along_side / 2, far}, Vec2{near, 0.5f - along_side / 2}, Vec2{0.5f + along_side / 2, near}};
-        int round = 0;
-        for (const Vec2 at : rim) round += seen_at(at);
-        if (round == 0 || round == 4) return round == 0 ? 0.0f : 1.0f;
-        // The sixteen places, turned about the square's sides by the pixel's draw.
+        // The places asked of the sixteen: `count` from `first` on, turned about the square's sides by `turned`.
+        Vec2 turned = draw;
+        std::uint32_t first = 0, count = static_cast<std::uint32_t>(ball_rays.places.size());
+        if (options.instants >= 2) {
+            // One of the instants added: its share of them, turned without the jitter (`Options::instants`).
+            turned = {part(unevenly(column, row) + 0.5f + lamp.draw.x), part(unevenly(row + 31, column + 17) + 0.5f + lamp.draw.y)};
+            count = std::max(1u, (count + options.instants - 1) / options.instants), first = options.instant * count;
+        } else {
+            // Four places on the square's edge (the disc's rim), turned by the pixel's draw.
+            const float along_side = ball_rays.span * (2 * draw.x - 1), near = ball_rays.near, far = ball_rays.far;
+            const std::array<Vec2, 4> rim{Vec2{far, 0.5f + along_side / 2}, Vec2{0.5f - along_side / 2, far}, Vec2{near, 0.5f - along_side / 2}, Vec2{0.5f + along_side / 2, near}};
+            int round = 0;
+            for (const Vec2 at : rim) round += seen_at(at);
+            if (round == 0 || round == 4) return round == 0 ? 0.0f : 1.0f;
+        }
         int seen = 0;
-        for (const auto& [across, up] : ball_rays.places) seen += seen_at({part(draw.x + static_cast<float>(across) / 16), part(draw.y + static_cast<float>(up) / 16)});
-        return static_cast<float>(seen) / static_cast<float>(ball_rays.places.size());
+        for (std::uint32_t nth = 0; nth < count; ++nth) {
+            const auto& [across, up] = ball_rays.places[(first + nth) % ball_rays.places.size()];
+            seen += seen_at({part(turned.x + static_cast<float>(across) / 16), part(turned.y + static_cast<float>(up) / 16)});
+        }
+        return static_cast<float>(seen) / static_cast<float>(count);
     }
 
     // `light`, and what the lamps send a matt surface beside it, each unless something is between.
@@ -532,6 +543,8 @@ struct Raster {
         const float seen = math::dot(normal, toward_eye);
         if (!(seen > 0)) return {0, 0, 0};
         math::SplitMix64 random{math::mix64(math::mix64(options.occlusion_seed ^ reflection_stream) + at_pixel)};
+        // The instants added take the stream's rays one after another, two numbers a ray (`Options::instants`).
+        if (options.instants >= 2) random.state += math::golden * (std::uint64_t{2} * options.instant * options.reflection_rays);
         const Vec3  aside = math::normalized(math::cross(std::abs(normal.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}, normal)), other = math::cross(normal, aside), lifted = leaving(place, normal);
         const float rough = std::clamp(material.roughness, 0.0f, 1.0f), spread = std::max(rough * rough, 1e-4f);
         const Vec3  eye_here{math::dot(toward_eye, aside), math::dot(toward_eye, other), seen};

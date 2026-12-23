@@ -148,7 +148,19 @@ static UTest cases{"hanim.studio.light.device", [] {
         now += 1;
         const auto stood = shown(0.6);
         expect(!stood.first && stood.second.hash() == alone(0.6, false).hash()) << "and whole once it stands";
+        // The device goes, as a window's does (lost, or the window closed): nothing of the documents is left on it, and they
+        // are drawn again on whatever comes.
+        stage.device_leaves();
+        documents.device_leaves();
+        static_cast<void>(device->wait_idle());
+        expect(device->live() == 1u) << "the target alone: " << device->live();
+        now += 1;
+        const auto anew = shown(0.6);
+        expect(!anew.first && anew.second.hash() == stood.second.hash()) << "drawn anew, the same";
+        documents.device_leaves();
+        stage.device_leaves();
         static_cast<void>(device->wait_idle());
         device->destroy(*colour);
+        expect(device->live() == 0u);
     };
 }};

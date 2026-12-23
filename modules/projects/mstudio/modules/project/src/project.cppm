@@ -28,6 +28,7 @@ struct Domain {
     struct Drawer {
         std::string subject;
         std::function<editors::Drawer(Plugin& served)> of;
+        std::function<void(Plugin& served)> device_leaves;  // what it made on the window's device is destroyed now (none: nothing)
     };
     std::optional<Drawer> draws;
     // Its subjects whose pictures are of the project's files alone: a window has them drawn on a thread of their own, by the

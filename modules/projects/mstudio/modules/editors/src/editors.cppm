@@ -202,7 +202,10 @@ public:
     // The subject that comes first where the window lists or picks them: what the project starts from (empty: as given).
     void leads(std::string_view subject);
     // A domain that draws its moments in vectors: the preview draws those on the window's device instead of a picture.
-    void draws(std::string_view subject, Drawer drawer);
+    // `device_leaves`: the device it drew worlds on goes, and what it made there is destroyed now.
+    void draws(std::string_view subject, Drawer drawer, std::function<void()> device_leaves = {});
+    // Each of them told so.
+    void device_leaves();
     // A subject's moment in vectors. Error: it gives none (the preview reads its picture instead), or why not.
     [[nodiscard]] std::expected<Drawing, std::string> drawing(std::string_view of, double time, std::string_view subject = {});
 

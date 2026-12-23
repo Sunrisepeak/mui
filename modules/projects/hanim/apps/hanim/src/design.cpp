@@ -1136,6 +1136,10 @@ std::optional<agent::Design::Extent> Documents::extent(std::string_view of) {
     return Extent{std::ceil((*studio)->document().width), std::ceil((*studio)->document().height)};
 }
 
+void Documents::device_leaves() {
+    held_->opened->each([](Studio& studio) { studio.device_leaves(); });
+}
+
 std::expected<Documents::Drawn, std::string> Documents::drawn(std::string_view of, double time) {
     if (of.empty()) return std::unexpected(std::string("a directory draws a document at a time: `of` names one (ask `tree`)"));
     auto studio = held_->studio_of(split(of).document);

@@ -162,6 +162,8 @@ struct PaintOptions {
     std::function<void(PaintContext&)>                          paint;
     std::function<bool(EventContext&, const InputEvent&)>       on_event;
     std::vector<std::pair<std::string, Handler>>                on;
+    // The device it drew on (`Services::device`) goes: what it made there is destroyed now (a component's `device_leaves`).
+    std::function<void()>                                       device_leaves;
 };
 [[nodiscard]] Element painter(PaintOptions options, std::source_location where = std::source_location::current());
 

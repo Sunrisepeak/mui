@@ -133,6 +133,8 @@ public:
     // target), nothing read back: of one seen through its look, all of it, `sharp` as `Drawing`'s; of any other its world,
     // which its plane's list goes over (`display`). The same film as `render`'s.
     [[nodiscard]] std::expected<void, Problems> draw(seconds time, mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height, bool sharp = false);
+    // The device it drew on goes: what it made there is destroyed now, and made again on the next.
+    void device_leaves();
     // After a render that kept them: the object (its index in the document) that drew the pixel, if one did.
     [[nodiscard]] std::optional<std::size_t> object_at(int x, int y, int width) const;
     // After a render that kept them: the world's node that drew the pixel, and the channels that placed and coloured
@@ -252,6 +254,8 @@ public:
         std::function<std::expected<void, std::string>(mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height)> world;
     };
     [[nodiscard]] std::expected<Drawn, std::string> drawn(std::string_view of, double time);
+    // The device worlds were drawn on goes (`Studio::device_leaves`), of every document opened.
+    void device_leaves();
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
     // Each object the document draws at the moment: the box of the pixels it drew, moved by its `at`.
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignBox>, std::string> boxes(std::string_view of, double time) override;

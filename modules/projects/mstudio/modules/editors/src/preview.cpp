@@ -489,7 +489,11 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                  (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::quote::json(domain), address ? mlibs::quote::json(*address) : std::string()));
                  context.stop();
                  return true;
-             }});
+             },
+         .device_leaves = [&studio, placed] {
+             placed->release();
+             studio.device_leaves();
+         }});
     // What it shows is what is there: never between two, whatever moves around it.
     picture.prop("motion", omui::Source(omui::Value(std::string("none"))));
     // Under the picture, what plays it: to its start, play or pause, to its end; the moment, a slider an agent reads and

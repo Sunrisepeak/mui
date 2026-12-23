@@ -156,7 +156,8 @@ Domain animation(std::function<mlibs::rhi::Device*()> draws_on, std::function<Ti
             .draws = Domain::Drawer{"document", [](Plugin& served) -> editors::Drawer {
                                         auto& documents = static_cast<AnimationDomain&>(served).documents;
                                         return [&documents](std::string_view of, double time) { return drawing_of(documents, of, time); };
-                                    }},
+                                    },
+                                    [](Plugin& served) { static_cast<AnimationDomain&>(served).documents.device_leaves(); }},
             .pictured = {"document"},
             .unsaved = [](Plugin& served) -> Unsaved {
                 auto& domain = static_cast<AnimationDomain&>(served);
@@ -526,6 +527,8 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
             const auto served = impl.served.find(name);
             if (served == impl.served.end()) return std::unexpected(std::format("`{}` is not active (workbench.plugin.enable {})", name, name));
             return of(*served->second)(what, time);
+        }, [&impl, name = domain.manifest.name, leaves = domain.draws->device_leaves] {
+            if (const auto served = impl.served.find(name); leaves && served != impl.served.end()) leaves(*served->second);
         });
     }
     if (opening.pictures) {

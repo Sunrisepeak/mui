@@ -157,6 +157,10 @@ public:
     void drop(std::string_view name) {
         if (const auto found = kept_.find(name); found != kept_.end()) kept_.erase(found);
     }
+    // Everything kept, for `with` to change in place.
+    void each(const std::function<void(T&)>& with) {
+        for (auto& [name, one] : kept_) with(one.value);
+    }
 
 private:
     struct One {

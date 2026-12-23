@@ -128,6 +128,7 @@ struct Studio::Impl {
     std::map<std::string, meng::agent::DesignState, std::less<>> marked;
     // The domains that draw their moments in vectors, by subject.
     std::map<std::string, Drawer, std::less<>> drawers;
+    std::vector<std::function<void()>> device_leaves;
     ActsLayers acts;  // how others' work is shown (shows_in)
     // The window whose look is the person's setting, and the one it has.
     omui::Runtime* runtime = nullptr;
@@ -445,7 +446,13 @@ std::expected<meng::agent::DesignState, std::string> Studio::snapshot(std::strin
     return meng::agent::read_state(*design);
 }
 
-void Studio::draws(std::string_view subject, Drawer drawer) { impl_->drawers.insert_or_assign(std::string(subject), std::move(drawer)); }
+void Studio::draws(std::string_view subject, Drawer drawer, std::function<void()> device_leaves) {
+    impl_->drawers.insert_or_assign(std::string(subject), std::move(drawer));
+    if (device_leaves) impl_->device_leaves.push_back(std::move(device_leaves));
+}
+void Studio::device_leaves() {
+    for (const auto& tell : impl_->device_leaves) tell();
+}
 void Studio::leads(std::string_view subject) {
     impl_->leading = subject;
     impl_->rebuild();

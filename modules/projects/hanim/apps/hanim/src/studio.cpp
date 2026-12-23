@@ -1851,6 +1851,12 @@ std::expected<void, Problems> Studio::develop(seconds time, int width, int heigh
     return {};
 }
 
+void Studio::device_leaves() {
+    data_->device_film.reset(), data_->film_device = nullptr;
+    for (Data::Picture& picture : data_->pictures)
+        if (picture.animation) picture.animation->device_leaves();
+}
+
 std::expected<void, Problems> Studio::draw(seconds time, mlibs::rhi::Device& device, mlibs::rhi::Texture onto, std::uint32_t width, std::uint32_t height, bool sharp) {
     if (width == 0 || height == 0) return std::unexpected(Problems{{"", "a picture of no pixels"}});
     const int across = static_cast<int>(width), down = static_cast<int>(height);

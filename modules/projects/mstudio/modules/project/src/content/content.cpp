@@ -80,7 +80,8 @@ Domain content(meng::video::tool::Sources films, std::vector<mlibs::ts::NamedMod
                                                            [](Plugin& served) -> editors::Drawer {
                                                                auto& content = static_cast<ContentDomain&>(served);
                                                                return [&content](std::string_view of, double time) { return content.drawing(of, time); };
-                                                           }})
+                                                           },
+                                                           {}})
                             : std::nullopt,
             .pictured = {"film"},
             .clock = [](Plugin& served, std::function<double()> now) {

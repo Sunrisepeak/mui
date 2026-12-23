@@ -807,9 +807,13 @@ struct PainterNode {
     static constexpr Role role = Role::canvas;
     std::function<void(PaintContext&)>                    draw;
     std::function<bool(EventContext&, const InputEvent&)> handle;
+    std::function<void()>                                 leaves;
 
     void paint(PaintContext& ctx) const {
         if (draw) draw(ctx);
+    }
+    void device_leaves() {
+        if (leaves) leaves();
     }
     bool on_event(EventContext& ctx, const InputEvent& e) { return handle ? handle(ctx, e) : false; }
 };
@@ -1090,10 +1094,11 @@ Element painter(PaintOptions o, std::source_location where) {
     put(e, "label", o.label);
     if (o.focusable) e.prop("focusable", Source{Value(true), {}, {}});
     for (const auto& [k, h] : o.on) e.on(k, h);
-    e.configure = [draw = std::move(o.paint), handle = std::move(o.on_event)](void* p) {
+    e.configure = [draw = std::move(o.paint), handle = std::move(o.on_event), leaves = std::move(o.device_leaves)](void* p) {
         auto* node = static_cast<PainterNode*>(p);
         node->draw = draw;
         node->handle = handle;
+        node->leaves = leaves;
     };
     return e;
 }

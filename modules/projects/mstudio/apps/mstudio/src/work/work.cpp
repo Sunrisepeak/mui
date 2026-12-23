@@ -118,8 +118,8 @@ std::expected<void, std::string> put(const fs::path& directory, const agent::Fil
 // The workbench on a copy of the project, as the work found it.
 class Stage {
 public:
-    static std::expected<std::unique_ptr<Stage>, std::string> open(const Work& work, const Look& look, const Opens& opens, bool drawn) {
-        auto stage = std::unique_ptr<Stage>(new Stage(work, look, drawn));
+    static std::expected<std::unique_ptr<Stage>, std::string> open(const Work& work, const Look& look, const Opens& opens) {
+        auto stage = std::unique_ptr<Stage>(new Stage(work, look));
         stage->copy_ = stage->scratch_.path / work.project.filename();
         if (const auto copied = copy_project(work.project, stage->copy_); !copied) return std::unexpected(copied.error());
         const auto opened = [&] {
@@ -201,10 +201,10 @@ private:
         work_time_ = moment, clock_ = clock;
     }
 
-    Stage(const Work& work, const Look& look, bool drawn)
+    // (Drawn in the first run too, whose pixels nobody asks for: an editor knows where a thing is once it has drawn it.)
+    Stage(const Work& work, const Look& look)
         : window([&] {
               omui::HeadlessOptions options;
-              options.level = drawn ? omui::HeadlessLevel::pixels : omui::HeadlessLevel::layout;
               options.size = look.window;
               options.scale = static_cast<float>(look.scale);
               options.app = "dev.meng.studio";
@@ -286,7 +286,7 @@ std::uint64_t state_of(const fs::path& project) {
 std::expected<Seen, std::string> seen(const Work& work, const Look& look, const Opens& opens) {
     Look unseen = look;
     unseen.shown = "off";
-    auto opened = Stage::open(work, unseen, opens, false);
+    auto opened = Stage::open(work, unseen, opens);
     if (!opened) return std::unexpected(opened.error());
     Stage& stage = **opened;
     omui::Runtime& runtime = stage.window.runtime();
@@ -358,7 +358,7 @@ public:
         : work_(work), seen_(seen), cut_(std::move(cut)), look_(look), fps_(fps), opens_(opens), frames_(window_, cut_, fps, std::string(caption_slot), Step{this}) {}
 
     std::expected<void, std::string> open() {
-        auto opened = Stage::open(work_, look_, opens_, true);
+        auto opened = Stage::open(work_, look_, opens_);
         if (!opened) return std::unexpected(opened.error());
         window_.of = &(*opened)->window;
         stage_ = std::move(*opened);

@@ -89,7 +89,7 @@ void SubjectSession::Doing::took(Subject& subject, const Answer::Noted& noted, s
 }
 
 void SubjectSession::Doing::end(std::string_view code, std::string_view text) {
-    if (!begun && code.empty() && !worth) return;
+    if (none || (!begun && code.empty() && !worth)) return;
     begin();  // one that failed before it could run was none yet
     act.ended = now();
     if (!code.empty()) {
@@ -151,6 +151,7 @@ std::shared_ptr<SubjectSession::Doing> SubjectSession::act_of(const Request& req
         if (request.op == "annotate" || request.op == "resolve") act.text = request["text"].text().value_or("");
         doing->begin();
     } else if (design_request(request.op)) {
+        if (options_.actor.kind == openas::Kind::person) return nullptr;  // (as in aim_operation)
         act.kind = ActKind::look;
         // The designed subject named, or the only one there is.
         Subject* designed = nullptr;
@@ -168,6 +169,8 @@ std::shared_ptr<SubjectSession::Doing> SubjectSession::act_of(const Request& req
 
 void SubjectSession::aim_operation(Subject& subject, bool reads, const Request& request) const {
     if (!doing_ || inner_) return;
+    // What is read in a person's name their window reads, to show it: where they look nobody is told.
+    if (reads && options_.actor.kind == openas::Kind::person) return void(doing_->none = true);
     doing_->act.kind = reads ? ActKind::look : ActKind::run;  // a write is a `run` until what it changed is known
     if (const auto place = subject.design() ? subject.design()->place_of(request) : std::nullopt) doing_->act.property = place->property;
     if (const std::string address = address_of(subject, request); !address.empty()) doing_->aim(subject.name(), address);

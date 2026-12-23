@@ -15,7 +15,7 @@ import :presence;
 export namespace meng::agent {
 
 // What an act is, whatever the operation: read off its answer and what it changed.
-//   look    a place read                    insert  something put in             undo    a batch taken back
+//   look    a place read, by an agent       insert  something put in             undo    a batch taken back
 //   point   a place shown to the others     remove  something taken out          ask     it waits for a person's answer
 //   select  things chosen                   move    something put elsewhere      refuse  it was not done
 //   hold    a place claimed                 run     what is not answered at once say     words of theirs

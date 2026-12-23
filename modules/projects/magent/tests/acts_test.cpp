@@ -152,6 +152,15 @@ static UTest cases{"meng.agent.acts", [] {
                                             R"({"op":"changes"})", R"({"op":"presence"})", R"({"op":"acts"})"})
             ask(ada, line);
         expect(eq(told.ended.size(), ended));
+
+        // Nor is what a person's window reads to show it, answered or refused; what they do is.
+        agent::SubjectSession ana({&subject}, {.actor = {openas::Kind::person, "ana", {}}, .changes = changes, .claims = claims, .clock = [&] { return now; }, .presence = presence, .acts = book});
+        for (const std::string_view line : {R"({"op":"tree","subject":"tree"})", R"({"op":"props","subject":"tree","at":"one/a"})", R"({"op":"props","subject":"tree","at":"one/nowhere"})",
+                                            R"({"op":"tree.read","node":"one/a"})", R"({"op":"time","subject":"tree","at":"one/a"})"})
+            ask(ana, line);
+        expect(eq(told.ended.size(), ended)) << agent::json_of(told.ended.back());
+        ask(ana, R"({"op":"select","subject":"tree","at":["one/b"]})");
+        expect(told.ended.size() == ended + 1 && told.ended.back().actor == "person:ana");
     };
     "an answer that comes later is a run until it ends"_test = [] {
         const auto directory = fresh("later");

@@ -20,10 +20,11 @@ struct Studio::Away {
     // The stretch offered: its record, its seconds, how long it plays, and the request that takes its cut away.
     std::string record, remove;
     double      from = 0, to = 0, length = 0;
+    std::shared_ptr<const mrender::raster::Surface> first;  // its first picture (missed_picture)
     // Playing: the areas it plays in, the layout as it was, where the film is.
     std::string           preview, layout;
     double                at = 0, stated = 0;
-    std::optional<double> began;  // the window's clock at the film's 0 (none: its first picture is waited for)
+    std::optional<double> began;  // the window's clock at the film's 0 (none: what draws it is waited for)
     // What is done while a film plays is not in it: when the last one began and ended, on the window's clock.
     std::optional<double> unshown;
     double                film_began = 0, film_ended = 0;
@@ -97,11 +98,11 @@ void step(Studio& studio) {
     const double         now = held.runtime->now().count();
     if (missed.state == Studio::Missed::State::offered) {
         // Readied while it is offered, so that the press shows it at once. (What draws it ends by its own rule.)
-        if (studio.missed_first) return;
+        if (held.first) return;
         const auto there = drawn(studio, 0);
         if (!there) return;  // (said when it is pressed)
-        studio.missed_first = *there;
-        if (!*there) schedule(studio);
+        held.first = *there;
+        if (!held.first) schedule(studio);
         return;
     }
     if (missed.state == Studio::Missed::State::none) return;
@@ -154,7 +155,7 @@ void came_back(Studio& studio, Studio::Away& held, double left, double back) {
     held.length = made["seconds"].number().value_or(0);
     held.remove = std::format(R"({{"op":"work.restore","files":[{{"file":{},"text":null,"left":{}}}]}})", mlibs::quote::json(made["file"].text().value_or("")),
                               mlibs::quote::json(made["hash"].text().value_or("")));
-    studio.missed_first.reset();
+    held.first.reset();
     unschedule(held);
     studio.missed.set({.state = Studio::Missed::State::offered, .changes = static_cast<std::size_t>(count), .minutes = std::max(1, static_cast<int>((back - from) / 60))});
     schedule(studio);
@@ -233,6 +234,10 @@ bool Studio::catching_up() const {
     return state == Missed::State::playing || state == Missed::State::paused;
 }
 
+std::shared_ptr<const mrender::raster::Surface> Studio::missed_picture(std::string_view of, double time) const {
+    return away && time == 0 && of == passing ? away->first : nullptr;
+}
+
 std::optional<double> Studio::missed_moment(std::string_view area) const {
     if (!catching_up() || !away || away->preview != area) return std::nullopt;
     return away->at;
@@ -251,7 +256,7 @@ void Studio::stop_catching_up() {
         (void)requested(*this, std::format(R"({{"op":"workbench.layout.set","layout":{}}})", held.layout));
     }
     (void)requested(*this, held.remove);
-    missed_first.reset();
+    held.first.reset();
     missed.set({});
     if (played) make_commands(*this);
     held.preview.clear(), held.layout.clear(), held.began.reset();

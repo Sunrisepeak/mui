@@ -645,7 +645,7 @@ UTest cases{"mstudio.project.works", [] {
         expect(fatal(at.shows("workbench.catchup.play"))) << at.window.text("workbench.told");
         (void)at.window.advance(omui::seconds(1));  // drawn while it is offered
         mstudio::editors::Studio& studio = at.project->studio();
-        const auto kept = studio.missed_first;
+        const auto kept = studio.missed_picture(".catch-up", 0);
         expect(fatal(kept != nullptr)) << at.stand->made;
         const int ended = at.stand->ended;
         at.skipped = 600;

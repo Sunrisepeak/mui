@@ -2,7 +2,8 @@
 import { animation } from "hanim";
 import { BAR, BARS, camera, colour, grow, move, parallel, ring, sea, sequence, shot, spark, wait, water, word } from "../stage";
 
-const strikes = 2.3;
+/** When it strikes the water. */
+export const strikes = 2.3;
 export const fall = animation(
   shot(BARS.fall * BAR, { at: [-9, 1, 13], look: [-3, 3.2, -20], fov: 38 },
     [...word(), sea("sea", { waves: ring([-6, 2], strikes, { height: 0.8, width: 0.6 }) + ring([-6, 2], strikes + 0.35, { height: 0.4 }) + ring([-6, 2], strikes + 0.8, { height: 0.2 }) }), water, spark([14, 26, -40], 10, 26, 0.12),

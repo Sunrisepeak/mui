@@ -177,7 +177,7 @@ omui::Element participants(Studio& studio, const Area& area) {
         // How others' work is shown to the person: their settings, and what of a table of acts is left out.
         const auto set = [&studio](std::string name) {
             return [&studio, name = std::move(name)](std::string chosen) {
-                (void)studio.ask(std::format(R"({{"op":"workbench.settings.set","name":{},"value":{}}})", mlibs::json::quote(name), chosen));
+                (void)studio.ask(std::format(R"({{"op":"workbench.settings.set","name":{},"value":{}}})", mlibs::quote::json(name), chosen));
             };
         };
         out.push_back(omui::row({.id = base + ".presented", .gap = 8, .align = "center"},

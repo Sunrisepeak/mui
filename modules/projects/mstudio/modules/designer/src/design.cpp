@@ -812,7 +812,7 @@ private:
                 target = {box.x - margin, box.y - margin, box.width + 2 * margin, box.height + 2 * margin};
             }
             const Look next = look_at(target, window);
-            CutFrames pictures(shown, shot_cut(window, fps, std::llround(shot.seconds * fps), looking, next, commits[index].id, shot.caption), fps, "design-caption",
+            CutFrames pictures(shown, shot_cut(window, fps, std::llround(shot.seconds * fps), looking, next, commits[index].id, shot.caption), {fps, 1}, "design-caption",
                                [&](const hanim::timeline::Moment& moment, double) -> std::expected<void, std::string> {
                                    shown.runtime().mount("design-caption", film_caption(window, std::string(moment.words), moment.words_level));
                                    at += 1.0 / fps;

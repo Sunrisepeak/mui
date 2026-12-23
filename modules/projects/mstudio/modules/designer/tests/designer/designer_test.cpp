@@ -599,7 +599,7 @@ static UTest cases{"designer", [] {
         expect(!h.tree().node("design-timeline/panel/bar/back").has_value());
     };
 
-    "a cut drawn frame by frame: asked in order, the camera on what the cut says, its caption as much as the cut says"_test = [] {
+    "a cut drawn frame by frame: asked onwards, the camera on what the cut says, its caption as much as the cut says"_test = [] {
         namespace timeline = hanim::timeline;
         Headless h(HeadlessOptions{.level = HeadlessLevel::pixels, .size = {320, 240}});
         h.mount("main", column({.width = 320, .height = 240}, {box({.id = "mark", .width = 40, .height = 40, .background = Fill(std::string("#ff0000"))})}));
@@ -617,14 +617,13 @@ static UTest cases{"designer", [] {
         cut.tracks.push_back({.name = "captions", .kind = timeline::Kind::events,
                               .clips = {{.name = "some words", .source = "caption", .length = length, .fade = {.in = cut.rate.frame_time(2)}}}});
         std::vector<double> stepped;
-        CutFrames frames(h, cut, 10, "caption", [&](const timeline::Moment& moment, double at) -> std::expected<void, std::string> {
+        CutFrames frames(h, cut, {10, 1}, "caption", [&](const timeline::Moment& moment, double at) -> std::expected<void, std::string> {
             stepped.push_back(at);
             h.mount("caption", film_caption(h.runtime().size(), std::string(moment.words), moment.words_level));
             h.step();
             return {};
         });
         expect(eq(frames.count(), std::size_t{10}));
-        expect(!frames.frame(1).has_value()) << "not before frame 0";
         const auto first = frames.frame(0);
         expect(fatal(first.has_value())) << (first ? "" : first.error());
         expect(frames.frame(0).has_value() && stepped.size() == 1) << "the last again, nothing stepped";

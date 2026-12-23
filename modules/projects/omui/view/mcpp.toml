@@ -60,7 +60,7 @@ mcpplibs.os      = "0.4.21"
 # the native adapter's cases (a state machine driven by signals) are among them.
 [test]
 programs = "directory"
-features = ["hanim"]
+features = ["hanim", "film"]
 
 [dev-dependencies]
 mlibs.text.harfbuzz = { path = "../../../content/text/harfbuzz" }  # the shaper its tests draw text with (mlibs.text's slot)

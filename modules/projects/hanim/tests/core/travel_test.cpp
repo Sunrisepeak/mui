@@ -112,13 +112,10 @@ static UTest cases{"hanim.travel", [] {
     "the same bits on every compiler"_test = [] {
         const Travel travel = Travel::standing({3, 7}).onward(seconds(0.5), {811, 293}).onward(seconds(0.7), {40, 500});
         mlibs::testing::Hash hash;
-        std::uint64_t before = 14695981039346656037ull;  // ONCE
         for (int step = 0; step <= 64; ++step) {
             const Vec2 at = travel.at(seconds(0.7 + step * 0.01));
             hash.f64(at.x), hash.f64(at.y);
-            for (const double value : {at.x, at.y}) before = (before ^ std::bit_cast<std::uint64_t>(value)) * 1099511628211ull;  // ONCE
         }
-        expect(eq(std::format("{:016x}", before), std::string("e06041945322f2b6")));  // ONCE
         expect(eq(hash.hex(), std::string("f0375fade4b919fb")));
     };
 }};

@@ -16,6 +16,7 @@ module mlibs.ts;
 
 import std;
 import mcpplibs.os;
+import mlibs.trace.api;
 
 namespace mlibs::ts {
 
@@ -1813,6 +1814,7 @@ private:
 }  // namespace
 
 std::expected<std::string, std::vector<TypeScriptProblem>> strip_types(std::string_view source) {
+    const mlibs::trace::Span span("ts.strip", "mlibs.ts");
     return Stripper(source).run();
 }
 

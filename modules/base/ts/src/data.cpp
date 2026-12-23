@@ -7,6 +7,7 @@ module mlibs.ts;
 import std;
 import mcpplibs.os;
 import mlibs.quote;
+import mlibs.trace.api;
 
 namespace mlibs::ts {
 
@@ -340,6 +341,7 @@ std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::pat
 }  // namespace
 
 std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::path> entries, const DataOptions& options) {
+    const mlibs::trace::Span span("ts.contents", "mlibs.ts");
     if (entries.empty()) return Contents{};
     // What fails is told as the files are written: read again as they are.
     if (auto read = contents(entries, options, true)) return read;
@@ -353,6 +355,7 @@ Address address_of(std::string_view written) {
 }
 
 std::expected<Data, TsFailure> evaluate(const std::filesystem::path& file, const DataOptions& options) {
+    const mlibs::trace::Span span("ts.evaluate", "mlibs.ts");
     // Opened in the long spelling (`extended`): on Windows a file deep in a project passes the 260 characters a name
     // may otherwise have.
     const auto source = mcpplibs::os::fs::read(mcpplibs::os::fs::extended(file));
@@ -365,6 +368,7 @@ std::expected<Data, TsFailure> evaluate(const std::filesystem::path& file, const
 }
 
 std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::string_view name, const DataOptions& options) {
+    const mlibs::trace::Span span("ts.evaluate", "mlibs.ts");
     auto code = compile_source(source, name);
     if (!code) return std::unexpected(code.error());
     const auto path = mcpplibs::os::fs::from_utf8(name).lexically_normal();

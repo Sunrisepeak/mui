@@ -180,6 +180,8 @@ static UTest cases{"mstudio.part service", [] {
         for (const std::string_view file : {"/tmp/away.part.xdef.json", "../away.part.xdef.json", "C:\\away.part.xdef.json", "data/plate.part.xdef.json", ".."})
             expect(!parts.apply({{std::string(file), before}}, {}).has_value()) << file;
         for (const std::string_view at : {R"(out/..)", R"(out/C:\\\\x)", R"(out/)"}) expect(ask(session, std::format(R"({{"op":"part.remove","at":"{}"}})", at)).error == "not-found") << at;
+        // An address deeper than an element names nothing: the element it passes through is not taken out.
+        expect(ask(session, R"({"op":"part.remove","at":"plate/steps/1/5/radius"})").error == "invalid-argument");
         // A name with a `/` in raw elements, a corner's list of the wrong kind: refused before the file.
         const auto refused = ask(session, R"({"op":"part.draw","part":"plate","shape":"elements","elements":[{"kind":"point","at":[0,0],"name":"a/b"}]})");
         expect(refused.error == "invalid-argument" && refused.text.contains("a/b") == false) << refused.text;

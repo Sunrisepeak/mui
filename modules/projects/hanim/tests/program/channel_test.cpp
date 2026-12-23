@@ -50,7 +50,7 @@ std::size_t index_of(const FrameView& f, std::string_view id) {
 }
 }  // namespace
 
-UTest cases{"hanim.channel", [] {
+static UTest cases{"hanim.channel", [] {
 
     "the built-in channels lower to the property targets they name"_test = [] {
         Fixture f;

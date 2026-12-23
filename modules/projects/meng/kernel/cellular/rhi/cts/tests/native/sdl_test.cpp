@@ -15,7 +15,7 @@ using namespace mlibs::testing;
 using namespace mcpplibs::mtest;
 namespace gpu = meng::cellular::gpu;
 
-UTest cases{"cellular.rhi.sdl", [] {
+static UTest cases{"cellular.rhi.sdl", [] {
     "CPU/GPU equality of every stage — rules, aggregates and terms, transfers, the exchange, matter's table and reactions — tick after tick, in resident batches and in a checkpoint's replay"_test = [] {
         auto device = mrender::rhi::sdl::create(mrender::rhi::sdl::environment_options({.formats = gpu::shader_formats()}));
         if (!device) {

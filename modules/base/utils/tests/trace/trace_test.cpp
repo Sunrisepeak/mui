@@ -10,7 +10,7 @@ using namespace mlibs::testing;
 using namespace mcpplibs::mtest;
 namespace trace = mlibs::trace;
 
-UTest cases{"trace", [] {
+static UTest cases{"trace", [] {
 
     "off: nothing is recorded"_test = [] {
         (void)trace::stop();

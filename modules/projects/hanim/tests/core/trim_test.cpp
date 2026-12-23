@@ -32,7 +32,7 @@ bool near(Vec2 a, Vec2 b, double eps) { return std::abs(a.x - b.x) <= eps && std
 
 }  // namespace
 
-UTest cases{"hanim.trim", [] {
+static UTest cases{"hanim.trim", [] {
     "a line trimmed: the stretch between the fractions, its ends where the length says"_test = [] {
         const std::array<ShapeContour, 1> path{bar()};
         const auto parts = trim_contours(path, {.start = 0.25, .end = 0.75});

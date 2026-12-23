@@ -75,7 +75,7 @@ bool all_same(const FrameView& a,const FrameView& b) {
     }return true;
 }
 }
-UTest cases{"hanim.program", [] {
+static UTest cases{"hanim.program", [] {
     "composite preserves author hierarchy timing and changing segment membership"_test = [] {
         Fixture f;
         const auto scoped=composite(parallel(anim::morph(f.a,f.c).duration(seconds(4)),

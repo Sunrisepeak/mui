@@ -9,7 +9,7 @@ import mcpplibs.mtest;
 using namespace mcpplibs::mtest;
 namespace mt = mlibs::time;
 
-UTest cases{"time", [] {
+static UTest cases{"time", [] {
 
     "the rates a timeline may have are exact, in flicks"_test = [] {
         for (const mt::Rate r : {mt::Rate{24, 1}, {25, 1}, {30, 1}, {48, 1}, {50, 1}, {60, 1}, {90, 1}, {120, 1}, {24000, 1001}, {30000, 1001}, {60000, 1001}})

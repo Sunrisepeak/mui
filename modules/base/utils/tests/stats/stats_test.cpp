@@ -11,7 +11,7 @@ namespace {
 bool near(double one, double other) { return std::abs(one - other) < 1e-9; }
 }  // namespace
 
-UTest cases{"stats", [] {
+static UTest cases{"stats", [] {
     "a quantile is the nearest rank's: a value that was there, the same in any order"_test = [] {
         std::vector<double> values;
         for (int value = 1; value <= 100; ++value) values.push_back(value);

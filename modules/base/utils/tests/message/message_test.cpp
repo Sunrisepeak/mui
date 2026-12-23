@@ -6,7 +6,7 @@ import mlibs.message;
 using namespace mcpplibs::mtest;
 namespace message = mlibs::message;
 
-UTest cases{"mlibs.message", [] {
+static UTest cases{"mlibs.message", [] {
     "each `{}` the next value, written as std::format writes it"_test = [] {
         expect(eq(message::format("{} normals for {} positions", std::size_t{3}, 4), std::string("3 normals for 4 positions")));
         const std::string name = "floor";

@@ -94,7 +94,7 @@ std::array<ShapeCubic, 4> circle_cubics() {
 }
 }
 
-UTest cases{"hanim.shape", [] {
+static UTest cases{"hanim.shape", [] {
     "point paths preserve endpoints and express the same bend in any chord frame"_test = [] {
         const auto path = PointPath::bend(.25);
         expect(path.valid() && !path.linear() && PointPath{}.linear());

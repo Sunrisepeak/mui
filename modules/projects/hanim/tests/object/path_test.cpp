@@ -11,7 +11,7 @@ template<class T,class E>T take(std::expected<T,E> value) {
     if constexpr(!std::is_void_v<T>)return std::move(*value);
 }
 }
-UTest cases{"hanim.object.path", [] {
+static UTest cases{"hanim.object.path", [] {
     "path import owns precise controls and maps every segment to its source command"_test = [] {
         ImportedPath imported;
         {

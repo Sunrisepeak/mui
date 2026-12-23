@@ -9,7 +9,7 @@ namespace {
 std::vector<std::uint8_t> bytes_of(std::string_view text) { return {text.begin(), text.end()}; }
 }  // namespace
 
-UTest cases{"apart", [] {
+static UTest cases{"apart", [] {
     "two marked regions among other data, each found with its kind and its place"_test = [] {
         const std::string first = mlibs::apart::mark("wgsl", 5) + "fn a;";
         const std::string second = mlibs::apart::mark("essl", 3) + "x;y";

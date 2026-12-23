@@ -58,7 +58,7 @@ double sum_of(const hm::Machine& machine) {
 
 }  // namespace
 
-UTest cases{"hanim machine", [] {
+static UTest cases{"hanim machine", [] {
     "a crossfade: the incoming state's weight along its ease, the outgoing's the rest, their times from their entries"_test = [] {
         const Button m = button();
         auto machine = hm::Machine::start(m.description);

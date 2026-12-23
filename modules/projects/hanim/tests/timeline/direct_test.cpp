@@ -46,7 +46,7 @@ std::vector<tl::Happening> record() {
 
 }  // namespace
 
-UTest cases{"timeline.direct", [] {
+static UTest cases{"timeline.direct", [] {
     "a beat lasts by how much of the frame it changed, a still one 0.3 s; its words are read before it ends"_test = [] {
         const auto beats = history();
         const tl::Timeline show = tl::direct(beats, 1280, 800);
@@ -172,7 +172,7 @@ UTest cases{"timeline.direct", [] {
     };
 }};
 
-UTest first_cuts{"timeline.first_cut", [] {
+static UTest first_cuts{"timeline.first_cut", [] {
     "a shot a happening or several on top of one another; long stretches pressed; the film holds where the work went fast"_test = [] {
         const tl::Timeline cut = tl::first_cut(record(), 20, 1280, 800);
         expect(cut.width == 1280 && cut.height == 800 && cut.rate.num == 60 && cut.name == "cut");

@@ -33,7 +33,7 @@ void satisfies_ode(const hanim::Oscillator& o, hanim::SpringParams p) {
 
 }  // namespace
 
-UTest cases{"hanim.motion", [] {
+static UTest cases{"hanim.motion", [] {
 
     "tween holds its ends and follows its ease"_test = [] {
         hanim::Tween<double> t{.from = 10, .to = 20, .duration = seconds(2), .ease = hanim::ease::linear,

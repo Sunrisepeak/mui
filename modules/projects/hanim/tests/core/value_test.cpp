@@ -5,7 +5,7 @@ import mcpplibs.mtest;
 using namespace mcpplibs::mtest;
 using hanim::seconds;
 
-UTest cases{"hanim.value", [] {
+static UTest cases{"hanim.value", [] {
 
     "OKLab of reference colours"_test = [] {
         auto white = hanim::to_oklab(hanim::Rgba{1, 1, 1, 1});

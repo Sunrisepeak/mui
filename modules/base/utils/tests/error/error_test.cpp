@@ -31,7 +31,7 @@ constexpr err::Description describe(Errc e) noexcept {
 }
 }  // namespace outer
 
-UTest cases{"error", [] {
+static UTest cases{"error", [] {
 
     "a code is described once: its name, its kind, its text"_test = [] {
         const err::Error<demo::Errc> e{demo::Errc::bad};

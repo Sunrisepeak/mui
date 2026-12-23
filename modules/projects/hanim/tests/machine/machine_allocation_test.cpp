@@ -24,7 +24,7 @@ void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 void operator delete[](void* p) noexcept { std::free(p); }
 void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
 
-UTest cases{"hanim machine allocation", [] {
+static UTest cases{"hanim machine allocation", [] {
     "advancing a machine allocates nothing, dwells and crossfades on the way"_test = [] {
         sc::Builder b;
         const auto a = b.state("a"), c = b.state("c"), d = b.state("d");

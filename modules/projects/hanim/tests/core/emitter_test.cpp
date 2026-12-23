@@ -20,7 +20,7 @@ std::vector<double> numbers_of(std::span<const EmittedParticle> particles) {
 
 }  // namespace
 
-UTest cases{"hanim.emitter", [] {
+static UTest cases{"hanim.emitter", [] {
     "a moment is found from itself: asked in any order, after any other, the same bits"_test = [] {
         const Emitter sparks{.seed = 7, .at = {0, 1, 0}, .scatter = {0.1, 0, 0.1}, .cone = 0.6, .speed = 3, .speed_spread = 1, .rate = 120, .count = 0, .life = 0.6, .life_spread = 0.2, .drag = 1.5};
         const std::vector<double> direct = numbers_of(sample(sparks, 2.25));

@@ -36,7 +36,7 @@ struct Restore {
 };
 }
 
-UTest cases{"log.public", [] {
+static UTest cases{"log.public", [] {
     "independent category sink preserves formatted text and the caller location"_test = [] {
         Restore restore;
         Capture got;

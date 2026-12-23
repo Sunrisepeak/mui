@@ -62,8 +62,7 @@ Stable: the tree, views, components, scripts, desktop and Web hosts, headless, t
 - **Screen readers off Linux** (foundation): run against AT-SPI on Linux; UI Automation, NSAccessibility and the Web's implemented to the contract, unverified on machines.
 - **Input methods on machines** (foundation): composition and candidates tested with synthetic events on every row; a real IME verified on Linux only.
 - **A caret's blink is a hard cut** (part): drawn on or off, not faded on the runtime's clock.
-- **A tree's chevron morphs instead of turning** (foundation): a matched morph interpolates in a line; a turn needs an arc path in hanim.
-- **A lost GPU device** (foundation): the desktop host ends the application with a message (exit code 3); remaking the device is not done.
+- **A lost GPU device** (foundation): made again, the CPU drawing meanwhile; a third loss within a minute ends the application (exit code 3). A driver's reset and a resume from sleep on a machine are not run.
 - **The GPU's first frame** (foundation): a window draws its first frames with the CPU and moves to its device at rest (Linux X11); macOS and Wayland as before, Windows unverified.
 
 ### Closure exceptions

@@ -28,5 +28,4 @@ Each names the level it is solved at (D-179: foundation, part, specialised, appl
 - **Screen readers off Linux** (foundation): the accessibility bridge is run against AT-SPI on Linux; UI Automation, NSAccessibility and the Web's are implemented to the contract but not verified on machines.
 - **Input methods on machines** (foundation): composition and candidates are tested with synthetic events on every row; a real IME on each platform is not, but Linux's (ibus with libpinyin, in a real window).
 - **A caret's blink is a hard cut** (part): the text box's caret is drawn on or off, not faded on the runtime's clock.
-- **A tree's chevron morphs instead of turning** (foundation): a matched morph interpolates the path's points in a line; a turn needs an arc path in hanim.
 - **The GPU's first frame** (foundation): an `automatic` window draws its first frames with the CPU and makes its device after the first, taking over at rest (D-289; RTX 4080: 86.3/45.8 ms cold/warm against the CPU window's 84.2/43.1). A window makes a device only when it needs one (D-290). Linux X11 measured; macOS and Wayland draw through the device from the start; Windows unverified.

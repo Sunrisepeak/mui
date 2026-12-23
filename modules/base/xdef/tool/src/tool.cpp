@@ -111,9 +111,9 @@ std::expected<Made, std::string> Made::open(const std::filesystem::path& project
     return made;
 }
 
-std::expected<mlibs::ts::Contents, std::string> Made::contents(const std::map<std::filesystem::path, std::string>& texts) const {
+std::expected<mlibs::ts::Contents, std::string> Made::contents(const std::map<std::filesystem::path, std::string>& texts, bool calls) const {
     if (entries.empty()) return mlibs::ts::Contents{};
-    auto read = mlibs::ts::contents(entries, {.root = root, .modules = modules, .texts = texts});
+    auto read = mlibs::ts::contents(entries, {.root = root, .modules = modules, .texts = texts, .calls = calls});
     if (!read) return std::unexpected(read.error().text());
     return std::move(*read);
 }
@@ -189,23 +189,26 @@ std::optional<std::size_t> index_of(std::string_view token) {
     return token.empty() || error != std::errc{} || end != token.data() + token.size() ? std::nullopt : std::optional(value);
 }
 
-// One export's data with the literal that made each object and list of it, by pointer (0: none of the project's).
+// One export's data with the literal that made each object and list of it, by pointer (none: none of the project's), and
+// the calls each was made in, where the project was read with them.
 struct Data {
     const mlibs::ts::Export* one = nullptr;
     mlibs::json::Document document;
-    std::map<std::string, std::uint32_t, std::less<>> literals;
+    std::map<std::string, std::uint32_t, std::less<>> literals, calls;
 
     static std::expected<Data, std::string> read(const mlibs::ts::Export& one) {
         auto document = mlibs::json::Document::parse(one.data.json, one.address);
         if (!document) return std::unexpected(document.error().text());
-        Data out{&one, std::move(*document), {}};
+        Data out{&one, std::move(*document), {}, {}};
         std::size_t next = 0;
         std::string at;
         const auto walk = [&](const auto& self, const mlibs::json::Node& node) -> void {
             if (!node.is_object() && !node.is_array()) return;
             if (!one.held.empty() && std::ranges::contains(one.held, at, &mlibs::ts::Held::pointer)) return;
             if (next >= one.made.size()) return;
-            if (const std::uint32_t literal = one.made[next++]; literal > 0) out.literals.emplace(at, literal);
+            const std::size_t made = next++;
+            if (one.made[made] > 0) out.literals.emplace(at, one.made[made]);
+            if (made < one.called.size() && one.called[made] > 0) out.calls.emplace(at, one.called[made]);
             const std::size_t size = at.size();
             if (node.is_array()) {
                 std::size_t index = 0;
@@ -235,6 +238,9 @@ struct Places::Impl {
     const mlibs::ts::Contents& read;
     std::map<std::filesystem::path, std::string> texts;
     std::map<std::string, Data, std::less<>> kept;  // by address
+    // The project read once more with the calls everything was made in: only where a function made what is asked about.
+    std::optional<mlibs::ts::Contents> told;
+    std::map<std::string, Data, std::less<>> told_kept;
 
     // A value as its source has it: the export that writes it (a held value's own) and its pointer there.
     struct Site {
@@ -295,6 +301,58 @@ struct Places::Impl {
             return text ? std::optional(mlibs::ts::source::Module{mcpplibs::os::fs::generic_utf8(inside), *text}) : std::nullopt;
         };
     }
+    // What made the object or list a value is in, where a function's literal did.
+    struct Maker {
+        std::string at;       // the pointer of what the literal made (none known: empty, and the rest too)
+        bool shared = false;  // the same literal made another of the project's
+        bool called = false;  // it was made in a call
+        // Those of the calls it was made in that made no other of its export, the innermost first: what is changed there is
+        // changed for it alone.
+        std::vector<mlibs::ts::CalledAt> own;
+    };
+    // (`if_shared`: only where the literal made several is it asked in which calls.)
+    Maker maker(const Site& site, bool if_shared = false) {
+        Maker out;
+        const auto& literals = site.data->literals;
+        std::string at = site.at;
+        do at.resize(at.rfind('/'));
+        while (!at.empty() && !literals.contains(at));
+        const auto literal = literals.find(at);
+        if (literal == literals.end()) return out;
+        out.at = at;
+        std::size_t count = 0;
+        for (const auto& one : read.exports) count += static_cast<std::size_t>(std::ranges::count(one.made, literal->second));
+        out.shared = count > 1;
+        if (if_shared && !out.shared) return out;
+        if (!told) {
+            auto with = project.contents(texts, true);
+            told = with ? std::move(*with) : mlibs::ts::Contents{};
+        }
+        const std::string& address = site.data->one->address;
+        auto data = told_kept.find(address);
+        if (data == told_kept.end()) {
+            const mlibs::ts::Export* one = export_at(*told, address);
+            auto made = one ? Data::read(*one) : std::expected<Data, std::string>(std::unexpected(std::string()));
+            if (!made) return out;
+            data = told_kept.emplace(address, std::move(*made)).first;
+        }
+        const auto& calls = data->second.calls;
+        const auto way = calls.find(at);
+        if (way == calls.end()) return out;
+        out.called = true;
+        const auto same = [](const mlibs::ts::CalledAt& one, const mlibs::ts::CalledAt& other) {
+            return one.at.line == other.at.line && one.at.column == other.at.column && one.at.file == other.at.file && one.function == other.function;
+        };
+        for (const mlibs::ts::CalledAt& call : told->calls.at(way->second - 1)) {
+            const bool another = std::ranges::any_of(calls, [&](const auto& one) {
+                if (one.first == at) return false;
+                const auto made = data->second.literals.find(one.first);
+                return made != data->second.literals.end() && made->second == literal->second && std::ranges::any_of(told->calls.at(one.second - 1), [&](const auto& each) { return same(each, call); });
+            });
+            if (!another) out.own.push_back(call);
+        }
+        return out;
+    }
     // What made each element of a list of the data.
     [[nodiscard]] std::vector<mlibs::ts::source::Made> made_of(const Data& data, const std::string& list, std::size_t count) const {
         std::vector<mlibs::ts::source::Made> out(count);
@@ -306,7 +364,7 @@ struct Places::Impl {
 };
 
 Places::Places(const Made& project, const mlibs::ts::Contents& read, std::map<std::filesystem::path, std::string> texts)
-    : impl_(std::make_unique<Impl>(Impl{.project = project, .read = read, .texts = std::move(texts), .kept = {}})) {}
+    : impl_(std::make_unique<Impl>(Impl{.project = project, .read = read, .texts = std::move(texts), .kept = {}, .told = {}, .told_kept = {}})) {}
 Places::~Places() = default;
 
 std::expected<mlibs::ts::source::Written, std::string> Places::written(std::string_view address, std::string_view pointer) {
@@ -318,20 +376,40 @@ std::expected<mlibs::ts::source::Written, std::string> Places::written(std::stri
 
 std::optional<std::string> Places::computed(std::string_view address, std::string_view pointer) {
     const auto place = written(address, pointer);
-    if (!place || place->absent) return std::nullopt;
+    if (!place) return std::nullopt;
     const auto site = impl_->site(address, pointer);
     const auto text = text_in(impl_->project.root / mcpplibs::os::fs::from_utf8(place->file), impl_->texts);
     if (!site || !text) return std::nullopt;
     const mlibs::json::Node value = site->data->document.root().at(site->at);
+    const auto here = [&] { return std::format("{}:{}", place->file, place->place.line); };
+    // Whether a call that made this one alone has something written that may give it.
+    const auto by_call = [&](const Impl::Maker& maker) {
+        return std::ranges::any_of(maker.own, [&](const mlibs::ts::CalledAt& one) {
+            const auto in = text_in(impl_->project.root / mcpplibs::os::fs::from_utf8(one.at.file), impl_->texts);
+            const auto call = in ? mlibs::ts::source::call_at(*in, one.at.line, one.at.column, one.function) : std::nullopt;
+            if (!call) return false;
+            if (!value || (value.is_number() && !mlibs::ts::source::numbers(*in, call->open + 1, call->end - 1).empty())) return true;
+            return !mlibs::ts::source::in_call({one.at.file, *in}, *call, std::string_view(site->at).substr(maker.at.size()), "undefined", value.dump(), impl_->imports()).changed.empty();
+        });
+    };
+    if (place->absent) {
+        const Impl::Maker maker = impl_->maker(*site, true);
+        return maker.shared && maker.called && !by_call(maker) ? std::optional(here()) : std::nullopt;
+    }
     if (place->place.literal) {
         // A point, a size, a colour is asked whole: what code makes one of its elements is what makes it.
         if (!value.is_array() || value.size() > 16 || plain(written_at(*text, *place))) return std::nullopt;
-        for (std::size_t index = 0; index < value.size(); ++index)
-            if (auto by = computed(address, std::format("{}/{}", pointer, index))) return by;
+        // (By its own expression, not by the call around it: one argument there may give several of them.)
+        for (std::size_t index = 0; index < value.size(); ++index) {
+            const std::string element = std::format("{}/{}", pointer, index);
+            const auto by = written(address, element);
+            const auto in = by && !by->absent && !by->place.literal ? text_in(impl_->project.root / mcpplibs::os::fs::from_utf8(by->file), impl_->texts) : std::expected<std::string, std::string>(std::unexpected(std::string()));
+            if (in && !(value[index].is_number() && !mlibs::ts::source::numbers(*in, by->place.begin, by->place.end).empty())) return std::format("{}:{}", by->file, by->place.line);
+        }
         return std::nullopt;
     }
     if (value.is_number() && !mlibs::ts::source::numbers(*text, place->place.begin, place->place.end).empty()) return std::nullopt;
-    return std::format("{}:{}", place->file, place->place.line);
+    return by_call(impl_->maker(*site)) ? std::nullopt : std::optional(here());
 }
 
 namespace {
@@ -391,32 +469,56 @@ std::string number_text(double value, double off) {
     return std::format("{}", value);
 }
 
-// A number an expression gives, made `wanted` by one of the numbers written in it: each is tried — moved by what is
-// missing, then by how the value followed — and the one that changes least beside the value is kept.
-std::optional<Change> solved(const Working& work, const Places::Impl::Site& site, const mlibs::ts::source::Written& written, double was, double wanted) {
-    const auto file = work.project.root / mcpplibs::os::fs::from_utf8(written.file);
-    const auto text = text_in(file, work.texts);
-    if (!text) return std::nullopt;
+// Whether a change reaches another element of a list the value at `pointer` of `address` is in (`/cues/3/at`: `/cues/4/gain`).
+bool beside(const Change& change, std::string_view address, std::string_view pointer) {
+    return std::ranges::any_of(change.also, [&](std::string_view one) {
+        if (!one.starts_with(address) || !one.substr(address.size()).starts_with(' ')) return false;
+        auto ours = std::views::split(pointer, '/'), theirs = std::views::split(one.substr(address.size() + 1), '/');
+        for (auto mine = ours.begin(), other = theirs.begin(); mine != ours.end() && other != theirs.end(); ++mine, ++other)
+            if (const std::string_view here(*mine), there(*other); here != there) return index_of(here) && index_of(there);
+        return false;
+    });
+}
+
+// The value at a site as it was asked: `asked`, or — `out` — nothing.
+bool comes_out(const mlibs::ts::Contents& after, const Places::Impl::Site& site, const mlibs::json::Node& asked, bool out) {
+    const auto data = Working::data_of(after, site.data->one->address);
+    if (!data) return false;
+    const auto result = data->root().at(site.at);
+    return out ? !result : result && same(result, asked);
+}
+
+// A stretch of a module that gives a number.
+struct Giving {
+    const mlibs::ts::source::Module& module;
+    std::size_t begin = 0, end = 0;  // what is searched for numbers
+    std::string stood;               // what a change replaces, as it was written
+};
+
+// A number code gives, made `wanted` by one of the numbers written there: each is tried — moved by what is missing, then
+// by how the value followed — and the one that changes least beside the value is kept; `alone`: none that changes another
+// element of its list.
+std::optional<Change> solved(const Working& work, const Places::Impl::Site& site, const Giving& giving, double was, double wanted, bool alone) {
+    const std::string& text = giving.module.text;
     const double close = std::max(1e-6, std::abs(wanted) * 1e-9);
     std::optional<Change> best;
-    auto numbers = mlibs::ts::source::numbers(*text, written.place.begin, written.place.end);
-    if (numbers.size() > 4) numbers.resize(4);
+    auto numbers = mlibs::ts::source::numbers(text, giving.begin, giving.end);
+    if (numbers.size() > 6) numbers.resize(6);
     for (const mlibs::ts::source::Number& number : numbers) {
         double from = number.value, gave = was, next = number.value + (wanted - was), slope = 1;
         for (int step = 0; step < 4 && std::isfinite(next) && next != from; ++step) {
             const std::string put = number_text(next, close / (4 * std::max(1.0, std::abs(slope))));
             // What is taken away comes back as more; a number below nothing is written in brackets.
             const std::string source = put.starts_with('-') ? std::format("({})", put) : put;
-            mlibs::ts::source::Module module{written.file, std::format("{}{}{}", text->substr(0, number.begin), source, text->substr(number.end))};
+            mlibs::ts::source::Module module{giving.module.file, std::format("{}{}{}", text.substr(0, number.begin), source, text.substr(number.end))};
             auto after = work.with(module);
             if (!after) break;
             const auto data = Working::data_of(*after, site.data->one->address);
             const auto gives = data ? data->root().at(site.at).number() : std::nullopt;
             if (!gives) break;
             if (std::abs(*gives - wanted) <= close) {
-                auto change = work.done(site, std::move(module), std::move(*after), site.at, site.at, site.data->document.root().at(site.at).dump(),
-                                        text->substr(written.place.begin, written.place.end - written.place.begin));
-                if (change && (!best || change->also.size() < best->also.size())) best = std::move(*change);
+                auto change = work.done(site, std::move(module), std::move(*after), site.at, site.at, site.data->document.root().at(site.at).dump(), giving.stood);
+                if (change && !(alone && beside(*change, site.data->one->address, site.at)) && (!best || change->also.size() < best->also.size())) best = std::move(*change);
                 break;
             }
             const double tried = std::strtod(put.c_str(), nullptr);
@@ -425,6 +527,46 @@ std::optional<Change> solved(const Working& work, const Places::Impl::Site& site
             from = tried, gave = *gives, next = tried + (wanted - *gives) / slope;
         }
         if (best && best->also.empty()) break;
+    }
+    return best;
+}
+
+// What a function made, changed in the call that made it alone: what the call is given for it, else a number there, else
+// one more thing given to it; kept where the value then comes out and nothing beside it in its list does. With `written`,
+// the call is put back as it was.
+std::optional<Change> by_call(const Working& work, const Places::Impl::Site& site, const Places::Impl::Maker& maker, const mlibs::json::Node& now, const mlibs::json::Node& asked) {
+    const bool out = asked.is_null() && (static_cast<bool>(now) || !work.asked.written.empty());
+    const std::string was = now ? now.dump() : std::string();
+    const std::string_view under = std::string_view(site.at).substr(maker.at.size());
+    const auto called = [](std::string_view call) { return call.substr(0, call.find('(')); };
+    std::optional<Change> best;
+    for (const auto& [function, at] : maker.own) {
+        const auto text = text_in(work.project.root / mcpplibs::os::fs::from_utf8(at.file), work.texts);
+        const auto call = text ? mlibs::ts::source::call_at(*text, at.line, at.column, function) : std::nullopt;
+        if (!call) continue;
+        const mlibs::ts::source::Module module{at.file, *text};
+        const std::string stood = text->substr(call->begin, call->end - call->begin);
+        // The first that does it: they come the likelier first.
+        const auto tried = [&](std::vector<mlibs::ts::source::Module> ways) {
+            for (mlibs::ts::source::Module& way : ways) {
+                auto after = work.with(way);
+                if (!after || !comes_out(*after, site, asked, out)) continue;
+                auto change = work.done(site, std::move(way), std::move(*after), site.at, site.at, was, stood);
+                if (!change || beside(*change, site.data->one->address, site.at)) continue;
+                if (!best || change->also.size() < best->also.size()) best = std::move(*change);
+                return;
+            }
+        };
+        if (!work.asked.written.empty()) {
+            if (called(work.asked.written) == called(stood)) tried({{at.file, std::format("{}{}{}", text->substr(0, call->begin), work.asked.written, text->substr(call->end))}});
+        } else {
+            auto ways = mlibs::ts::source::in_call(module, *call, under, out ? std::string_view() : std::string_view(work.asked.value), was, work.places.imports());
+            tried(std::move(ways.changed));
+            if (!best && now.is_number() && asked.is_number())
+                best = solved(work, site, {.module = module, .begin = call->open + 1, .end = call->end - 1, .stood = stood}, *now.number(), *asked.number(), true);
+            if (!best) tried(std::move(ways.added));
+        }
+        if (best) break;
     }
     return best;
 }
@@ -443,7 +585,8 @@ std::optional<std::expected<Change, std::string>> by_element(const Working& work
         texts[one->file] = one->after;
         out = std::move(*one);
     }
-    if (!out) return std::nullopt;
+    // (Where changing one element changed another, it is not the list asked.)
+    if (!out || !comes_out(out->contents, site, asked, false)) return std::nullopt;
     const std::string file = mcpplibs::os::fs::generic_utf8(out->file.lexically_relative(work.project.root));
     return work.done(site, {file, std::move(out->after)}, std::move(out->contents), site.at, site.at, now.dump(), std::move(stood));
 }
@@ -467,26 +610,46 @@ std::expected<Change, std::string> set_value(Working& work) {
     if (written && !written->absent && written->place.literal && work.asked.written.empty() && now.is_array() && asked->root().is_array() && now.size() == asked->root().size() && !plain(stood))
         if (auto whole = by_element(work, *site, now, asked->root(), stood)) return std::move(*whole);
     const bool taken_out = asked->root().is_null() && work.asked.written.empty() && static_cast<bool>(now);
+    const bool absent = written && written->absent, computed = written && !absent && !written->place.literal;
     std::expected<mlibs::ts::source::Module, std::string> changed = std::unexpected(std::string());
+    // What the call that made it was changed for goes back there.
+    if (!work.asked.written.empty() && (absent || computed))
+        if (auto back = by_call(work, *site, work.places.maker(*site), now, asked->root())) return std::move(*back);
     if (taken_out) {
         changed = mlibs::ts::source::unset(*from, imports);
-    } else if (written && !written->absent && !written->place.literal) {
-        // Computed: put back as it was written, or by a number of its own.
+        if (!changed)
+            if (auto in_its_call = by_call(work, *site, work.places.maker(*site), now, asked->root())) return std::move(*in_its_call);
+    } else if (computed) {
+        // Computed: put back as it was written, or by a number of its own; for it alone, then for all its function makes.
         const auto text = text_in(work.project.root / mcpplibs::os::fs::from_utf8(written->file), work.texts);
-        if (!work.asked.written.empty() && text)
+        if (!work.asked.written.empty() && text) {
             changed = mlibs::ts::source::Module{written->file, std::format("{}{}{}", text->substr(0, written->place.begin), work.asked.written, text->substr(written->place.end))};
-        else if (now.is_number() && asked->root().is_number())
-            if (auto by_number = solved(work, *site, *written, *now.number(), *asked->root().number())) return std::move(*by_number);
+        } else if (text) {
+            std::optional<Change> by_number;
+            const mlibs::ts::source::Module module{written->file, *text};
+            if (now.is_number() && asked->root().is_number())
+                by_number = solved(work, *site, {.module = module, .begin = written->place.begin, .end = written->place.end, .stood = stood}, *now.number(), *asked->root().number(), false);
+            if (by_number && !beside(*by_number, site->data->one->address, site->at)) return std::move(*by_number);
+            if (auto in_its_call = by_call(work, *site, work.places.maker(*site), now, asked->root())) return std::move(*in_its_call);
+            if (by_number) return std::move(*by_number);
+        }
         if (!changed) changed = mlibs::ts::source::set(*from, work.asked.value, imports);  // refused, where it is computed
+    } else if (absent && work.asked.written.empty()) {
+        // Not written: put where its literal is, unless a function makes several by that one.
+        const auto maker = work.places.maker(*site, true);
+        if (maker.shared && maker.called) {
+            if (auto in_its_call = by_call(work, *site, maker, now, asked->root())) return std::move(*in_its_call);
+            return std::unexpected(std::format("`{}` of {} is made by a function at {}:{}:{} that makes others by the same code: change the code there, or in the call that makes this one", site->at,
+                                               site->data->one->address, written->file, written->place.line, written->place.column));
+        }
+        changed = mlibs::ts::source::set(*from, work.asked.value, imports);
     } else {
         changed = mlibs::ts::source::set(*from, work.asked.written.empty() ? work.asked.value : work.asked.written, imports);
     }
     if (!changed) return std::unexpected(changed.error());
     auto after = work.with(*changed);
     if (!after) return std::unexpected(after.error());
-    const auto data = Working::data_of(*after, site->data->one->address);
-    const auto result = data ? data->root().at(site->at) : mlibs::json::Node{};
-    if (!data || !(taken_out ? !result : result && same(result, asked->root())))
+    if (!comes_out(*after, *site, asked->root(), taken_out))
         return std::unexpected(std::format("`{}` of {} is not changed by writing it at {}:{}:{}: what comes after computes it", site->at, site->data->one->address, changed->file,
                                            written ? written->place.line : 0, written ? written->place.column : 0));
     return work.done(*site, std::move(*changed), std::move(*after), site->at, site->at, now.dump(), std::move(stood));

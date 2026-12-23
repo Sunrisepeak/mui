@@ -132,6 +132,48 @@ export default animation({ ...shot({ nodes: twice([{ id: "a" }, own]) }), pace: 
         expect(!wrong && wrong.error().text().contains("film.ts:2:35")) << (wrong ? std::string("read") : wrong.error().text()) << " a mistake where it is written";
     };
 
+    "in which calls each object was made, asked for: through a function, a loop's callback and a method; none for a module's own"_test = [] {
+        const auto root = temp_dir() / "C#" / "calls (1)";  // (a directory's name may hold what a stack or a version uses)
+        write(root / "src" / "stage.ts", "export const lamp = (id: string) => ({ id });\nexport const row = (count: number) => Array.from({ length: count }, () => lamp(\"r\"));\nexport const own = { lamp }, name = (id: string) => id;\n");
+        const std::string film = "import { animation } from \"test/video\";\nimport { lamp, name, own, row } from \"./stage\";\nconst still = { id: \"s\" };\n"
+                                 "export default animation({ nodes: [still, /* 灯 */ lamp(\"a\"), ...row(2), own.lamp(name(\"b\"))] });\n";
+        write(root / "src" / "film.ts", film);
+        const std::array entries{root / "src" / "film.ts"};
+        auto options = video(root);
+        options.calls = true;
+        const auto read = ts::contents(entries, options);
+        expect(read.has_value()) << (read ? std::string() : read.error().text());
+        if (!read) return;
+        const auto* one = at(*read, "src/film.ts");
+        expect(one && one->called.size() == one->made.size() && one->called.size() == 7);
+        if (!one || one->called.size() != 7) return;
+        const auto way = [&](std::size_t index) {
+            std::string out;
+            if (one->called[index] == 0) return out;
+            for (const auto& [function, call] : read->calls.at(one->called[index] - 1)) {
+                std::ifstream file(root / call.file, std::ios::binary);
+                const std::string text{std::istreambuf_iterator<char>(file), {}};
+                const auto written = ts::source::call_at(text, call.line, call.column, function);
+                out += written ? text.substr(written->begin, written->end - written->begin) + ";" : std::format("{}:{}:{}?;", call.file, call.line, call.column);
+            }
+            return out;
+        };
+        expect(way(0).empty() && way(1).empty() && way(2).empty()) << way(0) << way(1) << way(2) << " the animation, its list and `still`";
+        expect(eq(way(3), std::string("lamp(\"a\");")));
+        expect(eq(way(4), std::string("lamp(\"r\");Array.from({ length: count }, () => lamp(\"r\"));row(2);")));
+        expect(eq(way(6), std::string("own.lamp(name(\"b\"));")));
+        options.calls = false;
+        const auto plain = ts::contents(entries, options);
+        expect(plain && plain->calls.empty() && at(*plain, "src/film.ts")->called.empty()) << "not asked, not told";
+    };
+
+    "an export that leads round in a circle is refused, not followed for ever"_test = [] {
+        const ts::source::Module first{"a.ts", "export { x } from \"./b\";\n"}, second{"b.ts", "export { x } from \"./a\";\n"};
+        const ts::source::Imports imports = [&](std::string_view, std::string_view specifier) { return std::optional(specifier == "./b" ? second : first); };
+        const auto found = ts::source::place({.module = first, .exported = "x", .literal = 0, .pointer = "/id", .elements = {}}, imports);
+        expect(!found && found.error().contains("round in a circle")) << (found ? "found" : found.error());
+    };
+
     "a knob: the value itself, told with its name, its bounds and where it is written; one name one place in a file"_test = [] {
         const auto root = temp_dir() / "knobs";
         write(root / "src" / "stage.ts", R"ts(

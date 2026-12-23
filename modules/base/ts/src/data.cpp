@@ -68,9 +68,11 @@ globalThis.__declaredExport = (exports) => {
   return `${result.kind}\u0000${typeof result.format === "string" ? result.format : ""}\u0000${json}`;
 };
 // The literal that made an object or a list, by its number: what a module's literals are handed to (`source::marked`).
-const literals = new WeakMap();
+// Where the calls are asked for, the host is there to say which it was made in (`__called`).
+const literals = new WeakMap(), calls = new WeakMap();
 globalThis.__made = (number, value) => {
   literals.set(value, number);
+  if (globalThis.__called !== undefined) calls.set(value, globalThis.__called());
   return value;
 };
 // "mlibs/knob": the value itself; the host is told of it and of where it is asked.
@@ -100,12 +102,13 @@ globalThis.__declaredContents = () => {
   const checked = [];
   const check = (index) => {
     if (checked[index] !== undefined) return checked[index];
-    const state = (checked[index] = { problem: "/: the value holds itself", held: [], made: [] });  // while it is walked
+    const state = (checked[index] = { problem: "/: the value holds itself", held: [], made: [], called: [] });  // while it is walked
     try {
       globalThis.__check(listed[index].result.value, (value, path) => {
         const from = owner.get(value);
         if (from === undefined || from === index) {
           state.made.push(literals.get(value) ?? 0);
+          state.called.push(calls.get(value) ?? 0);
           return false;
         }
         const at = path();
@@ -123,9 +126,9 @@ globalThis.__declaredContents = () => {
   };
   const fields = [listed.length];
   listed.forEach(({ file, name, result }, index) => {
-    const { problem, held, made } = check(index);
+    const { problem, held, made, called } = check(index);
     const json = problem === "" ? JSON.stringify(result.value) : "";
-    fields.push(file, name, result.kind, typeof result.format === "string" ? result.format : "", problem, json, made.join(","), held.length / 2, ...held);
+    fields.push(file, name, result.kind, typeof result.format === "string" ? result.format : "", problem, json, made.join(","), called.join(","), held.length / 2, ...held);
   });
   return fields.map((field) => String(field).replaceAll("\u0000", "\\u0000")).join("\u0000");
 };
@@ -249,6 +252,15 @@ std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::pat
         };
     Host host(Language::plain, {.time = options.time, .memory_bytes = options.memory_bytes, .stack_bytes = options.stack_bytes}, std::move(modules));
     add_modules(host, options.modules, out.knobs, root);
+    std::map<std::vector<std::tuple<std::string, std::string, std::uint32_t, std::uint32_t>>, std::int64_t> told;  // each way of calls once
+    if (marked && options.calls)
+        host.add("", "__called", 0, [&](Call& call) -> Answer {
+            std::vector<std::tuple<std::string, std::string, std::uint32_t, std::uint32_t>> way;
+            for (CalledAt& one : call.called_from()) way.emplace_back(std::move(one.function), std::move(one.at.file), one.at.line, one.at.column);
+            if (way.size() < 2) return Value(std::int64_t{0});
+            way.erase(way.begin());  // the literal's own place
+            return Value(told.try_emplace(std::move(way), static_cast<std::int64_t>(told.size()) + 1).first->second);
+        });
     for (const auto& [file, text] : options.texts) host.change(absolute(file), text);
     if (auto prepared = host.prepare(setup, "<setup>"); !prepared) return failed(prepared.error());
     const auto from_root = [&](const std::filesystem::path& file) { return mcpplibs::os::fs::generic_utf8(file.lexically_relative(root)); };
@@ -292,11 +304,15 @@ std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::pat
         one.data.format = field();
         one.problem = field();
         one.data.json = field();
-        for (const auto part : std::views::split(field(), ',')) {
-            std::uint32_t literal = 0;
-            std::from_chars(part.data(), part.data() + part.size(), literal);
-            if (marked && !part.empty()) one.made.push_back(literal);
-        }
+        const auto numbers = [&](std::vector<std::uint32_t>& into, bool wanted) {
+            for (const auto part : std::views::split(field(), ',')) {
+                std::uint32_t value = 0;
+                std::from_chars(part.data(), part.data() + part.size(), value);
+                if (wanted && !part.empty()) into.push_back(value);
+            }
+        };
+        numbers(one.made, marked);
+        numbers(one.called, marked && options.calls);
         one.file = root / mcpplibs::os::fs::from_utf8(file);
         one.address = one.name == "default" ? file : std::format("{}#{}", file, one.name);
         for (std::size_t left = number(); left > 0; --left) {
@@ -308,6 +324,13 @@ std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::pat
     for (std::size_t index = 0; index < out.exports.size(); ++index)
         for (auto& [pointer, from] : held[index]) out.exports[index].held.push_back({std::move(pointer), out.exports.at(from).address});
     std::ranges::sort(out.exports, {}, &Export::address);
+    out.calls.resize(told.size());
+    for (const auto& [way, index] : told)
+        for (const auto& [function, file, line, column] : way) {
+            Position at{.file = from_root(mcpplibs::os::fs::from_utf8(file)), .line = line, .column = column};
+            if (const auto added = shifted.find(at.file); added != shifted.end()) at.column = added->second.column(line, column);
+            out.calls[static_cast<std::size_t>(index) - 1].push_back({function, std::move(at)});
+        }
     for (Knob& knob : out.knobs)
         if (const auto file = shifted.find(knob.file); file != shifted.end()) knob.column = file->second.column(knob.line, knob.column);
     std::ranges::sort(out.knobs, {}, [](const Knob& knob) { return std::tie(knob.file, knob.line, knob.column); });

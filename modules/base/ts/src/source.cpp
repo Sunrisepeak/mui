@@ -367,12 +367,7 @@ public:
                     key_token = first + 1;
                 const auto name = key_at(code_, key_token);
                 if (!name || *name != key) continue;
-                Value value;
-                if (first == last) value = classify(first, last);  // `{ name }`
-                else if (code_.is(key_token + 1, ":")) value = classify(key_token + 2, last);
-                else value = computed(first, last, "a function");
-                value.item = std::pair{first, last};
-                return std::optional(std::move(value));
+                return std::optional(member_value(first, key_token, last));
             }
             return std::optional<Value>();
         }
@@ -390,6 +385,16 @@ public:
             return std::optional(std::move(value));
         }
         return std::unexpected(std::string("holds no members"));
+    }
+
+    // The value of the member written at `first`..`last` with its key at `key_token`.
+    Value member_value(std::size_t first, std::size_t key_token, std::size_t last) {
+        Value value;
+        if (first == last) value = classify(first, last);  // `{ name }`
+        else if (code_.is(key_token + 1, ":")) value = classify(key_token + 2, last);
+        else value = computed(first, last, "a function");
+        value.item = std::pair{first, last};
+        return value;
     }
 
     // The `(` of a call whose callee begins at `first` (`name`, `a.b.name`, `name<T>` blanked), or npos.
@@ -523,6 +528,7 @@ public:
     // The value the export `name` of `in` is written with.
     std::expected<At, std::string> exported(const Read& in, std::string_view name, int hops) {
         const Code& code = in.code;
+        if (hops > 16) return std::unexpected(std::format("{}: the export `{}` leads round in a circle", in.file, name));
         std::size_t depth = 0;
         for (std::size_t index = 0; index + 1 < code.size(); ++index) {
             const std::string_view word = code.word(index);
@@ -717,7 +723,13 @@ std::expected<Followed, std::string> follow(Modules& modules, const From& from) 
                 }
         const bool member = whole_way && code.is(container.value.first, "{");
         if (member) holder = container;
-        if (member && *next && (*next)->what == "a spread") return Followed{{container.in, std::move(**next)}, container, std::nullopt};
+        if (member && *next && (*next)->what == "a spread") {
+            // Written over after the spread that may give it; but where it is written before the spread too, there: which
+            // of the two gives it, evaluating says.
+            const auto own = code.member(container.value.first, tokens[index]);
+            if (!own) return Followed{{container.in, std::move(**next)}, container, std::nullopt};
+            next = std::optional(resolver.member_value(own->first, own->first, own->second));
+        }
         if (!*next) {
             if (member) return Followed{*settled, container, std::nullopt};
             return std::unexpected(std::format("`{}` leads nowhere written in {}", pointer_of(std::span(tokens).first(index + 1)), container.in->file));
@@ -841,6 +853,77 @@ std::expected<Module, std::string> move(const From& list, std::size_t index, std
     if (*to && **to > item) --**to;
     // What was taken out stood after the list's bracket: that is where it was.
     return Module{found->at.in->file, with_item(*out, out->at(code.token(found->at.value.first).begin), *to, moved)};
+}
+
+std::optional<Call> call_at(std::string_view text, std::size_t line, std::size_t column, std::string_view function) {
+    const auto code = Code::of(text);
+    if (!code) return std::nullopt;
+    std::size_t start = 0;
+    for (std::size_t at = 1; at < line; ++at) {
+        start = text.find('\n', start);
+        if (start == none) return std::nullopt;
+        ++start;
+    }
+    const std::size_t place = code->at(start + column - 1);
+    if (place >= code->size()) return std::nullopt;
+    Resolver resolver(*code, false);
+    std::optional<Call> innermost;
+    // Each bracket that is open at the place, or that its own name's call opens, from the inside out.
+    std::size_t open = code->token(place).kind == Kind::name ? resolver.call_open(place) : none;
+    for (std::size_t index = open == none ? place : open;; --index) {
+        const std::size_t close = code->partner(index);
+        if (code->is(index, "(") && index > 0 && close != none && close > place && code->token(index - 1).kind == Kind::name) {
+            std::size_t first = index - 1;
+            while (first >= 2 && code->is(first - 1, ".") && code->token(first - 2).kind == Kind::name) first -= 2;
+            const Call call{code->token(first).begin, code->token(index).begin, code->token(close).end};
+            if (code->word(index - 1) == function) return call;
+            if (!innermost) innermost = call;
+        }
+        if (index == 0) break;
+    }
+    return innermost;
+}
+
+InCall in_call(const Module& module, const Call& call, std::string_view under, std::string_view value, std::string_view now, const Imports& imports) {
+    InCall out;
+    const auto code = Code::of(module.text);
+    if (!code) return out;
+    const std::size_t open = code->at(call.open);
+    if (!code->is(open, "(")) return out;
+    const auto arguments = code->items(open);
+    const auto stands = mlibs::json::Document::parse(now, "now");
+    const auto keep = [&](std::vector<Module>& into, std::expected<Module, std::string> one) {
+        if (one && (one->file != module.file || one->text != module.text)) into.push_back(std::move(*one));
+    };
+    std::vector<From> objects;
+    for (const auto& [first, last] : arguments)
+        if (code->is(first, "{") && code->partner(first) == last)
+            objects.push_back({.module = module, .exported = {}, .literal = code->token(first).begin, .pointer = std::string(under), .elements = {}});
+    std::vector<const From*> without;
+    for (const From& object : objects) {
+        const auto there = place(object, imports);
+        if (!there || there->absent) without.push_back(&object);
+        else if (value.empty()) keep(out.changed, unset(object, imports));
+        else if (there->place.literal) keep(out.changed, set(object, value, imports));
+    }
+    if (value.empty()) return out;
+    // An argument that is the value itself.
+    if (stands)
+        for (const auto& [first, last] : arguments) {
+            if (!Resolver(*code, false).classify(first, last).literal || code->is(first, "{") || code->is(first, "[")) continue;
+            const std::string_view written = code->text().substr(code->token(first).begin, code->token(last).end - code->token(first).begin);
+            const auto given = mlibs::json::Document::parse(written.front() == '\'' || written.front() == '`' ? mlibs::quote::json(unquoted(written)) : std::string(written), "argument");
+            const bool same = given && (given->root().is_number() && stands->root().is_number() ? given->root().number() == stands->root().number() : given->root().dump() == stands->root().dump());
+            if (same) keep(out.changed, Module{module.file, spliced(code->text(), code->token(first).begin, code->token(last).end, value)});
+        }
+    // The member put into an object it is given, the last first; else one more argument.
+    for (const From* object : without | std::views::reverse) keep(out.added, set(*object, value, imports));
+    std::string nested(value);
+    for (const std::string& token : mlibs::json::pointer_tokens(under).value_or(std::vector<std::string>{}) | std::views::reverse)
+        nested = std::format("{{ {}: {} }}", is_name(token) ? token : mlibs::quote::json(token), nested);
+    keep(out.added, Module{module.file, with_item(*code, open, std::nullopt, nested)});
+    if (stands) keep(out.added, Module{module.file, with_item(*code, open, std::nullopt, value)});
+    return out;
 }
 
 std::vector<Number> numbers(std::string_view text, std::size_t begin, std::size_t end) {

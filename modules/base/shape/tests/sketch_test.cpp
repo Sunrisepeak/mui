@@ -104,6 +104,27 @@ static UTest cases{"mlibs.shape sketch", [] {
         expect(shape::solve(unnamed).error().reason.contains("no parameter \"gap\""));
     };
 
+    "two dimensions that differ are found among hundreds of constraints, while a person waits for it"_test = [] {
+        shape::Sketch stairs;
+        Id last = stairs.point({0, 0}), wanted = 0;
+        std::vector<Id> points{last};
+        for (int step = 0; step < 80; ++step) {
+            const auto from = at(stairs, last);
+            const Id next = stairs.point(step % 2 ? Vec2d{from.x, from.y + 5} : Vec2d{from.x + 8, from.y});
+            stairs.constrain(step % 2 ? Relation::vertical : Relation::horizontal, stairs.line(last, next));
+            const Id size = stairs.dimension(Relation::distance, step % 2 ? 5 : 8, last, next);
+            if (step == 41) wanted = size;
+            points.push_back(last = next);
+        }
+        expect(shape::solve(stairs).has_value());
+        const Id other = stairs.dimension(Relation::distance, 6, points[41], points[42]);
+        const auto began = std::chrono::steady_clock::now();
+        const auto refused = shape::solve(stairs);
+        const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+        expect(!refused && refused.error().contradicting == std::vector<Id>{wanted, other}) << (refused ? "solved" : refused.error().reason);
+        std::println("    161 constraints, the two that differ found in {:.2f} s", took);
+    };
+
     "a point fixed, or a line's ends, is held where drawn: a sketch sized and held has no way left to move"_test = [] {
         Box drawn = box();
         drawn.sketch.constrain(Relation::fixed, drawn.a);

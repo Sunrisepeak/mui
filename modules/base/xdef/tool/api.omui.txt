@@ -32,7 +32,7 @@ namespace mlibs::xdef {
     std::vector<std::filesystem::path> entries;
     std::vector<mlibs::ts::NamedModule> modules;
     [[nodiscard]] static std::expected<Made, std::string> open(const std::filesystem::path& project, std::span<const mlibs::ts::NamedModule> built_in = {…});
-    [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::map<std::filesystem::path, std::string>& texts = {…}) const;
+    [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::map<std::filesystem::path, std::string>& texts = {…}, bool calls = false) const;
   };
   [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::filesystem::path& project, std::span<const mlibs::ts::NamedModule> built_in = {…});
   struct Change {

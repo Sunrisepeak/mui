@@ -194,6 +194,42 @@ UTest first_cuts{"timeline.first_cut", [] {
         expect(cut.duration() == cut.rate.frame_time(231));
     };
 
+    "a cut made with no places known gets the director's camera once they are"_test = [] {
+        const auto blinded = [](std::vector<tl::Happening> happenings) {
+            for (tl::Happening& what : happenings) what.regions.clear();
+            return happenings;
+        };
+        std::vector<tl::Happening> seen = record();
+        for (tl::Happening& what : seen) what.seen = 1;
+        // Where the shots are the same with and without the places (no two joined by being on the same spot), the cut
+        // framed afterwards is the cut made knowing them.
+        std::vector<tl::Happening> apart = seen;
+        apart.erase(apart.begin() + 2);
+        const tl::Timeline cut = tl::first_cut(blinded(apart), 20, 1280, 800), known = tl::first_cut(apart, 20, 1280, 800);
+        const tl::Timeline framed = tl::framed_on(cut, apart);
+        expect(tl::write_timeline(cut) != tl::write_timeline(known)) << "the camera of no places stays on the whole frame";
+        expect(tl::write_timeline(framed) == tl::write_timeline(known)) << "framed, the cut made knowing them:\n" << tl::write_timeline(framed);
+        expect(tl::check(framed).empty());
+
+        // Where the places would have joined two shots into one, the cut keeps its own beats and only its camera moves,
+        // to what happens in each.
+        const tl::Timeline more = tl::first_cut(blinded(seen), 20, 1280, 800);
+        tl::Timeline moved = tl::framed_on(more, seen);
+        expect(fatal(eq(moved.markers.size(), std::size_t{4})));
+        const auto at = [&](tl::Timeline const& timeline, std::size_t beat, std::string_view property) {
+            const mlibs::time::Flicks end = beat + 1 < timeline.markers.size() ? timeline.markers[beat + 1].at : timeline.duration();
+            return track(timeline, "camera").clips.front().value(property, end - timeline.rate.frame_time(1));
+        };
+        expect(eq(at(moved, 0, "zoom"), 3.0) && std::abs(at(moved, 0, "x") - 1280.0 / 6) < 1e-9) << "on the title";
+        expect(eq(at(moved, 1, "zoom"), 3.0)) << "and it stays for the small change in it";
+        expect(eq(at(moved, 2, "zoom"), 1.0)) << "back to the whole frame for the run";
+        expect(eq(at(moved, 3, "zoom"), 3.0) && at(moved, 3, "x") > 640) << "and in on the answer";
+        std::erase_if(moved.tracks, [](const tl::Track& one) { return one.name == "camera"; });
+        tl::Timeline rest = more;
+        std::erase_if(rest.tracks, [](const tl::Track& one) { return one.name == "camera"; });
+        expect(tl::write_timeline(moved) == tl::write_timeline(rest)) << "nothing else is touched";
+    };
+
     "its camera, captions and markers are the director's: by shot"_test = [] {
         const tl::Timeline cut = tl::first_cut(record(), 20, 1280, 800);
         const auto& captions = track(cut, "captions").clips;

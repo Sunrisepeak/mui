@@ -11,9 +11,12 @@ import std;
 import mcpplibs.mtest;
 import mcpplibs.os;
 import openas;
+import hanim.timeline;
 import meng.agent;
 import mlibs.hash;
 import mlibs.json;
+import mlibs.quote;
+import mlibs.time;
 import mlibs.text.harfbuzz;
 import mrender.vector;
 import mrender.raster;
@@ -445,6 +448,38 @@ std::string but_for_began(const fs::path& record) {
     return text;
 }
 
+// Stills of a record or a cut of it at `moments` (seconds into the film), as one program that goes on from the last
+// asks them (`walked`: each is come to frame by frame) or as a program each asks its own (which seeks): the pictures.
+std::vector<std::string> stills_of(const fs::path& work, const fs::path& project, std::span<const double> moments, bool walked) {
+    std::vector<std::string> out;
+    std::optional<mstudio::cli::Studio> studio;
+    std::optional<agent::SubjectSession> session;
+    const fs::path picture = project.parent_path() / "still.png";
+    for (const double at : moments) {
+        if (!walked || !studio) {
+            session.reset();
+            studio.emplace();
+            session.emplace(std::vector<agent::Subject*>{&*studio});
+        }
+        std::string said;
+        session->request(std::format(R"({{"op":"mstudio.work.still","work":{},"dir":{},"at":{},"out":{},"size":"640x400","device":"cpu"}})", mlibs::quote::json(mcpplibs::os::fs::utf8(work)),
+                                     mlibs::quote::json(mcpplibs::os::fs::utf8(project)), at, mlibs::quote::json(mcpplibs::os::fs::utf8(picture))),
+                         [&](std::string_view record) { said += record, said += '\n'; });
+        out.push_back(mcpplibs::os::fs::read(picture).value_or(""));
+        expect(fatal(out.back().size() > 1000u)) << at << said;
+        std::error_code error;
+        fs::remove(picture, error);
+    }
+    return out;
+}
+
+// A dozen moments and more, each far enough past the start to be sought and near enough the one before it to be walked to.
+std::vector<double> moments_of(double length) {
+    std::vector<double> moments;
+    for (int number = 0; number < 16; ++number) moments.push_back(std::floor((number + 0.5) * length / 16 * 60) / 60);
+    return moments;
+}
+
 // The list played in one of the four ways, once for every case that reads it.
 const Trace& played(std::size_t variant) {
     static std::array<std::optional<Trace>, variants.size()> traces;
@@ -609,6 +644,30 @@ static UTest cases{"mstudio.acts_correct", [] {
         const std::string full = filmed(shown), dark = filmed(hidden);
         expect(full.size() > 1000u) << full.size() << " bytes";
         expect(full == dark) << std::format("the films differ: {} and {} bytes", full.size(), dark.size());
+    };
+
+    "a moment sought is the picture a film shows there, to the byte, of the record and of a cut that follows"_test = [] {
+        const fs::path record = session_of(variants[0], "session-seek");
+        const fs::path project = record.parent_path().parent_path().parent_path();
+        // The director's cut of it, its camera left to the film.
+        const fs::path cut = project.parent_path() / "follows.timeline.xdef.json";
+        std::ostringstream out, err;
+        const std::vector<std::string> arguments{"mstudio", "work", "cut", mcpplibs::os::fs::utf8(record), "--dir", mcpplibs::os::fs::utf8(project), "--size", "640x400", "--out",
+                                                 mcpplibs::os::fs::utf8(cut)};
+        expect(fatal(mstudio::cli::run(arguments, out, err) == 0)) << out.str() << err.str();
+        auto made = hanim::timeline::read_timeline(mcpplibs::os::fs::read(cut).value_or(""), "follows.timeline.xdef.json");
+        expect(fatal(made.has_value())) << (made ? "" : std::format("{}: {}", made.error().front().at, made.error().front().message));
+        for (hanim::timeline::Track& track : made->tracks)
+            if (track.name == "camera") track.clips.clear();
+        expect(fatal(mcpplibs::os::fs::write_atomic(cut, hanim::timeline::write_timeline(*made)).has_value()));
+
+        const double of_cut = mlibs::time::to_seconds(made->duration());
+        for (const auto& [work, length] : {std::pair{record, 21.0}, std::pair{cut, of_cut}}) {
+            const std::vector<double> moments = moments_of(length);
+            const std::vector<std::string> walked = stills_of(work, project, moments, true), sought = stills_of(work, project, moments, false);
+            for (std::size_t each = 0; each < moments.size(); ++each)
+                expect(walked[each] == sought[each]) << std::format("{} at {} s: the picture sought is not the one walked to", work.filename().string(), moments[each]);
+        }
     };
 
     "a still picture of a document taken while motions run has nothing of them"_test = [] {

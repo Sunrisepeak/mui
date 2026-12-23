@@ -322,7 +322,7 @@ namespace hanim::timeline::tool {
   using Pictures = std::function<std::expected<meng::agent::Picture, std::string>(std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask)>;
   class Timelines final : public meng::agent::DesignSubject, public meng::agent::Sources {
     Timelines() = default;
-    explicit Timelines(std::filesystem::path directory, Pictures pictures = {…});
+    explicit Timelines(std::filesystem::path directory, Pictures pictures = {…}, std::function<void()> look = {…});
     void write_behind(bool on);
     [[nodiscard]] meng::agent::documents::Writes::Waiting waiting() const;
     void flush();
@@ -334,6 +334,7 @@ namespace hanim::timeline::tool {
     [[nodiscard]] std::string_view listing() const noexcept override;
     [[nodiscard]] std::uint64_t state_hash() const override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    void poll() override;
     [[nodiscard]] meng::agent::Design* design() noexcept override;
     [[nodiscard]] meng::agent::Facets facets() const noexcept override;
     [[nodiscard]] meng::agent::Sources* sources() noexcept override;

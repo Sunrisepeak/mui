@@ -2161,6 +2161,7 @@ namespace hanim::timeline {
   };
   [[nodiscard]] Timeline direct(std::span<const Beat> beats, std::int32_t width, std::int32_t height, const Direction& rules = {…});
   [[nodiscard]] Timeline first_cut(std::span<const Happening> happenings, double length, std::int32_t width, std::int32_t height, const Direction& rules = {…});
+  [[nodiscard]] Timeline framed_on(Timeline cut, std::span<const Happening> happenings, const Direction& rules = {…});
   [[nodiscard]] std::optional<Flicks> record_time(const Timeline& cut, Flicks film);
   [[nodiscard]] std::optional<Flicks> film_time(const Timeline& cut, Flicks record);
   struct Moment {

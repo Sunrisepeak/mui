@@ -397,6 +397,38 @@ Timeline first_cut(std::span<const Happening> happenings, double length, std::in
     return cut;
 }
 
+Timeline framed_on(Timeline cut, std::span<const Happening> happenings, const Direction& rules) {
+    Direction by = rules;
+    by.rate = cut.rate;
+    const auto frame_of = [&](Flicks film) { return static_cast<std::int64_t>(std::llround(to_seconds(film) * static_cast<double>(cut.rate.num) / static_cast<double>(cut.rate.den))); };
+    const double width = std::max(1, cut.width), height = std::max(1, cut.height);
+    std::vector<std::int64_t> beats;
+    for (const Marker& marker : cut.markers) beats.push_back(frame_of(marker.at));
+    std::ranges::sort(beats);
+    std::map<std::int64_t, std::vector<Region>> shown;  // what happens in each beat, by the frame it starts on
+    for (const Happening& what : happenings) {
+        const auto film = film_time(cut, from_seconds(std::max(0.0, what.at)));
+        if (!film) continue;
+        std::int64_t start = frame_of(*film);
+        if (const auto after = std::ranges::upper_bound(beats, start); after != beats.begin()) start = *std::prev(after);
+        shown[start].append_range(what.regions);
+    }
+    const std::int64_t total = frame_of(cut.duration());
+    std::vector<Place> places;
+    std::vector<std::int64_t> starts, frames;
+    for (auto beat = shown.begin(); beat != shown.end(); ++beat) {
+        const auto next = std::next(beat);
+        places.push_back(place_of(beat->second, width, height));
+        starts.push_back(beat->first);
+        frames.push_back(std::max<std::int64_t>(1, (next != shown.end() ? next->first : total) - beat->first));
+    }
+    Track camera = camera_over(places, starts, frames, total, width, height, by);
+    const auto found = std::ranges::find(cut.tracks, camera.name, &Track::name);
+    if (found == cut.tracks.end()) cut.tracks.push_back(std::move(camera));
+    else *found = std::move(camera);
+    return cut;
+}
+
 namespace {
 
 const Track* work_of(const Timeline& cut) {

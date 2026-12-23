@@ -166,9 +166,10 @@ public:
     [[nodiscard]] std::string person() const;
     // A document's picture at a moment and scale, RGBA8: read in the process from the subject's design — the pixels
     // the request `preview` answers as base64 — and kept while the subject's state, the moment and the scale are the
-    // same.
+    // same. One not drawn yet (`meng::agent::Picture::pending`: the last one drawn, or nothing) is not kept, sets
+    // `*pending`, and the views ask again at the next frame.
     [[nodiscard]] std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> picture(std::string_view of, double time, double scale,
-                                                                                                     std::string_view subject = {});
+                                                                                                     std::string_view subject = {}, bool* pending = nullptr);
     // The image in a window's store an area draws its picture from: one an area, updated in place when the picture
     // changes (what an editor of a plugin draws a picture with, too).
     [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);
@@ -302,6 +303,27 @@ public:
         bool operator==(const Steps&) const = default;
     };
     omui::Signal<Steps> steps = omui::signal(Steps{});
+    // ── What was missed while the person was away (catching_up.cpp; D-445) ──
+    // Away is a minute of nothing from their devices, then something again. Where others changed something meanwhile,
+    // the status bar offers it; pressed, that stretch plays in the preview as a short film, and then the areas are as
+    // they were. Everything it does is a request an agent can send too (`work.*`, `workbench.area.*`).
+    struct Missed {
+        enum class State : std::uint8_t { none, offered, playing, paused };
+        State       state = State::none;
+        std::size_t changes = 0;
+        int         minutes = 0;  // away
+        bool operator==(const Missed&) const = default;
+    };
+    omui::Signal<Missed> missed = omui::signal(Missed{});
+    // It plays (or is paused): the areas are arranged for it, and put back after.
+    [[nodiscard]] bool catching_up() const;
+    // Back to now: what was open as it was, the passing cut taken away, what drew it ended.
+    void stop_catching_up();
+    // The moment the preview `area` is shown at while the stretch plays there (none: it does not).
+    [[nodiscard]] std::optional<double> missed_moment(std::string_view area) const;
+    omui::Signal<std::uint64_t> missed_step = omui::signal<std::uint64_t>(0);  // bumped as that moment moves
+    struct Away;  // what catching_up.cpp keeps of it
+    std::shared_ptr<Away> away;
     // The area the person's pointer entered last ("": none yet): what a command of the window's own acts on.
     omui::Signal<std::string> in_front = omui::signal<std::string>("");
     [[nodiscard]] std::string front() const;
@@ -572,6 +594,10 @@ private:
 [[nodiscard]] std::vector<omui::Element> waiting_rows(Studio& studio, const std::string& base);
 // The studio's command set filled: every operation of the subjects it holds, and the window's own (commands.cpp).
 void make_commands(Studio& studio);
+// Each pump of a window: whether the person was away and is back, what they missed offered, and the film's step
+// (catching_up.cpp). `missed_of`: the status bar's words and buttons for it.
+void attend(Studio& studio, omui::Runtime& runtime);
+[[nodiscard]] omui::Element missed_of(Studio& studio);
 // The palette over the window that finds a command and asks for what it wants.
 [[nodiscard]] omui::Element palette_of(Studio& studio);
 // Whether a place is a node's, or inside it (views.cpp).

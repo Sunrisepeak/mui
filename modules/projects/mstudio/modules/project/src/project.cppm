@@ -42,7 +42,12 @@ struct Domain {
 // of its documents are drawn on where no window has a device for them (hanim::studio::Documents::draw_on; none: the CPU).
 // `cuts`: what draws a project's timelines, whose clips are not hanim's to draw (`work::pictures`, a cut of recorded work;
 // none: a timeline has no picture).
-using TimelinePictures = std::function<std::expected<meng::agent::Picture, std::string>(std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask)>;
+struct TimelinePictures {
+    // A moment as a picture, as hanim.timeline.tool asks it (its `Pictures`).
+    std::function<std::expected<meng::agent::Picture, std::string>(std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask)> draw;
+    // Once a pump: what draws ends by its own rule, where it is no longer wanted.
+    std::function<void()> look;
+};
 [[nodiscard]] Domain animation(std::function<mlibs::rhi::Device*()> draws_on = {}, std::function<TimelinePictures(const std::filesystem::path& project)> cuts = {});
 
 struct Opening {

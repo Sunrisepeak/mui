@@ -68,6 +68,17 @@ struct Studio::Impl {
             settled.set(settled.peek() + 1);
         });
     }
+    // A picture still owed (`pending`) is not kept: the views ask again at the next frame, one timer for all of them,
+    // and a run does not wait for it (what never draws leaves the window at rest).
+    std::uint64_t again_timer = 0;
+    void again(omui::Signal<std::uint64_t>& settled) {
+        if (!services || again_timer) return;
+        again_timer = services->ambient_after(omui::seconds(1.0 / 60), [this, settled, still = std::weak_ptr<int>(alive)]() mutable {
+            if (still.expired()) return;
+            again_timer = 0;
+            settled.set(settled.peek() + 1);
+        });
+    }
     // Each area's image in the window's store, and the picture it holds now.
     struct Shown {
         mrender::ImageStore* store = nullptr;
@@ -484,6 +495,7 @@ void Studio::unserve() {
     impl_->published.reset();
     if (impl_->services) {
         if (impl_->settling) impl_->services->cancel(std::exchange(impl_->settling, 0));
+        if (impl_->again_timer) impl_->services->cancel(std::exchange(impl_->again_timer, 0));
         for (meng::agent::Subject* subject : impl_->served) impl_->services->remove_subject(*subject);
         // What was registered on that runtime answers through this studio: taken back with it.
         for (const char* name : {"studio.write", "studio.keys", "studio.hold", "studio.sit", "studio.leave"}) (void)impl_->services->verbs().remove(name);
@@ -1049,7 +1061,8 @@ Studio::Reply Studio::look(std::string_view request) {
 }
 
 std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Studio::picture(std::string_view of, double time, double scale,
-                                                                                         std::string_view named) {
+                                                                                         std::string_view named, bool* pending) {
+    if (pending) *pending = false;
     meng::agent::Subject* subject = impl_->designed(named);
     if (!subject) return std::unexpected(named.empty() ? std::string("no domain here is designed: nothing has a picture") : std::format("no designed subject `{}` here", named));
     std::optional<mlibs::trace::Span> stage(std::in_place, "studio.picture.state", "mstudio.editors");
@@ -1066,6 +1079,11 @@ std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Stud
         return std::unexpected(std::format("`{}` drew no {}×{} RGBA8 picture of `{}`", subject->name(), drawn->width, drawn->height, of));
     auto surface = std::make_shared<mrender::raster::Surface>(static_cast<int>(drawn->width), static_cast<int>(drawn->height));
     std::memcpy(surface->pixels().data(), drawn->bytes.data(), drawn->bytes.size());
+    if (drawn->pending) {
+        if (pending) *pending = true;
+        impl_->again(settled);
+        return surface;
+    }
     impl_->pictures.insert_or_assign(key, Impl::Drawn{.state = now, .time = time, .scale = scale, .surface = surface, .sharp = drawn->sharp});
     if (drawn->sharp) impl_->settle(settled);
     return surface;

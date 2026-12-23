@@ -665,10 +665,14 @@ meng::agent::control::Guide Timelines::guide() const noexcept {
     return ::hanim::timeline::tool::guide;  // the catalog's: its doc and its tasks
 }
 
-Timelines::Timelines(std::filesystem::path directory, Pictures pictures)
+Timelines::Timelines(std::filesystem::path directory, Pictures pictures, std::function<void()> look)
     : folder_{.directory = directory.empty() ? std::filesystem::path() : documents::directory_of(std::move(directory)),
               .holds = [](std::string_view name) { return name.ends_with(suffix); }},
-      pictures_(std::move(pictures)) {}
+      pictures_(std::move(pictures)), look_(std::move(look)) {}
+
+void Timelines::poll() {
+    if (look_) look_();
+}
 
 void Timelines::write_behind(bool on) {
     // A page has no thread to write on, and needs none: its files are memory, kept by the page's store behind it.

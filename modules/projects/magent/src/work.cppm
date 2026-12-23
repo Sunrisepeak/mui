@@ -63,6 +63,10 @@ struct RecordOptions {
     // Which requests are a person's view of the work and no work (whether its motions are shown, their pace): no step of
     // the record, and the `undo` of one is none either.
     std::function<bool(const Act& act)> view;
+    // Which acts only look at the record, or at what is made of it (a cut of it): told when the record is played, as
+    // the acts they were, and not asked again; the `undo` of one too. What one left written is put into the record, as a
+    // write of its own, before the first later step that reaches for it: changes it, or names it.
+    std::function<bool(const Act& act)> looking;
 };
 
 // Follows a book of acts and writes the record as they end. It holds nothing back and animates nothing.

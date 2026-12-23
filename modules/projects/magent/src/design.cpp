@@ -443,6 +443,7 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
                                       number_text(ask.time), json_text(picture->format), picture->width, picture->height, picture->bytes.size(),
                                       mlibs::hash::fnv1a(std::string_view(picture->bytes)));
         if (picture->sharp) out += ",\"sharp\":true";
+        if (picture->pending) out += ",\"pending\":true";
         // Bytes only when wanted: an agent comparing two moments needs the hashes alone.
         if (request["bytes"].boolean().value_or(true)) {
             if (text) out += std::format(",\"encoding\":\"text\",\"bytes\":{}", json_text(picture->bytes));

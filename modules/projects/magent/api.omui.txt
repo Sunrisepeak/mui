@@ -658,6 +658,7 @@ namespace meng::agent {
     std::uint32_t width = 0, height = 0;
     std::string bytes;
     bool sharp = false;
+    bool pending = false;
   };
   struct DesignState {
     struct Node {
@@ -1333,6 +1334,7 @@ namespace meng::agent {
     bool persons_pointer = false;
     bool watched = false;
     std::function<bool(const Act& act)> view;
+    std::function<bool(const Act& act)> looking;
   };
   class Recorder {
     [[nodiscard]] static std::expected<std::unique_ptr<Recorder>, std::string> start(std::shared_ptr<Acts> acts, RecordOptions options);

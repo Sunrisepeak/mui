@@ -58,7 +58,9 @@ UTest cases{"timeline", [] {
         expect(eq(tl::time_text(r.frame_time(90), r), std::string("90f")));
         expect(eq(tl::time_text(mlibs::time::flicks_per_second / 4 + r.frame_time(0) + 1, r), std::string("176400001fl")));
         expect(eq(tl::time_text(mlibs::time::flicks_per_second / 1000, r), std::string("0.001s")));
-        for (const mlibs::time::Flicks t : {mlibs::time::Flicks{0}, mlibs::time::Flicks{1}, mlibs::time::flicks_per_second / 7, mlibs::time::flicks_per_second * 61 / 60, -mlibs::time::flicks_per_second / 3})
+        // (Far into a film too, where a time said in flicks is a long number.)
+        for (const mlibs::time::Flicks t : {mlibs::time::Flicks{0}, mlibs::time::Flicks{1}, mlibs::time::flicks_per_second / 7, mlibs::time::flicks_per_second * 61 / 60, -mlibs::time::flicks_per_second / 3,
+                                             mlibs::time::Flicks{11913115200}, mlibs::time::flicks_per_second * 36000 / 7})
             expect(eq(tl::parse_time(tl::time_text(t, r), r), std::optional<mlibs::time::Flicks>(t)));
     };
 

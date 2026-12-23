@@ -34,8 +34,8 @@ public:
     // Each request names its file (the `hanim` command): no design.
     Timelines() = default;
     // The timelines of `directory` (its own *.timeline.xdef.json), designed; a request's relative file is its. Drawn
-    // by `pictures` (none: no `preview`).
-    explicit Timelines(std::filesystem::path directory, Pictures pictures = {});
+    // by `pictures` (none: no `preview`). `look`: called once a pump, by which what draws them ends by its own rule.
+    explicit Timelines(std::filesystem::path directory, Pictures pictures = {}, std::function<void()> look = {});
     // Its files written off the caller's thread (a window's: an edit's frame does not wait for the disk), each read as
     // its latest edit left it; off: written at once (the command line, tests). Kept until it goes, then every write
     // waited for. A directory's alone.
@@ -54,6 +54,7 @@ public:
     // Its directory's texts hashed (none: its state is the files it is given).
     [[nodiscard]] std::uint64_t state_hash() const override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
+    void poll() override;
 
     // The design (over a directory).
     [[nodiscard]] meng::agent::Design* design() noexcept override { return folder_.directory.empty() ? nullptr : this; }
@@ -79,6 +80,7 @@ private:
     [[nodiscard]] std::filesystem::path file_of(std::string_view given) const;
     meng::agent::documents::Folder folder_;  // the directory's timelines
     Pictures pictures_;
+    std::function<void()> look_;
     std::unique_ptr<meng::agent::documents::Writes> writes_;
 };
 

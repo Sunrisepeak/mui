@@ -15,7 +15,10 @@ namespace mstudio {
     std::function<void(Plugin& served, std::function<double()> now)> clock;
   };
   [[nodiscard]] Manifest domain_manifest(std::string name);
-  using TimelinePictures = std::function<std::expected<meng::agent::Picture, std::string>(std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask)>;
+  struct TimelinePictures {
+    std::function<std::expected<meng::agent::Picture, std::string>(std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask)> draw;
+    std::function<void()> look;
+  };
   [[nodiscard]] Domain animation(std::function<mlibs::rhi::Device*()> draws_on = {…}, std::function<TimelinePictures(const std::filesystem::path& project)> cuts = {…});
   struct Opening {
     std::filesystem::path directory;
@@ -91,6 +94,12 @@ namespace mstudio::work {
     std::size_t frames = 0;
   };
   using Processes = std::function<std::unique_ptr<meng::agent::Session>(const std::filesystem::path& project, const Need& need)>;
+  struct Shown {
+    double at = 0, ended = 0, seen = 0;
+    std::string who, subject, words;
+    std::vector<hanim::timeline::Region> regions;
+  };
+  [[nodiscard]] std::vector<hanim::timeline::Happening> bursts(std::span<const Shown> acts, double reach);
   class Works final : public meng::agent::Carded<meng::agent::DesignSubject> {
     Works(std::filesystem::path project, Processes processes);
     ~Works() override;
@@ -106,16 +115,16 @@ namespace mstudio::work {
     [[nodiscard]] std::expected<meng::agent::DesignTime, std::string> time(std::string_view at) override;
     struct State;
   };
-  using Pictures = std::function<std::expected<meng::agent::Picture, std::string>(std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask)>;
-  [[nodiscard]] Pictures pictures(std::filesystem::path project, Processes processes);
+  using Pictures = TimelinePictures;
+  [[nodiscard]] Pictures pictures(std::filesystem::path project, Processes processes, std::function<double()> clock = {…});
 }
 namespace mstudio {
   [[nodiscard]] Domain works(work::Processes processes);
 }
 == mstudio.project.works:catalog
 namespace mstudio::work::ops {
-  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_work_since{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_work_cut{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_work_since{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_work_cut{…};
   inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_work_act{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_work_film{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_work_job{…};

@@ -29,7 +29,7 @@ struct AnimationDomain final : Plugin {
     // A project's code imports what the owners of its kinds offer (D-420): carried here, since a project of its own is in no
     // workspace that offers them.
     AnimationDomain(const std::filesystem::path& directory, TimelinePictures cuts)
-        : documents(directory, {{"meng/audio", std::string(meng::audio::typescript())}, {"meng/video", std::string(meng::video::typescript())}}), timelines(directory, std::move(cuts)), machines(directory),
+        : documents(directory, {{"meng/audio", std::string(meng::audio::typescript())}, {"meng/video", std::string(meng::video::typescript())}}), timelines(directory, std::move(cuts.draw), std::move(cuts.look)), machines(directory),
           rigs(directory) {
         documents.write_behind(true);  // a window's frame does not wait for the disk
         timelines.write_behind(true);
@@ -68,9 +68,16 @@ std::vector<std::string> starts_from(const std::filesystem::path& directory) {
     return out;
 }
 
+// Whether a step only looks at the record, or at what is made of it: the subject `work`'s. Told when the record is played
+// and not asked again (D-445): the copy it is played on has no record of itself to look at.
+bool looks_at_the_record(const meng::agent::Act& act) {
+    return act.operation.starts_with("work.") || std::ranges::any_of(act.targets, [](const auto& one) { return one.subject == "work"; });
+}
+
 // Whether its motions are shown, their pace (the settings `participants.*`): a person's view of the work and no work,
-// so no step of its record (D-438).
+// so no step of its record (D-438). Nor is looking at what was missed (D-445): what asks for the passing cut.
 bool of_the_view(const meng::agent::Act& act) {
+    if (act.request.contains(std::format("\"{}", passing_cut))) return true;
     if (act.operation != "workbench.settings.set") return false;
     const auto request = mlibs::json::Document::parse(act.request, "request");
     return request && request->root()["name"].text().value_or("").starts_with("participants.");
@@ -178,12 +185,18 @@ struct Project::Impl {
                                                                                   .began = std::format("{:%Y-%m-%dT%H:%M:%SZ}", when),
                                                                                   .persons_pointer = record_pointer,
                                                                                   .watched = true,
-                                                                                  .view = of_the_view});
+                                                                                  .view = [this](const meng::agent::Act& act) {
+                                                                                      // The person's arranging of areas while what was missed plays is of the view too.
+                                                                                      return of_the_view(act) || (studio->catching_up() && act.operation.starts_with("workbench.") && act.actor.starts_with("person"));
+                                                                                  },
+                                                                                  .looking = looks_at_the_record});
         if (started) recorder = std::move(*started);
         else if (told) told(std::format("the session is not recorded: {}", started.error()));
     }
     void follow(omui::Runtime& runtime) {
-        keep_personal(false);
+        // (While what was missed plays, the areas are arranged for it and put back: none of that is the person's to keep,
+        // and a window that falls over meanwhile is opened as it was.)
+        if (!studio->catching_up()) keep_personal(false);
         runtime.ambient_after(omui::seconds(0.25), [this, &runtime, still = std::weak_ptr<int>(alive)] {
             if (!still.expired()) follow(runtime);
         });
@@ -298,6 +311,8 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     const auto told = [&opening](std::string_view what) {
         if (opening.told) opening.told(what);
     };
+    // A passing cut a window left behind (closed, or fallen over) goes with the next opening.
+    for (const std::string_view kind : {".timeline.xdef.json", ".acts.xdef.json"}) std::filesystem::remove(dir / std::format("{}{}", passing_cut, kind), error);
     std::unique_ptr<Project> out(new Project(std::make_unique<Impl>()));
     Impl& impl = *out->impl_;
     impl.directory = dir;
@@ -499,6 +514,7 @@ void Project::save() { impl_->save(); }
 void Project::detach(omui::Runtime& runtime) {
     if (impl_->recorder) impl_->recorder->look(runtime.now().count());
     impl_->recorder.reset();  // the session's record closed
+    impl_->studio->stop_catching_up();  // the areas as they were, before they are kept
     impl_->alive = std::make_shared<int>(0);
     impl_->notice.reset();
     impl_->following.reset();

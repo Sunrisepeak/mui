@@ -106,6 +106,7 @@ omui::Element areas_view(Studio& studio, const Window& window, bool main) {
 // owes an answer, it is listened to every frame, and what it changed read as soon as it has given it.
 void follow(Studio& studio, omui::Runtime& runtime, double read = -1, bool owed = false) {
     const bool awaited = studio.workbench().plugins().poll();
+    attend(studio, runtime);
     const double now = runtime.now().count();
     if (read < 0 || now - read >= 0.25 || (owed && !awaited)) {
         studio.refresh();
@@ -185,6 +186,7 @@ omui::Element status_bar(Studio& studio) {
                           return out;
                       }),
                       omui::spacer(),
+                      missed_of(studio),
                       omui::when([&studio] { return !studio.followed.get().empty(); },
                                  [&studio] { return quiet_text("workbench.followed", omui::derive([&studio] { return studio.followed.get(); })); }),
                       omui::when([&studio] { return studio.unsaved.get().has_value(); },
@@ -277,7 +279,7 @@ omui::Element window(Studio& studio) {
                                .on_asked = [&studio](std::string) { studio.finding.set(true); },
                                .on_ran =
                                    [&studio](std::string, bool done, std::string why) {
-                                       if (!done) studio.say(std::move(why));
+                                       if (!done && !why.empty()) studio.say(std::move(why));
                                    },
                                .grow = 1},
                               {std::move(whole), palette_of(studio)});

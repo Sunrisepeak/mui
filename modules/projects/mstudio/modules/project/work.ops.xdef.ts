@@ -1,7 +1,7 @@
 // The work's record as a designed subject of the workbench (D-442): a project's recorded sessions read as they are —
 // who did what, when and why —, a first cut of one, how one act of it is shown, and its film. Records are read only;
-// reading runs nothing. A cut and a film are made by another process of the command (`mstudio serve`), which the
-// program that opens the workbench gives. ops-gen makes the catalog (src/works/catalog.cppm), the listing
+// reading runs nothing. A cut is made from the record alone, at once; a film is made by another process of the command
+// (`mstudio serve`), which the program that opens the workbench gives. ops-gen makes the catalog (src/works/catalog.cppm), the listing
 // (work.ops.json) and the reference (work.ops.md); effects are openas's.
 import { defineOps } from "mlibs/define";
 
@@ -12,7 +12,7 @@ export default defineOps({
   product: "work",
   module: "mstudio.project.works",
   namespace: "mstudio::work::ops",
-  doc: "The work done in this project, on record: each session (a record) and each list of requests written by hand, its participants and their acts in order, each act `#<number>` as a film numbers it. Read it with `tree` (record → participant → act), `props` (what, where, the value before and after, why, how it ended) and `time`; none of it runs anything. work.cut makes a first cut of a record, a timeline the timeline editor opens; work.act changes how one act of it is shown, or leaves it out; work.film makes its film, a job (work.job, work.cancel).",
+  doc: "The work done in this project, on record: each session (a record) and each list of requests written by hand, its participants and their acts in order, each act `#<number>` as a film numbers it. Read it with `tree` (record → participant → act), `props` (what, where, the value before and after, why, how it ended) and `time`; none of it runs anything. work.cut makes a first cut of a record at once, from the record alone, a timeline the timeline editor opens; work.act changes how one act of it is shown, or leaves it out; work.film makes its film, a job (work.job, work.cancel).",
   generated: "src/works",
   operations: [
     {
@@ -32,6 +32,7 @@ export default defineOps({
       params: [
         { name: "participant", type: "string", doc: "who is catching up, as openas writes one short (`agent:ada`, `person:you`); one who did nothing there has missed all of it" },
         { name: "record", type: "string", doc: "the session (the latest record)", optional: true },
+        { name: "from", type: "number", doc: "what changed after this second of it (when they left), instead of after their last act", optional: true },
       ],
       result: "json",
       cost: "bounded",
@@ -42,16 +43,17 @@ export default defineOps({
     {
       name: "work.cut",
       effect: "reversible",
-      summary: "The first cut of a record, a timeline to go on from (`<name>.timeline.xdef.json` in the project): each act long enough to be seen and its intent read, the stretches where nothing happened pressed, the camera at what changed. The work is played once, unseen, by another process; a step that leaves a file otherwise than the record says ends it with its place",
+      summary: "The first cut of a record, a timeline to go on from (`<name>.timeline.xdef.json` in the project), made at once from the record alone (its times, kinds and places' names): each act long enough to be seen and its intent read, the stretches where nothing happened pressed. Its camera track has nothing on it: the camera follows what is done, worked out as it is played",
       params: [
         record,
-        { name: "name", type: "string", doc: "the cut's name (the record's): letters, digits, `-` and `_`", optional: true },
+        { name: "name", type: "string", doc: "the cut's name (the record's): letters, digits, `-` and `_`. `.catch-up` is the stretch looked at and thrown away: no part of the history or of the record, made again over what is there, taken away when the project is opened", optional: true },
         { name: "rules", type: "string", doc: "how it is directed, a `<name>.direction.xdef.ts` of the project (direction@1)", optional: true },
         { name: "from", type: "number", doc: "only a stretch of the record: from this second of it", optional: true },
         { name: "to", type: "number", doc: "… and to this one", optional: true },
+        { name: "within", type: "number", doc: "the film at most this long, in seconds: where it would be longer, all of it goes faster", optional: true },
       ],
       result: "json",
-      cost: "heavy",
+      cost: "bounded",
       undo: "the answer's `undo`: the cut taken away",
       examples: [{ op: "work.cut", record: "2026-12-23T06-05-00Z" }],
       keywords: "video edit timeline first cut director shots",
@@ -128,17 +130,17 @@ export default defineOps({
     {
       name: "catch-up",
       summary: "What others did since you last acted: how many changes, whose and when; then that stretch alone as a cut to watch",
-      doc: "work.since answers the session, your last second of it and the changes after it. The cut of that stretch is a timeline like any other: the timeline editor draws its picture, work.act changes how an act of it is shown, work.film makes its film.",
+      doc: "work.since answers the session, your last second of it (or the `from` given) and the changes after it. The cut of that stretch is a timeline like any other: the timeline editor draws its picture, work.act changes how an act of it is shown, work.film makes its film.",
       steps: [
         { op: "work.list" },
         { op: "work.since", participant: "person:you" },
-        { op: "work.cut", record: { $last: "/record" }, name: "meanwhile", from: { $last: "/since" } },
+        { op: "work.cut", record: { $last: "/record" }, name: "meanwhile", from: { $last: "/since" }, within: 20 },
       ],
     },
     {
       name: "film-a-session",
       summary: "A session on record made into a film: a first cut, one act of it hidden, the film made while you go on",
-      doc: "A cut is made by playing the record once, so it answers later. The film is a job: work.job says how it goes, work.cancel ends it and leaves no file. `undo` takes the last change of the cut back.",
+      doc: "A cut is made from the record alone, at once. The film is a job: work.job says how it goes, work.cancel ends it and leaves no file. `undo` takes the last change of the cut back.",
       steps: [
         { op: "work.list" },
         { op: "work.cut", record: { $last: "/records/0/name" }, name: "session" },

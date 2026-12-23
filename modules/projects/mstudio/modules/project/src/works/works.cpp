@@ -10,6 +10,7 @@ import mlibs.hash;
 import mlibs.image;
 import hanim.timeline;
 import omui.view;
+import omui.ui.base;
 import mstudio;
 import mcpplibs.os;
 import :record;
@@ -60,6 +61,48 @@ const std::string see_records = R"({"op":"work.list"})";
 
 void refuse(agent::Answer& answer, std::string_view code, std::string_view text, std::string_view next = {}) {
     answer.fail(code, text, openas::exit_code::failed, next);
+}
+
+// A stretch of a record, in its seconds (from the start and to the end where not given).
+struct Stretch {
+    std::optional<double> from, to;
+};
+
+// ── A first cut from the record alone ──────────────────────────────────
+// What a record says was done in a stretch of it, with nothing played: no place is known, and each act that changes
+// something is held as long as its motion takes to be seen.
+std::vector<Shown> shown_of(const Read& record, const Stretch& stretch) {
+    static const omui::Theme theme = omui::Theme::light();
+    std::vector<Shown> out;
+    for (const Done& done : record.acts) {
+        // (What set the window up is before the film; what was only looked at is passed by.)
+        if (done.at <= 0 || (stretch.from && done.at < *stretch.from) || (stretch.to && done.at > *stretch.to)) continue;
+        const auto kind = agent::parse_act_kind(done.kind);
+        if (kind == agent::ActKind::look || (kind == agent::ActKind::refuse && done.places.empty())) continue;
+        const omui::ActMotion& motion = theme.act(done.kind, done.operation, done.actor, {}, done.number);
+        if (motion.hidden) continue;
+        out.push_back({.at = done.at, .ended = done.at, .seen = omui::seen_for(motion), .who = done.actor,
+                       .subject = done.places.empty() ? std::string() : done.places.front().substr(0, done.places.front().find('/')),
+                       .words = kind == agent::ActKind::say && done.why.empty() ? done.said : done.why, .regions = {}});
+    }
+    return out;
+}
+
+// The film no longer than `seconds` (0: as long as it comes to): where it would be, all of it goes faster.
+timeline::Timeline no_longer_than(timeline::Timeline cut, double seconds) {
+    const double whole = mlibs::time::to_seconds(cut.duration());
+    if (seconds <= 0 || whole <= seconds) return cut;
+    const double factor = seconds / whole;
+    const auto sooner = [factor](mlibs::time::Flicks at) { return static_cast<mlibs::time::Flicks>(std::floor(static_cast<double>(at) * factor)); };
+    for (timeline::Track& track : cut.tracks)
+        for (timeline::Clip& clip : track.clips) {
+            const mlibs::time::Flicks at = sooner(clip.at), length = std::max<mlibs::time::Flicks>(1, sooner(clip.end()) - at);
+            clip.speed *= static_cast<double>(clip.length) / static_cast<double>(length);
+            clip.at = at, clip.length = length;
+            clip.fade.in = sooner(clip.fade.in), clip.fade.out = sooner(clip.fade.out);
+        }
+    for (timeline::Marker& marker : cut.markers) marker.at = sooner(marker.at);
+    return cut;
 }
 
 // ── What a process answers ──────────────────────────────────────────────
@@ -147,10 +190,6 @@ std::optional<std::string> write(const fs::path& project, std::span<const Writte
     return std::nullopt;
 }
 
-// A stretch of a record, in its seconds (from the start and to the end where not given).
-struct Stretch {
-    std::optional<double> from, to;
-};
 
 // The part of a first cut that shows the stretch: every track's clips and the markers between the film's moments that
 // reach its ends, moved to start at 0. Error: why an edit could not be made.
@@ -185,13 +224,6 @@ std::expected<timeline::Timeline, std::string> stretch_of(timeline::Timeline cut
     return cut;
 }
 
-struct PendingCut {
-    Asked         asked;
-    agent::Answer answer;
-    std::string   name;
-    Stretch       stretch;
-};
-
 enum class JobState : std::uint8_t { running, done, failed, cancelled };
 constexpr std::string_view job_state_name(JobState state) {
     switch (state) {
@@ -225,13 +257,7 @@ struct Works::State {
     fs::path                    project;
     Processes                   processes;
     std::map<std::string, Kept> read;
-    std::vector<PendingCut>     cuts;
     std::vector<Job>            jobs;
-
-    // Stopped with cuts still being made: each is answered, its process ending with it.
-    ~State() {
-        for (PendingCut& pending : cuts) refuse(pending.answer, "stopped", std::format("the cut `{}` was not made: the workbench's `work` was stopped", pending.name));
-    }
 
     const Read& of(const Found& found) {
         std::error_code error;
@@ -294,10 +320,12 @@ struct Works::State {
         if (!read_one) return refuse(answer, "no_such_record", "the project has no such session on record", ways({{"see the records", see_records}}));
         const auto found_last = read_one->last.find(participant);
         const bool acted = found_last != read_one->last.end();
-        const double last = acted ? found_last->second.second : 0;
+        // From a moment given (when they left), else from their last act.
+        const std::optional<double> from = request["from"] ? std::optional(request["from"].number().value_or(0)) : std::nullopt;
+        const double last = from ? *from : acted ? found_last->second.second : 0;
         std::vector<std::string> out;
         for (const Changed& change : read_one->changes)
-            if (change.actor != participant && (!acted || change.step > found_last->second.first))
+            if (change.actor != participant && (from ? change.at > *from : !acted || change.step > found_last->second.first))
                 out.push_back(std::format(R"({{"at":{},"by":{},"act":{},"operation":{}}})", change.at, quoted_json(change.actor), change.number == 0 ? std::string("null") : std::to_string(change.number),
                                           quoted_json(change.operation)));
         answer.data(std::format(R"({{"record":{},"participant":{},"since":{},"length":{},"count":{},"changes":[{}]}})", quoted_json(read_one->name), quoted_json(participant), last, read_one->length, out.size(),
@@ -305,59 +333,68 @@ struct Works::State {
         answer.result();
     }
 
+    // The first cut of a record, from the record alone: its times, kinds and places' names, nothing played, so it is
+    // answered at once. Where the camera goes is worked out as it is played.
     void cut(const agent::Request& request, agent::Answer& answer) {
         const std::string record = request["record"].text().value_or("");
         const Read* const of_record = named(record);
         if (!of_record) return refuse(answer, "no_such_record", std::format("the project has no record or list `{}`", record), ways({{"see the records", see_records}}));
         if (!of_record->problem.empty()) return refuse(answer, "invalid_record", std::format("`{}` does not read: {}", record, of_record->problem));
         const std::string name = request["name"].text().value_or(record);
-        if (!cut_name(name)) return refuse(answer, "invalid_name", std::format("`{}` is no cut's name: letters, digits, `-` and `_`", name));
+        // (The passing one is looked at and thrown away: made again over what is there.)
+        const bool passing = name == passing_cut;
+        if (!passing && !cut_name(name)) return refuse(answer, "invalid_name", std::format("`{}` is no cut's name: letters, digits, `-` and `_`", name));
         const fs::path file = cut_file(name);
         Stretch stretch;
         if (request["from"]) stretch.from = request["from"].number();
         if (request["to"]) stretch.to = request["to"].number();
         if (stretch.from.value_or(0) < 0 || (stretch.to && *stretch.to <= stretch.from.value_or(0)))
             return refuse(answer, "invalid_argument", "`from` and `to` are seconds into the record, `to` after `from`");
+        const double within = request["within"] ? request["within"].number().value_or(-1) : 0;
+        if (request["within"] && !(within >= 1)) return refuse(answer, "invalid_argument", "`within` is the film's length at most, in seconds: 1 or more");
         std::error_code error;
-        if (fs::exists(file, error) || std::ranges::contains(cuts, name, &PendingCut::name))
+        if (!passing && fs::exists(file, error))
             return refuse(answer, "exists", std::format("a cut `{}` is there already: open it in the timeline editor, or name another (`name`)", name),
                           ways({{"cut it under another name", std::format(R"({{"op":"work.cut","record":{},"name":{}}})", quoted_json(record), quoted_json(name + "-2"))}}));
-        std::string line = std::format(R"({{"op":"mstudio.work.cut","work":{},"dir":{},"out":{})", path_json(of_record->file), path_json(project), path_json(file));
-        if (const auto rules = request["rules"].text()) {
-            const fs::path direction = project / path_of(*rules);
-            if (!fs::is_regular_file(direction, error)) return refuse(answer, "no_such_file", std::format("the project has no `{}`", *rules));
-            line += std::format(R"(,"rules":{})", path_json(direction));
+        timeline::Direction rules;
+        if (const auto asked = request["rules"].text()) {
+            const fs::path direction = project / path_of(*asked);
+            if (!fs::is_regular_file(direction, error)) return refuse(answer, "no_such_file", std::format("the project has no `{}`", *asked));
+            const auto snapshot = declared_snapshot(direction, "direction");
+            if (!snapshot) return refuse(answer, "invalid_rules", snapshot.error().empty() ? std::format("{} does not read", *asked) : snapshot.error().front().message);
+            auto read_rules = timeline::read_direction(*snapshot, *asked);
+            if (!read_rules) return refuse(answer, "invalid_rules", std::format("{}: {}", *asked, read_rules.error().front().message));
+            rules = std::move(*read_rules);
         }
-        line += '}';
-        // Played once, unseen, as far as its last act: a picture a change at most.
-        auto asked = start(processes, project, {.frames = 60 * static_cast<std::size_t>(of_record->length) + of_record->acts.size()}, line);
-        if (!asked) return refuse(answer, "unavailable", "no process could be started to play the work");
-        cuts.push_back({.asked = std::move(*asked), .answer = answer.later(), .name = name, .stretch = stretch});
-    }
-
-    void finish(PendingCut& pending) {
-        const Heard& heard = *pending.asked.heard;
-        if (!heard.done)
-            return pending.answer.fail(heard.code.empty() ? "failed" : heard.code, heard.text, openas::exit_code::failed, heard.next);
-        auto made = text_of(cut_file(pending.name));
-        if (!made) return refuse(pending.answer, "failed", std::format("the process said the cut `{}` was made, and there is none", pending.name));
-        if (pending.stretch.from || pending.stretch.to) {
-            const fs::path file = cut_file(pending.name);
-            const auto whole = timeline::read_timeline(*made, utf8(file.filename()));
-            auto part = whole ? stretch_of(*whole, pending.stretch) : std::unexpected(std::string("the cut made does not read"));
-            std::error_code error;
-            if (!part) {
-                fs::remove(file, error);
-                return refuse(pending.answer, "failed", part.error());
-            }
-            made = timeline::write_timeline(*part);
-            if (!os::fs::write_atomic(file, *made)) return refuse(pending.answer, "failed", std::format("{} cannot be written", utf8(file)));
+        const std::vector<Shown> acts = shown_of(*of_record, stretch);
+        if (acts.empty()) return refuse(answer, "nothing_to_show", std::format("nothing was done in that stretch of `{}`", record), ways({{"see the records", see_records}}));
+        const std::vector<timeline::Happening> happened = bursts(acts, 0);
+        const double length = (stretch.to ? std::min(*stretch.to, of_record->length) : of_record->length) + 1.5;
+        timeline::Timeline made = timeline::first_cut(happened, length, 1152, 648, rules);
+        made.name = name;
+        // (A camera track with nothing on it: the film's camera follows what is done.)
+        std::erase_if(made.tracks, [](const timeline::Track& track) { return track.name == "camera"; });
+        made.tracks.push_back({.name = "camera", .kind = timeline::Kind::animation, .muted = false, .clips = {}});
+        const std::string source = utf8(of_record->file.lexically_relative(project));
+        for (timeline::Track& track : made.tracks)
+            if (track.name == "work")
+                for (timeline::Clip& clip : track.clips) clip.source = source;
+        if (stretch.from || stretch.to) {
+            auto part = stretch_of(std::move(made), stretch);
+            if (!part) return refuse(answer, "failed", part.error());
+            made = std::move(*part);
         }
-        const Written written{.name = pending.name + std::string(cut_suffix), .before = std::nullopt, .after = made};
-        pending.answer.changed(pending.name, {}, "insert");
-        pending.answer.undo(restore_request({&written, 1}));
-        pending.answer.data(std::format(R"({{"cut":{},"file":{},"subject":"timeline"}})", quoted_json(pending.name), quoted_json(written.name)));
-        pending.answer.result();
+        made = no_longer_than(std::move(made), within);
+        const Written written{.name = name + std::string(cut_suffix), .before = text_of(file), .after = timeline::write_timeline(made)};
+        if (const auto wrong = write(project, {&written, 1})) return refuse(answer, "failed", *wrong);
+        // The passing cut is no change of the work: nothing to take back, and it is taken away by what it holds (`hash`).
+        if (!passing) {
+            answer.changed(name, {}, written.before ? "set" : "insert");
+            answer.undo(restore_request({&written, 1}));
+        }
+        answer.data(std::format(R"({{"cut":{},"file":{},"subject":"timeline","seconds":{:.2f},"happenings":{},"hash":{}}})", quoted_json(name), quoted_json(written.name),
+                                mlibs::time::to_seconds(made.duration()), happened.size(), quoted_json(left_of(written.after))));
+        answer.result();
     }
 
     void act(const agent::Request& request, agent::Answer& answer) {
@@ -462,8 +499,11 @@ struct Works::State {
             files.push_back({.name = name, .before = now, .after = one["text"].text()});
         }
         if (const auto failed = write(project, files)) return refuse(answer, "failed", *failed);
-        for (const Written& file : files) answer.changed(file.name, {}, !file.after ? "remove" : !file.before ? "insert" : "set");
-        answer.undo(restore_request(files));
+        const bool passing = std::ranges::all_of(files, [](const Written& file) { return file.name.starts_with(std::format("{}.", passing_cut)); });
+        if (!passing) {
+            for (const Written& file : files) answer.changed(file.name, {}, !file.after ? "remove" : !file.before ? "insert" : "set");
+            answer.undo(restore_request(files));
+        }
         answer.result();
     }
 
@@ -516,11 +556,6 @@ struct Works::State {
     }
 
     void poll() {
-        for (PendingCut& pending : cuts) {
-            pending.asked.session->poll();
-            if (pending.asked.heard->finished) finish(pending);
-        }
-        std::erase_if(cuts, [](const PendingCut& pending) { return pending.asked.heard->finished; });
         for (Job& job : jobs) {
             if (job.state != JobState::running) continue;
             job.asked->session->poll();
@@ -587,9 +622,7 @@ void Works::operate(std::string_view operation, const meng::agent::Request& requ
 }
 
 void Works::poll() { state_->poll(); }
-bool Works::owes() const {
-    return !state_->cuts.empty() || std::ranges::contains(state_->jobs, JobState::running, &Job::state);
-}
+bool Works::owes() const { return std::ranges::contains(state_->jobs, JobState::running, &Job::state); }
 
 // ── The design ──────────────────────────────────────────────────────────
 namespace {
@@ -627,6 +660,8 @@ agent::DesignProperty said(std::string name, agent::ValueType type, std::string 
 // A value as the record has it: JSON where it is, else the words.
 std::string as_json(const std::string& value) { return mlibs::json::Document::parse(value, "value") ? value : quoted_json(value); }
 
+std::string acts_counted(std::size_t count) { return std::format("{} {}", count, count == 1 ? "act" : "acts"); }
+
 }  // namespace
 
 std::expected<std::vector<meng::agent::DesignNode>, std::string> Works::children(std::string_view address) {
@@ -636,7 +671,7 @@ std::expected<std::vector<meng::agent::DesignNode>, std::string> Works::children
         for (const Found& found : found_in(state.project)) {
             const Read& read = state.of(found);
             out.push_back({.address = read.name, .kind = read.record ? "record" : "list",
-                           .label = read.problem.empty() ? std::format("{} · {} acts", read.name, read.acts.size()) : std::format("{}: {}", read.name, read.problem), .children = read.actors.size()});
+                           .label = read.problem.empty() ? std::format("{} · {}", read.name, acts_counted(read.acts.size())) : std::format("{}: {}", read.name, read.problem), .children = read.actors.size()});
         }
         return out;
     }
@@ -646,7 +681,7 @@ std::expected<std::vector<meng::agent::DesignNode>, std::string> Works::children
     if (at->actor.empty()) {
         for (const std::string& actor : read->actors) {
             const std::size_t count = read->count_of(actor);
-            out.push_back({.address = std::format("{}/{}", read->name, actor), .kind = "participant", .label = std::format("{} · {} acts", actor, count), .children = count});
+            out.push_back({.address = std::format("{}/{}", read->name, actor), .kind = "participant", .label = std::format("{} · {}", actor, acts_counted(count)), .children = count});
         }
         return out;
     }
@@ -725,19 +760,24 @@ namespace {
 struct Drawing {
     struct Key {
         std::uint64_t text = 0;  // the cut and the tables it names
-        std::int64_t  at = 0, scale = 0;  // thousandths
+        std::int64_t  at = 0;  // thousandths
         bool operator==(const Key&) const = default;
     };
     struct Want {
         Key         key;
         std::string cut;  // as the process reads it: its sources whole paths
-        double      at = 0, scale = 1;
+        double      at = 0;
     };
     using Result = std::expected<agent::Picture, std::string>;
     static constexpr std::size_t most = 32;
+    static constexpr double      unasked_for = 600;  // no moment asked this long: the process ends
 
     fs::path                            project, scratch;
     Processes                           processes;
+    std::function<double()>             clock;
+    std::string                         asked;  // the cut asked last, its file's name
+    double                              asked_at = 0;
+    bool                                asked_there = false;  // that file was in the project then
     std::unique_ptr<agent::Session>     session;  // one, kept: what it played it goes on from
     std::shared_ptr<Heard>              heard;
     std::optional<Want>                 drawing, wanted;
@@ -777,7 +817,7 @@ struct Drawing {
         if (!os::fs::write_atomic(cut, want.cut)) return keep(want.key, std::unexpected(std::format("{} cannot be written", utf8(cut))));
         fs::remove(picture, error);
         latest_next = stem;
-        heard = ask(*session, std::format(R"({{"op":"mstudio.work.still","work":{},"dir":{},"at":{},"scale":{},"out":{}}})", path_json(cut), path_json(project), want.at, want.scale, path_json(picture)));
+        heard = ask(*session, std::format(R"({{"op":"mstudio.work.still","work":{},"dir":{},"at":{},"out":{}}})", path_json(cut), path_json(project), want.at, path_json(picture)));
         drawing = std::move(want);
     }
     std::string latest_next;  // whose the picture on its way is
@@ -814,38 +854,99 @@ struct Drawing {
                 clip.source = utf8(whole);
             }
         }
+        std::error_code error;
+        asked = name, asked_at = clock(), asked_there = fs::exists(project / path_of(name + std::string(cut_suffix)), error);
         const double at = std::clamp(ask_of.time, 0.0, mlibs::time::to_seconds(cut->duration()));
-        const double scale = std::clamp(ask_of.scale, 0.5, 4.0);
-        const Key key{.text = hash.value(), .at = std::llround(at * 1000), .scale = std::llround(scale * 1000)};
+        // (At the cut's own size, whatever scale is asked: another size is another film to the process, its window's
+        // pixels, begun again each time the two are asked in turn. Who shows it fits it to its place.)
+        const Key key{.text = hash.value(), .at = std::llround(at * 1000)};
         pump();
         if (!have(key)) {
             if (drawing && drawing->key == key) wanted.reset();
-            else wanted = Want{.key = key, .cut = timeline::write_timeline(*cut), .at = at, .scale = scale};
+            else wanted = Want{.key = key, .cut = timeline::write_timeline(*cut), .at = at};
             // A moment is reached by stepping the film to it, at its own rate.
-            send(name, {.width = static_cast<std::uint32_t>(std::lround(cut->width * scale)), .height = static_cast<std::uint32_t>(std::lround(cut->height * scale)),
+            send(name, {.width = static_cast<std::uint32_t>(cut->width), .height = static_cast<std::uint32_t>(cut->height),
                         .frames = static_cast<std::size_t>(std::ceil(mlibs::time::to_seconds(cut->duration()) * 60))});
             pump();
         }
         if (const Result* found = have(key)) return *found;
+        // Not drawn yet: the last one drawn of it, else nothing.
         if (latest && latest_of == name) {
             agent::Picture out = *latest;
-            out.sharp = true;
+            out.pending = true;
             return out;
         }
-        const auto width = static_cast<std::uint32_t>(std::lround(cut->width * scale)), height = static_cast<std::uint32_t>(std::lround(cut->height * scale));
-        return agent::Picture{.format = std::string(agent::rgba8), .width = width, .height = height, .bytes = std::string(std::size_t{width} * height * 4, '\0'), .sharp = true};
+        const auto width = static_cast<std::uint32_t>(cut->width), height = static_cast<std::uint32_t>(cut->height);
+        return agent::Picture{.format = std::string(agent::rgba8), .width = width, .height = height, .bytes = std::string(std::size_t{width} * height * 4, '\0'), .pending = true};
+    }
+
+    // Once a pump: the process ends where nobody wants its pictures any more, and what it was drawing is not waited for.
+    void look() {
+        if (!session) return;
+        std::error_code error;
+        const bool gone = asked_there && !fs::exists(project / path_of(asked + std::string(cut_suffix)), error);
+        if (!gone && clock() - asked_at < unasked_for) return;
+        session.reset(), heard.reset(), drawing.reset(), wanted.reset();
+        kept.clear();
+        // (The last one drawn stays while the cut does: what a moment asked again shows until it is drawn.)
+        if (gone) latest.reset();
     }
 };
 
 }  // namespace
 
-Pictures pictures(std::filesystem::path project, Processes processes) {
+std::vector<hanim::timeline::Happening> bursts(std::span<const Shown> acts, double reach) {
+    constexpr double together = 0.5;
+    struct Burst {
+        std::size_t                   index = 0;  // in the list
+        std::string_view              subject;
+        std::vector<std::string_view> said;  // each once
+    };
+    // The space between two rectangles (0 where they meet).
+    const auto between = [](const hanim::timeline::Region& one, const hanim::timeline::Region& other) {
+        const double across = std::max({0.0, one.x - (other.x + other.width), other.x - (one.x + one.width)});
+        const double down = std::max({0.0, one.y - (other.y + other.height), other.y - (one.y + one.height)});
+        return std::hypot(across, down);
+    };
+    std::vector<hanim::timeline::Happening> out;
+    std::map<std::string_view, Burst> last;  // by participant
+    for (const Shown& act : acts) {
+        const auto found = last.find(act.who);
+        bool joins = false;
+        if (found != last.end()) {
+            const hanim::timeline::Happening& into = out[found->second.index];
+            joins = act.at - (into.at + into.lasts) <= together &&
+                    (into.regions.empty() || act.regions.empty() ? into.regions.empty() && act.regions.empty() && found->second.subject == act.subject
+                                                                 : std::ranges::any_of(act.regions, [&](const hanim::timeline::Region& one) {
+                                                                       return std::ranges::any_of(into.regions, [&](const hanim::timeline::Region& other) { return between(one, other) <= reach; });
+                                                                   }));
+        }
+        if (!joins) {
+            last[act.who] = {.index = out.size(), .subject = act.subject, .said = {}};
+            out.push_back({.at = act.at, .lasts = 0, .words = {}, .who = act.who, .regions = {}, .seen = 0});
+        }
+        Burst& burst = last.at(act.who);
+        hanim::timeline::Happening& into = out[burst.index];
+        into.lasts = std::max(into.lasts, act.ended - into.at);
+        into.seen = std::max(into.seen, act.seen);
+        into.regions.insert(into.regions.end(), act.regions.begin(), act.regions.end());
+        if (!act.words.empty() && !std::ranges::contains(burst.said, std::string_view(act.words))) {
+            into.words += std::format("{}{}", into.words.empty() ? "" : "\n", act.words);
+            burst.said.push_back(act.words);
+        }
+    }
+    return out;
+}
+
+Pictures pictures(std::filesystem::path project, Processes processes, std::function<double()> clock) {
     auto drawing = std::make_shared<Drawing>();
+    drawing->clock = clock ? std::move(clock) : [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
     std::error_code error;
     const fs::path whole = fs::absolute(project, error);
     drawing->project = (error ? project : whole).lexically_normal();
     drawing->processes = std::move(processes);
-    return [drawing](std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask_of) { return drawing->picture(stem, text, ask_of); };
+    return {.draw = [drawing](std::string_view stem, std::string_view text, const meng::agent::PreviewAsk& ask_of) { return drawing->picture(stem, text, ask_of); },
+            .look = [drawing] { drawing->look(); }};
 }
 
 }  // namespace mstudio::work

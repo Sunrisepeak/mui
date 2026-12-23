@@ -577,3 +577,30 @@ static UTest several{"view.participants.several", [] {
         expect(below == 0) << "not what is behind it";
     };
 }};
+
+static UTest when_the_person_last_said_anything{"the person's devices say when they last said anything; no participant does", [] {
+    Runtime rt{RuntimeOptions{.size = {300, 200}, .stages = Stages::layout}};
+    rt.mount("main", column({.id = "page"}, {}));
+    (void)rt.frame({});
+    expect(!rt.person_input().has_value()) << "nothing said yet";
+    const auto give = [&](double at, std::vector<InputEvent> events) {
+        FrameInput in;
+        in.time = seconds(at);
+        in.events = std::move(events);
+        (void)rt.frame(in);
+    };
+    give(1, {at(PointerKind::move, 4, 4)});
+    expect(rt.person_input().value_or(-1) == rt.now().count()) << "their pointer";
+    const double first = rt.now().count();
+    from(rt, ada, {at(PointerKind::move, 8, 8), key(Key::enter)}, seconds(2));
+    expect(rt.person_input().value_or(-1) == first) << "a participant's input is not theirs";
+    const std::array<InputAttribution, 1> through{{{0, 1, ada, {}, InputFrom::system_devices}}};
+    FrameInput agents;
+    agents.time = seconds(3);
+    agents.events = {at(PointerKind::move, 12, 12)};
+    agents.attribution = through;
+    (void)rt.frame(agents);
+    expect(rt.person_input().value_or(-1) == first) << "nor one an agent gives through the system's devices";
+    give(4, {key(Key::enter)});
+    expect(rt.person_input().value_or(-1) == rt.now().count() && rt.now().count() > first) << "their keys";
+}};

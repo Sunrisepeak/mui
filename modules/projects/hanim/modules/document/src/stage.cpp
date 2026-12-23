@@ -235,10 +235,14 @@ void Recorder::show(std::size_t object, const mrender::Paint& paint) {
 
 std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list) {
     list.clear();
+    return record(engine, playback, stage, time, seek, [&](std::optional<std::size_t>) -> mrender::DisplayList& { return list; });
+}
+
+std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, const Into& into) {
     shown_.clear();
     const double back = stage.turned_back(time.count());
     std::optional<double> at;  // where the playback is
-    const auto seen_through = [&](bool pinned, double moment, const auto& drawn) -> std::expected<void, std::string> {
+    const auto seen_through = [&](mrender::DisplayList& list, bool pinned, double moment, const auto& drawn) -> std::expected<void, std::string> {
         const bool moved = !pinned && !stage.views_.empty();
         if (moved) list.push_transform(stage.view(moment));
         auto done = drawn();
@@ -250,14 +254,15 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
             if (source.under == under) {
                 // One that begins once time turns back goes on, as an object a later step moves does.
                 const double moment = stage.rewinds() && source.spec.emitter.start >= stage.rewinds_.front().start ? time.count() : back;
-                (void)seen_through(source.spec.pinned, back, [&]() -> std::expected<void, std::string> {
+                mrender::DisplayList& list = into(std::nullopt);
+                (void)seen_through(list, source.spec.pinned, back, [&]() -> std::expected<void, std::string> {
                     stage.draw(source, moment, list, seen_);
                     return {};
                 });
             }
     };
     // What objects drawn `inside` it are clipped to: the outlines of `of` together, as they stand on the stage now.
-    const auto clip = [&](std::span<const std::size_t> of) -> std::expected<void, std::string> {
+    const auto clip = [&](mrender::DisplayList& list, std::span<const std::size_t> of) -> std::expected<void, std::string> {
         clip_.clear();
         auto rule = mrender::FillRule::nonzero;
         for (const std::size_t one : of) {
@@ -291,9 +296,10 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
         const double moment = stage.moment_of(index, time.count());
         if (!stage.cast.track_of[index] || !stage.cast.drawn(index) || !stage.cast.seen_at(index, seconds(moment))) continue;
         // What it is inside, and what that is inside, and so on: before its own frame, which these leave.
+        mrender::DisplayList& list = into(index);
         std::size_t clips = 0;
         for (std::size_t of = index; of < stage.insides_.size() && !stage.insides_[of].empty(); of = stage.insides_[of].front(), ++clips)
-            if (auto clipped = clip(stage.insides_[of]); !clipped) return clipped;
+            if (auto clipped = clip(list, stage.insides_[of]); !clipped) return clipped;
         const auto frame = stage.frame(engine, playback, index, time.count(), seek, at);
         if (!frame || !frame->animation) return std::unexpected(frame ? std::string("no frame") : frame.error());
         auto bound = bindings_.find(frame->segment_index);
@@ -327,7 +333,7 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
         const bool only_cuts = stage.unpainted_[index] && std::ranges::none_of(frame->geometry.parts, [](const FramePart& part) {
                                    return (part.fill && part.fill->a > 0) || (part.stroke && part.stroke->color.a > 0);
                                });
-        auto drawn = seen_through(stage.pinned_[index], back, [&]() -> std::expected<void, std::string> {
+        auto drawn = seen_through(list, stage.pinned_[index], back, [&]() -> std::expected<void, std::string> {
             if (seen <= 0 || only_cuts) return {};
             list.begin_node(static_cast<std::uint32_t>(index + 1));
             if (seen < 1) list.push_layer(static_cast<float>(seen));

@@ -413,6 +413,8 @@ namespace hanim::document {
     };
     [[nodiscard]] std::span<const Shown> shown() const noexcept;
     [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, mrender::DisplayList& list);
+    using Into = std::function<mrender::DisplayList&(std::optional<std::size_t> object)>;
+    [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek, const Into& into);
     void show(std::size_t object, const mrender::Paint& paint);
   };
   class Player {

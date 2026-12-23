@@ -35,6 +35,9 @@ meng.agent           = { path = "../../../magent", features = ["host"] }
 mlibs.project         = { path = "../../../../base/project" }
 omui.cli            = { path = "../../../omui/tools/cli" }
 sunrisepeak.hanim.studio        = { path = "../../../hanim/apps/hanim" }
+mrender.film    = { path = "../../../mrender/film" }      # what a film's animations are drawn on (src/animation.cpp)
+mrender.rhi.sdl = { path = "../../../mrender/rhi/sdl" }
+mlibs.rhi       = { path = "../../../../gfx/rhi" }
 mrender.tool        = { path = "../../../mrender/tool" }
 meng.audition     = { path = "../audition" }
 # films (films.cpp, animation.cpp): the video toolkit with omui's sources — a view's frames on a headless host, its

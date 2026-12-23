@@ -23,14 +23,13 @@ struct Sky {
     float4 eye;
     float4 background;    // linear
     float4 fog;           // rgb; w: its density
-    float4 fog_shape;     // x: the height the density is given at; y: how fast it thins above it
+    float4 fog_shape;     // x: the height the density is given at; y: how fast it thins above it; z: so far nothing is lost;
+                          // w: over 0.5 — surfaces fade into the background, which is not fogged itself
+    float4 edges;         // the background's light at the picture's edges; w: 1 where it goes from one colour to that
 };
 [[vk::binding(0, 3)]] ConstantBuffer<Sky> sky : register(b0, space3);
 
-float encoded(float linear) {
-    const float held = clamp(linear, 0.0, 1.0);
-    return held <= 0.0031308 ? held * 12.92 : 1.055 * pow(held, 1.0 / 2.4) - 0.055;
-}
+#include "lib/encoded.slang"
 
 // The way through a pixel, from the eye.
 float3 way_through(VOut point) {
@@ -42,12 +41,12 @@ float3 way_through(VOut point) {
 // holds the light itself its fourth is how much is drawn there (mrender.mesh's `Targets::clear`, one less it):
 // `drawn`, 1 for the picture of the surroundings, 0 for the background.
 float4 through_fog(float3 toward, float3 far, float drawn) {
-    if (!(sky.fog.w > 0)) {
+    if (!(sky.fog.w > 0) || sky.fog_shape.w > 0.5) {
         if (sky.background.w > 0.5) return float4(far, drawn);
         return float4(encoded(far.r), encoded(far.g), encoded(far.b), 1);
     }
     const float falloff = sky.fog_shape.y;
-    const float here = sky.fog.w * (falloff > 0 ? exp(clamp(-falloff * (sky.eye.y - sky.fog_shape.x), -60.0, 60.0)) : 1.0);
+    const float here = sky.fog.w * (falloff > 0 ? exp(clamp(-falloff * (sky.eye.y + toward.y * sky.fog_shape.z - sky.fog_shape.x), -60.0, 60.0)) : 1.0);
     const float thins = falloff * toward.y;
     // For ever along the ray: level or downward nothing comes through; upward, what the thinning leaves.
     float share = 0;
@@ -60,8 +59,15 @@ float4 through_fog(float3 toward, float3 far, float drawn) {
     return float4(encoded(colour.r), encoded(colour.g), encoded(colour.b), 1);
 }
 
+// The background at a pixel (mrender.mesh's `Options::edges`): one colour, or from the middle's to the edges'.
+float3 flat_behind(VOut point) {
+    if (!(sky.edges.w > 0.5)) return sky.background.rgb;
+    const float far = min(1.0, dot(point.at, point.at) / 1.5);
+    return lerp(sky.background.rgb, sky.edges.rgb, far * (2 - far));
+}
+
 [shader("fragment")]
-float4 sky_fs(VOut point) : SV_Target { return through_fog(way_through(point), sky.background.rgb, 0); }
+float4 sky_fs(VOut point) : SV_Target { return through_fog(way_through(point), flat_behind(point), 0); }
 
 // Behind everything the picture of the surroundings, as the eye sees it (mrender.mesh's `Environment::behind`):
 // the pass's sheet of squares (mesh.slang's `About`), its first square the picture itself.

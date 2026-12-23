@@ -39,6 +39,8 @@ public:
     // The same, kept: a device that holds what stood in a place loads it again only where another now stands there. A
     // place nothing is drawn from now is empty.
     [[nodiscard]] std::span<const std::shared_ptr<const mlibs::geom::Drawn>> places() const noexcept { return places_; }
+    // Which mesh each place holds, as a number: another number, another mesh (or none now). Never the same twice.
+    [[nodiscard]] std::span<const std::uint64_t> versions() const noexcept { return versions_; }
 
     // An instance's mesh as it was last cut; none: it was not among what stood.
     [[nodiscard]] std::shared_ptr<const mlibs::geom::Drawn> drawn(mrender::scene::Id id) const noexcept;
@@ -55,6 +57,8 @@ private:
     std::unordered_map<mrender::scene::Id, Kept>             kept_;
     std::vector<std::shared_ptr<const mlibs::geom::Drawn>>   places_;
     std::vector<const mlibs::geom::ClusteredMesh*>           meshes_;
+    std::vector<std::uint64_t>                               versions_;
+    std::uint64_t                                            placed_ = 0;  // how many times a place has been given another
     std::unordered_map<const mlibs::geom::Drawn*, std::uint32_t> place_of_;  // of this cut's, for as long as it takes
     mlibs::geom::Asked                                       asked_;
     std::uint64_t                                            cuts_ = 0;

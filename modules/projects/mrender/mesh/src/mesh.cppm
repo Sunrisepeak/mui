@@ -303,6 +303,11 @@ struct Fog {
     Vec3  colour{0.5f, 0.6f, 0.7f};
     float density = 0;  // 0: no fog — the pass does nothing for it
     float base = 0, falloff = 0;
+    // So far from the eye nothing is lost: the density counts from there on.
+    float clear = 0;
+    // What is lost turns into the background at that pixel rather than into `colour` (the picture of the surroundings,
+    // where that is behind), and the background itself is not fogged: things fade into what is behind them.
+    bool into_background = false;
 };
 // The share of a surface's light that reaches the eye through `fog`, along a ray from `eye` toward `toward` (of
 // length 1) for `length` (which may be infinite). Deterministic (`mlibs.math`'s exp): the same bits everywhere.
@@ -435,8 +440,29 @@ void in_parallel(std::size_t count, unsigned workers, const Work& work) {
     share_among(count, workers, [](const void* with, std::size_t index) { (*static_cast<const Work*>(with))(index); }, std::addressof(work));
 }
 
+// How what gets past is asked by rays, on every path (the reference; a device's `gpu::Pass::cast`, which hands these
+// to its shader). A ball of light (`scene::Light::radius`) is asked at places of the square that maps onto the disc it
+// shows a place, turned by the pixel's draw: one seen small — its radius under a `small`th of how far it is — at one,
+// all or none as a point is; a larger one first at four near its rim, on the sides `near` and `far` across the square,
+// turned over `span` of a side, and where they disagree at the sixteen places.
+struct BallRays {
+    float small = 32;
+    float near = 0.025f, far = 0.975f, span = 0.95f;
+    // The first sixteen points of Sobol's sequence, in sixteenths: one in each sixteenth of either way.
+    std::array<std::array<std::uint8_t, 2>, 16> places{{{0, 0}, {8, 8}, {4, 12}, {12, 4}, {2, 10}, {10, 2}, {6, 6}, {14, 14}, {1, 15}, {9, 7}, {5, 3}, {13, 11}, {3, 5}, {11, 13}, {7, 9}, {15, 1}}};
+};
+inline constexpr BallRays ball_rays{};
+inline constexpr float ray_lift = 2e-3f;  // how far off its surface, along its normal, a ray starts
+// Which stream of a pixel's numbers its reflections are drawn from (with `Options::occlusion_seed`).
+inline constexpr std::uint64_t reflection_stream = 0x6d6972726f72u;
+
 struct Options {
     Vec3 background{0.02f, 0.02f, 0.03f};
+    // The background's light at the picture's edges, `background` being the middle's (none: one colour): at a pixel
+    // `across` and `down` of the picture (−1 … 1), far = min(1, (across² + down²) / 1.5), and the light is
+    // background + (edges − background) · far · (2 − far). What a surface sees of the sky it is not (a reflection,
+    // the light from everywhere) is `background`'s.
+    std::optional<Vec3> edges;
     // Light from everywhere: the one implementation there is of the indirect light (a constant), behind which
     // baked light and probes come.
     Vec3 ambient{0.06f, 0.06f, 0.07f};

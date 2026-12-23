@@ -29,6 +29,11 @@ struct AnimationSource {
     std::function<std::expected<Extent, std::string>(std::string_view source, const std::filesystem::path& base)> extent;
     // The frames of `description.source`.
     std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& description, const std::filesystem::path& base)> frames;
+    // What draws them — "auto", "gpu" or "cpu" —, chosen before the first is asked for, or why not (none: the CPU alone);
+    // and what did, once they are drawn: the device's name or "cpu", and why no device where one was to be had.
+    struct Drawn { std::string on = "cpu", no_device; };
+    std::function<std::expected<void, std::string>(std::string_view device)> draw_on;
+    std::function<Drawn()> drawn;
 };
 
 struct Sources {

@@ -320,6 +320,14 @@ std::expected<std::vector<std::string>, std::string> ProxySubject::at(std::strin
     return out;
 }
 
+std::expected<SourcePlace, std::string> ProxySubject::source_of(std::string_view address) {
+    auto page = read(std::format(R"({{"op":"sources","subject":{},"at":{}}})", json_text(options_.name), json_text(address)));
+    if (!page) return std::unexpected(page.error());
+    const auto root = (*page)->root();
+    return SourcePlace{.path = text_of(root["path"]), .line = static_cast<std::size_t>(root["line"].integer().value_or(0)),
+                       .column = static_cast<std::size_t>(root["column"].integer().value_or(0))};
+}
+
 std::expected<std::vector<DesignBox>, std::string> ProxySubject::boxes(std::string_view of, double time) {
     auto page = read(std::format(R"({{"op":"space","subject":{},"of":{},"time":{}}})", json_text(options_.name), json_text(of), number_json(time)));
     if (!page) return std::unexpected(page.error());

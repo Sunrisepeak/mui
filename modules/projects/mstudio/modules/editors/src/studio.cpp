@@ -45,8 +45,13 @@ struct Studio::Impl {
         std::uint64_t state = 0;
         double time = 0, scale = 0;
         std::shared_ptr<const mrender::raster::Surface> surface;
+        bool sharp = false;  // the whole one is owed
     };
     std::map<std::string, Drawn, std::less<>> pictures;
+    // A picture answered `sharp` (drawn while the design was being changed) is asked again once it has stood a moment:
+    // the timer waiting, and what tells the views to read again.
+    std::uint64_t settling = 0;
+    omui::Signal<std::uint64_t> settled = omui::signal<std::uint64_t>(0);
     // Each area's image in the window's store, and the picture it holds now.
     struct Shown {
         mrender::ImageStore* store = nullptr;
@@ -322,6 +327,7 @@ void Studio::Impl::serve_subjects(const std::vector<meng::agent::Subject*>& own)
 void Studio::unserve() {
     impl_->published.reset();
     if (impl_->services) {
+        if (impl_->settling) impl_->services->cancel(std::exchange(impl_->settling, 0));
         for (meng::agent::Subject* subject : impl_->served) impl_->services->remove_subject(*subject);
         // What was registered on that runtime answers through this studio: taken back with it.
         for (const char* name : {"studio.write", "studio.keys", "studio.hold", "studio.sit", "studio.leave"}) (void)impl_->services->verbs().remove(name);
@@ -369,13 +375,18 @@ void Studio::serve(omui::Services& services) {
                                        const omui::Value* value = args.get("value");
                                        const Reply props = ask(std::format(R"({{"op":"props","subject":{},"at":{}}})", mlibs::json::quote(subject), mlibs::json::quote(at)));
                                        auto parsed = mlibs::json::Document::parse(props.data.empty() ? std::string_view("{}") : std::string_view(props.data), "props");
-                                       std::string write;
+                                       std::string write, computed;
                                        if (parsed)
-                                           for (const auto& each : parsed->root()["properties"].items())
-                                               if (each["name"].text() == property && each["write"].is_object()) write = each["write"].dump();
+                                           for (const auto& each : parsed->root()["properties"].items()) {
+                                               if (each["name"].text() != property) continue;
+                                               if (each["write"].is_object()) write = each["write"].dump();
+                                               computed = each["computed"].text().value_or("");
+                                           }
                                        if (write.empty())
                                            return std::unexpected(omui::Failure(std::format("`{}` of `{}` ({}) is not written by a request here: {}", property, at, subject,
-                                                                                            props.done ? "read only" : props.text)));
+                                                                                            !computed.empty() ? std::format("code computes it at {}", computed)
+                                                                                            : props.done      ? std::string("read only")
+                                                                                                              : props.text)));
                                        const std::string place = R"({"$value":{}})";
                                        const auto where = write.find(place);
                                        if (where == std::string::npos) return std::unexpected(omui::Failure(std::format("`{}`'s write has no place for its value", property)));
@@ -797,6 +808,7 @@ std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Stud
     std::optional<mlibs::trace::Span> stage(std::in_place, "studio.picture.state", "mstudio.editors");
     const std::uint64_t now = subject->state_hash();
     stage.reset();
+    (void)impl_->settled.get();  // the view reading it reads again when the whole picture can be had
     // One kept for each subject, document and scale (an editor reads it at its size and at the size it is shown at).
     const std::string key = std::format("{}/{}@{}", subject->name(), of, scale);
     auto kept = impl_->pictures.find(key);
@@ -807,7 +819,16 @@ std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Stud
         return std::unexpected(std::format("`{}` drew no {}×{} RGBA8 picture of `{}`", subject->name(), drawn->width, drawn->height, of));
     auto surface = std::make_shared<mrender::raster::Surface>(static_cast<int>(drawn->width), static_cast<int>(drawn->height));
     std::memcpy(surface->pixels().data(), drawn->bytes.data(), drawn->bytes.size());
-    impl_->pictures.insert_or_assign(key, Impl::Drawn{.state = now, .time = time, .scale = scale, .surface = surface});
+    impl_->pictures.insert_or_assign(key, Impl::Drawn{.state = now, .time = time, .scale = scale, .surface = surface, .sharp = drawn->sharp});
+    if (drawn->sharp && impl_->services) {
+        if (impl_->settling) impl_->services->cancel(impl_->settling);
+        impl_->settling = impl_->services->after(omui::seconds(0.35), [this, still = std::weak_ptr<int>(impl_->alive)] {
+            if (still.expired()) return;
+            impl_->settling = 0;
+            std::erase_if(impl_->pictures, [](const auto& one) { return one.second.sharp; });
+            impl_->settled.set(impl_->settled.peek() + 1);
+        });
+    }
     return surface;
 }
 

@@ -1038,6 +1038,50 @@ static UTest cases{"mrender.mesh", [] {
         expect(gt(mesh::through(thinning, {0, 6, 0}, {1, 0, 0}, 10.0f), mesh::through(thinning, {0, 1, 0}, {1, 0, 0}, 10.0f)));
     };
 
+    "a background from the middle's light to the edges': the corners are the edges', and with fog that counts from so far off and turns into what is behind, nothing near changes and the far fades into that pixel's background"_test = [] {
+        const scene::Scene world = yard();
+        const math::Vec3 middle{0.3f, 0.2f, 0.5f}, edge{0.02f, 0.15f, 0.05f};
+        const mesh::Options flat{.background = middle}, backed{.background = middle, .edges = edge};
+        const Frame plain = drawn(world, yard_camera, 480, 270, backed);
+        expect(plain.targets.ids[0].draw == mesh::none);
+        const math::Vec3 corner = plain.targets.light[0];
+        expect(lt(math::length(corner - edge), 1e-6f)) << "the corner is beyond far = 1";
+        // A pixel at the top of the middle column.
+        std::size_t at = 240;
+        const float aside = 1.0f / 480, down = 1.0f - 1.0f / 270, far = (aside * aside + down * down) / 1.5f, share = far * (2 - far);
+        expect(fatal(plain.targets.ids[at].draw == mesh::none));
+        expect(lt(math::length(plain.targets.light[at] - (middle + (edge - middle) * share)), 1e-4f));
+        // One colour asked for twice is the flat picture, to the bit.
+        expect(drawn(world, yard_camera, 480, 270, {.background = middle, .edges = middle}).targets.colour == drawn(world, yard_camera, 480, 270, flat).targets.colour);
+
+        const math::Vec3 eye{0, 2, 0};
+        const mesh::Fog later{.density = 0.05f, .clear = 5}, even{.density = 0.05f};
+        expect(eq(mesh::through(later, eye, {0, 0, -1}, 4.0f), 1.0f)) << "nothing lost so near";
+        expect(lt(std::abs(mesh::through(later, eye, {0, 0, -1}, 15.0f) - mesh::through(even, eye, {0, 0, -1}, 10.0f)), 1e-6f));
+
+        mesh::Options fading = backed;
+        fading.fog = {.colour = {1, 0, 0}, .density = 0.12f, .clear = 6, .into_background = true};
+        const Frame faded = drawn(world, yard_camera, 480, 270, fading);
+        std::size_t changed = 0, outside = 0, behind_changed = 0;
+        for (std::size_t pixel = 0; pixel < plain.targets.ids.size(); ++pixel) {
+            const math::Vec3 own = plain.targets.light[pixel], seen = faded.targets.light[pixel];
+            if (plain.targets.ids[pixel].draw == mesh::none) {
+                behind_changed += math::length(seen - own) > 0;
+                continue;
+            }
+            changed += math::length(seen - own) > 1e-3f;
+            // Between its own light and the background's there, never toward the fog's own colour.
+            const float across = 2 * (static_cast<float>(pixel % 480) + 0.5f) / 480 - 1, low = 2 * (static_cast<float>(pixel / 480) + 0.5f) / 270 - 1;
+            const float away = std::min(1.0f, (across * across + low * low) / 1.5f);
+            const math::Vec3 behind = middle + (edge - middle) * (away * (2 - away));
+            outside += seen.x < std::min(own.x, behind.x) - 1e-5f || seen.x > std::max(own.x, behind.x) + 1e-5f;
+        }
+        expect(eq(behind_changed, std::size_t{0})) << "the background itself is not fogged";
+        expect(eq(outside, std::size_t{0}));
+        expect(gt(changed, std::size_t{1000})) << "the far things fade";
+        expect(eq(faded.stats.fogged, faded.stats.written)) << "no background pixel goes through it";
+    };
+
     "the yard in fog: who drew each pixel and how deep is unchanged; each surface's light is between its own and the fog's, the far floor more the fog's than the near; the sky shows more the higher it is looked at"_test = [] {
         const scene::Scene world = yard();
         const mesh::Fog fog{.colour = {0.5f, 0.6f, 0.7f}, .density = 0.08f, .base = -1, .falloff = 0.35f};

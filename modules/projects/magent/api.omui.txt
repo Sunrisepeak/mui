@@ -549,10 +549,15 @@ namespace meng::agent {
     std::vector<std::string> uses;
     std::vector<std::string> used_by;
   };
+  struct SourcePlace {
+    std::string path;
+    std::size_t line = 0, column = 0;
+  };
   class Design {
     virtual ~Design() = default;
     [[nodiscard]] virtual Facets facets() const noexcept = 0;
     [[nodiscard]] virtual Sources* sources() noexcept;
+    [[nodiscard]] virtual std::expected<SourcePlace, std::string> source_of(std::string_view address);
     struct Place {
       std::string address, property;
       Reach reach;
@@ -989,6 +994,7 @@ namespace meng::agent {
     [[nodiscard]] std::expected<DesignTime, std::string> time(std::string_view at) override;
     [[nodiscard]] std::expected<Picture, std::string> preview(const PreviewAsk& ask) override;
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+    [[nodiscard]] std::expected<SourcePlace, std::string> source_of(std::string_view address) override;
     [[nodiscard]] std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time) override;
     [[nodiscard]] std::expected<std::vector<DesignPlacement>, std::string> placements(std::string_view of, double time) override;
     [[nodiscard]] std::expected<std::vector<DesignAsset>, std::string> assets() override;

@@ -179,9 +179,11 @@ bool beside(std::string_view name) {
 
 }  // namespace
 
-std::map<std::string, std::string> DocumentSources::files() {
+std::map<std::string, std::string> DocumentSources::files() { return files_named(texts()); }
+
+std::map<std::string, std::string> DocumentSources::files_named(const std::map<std::string, std::string>& texts) {
     std::set<std::string> named;
-    for (const auto& [file, text] : texts()) {
+    for (const auto& [file, text] : texts) {
         const auto read = mlibs::json::Document::parse(text, file);
         if (!read) continue;
         for (const auto& node : read->root()["world"]["nodes"].items())

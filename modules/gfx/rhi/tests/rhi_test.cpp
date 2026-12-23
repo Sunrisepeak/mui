@@ -635,4 +635,69 @@ UTest cases{"rhi", [] {
         wire::encode(ComputePipelineDesc{&cs}, p);
         expect(p == std::vector<std::uint32_t>{0, 0, 0, 1, 2, 0}) << std::format("{}", p);
     };
+
+    "a device shared by threads has one of them at a time: every list runs, every resource is made and let go"_test = [] {
+        // One that says when two were in it at once.
+        class Alone final : public Device {
+        public:
+            Recorder         inner;
+            std::atomic<int> inside = 0, together = 0;
+            struct In {
+                Alone& of;
+                explicit In(Alone& alone) : of(alone) {
+                    if (of.inside.fetch_add(1) != 0) ++of.together;
+                    std::this_thread::yield();
+                }
+                ~In() { --of.inside; }
+            };
+            const Caps& caps() const noexcept override { return inner.caps(); }
+            void destroy(Buffer b) noexcept override { In in(*this); inner.destroy(b); }
+            void destroy(Texture t) noexcept override { In in(*this); inner.destroy(t); }
+            void destroy(Sampler s) noexcept override { In in(*this); inner.destroy(s); }
+            void destroy(GraphicsPipeline p) noexcept override { In in(*this); inner.destroy(p); }
+            void destroy(ComputePipeline p) noexcept override { In in(*this); inner.destroy(p); }
+            std::size_t live() const noexcept override { return inner.live(); }
+            std::optional<BufferDesc> describe(Buffer b) const noexcept override { return inner.describe(b); }
+            std::optional<TextureDesc> describe(Texture t) const noexcept override { return inner.describe(t); }
+            bool exists(Sampler s) const noexcept override { return inner.exists(s); }
+            std::optional<GraphicsPipelineInfo> describe(GraphicsPipeline p) const noexcept override { return inner.describe(p); }
+            std::optional<ComputePipelineInfo> describe(ComputePipeline p) const noexcept override { return inner.describe(p); }
+            Result<void> wait(Submission s) override { In in(*this); return inner.wait(s); }
+            Result<void> wait_idle() override { In in(*this); return inner.wait_idle(); }
+
+        protected:
+            Result<Buffer> make(const BufferDesc& d) override { In in(*this); return inner.create(d); }
+            Result<Texture> make(const TextureDesc& d) override { In in(*this); return inner.create(d); }
+            Result<Sampler> make(const SamplerDesc& d) override { In in(*this); return inner.create(d); }
+            Result<GraphicsPipeline> make(const GraphicsPipelineDesc& d) override { In in(*this); return inner.create(d); }
+            Result<ComputePipeline> make(const ComputePipelineDesc& d) override { In in(*this); return inner.create(d); }
+            Result<Submission> run(const CommandList& list) override { In in(*this); return inner.submit(list); }
+            Result<void> fetch(Texture t, Region region, std::span<std::byte> out) override { In in(*this); return inner.read(t, region, out); }
+            Result<void> fetch(Buffer b, std::uint32_t offset, std::span<std::byte> out) override { In in(*this); return inner.read(b, offset, out); }
+        } alone;
+        SharedDevice shared(alone);
+        std::atomic<int> failed = 0;
+        {
+            std::vector<std::jthread> threads;
+            for (int thread = 0; thread < 4; ++thread)
+                threads.emplace_back([&] {
+                    for (int turn = 0; turn < 50; ++turn) {
+                        const auto buffer = shared.create(BufferDesc{64, BufferUsage::vertex, "shared"});
+                        if (!buffer) {
+                            ++failed;
+                            continue;
+                        }
+                        CommandList list;
+                        const std::array<std::byte, 16> bytes{};
+                        list.upload(*buffer, 0, bytes);
+                        if (!shared.submit(list) || !shared.describe(*buffer)) ++failed;
+                        shared.destroy(*buffer);
+                    }
+                });
+        }
+        expect(eq(failed.load(), 0));
+        expect(eq(alone.together.load(), 0));
+        expect(eq(alone.inner.ran.size(), std::size_t{200}));
+        expect(eq(shared.live(), std::size_t{0}));
+    };
 }};

@@ -124,6 +124,8 @@ namespace mrender::mesh {
     Vec3 colour{…};
     float density = 0;
     float base = 0, falloff = 0;
+    float clear = 0;
+    bool into_background = false;
   };
   [[nodiscard]] float through(const Fog& fog, Vec3 eye, Vec3 toward, float length) noexcept;
   struct Wrapping {
@@ -178,8 +180,17 @@ namespace mrender::mesh {
   [[nodiscard]] Vec3 kept(const Material& material, float seen) noexcept;
   void share_among(std::size_t count, unsigned workers, void (*work)(const void*, std::size_t), const void* with);
   template <class Work> void in_parallel(std::size_t count, unsigned workers, const Work& work);
+  struct BallRays {
+    float small = 32;
+    float near = 0.025f, far = 0.975f, span = 0.95f;
+    std::array<std::array<std::uint8_t, 2>, 16> places{…};
+  };
+  inline constexpr BallRays ball_rays{…};
+  inline constexpr float ray_lift = 2e-3f;
+  inline constexpr std::uint64_t reflection_stream = 0x6d6972726f72u;
   struct Options {
     Vec3 background{…};
+    std::optional<Vec3> edges;
     Vec3 ambient{…};
     bool reversed_depth = false;
     bool cull_clusters = true;
@@ -344,6 +355,7 @@ namespace mrender::mesh {
     void cut(std::span<const Standing> standing, mrender::scene::Scene& scene, const mrender::scene::View& view, int height, std::uint32_t first = 0);
     [[nodiscard]] std::span<const mlibs::geom::ClusteredMesh* const> meshes() const noexcept;
     [[nodiscard]] std::span<const std::shared_ptr<const mlibs::geom::Drawn>> places() const noexcept;
+    [[nodiscard]] std::span<const std::uint64_t> versions() const noexcept;
     [[nodiscard]] std::shared_ptr<const mlibs::geom::Drawn> drawn(mrender::scene::Id id) const noexcept;
     [[nodiscard]] std::optional<std::uint32_t> part(const mrender::scene::Scene& scene, mrender::scene::Id id, const mlibs::geom::Ray& ray) const;
   };

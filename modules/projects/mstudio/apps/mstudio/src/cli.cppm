@@ -11,6 +11,7 @@ import openas;
 import std;
 import mstudio.plugin.cts;
 import mstudio.editors;  // a project another shares, followed (joining)
+import mstudio.project;  // the domains a workbench opens
 export import meng.agent;
 
 export namespace mstudio::cli {
@@ -55,6 +56,11 @@ int project_render(const meng::agent::Arguments& arguments, std::ostream& out, s
 int design_sync(const std::filesystem::path& app, bool json, std::ostream& out, std::ostream& err);
 // mstudio open (open.cpp): the workbench's window on a project's directory, until it closes.
 int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
+// The domains a workbench here opens (open.cpp).
+[[nodiscard]] std::vector<mstudio::Domain> domains();
+// mstudio workbench film (film.cpp): the workbench on a copy of a project, asked a list's requests on a virtual clock
+// and recorded.
+int workbench_film(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 // The application in `app` run by its development player (cli.cpp), with the designer, `player_args` after the
 // launch's own (`--design-film DIR --film-replay FILE`): its exit code, a record of it on `out`.
 int run_player(const std::filesystem::path& app, std::vector<std::string> player_args, std::ostream& out, std::ostream& err);

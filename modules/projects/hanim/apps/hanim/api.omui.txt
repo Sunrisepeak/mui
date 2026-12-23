@@ -180,6 +180,11 @@ namespace hanim::studio {
       std::vector<std::string> channels;
     };
     [[nodiscard]] std::optional<WorldHit> world_at(int x, int y) const;
+    struct CloudBox {
+      std::string node;
+      float left = 0, top = 0, right = 0, bottom = 0;
+    };
+    [[nodiscard]] std::expected<std::vector<CloudBox>, Problems> cloud_boxes(seconds time, int width, int height);
     [[nodiscard]] CameraPose camera(seconds time) const;
     struct NodePlace {
       std::string node;
@@ -227,6 +232,7 @@ namespace hanim::studio {
     [[nodiscard]] meng::agent::Design* design() noexcept override;
     [[nodiscard]] meng::agent::Facets facets() const noexcept override;
     [[nodiscard]] meng::agent::Sources* sources() noexcept override;
+    [[nodiscard]] std::expected<meng::agent::SourcePlace, std::string> source_of(std::string_view address) override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignNode>, std::string> children(std::string_view address) override;
     [[nodiscard]] std::vector<meng::agent::NodeKind> kinds() const override;
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override;
@@ -247,6 +253,7 @@ namespace hanim::studio {
     [[nodiscard]] std::expected<std::vector<meng::agent::DesignAsset>, std::string> assets() override;
     [[nodiscard]] std::expected<std::unique_ptr<meng::agent::Design>, std::string> version(const std::map<std::string, std::string>& texts) override;
     void write_behind(bool on);
+    void clock(std::function<double()> now);
     [[nodiscard]] DocumentWrites::Waiting waiting() const;
     void flush();
     struct Held;
@@ -326,6 +333,7 @@ namespace hanim::studio {
     [[nodiscard]] std::optional<std::string> text(std::string_view name) const;
     std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason reason) override;
     [[nodiscard]] std::map<std::string, std::string> files() override;
+    [[nodiscard]] std::map<std::string, std::string> files_named(const std::map<std::string, std::string>& texts);
     [[nodiscard]] std::expected<std::string, std::string> file_bytes(std::string_view name) override;
     std::expected<void, std::string> bring_file(std::string_view name, std::string_view bytes) override;
     [[nodiscard]] std::string state() override;

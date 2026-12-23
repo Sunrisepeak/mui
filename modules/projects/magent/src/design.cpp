@@ -61,6 +61,7 @@ std::expected<DesignTime, std::string> Design::time(std::string_view) { return s
 std::expected<Picture, std::string> Design::preview(const PreviewAsk&) { return std::unexpected(lacks("preview")); }
 std::expected<std::vector<std::string>, std::string> Design::at(std::string_view, double, double, double) { return std::unexpected(lacks("preview")); }
 std::expected<std::vector<DesignBox>, std::string> Design::boxes(std::string_view, double) { return std::unexpected(lacks("space")); }
+std::expected<SourcePlace, std::string> Design::source_of(std::string_view) { return std::unexpected(std::string("its sources keep no places of nodes")); }
 std::expected<std::vector<DesignPlacement>, std::string> Design::placements(std::string_view, double) { return std::unexpected(lacks("world")); }
 std::expected<std::unique_ptr<Design>, std::string> Design::version(const std::map<std::string, std::string>&) { return std::unexpected(lacks("diff")); }
 std::expected<std::vector<DesignAsset>, std::string> Design::assets() { return std::unexpected(lacks("assets")); }
@@ -534,6 +535,13 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
     if (op == "sources") {
         Sources* sources = facets.sources ? design.sources() : nullptr;
         if (!sources) return missing_facet("sources");
+        // Where one node is written.
+        if (const auto at = request["at"].text()) {
+            const auto place = design.source_of(*at);
+            if (!place) return refuse(openas::error_code::not_found, std::format("`{}`: {}", subject, place.error()));
+            answer.data(std::format(R"({{"subject":{},"at":{},"path":{},"line":{},"column":{}}})", json_text(subject), json_text(*at), json_text(place->path), place->line, place->column));
+            return answer.result();
+        }
         // One of the files its texts name (`files` below): its bytes.
         if (const auto file = request["file"].text()) {
             const auto bytes = sources->file_bytes(*file);

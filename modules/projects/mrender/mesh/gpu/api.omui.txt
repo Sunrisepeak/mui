@@ -13,6 +13,7 @@ export import :open_shaders;
 export import :laid_shaders;
 export import :behind_shaders;
 export import :moved_shaders;
+export import :rays_shaders;
 namespace mrender::mesh::gpu {
   inline constexpr std::size_t most_lamps = 8;
   struct Stats {
@@ -21,6 +22,8 @@ namespace mrender::mesh::gpu {
     std::uint32_t lamps = 0, lamps_left_out = 0;
     std::uint32_t lamps_sized = 0;
     std::uint32_t casters = 0;
+    std::uint32_t traced = 0;
+    bool untraced = false;
     std::uint32_t textured = 0;
     std::uint32_t lamps_shadowed = 0, lamp_views = 0;
     std::uint32_t clusters = 0, clusters_outside = 0, clusters_away = 0, runs = 0;
@@ -59,6 +62,7 @@ namespace mrender::mesh::gpu {
     void unload(std::uint32_t which) noexcept;
     [[nodiscard]] mlibs::rhi::Result<void> bend(mlibs::rhi::CommandList& list, std::uint32_t which, const mlibs::geom::ClusteredMesh& mesh);
     [[nodiscard]] mlibs::rhi::Result<void> pose(mlibs::rhi::CommandList& list, std::uint32_t which, std::span<const float> weights, std::span<const mlibs::math::Mat4> skin = {…});
+    [[nodiscard]] mlibs::rhi::Result<void> cast(std::uint32_t which, const mlibs::geom::Bvh& tree, const mlibs::geom::ClusteredMesh& mesh);
     [[nodiscard]] mlibs::rhi::Result<void> load_textures(std::span<const Texture* const> textures);
     [[nodiscard]] mlibs::rhi::Result<void> load_surroundings(const Surroundings* surroundings);
     void record(mlibs::rhi::CommandList& list, const scene::Scene& scene, const scene::Extracted& extracted, const scene::View& view, std::span<const Material> materials, mlibs::rhi::Texture colour, mlibs::rhi::Texture depth, std::uint32_t width, std::uint32_t height, const Options& options = {…}, const Shadows* shadows = nullptr, const Layers* layers = nullptr);

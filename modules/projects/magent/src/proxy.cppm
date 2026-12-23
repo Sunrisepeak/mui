@@ -76,6 +76,7 @@ public:
     [[nodiscard]] std::expected<DesignTime, std::string> time(std::string_view at) override;
     [[nodiscard]] std::expected<Picture, std::string> preview(const PreviewAsk& ask) override;
     [[nodiscard]] std::expected<std::vector<std::string>, std::string> at(std::string_view of, double x, double y, double time) override;
+    [[nodiscard]] std::expected<SourcePlace, std::string> source_of(std::string_view address) override;
     [[nodiscard]] std::expected<std::vector<DesignBox>, std::string> boxes(std::string_view of, double time) override;
     [[nodiscard]] std::expected<std::vector<DesignPlacement>, std::string> placements(std::string_view of, double time) override;
     [[nodiscard]] std::expected<std::vector<DesignAsset>, std::string> assets() override;

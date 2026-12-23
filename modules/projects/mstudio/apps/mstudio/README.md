@@ -24,6 +24,10 @@ mstudio plugin index [--dir DIR]         the bundles in a directory as its catal
                                          requires, its effects, publisher and SHA-256
 mstudio plugin list --from DIR [--q WORDS]
                                          what a catalogue has; with WORDS, what has each of them
+mstudio workbench film REQUESTS [--dir DIR] [--out F] [--size WxH] [--scale S] [--fps N] [--seconds S]
+                        [--quality Q]    the workbench filmed on a copy of the project: a list's requests
+                                         (`<name>.requests.xdef.ts`) asked at their seconds, each by its actor, and
+                                         recorded as animated WebP (boards/<name>.webp); a refused one ends it
 mstudio design sync [--dir DIR]          Live Design's history carried into git as design/<branch>, the work tree untouched
 mstudio design film [--out F] [--branch B] [--fps N] [--seconds S]
                                          the history as a captioned film: the development player makes the frames,

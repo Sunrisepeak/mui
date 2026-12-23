@@ -591,6 +591,37 @@ static UTest cases{"mrender.mesh", [] {
         }
         for (const std::vector<Frame>& many : together) alike(many, "at once:");
     };
+    "a smooth shape drawn as flat faces does not shade itself where the light grazes it: a coarse ball lit with shadows is what it is without"_test = [] {
+        // Eight rings of sixteen: its faces are far enough under the ball they stand for that a ray which starts on
+        // one meets the next where the light comes nearly along them.
+        const geom::ClusteredMesh rough = *geom::clustered(geom::sphere(1, 8, 16), 16);
+        const geom::Bvh tree = geom::bvh_of(rough.mesh);
+        const std::array<const geom::ClusteredMesh*, 1> meshes{&rough};
+        const std::array<const geom::Bvh*, 1> trees{&tree};
+        const std::array<mesh::Material, 1> materials{{{{0.5f, 0.5f, 0.5f}, {}}}};
+        for (const bool sun : {true, false}) {
+            scene::Scene world;
+            expect(fatal(world.add({.id = 1, .mesh = 0, .material = 0, .world = math::Mat4{}, .bounds = geom::bounds(rough.mesh)}).has_value()));
+            const scene::Light lamp = sun ? scene::Light{.id = 2, .intensity = 2, .toward = math::normalized(math::Vec3{-1, -0.4f, -0.1f})}
+                                          : scene::Light{.id = 2, .kind = scene::LightKind::point, .intensity = 2, .at = {3, 1.2f, 0.3f}, .range = 40};
+            expect(fatal(world.add(lamp).has_value()));
+            scene::Extracted seen;
+            scene::extract(world, Camera{}.view(), seen);
+            const auto lit = [&](bool shadows) {
+                mesh::Targets out;
+                out.resize(128, 128);
+                mesh::Options options;
+                options.shadows = shadows;
+                mesh::Pass pass;
+                pass.draw(world, seen, Camera{}.view(), {meshes, materials, trees, {}}, out, options);
+                return out.light;
+            };
+            const auto with = lit(true), without = lit(false);
+            int darker = 0;
+            for (std::size_t pixel = 0; pixel < with.size(); ++pixel) darker += with[pixel].x < without[pixel].x * 0.9f - 1e-4f;
+            expect(eq(darker, 0)) << (sun ? "sun" : "lamp") << "pixels it shades of its own" << darker;
+        }
+    };
     "a lamp that is a ball: half covered it gives half its light, and its shadow's edge is as soft as the ball is big and as far as what covers it is from the floor"_test = [] {
         // A floor under a lamp at 4, and a sheet at `high` over the floor where x is above 0: from the floor at x = 0 the
         // ball is covered to its middle. Looked straight down on from under the sheet.
@@ -1254,7 +1285,7 @@ static UTest cases{"mrender.mesh", [] {
         expect(eq(lighter, 0u)) << "a shadow only takes light away";
         expect(gt(told.bright, 50u) && gt(glowing, told.bright * 4)) << "the globes are brighter than white, and it shows about them";
         expect(gt(wet_bright, 200u)) << "the wet quay throws the lamps back";
-        expect(eq(bits(shown), std::uint64_t{0xb5a90f073cb76ae2})) << std::format("{:016x}", bits(shown));
+        expect(eq(bits(shown), std::uint64_t{0x137aca2f3ef7ae74})) << std::format("{:016x}", bits(shown));
     };
     "a texture is its picture at every size: a texel's middle is the texel, a pixel that covers many takes their mean, and between two sizes it is between them"_test = [] {
         // Four by four: black and white squares of two.

@@ -546,6 +546,7 @@ struct Caster {
     const mlibs::geom::Bvh*  tree = nullptr;
     const Material*          material = nullptr;  // where it cuts the surface out, with its picture: what a ray passes through
     const Texture*           picture = nullptr;
+    Mat4                     world;  // and back to the world
 };
 // What a ray meets first of a mesh (through its tree, as mlibs.geom's `meet`), the surface being `material`'s:
 // where the material cuts it out (`Material::cutout`, by `opacity` and `picture`'s cover at the place met) the ray

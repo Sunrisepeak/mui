@@ -132,6 +132,42 @@ constexpr std::size_t most_lamps = 32;
 // Whether a ray meets anything of a mesh no further than `farthest`, the surface being `material`'s (as `meet`).
 [[nodiscard]] bool blocks(const geom::Ray& ray, const geom::Mesh& mesh, const geom::Bvh& tree, const Material* material, const Texture* picture, float farthest) noexcept;
 
+// A smooth surface drawn as flat faces: how far off its face a ray from `place` on it starts, so that it leaves the
+// surface the corners' normals describe and does not meet the faces beside its own (Hanika, "Hacking the shadow
+// terminator", 2021). The place is put on each corner's tangent plane where it is under it, and the three are mixed
+// as the corners are. Nothing where the corners face one way, or one of them faces the other side of the face.
+struct Rounding {
+    std::array<Vec3, 3> at{}, normal{};  // the corners, and their normals of length 1
+    bool                round = false;
+
+    // `facing` is -1 where the surface is seen from behind and its normals turned about.
+    [[nodiscard]] Vec3 off(Vec3 place, const std::array<float, 3>& part, float facing) const noexcept {
+        Vec3 out{0, 0, 0};
+        if (!round) return out;
+        for (std::size_t corner = 0; corner < 3; ++corner) {
+            const Vec3 way = normal[corner] * facing;
+            out = out - way * (std::min(math::dot(place - at[corner], way), 0.0f) * part[corner]);
+        }
+        return out;
+    }
+};
+
+Rounding rounding_of(const std::array<Vec3, 3>& at, const std::array<Vec3, 3>& normal) noexcept {
+    Rounding out{at, normal, false};
+    if (normal[0] == normal[1] && normal[1] == normal[2]) return out;
+    const Vec3 face = math::cross(at[1] - at[0], at[2] - at[0]);
+    int before = 0;
+    for (std::size_t corner = 0; corner < 3; ++corner) {
+        const float length = math::length(normal[corner]);
+        if (!(length > 0)) return out;
+        out.normal[corner] = normal[corner] * (1.0f / length);
+        const float side = math::dot(out.normal[corner], face);
+        before += side > 0 ? 1 : side < 0 ? -1 : 0;
+    }
+    out.round = before == 3 || before == -3;
+    return out;
+}
+
 struct Raster {
     Targets&       out;
     const Options& options;
@@ -171,6 +207,7 @@ struct Raster {
     const Texture* film = nullptr;        // how much film (red), how thick (green)
     const Texture* film_thick = nullptr;
     Vec3           drawn_out{0, 0, 0};  // the way the highlight is drawn out along at this pixel, or none
+    Vec3           rounded{0, 0, 0};    // off the face to the smooth surface, at the place being lit (`Rounding`)
     Vec3           coat_normal{0, 0, 1};
     // What lets light through shows the light of what is whole behind it (`Material::transmission`): that light
     // at every size, the view's clip space (unjittered) and the instance's place and its inverse.
@@ -327,6 +364,10 @@ struct Raster {
         return {math::scaled(tint, seen.light) * (share * seen.cover), share * (1.0f - seen.cover) * (tint.x + tint.y + tint.z) / 3.0f};
     }
 
+    // Where a ray from `place` on the surface starts: off the face onto the smooth surface it is drawn for, and a
+    // little off that, or it meets the surface it left.
+    [[nodiscard]] Vec3 leaving(Vec3 place, Vec3 normal) const noexcept { return place + rounded + normal * 2e-3f; }
+
     // Whether anything is between `from` and a light `reach` away along `toward` (of length 1). The ray is taken
     // into each mesh's own space as it is — not made of length 1 again — so a distance along it is the world's.
     bool hidden_from(Vec3 from, Vec3 toward, float reach) noexcept {
@@ -349,7 +390,7 @@ struct Raster {
     float open_to(Vec3 normal, Vec3 place) noexcept {
         if (options.occlusion_rays == 0 || casters.empty()) return 1;
         math::SplitMix64 random{math::mix64(math::mix64(options.occlusion_seed) + at_pixel)};
-        const Vec3 lifted = place + normal * 2e-3f;
+        const Vec3 lifted = leaving(place, normal);
         const Vec3 aside = math::normalized(math::cross(std::abs(normal.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}, normal)), other = math::cross(normal, aside);
         std::uint32_t free = 0;
         for (std::uint32_t ray = 0; ray < options.occlusion_rays; ++ray) {
@@ -381,8 +422,7 @@ struct Raster {
 
     // `light`, and what the lamps send a matt surface beside it, each unless something is between.
     Vec3 falling(Vec3 light, Vec3 normal, Vec3 place) noexcept {
-        // A ray starts a little off the surface, or it meets the surface it left.
-        const Vec3 lifted = place + normal * 2e-3f;
+        const Vec3 lifted = leaving(place, normal);
         for (const Lamp& lamp : lamps) {
             if (lamp.kind == scene::LightKind::sun) {
                 const float facing = -math::dot(normal, lamp.toward);
@@ -428,7 +468,8 @@ struct Raster {
         const auto held = [&](std::size_t count) { return corner[0] < count && corner[1] < count && corner[2] < count; };
         const Vec3 own = held(mesh.normals.size()) ? between(mesh.normals) : face;
         Vec3 normal = math::normalized(math::direction(math::transposed(met->back), own));
-        if (math::dot(normal, way) > 0) normal = -normal;
+        const bool turned = math::dot(normal, way) > 0;
+        if (turned) normal = -normal;
         Vec3 colour{1, 1, 1}, gives{0, 0, 0};
         if (met->material) {
             const Material& other = *met->material;
@@ -441,7 +482,16 @@ struct Raster {
             }
             if (other.unlit) return colour + gives;
         }
-        return math::scaled(colour, falling(from_all_about(normal), normal, from + way * hit.distance)) + gives;
+        // The place met is rounded as a pixel's is, in the mesh's own space and taken to the world as its corners are.
+        const Vec3 before = rounded;
+        rounded = {0, 0, 0};
+        if (held(mesh.normals.size())) {
+            const Rounding smooth = rounding_of({first, second, third}, {mesh.normals[corner[0]], mesh.normals[corner[1]], mesh.normals[corner[2]]});
+            rounded = math::direction(met->world, smooth.off(there, {by_first, by_second, by_third}, turned ? -1.0f : 1.0f));
+        }
+        const Vec3 light = falling(from_all_about(normal), normal, from + way * hit.distance);
+        rounded = before;
+        return math::scaled(colour, light) + gives;
     }
 
     // What a smooth surface shows of the things about it (`Options::reflection_rays`): the small faces a ray may leave by
@@ -451,7 +501,7 @@ struct Raster {
         const float seen = math::dot(normal, toward_eye);
         if (!(seen > 0)) return {0, 0, 0};
         math::SplitMix64 random{math::mix64(math::mix64(options.occlusion_seed ^ 0x6d6972726f72u) + at_pixel)};
-        const Vec3  aside = math::normalized(math::cross(std::abs(normal.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}, normal)), other = math::cross(normal, aside), lifted = place + normal * 2e-3f;
+        const Vec3  aside = math::normalized(math::cross(std::abs(normal.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}, normal)), other = math::cross(normal, aside), lifted = leaving(place, normal);
         const float rough = std::clamp(material.roughness, 0.0f, 1.0f), spread = std::max(rough * rough, 1e-4f);
         const Vec3  eye_here{math::dot(toward_eye, aside), math::dot(toward_eye, other), seen};
         const Vec3  drawn = math::normalized(Vec3{eye_here.x * spread, eye_here.y * spread, eye_here.z});
@@ -539,7 +589,7 @@ struct Raster {
             if (!pictured) coat = math::scaled(math::scaled(reflected_ambient(layer), from_all_about(coat_normal)), reaching(open)) * shaded;
             if (options.environment.on) coat = coat + mirrored(layer, options.environment, coat_normal, toward_eye) * (pictured ? shaded : 1.0f);
         }
-        const Vec3 lifted = place + normal * 2e-3f;
+        const Vec3 lifted = leaving(place, normal);
         for (const Lamp& lamp : lamps) {
             if (lamp.kind == scene::LightKind::sun) {
                 const float facing = -math::dot(normal, lamp.toward), coat_facing = coated > 0 ? -math::dot(coat_normal, lamp.toward) : 0.0f;
@@ -645,6 +695,10 @@ struct Raster {
                 deeper[place] = static_cast<float>((beside[place][0] * z[0] + beside[place][1] * z[1] + beside[place][2] * z[2]) / area);
                 for (std::size_t index = 0; index < 3; ++index) within[index] = std::max(within[index], -beside[place][index]);
             }
+        // (Where nothing casts, no ray leaves a surface.)
+        const Rounding rounding = casters.empty() ? Rounding{}
+                                                  : rounding_of({corners[0]->place, corners[1]->place, corners[2]->place},
+                                                                {corners[0]->normal, corners[1]->normal, corners[2]->normal});
         for (int row = top; row <= bottom; ++row) {
             const double middle_y = row * 256.0 + 128.0;
             for (int column = left; column <= right; ++column) {
@@ -689,7 +743,8 @@ struct Raster {
                 const Vec3 place = corners[0]->place * part[0] + corners[1]->place * part[1] + corners[2]->place * part[2];
                 // A surface seen from both sides faces the eye wherever it is seen: by its own normal at the pixel,
                 // whichever way round its triangle goes (what a device's shader can ask as well).
-                if (own.two_sided && math::dot(normal, eye - place) < 0) normal = normal * -1.0f;
+                const bool turned_about = own.two_sided && math::dot(normal, eye - place) < 0;
+                if (turned_about) normal = normal * -1.0f;
                 const Vec4 before{corners[0]->before.x * part[0] + corners[1]->before.x * part[1] + corners[2]->before.x * part[2],
                                   corners[0]->before.y * part[0] + corners[1]->before.y * part[1] + corners[2]->before.y * part[2], 0,
                                   corners[0]->before.w * part[0] + corners[1]->before.w * part[1] + corners[2]->before.w * part[2]};
@@ -842,6 +897,7 @@ struct Raster {
                         if (math::dot(along, along) > 0) drawn_out = math::normalized(along);
                     }
                 }
+                rounded = rounding.off(place, part, turned_about ? -1.0f : 1.0f);
                 Vec3 colour = lit(normal, place);
                 float clear = 0;  // how much of the background shows through it
                 if (behind && !material.unlit) {
@@ -1394,7 +1450,7 @@ void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, co
             const std::optional<Mat4> back = math::inverse(instance.world);
             if (!back) continue;
             const Texture* picture = material && material->texture < assets.textures.size() ? assets.textures[material->texture] : nullptr;
-            casters_.push_back({*back, geom::moved(instance.world, instance.bounds), &assets.meshes[instance.mesh]->mesh, assets.trees[instance.mesh], material, picture});
+            casters_.push_back({*back, geom::moved(instance.world, instance.bounds), &assets.meshes[instance.mesh]->mesh, assets.trees[instance.mesh], material, picture, instance.world});
         }
     // Rows are shared among threads in bands: whatever is of a pixel is its band's, in the draws' order.
     const std::size_t bands = (static_cast<std::size_t>(std::max(out.height, 0)) + band_rows - 1) / band_rows;
@@ -1554,7 +1610,7 @@ void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, co
                 const std::optional<Mat4> into = math::inverse(thing.world);
                 if (!into) continue;
                 const Texture* cover = made_of && made_of->texture < assets.textures.size() ? assets.textures[made_of->texture] : nullptr;
-                whole_.push_back({*into, geom::moved(thing.world, thing.bounds), &assets.meshes[thing.mesh]->mesh, assets.trees[thing.mesh], made_of, cover});
+                whole_.push_back({*into, geom::moved(thing.world, thing.bounds), &assets.meshes[thing.mesh]->mesh, assets.trees[thing.mesh], made_of, cover, thing.world});
             }
             raster.whole = whole_;
         }

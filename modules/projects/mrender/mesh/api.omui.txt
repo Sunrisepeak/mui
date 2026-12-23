@@ -242,6 +242,7 @@ namespace mrender::mesh {
     const mlibs::geom::Bvh* tree = nullptr;
     const Material* material = nullptr;
     const Texture* picture = nullptr;
+    Mat4 world;
   };
   [[nodiscard]] std::optional<mlibs::geom::RayHit> meet(const mlibs::geom::Ray& ray, const mlibs::geom::Mesh& mesh, const mlibs::geom::Bvh& tree, const Material* material, const Texture* picture, float farthest = std::numeric_limits<float>::max());
   struct Looks {

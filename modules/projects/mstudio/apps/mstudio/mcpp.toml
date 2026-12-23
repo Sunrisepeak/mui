@@ -101,3 +101,8 @@ mstudio.part    = { path = "../../modules/part" }
 omui.agent     = { path = "../../../omui/agent" }  # item 14: two agents over the window's endpoint
 omui.ui.manipulate = { path = "../../../omui/components/manipulate" }  # DS5: a stroke over the skeleton designer's brush
 omui.accessibility = { path = "../../../omui/accessibility" }  # ED10: the window as a screen reader reads it
+# acts_correct_test: the participants' layer over the workbench, and what lies under it drawn without it (D-437).
+omui.ui.base   = { path = "../../../omui/components/base" }
+mrender.frame  = { path = "../../../mrender/frame" }
+mrender.text   = { path = "../../../mrender/text" }
+mlibs.text.harfbuzz = { path = "../../../../content/text/harfbuzz" }

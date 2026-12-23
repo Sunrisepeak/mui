@@ -9,6 +9,23 @@ import mlibs.json;
 
 namespace omui::agent {
 
+namespace {
+
+// What a committed step says it changed — a verb's answer with a `commit` beside its `changes`, as the designer's
+// steps answer — noted as the kernel's changes: the step's act takes its places and its kind from them as any
+// domain's does (D-283, D-434). Without an inverse: a step is taken back through its own history, and one made here
+// would take others' steps with it.
+void note_step(meng::agent::Answer& answer, const mlibs::json::Node& data) {
+    const mlibs::json::Node changes = data["changes"];
+    if (!data["commit"] || !changes.is_object()) return;
+    for (const auto& one : changes["added"].items()) answer.changed(one["id"].text().value_or(""), {}, "insert", one["now"].dump());
+    for (const auto& one : changes["changed"].items())
+        for (const auto& [field, value] : one["fields"].members()) answer.changed(one["id"].text().value_or(""), field, "set", value["after"].dump());
+    for (const auto& one : changes["removed"].items()) answer.changed(one["id"].text().value_or(""), {}, "remove");
+}
+
+}  // namespace
+
 InterfaceSubject::~InterfaceSubject() = default;
 ProcessSession::~ProcessSession() = default;
 
@@ -189,10 +206,11 @@ void InterfaceSubject::operate(std::string_view operation, const meng::agent::Re
     // Its records, as they come — now, or later for what waits (a condition, frames shown): this copy of the
     // answer ends then, and the session does not end the original.
     auto later = std::make_shared<meng::agent::Answer>(answer.later());
-    protocol_.request(line.json(), [later](std::string_view record) {
+    protocol_.request(line.json(), [later, invokes = operation == "ui.invoke"](std::string_view record) {
         auto parsed = mlibs::json::Document::parse(record, "record");
         if (!parsed || !parsed->root().is_object()) return;
         std::string kind, members;
+        if (invokes) note_step(*later, parsed->root()["data"]);
         for (const auto& [key, value] : parsed->root().members()) {
             if (key == "kind") {
                 kind = value.text().value_or("");
@@ -218,6 +236,7 @@ void ProcessSession::request(std::string_view line, const meng::agent::Reply& re
     // protocol's, answered as it always was. A cold start at an application found `log` and `find` answered by
     // the protocol, which has neither: what `subjects` says is there must be.
     bool kernels = false;
+    std::string by_name;  // a plain `invoke` of a designer's verb, as the operation it is
     if (auto parsed = mlibs::json::Document::parse(line, "request"); parsed && parsed->root().is_object()) {
         const mlibs::json::Node asked = parsed->root();
         const std::string op = asked["op"].text().value_or("");
@@ -228,6 +247,14 @@ void ProcessSession::request(std::string_view line, const meng::agent::Reply& re
         constexpr std::array<std::string_view, 7> of_both{"describe", "find", "preview", "changes", "undo", "claim", "release"};
         kernels = op.contains('.') || (op == "describe" && (asked["subject"] || asked["operation"])) || (op == "find" && asked["q"].is_string()) ||
                   (meng::agent::session_request(op) && (beside || !std::ranges::contains(of_both, op)));
+        // A designer's verb by the protocol's plain `invoke` (what its MCP server sends) is `ui.invoke`: one way of
+        // making a participant's act (D-434).
+        if (op == "invoke" && asked["verb"].text().value_or("").starts_with("design."))
+            if (auto again = parse_json(line); again && again->map()) {
+                again->set("op", "ui.invoke");
+                by_name = again->json();
+                line = by_name, kernels = true;
+            }
     }
     if (!kernels) return protocol_.request(line, reply);
 

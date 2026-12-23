@@ -341,9 +341,9 @@ UTest cases{"hanim.studio", [] {
         expect(count >= 20) << std::format("{} examples", count);
     };
 
-    "the film: read with its figure beside it, and every moment sought backwards is the moment played"_test = [] {
-        const auto dir = std::filesystem::path(std::source_location::current().file_name()).parent_path().parent_path() / "films";
-        auto document = hanim::document::read(mcpplibs::os::fs::read(dir / "one-dot.animation.xdef.json").value_or(""), studio::extensions());
+    "one document with all the format has: read with its figure, and every moment sought backwards is the moment played"_test = [] {
+        const auto tests = std::filesystem::path(std::source_location::current().file_name()).parent_path(), dir = tests.parent_path() / "examples";
+        auto document = hanim::document::read(mcpplibs::os::fs::read(tests / "data" / "any-moment.animation.xdef.json").value_or(""), studio::extensions());
         expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
         document->directory = dir;
         document->look.shutter.reset();
@@ -487,31 +487,42 @@ UTest cases{"hanim.studio", [] {
         expect(eight > 60) << "counted, as written: " << eight;
     };
 
-    "a cloud's points that move fast are looked at as often as they need, the camera and every node standing still"_test = [] {
-        // Grains burst from the middle of a still picture: nothing but the points moves. They are a couple of pixels wide
-        // (a grain under a pixel falls between the pixels however often it is looked at: that is the renderer's).
-        const auto exposed = [](std::string_view shutter) {
+    "a cloud's points that move fast are lines of light however few the looks: as bright all told, no row of dots; and from a jump there is no line"_test = [] {
+        // Grains thrown out from the middle of a still picture, a couple of pixels wide: in a frame's exposure each goes some
+        // twenty pixels, three between two of eight looks.
+        const auto exposed = [](std::string_view shutter, std::string_view program, double time) {
             const auto document = hanim::document::read(std::format(R"json({{"version": 1, "size": [320, 180], "background": "#000000", "look": {{"shutter": {}, "rate": 24}},
-                "objects": [], "world": {{"camera": {{"at": [0, 0, 4], "look": [0, 0, 0], "fov": 40}}, "nodes": [{{"id": "dust", "mesh": {{"cloud": {{"count": 1500, "size": 0.04, "light": 1.2, "color": ["#ffb27a", "#ffd9b0"], "along": [0, 1, 0], "form": {{"sphere": 0.2}}}}}}}}]}},
-                "program": {{"do": "burst", "node": "dust", "from": [0, 0, 0], "speed": [16, 4], "gravity": 0, "color": "#ffffff", "duration": 1}}}})json", shutter), studio::extensions());
+                "objects": [], "world": {{"camera": {{"at": [0, 0, 4], "look": [0, 0, 0], "fov": 40}}, "nodes": [{{"id": "dust", "mesh": {{"cloud": {{"count": 400, "size": 0.03, "light": 0.9, "color": ["#ffb27a", "#ffd9b0"], "along": [0, 1, 0], "form": {{"sphere": 0.2}}}}}}}}]}},
+                "program": {}}})json", shutter, program), studio::extensions());
             expect(fatal(document.has_value())) << (document ? "" : hanim::document::to_text(document.error()));
             auto opened = studio::Studio::open(*document);
             expect(fatal(opened.has_value()));
             mrender::raster::Surface surface(320, 180);
-            expect(fatal(opened->render(hanim::seconds(0.3), surface).has_value()));  // after the burst has set every grain going
+            expect(fatal(opened->render(hanim::seconds(time), surface).has_value()));
             const auto bytes = surface.bytes();
             return std::vector<std::uint8_t>(bytes.begin(), bytes.end());
         };
-        // Against the same exposure looked at as often as it ever is: how far a picture is from it.
-        const auto whole = exposed(R"({"angle": 180, "samples": 64})");
-        const auto from_whole = [&](const std::vector<std::uint8_t>& picture) {
-            std::uint64_t apart = 0;
-            for (std::size_t index = 0; index < whole.size(); ++index) apart += static_cast<std::uint64_t>(std::abs(int(picture[index]) - int(whole[index])));
-            return apart;
+        constexpr std::string_view thrown = R"({"do": "burst", "node": "dust", "from": [0, 0, 0], "speed": [16, 4], "gravity": 0, "color": "#ffffff", "duration": 1})";
+        const auto apart = [](const std::vector<std::uint8_t>& one, const std::vector<std::uint8_t>& other) {
+            std::uint64_t sum = 0;
+            for (std::size_t index = 0; index < one.size(); ++index)
+                if (index % 4 != 3) sum += static_cast<std::uint64_t>(std::abs(int(one[index]) - int(other[index])));
+            return sum;
         };
-        const auto needed = from_whole(exposed(R"({"angle": 180})")), eight = from_whole(exposed(R"({"angle": 180, "samples": 8})"));
-        std::println("a burst of grains: {} apart from the whole exposure as needed, {} with eight looks", needed, eight);
-        expect(needed * 3 < eight) << needed << " against " << eight;
+        // Against the exposure looked at as often as it ever is, by how much light it has at all.
+        const auto whole = exposed(R"({"angle": 180, "samples": 64})", thrown, 0.3), dark = std::vector<std::uint8_t>(whole.size(), 0);
+        const auto light = apart(whole, dark);
+        for (const int looks : {4, 8, 16}) {
+            const auto fewer = apart(exposed(std::format(R"({{"angle": 180, "samples": {}}})", looks), thrown, 0.3), whole);
+            std::println("a burst of grains, {} looks: {:.3f} of its light is elsewhere than in 64", looks, static_cast<double>(fewer) / static_cast<double>(light));
+            expect(fewer * 10 < light) << looks << " looks: " << fewer << " of " << light;
+        }
+        // A node put elsewhere in no time did not go there: its points are at the one place, then at the other.
+        const auto put = exposed(R"({"angle": 180, "samples": 8})", R"({"do": "sequence", "items": [{"do": "wait", "duration": 0.01}, {"do": "place_to", "node": "dust", "to": [1.3, 0, 0], "duration": 0}, {"do": "wait", "duration": 1}]})", 0);
+        std::uint64_t between = 0;
+        for (int y = 0; y < 180; ++y)
+            for (int x = 195; x < 215; ++x) between += put[static_cast<std::size_t>(y * 320 + x) * 4];
+        expect(between == 0) << "light on the way it did not go: " << between;
     };
 
     "variants: one value set several ways, each read again; a wrong one carries its problem, a pointer to nowhere refuses all"_test = [] {

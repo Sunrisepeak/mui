@@ -591,6 +591,219 @@ static UTest cases{"mrender.mesh", [] {
         }
         for (const std::vector<Frame>& many : together) alike(many, "at once:");
     };
+    "a smooth shape drawn as flat faces does not shade itself where the light grazes it: balls lit with shadows are what they are without"_test = [] {
+        // Eight rings of sixteen: its faces are far enough under the ball they stand for that a ray which starts on
+        // one meets the next where the light comes nearly along them.
+        const geom::ClusteredMesh rough = *geom::clustered(geom::sphere(1, 8, 16), 16), fine = *geom::clustered(geom::sphere(1, 48, 96), 32);
+        const geom::Bvh tree = geom::bvh_of(rough.mesh), finer = geom::bvh_of(fine.mesh);
+        const std::array<const geom::ClusteredMesh*, 2> meshes{&rough, &fine};
+        const std::array<const geom::Bvh*, 2> trees{&tree, &finer};
+        const std::array<mesh::Material, 1> materials{{{{0.5f, 0.5f, 0.5f}, {}}}};
+        const scene::Light sun{.id = 2, .intensity = 2, .toward = math::normalized(math::Vec3{-1, -0.4f, -0.1f})};
+        const scene::Light lamp{.id = 2, .kind = scene::LightKind::point, .intensity = 2, .at = {3, 1.2f, 0.3f}, .range = 40};
+        // A lamp that is a ball: where the light grazes, part of it is under the surface's own horizon, and no ray goes
+        // there. (On the fine ball: the lift off a coarse one's faces would carry such a ray over it.)
+        scene::Light ball_lamp = lamp;
+        ball_lamp.radius = 0.8f;
+        for (const auto& [name, light, which] : {std::tuple{"sun", sun, 0u}, std::tuple{"lamp", lamp, 0u}, std::tuple{"ball lamp", ball_lamp, 1u}}) {
+            scene::Scene world;
+            expect(fatal(world.add({.id = 1, .mesh = which, .material = 0, .world = math::Mat4{}, .bounds = geom::bounds(meshes[which]->mesh)}).has_value()));
+            expect(fatal(world.add(light).has_value()));
+            scene::Extracted seen;
+            scene::extract(world, Camera{}.view(), seen);
+            const auto lit = [&](bool shadows) {
+                mesh::Targets out;
+                out.resize(128, 128);
+                mesh::Options options;
+                options.shadows = shadows;
+                mesh::Pass pass;
+                pass.draw(world, seen, Camera{}.view(), {meshes, materials, trees, {}}, out, options);
+                return out.light;
+            };
+            const auto with = lit(true), without = lit(false);
+            int darker = 0;
+            for (std::size_t pixel = 0; pixel < with.size(); ++pixel) darker += with[pixel].x < without[pixel].x * 0.9f - 1e-4f;
+            expect(eq(darker, 0)) << name << "pixels it shades of its own" << darker;
+        }
+    };
+    "a lamp that is a ball is mirrored as the ball it shows: nowhere brighter than the ball times what the floor mirrors at that look, and in all what many ways over the ball give"_test = [] {
+        // A black floor of a dielectric (4% head on): all it shows of the lamp is its highlight. The lamp's intensity is
+        // far more than the ball shows; the highlight must be the ball's all the same.
+        const math::Vec3 radiance{2, 1, 0.5f}, eye{0, 1.6f, 4};
+        const Camera camera{.eye = eye, .target = {0, 0, 0}, .aspect = 4.0f / 3.0f};
+        constexpr int width = 64, height = 48;
+        const math::Vec3 forward = math::normalized(math::Vec3{} - eye), right = math::normalized(math::cross(forward, {0, 1, 0})), above = math::cross(right, forward);
+        const geom::ClusteredMesh ground = *geom::clustered(geom::sheet(200, 200, 4, 4)), round = *geom::clustered(geom::sphere(1, 24, 48), 32);
+        const geom::Bvh grounded = geom::bvh_of(ground.mesh), rounded = geom::bvh_of(round.mesh);
+        const std::array<const geom::ClusteredMesh*, 2> meshes{&ground, &round};
+        const std::array<const geom::Bvh*, 2> trees{&grounded, &rounded};
+        for (const float roughness : {0.05f, 0.22f, 0.5f})
+            for (const auto& [radius, high] : {std::pair{0.15f, 1.0f}, std::pair{0.5f, 0.8f}}) {
+                const std::array<mesh::Material, 2> materials{{{{0, 0, 0}, {}, roughness, 0}, {{0, 0, 0}, radiance, 1, 0}}};
+                const math::Vec3 middle{0, high, -1};
+                const auto lit = [&](bool ball, std::uint32_t reflections) {
+                    scene::Scene world;
+                    expect(fatal(world.add({.id = 1, .mesh = 0, .material = 0, .world = math::Mat4{}, .bounds = geom::bounds(ground.mesh)}).has_value()));
+                    if (ball) {
+                        // The ball the eye sees: it casts nothing, so no ray from the floor meets it a second time.
+                        const math::Mat4 placed = math::Transform{middle, {}, {radius, radius, radius}}.matrix();
+                        expect(fatal(world.add({.id = 3, .mesh = 1, .material = 1, .world = placed, .bounds = geom::bounds(round.mesh), .casts = false}).has_value()));
+                    }
+                    expect(fatal(world.add(scene::Light{.id = 2, .kind = scene::LightKind::point, .intensity = 1000, .at = middle, .range = 100, .radius = radius, .radiance = radiance}).has_value()));
+                    scene::Extracted seen;
+                    scene::extract(world, camera.view(), seen);
+                    mesh::Targets out;
+                    out.resize(width, height);
+                    mesh::Options options;
+                    options.ambient = {0, 0, 0}, options.background = {0, 0, 0}, options.reflection_rays = reflections;
+                    mesh::Pass pass;
+                    pass.draw(world, seen, camera.view(), {meshes, materials, trees, {}}, out, options);
+                    return out;
+                };
+                const mesh::Targets alone = lit(false, 0), beside = lit(true, 4);
+                float ours = 0, meant = 0, most = 0;  // the floor's light, red; how far a pixel goes toward the bound
+                std::uint64_t counted_twice = 0;
+                for (int row = 0; row < height; ++row)
+                    for (int column = 0; column < width; ++column) {
+                        const std::size_t pixel = static_cast<std::size_t>(row * width + column);
+                        const float across = (2 * (static_cast<float>(column) + 0.5f) / width - 1) * std::tan(0.5f) * camera.aspect, up = (1 - 2 * (static_cast<float>(row) + 0.5f) / height) * std::tan(0.5f);
+                        const math::Vec3 way = math::normalized(forward + right * across + above * up);
+                        if (!(way.y < 0)) continue;
+                        const math::Vec3 at = eye + way * (-eye.y / way.y), toward_eye = way * -1.0f;
+                        const float seen = toward_eye.y, glance = 1 - seen, fresnel = 0.04f + 0.96f * glance * glance * glance * glance * glance;
+                        most = std::max(most, alone.light[pixel].x / (radiance.x * fresnel));
+                        ours += alone.light[pixel].x;
+                        // The same law gathered by many rays. Where the floor's highlight is wide against the ball: 96 × 96
+                        // ways spread evenly over the sky it takes. Where it is narrow those would miss it: 4096 ways the
+                        // floor's small faces throw the eye's way (GGX's own spread of them), counted where they meet the ball.
+                        const math::Vec3 to = middle - at;
+                        const float apart = math::length(to), size = radius / apart, cosine = std::sqrt(1 - size * size);
+                        const math::Vec3 along = to * (1 / apart), aside = math::normalized(math::cross({1, 0, 0}, along)), other = math::cross(along, aside);
+                        const float spread = roughness * roughness * roughness * roughness, k = (roughness + 1) * (roughness + 1) / 8;
+                        if (roughness * roughness < 0.25f * size) {
+                            constexpr std::uint32_t thrown = 4096;
+                            float sum = 0;
+                            for (std::uint32_t ray = 0; ray < thrown; ++ray) {
+                                std::uint32_t bits = ray, turned = 0;
+                                for (int bit = 0; bit < 12; ++bit) turned = turned << 1 | (bits & 1u), bits >>= 1;
+                                const float share = (static_cast<float>(ray) + 0.5f) / thrown, about = static_cast<float>(turned) / thrown * 6.2831853f;
+                                const float level = (1 - share) / (1 + (spread - 1) * share), rise = std::sqrt(level), off = std::sqrt(std::max(0.0f, 1 - level));
+                                const math::Vec3 half{off * std::cos(about), rise, off * std::sin(about)};
+                                const float eye_half = math::dot(toward_eye, half);
+                                const math::Vec3 toward = half * (2 * eye_half) - toward_eye;
+                                const float facing = toward.y;
+                                if (!(eye_half > 0) || !(facing > 0) || math::dot(toward, along) < cosine) continue;
+                                const float turn_off = 1 - eye_half, mirrors = 0.04f + 0.96f * turn_off * turn_off * turn_off * turn_off * turn_off;
+                                sum += mirrors * facing * eye_half / (rise * (facing * (1 - k) + k) * (seen * (1 - k) + k));
+                            }
+                            meant += radiance.x * sum / thrown;
+                        } else {
+                        constexpr int ways = 96;
+                        float sum = 0;
+                        for (int ring = 0; ring < ways; ++ring) {
+                            const float ahead = 1 - (static_cast<float>(ring) + 0.5f) / ways * (1 - cosine), off = std::sqrt(std::max(0.0f, 1 - ahead * ahead));
+                            for (int turn = 0; turn < ways; ++turn) {
+                                const float about = (static_cast<float>(turn) + 0.5f * static_cast<float>(ring & 1)) / ways * 6.2831853f;
+                                const math::Vec3 toward = aside * (off * std::cos(about)) + other * (off * std::sin(about)) + along * ahead;
+                                const float facing = toward.y;
+                                if (!(facing > 0)) continue;
+                                const math::Vec3 half = math::normalized(toward + toward_eye);
+                                const float under = half.y * half.y * (spread - 1) + 1, turned = 1 - std::max(math::dot(toward_eye, half), 0.0f);
+                                const float mirrors = 0.04f + 0.96f * turned * turned * turned * turned * turned;
+                                sum += mirrors * spread / (under * under) * facing / ((facing * (1 - k) + k) * (seen * (1 - k) + k)) * 0.25f;
+                            }
+                        }
+                        // (Over π: a matt surface here has none either.)
+                        meant += radiance.x * sum * 2 * (1 - cosine) / (ways * ways);
+                        }
+                        if (beside.ids[pixel].draw == alone.ids[pixel].draw && beside.ids[pixel].cluster == alone.ids[pixel].cluster && std::abs(beside.light[pixel].x - alone.light[pixel].x) > 1e-5f) ++counted_twice;
+                    }
+                std::println("a ball of {} at {} over a floor of roughness {}: the floor's light {:.4f} of {:.4f} gathered; its brightest pixel {:.3f} of the ball times what it mirrors", radius, high, roughness, ours, meant, most);
+                expect(le(most, 1.02f)) << "roughness" << roughness << "radius" << radius << "most" << most;
+                expect(lt(std::abs(ours / meant - 1), 0.05f)) << "roughness" << roughness << "radius" << radius << "ours" << ours << "of" << meant;
+                expect(eq(counted_twice, std::uint64_t{0})) << "roughness" << roughness << "radius" << radius;
+            }
+    };
+    "a lamp that is a ball: half covered it gives half its light, and its shadow's edge is as soft as the ball is big and as far as what covers it is from the floor"_test = [] {
+        // A floor under a lamp at 4, and a sheet at `high` over the floor where x is above 0: from the floor at x = 0 the
+        // ball is covered to its middle. Looked straight down on from under the sheet.
+        constexpr int side = 96;
+        const auto staged = [](float radius, float high, bool covered) {
+            scene::Scene world;
+            put(world, 1, floor_mesh, matt_grey, math::translation({0, 0, 0}));
+            if (covered) put(world, 2, box, matt_grey, math::Transform{{5, high, 0}, {}, {5, 0.001f, 10}}.matrix());  // x from 0 to 10
+            expect(fatal(world.add(scene::Light{.id = 2, .kind = scene::LightKind::point, .intensity = 8, .at = {0, 4, 0}, .range = 40, .radius = radius}).has_value()));
+            return world;
+        };
+        const auto down_on = [](float high) { return Camera{.eye = {0, 0.7f * high, 0}, .target = {0, 0, 0}, .up = {0, 0, -1}}; };
+        const auto lit = [&](float radius, float high, std::uint64_t moment, int looks) {
+            const scene::Scene world = staged(radius, high, true);
+            const Camera camera = down_on(high);
+            std::vector<float> share(side * side, 0.0f);
+            for (int look = 0; look < looks; ++look) {
+                mesh::Options options;
+                options.ambient = {0, 0, 0}, options.lamp_seed = moment;
+                if (looks > 1) options.jitter = mesh::jitter_of(static_cast<std::uint32_t>(look));
+                const Frame with = drawn(world, camera, side, side, options, true);
+                options.shadows = false;
+                const Frame without = drawn(world, camera, side, side, options, true);
+                for (std::size_t pixel = 0; pixel < share.size(); ++pixel) {
+                    expect(fatal(gt(without.targets.light[pixel].x, 0.0f)));
+                    share[pixel] += with.targets.light[pixel].x / without.targets.light[pixel].x / static_cast<float>(looks);
+                }
+            }
+            return share;
+        };
+        // How far a column's middle is from x = 0 (a straight look down, a field of 1 radian).
+        const auto at = [](int column, float high) { return (static_cast<float>(column) + 0.5f - side / 2.0f) * (2 * 0.7f * high * std::tan(0.5f) / side); };
+        const auto columns = [](const std::vector<float>& share) {
+            std::array<float, side> mean{};
+            for (int row = 0; row < side; ++row)
+                for (int column = 0; column < side; ++column) mean[static_cast<std::size_t>(column)] += share[static_cast<std::size_t>(row * side + column)] / side;
+            return mean;
+        };
+        for (const int looks : {1, 8}) {
+            const auto mean = columns(lit(0.4f, 2, 7, looks));
+            const float half = (mean[side / 2 - 2] + mean[side / 2 - 1] + mean[side / 2] + mean[side / 2 + 1]) / 4;
+            expect(lt(std::abs(half - 0.5f), 0.025f)) << "looks" << looks << "share" << half;
+        }
+        // The penumbra: from nine tenths of the light to a tenth. Of a disc that is 1.37 of its radius, seen on the floor
+        // h / (4 − h) as wide.
+        const auto width = [&](float radius, float high) {
+            const auto mean = columns(lit(radius, high, 3, 8));
+            float from = 0, until = 0;
+            for (int column = 0; column < side; ++column) {
+                if (mean[static_cast<std::size_t>(column)] > 0.9f) from = at(column, high);
+                if (mean[static_cast<std::size_t>(column)] > 0.1f) until = at(column, high);
+            }
+            return until - from;
+        };
+        for (const auto [radius, high] : {std::pair{0.2f, 2.0f}, std::pair{0.4f, 2.0f}, std::pair{0.4f, 1.0f}}) {
+            const float found = width(radius, high), meant = 1.374f * radius * high / (4 - high);
+            expect(lt(std::abs(found - meant), 0.15f * meant)) << "radius" << radius << "high" << high << "width" << found << "of" << meant;
+        }
+        // The tracer aims its shadow rays the same way: what is behind the sheet's edge is half what the open floor has.
+        const auto gathered = [&](bool covered) {
+            const scene::Scene world = staged(0.4f, 2, covered);
+            const Camera camera = down_on(2);
+            scene::Extracted seen;
+            scene::extract(world, camera.view(), seen);
+            mesh::Targets out;
+            out.resize(side, side);
+            mesh::Options options;
+            options.ambient = {0, 0, 0}, options.background = {0, 0, 0};
+            (void)mesh::traced(world, camera.view(), library().assets(true), out, options, {.samples = 64, .bounces = 0});
+            float middle = 0;
+            for (int row = 0; row < side; ++row)
+                for (int column = side / 2 - 2; column < side / 2 + 2; ++column) middle += out.light[static_cast<std::size_t>(row * side + column)].x;
+            return middle;
+        };
+        const float behind = gathered(true) / gathered(false);
+        expect(lt(std::abs(behind - 0.5f), 0.025f)) << "traced" << behind;
+        // A point's shadow is as it was whatever the moment: nothing of it is drawn.
+        const std::vector<float> one = lit(0, 2, 1, 1), other = lit(0, 2, 12345, 1);
+        expect(one == other && std::ranges::all_of(one, [](float share) { return share == 0.0f || std::abs(share - 1) < 1e-5f; }));
+    };
     "a shadow is where something stands between a surface and the light: a ball's on the floor is where the sun's rays through the ball land, by a ray through the meshes' trees"_test = [] {
         scene::Scene world;
         put(world, 1, floor_mesh, 1, math::translation({0, -1, 0}));
@@ -1174,7 +1387,7 @@ static UTest cases{"mrender.mesh", [] {
         expect(eq(lighter, 0u)) << "a shadow only takes light away";
         expect(gt(told.bright, 50u) && gt(glowing, told.bright * 4)) << "the globes are brighter than white, and it shows about them";
         expect(gt(wet_bright, 200u)) << "the wet quay throws the lamps back";
-        expect(eq(bits(shown), std::uint64_t{0xb5a90f073cb76ae2})) << std::format("{:016x}", bits(shown));
+        expect(eq(bits(shown), std::uint64_t{0x137aca2f3ef7ae74})) << std::format("{:016x}", bits(shown));
     };
     "a texture is its picture at every size: a texel's middle is the texel, a pixel that covers many takes their mean, and between two sizes it is between them"_test = [] {
         // Four by four: black and white squares of two.

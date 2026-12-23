@@ -54,7 +54,7 @@ export default film({
       { file: "assets/wildflowers.weba", at: 0, from: 0.64, to: 31.4, fade_in: 0.05, fade_out: 0.5 },
       { file: "assets/wildflowers.weba", at: begins("missing"), from: 33.2, to: 33.2 + (silence - begins("missing")), fade_in: 0.12, fade_out: 0.3 },
       { file: "assets/wildflowers.weba", at: lands + 0.05, from: 48.5, to: 60.5, fade_in: 0.04, fade_out: 2.6 },
-      { file: "assets/wildflowers.weba", at: lands + 9.2, from: 63.5, to: 71.6, gain: 2.2, fade_in: 1.4, fade_out: 2 },
+      { file: "assets/wildflowers.weba", at: lands + 9.2, from: 63.5, to: 73.4, gain: 2.2, fade_in: 1.4, fade_out: 2.4 },
     ],
   },
 });

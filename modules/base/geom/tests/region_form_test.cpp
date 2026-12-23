@@ -254,6 +254,68 @@ static UTest cases{"mlibs.geom region shape", [] {
         expect(lt(took[396], 20.0)) << took[396];
     };
 
+    // A side's normals and uv are the outline's where each of its corners is, whichever way the outline was drawn: under
+    // a light from one side the light along a dome only rises, never going back at the next facet (which shows as bands).
+    "the light along a curved side turns as the side does, drawn either way; its uv runs on and its tangent with it"_test = [] {
+        const Edge::Kind cubic = Edge::Kind::cubic, quadratic = Edge::Kind::quadratic, straight = Edge::Kind::line;
+        const std::array domes{
+            Region{.contours = {{{0, 0}, {{.kind = cubic, .to = {1, 0}, .first = {0, 1}, .second = {1, 1}}, {.kind = straight, .to = {0, 0}}}}}, .parts = {"edge"}},
+            Region{.contours = {{{0, 0}, {{.kind = straight, .to = {1, 0}}, {.kind = cubic, .to = {0, 0}, .first = {1, 1}, .second = {0, 1}}}}}, .parts = {"edge"}},
+            Region{.contours = {{{0, 0}, {{.kind = quadratic, .to = {1, 0}, .first = {0.5, 1}}, {.kind = straight, .to = {0, 0}}}}}, .parts = {"edge"}},
+            Region{.contours = {{{0, 0}, {{.kind = straight, .to = {1, 0}}, {.kind = quadratic, .to = {0, 0}, .first = {0.5, 1}}}}}, .parts = {"edge"}}};
+        for (std::size_t which = 0; which < domes.size(); ++which) {
+            const geom::ClusteredMesh made = geom::mesh_of(domes[which], 0.2, 2e-3);
+            const auto& mesh = made.mesh;
+            std::vector<std::pair<double, double>> lit;  // across the dome, and how much of a light from +x it has there
+            std::map<std::pair<float, float>, float> runs;  // where a corner of the dome is, and how far along the edge it says
+            std::size_t torn = 0;
+            for (std::size_t first = 0; first < mesh.indices.size(); first += 3) {
+                const auto a = mesh.indices[first], b = mesh.indices[first + 1], c = mesh.indices[first + 2];
+                if (mesh.normals[a].z != 0 || mesh.normals[a].y == -1) continue;  // a face, or the straight side below
+                for (const auto corner : {a, b, c}) {
+                    const auto known = runs.try_emplace({mesh.positions[corner].x, mesh.positions[corner].y}, mesh.uvs[corner].x).first;
+                    torn += std::abs(known->second - mesh.uvs[corner].x) > 1e-6f;
+                }
+                for (int one = 0; one <= 8; ++one)
+                    for (int two = 0; one + two <= 8; ++two) {
+                        const float u = one / 8.0f, v = two / 8.0f, w = 1 - u - v;
+                        lit.emplace_back(mesh.positions[a].x * w + mesh.positions[b].x * u + mesh.positions[c].x * v,
+                                         math::normalized(mesh.normals[a] * w + mesh.normals[b] * u + mesh.normals[c] * v).x);
+                    }
+            }
+            expect(lit.size() > 45 * 8) << which << ": " << lit.size() / 45 << " triangles";
+            expect(torn == 0u) << which << ": " << torn << " corners where the way along the edge jumps from one facet to the next";
+            if (lit.empty()) continue;
+            std::ranges::sort(lit);
+            double back = 0;
+            for (std::size_t at = 1; at < lit.size(); ++at) back = std::max(back, lit[at - 1].second - lit[at].second);
+            expect(back < 1e-3) << which << ": the light goes back by " << back;
+            expect(lit.front().second < -0.8 && lit.back().second > 0.8) << which << ": " << lit.front().second << " to " << lit.back().second;
+        }
+        // The tangent of every corner of a side is the way its uv runs across it, and its bitangent up.
+        for (const Region& region : {bracket(), domes[0], domes[1]}) {
+            const geom::ClusteredMesh made = geom::mesh_of(region, 0.2, 2e-3);
+            const auto& mesh = made.mesh;
+            std::size_t wrong = 0;
+            for (std::size_t first = 0; first < mesh.indices.size(); first += 3) {
+                const auto a = mesh.indices[first], b = mesh.indices[first + 1], c = mesh.indices[first + 2];
+                if (mesh.normals[a].z != 0) continue;
+                const math::Vec3 one = mesh.positions[b] - mesh.positions[a], two = mesh.positions[c] - mesh.positions[a];
+                const math::Vec2 across{mesh.uvs[b].x - mesh.uvs[a].x, mesh.uvs[b].y - mesh.uvs[a].y}, along{mesh.uvs[c].x - mesh.uvs[a].x, mesh.uvs[c].y - mesh.uvs[a].y};
+                const float area = across.x * along.y - along.x * across.y;
+                if (area == 0) continue;
+                const math::Vec3 rising = (one * along.y - two * across.y) * (1 / area);
+                for (const auto corner : {a, b, c}) {
+                    const math::Vec3 tangent{mesh.tangents[corner].x, mesh.tangents[corner].y, mesh.tangents[corner].z};
+                    const math::Vec3 normal = mesh.normals[corner];
+                    const float up = (normal.x * tangent.y - normal.y * tangent.x) * mesh.tangents[corner].w;
+                    wrong += !(math::dot(rising, tangent) > 0 && up > 0);
+                }
+            }
+            expect(wrong == 0u) << wrong << " corners";
+        }
+    };
+
     "to a length, for a file: closed, within it of the shape"_test = [] {
         const Region plate = bracket();
         for (const double within : {1.0, 0.01, 1e-4}) {

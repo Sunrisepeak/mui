@@ -249,6 +249,7 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
         std::uint64_t                           pixels = 0;
         Json                                    told;
         Problems                                problems;
+        std::vector<std::uint8_t>               encoded;  // its PNG, kept where it is the strip as well
     };
     std::vector<Drawn> drawn(times.size());
     const auto draw_one = [&](Studio& stage, std::size_t index) -> std::expected<void, Problems> {
@@ -261,7 +262,7 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
         if (auto done = stage.render(hanim::seconds(times[index]), surface); !done) return done;
         const auto at = stage.state(hanim::seconds(times[index]));
         if (!at) return std::unexpected(at.error());
-        const auto png = mlibs::image::encode_png(view(surface));
+        auto png = mlibs::image::encode_png(view(surface));
         if (!png) return std::unexpected(Problems{{"", "PNG encoding failed: " + png.error()}});
         const std::string name = std::format("{}-{:03}.png", out, first + index);
         if (auto saved = save(name, std::string_view(reinterpret_cast<const char*>(png->data()), png->size())); !saved) return saved;
@@ -269,6 +270,8 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
         hash.bytes(std::as_bytes(surface.pixels()));
         one.pixels = hash.value();
         one.told = {{"time", round3(times[index])}, {"file", name}, {"pixels", std::format("{:016x}", hash.value())}, {"objects", states(*at)}};
+        // A strip of one frame no wider than a strip is that frame: encoded once.
+        if (times.size() == 1 && width <= strip_width) one.encoded = std::move(*png);
         if (svg) {
             // The same frame as vectors: what SVG cannot say stays the reference's pixels, listed.
             const auto list = stage.display(hanim::seconds(times[index]));
@@ -315,7 +318,11 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
         list.push_back(std::move(drawn[index].told));
     }
     Json outputs = Json::array();
-    if (stripped) {
+    const auto put_strip = [&](std::span<const std::uint8_t> bytes) {
+        if (os::fs::write_atomic(os::fs::from_utf8(out + ".strip.png"), std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()))) outputs.push_back(out + ".strip.png");
+    };
+    if (stripped && !drawn.front().encoded.empty()) put_strip(drawn.front().encoded);
+    else if (stripped) {
         // The frames side by side, the whole course at a glance: at most eight a row as large as they are drawn; where
         // that is wider than can be looked at, so many a row that the sheet is about square, each made smaller to fit.
         const int count = static_cast<int>(drawn.size());
@@ -342,9 +349,8 @@ void render(Answer& answer, const std::string& file, Studio& opened, const Docum
                 std::copy_n(smaller ? smaller->rgba.data() + static_cast<std::size_t>(y) * across * 4 : whole.rgba + static_cast<std::ptrdiff_t>(y) * whole.stride, static_cast<std::size_t>(across) * 4,
                             strip.data() + (static_cast<std::size_t>(index / columns) * down + y) * row_bytes + static_cast<std::size_t>(index % columns) * across * 4);
         }
-        if (const auto png = mlibs::image::encode_png({strip.data(), columns * across, rows * down, static_cast<std::int32_t>(row_bytes), mlibs::image::Alpha::premultiplied});
-            png && os::fs::write_atomic(os::fs::from_utf8(out + ".strip.png"), std::string_view(reinterpret_cast<const char*>(png->data()), png->size())))
-            outputs.push_back(out + ".strip.png");
+        if (const auto png = mlibs::image::encode_png({strip.data(), columns * across, rows * down, static_cast<std::int32_t>(row_bytes), mlibs::image::Alpha::premultiplied}))
+            put_strip(*png);
     }
     // The frames as one animation each format asked for, `fps` a second: WebP and PNG lossless (their frames decode
     // to the very pixels drawn), GIF on one palette chosen from every frame.

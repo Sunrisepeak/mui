@@ -1,6 +1,6 @@
 // It looks up. Over the stem there is nothing.
 import { animation, type Vec3 } from "hanim";
-import { BAR, BARS, BEFORE_DAWN, DOT, STEM, beside, camera, figure, grains, sea, shot, spark, water, word } from "../stage";
+import { BAR, BARS, BEFORE_DAWN, DOT, MOON, STEM, beside, camera, figure, grains, sea, shot, spark, water, word } from "../stage";
 
 const here: Vec3 = [STEM.x - 0.5, 0, -20.4], seconds = BARS.missing * BAR;
 export const missing = animation(
@@ -9,4 +9,4 @@ export const missing = animation(
     [sea("sea", { count: 120000, x: [-30, 30], z: [-50, 0] }), water, ...word(),
       figure(here, 172, { plays: [{ clip: "Idle_Lantern_Loop" }], looks: [{ name: "up", joint: "Head", joints: 4, at: DOT, start: 0.2, fade: 0.8, mix: 0.9 }] }),
       grains(0.26), spark(beside(here, 172, [0.5, 1.45, 0.25]), 6, 13)],
-    [camera([STEM.x - 1.8, 0.8, -13.9], [STEM.x, 5.9, -27], seconds)], { toward: [0.25, -0.5, 0.8], color: "#8fb0ff", strength: 2 }, BEFORE_DAWN));
+    [camera([STEM.x - 1.8, 0.8, -13.9], [STEM.x, 5.9, -27], seconds)], { light: { ...MOON, strength: 2 }, sky: BEFORE_DAWN }));

@@ -44,6 +44,7 @@ struct Lamp {
     float4 toward_cone;  // the way it shines (of length 1); w: the cone's cosine
     float4 shadow;       // x: its row of the lamps' map (−1: it has none)
     float4 shape;        // x: over 0.5 — physical (mrender.mesh's `LampShape`); y: a spot's inner cosine (above 1: a hard edge); z: over 0.5 — no surface shows it
+    float4 ball;         // rgb: what a ball lamp shows (0: none said); w: its radius (0: a point)
 };
 // What of a physical lamp's light comes `apart` away along `along` (mrender.mesh's `physical_reach`, `soft_edge`).
 float physical_share(Lamp lamp, float apart, float3 along) {
@@ -732,6 +733,87 @@ float coat_mirrors(float3 coat_normal, float3 toward_eye) {
     const float glance = 1.0 - clamp(dot(coat_normal, toward_eye), 0.0, 1.0), glance5 = glance * glance * glance * glance * glance;
     return 0.04 + 0.96 * glance5;
 }
+// The radiance a ball lamp is mirrored with (mrender.mesh's `ball_shine`); w below 0: it is mirrored as a point.
+float4 ball_shine(Lamp lamp, float apart, float3 along, float3 arriving) {
+    if (!(lamp.ball.w > 0)) return float4(0, 0, 0, -1);
+    if (any(lamp.ball.rgb > 0)) {
+        float edge = 1.0;
+        if (lamp.colour_kind.w > 1.5 && lamp.shape.y <= 1) {
+            const float share = clamp((-dot(along, lamp.toward_cone.xyz) - lamp.toward_cone.w) / max(lamp.shape.y - lamp.toward_cone.w, 1e-6), 0.0, 1.0);
+            edge = share * share;
+        }
+        return float4(lamp.ball.rgb * edge, 1);
+    }
+    if (!(lamp.shape.x > 0.5)) return float4(0, 0, 0, -1);
+    return float4(arriving * (apart * apart / (lamp.ball.w * lamp.ball.w)), 1);
+}
+// The highlight of one way of a light of colour 1: `reflected` (or drawn out) without its matt share.
+float3 mirrored_from(float3 normal, float3 drawn_way, float3 toward_eye, float3 way) {
+    const float facing = dot(normal, way);
+    if (!(facing > 0)) return float3(0, 0, 0);
+    const float3 matt = base_colour * ((1.0 - metal_here) * (1.0 - lets_here) * facing);
+    return (dot(drawn_way, drawn_way) > 0 ? reflected_drawn_out(normal, drawn_way, toward_eye, way, facing) : reflected(normal, toward_eye, way, facing)) - matt;
+}
+// How likely the small faces were to throw the eye's way along `way` (times π).
+float lobe_likely(float3 normal, float3 toward_eye, float3 way, float share, float seen) {
+    const float up = max(dot(normal, normalize(toward_eye + way)), 0.0), under = up * up * (share - 1.0) + 1.0;
+    const float alone = 2.0 * seen / (seen + sqrt(share + (1.0 - share) * seen * seen));
+    return alone * (share / (under * under)) / (4.0 * seen);
+}
+// What the surface mirrors of a ball of light whose middle is `to` from the place, for each unit of its radiance
+// (mrender.mesh's `of_ball`, the same ways and weights).
+float3 of_ball(float3 normal, float3 drawn_way, float3 toward_eye, float3 to, float radius) {
+    const float seen = dot(normal, toward_eye), apart = length(to);
+    if (!(seen > 0) || !(apart > 0)) return float3(0, 0, 0);
+    const float rough = clamp(rough_here, 0.04, 1.0);
+    const float size = min(radius / apart, 1.0), cosine = sqrt(1.0 - size * size), solid = 2.0 * size * size / (1.0 + cosine);
+    if (!(solid > 0)) return float3(0, 0, 0);
+    const float3 middle = to / apart;
+    float spread = rough * rough;
+    if (dot(drawn_way, drawn_way) > 0) {
+        const float strength = clamp(drawn_here, 0.0, 1.0);
+        spread = sqrt(spread * (spread + (1.0 - spread) * strength * strength));
+    }
+    const float wide = size / spread;
+    const float by_ball = smoothstep(0.25, 0.5, wide), by_both = smoothstep(1.0, 2.0, wide);
+    float3 sum = float3(0, 0, 0);
+    if (by_ball < 1) sum = mirrored_from(normal, drawn_way, toward_eye, middle) * (solid * (1.0 - by_ball));
+    if (by_ball > 0) {
+        const float share = spread * spread;
+        const float3 aside = normalize(cross(abs(middle.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0), middle)), other = cross(middle, aside);
+        float3 evenly = float3(0, 0, 0), both = float3(0, 0, 0);
+        for (int way = 0; way < 16; ++way) {
+            const float2 spot = hammersley(way, 16);
+            const float first = spot.x, turn = 6.28318530717958 * spot.y;
+            const float along = 1.0 - first * (1.0 - cosine), off = sqrt(max(0.0, 1.0 - along * along));
+            const float3 toward = aside * (off * cos(turn)) + other * (off * sin(turn)) + middle * along;
+            const float3 sent = mirrored_from(normal, drawn_way, toward_eye, toward);
+            evenly += sent;
+            if (by_both > 0) both += sent / (lobe_likely(normal, toward_eye, toward, share, seen) + 1.0 / solid);
+        }
+        if (by_both > 0) {
+            const float3 across = normalize(cross(abs(normal.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0), normal)), upward = cross(normal, across);
+            const float3 eye_here = float3(dot(toward_eye, across), dot(toward_eye, upward), seen);
+            const float3 stretched = normalize(float3(eye_here.x * spread, eye_here.y * spread, eye_here.z));
+            const float level = stretched.x * stretched.x + stretched.y * stretched.y;
+            const float3 one = level > 1e-12 ? float3(-stretched.y, stretched.x, 0) / sqrt(level) : float3(1, 0, 0), two = cross(stretched, one);
+            for (int way = 0; way < 16; ++way) {
+                const float2 spot = hammersley(way, 16);
+                const float first = spot.x, turn = 6.28318530717958 * spot.y;
+                const float far = sqrt(first), side = far * cos(turn), lean = 0.5 * (1.0 + stretched.z);
+                const float rise = (1.0 - lean) * sqrt(max(0.0, 1.0 - side * side)) + lean * far * sin(turn);
+                const float3 on = one * side + two * rise + stretched * sqrt(max(0.0, 1.0 - side * side - rise * rise));
+                const float3 small = normalize(float3(on.x * spread, on.y * spread, max(on.z, 1e-6)));
+                const float3 leaves = small * (2.0 * dot(eye_here, small)) - eye_here;
+                const float3 toward = across * leaves.x + upward * leaves.y + normal * leaves.z;
+                if (dot(toward, middle) >= cosine) both += mirrored_from(normal, drawn_way, toward_eye, toward) / (lobe_likely(normal, toward_eye, toward, share, seen) + 1.0 / solid);
+            }
+        }
+        sum += evenly * (solid * by_ball * (1.0 - by_both) / 16.0) + both * (by_both / 16.0);
+    }
+    const float glance = 1.0 - min(seen, 1.0), glance5 = glance * glance * glance * glance * glance;
+    return clamp(sum, float3(0, 0, 0), mirrors_at(glance5, seen) * kept(seen));
+}
 // What a clear coat over the surface sends toward the eye (mrender.mesh's `shone`, its layer): the same lights and
 // what is about, on a layer of no colour that mirrors 4% head on, as rough as the coat, by the coat's normal;
 // shadows asked by the surface's own.
@@ -744,21 +826,24 @@ float3 coated<A : IAbout>(float3 coat_normal, float3 normal, float3 toward_eye, 
     for (int index = 0; index < count; ++index) {
         const Lamp lamp = surface.lamps[index];
         float3 along = -lamp.toward_cone.xyz;
-        float3 arriving = lamp.colour_kind.rgb;
+        float3 arriving = lamp.colour_kind.rgb, to = float3(0, 0, 0);
+        float4 shine = float4(0, 0, 0, -1);
         if (lamp.colour_kind.w < 0.5) {
             if (float(index) == surface.shadow.x && dot(coat_normal, along) > 0 && in_shadow(place, normal)) continue;
         } else {
-            const float3 to = lamp.at_range.xyz - place;
+            to = lamp.at_range.xyz - place;
             const float apart = length(to);
-            if (!(apart < lamp.at_range.w) || !(apart > 0)) continue;
+            const bool shows = lamp.ball.w > 0 && any(lamp.ball.rgb > 0), reaches = apart < lamp.at_range.w;
+            if (!(apart > 0) || (!reaches && !shows)) continue;
             along = to / apart;
             if (lamp.colour_kind.w > 1.5 && -dot(along, lamp.toward_cone.xyz) < lamp.toward_cone.w) continue;
             const float near = 1.0 - (apart / lamp.at_range.w) * (apart / lamp.at_range.w);
-            arriving *= lamp.shape.x > 0.5 ? physical_share(lamp, apart, along) : near * near;
+            arriving *= !reaches ? 0.0 : lamp.shape.x > 0.5 ? physical_share(lamp, apart, along) : near * near;
+            shine = ball_shine(lamp, apart, along, arriving);
             if (lamp.shadow.x >= 0 && dot(coat_normal, along) > 0 && lamp_hidden(lamp, place, normal, apart)) continue;
         }
         const float facing = dot(coat_normal, along);
-        if (facing > 0 && lamp.shape.z < 0.5) sent += reflected(coat_normal, toward_eye, along, facing) * arriving;
+        if (facing > 0 && lamp.shape.z < 0.5) sent += shine.w > 0 ? of_ball(coat_normal, float3(0, 0, 0), toward_eye, to, lamp.ball.w) * shine.rgb : reflected(coat_normal, toward_eye, along, facing) * arriving;
     }
     base_colour = was_base, head_here = was_head, rough_here = was_rough, metal_here = was_metal, lets_here = was_lets, edge_here = was_edge;
     return sent;
@@ -890,23 +975,29 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
     for (int index = 0; index < count; ++index) {
         const Lamp lamp = surface.lamps[index];
         float3 along = -lamp.toward_cone.xyz;
-        float3 arriving = lamp.colour_kind.rgb;
+        float3 arriving = lamp.colour_kind.rgb, to = float3(0, 0, 0);
+        float4 shine = float4(0, 0, 0, -1);
         if (lamp.colour_kind.w < 0.5) {
             if (float(index) == surface.shadow.x && dot(normal, along) > 0 && in_shadow(point.place, normal)) continue;
         } else {
-            const float3 to = lamp.at_range.xyz - point.place;
+            to = lamp.at_range.xyz - point.place;
             const float apart = length(to);
-            if (!(apart < lamp.at_range.w) || !(apart > 0)) continue;
+            // A ball that says what it shows is seen in a surface from any distance; its light ends at its range.
+            const bool shows = !matt && lamp.ball.w > 0 && any(lamp.ball.rgb > 0), reaches = apart < lamp.at_range.w;
+            if (!(apart > 0) || (!reaches && !shows)) continue;
             along = to / apart;
             if (lamp.colour_kind.w > 1.5 && -dot(along, lamp.toward_cone.xyz) < lamp.toward_cone.w) continue;
             const float near = 1.0 - (apart / lamp.at_range.w) * (apart / lamp.at_range.w);
-            arriving *= lamp.shape.x > 0.5 ? physical_share(lamp, apart, along) : near * near;
+            arriving *= !reaches ? 0.0 : lamp.shape.x > 0.5 ? physical_share(lamp, apart, along) : near * near;
+            if (!matt) shine = ball_shine(lamp, apart, along, arriving);
             if (lamp.shadow.x >= 0 && dot(normal, along) > 0 && lamp_hidden(lamp, point.place, normal, apart)) continue;
         }
         const float facing = dot(normal, along);
         if (!(facing > 0)) continue;
         if (matt) light += arriving * facing;
         else if (lamp.shape.z > 0.5) sent += base_colour * ((1.0 - metal_here) * (1.0 - lets_here) * facing) * arriving;
+        else if (shine.w > 0)
+            sent += base_colour * ((1.0 - metal_here) * (1.0 - lets_here) * facing) * arriving + of_ball(normal, drawn ? drawn_way : float3(0, 0, 0), toward_eye, to, lamp.ball.w) * shine.rgb;
         else sent += (drawn ? reflected_drawn_out(normal, drawn_way, toward_eye, along, facing) : reflected(normal, toward_eye, along, facing)) * arriving;
         if (sheened) sheen += sheen_here * arriving * sheen_reflected(normal, toward_eye, along, facing);
     }

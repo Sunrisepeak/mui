@@ -466,6 +466,10 @@ struct Options {
     std::uint32_t occlusion_rays = 0;
     float         occlusion_reach = 4;
     std::uint64_t occlusion_seed = 1;
+    // What the points of a lamp's ball (`scene::Light::radius`) are drawn from, with the pixel and where in it the
+    // sample is taken (`jitter`): one moment's, the same for the frames gathered into one — a shutter's instants —,
+    // which so share the ball out among them.
+    std::uint64_t lamp_seed = 1;
     // What a smooth surface shows of the others: that many rays leave each sample the ways the eye's look is thrown back
     // (spread as the surface is rough), and each brings the light of what it meets there — what that gives off and what
     // the lights send it, taken as matt: a thing seen in a mirror mirrors nothing itself. Through the assets' trees, as
@@ -542,6 +546,7 @@ struct Caster {
     const mlibs::geom::Bvh*  tree = nullptr;
     const Material*          material = nullptr;  // where it cuts the surface out, with its picture: what a ray passes through
     const Texture*           picture = nullptr;
+    Mat4                     world;  // and back to the world
 };
 // What a ray meets first of a mesh (through its tree, as mlibs.geom's `meet`), the surface being `material`'s:
 // where the material cuts it out (`Material::cutout`, by `opacity` and `picture`'s cover at the place met) the ray
@@ -766,3 +771,19 @@ struct Shown {
 void shown(const Targets& targets, std::vector<Shown>& out);
 
 }  // namespace mrender::mesh
+
+// The module's own (the pass and the tracer share it).
+namespace mrender::mesh {
+// A point of a lamp's ball (`at`, `radius`) as `place` sees it: toward a point of the disc the ball shows — each part
+// as likely as it is large as `draw` (each 0 … 1) goes over its square —, where that way comes to the ball.
+[[nodiscard]] mlibs::math::Vec3 on_ball(mlibs::math::Vec3 at, float radius, mlibs::math::Vec3 place, mlibs::math::Vec2 draw) noexcept;
+// The radiance a lamp's ball is mirrored with (`scene::Light::radiance`), `apart` away, `edge` a spot's share that
+// way, `arriving` what of its light falls there: what it is said to show, or — a physical light's intensity being
+// its ball's — what arrives put back over the ball's size. None: it is mirrored as a point.
+[[nodiscard]] std::optional<mlibs::math::Vec3> ball_shine(mlibs::math::Vec3 radiance, bool physical, float radius, float apart, float edge, mlibs::math::Vec3 arriving) noexcept;
+// What a surface mirrors of a ball of light whose middle is `to` from the place, for each unit of the ball's
+// radiance: its highlight (`reflected` without its matt share) over the part of the sky the ball takes, by fixed
+// ways — a frame is the same bytes each time. No more than the surface mirrors at that look.
+[[nodiscard]] mlibs::math::Vec3 of_ball(const Material& material, mlibs::math::Vec3 normal, mlibs::math::Vec3 drawn_out, mlibs::math::Vec3 toward_eye, mlibs::math::Vec3 to, float radius) noexcept;
+}  // namespace mrender::mesh
+

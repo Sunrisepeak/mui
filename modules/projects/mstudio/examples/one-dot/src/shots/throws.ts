@@ -21,4 +21,4 @@ export const throws = animation(
       sequence(wait(leaves - 0.05), { do: "camera_to", look: { node: "dot", lag: 0.12 }, duration: 0.5, ease: "in_out_sine" }),
       sequence(wait(leaves + 0.2), { do: "camera_to", fov: 27, duration: 1.4, ease: "in_out_sine" }),
       sequence(wait(leaves), hand(0.05, 2.6, 0.2), hand(0.006, 0.6, 1)),
-    ], { ...SOFT, strength: 1.4 }, DEEP_NIGHT));
+    ], { light: { ...SOFT, strength: 1.4 }, sky: DEEP_NIGHT }));

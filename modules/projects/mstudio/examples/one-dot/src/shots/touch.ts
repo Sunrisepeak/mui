@@ -26,4 +26,4 @@ export const touch = animation(
     [
       sequence(wait(shies), move("dot", palm(-0.02, 0.2, 0.3), 0.26, "out_cubic"), wait(1), move("dot", palm(0, 0.045, 0.03), 0.9, "in_out_cubic")),
       camera(palm(0.74, 0.13, 0.09), palm(0, 0.09, 0.05), BARS.touch * BAR),
-    ], SOFT));
+    ], { light: SOFT }));

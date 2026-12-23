@@ -23,12 +23,12 @@ const choice = (row: string, what: string, value: string) => ({
 const row = (children: object[], id?: string) => ({ type: "row", ...(id === undefined ? {} : { id }), props: { gap: 8 }, children });
 const caption = (id: string, expr: string) => ({ type: "text", id, props: { text: { expr }, style: "caption" } });
 const heading = (id: string, text: string, children: object[] = []) => row([{ type: "text", id: `${id}.title`, props: { text, style: "label" } }, ...children], id);
-const bone = { of: "of", bone: "working.bone" };
+const bone = { of: "of", bone: "now.bone" };
 const now = { ...bone, time: "moment" };
 
 // What is done to the chosen bone of a rig: its setup, then its keys at the area's moment.
 const flat = {
-  if: "working.flat",
+  if: "now.flat",
   then: [
     {
       type: "column",
@@ -37,7 +37,7 @@ const flat = {
       children: [
         row(
           [
-            button("child", "Add child", "skeleton.designer.add", { of: "of", parent: "working.bone" }),
+            button("child", "Add child", "skeleton.designer.add", { of: "of", parent: "now.bone" }),
             button("left", "Turn −15°", "skeleton.designer.turn", { ...bone, degrees: "-15" }),
             button("right", "Turn +15°", "skeleton.designer.turn", { ...bone, degrees: "15" }),
             button("reach", "Reach", "skeleton.designer.reach", bone),
@@ -52,7 +52,7 @@ const flat = {
 };
 // Of a character: what it looks at and reaches for, its keys; turned by the viewport's handles.
 const solid = {
-  if: "!working.flat",
+  if: "!now.flat",
   then: [
     row(
       [
@@ -66,26 +66,26 @@ const solid = {
   ],
 };
 const figure = {
-  for: "figure",
-  in: "figures",
+  for: "drawn",
+  in: "figure",
   body: [
     {
       type: "column",
       props: { gap: 6 },
       children: [
-        row([{ type: "button", id: "tool", props: { text: { expr: "figure.way" }, variant: "ghost" }, on: { activated: [{ verb: "skeleton.designer.choose", args: { tool: "figure.other" } }] } }], "handles"),
+        row([{ type: "button", id: "tool", props: { text: { expr: "drawn.way" }, variant: "ghost" }, on: { activated: [{ verb: "skeleton.designer.choose", args: { tool: "drawn.other" } }] } }], "handles"),
         {
           type: "scene_viewport",
           id: "view",
           props: {
-            scene: { expr: "figure.scene" },
-            selected: { expr: "figure.selected" },
-            tool: { expr: "figure.tool" },
+            scene: { expr: "drawn.scene" },
+            selected: { expr: "drawn.selected" },
+            tool: { expr: "drawn.tool" },
             space: "local",
-            x: { expr: "figure.x" },
-            y: { expr: "figure.y" },
-            z: { expr: "figure.z" },
-            distance: { expr: "figure.distance" },
+            x: { expr: "drawn.x" },
+            y: { expr: "drawn.y" },
+            z: { expr: "drawn.z" },
+            distance: { expr: "drawn.distance" },
             snap: 0,
             snap_angle: 0,
             label: { expr: "format('The joints of {}', of)" },
@@ -149,14 +149,14 @@ const constraints = [
   },
 ];
 const clips = [
-  heading("clips", "Clips", [{ if: "working.flat", then: [button("clip.add", "Add clip", "skeleton.designer.clip", { of: "of" })] }]),
+  heading("clips", "Clips", [{ if: "now.flat", then: [button("clip.add", "Add clip", "skeleton.designer.clip", { of: "of" })] }]),
   {
     for: "clip",
     in: "clips",
     body: [
       row([
-        { if: "working.flat", then: [choice("clip", "clip", "clip.node")] },
-        { if: "!working.flat", then: [caption("clip.shown", "clip.shown"), button("clip.play", "Play from here", "skeleton.designer.play", { of: "of", clip: "clip.name", time: "moment" })] },
+        { if: "now.flat", then: [choice("clip", "clip", "clip.node")] },
+        { if: "!now.flat", then: [caption("clip.shown", "clip.shown"), button("clip.play", "Play from here", "skeleton.designer.play", { of: "of", clip: "clip.name", time: "moment" })] },
       ]),
     ],
   },
@@ -171,15 +171,15 @@ export default defineView({
       of: { type: "string", provided: true },
       moment: { type: "double", provided: true },
     },
-    models: { workings: "working", bones: "bone", figures: "figure", meshes: "mesh", weights: "shown", constraints: "constraint", clips: "clip", tracks: "track" },
+    models: { working: "now", bones: "bone", figure: "drawn", meshes: "mesh", weights: "shown", constraints: "constraint", clips: "clip", tracks: "track" },
     root: {
       type: "column",
       id: "skeleton",
       props: { padding: 12, grow: 1 },
       children: [
         {
-          for: "working",
-          in: "workings",
+          for: "now",
+          in: "working",
           body: [
             {
               type: "row",
@@ -188,14 +188,14 @@ export default defineView({
                 {
                   type: "tree_view",
                   id: "bones",
-                  props: { model: "bones", value: { expr: "working.bone" }, expanded: { expr: "working.open" }, label: { expr: "format('The bones of {}', of)" }, width: 260, height: 560 },
+                  props: { model: "bones", value: { expr: "now.bone" }, expanded: { expr: "now.open" }, label: { expr: "format('The bones of {}', of)" }, width: 260, height: 560 },
                   on: { changed: [{ verb: "skeleton.designer.choose", args: { bone: "event.value" } }] },
                 },
                 {
                   type: "column",
                   id: "chosen",
                   props: { gap: 6, grow: 1, min_width: 0 },
-                  children: [{ type: "text", id: "title", props: { text: { expr: "format('{} of {}', working.bone, of)" }, style: "label" } }, flat, solid, figure, ...weights, ...constraints, ...clips],
+                  children: [{ type: "text", id: "title", props: { text: { expr: "format('{} of {}', now.bone, of)" }, style: "label" } }, flat, solid, figure, ...weights, ...constraints, ...clips],
                 },
               ],
             },

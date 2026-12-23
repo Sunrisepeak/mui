@@ -79,6 +79,7 @@ omui::Element properties(Studio& studio, const Area& area) {
                  omui::FieldOptions field{.id = id,
                                           .type = property["type"].text().value_or("json"),
                                           .value = property["value"] ? property["value"].dump() : std::string("null"),
+                                          .fallback = property["fallback"] ? property["fallback"].dump() : std::string(),
                                           .values = {},
                                           .unit = property["unit"].text().value_or(""),
                                           .minimum = property["minimum"].number(),

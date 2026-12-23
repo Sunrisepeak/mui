@@ -109,7 +109,7 @@ void NumberInput::paint(PaintContext& ctx) const {
             ctx.list.fill_round_rect({b.x + 3, b.y + 3, b.width - 6, b.height - 6}, CornerRadii::all(6), mrender::Paint::solid(th.color("surface_variant")));
         sign(ctx, b.center(), plus, at_end ? th.color("text_disabled") : th.color("text_muted"));
     }
-    const Color c = th.color("text");
+    const Color c = th.color(props.unset && !draft_ ? "text_muted" : "text");
     // Its name at the left, the number after it (in the middle where it has no name), its unit where there is room.
     const float name = before(ctx.services), room = ctx.content.width - name;
     const bool whole = text_.measure(ctx.services, c).width <= room + 0.5f;

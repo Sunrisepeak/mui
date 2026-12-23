@@ -294,6 +294,9 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                              const bool absent = property["value"].is_null() && property["optional"].boolean().value_or(false);
                                              check.that(absent || of_type(*type, property["value"], property["values"].text().value_or("")),
                                                         std::format("`{}`.{}: its value {} is a {}", address, name, property["value"].dump(), value_type_name(*type)));
+                                             if (const auto fallback = property["fallback"])
+                                                 check.that(absent && of_type(*type, fallback, property["values"].text().value_or("")),
+                                                            std::format("`{}`.{}: what applies without a value, {}, is a {}, said where there is none", address, name, fallback.dump(), value_type_name(*type)));
                                          }
                                      }
                                  }},

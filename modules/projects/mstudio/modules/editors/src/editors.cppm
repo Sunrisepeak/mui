@@ -202,6 +202,13 @@ public:
         std::vector<std::string> addresses;
     };
     std::optional<Copied> copied;
+    // What the person typed into sources and has not kept, by the source's name: over which text of it, and why it was not
+    // taken when it was to be kept. Theirs until then: no one else sees it, and it is there when the source is shown again.
+    struct Typed {
+        std::string subject, from, text, refused;
+        bool operator==(const Typed&) const = default;
+    };
+    omui::Signal<std::map<std::string, Typed>> typed = omui::signal<std::map<std::string, Typed>>({});
     // The plugins' states and code, hashed together: what a plugin's view follows (enabled, disabled, reloaded).
     omui::Signal<std::uint64_t> plugins = omui::signal<std::uint64_t>(0);
     // Every domain's state, hashed together: what a view of all of them follows (the outline, the assets).
@@ -569,10 +576,13 @@ void make_commands(Studio& studio);
 [[nodiscard]] omui::Element palette_of(Studio& studio);
 // Whether a place is a node's, or inside it (views.cpp).
 [[nodiscard]] bool holds(std::string_view node, std::string_view address);
+// All that is the person's saved: what they typed into sources kept, a request each, then the project's files written
+// (`workbench.save`). Refused: why the first was not taken (source.cpp).
+Studio::Reply save(Studio& studio);
 // An area's state with one member set to a JSON value ("" taken out), its others kept (timeline.cpp).
 [[nodiscard]] std::string state_with(std::string_view state, std::string_view member, std::string_view json);
 // A place of a source shown (`src/stage.ts:41`), its line marked: in the source area there is, else one opened at the
-// window's foot (timeline.cpp).
+// window's foot (source.cpp).
 void show_place(Studio& studio, std::string_view subject, std::string_view place);
 // Several requests as one edit, in order: a transaction where there are more than one, taken back whole where one is
 // refused; one not `needed` any more as its turn comes (by its index) is left out (views.cpp). The last one's answer,

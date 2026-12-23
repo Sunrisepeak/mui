@@ -1,9 +1,8 @@
-// mstudio.editors: the timeline, the operations and the source (editors.cppm; the design 2026-12-20 §7, the plan's
-// E4 and E5). The timeline is any domain's `time` facet as `tracks` (omui.ui.timeline): its rows, spans and markers,
-// the moment the previews of its document show as the playhead, and who else is where. A gesture is carried out by the
-// requests the facet gives for each span — claimed while dragged, one transaction and so one undo a gesture — so it
-// serves animations, state machines, cuts and records alike. The operations are the domain's catalog, an operation a
-// form; the source is the domain's sources as text.
+// mstudio.editors: the timeline and the operations (editors.cppm; the design 2026-12-20 §7, the plan's E4 and E5). The
+// timeline is any domain's `time` facet as `tracks` (omui.ui.timeline): its rows, spans and markers, the moment the
+// previews of its document show as the playhead, and who else is where. A gesture is carried out by the requests the
+// facet gives for each span — claimed while dragged, one transaction and so one undo a gesture — so it serves
+// animations, state machines, cuts and records alike. The operations are the domain's catalog, an operation a form.
 module mstudio.editors;
 
 import std;
@@ -383,91 +382,6 @@ omui::Element operations(Studio& studio, const Area& area) {
              if (out.empty()) out.push_back(say(words("operations.none"), base + ".none"));
              return out;
          })})});
-}
-
-// The designed domain's sources, one at a time: the one the area names, else the one the selected node is written in,
-// else the first. Changed — by anyone — the lines that are others are marked in that one's colour and scrolled to, for a
-// moment; so is the line a node is written on when the person selects it.
-namespace {
-
-// The line of a source an area's state asks for (0 none).
-std::int64_t line_in(std::string_view state) {
-    const auto read = mlibs::json::Document::parse(state.empty() ? std::string_view("{}") : state, "state");
-    return read ? read->root()["line"].integer().value_or(0) : 0;
-}
-
-}  // namespace
-
-void show_place(Studio& studio, std::string_view subject, std::string_view place) {
-    const std::size_t colon = place.rfind(':');
-    const std::string file(place.substr(0, colon)), line(colon == std::string_view::npos ? std::string_view("0") : place.substr(colon + 1));
-    const std::string what = std::format(R"("editor":"source","of":{},"subject":{})", mlibs::quote::json(file), mlibs::quote::json(subject));
-    std::string id;
-    for (const Area* each : areas_of(studio.workbench().layout()))
-        if (id.empty() && each->editor == "source") id = each->id;
-    const Studio::Reply reply = id.empty() ? studio.ask(std::format(R"({{"op":"workbench.area.open",{},"side":"bottom"}})", what))
-                                           : studio.ask(std::format(R"({{"op":"workbench.area.switch","area":{},{}}})", mlibs::quote::json(id), what));
-    if (!reply.done) return;
-    if (id.empty())
-        if (const auto opened = mlibs::json::Document::parse(reply.data, "opened")) id = opened->root()["area"].text().value_or("");
-    (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{{"line":{}}}}})", mlibs::quote::json(id), line));
-    (void)studio.ask(std::format(R"({{"op":"workbench.area.show","area":{}}})", mlibs::quote::json(id)));
-}
-
-omui::Element source(Studio& studio, const Area& area) {
-    const std::string area_id = area.id, of = area.of;
-    const std::string base = "source." + id_of(area_id);
-    // What was last shown, to tell where it is another now; the lines marked. `line`: the one the area was asked for.
-    struct Shown {
-        std::string name, text, selected;
-        std::uint64_t seen = 0, marking = 0;
-        std::int64_t from = 0, to = 0, hue = -1, line = 0;
-    };
-    auto shown = std::make_shared<Shown>();
-    auto unmarked = omui::signal<std::uint64_t>(0);
-    return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("source.label")}, {omui::column({.gap = 6}, {omui::dynamic([&studio, area, of, base, shown, unmarked] {
-        const std::string domain = studio.reads(area);
-        (void)unmarked.get();
-        const std::vector<std::string> selection = studio.chosen(domain);
-        std::vector<omui::Element> out;
-        const auto texts = studio.sources(domain);
-        if (texts.empty()) {
-            out.push_back(say(words("source.none"), base + ".none"));
-            return out;
-        }
-        const std::string selected = selection.empty() ? std::string() : selection.front();
-        const std::optional<meng::agent::SourcePlace> place = selected.empty() ? std::nullopt : studio.place_of(selected, domain);
-        // Which: `of` is a source's name, or a document whose source it is.
-        auto chosen = texts.end();
-        for (auto each = texts.begin(); each != texts.end(); ++each)
-            if (!of.empty() && (each->first == of || each->first.starts_with(of + "."))) chosen = each;
-        if (chosen == texts.end() && place) chosen = texts.find(place->path);
-        if (chosen == texts.end()) chosen = texts.begin();
-        const std::string& name = chosen->first;
-        const auto mark = [&](std::size_t from, std::size_t to, std::int64_t hue) {
-            shown->from = static_cast<std::int64_t>(from), shown->to = static_cast<std::int64_t>(to), shown->hue = hue;
-            studio.after(4.0, [shown, unmarked, mine = ++shown->marking] {
-                if (shown->marking != mine) return;
-                shown->from = shown->to = 0;
-                unmarked.set(unmarked.peek() + 1);
-            });
-        };
-        if (shown->name == name && shown->text != chosen->second) {
-            const meng::agent::LineChange change = meng::agent::changed_lines(shown->text, chosen->second);
-            mark(change.line, change.line + static_cast<std::size_t>(std::ranges::count(change.after, '\n')), studio.hue_since(shown->seen));
-        } else if (const std::int64_t asked = line_in(area.state); asked > 0 && (shown->line != asked || shown->name != name)) {
-            mark(static_cast<std::size_t>(asked), static_cast<std::size_t>(asked), -1);
-            shown->line = asked;
-        } else if (place && place->path == name && (shown->selected != selected || shown->name != name)) {
-            mark(place->line, place->line, -1);
-        }
-        shown->name = name, shown->text = chosen->second, shown->selected = selected, shown->seen = studio.changes_seen();
-        const auto language = name.ends_with(".ts") ? omui::CodeEditorLanguage::typescript : name.ends_with(".json") ? omui::CodeEditorLanguage::json : omui::CodeEditorLanguage::plain;
-        out.push_back(omui::text({.id = base + ".name", .text = name, .style = "label"}));
-        // Read only: a source changes by the domain's operations (the source of truth's own history keeps them).
-        out.push_back(omui::code_editor({.id = base + ".text", .label = words("source.named", omui::Value{}.set("name", name)), .language = language, .mark_from = shown->from, .mark_hue = shown->hue, .mark_to = shown->to, .readonly = true, .text = chosen->second}));
-        return out;
-    })})});
 }
 
 }  // namespace mstudio::editors

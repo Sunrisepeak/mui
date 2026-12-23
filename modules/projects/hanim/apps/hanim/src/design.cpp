@@ -265,6 +265,20 @@ DesignProperty member_property(std::string_view node, std::string_view key, std:
     return out;
 }
 
+// What applies where a document leaves out a member of an object, or of a world's node: the reader's own default, as JSON
+// ("": there is none, or it is another for each, as what fills a shape is).
+std::string fallback_of(std::string_view key, bool in_world) {
+    static const hanim::document::ObjectSpec object{};
+    static const hanim::document::NodeSpec node{};
+    if (key == "hidden") return object.hidden ? "true" : "false";
+    if (key == "at") return in_world ? std::format("[{},{},{}]", node.at.x, node.at.y, node.at.z) : std::format("[{},{}]", object.at.x, object.at.y);
+    if (key == "scale") return std::format("{}", in_world ? node.scale.x : object.scale.x);
+    if (key == "rotation") return in_world ? std::string("[0,0,0,1]") : std::format("{}", object.rotation * 180 / std::numbers::pi);
+    if (key == "roughness") return std::format("{}", node.roughness);
+    if (key == "metallic") return std::format("{}", node.metallic);
+    return {};
+}
+
 constexpr std::string_view step_names =
     "sequence parallel stagger wait loop marker move_to move_by rotate_to rotate_by scale_to scale_by fill_to fade_to morph drop pulse shake wobble "
     "fade_in rise_in sink_in slide_in settle_in pop_in zoom_in spin_in unfold_in write_in drop_in fade_out rise_out sink_out slide_out settle_out "
@@ -942,7 +956,7 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::written_prope
             if (key == "at" || key == "scale") one.unit = "";
             if (key == "roughness" || key == "metallic") one.minimum = 0.0, one.maximum = 1.0;
             if (!node[key]) {
-                one.optional = true;
+                one.optional = true, one.fallback = fallback_of(key, true);
                 one.type = key == "color" ? ValueType::color : key == "at" ? ValueType::vector : ValueType::number;
             }
             out.push_back(std::move(one));
@@ -962,7 +976,7 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::written_prope
         }
         // Absent, it is null (its default, no turn, applies), as an optional property's value is.
         out.push_back({.name = "rotation", .type = ValueType::rotation, .value = node["rotation"] ? quaternion : std::string("null"), .optional = !node["rotation"],
-                       .write = set_request(address, "rotation")});
+                       .write = set_request(address, "rotation"), .computed = {}, .fallback = node["rotation"] ? std::string() : fallback_of("rotation", true)});
         return out;
     }
     if (std::ranges::contains(character_sections, located->kind)) return out;
@@ -1054,8 +1068,9 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::written_prope
         for (const std::string_view key : {"fill", "stroke", "at", "rotation", "scale", "hidden"}) {
             DesignProperty property = member_property(address, key, key, node[key]);
             if (!node[key]) {
-                property.optional = true;
+                property.optional = true, property.fallback = fallback_of(key, false);
                 if (key == "stroke") property.type = ValueType::json;
+                if (key == "at") property.type = ValueType::vector;
                 if (key == "hidden") property.type = ValueType::boolean;
                 if (key == "rotation" || key == "scale") property.type = ValueType::number;
             }

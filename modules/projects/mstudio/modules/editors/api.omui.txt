@@ -71,6 +71,11 @@ namespace mstudio::editors {
       std::vector<std::string> addresses;
     };
     std::optional<Copied> copied;
+    struct Typed {
+      std::string subject, from, text, refused;
+      bool operator==(const Typed&) const = default;
+    };
+    omui::Signal<std::map<std::string, Typed>> typed = omui::signal<std::map<std::string, Typed>>({…});
     omui::Signal<std::uint64_t> plugins = omui::signal<std::uint64_t>(0);
     omui::Signal<std::uint64_t> domains = omui::signal<std::uint64_t>(0);
     omui::Signal<std::string> policy = omui::signal<std::string>("");

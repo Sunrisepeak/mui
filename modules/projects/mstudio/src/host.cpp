@@ -181,7 +181,9 @@ public:
                            .maximum = property["maximum"].number(),
                            .animatable = property["animatable"].boolean().value_or(false),
                            .optional = property["optional"].boolean().value_or(false),
-                           .write = property["write"].is_object() ? property["write"].dump() : std::string()});
+                           .write = property["write"].is_object() ? property["write"].dump() : std::string(),
+                           .computed = {},
+                           .fallback = property["fallback"] ? property["fallback"].dump() : std::string()});
         }
         return out;
     }

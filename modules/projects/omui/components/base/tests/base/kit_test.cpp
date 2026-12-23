@@ -282,9 +282,9 @@ static UTest cases{"ui.base.kit", [] {
         const auto one = [](std::string id, Prop<double> value) {
             return number_input({.id = std::move(id), .buttons = false, .digits = 3, .label = "at x", .prefix = "x", .suffix = "px", .value = std::move(value), .zeros = false, .min_width = 0, .grow = 1});
         };
-        h.mount("main", row({.id = "at", .width = 190, .gap = 4}, {one("x", across), one("y", -1234.625)}));
+        h.mount("main", row({.width = 190, .gap = 4}, {one("x", across), one("y", -1234.625)}));
         h.step();
-        const Rect left = h.bounds("main/at/x"), right = h.bounds("main/at/y");
+        const Rect left = h.bounds("main/x"), right = h.bounds("main/y");
         expect(left.width > 60 && left.width < 130 && right.width > 60 && right.right() <= 190.5f) << left.width << " and " << right.width << " px of 190";
         // Pressed where a button would be, it is focused and nothing steps; dragged from there, it scrubs.
         const Point end{left.right() - 6, left.y + left.height / 2};

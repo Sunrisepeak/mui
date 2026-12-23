@@ -275,6 +275,7 @@ std::string property_json(const DesignProperty& property, bool brief) {
         if (property.maximum) out += std::format(",\"maximum\":{}", number_text(*property.maximum));
         if (property.animatable) out += ",\"animatable\":true";
         if (property.optional) out += ",\"optional\":true";
+        if (!property.fallback.empty()) out += std::format(",\"fallback\":{}", property.fallback);
         out += property.write.empty() ? std::string(",\"write\":null") : std::format(",\"write\":{}", request_json(property.write));
     }
     if (!property.computed.empty()) out += std::format(",\"computed\":{}", json_text(property.computed));  // why it is not written: said briefly too

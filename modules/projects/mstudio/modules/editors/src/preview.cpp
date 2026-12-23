@@ -402,15 +402,6 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
     };
     // What it looks at now, and the document's size: known once it is drawn.
     const auto looks = [placed, view] { return camera_of(view.peek(), placed->document.width, placed->document.height, placed->shown.size()); };
-    // Beside the run's controls, who else is inside what it shows (their selections and claims), when anyone is: the
-    // picture stays where it is as they come and go.
-    auto marks = omui::dynamic([&studio, domain, area_id, of] {
-        (void)studio.presence.get();
-        std::vector<omui::Element> out;
-        if (auto here = studio.presence_in(of, domain); !here.empty())
-            out.push_back(omui::presence_marks(std::move(here), "preview." + id_of(area_id) + ".marks"));
-        return out;
-    });
     auto picture = omui::painter(
         {.id = "preview." + id_of(area_id),
          .grow = 1,
@@ -564,8 +555,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                                    rest();
                                },
                            .description = words("preview.zoom")}),
-             measures::tool, measures::gap),
-         std::move(marks)});
+             measures::tool, measures::gap)});
     // The picture, and over it the boxes a person moves by hand; what plays it under them.
     return omui::column({.min_height = 0, .align = "stretch", .grow = 1, .background = "background"},
                         {// The pointer over the picture is the person's pointer (`point`): at that point of the document the area

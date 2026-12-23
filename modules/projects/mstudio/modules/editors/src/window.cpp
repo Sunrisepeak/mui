@@ -191,10 +191,11 @@ omui::Element status_bar(Studio& studio) {
                                  [&studio, action] {
                                      return action("workbench.save", "check", omui::derive([&studio] {
                                                        const Unsaved left = studio.unsaved.get().value_or(Unsaved{});
+                                                       if (const std::size_t typed = studio.typed.get().size()) return words("window.typed", omui::Value{}.set("count", static_cast<double>(typed)));
                                                        if (!left.why.empty()) return words("window.unsaved_why", omui::Value{}.set("files", static_cast<double>(left.files)).set("why", left.why));
                                                        return studio.unsaved_stands.get() ? words("window.unsaved", omui::Value{}.set("files", static_cast<double>(left.files))) : words("window.saved");
                                                    }),
-                                                   [&studio] { (void)studio.ask(R"({"op":"workbench.save"})"); });
+                                                   [&studio] { (void)save(studio); });
                                  }),
                       action("workbench.stop", "pause", spoken("window.stop"), [&studio] { (void)studio.ask(R"({"op":"workbench.stop"})"); })});
 }

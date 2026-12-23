@@ -671,6 +671,7 @@ namespace omui {
     std::string id;
     std::string type = "json";
     std::string value = "null";
+    std::string fallback;
     std::vector<std::string> values;
     std::string unit;
     std::optional<double> minimum, maximum;

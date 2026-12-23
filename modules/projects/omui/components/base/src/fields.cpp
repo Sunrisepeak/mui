@@ -50,13 +50,18 @@ std::string component_name(std::size_t index, std::size_t size) {
 Element field(FieldOptions options, std::source_location where) {
     (void)where;
     const auto parsed = parse_json(options.value);
-    const Value value = parsed ? *parsed : Value{};
+    const bool unset = (!parsed || parsed->is_null()) && !options.fallback.empty();
+    const std::string& given = unset ? options.fallback : options.value;
+    const auto read = unset ? parse_json(given) : parsed;
+    const Value value = read ? *read : Value{};
     const std::string& type = options.type;
     const auto changed = options.on_changed ? options.on_changed : [](std::string) {};
 
     if (type == "number" || type == "integer" || type == "duration") {
         const bool integer = type == "integer";
-        return number_input(number_of(options, options.id, options.label, value.as_double(0), integer, [changed, integer](double number) { changed(number_json(number, integer)); }));
+        NumberInputOptions input = number_of(options, options.id, options.label, value.as_double(0), integer, [changed, integer](double number) { changed(number_json(number, integer)); });
+        input.unset = unset;
+        return number_input(std::move(input));
     }
     if (type == "boolean") {
         ToggleOptions toggled{.id = options.id};
@@ -107,7 +112,7 @@ Element field(FieldOptions options, std::source_location where) {
                                                      for (std::size_t each = 0; each < components->size(); ++each) out += (each ? "," : "") + number_json((*components)[each], false);
                                                      changed(out + "]");
                                                  });
-            input.prefix = name, input.buttons = false, input.min_width = 0, input.grow = 1;
+            input.prefix = name, input.buttons = false, input.unset = unset, input.min_width = 0, input.grow = 1;
             inputs.push_back(number_input(std::move(input)));
         }
         return row({.id = options.id, .width = mlibs::layout::pct(100), .gap = 4, .label = options.label}, std::move(inputs));
@@ -124,7 +129,7 @@ Element field(FieldOptions options, std::source_location where) {
     TextBoxOptions typed{.id = options.id};
     typed.disabled = options.disabled;
     typed.label = options.label;
-    typed.text = value.is_null() ? std::string() : options.value;  // none yet: an empty field, not the word null
+    typed.text = value.is_null() ? std::string() : given;  // none yet: an empty field, not the word null
     typed.on_submitted = [changed](std::string text) {
         if (parse_json(text)) changed(std::move(text));
     };

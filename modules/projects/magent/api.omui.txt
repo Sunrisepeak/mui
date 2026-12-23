@@ -607,6 +607,7 @@ namespace meng::agent {
     bool optional = false;
     std::string write;
     std::string computed;
+    std::string fallback{…};
   };
   struct TimeSpan {
     std::string address, label;

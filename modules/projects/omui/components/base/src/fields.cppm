@@ -23,6 +23,7 @@ struct FieldOptions {
     // number integer boolean text vector color duration ease choice reference rotation list json
     std::string type = "json";
     std::string value = "null";                  // JSON
+    std::string fallback;                        // what applies while the value is null, as JSON: shown, quietly, until there is one
     std::vector<std::string> values;             // a choice's words, an ease's curves, a reference's addresses
     std::string unit;
     std::optional<double> minimum, maximum;

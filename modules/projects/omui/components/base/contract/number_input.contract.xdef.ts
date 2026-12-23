@@ -18,6 +18,7 @@ export default defineContract({
       prefix: { type: "string", default: "", doc: "What the number is, shown before it (x, W)." },
       suffix: { type: "string", default: "", doc: "A unit shown after the number (px, %, kg), left out where there is no room for it." },
       buttons: { type: "bool", default: true, doc: "The − and + at its ends; without them it is typed, dragged or stepped by the keys, and may be narrow." },
+      unset: { type: "bool", default: false, doc: "The number is what applies while none is set: shown quietly." },
       disabled: { type: "bool", default: false },
     },
     events: { changed: { args: { value: "f64" }, coalesce: "frame" }, committed: { args: { value: "f64" } } },

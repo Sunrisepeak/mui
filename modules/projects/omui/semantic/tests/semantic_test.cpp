@@ -337,7 +337,7 @@ UTest cases{"semantic", [] {
         Runtime rt(options());
         const Signal<bool> here(false), done(false);
         const auto comes = [](Signal<bool> when_true, std::string id) {
-            return when([when_true] { return when_true.get(); }, [id] { return box({.id = id, .height = 20, .animate = {{"enter", Transition::tween(seconds(0.2))}}}); });
+            return column({}, {when([when_true] { return when_true.get(); }, [id] { return box({.id = id, .height = 20, .animate = {{"enter", Transition::tween(seconds(0.2))}}}); })});
         };
         rt.mount("people", comes(here, "pointer"));
         rt.mount("main", comes(done, "toast"));

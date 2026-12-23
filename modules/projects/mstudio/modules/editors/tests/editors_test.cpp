@@ -84,6 +84,52 @@ struct Cards final : agent::DesignSubject {
     }
 };
 
+// A subject whose sources are nodes too, their text written whole, as a project's code is: a module that says `bad` is
+// refused.
+struct Modules final : agent::DesignSubject, agent::Sources {
+    std::map<std::string, std::string> all{{"src/one.ts", "const a = 1;\nconst b = 2;\nconst c = 3;\n"}};
+
+    std::string_view name() const noexcept override { return "modules"; }
+    std::string_view interface_name() const noexcept override { return "modules@1"; }
+    agent::Capabilities capabilities() const noexcept override { return {.observation = true, .control = true}; }
+    std::span<const agent::control::CatalogEntry> operations() const noexcept override {
+        static constexpr std::array<agent::control::Parameter, 2> parameters{{{"file", "string", "the module", false}, {"now", "string", "its text", false}}};
+        static constexpr std::array<agent::control::CatalogEntry, 1> entries{
+            {{{"modules.write", openas::Effect::reversible, false}, "Write a module", parameters, "json", agent::control::Cost::instant, "the answer's undo", false, false, false}}};
+        return entries;
+    }
+    std::string state() override { return std::format("{:016x}", state_hash()); }
+    std::uint64_t state_hash() const override {
+        std::string whole;
+        for (const auto& [file, text] : all) whole += file + "\n" + text;
+        return mlibs::hash::fnv1a(whole);
+    }
+    void operate(std::string_view, const agent::Request& request, agent::Answer& answer) override {
+        const std::string file(request["file"].text().value_or("")), now(request["now"].text().value_or(""));
+        if (now.contains("bad")) return answer.fail("invalid-argument", file + ":2: `bad` is no name");
+        const std::string was = std::exchange(all[file], now);
+        answer.changed(file, "text", "set", agent::json_text(now));
+        answer.undo(std::format(R"({{"op":"modules.write","file":{},"now":{}}})", agent::json_text(file), agent::json_text(was)));
+        answer.data("{}");
+    }
+    agent::Facets facets() const noexcept override { return {.sources = true, .operations = true, .structure = true, .properties = true}; }
+    agent::Sources* sources() noexcept override { return this; }
+    std::expected<std::vector<agent::DesignNode>, std::string> children(std::string_view at) override {
+        std::vector<agent::DesignNode> out;
+        for (const auto& [file, text] : all)
+            if (at.empty()) out.push_back({.address = file, .kind = "module", .label = file, .children = 0});
+        return out;
+    }
+    std::expected<std::vector<agent::DesignProperty>, std::string> properties(std::string_view at) override {
+        const auto found = all.find(std::string(at));
+        if (found == all.end()) return std::unexpected(std::format("no node `{}`", at));
+        return std::vector<agent::DesignProperty>{{.name = "text", .type = agent::ValueType::text, .value = agent::json_text(found->second),
+                                                   .write = std::format(R"({{"op":"modules.write","file":{},"now":{{"$value":{{}}}}}})", agent::json_text(at))}};
+    }
+    std::map<std::string, std::string> texts() override { return all; }
+    std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts, Reason) override { return all = texts, std::string("{}"); }
+};
+
 struct Desk {
     mstudio::PluginHost plugins;
     agent::cts::Poster poster;
@@ -844,6 +890,45 @@ static UTest cases{"mstudio.editors", [] {
         desk.studio->unserve();
     };
 
+    test("a source that is a node is written where it is read: typed it is the person's alone, over what others change meanwhile; kept it is one request; refused it says why and stays") = [] {
+        Modules modules;
+        Desk desk(&modules);
+        expect(desk.studio->ask(R"({"op":"workbench.area.switch","area":"outline","editor":"source"})").done);
+        desk.headless.settle();
+        const auto shown = [&] { return std::string(desk.headless.text("source.outline.text")); };
+        const auto type = [&](std::string_view text) {
+            expect(desk.headless.runtime().perform(desk.node("source.outline.text"), "set_value", omui::Value{}.set("value", std::string(text))));
+            desk.headless.settle();
+        };
+        const std::string begun = modules.all["src/one.ts"];
+        type("const a = 1;\nconst b = 20;\nconst c = 3;\n");
+        expect(modules.all["src/one.ts"] == begun && desk.bounds("source.outline.keep").width > 0) << "typed, and no one else's yet";
+        // Another changes the line above meanwhile: it is taken in where the person types.
+        agent::SubjectSession helper({&modules}, {.actor = {openas::Kind::agent, "helper", {}}});
+        helper.request(R"({"op":"modules.write","file":"src/one.ts","now":"const a = 10;\nconst b = 2;\nconst c = 3;\n"})", [](std::string_view) {});
+        desk.studio->refresh();
+        desk.headless.settle();
+        expect(eq(shown(), std::string("const a = 10;\nconst b = 20;\nconst c = 3;\n")));
+        expect(desk.press("source.outline.keep"));
+        expect(eq(modules.all["src/one.ts"], std::string("const a = 10;\nconst b = 20;\nconst c = 3;\n")) && desk.bounds("source.outline.keep").width == 0) << "kept over the other's";
+        expect(desk.studio->ask(R"({"op":"undo"})").done && modules.all["src/one.ts"] == "const a = 10;\nconst b = 2;\nconst c = 3;\n") << "one request, taken back as one";
+        desk.headless.settle();
+        // What does not read is refused where it was typed, and is still there to be put right, or dropped.
+        type("const a = 10;\nbad\nconst c = 3;\n");
+        expect(!editors::save(*desk.studio).done) << "a save keeps what is typed first";
+        desk.headless.settle();
+        expect(desk.headless.text("source.outline.refused").contains("`bad` is no name") && shown().contains("bad")) << desk.headless.text("source.outline.refused");
+        // The same line changed by another too: said, not written over.
+        helper.request(R"({"op":"modules.write","file":"src/one.ts","now":"const a = 10;\nconst b = 3;\nconst c = 3;\n"})", [](std::string_view) {});
+        desk.studio->refresh();
+        desk.headless.settle();
+        type("const a = 10;\nconst b = 4;\nconst c = 3;\n");
+        expect(desk.press("source.outline.keep"));
+        expect(modules.all["src/one.ts"].contains("b = 3") && desk.headless.text("source.outline.refused").contains("the same lines")) << desk.headless.text("source.outline.refused");
+        expect(desk.press("source.outline.drop"));
+        expect(eq(shown(), modules.all["src/one.ts"]));
+    };
+
     test("governed: the status bar's level, a request waiting answered from the participants, history reviewed, activity with its basis") = [] {
         Desk desk;
         mstudio::Governance rule = governed();
@@ -1043,6 +1128,7 @@ static UTest cases{"mstudio.editors", [] {
         std::string answered;
         desk.headless.settle();
         const auto alone = desk.bounds("preview.preview");  // the picture, nobody else there yet
+        const auto moment = desk.bounds("preview.preview.run.moment");
         helper.request(R"({"op":"select","subject":"poster","at":["sky/sun"]})", [&](std::string_view record) { answered += record; });
         helper.request(R"({"op":"claim","subject":"poster","at":"ground/house","property":"fill","intent":"a warmer roof"})", [&](std::string_view record) { answered += record; });
         expect(answered.find("\"exitCode\":0") != std::string::npos && !answered.contains("\"kind\":\"error\"")) << answered;
@@ -1059,10 +1145,13 @@ static UTest cases{"mstudio.editors", [] {
         expect(said("outline.outline/sky.sun") == "helper has this selected") << said("outline.outline/sky.sun");
         expect(said("outline.outline/ground.house") == "helper holds fill · a warmer roof") << said("outline.outline/ground.house");
         expect(said("outline.outline/sky").empty()) << "nobody at the sky itself";
-        // Beside the preview's controls, everyone inside what it shows (the poster: all of it); the picture has not moved.
-        expect(said("preview.preview.marks") == "helper has this selected; helper holds fill · a warmer roof") << said("preview.preview.marks");
+        // In the preview's head, everyone inside what it shows (the poster: all of it); neither the picture nor a control
+        // has moved.
+        expect(said("area.preview.here") == "helper has this selected; helper holds fill · a warmer roof") << said("area.preview.here");
         const auto joined = desk.bounds("preview.preview");
         expect(alone.height > 0 && joined.y == alone.y && joined.height == alone.height) << alone.y << " " << alone.height << " then " << joined.y << " " << joined.height;
+        const auto reached = desk.bounds("preview.preview.run.moment");
+        expect(moment.width > 0 && reached.x == moment.x && reached.width == moment.width) << moment.width << " then " << reached.width;
         // Where a value came from: who set it last, and what for, beside it in the properties; taken back, no more.
         expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"props","of":"sky/sun"})").done);
         answered.clear();

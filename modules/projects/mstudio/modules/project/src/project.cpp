@@ -4,6 +4,7 @@ import std;
 import openas;
 import meng.agent;
 import mlibs.json;
+import mlibs.project;
 import mlibs.rhi;
 import mcpplibs.os;
 import omui.view;
@@ -53,6 +54,18 @@ std::string called(const std::filesystem::path& directory) {
     std::filesystem::path whole = std::filesystem::weakly_canonical(directory, error);
     if (error) whole = directory;
     return mcpplibs::os::fs::utf8((whole.has_filename() ? whole : whole.parent_path()).filename());
+}
+
+// What a project starts from, as its manifest names it (`[package.metadata.openmui.entries]`: its film, its page): the
+// addresses its modules export them at.
+std::vector<std::string> starts_from(const std::filesystem::path& directory) {
+    std::vector<std::string> out;
+    const auto project = mlibs::project::read(directory);
+    if (!project) return out;
+    for (const mlibs::project::Package& package : project->packages)
+        if (package.relative.empty())
+            for (const mlibs::project::Entry& entry : package.entries) out.push_back(entry.value.empty() ? entry.file : std::format("{}#{}", entry.file, entry.value));
+    return out;
 }
 
 // Whether its motions are shown, their pace (the settings `participants.*`): a person's view of the work and no work,
@@ -374,11 +387,17 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
         layout = std::move(*loaded);
     } else {
         std::string shown = document;
-        for (meng::agent::Subject* each : domains) {
-            meng::agent::Design* const design = shown.empty() ? each->design() : nullptr;
-            if (!design || !design->facets().structure || !design->facets().preview) continue;
-            if (const auto first = design->children(""); first && !first->empty()) shown = first->front().address;
-        }
+        const auto seen = [](meng::agent::Subject* each) {
+            meng::agent::Design* const design = each->design();
+            return design && design->facets().structure && design->facets().preview ? design : nullptr;
+        };
+        // What the project starts from, where one of its domains shows it; else the first document there is.
+        for (const std::string& entry : shown.empty() ? starts_from(dir) : std::vector<std::string>())
+            for (meng::agent::Subject* each : domains)
+                if (meng::agent::Design* const design = shown.empty() ? seen(each) : nullptr; design && design->properties(entry)) shown = entry, subject = each->name();
+        for (meng::agent::Subject* each : domains)
+            if (meng::agent::Design* const design = shown.empty() ? seen(each) : nullptr)
+                if (const auto first = design->children(""); first && !first->empty()) shown = first->front().address;
         // Its timeline too, where what is shown has a time.
         const auto timed = [&](meng::agent::Subject* each) {
             meng::agent::Design* const design = subject.empty() || each->name() == subject ? each->design() : nullptr;

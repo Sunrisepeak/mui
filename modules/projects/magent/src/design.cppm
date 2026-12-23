@@ -111,6 +111,8 @@ struct DesignProperty {
     // Where code makes it, when that is why no request writes it: `src/stage.ts:41` (empty: it is written, or read
     // only for another reason).
     std::string computed;
+    // What applies while it is absent, as JSON, where the subject knows it (empty: not said).
+    std::string fallback{};
 };
 
 // When a timed node runs, and the requests that change that by hand, `{"$value":{}}` where the seconds go (empty: not so):

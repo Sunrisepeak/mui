@@ -1,7 +1,7 @@
 // mstudio.editors: an area and its head (editors.cppm; D-444), the same for every editor — what editor it is, pressed,
-// another in its place; what it shows; the whole window for it; and what else is done with an area. Each is a request
-// of the workbench's catalog, as an agent sends it. A head, or a tab, dragged onto another area moves it there
-// (`dock_area`; `workbench.area.move`).
+// another in its place; what it shows, and who else is there; the whole window for it; and what else is done with an
+// area. Each is a request of the workbench's catalog, as an agent sends it. A head, or a tab, dragged onto another area
+// moves it there (`dock_area`; `workbench.area.move`).
 module mstudio.editors;
 
 import std;
@@ -148,6 +148,15 @@ omui::Element area_view(Studio& studio, const Area& area, const LayoutNode* grou
                                  {omui::when([choosing] { return choosing.get(); }, [&studio, area, choosing] { return choices(studio, area, choosing); })}));
     if (!group && !area.of.empty()) head.push_back(quiet_text(base + ".of", area.of));
     head.push_back(omui::spacer());
+    // Who else is inside the document it shows (their selections and claims): before the tools, so that nothing a person
+    // reaches for moves as others come and go.
+    if (area.editor == "preview" || !area.of.empty())
+        head.push_back(omui::dynamic([&studio, area, base] {
+            (void)studio.presence.get();
+            std::vector<omui::Element> out;
+            if (auto here = studio.presence_in(area.of, studio.domain(area)); !here.empty()) out.push_back(omui::presence_marks(std::move(here), base + ".here"));
+            return out;
+        }));
     head.push_back(tool(base + ".maximize", maximized ? "restore" : "maximize", spoken(maximized ? "area.restore" : "area.maximize"),
                         [&studio, request = area_request("area.maximize", area)] { (void)studio.ask(request); }));
     head.push_back(tool(base + ".more", "more", spoken("area.more"), [more]() mutable { more.set(!more.peek()); }));

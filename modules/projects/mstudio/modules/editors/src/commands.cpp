@@ -18,7 +18,7 @@ constexpr std::string_view default_keys = R"json({"$format":"keymap@1","keymap":
 {"keys":"Mod+K","command":"window.find"},
 {"keys":"Mod+Z","command":"window.undo"},
 {"keys":"Mod+Shift+Z","command":"window.redo"},
-{"keys":"Mod+S","command":"workbench.save"},
+{"keys":"Mod+S","command":"window.save"},
 {"keys":"Shift+Space","command":"window.maximize"},
 {"keys":"Delete","command":"window.remove"},
 {"keys":"Backspace","command":"window.remove"},
@@ -55,6 +55,7 @@ void make_commands(Studio& studio) {
     own("find", [&studio] { return studio.finding.set(true), Studio::Reply{.done = true}; });
     own("undo", [&studio] { return studio.ask(R"({"op":"undo"})"); });
     own("redo", [&studio] { return studio.ask(R"({"op":"redo"})"); });
+    own("save", [&studio] { return save(studio); });
     own("show", [&studio] {
         const std::vector<std::string>& chosen = studio.selection.peek();
         return chosen.empty() ? Studio::Reply{.done = false, .text = words("structure.nothing")} : studio.show(studio.domain(), chosen.back());

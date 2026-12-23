@@ -80,6 +80,7 @@ meng.video      = { path = "../../../meng/kernel/video" }
 omui.view       = { path = "../../../omui/view" }
 mlibs.rhi       = { path = "../../../../gfx/rhi" }  # what its pictures are drawn on where no window draws them
 mlibs.json      = { path = "../../../../base/json" }
+mlibs.project   = { path = "../../../../base/project" }  # what a project starts from, by its manifest
 mcpplibs.os     = "0.4.22"
 
 [dev-dependencies]

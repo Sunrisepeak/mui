@@ -57,6 +57,24 @@ std::vector<mstudio::Domain> every_domain() {
 }  // namespace
 
 UTest cases{"mstudio.project", [] {
+    "a project opens on what its manifest says it starts from, where one of its domains shows it"_test = [] {
+        const auto directory = temp_dir() / "project-starts";
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory / "src");
+        const auto write = [&](std::string_view file, std::string_view text) { expect(fatal(mcpplibs::os::fs::write_atomic(directory / file, text).has_value())) << file; };
+        write("mcpp.toml", "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n[package.metadata.openmui]\ndomains = [\"hanim\"]\n"
+                           "[package.metadata.openmui.entries]\nfilm = \"src/film.ts\"\nstill = \"src/shots.ts#wave\"\n");
+        write("src/film.ts", "import { film } from \"meng/video\";\nimport { calm } from \"./shots.ts\";\nexport default film({ size: [64, 32], fps: 30, cut: [{ animation: calm }] });\n");
+        write("src/shots.ts", "import { animation } from \"hanim\";\nconst shot = (at: number) => animation({ size: [64, 32], objects: [{ id: \"dot\", shape: { circle: 8 }, at: [at, 16] }], program: { do: \"wait\", duration: 1 } });\n"
+                              "export const calm = shot(16);\nexport const wave = shot(48);\n");
+        const auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .record = false});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        std::string shown;
+        for (const mstudio::Area* each : mstudio::areas_of((*opened)->workbench().layout()))
+            if (each->editor == "preview") shown = each->of;
+        expect(shown == "src/shots.ts#wave") << shown << ": no domain here shows the film, the entry after it is an animation";
+    };
+
     "a project made in code opens wherever it is: its film's shots are its documents, in no workspace that offers what they import; code that does not read says why"_test = [] {
         const auto directory = temp_dir() / "project-code";
         std::filesystem::remove_all(directory);
@@ -109,6 +127,8 @@ UTest cases{"mstudio.project", [] {
         expect(studio.ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"what"})").done);
         expect(studio.ask(R"({"op":"select","subject":"document","at":["src/shots/greet.ts#wave/objects/dot"]})").done);
         window.settle();
+        // A value nobody set shows what applies without one: its size, 1.
+        expect(window.text("properties.what.scale", "value") == "1" && window.text("properties.what.scale", "unset") == "true") << window.text("properties.what.scale", "value");
         expect(window.bounds("properties.what.fill.code").width == 0 && window.click("properties.what.at.code"));
         window.settle();
         const auto areas = mstudio::areas_of((*opened)->workbench().layout());

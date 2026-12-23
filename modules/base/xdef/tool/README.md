@@ -12,3 +12,13 @@ xdef migrate . --write                      # the earlier suffix's files renamed
 ```
 
 It evaluates through mlibs.ts with the define modules the registry synthesises: each registered module's kinds, each `define<Kind>` writing its `<kind>@<major>`.
+
+## A value changed in code
+
+`change(project, asked)` changes one value of what a project's code makes, where it is written (`mlibs.ts`'s `:source` finds it), and evaluates the project again: the change is kept only if the value comes out as asked, and `also` names every other value that changed with it. It writes nothing; `Change` holds the file, its text before and after, and what was written there, with which the change is taken back to the byte.
+
+- `set`: a literal is replaced; a number an expression gives is changed by one number in it, the one that changes least beside it (`STEM.x + 1.5` becomes `STEM.x + 1.7`); a point asked whole is changed only in the elements that differ.
+- `insert`, `remove`, `move`: an item of a list, where the list is written.
+- Refused, with the file and line: what a parameter, a loop or a call computes.
+
+`Places` answers for many values at once where each is written, and where code computes it (`computed`): what an editor shows as fixed.

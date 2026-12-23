@@ -85,8 +85,9 @@ UTest cases{"mstudio.project", [] {
         // A step is named by its place: put a place down it is still what is chosen, and its code moved with it.
         const std::string step = "src/shots/greet.ts#greet/program/";
         expect(studio.ask(std::format(R"({{"op":"select","subject":"document","at":["{}0"]}})", step)).done);
-        const editors::Studio::Reply down = editors::restructure(studio, editors::Structure::down);
-        expect(down.done) << down.text;
+        window.settle();
+        window.key(omui::Key::down, omui::Modifiers{omui::Modifier::alt});
+        window.settle();
         const auto chosen = studio.chosen("document");
         expect(chosen == std::vector<std::string>{step + "1"}) << (chosen.empty() ? std::string("nothing") : chosen.front());
         expect(comes_to(directory / "src/shots/greet.ts", [](const std::string& code) { return code.contains("items: [{ do: \"fade_out\", object: \"dot\", duration: 1 }, { do: \"wait\", duration: 1 }]"); }))

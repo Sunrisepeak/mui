@@ -399,7 +399,8 @@ omui::Element preview(Studio& studio, const Area& area) {
             if (each->id == area_id)
                 (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::json::quote(area_id), with_time(each->state, clock.peek())));
     };
-    // Above the picture, who else is inside what it shows (their selections and claims), when anyone is.
+    // Beside the run's controls, who else is inside what it shows (their selections and claims), when anyone is: the
+    // picture stays where it is as they come and go.
     auto marks = omui::dynamic([&studio, area_id, of] {
         (void)studio.presence.get();
         std::vector<omui::Element> out;
@@ -514,10 +515,11 @@ omui::Element preview(Studio& studio, const Area& area) {
                        .on_changed = [run, start](double time) {
                            if (run->playing) start(time);
                        },
-                       .grow = 1})});
+                       .grow = 1}),
+         std::move(marks)});
     // The picture, and over it the boxes a person moves by hand.
     return omui::column({.gap = 4, .align = "stretch", .grow = 1},
-                        {std::move(marks), std::move(controls),
+                        {std::move(controls),
                          // The pointer over the picture is the person's pointer (`point`): at that point of the document the area
                          // shows, or, where it names none, at the node that drew the pixel (nothing drew it: at nothing).
                          omui::stack({.grow = 1,

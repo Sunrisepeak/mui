@@ -296,6 +296,39 @@ std::map<std::string, std::string> Studio::sources() {
     return kept ? kept->texts() : std::map<std::string, std::string>{};
 }
 
+std::optional<meng::agent::SourcePlace> Studio::place_of(std::string_view address) {
+    meng::agent::Subject* subject = impl_->designed();
+    if (!subject) return std::nullopt;
+    auto place = subject->design()->source_of(address);
+    return place ? std::optional(std::move(*place)) : std::nullopt;
+}
+
+std::uint64_t Studio::changes_seen() const {
+    const Governance& rule = impl_->workbench->governance();
+    return rule.changes ? rule.changes->last() : 0;
+}
+
+std::int64_t Studio::hue_since(std::uint64_t seen) {
+    const Governance& rule = impl_->workbench->governance();
+    if (!rule.changes) return -1;
+    const std::vector<meng::agent::Delta> changed = rule.changes->read({.since = seen, .subject = {}, .at = {}, .limit = std::numeric_limits<std::size_t>::max()});
+    if (changed.empty()) return -1;
+    const std::string actor = meng::agent::participant_of(openas::format(changed.back().actor));
+    if (actor == meng::agent::participant_of(openas::format(impl_->person))) return -1;
+    // The colour they are drawn in: by the order they came.
+    const auto found = std::ranges::find(impl_->came, actor);
+    if (found != impl_->came.end()) return found - impl_->came.begin();
+    impl_->came.push_back(actor);
+    return static_cast<std::int64_t>(impl_->came.size()) - 1;
+}
+
+void Studio::after(double wait, std::function<void()> run) {
+    if (!impl_->services) return;
+    (void)impl_->services->after(omui::seconds(wait), [run = std::move(run), still = std::weak_ptr<int>(impl_->alive)] {
+        if (!still.expired()) run();
+    });
+}
+
 namespace {
 
 // A plugin's view document as JSON: its declaration evaluated (`defineView` from "openmui/define"), or its snapshot.

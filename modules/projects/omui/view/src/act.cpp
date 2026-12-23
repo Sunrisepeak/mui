@@ -235,8 +235,9 @@ spec::SemanticNode Runtime::Impl::semantics(NodeId id) const {
 // Each scroll ancestor, innermost first, moves the least that shows the node
 // — or, `at_start`, so that the node starts at the top of its view (a
 // document's anchor: the section read from its heading).
-void Runtime::Impl::reveal(NodeId id, bool at_start) {
+void Runtime::Impl::reveal(NodeId id, bool at_start, std::optional<Rect> part) {
     Rect target = at(id).bounds;
+    if (part) target = {target.x + part->x, target.y + part->y, part->width, part->height};
     for (NodeId c = at(id).parent; alive(c); c = at(c).parent) {
         Node& sc = at(c);
         if (!sc.type->scroll_offset || !sc.type->act) continue;

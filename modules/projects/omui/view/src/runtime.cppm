@@ -929,6 +929,7 @@ public:
     void request_frame() override;
     void moving(NodeId node) override;
     void scroll_into_view(NodeId node) override;
+    void scroll_into_view(NodeId node, const Rect& part) override;
     void scroll_to_start(NodeId node) override;
     void focus(NodeId node) override;
     // The focus moved where a person's keys or assistive technology asked

@@ -32,6 +32,10 @@ namespace mstudio::editors {
     void remove_subject(meng::agent::Subject* subject);
     void share(const Governance& governance);
     [[nodiscard]] std::map<std::string, std::string> sources();
+    [[nodiscard]] std::optional<meng::agent::SourcePlace> place_of(std::string_view address);
+    [[nodiscard]] std::uint64_t changes_seen() const;
+    [[nodiscard]] std::int64_t hue_since(std::uint64_t seen);
+    void after(double wait, std::function<void()> run);
     [[nodiscard]] std::string domain() const;
     [[nodiscard]] std::expected<meng::agent::DesignState, std::string> snapshot();
     void mark();

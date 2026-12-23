@@ -16,7 +16,7 @@ A capability below its package's label is marked in its project's feature table 
 |---|---|---|---|
 | omui | 31 | 7 | 1 |
 | hanim | 3 | 6 | 2 |
-| mrender | 12 | 11 | 0 |
+| mrender | 12 | 12 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
 | mlibs | 35 | 14 | 1 |
@@ -101,6 +101,7 @@ A capability below its package's label is marked in its project's feature table 
 | `mrender.cells` | [modules/projects/mrender/cells](../../modules/projects/mrender/cells) | preview |
 | `mrender.display` | [modules/projects/mrender/display](../../modules/projects/mrender/display) | stable |
 | `mrender.vector` | [modules/projects/mrender/vector](../../modules/projects/mrender/vector) | stable |
+| `mrender.film` | [modules/projects/mrender/film](../../modules/projects/mrender/film) | preview |
 | `mrender.frame` | [modules/projects/mrender/frame](../../modules/projects/mrender/frame) | stable |
 | `mrender.scene` | [modules/projects/mrender/scene](../../modules/projects/mrender/scene) | preview |
 | `mrender.mesh` | [modules/projects/mrender/mesh](../../modules/projects/mrender/mesh) | preview |

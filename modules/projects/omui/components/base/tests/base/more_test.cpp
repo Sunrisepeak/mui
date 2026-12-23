@@ -768,6 +768,28 @@ static UTest cases{"ui.base.more", [] {
         expect(eq(h.runtime().path(h.runtime().focused()), std::string("main/after")));
     };
 
+    "code editor: lines marked are told, and scrolled to where the view does not show them"_test = [] {
+        Headless h(options({480, 360}));
+        std::string text;
+        for (int line = 1; line <= 200; ++line) text += std::format("line {}\n", line);
+        auto marked = signal<std::int64_t>(0);
+        h.mount("main", column({}, {scroll({.id = "view", .height = 200.0f}, {code_editor({.id = "code", .mark_from = marked, .mark_to = marked, .text = text})})}));
+        h.settle();
+        // Where a line's top is in the window: the field's, and the lines before it (each as tall as the code style's).
+        const auto top_of = [&](int line) {
+            const Rect field = h.runtime().bounds(h.runtime().find("main/view/code/text"));
+            const float tall = (field.height - 8) / 201;  // its padding, and 201 lines
+            return field.y + 4 + tall * static_cast<float>(line - 1);
+        };
+        const Rect view = h.runtime().bounds(h.runtime().find("main/view"));
+        expect(fatal(view.height > 0 && top_of(150) > view.bottom())) << "below what is shown: " << top_of(150) << " in " << view.y << " … " << view.bottom();
+        marked.set(150);
+        h.settle();
+        expect(top_of(150) >= view.y && top_of(150) < view.bottom()) << "scrolled to: " << top_of(150) << " in " << view.y << " … " << view.bottom();
+        const auto value = sem(h, "main/view/code")->value;
+        expect(value.get("marked") && value.get("marked")->list()->front().as_int() == 150) << value.json();
+    };
+
     "code editor: the caret's line shaded while focused and nothing is chosen; a selection's runs with soft corners (B6)"_test = [] {
         Headless h(options({480, 360}));
         h.mount("main", column({.padding = 8}, {code_editor({.id = "code", .text = std::string("int main() {\n    return 0;\n}")})}));

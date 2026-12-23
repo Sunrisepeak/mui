@@ -16,7 +16,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 |---|---|---|---|
 | omui | 31 | 7 | 1 |
 | hanim | 3 | 6 | 2 |
-| mrender | 12 | 11 | 0 |
+| mrender | 12 | 12 | 0 |
 | meng | 2 | 21 | 4 |
 | gongfu | 0 | 0 | 6 |
 | mlibs | 35 | 14 | 1 |
@@ -101,6 +101,7 @@ omui 0.1 的每个包都在 manifest 里带三种标注之一（`[package.metada
 | `mrender.cells` | [modules/projects/mrender/cells](../../modules/projects/mrender/cells) | 预览 |
 | `mrender.display` | [modules/projects/mrender/display](../../modules/projects/mrender/display) | 稳定 |
 | `mrender.vector` | [modules/projects/mrender/vector](../../modules/projects/mrender/vector) | 稳定 |
+| `mrender.film` | [modules/projects/mrender/film](../../modules/projects/mrender/film) | 预览 |
 | `mrender.frame` | [modules/projects/mrender/frame](../../modules/projects/mrender/frame) | 稳定 |
 | `mrender.scene` | [modules/projects/mrender/scene](../../modules/projects/mrender/scene) | 预览 |
 | `mrender.mesh` | [modules/projects/mrender/mesh](../../modules/projects/mrender/mesh) | 预览 |

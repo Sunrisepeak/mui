@@ -150,20 +150,43 @@ std::uint16_t half_of(float value) noexcept {
 
 rhi::ShaderFormats Pass::shader_formats() noexcept { return shaders::mesh::mesh_vs.formats(); }
 
+rhi::Result<Pass::Looked> Pass::looked(rhi::Device& device, rhi::GraphicsPipelineDesc desc, std::uint32_t most) {
+    desc.samples = 1;
+    const auto one = device.create(desc);
+    if (!one) return std::unexpected(one.error());
+    Looked out{*one, mlibs::rhi::GraphicsPipeline{}};
+    if (most > 1) {
+        desc.samples = most;
+        const auto four = device.create(desc);
+        if (!four) {
+            device.destroy(*one);
+            return std::unexpected(four.error());
+        }
+        out[1] = *four;
+    }
+    return out;
+}
+
+void Pass::destroy(rhi::Device& device, Looked& held) noexcept {
+    for (const rhi::GraphicsPipeline made : held)
+        if (made) device.destroy(made);
+    held = {};
+}
+
 rhi::Result<Pass> Pass::make(rhi::Device& device, bool reversed_depth, bool light, std::uint32_t samples) {
     const rhi::Format shown_as = light ? rhi::Format::rgba16_float : rhi::Format::rgba8_unorm;
     // Four looks: on targets the pass keeps, their mean — of the light too, as the reference's — in the colour given.
     samples = samples >= 4 && device.caps().max_samples >= 4 ? 4 : 1;
     const std::array<rhi::VertexBufferLayout, 1> layout{rhi::VertexBufferLayout{sizeof(Corner), false, attributes}};
-    auto pipeline = device.create(rhi::GraphicsPipelineDesc{.vertex = &shaders::mesh::mesh_vs,
-                                                            .fragment = &shaders::mesh::mesh_fs,
-                                                            .vertex_buffers = layout,
-                                                            .target = shown_as,
-                                                            .blend = rhi::Blend::replace(),
-                                                            .depth_target = rhi::Format::d32_float,
-                                                            .depth = {.test = true, .write = true, .compare = reversed_depth ? rhi::Compare::greater : rhi::Compare::less},
-                                                            .samples = samples,
-                                                            .label = "mrender.mesh"});
+    auto pipeline = looked(device, {.vertex = &shaders::mesh::mesh_vs,
+                                    .fragment = &shaders::mesh::mesh_fs,
+                                    .vertex_buffers = layout,
+                                    .target = shown_as,
+                                    .blend = rhi::Blend::replace(),
+                                    .depth_target = rhi::Format::d32_float,
+                                    .depth = {.test = true, .write = true, .compare = reversed_depth ? rhi::Compare::greater : rhi::Compare::less},
+                                    .label = "mrender.mesh"},
+                           samples);
     if (!pipeline) return std::unexpected(pipeline.error());
     auto ids = device.create(rhi::GraphicsPipelineDesc{.vertex = &shaders::ids::ids_vs,
                                                        .fragment = &shaders::ids::ids_fs,
@@ -174,18 +197,18 @@ rhi::Result<Pass> Pass::make(rhi::Device& device, bool reversed_depth, bool ligh
                                                        .depth = {.test = true, .write = true, .compare = reversed_depth ? rhi::Compare::greater : rhi::Compare::less},
                                                        .label = "mrender.mesh.ids"});
     if (!ids) {
-        device.destroy(*pipeline);
+        destroy(device, *pipeline);
         return std::unexpected(ids.error());
     }
-    auto sky = device.create(rhi::GraphicsPipelineDesc{.vertex = &shaders::sky::sky_vs,
-                                                       .fragment = &shaders::sky::sky_fs,
-                                                       .vertex_buffers = layout,
-                                                       .target = shown_as,
-                                                       .blend = rhi::Blend::replace(),
-                                                       .depth_target = rhi::Format::d32_float,
-                                                       .depth = {.test = false, .write = false},
-                                                       .samples = samples,
-                                                       .label = "mrender.mesh.sky"});
+    auto sky = looked(device, {.vertex = &shaders::sky::sky_vs,
+                               .fragment = &shaders::sky::sky_fs,
+                               .vertex_buffers = layout,
+                               .target = shown_as,
+                               .blend = rhi::Blend::replace(),
+                               .depth_target = rhi::Format::d32_float,
+                               .depth = {.test = false, .write = false},
+                               .label = "mrender.mesh.sky"},
+                      samples);
     auto cover = device.create(rhi::BufferDesc{3 * sizeof(Corner), rhi::BufferUsage::vertex, "mrender.mesh.cover"});
     auto shadow = device.create(rhi::GraphicsPipelineDesc{.vertex = &shaders::shadow::shadow_vs,
                                                           .fragment = &shaders::shadow::shadow_fs,
@@ -443,9 +466,9 @@ void Pass::release() noexcept {
     for (const Sheet& sheet : textures_)
         if (sheet.texture) device_->destroy(sheet.texture);
     textures_.clear();
-    if (pipeline_) device_->destroy(pipeline_);
+    destroy(*device_, pipeline_);
     if (ids_pipeline_) device_->destroy(ids_pipeline_);
-    if (sky_pipeline_) device_->destroy(sky_pipeline_);
+    destroy(*device_, sky_pipeline_);
     if (cover_) device_->destroy(cover_);
     if (shadow_pipeline_) device_->destroy(shadow_pipeline_);
     if (lamp_shadow_pipeline_) device_->destroy(lamp_shadow_pipeline_);
@@ -464,8 +487,8 @@ void Pass::release() noexcept {
     if (no_shadow_) device_->destroy(no_shadow_);
     if (shares_) device_->destroy(shares_);
     if (share_between_) device_->destroy(share_between_);
-    if (about_sky_) device_->destroy(about_sky_);
-    if (rays_.pipeline) device_->destroy(rays_.pipeline);
+    destroy(*device_, about_sky_);
+    destroy(*device_, rays_.pipeline);
     if (rays_.through) device_->destroy(rays_.through);
     for (const rhi::Buffer made : {rays_.nodes, rays_.triangles, rays_.corners, rays_.things})
         if (made) device_->destroy(made);
@@ -476,7 +499,7 @@ void Pass::release() noexcept {
         one = {};
     }
     shares_ = {}, share_between_ = {}, about_sky_ = {};
-    if (about_.pipeline) device_->destroy(about_.pipeline);
+    destroy(*device_, about_.pipeline);
     if (about_.through) device_->destroy(about_.through);
     if (about_.sheet) device_->destroy(about_.sheet);
     if (about_.between) device_->destroy(about_.between);
@@ -810,18 +833,18 @@ void Pass::unload(std::uint32_t which) noexcept {
 rhi::Result<void> Pass::cast(std::uint32_t which, const mlibs::geom::Bvh& tree, const mlibs::geom::ClusteredMesh& given) {
     // The shader's walk holds 32 nodes: a tree deeper than 31 would not be walked whole.
     if (tree.depth > 31) return rhi::fail(rhi::Errc::unsupported, mlibs::message::format("mesh {}'s tree is {} deep; rays walk 31", which, tree.depth));
-    if (!rays_.pipeline && !rays_.unable) {
+    if (!rays_.pipeline[0] && !rays_.unable) {
         const std::array<rhi::VertexBufferLayout, 1> layout{rhi::VertexBufferLayout{sizeof(Corner), false, attributes}};
         const rhi::DepthState nearest_wins{.test = true, .write = true, .compare = reversed_ ? rhi::Compare::greater : rhi::Compare::less};
-        auto made = device_->create(rhi::GraphicsPipelineDesc{.vertex = &shaders::mesh::mesh_vs,
-                                                             .fragment = &shaders::rays::mesh_rays_fs,
-                                                             .vertex_buffers = layout,
-                                                             .target = light_ ? rhi::Format::rgba16_float : rhi::Format::rgba8_unorm,
-                                                             .blend = rhi::Blend::replace(),
-                                                             .depth_target = rhi::Format::d32_float,
-                                                             .depth = nearest_wins,
-                                                             .samples = samples_,
-                                                             .label = "mrender.mesh.rays"});
+        auto made = looked(*device_, {.vertex = &shaders::mesh::mesh_vs,
+                                      .fragment = &shaders::rays::mesh_rays_fs,
+                                      .vertex_buffers = layout,
+                                      .target = light_ ? rhi::Format::rgba16_float : rhi::Format::rgba8_unorm,
+                                      .blend = rhi::Blend::replace(),
+                                      .depth_target = rhi::Format::d32_float,
+                                      .depth = nearest_wins,
+                                      .label = "mrender.mesh.rays"},
+                           samples_);
         if (!made) {
             if (made.error().code != rhi::Errc::unsupported) return std::unexpected(made.error());
             rays_.unable = true;
@@ -882,7 +905,7 @@ rhi::Result<void> Pass::cast(std::uint32_t which, const mlibs::geom::Bvh& tree, 
 }
 
 std::uint32_t Pass::keep_rays(rhi::CommandList& list, const scene::Scene& scene, std::span<const Material> materials) {
-    if (!rays_.pipeline) return 0;
+    if (!rays_.pipeline[0]) return 0;
     // Where each tree lies: each in a room of its own, so that one given again is written over it alone; one too large
     // for its room lays them all out anew.
     const bool outgrown = !rays_.nodes || std::ranges::any_of(rays_.meshes, [](const Cast& one) {
@@ -955,30 +978,30 @@ rhi::Result<void> Pass::load_surroundings(const Surroundings* surroundings) {
     if (about_.sheet) device_->destroy(about_.sheet);
     about_.sheet = {};
     if (!surroundings || surroundings->sizes.empty() || surroundings->falls.side <= 0 || surroundings->shares_side <= 0) return {};
-    if (!about_.pipeline) {
+    if (!about_.pipeline[0]) {
         // The pass's own pipelines, with the shader that asks the picture.
         const std::array<rhi::VertexBufferLayout, 1> layout{rhi::VertexBufferLayout{sizeof(Corner), false, attributes}};
         const rhi::DepthState nearest_wins{.test = true, .write = true, .compare = reversed_ ? rhi::Compare::greater : rhi::Compare::less};
-        auto pipeline = device_->create(rhi::GraphicsPipelineDesc{.vertex = &shaders::mesh::mesh_vs,
-                                                                 .fragment = &shaders::mesh::mesh_about_fs,
-                                                                 .vertex_buffers = layout,
-                                                                 .target = light_ ? rhi::Format::rgba16_float : rhi::Format::rgba8_unorm,
-                                                                 .blend = rhi::Blend::replace(),
-                                                                 .depth_target = rhi::Format::d32_float,
-                                                                 .depth = nearest_wins,
-                                                                 .samples = samples_,
-                                                                 .label = "mrender.mesh.about"});
+        auto pipeline = looked(*device_, {.vertex = &shaders::mesh::mesh_vs,
+                                          .fragment = &shaders::mesh::mesh_about_fs,
+                                          .vertex_buffers = layout,
+                                          .target = light_ ? rhi::Format::rgba16_float : rhi::Format::rgba8_unorm,
+                                          .blend = rhi::Blend::replace(),
+                                          .depth_target = rhi::Format::d32_float,
+                                          .depth = nearest_wins,
+                                          .label = "mrender.mesh.about"},
+                               samples_);
         if (!pipeline) return std::unexpected(pipeline.error());
         about_.pipeline = *pipeline;
-        auto behind = device_->create(rhi::GraphicsPipelineDesc{.vertex = &shaders::sky::sky_vs,
-                                                               .fragment = &shaders::sky::sky_about_fs,
-                                                               .vertex_buffers = layout,
-                                                               .target = light_ ? rhi::Format::rgba16_float : rhi::Format::rgba8_unorm,
-                                                               .blend = rhi::Blend::replace(),
-                                                               .depth_target = rhi::Format::d32_float,
-                                                               .depth = {.test = false, .write = false},
-                                                               .samples = samples_,
-                                                               .label = "mrender.mesh.about.sky"});
+        auto behind = looked(*device_, {.vertex = &shaders::sky::sky_vs,
+                                        .fragment = &shaders::sky::sky_about_fs,
+                                        .vertex_buffers = layout,
+                                        .target = light_ ? rhi::Format::rgba16_float : rhi::Format::rgba8_unorm,
+                                        .blend = rhi::Blend::replace(),
+                                        .depth_target = rhi::Format::d32_float,
+                                        .depth = {.test = false, .write = false},
+                                        .label = "mrender.mesh.about.sky"},
+                             samples_);
         if (!behind) return std::unexpected(behind.error());
         about_sky_ = *behind;
         if (through_pipeline_) {
@@ -1312,7 +1335,7 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
         if (asked_more_ != more_.wanted) static_cast<void>(keep_more(materials));
     }
     const Mat4 clip = view.projection * view.view;
-    const bool many = samples_ > 1;
+    const bool many = samples_ > 1 && options.samples >= 4;  // four looks a pixel, where the frame asks and the pass can
     const FarCut cut = far_cut(view.projection, reversed_, many);
     const std::optional<Mat4> camera = math::inverse(view.view);
     const Vec3 eye = camera ? math::point(*camera, {0, 0, 0}) : Vec3{};
@@ -1507,10 +1530,10 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
     list.begin_render(onto, {.texture = many ? many_depth_ : depth, .load = rhi::LoadOp::clear, .clear_depth = reversed_ ? 0.0f : 1.0f, .store = glass});
     list.set_viewport(0, 0, static_cast<float>(width), static_cast<float>(height));
     // Lit by the surroundings' picture: the options name one and one is loaded.
-    const bool pictured = options.environment.on && options.environment.picture && about_.sheet && about_.pipeline;
+    const bool pictured = options.environment.on && options.environment.picture && about_.sheet && about_.pipeline[0];
     // The background through the fog, before anything: each pixel along its own ray — the surroundings' picture
     // there, where that is what is behind.
-    const bool behind = pictured && options.environment.behind && about_sky_;
+    const bool behind = pictured && options.environment.behind && about_sky_[0];
     // Surfaces that fade into what is behind them: into the background, or (2) into the picture there.
     if (options.fog.into_background) surface.fog_shape.w = behind ? 2.0f : 1.0f;
     if (const std::optional<Mat4> from_clip = options.fog.density > 0 || behind || options.edges ? math::inverse(clip) : std::nullopt) {
@@ -1520,7 +1543,7 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
         } sky{};
         for (int row = 0; row < 4; ++row) sky.from_clip[row] = row_of(*from_clip, row);
         sky.eye = of(eye), sky.background = of(options.background, light_ ? 1.0f : 0.0f), sky.fog = surface.fog, sky.fog_shape = surface.fog_shape, sky.edges = surface.edges;
-        list.set_pipeline(behind ? about_sky_ : sky_pipeline_);
+        list.set_pipeline((behind ? about_sky_ : sky_pipeline_)[many ? 1 : 0]);
         list.push_uniforms(rhi::Stage::fragment, 0, sky);
         if (behind) list.bind_texture(rhi::Stage::fragment, 0, about_.sheet, about_.between), list.push_uniforms(rhi::Stage::fragment, 1, about_.said);
         list.bind_vertex_buffer(0, cover_);
@@ -1537,7 +1560,7 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
         const std::array<rhi::Buffer, 4> read{rays_.nodes, rays_.triangles, rays_.corners, rays_.things};
         for (std::uint32_t slot = 0; slot < read.size(); ++slot) list.bind_storage(rhi::Stage::fragment, slot, read[slot]);
     };
-    list.set_pipeline(traced ? rays_.pipeline : pictured ? about_.pipeline : pipeline_);
+    list.set_pipeline((traced ? rays_.pipeline : pictured ? about_.pipeline : pipeline_)[many ? 1 : 0]);
     bind_about();
     list.bind_texture(rhi::Stage::fragment, 10, shares_, share_between_);
     list.bind_texture(rhi::Stage::fragment, 14, more_.sheet ? more_.sheet : no_shadow_, more_.sheet ? share_between_ : nearest_);
@@ -1687,7 +1710,7 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
             list.begin_render({colour, rhi::LoadOp::load}, {.texture = depth, .load = rhi::LoadOp::load});
             list.set_viewport(0, 0, static_cast<float>(width), static_cast<float>(height));
         }
-        list.set_pipeline(traced ? rays_.pipeline : pictured ? about_.pipeline : pipeline_);
+        list.set_pipeline((traced ? rays_.pipeline : pictured ? about_.pipeline : pipeline_)[many ? 1 : 0]);
         bind_about();
         list.bind_texture(rhi::Stage::fragment, 10, shares_, share_between_);
         list.bind_texture(rhi::Stage::fragment, 14, more_.sheet ? more_.sheet : no_shadow_, more_.sheet ? share_between_ : nearest_);

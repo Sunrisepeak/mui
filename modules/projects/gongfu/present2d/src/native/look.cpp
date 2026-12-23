@@ -49,6 +49,7 @@ import std;
 import mlibs.math;
 import gongfu;
 import gongfu.data;
+import gongfu.data.toml;
 import hanim.core;
 import mlibs.geom;
 import mrender.vector;
@@ -110,62 +111,8 @@ constexpr std::array<std::string_view, 5> shape_names{"capsule", "ellipse", "pol
 constexpr std::array<std::string_view, 6> spark_names{"rays", "ring", "splash", "shards", "bolt", "cracks"};
 constexpr std::array<std::string_view, 3> flash_names{"none", "white", "invert"};
 
-struct Reader {
-    std::string              file;
-    std::vector<Diagnostic>& out;
-
-    void error(const toml::node* n, std::string message, std::string hint = {}) {
-        int line = 0, column = 0;
-        if (n) line = static_cast<int>(n->source().begin.line), column = static_cast<int>(n->source().begin.column);
-        out.push_back({file, line, column, std::move(message), std::move(hint)});
-    }
-    template <std::size_t N>
-    void only(const toml::table& t, const std::array<std::string_view, N>& keys, std::string_view what) {
-        for (const auto& [k, v] : t)
-            if (std::ranges::find(keys, k.str()) == keys.end())
-                out.push_back({file, static_cast<int>(k.source().begin.line), static_cast<int>(k.source().begin.column),
-                               std::format("{} has no key `{}`", what, k.str()), data::nearest_hint(k.str(), keys)});
-    }
-    std::optional<std::string> text(const toml::node* n, std::string_view what) {
-        if (!n) return std::nullopt;
-        if (auto s = n->value<std::string>()) return *s;
-        error(n, std::format("{} is text", what));
-        return std::nullopt;
-    }
-    std::optional<double> number(const toml::node* n, std::string_view what, double lo = -1e6, double hi = 1e6) {
-        if (!n) return std::nullopt;
-        double v = 0;
-        if (auto i = n->as_integer()) v = static_cast<double>(i->get());
-        else if (auto f = n->as_floating_point()) v = f->get();
-        else {
-            error(n, std::format("{} is a number", what));
-            return std::nullopt;
-        }
-        if (!std::isfinite(v) || v < lo || v > hi) {
-            error(n, std::format("{} is {} … {}, not {}", what, lo, hi, v));
-            return std::nullopt;
-        }
-        return v;
-    }
-    std::optional<std::int32_t> integer(const toml::node* n, std::string_view what, std::int64_t lo, std::int64_t hi) {
-        if (!n) return std::nullopt;
-        const auto v = n->as_integer();
-        if (!v) {
-            error(n, std::format("{} is a whole number", what));
-            return std::nullopt;
-        }
-        if (v->get() < lo || v->get() > hi) {
-            error(n, std::format("{} is {} … {}, not {}", what, lo, hi, v->get()));
-            return std::nullopt;
-        }
-        return static_cast<std::int32_t>(v->get());
-    }
-    std::optional<bool> boolean(const toml::node* n, std::string_view what) {
-        if (!n) return std::nullopt;
-        if (auto b = n->value<bool>()) return *b;
-        error(n, std::format("{} is true or false", what));
-        return std::nullopt;
-    }
+struct Reader : data::TomlReader {
+    std::optional<double> number(const toml::node* n, std::string_view what, double lo = -1e6, double hi = 1e6) { return real(n, what, lo, hi); }
     std::optional<Color> colour(const toml::node* n, std::string_view what) {
         auto s = text(n, what);
         if (!s) return std::nullopt;
@@ -192,12 +139,6 @@ struct Reader {
         if (auto it = std::ranges::find(names, *s); it != names.end()) return static_cast<std::size_t>(it - names.begin());
         error(n, std::format("{}: `{}` is not one", what, *s), data::nearest_hint(*s, names));
         return std::nullopt;
-    }
-    const toml::table* table_of(const toml::node* n, std::string_view what) {
-        if (!n) return nullptr;
-        if (const toml::table* t = n->as_table()) return t;
-        error(n, std::format("{} is a table", what));
-        return nullptr;
     }
     template <class F>
     void tables(const toml::node* n, std::string_view what, std::string_view example, F&& f) {
@@ -263,16 +204,6 @@ struct Reader {
     }
 };
 
-std::optional<toml::table> parse(std::string_view source, std::string_view file, std::vector<Diagnostic>& out) {
-    try {
-        return toml::parse(source, std::string(file));
-    } catch (const toml::parse_error& e) {
-        const auto s = e.source();
-        out.push_back({std::string(file), static_cast<int>(s.begin.line), static_cast<int>(s.begin.column), std::string(e.description()), ""});
-        return std::nullopt;
-    }
-}
-
 // ── writing ──
 
 std::string colour_text(Color c) {
@@ -329,9 +260,9 @@ hanim::Ease common_ease(const Clip& c) {
 
 std::expected<Look, std::vector<Diagnostic>> read_look(std::string_view source, std::string_view file) {
     std::vector<Diagnostic> out;
-    auto root = parse(source, file, out);
+    auto root = data::parse_toml(source, file, out);
     if (!root) return std::unexpected(std::move(out));
-    Reader r{std::string(file), out};
+    Reader r{{std::string(file), out}};
     r.only(*root, look_keys, "a look file");
     if (auto v = r.text(root->get("gongfu"), "`gongfu`")) {
         if (*v != format_version) r.error(root->get("gongfu"), std::format("this reads gongfu {} files; the file says {}", format_version, *v));
@@ -2149,9 +2080,9 @@ void rain(StageLayer& layer, std::uint64_t seed, int count, std::array<double, 2
 
 std::expected<Stage, std::vector<Diagnostic>> read_stage(std::string_view source, std::string_view file) {
     std::vector<Diagnostic> out;
-    auto root = parse(source, file, out);
+    auto root = data::parse_toml(source, file, out);
     if (!root) return std::unexpected(std::move(out));
-    Reader r{std::string(file), out};
+    Reader r{{std::string(file), out}};
     r.only(*root, stage_keys, "a stage file");
     if (auto v = r.text(root->get("gongfu"), "`gongfu`")) {
         if (*v != format_version) r.error(root->get("gongfu"), std::format("this reads gongfu {} files; the file says {}", format_version, *v));

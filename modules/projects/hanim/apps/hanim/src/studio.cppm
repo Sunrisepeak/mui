@@ -25,6 +25,7 @@ export import meng.agent.control;
 export import meng.agent;
 export import :catalog;
 export import :sources;
+import meng.agent.documents;
 import mlibs.rhi;
 
 // The document's names, in the studio's own code (not exported: an importer names them hanim::document's).
@@ -264,7 +265,7 @@ public:
     // change is the sharp one (Studio::Drawing).
     void clock(std::function<double()> now);
     // How many edited files are not on disk yet, and why a write failed.
-    [[nodiscard]] DocumentWrites::Waiting waiting() const;
+    [[nodiscard]] meng::agent::documents::Writes::Waiting waiting() const;
     // Until every edit is on disk.
     void flush();
 

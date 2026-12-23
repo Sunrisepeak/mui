@@ -705,9 +705,9 @@ struct PluginHost::Impl {
 };
 
 std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects, std::shared_ptr<meng::agent::Facts> facts,
-                          std::shared_ptr<meng::agent::Presence> presence) {
+                          std::shared_ptr<meng::agent::Presence> presence, std::shared_ptr<meng::agent::Acts> acts) {
     const auto author = plugin.author.empty() ? std::nullopt : openas::parse(plugin.author);
-    meng::agent::SubjectSession session(std::move(subjects), {.actor = author.value_or(openas::Actor{openas::Kind::program, plugin.name, {}}), .facts = std::move(facts), .presence = std::move(presence)});
+    meng::agent::SubjectSession session(std::move(subjects), {.actor = author.value_or(openas::Actor{openas::Kind::program, plugin.name, {}}), .facts = std::move(facts), .presence = std::move(presence), .acts = std::move(acts)});
     const meng::agent::Answered answered = meng::agent::answer_to(session, request, std::chrono::milliseconds(250));
     std::string data = "null";
     for (const std::string& record : std::views::reverse(answered.records)) {

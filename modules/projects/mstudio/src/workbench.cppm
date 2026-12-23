@@ -44,6 +44,8 @@ struct Governance {
     // Where each participant points, types and selects (D-419): the workbench keeps none of its own beside it. None
     // given: the workbench's own book, which its sessions share.
     std::shared_ptr<meng::agent::Presence> presence;
+    // What each participant did (meng.agent:acts, D-434), in the same way: one book for every session here.
+    std::shared_ptr<meng::agent::Acts> acts;
     std::function<double()> clock;
     std::shared_ptr<Roles> roles;
 };

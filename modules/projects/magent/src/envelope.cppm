@@ -54,6 +54,32 @@ struct Request {
 // The request a line holds, or why it is none.
 [[nodiscard]] std::expected<Request, std::string> parse_request(std::string_view line);
 
+// The three finite numbers of `[x, y, z]`; none when it is not said.
+[[nodiscard]] std::expected<std::optional<std::array<double, 3>>, std::string> triple_of(const mlibs::json::Node& node, std::string_view name);
+// `[x, y, z]` in the asker's vector type (three `float`s); none when it is not said.
+template <class Vec>
+[[nodiscard]] std::expected<std::optional<Vec>, std::string> vector_of(const mlibs::json::Node& node, std::string_view name) {
+    const auto values = triple_of(node, name);
+    if (!values) return std::unexpected(values.error());
+    if (!*values) return std::nullopt;
+    const std::array<double, 3>& at = **values;
+    return Vec{static_cast<float>(at[0]), static_cast<float>(at[1]), static_cast<float>(at[2])};
+}
+template <class Vec>
+[[nodiscard]] std::expected<std::optional<Vec>, std::string> vector_of(const Request& request, std::string_view name) {
+    return vector_of<Vec>(request[name], name);
+}
+// A vector of `x`, `y` and `z` as an answer writes it: `[x,y,z]`.
+template <class Vec>
+[[nodiscard]] std::string vector_json(const Vec& value) {
+    return std::format("[{},{},{}]", value.x, value.y, value.z);
+}
+
+// A list in an answer held to a request's `budget` (bytes): `head` (up to its `[`), each of `count` items — `item(index)`,
+// its JSON — while it fits with what closes the list after it, then how many were left out (`],"more":N}`). (No
+// template: GCC 16.1 fails where a partition's template and an importer both make `std::optional<std::int64_t>`.)
+[[nodiscard]] std::string listed_within(std::string head, std::size_t count, std::optional<std::int64_t> budget, const std::function<std::string(std::size_t)>& item);
+
 class Answer {
 public:
     Answer(Reply reply, std::string re);
@@ -84,6 +110,9 @@ public:
     // Told once, when the answer ends — now, or at the later safe point a subject ends it at: the error's code
     // and text (empty: it was done). How the session puts what was asked on record whoever ends the answer.
     void ended(std::function<void(std::string_view code, std::string_view text)> told) { ended_ = std::move(told); }
+    // Told after it, the same way: the session's, for what the request was as a whole (its act, meng.agent:acts),
+    // whatever path ends it and whoever put what on record by `ended`.
+    void closed(std::function<void(std::string_view code, std::string_view text)> told) { closed_ = std::move(told); }
     [[nodiscard]] bool finished() const noexcept { return finished_; }
     // The error's code once it ended with one ("": done, or not ended yet).
     [[nodiscard]] std::string_view code() const noexcept { return code_; }
@@ -124,12 +153,16 @@ private:
     std::string otherwise_;
     std::string next_;
     std::string code_, text_;
-    std::function<void(std::string_view, std::string_view)> ended_;
+    std::function<void(std::string_view, std::string_view)> ended_, closed_;
     std::uint64_t fact_ = 0;
     std::shared_ptr<Noted> noted_ = std::make_shared<Noted>();
     bool        finished_ = false;
     bool        deferred_ = false;
     bool        tells_ = false;
 };
+
+// `data` answered, unless it is over the request's `budget`: then it says the least it answers, with `left_out`
+// ("every contact") left out.
+void answer_within(Answer& answer, std::optional<std::int64_t> budget, std::string_view data, std::string_view left_out);
 
 }  // namespace meng::agent

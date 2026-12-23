@@ -158,46 +158,22 @@ std::expected<Document, std::string> Files::open(std::string_view stem) const {
     return read(*text, file);
 }
 
-std::map<std::string, std::string> Files::texts() const {
-    std::map<std::string, std::string> out;
-    std::error_code error;
-    for (std::filesystem::directory_iterator entry(directory, error), end; !error && entry != end; entry.increment(error)) {
-        const std::string file = os::fs::utf8(entry->path().filename());
-        if (!file.ends_with(suffix) || !entry->is_regular_file()) continue;
-        if (auto text = os::fs::read(entry->path())) out.emplace(file, std::move(*text));
-    }
-    return out;
+Folder Files::folder() const {
+    return {.directory = directory, .holds = [suffix = suffix](std::string_view file) { return file.ends_with(suffix); }};
 }
+
+std::map<std::string, std::string> Files::texts() const { return folder().texts(); }
 
 std::expected<std::string, std::string> Files::apply(const std::map<std::string, std::string>& given) const {
+    Folder files = folder();
     for (const auto& [file, text] : given) {
-        if (!file.ends_with(suffix) || file.contains('/') || file.contains('\\'))
-            return std::unexpected(std::format("{} is not a {} of this directory (<name>{})", file, name, suffix));
+        if (!files.takes(file)) return std::unexpected(std::format("{} is not a {} of this directory (<name>{})", file, name, suffix));
         if (const auto why = refused(text, file)) return std::unexpected(std::format("{} does not read: {}", file, *why));
     }
-    std::string changed, removed;
-    const auto say = [](std::string& list, std::string_view file) { list += (list.empty() ? "" : ",") + json_text(file); };
-    for (const auto& [file, text] : texts())
-        if (!given.contains(file)) {
-            std::error_code error;
-            std::filesystem::remove(path(file), error);
-            say(removed, file);
-        }
-    for (const auto& [file, text] : given) {
-        const auto at = path(file);
-        if (os::fs::read(at).value_or("") == text) continue;
-        if (!os::fs::write_atomic(at, text)) return std::unexpected(std::format("{} not written", file));
-        say(changed, file);
-    }
-    return std::format(R"({{"changed":[{}],"removed":[{}]}})", changed, removed);
+    return files.apply(given);
 }
 
-std::uint64_t Files::hash() const {
-    if (directory.empty()) return 0;
-    mlibs::hash::Fnv1a hash;
-    for (const auto& [file, text] : texts()) hash.str(file).str(text);
-    return hash.value();
-}
+std::uint64_t Files::hash() const { return folder().hash(); }
 
 // ── a change ──
 

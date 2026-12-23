@@ -4,18 +4,14 @@
 module mlibs.text.math;
 
 import std;
+import mlibs.blank;
 import mcpplibs.mwrap.pugixml;
 
 namespace mlibs::text::math {
 
 namespace {
 
-std::string_view trimmed(std::string_view text) {
-    constexpr std::string_view blank = " \t\r\n";
-    const std::size_t begin = text.find_first_not_of(blank);
-    if (begin == std::string_view::npos) return {};
-    return text.substr(begin, text.find_last_not_of(blank) + 1 - begin);
-}
+using mlibs::blank::trimmed;
 
 mathml::Element element_of(pugi::xml_node node) {
     mathml::Element out;

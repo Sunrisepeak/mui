@@ -13,24 +13,11 @@ export import :flat;
 == hanim.skeleton.agent
 export import :catalog;
 namespace hanim::skeleton::agent {
-  struct Options {
-    std::int64_t keep = 3600;
-    std::int64_t every = 60;
-    std::int64_t most_steps = 3600;
-  };
-  class Scene final : public meng::agent::Subject {
+  class Scene final : public meng::agent::Carded<>, public meng::agent::Rewound {
     using Characters = std::variant<Crowd, CrowdOf<MatchingStage>>;
-    explicit Scene(Characters crowd, Options options = {…});
+    explicit Scene(Characters crowd, meng::agent::StepLimits options = {…});
     void step();
     [[nodiscard]] const Characters& characters() const noexcept;
-    [[nodiscard]] std::int64_t frame() const noexcept;
-    [[nodiscard]] std::int64_t earliest() const noexcept;
-    [[nodiscard]] std::string_view name() const noexcept override;
-    [[nodiscard]] std::string_view interface_name() const noexcept override;
-    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override;
-    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override;
-    [[nodiscard]] std::string_view listing() const noexcept override;
-    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override;
     [[nodiscard]] std::uint64_t state_hash() const override;
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
     struct Input {

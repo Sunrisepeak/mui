@@ -153,7 +153,7 @@ public:
     [[nodiscard]] std::expected<Tile, std::string> region_of(mlibs::json::Node node, std::string_view name, bool required) const;
 };
 
-class Field final : public meng::agent::Subject, public Lattice {
+class Field final : public meng::agent::Carded<>, public Lattice {
 public:
     // A field of `shape` run by `program`; its cells channel-major, all zero when none are given.
     [[nodiscard]] static std::expected<Field, std::string> make(Program program, Shape shape, std::vector<std::uint32_t> cells = {}, Options options = {});
@@ -181,14 +181,6 @@ public:
     [[nodiscard]] static const openas::Actor& owner() noexcept;
 
     // ── the field as a subject ────────────────────────────────────────────
-    [[nodiscard]] std::string_view name() const noexcept override { return "field"; }
-    [[nodiscard]] std::string_view interface_name() const noexcept override { return "meng.cellular.field@0.1"; }
-    [[nodiscard]] meng::agent::Capabilities capabilities() const noexcept override {
-        return {.observation = true, .budget = true, .control = true, .time = true, .causes = true, .provenance = false, .preview = true, .history = false};
-    }
-    [[nodiscard]] std::span<const meng::agent::control::CatalogEntry> operations() const noexcept override { return catalog; }
-    [[nodiscard]] std::string_view listing() const noexcept override { return meng::cellular::agent::listing; }
-    [[nodiscard]] meng::agent::control::Guide guide() const noexcept override { return meng::cellular::agent::guide; }
     [[nodiscard]] std::uint64_t state_hash() const override { return hash_of(timeline_.state()); }
     [[nodiscard]] std::string recorded_at() const override { return std::format("{{\"frame\":{}}}", timeline_.frame()); }
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
@@ -205,7 +197,10 @@ public:
     [[nodiscard]] Ahead lattice_ahead(std::span<const Edit> edits, std::int64_t steps, const Each& each) const override;
 
 private:
-    Field(const FieldState& initial, Options options) : options_(options), timeline_(initial, options.keep, 60) {}
+    Field(const FieldState& initial, Options options)
+        : Carded<>({.name = "field", .interface_name = "meng.cellular.field@0.1", .capabilities = meng::agent::stepped_world(true), .operations = catalog,
+                    .listing = meng::cellular::agent::listing, .guide = meng::cellular::agent::guide}),
+          options_(options), timeline_(initial, options.keep, 60) {}
     [[nodiscard]] std::string observed(const FieldState& state, std::int64_t frame, Tile region, std::optional<std::int64_t> budget) const;
     [[nodiscard]] std::string status() const;
 

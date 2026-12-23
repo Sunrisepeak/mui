@@ -71,75 +71,58 @@ std::string vector_text(std::span<const double> values) {
 }  // namespace
 
 struct Worlds::Impl {
-    fs::path directory;
-    std::optional<std::map<std::string, std::string>> overlay;  // a version's texts, in place of the directory's
+    // The world files beside one another; `fixed`: a version's texts, in place of the directory's.
+    agent::documents::Folder folder{.directory = {}, .holds = [](std::string_view name) { return !stem_of(name).empty(); }};
     // What a remove or a set took out, as its text was: written back as it was by its undo.
     agent::documents::Replaced replaced;
 
     // ── the files ──
-    std::vector<std::string> files() const {
-        std::vector<std::string> out;
-        if (overlay) {
-            for (const auto& [name, text] : *overlay)
-                if (!stem_of(name).empty()) out.push_back(name);
-            return out;
-        }
-        std::error_code error;
-        for (fs::directory_iterator entry(directory, error), end; !error && entry != end; entry.increment(error)) {
-            const std::string name = os::fs::utf8(entry->path().filename());
-            if (!stem_of(name).empty()) out.push_back(name);
-        }
-        std::ranges::sort(out);
-        return out;
-    }
+    std::vector<std::string> files() const { return folder.names(); }
+    // Any file a world may name beside it, a world's own or not.
     std::optional<std::string> text_of(std::string_view file) const {
-        if (overlay) {
-            const auto found = overlay->find(std::string(file));
-            return found == overlay->end() ? std::nullopt : std::optional(found->second);
+        if (folder.fixed) {
+            const auto found = folder.fixed->find(std::string(file));
+            return found == folder.fixed->end() ? std::nullopt : std::optional(found->second);
         }
-        auto read = os::fs::read(directory / os::fs::from_utf8(std::string(file)));
+        auto read = os::fs::read(folder.directory / os::fs::from_utf8(std::string(file)));
         return read ? std::optional(std::string(*read)) : std::nullopt;
     }
     // The schemas beside the worlds (`<name>.schema.xdef.json` or `.ts`, schema@1; always the directory's, a version's
     // too): a component one declares is checked against its table and its fields are typed properties. Kept by text.
     struct SchemaFile {
-        std::string text;
         std::shared_ptr<const mlibs::schema::Schema> schema;
         std::vector<std::string> problems;
     };
     std::vector<std::shared_ptr<const mlibs::schema::Schema>> schemas(std::vector<std::string>* problems = nullptr) const {
-        std::vector<std::string> names;
-        std::error_code error;
-        for (fs::directory_iterator entry(directory, error), end; !error && entry != end; entry.increment(error)) {
-            const std::string name = os::fs::utf8(entry->path().filename());
-            if (name.ends_with(".schema.xdef.json") || name.ends_with(".schema.xdef.ts")) names.push_back(name);
-        }
-        std::ranges::sort(names);
+        const auto names = agent::documents::Folder{.directory = folder.directory, .holds = [](std::string_view name) {
+                               return name.ends_with(".schema.xdef.json") || name.ends_with(".schema.xdef.ts");
+                           }}.names();
         std::vector<std::shared_ptr<const mlibs::schema::Schema>> out;
         for (const std::string& name : names) {
             // A data module and its snapshot side by side: the snapshot is what it evaluates to.
             if (name.ends_with(".ts") && std::ranges::contains(names, name.substr(0, name.size() - 3) + ".json")) continue;
-            auto read = os::fs::read(directory / os::fs::from_utf8(name));
+            auto read = os::fs::read(folder.directory / os::fs::from_utf8(name));
             if (!read) continue;
-            SchemaFile& kept = schema_files[name];
-            if (kept.text != *read || (!kept.schema && kept.problems.empty())) {
-                kept = {std::string(*read), nullptr, {}};
-                std::optional<std::string> snapshot = kept.text;
+            SchemaFile* kept = schema_files.find(name, *read);
+            if (!kept) {
+                SchemaFile made;
+                std::optional<std::string> snapshot = std::string(*read);
                 if (name.ends_with(".ts")) {
                     constexpr std::array<mlibs::ts::DefinedKind, 1> kinds{mlibs::ts::DefinedKind{"schema", 1}};
-                    auto data = mlibs::ts::evaluate_source(kept.text, name, {.modules = {{"mlibs/define", mlibs::ts::define_module(kinds)}}});
+                    auto data = mlibs::ts::evaluate_source(*read, name, {.modules = {{"mlibs/define", mlibs::ts::define_module(kinds)}}});
                     if (data) snapshot = data->snapshot();
-                    else kept.problems.push_back(std::format("{}: {}", name, data.error().text())), snapshot.reset();
+                    else made.problems.push_back(std::format("{}: {}", name, data.error().text())), snapshot.reset();
                 }
                 if (snapshot) {
                     auto schema = mlibs::schema::Schema::read(*snapshot, name);
-                    if (schema) kept.schema = std::make_shared<const mlibs::schema::Schema>(std::move(*schema));
+                    if (schema) made.schema = std::make_shared<const mlibs::schema::Schema>(std::move(*schema));
                     else
-                        for (const std::string& problem : schema.error()) kept.problems.push_back(std::format("{}: {}", name, problem));
+                        for (const std::string& problem : schema.error()) made.problems.push_back(std::format("{}: {}", name, problem));
                 }
+                kept = &schema_files.keep(name, *read, std::move(made));
             }
-            if (kept.schema) out.push_back(kept.schema);
-            if (problems) std::ranges::copy(kept.problems, std::back_inserter(*problems));
+            if (kept->schema) out.push_back(kept->schema);
+            if (problems) std::ranges::copy(kept->problems, std::back_inserter(*problems));
         }
         return out;
     }
@@ -148,7 +131,7 @@ struct Worlds::Impl {
             if (const auto* found = schema->find(component)) return found;
         return nullptr;
     }
-    mutable std::map<std::string, SchemaFile> schema_files;
+    mutable agent::documents::Kept<SchemaFile> schema_files;
 
     // A document whose value is an entity another world instances (`$from`), not a world: no `settings` or `entities`.
     bool part(std::string_view file) const {
@@ -489,35 +472,28 @@ struct Worlds::Impl {
         auto built_on = after(draft);
         if (!built_on) return std::unexpected(std::format("the change leaves the world unread: {}", built_on.error()));
         if (auto built = build(*built_on->spec); !built) return std::unexpected(std::format("the change leaves the world unbuilt: {}", built.error()));
-        if (overlay) {
-            (*overlay)[draft.file] = draft.text;
-            return {};
-        }
-        if (auto written = os::fs::write_atomic(directory / os::fs::from_utf8(draft.file), draft.text); !written)
-            return std::unexpected(std::format("{} not written", draft.file));
+        if (auto written = folder.put(draft.file, draft.text); !written) return std::unexpected(std::format("{} not written", draft.file));
         return {};
     }
 };
 
-Worlds::Worlds(fs::path directory) : impl_(std::make_unique<Impl>()) { impl_->directory = std::move(directory); }
+Worlds::Worlds(fs::path directory) : impl_(std::make_unique<Impl>()) { impl_->folder.directory = std::move(directory); }
 Worlds::Worlds(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 Worlds::~Worlds() = default;
 
 agent::Capabilities Worlds::capabilities() const noexcept { return {.observation = true, .control = true, .time = true, .provenance = true}; }
 
 std::uint64_t Worlds::state_hash() const {
-    std::string all;
-    for (const std::string& file : impl_->files()) all += file + "\n" + impl_->text_of(file).value_or("") + "\n";
-    return mlibs::hash::fnv1a(std::string_view(all));
+    return impl_->folder.hash();
 }
 
 std::expected<Behavior, std::vector<std::string>> Worlds::behavior(std::string_view name) {
     for (const std::string_view suffix : {std::string_view(".system.xdef.json"), std::string_view(".system.xdef.ts")}) {
         const std::string file = std::format("{}{}", name, suffix);
         std::optional<std::string> text;
-        if (impl_->overlay) {
-            if (const auto found = impl_->overlay->find(file); found != impl_->overlay->end()) text = found->second;
-        } else if (auto read = mcpplibs::os::fs::read(impl_->directory / file)) {
+        if (impl_->folder.fixed) {
+            if (const auto found = impl_->folder.fixed->find(file); found != impl_->folder.fixed->end()) text = found->second;
+        } else if (auto read = mcpplibs::os::fs::read(impl_->folder.directory / file)) {
             text = std::move(*read);
         }
         if (!text) continue;
@@ -938,8 +914,8 @@ std::expected<std::vector<agent::DesignPlacement>, std::string> Worlds::placemen
 
 std::expected<std::unique_ptr<agent::Design>, std::string> Worlds::version(const std::map<std::string, std::string>& texts) {
     auto impl = std::make_unique<Impl>();
-    impl->directory = impl_->directory;
-    impl->overlay = texts;
+    impl->folder.directory = impl_->folder.directory;
+    impl->folder.fixed = texts;
     for (const auto& [file, text] : texts) {
         if (stem_of(file).empty()) return std::unexpected(std::format("`{}` is no world file (`<name>.world.xdef.json` or `.ts`)", file));
         if (impl->part(file)) continue;
@@ -950,27 +926,11 @@ std::expected<std::unique_ptr<agent::Design>, std::string> Worlds::version(const
 
 // ── its sources ──────────────────────────────────────────────────────────────
 
-std::map<std::string, std::string> Worlds::texts() {
-    std::map<std::string, std::string> out;
-    for (const std::string& file : impl_->files()) out[file] = impl_->text_of(file).value_or("");
-    return out;
-}
+std::map<std::string, std::string> Worlds::texts() { return impl_->folder.texts(); }
 
 std::expected<std::string, std::string> Worlds::apply(const std::map<std::string, std::string>& texts, Reason reason) {
     (void)reason;
-    if (impl_->overlay) {
-        impl_->overlay = texts;
-        return state();
-    }
-    for (const std::string& file : impl_->files())
-        if (!texts.contains(file)) {
-            std::error_code error;
-            fs::remove(impl_->directory / os::fs::from_utf8(file), error);
-        }
-    for (const auto& [file, text] : texts) {
-        if (stem_of(file).empty()) continue;
-        if (auto written = os::fs::write_atomic(impl_->directory / os::fs::from_utf8(file), text); !written) return std::unexpected(std::format("{} not written", file));
-    }
+    if (auto applied = impl_->folder.apply(texts); !applied) return std::unexpected(applied.error());
     return state();
 }
 

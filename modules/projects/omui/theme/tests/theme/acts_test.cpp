@@ -67,8 +67,8 @@ static UTest cases{"theme.acts", [] {
         };
         const std::string kind = wrong(R"({"sett": {"hand": "press"}})");
         expect(kind.contains("sett") && kind.contains("/acts/sett") && kind.contains("insert")) << kind;
-        const std::string play = wrong(R"({"set": {"pieces": [{"draw": "frame", "play": "wobble"}]}})");
-        expect(play.contains("wobble") && play.contains("/acts/set/pieces/0/play") && play.contains("flash")) << play;
+        const std::string play = wrong(R"({"set": {"pieces": [{"draw": "frame", "play": "wobbel"}]}})");
+        expect(play.contains("wobbel") && play.contains("/acts/set/pieces/0/play") && play.contains("flash")) << play;
         const std::string drawn = wrong(R"({"set": {"pieces": [{"draw": "square"}]}})");
         expect(drawn.contains("square") && drawn.contains("underline")) << drawn;
         const std::string key = wrong(R"({"travel": {"speed": 2}})");

@@ -138,7 +138,7 @@ namespace mstudio {
     std::function<void(std::string_view what, const PluginEntry& plugin)> told;
     std::function<openas::Cap(const openas::Actor& author)> author_cap;
   };
-  [[nodiscard]] std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects, std::shared_ptr<meng::agent::Facts> facts = {…}, std::shared_ptr<meng::agent::Presence> presence = {…});
+  [[nodiscard]] std::string answer_plugin(const Manifest& plugin, std::string_view request, std::vector<meng::agent::Subject*> subjects, std::shared_ptr<meng::agent::Facts> facts = {…}, std::shared_ptr<meng::agent::Presence> presence = {…}, std::shared_ptr<meng::agent::Acts> acts = {…});
   class PluginHost {
     explicit PluginHost(HostOptions options = {…});
     ~PluginHost();
@@ -578,6 +578,7 @@ namespace mstudio {
     std::shared_ptr<meng::agent::Changes> changes;
     std::shared_ptr<meng::agent::Annotations> annotations;
     std::shared_ptr<meng::agent::Presence> presence;
+    std::shared_ptr<meng::agent::Acts> acts;
     std::function<double()> clock;
     std::shared_ptr<Roles> roles;
   };

@@ -19,6 +19,7 @@
 import std;
 import mcpplibs.cmdline;
 import mcpplibs.cmdline.agent_skills;
+import mcpplibs.os;
 import nlohmann.json;
 import meng.audio;
 import mlibs.math;
@@ -27,19 +28,6 @@ namespace audio = meng::audio;
 namespace cmdline = mcpplibs::cmdline;
 
 namespace {
-
-std::filesystem::path path_of(std::string_view s) { return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(s.data()), s.size())); }
-
-std::string utf8(const std::filesystem::path& p) {
-    const std::u8string u = p.generic_u8string();
-    return {reinterpret_cast<const char*>(u.data()), u.size()};
-}
-
-std::optional<std::string> read(const std::filesystem::path& p) {
-    std::ifstream in(p, std::ios::binary);
-    if (!in) return std::nullopt;
-    return std::string{std::istreambuf_iterator<char>(in), {}};
-}
 
 int usage() {
     std::println(std::cerr, "omui-music check <file> | render <file> --out <x.wav> [--seconds s] [--intensity x | x@s,y@s] [--solo a,b] [--float] | "
@@ -108,15 +96,15 @@ struct Loaded {
 
 // The piece, or 1 with its problems in the report.
 std::expected<Loaded, int> load(std::string_view command, const std::filesystem::path& file) {
-    nlohmann::ordered_json report = {{"command", command}, {"file", utf8(file)}};
-    const auto text = read(file);
+    nlohmann::ordered_json report = {{"command", command}, {"file", mcpplibs::os::fs::generic_utf8(file)}};
+    const auto text = mcpplibs::os::fs::read(file);
     if (!text) {
         report["ok"] = false;
         report["error"] = "cannot read the file";
         std::println("{}", report.dump(2));
         return std::unexpected(1);
     }
-    auto music = audio::read_music(*text, utf8(file.filename()));
+    auto music = audio::read_music(*text, mcpplibs::os::fs::generic_utf8(file.filename()));
     if (!music) {
         report["ok"] = false;
         report["problems"] = problems_json(music.error());
@@ -173,7 +161,7 @@ struct RenderArgs {
 
 std::optional<RenderArgs> render_args(const cmdline::ParsedArgs& args) {
     RenderArgs a;
-    if (auto out = args.value("out")) a.out = path_of(*out);
+    if (auto out = args.value("out")) a.out = mcpplibs::os::fs::from_utf8(*out);
     a.seconds = std::clamp(args.value_as<double>("seconds").value_or(60.0), 0.0, 3600.0);
     if (auto intensity = args.value("intensity")) {
         auto c = cues(*intensity);
@@ -216,7 +204,7 @@ int render(const std::filesystem::path& file, const RenderArgs& a) {
             std::println("{}", report.dump(2));
             return 1;
         }
-        report["out"] = utf8(a.out);
+        report["out"] = mcpplibs::os::fs::generic_utf8(a.out);
         report["bytes"] = w.size();
     }
     std::println("{}", report.dump(2));
@@ -251,12 +239,12 @@ int stats(const std::filesystem::path& file, const RenderArgs& a) {
 
 int takes(const std::filesystem::path& file, const cmdline::ParsedArgs& args) {
     const double threshold = args.value_as<double>("threshold").value_or(-40), gap = args.value_as<double>("gap").value_or(0.12);
-    const std::filesystem::path out = path_of(args.value("out").value_or(""));
+    const std::filesystem::path out = mcpplibs::os::fs::from_utf8(args.value("out").value_or(""));
     const std::string name = args.value("name").value_or("take");
     nlohmann::ordered_json report;
     report["command"] = "takes";
-    report["file"] = utf8(file);
-    const auto bytes = read(file);
+    report["file"] = mcpplibs::os::fs::generic_utf8(file);
+    const auto bytes = mcpplibs::os::fs::read(file);
     auto r = bytes ? audio::read_wav(std::as_bytes(std::span(bytes->data(), bytes->size())))
                    : std::expected<audio::Recording, std::string>(std::unexpected(std::string("cannot read it")));
     if (!r) {
@@ -288,7 +276,7 @@ int takes(const std::filesystem::path& file, const cmdline::ParsedArgs& args) {
             const auto to = out / std::format("{}-{}.wav", name, n + 1);
             std::ofstream f(to, std::ios::binary);
             f.write(reinterpret_cast<const char*>(w.data()), static_cast<std::streamsize>(w.size()));
-            j["out"] = utf8(to);
+            j["out"] = mcpplibs::os::fs::generic_utf8(to);
         }
         list.push_back(j);
     }
@@ -298,9 +286,9 @@ int takes(const std::filesystem::path& file, const cmdline::ParsedArgs& args) {
 }
 
 int fmt(const std::filesystem::path& file) {
-    const auto text = read(file);
+    const auto text = mcpplibs::os::fs::read(file);
     if (!text) return usage();
-    auto music = audio::read_music(*text, utf8(file.filename()));
+    auto music = audio::read_music(*text, mcpplibs::os::fs::generic_utf8(file.filename()));
     if (!music) {
         for (const auto& p : music.error()) std::println(std::cerr, "{}", p.text());
         return 1;
@@ -347,7 +335,7 @@ int main(int argc, char** argv) {
     if (!parsed->has_subcommand()) return usage();
     const std::string command(parsed->subcommand_name());
     const cmdline::ParsedArgs& args = parsed->subcommand()->get();
-    const auto file = path_of(args.positional(0));
+    const auto file = mcpplibs::os::fs::from_utf8(args.positional(0));
     if (command == "check") return check(file);
     if (command == "fmt") return fmt(file);
     if (command == "takes") return takes(file, args);

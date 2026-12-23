@@ -159,6 +159,7 @@ struct Studio::Impl {
                                                                                                                  .claims = rule.claims,
                                                                                                                  .clock = rule.clock,
                                                                                                                  .presence = workbench->governance().presence,
+                                                                                                                 .acts = workbench->governance().acts,
                                                                                                                  .approvals = rule.approvals,
                                                                                                                  .levels = rule.levels});
         stale = false;

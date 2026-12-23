@@ -8,6 +8,7 @@ import hanim.timeline;
 import mlibs.time;
 import mlibs.json;
 import mcpplibs.os;
+import meng.agent.documents;
 import mlibs.hash;
 import nlohmann.json;
 
@@ -17,6 +18,7 @@ namespace {
 
 namespace tl = hanim::timeline;
 namespace os = mcpplibs::os;
+namespace documents = meng::agent::documents;
 using Json = nlohmann::json;
 using meng::agent::Answer;
 using meng::agent::Request;
@@ -44,9 +46,9 @@ struct Opened {
     std::string text;
     tl::Timeline timeline;
 };
-std::expected<Opened, Json> open(const std::filesystem::path& file) {
-    auto text = os::fs::read(file);
-    if (!text) return std::unexpected(Json{{"ok", false}, {"error", std::format("cannot read {}: {}", utf8(file), text.error().message())}});
+std::expected<Opened, Json> open(const documents::Writes* writes, const std::filesystem::path& file) {
+    auto text = documents::read_through(writes, file);
+    if (!text) return std::unexpected(Json{{"ok", false}, {"error", std::format("cannot read {}: {}", utf8(file), text.error())}});
     auto read = tl::read_timeline(*text, utf8(file.filename()));
     if (!read) {
         Json problems = Json::array();
@@ -105,8 +107,8 @@ mlibs::time::Flicks to_frame(double seconds, mlibs::time::Rate rate) {
     return frame > 0 ? (raw + frame / 2) / frame * frame : raw;
 }
 
-void check(Answer& answer, const std::filesystem::path& file) {
-    auto opened = open(file);
+void check(Answer& answer, const documents::Writes* writes, const std::filesystem::path& file) {
+    auto opened = open(writes, file);
     if (!opened) return unopened(answer, opened.error());
     const auto broken = tl::check(opened->timeline);
     Json out = summary(opened->timeline);
@@ -116,10 +118,10 @@ void check(Answer& answer, const std::filesystem::path& file) {
     if (!broken.empty()) answer.fail(openas::error_code::invalid_argument, "the timeline reads but does not hold together: its problems are listed");
 }
 
-void at(Answer& answer, const std::filesystem::path& file, const Request& request) {
+void at(Answer& answer, const documents::Writes* writes, const std::filesystem::path& file, const Request& request) {
     const auto when = request["time"].text();
     if (!when) return wrong(answer, "timeline.at takes --time T");
-    auto opened = open(file);
+    auto opened = open(writes, file);
     if (!opened) return unopened(answer, opened.error());
     const auto& t = opened->timeline;
     const auto time = tl::parse_time(*when, t.rate);
@@ -170,8 +172,8 @@ std::expected<hanim::Track<double>, std::string> keys_of(const mlibs::json::Node
     return out;
 }
 
-void edit(Answer& answer, const std::filesystem::path& file, const Request& request) {
-    auto opened = open(file);
+void edit(Answer& answer, documents::Writes* writes, const std::filesystem::path& file, const Request& request) {
+    auto opened = open(writes, file);
     if (!opened) return unopened(answer, opened.error());
     auto& t = opened->timeline;
     const std::string kind = request["edit"].text().value_or("");
@@ -227,7 +229,7 @@ void edit(Answer& answer, const std::filesystem::path& file, const Request& requ
     // The text before, kept: `timeline.undo` puts it back.
     const auto history = history_of(file);
     std::vector<std::string> lines;
-    if (auto old = os::fs::read(history)) {
+    if (auto old = documents::read_through(writes, history)) {
         std::istringstream in(*old);
         for (std::string line; std::getline(in, line);)
             if (!line.empty()) lines.push_back(line);
@@ -236,8 +238,8 @@ void edit(Answer& answer, const std::filesystem::path& file, const Request& requ
     if (lines.size() > history_kept) lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(history_kept));
     std::string kept;
     for (const auto& line : lines) kept += line + "\n";
-    if (!os::fs::write_atomic(history, kept)) return failed(answer, std::format("cannot keep the history in {}", utf8(history)));
-    if (!os::fs::write_atomic(file, after)) return failed(answer, std::format("cannot write {}", utf8(file)));
+    if (!documents::write_through(writes, history, kept)) return failed(answer, std::format("cannot keep the history in {}", utf8(history)));
+    if (!documents::write_through(writes, file, after)) return failed(answer, std::format("cannot write {}", utf8(file)));
     // What changed, by the clip's address, and how it is taken back for whoever made it: the text before, put back
     // only while the file is what this edit left.
     const std::string clip_at = std::format("{}/{}/{}", stem_of(file), *track, *clip);
@@ -249,26 +251,26 @@ void edit(Answer& answer, const std::filesystem::path& file, const Request& requ
     answer.data(out.dump());
 }
 
-void restore(Answer& answer, const std::filesystem::path& file, const Request& request) {
+void restore(Answer& answer, documents::Writes* writes, const std::filesystem::path& file, const Request& request) {
     const auto text = request["text"].text();
     const auto left = request["left"].text();
     if (!text || !left) return wrong(answer, "timeline.restore takes --text (the text before) and --left (the hash of what the edit left)");
-    auto now = os::fs::read(file);
-    if (!now) return failed(answer, std::format("cannot read {}: {}", utf8(file), now.error().message()));
+    auto now = documents::read_through(writes, file);
+    if (!now) return failed(answer, std::format("cannot read {}: {}", utf8(file), now.error()));
     if (hash_text(*now) != *left)
         return answer.fail(openas::error_code::stale, std::format("{} changed since that edit: putting its text back would undo what came after", utf8(file)),
                            openas::exit_code::failed,
                            std::format("[{}]", meng::agent::way_out("the timeline as it is now", Json{{"op", "timeline.check"}, {"file", request["file"].text().value_or("")}}.dump())));
     if (auto read = tl::read_timeline(*text, utf8(file.filename())); !read) return wrong(answer, "the text given does not read as a timeline");
-    if (!os::fs::write_atomic(file, *text)) return failed(answer, std::format("cannot write {}", utf8(file)));
+    if (!documents::write_through(writes, file, *text)) return failed(answer, std::format("cannot write {}", utf8(file)));
     answer.changed(stem_of(file), "", "set");
     answer.undo(Json{{"op", "timeline.restore"}, {"file", request["file"].text().value_or("")}, {"text", *now}, {"left", hash_text(*text)}}.dump());
     answer.data(Json{{"ok", true}, {"restored", utf8(file.filename())}}.dump());
 }
 
-void undo(Answer& answer, const std::filesystem::path& file) {
+void undo(Answer& answer, documents::Writes* writes, const std::filesystem::path& file) {
     const auto history = history_of(file);
-    auto old = os::fs::read(history);
+    auto old = documents::read_through(writes, history);
     std::vector<std::string> lines;
     if (old) {
         std::istringstream in(*old);
@@ -281,7 +283,8 @@ void undo(Answer& answer, const std::filesystem::path& file) {
     lines.pop_back();
     std::string kept;
     for (const auto& line : lines) kept += line + "\n";
-    if (!os::fs::write_atomic(file, last["before"].get<std::string>()) || !os::fs::write_atomic(history, kept)) return failed(answer, std::format("cannot write {}", utf8(file)));
+    if (!documents::write_through(writes, file, last["before"].get<std::string>()) || !documents::write_through(writes, history, kept))
+        return failed(answer, std::format("cannot write {}", utf8(file)));
     answer.data(Json{{"ok", true}, {"undone", last.value("edit", std::string())}, {"left", lines.size()}}.dump());
 }
 
@@ -291,60 +294,58 @@ meng::agent::control::Guide Timelines::guide() const noexcept {
     return ::hanim::timeline::tool::guide;  // the catalog's: its doc and its tasks
 }
 
+Timelines::Timelines(std::filesystem::path directory)
+    : folder_{.directory = directory.empty() ? std::filesystem::path() : documents::directory_of(std::move(directory)),
+              .holds = [](std::string_view name) { return name.ends_with(suffix); }} {}
+
+void Timelines::write_behind(bool on) {
+    // A page has no thread to write on, and needs none: its files are memory, kept by the page's store behind it.
+    if constexpr (os::is_emscripten) on = false;
+    if (folder_.directory.empty() || on == static_cast<bool>(writes_)) return;
+    if (writes_) writes_->flush();
+    writes_ = on ? std::make_unique<documents::Writes>() : nullptr;
+    folder_.writes = writes_.get();
+}
+
+documents::Writes::Waiting Timelines::waiting() const { return writes_ ? writes_->waiting() : documents::Writes::Waiting{}; }
+
+void Timelines::flush() {
+    if (writes_) writes_->flush();
+}
+
 std::filesystem::path Timelines::file_of(std::string_view given) const {
     std::filesystem::path file = os::fs::from_utf8(given);
-    if (!directory_.empty() && file.is_relative()) file = directory_ / file;
+    if (!folder_.directory.empty() && file.is_relative()) file = folder_.directory / file;
     return file;
 }
 
 void Timelines::operate(std::string_view operation, const Request& request, Answer& answer) {
     const auto file = file_of(request["file"].text().value_or(""));
-    if (operation == "timeline.check") return check(answer, file);
-    if (operation == "timeline.at") return tool::at(answer, file, request);  // the design's `at` is another
-    if (operation == "timeline.edit") return edit(answer, file, request);
-    if (operation == "timeline.undo") return undo(answer, file);
-    if (operation == "timeline.restore") return restore(answer, file, request);
+    documents::Writes* const writes = writes_.get();
+    if (operation == "timeline.check") return check(answer, writes, file);
+    if (operation == "timeline.at") return tool::at(answer, writes, file, request);  // the design's `at` is another
+    if (operation == "timeline.edit" || operation == "timeline.undo" || operation == "timeline.restore") {
+        // A file an earlier write could not keep is written first: failing still, this change waits, saying why.
+        if (writes)
+            if (auto settled = writes->settle(file.parent_path()); !settled) return failed(answer, settled.error());
+        if (operation == "timeline.edit") return edit(answer, writes, file, request);
+        if (operation == "timeline.undo") return undo(answer, writes, file);
+        return restore(answer, writes, file, request);
+    }
     answer.fail(openas::error_code::not_found, std::format("`{}` is not one of the timeline's operations", operation));
 }
 
-std::uint64_t Timelines::state_hash() const {
-    if (directory_.empty()) return 0;
-    std::string all;
-    for (const auto& [name, text] : const_cast<Timelines*>(this)->texts()) all += name + '\n' + text;
-    return mlibs::hash::fnv1a(all);
-}
+std::uint64_t Timelines::state_hash() const { return folder_.hash(); }
 
-std::map<std::string, std::string> Timelines::texts() {
-    std::map<std::string, std::string> out;
-    std::error_code error;
-    for (const auto& entry : std::filesystem::directory_iterator(directory_, error)) {
-        const std::string name = utf8(entry.path().filename());
-        if (!entry.is_regular_file() || !name.ends_with(suffix)) continue;
-        if (auto text = os::fs::read(entry.path())) out.emplace(name, std::move(*text));
-    }
-    return out;
-}
+std::map<std::string, std::string> Timelines::texts() { return folder_.texts(); }
 
 std::expected<std::string, std::string> Timelines::apply(const std::map<std::string, std::string>& texts, Reason) {
     // Each read first: nothing is written unless all do.
     for (const auto& [name, text] : texts) {
-        if (!name.ends_with(suffix) || name.contains('/')) return std::unexpected(std::format("{} is not a timeline of this directory", name));
+        if (!folder_.takes(name)) return std::unexpected(std::format("{} is not a timeline of this directory", name));
         if (auto read = tl::read_timeline(text, name); !read) return std::unexpected(std::format("{} does not read: {}", name, read.error().front().message));
     }
-    Json changed = Json::array(), removed = Json::array();
-    for (const auto& [name, text] : this->texts())
-        if (!texts.contains(name)) {
-            std::error_code error;
-            std::filesystem::remove(directory_ / os::fs::from_utf8(name), error);
-            removed.push_back(name);
-        }
-    for (const auto& [name, text] : texts) {
-        const auto file = directory_ / os::fs::from_utf8(name);
-        if (os::fs::read(file).value_or("") == text) continue;
-        if (!os::fs::write_atomic(file, text)) return std::unexpected(std::format("{} not written", name));
-        changed.push_back(name);
-    }
-    return Json{{"changed", changed}, {"removed", removed}}.dump();
+    return folder_.apply(texts);
 }
 
 std::string Timelines::state() { return std::format("{:016x}", state_hash()); }
@@ -360,7 +361,7 @@ std::optional<meng::agent::Design::Place> Timelines::place_of(const Request& req
     Place place{.address = std::format("{}/{}/{}", stem, *track, *clip), .property = property, .reach = {}};
     // Its reach: the clip's stretch of the timeline, before the edit and after it (a move keeps the length; a trim
     // names both), so claims on other stretches of the same track stand beside it.
-    if (auto opened = open(file_of(request["file"].text().value_or(""))); opened && *track >= 0 && *clip >= 0) {
+    if (auto opened = open(writes_.get(), file_of(request["file"].text().value_or(""))); opened && *track >= 0 && *clip >= 0) {
         const auto& tracks = opened->timeline.tracks;
         const auto on = static_cast<std::size_t>(*track), at = static_cast<std::size_t>(*clip);
         if (on < tracks.size() && at < tracks[on].clips.size()) {
@@ -413,7 +414,7 @@ std::expected<std::vector<meng::agent::DesignNode>, std::string> Timelines::chil
     }
     const auto where = where_of(address);
     if (!where) return std::unexpected(where.error());
-    auto opened = open(directory_ / os::fs::from_utf8(where->stem + std::string(suffix)));
+    auto opened = open(writes_.get(), folder_.directory / os::fs::from_utf8(where->stem + std::string(suffix)));
     if (!opened) return std::unexpected(std::format("no timeline `{}` here (ask `tree`)", where->stem));
     const auto& t = opened->timeline;
     if (!where->track) {
@@ -435,7 +436,7 @@ std::expected<std::vector<meng::agent::DesignProperty>, std::string> Timelines::
     const auto where = where_of(address);
     if (!where) return std::unexpected(where.error());
     const std::string file = where->stem + std::string(suffix);
-    auto opened = open(directory_ / os::fs::from_utf8(file));
+    auto opened = open(writes_.get(), folder_.directory / os::fs::from_utf8(file));
     if (!opened) return std::unexpected(std::format("no timeline `{}` here (ask `tree`)", where->stem));
     const auto& t = opened->timeline;
     const auto text = [](std::string_view value) { return Json(std::string(value)).dump(); };
@@ -480,7 +481,7 @@ std::expected<meng::agent::DesignTime, std::string> Timelines::time(std::string_
     const auto where = where_of(at);
     if (!where) return std::unexpected(at.empty() ? std::string("the timelines' time is each one's: name one (`<timeline>`)") : where.error());
     const std::string file = where->stem + std::string(suffix);
-    auto opened = open(directory_ / os::fs::from_utf8(file));
+    auto opened = open(writes_.get(), folder_.directory / os::fs::from_utf8(file));
     if (!opened) return std::unexpected(std::format("no timeline `{}` here (ask `tree`)", where->stem));
     const auto& t = opened->timeline;
     meng::agent::DesignTime out{.duration = mlibs::time::to_seconds(t.duration()), .rate = static_cast<double>(t.rate.num) / static_cast<double>(t.rate.den), .markers = {}, .spans = {}};

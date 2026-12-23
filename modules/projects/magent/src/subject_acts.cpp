@@ -1,0 +1,177 @@
+// meng.agent:subject — the act each request of a session's makes (meng.agent:acts, D-434): who, which kind, at which
+// places, from what to what, how it ended, why. Read off the request, what it changed and its answer, so a subject's
+// operation, a plugin's too, is an act without a line of its own. Nothing is made where nobody is told.
+module meng.agent;
+
+import std;
+import openas;
+import mlibs.json;
+import :design;
+import :history;
+
+namespace meng::agent {
+
+namespace {
+
+// What only asks who is here or what happened: no act.
+constexpr std::array<std::string_view, 12> asking{"subjects", "help", "describe", "find", "log", "changes", "presence", "acts", "role", "chain", "seats", "approvals"};
+
+// The session's own requests that do something, and the kind of act each is. (`begin`, `release` and `leave` too: a
+// record plays again only with them.)
+constexpr std::array<std::pair<std::string_view, ActKind>, 13> own{{{"begin", ActKind::run},
+                                                                     {"release", ActKind::hold},
+                                                                     {"leave", ActKind::hold},
+                                                                     {"point", ActKind::point},
+                                                                     {"select", ActKind::select},
+                                                                     {"claim", ActKind::hold},
+                                                                     {"sit", ActKind::hold},
+                                                                     {"undo", ActKind::undo},
+                                                                     {"discard", ActKind::undo},
+                                                                     {"commit", ActKind::run},
+                                                                     {"place", ActKind::move},
+                                                                     {"annotate", ActKind::say},
+                                                                     {"resolve", ActKind::say}}};
+
+// Whether a property of a node is a text, or the node a source's text.
+bool writes_text(Subject& subject, std::string_view address, std::string_view property) {
+    Design* const design = subject.design();
+    if (!design) return false;
+    if (property.empty()) {
+        Sources* const sources = design->sources();
+        return sources && sources->texts().contains(std::string(address));
+    }
+    const auto properties = design->properties(address);
+    return properties && std::ranges::any_of(*properties, [&](const DesignProperty& one) { return one.name == property && one.type == ValueType::text; });
+}
+
+}  // namespace
+
+double SubjectSession::Doing::now() const {
+    if (clock) return clock();
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void SubjectSession::Doing::begin() {
+    if (begun) return;
+    begun = true;
+    act.number = book->begin(act);
+}
+
+void SubjectSession::Doing::aim(std::string_view subject, std::string_view at) {
+    const Target target{std::string(subject), std::string(at)};
+    if (!std::ranges::contains(act.targets, target)) act.targets.push_back(target);
+}
+
+void SubjectSession::Doing::changed(Subject* subject, std::string_view address, std::string_view property, std::string_view kind) {
+    if (fixed || made) return;
+    made = true;
+    act.kind = kind == "insert"   ? ActKind::insert
+               : kind == "remove" ? ActKind::remove
+               : kind == "move"   ? ActKind::move
+               : subject && writes_text(*subject, address, property) ? ActKind::type
+                                                                     : ActKind::set;
+}
+
+void SubjectSession::Doing::took(Subject& subject, const Answer::Noted& noted, std::uint64_t batch) {
+    // (An undo's places are those of the batch it takes back, told as it begins: its way back may name whole files.)
+    if (act.kind != ActKind::undo)
+        for (const Answer::Noted::Change& change : noted.changes) aim(subject.name(), change.address);
+    if (!noted.changes.empty()) changed(&subject, noted.changes.front().address, noted.changes.front().property, noted.changes.front().kind);
+    // One value set: from what to what, the way back saying what it was.
+    if (act.targets.size() <= 1 && noted.changes.size() == 1 && noted.changes.front().kind == "set") {
+        act.property = noted.changes.front().property;
+        act.after = noted.changes.front().value;
+        if (const auto back = mlibs::json::Document::parse(noted.undo, "undo"); back && back->root().is_object())
+            if (const auto value = back->root()["value"]) act.before = value.dump();
+    }
+    // What an undo or a discard publishes is not its own batch: it names the one it took back (`undoes`).
+    if (batch != 0 && act.kind != ActKind::undo) act.batch = batch;
+}
+
+void SubjectSession::Doing::end(std::string_view code, std::string_view text) {
+    if (!begun && code.empty() && !worth) return;
+    begin();  // one that failed before it could run was none yet
+    act.ended = now();
+    if (!code.empty()) {
+        act.kind = code == openas::error_code::needs_answer ? ActKind::ask : ActKind::refuse;
+        act.code = std::string(code);
+        act.text = std::string(text);
+    }
+    book->end(act);
+}
+
+std::shared_ptr<SubjectSession::Doing> SubjectSession::act_of(const Request& request, std::string_view line) const {
+    if (!options_.acts->followed() || std::ranges::contains(asking, request.op)) return nullptr;
+    auto doing = std::make_shared<Doing>();
+    doing->book = options_.acts;
+    doing->clock = options_.clock;
+    Act& act = doing->act;
+    act.actor = openas::short_form(options_.session ? options_.session->attribute(options_.actor) : options_.actor);
+    act.operation = request.op;
+    act.request = std::string(line);
+    act.intent = request["intent"].text().value_or("");
+    act.at = now();
+    if (const auto moment = request["time"].number()) act.time = *moment;
+    if (const auto place = request["place"]; place && place.is_array())
+        for (std::size_t index = 0; index < std::min(place.size(), act.place.at.size()); ++index)
+            if (const auto value = place[index].number(); value && std::isfinite(*value)) act.place.at[act.place.count++] = *value;
+
+    const std::string subject = request["subject"].text().value_or(""), at = request["at"].text().value_or("");
+    const auto kind = std::ranges::find(own, std::string_view(request.op), &std::pair<std::string_view, ActKind>::first);
+    if (kind != own.end()) {
+        if (request.op == "claim" && request["list"].boolean().value_or(false)) return doing;  // who holds what: a reading
+        act.kind = kind->second;
+        doing->worth = true;
+        doing->fixed = request.op != "commit";
+        // Its places as far as they are said before it runs: where a thing still is that it moves or takes out.
+        if (request.op == "select" && request["at"].is_array()) {
+            for (const auto& one : request["at"].items()) doing->aim(subject, one.text().value_or(""));
+        } else if (request.op == "undo") {
+            const std::vector<Delta> last = options_.changes->last_of(act.actor);
+            if (!last.empty()) act.undoes = last.front().batch;
+            for (const Delta& delta : last) doing->aim(delta.subject, delta.address);
+        } else if (request.op == "commit" || request.op == "discard") {
+            if (const auto pending = mine()) {
+                for (const Delta& delta : pending->deltas) doing->aim(delta.subject, delta.address);
+                if (request.op == "commit" && !pending->deltas.empty()) {
+                    const Delta& first = pending->deltas.front();
+                    const auto held = std::ranges::find(subjects_, first.subject, [](const Subject* each) { return each->name(); });
+                    doing->changed(held == subjects_.end() ? nullptr : *held, first.address, first.property, first.kind);
+                }
+            }
+        } else if (request.op == "place") {
+            for (Subject* each : subjects_)
+                if (each->design() && each->design()->facets().world && (subject.empty() || each->name() == subject)) {
+                    if (!at.empty()) doing->aim(each->name(), at);
+                    break;
+                }
+        } else if (!at.empty()) {
+            doing->aim(subject, at);
+        }
+        if (request.op == "annotate" || request.op == "resolve") act.text = request["text"].text().value_or("");
+        doing->begin();
+    } else if (design_request(request.op)) {
+        act.kind = ActKind::look;
+        // The designed subject named, or the only one there is.
+        Subject* designed = nullptr;
+        std::size_t count = 0;
+        for (Subject* each : subjects_)
+            if (each->design() && (subject.empty() || each->name() == subject)) ++count, designed = each;
+        if (const std::string address = count == 1 ? address_of(*designed, request) : std::string(); !address.empty()) {
+            doing->aim(designed->name(), address);
+            doing->worth = true;
+            doing->begin();
+        }
+    }
+    return doing;  // a subject's operation is aimed once it is found; anything else is an act if it fails
+}
+
+void SubjectSession::aim_operation(Subject& subject, bool reads, const Request& request) const {
+    if (!doing_ || inner_) return;
+    doing_->act.kind = reads ? ActKind::look : ActKind::run;  // a write is a `run` until what it changed is known
+    if (const auto place = subject.design() ? subject.design()->place_of(request) : std::nullopt) doing_->act.property = place->property;
+    if (const std::string address = address_of(subject, request); !address.empty()) doing_->aim(subject.name(), address);
+    doing_->worth = !reads || !doing_->act.targets.empty();
+}
+
+}  // namespace meng::agent

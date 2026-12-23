@@ -39,27 +39,6 @@ struct Reading : mlibs::json::Reader {
     }
 };
 
-// The node a pointer names, as far as the document has it.
-[[nodiscard]] Node node_at(Node from, std::string_view pointer) {
-    Node at = from;
-    while (!pointer.empty() && pointer.front() == '/') {
-        pointer.remove_prefix(1);
-        const std::size_t end = pointer.find('/');
-        const std::string token(pointer.substr(0, end));
-        pointer = end == std::string_view::npos ? std::string_view{} : pointer.substr(end);
-        Node next;
-        if (at.is_array()) {
-            std::size_t index = 0;
-            if (std::from_chars(token.data(), token.data() + token.size(), index).ec == std::errc{}) next = at[index];
-        } else {
-            next = at[token];
-        }
-        if (!next) break;
-        at = next;
-    }
-    return at;
-}
-
 struct Parsed {
     Document   document;
     Appearance appearance;
@@ -133,8 +112,7 @@ std::expected<Look, std::vector<mlibs::json::Problem>> look_document(const Progr
     if (look) return std::move(*look);
     // Said where it is written: the pointer's node, or the nearest thing above it the text has.
     const Failure& failure = look.error();
-    const Node at = node_at(parsed->document.root()["appearance"], failure.where);
-    Problem problem = parsed->document.problem(at, failure.message);
+    Problem problem = parsed->document.problem(parsed->document.root()["appearance"].at(failure.where), failure.message);
     problem.at = "/appearance" + failure.where;
     return std::unexpected(std::vector<Problem>{std::move(problem)});
 }

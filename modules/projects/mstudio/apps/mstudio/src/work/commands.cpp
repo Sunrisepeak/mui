@@ -103,6 +103,15 @@ std::expected<hanim::timeline::Direction, Wrong> rules_of(const agent::Arguments
     return *read;
 }
 
+// A table of the motions acts are shown with (`acts@1`), as omui's put_acts takes it.
+std::expected<omui::Value, Wrong> acts_of(const fs::path& file, std::string_view named) {
+    const auto snapshot = declared_snapshot(file, "acts");
+    if (!snapshot) return std::unexpected(Wrong{to_text(snapshot.error()), 2});
+    const auto table = omui::parse_json(*snapshot);
+    if (!table || !table->get("acts")) return std::unexpected(Wrong{std::format("{}: no table of acts (`acts@1`)", named), 2});
+    return *table->get("acts");
+}
+
 // The work a command names, played a first time: a record, a list, or a cut, whose track `work` names one beside it.
 // `whole`: with no cut of its own, all of it at its own pace; else its first cut.
 std::expected<Given, Wrong> given(const agent::Arguments& arguments, std::ostream& err, std::string_view command, bool whole) {
@@ -125,17 +134,22 @@ std::expected<Given, Wrong> given(const agent::Arguments& arguments, std::ostrea
             return std::unexpected(Wrong{std::format("{}: its track `work` names no record: a clip's `source` is one, beside the cut", *named), 2});
         out.cut_file = out.file, out.file = out.file.parent_path() / path_of(track->clips.front().source);
         if (!arguments.value("size")) out.look.window = {static_cast<float>(cut->width), static_cast<float>(cut->height)};
+        if (const auto rewritten = std::ranges::find(cut->tracks, "acts", &hanim::timeline::Track::name); rewritten != cut->tracks.end())
+            for (const hanim::timeline::Clip& clip : rewritten->clips) {
+                if (out.look.tables.contains(clip.source)) continue;
+                auto table = acts_of(out.cut_file.parent_path() / path_of(clip.source), clip.source);
+                if (!table) return std::unexpected(table.error());
+                out.look.tables.emplace(clip.source, std::move(*table));
+            }
     }
     auto read = work::read(out.file, project_of(arguments, out.file));
     if (!read) return std::unexpected(Wrong{read.error(), 2});
     out.work = std::move(*read);
     if (std::error_code error; !fs::is_directory(out.work.project, error)) return std::unexpected(Wrong{std::format("`{}` is no directory: name a project's (`--dir`)", utf8(out.work.project)), 2});
     if (const auto acts = arguments.value("acts")) {
-        const auto snapshot = declared_snapshot(fs::absolute(path_of(*acts)), "acts");
-        if (!snapshot) return std::unexpected(Wrong{to_text(snapshot.error()), 2});
-        auto table = omui::parse_json(*snapshot);
-        if (!table || !table->get("acts")) return std::unexpected(Wrong{std::format("{}: no table of acts (`acts@1`)", *acts), 2});
-        out.look.acts = *table->get("acts");
+        auto table = acts_of(fs::absolute(path_of(*acts)), *acts);
+        if (!table) return std::unexpected(table.error());
+        out.look.acts = std::move(*table);
     }
     out.opens = opens_here(err, command);
     auto seen = work::seen(out.work, out.look, out.opens);
@@ -305,12 +319,13 @@ int work_cut(const agent::Arguments& arguments, std::ostream& out, std::ostream&
     const fs::path file = arguments.value("out") ? fs::absolute(path_of(*arguments.value("out"))) : beside(*of, ".timeline.xdef.json");
     if (std::error_code error; fs::exists(file, error) && !arguments.flag("force"))
         return failed(err, "cut", {std::format("`{}` is there already, and may have been worked on: name another (`--out`), or `--force`", utf8(file)), 2});
-    // Each stretch names the record it is of, beside the cut.
+    // Each stretch names the record it is of, beside the cut (whole, on another drive).
     const auto track = std::ranges::find(of->cut.tracks, "work", &hanim::timeline::Track::name);
-    std::error_code error;
-    const std::string source = os::fs::utf8(fs::relative(of->file, file.parent_path(), error).generic_u8string().empty() ? of->file : fs::relative(of->file, file.parent_path(), error));
+    fs::path source = of->file.lexically_relative(file.parent_path());
+    if (source.empty()) source = of->file;
     if (track != of->cut.tracks.end())
-        for (hanim::timeline::Clip& clip : track->clips) clip.source = source;
+        for (hanim::timeline::Clip& clip : track->clips) clip.source = utf8(source);
+    std::error_code error;
     fs::create_directories(file.parent_path(), error);
     if (const auto written = os::fs::write_atomic(file, hanim::timeline::write_timeline(of->cut)); !written) return failed(err, "cut", {std::format("`{}` is not written: {}", utf8(file), written.error().message())});
     out << std::format(R"({{"cut":{},"seconds":{:.2f},"of":{:.2f},"acts":{},"clips":{}}})", mlibs::json::quote(utf8(file)), mlibs::time::to_seconds(of->cut.duration()), of->seen.length, of->seen.acts.size(),

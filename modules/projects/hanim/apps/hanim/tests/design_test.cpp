@@ -152,7 +152,7 @@ static UTest cases{"studio.design", [] {
         const auto directory = fresh("bounce");
         const auto file = directory / "held.animation.xdef.json";
         std::filesystem::create_directories(file / "inside");  // a directory where the file would be: no write replaces it
-        studio::DocumentWrites writes;
+        documents::Writes writes;
         writes.write(file, std::string("{}"));
         writes.flush();
         expect(writes.read(file) == std::optional<std::string>("{}")) << "its readers have the text";

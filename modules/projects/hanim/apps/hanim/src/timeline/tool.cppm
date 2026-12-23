@@ -14,6 +14,7 @@ export module hanim.timeline.tool;
 
 import std;
 export import meng.agent;
+import meng.agent.documents;
 export import :catalog;
 
 export namespace hanim::timeline::tool {
@@ -23,7 +24,15 @@ public:
     // Each request names its file (the `hanim` command): no design.
     Timelines() = default;
     // The timelines of `directory` (its own *.timeline.xdef.json), designed; a request's relative file is its.
-    explicit Timelines(std::filesystem::path directory) : directory_(std::move(directory)) {}
+    explicit Timelines(std::filesystem::path directory);
+    // Its files written off the caller's thread (a window's: an edit's frame does not wait for the disk), each read as
+    // its latest edit left it; off: written at once (the command line, tests). Kept until it goes, then every write
+    // waited for. A directory's alone.
+    void write_behind(bool on);
+    // How many edited files are not on disk yet, and why a write failed.
+    [[nodiscard]] meng::agent::documents::Writes::Waiting waiting() const;
+    // Until every edit is on disk.
+    void flush();
 
     [[nodiscard]] std::string_view name() const noexcept override { return "timeline"; }
     [[nodiscard]] std::string_view interface_name() const noexcept override { return "hanim.timeline@1"; }
@@ -36,7 +45,7 @@ public:
     void operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) override;
 
     // The design (over a directory).
-    [[nodiscard]] meng::agent::Design* design() noexcept override { return directory_.empty() ? nullptr : this; }
+    [[nodiscard]] meng::agent::Design* design() noexcept override { return folder_.directory.empty() ? nullptr : this; }
     [[nodiscard]] meng::agent::Facets facets() const noexcept override {
         return {.sources = true, .operations = true, .structure = true, .properties = true, .preview = false, .time = true, .reach = true};
     }
@@ -55,7 +64,8 @@ public:
 
 private:
     [[nodiscard]] std::filesystem::path file_of(std::string_view given) const;
-    std::filesystem::path directory_;
+    meng::agent::documents::Folder folder_;  // the directory's timelines
+    std::unique_ptr<meng::agent::documents::Writes> writes_;
 };
 
 }  // namespace hanim::timeline::tool

@@ -169,8 +169,8 @@ std::expected<omui::Value, Wrong> acts_of(const fs::path& file, std::string_view
     return *table->get("acts");
 }
 
-// The work a file names, read: a record or a list of requests, or a cut, whose track `work` names one beside it and whose
-// track `acts` the tables of motions shown while its clips last. `named`: the file as it was named, for what is said.
+// The work a file names, read: a record or a list of requests, or a cut, whose track `work` names one and whose track
+// `acts` the tables of motions shown while its clips last, each by its path from the cut's base (`mlibs::xdef::base_of`). `named`: the file as it was named, for what is said.
 struct Named {
     work::Work                                      work;
     std::optional<hanim::timeline::Timeline>        cut;
@@ -188,12 +188,12 @@ std::expected<Named, Wrong> read_named(const fs::path& file, std::string_view na
         out.cut = std::move(*read);
         const auto track = std::ranges::find(out.cut->tracks, "work", &hanim::timeline::Track::name);
         if (track == out.cut->tracks.end() || track->clips.empty() || track->clips.front().source.empty())
-            return std::unexpected(Wrong{std::format("{}: its track `work` names no record: a clip's `source` is one, beside the cut", named), 2});
-        out.cut_file = out.file, out.file = out.file.parent_path() / path_of(track->clips.front().source);
+            return std::unexpected(Wrong{std::format("{}: its track `work` names no record: a clip's `source` is one, by its path from the cut (of a cut in `data/`, from the project)", named), 2});
+        out.cut_file = out.file, out.file = (mlibs::xdef::base_of(out.file) / path_of(track->clips.front().source)).lexically_normal();
         if (const auto rewritten = std::ranges::find(out.cut->tracks, "acts", &hanim::timeline::Track::name); rewritten != out.cut->tracks.end())
             for (const hanim::timeline::Clip& clip : rewritten->clips) {
                 if (out.tables.contains(clip.source)) continue;
-                auto table = acts_of(out.cut_file.parent_path() / path_of(clip.source), clip.source);
+                auto table = acts_of(mlibs::xdef::base_of(out.cut_file) / path_of(clip.source), clip.source);
                 if (!table) return std::unexpected(table.error());
                 out.tables.emplace(clip.source, std::move(*table));
             }
@@ -290,14 +290,20 @@ mlibs::image::View view_of(const mrender::raster::Surface& surface) {
     return {reinterpret_cast<const std::uint8_t*>(surface.pixels().data()), surface.width(), surface.height(), surface.width() * 4, mlibs::image::Alpha::premultiplied};
 }
 
-// A file's name beside the work's: `boards/shown.webp` of `boards/shown.requests.xdef.ts`; of a record, in the project's
-// boards.
-fs::path beside(const Given& of, std::string_view ending) {
-    const fs::path from = of.cut_file.empty() ? of.file : of.cut_file;
+// Where what is made of a work goes: of a record, or of a cut or list the project declares (in it or its `data/`), a cut
+// into its `data/` and a picture or a film into its `out/` (D-453); of one in a directory of its own, beside it
+// (`boards/shown.webp` of `boards/shown.requests.xdef.ts`).
+fs::path place_for(const Given& of, std::string_view ending) {
+    const fs::path from = of.cut_file.empty() ? of.file : of.cut_file, in = from.parent_path();
     std::string stem = utf8(from.filename());
     if (const auto at = stem.find('.'); at != std::string::npos) stem.resize(at);
-    const bool record = of.cut_file.empty() && from.extension() == ".jsonl";
-    return (record ? of.work.project / "boards" : from.parent_path()) / path_of(stem + std::string(ending));
+    const std::string name = stem + std::string(ending);
+    std::error_code error;
+    const bool record = of.cut_file.empty() && from.extension() == ".jsonl", project = fs::is_regular_file(of.work.project / "mcpp.toml", error);
+    const bool declared = project && (fs::equivalent(in, of.work.project, error) || fs::equivalent(in, of.work.project / "data", error));
+    if (!record && !declared) return in / path_of(name);
+    if (!project) return of.work.project / path_of(name);
+    return of.work.project / (ending.starts_with(".timeline.") ? "data" : "out") / path_of(name);
 }
 
 // ── a film's file ──
@@ -305,10 +311,10 @@ fs::path beside(const Given& of, std::string_view ending) {
 // What one animated WebP holds at most: pixels in all its frames.
 constexpr std::int64_t pixels_a_file = 64'000'000;
 
-// The film's file, or its `part`th: <name>-1.webp, <name>-2.webp.
+// The film's `part`th file: <name>.1.webp, <name>.2.webp (no name of a cut has a `.`: another's film is never one).
 fs::path part_of(const fs::path& file, int part) {
     fs::path out = file.parent_path() / file.stem();
-    out += std::format("-{}", part);
+    out += std::format(".{}", part);
     out += file.extension();
     return out;
 }
@@ -397,8 +403,8 @@ std::expected<std::vector<float>, std::string> sound_of(const Given& of, Sound s
     constexpr std::string_view bank = "mstudio.acts.json";  // the acts' bank, handed to the reader below
     description.sounds = bank;
     for (const work::ActSound& one : heard.acts) description.cues.push_back({.sound = one.sound, .at = one.at, .gain = one.gain, .pan = one.pan});
-    if (stated) description.timeline = utf8(of.cut_file.filename());
-    auto track = vid::soundtrack(description, stated ? of.cut_file.parent_path() : of.work.project, [&](const fs::path& data) -> std::expected<std::string, std::string> {
+    if (stated) description.timeline = utf8(of.cut_file.lexically_relative(mlibs::xdef::base_of(of.cut_file)));
+    auto track = vid::soundtrack(description, stated ? mlibs::xdef::base_of(of.cut_file) : of.work.project, [&](const fs::path& data) -> std::expected<std::string, std::string> {
         if (data.filename() == bank) return std::string(work::act_bank());
         auto text = os::fs::read(data);
         if (!text) return std::unexpected(text.error().message());
@@ -653,12 +659,12 @@ int work_cut(const agent::Arguments& arguments, std::ostream& out, std::ostream&
     auto of = given(arguments, false);
     if (!of) return failed(err, "cut", of.error());
     tell(*of, err, "cut");
-    const fs::path file = arguments.value("out") ? fs::absolute(path_of(*arguments.value("out"))) : beside(*of, ".timeline.xdef.json");
+    const fs::path file = arguments.value("out") ? fs::absolute(path_of(*arguments.value("out"))) : place_for(*of, ".timeline.xdef.json");
     if (std::error_code error; fs::exists(file, error) && !arguments.flag("force"))
         return failed(err, "cut", {std::format("`{}` is there already, and may have been worked on: name another (`--out`), or `--force`", utf8(file)), 2});
-    // Each stretch names the record it is of, beside the cut (whole, on another drive).
+    // Each stretch names the record it is of, from the cut's base (whole, on another drive).
     const auto track = std::ranges::find(of->cut.tracks, "work", &hanim::timeline::Track::name);
-    fs::path source = of->file.lexically_relative(file.parent_path());
+    fs::path source = fs::absolute(of->file).lexically_normal().lexically_relative(fs::absolute(mlibs::xdef::base_of(file)).lexically_normal());
     if (source.empty()) source = of->file;
     if (track != of->cut.tracks.end())
         for (hanim::timeline::Clip& clip : track->clips) clip.source = utf8(source);
@@ -692,7 +698,7 @@ int work_still(const agent::Arguments& arguments, std::ostream& out, std::ostrea
     if (!picture) return kept.reset(), failed(err, "still", {picture.error()});
     played->next = last + 1;
     tell(played->of, err, "still");
-    const fs::path file = arguments.value("out") ? fs::absolute(path_of(*arguments.value("out"))) : beside(played->of, ".png");
+    const fs::path file = arguments.value("out") ? fs::absolute(path_of(*arguments.value("out"))) : place_for(played->of, ".png");
     std::error_code error;
     fs::create_directories(file.parent_path(), error);
     if (const auto saved = mlibs::image::save_png(file, view_of(**picture)); !saved) return failed(err, "still", {saved.error()});
@@ -705,7 +711,7 @@ int work_still(const agent::Arguments& arguments, std::ostream& out, std::ostrea
 int work_film(const agent::Arguments& arguments, std::ostream& out, std::ostream& err) {
     auto of = given(arguments, true);
     if (!of) return failed(err, "film", of.error());
-    const fs::path file = arguments.value("out") ? fs::absolute(path_of(*arguments.value("out"))) : beside(*of, ".webp");
+    const fs::path file = arguments.value("out") ? fs::absolute(path_of(*arguments.value("out"))) : place_for(*of, ".webp");
     const bool webm = file.extension() == ".webm";
     int fps = webm ? 60 : 10, quality = webm ? 24 : 80;
     if (const auto read = number(arguments, "fps", fps, 1, 60); !read) return failed(err, "film", read.error());

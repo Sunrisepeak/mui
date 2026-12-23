@@ -146,6 +146,20 @@ std::optional<Asked> start(const Processes& processes, const fs::path& project, 
 }
 
 // ── A cut's files ───────────────────────────────────────────────────────
+// The project's cuts, by their file names: in it, or in its `data/` (D-453).
+agent::documents::Folder cuts_of(const fs::path& project) {
+    return {.directory = project, .holds = [](std::string_view name) { return name.ends_with(cut_suffix) && name.size() > cut_suffix.size(); }};
+}
+fs::path cut_file(const fs::path& project, std::string_view name) { return cuts_of(project).file(std::string(name) + std::string(cut_suffix)); }
+// A file of the project as its answers and its cuts name it: its path from there, '/' between.
+std::string in_project(const fs::path& project, const fs::path& file) { return os::fs::generic_utf8(file.lexically_relative(project)); }
+// The table of what one cut shows otherwise: beside the cut, or below `data/`, whose own tables of acts are the window's
+// (D-436).
+fs::path table_file(const fs::path& project, std::string_view cut) {
+    const fs::path directory = cut_file(project, cut).parent_path();
+    return (directory == project ? directory : directory / "cuts") / path_of(std::string(cut) + std::string(table_suffix));
+}
+
 struct Cut {
     fs::path            file;
     std::string         text;
@@ -182,7 +196,7 @@ std::optional<std::string> write(const fs::path& project, std::span<const Writte
     for (const Written& file : files) {
         const fs::path at = project / path_of(file.name);
         if (file.after) {
-            if (const auto written = os::fs::write_atomic(at, *file.after); !written) return std::format("{}: {}", file.name, written.error().message());
+            if (const auto written = agent::documents::write_through(nullptr, at, *file.after); !written) return std::format("{}: {}", file.name, written.error());
         } else {
             std::error_code error;
             fs::remove(at, error);
@@ -275,12 +289,10 @@ struct Works::State {
             if (found.name == name) return &of(found);
         return nullptr;
     }
-    fs::path cut_file(std::string_view name) const { return project / path_of(std::string(name) + std::string(cut_suffix)); }
-
     // A cut of the project that is one of work, with its record; else why not, answered.
     std::optional<std::pair<Cut, const Read*>> work_cut(const std::string& name, agent::Answer& answer) {
         const std::string none = ways({{"cut a record", see_records}});
-        Cut out{.file = cut_file(name), .text = {}, .timeline = {}};
+        Cut out{.file = cut_file(project, name), .text = {}, .timeline = {}};
         const auto text = cut_name(name) ? text_of(out.file) : std::nullopt;
         if (!text) return refuse(answer, openas::error_code::not_found, std::format("the project has no timeline `{}{}`", name, cut_suffix), none), std::nullopt;
         out.text = *text;
@@ -346,7 +358,7 @@ struct Works::State {
         // (The passing one is looked at and thrown away: made again over what is there.)
         const bool passing = name == passing_cut;
         if (!passing && !cut_name(name)) return refuse(answer, openas::error_code::invalid_argument, std::format("`{}` is no cut's name: letters, digits, `-` and `_`", name));
-        const fs::path file = cut_file(name);
+        const fs::path file = cut_file(project, name);
         Stretch stretch;
         if (request["from"]) stretch.from = request["from"].number();
         if (request["to"]) stretch.to = request["to"].number();
@@ -387,7 +399,7 @@ struct Works::State {
             made = std::move(*part);
         }
         made = no_longer_than(std::move(made), within);
-        const Written written{.name = name + std::string(cut_suffix), .before = text_of(file), .after = timeline::write_timeline(made)};
+        const Written written{.name = in_project(project, file), .before = text_of(file), .after = timeline::write_timeline(made)};
         if (const auto wrong = write(project, {&written, 1})) return refuse(answer, openas::error_code::failed, *wrong);
         // The passing cut is no change of the work: nothing to take back, and it is taken away by what it holds (`hash`).
         if (!passing) {
@@ -433,7 +445,7 @@ struct Works::State {
         timeline::Timeline& cut_timeline = cut_read.timeline;
         const auto at = timeline::film_time(cut_timeline, mlibs::time::from_seconds(done.at)).value_or(0);
         auto track = std::ranges::find(cut_timeline.tracks, "acts", &timeline::Track::name);
-        std::string table_name = name + std::string(table_suffix);
+        std::string table_name = in_project(project, table_file(project, name));
         const timeline::Clip* holding = nullptr;
         if (track != cut_timeline.tracks.end())
             for (const timeline::Clip& clip : track->clips)
@@ -479,7 +491,7 @@ struct Works::State {
         written.push_back({.name = table_name, .before = old_table, .after = std::format("{{{}}}\n", joined(members, ","))});
         if (clip_added) {
             if (const std::vector<std::string> broken = timeline::check(cut_timeline); !broken.empty()) return refuse(answer, openas::error_code::invalid_argument, broken.front());
-            written.push_back({.name = name + std::string(cut_suffix), .before = cut_read.text, .after = timeline::write_timeline(cut_timeline)});
+            written.push_back({.name = in_project(project, cut_read.file), .before = cut_read.text, .after = timeline::write_timeline(cut_timeline)});
         }
         if (const auto failed = write(project, written)) return refuse(answer, openas::error_code::failed, *failed);
         answer.changed(std::format("{}/{}", name, key), "shown", entry.empty() ? "remove" : "set", entry);
@@ -492,7 +504,8 @@ struct Works::State {
         std::vector<Written> files;
         for (const mlibs::json::Node& one : request["files"].items()) {
             const std::string name = one["file"].text().value_or("");
-            const bool ours = path_of(name).filename() == path_of(name) && (name.ends_with(cut_suffix) || name.ends_with(table_suffix));
+            const std::string where = os::fs::generic_utf8(path_of(name).parent_path());
+            const bool ours = agent::documents::below(name) && (where.empty() || where == "data" || where == "data/cuts") && (name.ends_with(cut_suffix) || name.ends_with(table_suffix));
             if (!ours) return refuse(answer, openas::error_code::invalid_argument, std::format("`{}` is no cut or table of acts of the project", name));
             const auto now = text_of(project / path_of(name));
             if (left_of(now) != one["left"].text().value_or(""))
@@ -500,7 +513,7 @@ struct Works::State {
             files.push_back({.name = name, .before = now, .after = one["text"].text()});
         }
         if (const auto failed = write(project, files)) return refuse(answer, openas::error_code::failed, *failed);
-        const bool passing = std::ranges::all_of(files, [](const Written& file) { return file.name.starts_with(std::format("{}.", passing_cut)); });
+        const bool passing = std::ranges::all_of(files, [](const Written& file) { return utf8(path_of(file.name).filename()).starts_with(std::format("{}.", passing_cut)); });
         if (!passing) {
             for (const Written& file : files) answer.changed(file.name, {}, !file.after ? "remove" : !file.before ? "insert" : "set");
             answer.undo(restore_request(files));
@@ -856,7 +869,7 @@ struct Drawing {
             }
         }
         std::error_code error;
-        asked = name, asked_at = clock(), asked_there = fs::exists(project / path_of(name + std::string(cut_suffix)), error);
+        asked = name, asked_at = clock(), asked_there = fs::exists(cut_file(project, name), error);
         const double at = std::clamp(ask_of.time, 0.0, mlibs::time::to_seconds(cut->duration()));
         // (At the cut's own size, whatever scale is asked: another size is another film to the process, its window's
         // pixels, begun again each time the two are asked in turn. Who shows it fits it to its place.)
@@ -885,7 +898,7 @@ struct Drawing {
     void look() {
         if (!session) return;
         std::error_code error;
-        const bool gone = asked_there && !fs::exists(project / path_of(asked + std::string(cut_suffix)), error);
+        const bool gone = asked_there && !fs::exists(cut_file(project, asked), error);
         if (!gone && clock() - asked_at < unasked_for) return;
         session.reset(), heard.reset(), drawing.reset(), wanted.reset();
         kept.clear();

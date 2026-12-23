@@ -302,37 +302,42 @@ UTest cases{"mstudio.project.works", [] {
     };
 
     "an act of a cut hidden, or moved another way, and taken back gives both files their bytes"_test = [] {
-        const Worked work = worked("works-act");
-        const auto stand = std::make_shared<Stand>();
-        Opened open = reopened(work.directory, stand);
-        const fs::path cut = work.directory / "first.timeline.xdef.json", table = work.directory / "first.acts.xdef.json";
-        (void)open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"first"}})", work.record));
-        open.pump();
-        const std::string plain = read(cut);
-        expect(fatal(!plain.empty()));
+        for (const bool project : {false, true}) {
+            const Worked work = worked(project ? "works-act-project" : "works-act");
+            // In a project, the cut is in its data/, its table below it: what stands in data/ itself is the window's.
+            if (project) std::ofstream(work.directory / "mcpp.toml") << "[package]\nname = \"film\"\nversion = \"0.1.0\"\n";
+            const std::string at = project ? "data/" : "", tables = project ? "data/cuts/" : "";
+            const auto stand = std::make_shared<Stand>();
+            Opened open = reopened(work.directory, stand);
+            const fs::path cut = work.directory / (at + "first.timeline.xdef.json"), table = work.directory / (tables + "first.acts.xdef.json");
+            (void)open.studio().ask(std::format(R"({{"op":"work.cut","record":"{}","name":"first"}})", work.record));
+            open.pump();
+            const std::string plain = read(cut);
+            expect(fatal(!plain.empty()));
 
-        const auto hidden = open.studio().ask(R"({"op":"work.act","cut":"first","act":2,"hidden":true})");
-        expect(fatal(hidden.done)) << hidden.text;
-        expect(read(table).contains(R"("#2":"none")")) << read(table);
-        const std::string held = read(cut);
-        expect(held != plain && held.contains("first.acts.xdef.json")) << held;
+            const auto hidden = open.studio().ask(R"({"op":"work.act","cut":"first","act":2,"hidden":true})");
+            expect(fatal(hidden.done)) << hidden.text;
+            expect(read(table).contains(R"("#2":"none")")) << read(table);
+            const std::string held = read(cut);
+            expect(held != plain && held.contains("\"" + tables + "first.acts.xdef.json\"")) << held;
 
-        const auto moved = open.studio().ask(R"({"op":"work.act","cut":"first","act":1,"hand":"press"})");
-        expect(fatal(moved.done)) << moved.text;
-        expect(read(table).contains(R"("#1":{"hand":"press"})") && read(table).contains(R"("#2":"none")")) << read(table);
-        expect(read(cut) == held) << "the clip that holds the table is there already";
+            const auto moved = open.studio().ask(R"({"op":"work.act","cut":"first","act":1,"hand":"press"})");
+            expect(fatal(moved.done)) << moved.text;
+            expect(read(table).contains(R"("#1":{"hand":"press"})") && read(table).contains(R"("#2":"none")")) << read(table);
+            expect(read(cut) == held) << "the clip that holds the table is there already";
 
-        const std::string both = read(table);
-        const auto refused = open.studio().ask(R"({"op":"work.act","cut":"first","act":2,"hand":"no such hand at all"})");
-        expect(!refused.done);
-        expect(!open.studio().ask(R"({"op":"work.act","cut":"first","act":9,"hidden":true})").done);
-        expect(read(table) == both) << "a refusal writes nothing";
+            const std::string both = read(table);
+            const auto refused = open.studio().ask(R"({"op":"work.act","cut":"first","act":2,"hand":"no such hand at all"})");
+            expect(!refused.done);
+            expect(!open.studio().ask(R"({"op":"work.act","cut":"first","act":9,"hidden":true})").done);
+            expect(read(table) == both) << "a refusal writes nothing";
 
-        expect(open.studio().ask(R"({"op":"undo"})").done);
-        expect(read(table).contains(R"("#2":"none")") && !read(table).contains(R"("#1")")) << read(table);
-        expect(open.studio().ask(R"({"op":"undo"})").done);
-        expect(!there(table)) << "there was none";
-        expect(read(cut) == plain) << "its bytes";
+            expect(open.studio().ask(R"({"op":"undo"})").done);
+            expect(read(table).contains(R"("#2":"none")") && !read(table).contains(R"("#1")")) << read(table);
+            expect(open.studio().ask(R"({"op":"undo"})").done);
+            expect(!there(table)) << "there was none";
+            expect(read(cut) == plain) << "its bytes";
+        }
     };
 
     "a film is a job: cancelled, its process ends and there is no file; else it says what it wrote"_test = [] {

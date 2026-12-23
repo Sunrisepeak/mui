@@ -30,9 +30,10 @@ static UTest cases{"devtools.lint", [] {
         for (const auto& problem : problems)
             if (problem.counts()) listed += problem.text() + "\n";
         expect(listed.empty()) << listed;
-        // A known duplicate names the change that removes it, and is the owner rule's alone.
+        // What is said and not counted names the change that removes it, and is a duplicate: the owner rule's or
+        // `repeated`'s.
         for (const auto& problem : problems)
-            if (!problem.counts()) expect(problem.rule == "owner" && !problem.until.empty()) << problem.text();
+            if (!problem.counts()) expect((problem.rule == "owner" || problem.rule == "repeated") && !problem.until.empty()) << problem.text();
         // Its parts' times, said when the whole took long (a run takes seconds where the tree is cached), with how many
         // files the tree holds outside its build trees and its largest ones (what the rules read).
         const double whole = std::ranges::fold_left(spent, 0.0, [](double sum, const lint::Spent& part) { return sum + part.time.count(); });
@@ -92,6 +93,6 @@ static UTest cases{"devtools.lint", [] {
         const auto kept = lint::select({{"macros", "a.cpp:1", "one"}, {"layout", "b", "two"}, {"macros", "c.cpp:2", "three"}}, only);
         expect(eq(kept.size(), std::size_t{2}));
         for (const auto& problem : kept) expect(eq(problem.rule, std::string("macros")));
-        expect(eq(lint::rules().size(), std::size_t{52}));  // readme, root-shape and links (a repository's shape) the last
+        expect(eq(lint::rules().size(), std::size_t{53}));  // readme, root-shape and links (a repository's shape) the last
     };
 }};

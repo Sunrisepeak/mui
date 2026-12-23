@@ -248,4 +248,16 @@ static UTest cases{"mlibs.geom form", [] {
         const auto fixed = geom::shape_of(*geom::clustered(geom::box({1, 1, 1})));
         expect(fixed->drawn_for({.eye = {0, 0, 4}}, nullptr) == fixed->drawn_for({.eye = {0, 0, 4000}}, nullptr) && fixed->bounds().high.x == 1);
     };
+
+    "a form of no extent along an axis, seen with the eye in its plane or off it, is cut at places that are numbers"_test = [] {
+        for (const geom::Form form : {geom::Form::box, geom::Form::sphere, geom::Form::cylinder, geom::Form::sheet})
+            for (const geom::Vec3d size : {geom::Vec3d{1, 0, 1}, geom::Vec3d{0, 1, 1}, geom::Vec3d{1, 1, 0}})
+                for (const geom::Vec3d eye : {geom::Vec3d{0, 0, 0.8}, geom::Vec3d{0.7, 0, 0}, geom::Vec3d{0, 0.6, 0.3}}) {
+                    const geom::Cuts cuts = geom::cuts_for(form, {.size = size, .eye = eye, .pixels = 2000});
+                    bool numbers = std::isfinite(cuts.middle.x) && std::isfinite(cuts.middle.y) && std::isfinite(cuts.middle.z);
+                    for (const std::vector<double>& one : cuts.at)
+                        for (const double at : one) numbers = numbers && std::isfinite(at);
+                    expect(numbers) << static_cast<int>(form) << size.x << size.y << size.z << eye.x << eye.y << eye.z;
+                }
+    };
 }};

@@ -40,6 +40,26 @@ struct Bounding {
     Vec3d  inward;
     double offset = 0;
 };
+// Where a form is cut, each list from 0 to 1. A box along its x, y and z; a sheet along its x and z (the first and the
+// third); round forms about their middle (the first), a sphere then from pole to pole (the second), a cylinder from its
+// top to its foot (the second) and its two ends from the middle out (the third).
+struct Cuts {
+    std::array<std::vector<double>, 3> at;
+    Vec3d middle;                      // what the mesh's corners are given from
+    bool  even = true;                 // not large in the picture: cut alike all over, one mesh for all that are seen from as far
+    // A sphere's poles: on its x (0), y (1) or z (2). The cuts crowd there; one that is large in the picture has them on the
+    // axis furthest from the way it is looked at, out of the view. Where a picture lies on it does not change.
+    std::uint8_t poles = 1;
+    friend bool operator==(const Cuts& one, const Cuts& other) noexcept {
+        return one.even == other.even && one.poles == other.poles && one.middle == other.middle && one.at == other.at;
+    }
+};
+// What a shape works in while it finds where it is cut: kept by who asks (in what it asks with), so that asking again
+// allocates nothing. One asking at a time.
+struct Cutting {
+    Cuts                                   cuts;
+    std::vector<std::pair<double, double>> about;  // of a round face, the stretches that are seen
+};
 // What a view asks of a shape that stands with its own middle at the origin, `size` times as large along each of its axes,
 // then turned. The eye and the bounds are from there.
 struct Asked {
@@ -50,6 +70,7 @@ struct Asked {
     std::vector<Bounding> bounds;          // none: all of the shape is wanted
     double                nearest = 1e-3;  // nearer to the eye than this nothing is drawn
     double                apart = 0.1;     // how far, in pixels, the mesh may be from the shape
+    mutable Cutting       cutting{};       // a shape's, while it is asked
 };
 // A shape's mesh for a view: a value, made once and never changed. Its corners are in the shape's own axes, before size and
 // turn, less `middle`: it is drawn at the shape's place · turn · size · `middle`. Two shapes alike seen alike are given one.
@@ -78,20 +99,6 @@ public:
 enum class Form : std::uint8_t { box, sphere, cylinder, sheet };
 [[nodiscard]] std::shared_ptr<const Shape> shape_of(Form form);
 
-// Where a form is cut, each list from 0 to 1. A box along its x, y and z; a sheet along its x and z (the first and the
-// third); round forms about their middle (the first), a sphere then from pole to pole (the second), a cylinder from its
-// top to its foot (the second) and its two ends from the middle out (the third).
-struct Cuts {
-    std::array<std::vector<double>, 3> at;
-    Vec3d middle;                      // what the mesh's corners are given from
-    bool  even = true;                 // not large in the picture: cut alike all over, one mesh for all that are seen from as far
-    // A sphere's poles: on its x (0), y (1) or z (2). The cuts crowd there; one that is large in the picture has them on the
-    // axis furthest from the way it is looked at, out of the view. Where a picture lies on it does not change.
-    std::uint8_t poles = 1;
-    friend bool operator==(const Cuts& one, const Cuts& other) noexcept {
-        return one.even == other.even && one.poles == other.poles && one.middle == other.middle && one.at == other.at;
-    }
-};
 [[nodiscard]] Cuts cuts_for(Form form, const Asked& asked);
 // The form's mesh cut there: positions less `middle`, normals, tangents and picture places, in clusters, each of one of
 // its faces (a box's +x −x +y −y +z −z; a cylinder's side, top and foot).

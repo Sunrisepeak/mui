@@ -48,10 +48,9 @@ mstudio::ReplayOwner replay_owner(const std::filesystem::path& app, const std::f
             }};
 }
 
-// The domains `mstudio open` opens.
-std::vector<Domain> domains() { return {animation(), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts()}; }
-
 }  // namespace
+
+std::vector<Domain> domains() { return {animation(), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts()}; }
 
 std::vector<plugin::cts::Provided> project_plugins() {
     std::vector<plugin::cts::Provided> out;

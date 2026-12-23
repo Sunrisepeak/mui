@@ -102,6 +102,9 @@ omui::Element areas_view(Studio& studio, const Window& window, bool main) {
     return whole ? area_view(studio, *whole, nullptr, main, true) : node_view(studio, window.root, main);
 }
 
+// How long a window may take to find its graphics device before it says that there is none (seconds).
+constexpr double device_awaited = 5;
+
 // The signals read again every quarter of a second (a timer that keeps no run from settling); while a service plugin
 // owes an answer, it is listened to every frame, and what it changed read as soon as it has given it.
 void follow(Studio& studio, omui::Runtime& runtime, double read = -1, bool owed = false) {
@@ -111,6 +114,7 @@ void follow(Studio& studio, omui::Runtime& runtime, double read = -1, bool owed 
     if (read < 0 || now - read >= 0.25 || (owed && !awaited)) {
         studio.refresh();
         read = now;
+        studio.on_cpu.set(now > device_awaited && !runtime.deterministic() && !runtime.on_device());
     }
     runtime.ambient_after(omui::seconds(awaited ? 1.0 / 120 : 0.25), [&studio, &runtime, read, awaited] { follow(studio, runtime, read, awaited); });
 }
@@ -187,6 +191,13 @@ omui::Element status_bar(Studio& studio) {
                       }),
                       omui::spacer(),
                       missed_of(studio),
+                      omui::dynamic([&studio] {
+                          std::vector<omui::Element> out;
+                          if (!studio.on_cpu.get()) return out;
+                          out.push_back(quiet_text("workbench.on_cpu", spoken("window.on_cpu")));
+                          out.push_back(omui::tooltip({.text = spoken("window.on_cpu_why")}));
+                          return out;
+                      }),
                       omui::when([&studio] { return !studio.followed.get().empty(); },
                                  [&studio] { return quiet_text("workbench.followed", omui::derive([&studio] { return studio.followed.get(); })); }),
                       omui::when([&studio] { return studio.unsaved.get().has_value(); },

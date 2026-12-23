@@ -246,6 +246,9 @@ public:
     // Whether what is not saved has stood a second, or cannot be saved: only then does the status bar say it (a write
     // takes a moment, and its coming and going is no news).
     omui::Signal<bool> unsaved_stands = omui::signal(false);
+    // Whether a live window draws on the CPU, some seconds after it opened: no graphics device was found, and the status bar
+    // says so.
+    omui::Signal<bool> on_cpu = omui::signal(false);
     // How this window follows a project shared elsewhere (`Following::link`), as the status bar says it ("" it follows none).
     omui::Signal<std::string> followed = omui::signal<std::string>("");
     // Who else is where (the design 2026-12-20, O2): every other participant's selection and every claim held, by

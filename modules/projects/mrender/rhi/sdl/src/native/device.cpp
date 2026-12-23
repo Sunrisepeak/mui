@@ -1029,8 +1029,11 @@ void choose_vulkan_drivers(const Options& options) {
     chosen = true;
     for (const char* variable : {"VK_LOADER_DRIVERS_SELECT", "VK_LOADER_DRIVERS_DISABLE", "VK_DRIVER_FILES", "VK_ICD_FILENAMES"})
         if (mcpplibs::os::env::get(variable)) return;
-    const VulkanDriverChoice choice = vulkan_driver_choice(display_vendors());
+    const std::vector<std::uint32_t> vendors = display_vendors();
+    const VulkanDriverChoice choice = vulkan_driver_choice(vendors);
     (void)SDL_setenv_unsafe(choice.variable.c_str(), choice.globs.c_str(), 1);
+    if (mcpplibs::os::env::get("VK_ADD_DRIVER_FILES") || !std::ranges::contains(vendors, std::uint32_t{0x10de})) return;
+    if (const auto linked = linked_driver()) (void)SDL_setenv_unsafe("VK_ADD_DRIVER_FILES", mcpplibs::os::fs::utf8(*linked).c_str(), 1);
 }
 
 Result<std::unique_ptr<Device>> create(const Options& options) {

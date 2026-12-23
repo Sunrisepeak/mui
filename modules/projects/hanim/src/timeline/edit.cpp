@@ -12,6 +12,7 @@ namespace {
 std::optional<EditFailure> fits(const Track& track, std::size_t index, const Clip& c, bool replacing) {
     if (c.length <= 0) return EditFailure{EditError::no_length, std::format("clip `{}` has no length", c.name)};
     if (c.at < 0) return EditFailure{EditError::before_start, std::format("clip `{}` starts before the timeline", c.name)};
+    if (c.in < 0) return EditFailure{EditError::before_source, std::format("clip `{}`: its `in` is before its source's start", c.name)};
     if (c.speed == 0) return EditFailure{EditError::no_speed, std::format("clip `{}` has a speed of 0", c.name)};
     if (index > 0 && track.clips[index - 1].end() > c.at)
         return EditFailure{EditError::overlap, std::format("clip `{}` would overlap `{}`", c.name, track.clips[index - 1].name)};
@@ -173,6 +174,13 @@ std::expected<Change, EditFailure> trim(const Timeline& timeline, std::size_t tr
     auto c = clip_of(timeline, track, index);
     if (!c) return std::unexpected(c.error());
     Clip t = **c;
+    // Where the source begins, on the timeline: the start stops there (played backwards, it is the latest start).
+    if (t.speed != 0 && std::isfinite(t.speed) && t.source_at(at) < 0) {
+        const Flicks stop = t.at + (t.speed == 1 ? -t.in : static_cast<Flicks>(t.speed > 0 ? std::ceil(static_cast<double>(-t.in) / t.speed) : std::floor(static_cast<double>(-t.in) / t.speed)));
+        length -= stop - at;
+        if (length <= 0) return std::unexpected(EditFailure{EditError::before_source, std::format("`{}` trimmed to end at {}: all of that is before its source's start", t.name, when(at + length + stop - at))});
+        at = stop;
+    }
     advance(t, at - t.at);
     t.at = at;
     t.length = length;

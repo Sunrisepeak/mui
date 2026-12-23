@@ -222,24 +222,31 @@ constexpr std::string_view evaluated_elsewhere = "code: the video command evalua
 // Whether a piece laid is a score — declared data, played here — and not a recording.
 bool is_score(std::string_view name) { return is_content(name) || is_module(name) || name.ends_with(".json"); }
 
-// A score heard alone: its first `until` samples, its intensity cued at the film's moments (`offset`: the film's sample its
-// own first falls on).
-std::expected<Heard, std::vector<mlibs::json::Problem>> score_alone(std::string_view text, std::string_view named, std::int32_t rate, std::int64_t until, std::int64_t offset,
-                                                                    std::span<const Intensity> intensity) {
+// A score heard alone: its samples from `begin` to `until`, its intensity cued at the film's moments (`offset`: the film's
+// sample its own first falls on). What is before `begin` is played and let go: a score is not sought.
+std::expected<Heard, std::vector<mlibs::json::Problem>> score_alone(std::string_view text, std::string_view named, std::int32_t rate, std::int64_t begin, std::int64_t until,
+                                                                    std::int64_t offset, std::span<const Intensity> intensity) {
     audio::Mixer mixer({.rate = rate, .queue = 1024});
     const auto music = audio::read_music(text, named);
     if (!music) return std::unexpected(music.error());
     auto sequencer = audio::Sequencer::attach(*music, mixer);
     if (!sequencer) return std::unexpected(std::move(sequencer.error()));
     (*sequencer)->start(0);
-    Heard heard{.rate = rate, .channels = 2, .samples = std::vector<float>(static_cast<std::size_t>(2 * std::max<std::int64_t>(0, until)), 0.0f)};
+    Heard heard{.rate = rate, .channels = 2, .samples = std::vector<float>(static_cast<std::size_t>(2 * std::max<std::int64_t>(0, until - begin)), 0.0f)};
+    std::vector<float> before;
     std::size_t next = 0;
     const auto cued = [&](std::size_t which) { return std::llround(intensity[which].at * rate) - offset; };
     for (std::int64_t done = 0; done < until;) {
         while (next < intensity.size() && cued(next) <= done) (*sequencer)->set_intensity(intensity[next++].value);
         std::int64_t upto = std::min(until, done + 4096);
         if (next < intensity.size()) upto = std::clamp<std::int64_t>(cued(next), done + 1, upto);
-        mixer.render(std::span(heard.samples).subspan(static_cast<std::size_t>(2 * done), static_cast<std::size_t>(2 * (upto - done))));
+        if (done < begin) {
+            upto = std::min(upto, begin);
+            before.assign(static_cast<std::size_t>(2 * (upto - done)), 0.0f);
+            mixer.render(before);
+        } else {
+            mixer.render(std::span(heard.samples).subspan(static_cast<std::size_t>(2 * (done - begin)), static_cast<std::size_t>(2 * (upto - done))));
+        }
         done = upto;
     }
     return heard;
@@ -356,8 +363,16 @@ std::expected<std::vector<float>, std::vector<mlibs::json::Problem>> soundtrack(
     }
     std::vector<Intensity> intensity = d.intensity;
     std::ranges::stable_sort(intensity, {}, &Intensity::at);
-    std::vector<Heard> laid;
+    // What of each is heard: its samples from `first` (past its own start and the film's) to `last` (no further than the
+    // film goes), of a piece that ends at `end`, where its fade out ends; `heard` begins with its sample `held_from`.
+    struct Part {
+        Heard        heard;
+        std::int64_t first = 0, last = 0, end = 0, held_from = 0;
+    };
+    std::vector<Part> laid;
     for (const Laid& one : d.laid) {
+        const std::int64_t from = std::llround(one.from * d.rate), at = std::llround(one.at * d.rate), to = one.to > 0 ? std::llround(one.to * d.rate) : 0;
+        const std::int64_t first = std::max({from, std::int64_t{0}, from - at}), film_ends = from + f.samples() - at;
         if (is_score(one.file)) {
             const std::string named = source_name("music", one.file);
             const auto text = data("music", one.file);
@@ -365,17 +380,21 @@ std::expected<std::vector<float>, std::vector<mlibs::json::Problem>> soundtrack(
                 problems.push_back(problem(named, std::format("the music laid: {}", text.error())));
                 continue;
             }
-            const std::int64_t from = std::llround(one.from * d.rate), at = std::llround(one.at * d.rate);
-            auto heard = score_alone(*text, named, d.rate, one.to > 0 ? std::llround(one.to * d.rate) : from + f.samples() - at, at - from, intensity);
+            const std::int64_t end = one.to > 0 ? to : film_ends, last = std::max(first, std::min(end, film_ends));
+            auto heard = score_alone(*text, named, d.rate, first, last, at - from, intensity);
             if (!heard) problems.insert(problems.end(), heard.error().begin(), heard.error().end());
-            else laid.push_back(std::move(*heard));
+            else laid.push_back({std::move(*heard), first, last, end, first});
             continue;
         }
         auto heard = read_recording(base / mcpplibs::os::fs::from_utf8(one.file), sound);
         if (heard && heard->rate != d.rate) heard = std::unexpected(std::format("{} samples a second, the film's sound {}: write it at that rate, or say `rate: {}`", heard->rate, d.rate, heard->rate));
         if (heard && heard->channels != 1 && heard->channels != 2) heard = std::unexpected(std::format("{} channels: one or two", heard->channels));
         if (!heard) problems.push_back(problem(one.file, std::format("the recording laid: {}", heard.error())));
-        else laid.push_back(std::move(*heard));
+        else {
+            const auto held = static_cast<std::int64_t>(heard->samples.size()) / heard->channels;
+            const std::int64_t end = one.to > 0 ? std::min(held, to) : held;
+            laid.push_back({std::move(*heard), first, std::min(end, film_ends), end, 0});
+        }
     }
     // Every cue on its sample.
     struct Play {
@@ -421,15 +440,14 @@ std::expected<std::vector<float>, std::vector<mlibs::json::Problem>> soundtrack(
     // too, so that nothing is cut off.
     for (std::size_t which = 0; which < laid.size(); ++which) {
         const Laid& one = d.laid[which];
-        const Heard& heard = laid[which];
-        const auto channels = static_cast<std::int64_t>(heard.channels), held = static_cast<std::int64_t>(heard.samples.size()) / channels;
-        const std::int64_t from = std::llround(one.from * d.rate), until = one.to > 0 ? std::min<std::int64_t>(held, std::llround(one.to * d.rate)) : held, at = std::llround(one.at * d.rate);
-        for (std::int64_t sample = from; sample < until; ++sample) {
+        const Part& part = laid[which];
+        const auto channels = static_cast<std::int64_t>(part.heard.channels);
+        const std::int64_t from = std::llround(one.from * d.rate), at = std::llround(one.at * d.rate);
+        for (std::int64_t sample = part.first; sample < part.last; ++sample) {
             const std::int64_t into = at + sample - from;
-            if (into >= total) break;
             const auto faded = [&](std::int64_t gone, double seconds) { return seconds > 0 ? static_cast<float>(std::min(1.0, static_cast<double>(gone) / (seconds * d.rate))) : 1.0f; };
-            const float level = one.gain * faded(sample - from, one.fade_in) * faded(until - 1 - sample, one.fade_out);
-            for (std::int64_t side = 0; side < 2; ++side) out[static_cast<std::size_t>(2 * into + side)] += level * heard.samples[static_cast<std::size_t>(sample * channels + std::min(side, channels - 1))];
+            const float level = one.gain * faded(sample - from, one.fade_in) * faded(part.end - 1 - sample, one.fade_out);
+            for (std::int64_t side = 0; side < 2; ++side) out[static_cast<std::size_t>(2 * into + side)] += level * part.heard.samples[static_cast<std::size_t>((sample - part.held_from) * channels + std::min(side, channels - 1))];
         }
     }
     if (!laid.empty()) held_under(out, d.rate, 0.84f);

@@ -160,6 +160,8 @@ struct Combination {
     std::vector<geom::Region> now, kept, filled, together;
     bool found = false;
     Outline outline;
+    std::uint64_t asked = 0;  // the asking (Held::asked) and …
+    double time = 0;          // … the moment `outline` was last seen to be what its parts make
 };
 
 // Where something named is: an object or a node of the world, or a place.
@@ -215,6 +217,15 @@ struct Held {
         std::vector<std::array<double, 6>> world;
     };
     std::vector<Shown> shown;  // by object: a frame whose outline was replaced borrows these
+    struct Stood {
+        std::uint64_t asked = 0;
+        double time = 0;
+        Place place;
+    };
+    // What is named by several is found once an asking and moment: a chain of relations costs its length, not two to
+    // it. An asking is one frame asked of the stage; the host's camera and playback are as they were all through it.
+    std::uint64_t asked = 0;
+    std::vector<Stood> stood;  // by object: where one that takes its place from others was last found to be
     std::size_t combined = 0;
 };
 
@@ -333,13 +344,19 @@ public:
         const Transform2D local = frame->geometry.parts.front().local;
         Place out{{local.tx, local.ty}, 1.0, true};
         if (!combining_.takings[object]) return out;
+        Held::Stood& stood = combining_.stood[object];
+        if (stood.asked == combining_.asked && stood.time == time) return stood.place;
+        const auto kept = [&](const Place& place) {
+            stood = {combining_.asked, time, place};
+            return place;
+        };
         const Taking& taking = *combining_.takings[object];
         const bool pinned = combining_.pinned[object];
         if (!taking.taken.node.empty()) {
             auto node = seen(taking.taken.node, time, pinned);
             if (!node) return std::unexpected(node.error());
             const auto [there, near] = *node;
-            return Place{{there.at.x + taking.taken.plus.x, there.at.y + taking.taken.plus.y}, taking.taken.size > 0 ? dm::exp(taking.taken.size * dm::log(near)) : 1.0, there.seen};
+            return kept({{there.at.x + taking.taken.plus.x, there.at.y + taking.taken.plus.y}, taking.taken.size > 0 ? dm::exp(taking.taken.size * dm::log(near)) : 1.0, there.seen});
         }
         for (std::size_t coordinate = 0; coordinate < 2; ++coordinate) {
             if (!taking.taken.takes(coordinate)) continue;
@@ -349,7 +366,7 @@ public:
             (coordinate == 0 ? out.at.x : out.at.y) = value + (coordinate == 0 ? taking.taken.plus.x : taking.taken.plus.y);
             out.seen = out.seen && there->seen;
         }
-        return out;
+        return kept(out);
     }
 
     // A stroke from one end to the other; nothing while an end is out of sight or both are one place.
@@ -541,12 +558,17 @@ public:
     // It is found on the outlines' own curves, so it is the same however near it is seen.
     std::expected<const Outline*, std::string> combined(std::size_t object, double time) {
         Combination& combination = *combining_.combinations[object];
+        if (combination.asked == combining_.asked && combination.time == time) return &combination.outline;
         const geom::Affine view = stage_.view(stage_.turned_back(time));
         std::size_t slot = 0;
         for (const auto& operand : combination.of)
             for (const std::size_t one : operand)
                 if (auto gathered = gather(one, time, object, view, combination.now[slot++]); !gathered) return std::unexpected(gathered.error());
-        if (combination.found && combination.now == combination.kept) return &combination.outline;
+        const auto seen_now = [&] {
+            combination.asked = combining_.asked, combination.time = time;
+            return &combination.outline;
+        };
+        if (combination.found && combination.now == combination.kept) return seen_now();
 
         const auto refused = [&](const std::string& why) { return std::unexpected(std::format("`{}`: {}", combination.id, why)); };
         slot = 0;
@@ -571,7 +593,7 @@ public:
         combination.kept.swap(combination.now);
         combination.found = true;
         ++combining_.combined;
-        return &combination.outline;
+        return seen_now();
     }
 
     // The frame of an object's track at a moment (the playback put there when it is not).
@@ -719,6 +741,7 @@ public:
     Held held;
     std::expected<EngineFrame, std::string> frame(const Stage& stage, Engine& engine, PlaybackRef playback, std::size_t object, double time, const Stage::Seek& seek,
                                                   std::optional<double>& at) override {
+        ++held.asked;
         Finder finder{held, engine, playback, stage, seek, at};
         return finder.frame(object, time);
     }
@@ -738,6 +761,8 @@ std::expected<std::shared_ptr<Linked>, Problems> made(const LinkContext& context
     held->traces.resize(objects.size());
     held->takings.resize(objects.size());
     held->shown.resize(objects.size());
+    held->stood.resize(objects.size());
+    held->asked = 1;  // the morphs are made in one
     Problems problems;
     const auto index_of = [&](const std::string& id) { return static_cast<std::size_t>(std::ranges::find(objects, id, &ObjectSpec::id) - objects.begin()); };
     // A name is an object's, or else a node's of the world (the reader has seen that it is one).

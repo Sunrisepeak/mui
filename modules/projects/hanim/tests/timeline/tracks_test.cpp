@@ -171,6 +171,31 @@ UTest cases{"timeline", [] {
         expect(!missing && missing.error().kind() == mlibs::error::Kind::not_found) << "no track 9: not found";
     };
 
+    "a clip starts within its source: an `in` before it is refused, and a trim to the left stops at the source's start"_test = [] {
+        const auto before = tl::read_timeline(R"({"$format": "timeline@1", "timeline": {"tracks": [{"name": "a", "kind": "audio", "clips": [{"name": "x", "source": "x.wav", "in": "-500ms", "length": "2s"}]}]}})",
+                                              "n.timeline.xdef.json");
+        expect(!before && before.error().front().message.contains("`in`")) << (before ? "accepted" : before.error().front().text());
+        auto t = tl::read_timeline(R"({"$format": "timeline@1", "timeline": {"tracks": [{"name": "a", "kind": "audio", "clips": [{"name": "x", "source": "x.wav", "at": "2s", "in": "500ms", "length": "2s"}]}]}})",
+                                   "c.timeline.xdef.json");
+        expect(fatal(t.has_value()));
+        constexpr auto second = mlibs::time::flicks_per_second;
+        const auto trimmed = tl::trim(*t, 0, 0, second, 3 * second);
+        expect(fatal(trimmed.has_value())) << (trimmed ? "" : trimmed.error().text());
+        const auto undo = tl::apply(*t, *trimmed);
+        expect(fatal(undo.has_value())) << (undo ? "" : undo.error().text());
+        const tl::Clip& clip = t->tracks[0].clips[0];
+        expect(clip.in == 0 && clip.at == second + second / 2 && clip.end() == 4 * second) << "stopped where the source starts, its end where it was asked: " << clip.in << " " << clip.at << " " << clip.length;
+        // All of it before the source's start: nothing to keep.
+        const auto nothing = tl::trim(*t, 0, 0, 0, second);
+        const auto applied = nothing ? tl::apply(*t, *nothing) : std::unexpected(nothing.error());
+        expect(!applied && t->tracks[0].clips[0].at == second + second / 2) << "not made";
+        // Nor put there by a step.
+        tl::Clip early{.name = "y", .source = "x.wav", .at = 8 * second, .length = second, .in = -second};
+        const auto put = tl::insert(*t, 0, early);
+        const auto inserted = put ? tl::apply(*t, *put) : std::unexpected(put.error());
+        expect(!inserted && inserted.error().text().contains("`in`")) << (inserted ? "accepted" : inserted.error().text());
+    };
+
     "what plays, a minute of frames into one reused list: the same answers on every platform (their hash)"_test = [] {
         auto t = tl::read_timeline(promo, "promo.timeline.xdef.json");
         if (!t) return;

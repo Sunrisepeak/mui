@@ -347,6 +347,7 @@ Edited edit_clip(Opened& opened, const std::string& stem, std::string_view kind,
         if (!length) return argument(length.error());
         starts = *at;
         change = tl::trim(t, track, clip, starts, *length);
+        if (change) starts = change->steps.front().clip.at;  // later than asked where its source begins later
     } else if (kind == "stretch") {
         const auto length = time_of(request, "length", t);
         if (!length) return argument(length.error());

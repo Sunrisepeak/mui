@@ -27,7 +27,7 @@ export interface Clip {
     source?: string;
     at?: Time;
     length: Time;
-    /** Where in its source it begins. */
+    /** Where in its source it begins (0 or later). */
     in?: Time;
     speed?: number;
     level?: number;

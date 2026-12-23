@@ -151,23 +151,16 @@ std::expected<Stage, Problems> Stage::of(const Document& document, std::span<con
         if (!spec.under.empty()) source.under = index_of(spec.under);
         if (!spec.on.empty()) {
             const std::size_t carrier = index_of(spec.on);
-            const double end = std::isfinite(plan.duration().count()) ? plan.duration().count() : 60;
             if (!out.cast.track_of[carrier]) {
-                source.carried = {document.objects[carrier].at};
+                source.stands = document.objects[carrier].at;
             } else {
-                // Where it is when each grain is born: between the first born and the last, and held beside them.
+                // Where it is when each grain is born is found as grains are drawn (`born_at`), and kept for as long as a
+                // grain born then can live: as many places as that, however long the program.
+                source.carrier = carrier;
                 const Emitter& emitter = source.spec.emitter;
-                const double first = emitter.count ? birth(emitter, 0).time : emitter.start;
-                const double last = emitter.count ? birth(emitter, emitter.count - 1).time : emitter.rate > 0 ? end : emitter.start;  // none counted: they never stop
-                const auto low = static_cast<std::size_t>(std::clamp(std::floor(first * source.rate) - 1, 0.0, end * source.rate));
-                const auto high = static_cast<std::size_t>(std::clamp(std::ceil(std::max(last, emitter.start) * source.rate) + 1, 0.0, end * source.rate + 1));
-                source.carried.assign(high + 1, document.objects[carrier].at);
-                for (std::size_t step = low; step <= high; ++step) {
-                    const double moment = static_cast<double>(step) / source.rate;
-                    const auto frame = out.frame(engine, playback, carrier, moment, seek, at);
-                    if (!frame) return std::unexpected(Problems{{where, frame.error()}});
-                    source.carried[step] = place_of(frame->geometry);
-                }
+                source.last_step = std::floor(plan.duration().count() * source.rate + 1);
+                const double longest = emitter.life + std::abs(emitter.life_spread);
+                source.carried.assign(static_cast<std::size_t>(std::ceil(longest * source.rate)) + 4, {-1, {}});
             }
         }
         out.sources_.push_back(std::move(source));
@@ -176,29 +169,48 @@ std::expected<Stage, Problems> Stage::of(const Document& document, std::span<con
     return out;
 }
 
-void Stage::draw(const Source& source, double time, mrender::DisplayList& list, std::vector<EmittedParticle>& seen) const {
+std::expected<Vec2, std::string> Stage::born_at(Engine& engine, PlaybackRef playback, const Source& source, double time, const Seek& seek, std::optional<double>& at) const {
+    const double place = std::clamp(time * source.rate, 0.0, source.last_step);
+    const auto before = static_cast<std::int64_t>(place);
+    std::array<Vec2, 2> ends;
+    for (std::int64_t side = 0; side < 2; ++side) {
+        const std::int64_t step = std::min(before + side, static_cast<std::int64_t>(std::min(source.last_step, 9e18)));
+        auto& kept = source.carried[static_cast<std::size_t>(step) % source.carried.size()];
+        if (kept.first != step) {
+            const auto found = frame(engine, playback, *source.carrier, static_cast<double>(step) / source.rate, seek, at);
+            if (!found) return std::unexpected(found.error());
+            kept = {step, place_of(found->geometry)};
+        }
+        ends[static_cast<std::size_t>(side)] = kept.second;
+    }
+    const double part = place - static_cast<double>(before);
+    return Vec2{ends[0].x + (ends[1].x - ends[0].x) * part, ends[0].y + (ends[1].y - ends[0].y) * part};
+}
+
+std::expected<void, std::string> Stage::draw(Engine& engine, PlaybackRef playback, const Source& source, double time, const Seek& seek, std::optional<double>& at,
+                                             mrender::DisplayList& list, std::vector<EmittedParticle>& seen) const {
     const Emitter& emitter = source.spec.emitter;
     const double left = source.spec.until ? std::clamp((*source.spec.until - time) / 0.5, 0.0, 1.0) : 1.0;
-    if (left <= 0) return;
+    if (left <= 0) return {};
     sample(emitter, time, seen);
-    if (seen.empty()) return;
+    if (seen.empty()) return {};
     if (source.spec.light) list.push_layer(1, mrender::BlendMode::plus);
     for (const EmittedParticle& one : seen) {
-        Vec2 at{one.at.x, one.at.y};
-        if (!source.carried.empty()) {
+        Vec2 offset = source.stands;
+        if (source.carrier) {
             // Born where its object was then.
-            const double place = std::clamp(birth(emitter, one.index).time * source.rate, 0.0, static_cast<double>(source.carried.size() - 1));
-            const auto before = static_cast<std::size_t>(place);
-            const Vec2 from = source.carried[before], to = source.carried[std::min(before + 1, source.carried.size() - 1)];
-            const double part = place - static_cast<double>(before);
-            at = {at.x + from.x + (to.x - from.x) * part, at.y + from.y + (to.y - from.y) * part};
+            const auto born = born_at(engine, playback, source, birth(emitter, one.index).time, seek, at);
+            if (!born) return std::unexpected(born.error());
+            offset = *born;
         }
+        const Vec2 placed{one.at.x + offset.x, one.at.y + offset.y};
         const auto size = static_cast<float>(one.size);
         if (!(size > 0) || !(one.color.a > 0)) continue;
-        const mlibs::geom::Point middle = point_of(at);
+        const mlibs::geom::Point middle = point_of(placed);
         list.fill_round_rect({middle.x - size / 2, middle.y - size / 2, size, size}, mlibs::geom::CornerRadii::all(size / 2), mrender::Paint::solid(mlibs::geom::Color{one.color.r, one.color.g, one.color.b, one.color.a * static_cast<float>(left)}));
     }
     if (source.spec.light) list.pop_layer();
+    return {};
 }
 
 std::size_t Stage::combined() const noexcept { return linked_ ? linked_->combined() : 0; }
@@ -249,17 +261,16 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
         if (moved) list.pop_transform();
         return done;
     };
-    const auto emitters = [&](std::optional<std::size_t> under) {
+    const auto emitters = [&](std::optional<std::size_t> under) -> std::expected<void, std::string> {
         for (const Stage::Source& source : stage.sources_)
             if (source.under == under) {
                 // One that begins once time turns back goes on, as an object a later step moves does.
                 const double moment = stage.rewinds() && source.spec.emitter.start >= stage.rewinds_.front().start ? time.count() : back;
                 mrender::DisplayList& list = into(std::nullopt);
-                (void)seen_through(list, source.spec.pinned, back, [&]() -> std::expected<void, std::string> {
-                    stage.draw(source, moment, list, seen_);
-                    return {};
-                });
+                const auto done = seen_through(list, source.spec.pinned, back, [&] { return stage.draw(engine, playback, source, moment, seek, at, list, seen_); });
+                if (!done) return done;
             }
+        return {};
     };
     // What objects drawn `inside` it are clipped to: the outlines of `of` together, as they stand on the stage now.
     const auto clip = [&](mrender::DisplayList& list, std::span<const std::size_t> of) -> std::expected<void, std::string> {
@@ -292,7 +303,7 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
         return {};
     };
     for (std::size_t index = 0; index < stage.cast.track_of.size(); ++index) {
-        emitters(index);
+        if (auto done = emitters(index); !done) return done;
         const double moment = stage.moment_of(index, time.count());
         if (!stage.cast.track_of[index] || !stage.cast.drawn(index) || !stage.cast.seen_at(index, seconds(moment))) continue;
         // What it is inside, and what that is inside, and so on: before its own frame, which these leave.
@@ -365,8 +376,7 @@ std::expected<void, std::string> Recorder::record(Engine& engine, PlaybackRef pl
                               .scale = std::abs(parts.front().local.sx) * std::sqrt(std::abs(static_cast<double>(view.a * view.d - view.b * view.c)))});
         }
     }
-    emitters(std::nullopt);
-    return {};
+    return emitters(std::nullopt);
 }
 
 }  // namespace hanim::document

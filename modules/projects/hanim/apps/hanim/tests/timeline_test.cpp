@@ -335,6 +335,13 @@ UTest cases{"hanim.timeline.tool", [] {
         expect(fatal(renamed.size() == 2));
         expect(renamed.back().kind == "move" && renamed.back().address == "promo/picture/fight" && renamed.back().value == R"("promo/picture/bout")")
             << renamed.back().kind << " " << renamed.back().address << " " << renamed.back().value;
+        // A start dragged to before its source's own stops there, and is told as where it is.
+        expect(fatal(edit(R"("edit":"set","track":"music","clip":"theme","property":"in","value":"1s")").error.empty()));
+        expect(fatal(edit(R"("edit":"move","track":"music","clip":"theme","at_seconds":2)").error.empty()));
+        const auto pulled = told(R"("edit":"trim","track":"music","clip":"theme","at_seconds":0,"end_seconds":7)");
+        const auto trimmed = now();
+        const auto& theme = trimmed.tracks[1].clips[0];
+        expect(theme.at == mlibs::time::from_seconds(1) && theme.in == 0 && theme.end() == mlibs::time::from_seconds(7) && !pulled.empty()) << theme.at << " " << theme.in << " " << theme.length;
     };
 
     "its pictures are drawn where the program that holds it draws them: asked with the timeline's text as the latest edit left it"_test = [] {

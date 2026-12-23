@@ -50,6 +50,7 @@ std::vector<std::string> check(const Timeline& timeline) {
             const std::string where = std::format("track `{}`, clip `{}`", track.name, c.name);
             if (c.length <= 0) out.push_back(where + ": no length");
             if (c.at < 0) out.push_back(where + ": starts before the timeline");
+            if (c.in < 0) out.push_back(where + ": `in` is before its source's start (0 or later)");
             if (c.speed == 0 || !std::isfinite(c.speed)) out.push_back(where + ": a speed of 0 (or not a number)");
             if (c.fade.in < 0 || c.fade.out < 0 || c.fade.in + c.fade.out > c.length) out.push_back(where + ": fades longer than the clip");
             if (i > 0 && c.at < track.clips[i - 1].end())

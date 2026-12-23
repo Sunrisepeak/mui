@@ -61,6 +61,7 @@ import std;
 import openas;
 import meng.agent.control;
 import mlibs.hash;
+import :acts;
 import :annotations;
 import :approvals;
 import :changes;
@@ -244,6 +245,10 @@ struct SessionOptions {
     // address moves its asker's pointer there. A host gives its sessions the same book, and writes a window's pointers
     // and focuses into it. None: the session keeps a book of its own.
     std::shared_ptr<Presence> presence;
+    // What each participant did (meng.agent:acts, D-434): a request that names a place, changes something, points,
+    // selects, claims, takes back or fails is an act of it, told before it runs and as it ends, where anyone is told.
+    // A host gives its sessions the same book. None: a book of the session's own, which the session follows.
+    std::shared_ptr<Acts> acts;
     // What brings a subject when an operation is asked that none here has (a plugin activated by the operations it
     // declares): the subjects it brought, among which the operation is looked for again. None: not found.
     std::function<std::vector<Subject*>(std::string_view operation)> wake;
@@ -310,6 +315,31 @@ public:
 
 private:
     void dispatch(std::string_view line, const Reply& reply);
+    // The act the request under way makes (meng.agent:acts), shared with what it writes through requests of the
+    // kernel's own and with what ends it later.
+    struct Doing {
+        std::shared_ptr<Acts>   book;
+        std::function<double()> clock;
+        Act                     act;
+        bool                    begun = false;
+        bool                    worth = false;  // it names a place or does something: an act also when it is done
+        bool                    fixed = false;  // its kind is the request's, whatever it changes (a point, an undo)
+        bool                    made = false;   // … else its kind has been read off its first change
+        [[nodiscard]] double now() const;
+        void begin();
+        void aim(std::string_view subject, std::string_view at);
+        // What kind a change makes it: its own kind, `type` where a text is written.
+        void changed(Subject* subject, std::string_view address, std::string_view property, std::string_view kind);
+        // What a write changed, with the request that takes it back and the batch it was published as (0: none yet).
+        void took(Subject& subject, const Answer::Noted& noted, std::uint64_t batch);
+        void end(std::string_view code, std::string_view text);
+    };
+    // The act `request` is, begun where the request alone says enough; none: it is none, or nobody is told.
+    [[nodiscard]] std::shared_ptr<Doing> act_of(const Request& request, std::string_view line) const;
+    // A subject's operation found: where it reaches and whether it only reads.
+    void aim_operation(Subject& subject, bool reads, const Request& request) const;
+    // The place a request of a subject's names in it ("": none).
+    [[nodiscard]] static std::string address_of(Subject& subject, const Request& request);
     // The subjects held, then those carried that no subject held is named as.
     [[nodiscard]] std::vector<Subject*> reachable() const;
     // The command that reaches a carried subject's operation; empty for a subject held.
@@ -338,6 +368,9 @@ private:
     std::shared_ptr<std::string> last_;  // the latest data record of this conversation, as it was sent
     bool                         reverting_ = false;  // sending an `undo`'s request: its batch takes another back
     std::string                  seal_;               // the request under way's signature, kept with its facts
+    std::shared_ptr<Doing>       doing_;              // the act under way, if the request is one
+    bool                         inner_ = false;      // sending a request for one under way: part of its act, none of its own
+    std::shared_ptr<void>        follows_;            // this session's following of the book of acts
     std::shared_ptr<Pending>     open_;               // the transaction under way, if one
     // The transaction under way where it is the asker's own.
     [[nodiscard]] std::shared_ptr<Pending> mine() const;

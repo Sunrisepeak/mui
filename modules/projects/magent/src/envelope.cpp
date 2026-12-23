@@ -111,6 +111,7 @@ void Answer::record(std::string_view kind, std::string_view members) {
     if (kind == "result") {
         finished_ = true;
         if (ended_) ended_(code_, text_);
+        if (closed_) closed_(code_, text_);
     }
 }
 

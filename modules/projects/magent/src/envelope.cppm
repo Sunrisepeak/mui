@@ -110,6 +110,9 @@ public:
     // Told once, when the answer ends — now, or at the later safe point a subject ends it at: the error's code
     // and text (empty: it was done). How the session puts what was asked on record whoever ends the answer.
     void ended(std::function<void(std::string_view code, std::string_view text)> told) { ended_ = std::move(told); }
+    // Told after it, the same way: the session's, for what the request was as a whole (its act, meng.agent:acts),
+    // whatever path ends it and whoever put what on record by `ended`.
+    void closed(std::function<void(std::string_view code, std::string_view text)> told) { closed_ = std::move(told); }
     [[nodiscard]] bool finished() const noexcept { return finished_; }
     // The error's code once it ended with one ("": done, or not ended yet).
     [[nodiscard]] std::string_view code() const noexcept { return code_; }
@@ -150,7 +153,7 @@ private:
     std::string otherwise_;
     std::string next_;
     std::string code_, text_;
-    std::function<void(std::string_view, std::string_view)> ended_;
+    std::function<void(std::string_view, std::string_view)> ended_, closed_;
     std::uint64_t fact_ = 0;
     std::shared_ptr<Noted> noted_ = std::make_shared<Noted>();
     bool        finished_ = false;

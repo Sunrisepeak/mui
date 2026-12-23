@@ -122,7 +122,7 @@ public:
             session = std::make_unique<agent::SubjectSession>(project_.studio().held(),
                                                               agent::SessionOptions{.access = rule.access, .actor = act.by, .facts = rule.facts, .changes = rule.changes,
                                                                                     .annotations = rule.annotations, .claims = rule.claims, .clock = rule.clock,
-                                                                                    .presence = rule.presence, .wake = runtime_.kernel_books().wake,
+                                                                                    .presence = rule.presence, .acts = rule.acts, .wake = runtime_.kernel_books().wake,
                                                                                     .approvals = rule.approvals, .levels = rule.levels,
                                                                                     .role_of = runtime_.kernel_books().role_of});
         }

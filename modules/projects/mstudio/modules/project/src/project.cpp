@@ -191,7 +191,7 @@ struct Project::Impl {
         if (workbench) held.push_back(workbench.get());
         if (plugins) std::ranges::copy(plugins->subjects(), std::back_inserter(held));
         return answer_plugin(plugin, request, std::move(held), workbench ? workbench->governance().facts : nullptr,
-                             workbench ? workbench->governance().presence : nullptr);
+                             workbench ? workbench->governance().presence : nullptr, workbench ? workbench->governance().acts : nullptr);
     }
 };
 

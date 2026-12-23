@@ -272,6 +272,7 @@ Workbench::Workbench(Layout project, PluginHost& plugins) : impl_(std::make_uniq
     impl_->layout = std::move(project);
     impl_->plugins = &plugins;
     impl_->governance.presence = std::make_shared<meng::agent::Presence>();
+    impl_->governance.acts = std::make_shared<meng::agent::Acts>();
     impl_->sources = std::make_unique<LayoutSources>([this]() -> Layout& { return impl_->layout; }, [this] { impl_->changed("sources"); });
     impl_->open_kinds();
     // A plugin enabled while an area shows an editor that opens what it waits for: activated at once.
@@ -303,6 +304,7 @@ std::map<std::string, std::vector<std::string>> Workbench::selections() const {
 }
 void Workbench::govern(Governance governance) {
     if (!governance.presence) governance.presence = impl_->governance.presence;
+    if (!governance.acts) governance.acts = impl_->governance.acts;
     impl_->governance = std::move(governance);
     // A plugin does no more than its author may: an agent's level bounds what the plugins it wrote run without asking
     // (observe: reading; propose and edit: reversible changes; open: everything declared); a person's, everything.

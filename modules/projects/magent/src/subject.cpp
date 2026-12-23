@@ -255,6 +255,10 @@ SubjectSession::SubjectSession(std::vector<Subject*> subjects, SessionOptions op
     if (!options_.changes) options_.changes = std::make_shared<Changes>();
     if (!options_.annotations) options_.annotations = std::make_shared<Annotations>();
     if (!options_.presence) options_.presence = std::make_shared<Presence>();
+    if (!options_.acts) {
+        options_.acts = std::make_shared<Acts>();
+        follows_ = options_.acts->on_act([](const Act&) {});  // its own: what `acts` answers from the first request
+    }
     last_ = options_.last;
 }
 
@@ -486,6 +490,16 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     if (const auto reasons = openas::read_reasons(request["intent"].text().value_or(""), request["because"].text().value_or("")); !reasons)
         return answer.fail(openas::error_code::invalid_argument, std::format("{} (openas §6.7)", reasons.error()), openas::exit_code::failed,
                            ways({way_out("the request again, its reasons one line each", R"({"op":"subjects"})")}));
+    // The act it is (meng.agent:acts), told before it runs and ended with its answer, now or later.
+    struct Under {
+        std::shared_ptr<Doing>& doing;
+        std::shared_ptr<Doing>  before;
+        ~Under() { doing = std::move(before); }
+    } const under{doing_, doing_};
+    if (!inner_) {
+        doing_ = act_of(request, line);
+        if (doing_) answer.closed([doing = doing_](std::string_view code, std::string_view text) { doing->end(code, text); });
+    }
     // While a trace is taken, each request a span named by its operation: where a session's time goes.
     const mlibs::trace::Span span(mlibs::trace::enabled() ? mlibs::trace::intern(request.op) : "request", "agent.request");
 
@@ -773,12 +787,14 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
             if (brought && !std::ranges::contains(subjects_, brought)) subjects_.push_back(brought);
         look();
     }
+    if (found) aim_operation(*subject, found->operation.effect == openas::Effect::read, request);
     // What is asked of a subject goes on record (norm 11): a failure with why, under the number its result carries.
     // The basis of the decision, when one was made: kept with what it decided.
     std::string basis;
     const auto fail = [&](openas::Effect effect, std::string_view code, const std::string& text, int exit_code, const std::string& next) {
         const std::uint64_t number = options_.facts->reserve();
         answer.fact(number);
+        if (doing_ && doing_->act.fact == 0) doing_->act.fact = number;
         answer.fail(code, text, exit_code, next);
         options_.facts->record({.id = number, .subject = subject ? std::string(subject->name()) : std::string(), .operation = request.op, .effect = effect, .actor = options_.actor,
                                 .outcome = std::string(code), .text = text, .request = std::string(line), .at = {}, .basis = basis, .seal = seal_});
@@ -984,12 +1000,13 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     const bool changes = found->operation.effect != openas::Effect::read;
     const std::uint64_t number = changes ? options_.facts->reserve() : 0;
     answer.fact(number);
+    if (doing_ && doing_->act.fact == 0) doing_->act.fact = number;
     // A write whose answer comes later is under way until then: what acts on this participant's writes waits for it.
     struct Way {
         bool ended = false, under = false;
     };
     const auto way = std::make_shared<Way>();
-    answer.ended([way, facts = options_.facts, changes, subject, book = options_.changes, annotations = options_.annotations, noted = answer.noted(), reverting = reverting_, pending = mine(),
+    answer.ended([way, facts = options_.facts, changes, subject, book = options_.changes, annotations = options_.annotations, noted = answer.noted(), reverting = reverting_, pending = mine(), doing = doing_,
                   fact = Fact{.id = number, .subject = std::string(subject->name()), .operation = decided.op, .effect = found->operation.effect, .actor = decided.actor, .outcome = {},
                               .text = {}, .request = std::string(line), .at = {}, .basis = basis, .seal = seal_}](std::string_view code, std::string_view text) mutable {
         // What it changed, by address: held back in a transaction under way, else published as one batch.
@@ -1007,7 +1024,9 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                 if (annotations) annotations->follow(batch);
                 const std::uint64_t published = book->publish(std::move(batch));
                 if (reverting) book->mark_reverting(published);
+                if (doing) doing->took(*subject, *noted, published);
             }
+            if (pending && doing) doing->took(*subject, *noted, 0);
         }
         if (!changes && code.empty()) return;
         fact.outcome = code.empty() ? std::string("done") : std::string(code);
@@ -1022,6 +1041,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     if (options_.access) options_.access->spend(request.op, let, options_.session.get());
     if (request["changes"].boolean().value_or(false)) answer.tell_changes();
     pointed_by(*subject, request);
+    if (doing_ && !inner_ && doing_->worth) doing_->begin();
     subject->operate(decided.op, decided, answer);
     if (!answer.finished() && !answer.deferred()) answer.result();
     if (changes && !way->ended) {
@@ -1044,14 +1064,19 @@ bool session_request(std::string_view op) noexcept {
     return design_request(op) || std::ranges::contains(own, op);
 }
 
-void SubjectSession::pointed_by(Subject& subject, const Request& request) {
-    // A person points where their editor says they do (`point`): their tools read for them what they are not looking at.
-    if (options_.actor.kind == openas::Kind::person) return;
+std::string SubjectSession::address_of(Subject& subject, const Request& request) {
     // The place a design's facet or write reaches, else the `node` or `at` the request names (a word, not a position).
     std::string address;
     if (design_request(request.op)) address = request["at"].text().value_or(request["of"].text().value_or(""));
     else if (const auto place = subject.design() ? subject.design()->place_of(request) : std::nullopt) address = place->address;
     if (address.empty()) address = request["node"].text().value_or(request["at"].text().value_or(""));
+    return address;
+}
+
+void SubjectSession::pointed_by(Subject& subject, const Request& request) {
+    // A person points where their editor says they do (`point`): their tools read for them what they are not looking at.
+    if (options_.actor.kind == openas::Kind::person) return;
+    const std::string address = address_of(subject, request);
     if (address.empty()) return;
     Pointed where{.target = {std::string(subject.name()), address}, .place = {}, .time = {}, .doing = request.op};
     if (const auto moment = request["time"].number()) where.time = *moment;
@@ -1370,6 +1395,7 @@ struct SubjectSession::Sequence {
 void SubjectSession::in_order(std::vector<std::string> lines, bool reverting, bool whole, Sent then) const {
     auto session = std::make_shared<SubjectSession>(*this);
     session->reverting_ = reverting;
+    session->inner_ = true;  // what it sends is part of the act under way
     Sequence::go(std::make_shared<Sequence>(Sequence{.session = std::move(session), .lines = std::move(lines), .then = std::move(then), .whole = whole, .next = 0, .done = 0, .said = {}}));
 }
 
@@ -1425,6 +1451,7 @@ void SubjectSession::end_transaction(Pending& pending, bool discard, Answer& ans
     const std::size_t count = pending.deltas.size();
     options_.annotations->follow(pending.deltas);
     const std::uint64_t batch = options_.changes->publish(std::move(pending.deltas));
+    if (doing_) doing_->act.batch = batch;
     answer.data(std::format(R"({{"committed":{},"batch":{}}})", count, batch));
     answer.result();
 }

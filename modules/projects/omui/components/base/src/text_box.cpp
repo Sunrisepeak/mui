@@ -159,6 +159,11 @@ void TextBox::restyle() { paragraph_dirty_ = true; }
 bool TextBox::set_prop(std::string_view k, const Value& v) {
     if (k == "bare") bare_ = v.as_bool();
     else if (k == "language") language_ = std::string(v.as_string()), paragraph_dirty_ = true;
+    else if (k == "mark_from" || k == "mark_to") {
+        std::int64_t& line = k == "mark_from" ? mark_from_ : mark_to_;
+        if (line == v.as_int()) return true;
+        line = v.as_int(), reveal_owed_ = true;
+    } else if (k == "mark_hue") mark_hue_ = v.as_int();
     else return TextBoxContract<TextBox>::set_prop(k, v);
     if (attached()) services().restyle(node()), services().invalidate_layout(node());
     return true;
@@ -167,6 +172,9 @@ bool TextBox::set_prop(std::string_view k, const Value& v) {
 Value TextBox::get_prop(std::string_view k) const {
     if (k == "bare") return Value(bare_);
     if (k == "language") return Value(language_);
+    if (k == "mark_from") return Value(mark_from_);
+    if (k == "mark_to") return Value(mark_to_);
+    if (k == "mark_hue") return Value(mark_hue_);
     return TextBoxContract<TextBox>::get_prop(k);
 }
 
@@ -297,15 +305,34 @@ void TextBox::paint(PaintContext& ctx) const {
         const std::string& t = paragraph_text_;
         std::size_t number = 1, label = 0;
         std::size_t seen = 0;
+        float marked_top = std::numeric_limits<float>::infinity(), marked_bottom = 0;
         for (const mlibs::text::Line& line : p.lines()) {
             for (; seen < line.begin && seen < t.size(); ++seen)
                 if (t[seen] == '\n') ++number;
+            if (const auto at = static_cast<std::int64_t>(number); at >= mark_from_ && at <= mark_to_)
+                marked_top = std::min(marked_top, line.top), marked_bottom = std::max(marked_bottom, line.top + line.height);
             if (line.begin != 0 && (line.begin > t.size() || t[line.begin - 1] != '\n')) continue;
             if (label >= numbers_.size()) numbers_.emplace_back(), numbers_.back().set_style("code");
             parts::Label& n = numbers_[label++];
             n.set_text(std::to_string(number));
             const Size ns = n.measure(ctx.services, th.color("text_disabled"));
             n.paint(ctx, {gutter.right() - 10 - ns.width, origin.y + line.top + (line.height - ns.height) / 2}, th.color("text_disabled"));
+        }
+        // The lines marked: tinted across, a bar by their numbers, in the colour of who marked them.
+        if (mark_from_ > 0 && marked_bottom > marked_top) {
+            const Color ink = mark_hue_ < 0 ? th.color("accent") : agent_ink(th, static_cast<std::size_t>(mark_hue_));
+            const Rect marked{gutter.x, origin.y + marked_top, ctx.content.right() - gutter.x, marked_bottom - marked_top};
+            ctx.part({.role = "mark", .id = "mark", .allocation = marked}, [&] {
+                Color tint = ink;
+                tint.a *= 0.14f;
+                ctx.list.fill_rect(marked, tint);
+                ctx.list.fill_rect({marked.x, marked.y, 3, marked.height}, ink);
+            });
+            // Scrolled to once laid out, a few lines about it in view.
+            if (std::exchange(reveal_owed_, false)) {
+                const float top = std::max(0.0f, marked.y - 3 * line_height_), bottom = std::min(ctx.size.height, marked.bottom() + 3 * line_height_);
+                ctx.services.after(seconds(0), [services = &ctx.services, node = ctx.node, part = Rect{0, top, ctx.size.width, bottom - top}] { services->scroll_into_view(node, part); });
+            }
         }
     }
 

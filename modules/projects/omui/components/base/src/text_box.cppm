@@ -83,6 +83,9 @@ private:
     bool                  focused_ = false;
     bool                  bare_ = false;
     std::string           language_;      // code, when set
+    // Code's lines marked (from 1; 0 none) and whose colour marks them; owed a scroll to them once laid out.
+    std::int64_t          mark_from_ = 0, mark_to_ = 0, mark_hue_ = -1;
+    mutable bool          reveal_owed_ = false;
     bool                  escaped_ = false;  // Escape was pressed: the next Tab leaves
     mutable std::vector<parts::Label> numbers_;  // a code field's line numbers
     bool                  caret_on_ = true;

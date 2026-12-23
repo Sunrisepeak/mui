@@ -193,28 +193,60 @@ omui::Element operations(Studio& studio, const Area& area) {
          })})});
 }
 
+// The designed domain's sources, one at a time: the one the area names, else the one the selected node is written in,
+// else the first. Changed — by anyone — the lines that are others are marked in that one's colour and scrolled to, for a
+// moment; so is the line a node is written on when the person selects it.
 omui::Element source(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;
     const std::string base = "source." + id_of(area_id);
-    return omui::column({.id = base, .min_height = 0, .padding = omui::Edges(8), .gap = 6, .grow = 1, .label = words("source.label")}, {omui::dynamic([&studio, area_id, of, base] {
+    // What was last shown, to tell where it is another now; the lines marked.
+    struct Shown {
+        std::string name, text, selected;
+        std::uint64_t seen = 0, marking = 0;
+        std::int64_t from = 0, to = 0, hue = -1;
+    };
+    auto shown = std::make_shared<Shown>();
+    auto unmarked = omui::signal<std::uint64_t>(0);
+    return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("source.label")}, {omui::column({.gap = 6}, {omui::dynamic([&studio, of, base, shown, unmarked] {
         (void)studio.state.get();
+        (void)unmarked.get();
+        const std::vector<std::string> selection = studio.selection.get();
         std::vector<omui::Element> out;
         const auto texts = studio.sources();
         if (texts.empty()) {
             out.push_back(say(words("source.none"), base + ".none"));
             return out;
         }
-        // Which: the one the area names (`of`: a source's name, or a document whose source it is), else the first.
-        auto chosen = texts.begin();
+        const std::string selected = selection.empty() ? std::string() : selection.front();
+        const std::optional<meng::agent::SourcePlace> place = selected.empty() ? std::nullopt : studio.place_of(selected);
+        // Which: `of` is a source's name, or a document whose source it is.
+        auto chosen = texts.end();
         for (auto each = texts.begin(); each != texts.end(); ++each)
             if (!of.empty() && (each->first == of || each->first.starts_with(of + "."))) chosen = each;
-        const std::string_view name = chosen->first;
+        if (chosen == texts.end() && place) chosen = texts.find(place->path);
+        if (chosen == texts.end()) chosen = texts.begin();
+        const std::string& name = chosen->first;
+        const auto mark = [&](std::size_t from, std::size_t to, std::int64_t hue) {
+            shown->from = static_cast<std::int64_t>(from), shown->to = static_cast<std::int64_t>(to), shown->hue = hue;
+            studio.after(4.0, [shown, unmarked, mine = ++shown->marking] {
+                if (shown->marking != mine) return;
+                shown->from = shown->to = 0;
+                unmarked.set(unmarked.peek() + 1);
+            });
+        };
+        if (shown->name == name && shown->text != chosen->second) {
+            const meng::agent::LineChange change = meng::agent::changed_lines(shown->text, chosen->second);
+            mark(change.line, change.line + static_cast<std::size_t>(std::ranges::count(change.after, '\n')), studio.hue_since(shown->seen));
+        } else if (place && place->path == name && (shown->selected != selected || shown->name != name)) {
+            mark(place->line, place->line, -1);
+        }
+        shown->name = name, shown->text = chosen->second, shown->selected = selected, shown->seen = studio.changes_seen();
         const auto language = name.ends_with(".ts") ? omui::CodeEditorLanguage::typescript : name.ends_with(".json") ? omui::CodeEditorLanguage::json : omui::CodeEditorLanguage::plain;
-        out.push_back(omui::text({.id = base + ".name", .text = std::string(name), .style = "label"}));
+        out.push_back(omui::text({.id = base + ".name", .text = name, .style = "label"}));
         // Read only: a source changes by the domain's operations (the source of truth's own history keeps them).
-        out.push_back(omui::code_editor({.id = base + ".text", .label = words("source.named", omui::Value{}.set("name", name)), .language = language, .readonly = true, .text = chosen->second, .grow = 1}));
+        out.push_back(omui::code_editor({.id = base + ".text", .label = words("source.named", omui::Value{}.set("name", name)), .language = language, .mark_from = shown->from, .mark_hue = shown->hue, .mark_to = shown->to, .readonly = true, .text = chosen->second}));
         return out;
-    })});
+    })})});
 }
 
 }  // namespace mstudio::editors

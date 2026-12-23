@@ -82,6 +82,14 @@ public:
     void share(const Governance& governance);
     // The designed domain's sources, by name, as their texts are now (none: it keeps none).
     [[nodiscard]] std::map<std::string, std::string> sources();
+    // Where the node at `address` of the designed domain is written in its sources (none: it cannot say).
+    [[nodiscard]] std::optional<meng::agent::SourcePlace> place_of(std::string_view address);
+    // The book of changes' place now (0: none kept), and the colour of who changed last after `seen`: a participant's, as
+    // their presence is drawn; -1 where it is the person, or no one.
+    [[nodiscard]] std::uint64_t changes_seen() const;
+    [[nodiscard]] std::int64_t hue_since(std::uint64_t seen);
+    // `run` after `wait` seconds on the window's clock; nothing where no window serves this studio.
+    void after(double wait, std::function<void()> run);
     // The designed subject the editors open: the first of the domains that is designed ("" none).
     [[nodiscard]] std::string domain() const;
     // The designed domain's state now (its structure and properties, meng.agent's `read_state`). Error: no domain here

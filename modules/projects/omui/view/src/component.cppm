@@ -438,6 +438,8 @@ public:
     }
     virtual void close_web(std::uint64_t page) { (void)page; }
     virtual void scroll_into_view(NodeId node) = 0;
+    // The same for one part of a node (in its coordinates): a line of a long text, a row of a list drawn whole.
+    virtual void scroll_into_view(NodeId node, const Rect& part) { (void)part, scroll_into_view(node); }
     // So that the node starts at the top of its view, as far as the view
     // scrolls (a document's anchor followed: its section read from the top).
     virtual void scroll_to_start(NodeId node) { scroll_into_view(node); }

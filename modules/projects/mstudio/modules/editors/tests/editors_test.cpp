@@ -280,6 +280,24 @@ static UTest cases{"mstudio.editors", [] {
         desk.headless.settle();
         expect(desk.bounds("source.outline.text").width > 0);
         expect(desk.studio->sources().contains("poster.json"));
+        // Changed, the line that is another is marked, for a moment (on the clock of the window that serves the studio).
+        desk.studio->serve(desk.headless.runtime());
+        const auto marked = [&] {
+            const omui::Value value = desk.headless.runtime().semantic_node(desk.node("source.outline.text")).value;
+            return value.get("marked") ? value.get("marked")->json() : std::string();
+        };
+        desk.headless.settle();
+        expect(marked().empty()) << "nothing changed yet: " << marked();
+        expect(desk.studio->ask(R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#3366ff"})").done);
+        desk.studio->refresh();
+        // (A frame or two: `settle` would wait out the mark's moment.)
+        desk.headless.step();
+        desk.headless.step();
+        expect(!marked().empty()) << "the line written";
+        desk.headless.step({}, desk.headless.runtime().now() + omui::seconds(4.5));
+        desk.headless.settle();
+        expect(marked().empty()) << "and then no more: " << marked();
+        desk.studio->unserve();
     };
 
     test("governed: the status bar's level, a request waiting answered from the participants, history reviewed, activity with its basis") = [] {

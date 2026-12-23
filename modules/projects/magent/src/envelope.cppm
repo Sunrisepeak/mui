@@ -32,6 +32,14 @@ export namespace meng::agent {
 
 class Answer;
 
+// Who sends a request on an asker's behalf, and how far: a plugin, answering somebody's request, asks another. What
+// is asked so is the asker's — their access, level, role, claims and approvals — and never above `most`, what the one
+// acting declared; on record both are named (AGENTS §2.5: delegation does not widen).
+struct Acting {
+    std::string    by;  // as openas writes an actor (`program:<plugin>`); empty: the asker itself
+    openas::Effect most = openas::Effect::read;
+};
+
 struct Request {
     std::string op;
     std::string re;      // its `re` as JSON text; empty: it gave none
@@ -47,6 +55,10 @@ struct Request {
     // on — and the subject returns; `what` names what would have run. A subject that also decides by an access of
     // its own asks this first: the stricter of the two wins. Empty: no access decides in the session.
     std::function<bool(openas::Effect effect, std::string_view what, Answer& answer)> may_run;
+    // A session that asks for this request's asker, on behalf of whom `as` names (nested further, the narrower bound
+    // holds). What it changes is this operation's: published with its own changes, one batch, taken back by one undo.
+    // Used while the operation is under way. Empty: no session answers this request.
+    std::function<std::shared_ptr<Session>(const Acting& as)> delegate;
     // The request's own members, to read its arguments (an absent one is a node that is false).
     [[nodiscard]] mlibs::json::Node operator[](std::string_view key) const { return document->root()[key]; }
 };

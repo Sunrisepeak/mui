@@ -25,4 +25,32 @@ static UTest cases{"sdk.teardown", [] {
         expect(eq(run(std::move(app), options), 0));
         expect(torn);
     };
+
+    "what the application opens is read before its setup and its view; where it is not there, the run ends with 1 and nothing is torn down"_test = [] {
+        RunOptions options;
+        options.headless = true;
+        options.frames = 1;
+        options.level = 0;
+        std::vector<std::string> order;
+        const auto app = [&](bool there) {
+            AppSpec spec;
+            spec.opens = [&order, there]() -> std::expected<void, std::string> {
+                order.push_back("opens");
+                if (!there) return std::unexpected(std::string("no such project"));
+                return {};
+            };
+            spec.setup = [&](Runtime&) { order.push_back("setup"); };
+            spec.view = [&] {
+                order.push_back("view");
+                return text({.text = "there"});
+            };
+            spec.teardown = [&](Runtime&) { order.push_back("teardown"); };
+            return spec;
+        };
+        expect(eq(run(app(true), options), 0));
+        expect(order == std::vector<std::string>{"opens", "setup", "view", "teardown"});
+        order.clear();
+        expect(eq(run(app(false), options), 1));
+        expect(order == std::vector<std::string>{"opens"});
+    };
 }};

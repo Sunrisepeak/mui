@@ -52,6 +52,43 @@ DesktopOptions offscreen(std::string app = "sdl3-test") {
 
 static UTest cases{"host.sdl3", [] {
 
+    "opened again, a window shows from the moment it is there what it showed as it closed; first, or at another size, its theme's ground"_test = [] {
+        DesktopOptions o = offscreen("sdl3-launch");
+        o.render_driver.clear();  // the window's own framebuffer, as an application's
+        o.launch_picture = temp_dir() / "launch" / "window.picture";
+        std::error_code error;
+        std::filesystem::remove(o.launch_picture, error);
+        const auto shown_at_once = [&](Size size) {
+            DesktopOptions again = o;
+            again.size = size;
+            Desktop window(again);
+            const auto opened = window.open();
+            expect(fatal(opened.has_value())) << (opened ? "" : opened.error().text());
+            expect(eq(window.frames_shown(), 0u));
+            auto pixels = window.window_pixels();
+            expect(fatal(pixels.has_value())) << (pixels ? "" : pixels.error().text());
+            return std::move(*pixels);
+        };
+        const auto ground = [](const mrender::raster::Surface& picture) {
+            return std::ranges::all_of(picture.pixels(), [&](const auto& pixel) { return pixel == picture.at(0, 0) && pixel.a == 255; });
+        };
+        expect(ground(shown_at_once(o.size))) << "nothing is kept yet";
+        std::optional<mrender::raster::Surface> last;
+        {
+            Desktop window(o);
+            expect(fatal(window.open().has_value()));
+            window.mount("main", column({.padding = 20}, {box({.id = "swatch", .width = 40, .height = 40, .background = "#dc2626"})}));
+            expect(window.step(false));
+            last = window.window_pixels().value();
+            window.main().close();
+            while (window.step(false)) {}
+        }
+        expect(std::filesystem::exists(o.launch_picture));
+        const auto again = shown_at_once(o.size);
+        expect(!ground(again) && again.width() == last->width() && std::ranges::equal(again.bytes(), last->bytes()));
+        expect(ground(shown_at_once({300, 160}))) << "another size";
+    };
+
     "the window shows the frame, presented only when it changes"_test = [] {
         Desktop d(offscreen());
         auto opened = d.open();

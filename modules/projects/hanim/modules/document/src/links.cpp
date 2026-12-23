@@ -10,6 +10,7 @@
 module hanim.document;
 
 import std;
+import mlibs.names;
 import mlibs.geom;
 import nlohmann.json;
 
@@ -1021,6 +1022,54 @@ void check_steps(const std::vector<ObjectSpec>& objects, const StepSpec& step, P
 
 // Once every object is read: what each names is there, none is found from itself, nothing moves what is taken; where the
 // first of each combination stands (its origin).
+// What is drawn only inside another's outline (`inside`): the objects its name stands for, an object each, and no ring of
+// them. An outline is asked of what has one: a graph, a line and a trace have no inside.
+void inside_of(Document& document, Problems& problems) {
+    const std::vector<ObjectSpec>& objects = document.objects;
+    document.insides.assign(objects.size(), {});
+    // What a name may be: each object's id, a split text's once.
+    std::vector<std::string_view> names;
+    for (const ObjectSpec& object : objects) {
+        const std::string_view name = std::string_view(object.id).substr(0, object.id.find('.'));
+        if (!std::ranges::contains(names, name)) names.push_back(name);
+    }
+    for (std::size_t index = 0; index < objects.size(); ++index) {
+        const ObjectSpec& object = objects[index];
+        if (object.inside.empty()) continue;
+        const std::string at = std::format("/objects/{}/inside", object.shape.written);
+        std::vector<std::size_t> found = objects_of(objects, object.inside);
+        if (found.empty()) {
+            const bool node = document.world && std::ranges::contains(document.world->nodes, object.inside, &NodeSpec::id);
+            problems.push_back({at, node ? std::format("`{}` is a node of the world: it has no outline on the plane (name an object of `objects`)", object.inside)
+                                         : std::format("no object `{}`: {}", object.inside, mlibs::names::nearest(object.inside, names))});
+            continue;
+        }
+        const ShapeKind kind = objects[found.front()].shape.kind;
+        if (kind == ShapeKind::graph || kind == ShapeKind::line || kind == ShapeKind::trace) {
+            problems.push_back({at, std::format("`{}` is {}: it has no inside (give an object with an outline)", object.inside,
+                                                kind == ShapeKind::graph ? "a graph" : kind == ShapeKind::line ? "a line" : "a trace")});
+            continue;
+        }
+        document.insides[index] = std::move(found);
+    }
+    // A ring of them would draw nothing inside itself: each object is walked out once.
+    std::vector<char> done(objects.size(), 0);
+    for (std::size_t start = 0; start < objects.size(); ++start) {
+        std::vector<std::size_t> way;
+        std::size_t now = start;
+        while (!done[now] && !document.insides[now].empty() && !std::ranges::contains(way, now)) way.push_back(now), now = document.insides[now].front();
+        if (const auto begins = std::ranges::find(way, now); begins != way.end()) {
+            std::string ring;
+            for (auto step = begins; step != way.end(); ++step) ring += objects[*step].id + " inside ";
+            problems.push_back({std::format("/objects/{}/inside", objects[now].shape.written),
+                                std::format("a ring: {}{}. Nothing is drawn inside itself: leave one of them without `inside`", ring, objects[now].id)});
+            document.insides.assign(objects.size(), {});
+            return;
+        }
+        for (const std::size_t one : way) done[one] = 1;
+    }
+}
+
 Problems check_links(Document& document) {
     std::vector<ObjectSpec>& objects = document.objects;
     Problems problems;
@@ -1107,6 +1156,7 @@ Problems check_links(Document& document) {
             }
         }
     }
+    inside_of(document, problems);
     for (std::size_t index = 0; index < document.emitters.size(); ++index)
         if (const std::size_t on = index_of(document.emitters[index].on); on < objects.size() && (objects[on].shape.kind == ShapeKind::line || objects[on].shape.kind == ShapeKind::trace))
             problems.push_back({std::format("/emitters/{}/on", index), "an emitter is carried by an object's place: a line and a trace have none (put it on an end, or on what is traced)"});
@@ -1177,6 +1227,7 @@ Problems check_links(Document& document) {
     };
     for (const ObjectSpec& object : objects) {
         for (const std::string& name : found_from(object)) hold(name);
+        if (!object.inside.empty()) hold(object.inside);
         if (object.shape.kind == ShapeKind::combine)
             for (const auto& name : object.shape.of)
                 for (const std::size_t one : objects_of(objects, name)) combined[one] = 1, kept[one] |= object.shape.keep;

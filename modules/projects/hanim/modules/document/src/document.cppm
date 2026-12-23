@@ -46,7 +46,19 @@ using Problems = std::vector<Problem>;
 [[nodiscard]] std::string_view typescript() noexcept;
 [[nodiscard]] std::string_view typescript_types() noexcept;  // its declarations, for a type checker and an editor
 
-enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine, line, trace };
+enum class ShapeKind : std::uint8_t { rect, circle, ellipse, polygon, star, path, formula, graph, combine, line, trace, picture };
+struct Document;
+// A picture an object shows: a file beside the document (a PNG, JPEG or WebP, or a moving WebP or PNG), or another
+// animation, drawn by the host at the size it is seen. It fills the object's box, centred, what sticks out cut off. At
+// the object's moment t it shows its own moment `start + speed × t` (`speed` 0 holds one), held at its ends unless it loops.
+struct PictureSpec {
+    std::string file;
+    std::shared_ptr<const Document> animation;
+    double start = 0, speed = 1;
+    bool loop = false;
+};
+// The moment of its own a picture shows at `time`, the picture `duration` long (infinite: it never ends).
+[[nodiscard]] double picture_moment(const PictureSpec& picture, double time, double duration) noexcept;
 // A graph's numbers along an axis: from, to, a tick every step.
 struct GraphRange {
     double from = -5, to = 5, step = 1;
@@ -68,6 +80,7 @@ struct GraphSpec {
 // a formula (LaTeX, set by mlibs.text's math in Latin Modern Math, its origin the
 // start of its baseline: a part a term, `shape.<address>`); a graph (axes or a
 // number plane and functions of x, hanim.math's: parts `shape.axes…`, `shape.function.<k>`);
+// a picture, about its middle as a rectangle is, filled with what its file or its animation shows (`PictureSpec`);
 // or what other objects' outlines make together (`combine`), its origin where the first of them stands as written —
 // `at` elsewhere sets it down there, the others staying where they are; a stroke between two places (`line`); or the way
 // an object has gone since a moment (`trace`). A line and a trace lie where what they are found from does.
@@ -80,6 +93,8 @@ struct TextSpec {
     double size = 48, weight = 600, spacing = 0;  // pixels an em; 100 … 900; pixels after each letter
     Split split = Split::none;
     Align align = Align::centre;                  // which part of a line stands at the object's origin
+    enum class Face : std::uint8_t { sans, mono };
+    Face face = Face::sans;                       // mono: every letter as wide as the others (mlibs.text's pack)
 };
 struct TextPiece {
     std::string path;     // SVG path data about its own middle
@@ -111,14 +126,15 @@ struct TraceSpec {
 };
 struct ShapeSpec {
     ShapeKind kind = ShapeKind::rect;
-    Vec2 size{};                // rect: width, height; ellipse: the two radii
-    double radius = 0;          // rect: corner; circle and star: outer
+    Vec2 size{};                // rect and picture: width, height; ellipse: the two radii
+    double radius = 0;          // rect and picture: corner; circle and star: outer
     double inner = 0;           // star: inner radius
     int count = 5;              // star: its points
     std::vector<Vec2> points;   // polygon
     std::string data;           // path: SVG path data (one contour or several); formula: its LaTeX
     double font_size = 48;      // formula: pixels an em
     GraphSpec graph;            // graph
+    PictureSpec picture;        // picture
     // combine: how, of which objects (two or more ids, `subtract` taking each later one from the first), whether those
     // are drawn too, and where the first of them stands as written.
     mlibs::geom::Combine how = mlibs::geom::Combine::unite;
@@ -153,9 +169,10 @@ struct ObjectSpec {
     Vec2 at{};                  // where its origin stands
     double rotation = 0;        // radians
     Vec2 scale{1, 1};
-    bool hidden = false;        // drawn only while animated (a morph's target)
+    bool hidden = false;        // drawn only from its first step's beginning to its last's end (a morph's target: never)
     bool pinned = false;        // the view does not move it (`view_to`): a caption, a frame
     double glow = 0, reach = 0;  // a lamp: how strongly its colour lights what the plane shows within `reach` pixels, and the air
+    std::string inside;         // drawn only where that object's outline is at the moment (a split text: its letters)
 };
 // Particles that are only seen (hanim's Emitter, in the stage's pixels: sizes, speeds, gravity), thrown from a place or
 // from an object as it moves. Those alive at a moment are found from that moment alone.
@@ -422,6 +439,8 @@ struct Document {
     // … and what that reader found, an object each (empty: nothing is found from any): held where it stands, for what is
     // found from it; not drawn itself, a combination standing for it or being hidden.
     std::vector<char> held, stood_for;
+    // … and of an `inside`, the objects whose outlines together it is drawn in (empty: all of it), an object each.
+    std::vector<std::vector<std::size_t>> insides;
 };
 // Where a place of the world is seen from the camera at a moment: in the stage's pixels; how far ahead of the eye; how far
 // ahead what the camera first looked at is (what a size is told against); whether it is in front at all.
@@ -511,7 +530,11 @@ struct Extensions {
     // The world, made in the engine once the plane's objects are.
     std::function<std::expected<World, Problems>(Engine& engine, const Document& document)> world;
     Links links;
+    bool pictures = false;  // the host draws pictures (Recorder::show); without it they are refused
 };
+// The paint that fills a picture's box `box` (about the object's origin) with an image of `width` × `height` pixels:
+// centred, as large as covers it, what sticks out cut by the box's outline.
+[[nodiscard]] mrender::Paint picture_paint(mrender::ImageRef image, int width, int height, Vec2 box);
 
 // A document made in an Engine: its objects (in the document's order), the world's object when it has one, and
 // the program — what stands still held where it is, the steps under their JSON pointers (hanim::labelled) — with
@@ -535,9 +558,15 @@ struct Cast {
     std::vector<std::optional<std::size_t>> track_of;
     std::vector<double> enters_at;
     std::vector<char> stood_for;  // not drawn itself: a combination it is part of stands for it
+    // Of a `hidden` one a step moves: from when its first step begins to when its last ends, when alone it is seen.
+    std::vector<std::pair<double, double>> seen_between;
     [[nodiscard]] static Cast of(const Document& document, std::span<const ObjectRef> refs, const PreparedProgram& plan);
     [[nodiscard]] bool on_stage(std::size_t index, seconds time) const noexcept { return time.count() >= enters_at[index]; }
     [[nodiscard]] bool drawn(std::size_t index) const noexcept { return !stood_for[index]; }
+    // Whether it is seen at a moment: on the stage, and a `hidden` one between its steps' beginning and end.
+    [[nodiscard]] bool seen_at(std::size_t index, seconds time) const noexcept {
+        return on_stage(index, time) && time.count() >= seen_between[index].first - 1e-9 && time.count() <= seen_between[index].second + 1e-9;
+    }
 };
 
 // What is of the stage and not of one object: the view of the plane, the emitters, and time turned back — each a function
@@ -598,6 +627,8 @@ private:
     std::vector<View> views_;
     std::vector<Rewind> rewinds_;
     std::vector<char> goes_on_;
+    std::vector<std::vector<std::size_t>> insides_;  // Document::insides
+    std::vector<char> unpainted_;                    // an object written with no paint: drawn once it has some
     std::vector<Source> sources_;
     // How each segment is filled where a colour is not all of it: from one fill to another (a morph's), or one throughout.
     struct Filled {
@@ -625,9 +656,15 @@ public:
     [[nodiscard]] std::span<const Shown> shown() const noexcept { return shown_; }
     [[nodiscard]] std::expected<void, std::string> record(Engine& engine, PlaybackRef playback, const Stage& stage, seconds time, const Stage::Seek& seek,
                                                           mrender::DisplayList& list);
+    // What fills object `object`'s outline from here on (a picture's image, `picture_paint`); a picture shown nothing
+    // is not filled. The same paint again changes nothing.
+    void show(std::size_t object, const mrender::Paint& paint);
 
 private:
-    std::map<std::size_t, vector_render::PreparedVector> bindings_;
+    // Each segment's binding, and whose it is.
+    std::map<std::size_t, std::pair<std::size_t, vector_render::PreparedVector>> bindings_;
+    std::map<std::size_t, mrender::Paint> shows_;
+    mrender::Path clip_;  // the outline an object is drawn inside, on the stage
     mrender::DisplayList recording_;
     std::vector<mlibs::geom::Affine> world_;
     std::vector<float> parameters_;

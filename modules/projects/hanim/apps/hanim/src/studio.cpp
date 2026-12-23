@@ -11,6 +11,8 @@ import mlibs.text.harfbuzz;
 import hanim.math;
 import hanim.scene;
 import mlibs.geom;
+import mlibs.image;
+import mcpplibs.os;
 import mrender.asset;
 import mrender.frame;
 import mrender.mesh.gpu;
@@ -44,7 +46,7 @@ std::expected<math::Typeset, std::string> typeset_of(const ObjectSpec& spec) {
     const auto font = formula_font();
     if (!font) return std::unexpected(font.error());
     auto made = math::typeset(spec.shape.data, *font,
-                              {.size = spec.shape.font_size, .origin = {0, 0}, .ink = spec.fill.value_or(Rgba{1, 1, 1, 1}), .outline = 0, .root = "shape"});
+                              {.size = spec.shape.font_size, .origin = {0, 0}, .ink = spec.fill.value_or(Rgba{0, 0, 0, 0}), .outline = 0, .root = "shape"});  // none: an outline to be `inside`
     if (!made) return std::unexpected(std::format("{}: {}", math::describe(made.error().code).text, made.error().where));
     return std::move(*made);
 }
@@ -450,6 +452,28 @@ struct Studio::Data {
     Recorder recorder;
     mrender::CpuRenderer renderer;
     mrender::DisplayList list;
+
+    // The pictures its objects show: a file's frames, or its animation opened, and what each shows now.
+    struct Picture {
+        std::size_t object = 0;
+        std::vector<mlibs::image::Image> frames;  // of a file: premultiplied
+        std::vector<double> ends;                 // … and the second each ends
+        std::optional<Studio> animation;
+        bool stands = false;                      // … in which nothing moves
+        double duration = 0;                      // of its own (infinite: it never ends)
+        std::optional<std::tuple<double, int, int, bool>> shown;  // which frame or moment, how large, and drawn sharp
+        mrender::ImageRef image;
+    };
+    std::vector<Picture> pictures;
+    mrender::ImageStore images;
+    // What a document's files decode to together, and what the animations in it keep drawn at once, at most (pixels, 4
+    // bytes each): beyond the second each is drawn smaller alike.
+    static constexpr double most_decoded = 64e6, most_drawn = 32e6;
+    [[nodiscard]] static std::expected<std::vector<Picture>, Problems> pictures_of(const Document& document);
+    [[nodiscard]] static bool stands(const Document& document);
+    [[nodiscard]] static std::expected<void, std::string> decoded(const std::filesystem::path& file, double room, Picture& picture);
+    // Each picture seen at `time`, a unit of the stage `scale` pixels, drawn at the size it is seen and given to the recorder.
+    [[nodiscard]] std::expected<void, Problems> show_pictures(seconds time, float scale, bool sharp);
 
     // The world: its scene, the object whose parts are its nodes, the camera's courses by their start.
     std::optional<WorldScene> stage;
@@ -1040,9 +1064,17 @@ const Extensions& extensions() {
         .formulas = formulas_of,
         .world = {},
         .links = hanim::document::links(),
+        .pictures = true,
     };
     return made;
 }
+
+namespace {
+std::string picture_name(const std::filesystem::path& file) {
+    const auto name = file.filename().u8string();
+    return {reinterpret_cast<const char*>(name.data()), name.size()};
+}
+}  // namespace
 
 Studio::Studio(std::unique_ptr<Data> data) noexcept : data_(std::move(data)) {}
 Studio::Studio(Studio&&) noexcept = default;
@@ -1151,6 +1183,8 @@ std::expected<Studio, Problems> Studio::open_once(const Document& document, std:
         }
         return std::unexpected(Problems{{where, failure.text()}});
     }
+    if (auto pictures = Data::pictures_of(document); pictures) data->pictures = std::move(*pictures);
+    else return std::unexpected(std::move(pictures.error()));
     data->plan = *prepared->value;
     const auto played = data->controller->play(data->call, data->plan);
     if (!data->admitted("animation.play", played) || !played->value)
@@ -1288,8 +1322,8 @@ std::expected<std::vector<ObjectState>, Problems> Studio::state(seconds time) {
             const FrameView& view = frame->geometry;
             if (!view.parts.empty()) {
                 const auto& local = view.parts[0].local;
-                state.drawn = d.on.cast.drawn(index);
-                state.outline = !state.drawn;
+                state.drawn = d.on.cast.drawn(index) && d.on.cast.seen_at(index, moment);
+                state.outline = !d.on.cast.drawn(index);
                 state.position = {local.tx, local.ty};
                 state.scale = {local.sx, local.sy};
                 state.rotation = local.rotate;
@@ -1308,6 +1342,13 @@ std::expected<std::vector<ObjectState>, Problems> Studio::state(seconds time) {
 }
 
 std::expected<std::vector<lottie::BakedPart>, Problems> Studio::baked(seconds time) {
+    if (!data_->pictures.empty())
+        return std::unexpected(Problems{{std::format("/objects/{}/shape/picture", data_->document.objects[data_->pictures.front().object].shape.written),
+                                         "Lottie export does not carry a picture: export the document without it (`document.render` makes its pictures)"}});
+    for (const ObjectSpec& object : data_->document.objects)
+        if (!object.inside.empty())
+            return std::unexpected(Problems{{std::format("/objects/{}/inside", object.shape.written),
+                                             "Lottie export does not carry `inside`: export the document without it (`document.render` draws it)"}});
     if (auto sought = data_->seek(time); !sought) return std::unexpected(sought.error());
     auto& d = *data_;
     std::vector<lottie::BakedPart> out;
@@ -1334,7 +1375,7 @@ std::expected<std::vector<lottie::BakedPart>, Problems> Studio::baked(seconds ti
                            .stroke = source.stroke,
                            .fill_rule = source.fill_rule,
                            .contours = {},
-                           .drawn = d.on_stage(index, moment)});
+                           .drawn = d.on.cast.seen_at(index, moment)});
         }
         for (const MorphContourInfo& contour : view.contours) {
             const auto cubics = view.cubics.subspan(contour.first_cubic, contour.cubic_count);
@@ -1347,7 +1388,165 @@ std::expected<std::vector<lottie::BakedPart>, Problems> Studio::baked(seconds ti
     return out;
 }
 
+std::expected<std::vector<Studio::Data::Picture>, Problems> Studio::Data::pictures_of(const Document& document) {
+    std::vector<Picture> out;
+    Problems problems;
+    double room = most_decoded;
+    for (std::size_t index = 0; index < document.objects.size(); ++index) {
+        const ObjectSpec& object = document.objects[index];
+        if (object.shape.kind != ShapeKind::picture) continue;
+        const std::string where = std::format("/objects/{}/shape/picture", object.shape.written);
+        Picture made{.object = index};
+        if (const auto& within = object.shape.picture.animation) {
+            Document own = *within;
+            own.directory = document.directory;
+            auto opened = Studio::open(own);
+            if (!opened) {
+                for (Problem& one : opened.error()) problems.push_back({where + "/animation" + one.where, std::move(one.text)});
+                continue;
+            }
+            made.duration = opened->duration().count();
+            made.stands = stands(own);
+            made.animation.emplace(std::move(*opened));
+        } else if (auto read = decoded(document.directory / mcpplibs::os::fs::from_utf8(object.shape.picture.file), room, made); !read) {
+            problems.push_back({where + "/file", read.error()});
+            continue;
+        } else {
+            for (const mlibs::image::Image& frame : made.frames) room -= static_cast<double>(frame.width) * frame.height;
+        }
+        out.push_back(std::move(made));
+    }
+    if (!problems.empty()) return std::unexpected(std::move(problems));
+    return out;
+}
+
+bool Studio::Data::stands(const Document& document) {
+    const auto waits = [](this const auto& self, const StepSpec& step) -> bool {
+        const StepKind kind = step.kind;
+        return (kind == StepKind::sequence || kind == StepKind::parallel || kind == StepKind::stagger || kind == StepKind::loop || kind == StepKind::wait || kind == StepKind::marker) &&
+               std::ranges::all_of(step.items, self);
+    };
+    return !document.world && document.emitters.empty() && document.look.grain == 0 && waits(document.program) &&
+           std::ranges::none_of(document.objects, [](const ObjectSpec& object) { return object.shape.kind == ShapeKind::picture && object.shape.picture.speed != 0; });
+}
+
+std::expected<void, std::string> Studio::Data::decoded(const std::filesystem::path& file, double room, Picture& picture) {
+    const auto bytes = mcpplibs::os::fs::read(file);
+    if (!bytes) return std::unexpected(std::format("`{}` cannot be read: a picture's file is beside the document", picture_name(file)));
+    const std::string_view head = *bytes;
+    const std::span data{reinterpret_cast<const std::uint8_t*>(bytes->data()), bytes->size()};
+    std::expected<mlibs::image::Animation, std::string> read = std::unexpected(std::string("not a PNG, JPEG or WebP picture"));
+    if (head.starts_with("\x89PNG")) {
+        read = mlibs::image::decode_apng(data);
+    } else if (head.size() >= 12 && head.starts_with("RIFF") && head.substr(8, 4) == "WEBP") {
+        read = mlibs::image::decode_animated_webp(data);
+    } else if (head.starts_with("\xff\xd8\xff")) {
+        if (auto still = mlibs::image::decode_jpeg(data)) {
+            read = mlibs::image::Animation{.width = still->width, .height = still->height, .frames = {}};
+            read->frames.push_back({.image = std::move(*still)});
+        } else {
+            read = std::unexpected(still.error());
+        }
+    }
+    if (!read) return std::unexpected(std::format("`{}`: {}", picture_name(file), read.error()));
+    const double pixels = static_cast<double>(read->width) * read->height * static_cast<double>(read->frames.size());
+    if (read->frames.empty() || pixels > room)
+        return std::unexpected(std::format("`{}`: its frames are {:.0f} megapixels together, and a document's files are {:.0f} at most: make it smaller or shorter, or show the `animation` it was made from",
+                                           picture_name(file), pixels / 1e6, most_decoded / 1e6));
+    double end = 0;
+    for (mlibs::image::AnimationFrame& frame : read->frames) {
+        mlibs::image::premultiply(frame.image);
+        end += frame.delay_ms / 1000.0;
+        picture.ends.push_back(end);
+        picture.frames.push_back(std::move(frame.image));
+    }
+    picture.duration = picture.frames.size() > 1 ? end : 0;
+    return {};
+}
+
+std::expected<void, Problems> Studio::Data::show_pictures(seconds time, float scale, bool sharp) {
+    if (pictures.empty()) return {};
+    // Which of them are seen, what of its own each shows, and how large it is seen.
+    struct Seen {
+        Picture* picture = nullptr;
+        double own = 0;               // a moment of an animation; a file's frame
+        double width = 0, height = 0; // pixels of the box as it is seen
+    };
+    std::vector<Seen> seen;
+    std::optional<double> at;
+    double whole = 0;
+    for (Picture& picture : pictures) {
+        const std::size_t index = picture.object;
+        const seconds moment = moment_of(index, time);
+        if (!on.cast.track_of[index] || !on.cast.drawn(index) || !on.cast.seen_at(index, moment)) continue;
+        const auto frame = frame_of(index, time, at);
+        if (!frame) return std::unexpected(frame.error());
+        if (frame->geometry.parts.empty() || hanim::document::seen_of(frame->geometry) <= 0) continue;
+        const ObjectSpec& object = document.objects[index];
+        const auto view = object.pinned ? mlibs::geom::Affine{} : on.view(on.turned_back(time.count()));
+        const double zoom = std::sqrt(std::abs(static_cast<double>(view.a * view.d - view.b * view.c))) * scale;
+        const auto& local = frame->geometry.parts.front().local;
+        Seen one{.picture = &picture, .width = object.shape.size.x * std::abs(local.sx) * zoom, .height = object.shape.size.y * std::abs(local.sy) * zoom};
+        if (!(one.width > 0 && one.height > 0)) continue;
+        one.own = picture.stands ? 0 : picture_moment(object.shape.picture, moment.count(), picture.duration);
+        if (!picture.animation) {
+            const auto after = std::ranges::upper_bound(picture.ends, one.own);
+            one.own = static_cast<double>(std::min<std::ptrdiff_t>(after - picture.ends.begin(), std::ssize(picture.ends) - 1));
+        }
+        if (picture.animation) whole += std::min(one.width, 4096.0) * std::min(one.height, 4096.0);
+        seen.push_back(one);
+    }
+    const double smaller = whole > most_drawn ? std::sqrt(most_drawn / whole) : 1.0;
+    for (const Seen& one : seen) {
+        Picture& picture = *one.picture;
+        const ObjectSpec& object = document.objects[picture.object];
+        const double across = one.width * smaller, down = one.height * smaller;
+        std::shared_ptr<mrender::raster::Surface> made;
+        std::tuple<double, int, int, bool> key{one.own, 0, 0, false};
+        if (picture.animation) {
+            // As large as covers the box as it is seen: drawn once a pixel, not scaled after.
+            const Document& own = picture.animation->document();
+            const double fit = std::min(std::max(across / own.width, down / own.height), 4096.0 / std::max(own.width, own.height));
+            const int width = std::max(1, static_cast<int>(std::ceil(own.width * fit - 1e-6))), height = std::max(1, static_cast<int>(std::ceil(own.height * fit - 1e-6)));
+            key = {one.own, width, height, sharp};
+            if (picture.shown != key) {
+                made = std::make_shared<mrender::raster::Surface>(width, height);
+                // Sharp when the picture it is in is: one look at its moment.
+                if (auto drawn = picture.animation->render(seconds(one.own), *made, {.scale = static_cast<float>(fit), .sharp = sharp}); !drawn) {
+                    for (Problem& problem : drawn.error()) problem.where = std::format("/objects/{}/shape/picture/animation{}", object.shape.written, problem.where);
+                    return drawn;
+                }
+            }
+        } else {
+            // Halved while it is more than twice what is seen, so that sampling it does not alias.
+            const mlibs::image::Image& frame = picture.frames[static_cast<std::size_t>(one.own)];
+            const double fit = std::max(across / frame.width, down / frame.height);
+            const int longest = std::max(1, static_cast<int>(std::ceil(std::max(frame.width, frame.height) * std::min(1.0, 2 * fit))));
+            key = {one.own, longest, 0, false};
+            if (picture.shown != key) {
+                const mlibs::image::Image halved = longest < std::max(frame.width, frame.height) ? mlibs::image::reduced(mlibs::image::view(frame), longest) : mlibs::image::Image{};
+                const mlibs::image::Image& from = halved.empty() ? frame : halved;
+                made = std::make_shared<mrender::raster::Surface>(from.width, from.height);
+                for (int y = 0; y < from.height; ++y) std::memcpy(made->row(y), from.row(y).data(), from.row(y).size());
+            }
+        }
+        if (made) {
+            if (!images.update(picture.image, made)) {
+                images.remove(picture.image);
+                picture.image = images.add(std::move(made));
+            }
+            picture.shown = key;
+        }
+        const mrender::raster::Surface* kept = images.get(picture.image);
+        recorder.show(picture.object, picture_paint(picture.image, kept->width(), kept->height(), object.shape.size));
+    }
+    return {};
+}
+
 std::expected<const mrender::DisplayList*, Problems> Studio::display(seconds time) {
+    if (!data_->pictures.empty())
+        return std::unexpected(Problems{{std::format("/objects/{}/shape/picture", data_->document.objects[data_->pictures.front().object].shape.written),
+                                         "a picture is drawn as pixels: this document's vectors are not the whole of it (take its picture: `document.render`, without `svg`)"}});
     if (auto recorded = data_->record(time); !recorded) return std::unexpected(std::move(recorded.error()));
     return &data_->list;
 }
@@ -1611,7 +1810,7 @@ std::expected<void, Problems> Studio::Data::expose(seconds time, int width, int 
     // are seen, so that they spread as light does.
     const auto glows = [](const ObjectSpec& object) { return object.glow > 0 && (object.shape.kind == ShapeKind::line || object.shape.kind == ShapeKind::trace); };
     const bool glowing = std::ranges::any_of(document.objects, glows);
-    const auto report = renderer.render(list, plane, {}, {.scale = scale, .object_ids = glowing, .background = mlibs::geom::Color{0, 0, 0, 0}});
+    const auto report = renderer.render(list, plane, {.images = &images}, {.scale = scale, .object_ids = glowing, .background = mlibs::geom::Color{0, 0, 0, 0}});
     if (report.invalid_paints || report.effects_skipped) return std::unexpected(Problems{{"", "the renderer skipped part of the frame"}});
     // The plane's lamps where they are now, in the colour they have now: one that is not on the stage gives nothing.
     struct Near {
@@ -1717,6 +1916,8 @@ std::expected<double, Problems> Studio::farthest(seconds from, seconds to, int w
 
 std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surface& surface, const Drawing& drawing) {
     data_->shown_at = time.count();
+    // Pictures first, once a frame: what moves them is exposed instant by instant, what they show is the frame's moment.
+    if (auto shown = data_->show_pictures(time, drawing.scale, drawing.sharp); !shown) return shown;
     // Developed: the instants the film is exposed to, added as light; then what of it spreads, and the display's curve.
     if (data_->developed() && !drawing.objects) {
         Data& d = *data_;
@@ -1788,7 +1989,7 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
     const mlibs::geom::Color behind{background.r, background.g, background.b, background.a};
     if (!d.stage) {
         d.composed_last = false;
-        const auto report = d.renderer.render(*list, surface, {}, {.scale = drawing.scale, .object_ids = drawing.objects, .background = behind});
+        const auto report = d.renderer.render(*list, surface, {.images = &d.images}, {.scale = drawing.scale, .object_ids = drawing.objects, .background = behind});
         if (report.invalid_paints || report.effects_skipped)
             return std::unexpected(Problems{{"", "the renderer skipped part of the frame"}});
         return {};
@@ -1816,7 +2017,7 @@ std::expected<void, Problems> Studio::render(seconds time, mrender::raster::Surf
     mrender::mesh::objects(d.targets, d.world_objects);
     d.world_picture = {.rgba = d.targets.colour, .width = width, .height = height, .objects = d.world_objects};
     const std::array layers{mrender::FrameLayer{.name = "world", .picture = &d.world_picture},
-                            mrender::FrameLayer{.name = "plane", .list = list, .scale = drawing.scale, .object_ids = drawing.objects}};
+                            mrender::FrameLayer{.name = "plane", .list = list, .resources = {.images = &d.images}, .scale = drawing.scale, .object_ids = drawing.objects}};
     d.composed.render(layers, surface, {.background = behind});
     d.composed_last = true;
     return {};

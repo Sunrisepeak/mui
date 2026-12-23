@@ -250,7 +250,7 @@ film({ cut: [{ animation: title }, { work: "making/bench.timeline.xdef.json", st
 | P7 | 粗剪与剪辑的求值；影片的来源按名字登记 | `hanim.timeline`、`meng.video`、Meng Studio | P6 | 完成 |
 | P8 | 时间线编辑器（§7.2）；主体 `timeline` 补齐后期用到的编辑，地址不随前面的片段变动 | Meng Studio、hanim | P7 | 完成 |
 | P10 | 主体 `work`：记录的大纲、属性、时间，粗剪，逐个动作的改写，剪辑的预览与出片 | Meng Studio | P7 | 完成 |
-| P11 | 声音：片段按放置处发声；每种动作可以带一个提示音 | `meng.video`、`omui.view`、Meng Studio | P7 | 片段完成；提示音测试中 |
+| P11 | 声音：片段按放置处发声；每种动作可以带一个提示音 | `meng.video`、`omui.view`、Meng Studio | P7 | 完成 |
 | P9 | One Dot 的幕后片用它做 | 作品 | P7 | 未开始 |
 
 ## 9. 验收

@@ -84,6 +84,9 @@ struct Read {
     std::vector<Changed>     changes;  // in order
     std::map<std::string, std::pair<std::size_t, double>> last;  // each participant's last act: its step, its second
     std::string              problem;  // why it does not read ("": it does)
+    std::size_t              steps = 0;
+    // A session in which nothing has been done: not one to list (one that ends so takes its file away itself).
+    [[nodiscard]] bool idle() const { return record && problem.empty() && steps == 0; }
     [[nodiscard]] std::size_t count_of(std::string_view actor) const {
         return static_cast<std::size_t>(std::ranges::count(acts, actor, &Done::actor));
     }
@@ -147,6 +150,7 @@ Read read_record(const Found& found) {
     const auto read = agent::read_requests(text, utf8(found.file.filename()));
     if (!read) return out.problem = read.error(), out;
     out.began = read->began;
+    out.steps = read->requests.size();
     for (const agent::Requested& step : read->requests) {
         out.length = step.at;
         const std::size_t place = static_cast<std::size_t>(&step - read->requests.data());

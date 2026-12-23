@@ -6,7 +6,7 @@
 // `copies` may be a fraction: the last copy is drawn at that fraction of its opacity, so a count that animates grows
 // by copies fading in rather than appearing; `offset` moves every copy along the steps (copy k is at step k + offset),
 // so an offset that animates carries the whole row along. A function of its numbers: any time, any order, the same
-// bits (the powers are mlibs.math's det).
+// bits (the powers are mlibs.math's det). `most_copies` at most are made: a count comes from a file or a key.
 export module hanim.core:repeater;
 
 import std;
@@ -14,6 +14,8 @@ import :math;
 import :value;
 
 export namespace hanim {
+
+inline constexpr double most_copies = 10'000;
 
 struct Repeater {
     double copies = 3;
@@ -39,10 +41,11 @@ struct RepeatedCopy {
 [[nodiscard]] inline std::vector<RepeatedCopy> repeat(const Repeater& repeater) {
     std::vector<RepeatedCopy> out;
     if (!std::isfinite(repeater.copies) || !std::isfinite(repeater.offset) || repeater.copies <= 0) return out;
-    const auto whole = static_cast<std::size_t>(std::ceil(repeater.copies));
+    const double copies = std::min(repeater.copies, most_copies);
+    const auto whole = static_cast<std::size_t>(std::ceil(copies));
     const double divisor = whole > 1 ? static_cast<double>(whole - 1) : 1.0;
     for (std::size_t i = 0; i < whole; ++i) {
-        const double presence = std::clamp(repeater.copies - static_cast<double>(i), 0.0, 1.0);
+        const double presence = std::clamp(copies - static_cast<double>(i), 0.0, 1.0);
         const double k = static_cast<double>(i) + repeater.offset;
         RepeatedCopy c;
         c.index = i;

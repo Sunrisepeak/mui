@@ -197,6 +197,38 @@ struct Attended {
 }  // namespace
 
 UTest cases{"mstudio.project.works", [] {
+    "a session in which nothing was done is no work: none is left when it ends, and one left by a process that fell over is not listed"_test = [] {
+        const Worked work = worked("works-idle");
+        const auto records = [&] {
+            std::size_t count = 0;
+            for (const auto& entry : fs::directory_iterator(work.directory / ".mstudio" / "work")) count += utf8(entry.path().filename()).ends_with(".requests.jsonl");
+            return count;
+        };
+        {
+            // A window opened and closed again.
+            auto opened = mstudio::Project::open({.directory = work.directory, .domains = {mstudio::animation()}});
+            expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+            omui::Headless headless{omui::HeadlessOptions{}};
+            (*opened)->attach(headless.runtime());
+            headless.settle();
+            (*opened)->detach(headless.runtime());
+        }
+        expect(records() == 1u) << records();
+        // What one that fell over left: the header alone.
+        expect(fatal(mcpplibs::os::fs::write_atomic(work.directory / ".mstudio" / "work" / "2000-01-01T00-00-00Z.requests.jsonl",
+                                                    R"({"$format":"requests@1","work":{"began":"2000-01-01T00:00:00Z","files":{}}})"
+                                                    "\n")
+                         .has_value()));
+        const auto stand = std::make_shared<Stand>();
+        Opened open = reopened(work.directory, stand);
+        const auto list = open.studio().ask(R"({"op":"work.list"})");
+        expect(fatal(list.done)) << list.text;
+        expect(list.data.contains(work.record) && !list.data.contains("2000-01-01T00-00-00Z")) << list.data;
+        const auto tree = open.studio().ask(R"({"op":"tree","subject":"work","depth":1})");
+        expect(fatal(tree.done)) << tree.text;
+        expect(tree.data.contains(work.record) && !tree.data.contains("2000-01-01T00-00-00Z")) << tree.data;
+    };
+
     "a record reads as who did what, when and why, and nothing is run to read it"_test = [] {
         const Worked work = worked("works-read");
         const auto stand = std::make_shared<Stand>();

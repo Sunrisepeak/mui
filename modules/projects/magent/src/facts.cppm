@@ -29,6 +29,7 @@ struct Fact {
     std::string    operation;
     openas::Effect effect = openas::Effect::read;
     openas::Actor  actor{openas::Kind::agent, {}, {}};
+    std::string    through;      // the connection that asked in `actor`'s name, by its own actor (short form); empty: as itself
     std::string    outcome;      // "done", or the error's code
     std::string    text;         // what the error said (empty when done)
     std::string    request;      // the request as it came: one JSON object

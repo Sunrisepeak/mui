@@ -29,6 +29,8 @@ struct Approval {
     std::string scope;    // once, session, always (when answered yes)
     std::string by;       // who answered, as openas writes an actor with its chain
     std::string through;  // the approval an approver answered by (Access::approval_for's basis); empty: a person
+    std::string via;      // the connection that asked in `actor`'s name, by its own actor (short form); empty: as itself
+    std::string about;    // whom it is about, where what is asked is about one participant (`person:ana`); else empty
 };
 [[nodiscard]] std::string_view state_name(Approval::State state) noexcept;
 [[nodiscard]] std::string json_of(const Approval& approval);
@@ -45,15 +47,18 @@ public:
     // already.
     std::expected<Approval, std::string> answer(std::uint64_t id, bool yes, std::string_view scope, std::string_view by, std::string_view through = {});
     // What lets a request run unasked: sent again with a granted approval of its own (same actor and operation;
-    // one granted once is used up), or a standing yes for its actor and operation. None: neither.
-    [[nodiscard]] std::optional<Approval> admits(std::optional<std::uint64_t> id, std::string_view actor, std::string_view operation);
+    // one granted once is used up), or a standing yes for its actor and operation — either about the same one
+    // (`about`). A request a connection asks in another's name (`via`) is let by what was asked over that
+    // connection alone: a yes to the named one itself is not the connection's. None: neither.
+    [[nodiscard]] std::optional<Approval> admits(std::optional<std::uint64_t> id, std::string_view actor, std::string_view operation, std::string_view via = {},
+                                                 std::string_view about = {});
     // Every standing yes taken back and every waiting request refused (`stop`).
     void stop(std::string_view by);
 
 private:
     std::uint64_t last_ = 0;
     std::deque<Approval> kept_;
-    std::map<std::pair<std::string, std::string>, Approval> standing_;  // (actor, operation): the yes that stands
+    std::map<std::tuple<std::string, std::string, std::string, std::string>, Approval> standing_;  // (actor, operation, about, via): the yes that stands
 };
 
 }  // namespace meng::agent

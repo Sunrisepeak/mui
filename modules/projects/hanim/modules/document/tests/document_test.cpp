@@ -236,6 +236,46 @@ UTest cases{"hanim.document", [] {
         expect(Picture(*kept, 0).at(40, 100)) << "unless it keeps them";
     };
 
+    "an emitter on an object costs what is alive of it, not the program's length"_test = [] {
+        const auto document = [](std::string_view after) {
+            return std::format(R"json({{"version": 1, "size": [320, 200], "objects": [{{"id": "ball", "shape": {{"circle": 20}}, "fill": "#ff8800", "at": [40, 100]}}],
+              "emitters": [{{"on": "ball", "rate": 60, "life": 0.5, "speed": 30, "size": 4, "color": "#ffcc66"}}],
+              "program": {{"do": "sequence", "items": [{{"do": "move_to", "object": "ball", "to": [240, 100], "duration": 1, "ease": "linear"}}, {}]}}}})json",
+                               after);
+        };
+        auto brief = opened(document(R"({"do": "wait", "duration": 2})"));
+        // A million hours: 120 places a second of them all would be terabytes.
+        auto endless = opened(document(R"({"do": "loop", "count": 1000000, "item": {"do": "wait", "duration": 3600}})"));
+        expect(fatal(brief.has_value() && endless.has_value()));
+        for (const double time : {0.5, 1.25, 2.5, 0.25, 1.0, 0.5}) expect(at(*endless, time) == at(*brief, time)) << "its grains born where the ball was: " << time;
+        expect(!at(*endless, 1.8e9).empty());
+        expect(at(*endless, 0.75) == at(*brief, 0.75)) << "and back";
+        // And what is alive at once is bounded where it is written.
+        const auto crowd = document::read(R"json({"version": 1, "objects": [{"id": "a", "shape": {"circle": 5}, "fill": "#fff"}], "emitters": [{"at": [0, 0], "rate": 100000, "life": 600}],
+          "program": {"do": "wait", "duration": 1}})json", {});
+        expect(!crowd.has_value() && says(crowd.error(), "/emitters/0", "at once")) << (crowd ? "accepted" : document::to_text(crowd.error()));
+    };
+
+    "a chain of relations costs its length: each is found once a moment, however many name it"_test = [] {
+        // Two discs, then forty objects each made of the two before it: what is named twice and asked anew each time
+        // would be asked a hundred million times.
+        std::string objects = R"json({"id": "o0", "shape": {"circle": 30}, "fill": "#2288ff", "at": [100, 100]},
+            {"id": "o1", "shape": {"circle": 30}, "fill": "#2288ff", "at": [130, 100]})json";
+        std::string takers = R"json(, {"id": "t0", "shape": {"circle": 4}, "fill": "#fff", "at": [20, 20]}, {"id": "t1", "shape": {"circle": 4}, "fill": "#fff", "at": [24, 28]})json";
+        for (int index = 2; index < 42; ++index) {
+            objects += std::format(R"(, {{"id": "o{}", "shape": {{"combine": {{"how": "unite", "of": ["o{}", "o{}"]}}}}, "fill": "#2288ff"}})", index, index - 1, index - 2);
+            takers += std::format(R"(, {{"id": "t{}", "shape": {{"circle": 4}}, "fill": "#fff", "at": [{{"x": "t{}"}}, {{"y": "t{}"}}]}})", index, index - 1, index - 2);
+        }
+        auto player = opened(std::format(R"json({{"version": 1, "size": [320, 200], "objects": [{}{}],
+          "program": {{"do": "move_to", "object": "o1", "to": [160, 100], "duration": 1, "ease": "linear"}}}})json", objects, takers));
+        expect(fatal(player.has_value()));
+        const Picture start(*player, 0);
+        expect(start.at(100, 100) && start.at(150, 100) && !start.at(175, 100));
+        const Picture end(*player, 1);
+        expect(end.at(100, 100) && end.at(175, 100)) << "the last of them follows the second disc";
+        expect(eq(player->combined(), std::size_t{80})) << "each found once at each of the two moments: " << player->combined();
+    };
+
     "a moment is a function of the document and the time: sought or played, and combined only when what it is made of changed"_test = [] {
         auto player = opened(window("subtract"));
         expect(fatal(player.has_value()));

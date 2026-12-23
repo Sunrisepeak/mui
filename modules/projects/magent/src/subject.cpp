@@ -450,22 +450,26 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // what answers later has a copy of it.
     struct Asking {
         SessionOptions&             options;
+        std::shared_ptr<const Asker>& through;
         openas::Actor               actor;
         std::shared_ptr<const Role> role;
-        ~Asking() { options.actor = std::move(actor), options.role = std::move(role); }
-    } const own{options_, options_.actor, options_.role};
+        std::shared_ptr<const Asker> was;
+        ~Asking() { options.actor = std::move(actor), options.role = std::move(role), through = std::move(was); }
+    } const own{options_, through_, options_.actor, options_.role, through_};
     if (const std::string named = request["actor"].text().value_or(""); !named.empty()) {
         const auto asker = openas::parse(named);
         if (!asker)
             return answer.fail(openas::error_code::invalid_argument, std::format("`actor` is who asks, as `kind:name`: `{}` is not one", named), openas::exit_code::failed,
                                ways({way_out("the request as this connection's own, without `actor`", R"({"op":"subjects"})")}));
         if (openas::short_form(*asker) != openas::short_form(options_.actor)) {
-            const bool person = asker->kind == openas::Kind::person && options_.actor.kind != openas::Kind::person;
+            const openas::Actor& connection = through_ ? through_->actor : options_.actor;
+            const bool person = asker->kind == openas::Kind::person && connection.kind != openas::Kind::person;
             if (options_.proven || person)
                 return answer.fail(openas::error_code::refused,
-                                   person ? std::format("a person asks over their own connection, not by being named: `{}` cannot ask as `{}`", openas::short_form(options_.actor), openas::short_form(*asker))
-                                          : std::format("this connection is proven to be `{}` and asks as itself", openas::short_form(options_.actor)),
+                                   person ? std::format("a person asks over their own connection, not by being named: `{}` cannot ask as `{}`", openas::short_form(connection), openas::short_form(*asker))
+                                          : std::format("this connection is proven to be `{}` and asks as itself", openas::short_form(connection)),
                                    openas::exit_code::failed, ways({way_out("the request as this connection's own, without `actor`", R"({"op":"subjects"})")}));
+            if (!through_) through_ = std::make_shared<const Asker>(Asker{options_.actor, options_.role});
             options_.actor = *asker;
             if (options_.role_of) options_.role = options_.role_of(*asker);
         }
@@ -543,7 +547,8 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         answer.result();
         // Reading another's record is itself on record (D-148, D-346): who read how many of whose.
         if (others > 0)
-            options_.facts->record({.id = 0, .subject = subject.value_or(""), .operation = "log", .effect = openas::Effect::read, .actor = options_.actor, .outcome = "done",
+            options_.facts->record({.id = 0, .subject = subject.value_or(""), .operation = "log", .effect = openas::Effect::read, .actor = options_.actor, .through = spoken_through(),
+                                    .outcome = "done",
                                     .text = std::format("read {} facts of others{}", others, whose.empty() ? std::string() : std::format(" ({})", whose)),
                                     .request = std::string(line), .at = {}, .basis = {}, .seal = seal_});
         return;
@@ -551,7 +556,9 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     // `chain`: the book of facts as a hash chain — its head (signed where the host signs it), its links from a place,
     // or whether the book is as its chain says. Hashes alone: no fact's content leaves with them.
     if (request.op == "role") {
-        answer.data(std::format(R"({{"role":{}}})", options_.role ? json_of(*options_.role) : std::string("null")));
+        // Its own, else the one of the connection it is asked over, which bounds it.
+        const std::shared_ptr<const Role> role = options_.role ? options_.role : through_ ? through_->role : nullptr;
+        answer.data(std::format(R"({{"role":{}}})", role ? json_of(*role) : std::string("null")));
         return answer.result();
     }
     if (request.op == "chain") {
@@ -713,7 +720,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         }
         if (!named && count > 1) designed = nullptr;
         answer.ended([facts = options_.facts, fact = Fact{.id = 0, .subject = designed ? std::string(designed->name()) : std::string(), .operation = request.op,
-                                                          .effect = openas::Effect::read, .actor = options_.actor, .outcome = {}, .text = {}, .request = std::string(line), .at = {}, .basis = {}, .seal = seal_}](
+                                                          .effect = openas::Effect::read, .actor = options_.actor, .through = spoken_through(), .outcome = {}, .text = {}, .request = std::string(line), .at = {}, .basis = {}, .seal = seal_}](
                          std::string_view code, std::string_view text) mutable {
             if (code.empty()) return;  // a reading is on record when it failed
             fact.outcome = std::string(code);
@@ -735,11 +742,14 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         }
         if (options_.access) {
             const std::optional<std::string> place = place_in(designed, request);
-            const auto decided = options_.access->decide_with_basis(request.op, openas::Effect::read, false, options_.actor, options_.session.get(), request.op, place);
-            if (decided.decision != openas::Decision::run)
-                return answer.fail(openas::error_code::refused, std::format("reading `{}`'s design (`{}`) is not allowed here: {}", designed->name(), request.op, decided.basis),
+            Rules read = rules();
+            read.levels = nullptr;  // a level never narrows a reading
+            const Verdict let = verdict(read, askers(), designed->name(), request.op, openas::Effect::read, false, place);
+            if (let.decided.decision != openas::Decision::run)
+                return answer.fail(openas::error_code::refused, std::format("reading `{}`'s design (`{}`) is not allowed here: {}", designed->name(), request.op, let.decided.basis),
                                    openas::exit_code::failed, ways_to_places(designed->name()));
-            options_.access->spend(request.op, decided, options_.session.get());
+            options_.access->spend(request.op, let.decided, options_.session.get());
+            if (let.also) options_.access->spend({.decision = openas::Decision::run, .basis = {}, .grant = let.also});
         }
         pointed_by(*designed, request);
         answer_design(designed->name(), *designed->design(), request, answer);
@@ -784,7 +794,7 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         if (doing_ && doing_->act.fact == 0) doing_->act.fact = number;
         answer.fail(code, text, exit_code, next);
         options_.facts->record({.id = number, .subject = subject ? std::string(subject->name()) : std::string(), .operation = request.op, .effect = effect, .actor = options_.actor,
-                                .outcome = std::string(code), .text = text, .request = std::string(line), .at = {}, .basis = basis, .seal = seal_});
+                                .through = spoken_through(), .outcome = std::string(code), .text = text, .request = std::string(line), .at = {}, .basis = basis, .seal = seal_});
     };
     if (!found) {
         // A carried subject's: run nothing; answer the command that reaches it, and the operation described.
@@ -798,19 +808,21 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                     answer.error(openas::error_code::not_found, text, ways({way_out(std::format("what `{}` takes and answers", request.op), describing(request.op))}), command);
                     answer.result(openas::exit_code::failed);
                     options_.facts->record({.id = number, .subject = std::string(carried->name()), .operation = request.op, .effect = entry.operation.effect, .actor = options_.actor,
-                                            .outcome = std::string(openas::error_code::not_found), .text = text, .request = std::string(line), .at = {}, .basis = {}, .seal = seal_});
+                                            .through = spoken_through(), .outcome = std::string(openas::error_code::not_found), .text = text, .request = std::string(line), .at = {}, .basis = {}, .seal = seal_});
                     return;
                 }
         fail(openas::Effect::read, openas::error_code::not_found, std::format("no subject here has an operation `{}` (ask `subjects`, then `describe` one)", request.op),
              openas::exit_code::failed, nearest(reachable(), request.op));
         return;
     }
-    // A role works with its subjects alone.
-    if (options_.role && !options_.role->works_with(subject->name())) {
+    // A role works with its subjects alone — the asker's, and that of the connection it is asked over.
+    const std::vector<Asker> asking = askers();
+    for (const Asker& one : asking) {
+        if (!one.role || one.role->works_with(subject->name())) continue;
         std::string listed;
-        for (const std::string& one : options_.role->subjects) listed += (listed.empty() ? "" : ", ") + one;
+        for (const std::string& each : one.role->subjects) listed += (listed.empty() ? "" : ", ") + each;
         fail(found->operation.effect, openas::error_code::refused,
-             std::format("`{}` is not the role `{}`'s to ask: it works with {}", subject->name(), options_.role->name, listed), openas::exit_code::failed,
+             std::format("`{}` is not the role `{}`'s to ask: it works with {}", subject->name(), one.role->name, listed), openas::exit_code::failed,
              ways({way_out("the role and its subjects", R"({"op":"role"})")}));
         return;
     }
@@ -823,37 +835,27 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     }
     // Authority first: nothing reaches a subject undecided — at the place it reaches, where its subject tells it.
     const std::optional<std::string> place = place_in(subject, request);
-    meng::agent::control::Access::Decided let;  // what let it through: spent once it reaches the subject
+    Verdict let;  // what let it through: spent once it reaches the subject
     // Decided by the host's access, narrowed by levels and a role; a role with no host access is decided by its level.
-    if (options_.access || options_.role) {
+    if (options_.access || std::ranges::any_of(asking, [](const Asker& one) { return one.role != nullptr; })) {
         // An operation whose effect is what it runs (an action of a node, a verb: `delegated`) declares the most
         // it can do; what it does this time is decided where it runs, by the same access. Here it is decided as
         // an operation that may be asked at all.
         const openas::Effect effect = found->delegated ? openas::Effect::read : found->operation.effect;
-        auto decided = options_.access ? options_.access->decide_with_basis(request.op, effect, found->operation.person, options_.actor, options_.session.get(), request.op, place)
-                                       : meng::agent::control::Access::Decided{.decision = openas::Decision::run, .basis = "no host policy here", .grant = 0};
-        // The agent's own level, where one is set — or the one its record earns, trust on — narrows what the access
-        // allows (never widens it).
-        if (const auto narrowing = level_here(options_.levels.get(), options_.changes.get(), options_.approvals.get(), options_.actor, subject->name(), options_.role.get())) {
-            const meng::agent::control::Access narrowed(meng::agent::control::policy_of(narrowing->level, options_.levels ? options_.levels->merges : std::vector<std::string>{std::string(meng::agent::control::default_merges)}));
-            const auto second = narrowed.decide_with_basis(request.op, effect, found->operation.person, options_.actor, nullptr, request.op, place);
-            const auto rank = [](openas::Decision one) { return one == openas::Decision::refuse ? 2 : one == openas::Decision::ask ? 1 : 0; };
-            if (rank(second.decision) > rank(decided.decision))
-                decided = {.decision = second.decision, .basis = std::format("{}: {}", narrowing->said, second.basis), .grant = 0};
-        }
-        openas::Decision decision = decided.decision;
-        basis = decided.basis;
-        let = decided;
+        let = verdict(rules(), asking, subject->name(), request.op, effect, found->operation.person, place);
+        openas::Decision decision = let.decided.decision;
+        basis = let.decided.basis;
         // Asked first: with a book of approvals, queued (the agent goes on) — or run, approved.
         if (decision == openas::Decision::ask && options_.approvals) {
             const auto approval = request["approval"].integer();
             if (const auto admitted = options_.approvals->admits(approval ? std::optional<std::uint64_t>(static_cast<std::uint64_t>(*approval)) : std::nullopt,
-                                                                 openas::short_form(options_.actor), request.op)) {
+                                                                 openas::short_form(options_.actor), request.op, via())) {
                 decision = openas::Decision::run;
                 basis += std::format("; {}", approved_text(*admitted));
             } else {
                 const std::uint64_t id = options_.approvals->ask({.id = 0, .subject = std::string(subject->name()), .operation = request.op, .request = std::string(line),
-                                                                  .actor = options_.actor, .effect = found->operation.effect, .basis = basis, .state = {}, .scope = {}, .by = {}});
+                                                                  .actor = options_.actor, .effect = found->operation.effect, .basis = basis, .state = {}, .scope = {}, .by = {},
+                                                                  .through = {}, .via = via(), .about = {}});
                 answer.data(std::format(R"({{"pending":{}}})", id));
                 fail(found->operation.effect, openas::error_code::needs_answer,
                      std::format("`{}` ({}) waits for its person's answer: approval {}. Go on with other work; send it again with \"approval\":{} once it is granted",
@@ -951,18 +953,11 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         std::optional<std::uint64_t> queued;  // the approval it waits for, asked once
     };
     if (found->delegated && options_.access)
-        decided.may_run = [access = options_.access, levels = options_.levels, changes = options_.changes, role = options_.role, session = options_.session, actor = options_.actor,
-                           approvals = options_.approvals, served = std::string(subject->name()), text = std::string(line), again = answered(request),
-                           approval = request["approval"].integer(), agreed = request.answer == "yes", asked = std::make_shared<Asked>(),
+        decided.may_run = [under = rules(), asking, actor = options_.actor, through = via(), served = std::string(subject->name()), text = std::string(line),
+                           again = answered(request), approval = request["approval"].integer(), agreed = request.answer == "yes", asked = std::make_shared<Asked>(),
                            op = request.op, place](openas::Effect effect, std::string_view what, Answer& answer) -> bool {
-            auto decided = access->decide_with_basis(op, effect, false, actor, session.get(), op, place);
-            if (decided.decision != openas::Decision::refuse)
-                if (const auto narrowing = level_here(levels.get(), changes.get(), approvals.get(), actor, served, role.get())) {
-                    const meng::agent::control::Access narrowed(meng::agent::control::policy_of(narrowing->level, levels ? levels->merges : std::vector<std::string>{std::string(meng::agent::control::default_merges)}));
-                    const auto second = narrowed.decide_with_basis(op, effect, false, actor, nullptr, op, place);
-                    const auto rank = [](openas::Decision one) { return one == openas::Decision::refuse ? 2 : one == openas::Decision::ask ? 1 : 0; };
-                    if (rank(second.decision) > rank(decided.decision)) decided = {.decision = second.decision, .basis = std::format("{}: {}", narrowing->said, second.basis), .grant = 0};
-                }
+            const auto decided = verdict(under, asking, served, op, effect, false, place).decided;
+            const std::shared_ptr<Approvals>& approvals = under.approvals;
             if (decided.decision == openas::Decision::refuse) {
                 answer.fail(openas::error_code::refused, std::format("{} ({}) is not allowed in this session: {}", what, openas::name(effect), decided.basis),
                             openas::exit_code::failed, ways({way_out(std::format("what else `{}` can do: a reading or a preview may be allowed", served), describing_subject(served))}));
@@ -978,12 +973,12 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
                 return false;
             }
             if (!asked->admitted)
-                asked->admitted = approvals->admits(approval ? std::optional<std::uint64_t>(static_cast<std::uint64_t>(*approval)) : std::nullopt, openas::short_form(actor), op)
+                asked->admitted = approvals->admits(approval ? std::optional<std::uint64_t>(static_cast<std::uint64_t>(*approval)) : std::nullopt, openas::short_form(actor), op, through)
                                       .has_value();
             if (*asked->admitted) return true;
             if (!asked->queued)
                 asked->queued = approvals->ask({.id = 0, .subject = served, .operation = op, .request = text, .actor = actor, .effect = effect,
-                                                .basis = decided.basis, .state = {}, .scope = {}, .by = {}});
+                                                .basis = decided.basis, .state = {}, .scope = {}, .by = {}, .through = {}, .via = through, .about = {}});
             answer.data(std::format(R"({{"pending":{}}})", *asked->queued));
             answer.fail(openas::error_code::needs_answer,
                         std::format("{} ({}) waits for its person's answer: approval {}. Go on with other work; send it again with \"approval\":{} once it is granted",
@@ -1003,7 +998,8 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
     };
     const auto way = std::make_shared<Way>();
     answer.ended([way, facts = options_.facts, changes, subject, book = options_.changes, annotations = options_.annotations, noted = answer.noted(), sending = sending_, pending = mine(), doing = doing_,
-                  fact = Fact{.id = number, .subject = std::string(subject->name()), .operation = decided.op, .effect = found->operation.effect, .actor = decided.actor, .outcome = {},
+                  fact = Fact{.id = number, .subject = std::string(subject->name()), .operation = decided.op, .effect = found->operation.effect, .actor = decided.actor,
+                              .through = spoken_through(), .outcome = {},
                               .text = {}, .request = std::string(line), .at = {}, .basis = basis, .seal = seal_}](std::string_view code, std::string_view text) mutable {
         // What it changed, by address: held back in a transaction under way, else published as one batch.
         if (code.empty() && !noted->changes.empty()) {
@@ -1036,7 +1032,10 @@ void SubjectSession::dispatch(std::string_view line, const Reply& reply) {
         if (way->under) book->end(by);
     });
     // What lets it through is spent as it reaches the subject: its grant's runs and its layers' budgets.
-    if (options_.access) options_.access->spend(request.op, let, options_.session.get());
+    if (options_.access) {
+        options_.access->spend(request.op, let.decided, options_.session.get());
+        if (let.also) options_.access->spend({.decision = openas::Decision::run, .basis = {}, .grant = let.also});
+    }
     if (request["changes"].boolean().value_or(false)) answer.tell_changes();
     pointed_by(*subject, request);
     if (doing_ && !inner_ && doing_->worth) doing_->begin();
@@ -1054,6 +1053,52 @@ double SubjectSession::now() const {
 }
 
 std::string SubjectSession::who() const { return openas::format(options_.session ? options_.session->attribute(options_.actor) : options_.actor); }
+
+std::string SubjectSession::spoken_through() const {
+    if (!through_ || openas::short_form(through_->actor) == openas::short_form(options_.actor)) return {};
+    return openas::short_form(through_->actor);
+}
+
+std::string SubjectSession::via() const { return through_ && through_->actor.kind == openas::Kind::person ? std::string() : spoken_through(); }
+
+std::vector<SubjectSession::Asker> SubjectSession::askers() const {
+    std::vector<Asker> out{{options_.actor, options_.role}};
+    if (!spoken_through().empty()) out.push_back(*through_);
+    return out;
+}
+
+SubjectSession::Rules SubjectSession::rules() const {
+    return {.access = options_.access, .session = options_.session, .levels = options_.levels, .changes = options_.changes, .approvals = options_.approvals};
+}
+
+SubjectSession::Verdict SubjectSession::verdict(const Rules& rules, std::span<const Asker> askers, std::string_view subject, std::string_view operation, openas::Effect effect,
+                                                bool person, const std::optional<std::string>& place) {
+    namespace control = meng::agent::control;
+    const auto rank = [](openas::Decision one) { return one == openas::Decision::refuse ? 2 : one == openas::Decision::ask ? 1 : 0; };
+    Verdict out;
+    for (std::size_t index = 0; index < askers.size(); ++index) {
+        const Asker& one = askers[index];
+        auto decided = rules.access ? rules.access->decide_with_basis(operation, effect, person, one.actor, rules.session.get(), operation, place)
+                                    : control::Access::Decided{.decision = openas::Decision::run, .basis = "no host policy here", .grant = 0};
+        // The agent's own level, where one is set — or the one its record earns, trust on — and its role's narrow
+        // what the access allows (never widen it).
+        if (const auto narrowing = level_here(rules.levels.get(), rules.changes.get(), rules.approvals.get(), one.actor, subject, one.role.get())) {
+            const control::Access narrowed(control::policy_of(narrowing->level, rules.levels ? rules.levels->merges : std::vector<std::string>{std::string(control::default_merges)}));
+            const auto second = narrowed.decide_with_basis(operation, effect, person, one.actor, nullptr, operation, place);
+            if (rank(second.decision) > rank(decided.decision))
+                decided = {.decision = second.decision, .basis = std::format("{}: {}", narrowing->said, second.basis), .grant = 0};
+        }
+        if (index == 0) {
+            out.decided = std::move(decided);
+        } else if (rank(decided.decision) > rank(out.decided.decision)) {
+            out.decided = {.decision = decided.decision, .basis = std::format("asked over `{}`'s connection: {}", openas::short_form(one.actor), decided.basis), .grant = 0};
+            out.also = 0;
+        } else if (decided.decision == openas::Decision::run && out.decided.decision == openas::Decision::run && decided.grant != out.decided.grant) {
+            out.also = decided.grant;
+        }
+    }
+    return out;
+}
 
 bool session_request(std::string_view op) noexcept {
     constexpr std::array<std::string_view, 29> own{"subjects", "help", "describe", "find", "log", "role", "chain", "changes", "undo", "redo", "claim", "release", "sit", "leave", "seats",
@@ -1162,7 +1207,6 @@ void SubjectSession::presence_request(const Request& request, std::string_view l
     const bool bounded = policy && policy->bounded();
     const auto people = reads_people(request, line, subject, asked, std::format("where {} is, is theirs", asked), answer);
     if (!people) return;
-    const bool may_read_people = *people;
     // Within this session's places alone, where places bound it.
     const auto seen = [&](const Target& target) { return !bounded || policy->reaches(std::format("{}/{}", target.subject, target.at)); };
     const auto wanted = [&](const Target& target) { return subject.empty() || target.subject == subject; };
@@ -1172,7 +1216,7 @@ void SubjectSession::presence_request(const Request& request, std::string_view l
     for (const Participant& one : book.all()) {
         const bool own = one.actor == self;
         if (!asked.empty() && one.actor != asked) continue;
-        if (!own && !may_read_people && one.actor.starts_with("person")) {
+        if (!own && one.actor.starts_with("person") && !people(one.actor)) {
             ++withheld;
             continue;
         }
@@ -1198,31 +1242,42 @@ void SubjectSession::presence_request(const Request& request, std::string_view l
     answer.result();
     // Reading another's is itself on record (D-148): who read how many of whose.
     if (others > 0)
-        options_.facts->record({.id = 0, .subject = subject, .operation = "presence", .effect = openas::Effect::read, .actor = options_.actor, .outcome = "done",
+        options_.facts->record({.id = 0, .subject = subject, .operation = "presence", .effect = openas::Effect::read, .actor = options_.actor, .through = spoken_through(), .outcome = "done",
                                 .text = std::format("read where {} others are", others), .request = std::string(line), .at = {}, .basis = {}, .seal = seal_});
 }
 
-std::optional<bool> SubjectSession::reads_people(const Request& request, std::string_view line, std::string_view subject, std::string_view asked, std::string_view theirs,
-                                                 Answer& answer) const {
+SubjectSession::ReadsPerson SubjectSession::reads_people(const Request& request, std::string_view line, std::string_view subject, std::string_view asked,
+                                                         std::string_view theirs, Answer& answer) const {
     // A person reads anyone's; an agent reads a person's in development, or once that person has agreed.
-    if (options_.actor.kind == openas::Kind::person) return true;
-    if (options_.access && options_.access->effective(options_.session.get()).development_grant) return true;
+    const ReadsPerson anyone = [](std::string_view) { return true; };
+    if (options_.actor.kind == openas::Kind::person) return anyone;
+    if (options_.access && options_.access->effective(options_.session.get()).development_grant) return anyone;
     const std::string self = openas::short_form(options_.session ? options_.session->attribute(options_.actor) : options_.actor);
     const auto approval = request["approval"].integer();
-    const bool agreed = options_.approvals ? options_.approvals->admits(approval ? std::optional(static_cast<std::uint64_t>(*approval)) : std::nullopt, self, "presence").has_value()
-                                           : request.answer == "yes";
-    if (agreed || !asked.starts_with("person")) return agreed;
+    const auto id = approval ? std::optional(static_cast<std::uint64_t>(*approval)) : std::nullopt;
+    if (!asked.starts_with("person")) {
+        // Nobody named: those a yes of this session's is about, each looked up once (one granted once is used up).
+        return [approvals = options_.approvals, id, self, through = via(), known = std::make_shared<std::map<std::string, bool, std::less<>>>()](std::string_view person) {
+            if (!approvals) return false;
+            auto found = known->find(person);
+            if (found == known->end()) found = known->emplace(person, approvals->admits(id, self, "presence", through, person).has_value()).first;
+            return found->second;
+        };
+    }
+    const bool agreed = options_.approvals ? options_.approvals->admits(id, self, "presence", via(), asked).has_value() : request.answer == "yes";
+    if (agreed) return [person = std::string(asked)](std::string_view one) { return one == person; };
     if (!options_.approvals) {
         answer.fail(openas::error_code::needs_answer, std::format("{}: ask them, then send this again with \"answer\":\"yes\"", theirs), openas::exit_code::needs_answer,
                     ways({way_out("the same request, once they agree", answered(request))}));
-        return std::nullopt;
+        return {};
     }
-    const std::uint64_t id = options_.approvals->ask({.id = 0, .subject = std::string(subject), .operation = "presence", .request = std::string(line), .actor = options_.actor,
-                                                      .effect = openas::Effect::read, .basis = "a person's place and acts are read once they agree", .state = {}, .scope = {}, .by = {}});
-    answer.data(std::format(R"({{"pending":{}}})", id));
-    answer.fail(openas::error_code::needs_answer, std::format("{}: approval {} waits for their answer", theirs, id), openas::exit_code::needs_answer,
-                ways({way_out("whether it is answered", std::format(R"({{"op":"approvals","approval":{}}})", id))}));
-    return std::nullopt;
+    const std::uint64_t waits = options_.approvals->ask({.id = 0, .subject = std::string(subject), .operation = "presence", .request = std::string(line), .actor = options_.actor,
+                                                         .effect = openas::Effect::read, .basis = std::format("{}'s place and acts are read once they agree", asked),
+                                                         .state = {}, .scope = {}, .by = {}, .through = {}, .via = via(), .about = std::string(asked)});
+    answer.data(std::format(R"({{"pending":{}}})", waits));
+    answer.fail(openas::error_code::needs_answer, std::format("{}: approval {} waits for their answer", theirs, waits), openas::exit_code::needs_answer,
+                ways({way_out("whether it is answered", std::format(R"({{"op":"approvals","approval":{}}})", waits))}));
+    return {};
 }
 
 void SubjectSession::acts_request(const Request& request, std::string_view line, Answer& answer) {
@@ -1245,7 +1300,7 @@ void SubjectSession::acts_request(const Request& request, std::string_view line,
     for (const Act& act : book.read(since, asked, std::numeric_limits<std::size_t>::max())) {
         if (shown == limit) break;
         const bool own = act.actor == self;
-        if (!own && ((!*people && act.actor.starts_with("person")) || (bounded && (act.targets.empty() || !std::ranges::all_of(act.targets, seen))))) {
+        if (!own && ((act.actor.starts_with("person") && !people(act.actor)) || (bounded && (act.targets.empty() || !std::ranges::all_of(act.targets, seen))))) {
             ++withheld;
             continue;
         }
@@ -1256,7 +1311,7 @@ void SubjectSession::acts_request(const Request& request, std::string_view line,
     answer.result();
     // Reading another's is itself on record (D-148).
     if (others > 0)
-        options_.facts->record({.id = 0, .subject = {}, .operation = "acts", .effect = openas::Effect::read, .actor = options_.actor, .outcome = "done",
+        options_.facts->record({.id = 0, .subject = {}, .operation = "acts", .effect = openas::Effect::read, .actor = options_.actor, .through = spoken_through(), .outcome = "done",
                                 .text = std::format("read {} acts of others{}", others, asked.empty() ? std::string() : std::format(" ({})", asked)),
                                 .request = std::string(line), .at = {}, .basis = {}, .seal = seal_});
 }
@@ -1376,10 +1431,16 @@ void SubjectSession::seat_request(const Request& request, Answer& answer) {
         answer.data(std::format(R"({{"left":{}}})", left));
         return answer.result();
     }
-    if (!may_sit(*seat, who()))
-        return answer.fail(openas::error_code::refused, std::format("`{}` is not for {}: the game opens it to {} (AGENTS §2.4: the game's developer decides)", at, who(),
-                                                                    seat->who.empty() ? std::string("no one") : seat->who.front()),
-                           openas::exit_code::failed, ways({way_out("the seats it offers", list)}));
+    // For who asks, and for the connection that asks in their name — but a person's, which sits whom it names.
+    for (std::size_t index = 0; const Asker& one : askers()) {
+        const bool named = index++ == 0;
+        if (!named && one.actor.kind == openas::Kind::person) continue;
+        const std::string sitter = openas::format(options_.session ? options_.session->attribute(one.actor) : one.actor);
+        if (!may_sit(*seat, sitter))
+            return answer.fail(openas::error_code::refused, std::format("`{}` is not for {}: the game opens it to {} (AGENTS §2.4: the game's developer decides)", at, sitter,
+                                                                        seat->who.empty() ? std::string("no one") : seat->who.front()),
+                               openas::exit_code::failed, ways({way_out("the seats it offers", list)}));
+    }
     const bool was = claims.seated(part_of(at), now()).has_value();
     const auto taken = claims.claim({.part = part_of(at), .intent = request["intent"].text().value_or("plays"), .seconds = request["seconds"].number().value_or(30),
                                      .kind = ClaimKind::seat},
@@ -1504,10 +1565,14 @@ void SubjectSession::approvals_request(const Request& request, Answer& answer) {
     Approvals& book = *options_.approvals;
     const bool person = options_.actor.kind == openas::Kind::person;
     const openas::Actor answering = options_.session ? options_.session->attribute(options_.actor) : options_.actor;
-    // The approval by which this actor, no person, answers one in the person's stead (openas §5.9): none, it does not.
+    // The approval by which this connection, no person's, answers one in the person's stead (openas §5.9): none, it
+    // does not. A grant of the connection's own — a name takes up no one else's — and never for what it asked itself,
+    // under whatever name.
+    const openas::Actor& connection = through_ ? through_->actor : options_.actor;
     const auto approver_of = [&](const Approval& approval) -> std::optional<meng::agent::control::Access::Decided> {
-        if (person || !options_.access) return std::nullopt;
-        return options_.access->approval_for(approval.operation, approval.effect, approval.actor, answering, place_of(approval.subject, approval.request));
+        if (person || !options_.access || approval.via == openas::short_form(connection)) return std::nullopt;
+        return options_.access->approval_for(approval.operation, approval.effect, approval.actor,
+                                             options_.session ? options_.session->attribute(connection) : connection, place_of(approval.subject, approval.request));
     };
     if (request.op == "approvals") {
         // An agent reads its own and those it answers as an approver; a person reads them all.
@@ -1550,7 +1615,7 @@ void SubjectSession::approvals_request(const Request& request, Answer& answer) {
     if (!answered) return answer.fail(openas::error_code::not_found, answered.error());
     if (approver) options_.access->spend(*approver);
     // On record: who answered, for whom, and — an approver — by which approval, its chain of delegation written out.
-    options_.facts->record({.id = 0, .subject = answered->subject, .operation = "approve", .effect = openas::Effect::read, .actor = answering, .outcome = "done",
+    options_.facts->record({.id = 0, .subject = answered->subject, .operation = "approve", .effect = openas::Effect::read, .actor = answering, .through = spoken_through(), .outcome = "done",
                             .text = std::format("answered approval {} ({}'s `{}`): {}", answered->id, openas::short_form(answered->actor), answered->operation, said),
                             .request = request.document->root().dump(), .at = {}, .basis = approver ? approver->basis : std::string("a person's answer"), .seal = seal_});
     answer.data(json_of(*answered));
@@ -1776,7 +1841,17 @@ void SubjectSession::after_writes(const Request& request, Answer& answer, void (
                                    [session = std::make_shared<SubjectSession>(*this), request, answer = answer.later(), then]() mutable { ((*session).*then)(request, answer); });
 }
 
+bool SubjectSession::refused_inside_transaction(std::string_view asked, Answer& answer) const {
+    if (!mine()) return false;
+    answer.fail(openas::error_code::refused, std::format("a transaction of yours is under way here: `commit` or `discard` it first, then `{}`", asked), openas::exit_code::failed,
+                ways({way_out("commit it", R"({"op":"commit"})"), way_out("drop it, with what was changed in it", R"({"op":"discard"})")}));
+    return true;
+}
+
 void SubjectSession::undo_request(const Request&, Answer& answer) {
+    // What is taken back is what was published: inside a transaction it would be marked as taken back whether the
+    // transaction is kept or dropped.
+    if (refused_inside_transaction("undo", answer)) return;
     Changes& book = *options_.changes;
     const std::string self = openas::short_form(options_.session ? options_.session->attribute(options_.actor) : options_.actor);
     const std::vector<Delta> last = book.last_of(self);
@@ -1823,6 +1898,8 @@ std::vector<std::string> SubjectSession::requests_of(const std::string& undo) {
 // What was taken back is done again by taking the taking back back: its batches' own ways back, the latest first — in a
 // transaction where they are several, so that one `undo` takes back what one `redo` did.
 void SubjectSession::redo_request(const Request&, Answer& answer) {
+    // A redo is a transaction of its own, discarded where it fails: inside one, that would be the asker's.
+    if (refused_inside_transaction("redo", answer)) return;
     Changes& book = *options_.changes;
     const std::string self = openas::short_form(options_.session ? options_.session->attribute(options_.actor) : options_.actor);
     const Changes::TakenBack last = book.last_taken_back(self);

@@ -42,7 +42,8 @@ struct Property {
 
 // A piece of a source placed on a track: from `at` for `length`, starting
 // `in` into the source and playing it at `speed` (2: twice as fast; the
-// source's time is in + (t − at) × speed).
+// source's time is in + (t − at) × speed). `in` is 0 or later: a clip starts
+// within its source.
 struct Clip {
     std::string           name;
     std::string           source;   // what it plays: a file, a view document, a sound's name — its player's to resolve

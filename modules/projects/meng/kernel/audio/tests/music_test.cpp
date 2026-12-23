@@ -245,6 +245,24 @@ UTest cases{"music", [] {
         expect(malformed.size() == 1 && malformed[0].starts_with("bad.music.xdef.json:3:")) << std::format("{}", malformed);
     };
 
+    "what a file asks to be played is bounded: how long a pattern's text runs, how many notes its sections lay"_test = [] {
+        std::string notes;
+        for (int index = 0; index < 700; ++index) notes += "C4:1024 ";
+        const auto endless = problems_of(std::format(R"({{"$format": "music@1", "music": {{"name": "long", "instruments": {{"lead": {{"patch": "koto"}}}},
+  "patterns": {{"a": {{"instrument": "lead", "step": "1/1", "notes": "{}"}}}}, "sections": {{"s": {{"bars": 1, "layers": [{{"pattern": "a"}}]}}}}, "arrangement": {{"loop": ["s"]}}}}}})", notes));
+        expect(std::ranges::any_of(endless, [](const std::string& said) { return said.contains("4096 whole notes"); })) << std::format("{}", endless);
+        // Sixty-four layers of thirty-two hits a bar over 1024 bars: two million notes.
+        std::string layers;
+        for (int index = 0; index < 64; ++index) layers += std::format(R"({}{{"pattern": "roll"}})", index ? "," : "");
+        const auto many = audio::read_music(std::format(R"({{"$format": "music@1", "music": {{"name": "many", "instruments": {{"kick": {{"patch": "kick"}}}},
+  "patterns": {{"roll": {{"step": "1/32", "lanes": {{"kick": "{}"}}}}}}, "sections": {{"s": {{"bars": 1024, "layers": [{}]}}}}, "arrangement": {{"loop": ["s"]}}}}}})", std::string(32, 'x'), layers),
+                                            "many.music.xdef.json");
+        expect(fatal(many.has_value()));
+        audio::Mixer mixer({.rate = 48000});
+        const auto attached = audio::Sequencer::attach(*many, mixer);
+        expect(!attached.has_value() && attached.error().front().message.contains("notes")) << (attached ? "attached" : attached.error().front().message);
+    };
+
     "a plucked string plays in tune (from low to high) and rings down; a slide reaches its note"_test = [] {
         for (const auto& [note, hz] : std::array<std::pair<std::string_view, double>, 6>{{{"A2", 110}, {"E3", 164.81}, {"A4", 440}, {"E5", 659.26}, {"D6", 1174.66}, {"G6", 1567.98}}}) {
             const auto m = read_piece(solo_piece("koto", std::format("{}:8", note)));

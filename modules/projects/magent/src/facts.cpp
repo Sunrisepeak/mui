@@ -48,6 +48,7 @@ std::string json_of(const Fact& fact) {
     std::string out = std::format("{{\"fact\":{},\"subject\":{},\"operation\":{},\"effect\":{},\"by\":{{\"kind\":{},\"name\":{}}},\"outcome\":{}", fact.id, json_text(fact.subject),
                                   json_text(fact.operation), json_text(openas::name(fact.effect)), json_text(openas::name(fact.actor.kind)), json_text(fact.actor.name),
                                   json_text(fact.outcome));
+    if (!fact.through.empty()) out += std::format(",\"through\":{}", json_text(fact.through));
     if (!fact.text.empty()) out += std::format(",\"text\":{}", json_text(fact.text));
     if (!fact.at.empty()) out += std::format(",\"at\":{}", fact.at);
     if (!fact.basis.empty()) out += std::format(",\"basis\":{}", json_text(fact.basis));
@@ -79,6 +80,7 @@ std::shared_ptr<Facts> Facts::kept_in(std::filesystem::path file, std::size_t ca
                   .effect = openas::parse_effect(root["effect"].text().value_or("")).value_or(openas::Effect::read),
                   .actor = openas::parse(std::format("{}:{}", root["by"]["kind"].text().value_or("agent"), root["by"]["name"].text().value_or("")))
                                .value_or(openas::Actor{openas::Kind::agent, root["by"]["name"].text().value_or(""), {}}),
+                  .through = root["through"].text().value_or(""),
                   .outcome = root["outcome"].text().value_or(""),
                   .text = root["text"].text().value_or(""),
                   .request = root["request"].is_null() ? std::string() : root["request"].dump(),

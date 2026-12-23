@@ -396,6 +396,56 @@ UTest cases{"meng.video", [] {
         expect(quick.error().front().at == "/timeline/tracks/0/clips/0/speed" && quick.error().front().message.contains("own speed")) << quick.error().front().text();
     };
 
+    "what is laid is never read outside itself, and a score is rendered to the film's end, not its clip's"_test = [] {
+        const auto dir = scratch_dir("video-edges");
+        std::vector<float> samples(2 * 48000, 0.5f);
+        const auto bytes = mlibs::signal::write_wav(samples, 48000, 2, true);
+        std::ofstream(dir / "piece.wav", std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        std::ofstream(dir / "score.music.xdef.json") << R"({"$format": "music@1", "music": {"name": "score", "tempo": 120, "meter": [4, 4],
+  "instruments": {"bell": {"patch": "bell", "gain": 0.4}},
+  "patterns": {"a": {"instrument": "bell", "step": "1/4", "notes": "C5 E5 G5 C6 |"}},
+  "sections": {"s": {"bars": 1, "layers": [{"pattern": "a"}]}},
+  "arrangement": {"loop": ["s"]}}})";
+        std::ofstream(dir / "cut.timeline.xdef.json") << R"({"$format": "timeline@1", "timeline": {"rate": 30, "sample_rate": 48000,
+  "tracks": [{"name": "music", "kind": "audio", "clips": [{"name": "a", "source": "piece.wav", "in": "-15f", "length": "30f"}]}]}})";
+        auto film = video::read_description(R"({"$format": "video@1", "video": {"width": 64, "height": 36, "fps": 30, "frames": 30, "from": {"card": "sync"}, "audio": {"timeline": "cut.timeline.xdef.json"}}})", "t");
+        expect(fatal(film.has_value()));
+        expect(!video::soundtrack(*film, dir).has_value()) << "an `in` before the source's start is refused";
+
+        // Said by a program rather than a document: silence before the recording's start, then the recording.
+        film->timeline.clear();
+        film->laid = {{.file = "piece.wav", .from = -0.5}};
+        const auto late = video::soundtrack(*film, dir);
+        expect(fatal(late.has_value())) << (late ? "" : late.error().front().message);
+        expect((*late)[2 * 100] == 0 && (*late)[2 * 23999] == 0 && (*late)[2 * 24001] != 0) << (*late)[2 * 100] << " " << (*late)[2 * 24001];
+        film->laid = {{.file = "piece.wav", .at = -0.5}};
+        const auto early = video::soundtrack(*film, dir);
+        expect(fatal(early.has_value()));
+        expect((*early)[0] != 0 && (*early)[2 * 23999] != 0 && (*early)[2 * 24001] == 0) << "what began before the film is heard from where the film does";
+
+        // A score laid with a clip as long as anyone likes costs the film's length, and sounds the same.
+        film->laid = {{.file = "score.music.xdef.json", .fade_out = 0.25}};
+        const auto whole = video::soundtrack(*film, dir);
+        film->laid = {{.file = "score.music.xdef.json", .to = 1e9, .fade_out = 0.25}};
+        const auto endless = video::soundtrack(*film, dir);
+        expect(fatal(whole.has_value() && endless.has_value()));
+        expect(std::ranges::any_of(*whole, [](float sample) { return sample != 0; }));
+        const auto loudest = [](const std::vector<float>& track, std::size_t from, std::size_t to) {
+            float most = 0;
+            for (std::size_t at = from; at < to; ++at) most = std::max(most, std::abs(track[2 * at]));
+            return most;
+        };
+        expect((*endless)[2 * 30000] == (*whole)[2 * 30000]) << "the same samples";
+        expect(loudest(*whole, 47000, 48000) < 0.5f * loudest(*endless, 47000, 48000)) << "a fade is the clip's own end's, and this one's is far off";
+        // … and from a point within it, the same samples that much on.
+        film->laid = {{.file = "score.music.xdef.json", .from = 0.25, .to = 1e9}};
+        const auto on = video::soundtrack(*film, dir);
+        film->laid = {{.file = "score.music.xdef.json", .to = 1e9}};
+        const auto from_start = video::soundtrack(*film, dir);
+        expect(fatal(on.has_value() && from_start.has_value()));
+        expect((*on)[2 * 1000] == (*from_start)[2 * 13000]) << (*on)[2 * 1000] << " " << (*from_start)[2 * 13000];
+    };
+
     "a film cut from shots: each opened when it is come to, its frames in place, a dissolve the light of two; written back as itself"_test = [] {
         const auto read = video::read_description(R"({"$format": "video@1", "video": {"width": 4, "height": 2, "fps": 10, "from": {"cut": [
             {"animation": "a.animation.xdef.json", "seconds": 1}, {"animation": "b.animation.xdef.json", "seconds": 1, "start": 2}, {"animation": "c.animation.xdef.json", "seconds": 1, "dissolve": 0.4}]}}})", "cut");

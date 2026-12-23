@@ -644,6 +644,7 @@ int work_list(const agent::Arguments& arguments, std::ostream& out, std::ostream
             continue;
         }
         const std::vector<agent::Requested>& requests = read->record.requests;
+        if (read->record.recorded && requests.empty()) continue;  // a session in which nothing was done
         std::map<std::string, std::size_t> by;
         for (const agent::Requested& one : requests) ++by[one.by_others() ? std::string("another program") : openas::format(one.by)];
         std::string who;

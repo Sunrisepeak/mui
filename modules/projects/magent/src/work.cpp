@@ -7,6 +7,7 @@ import openas;
 import mcpplibs.os;
 import mlibs.hash;
 import mlibs.json;
+import mlibs.log;
 import mlibs.xdef;
 
 namespace meng::agent {
@@ -39,8 +40,29 @@ std::string states_json(const FileStates& files) {
     return out + "}";
 }
 
+// (A hash that was read is `hash_of`'s form, so its digits are a file's name.)
 std::filesystem::path object_of(const std::filesystem::path& objects, std::string_view hash) {
     return objects / std::string(hash.substr(hash.starts_with("sha256:") ? 7 : 0));
+}
+
+// A record comes from anywhere, and what it names is written and removed in a copy of the project.
+bool a_hash(std::string_view text) {
+    return text.size() == 7 + 64 && text.starts_with("sha256:") &&
+           std::ranges::all_of(text.substr(7), [](char digit) { return (digit >= '0' && digit <= '9') || (digit >= 'a' && digit <= 'f'); });
+}
+
+// Inside the project on every system: a record made on one is played on another, so `\` parts a path as `/` does, and
+// a name of dots and spaces alone is what Windows makes of `..`.
+bool inside_project(std::string_view path) {
+    if (path.empty() || path.front() == '/' || path.front() == '\\' || (path.size() > 1 && path[1] == ':')) return false;
+    if (std::ranges::any_of(path, [](char letter) { return static_cast<unsigned char>(letter) < 0x20; })) return false;
+    while (!path.empty()) {
+        const std::size_t end = path.find_first_of("/\\");
+        const std::string_view name = path.substr(0, end);
+        path = end == std::string_view::npos ? std::string_view{} : path.substr(end + 1);
+        if (name.size() > 1 && name.find_first_not_of(". ") == std::string_view::npos) return false;
+    }
+    return true;
 }
 
 std::expected<FileStates, std::string> read_states(const mlibs::json::Node& node) {
@@ -50,6 +72,10 @@ std::expected<FileStates, std::string> read_states(const mlibs::json::Node& node
     for (const auto& [path, hash] : node.members()) {
         const auto text = hash.text();
         if (!text) return std::unexpected("`files` is each file's hash by its path");
+        if (!inside_project(path))
+            return std::unexpected(std::format("`files`: {} is not a path inside the project (relative to it, with no `..` and no drive)", mlibs::quote::json(path)));
+        if (!text->empty() && !a_hash(*text))
+            return std::unexpected(std::format("`files`: `{}`: a hash is `sha256:` and 64 lower-case hex digits (\"\": the file taken away)", path));
         out.emplace(std::string(path), std::string(*text));
     }
     return out;
@@ -154,7 +180,8 @@ struct Recorder::State {
     std::set<std::string>              of_start;  // those there were at the start and have not changed since
     std::map<std::string, std::string> aside;     // what a looking step left, by path, not in the record yet
     std::string           failed;
-    double                last = 0;  // the latest `at` written
+    std::size_t           lines = 0;  // written, the header the first
+    double                last = 0;   // the latest `at` written
     std::shared_ptr<void> followed;
 
     void fail(std::string why) {
@@ -167,6 +194,7 @@ struct Recorder::State {
         if (const auto written = os::fs::write_atomic(object, text); !written) fail(written.error().message());
     }
     void line(std::string_view written) {
+        ++lines;
         out << written << '\n';
         out.flush();
         if (!out) fail("the record cannot be written");
@@ -240,7 +268,16 @@ struct Recorder::State {
 };
 
 Recorder::Recorder(std::unique_ptr<State> state) : state_(std::move(state)) {}
-Recorder::~Recorder() = default;
+// A session in which no step was written leaves no record. (No text was put into `objects` for it either: one is put
+// only with the step that says it.)
+Recorder::~Recorder() {
+    state_->followed.reset();
+    if (state_->lines > 1) return;
+    state_->out.close();
+    std::error_code error;
+    std::filesystem::remove(state_->file, error);
+    if (error) mlibs::log::warn("meng.agent", "`{}` holds no step and is left: {}", os::fs::utf8(state_->file), error.message());
+}
 
 std::expected<std::unique_ptr<Recorder>, std::string> Recorder::start(std::shared_ptr<Acts> acts, RecordOptions options) {
     auto state = std::make_unique<State>();
@@ -277,6 +314,7 @@ std::expected<FilesPut, std::string> kept_texts(const FileStates& files, const s
         }
         auto text = os::fs::read(object_of(objects, hash));
         if (!text) return std::unexpected(std::format("`{}`: {} is not kept", path, what));
+        if (hash_of(*text) != hash) return std::unexpected(std::format("`{}`: what is kept as {} is not that text", path, what));
         out.emplace(path, std::string(std::move(*text)));
     }
     return out;

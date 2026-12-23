@@ -1176,6 +1176,8 @@ public:
         if (value.contains("light")) result.light = flag(value["light"], where + "/light");
         if (value.contains("pinned")) result.pinned = flag(value["pinned"], where + "/pinned");
         if (!value.contains("at") && !value.contains("on")) problem(where, "an emitter is somewhere: `at` [x, y], or `on` an object");
+        if (const std::size_t alive = most_alive(made); alive > 1'000'000)
+            problem(where, std::format("{} grains alive at once (its `rate` times its `life`): an emitter has 1000000 at most", alive));
         return result;
     }
     LookSpec look(const Json& value, const std::string& where) {

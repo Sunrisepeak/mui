@@ -617,11 +617,18 @@ private:
     struct Source {
         EmitterSpec spec;
         std::optional<std::size_t> under;  // the object it is drawn before
-        std::vector<Vec2> carried;         // where its object is, `rate` a second from 0
-        double rate = 120;
+        Vec2 stands{};                     // on an object no step moves: where that stands
+        // On one that a step moves: it, and where it was at steps `rate` a second from 0 to `last_step`, as many as a
+        // grain can live, each found when first asked for and kept by its step's number.
+        std::optional<std::size_t> carrier{};
+        double rate = 120, last_step = 0;
+        mutable std::vector<std::pair<std::int64_t, Vec2>> carried{};
     };
     [[nodiscard]] Pose pose(double time) const noexcept;
-    void draw(const Source& source, double time, mrender::DisplayList& list, std::vector<EmittedParticle>& seen) const;
+    // Where a source's carrier was at `time`, between the two steps about it.
+    [[nodiscard]] std::expected<Vec2, std::string> born_at(Engine& engine, PlaybackRef playback, const Source& source, double time, const Seek& seek, std::optional<double>& at) const;
+    [[nodiscard]] std::expected<void, std::string> draw(Engine& engine, PlaybackRef playback, const Source& source, double time, const Seek& seek, std::optional<double>& at,
+                                                        mrender::DisplayList& list, std::vector<EmittedParticle>& seen) const;
 
     Vec2 middle_{};
     std::vector<View> views_;

@@ -115,6 +115,39 @@ struct Copy {
 }  // namespace
 
 static UTest cases{"meng.agent.work", [] {
+    "a session in which nothing was done leaves no record, and one cut short at its header reads as one of no steps"_test = [] {
+        const auto directory = fresh("nothing");
+        write(directory / "one.tree.xdef.json", tree);
+        const auto records = fresh("nothing-records");
+        Trees subject(directory);
+        auto book = std::make_shared<agent::Acts>();
+        const auto start = [&](std::string name) {
+            return agent::Recorder::start(book, {.directory = records, .texts = [&] { return subject.sources()->texts(); }, .name = std::move(name), .began = "2026-12-23T06:05:00Z"});
+        };
+        std::filesystem::path file;
+        {
+            auto recorder = start("idle");
+            expect(fatal(recorder.has_value()));
+            file = (*recorder)->file();
+            // What a process that fell over now would leave.
+            const auto cut = agent::read_requests(read(file), "idle");
+            expect(fatal(cut.has_value())) << (cut ? "" : cut.error());
+            expect(cut->recorded && cut->requests.empty() && cut->began == "2026-12-23T06:05:00Z");
+        }
+        expect(!std::filesystem::exists(file));
+        expect(std::filesystem::is_empty(records / "objects"));
+
+        // One step, and it stays.
+        {
+            auto recorder = start("busy");
+            expect(fatal(recorder.has_value()));
+            file = (*recorder)->file();
+            agent::SubjectSession ada({&subject}, {.actor = named(openas::Kind::agent, "ada"), .acts = book});
+            ask(ada, R"({"op":"tree.set","node":"one/a","property":"size","value":7})");
+        }
+        expect(std::filesystem::exists(file));
+    };
+
     "what only looks at the record is told and not asked, and what it wrote is put in once something reaches for it"_test = [] {
         const auto directory = fresh("looking");
         write(directory / "one.tree.xdef.json", tree);
@@ -308,6 +341,33 @@ static UTest cases{"meng.agent.work", [] {
         expect(!agent::differs(*record, 1, now).has_value());
         const auto other = agent::differs(*record, 0, now);
         expect(other.has_value() && other->file == "one.tree.xdef.json" && other->step == 0u);
+    };
+
+    "a record's hashes and paths are checked as it is read, and what is kept against its hash"_test = [] {
+        const std::string hash = "sha256:" + std::string(64, 'a');
+        const auto head = [](std::string_view files) { return std::format("{{\"$format\":\"requests@1\",\"work\":{{\"began\":\"x\",\"files\":{}}}}}\n", files); };
+        const auto step = [](std::string_view files) { return std::format("{{\"at\":1,\"files\":{}}}\n", files); };
+        const auto of = [](std::string_view path, std::string_view value) { return std::format("{{\"{}\":\"{}\"}}", path, value); };
+        expect(agent::read_requests(head(of("src/a.ts", hash)) + step(of("src/a.ts", "")), "record").has_value()) << "as a recorder writes it";
+        for (const std::string& wrong : {std::string("sha256:../../../../etc/passwd"), std::string("../x"), std::string(64, 'a'), "sha256:" + std::string(63, 'a'),
+                                         "sha256:" + std::string(64, 'A'), "md5:" + std::string(64, 'a')}) {
+            const auto begun = agent::read_requests(head(of("src/a.ts", wrong)), "record");
+            expect(!begun.has_value() && begun.error().contains("line 1")) << wrong << (begun ? "" : begun.error());
+            const auto later = agent::read_requests(head("{}") + step(of("src/a.ts", wrong)), "record");
+            expect(!later.has_value() && later.error().contains("line 2")) << wrong << (later ? "" : later.error());
+        }
+        for (const std::string_view path : {"../a.ts", "src/../../a.ts", "/etc/passwd", "C:/a.ts", "c:a.ts", "src\\\\..\\\\a.ts", "src/.. /a.ts", "", "a\\u0000b"}) {
+            const auto read_one = agent::read_requests(head("{}") + step(of(path, hash)), "record");
+            expect(!read_one.has_value() && read_one.error().contains("line 2")) << path << (read_one ? "" : read_one.error());
+        }
+
+        // An object that is not the text its name says is not put into a copy.
+        const auto objects = fresh("objects");
+        write(objects / std::string(64, 'a'), "not that text");
+        const auto record = agent::read_requests(head("{}") + step(of("src/a.ts", hash)), "record");
+        expect(fatal(record.has_value()));
+        const auto written = agent::written_by_others(record->requests[0], objects);
+        expect(!written.has_value() && written.error().contains("src/a.ts")) << (written ? "" : written.error());
     };
 
     "a list written by hand is read by the same reader"_test = [] {

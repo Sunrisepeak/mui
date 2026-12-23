@@ -18,6 +18,9 @@ bool space(char c) noexcept { return c == ' ' || c == '\t' || c == '\n' || c == 
 // "1/8 steps", "1/16 steps": what a step is, said in a problem.
 std::string steps_of(std::int32_t step) { return std::format("1/{} steps", whole_ticks / step); }
 
+// How far a pattern's text may run: its ticks are counted in 32 bits, and a step is 1024 notes long at most.
+constexpr std::int32_t longest_pattern = 4096 * whole_ticks;
+
 // The tick a step begins on, swung (every other step late).
 std::int32_t swung(std::int32_t tick, std::int32_t step, float swing) noexcept {
     if (swing <= 0 || (tick / step) % 2 == 0) return tick;
@@ -117,6 +120,10 @@ std::int32_t detail::read_notes(std::string_view text, std::int32_t step, std::i
             }
         }
         tick += steps * step;
+        if (tick > longest_pattern) {
+            problems.push_back({from, "the notes run past 4096 whole notes", "say it as patterns, each laid by a section"});
+            return 0;
+        }
     }
     if (stretch > 0 && tick == stretch) return problems.size() == before ? tick / bar : 0;  // a bar line at the end
     whole_bars(tick - stretch, bar, step, text.size(), stretch > 0 ? "the last stretch is" : "the notes are", problems);
@@ -146,6 +153,10 @@ std::int32_t detail::read_lane(std::string_view text, std::int32_t step, std::in
         }
         if (velocity > 0) out.push_back({swung(tick, step, swing), step, -1, -1, velocity, lane});
         tick += step;
+        if (tick > longest_pattern) {
+            problems.push_back({i, "the lane runs past 4096 whole notes", "say it as patterns, each laid by a section"});
+            return 0;
+        }
     }
     if (!(stretch > 0 && tick == stretch)) whole_bars(tick - stretch, bar, step, text.size(), stretch > 0 ? "the last stretch is" : "the lane is", problems);
     return problems.size() == before ? tick / bar : 0;

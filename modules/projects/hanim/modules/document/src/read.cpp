@@ -88,6 +88,17 @@ constexpr std::array step_names{
     std::pair{StepKind::rewind, std::string_view("rewind")},
 };
 
+// How deep pictures of animations may go, and how many pictures a document has, those in them among them.
+constexpr int picture_depth = 4;
+constexpr std::size_t most_pictures = 32;
+std::expected<Document, Problems> read_at(std::string_view text, const Extensions& extensions, int nesting);
+std::size_t pictures_of(const Document& document) {
+    std::size_t count = 0;
+    for (const ObjectSpec& object : document.objects)
+        if (object.shape.kind == ShapeKind::picture) count += 1 + (object.shape.picture.animation ? pictures_of(*object.shape.picture.animation) : 0);
+    return count;
+}
+
 // The recipes' one parameter each, their defaults and loops' courses: hanim's
 // library by name (anim::recipes()); a document writes an angle in degrees.
 constexpr double degrees = std::numbers::pi / 180;
@@ -96,6 +107,7 @@ constexpr double degrees = std::numbers::pi / 180;
 class Reader {
 public:
     const Extensions& extensions;
+    int nesting = 0;  // how many pictures of animations this document is in
     Problems problems;
     std::set<std::string> nodes;  // the world's node ids, for its steps
     std::set<std::string> clouds, characters, walkers;  // … those that are clouds, have a character, have one that goes
@@ -103,6 +115,7 @@ public:
     // A text split into letters or words: its pieces' objects, and where each stands from the text's origin.
     std::map<std::string, std::vector<std::pair<std::string, Vec2>>> groups;
     std::vector<std::pair<std::string, std::string>> goals;  // where a character names a node, and which
+    std::set<std::string> unpainted;  // where an object has neither fill nor stroke written
     std::optional<WorldReader> world_reading;                // the host's, made on the first that needs it
     WorldReader* worlds() {
         if (!world_reading && extensions.reads_world) world_reading = extensions.reads_world(extensions);
@@ -110,6 +123,12 @@ public:
     }
 
     void problem(std::string where, std::string text) { problems.push_back({std::move(where), std::move(text)}); }
+    // A text's `face`: "sans" (as when none is said) or "mono".
+    TextSpec::Face face_of(const Json& value, const std::string& where) {
+        const std::string said = value.is_string() ? value.get<std::string>() : std::string();
+        if (said != "sans" && said != "mono") problem(where, "a face is \"sans\" or \"mono\"");
+        return said == "mono" ? TextSpec::Face::mono : TextSpec::Face::sans;
+    }
 
     // Only the keys a thing may have; a misspelt one is named with what it may be.
     void keys(const Json& value, const std::string& where, std::initializer_list<std::string_view> allowed) {
@@ -377,12 +396,13 @@ public:
                 problem(at, "words in space are {\"text\": \"hi\", \"size\": 1, \"weight\": 800, \"thickness\": 0.2}");
                 return result;
             }
-            keys(body, at, {"text", "size", "weight", "spacing", "thickness"});
+            keys(body, at, {"text", "size", "weight", "spacing", "thickness", "face"});
             constexpr double drawn = 1000;  // the outline's own size: its numbers are to a hundredth
             const double size = body.contains("size") ? number(body["size"], at + "/size", 1e-3, 1e4).value_or(1) : 1;
             TextSpec spec{.text = text(body["text"], at + "/text").value_or(""), .size = drawn};
             if (body.contains("weight")) spec.weight = number(body["weight"], at + "/weight", 100, 900).value_or(600);
             if (body.contains("spacing")) spec.spacing = number(body["spacing"], at + "/spacing", -1e3, 1e3).value_or(0) * drawn / size;
+            if (body.contains("face")) spec.face = face_of(body["face"], at + "/face");
             result.thickness = body.contains("thickness") ? number(body["thickness"], at + "/thickness", 1e-4, 1e4).value_or(0.2) : size / 5;
             result.unit = size / drawn;
             if (spec.text.empty()) return result;
@@ -778,10 +798,39 @@ public:
         return parsed;
     }
 
+    void picture(const Json& body, const std::string& where, ShapeSpec& result) {
+        constexpr std::string_view form = "a picture is {\"file\": \"boards/a.webp\", \"size\": [w, h]} or {\"animation\": {…}, \"size\": [w, h]}, with `radius`, `start`, `speed` and `loop`";
+        if (!extensions.pictures) return problem(where, "a picture is drawn by a host with hanim.studio (`hanim document.render`); here, draw its outline as a `rect`");
+        if (!body.is_object()) return problem(where, std::string(form));
+        keys(body, where, {"file", "animation", "size", "radius", "start", "speed", "loop"});
+        if (body.contains("size")) result.size = pair(body["size"], where + "/size", 0.01, 1e5).value_or(Vec2{});
+        else problem(where, "a picture has a size [w, h]");
+        if (body.contains("radius")) result.radius = number(body["radius"], where + "/radius", 0, 1e5).value_or(0);
+        if (result.radius * 2 > std::min(result.size.x, result.size.y) && result.size.x > 0) problem(where + "/radius", "a corner no larger than half the shorter side");
+        PictureSpec& shown = result.picture;
+        if (body.contains("start")) shown.start = number(body["start"], where + "/start", -1e6, 1e6).value_or(0);
+        if (body.contains("speed")) shown.speed = number(body["speed"], where + "/speed", -100, 100).value_or(1);
+        if (body.contains("loop")) shown.loop = flag(body["loop"], where + "/loop");
+        if (body.contains("file") == body.contains("animation")) return problem(where, std::string(form));
+        if (body.contains("file")) {
+            shown.file = text(body["file"], where + "/file").value_or("");
+            if (shown.file.empty() || shown.file.contains("..") || shown.file.starts_with('/') || shown.file.contains('\\'))
+                problem(where + "/file", "a file beside the document (no `..`, no absolute path)");
+            return;
+        }
+        const Json& inner = body["animation"];
+        const std::string at = where + "/animation";
+        if (!inner.is_object()) return problem(at, "an animation's document, as `animation({…})` of \"hanim\" gives it");
+        if (nesting >= picture_depth) return problem(at, std::format("pictures of animations go {} deep at most", picture_depth));
+        if (auto read = read_at(inner.dump(), extensions, nesting + 1)) shown.animation = std::make_shared<const Document>(std::move(*read));
+        else
+            for (Problem& one : read.error()) problems.push_back({at + one.where, std::move(one.text)});
+    }
+
     ShapeSpec shape(const Json& value, const std::string& where) {
         ShapeSpec result;
         if (!value.is_object() || value.size() != 1) {
-            problem(where, "one shape: {\"rect\": [w, h]}, {\"circle\": r}, {\"ellipse\": [rx, ry]}, {\"polygon\": [[x, y], …]}, {\"star\": {…}}, {\"path\": \"M…\"}, {\"text\": \"words\"}, {\"formula\": {…}}, {\"graph\": {…}}, {\"combine\": {…}}, {\"line\": […]} or {\"trace\": {…}}");
+            problem(where, "one shape: {\"rect\": [w, h]}, {\"circle\": r}, {\"ellipse\": [rx, ry]}, {\"polygon\": [[x, y], …]}, {\"star\": {…}}, {\"path\": \"M…\"}, {\"text\": \"words\"}, {\"formula\": {…}}, {\"graph\": {…}}, {\"combine\": {…}}, {\"line\": […]}, {\"trace\": {…}} or {\"picture\": {…}}");
             return result;
         }
         const auto first = value.begin();
@@ -834,6 +883,9 @@ public:
                 result.inner = body.contains("inner") ? number(body["inner"], at + "/inner", 0.01, 1e5).value_or(result.radius / 2) : result.radius / 2;
                 if (result.inner >= result.radius) problem(at + "/inner", "a star's inner radius is less than its outer");
             }
+        } else if (kind == "picture") {
+            result.kind = ShapeKind::picture;
+            picture(body, at, result);
         } else if (kind == "formula") {
             result.kind = ShapeKind::formula;
             if (!body.is_object()) {
@@ -909,7 +961,7 @@ public:
                                               : "it is found from other things by a host with geometry (hanim.studio: `hanim document.check`); here, draw it as a `path`");
             else std::ranges::move(extensions.links.shape(kind, body.dump(), at, result), std::back_inserter(problems));
         } else {
-            problem(at, std::format("`{}` is not a shape (rect, circle, ellipse, polygon, star, path, text, formula, graph, combine, line, trace)", kind));
+            problem(at, std::format("`{}` is not a shape (rect, circle, ellipse, polygon, star, path, text, formula, graph, combine, line, trace, picture)", kind));
         }
         return result;
     }
@@ -929,7 +981,7 @@ public:
             problem(where, "an object: {\"id\": …, \"shape\": …, \"fill\": …}");
             return result;
         }
-        keys(value, where, {"id", "shape", "fill", "stroke", "at", "rotation", "scale", "hidden", "pinned", "glow", "reach"});
+        keys(value, where, {"id", "shape", "fill", "stroke", "at", "rotation", "scale", "hidden", "pinned", "glow", "reach", "inside"});
         if (value.contains("id")) {
             result.id = text(value["id"], where + "/id").value_or("");
             if (!result.id.empty() && !std::ranges::all_of(result.id, [](char c) {
@@ -957,8 +1009,12 @@ public:
                 result.stroke = made;
             }
         }
-        if (!value.contains("fill") && !value.contains("stroke")) problem(where, "an object has a fill, a stroke or both");
-        if (result.shape.kind == ShapeKind::formula && !result.fill) problem(where, "a formula has a fill: its ink");
+        if (result.shape.kind == ShapeKind::picture) {
+            if (value.contains("fill")) problem(where + "/fill", "a picture is its own colour: fade it (`fade_to`)");
+            if (value.contains("glow") || value.contains("reach")) problem(where, "a picture is no lamp: `glow` and `reach` are a shape's");
+        } else if (!value.contains("fill") && !value.contains("stroke")) {
+            unpainted.insert(where);  // a problem unless another is `inside` it (painted_or_cuts)
+        }
         if (value.contains("at")) {
             const Json& at = value["at"];
             result.shape.placed = true;
@@ -978,6 +1034,10 @@ public:
             else result.hidden = value["hidden"].get<bool>();
         }
         if (value.contains("pinned")) result.pinned = flag(value["pinned"], where + "/pinned");
+        if (value.contains("inside")) {
+            if (!extensions.links.check) problem(where + "/inside", "what is shown inside another's outline is found by a host with geometry (hanim.studio: `hanim document.check`); here, leave it out");
+            else result.inside = text(value["inside"], where + "/inside").value_or("");
+        }
         if (result.shape.kind == ShapeKind::line || result.shape.kind == ShapeKind::trace) {
             if (value.contains("reach")) problem(where + "/reach", "a line and a trace glow along their length (`glow`: their own light); `reach` is a lamp's");
         } else if (value.contains("glow") != value.contains("reach")) {
@@ -1026,7 +1086,7 @@ public:
         const std::string at = where + "/shape/text";
         TextSpec spec;
         if (body.is_object()) {
-            keys(body, at, {"text", "size", "weight", "spacing", "split", "align"});
+            keys(body, at, {"text", "size", "weight", "spacing", "split", "align", "face"});
             if (body.contains("text")) spec.text = text(body["text"], at + "/text").value_or("");
             else problem(at, "a text has its `text`");
             if (body.contains("size")) spec.size = number(body["size"], at + "/size", 1, 4000).value_or(48);
@@ -1041,6 +1101,7 @@ public:
             constexpr std::array<std::string_view, 3> splits{"none", "letters", "words"}, aligns{"centre", "left", "right"};
             if (body.contains("split")) spec.split = static_cast<TextSpec::Split>(one_of("split", splits));
             if (body.contains("align")) spec.align = static_cast<TextSpec::Align>(one_of("align", aligns));
+            if (body.contains("face")) spec.face = face_of(body["face"], at + "/face");
         } else {
             spec.text = text(body, at).value_or("");
         }
@@ -1680,18 +1741,46 @@ WorldReader world_reader(const Extensions& host) {
                 }};
 }
 
-std::expected<Document, Problems> read(std::string_view text, const Extensions& extensions) {
+std::expected<Document, Problems> read(std::string_view text, const Extensions& extensions) { return read_at(text, extensions, 0); }
+
+namespace {
+// An object has a fill, a stroke or both — but one that others are drawn `inside` may have neither: it is their outline
+// and draws nothing. A formula's ink is its fill.
+void painted_or_cuts(Reader& reader, const std::vector<ObjectSpec>& objects) {
+    std::set<std::size_t> told;
+    for (const ObjectSpec& object : objects) {
+        const std::string where = std::format("/objects/{}", object.shape.written);
+        const bool unpainted = reader.unpainted.contains(where);
+        const std::string_view name = std::string_view(object.id).substr(0, object.id.find('.'));
+        const bool cuts = !object.id.empty() && std::ranges::any_of(objects, [&](const ObjectSpec& other) { return other.inside == object.id || other.inside == name; });
+        const bool inkless = object.shape.kind == ShapeKind::formula && !object.fill && !(unpainted && cuts);
+        if (!(unpainted && !cuts) && !inkless) continue;
+        if (!told.insert(object.shape.written).second) continue;
+        if (unpainted && !cuts) reader.problem(where, "an object has a fill, a stroke or both (one that others are `inside` may have neither)");
+        if (inkless) reader.problem(where, "a formula has a fill: its ink");
+    }
+}
+
+std::expected<Document, Problems> read_at(std::string_view text, const Extensions& extensions, int nesting) {
     SyntaxProbe probe;
     if (!Json::sax_parse(text, &probe) || probe.at) {
         return std::unexpected(Problems{{line_and_column(text, probe.at.value_or(text.size())), "the JSON breaks here"}});
     }
     Json root = Json::parse(text, nullptr, false);
     Reader reader{extensions};
+    reader.nesting = nesting;
     // What `animation({…})` of "hanim" gives: the document under its kind's name, by its format.
     if (root.is_object() && root.contains("$format")) {
         if (!root["$format"].is_string() || root["$format"].get<std::string>() != "animation@1" || !root.contains("animation"))
             return std::unexpected(Problems{{"/$format", "an animation's snapshot is {\"$format\": \"animation@1\", \"animation\": {…}}"}});
         Json inner = std::move(root["animation"]);
+        root = std::move(inner);
+        if (root.is_object() && !root.contains("version")) root["version"] = 1;
+    } else if (root.is_object() && root.contains("kind") && root.contains("value")) {
+        // `animation({…})` held by another module's data, as a picture's `animation` holds it.
+        if (root["kind"] != "animation" || !root.contains("format") || root["format"] != "animation@1")
+            return std::unexpected(Problems{{"/kind", "an animation's content is what `animation({…})` of \"hanim\" gives"}});
+        Json inner = std::move(root["value"]);
         root = std::move(inner);
         if (root.is_object() && !root.contains("version")) root["version"] = 1;
     }
@@ -1733,6 +1822,7 @@ std::expected<Document, Problems> read(std::string_view text, const Extensions& 
         }
         for (const auto& [id, letters] : reader.groups)
             if (!ids.insert(id).second) reader.problem("/objects", std::format("`{}` twice", id));
+        painted_or_cuts(reader, document.objects);
         if (document.objects.size() > 1024) reader.problem("/objects", std::format("{} objects, the letters of its texts among them: 1024 at most", document.objects.size()));
     }
     if (root.contains("emitters")) {
@@ -1744,14 +1834,38 @@ std::expected<Document, Problems> read(std::string_view text, const Extensions& 
     if (root.contains("look")) document.look = reader.look(root["look"], "/look");
     if (!root.contains("program")) reader.problem("/program", "a document has its program: one step");
     else document.program = reader.step(root["program"], "/program", ids, 0);
-    if (extensions.links.check && std::ranges::any_of(document.objects, [](const ObjectSpec& object) {
-            return object.taken || object.shape.kind == ShapeKind::combine || object.shape.kind == ShapeKind::line || object.shape.kind == ShapeKind::trace;
-        })) {
+    if (const std::size_t count = pictures_of(document); count > 0) {
+        if (nesting == 0 && count > most_pictures) reader.problem("/objects", std::format("{} pictures, those in their animations among them: {} at most", count, most_pictures));
+        std::set<std::string_view> shown;
+        for (const ObjectSpec& object : document.objects)
+            if (object.shape.kind == ShapeKind::picture) shown.insert(object.id);
+        const auto steps = [&](this const auto& self, const StepSpec& step) -> void {
+            if ((step.kind == StepKind::fill_to && shown.contains(step.object)) || (step.kind == StepKind::morph && (shown.contains(step.object) || shown.contains(step.into))))
+                reader.problem(step.where, "a picture is not filled or morphed: fade, move, turn and scale it");
+            for (const StepSpec& item : step.items) self(item);
+        };
+        steps(document.program);
+    }
+    const auto found_from_others = [](const ObjectSpec& object) {
+        return object.taken || object.shape.kind == ShapeKind::combine || object.shape.kind == ShapeKind::line || object.shape.kind == ShapeKind::trace;
+    };
+    const bool linked = std::ranges::any_of(document.objects, found_from_others);
+    if (extensions.links.check && (linked || std::ranges::any_of(document.objects, [](const ObjectSpec& object) { return !object.inside.empty(); }))) {
         std::ranges::move(extensions.links.check(document), std::back_inserter(reader.problems));
-        document.linking = extensions.links.make;
+        if (linked) document.linking = extensions.links.make;
     }
     if (!reader.problems.empty()) return std::unexpected(std::move(reader.problems));
     return document;
+}
+}  // namespace
+
+double picture_moment(const PictureSpec& picture, double time, double duration) noexcept {
+    const double moment = picture.start + picture.speed * time;
+    if (!std::isfinite(duration)) return std::max(moment, 0.0);
+    if (duration <= 0) return 0;
+    if (!picture.loop) return std::clamp(moment, 0.0, duration);
+    const double within = std::fmod(moment, duration);
+    return within < 0 ? within + duration : within;
 }
 
 std::expected<std::vector<Variant>, Problems> vary(std::string_view text, std::string_view where, std::span<const std::string> values,

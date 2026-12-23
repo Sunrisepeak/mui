@@ -184,6 +184,30 @@ static UTest cases{"mstudio.editors", [] {
         expect(desk.sheet.log->let_go == 1u) << "the whole one, given up";
     };
 
+    test("played, the frames after the one shown are drawn before they are asked, each once; elsewhere on the way, it goes on from there") = [] {
+        Desk desk(3);  // 30 ms a picture, ten frames a second
+        const auto shown = [&](int frame) { return desk.studio->shown("a", "page", frame / 10.0, 1, "sheet", true, 10); };
+        const auto play = [&](int from, int count) {
+            int at_once = 0;
+            for (int frame = from; frame < from + count; ++frame) {
+                const auto asked = Clock::now();
+                (void)shown(frame);
+                at_once += desk.until([&] { return desk.blue(*shown(frame)) == frame || since(asked) > 0.1; }) && since(asked) < 0.02;
+                (void)desk.until([&] { return since(asked) >= 0.1; });
+            }
+            return at_once;
+        };
+        expect(play(0, 12) >= 9) << "there when they are asked, but for the first";
+        const std::size_t drawn = desk.sheet.log->all().size();
+        expect(drawn <= 12u + 4u + 1u) << drawn << " pictures of twelve frames";
+        expect(play(100, 6) >= 4);
+        // Stopped: no more of them.
+        expect(desk.until([&] { return desk.studio->shown("a", "page", 10.5, 1, "sheet")->whole; }));
+        const std::size_t stopped = desk.sheet.log->all().size();
+        (void)desk.until([count = 0]() mutable { return ++count > 40; });
+        expect(desk.sheet.log->all().size() == stopped);
+    };
+
     test("what is not on disk yet is drawn, and drawn again once it is") = [] {
         Desk desk(1);
         auto files = std::make_shared<std::size_t>(1);

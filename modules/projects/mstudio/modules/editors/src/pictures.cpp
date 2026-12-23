@@ -45,6 +45,7 @@ DrawnPicture drawn_by(PictureSource& source, PictureAsk asked, std::stop_token l
     if (surface) out.surface = std::move(*surface);
     else out.why = std::move(surface.error());
     out.sharp = picture->sharp, out.pending = picture->pending;
+    out.drawn_at = ask.scale;
     out.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
     return out;
 }
@@ -81,14 +82,14 @@ std::optional<DrawnPicture> KeptPictures::find(const PictureAsk& ask) const {
     auto surface = std::make_shared<mrender::raster::Surface>(static_cast<int>(head.width), static_cast<int>(head.height));
     std::memcpy(surface->pixels().data(), pixels.data(), pixels.size());
     DrawnPicture out{.asked = ask, .surface = std::move(surface), .why = {}, .sharp = true};
-    out.asked.scale = head.scale, out.asked.quick = true;  // what it shows may have a file that changed: drawn anew all the same
+    out.drawn_at = head.scale, out.asked.quick = true;  // what it shows may have a file that changed: drawn anew all the same
     return out;
 }
 
 void KeptPictures::keep(const DrawnPicture& picture) const {
     const auto pixels = picture.surface->bytes();
     const std::string_view text(reinterpret_cast<const char*>(pixels.data()), pixels.size());
-    const Head head{.key = key_of(picture.asked), .state = picture.asked.state, .pixels = mlibs::hash::fnv1a(text), .time = picture.asked.time, .scale = picture.asked.scale,
+    const Head head{.key = key_of(picture.asked), .state = picture.asked.state, .pixels = mlibs::hash::fnv1a(text), .time = picture.asked.time, .scale = picture.drawn_at,
                     .width = static_cast<std::uint32_t>(picture.surface->width()), .height = static_cast<std::uint32_t>(picture.surface->height())};
     std::error_code error;
     std::filesystem::create_directories(directory_, error);
@@ -114,10 +115,54 @@ void PictureThread::tells(std::function<void()> told) {
     told_ = std::move(told);
 }
 
+namespace {
+
+// How many frames are drawn ahead of the one shown: what a frame that takes twice its time is made up from.
+constexpr std::size_t frames_ahead = 4;
+bool same_picture(const PictureAsk& one, const PictureAsk& other) {
+    return one.view == other.view && one.subject == other.subject && one.of == other.of && one.state == other.state && one.saved == other.saved && one.quick == other.quick && one.boxes == other.boxes;
+}
+// Whether one drawn is what is asked: a quick one at whatever size it has, for the sizes follow the time they take.
+bool answers(const PictureAsk& drawn, const PictureAsk& asked) { return same_picture(drawn, asked) && drawn.time == asked.time && (drawn.quick || drawn.scale == asked.scale); }
+
+}  // namespace
+
+std::optional<PictureAsk> PictureThread::next_ahead() const {
+    if (!playing_ || ahead_.size() >= frames_ahead) return std::nullopt;
+    PictureAsk next = *playing_;
+    next.time = frame_after(ahead_.empty() ? playing_->time : ahead_.back().asked.time, playing_->rate, 1);
+    return next;
+}
+
+// The first of those drawn ahead, for the picture asked: at once. Those before it are late, and the last of them is given
+// too where it is all there is; what was drawn ahead of another moment or picture is for nobody now.
+std::optional<DrawnPicture> PictureThread::drawn_before(const PictureAsk& ask) {
+    std::optional<DrawnPicture> out;
+    if (ask.boxes) return out;
+    while (!ahead_.empty() && ahead_.front().asked.view == ask.view) {
+        const PictureAsk& there = ahead_.front().asked;
+        const bool right = answers(there, ask), late = same_picture(there, ask) && there.time < ask.time && ask.time - there.time < 1;
+        if (!right && !late) {
+            ahead_.clear();
+            break;
+        }
+        out = std::move(ahead_.front());
+        ahead_.pop_front();
+        if (right) break;
+    }
+    return out;
+}
+
 void PictureThread::ask(PictureAsk ask) {
     {
         const std::scoped_lock lock(mutex_);
-        if (drawing_ && drawing_->view == ask.view && !drawing_->quick && ask.quick) let_go_.request_stop();
+        if (drawing_ && drawing_->view == ask.view) {
+            // One drawn ahead goes on while the play it is of does; a whole one until a quick one is wanted.
+            const bool plays_on = same_picture(*drawing_, ask) && ask.rate > 0 && std::abs(drawing_->time - ask.time) < 1;
+            if (ahead_of_asking_ ? !plays_on : !drawing_->quick && ask.quick) let_go_.request_stop();
+        }
+        if (ask.rate > 0) playing_ = ask;
+        else if (playing_ && playing_->view == ask.view) playing_.reset();
         waiting_.insert_or_assign(ask.view, std::move(ask));
     }
     if (!thread_.joinable()) thread_ = std::jthread([this](std::stop_token stop) { run(std::move(stop)); });
@@ -138,20 +183,36 @@ void PictureThread::run(std::stop_token stop) {
     };
     std::unique_lock lock(mutex_);
     while (!stop.stop_requested()) {
-        const auto asked_for = [&] { return !waiting_.empty(); };
+        const auto asked_for = [&] { return !waiting_.empty() || next_ahead(); };
         if (!unkept.empty() && !wake_.wait_for(lock, stop, std::chrono::seconds(2), asked_for) && !stop.stop_requested()) {
             lock.unlock();
             keep();
             lock.lock();
         }
         if (!wake_.wait(lock, stop, asked_for) || stop.stop_requested()) break;
-        const auto next = std::ranges::min_element(waiting_, {}, [&](const auto& one) {
-            const auto turn = turns_.find(one.first);
-            return turn == turns_.end() ? std::uint64_t{0} : turn->second;
-        });
-        turns_[next->first] = ++turn_;
-        drawing_ = std::move(next->second);
-        waiting_.erase(next);
+        ahead_of_asking_ = waiting_.empty();
+        if (ahead_of_asking_) {
+            drawing_ = next_ahead();
+        } else {
+            const auto next = std::ranges::min_element(waiting_, {}, [&](const auto& one) {
+                const auto turn = turns_.find(one.first);
+                return turn == turns_.end() ? std::uint64_t{0} : turn->second;
+            });
+            turns_[next->first] = ++turn_;
+            drawing_ = std::move(next->second);
+            waiting_.erase(next);
+            if (auto there = drawn_before(*drawing_)) {
+                // (It is told as what is asked where it is that: the view waits for no other.)
+                const bool right = answers(there->asked, *drawing_);
+                if (right) there->asked = *drawing_;
+                drawn_.push_back(std::move(*there));
+                if (told_) told_();
+                if (right) {
+                    drawing_.reset();
+                    continue;
+                }
+            }
+        }
         let_go_ = std::stop_source();
         PictureAsk asked = *drawing_;
         std::stop_token let_go = let_go_.get_token();
@@ -160,6 +221,12 @@ void PictureThread::run(std::stop_token stop) {
         DrawnPicture drawn = drawn_by(*source, std::move(asked), let_go);
         lock.lock();
         drawing_.reset();
+        if (std::exchange(ahead_of_asking_, false)) {
+            // Past its end, or let go: no more of them.
+            if (!drawn.surface) playing_.reset();
+            else if (playing_ && playing_->view == drawn.asked.view && playing_->state == drawn.asked.state) ahead_.push_back(std::move(drawn));
+            continue;
+        }
         if (let_go.stop_requested() && !drawn.surface && !drawn.asked.boxes) continue;  // no longer wanted: what it would have said is no answer
         if (kept_ && drawn.surface && !drawn.pending && !drawn.sharp && !drawn.asked.quick && drawn.asked.saved && drawn.seconds > worth_keeping) unkept.insert_or_assign(drawn.asked.view, drawn);
         drawn_.push_back(std::move(drawn));

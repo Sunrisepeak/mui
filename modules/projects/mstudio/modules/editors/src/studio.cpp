@@ -1231,7 +1231,7 @@ std::pair<bool, bool> Studio::Impl::take_pictures() {
         if (view.asked == one.asked) view.asked.reset();
         if (one.surface && !one.pending && !one.asked.boxes) {
             // Nothing left out of a quick one: a whole one takes as long, by its scale.
-            if (!one.asked.quick || !one.sharp) view.whole = {one.asked.scale, one.seconds};
+            if (!one.asked.quick || !one.sharp) view.whole = {one.drawn_at, one.seconds};
             // The next quick one smaller where this took too long, larger where it took no time.
             if (one.asked.quick) view.share = std::clamp(view.share * (one.seconds > moving_within ? std::max(0.5, std::sqrt(moving_within / one.seconds)) : one.seconds < moving_within * 0.7 ? 1.5 : 1.0), least_share, 1.0);
         }
@@ -1276,7 +1276,7 @@ bool Studio::Impl::stood(Viewed& held, std::string_view view, omui::Signal<std::
 
 bool Studio::apart(std::string_view named) const { return impl_->drawn_elsewhere(impl_->designed(named)); }
 
-std::expected<Studio::Shown, std::string> Studio::shown(std::string_view view, std::string_view of, double time, double scale, std::string_view named, bool moving) {
+std::expected<Studio::Shown, std::string> Studio::shown(std::string_view view, std::string_view of, double time, double scale, std::string_view named, bool moving, double rate) {
     const meng::agent::Subject* const subject = impl_->designed(named);
     if (!impl_->drawn_elsewhere(subject)) {
         bool pending = false;
@@ -1291,7 +1291,7 @@ std::expected<Studio::Shown, std::string> Studio::shown(std::string_view view, s
     // What was drawn last is of what is asked, or not; whole, or not.
     const DrawnPicture* const last = held.last ? &*held.last : nullptr;
     const bool same = last && last->asked.saved && last->asked.state == held.state && last->asked.time == time;
-    const bool whole = same && !last->pending && (!last->surface || (last->asked.scale == scale && !(last->asked.quick && last->sharp)));
+    const bool whole = same && !last->pending && (!last->surface || (last->drawn_at == scale && !(last->asked.quick && last->sharp)));
     const auto answer = [&]() -> std::expected<Shown, std::string> {
         if (last && !last->surface) return std::unexpected(last->why);
         return Shown{.surface = last ? last->surface : nullptr, .whole = whole};
@@ -1299,7 +1299,7 @@ std::expected<Studio::Shown, std::string> Studio::shown(std::string_view view, s
     if (whole) return answer();
     // Whether a whole one is there in a moment: as the last did at the scale asked (at most by as many pixels more).
     const bool light = held.whole && held.whole->second * std::max(1.0, std::pow(scale / held.whole->first, 2)) <= (moving ? moving_within : whole_within);
-    PictureAsk next{.view = std::string(view), .subject = held.subject, .of = held.of, .time = time, .scale = scale, .state = held.state};
+    PictureAsk next{.view = std::string(view), .subject = held.subject, .of = held.of, .time = time, .scale = scale, .state = held.state, .rate = moving ? rate : 0};
     if (!light && (moving || !same)) {
         next.quick = true, next.scale = scale * std::max(least_share, std::floor(held.share * 8) / 8);
     } else if (!light && !impl_->stood(held, view, settled)) {

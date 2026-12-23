@@ -472,7 +472,7 @@ omui::Element drawn_view(Studio& studio, const Area& area, const std::string& do
                  if (natural) {
                      // In steps of an eighth: a resize by a pixel does not draw it again.
                      const double scale = std::clamp(std::round(placed->scale * context.services.pixel_scale() * 8) / 8, 0.125, std::max(0.125, largest / std::max(wide, high)));
-                     shown = studio.shown(area_id, of, time, scale, domain, run->playing || look->moving);
+                     shown = studio.shown(area_id, of, time, scale, domain, run->playing || look->moving, run->playing ? run->rate : 0);
                  }
                  if (!shown || !shown->surface) return;
                  const auto& surface = shown->surface;

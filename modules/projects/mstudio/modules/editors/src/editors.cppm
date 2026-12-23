@@ -190,12 +190,13 @@ public:
     // A document's picture as a view (`view`: an area's id, a thumbnail's) shows it. Where the subject's are drawn apart
     // (`draws_apart`) it is the last one drawn for the view, whatever it is asked, and the one asked when it is there: first,
     // of a moment on its way (`moving`: played) or one that takes long, a quick one — no larger than is drawn in a moment,
-    // without a shutter's blur —, then, once what is asked has stood, the whole one. Elsewhere it is `picture`'s, whole.
+    // without a shutter's blur —, then, once what is asked has stood, the whole one. Played at so many frames a second
+    // (`rate`), the frames after it are drawn before they are asked. Elsewhere it is `picture`'s, whole.
     struct Shown {
         std::shared_ptr<const mrender::raster::Surface> surface;  // none: nothing is drawn yet
         bool whole = false;                                       // as it is asked; else another follows (`settled` tells)
     };
-    [[nodiscard]] std::expected<Shown, std::string> shown(std::string_view view, std::string_view of, double time, double scale, std::string_view subject = {}, bool moving = false);
+    [[nodiscard]] std::expected<Shown, std::string> shown(std::string_view view, std::string_view of, double time, double scale, std::string_view subject = {}, bool moving = false, double rate = 0);
     // How large a document's picture is at scale 1, said without drawing it where its subject says so. None: it is known
     // once one is drawn.
     [[nodiscard]] std::optional<meng::agent::Design::Extent> extent(std::string_view of, double time, std::string_view subject = {});

@@ -64,7 +64,7 @@ omui.ui.base = { path = "../../../omui/components/base" }  # how long an act tak
 
 [feature-deps.content]
 meng.audio      = { path = "../../../meng/kernel/audio", features = ["design"] }
-"meng.video.tool" = { path = "../../../meng/kernel/video/tool" }
+meng.video.tool = { path = "../../../meng/kernel/video/tool" }
 sunrisepeak.hanim.document = { path = "../../../hanim/modules/document" }
 mlibs.xdef.tool = { path = "../../../../base/xdef/tool" }
 

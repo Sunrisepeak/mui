@@ -43,6 +43,7 @@ sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
+mcpplibs.os = "0.4.21"  # files and path text (mcpplibs.os.fs)
 mlibs.utils = { path = "../../../../base/utils" }
 sunrisepeak.hanim               = { path = "../../../hanim", default-features = false, features = ["timeline"] }
 mlibs.image       = { path = "../../../../base/image" }

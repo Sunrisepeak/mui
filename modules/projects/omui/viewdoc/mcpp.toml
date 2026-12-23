@@ -26,6 +26,7 @@ kind = "lib"
 sources = ["src/*.cppm", "src/*.cpp"]
 
 [dependencies]
+mcpplibs.os = "0.4.21"  # files and path text (mcpplibs.os.fs)
 omui.core  = { path = "../core" }
 omui.view  = { path = "../view" }
 omui.expr  = { path = "../expr" }

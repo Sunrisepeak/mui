@@ -3,6 +3,7 @@ module meng.video;
 
 import std;
 import mlibs.json;
+import mcpplibs.os;
 import mlibs.image;
 import meng.audio;
 import mlibs.math;
@@ -14,14 +15,6 @@ namespace meng::video {
 
 namespace {
 
-std::filesystem::path path_of(std::string_view s) { return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(s.data()), s.size())); }
-
-std::optional<std::string> read_text(const std::filesystem::path& p) {
-    std::ifstream in(p, std::ios::binary);
-    if (!in) return std::nullopt;
-    return std::string{std::istreambuf_iterator<char>(in), {}};
-}
-
 mlibs::json::Problem problem(std::string_view file, std::string message, std::string hint = {}) { return {.file = std::string(file), .message = std::move(message), .hint = std::move(hint)}; }
 
 // PNG files, one a frame.
@@ -31,7 +24,7 @@ public:
         : base_(std::move(base)), pattern_(std::move(pattern)), width_(width), height_(height) {}
     std::expected<mlibs::image::View, std::string> frame(std::int64_t index) override {
         const std::string name = *frame_name(pattern_, index);
-        auto img = mlibs::image::load(base_ / path_of(name));
+        auto img = mlibs::image::load(base_ / mcpplibs::os::fs::from_utf8(name));
         if (!img) return std::unexpected(std::format("{}: {}", name, img.error()));
         if (img->width != width_ || img->height != height_)
             return std::unexpected(std::format("{} is {} × {}, the video {} × {}", name, img->width, img->height, width_, height_));
@@ -146,7 +139,7 @@ void held_under(std::vector<float>& samples, std::int32_t rate, float ceiling) {
 
 std::expected<Heard, std::string> read_recording(const std::filesystem::path& file, const SoundReader& sound) {
     if (sound) return sound(file);
-    const auto text = read_text(file);
+    const auto text = mcpplibs::os::fs::read(file);
     if (!text) return std::unexpected(std::string("cannot be read"));
     auto read = mlibs::signal::read_wav(std::as_bytes(std::span(text->data(), text->size())));
     if (!read) return std::unexpected(read.error());
@@ -221,21 +214,22 @@ constexpr std::string_view evaluated_elsewhere = "code: the video command evalua
 std::expected<Description, std::vector<mlibs::json::Problem>> with_timeline(Description d, const std::filesystem::path& base, const DataReader& read) {
     if (d.timeline.empty()) return d;
     const std::string name = d.timeline;
-    const auto file = base / path_of(name);
+    const auto file = base / mcpplibs::os::fs::from_utf8(name);
     std::expected<std::string, std::string> text = read ? read(file) : std::expected<std::string, std::string>(std::unexpected(std::string()));
     if (!read) {
         if (is_module(name)) text = std::unexpected(std::string(evaluated_elsewhere));
-        else if (auto plain = read_text(file)) text = std::move(*plain);
+        else if (auto plain = mcpplibs::os::fs::read(file))
+            text = std::move(*plain);
         else text = std::unexpected(std::string("cannot be read"));
     }
     if (!text) return std::unexpected(std::vector{problem(name, std::format("the sound's timeline: {}", text.error()))});
     auto timeline = hanim::timeline::read_timeline(*text, name);
     if (!timeline) return std::unexpected(std::move(timeline.error()));
     // Its files are named from where it is: written from the description's directory.
-    const std::filesystem::path beside = path_of(name).parent_path();
+    const std::filesystem::path beside = mcpplibs::os::fs::from_utf8(name).parent_path();
     const auto from_here = [&](std::string_view source) {
-        const std::u8string text = (beside / path_of(source)).generic_u8string();  // UTF-8 whatever the code page
-        return std::string(text.begin(), text.end());
+        return mcpplibs::os::fs::generic_utf8(
+            beside / mcpplibs::os::fs::from_utf8(source));  // UTF-8 whatever the code page
     };
     for (const hanim::timeline::Track& track : timeline->tracks) {
         if (track.muted) continue;
@@ -267,10 +261,10 @@ std::expected<std::vector<float>, std::vector<mlibs::json::Problem>> soundtrack(
     // Music and sounds as their JSON: a module through `read`.
     const auto data = [&](std::string_view kind, std::string_view name) -> std::expected<std::string, std::string> {
         if (is_content(name)) return content_snapshot(kind, name);
-        const auto file = base / path_of(name);
+        const auto file = base / mcpplibs::os::fs::from_utf8(name);
         if (read) return read(file);
         if (is_module(name)) return std::unexpected(std::string(evaluated_elsewhere));
-        auto text = read_text(file);
+        auto text = mcpplibs::os::fs::read(file);
         if (!text) return std::unexpected(std::string("cannot be read"));
         return std::move(*text);
     };
@@ -280,7 +274,7 @@ std::expected<std::vector<float>, std::vector<mlibs::json::Problem>> soundtrack(
     std::vector<mlibs::json::Problem> problems;
     audio::Mixer mixer({.rate = d.rate, .queue = 1024});
     for (const auto& [name, file] : d.recordings) {
-        const auto text = read_text(base / path_of(file));
+        const auto text = mcpplibs::os::fs::read(base / mcpplibs::os::fs::from_utf8(file));
         if (!text) {
             problems.push_back(problem(file, "cannot read the recording"));
             continue;
@@ -309,7 +303,7 @@ std::expected<std::vector<float>, std::vector<mlibs::json::Problem>> soundtrack(
     }
     std::vector<Heard> laid;
     for (const Laid& one : d.laid) {
-        auto heard = read_recording(base / path_of(one.file), sound);
+        auto heard = read_recording(base / mcpplibs::os::fs::from_utf8(one.file), sound);
         if (heard && heard->rate != d.rate) heard = std::unexpected(std::format("{} samples a second, the film's sound {}: write it at that rate, or say `rate: {}`", heard->rate, d.rate, heard->rate));
         if (heard && heard->channels != 1 && heard->channels != 2) heard = std::unexpected(std::format("{} channels: one or two", heard->channels));
         if (!heard) problems.push_back(problem(one.file, std::format("the recording laid: {}", heard.error())));

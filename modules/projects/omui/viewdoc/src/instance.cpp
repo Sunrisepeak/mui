@@ -3,6 +3,7 @@
 module omui.viewdoc;
 
 import std;
+import mcpplibs.os;
 import omui.core;
 import omui.view;
 import omui.expr;
@@ -45,12 +46,6 @@ struct Env {
     std::shared_ptr<const Document>             doc;  // the document the elements come from (kept while they live)
     std::vector<std::pair<std::string, Value>>  locals;
 };
-
-std::optional<std::string> read_file(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return std::nullopt;
-    return std::string(std::istreambuf_iterator<char>(in), {});
-}
 
 Diagnostic unreadable(const std::filesystem::path& file) {
     Diagnostic d;
@@ -463,7 +458,7 @@ std::expected<View, std::vector<Diagnostic>> View::load(Services& services, std:
 }
 
 std::expected<View, std::vector<Diagnostic>> View::load_file(Services& services, const std::filesystem::path& file, LoadOptions options) {
-    auto text = read_file(file);
+    auto text = mcpplibs::os::fs::read(file);
     if (!text) return std::unexpected(std::vector{unreadable(file)});
     if (options.file.empty()) options.file = utf8(file);
     return load(services, *text, std::move(options));
@@ -544,7 +539,7 @@ std::expected<void, std::vector<Diagnostic>> View::reload(std::string_view json)
 }
 
 std::expected<void, std::vector<Diagnostic>> View::reload_file(const std::filesystem::path& file) {
-    auto text = read_file(file);
+    auto text = mcpplibs::os::fs::read(file);
     if (!text) return std::unexpected(std::vector{unreadable(file)});
     return reload(*text);
 }
@@ -752,7 +747,7 @@ std::expected<const ComponentType*, std::vector<Diagnostic>> define_component(st
 }
 
 std::expected<const ComponentType*, std::vector<Diagnostic>> define_component_file(const std::filesystem::path& file, LoadOptions options) {
-    auto text = read_file(file);
+    auto text = mcpplibs::os::fs::read(file);
     if (!text) return std::unexpected(std::vector{unreadable(file)});
     if (options.file.empty()) options.file = utf8(file);
     return define_component(*text, std::move(options));

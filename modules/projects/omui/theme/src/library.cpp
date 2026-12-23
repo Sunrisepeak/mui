@@ -2,6 +2,7 @@
 module omui.theme;
 
 import std;
+import mcpplibs.os;
 import mlibs.geom;
 import mlibs.xdef;
 import mlibs.error;
@@ -118,12 +119,11 @@ std::expected<void, Diagnostics> Library::add(std::string_view source, std::stri
 }
 
 std::expected<void, Diagnostics> Library::add_file(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    const std::u8string u8 = file.generic_u8string();
-    const std::string name(reinterpret_cast<const char*>(u8.data()), u8.size());
-    if (!in) return std::unexpected(Diagnostics{{name, 0, 0, "cannot read the file", ""}});
-    const std::string text{std::istreambuf_iterator<char>(in), {}};
-    return add(text, name);
+    const std::string name = mcpplibs::os::fs::generic_utf8(file);
+    const auto text = mcpplibs::os::fs::read(file);
+    if (!text)
+        return std::unexpected(Diagnostics{{name, 0, 0, "cannot read the file", ""}});
+    return add(*text, name);
 }
 
 std::vector<std::string> Library::themes() const {

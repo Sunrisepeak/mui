@@ -98,8 +98,7 @@ std::expected<Config, std::string> read_config(const std::filesystem::path& base
         value = std::move(*parsed);
     } else if (file = base / "omui.config.json"; std::filesystem::is_regular_file(file, error)) {
         // Its snapshot, where the module is not evaluated (a page: the page's build evaluated it).
-        std::ifstream in(file, std::ios::binary);
-        auto parsed = parse_json(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+        auto parsed = parse_json(mcpplibs::os::fs::read(file).value_or(""));
         const Value* config = parsed ? parsed->get("config") : nullptr;
         if (!config || !config->map()) return std::unexpected(std::format("{}: a config's snapshot ({{\"$format\": \"config@1\", \"config\": {{…}}}})", utf8(file)));
         value = *config;
@@ -161,10 +160,10 @@ std::expected<Config, std::string> read_config(const std::filesystem::path& base
                                                    "(\"design/main.show.timeline.xdef.json\", design.show writes it) and where its show's sound is served "
                                                    "(\"sound/show.webm\", rendered when the page is built)",
                                                    utf8(file)));
-            const auto as_path = [](std::string_view text) { return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(text.data()), text.size())); };
-            out.replay = as_path(named->as_string());
+            out.replay = mcpplibs::os::fs::from_utf8(named->as_string());
             if (course) out.replay_course = std::string(course->as_string());
-            if (show) out.replay_show = as_path(show->as_string());
+            if (show)
+                out.replay_show = mcpplibs::os::fs::from_utf8(show->as_string());
             if (sound) out.replay_sound = std::string(sound->as_string());
         }
         for (const auto& [list, into] : {std::pair{"components", &out.components}, std::pair{"verbs", &out.verbs}})
@@ -268,17 +267,25 @@ std::optional<generate::GenerationOptions> generation_of(const Config& config, c
     // stopped, its own scripts again.
     if (!config.replay.empty()) {
         const std::filesystem::path file = m.base / config.replay;
-        std::ifstream in(file, std::ios::binary);
-        if (!in) std::println(std::cerr, "{}: generation.replay names no file here (design.history.export writes one)", utf8(file));
-        options.replay.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        const auto replay = mcpplibs::os::fs::read(file);
+        if (!replay)
+            std::println(std::cerr,
+                         "{}: generation.replay names no file here (design.history.export writes "
+                         "one)",
+                         utf8(file));
+        options.replay = replay.value_or("");
         options.replay_file = utf8(config.replay);
         options.replay_course = config.replay_course;
         options.replay_sound = config.replay_sound;
         if (!config.replay_show.empty()) {
             const std::filesystem::path shown = m.base / config.replay_show;
-            std::ifstream show_in(shown, std::ios::binary);
-            if (!show_in) std::println(std::cerr, "{}: generation.replay.show names no file here (design.show writes one)", utf8(shown));
-            options.replay_show.assign(std::istreambuf_iterator<char>(show_in), std::istreambuf_iterator<char>());
+            const auto show = mcpplibs::os::fs::read(shown);
+            if (!show)
+                std::println(std::cerr,
+                             "{}: generation.replay.show names no file here (design.show writes "
+                             "one)",
+                             utf8(shown));
+            options.replay_show = show.value_or("");
             options.replay_show_file = utf8(config.replay_show);
         }
         options.show = [page](const std::map<std::string, std::string>& texts) -> std::expected<void, std::string> {
@@ -345,10 +352,12 @@ std::expected<ShowFilm, std::string> film_show(const player::Manifest& manifest,
     if (!config) return std::unexpected(config.error());
     if (config->replay.empty() || config->replay_show.empty())
         return std::unexpected("the application ships no show of its design: omui.config.ts's generation.replay names its replay and its `show` (design.show writes one)");
-    const auto read = [&](const std::filesystem::path& relative) -> std::expected<std::string, std::string> {
-        std::ifstream in(manifest.base / relative, std::ios::binary);
-        if (!in) return std::unexpected(std::format("{}: no such file", utf8(manifest.base / relative)));
-        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    const auto read =
+        [&](const std::filesystem::path& relative) -> std::expected<std::string, std::string> {
+        auto text = mcpplibs::os::fs::read(manifest.base / relative);
+        if (!text)
+            return std::unexpected(std::format("{}: no such file", utf8(manifest.base / relative)));
+        return std::move(*text);
     };
     auto replay_text = read(config->replay);
     if (!replay_text) return std::unexpected(replay_text.error());

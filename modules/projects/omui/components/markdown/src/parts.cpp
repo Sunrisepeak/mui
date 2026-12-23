@@ -1,6 +1,7 @@
 module omui.ui.markdown;
 
 import std;
+import mcpplibs.os;
 import mlibs.hash;
 import omui.core;
 import omui.view;
@@ -51,12 +52,6 @@ mlibs::text::TextStyle from_token(const Theme& theme, std::string_view token) {
     return s;
 }
 
-// Paths from and to UTF-8 text, never through the code page (lint `paths`).
-std::filesystem::path utf8_path(std::string_view s) { return std::filesystem::path(std::u8string(s.begin(), s.end())); }
-std::string generic_utf8(const std::filesystem::path& p) {
-    const std::u8string u = p.generic_u8string();
-    return std::string(u.begin(), u.end());
-}
 
 bool linky(mlibs::markdown::Span s) { return s == mlibs::markdown::Span::link || s == mlibs::markdown::Span::image || s == mlibs::markdown::Span::wikilink; }
 
@@ -188,7 +183,9 @@ std::optional<std::pair<std::string, std::string>> lone_image(const Data& d) {
     std::string src = d.links[m.front().ref].href;
     if (src.find("://") != std::string::npos || src.starts_with("data:")) return std::nullopt;  // not a file the runtime can read
     if (!d.hub->base_url.empty() && !std::filesystem::path(src).is_absolute())
-        src = generic_utf8((utf8_path(d.hub->base_url) / utf8_path(src)).lexically_normal());
+        src = mcpplibs::os::fs::generic_utf8(
+            (mcpplibs::os::fs::from_utf8(d.hub->base_url) / mcpplibs::os::fs::from_utf8(src))
+                .lexically_normal());
     return std::pair{std::move(src), b.content.text};
 }
 

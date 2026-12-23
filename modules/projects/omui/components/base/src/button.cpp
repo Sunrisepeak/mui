@@ -14,6 +14,7 @@ namespace {
 constexpr float height = 36;
 constexpr float padding_x = 16;
 constexpr float padding_y = 6;  // a label wrapped onto more lines keeps off the edge
+constexpr float icon_beside = 16, icon_alone = 18, icon_gap = 6;
 
 }  // namespace
 
@@ -26,44 +27,58 @@ Button::Colors Button::colors(const Theme& t, ButtonVariant v) {
             return {d, mix(d, Color::black(), 0.12f), mix(d, Color::black(), 0.24f), t.color("on_danger"), std::nullopt};
         }
         case ButtonVariant::ghost:
-            return {Color::transparent(), t.color("surface_variant"), t.color("surface_pressed"), t.color("accent"), std::nullopt};
+            return {Color::transparent(), t.color("surface_variant"), t.color("surface_pressed"), t.color("ghost", t.color("accent")), std::nullopt};
         case ButtonVariant::secondary:
             break;
     }
     return {t.color("surface"), t.color("surface_variant"), t.color("surface_pressed"), t.color("text"), t.color("border")};
 }
 
-std::string Button::caption() const { return props.icon.empty() ? props.text : std::format("{}  {}", props.icon, props.text); }
+std::string Button::caption() const { return props.icon.empty() || icon_.drawn() ? props.text : std::format("{}  {}", props.icon, props.text); }
+
+float Button::icon_side(const Theme& theme) const { return !icon_.drawn() ? 0 : theme.scaled(props.text.empty() ? icon_alone : icon_beside); }
+
+void Button::name_icon() {
+    if (attached()) (void)icon_.set(services().theme(), props.icon);
+    label_.set_text(caption());
+}
 
 void Button::mounted() {
     hover_ = 0;
     press_ = 0;
-    label_.set_text(caption());
+    name_icon();
 }
 
 void Button::prop_changed(ButtonProp p) {
     if (p == ButtonProp::text || p == ButtonProp::icon) {
-        label_.set_text(caption());
+        name_icon();
         if (attached()) services().invalidate_layout(node());
     }
 }
 
-void Button::restyle() { label_.set_style("label"); }
+void Button::restyle() {
+    label_.set_style("label");
+    name_icon();  // a style's icons are its own
+}
 
 void Button::style(const Theme& theme, mlibs::layout::Style& s) const {
-    s.padding = {theme.scaled(padding_y), theme.scaled(padding_x), theme.scaled(padding_y), theme.scaled(padding_x)};
+    // An icon alone stands in a square.
+    const float beside = theme.scaled(icon_.drawn() && props.text.empty() ? (height - icon_alone) / 2 : padding_x);
+    s.padding = {theme.scaled(padding_y), beside, theme.scaled(padding_y), beside};
     s.min_height = mlibs::layout::pt(theme.scaled(height));
     s.min_width = mlibs::layout::pt(theme.scaled(height));
 }
 
 Size Button::measure(MeasureContext& m, std::optional<float> width, std::optional<float>, mlibs::layout::Available aw, mlibs::layout::Available) {
     const Colors c = colors(m.services.theme(), props.variant);
+    const float icon = icon_side(m.services.theme()), before = icon > 0 && !props.text.empty() ? icon + icon_gap : icon;
+    if (icon > 0 && props.text.empty()) return {width.value_or(icon), icon};
     // Narrower than its label (a max_width, a narrow column): the label wraps.
     // Wrapped between words only: a word wider than the room stays whole.
-    float room = width ? *width : aw.is_definite() ? aw.value : std::numeric_limits<float>::infinity();
+    float room = (width ? *width : aw.is_definite() ? aw.value : std::numeric_limits<float>::infinity()) - before;
     if (std::isfinite(room)) room = std::max(room, std::ceil(label_.min_content(m.services, c.text)));
     Size s = label_.measure(m.services, c.text, room);
-    return {width.value_or(std::ceil(s.width)), std::ceil(s.height)};
+    return {width.value_or(before + std::ceil(s.width)), std::max(icon, std::ceil(s.height))};
 }
 
 float Button::baseline(MeasureContext& m, Size content) {
@@ -100,8 +115,14 @@ void Button::paint(PaintContext& ctx) const {
         ctx.list.stroke_round_rect({0.5f, 0.5f, box.width - 1, box.height - 1}, inner, 1, mrender::Paint::solid(*c.border), mrender::PixelAlign::device);
     }
     const Color text = off ? ctx.theme.color("text_disabled", c.text) : c.text;
-    const Size t = label_.measure(ctx.services, text, std::max(ctx.content.width + 0.5f, std::ceil(label_.min_content(ctx.services, text)) + 0.5f));
-    label_.paint(ctx, {ctx.content.x + (ctx.content.width - t.width) / 2, ctx.content.y + (ctx.content.height - t.height) / 2}, text);
+    const float icon = icon_side(ctx.theme), before = icon > 0 && !props.text.empty() ? icon + icon_gap : icon;
+    const Size t = props.text.empty() && icon > 0 ? Size{} : label_.measure(ctx.services, text, std::max(ctx.content.width - before + 0.5f, std::ceil(label_.min_content(ctx.services, text)) + 0.5f));
+    const float left = ctx.content.x + (ctx.content.width - before - t.width) / 2;
+    if (icon > 0) {
+        const Rect square{std::round(left), std::round(ctx.content.y + (ctx.content.height - icon) / 2), icon, icon};
+        ctx.part({.role = "icon", .allocation = square}, [&] { icon_.paint(ctx, square, text); });
+    }
+    if (t.width > 0) label_.paint(ctx, {left + before, ctx.content.y + (ctx.content.height - t.height) / 2}, text);
 
     if (off) ctx.list.pop_layer();
 }

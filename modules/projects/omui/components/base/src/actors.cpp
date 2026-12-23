@@ -398,7 +398,7 @@ Came who_came(const Services& services, std::string_view actors, std::string_vie
     for (const AgentNote& note : services.agent_notes()) seen(note.actor, note.at);
     for (const meng::agent::Claim& held : services.claims()) seen(held.actor, held.since);
     if (const meng::agent::Presence* book = services.presence())
-        for (const meng::agent::Participant& one : book->all()) seen(one.actor, std::max({one.pointed, one.focused, one.selected}));
+        for (const meng::agent::Participant& one : book->all()) seen(one.actor, std::max({one.came, one.pointed, one.focused, one.selected}));
     return out;
 }
 
@@ -674,11 +674,12 @@ float covers(const PaintContext& ctx, const Rect& pill, const Rect& subject, con
     return covered;
 }
 // Where a pill of a size stands beside `subject`: `first`, where it would rather be, then above, below, right or left of
-// it, then as much farther as it is large, the first that lies within what is painted on and covers nothing it should
-// not; else the one that covers least.
+// it, the first that lies within what is painted on and covers nothing it should not; else the one that covers least, as
+// much farther off as it is large where every place beside it covers half the pill or more.
 Rect beside(const PaintContext& ctx, const Rect& subject, Size size, const std::vector<Rect>* taken, std::span<const Rect> avoid, const Rect* first = nullptr) {
     constexpr float gap = 2;
     const float middle = subject.y + (subject.height - size.height) / 2, down = size.height + gap, across = size.width + gap;
+    constexpr std::size_t near = 5;
     const std::array<Rect, 9> sides{first ? *first : Rect{},
                                     within(ctx, subject.x, subject.y - down, size), within(ctx, subject.x, subject.bottom() + gap, size),
                                     within(ctx, subject.right() + gap, middle, size), within(ctx, subject.x - across, middle, size),
@@ -686,9 +687,9 @@ Rect beside(const PaintContext& ctx, const Rect& subject, Size size, const std::
                                     within(ctx, subject.right() + gap + across, middle, size), within(ctx, subject.x - 2 * across, middle, size)};
     Rect pill;
     float least = std::numeric_limits<float>::infinity();
-    for (const Rect& side : std::span(sides).subspan(first ? 0 : 1)) {
-        const float covered = covers(ctx, side, subject, taken, avoid);
-        if (covered < least) least = covered, pill = side;
+    for (std::size_t index = first ? 0 : 1; index < sides.size(); ++index) {
+        const float covered = covers(ctx, sides[index], subject, taken, avoid) + (index < near ? 0 : size.width * size.height / 2);
+        if (covered < least) least = covered, pill = sides[index];
         if (covered == 0) break;
     }
     return pill;
@@ -837,8 +838,10 @@ Element presence_marks(std::vector<ParticipantMark> marks, std::string id) {
                                  x += step;
                              }
                          }});
-    return row({.id = std::move(id), .gap = 4, .align = "center", .label = std::move(said)},
-               {std::move(dots), text({.text = std::move(words), .style = "caption", .color = "text_muted"})});
+    // Where there is little room the words are cut short, not what stands beside them.
+    Element told = text({.text = std::move(words), .style = "caption", .color = "text_muted", .max_lines = 1});
+    told.prop("min_width", Source{Value(0.0), {}, {}});
+    return row({.id = std::move(id), .min_width = 0, .gap = 4, .align = "center", .label = std::move(said)}, {std::move(dots), std::move(told)});
 }
 
 void AgentPresence::mounted() {

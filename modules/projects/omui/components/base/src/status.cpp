@@ -153,7 +153,7 @@ void Avatar::paint(PaintContext& ctx) const {
         ctx.list.draw_image(*picture, Rect{(sw - side) / 2, (sh - side) / 2, side, side}, disc, mrender::Sampling::linear, 1);
         ctx.list.pop_clip();
     } else {
-        ctx.list.fill_round_rect(disc, r, mrender::Paint::solid(hue_of(props.name, th.dark)));
+        ctx.list.fill_round_rect(disc, r, mrender::Paint::solid(props.participant >= 0 ? agent_ink(th, static_cast<std::size_t>(props.participant)) : hue_of(props.name, th.dark)));
         if (!initials_.text().empty()) {
             const Color white = Color::hex(0xffffff);
             const Size t = initials_.measure(ctx.services, white);

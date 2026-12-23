@@ -3,7 +3,8 @@
 //     auto& set = omui::palette::command_set("workbench");
 //     set.add_catalog("hanim", hanim_ops, [&](const palette::Call& call) { return session.run(call); });
 //     omui::palette::keymap("workbench") = *omui::palette::Keymap::read(text, "workbench.keymap.xdef.json");
-//     omui::catalog_palette({.id = "commands", .set = "workbench", .keymap = "workbench"});
+//     omui::catalog_palette({.id = "commands", .keymap = "workbench", .set = "workbench"});
+//     omui::command_keys({.id = "keys", .keymap = "workbench", .set = "workbench"}, {…});   // its chords run them
 //
 // Every operation of a catalog is a command: found by its name, its summary or the words its catalog gives it,
 // listed with the keys the keymap binds it to, run at once when it asks nothing and otherwise by asking the field for
@@ -16,4 +17,6 @@ export module omui.ui.palette;
 export import :commands;
 export import :keymap;
 export import :catalog_palette_contract;
+export import :command_keys_contract;
+export import :keys;
 export import :view;

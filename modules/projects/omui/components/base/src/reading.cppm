@@ -29,6 +29,8 @@ public:
     // The chords to press in turn, each its keys as drawn: "Mod+K G" is {{⌘ or Ctrl, K}, {G}};
     // `command` says whether the system's command key is ⌘.
     [[nodiscard]] static std::vector<std::vector<std::string>> chords(std::string_view keys, bool command);
+    // The chords in one line, as a menu writes them on this system ("Ctrl+Shift+P", "⇧⌘P").
+    [[nodiscard]] static std::string written(std::string_view keys);
     // What the keys are called, as a reader says them ("Control+Shift+P").
     [[nodiscard]] static std::string spoken(std::string_view keys, bool command);
 
@@ -69,10 +71,8 @@ private:
     void classify();
     // Its icon's side (the text's line, or the box where it is alone) and the gap after it; 0 without one.
     [[nodiscard]] float icon_side(float line, Size box) const noexcept;
-    const mrender::Path* icon() const;  // its icon's data as a path, parsed once a change
-    mutable parts::Label                 label_;
-    mutable std::string                  icon_of_;
-    mutable std::optional<mrender::Path> icon_;
+    mutable parts::Label label_;
+    mutable parts::Icon  icon_;
 };
 
 class DescriptionList : public DescriptionListContract<DescriptionList> {

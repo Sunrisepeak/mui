@@ -300,12 +300,12 @@ void FormField::semantics(SemanticsContext&, spec::SemanticNode& node) const {
 
 // ── search box ──
 
-void SearchBox::style(const Theme&, mlibs::layout::Style& s) const {
+void SearchBox::style(const Theme& theme, mlibs::layout::Style& s) const {
     // The words between the magnifier and the × (room kept for it).
     s.direction = mlibs::layout::Direction::row;
-    s.padding = {0, 4, 0, search_icon};
+    s.padding = {0, 4, 0, theme.scaled(search_icon)};
     s.align_items = mlibs::layout::Align::center;
-    s.min_height = mlibs::layout::Length::points(search_h);
+    s.min_height = mlibs::layout::Length::points(theme.scaled(search_h));
 }
 
 std::vector<Element> SearchBox::compose() {
@@ -334,12 +334,15 @@ std::vector<Element> SearchBox::compose() {
     out.push_back(std::move(field));
     // While it holds words: the × that clears them, a button of its own (drawn by the box itself).
     if (!props.value.empty() && !props.disabled)
-        out.push_back(box({.id = "clear", .width = Dim(search_clear), .height = Dim(search_clear), .label = "Clear",
+        out.push_back(box({.id = "clear", .width = Dim(services().theme().scaled(search_clear)), .height = Dim(services().theme().scaled(search_clear)), .label = "Clear",
                            .on = {{"press", [this](const Value&) { (void)services().perform(node(), "clear", Value{}); }}}}));
     return out;
 }
 
-Rect SearchBox::clear_box(Size size) const { return {size.width - 4 - search_clear, (size.height - search_clear) / 2, search_clear, search_clear}; }
+Rect SearchBox::clear_box(Size size) const {
+    const float side = services().theme().scaled(search_clear);
+    return {size.width - 4 - side, (size.height - side) / 2, side, side};
+}
 
 void SearchBox::paint(PaintContext& ctx) const {
     const Theme& theme = ctx.theme;
@@ -352,18 +355,19 @@ void SearchBox::paint(PaintContext& ctx) const {
         ctx.list.stroke_round_rect({0.75f, 0.75f, box.width - 1.5f, box.height - 1.5f}, corners, 1.5f, mrender::Paint::solid(theme.color("accent")));
     // The magnifier: a ring and its handle.
     const Color muted = theme.color("text_muted");
-    const Point centre{search_icon / 2 + 1, ctx.size.height / 2 - 1};
+    const float unit = theme.density;
+    const Point centre{(search_icon / 2 + 1) * unit, ctx.size.height / 2 - unit};
     mrender::Path lens;
-    lens.add_circle(centre, 5.5f);
+    lens.add_circle(centre, 5.5f * unit);
     ctx.list.stroke_path(lens, {.width = 1.75f}, mrender::Paint::solid(muted));
     mrender::Path handle;
-    handle.move_to({centre.x + 4, centre.y + 4}).line_to({centre.x + 8, centre.y + 8});
+    handle.move_to({centre.x + 4 * unit, centre.y + 4 * unit}).line_to({centre.x + 8 * unit, centre.y + 8 * unit});
     ctx.list.stroke_path(handle, {.width = 1.75f, .cap = mrender::LineCap::round}, mrender::Paint::solid(muted));
     // While it holds words: the × that clears them.
     if (!props.value.empty() && !props.disabled) {
         const Rect clear = clear_box(ctx.size);
         const Point mid{clear.x + clear.width / 2, clear.y + clear.height / 2};
-        constexpr float arm = 4;
+        const float arm = 4 * unit;
         mrender::Path cross;
         cross.move_to({mid.x - arm, mid.y - arm}).line_to({mid.x + arm, mid.y + arm}).move_to({mid.x + arm, mid.y - arm}).line_to({mid.x - arm, mid.y + arm});
         ctx.list.stroke_path(cross, {.width = 1.75f, .cap = mrender::LineCap::round}, mrender::Paint::solid(muted));

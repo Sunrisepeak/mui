@@ -16,7 +16,10 @@ export default defineContract({
       vertical: { type: "bool", default: false, doc: "One above the other." },
       label: { type: "string", default: "" },
     },
-    events: { changed: { args: { ratio: "f64" }, coalesce: "frame" } },
+    events: {
+      changed: { args: { ratio: "f64" }, coalesce: "frame" },
+      committed: { args: { ratio: "f64" }, doc: "The share it was left at: a drag let go, a step, an agent's." },
+    },
     actions: { set_value: { effect: "reversible", args: { value: "f64" }, doc: "The first pane's share." } },
     keys: { "Left|Up": "decrement", "Right|Down": "increment" },
     commands: { increment: { doc: "The first pane a step larger." }, decrement: { doc: "A step smaller." } },

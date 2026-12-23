@@ -4,6 +4,7 @@
 import std;
 import mlibs.text.harfbuzz;
 
+import omui.ui.base;
 import omui.ui.palette;
 import meng.agent.control;
 import omui.host.headless;
@@ -84,6 +85,24 @@ std::vector<std::string> words_for(const palette::Command& command) {
     }
     return words;
 }
+
+// (What a chord does in a box of commands' keys.)
+struct Chords {
+    Headless h{[] {
+        HeadlessOptions options;
+        options.size = {320, 200};
+        options.fonts = &fonts();
+        return options;
+    }()};
+    std::vector<std::string> ran, asked;
+    Chords(std::string_view set, std::string_view map, Prop<std::vector<std::string>> scopes) {
+        h.mount("main", command_keys({.id = "keys", .keymap = std::string(map), .scopes = std::move(scopes), .set = std::string(set),
+                                      .on_asked = [this](std::string command) { asked.push_back(command); },
+                                      .on_ran = [this](std::string command, bool ok, std::string) { ran.push_back((ok ? "" : "!") + command); }},
+                                     {search_box({.id = "words"}), box({.id = "rest", .grow = 1})}));
+        h.settle();
+    }
+};
 
 struct Stage {
     Headless h;
@@ -287,6 +306,8 @@ UTest cases{"ui.palette", [] {
         expect(stage.palette_node().step() == CatalogPalette::Step::choosing && stage.palette_node().props.open) << "Escape: back to the commands: " << stage.palette_node().outcome() << " step " << static_cast<int>(stage.palette_node().step()) << " open " << stage.palette_node().props.open;
         stage.escape();
         expect(!stage.palette_node().props.open) << "and again: closed";
+        stage.h.settle();
+        expect(!stage.h.runtime().valid(stage.h.runtime().focused())) << "no focus is left in what is closed: " << stage.h.runtime().path(stage.h.runtime().focused());
         expect(recorder.calls.size() == 1) << "nothing more ran";
     };
 
@@ -349,6 +370,36 @@ UTest cases{"ui.palette", [] {
         const palette::Keymap merged = keys.overlaid(mine);
         expect(merged.bindings().size() == 5 && merged.find(Key::k, Modifier::ctrl, none)->command == "demo.unlock") << "a person's own key replaces the one of its chord and scope";
         expect(merged.conflicts().size() == 1) << "and the clash it cleared is gone";
+    };
+
+    "command_keys: a chord nothing took runs its command, with the focus in the box or nowhere; one that wants arguments is told; a scope's binding holds in it alone; a text box keeps its own"_test = [] {
+        Recorder recorder;
+        palette::command_set("chords").add_catalog("demo", catalog, recorder.runner());
+        palette::keymap("chords") = *palette::Keymap::read(R"({"$format":"keymap@1","keymap":{"bindings":[
+            {"keys":"Mod+J","command":"demo.status"},{"keys":"Alt+Down","command":"demo.scale"},{"keys":"Mod+J","command":"demo.unlock","when":"editor"},{"keys":"Mod+A","command":"demo.status"}]}})");
+        auto scopes = signal(std::vector<std::string>{});
+        Chords chords("chords", "chords", scopes);
+        using Told = std::vector<std::string>;
+        chords.h.key(Key::j, Modifiers{Modifier::ctrl});
+        chords.h.settle();
+        expect(chords.ran == Told{"demo.status"} && recorder.calls.size() == 1) << "with nothing focused";
+        expect(chords.h.click("main/words"));
+        chords.h.settle();
+        chords.h.key(Key::j, Modifiers{Modifier::ctrl});
+        chords.h.key(Key::a, Modifiers{Modifier::ctrl});
+        chords.h.settle();
+        expect(chords.ran == Told{"demo.status", "demo.status"}) << "with the focus in it; the text box selects its own";
+        chords.h.key(Key::down, Modifiers{Modifier::alt});
+        chords.h.settle();
+        expect(chords.asked == Told{"demo.scale"} && recorder.calls.size() == 2) << "it wants a factor: told, not run";
+        scopes.set({"editor"});
+        chords.h.settle();
+        chords.h.key(Key::j, Modifiers{Modifier::ctrl});
+        chords.h.settle();
+        expect(chords.ran.back() == "demo.unlock") << "the scope's before the one for everywhere";
+        chords.h.key(Key::k, Modifiers{Modifier::ctrl});
+        chords.h.settle();
+        expect(chords.ran.size() == 3 && chords.asked.size() == 1) << "an unbound chord: nothing";
     };
 
     "the palette shows each command's keys, and says a keymap's conflicts to people and agents"_test = [] {

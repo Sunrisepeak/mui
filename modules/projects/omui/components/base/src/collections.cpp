@@ -3,12 +3,16 @@ module omui.ui.base;
 import std;
 import omui.core;
 import omui.view;
+import mlibs.log;
 
 namespace omui {
 
 namespace {
 
-constexpr float tree_row = 30, tree_indent = 18, tree_pad = 6;
+constexpr float tree_row = 30, tree_indent = 18, tree_pad = 6, tree_corner = 6;
+constexpr float tree_mark = 18;                  // the room of the mark that opens a row, before its icon and label
+constexpr float tree_icon = 18, tree_gap = 6;    // an icon's side; between an icon, a label and a note
+constexpr float tree_dot = 7;
 constexpr float grid_head = 36, grid_row = 34, grid_pad = 12;
 constexpr float grid_narrowest = 48;  // a column dragged narrower stops here
 constexpr float grid_grab = 4;        // how near a header's edge the pointer takes it
@@ -18,7 +22,7 @@ constexpr float grid_rubber = 16;     // dragged past the narrowest, drawn at mo
 // drawn pointing right under a quarter turn when open, so a change of state turns it about its centre rather than
 // sliding its corners (component quality B6).
 void tree_chevron(PaintContext& ctx, std::string_view key, Point c, bool down, Color color) {
-    const float s = 8;
+    const float s = ctx.theme.scaled(8);
     ctx.part({.role = "chevron", .id = key, .allocation = {c.x - s / 2, c.y - s / 2, s, s}}, [&] {
         ctx.list.push_transform(Affine::translate(c.x, c.y) * mrender::rotate(down ? std::numbers::pi_v<float> / 2 : 0.0f));
         mrender::Path p;
@@ -59,6 +63,18 @@ int compare(const Value& a, const Value& b) {
     return x < y ? -1 : x > y ? 1 : 0;
 }
 
+// A row's field as text ("" none).
+std::string_view field_of(const Row& row, std::string_view name) {
+    const Value* value = row.fields.get(name);
+    return value ? value->as_string() : std::string_view();
+}
+
+Value list_of(std::span<const std::string> texts) {
+    Value::List out;
+    for (const std::string& text : texts) out.emplace_back(text);
+    return Value(std::move(out));
+}
+
 std::vector<std::string> strings_of(const Value& v) {
     std::vector<std::string> out;
     if (const Value::List* l = v.list())
@@ -72,6 +88,15 @@ std::vector<std::string> strings_of(const Value& v) {
 
 void TreeView::bind_model() {
     model_ = props.model.empty() ? nullptr : &services().model(props.model);
+    if (const Value::List* given = props.rows.list()) {
+        model_ = &own_;
+        std::vector<Row> rows;
+        rows.reserve(given->size());
+        for (const Value& row : *given)
+            if (const Value* key = row.get("key")) rows.push_back({std::string(key->as_string()), row});
+        own_.clear();
+        if (const auto taken = own_.push(std::move(rows)); !taken) mlibs::log::warn("tree_view: its rows are not taken: {}", taken.error().text());
+    }
     // The model's revision is a signal: a change of its rows shows and states them again.
     watch_ = Watch([this] {
         if (model_) (void)model_->revision();
@@ -94,8 +119,22 @@ void TreeView::dirty() {
 
 void TreeView::prop_changed(TreeViewProp p) {
     if (!attached()) return;
-    if (p == TreeViewProp::model) bind_model();
+    if (p == TreeViewProp::model || p == TreeViewProp::rows) bind_model();
     dirty();
+    if (p == TreeViewProp::value || (owed_ && line_of(props.value))) reveal(props.value);  // chosen elsewhere: shown here
+}
+
+void TreeView::reveal(std::string_view key) {
+    for (std::string up = parent_of(key); !up.empty() && !is_open(up); up = parent_of(up)) {
+        auto open = props.expanded;
+        open.push_back(up);
+        write_expanded(open);
+        emit_toggled(up, true);
+        dirty();
+    }
+    const auto line = line_of(key);
+    owed_ = !line && !key.empty();
+    if (line) show(*line);
 }
 
 std::string TreeView::label_of(std::size_t row) const {
@@ -115,6 +154,13 @@ std::string TreeView::parent_of(std::string_view key) const {
 
 bool TreeView::is_open(std::string_view key) const { return std::ranges::find(props.expanded, key) != props.expanded.end(); }
 
+bool TreeView::chosen(std::string_view key) const { return props.multiple ? std::ranges::contains(props.selected, key) : key == props.value; }
+
+TreeView::Metrics TreeView::metrics(const Theme& theme) const noexcept {
+    return {.row = theme.scaled(tree_row), .indent = theme.scaled(tree_indent), .pad = theme.scaled(tree_pad), .icon = theme.scaled(tree_icon),
+            .dot = theme.scaled(tree_dot), .corner = theme.scaled(tree_corner)};
+}
+
 const std::vector<TreeView::Line>& TreeView::lines() const {
     if (!dirty_) return lines_;
     dirty_ = false;
@@ -127,15 +173,16 @@ const std::vector<TreeView::Line>& TreeView::lines() const {
         if (!parent.empty() && !model_->find(parent)) parent.clear();  // a parent not there: a root
         kids_[parent].push_back(i);
     }
+    const std::unordered_set<std::string_view> opened(props.expanded.begin(), props.expanded.end());
     // Depth first, the open ones' children under them (a cycle goes no deeper than it came).
     auto walk = [&](auto& self, const std::string& parent, int depth) -> void {
         const auto it = kids_.find(parent);
         if (it == kids_.end() || depth > 64) return;
         for (const std::size_t r : it->second) {
             const std::string& key = model_->at(r).key;
-            const bool parenting = kids_.contains(key);
-            lines_.push_back({key, r, depth, parenting});
-            if (parenting && is_open(key)) self(self, key, depth + 1);
+            const bool parenting = has_children(r), open = parenting && opened.contains(key);
+            lines_.push_back({key, r, depth, parenting, open});
+            if (open) self(self, key, depth + 1);
         }
     };
     walk(walk, std::string(), 0);
@@ -144,7 +191,14 @@ const std::vector<TreeView::Line>& TreeView::lines() const {
 
 bool TreeView::has_children(std::string_view key) const {
     (void)lines();
-    return kids_.contains(std::string(key));
+    const auto row = model_ ? model_->find(key) : std::nullopt;
+    return row && has_children(*row);
+}
+
+// Its rows are here, or it says that it has some.
+bool TreeView::has_children(std::size_t row) const {
+    const Value* said = model_->at(row).fields.get("children");
+    return kids_.contains(model_->at(row).key) || (said && said->is_number() && said->as_double() > 0);
 }
 
 std::optional<std::size_t> TreeView::line_of(std::string_view key) const {
@@ -154,16 +208,18 @@ std::optional<std::size_t> TreeView::line_of(std::string_view key) const {
     return std::nullopt;
 }
 
-Size TreeView::measure(MeasureContext&, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available) {
+Size TreeView::measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available) {
     const float rows = static_cast<float>(lines().size());
-    return {width.value_or(aw.is_definite() ? aw.value : 280.0f), height.value_or(std::min(rows, 12.0f) * tree_row + 2 * tree_pad)};
+    const Metrics at = metrics(m.services.theme());
+    return {width.value_or(aw.is_definite() ? aw.value : 280.0f), height.value_or(std::min(rows, 12.0f) * at.row + 2 * at.pad)};
 }
 
 void TreeView::show(std::size_t line) {
-    const float top = tree_pad + static_cast<float>(line) * tree_row, view = size_.height;
+    const Metrics at = metrics();
+    const float top = at.pad + static_cast<float>(line) * at.row, view = size_.height;
     if (view <= 0) return;
-    if (top < offset_) offset_ = top - tree_pad;
-    else if (top + tree_row > offset_ + view) offset_ = top + tree_row + tree_pad - view;
+    if (top < offset_) offset_ = top - at.pad;
+    else if (top + at.row > offset_ + view) offset_ = top + at.row + at.pad - view;
     offset_ = std::max(0.0f, offset_);
     services().invalidate_paint(node());
     services().invalidate_semantics(node());
@@ -174,10 +230,12 @@ void TreeView::paint(PaintContext& ctx) const {
     size_ = ctx.size;
     const auto& ls = lines();
     const Rect box{0, 0, ctx.size.width, ctx.size.height};
+    const Metrics at = metrics(th);
+    const float half = th.scaled(tree_mark) / 3, gap = th.scaled(tree_gap);  // to the middle of the mark that opens a row
     ctx.list.push_clip(box);
-    const std::size_t from = static_cast<std::size_t>(std::max(0.0f, (offset_ - tree_pad) / tree_row));
-    const std::size_t to = std::min(ls.size(), static_cast<std::size_t>((offset_ + ctx.size.height) / tree_row) + 1);
-    if (labels_.size() < to - std::min(from, to)) labels_.resize(to - std::min(from, to));
+    const std::size_t from = static_cast<std::size_t>(std::max(0.0f, (offset_ - at.pad) / at.row));
+    const std::size_t to = std::min(ls.size(), static_cast<std::size_t>((offset_ + ctx.size.height) / at.row) + 1);
+    if (drawn_.size() < to - std::min(from, to)) drawn_.resize(to - std::min(from, to));
     // The indent guides: a hairline under each level's chevron down its children. The one holding the row under
     // the pointer (else the chosen one) is drawn darker, from its first child to its last (B6).
     const auto focus = hover_ >= 0 ? std::optional<std::size_t>(static_cast<std::size_t>(hover_)) : line_of(props.value);
@@ -191,28 +249,53 @@ void TreeView::paint(PaintContext& ctx) const {
     }
     for (std::size_t i = from; i < to; ++i) {
         const Line& l = ls[i];
-        const Rect r{tree_pad, tree_pad + static_cast<float>(i) * tree_row - offset_, ctx.size.width - 2 * tree_pad, tree_row};
-        const bool chosen = l.key == props.value;
-        const float x = r.x + 6 + static_cast<float>(l.depth) * tree_indent;
+        const Rect r{at.pad, at.pad + static_cast<float>(i) * at.row - offset_, ctx.size.width - 2 * at.pad, at.row};
+        const bool held = chosen(l.key);
+        const float x = r.x + half + static_cast<float>(l.depth) * at.indent;
         // The row (its fill, guides and label) is a part by its key: rows opened under it arrive one by one and those
         // below move down (`default.rows`; component quality B6). Its chevron is a part of its own, drawn after.
         ctx.part({.role = "row", .id = l.key, .allocation = r}, [&] {
-            if (chosen) ctx.list.fill_round_rect(r, CornerRadii::all(6), mrender::Paint::solid(th.color("accent_subtle")));
-            else if (hover_ == static_cast<int>(i)) ctx.list.fill_round_rect(r, CornerRadii::all(6), mrender::Paint::solid(th.color("surface_variant")));
+            if (held) ctx.list.fill_round_rect(r, CornerRadii::all(at.corner), mrender::Paint::solid(th.color("accent_subtle")));
+            else if (hover_ == static_cast<int>(i)) ctx.list.fill_round_rect(r, CornerRadii::all(at.corner), mrender::Paint::solid(th.color("surface_variant")));
             for (int level = 0; level < l.depth; ++level) {
                 const bool lit = level == lit_level && i >= lit_from && i <= lit_to;
-                const float gx = std::round(r.x + 12 + static_cast<float>(level) * tree_indent);
-                ctx.list.fill_rect({gx, r.y, 1, tree_row}, th.color(lit ? "border_strong" : "border"));
+                const float gx = std::round(r.x + 2 * half + static_cast<float>(level) * at.indent);
+                ctx.list.fill_rect({gx, r.y, 1, at.row}, th.color(lit ? "border_strong" : "border"));
             }
-            parts::Label& label = labels_[i - from];
-            label.set_style("body");
-            label.set_max_lines(1);
-            label.set_text(label_of(l.row));
-            const Color c = chosen ? th.color("accent") : th.color("text");
-            const Size t = label.measure(ctx.services, c, std::max(0.0f, r.right() - x - 22));
-            label.paint(ctx, {x + 18, r.center().y - t.height / 2}, c);
+            const Row& row = model_->at(l.row);
+            Drawn& drawn = drawn_[i - from];
+            const Color c = held ? th.color("accent") : th.color("text"), quiet = held ? c : th.color("text_muted");
+            float left = x + th.scaled(tree_mark), right = r.right() - th.scaled(4);
+            // An icon the style has not: a dot, so the labels stay in line.
+            if (const std::string_view icon = field_of(row, "icon"); !icon.empty() && (drawn.icon.set(th, icon) || drawn.icon.set(th, "dot"))) {
+                drawn.icon.paint(ctx, {left, std::round(r.center().y - at.icon / 2), at.icon, at.icon}, quiet);
+                left += at.icon + gap;
+            }
+            if (const Value* dots = row.fields.get("dots"); dots && dots->list())
+                for (const Value& dot : *dots->list()) {
+                    if (right - at.dot < left) break;
+                    const Color ink = dot.is_number() ? agent_ink(th, static_cast<std::size_t>(std::max(0.0, dot.as_double()))) : th.color(dot.as_string(), th.color("text_muted"));
+                    ctx.list.fill_round_rect({right - at.dot, r.center().y - at.dot / 2, at.dot, at.dot}, CornerRadii::all(at.dot / 2), mrender::Paint::solid(ink));
+                    right -= at.dot + gap / 2;
+                }
+            drawn.label.set_style("body");
+            drawn.label.set_max_lines(1);
+            drawn.label.set_text(label_of(l.row));
+            // The note where the label leaves it room whole: a label is never cut for it.
+            if (const std::string_view said = field_of(row, "note"); !said.empty()) {
+                drawn.note.set_style("caption");
+                drawn.note.set_max_lines(1);
+                drawn.note.set_text(std::string(said));
+                const Size note = drawn.note.measure(ctx.services, quiet), whole = drawn.label.measure(ctx.services, c);
+                if (left + whole.width + 2 * gap + note.width <= right) {
+                    drawn.note.paint(ctx, {right - note.width, r.center().y - note.height / 2}, quiet);
+                    right -= note.width + gap;
+                }
+            }
+            const Size t = drawn.label.measure(ctx.services, c, std::max(0.0f, right - left));
+            drawn.label.paint(ctx, {left, r.center().y - t.height / 2}, c);
         });
-        if (l.parent) tree_chevron(ctx, l.key, {x + 6, r.center().y}, is_open(l.key), th.color("text_muted"));
+        if (l.parent) tree_chevron(ctx, l.key, {x + half, r.center().y}, l.open, th.color("text_muted"));
     }
     ctx.list.pop_clip();
 }
@@ -220,14 +303,24 @@ void TreeView::paint(PaintContext& ctx) const {
 void TreeView::paint_over(PaintContext& ctx) const {
     if (!(ctx.state.focused && ctx.state.focus_visible)) return;
     if (const auto i = line_of(props.value)) {
-        const Rect r{tree_pad, tree_pad + static_cast<float>(*i) * tree_row - offset_, ctx.size.width - 2 * tree_pad, tree_row};
-        parts::focus_ring(ctx, r, CornerRadii::all(6));
+        const Metrics at = metrics(ctx.theme);
+        const Rect r{at.pad, at.pad + static_cast<float>(*i) * at.row - offset_, ctx.size.width - 2 * at.pad, at.row};
+        parts::focus_ring(ctx, r, CornerRadii::all(at.corner));
     } else parts::focus_ring(ctx, {0, 0, ctx.size.width, ctx.size.height}, CornerRadii::all(6));
 }
 
+void TreeView::hover(int line) {
+    if (line == hover_) return;
+    hover_ = line;
+    const auto& ls = lines();
+    emit_hovered(line >= 0 && line < static_cast<int>(ls.size()) ? ls[static_cast<std::size_t>(line)].key : std::string());
+    services().invalidate_paint(node());
+}
+
 bool TreeView::on_event(EventContext& ctx, const InputEvent& e) {
+    const Metrics at = metrics();
     if (const auto* w = std::get_if<WheelEvent>(&e)) {
-        const float total = tree_pad * 2 + static_cast<float>(lines().size()) * tree_row;
+        const float total = at.pad * 2 + static_cast<float>(lines().size()) * at.row;
         offset_ = std::clamp(offset_ + w->delta.y, 0.0f, std::max(0.0f, total - size_.height));
         ctx.repaint();
         services().invalidate_semantics(node());
@@ -236,17 +329,22 @@ bool TreeView::on_event(EventContext& ctx, const InputEvent& e) {
     const auto* p = std::get_if<PointerEvent>(&e);
     if (!p) return false;
     const auto& ls = lines();
-    const float y = ctx.local.y + offset_ - tree_pad;
-    int over = y >= 0 && ctx.local.x >= 0 && ctx.local.x < size_.width ? static_cast<int>(y / tree_row) : -1;
+    const float y = ctx.local.y + offset_ - at.pad;
+    int over = y >= 0 && ctx.local.x >= 0 && ctx.local.x < size_.width ? static_cast<int>(y / at.row) : -1;
     if (over >= static_cast<int>(ls.size()) || p->kind == PointerKind::leave) over = -1;
-    if (over != hover_) hover_ = over, ctx.repaint();
+    hover(over);
     if (p->kind != PointerKind::up || over < 0 || (p->type == PointerType::mouse && p->button != MouseButton::left)) return p->kind == PointerKind::down && over >= 0;
-    const Line& l = ls[static_cast<std::size_t>(over)];
-    const float toggle = tree_pad + 6 + static_cast<float>(l.depth) * tree_indent;
-    // On its chevron: open or close it. Else: choose it (twice: activate it).
-    if (l.parent && ctx.local.x >= toggle - 4 && ctx.local.x <= toggle + 16)
-        (void)services().perform(node(), "set_expanded", Value{}.set("key", l.key).set("open", !is_open(l.key)));
-    else {
+    const Line l = ls[static_cast<std::size_t>(over)];  // a copy: what follows may make the lines again
+    const float mark = services().theme().scaled(tree_mark), toggle = at.pad + mark / 3 + static_cast<float>(l.depth) * at.indent;
+    // On its chevron: open or close it. Else: choose it (twice: activate it), with others where several may be.
+    if (l.parent && ctx.local.x >= toggle - 4 && ctx.local.x <= toggle + mark - 2)
+        (void)services().perform(node(), "set_expanded", Value{}.set("key", l.key).set("open", !l.open));
+    else if (props.multiple && (p->mods.has(Modifier::shift) || p->mods.has(Modifier::ctrl) || p->mods.has(Modifier::meta))) {
+        // Shift: the rows up to it; Ctrl: it added, or taken out.
+        std::vector<std::string> keys = p->mods.has(Modifier::shift) ? through(l.key) : props.selected;
+        if (!p->mods.has(Modifier::shift) && std::erase(keys, l.key) == 0) keys.push_back(l.key);
+        (void)services().perform(node(), "set_selected", Value{}.set("keys", list_of(keys)));
+    } else {
         (void)services().perform(node(), "set_value", Value{}.set("value", l.key));
         if (p->clicks >= 2) emit_activated(l.key);
     }
@@ -257,21 +355,46 @@ bool TreeView::on_event(EventContext& ctx, const InputEvent& e) {
 ActResult TreeView::choose(std::string key) {
     if (!key.empty() && (!model_ || !model_->find(key))) return ActResult::fail(std::format("no row `{}`", key));
     const std::string old = props.value;
-    // A row inside closed ones: they open, so it is shown.
-    for (std::string up = parent_of(key); !up.empty() && !is_open(up); up = parent_of(up)) {
-        auto open = props.expanded;
-        open.push_back(up);
-        write_expanded(open);
-        dirty();
-    }
-    if (key != props.value) {
+    reveal(key);  // a row inside closed ones: they open, so it is shown
+    std::vector<std::string> only;
+    if (props.multiple && !key.empty()) only.push_back(key);
+    const std::vector<std::string> were = props.selected;
+    if (key != props.value || only != were) {
+        if (only != were) write_selected(only);
         write_value(key);
         emit_changed(key);
     }
-    if (const auto i = line_of(key)) show(*i);
     services().invalidate_paint(node());
     services().invalidate_semantics(node());
+    if (were.size() > 1) return ActResult::done(Value(props.value)).undo_by("set_selected", Value{}.set("keys", list_of(were)));
     return ActResult::done(Value(props.value)).undo_by("set_value", Value{}.set("value", old));
+}
+
+ActResult TreeView::choose_all(std::vector<std::string> keys) {
+    if (!props.multiple) return ActResult::fail("one row at a time (it is not `multiple`): set_value chooses it");
+    for (const std::string& key : keys)
+        if (!model_ || !model_->find(key)) return ActResult::fail(std::format("no row `{}`", key));
+    const std::vector<std::string> were = props.selected;
+    const std::string last = keys.empty() ? std::string() : keys.back();
+    if (!last.empty()) reveal(last);
+    if (keys != were || last != props.value) {
+        write_selected(keys);
+        write_value(last);
+        emit_changed(last);
+    }
+    services().invalidate_paint(node());
+    services().invalidate_semantics(node());
+    return ActResult::done(list_of(keys)).undo_by("set_selected", Value{}.set("keys", list_of(were)));
+}
+
+std::vector<std::string> TreeView::through(std::string_view key) const {
+    const auto to = line_of(key), first = line_of(props.selected.empty() ? props.value : props.selected.front());
+    std::vector<std::string> out;
+    if (!to) return out;
+    for (std::size_t line = first.value_or(*to);; line < *to ? ++line : --line) {
+        out.push_back(lines()[line].key);
+        if (line == *to) return out;
+    }
 }
 
 ActResult TreeView::set_open(std::string key, bool open) {
@@ -283,6 +406,7 @@ ActResult TreeView::set_open(std::string key, bool open) {
         if (open) keys.push_back(key);
         else std::erase(keys, key);
         write_expanded(keys);
+        emit_toggled(key, open);
         dirty();
         // Closed over the chosen row: the closed one is chosen instead.
         if (!open && !props.value.empty() && !line_of(props.value)) (void)choose(key);
@@ -291,6 +415,11 @@ ActResult TreeView::set_open(std::string key, bool open) {
 }
 
 ActResult TreeView::set_value(ActContext&, const Value& value) { return choose(std::string(value.as_string())); }
+
+ActResult TreeView::set_selected(ActContext&, const Value& keys) {
+    if (!keys.list()) return ActResult::fail("set_selected takes a list of the rows' keys");
+    return choose_all(strings_of(keys));
+}
 
 ActResult TreeView::set_expanded(ActContext&, const SetExpandedArgs& args) {
     if (args.open.type() != Value::Type::boolean) return ActResult::fail("set_expanded takes a key and open, true or false");
@@ -311,10 +440,21 @@ ActResult TreeView::previous(ActContext&) {
     return choose(ls[i && *i > 0 ? *i - 1 : 0].key);
 }
 
+ActResult TreeView::extend_next(ActContext& ctx) {
+    const auto at = line_of(props.value);
+    return !props.multiple || !at ? next(ctx) : choose_all(through(lines()[std::min(*at + 1, lines().size() - 1)].key));
+}
+
+ActResult TreeView::extend_previous(ActContext& ctx) {
+    const auto at = line_of(props.value);
+    return !props.multiple || !at ? previous(ctx) : choose_all(through(lines()[*at > 0 ? *at - 1 : 0].key));
+}
+
 ActResult TreeView::open(ActContext&) {
     if (props.value.empty() || !has_children(props.value)) return ActResult::done();
     if (!is_open(props.value)) return set_open(props.value, true);
-    return choose(model_->at(kids_.at(props.value).front()).key);  // open already: to its first child
+    const auto inside = kids_.find(props.value);
+    return inside == kids_.end() ? ActResult::done() : choose(model_->at(inside->second.front()).key);  // open already: to its first child
 }
 
 ActResult TreeView::close(ActContext&) {
@@ -338,16 +478,23 @@ spec::SemanticNode TreeView::item(std::string_view path, std::string_view key) c
     const bool parenting = has_children(key), open = parenting && is_open(key);
     int depth = 0;
     for (std::string up = parent_of(key); !up.empty() && depth < 64; up = parent_of(up)) ++depth;
-    n.value = Value{}.set("level", static_cast<std::int64_t>(depth + 1)).set("children",
-                                                                              static_cast<std::int64_t>(parenting ? kids_.at(std::string(key)).size() : 0));
-    n.states.set(State::selected, key == props.value);
+    const auto inside = kids_.find(std::string(key));
+    const Value* said = row ? model_->at(*row).fields.get("children") : nullptr;
+    n.value = Value{}.set("level", static_cast<std::int64_t>(depth + 1))
+                  .set("children", inside != kids_.end() ? static_cast<std::int64_t>(inside->second.size()) : said && said->is_number() ? static_cast<std::int64_t>(said->as_double()) : 0);
+    if (row) {
+        if (const std::string_view note = field_of(model_->at(*row), "note"); !note.empty()) n.value.set("note", note);
+        n.description = std::string(field_of(model_->at(*row), "doc"));
+    }
+    n.states.set(State::selected, chosen(key));
     if (parenting) n.states.set(State::collapsible).set(State::expanded, open);
     const auto line = line_of(key);
     if (line && attached()) {
+        const Metrics at = metrics();
         const Rect me = services().bounds(node());
-        const float top = tree_pad + static_cast<float>(*line) * tree_row - offset_;
-        n.bounds = spec::Rect{me.x + tree_pad, me.y + top, me.width - 2 * tree_pad, tree_row};
-        n.states.set(State::offscreen, top + tree_row <= 0 || top >= me.height);
+        const float top = at.pad + static_cast<float>(*line) * at.row - offset_;
+        n.bounds = spec::Rect{me.x + at.pad, me.y + top, me.width - 2 * at.pad, at.row};
+        n.states.set(State::offscreen, top + at.row <= 0 || top >= me.height);
     }
     n.actions.push_back({"activate", Effect::reversible, {}, {}, {}});
     if (parenting) n.actions.push_back({open ? "collapse" : "expand", Effect::reversible, {}, {}, {}});
@@ -357,6 +504,7 @@ spec::SemanticNode TreeView::item(std::string_view path, std::string_view key) c
 void TreeView::semantics(SemanticsContext&, spec::SemanticNode& node) const {
     if (node.name.empty()) node.name = props.label;
     node.value = Value{}.set("value", props.value).set("rows", static_cast<std::int64_t>(model_ ? model_->size() : 0));
+    if (props.multiple) node.value.set("selected", list_of(props.selected)), node.states.set(State::multiselectable);
 }
 
 std::vector<spec::SemanticNode> TreeView::virtual_items(std::string_view path) const {

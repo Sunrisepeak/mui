@@ -13,7 +13,7 @@ namespace {
 
 constexpr float track_h = 4;
 constexpr float thumb_d = 18;
-constexpr float default_w = 200, height = 24;
+constexpr float default_w = 200, least_w = 60, height = 24;
 
 }  // namespace
 
@@ -62,7 +62,7 @@ void Slider::follow(float x, const Rect& t) {
 }
 
 Size Slider::measure(MeasureContext&, std::optional<float> width, std::optional<float> h, mlibs::layout::Available aw, mlibs::layout::Available) {
-    float w = width.value_or(aw.is_definite() ? std::min(aw.value, default_w) : default_w);
+    float w = width.value_or(aw.is_definite() ? std::min(aw.value, default_w) : aw.kind == mlibs::layout::Available::Kind::min_content ? least_w : default_w);
     return {w, h.value_or(height)};
 }
 

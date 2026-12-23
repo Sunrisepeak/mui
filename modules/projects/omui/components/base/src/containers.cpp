@@ -9,7 +9,7 @@ namespace omui {
 
 namespace {
 
-constexpr float split_handle = 8, split_grip = 28;
+constexpr float split_handle = 8, split_grip = 28;  // the room between two panes where the theme has no `split`
 constexpr float split_rubber = 24;  // how far past its limit a dragged handle may be drawn, at most (rubber band)
 constexpr float drawer_pad = 20, drawer_head = 60, drawer_close = 32;
 constexpr float drawer_rubber = 24;  // dragged past open, at most this far (rubber band)
@@ -59,6 +59,14 @@ void SplitView::apply() {
     services().invalidate_layout(node());
 }
 
+void SplitView::laid_out() {
+    // Another pane in the place of one (what is shown made again) has the share it was made with, not the place's.
+    const auto p = panes();
+    const double r = kept(props.ratio);
+    for (std::size_t i = 0; i < p.size(); ++i)
+        if (const Value grown = services().get(p[i], "grow"); !grown.is_number() || std::abs(grown.as_double() - (i == 0 ? r : 1 - r)) > 1e-6) return apply();
+}
+
 void SplitView::prop_changed(SplitViewProp p) {
     if (!attached()) return;
     if (p == SplitViewProp::vertical) services().restyle(node());
@@ -67,18 +75,20 @@ void SplitView::prop_changed(SplitViewProp p) {
     services().invalidate_semantics(node());
 }
 
-void SplitView::style(const Theme&, mlibs::layout::Style& s) const {
+void SplitView::style(const Theme& theme, mlibs::layout::Style& s) const {
     s.direction = props.vertical ? mlibs::layout::Direction::column : mlibs::layout::Direction::row;
-    s.row_gap = s.column_gap = split_handle;
+    s.row_gap = s.column_gap = theme.scaled(theme.space("split", split_handle));
 }
+
+float SplitView::room() const { return services().theme().scaled(services().theme().space("split", split_handle)); }
 
 Rect SplitView::handle() const {
     const auto p = panes();
     const Rect me = services().bounds(node());
     if (p.empty()) return {};
     const Rect first = services().bounds(p[0]);
-    if (props.vertical) return {0, first.bottom() - me.y, me.width, split_handle};
-    return {first.right() - me.x, 0, split_handle, me.height};
+    if (props.vertical) return {0, first.bottom() - me.y, me.width, room()};
+    return {first.right() - me.x, 0, room(), me.height};
 }
 
 void SplitView::paint(PaintContext&) const {}  // the handle is drawn over its panes' edges (paint_over)
@@ -92,6 +102,13 @@ void SplitView::paint_over(PaintContext& ctx) const {
     if (h.width <= 0 && h.height <= 0) return;
     const bool lit = hover_ || dragging_;
     const Color line = lit ? th.color("accent") : th.color("border");
+    // Too narrow for a grip (a tool's theme): a seam as wide as it is, wider while the hand is on it.
+    if (std::min(h.width, h.height) < 6) {
+        const float wide = lit ? 3.0f : std::min(h.width, h.height);
+        ctx.list.fill_rect(props.vertical ? Rect{h.x, h.center().y - wide / 2, h.width, wide} : Rect{h.center().x - wide / 2, h.y, wide, h.height}, line);
+        if (ctx.state.focused && ctx.state.focus_visible) parts::focus_ring(ctx, h, CornerRadii::all(3));
+        return;
+    }
     // A line down its middle, and a grip on it.
     if (props.vertical) {
         ctx.list.fill_rect({h.x, h.center().y - (lit ? 1.0f : 0.5f), h.width, lit ? 2.0f : 1.0f}, line);
@@ -127,8 +144,8 @@ bool SplitView::on_event(EventContext& ctx, const InputEvent& e) {
         services().invalidate_paint(node());
     }
     auto ratio_at = [&](Point at) {
-        const float room = (props.vertical ? me.height : me.width) - split_handle;
-        return room <= 0 ? props.ratio : static_cast<double>(((props.vertical ? at.y : at.x) - split_handle / 2) / room);
+        const float both = (props.vertical ? me.height : me.width) - room();
+        return both <= 0 ? props.ratio : static_cast<double>(((props.vertical ? at.y : at.x) - room() / 2) / both);
     };
     switch (p->kind) {
         case PointerKind::down:
@@ -142,8 +159,7 @@ bool SplitView::on_event(EventContext& ctx, const InputEvent& e) {
             if (!dragging_) return false;
             const double asked = ratio_at(ctx.local);
             change(asked);
-            const float room = (props.vertical ? me.height : me.width) - split_handle;
-            const float past = parts::rubber_band(static_cast<float>((asked - props.ratio) * room), split_rubber);
+            const float past = parts::rubber_band(static_cast<float>((asked - props.ratio) * ((props.vertical ? me.height : me.width) - room())), split_rubber);
             if (past != past_) {
                 past_ = past;
                 services().invalidate_paint(node());
@@ -159,7 +175,10 @@ bool SplitView::on_event(EventContext& ctx, const InputEvent& e) {
             // The drag as one action of the person's (S-12); taken away, the split goes back.
             parts::end_drag(
                 *p, from_, props.ratio, [&] { change(from_); },
-                [&] { services().performed(node(), "set_value", Value{}.set("value", props.ratio), {{"set_value", Value{}.set("value", from_)}}); });
+                [&] {
+                    services().performed(node(), "set_value", Value{}.set("value", props.ratio), {{"set_value", Value{}.set("value", from_)}});
+                    emit_committed(props.ratio);
+                });
             services().invalidate_paint(node());
             return true;
         default:
@@ -177,6 +196,7 @@ ActResult SplitView::to(double ratio, bool exact) {
     } else {
         change(ratio);
     }
+    if (props.ratio != old) emit_committed(props.ratio);
     services().invalidate_paint(node());
     return ActResult::done(Value(props.ratio)).undo_by("set_value", Value{}.set("value", old));
 }

@@ -188,7 +188,7 @@ static UTest cases{"ui.base.acts_layer", [] {
     };
 
     "a role's own motions are those of whoever has it here, and no one else's"_test = [] {
-        // What is drawn of an act by each of two participants, a moment after it was done; ada with a role, or without.
+        // What is drawn of an act by each of two participants; ada with a role, or without.
         const auto drawn = [](bool with_role) {
             Page page("full");
             Runtime& rt = page.h.runtime();
@@ -203,11 +203,14 @@ static UTest cases{"ui.base.acts_layer", [] {
             std::map<std::string, std::string> out;
             for (const std::string_view who : {"agent:ada", "agent:bo"}) {
                 page.act(std::string(who), ActKind::set, "main/actions/save", [] {});
-                page.h.advance(seconds(0.9));
-                const auto vectors = page.h.svg();
-                const std::string svg = vectors ? vectors->svg : std::string();
-                const std::size_t at = svg.find(std::format(R"(data-part="act" data-part-id="{}|)", who));
-                if (at != std::string::npos) out[std::string(who)] = svg.substr(at, svg.find("</g>", at) - at);
+                // The first frame it is seen in.
+                for (int frame = 0; frame < 90 && !out.contains(std::string(who)); ++frame) {
+                    (void)page.h.step();
+                    const auto vectors = page.h.svg();
+                    const std::string svg = vectors ? vectors->svg : std::string();
+                    const std::size_t at = svg.find(std::format(R"(data-part="act" data-part-id="{}|)", who));
+                    if (at != std::string::npos) out[std::string(who)] = svg.substr(at, svg.find("</g>", at) - at);
+                }
             }
             for (const AgentPresenceState& one : agent_presence_states(rt)) expect(one.role == (with_role && one.actor == "agent:ada" ? "reviewer" : "")) << one.actor << one.role;
             return out;

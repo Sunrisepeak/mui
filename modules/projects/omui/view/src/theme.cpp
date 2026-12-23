@@ -692,9 +692,13 @@ std::map<std::string, ActMotion, std::less<>> default_acts() {
     out["move"] = motion("carry", Pieces{{.draw = "ghost"}, {.draw = "frame", .play = "flash", .amount = 1, .lasts = 0.3}});
     out["run"] = motion("", Pieces{{.draw = "ring", .play = "spin"}});
     out["undo"] = ActMotion{.hand = "press", .reversed = true};
-    out["ask"] = motion("bob", {});
-    out["refuse"] = motion("shake", Pieces{{.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 1.6, .color = "danger"}});
-    out["say"] = motion("", {});
+    // What needs a person, or may not be: said in colour and in the way it moves, then in words.
+    out["ask"] = motion("bob", Pieces{{.draw = "frame", .play = "pulse", .amount = 1.08, .lasts = 0.7, .stays = 1, .color = "warning"},
+                                      {.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 1.6, .color = "warning"}});
+    out["refuse"] = motion("shake", Pieces{{.draw = "frame", .play = "shake", .amount = 5, .lasts = 0.36, .stays = 0.7, .color = "danger"},
+                                           {.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 1.6, .color = "danger"}});
+    out["say"] = motion("", Pieces{{.draw = "words", .play = "rise_in", .amount = 8, .text = "{text}", .lasts = 0.24, .stays = 2.2}});
+    out["resolve"] = motion("press", Pieces{{.draw = "frame", .play = "flash", .amount = 1, .lasts = 0.5, .color = "success"}});
     // The kernel's own requests that are not what their kind looks like: what is let go is gone to, its frame goes by itself.
     out["release"] = out["leave"] = motion("", {});
     out["begin"] = out["discard"] = ActMotion{.hidden = true, .hand = {}, .pieces = {}, .reversed = false, .sound = {}};

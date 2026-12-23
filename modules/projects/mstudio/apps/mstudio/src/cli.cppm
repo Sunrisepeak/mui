@@ -12,6 +12,7 @@ import std;
 import mstudio.plugin.cts;
 import mstudio.editors;  // a project another shares, followed (joining)
 import mstudio.project;  // the domains a workbench opens
+import mlibs.rhi;
 export import meng.agent;
 
 export namespace mstudio::cli {
@@ -60,7 +61,8 @@ int design_sync(const std::filesystem::path& app, bool json, std::ostream& out, 
 // mstudio open (open.cpp): the workbench's window on a project's directory, until it closes.
 int open_workbench(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);
 // The domains a workbench here opens (open.cpp).
-[[nodiscard]] std::vector<mstudio::Domain> domains();
+// `draws_on`: `animation`'s.
+[[nodiscard]] std::vector<mstudio::Domain> domains(std::function<mlibs::rhi::Device*()> draws_on = {});
 // mstudio work list | cut | still | film (work/commands.cpp): a session's record, or a list of requests, played again in
 // the workbench on a copy of its project: its first cut, a moment of a cut, the whole as a film.
 int work_list(const meng::agent::Arguments& arguments, std::ostream& out, std::ostream& err);

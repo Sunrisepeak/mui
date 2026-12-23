@@ -304,7 +304,7 @@ static UTest cases{"ui.base.agent_presence", [] {
             h->mount("main", column({.id = "page", .align = "end", .justify = "end", .background = "surface"}, {button({.id = "stop", .text = "Stop agents", .width = 110})}));
             h->settle();
             expect(act(*h, "main/page/stop", "activate") == 0);
-            (void)h->step(milliseconds(900));
+            h->settle(seconds(1));
             return h;
         };
         const auto alone = pressed(false), marked = pressed(true);

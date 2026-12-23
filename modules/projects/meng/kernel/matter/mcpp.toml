@@ -50,6 +50,7 @@ mlibs.xdef = { path = "../../../../base/xdef" }  # a snapshot's format checked f
 mlibs.json = { path = "../../../../base/json", features = ["reader"] }
 mlibs.xdef = { path = "../../../../base/xdef" }  # a snapshot's format checked first (D-209)
 mlibs.math = { path = "../../../../base/math" }
+mlibs.geom = { path = "../../../../base/geom" }  # a colour as #rrggbbaa
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

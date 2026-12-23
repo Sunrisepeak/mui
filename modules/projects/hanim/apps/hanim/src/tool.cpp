@@ -3,6 +3,7 @@
 module hanim.studio;
 
 import std;
+import mlibs.geom;
 import openas;
 import meng.agent;
 import mlibs.image;
@@ -32,8 +33,8 @@ using meng::agent::Request;
 
 Json color(const std::optional<hanim::Rgba>& rgba) {
     if (!rgba) return nullptr;
-    const auto byte = [](float v) { return static_cast<int>(std::lround(std::clamp(v, 0.f, 1.f) * 255)); };
-    return std::format("#{:02x}{:02x}{:02x}{:02x}", byte(rgba->r), byte(rgba->g), byte(rgba->b), byte(rgba->a));
+    return mlibs::geom::hex_text({rgba->r, rgba->g, rgba->b, rgba->a},
+                                 mlibs::geom::HexAlpha::always);
 }
 double round3(double value) { return std::round(value * 1000) / 1000; }
 Json states(const std::vector<ObjectState>& objects) {

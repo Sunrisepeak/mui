@@ -38,6 +38,7 @@ mcpplibs.cmdline = "0.7.0"
 omui.sdk          = { path = "../../modules/projects/omui/sdk" }
 omui.theme      = { path = "../../modules/projects/omui/theme" }
 mlibs.math         = { path = "../../modules/base/math" }
+mlibs.geom         = { path = "../../modules/base/geom" }  # a colour as #rrggbb
 mcpplibs.os          = "0.4.21"
 
 [dev-dependencies]

@@ -40,6 +40,7 @@ omui.entry.player = { path = "../../modules/projects/omui/entry/player" }
 omui.native       = { path = "../../modules/projects/omui/native" }
 sunrisepeak.hanim        = { path = "../../modules/projects/hanim", default-features = false }
 nlohmann.json        = "3.12.0"
+mlibs.math           = { path = "../../modules/base/math" }  # the display's curve
 
 [build-dependencies]
 omui.build = { path = "../../mcpp/build", host-module = true }

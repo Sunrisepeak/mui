@@ -62,6 +62,7 @@ mrender.particle = { path = "../../../mrender/particle" }  # a world's clouds: p
 mrender.rhi.sdl = { path = "../../../mrender/rhi/sdl" }
 mlibs.rhi        = { path = "../../../../gfx/rhi" }
 mlibs.geom    = { path = "../../../../base/geom" }
+mlibs.math    = { path = "../../../../base/math" }  # the display's curve
 # The hanim command writes frames as SVG (mrender.vector.svg).
 mrender.vector = { path = "../../../mrender/vector" }
 mrender.raster = { path = "../../../mrender/raster" }

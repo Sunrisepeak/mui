@@ -2,6 +2,7 @@
 module meng.matter.appearance;
 
 import std;
+import mlibs.geom;
 import mlibs.error;
 import mlibs.names;
 import meng.matter;
@@ -35,7 +36,11 @@ namespace {
     return static_cast<std::uint32_t>(scaled);
 }
 [[nodiscard]] std::string hex(std::uint32_t color) {
-    return std::format("\"#{:02x}{:02x}{:02x}{:02x}\"", color & 0xff, (color >> 8) & 0xff, (color >> 16) & 0xff, color >> 24);
+    const auto part = [color](unsigned shift) { return static_cast<std::uint8_t>(color >> shift); };
+    return std::format("\"{}\"",
+                       mlibs::geom::hex_text(mlibs::geom::Color::rgba8(part(0), part(8), part(16),
+                                                                       part(24)),
+                                             mlibs::geom::HexAlpha::always));
 }
 
 // What a phase looks like where a pack does not say: quiet, and told apart.
@@ -207,19 +212,15 @@ mlibs::math::color::Shade Look::shade() const {
     return out;
 }
 
-namespace {
-// sRGB-encoded to linear (the transfer function's two pieces; det's pow: the same bits everywhere).
-float linear(std::uint32_t byte) noexcept {
-    const double encoded = static_cast<double>(byte) / 255;
-    return static_cast<float>(encoded <= 0.04045 ? encoded / 12.92 : mlibs::math::det::pow((encoded + 0.055) / 1.055, 2.4));
-}
-}  // namespace
-
 Surface Look::surface(std::span<const std::uint32_t> cells, std::size_t area, std::size_t index, float roughness) const noexcept {
     Surface out;
     const mlibs::math::color::Shaded shaded = mlibs::math::color::shade_of(shade_, cells, area, index);
-    out.base = {linear(shaded.pixel & 0xffu), linear((shaded.pixel >> 8) & 0xffu), linear((shaded.pixel >> 16) & 0xffu)};
-    out.light = {linear(shaded.light & 0xffu), linear((shaded.light >> 8) & 0xffu), linear((shaded.light >> 16) & 0xffu)};
+    out.base = {mlibs::math::color::linear_of_byte(static_cast<std::uint8_t>(shaded.pixel)),
+                mlibs::math::color::linear_of_byte(static_cast<std::uint8_t>(shaded.pixel >> 8)),
+                mlibs::math::color::linear_of_byte(static_cast<std::uint8_t>(shaded.pixel >> 16))};
+    out.light = {mlibs::math::color::linear_of_byte(static_cast<std::uint8_t>(shaded.light)),
+                 mlibs::math::color::linear_of_byte(static_cast<std::uint8_t>(shaded.light >> 8)),
+                 mlibs::math::color::linear_of_byte(static_cast<std::uint8_t>(shaded.light >> 16))};
     // Each state with a roughness of its own: the surface moved toward it by how far along the state the thing is.
     const std::uint32_t material = index < area ? cells[index] : 0xffffffffu;
     out.roughness = roughness;

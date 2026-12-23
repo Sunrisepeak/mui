@@ -176,8 +176,6 @@ struct OkLab {
     double l = 0, a = 0, b = 0;
 };
 
-[[nodiscard]] double srgb_to_linear(double c) noexcept;
-[[nodiscard]] double linear_to_srgb(double c) noexcept;
 [[nodiscard]] OkLab to_oklab(const Rgba& c) noexcept;
 // Out-of-gamut results are clipped to [0, 1] per channel.
 [[nodiscard]] Rgba from_oklab(const OkLab& lab, float alpha) noexcept;

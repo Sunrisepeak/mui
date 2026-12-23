@@ -1,6 +1,7 @@
 module omui.view;
 
 import std;
+import mlibs.geom;
 import omui.core;
 
 namespace omui {  // names this file uses unqualified, from their owner
@@ -867,10 +868,9 @@ const MarkStyle& Theme::mark(std::string_view part, std::string_view participant
 }
 
 Value Theme::describe() const {
-    const auto channel = [](float value) { return static_cast<unsigned>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f)); };
     Value colours(Value::Map{}), lengths(Value::Map{}), corners(Value::Map{});
     for (const auto& [token, colour] : colors)
-        colours.set(token, std::format("#{:02x}{:02x}{:02x}{:02x}", channel(colour.r), channel(colour.g), channel(colour.b), channel(colour.a)));
+        colours.set(token, mlibs::geom::hex_text(colour, mlibs::geom::HexAlpha::always));
     for (const auto& [token, length] : spacing) lengths.set(token, static_cast<double>(length));
     for (const auto& [token, corner] : radius) corners.set(token, static_cast<double>(corner));
     const auto names = [](const auto& table) {

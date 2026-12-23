@@ -183,7 +183,10 @@ std::string path_data(const Item& item) {
     if (item.closed) data += "Z";
     return data;
 }
-std::string hex(Rgba color) { return std::format("#{:02x}{:02x}{:02x}", color.red, color.green, color.blue); }
+std::string hex(Rgba color) {
+    return mlibs::geom::hex_text(mlibs::geom::Color::rgba8(color.red, color.green, color.blue),
+                                 mlibs::geom::HexAlpha::never);
+}
 std::string opacity(Rgba color) { return std::format("{}", color.alpha / 255.0); }
 std::string_view cap_name(mrender::LineCap cap) { return cap == mrender::LineCap::butt ? "butt" : cap == mrender::LineCap::round ? "round" : "square"; }
 std::string_view join_name(mrender::LineJoin join) { return join == mrender::LineJoin::miter ? "miter" : join == mrender::LineJoin::round ? "round" : "bevel"; }

@@ -1,6 +1,7 @@
 module omui.semantic;
 
 import std;
+import mlibs.geom;
 import omui.core;
 import omui.view;
 import mlibs.unicode;
@@ -156,7 +157,8 @@ std::string layout_css(const Style& style, bool in_stack, bool in_row) {
 
 std::string colour(const Color& color) {
     const auto byte = [](float part) { return static_cast<int>(std::lround(std::clamp(part, 0.0f, 1.0f) * 255.0f)); };
-    if (color.a >= 0.999f) return std::format("#{:02x}{:02x}{:02x}", byte(color.r), byte(color.g), byte(color.b));
+    if (color.a >= 0.999f)
+        return mlibs::geom::hex_text(color, mlibs::geom::HexAlpha::never);
     return std::format("rgba({},{},{},{})", byte(color.r), byte(color.g), byte(color.b), number(color.a));
 }
 

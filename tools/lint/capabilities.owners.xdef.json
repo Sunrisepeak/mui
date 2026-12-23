@@ -428,6 +428,105 @@
         "path": "modules/ui/core/src/said.cpp",
         "text": "case '\"': out += \"\\\\\\\"\"; break;"
       }
+    },
+    {
+      "name": "css-colour-names",
+      "owner": "mlibs.geom",
+      "use": "mlibs::geom::css_color",
+      "strings": true,
+      "paths": [
+        "mlibs:modules/base/geom/"
+      ],
+      "pattern": "\"aliceblue\"\\s*,\\s*0x",
+      "pattern_doc": "A table of CSS colour names and their values.",
+      "sample": {
+        "path": "modules/ui/core/src/names.cpp",
+        "text": "{\"aliceblue\", 0xf0f8ff},"
+      }
+    },
+    {
+      "name": "display-curve",
+      "owner": "mlibs.math",
+      "use": "mlibs::math::color::linear_of_display, display_of_linear, linear_of_byte, byte_of_linear",
+      "paths": [
+        "mlibs:modules/base/math/"
+      ],
+      "allow": [
+        {
+          "path": "mstudio:examples/plugins/contrast/colour.ts",
+          "why": "a plugin's example in TypeScript, which calls no C++"
+        },
+        {
+          "path": "mrender:modules/film/src/reference.cpp",
+          "why": "the film's table of a byte as light",
+          "until": "the convergence of closing design §19"
+        },
+        {
+          "path": "mrender:modules/mesh/src/mesh.cpp",
+          "why": "the mesh renderer's tables",
+          "until": "the convergence of closing design §19"
+        },
+        {
+          "path": "mrender:modules/mesh/gpu/src/gpu.cpp",
+          "why": "a clear colour for a target that holds no light",
+          "until": "the convergence of closing design §19"
+        },
+        {
+          "path": "mrender:modules/mesh/gpu/cts/src/cts.cpp",
+          "why": "what the device's picture is held to",
+          "until": "the convergence of closing design §19"
+        },
+          {
+            "path": "mrender:modules/mesh/tests/mesh_test.cpp",
+            "why": "what the drawn picture is held to",
+            "until": "the convergence of closing design §19"
+          }
+      ],
+      "pattern": "0\\.04045|0\\.0031308",
+      "pattern_doc": "The sRGB curve's breakpoint, either way.",
+      "sample": {
+        "path": "modules/ui/core/src/shade.cpp",
+        "text": "return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);"
+      }
+    },
+    {
+      "name": "hex-colour-text",
+      "owner": "mlibs.geom",
+      "use": "mlibs::geom::hex_text, Color::parse",
+      "strings": true,
+      "paths": [
+        "mlibs:modules/base/geom/"
+      ],
+      "allow": [
+        {
+          "path": "omui:components/base/src/pickers.cpp",
+          "why": "the picker's own, beside its components' owner",
+          "until": "the convergence of closing design §19"
+        },
+        {
+          "path": "mrender:modules/vector/src/svg/svg.cpp",
+          "why": "the SVG writer's own",
+          "until": "the convergence of closing design §19"
+        },
+        {
+          "path": "mstudio:tools/devtools/src/eval_film.cpp",
+          "why": "bytes read from a picture, said as they are"
+        },
+        {
+          "path": "mstudio:apps/mstudio/tests/cli/acceptance_test.cpp",
+          "why": "a test's colour made of a number"
+        },
+        {
+          "path": "omui:examples/05-contrast/src/contrast.cpp",
+          "why": "a teaching example that does its own colour arithmetic"
+        }
+      ],
+      "pattern": "#\\{:02[xX]\\}\\{:02[xX]\\}\\{:02[xX]\\}",
+      "pattern_doc": "A colour written as #rrggbb by hand.",
+      "sample": {
+        "path": "modules/ui/core/src/said.cpp",
+        "text": "return std::format(\"#{:02x}{:02x}{:02x}\", red, green, blue);"
+      }
     }
   ]
 }

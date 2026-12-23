@@ -3,12 +3,14 @@
 module hanim.document;
 
 import std;
+import mlibs.math;
 import mlibs.geom;
 
 namespace hanim::document {
 
 namespace {
 
+using mlibs::math::color::linear_of_display;
 constexpr double circle_handle = 0.5522847498307936;  // a quarter circle's cubic handle, of its radius
 
 // The cubics of an ellipse of radii rx, ry about the origin, from its top, clockwise.
@@ -99,7 +101,9 @@ std::expected<std::pair<std::vector<Contour>, double>, std::string> contour_of(c
 }
 
 // A document's colour (sRGB) as the light a material's base is (linear): hanim's conversion.
-Vec3 linear_of(const Rgba& colour) { return {srgb_to_linear(colour.r), srgb_to_linear(colour.g), srgb_to_linear(colour.b)}; }
+Vec3 linear_of(const Rgba& colour) {
+    return {linear_of_display(colour.r), linear_of_display(colour.g), linear_of_display(colour.b)};
+}
 
 // The objects a step animates (a morph's target is not one).
 void animated(const StepSpec& step, std::set<std::string>& out) {

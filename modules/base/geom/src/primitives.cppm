@@ -157,6 +157,11 @@ struct CornerRadii {
     }
 };
 
+// The CSS Color 4 colour of a name (any case) as 0xRRGGBB; nothing for a name that is none of the
+// 148
+// (`transparent` is not one: a reader that takes it says so itself).
+[[nodiscard]] std::optional<std::uint32_t> css_color(std::string_view name) noexcept;
+
 // An sRGB colour with straight alpha, channels in [0, 1].
 struct Color {
     float r = 0, g = 0, b = 0, a = 1;
@@ -210,6 +215,11 @@ struct Color {
         return x.r == y.r && x.g == y.g && x.b == y.b && x.a == y.a;
     }
 };
+
+// How `hex_text` writes a colour's alpha: where it is not opaque, always, or never.
+enum class HexAlpha { unless_opaque, always, never };
+// A colour as `#rrggbb` or `#rrggbbaa`, each channel held to 0..1 and written as the nearest byte.
+[[nodiscard]] std::string hex_text(const Color& color, HexAlpha alpha = HexAlpha::unless_opaque);
 
 // The same map in double precision, for animation and simulation composing
 // transforms they compare (D-131): x' = a·x + c·y + e, y' = b·x + d·y + f.

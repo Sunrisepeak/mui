@@ -1,6 +1,7 @@
 module omui.gallery.style_gallery;
 
 import std;
+import mlibs.geom;
 import omui;
 import omui.theme;
 import omui.theme.styles;
@@ -344,13 +345,12 @@ Element preview(Studio& s, bool narrow = false) {
                                                     const float w = p.size.width, h = p.size.height, gap = 10;
                                                     const float bar = (w - gap * 6) / 7;
                                                     const Color panel = p.theme.color("surface"), accent = p.theme.color("accent");
-                                                    auto lum = [](Color c) {
-                                                        auto lin = [](float v) { return v <= 0.04045f ? v / 12.92f : static_cast<float>(mlibs::math::det::pow((v + 0.055) / 1.055, 2.4)); };
-                                                        return 0.2126f * lin(c.r) + 0.7152f * lin(c.g) + 0.0722f * lin(c.b);
-                                                    };
-                                                    auto contrast = [&](Color a, Color b) {
-                                                        const float x = lum(a), y = lum(b);
-                                                        return (std::max(x, y) + 0.05f) / (std::min(x, y) + 0.05f);
+                                                    auto contrast = [](Color a, Color b) {
+                                                        return mlibs::math::color::contrast_ratio(
+                                                            mlibs::math::color::
+                                                                relative_luminance(a.r, a.g, a.b),
+                                                            mlibs::math::color::
+                                                                relative_luminance(b.r, b.g, b.b));
                                                     };
                                                     auto over = [&](float a) { return Color{panel.r + (accent.r - panel.r) * a, panel.g + (accent.g - panel.g) * a, panel.b + (accent.b - panel.b) * a, 1}; };
                                                     float soft = 0.62f;
@@ -473,8 +473,7 @@ Element editor(Studio& s, bool wide = false) {
                 const auto it = d.tokens.colors.find("accent");
                 const Theme* shown = !s.runtime ? nullptr : s.scope.empty() ? &s.runtime->theme() : s.runtime->scope_theme(s.scope);
                 const Color c = it != d.tokens.colors.end() ? it->second : shown ? shown->color("accent") : Color::black();
-                auto b = [](float v) { return static_cast<int>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255)); };
-                return std::format("#{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b));
+                return mlibs::geom::hex_text(c, mlibs::geom::HexAlpha::never);
             }();
             // What was typed stays while it is not a colour, with why.
             std::string accent = s.accent_text.peek().empty() ? shown_accent : s.accent_text.peek();

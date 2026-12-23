@@ -2,6 +2,7 @@
 module omui.theme;
 
 import std;
+import mlibs.geom;
 import mlibs.xdef;
 import mlibs.error;
 import mlibs.names;
@@ -290,8 +291,7 @@ Value number(float v) {
 }
 
 Value colour(Color c) {
-    auto b = [](float v) { return static_cast<int>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255)); };
-    std::string out = std::format("#{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b));
+    std::string out = mlibs::geom::hex_text(c, mlibs::geom::HexAlpha::never);
     if (c.a < 1) out += std::format(" / {}", c.a);
     return Value(out);
 }

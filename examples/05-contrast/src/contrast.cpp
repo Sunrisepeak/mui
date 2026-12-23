@@ -6,6 +6,7 @@ module colors;
 
 import std;
 import hanim.core;
+import mlibs.math;
 
 namespace colors::contrast {
 
@@ -37,8 +38,12 @@ int byte(double c) { return static_cast<int>(std::lround(std::clamp(c, 0.0, 1.0)
 std::string hex(Rgb c) { return std::format("#{:02x}{:02x}{:02x}", byte(c.r), byte(c.g), byte(c.b)); }
 Rgb quantised(Rgb c) { return {byte(c.r) / 255.0, byte(c.g) / 255.0, byte(c.b) / 255.0}; }
 
-double linear(double c) { return hanim::srgb_to_linear(c); }
-double gamma(double c) { return hanim::linear_to_srgb(c); }
+double linear(double c) {
+    return mlibs::math::color::linear_of_display(c);
+}
+double gamma(double c) {
+    return mlibs::math::color::display_of_linear(c);
+}
 
 double luminance(Rgb c) { return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b); }
 

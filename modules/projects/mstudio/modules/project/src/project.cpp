@@ -4,6 +4,7 @@ import std;
 import openas;
 import meng.agent;
 import mlibs.json;
+import mlibs.rhi;
 import mcpplibs.os;
 import omui.view;
 import hanim.studio;
@@ -61,9 +62,13 @@ Manifest domain_manifest(std::string name) {
     return manifest;
 }
 
-Domain animation() {
+Domain animation(std::function<mlibs::rhi::Device*()> draws_on) {
     return {.manifest = domain_manifest("hanim.documents"),
-            .make = [](const std::filesystem::path& project) -> std::unique_ptr<Plugin> { return std::make_unique<AnimationDomain>(project); },
+            .make = [draws_on = std::move(draws_on)](const std::filesystem::path& project) -> std::unique_ptr<Plugin> {
+                auto domain = std::make_unique<AnimationDomain>(project);
+                if (draws_on) domain->documents.draw_on(draws_on);
+                return domain;
+            },
             // hanim's moments in vectors: what the preview draws on the window's device (its display list, no picture read back).
             .draws = Domain::Drawer{"document", [](Plugin& served) -> editors::Drawer {
                                         auto& documents = static_cast<AnimationDomain&>(served).documents;

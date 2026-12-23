@@ -296,6 +296,7 @@ std::vector<std::pair<std::size_t, std::size_t>> written_with_id(std::string_vie
 
 struct Documents::Held {
     std::filesystem::path directory;  // empty: not designed
+    std::function<mlibs::rhi::Device*()> device;  // draw_on's (empty: the CPU)
     // When a document last changed: a picture asked within a moment of it is a sharp one (Studio::Drawing).
     std::function<double()> now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };  // seconds
     std::optional<double> changed;
@@ -598,6 +599,7 @@ Documents::Documents(std::filesystem::path directory) : held_(std::make_unique<H
 Documents::~Documents() = default;
 
 void Documents::clock(std::function<double()> now) { held_->now = std::move(now); }
+void Documents::draw_on(std::function<mlibs::rhi::Device*()> device) { held_->device = std::move(device); }
 
 void Documents::write_behind(bool on) {
     // A page has no thread to write on, and needs none: its files are memory, kept by the page's store behind it.
@@ -1141,7 +1143,9 @@ std::expected<agent::Picture, std::string> Documents::preview(const agent::Previ
     const int width = std::max(1, static_cast<int>(std::ceil(document.width * scale))), height = std::max(1, static_cast<int>(std::ceil(document.height * scale)));
     mrender::raster::Surface surface(width, height);
     const bool sharp = held_->changing() && document.look.shutter.has_value();  // only a shutter's blur is left out
-    if (auto drawn = (*studio)->render(seconds(ask.time), surface, {.scale = scale, .objects = false, .sharp = sharp}); !drawn) return std::unexpected(to_text(drawn.error()));
+    // (One not seen through its look the CPU draws as fast.)
+    mlibs::rhi::Device* const device = (*studio)->developed() && held_->device ? held_->device() : nullptr;
+    if (auto drawn = (*studio)->render(seconds(ask.time), surface, {.scale = scale, .objects = false, .sharp = sharp, .device = device}); !drawn) return std::unexpected(to_text(drawn.error()));
     agent::Picture picture{.format = std::string(agent::rgba8), .width = static_cast<std::uint32_t>(width), .height = static_cast<std::uint32_t>(height), .bytes = {}, .sharp = sharp};
     const auto bytes = surface.bytes();  // over the document's opaque background: the same as straight alpha
     picture.bytes.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());

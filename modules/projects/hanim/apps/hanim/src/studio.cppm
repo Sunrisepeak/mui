@@ -264,6 +264,9 @@ public:
     // The clock a change's age is read on, in seconds (by default the steady clock): a picture asked within 0.3 s of a
     // change is the sharp one (Studio::Drawing).
     void clock(std::function<double()> now);
+    // What the pictures `preview` gives of documents seen through their look are drawn on, asked for when the first one is
+    // (it gives none: the CPU); it outlives the documents.
+    void draw_on(std::function<mlibs::rhi::Device*()> device);
     // How many edited files are not on disk yet, and why a write failed.
     [[nodiscard]] meng::agent::documents::Writes::Waiting waiting() const;
     // Until every edit is on disk.

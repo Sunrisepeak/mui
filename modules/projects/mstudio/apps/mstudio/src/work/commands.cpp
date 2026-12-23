@@ -16,6 +16,9 @@ import meng.video;
 import meng.video.webm;
 import hanim.timeline;
 import mrender.raster;
+import mrender.film;
+import mrender.rhi.sdl;
+import mlibs.rhi;
 import mstudio;
 import mstudio.project;
 import mstudio.project.designers;
@@ -34,6 +37,23 @@ namespace vid = meng::video;
 std::string utf8(const fs::path& path) { return os::fs::utf8(path); }
 fs::path path_of(std::string_view text) { return os::fs::from_utf8(text); }
 
+// What draws the project's animations in the window (`--device`): opened when the first is drawn, kept while the process
+// goes on.
+struct Drawing {
+    std::string                              asked = "auto";
+    std::optional<mrender::rhi::sdl::Drawer> drawer;
+    std::string                              wrong;  // why there is none, where one was asked for
+    mlibs::rhi::Device* device() {
+        if (!drawer && wrong.empty()) {
+            auto opened = mrender::rhi::sdl::drawer(asked, mrender::film::Film::shader_formats());
+            if (opened) drawer.emplace(std::move(*opened));
+            else wrong = opened.error();
+        }
+        return drawer ? drawer->device.get() : nullptr;
+    }
+    [[nodiscard]] std::string_view on() const { return drawer ? std::string_view(drawer->name) : std::string_view("cpu"); }
+};
+
 // What a command is given, read: the work, its first run, the cut, how it is shown. Exit code 2 where what was asked is
 // not one, 1 where the work cannot be played.
 struct Given {
@@ -45,10 +65,11 @@ struct Given {
     hanim::timeline::Timeline cut;
     fs::path                  file, cut_file;  // as named; the cut's ("": made here)
     std::shared_ptr<std::vector<std::string>> told = std::make_shared<std::vector<std::string>>();  // what opening the project had to say
+    std::shared_ptr<Drawing>  drawing;
 
     // What a film of it is made from.
     [[nodiscard]] std::string shown_by() const {
-        std::string out = std::format("{}|{}|{}|{}|{}|{}|{}|{}", seen_of, hanim::timeline::write_timeline(cut), look.scale, look.theme, look.language, look.shown, look.pace, look.acts.json());
+        std::string out = std::format("{}|{}|{}|{}|{}|{}|{}|{}|{}", seen_of, hanim::timeline::write_timeline(cut), look.scale, look.theme, look.language, look.shown, look.pace, drawing->asked, look.acts.json());
         for (const auto& [name, table] : look.tables) out += std::format("|{}={}", name, table.json());
         return out;
     }
@@ -113,9 +134,9 @@ fs::path project_of(const agent::Arguments& arguments, const fs::path& file) {
     return fs::current_path();
 }
 
-work::Opens opens_here(std::shared_ptr<std::vector<std::string>> told) {
-    return [told = std::move(told)](const fs::path& copy) {
-        Opening opening{.directory = copy, .domains = domains(), .plugins = {}, .installed = installed_plugins(copy), .carried = {}, .document = "", .follows = {}, .person = {},
+work::Opens opens_here(std::shared_ptr<std::vector<std::string>> told, std::shared_ptr<Drawing> drawing) {
+    return [told = std::move(told), drawing = std::move(drawing)](const fs::path& copy) {
+        Opening opening{.directory = copy, .domains = domains([drawing] { return drawing->device(); }), .plugins = {}, .installed = installed_plugins(copy), .carried = {}, .document = "", .follows = {}, .person = {},
                         .told = [told](std::string_view what) { told->emplace_back(what); }};
         if (auto carried = designers(os::dirs::cache().value_or(fs::temp_directory_path()) / "mstudio")) opening.carried = std::move(*carried);
         return opening;
@@ -180,7 +201,15 @@ std::expected<Given, Wrong> given(const agent::Arguments& arguments, bool whole,
         if (!table) return std::unexpected(table.error());
         out.look.acts = std::move(*table);
     }
-    out.opens = opens_here(out.told);
+    // One for the process: a program that answers many questions opens the graphics card once.
+    static std::map<std::string, std::shared_ptr<Drawing>> drawings;
+    const std::string device = arguments.value("device").value_or("auto");
+    if (device != "auto" && device != "gpu" && device != "cpu") return std::unexpected(Wrong{std::format("`--device {}` is auto, gpu or cpu", device), 2});
+    auto& drawing = drawings[device];
+    if (!drawing) drawing = std::make_shared<Drawing>(Drawing{.asked = device, .drawer = {}, .wrong = {}});
+    if (device == "gpu" && !drawing->device()) return std::unexpected(Wrong{drawing->wrong});  // asked for: said before anything is played
+    out.drawing = drawing;
+    out.opens = opens_here(out.told, drawing);
     std::error_code gone;
     out.seen_of = std::format("{}|{}|{}|{}x{}|{}", utf8(out.file), fs::file_size(out.file, gone), fs::last_write_time(out.file, gone).time_since_epoch().count(), out.look.window.width, out.look.window.height,
                               work::state_of(out.work.project));
@@ -402,7 +431,9 @@ int work_still(const agent::Arguments& arguments, std::ostream& out, std::ostrea
     std::error_code error;
     fs::create_directories(file.parent_path(), error);
     if (const auto saved = mlibs::image::save_png(file, view_of(**picture)); !saved) return failed(err, "still", {saved.error()});
-    out << std::format(R"({{"out":{},"at":{:.3f},"size":[{},{}]}})", mlibs::quote::json(utf8(file)), static_cast<double>(last) / fps, (*picture)->width(), (*picture)->height()) << '\n';
+    out << std::format(R"({{"out":{},"at":{:.3f},"size":[{},{}],"drawn_on":{}}})", mlibs::quote::json(utf8(file)), static_cast<double>(last) / fps, (*picture)->width(), (*picture)->height(),
+                       mlibs::quote::json(played->of.drawing->on()))
+        << '\n';
     return 0;
 }
 
@@ -427,8 +458,9 @@ int work_film(const agent::Arguments& arguments, std::ostream& out, std::ostream
         said += std::format(R"({}{{"out":{},"bytes":{}}})", said.empty() ? "" : ",", mlibs::quote::json(utf8(one)), size);
         bytes += size;
     }
-    out << std::format(R"({{"files":[{}],"bytes":{},"frames":{},"fps":{},"seconds":{:.2f},"size":[{},{}],"scale":{},"shown":"{}","acts":{},"requests":{}}})", said, bytes, (*film)->count(), fps,
-                       mlibs::time::to_seconds(of->cut.duration()), of->look.window.width, of->look.window.height, of->look.scale, of->look.shown, of->seen.acts.size(), of->work.record.requests.size())
+    out << std::format(R"({{"files":[{}],"bytes":{},"frames":{},"fps":{},"seconds":{:.2f},"size":[{},{}],"scale":{},"shown":"{}","acts":{},"requests":{},"drawn_on":{}}})", said, bytes, (*film)->count(), fps,
+                       mlibs::time::to_seconds(of->cut.duration()), of->look.window.width, of->look.window.height, of->look.scale, of->look.shown, of->seen.acts.size(), of->work.record.requests.size(),
+                       mlibs::quote::json(of->drawing->on()))
         << '\n';
     return 0;
 }

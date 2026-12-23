@@ -23,6 +23,45 @@ import mlibs.rhi;
 import mrender.raster;
 import openas;
 
+namespace mstudio::editors {
+
+// How others' work is shown in the window (shown.cpp): the theme's motions of acts with the tables laid over them, and
+// the presence layer turned to the person's settings. Only what differs from what it last laid is set.
+class ActsLayers {
+public:
+    void into(omui::Runtime* runtime, std::filesystem::path project);
+    // True when what it shows changed.
+    bool lay(Workbench& workbench);
+    [[nodiscard]] const std::vector<std::string>& left_out() const noexcept { return left_out_; }
+
+private:
+    void lay_tables(Workbench& workbench);
+    void turn_layer(Workbench& workbench);
+
+    omui::Runtime* runtime_ = nullptr;
+    std::filesystem::path project_;
+    // The motions under the tables (the theme's own, by its name), those another put over them since, and the ones
+    // last set.
+    std::string name_;
+    std::map<std::string, omui::ActMotion, std::less<>> under_, over_, laid_;
+    omui::TravelStyle under_travel_, laid_travel_;
+    std::optional<omui::TravelStyle> over_travel_;
+    std::string tables_;  // the tables laid last, as one text
+    // A project's data module evaluated, by its file, until its text changes.
+    struct Read {
+        std::string source;
+        std::expected<std::string, std::string> json;
+    };
+    std::map<std::string, Read, std::less<>> read_;
+    std::vector<std::string> left_out_;
+    // The layer turned, and what to.
+    omui::NodeId node_{};
+    std::string shown_;
+    double pace_ = 1;
+};
+
+}  // namespace mstudio::editors
+
 export namespace mstudio::editors {
 
 
@@ -169,6 +208,15 @@ public:
     // subjects to the window's agents (a plugin's from when it activates until it stops). `unserve` takes them back.
     void serve(omui::Services& services);
     void unserve();
+    // How others' work is shown in the window `runtime` is (`attach` gives it, none once detached): over its theme's
+    // motions of acts each active plugin's (`contributes.acts`), then the project's (`data/*.acts.xdef.ts` under
+    // `project`), then the person's (`participants.acts`), and its presence layer turned to the person's
+    // `participants.shown` and `participants.pace`. Read again with everything else (`refresh`).
+    void shows_in(omui::Runtime* runtime, std::filesystem::path project = {});
+    // What of those tables is left out, and why, a line each.
+    [[nodiscard]] const std::vector<std::string>& left_out_of_acts() const noexcept;
+    // Who is shown how: bumped when that changes. The participants panel follows it.
+    omui::Signal<std::uint64_t> presented = omui::signal<std::uint64_t>(0);
     // The view of an area whose editor type a script plugin contributes: the plugin's view document (`defineView`,
     // openmui's) as the window's elements, its buttons' verbs the plugin's operations — each sent as the person's
     // request through this studio's session. Read again, in place, when the plugin is reloaded. A view saying why
@@ -297,8 +345,9 @@ private:
 };
 // What the application does once its runtime exists (its setup): its endpoint serves agents the workbench and the
 // domains beside the interface, each request decided by the application's access, and the signals are read four
-// times a second, so what an agent changes shows. `detach` lets go (its teardown).
-void attach(Studio& studio, omui::Runtime& runtime);
+// times a second, so what an agent changes shows. How others' work is shown is laid on it (`shows_in`; `project`:
+// whose `data/*.acts.xdef.ts`). `detach` lets go (its teardown).
+void attach(Studio& studio, omui::Runtime& runtime, const std::filesystem::path& project = {});
 void detach(Studio& studio, omui::Runtime& runtime);
 
 // The authority that shares the workbench with other machines (the plan 2026-12-21's CO1; meng.agent.remote): it

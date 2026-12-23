@@ -8,6 +8,7 @@ namespace kiln {
     static constexpr std::int32_t steps_per_second = kiln::steps_per_second;
     static void step(State& state, const Input& input);
     [[nodiscard]] static std::uint64_t checksum(const State& state) noexcept;
+    [[nodiscard]] static std::expected<State, std::string> begin(std::string_view heading);
     static void play(Input& input, const meng::Actions& actions);
     [[nodiscard]] static bool over(const State& state) noexcept;
     [[nodiscard]] static std::string observe(const State& state, bool full);

@@ -383,7 +383,7 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
 
 void Project::attach(omui::Runtime& runtime) {
     runtime.kernel_books().facts = meng::agent::Facts::kept_in(impl_->directory / ".mstudio" / "facts.jsonl");
-    editors::attach(*impl_->studio, runtime);
+    editors::attach(*impl_->studio, runtime, impl_->directory);
     std::error_code ignored;
     for (const auto& entry : std::filesystem::directory_iterator(impl_->directory / "roles", ignored))
         if (mcpplibs::os::fs::utf8(entry.path().filename()).ends_with(".role.xdef.json"))

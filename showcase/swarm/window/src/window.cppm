@@ -5,17 +5,17 @@
 //   return omui::run(swarm::window::app({.record = "session.swarm"}), options);
 //
 // The picture reads the state and nothing else: the arena, every enemy (its wave's colour) and bullet, the player
-// with the gun's line toward `aim` (blinking while a touch costs nothing). The window's component `Arena` holds the
-// same `swarm::Standalone` a headless program holds, steps it on the interface's clock (`meng.ui`'s pacer, 120
-// steps a second) and gives each step the person's input — W A S D (or the arrows) move, the pointer aims, the left
-// button or Space shoots; or a gamepad: the left stick moves, A shoots. The picture is drawn on the CPU each frame and
-// shown cell for cell. Every step's input is recorded: what the window played is the game with no window
-// (`replayed`), the same bits.
+// with the gun's line toward `aim` (blinking while a touch costs nothing). The component `Arena` is the game's window
+// (`meng.ui.game`): the same `swarm::Standalone` a headless program holds, stepped on the interface's clock at 120 a
+// second with the person's input — W A S D (or the arrows) move, the pointer aims, the left button or Space shoots;
+// or a gamepad: the left stick moves, A shoots. The picture is drawn on the CPU after the steps and shown cell for
+// cell. Every step's input is recorded: the recording played by the game with no window
+// (`meng::runtime::replayed<swarm::Play>`) gives the same bits.
 export module showcase.swarm.window;
 
 import std;
 export import omui;
-export import meng.ui;
+export import meng.ui.game;
 export import showcase.swarm.headless;
 export import mrender.raster;
 export import mrender.vector;
@@ -35,59 +35,38 @@ struct Hud {
     omui::Signal<std::string> lives = omui::signal(std::string()), score = omui::signal(std::string()), wave = omui::signal(std::string()),
                               said = omui::signal(std::string("W A S D move, the pointer aims, the left button or Space shoots — or a gamepad"));
 };
-struct Options {
-    std::filesystem::path record;  // none: not written; else each step's input, when the window closes
-    std::uint64_t         seed = 1;  // which game (`swarm::start`)
-};
-
-class Arena {
+// The arena as the window shows it: its display list drawn by the reference.
+class Picture {
 public:
-    static constexpr std::string_view name = "swarm-arena";
-    static constexpr bool focusable = true;
-    // Pixels a unit of the arena: 960 × 540.
-    static constexpr int scale = 10;
+    static constexpr int scale = 10;  // pixels a unit of the arena: 960 × 540
 
-    Arena();
-    Arena(const Arena&) = delete;
-    Arena& operator=(const Arena&) = delete;
-    ~Arena();
+    meng::ui::PictureShape shape{.label = "the arena", .width = arena_width * scale, .height = arena_height * scale, .cells = true};
 
-    void mount(omui::Services& services, omui::NodeId node);
-    omui::Size measure(omui::MeasureContext& ctx, std::optional<float> width, std::optional<float> height, mlibs::layout::Available across, mlibs::layout::Available down) {
-        return view_.measure(ctx, width, height, across, down);
-    }
-    void paint(omui::PaintContext& ctx) const { view_.paint(ctx); }
-    void semantics(omui::SemanticsContext& ctx, omui::spec::SemanticNode& node) const { view_.semantics(ctx, node); }
-    bool on_event(omui::EventContext& ctx, const omui::InputEvent& event);
-
-    // The game as played so far (none before it is mounted).
-    [[nodiscard]] const Standalone* game() const noexcept { return game_ ? &*game_ : nullptr; }
-    [[nodiscard]] const mrender::raster::Surface& picture() const noexcept { return frame_; }
+    [[nodiscard]] std::optional<mrender::raster::ImageView> draw(const State& state, double alpha);
+    // The frame last drawn.
+    [[nodiscard]] const mrender::raster::Surface& frame() const noexcept { return frame_; }
 
 private:
-    void run(std::int32_t steps);
-    void draw();
-
-    omui::Services*           services_ = nullptr;
-    omui::NodeId              node_{};
-    meng::ui::Viewport     view_;
-    std::optional<Standalone> game_;
-    meng::Sampler          sampler_;
-    meng::ui::Pacer        pacer_;
-    mrender::DisplayList      list_;
-    mrender::CpuRenderer      renderer_;
-    mrender::raster::Surface  frame_{1, 1};
+    mrender::DisplayList     list_;
+    mrender::CpuRenderer     renderer_;
+    mrender::raster::Surface frame_{static_cast<int>(arena_width) * scale, static_cast<int>(arena_height) * scale};
 };
 
-// The application: the arena, and under it the lives, the score and the wave.
-[[nodiscard]] omui::AppSpec app(Options options = {});
+// Swarm, as its window plays it.
+struct Rules {
+    using Play = swarm::Play;
+    static constexpr std::string_view name = "swarm-arena";
+    [[nodiscard]] static mlibs::input::Bindings bindings();
+    [[nodiscard]] static std::expected<std::unique_ptr<Picture>, std::string> picture(const State& state, std::string_view heading);
+    static void after(const State& state);
+};
+
+using Arena = meng::ui::GameWindow<Rules>;
+
+// The application: the arena, and under it the lives, the score and the wave. The heading: `seed N`, which game
+// (`swarm::Play::begin`); empty, `seed 1`.
+[[nodiscard]] omui::AppSpec app(meng::ui::GameOptions options = {});
 // The HUD the arena keeps (one window a process).
 [[nodiscard]] const std::shared_ptr<Hud>& hud();
-// The options the arena was made with (set by `app`; one window a process).
-[[nodiscard]] Options& options();
-// Each step's input of the game a window played: `seed N`, then a line a step (meng.input's `to_text`).
-[[nodiscard]] std::string recorded(const Standalone& game);
-// Those lines played by the game with no window: its state after them, or why not.
-[[nodiscard]] std::expected<State, std::string> replayed(std::string_view lines);
 
 }  // namespace swarm::window

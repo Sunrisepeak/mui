@@ -19,14 +19,14 @@ int main(int argc, char** argv) {
         .option(Option("record").takes_value().value_name("FILE").help("each step's input, written when the window closes (quay-play replay FILE plays it again)"));
     auto command = omui::command_line(std::move(line), argc, argv);
     if (!command) return command.error();
-    quay::window::Options options;
+    meng::ui::GameOptions options;
     if (const auto file = command->args.value("record")) options.record = mcpplibs::os::fs::from_utf8(*file);
     if (const auto name = command->args.value("stage")) {
         if (!quay::level::named(*name)) {
             std::println(std::cerr, "quay: no stage is named `{}` (harbour, second-night)", *name);
             return 2;
         }
-        options.level = std::string(*name);
+        if (*name != "harbour") options.heading = std::format("level {}", *name);
     }
     return omui::run(quay::window::app(options), command->options);
 }

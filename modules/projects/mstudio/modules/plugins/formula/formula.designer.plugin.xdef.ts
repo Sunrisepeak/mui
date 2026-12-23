@@ -15,7 +15,27 @@ export default definePlugin({
   base: "workbench@1",
   catalogs: ["formula.designer.ops.xdef.ts"],
   entry: "main.ts",
-  contributes: { editors: [{ id: "formula-designer", opens: ["object", "term"], view: "ui/formula-designer.view.xdef.ts" }] },
+  contributes: {
+    editors: [{ id: "formula-designer", opens: ["object", "term"], view: "ui/formula-designer.view.xdef.ts" }],
+    messages: {
+      en: {
+        editor: { "formula-designer": "Formula designer" },
+        title: "The formula {$of}",
+        latex: "LaTeX",
+        source: "the formula's source",
+        terms: "Terms",
+        term: "the term {$address}",
+      },
+      "zh-Hans": {
+        editor: { "formula-designer": "公式设计器" },
+        title: "公式 {$of}",
+        latex: "LaTeX",
+        source: "公式的源码",
+        terms: "各项",
+        term: "项 {$address}",
+      },
+    },
+  },
   activation: { kinds: ["term"], operations: ["formula.designer.*"] },
   // hanim's documents: the formulas it shows and edits.
   requires: ["hanim.documents@^0.1"],

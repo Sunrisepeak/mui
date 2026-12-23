@@ -33,12 +33,12 @@ export default defineView({
                   id: "header",
                   props: { gap: 8 },
                   children: [
-                    { type: "text", id: "title", props: { text: { expr: "shown.title" }, style: "label" } },
+                    { type: "text", id: "title", props: { text: { expr: "shown.machine ? tr('machine.designer.title', {'of': shown.of, 'moment': shown.time}) : shown.of" }, style: "label" } },
                     { type: "text", id: "scope", props: { text: { expr: "shown.scope" }, style: "caption" } },
                     {
                       type: "button",
                       id: "top",
-                      props: { text: "Top", variant: "ghost" },
+                      props: { text: { tr: "machine.designer.top" }, variant: "ghost" },
                       on: { activated: [{ verb: "machine.designer.scope", args: { state: "''" } }] },
                     },
                   ],
@@ -46,7 +46,7 @@ export default defineView({
                 {
                   type: "graph_editor",
                   id: "states",
-                  props: { graph: { expr: "shown.graph" }, flow: "right", label: { expr: "format('The states of {}', of)" }, grow: 1, min_height: 240 },
+                  props: { graph: { expr: "shown.graph" }, flow: "right", label: { expr: "tr('machine.designer.states', {'of': of})" }, grow: 1, min_height: 240 },
                   on: {
                     edited: [{ verb: "machine.designer.edited", args: { of: "of", what: "event.what", item: "event.item", graph: "event.graph" } }],
                     opened: [{ verb: "machine.designer.scope", args: { state: "event.item" } }],
@@ -56,7 +56,7 @@ export default defineView({
             },
           ],
         },
-        { type: "row", id: "inputs.head", children: [{ for: "shown", in: "machine", body: [{ type: "row", children: [{ type: "text", id: "inputs.title", props: { text: { expr: "shown.inputs" }, style: "label" } }] }] }] },
+        { type: "row", id: "inputs.head", children: [{ for: "shown", in: "machine", body: [{ type: "row", children: [{ type: "text", id: "inputs.title", props: { text: { expr: "tr(shown.machine ? 'machine.designer.inputs' : 'machine.designer.variables')" }, style: "label" } }] }] }] },
         {
           for: "input",
           in: "inputs",
@@ -66,14 +66,14 @@ export default defineView({
               props: { gap: 8 },
               children: [
                 { type: "text", id: "name", props: { text: { expr: "input.name" } } },
-                { type: "text", id: "value", props: { text: { expr: "input.shown" }, style: "caption" } },
+                { type: "text", id: "value", props: { text: { expr: "input.fired ? tr('machine.designer.fired') : input.shown" }, style: "caption" } },
                 {
                   if: "input.write != ''",
                   then: [
                     {
                       type: "button",
                       id: "write",
-                      props: { text: { expr: "input.write" }, variant: "ghost" },
+                      props: { text: { expr: "tr(format('machine.designer.{}', input.write))" }, variant: "ghost" },
                       on: { activated: [{ verb: "machine.designer.input", args: { of: "of", time: "moment", name: "input.name" } }] },
                     },
                   ],
@@ -82,8 +82,8 @@ export default defineView({
             },
           ],
         },
-        { type: "row", id: "sources.head", children: [{ for: "shown", in: "machine", body: [{ type: "row", children: [{ type: "text", id: "sources.title", props: { text: { expr: "shown.sources" }, style: "label" } }] }] }] },
-        { for: "source", in: "sources", body: [{ type: "row", children: [{ type: "text", id: "playing", props: { text: { expr: "source.shown" }, style: "caption" } }] }] },
+        { type: "row", id: "sources.head", children: [{ for: "shown", in: "machine", body: [{ type: "row", children: [{ type: "text", id: "sources.title", props: { text: { expr: "tr(shown.machine ? 'machine.designer.sources' : 'machine.designer.stays')" }, style: "label" } }] }] }] },
+        { for: "source", in: "sources", body: [{ type: "row", children: [{ type: "text", id: "playing", props: { text: { expr: "source.source == '' ? source.shown : tr('machine.designer.source', {'source': source.source, 'state': source.state, 'time': source.time, 'weight': source.weight})" }, style: "caption" } }] }] },
       ],
     },
   },

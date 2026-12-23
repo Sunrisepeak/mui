@@ -433,6 +433,7 @@ PL1 ─► PL4 ─► SD3
 | D-451 | 工程的代码、影片与声音是主体 `code`、`film`、`sound`：共用一次求值与一套改法，归 `meng.agent.documents.code`；工作台的源码区域由 `code` 驱动（[工程规范 §6.3](2026-12-23-project-code-data-design.md)） |
 | D-452 | 函数为几处写出的值，改在写出这一处的调用里；做不到就拒绝并说明位置，不牵连其他（[工程规范 §6.2](2026-12-23-project-code-data-design.md)） |
 | D-453 | 声明的文档在工程根与 `data/`，一个名字空间，规则归 `meng.agent.documents` 的 `Folder`；做出的文件写进 `out/`（[工程规范 §4](2026-12-23-project-code-data-design.md)） |
+| D-454 | 插件自带各语言的词：清单的 `contributes.messages`，键在插件名之下，英文必备；窗口按人的语言显示插件的界面与编辑器名，套件的 `plugin.words` 检查没有只写一种语言的文字 |
 
 ## 14. 落后项的实施计划（D-412）
 

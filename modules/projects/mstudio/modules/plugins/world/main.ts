@@ -28,7 +28,6 @@ operation("world.panel.seats", (asked_: { of?: string }) => {
     view: seat.view,
     tier: seat.tier,
     sitter: seat.sitter ?? "",
-    shown: `${seat.at} · ${seat.view} · ${seat.sitter ?? "empty"}`,
   }));
   return { rows, playing: true, frame: (state.data as { frame?: number }).frame ?? 0 };
 });
@@ -43,7 +42,7 @@ operation("world.panel.events", (asked_: { of?: string }) => {
     kind: mark.kind,
     one: mark.one,
     other: mark.other,
-    shown: `${mark.time.toFixed(2)} s · ${mark.one} ${mark.kind === "touch" ? "touches" : "parts from"} ${mark.other}`,
+    time: mark.time.toFixed(2),
   }));
   return { rows, expectations: ran.expectations ?? [] };
 });

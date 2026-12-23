@@ -118,7 +118,7 @@ operation("skeleton.designer.bones", (asked_: { of?: string; time?: number }) =>
     return {
       rows: joints.map((joint) => {
         const turned = degrees(joint.turned);
-        return { key: joint.name, name: joint.name, parent: joint.parent, depth: depth(joint), chosen: joint === shown, label: `${joint.name}${turned > 0 ? ` · turned ${turned}°` : ""}` };
+        return { key: joint.name, name: joint.name, parent: joint.parent, depth: depth(joint), chosen: joint === shown, label: `${joint.name}${turned > 0 ? ` · ${turned}°` : ""}` };
       }),
     };
   }
@@ -135,7 +135,7 @@ operation("skeleton.designer.bones", (asked_: { of?: string; time?: number }) =>
     length: bone.length,
     rotation: bone.rotation,
     chosen: bone.name === shown,
-    label: `${bone.name} · ${bone.length} long · ${bone.rotation}°`,
+    label: `${bone.name} · ${bone.length} · ${bone.rotation}°`,
   }));
   return { rows };
 });
@@ -171,12 +171,11 @@ operation("skeleton.designer.weights", (asked_: { of?: string }) => {
         key: "mesh",
         node: mesh.node,
         bone,
-        title: `What ${mesh.name} has of ${bone}, at the bind pose`,
+        mesh: mesh.name,
         points: read.vertices.map(([x, y, weight]) => [...down([x, y]), weight]),
         triangles: read.triangles,
         lines: read.bones.filter((one) => one.at[0] !== one.tip[0] || one.at[1] !== one.tip[1]).map((one) => ({ from: down(one.at), to: down(one.tip), strong: one.name === bone })),
         erase: chosen.erase,
-        way: chosen.erase ? "Takes weight" : "Adds weight",
       },
     ],
   };
@@ -207,7 +206,7 @@ operation("skeleton.designer.figure", (asked_: { of?: string; time?: number }) =
     if (one.address !== node)
       objects.push({ id: `world-${word(one.address)}`, name: one.label, mesh: ["box", "sphere", "cylinder", "plane"].includes(one.shape) ? one.shape : "box", position: one.position, rotation: one.rotation, scale: one.size.map((size) => (size > 1e-9 ? size : 1)), ...(one.colour ? { colour: one.colour } : {}), locked: true });
   const middle = [0, 1, 2].map((axis) => (Math.min(...joints.map((one) => one.at[axis])) + Math.max(...joints.map((one) => one.at[axis]))) / 2);
-  return { rows: [{ key: "figure", scene: { objects }, selected: `object.${joint_id(shown.name)}`, tool: chosen.tool, x: middle[0], y: middle[1], z: middle[2], distance: far * 2.6, way: chosen.tool === "rotate" ? "Turns joints" : "Places joints", other: chosen.tool === "rotate" ? "translate" : "rotate" }] };
+  return { rows: [{ key: "figure", scene: { objects }, selected: `object.${joint_id(shown.name)}`, tool: chosen.tool, x: middle[0], y: middle[1], z: middle[2], distance: far * 2.6, other: chosen.tool === "rotate" ? "translate" : "rotate" }] };
 });
 
 operation("skeleton.designer.constraints", (asked_: { of?: string; time?: number }) => {
@@ -216,24 +215,24 @@ operation("skeleton.designer.constraints", (asked_: { of?: string; time?: number
   const rows: Asked[] = [];
   if (solid(of)) {
     const state = character(of, number(asked_.time));
-    for (const [section, says, key] of [["looks", "looks at", "at"], ["reaches", "reaches for", "to"]] as const)
+    for (const [section, key] of [["looks", "at"], ["reaches", "to"]] as const)
       for (const node of nodes(`${figure(of)}/${section}`)) {
         const properties = props(node.address), name = text(value(properties, "name")), goal = value(properties, key), mix = number(value(properties, "mix"), 1);
         const off = section === "looks" ? state.looks.find((one) => one.name === name)?.left : state.reaches.find((one) => one.name === name)?.apart;
-        const left = off === undefined ? "" : section === "looks" ? ` · ${Math.round(off * 10) / 10}° left` : ` · ${Math.round(off * 1000)} mm from it`;
-        rows.push({ key: word(node.address), node: node.address, kind: node.kind, name, mix, bends: false, shown: `${name}: ${text(value(properties, "joint"))} ${says} ${typeof goal === "string" ? goal : JSON.stringify(goal)} · mix ${mix}${left}` });
+        const left = off === undefined ? undefined : section === "looks" ? Math.round(off * 10) / 10 : Math.round(off * 1000);
+        rows.push({ key: word(node.address), node: node.address, kind: node.kind, name, mix, bends: false, says: left === undefined ? section : `${section}_left`, held: text(value(properties, "joint")), toward: typeof goal === "string" ? goal : JSON.stringify(goal), left: left ?? 0 });
       }
     return { rows };
   }
-  for (const [section, says] of [["ik", "reaches"], ["transforms", "follows"], ["paths", "lies along"]] as const)
+  for (const section of ["ik", "transforms", "paths"] as const)
     for (const node of nodes(`${of}/${section}`)) {
       const properties = props(node.address);
       const held = ((value(properties, "bones") as string[]) ?? []).join(", ");
       const mixes = properties.filter((one) => one.name.startsWith("mix")).map((one) => number(one.value, 1));
       const mix = mixes.length > 0 ? Math.max(...mixes) : 1;
-      const toward = section === "paths" ? `a path on ${text(value(properties, "bone"))}` : text(value(properties, "target"));
+      const toward = text(value(properties, section === "paths" ? "bone" : "target"));
       const name = text(value(properties, "name"));
-      rows.push({ key: word(node.address), node: node.address, kind: node.kind, name, mix, bends: section === "ik" && held.includes(","), shown: `${name}: ${held} ${says} ${toward} · mix ${mix}` });
+      rows.push({ key: word(node.address), node: node.address, kind: node.kind, name, mix, bends: section === "ik" && held.includes(","), says: section, held, toward });
     }
   return { rows };
 });
@@ -260,7 +259,7 @@ operation("skeleton.designer.tracks", (asked_: { of?: string }) => {
         nodes(`${figure(of)}/${section}`).map((node) => {
           const keys = value(props(node.address), "keys") as { time: number }[] | undefined;
           const times = section === "plays" ? [number(value(props(node.address), "start"))] : (keys ?? []).map((key) => key.time);
-          return { key: word(node.address), node: node.address, name: node.label, times, shown: section === "plays" ? node.label : `${node.label}: ${times.join(", ")} s` };
+          return { key: word(node.address), node: node.address, name: node.label, count: section === "plays" ? -1 : times.length, times: times.join(", ") };
         }),
       ),
     };
@@ -269,7 +268,7 @@ operation("skeleton.designer.tracks", (asked_: { of?: string }) => {
   return {
     rows: nodes(clip.address).map((track) => {
       const times = props(track.address).flatMap((one) => (Array.isArray(one.value) ? (one.value as { time?: number }[]).map((key) => key.time).filter((time) => typeof time === "number") : []));
-      return { key: word(track.address), node: track.address, name: track.label, times, shown: `${track.label} · ${times.length} ${times.length === 1 ? "key" : "keys"}: ${times.join(", ")} s` };
+      return { key: word(track.address), node: track.address, name: track.label, count: times.length, times: times.join(", ") };
     }),
   };
 });

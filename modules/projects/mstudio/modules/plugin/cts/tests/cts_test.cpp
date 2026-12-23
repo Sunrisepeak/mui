@@ -52,12 +52,14 @@ static UTest cases{"mstudio.plugin.cts", [] {
             const auto tally = plugin_cts::check(made(root() / "counted", name, role, author));
             // Of the suite's plugin.* cases, what the tier (a script: no program to speak to), the role and the author
             // leave unsupported; the rest passed.
-            const std::size_t all = plugin_cts::case_ids().size(), lacking = 1u + (role == mstudio::Role::service ? 1u : 0u) + (author.empty() ? 1u : 0u);
+            const std::size_t all = plugin_cts::case_ids().size(), lacking = 1u + (role == mstudio::Role::service ? 2u : 0u)  // a face, and words
+                                         + (author.empty() ? 1u : 0u);
             const auto plugin_cases = std::ranges::count_if(tally.cases, [](const auto& entry) { return entry.id.starts_with("plugin."); });
             const auto plugin_passed =
                 std::ranges::count_if(tally.cases, [](const auto& entry) { return entry.id.starts_with("plugin.") && entry.status == mlibs::cts::Status::passed; });
             expect(tally.ok() && std::size_t(plugin_cases) == all && std::size_t(plugin_passed) == all - lacking) << name << "\n" << tally.text();
             expect(status(tally, "plugin.views.ids") == (role == mstudio::Role::service ? "unsupported" : "passed")) << name;
+            expect(status(tally, "plugin.words") == (role == mstudio::Role::service ? "unsupported" : "passed")) << name;
             expect(status(tally, "plugin.author.excess") == (author.empty() ? "unsupported" : "passed")) << name;
             if (role == mstudio::Role::domain) {
                 // The design suite: structure, properties, operations and sources it has; preview and time it says it lacks.
@@ -75,6 +77,17 @@ static UTest cases{"mstudio.plugin.cts", [] {
         const auto tally = plugin_cts::check(directory);
         expect(status(tally, "plugin.views.ids") == "failed") << tally.text();
         expect(tally.text().contains("explicit id") || tally.text().contains("no id")) << tally.text();
+    };
+
+    "a view with a text in one language, a message it has not, and a language short of one fail `plugin.words`, each said"_test = [] {
+        const auto directory = made(root() / "faults", "tongue", mstudio::Role::view);
+        const auto view = directory / "ui" / "tongue.view.xdef.ts";
+        rewrite(view, R"({ tr: "tongue.more" })", R"("Show more")");
+        rewrite(view, R"({ tr: "tongue.add" })", R"({ tr: "tongue.append" })");
+        rewrite(directory / "tongue.plugin.xdef.ts", R"(more: "再显示一条", )", "");
+        const auto tally = plugin_cts::check(directory);
+        expect(status(tally, "plugin.words") == "failed") << tally.text();
+        expect(tally.text().contains("Show more") && tally.text().contains("tongue.append") && tally.text().contains("`zh-Hans` says `more` too")) << tally.text();
     };
 
     "a catalog with no task to begin with, and a task whose step is refused, fail `plugin.guide`"_test = [] {

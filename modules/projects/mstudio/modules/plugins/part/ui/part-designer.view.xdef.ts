@@ -27,7 +27,7 @@ export default defineView({
               type: "column",
               props: { gap: 6 },
               children: [
-                { type: "text", id: "title", props: { text: { expr: "shown.title" }, style: "label" } },
+                { type: "text", id: "title", props: { text: { expr: "tr(shown.face == '' ? 'part.designer.title' : 'part.designer.title_face', {'part': shown.part, 'thickness': shown.thickness, 'face': shown.face})" }, style: "label" } },
                 {
                   type: "scene_viewport",
                   id: "view",
@@ -44,7 +44,7 @@ export default defineView({
                     z: { expr: "shown.z" },
                     distance: { expr: "shown.distance" },
                     height: 300,
-                    label: { expr: "format('The part {}', of)" },
+                    label: { expr: "tr('part.designer.part', {'of': of})" },
                   },
                   on: { picked: [{ verb: "part.designer.pick", args: { of: "of", item: "event.item" } }] },
                 },
@@ -55,7 +55,7 @@ export default defineView({
         {
           for: "chosen",
           in: "face",
-          body: [{ type: "column", children: [{ type: "text", id: "face.shown", props: { text: { expr: "chosen.shown" }, style: "label" } }] }],
+          body: [{ type: "column", children: [{ type: "text", id: "face.shown", props: { text: { expr: "tr(format('part.designer.face.{}', chosen.measure), chosen)" }, style: "label" } }] }],
         },
         {
           for: "dimension",
@@ -65,18 +65,18 @@ export default defineView({
               type: "row",
               props: { gap: 8 },
               children: [
-                { type: "text", id: "dimension.name", props: { text: { expr: "dimension.shown" }, style: "caption" } },
+                { type: "text", id: "dimension.name", props: { text: { expr: "format(dimension.parameter == '' ? '{}' : '{} = {}', tr(format('part.designer.relation.{}', dimension.relation)), dimension.parameter)" }, style: "caption" } },
                 {
                   type: "number_input",
                   id: "dimension.value",
-                  props: { value: { expr: "dimension.value" }, min: 0, step: 1, digits: 2, suffix: "mm", label: { expr: "dimension.shown" } },
+                  props: { value: { expr: "dimension.value" }, min: 0, step: 1, digits: 2, suffix: "mm", label: { expr: "format(dimension.parameter == '' ? '{}' : '{} = {}', tr(format('part.designer.relation.{}', dimension.relation)), dimension.parameter)" } },
                   on: { committed: [{ verb: "part.designer.dimension", args: { of: "of", step: "dimension.step", constraint: "dimension.constraint", value: "event.value" } }] },
                 },
               ],
             },
           ],
         },
-        { type: "text", id: "parameters.title", props: { text: "Parameters", style: "label" } },
+        { type: "text", id: "parameters.title", props: { text: { tr: "part.designer.parameters" }, style: "label" } },
         {
           for: "parameter",
           in: "parameters",
@@ -104,17 +104,17 @@ export default defineView({
               type: "column",
               props: { gap: 4 },
               children: [
-                { type: "text", id: "sketch.title", props: { text: { expr: "drawn.title" }, style: "label" } },
+                { type: "text", id: "sketch.title", props: { text: { expr: "tr(drawn.name == '' ? 'part.designer.sketch' : 'part.designer.sketch_named', {'step': drawn.step, 'name': drawn.name})" }, style: "label" } },
                 {
                   type: "stack",
                   id: "sketch.stack",
                   props: { height: 220 },
                   children: [
-                    { type: "path", id: "sketch.lines", props: { d: { expr: "drawn.d" }, view_box: { expr: "drawn.view_box" }, stroke: "text", stroke_width: 0.5, label: "the sketch", height: 220 } },
+                    { type: "path", id: "sketch.lines", props: { d: { expr: "drawn.d" }, view_box: { expr: "drawn.view_box" }, stroke: "text", stroke_width: 0.5, label: { tr: "part.designer.lines" }, height: 220 } },
                     {
                       type: "manipulator",
                       id: "sketch.points",
-                      props: { items: { expr: "drawn.items" }, fit: { expr: "drawn.fit" }, handles: false, snap: false, outlines: true, label: "the sketch's points" },
+                      props: { items: { expr: "drawn.items" }, fit: { expr: "drawn.fit" }, handles: false, snap: false, outlines: true, label: { tr: "part.designer.points" } },
                       on: { edited: [{ verb: "part.designer.drag", args: { of: "of", step: "drawn.step", changes: "event.changes", view: "drawn.view" } }] },
                     },
                   ],

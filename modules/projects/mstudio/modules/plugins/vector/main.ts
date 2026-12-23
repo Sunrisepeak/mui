@@ -102,7 +102,7 @@ operation("vector.tools.anchors", (asked_: { subject?: string; node?: string; of
     at: one.at,
     kind: one.kind,
     corner: one.kind === "corner",
-    shown: `${index} · (${fixed(one.at[0])}, ${fixed(one.at[1])}) · ${one.kind}`,
+    place: `(${fixed(one.at[0])}, ${fixed(one.at[1])})`,
   }));
   return { rows };
 });

@@ -321,8 +321,43 @@ void registered() {
     std::call_once(once, [] { omui::register_base_components(); });
 }
 
-constexpr std::array<std::string_view, 12> ids{"plugin.manifest",      "plugin.activate",  "plugin.guide",  "plugin.operations.decided", "plugin.commands.headless",
-                                               "plugin.undo.restores", "plugin.views.ids", "plugin.budget", "plugin.reload.state",       "plugin.service.protocol",
+// A view document's JSON (`….ts` evaluated); why it is none.
+std::expected<std::string, std::string> view_json_of(const std::filesystem::path& directory, std::string_view view) {
+    const auto path = directory / mcpplibs::os::fs::from_utf8(view);
+    if (view.ends_with(".json")) return std::string(mcpplibs::os::fs::read(path).value_or(""));
+    auto data = mlibs::ts::evaluate(path, omui::lang::ts::data_options({}));  // a tool in a page too
+    if (!data) return std::unexpected(std::format("`{}` evaluates: {}", view, data.error().text()));
+    if (data->kind != "view") return std::unexpected(std::format("`{}`'s default export is defineView(…) from \"openmui/define\", not a {}", view, data->kind));
+    return std::move(data->json);
+}
+
+// What a view says that is not a message: a text, a label, a hint written in it, words in it.
+void bare_words(const mlibs::json::Node& at, std::vector<std::string>& out) {
+    constexpr std::array<std::string_view, 5> said{"text", "label", "placeholder", "hint", "title"};
+    const auto letter = [](char each) { return (each >= 'a' && each <= 'z') || (each >= 'A' && each <= 'Z') || static_cast<unsigned char>(each) >= 0x80; };
+    for (const auto& [name, value] : at.members()) {
+        if (name == "props")
+            for (const auto& [property, given] : value.members())
+                if (const auto text = given.text(); text && std::ranges::contains(said, property) && std::ranges::count_if(*text, letter) > 1) out.push_back(std::format("{}: \"{}\"", property, *text));
+        if (value.is_object() || value.is_array()) bare_words(value, out);
+    }
+    for (const auto& item : at.items()) bare_words(item, out);
+}
+// The messages a view names: `{"tr": "<key>"}`, and `tr('<key>'` in an expression.
+void named_words(const mlibs::json::Node& at, std::set<std::string>& out) {
+    for (const auto& [name, value] : at.members()) {
+        const auto text = value.text();
+        if (name == "tr" && text) out.emplace(*text);
+        if (name == "expr" && text)
+            for (std::size_t from = text->find("tr('"); from != std::string_view::npos; from = text->find("tr('", from + 4))
+                if (const std::size_t end = text->find('\'', from + 4); end != std::string_view::npos && (from == 0 || (*text)[from - 1] != 'e')) out.emplace(text->substr(from + 4, end - from - 4));
+        named_words(value, out);
+    }
+    for (const auto& item : at.items()) named_words(item, out);
+}
+
+constexpr std::array<std::string_view, 13> ids{"plugin.manifest",      "plugin.activate",  "plugin.guide",  "plugin.operations.decided", "plugin.commands.headless",
+                                               "plugin.undo.restores", "plugin.views.ids", "plugin.words", "plugin.budget", "plugin.reload.state",       "plugin.service.protocol",
                                                "plugin.author.excess", "plugin.cases"};
 
 }  // namespace
@@ -338,6 +373,7 @@ std::vector<std::string> capabilities(const std::filesystem::path& directory, co
     if (manifest->tier != Tier::builtin) out.emplace_back("code");
     if (manifest->tier == Tier::service) out.emplace_back("service");
     if (manifest->has_face()) out.emplace_back("face");
+    if (!manifest->messages.empty()) out.emplace_back("words");
     if (!manifest->author.empty()) out.emplace_back("author");
     if (manifest->role == Role::domain) out.emplace_back("domain");
     if (cases_of(directory, manifest->name)) out.emplace_back("cases");
@@ -486,21 +522,13 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                      registered();
                      std::size_t nodes = 0;
                      for (const std::string& view : views_of(*read)) {
-                         const auto path = directory / mcpplibs::os::fs::from_utf8(view);
-                         std::string json;
-                         if (view.ends_with(".json")) {
-                             json = mcpplibs::os::fs::read(path).value_or("");
-                         } else {
-                             auto data = mlibs::ts::evaluate(path, omui::lang::ts::data_options({}));  // a tool in a page too
-                             if (!check.that(data.has_value(), std::format("`{}` evaluates: {}", view, data ? std::string() : data.error().text()))) continue;
-                             if (!check.that(data->kind == "view", std::format("`{}`'s default export is defineView(…) from \"openmui/define\", not a {}", view, data->kind))) continue;
-                             json = data->json;
-                         }
-                         const omui::viewdoc::ReadResult document = omui::viewdoc::read(json, {.file = view});
+                         const auto json = view_json_of(directory, view);
+                         if (!check.that(json.has_value(), json ? std::string() : json.error())) continue;
+                         const omui::viewdoc::ReadResult document = omui::viewdoc::read(*json, {.file = view});
                          for (const omui::viewdoc::Diagnostic& diagnostic : document.diagnostics)
                              if (diagnostic.level == omui::viewdoc::Diagnostic::Level::error || diagnostic.code == "explicit-ids")
                                  check.that(false, std::format("`{}`: {}", view, diagnostic.text(view)));
-                         auto parsed = mlibs::json::Document::parse(json, view);
+                         auto parsed = mlibs::json::Document::parse(*json, view);
                          if (!check.that(parsed.has_value(), std::format("`{}` is JSON", view))) continue;
                          std::vector<std::pair<std::string, std::string>> found_ids;
                          elements(parsed->root()["view"]["root"], "/view/root", found_ids);
@@ -512,6 +540,34 @@ void declare(const PluginProbe& probe, mlibs::cts::Against who, std::source_loca
                          }
                      }
                      check.evidence("nodes", std::to_string(nodes));
+                 }},
+                at);
+            mlibs::cts::declare(
+                {.id = "plugin.words", .contract = of, .level = Level::semantic, .needs = {"words"}, .body = [directory](Check& check) {
+                     const auto found = manifest_in(directory);
+                     const auto read = found ? load_manifest(*found) : std::expected<Manifest, std::vector<mlibs::json::Problem>>(std::unexpected(std::vector<mlibs::json::Problem>{}));
+                     if (!check.that(read.has_value(), "the manifest reads")) return;
+                     registered();
+                     const auto& english = read->messages.at("en");
+                     for (const auto& [language, messages] : read->messages)
+                         for (const auto& [key, message] : english) check.that(messages.contains(key), std::format("`{}` says `{}` too", language, key));
+                     std::size_t named = 0;
+                     for (const std::string& view : views_of(*read)) {
+                         const auto json = view_json_of(directory, view);
+                         const auto parsed = json ? mlibs::json::Document::parse(*json, view) : std::expected<mlibs::json::Document, mlibs::json::Problem>(std::unexpect);
+                         if (!check.that(parsed.has_value(), std::format("`{}` reads", view))) continue;
+                         std::vector<std::string> bare;
+                         bare_words(parsed->root(), bare);
+                         for (const std::string& one : bare) check.that(false, std::format("`{}` says {} in one language: a message of `contributes.messages`, `{{ tr: \"{}.<key>\" }}`", view, one, read->name));
+                         std::set<std::string> keys;
+                         named_words(parsed->root(), keys);
+                         const std::string own = read->name + ".";
+                         for (const std::string& key : keys)
+                             if (key.starts_with(own)) ++named, check.that(english.contains(key.substr(own.size())), std::format("`{}` names `{}`, which the plugin's words have", view, key));
+                     }
+                     check.evidence("messages", std::to_string(english.size()));
+                     check.evidence("languages", std::to_string(read->messages.size()));
+                     check.evidence("named", std::to_string(named));
                  }},
                 at);
             mlibs::cts::declare(

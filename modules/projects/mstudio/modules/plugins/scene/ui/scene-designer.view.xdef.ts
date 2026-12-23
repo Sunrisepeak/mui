@@ -5,10 +5,10 @@
 // own properties and is taken back by the session's undo.
 import { defineView } from "openmui/define";
 
-const swatch = (id: string, text: string, colour: string) => ({
+const swatch = (id: string, says: string, colour: string) => ({
   type: "button",
   id,
-  props: { text, variant: "ghost" },
+  props: { text: { tr: says }, variant: "ghost" },
   on: { activated: [{ verb: "scene.designer.paint", args: { at: "node.address", colour: `'${colour}'` } }] },
 });
 
@@ -31,10 +31,10 @@ export default defineView({
           id: "header",
           props: { gap: 8 },
           children: [
-            { type: "text", id: "title", props: { text: { expr: "format('{} at {} s', of, moment)" }, style: "label" } },
-            { type: "button", id: "add.box", props: { text: "Box", variant: "ghost" }, on: { activated: [{ verb: "scene.designer.add", args: { of: "of", shape: "'box'" } }] } },
-            { type: "button", id: "add.sphere", props: { text: "Sphere", variant: "ghost" }, on: { activated: [{ verb: "scene.designer.add", args: { of: "of", shape: "'sphere'" } }] } },
-            { type: "button", id: "add.cylinder", props: { text: "Cylinder", variant: "ghost" }, on: { activated: [{ verb: "scene.designer.add", args: { of: "of", shape: "'cylinder'" } }] } },
+            { type: "text", id: "title", props: { text: { expr: "tr('scene.designer.title', {'of': of, 'moment': moment})" }, style: "label" } },
+            { type: "button", id: "add.box", props: { text: { tr: "scene.designer.box" }, variant: "ghost" }, on: { activated: [{ verb: "scene.designer.add", args: { of: "of", shape: "'box'" } }] } },
+            { type: "button", id: "add.sphere", props: { text: { tr: "scene.designer.sphere" }, variant: "ghost" }, on: { activated: [{ verb: "scene.designer.add", args: { of: "of", shape: "'sphere'" } }] } },
+            { type: "button", id: "add.cylinder", props: { text: { tr: "scene.designer.cylinder" }, variant: "ghost" }, on: { activated: [{ verb: "scene.designer.add", args: { of: "of", shape: "'cylinder'" } }] } },
           ],
         },
         {
@@ -48,14 +48,14 @@ export default defineView({
                 {
                   type: "scene_viewport",
                   id: "view",
-                  props: { scene: { expr: "shown.scene" }, label: { expr: "format('The world {}', of)" }, height: 280 },
+                  props: { scene: { expr: "shown.scene" }, label: { expr: "tr('scene.designer.world', {'of': of})" }, height: 280 },
                   on: { edited: [{ verb: "scene.designer.edited", args: { of: "of", item: "event.item", scene: "event.scene" } }] },
                 },
               ],
             },
           ],
         },
-        { type: "text", id: "nodes.title", props: { text: "Nodes", style: "label" } },
+        { type: "text", id: "nodes.title", props: { text: { tr: "scene.designer.nodes" }, style: "label" } },
         {
           for: "node",
           in: "nodes",
@@ -65,25 +65,25 @@ export default defineView({
               props: { gap: 8 },
               children: [
                 { type: "text", id: "name", props: { text: { expr: "node.shown" }, style: "caption" } },
-                swatch("paint.warm", "Warm", "#ff6a3d"),
-                swatch("paint.cool", "Cool", "#3db8ff"),
-                swatch("paint.light", "Light", "#f2f2f2"),
+                swatch("paint.warm", "scene.designer.warm", "#ff6a3d"),
+                swatch("paint.cool", "scene.designer.cool", "#3db8ff"),
+                swatch("paint.light", "scene.designer.light", "#f2f2f2"),
                 {
                   type: "button",
                   id: "rougher",
-                  props: { text: "Rougher", variant: "ghost" },
+                  props: { text: { tr: "scene.designer.rougher" }, variant: "ghost" },
                   on: { activated: [{ verb: "scene.designer.paint", args: { at: "node.address", roughness: "0.9" } }] },
                 },
                 {
                   type: "button",
                   id: "smoother",
-                  props: { text: "Smoother", variant: "ghost" },
+                  props: { text: { tr: "scene.designer.smoother" }, variant: "ghost" },
                   on: { activated: [{ verb: "scene.designer.paint", args: { at: "node.address", roughness: "0.15" } }] },
                 },
                 {
                   type: "button",
                   id: "look",
-                  props: { text: "Look at", variant: "ghost" },
+                  props: { text: { tr: "scene.designer.look" }, variant: "ghost" },
                   on: { activated: [{ verb: "scene.designer.look", args: { of: "of", at: "node.address" } }] },
                 },
               ],

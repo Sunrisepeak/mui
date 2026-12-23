@@ -19,14 +19,14 @@ export default defineView({
       id: "formula",
       props: { gap: 6, padding: 12, grow: 1 },
       children: [
-        { type: "text", id: "title", props: { text: { expr: "format('The formula {}', of)" }, style: "label" } },
+        { type: "text", id: "title", props: { text: { expr: "tr('formula.designer.title', {'of': of})" }, style: "label" } },
         {
           type: "text_box",
           id: "source",
-          props: { text: { expr: "lookup(lookup(written, 0), 'latex', '')" }, placeholder: "LaTeX", label: "the formula's source" },
+          props: { text: { expr: "lookup(lookup(written, 0), 'latex', '')" }, placeholder: { tr: "formula.designer.latex" }, label: { tr: "formula.designer.source" } },
           on: { submitted: [{ verb: "formula.designer.source", args: { at: "of", latex: "event.text" } }] },
         },
-        { type: "text", id: "terms.title", props: { text: "Terms", style: "label" } },
+        { type: "text", id: "terms.title", props: { text: { tr: "formula.designer.terms" }, style: "label" } },
         {
           for: "term",
           in: "terms",
@@ -39,7 +39,7 @@ export default defineView({
                 {
                   type: "text_box",
                   id: "latex",
-                  props: { text: { expr: "term.latex" }, label: { expr: "format('the term {}', term.address)" } },
+                  props: { text: { expr: "term.latex" }, label: { expr: "tr('formula.designer.term', term)" } },
                   on: { submitted: [{ verb: "formula.designer.term", args: { term: "term.term", latex: "event.text" } }] },
                 },
               ],

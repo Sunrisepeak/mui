@@ -127,7 +127,7 @@ export default defineCases({
         { ask: { op: "skeleton.designer.posed", of: "walker/world/figure/joints", item: "object.joint-hand_l", scene: { objects: [{ id: "joint-hand_l", position: [0.3, 1.2, -1.2], rotation: [0, 0, 0, 1] }] } }, gives: { keyed: "hand_l" } },
         { ask: { op: "undo" } },
         { ask: { op: "skeleton.designer.reach", of: "walker/world/figure/joints", bone: "hand_l", place: [0.3, 1.2, -1.2] }, gives: { added: "hand_l-reach" } },
-        { ask: { op: "skeleton.designer.constraints", of: "walker/world/figure/joints" }, gives: { rows: [{}, {}, { shown: "hand_l-reach: hand_l reaches for [0.3,1.2,-1.2] · mix 1 · 0 mm from it" }] } },
+        { ask: { op: "skeleton.designer.constraints", of: "walker/world/figure/joints" }, gives: { rows: [{}, {}, { name: "hand_l-reach", says: "reaches_left", held: "hand_l", toward: "[0.3,1.2,-1.2]", mix: 1, left: 0 }] } },
         { ask: { op: "undo" } },
         { ask: { op: "skeleton.designer.add", of: "walker/world/figure/joints", parent: "hand_l" }, fails: "failed" },
       ],

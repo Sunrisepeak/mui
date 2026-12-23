@@ -169,7 +169,7 @@ static UTest cases{"mstudio.skeleton_designer", [] {
     "the arm's bones a tree, a row each; a child added at the lower arm's tip, the person's undo giving the bytes back"_test = [] {
         const Project project("bones");
         Window window(project);
-        expect(eq(window.row("upper"), std::string("upper · 40 long · 0°"))) << " — " << window.get("area.skeleton.missing", "text");
+        expect(eq(window.row("upper"), std::string("upper · 40 · 0°"))) << " — " << window.get("area.skeleton.missing", "text");
         expect(window.row("lower").starts_with("lower · 36 long")) << window.row("lower");
         const std::string before = read(project.document);
         expect(fatal(window.choose("lower").empty())) << window.choose("lower");

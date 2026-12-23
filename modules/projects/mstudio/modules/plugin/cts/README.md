@@ -17,6 +17,7 @@ None of its own: it is the suite an agent's work is held to. An agent that write
 | `plugin.commands.headless` | code | Every operation has an example, and each example, sent as it is through a session, is done — no window, no person |
 | `plugin.undo.restores` | writes | After each write's example, the session's `undo` takes it back: the plugin's state, the workbench's sources and the documents of what it requires byte for byte as before |
 | `plugin.views.ids` | face | Each view it contributes is a view document (`defineView`, openmui's) that reads without an error against the registered components, every node with an explicit id, none twice |
+| `plugin.words` | words | Its words (`contributes.messages`): each language has every message English has; its views say nothing that is not one (a text, a label, a hint written in them), and name none it has not |
 | `plugin.budget` | code | Its examples within its declared budget (`budget: { time, memory }`; else the host's): the longest call and its runtime's memory. Each is asked three times and its shortest counts, for other work on the machine only adds to a call |
 | `plugin.reload.state` | state | Reloaded, its state is the one before (`state(save, restore)`): what it was asked to remember survives an edit of its code |
 | `plugin.service.protocol` | service | Its program alone, asked an operation and a subject it has not and a request with members it does not know: each answered, done or with an error, and it serves on |
@@ -25,7 +26,7 @@ None of its own: it is the suite an agent's work is held to. An agent that write
 | `design.*` (`<name>.files`) | script | Its files as a design (`PluginDesign`, the subject `plugin` of `mstudio plugin dev`) through meng.agent.cts's design suite, on a copy of its directory: its cases' file (else its entry) written with a line more, its inverse giving the bytes back, the plugin reloaded each time |
 | `design.*` | domain | A domain plugin's design through meng.agent.cts's design suite (`declare_design`), the node, property and value from its cases' `design` |
 
-What a plugin has, for `Needs`: `code` a script's or a service's tier; `service` a program of its own, run over a copy of its `fixtures/`; `writes` an operation that is not a reading; `face` a contribution with a view; `state` a `state(save, restore)`, or a service whose subject gives its state's hash; `author` a manifest's `author`; `cases` a cases file; `domain` its role.
+What a plugin has, for `Needs`: `code` a script's or a service's tier; `service` a program of its own, run over a copy of its `fixtures/`; `writes` an operation that is not a reading; `face` a contribution with a view; `words` a `contributes.messages`; `state` a `state(save, restore)`, or a service whose subject gives its state's hash; `author` a manifest's `author`; `cases` a cases file; `domain` its role.
 
 ```cpp
 import mstudio.plugin.cts;

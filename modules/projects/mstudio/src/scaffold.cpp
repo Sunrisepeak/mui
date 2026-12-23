@@ -47,6 +47,16 @@ export default definePlugin({
 });
 )ts";
 
+// Its editor, and what its views say in each language, a key below its name (`tr: "notes.title"`).
+constexpr std::string_view contributes_text = R"ts(
+  contributes: {
+    editors: [{ id: "{{id}}", opens: ["{{name}}"], view: "{{view}}" }],
+    messages: {
+      en: { editor: { "{{id}}": "{{title}}" }, title: "{{title}}", shown: "{$count} shown", more: "Show more", add: "Add a note" },
+      "zh-Hans": { editor: { "{{id}}": "{{title}}" }, title: "{{title}}", shown: "已显示 {$count} 条", more: "再显示一条", add: "加一条便笺" },
+    },
+  },)ts";
+
 constexpr std::string_view catalog_text = R"ts(// {{name}}'s operations: what it serves, each with its effect, and how a change is taken back.
 import { defineOps } from "mlibs/define";
 
@@ -157,16 +167,16 @@ export default defineView({
       id: "{{id}}",
       props: { gap: 8, padding: 12 },
       children: [
-        { type: "text", id: "{{id}}.title", props: { text: "{{title}}", style: "label" } },
-        { type: "text", id: "{{id}}.shown", props: { text: { expr: "format('{} shown', shown)" }, style: "caption" } },
+        { type: "text", id: "{{id}}.title", props: { text: { tr: "{{name}}.title" }, style: "label" } },
+        { type: "text", id: "{{id}}.shown", props: { text: { tr: "{{name}}.shown", args: { count: "shown" } }, style: "caption" } },
         {
           type: "row",
           id: "{{id}}.actions",
           props: { gap: 8 },
           children: [
-            { type: "button", id: "{{id}}.more", props: { text: "Show more" }, on: { activated: [{ set: "shown", expr: "shown + 1" }] } },
+            { type: "button", id: "{{id}}.more", props: { text: { tr: "{{name}}.more" } }, on: { activated: [{ set: "shown", expr: "shown + 1" }] } },
             // The plugin's own operation, sent as the person's request through the workbench's session.
-            { type: "button", id: "{{id}}.add", props: { text: "Add a note" }, on: { activated: [{ verb: "{{name}}.set", args: { key: "'from-view'", text: "'Added'" } }] } },
+            { type: "button", id: "{{id}}.add", props: { text: { tr: "{{name}}.add" } }, on: { activated: [{ verb: "{{name}}.set", args: { key: "'from-view'", text: "'Added'" } }] } },
           ],
         },
       ],
@@ -213,16 +223,16 @@ std::expected<std::vector<TemplateFile>, std::string> plugin_template(const Plug
     std::ranges::replace(id, '.', '-');
     std::ranges::replace(space, '.', '_');
     std::ranges::replace(space, '-', '_');
-    const std::string view = std::format("ui/{}.view.xdef.ts", id);
+    const std::string view = std::format("ui/{}.view.xdef.ts", id), title = std::format("{} notes", ask.name);
     const std::vector<std::pair<std::string_view, std::string>> values{
         {"name", ask.name},
         {"namespace", space},
         {"id", id},
-        {"title", std::format("{} notes", ask.name)},
+        {"title", title},
         {"role", std::string(role_name(ask.role))},
         {"about", domain ? std::string(", a domain whose design the generic editors read") : face ? std::string(", with an editor of its own") : std::string()},
         {"design", domain ? std::string("\n  design: \"meng.agent.design@1\",") : std::string()},
-        {"contributes", face ? std::format("\n  contributes: {{ editors: [{{ id: \"{}\", opens: [\"{}\"], view: \"{}\" }}] }},", id, ask.name, view) : std::string()},
+        {"contributes", face ? filled(contributes_text, {{"id", id}, {"name", ask.name}, {"view", view}, {"title", title}}) : std::string()},
         {"author", ask.author.empty() ? std::string() : std::format("\n  author: {},", mlibs::quote::json(ask.author))},
         {"designs", domain ? std::string(" and its design") : std::string()},
         {"import", domain ? std::string(", design") : std::string()},

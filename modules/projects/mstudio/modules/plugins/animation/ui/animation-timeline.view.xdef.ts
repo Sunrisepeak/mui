@@ -23,7 +23,7 @@ export default defineView({
       id: "timeline",
       props: { gap: 6, padding: 12 },
       children: [
-        { type: "text", id: "timeline.title", props: { text: { expr: "format('{} at {} s', of, moment)" }, style: "label" } },
+        { type: "text", id: "timeline.title", props: { text: { expr: "tr('animation.timeline.title', {'of': of, 'moment': moment})" }, style: "label" } },
         {
           for: "clip",
           in: "clips",
@@ -41,16 +41,16 @@ export default defineView({
                 {
                   type: "number_input",
                   id: "at",
-                  props: { value: { expr: "clip.at" }, min: 0, step: { expr: "clip.step" }, digits: 2, suffix: "s", label: "start" },
+                  props: { value: { expr: "clip.at" }, min: 0, step: { expr: "clip.step" }, digits: 2, suffix: "s", label: { tr: "animation.timeline.start" } },
                   on: { committed: [{ verb: "studio.write", args: { subject: "'timeline'", at: "clip.address", property: "'at'", value: "event.value" } }] },
                 },
                 {
                   type: "number_input",
                   id: "length",
-                  props: { value: { expr: "clip.length" }, min: 0, step: { expr: "clip.step" }, digits: 2, suffix: "s", label: "length" },
+                  props: { value: { expr: "clip.length" }, min: 0, step: { expr: "clip.step" }, digits: 2, suffix: "s", label: { tr: "animation.timeline.length" } },
                   on: { committed: [{ verb: "studio.write", args: { subject: "'timeline'", at: "clip.address", property: "'length'", value: "event.value" } }] },
                 },
-                { type: "text", id: "playing", props: { text: { expr: "clip.playing ? 'playing' : ''" }, style: "caption" } },
+                { type: "text", id: "playing", props: { text: { expr: "clip.playing ? tr('animation.timeline.playing') : ''" }, style: "caption" } },
               ],
             },
           ],
@@ -58,13 +58,13 @@ export default defineView({
         {
           type: "dope_sheet",
           id: "keys",
-          props: { rows: { expr: "keyed" }, end: fitted("end", 4), rate: fitted("rate", 30), label: "the keys of every clip", height: 120 },
+          props: { rows: { expr: "keyed" }, end: fitted("end", 4), rate: fitted("rate", 30), label: { tr: "animation.timeline.keys" }, height: 120 },
           on: { changing: hold("keyed"), edited: write("event.rows", "keyed") },
         },
         {
           type: "text",
           id: "curves.title",
-          props: { text: { expr: "size(curves) > 0 ? format('{}: its values over time', lookup(lookup(view, 0), 'clip', '')) : 'Choose a clip: its keyed values show here as curves.'" }, style: "caption" },
+          props: { text: { expr: "size(curves) > 0 ? tr('animation.timeline.curves', {'clip': lookup(lookup(view, 0), 'clip', '')}) : tr('animation.timeline.choose')" }, style: "caption" },
         },
         {
           type: "curve_editor",
@@ -76,7 +76,7 @@ export default defineView({
             y_min: fitted("low", 0),
             y_max: fitted("high", 1),
             snap_x: { expr: "1 / lookup(lookup(view, 0), 'rate', 30)" },
-            label: "the chosen clip's values over time",
+            label: { tr: "animation.timeline.values" },
             height: 180,
           },
           on: { changing: hold("curves"), edited: write("event.curves", "curves") },

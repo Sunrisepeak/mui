@@ -7,10 +7,12 @@
 // subject's own request and is taken back by the session's undo.
 import { defineView } from "openmui/define";
 
-const button = (id: string, text: string, verb: string, args: Record<string, string>) => ({
+// `says`: a word of the plugin's own (`skeleton.designer.<says>`).
+const said = (says: string) => ({ tr: `skeleton.designer.${says}` });
+const button = (id: string, says: string, verb: string, args: Record<string, string>) => ({
   type: "button",
   id,
-  props: { text, variant: "ghost" },
+  props: { text: said(says), variant: "ghost" },
   on: { activated: [{ verb, args }] },
 });
 // A row's name, which chooses it: filled while it is the one the view works on.
@@ -22,7 +24,7 @@ const choice = (row: string, what: string, value: string) => ({
 });
 const row = (children: object[], id?: string) => ({ type: "row", ...(id === undefined ? {} : { id }), props: { gap: 8 }, children });
 const caption = (id: string, expr: string) => ({ type: "text", id, props: { text: { expr }, style: "caption" } });
-const heading = (id: string, text: string, children: object[] = []) => row([{ type: "text", id: `${id}.title`, props: { text, style: "label" } }, ...children], id);
+const heading = (id: string, children: object[] = []) => row([{ type: "text", id: `${id}.title`, props: { text: said(id), style: "label" } }, ...children], id);
 const bone = { of: "of", bone: "now.bone" };
 const now = { ...bone, time: "moment" };
 
@@ -37,15 +39,15 @@ const flat = {
       children: [
         row(
           [
-            button("child", "Add child", "skeleton.designer.add", { of: "of", parent: "now.bone" }),
-            button("left", "Turn −15°", "skeleton.designer.turn", { ...bone, degrees: "-15" }),
-            button("right", "Turn +15°", "skeleton.designer.turn", { ...bone, degrees: "15" }),
-            button("reach", "Reach", "skeleton.designer.reach", bone),
-            button("remove", "Remove", "skeleton.designer.remove", bone),
+            button("child", "child", "skeleton.designer.add", { of: "of", parent: "now.bone" }),
+            button("left", "turn_left", "skeleton.designer.turn", { ...bone, degrees: "-15" }),
+            button("right", "turn_right", "skeleton.designer.turn", { ...bone, degrees: "15" }),
+            button("reach", "reach", "skeleton.designer.reach", bone),
+            button("remove", "remove", "skeleton.designer.remove", bone),
           ],
           "setup",
         ),
-        row([button("back", "Key −15°", "skeleton.designer.key", { ...now, degrees: "-15" }), button("on", "Key +15°", "skeleton.designer.key", { ...now, degrees: "15" }), button("unkey", "Unkey", "skeleton.designer.unkey", now)], "keyed"),
+        row([button("back", "key_left", "skeleton.designer.key", { ...now, degrees: "-15" }), button("on", "key_right", "skeleton.designer.key", { ...now, degrees: "15" }), button("unkey", "unkey", "skeleton.designer.unkey", now)], "keyed"),
       ],
     },
   ],
@@ -56,10 +58,10 @@ const solid = {
   then: [
     row(
       [
-        button("solid.look", "Look", "skeleton.designer.look", now),
-        button("solid.reach", "Reach", "skeleton.designer.reach", now),
-        button("solid.key", "Key", "skeleton.designer.key", now),
-        button("solid.unkey", "Unkey", "skeleton.designer.unkey", now),
+        button("solid.look", "look", "skeleton.designer.look", now),
+        button("solid.reach", "reach", "skeleton.designer.reach", now),
+        button("solid.key", "key", "skeleton.designer.key", now),
+        button("solid.unkey", "unkey", "skeleton.designer.unkey", now),
       ],
       "solid",
     ),
@@ -73,7 +75,7 @@ const figure = {
       type: "column",
       props: { gap: 6 },
       children: [
-        row([{ type: "button", id: "tool", props: { text: { expr: "drawn.way" }, variant: "ghost" }, on: { activated: [{ verb: "skeleton.designer.choose", args: { tool: "drawn.other" } }] } }], "handles"),
+        row([{ type: "button", id: "tool", props: { text: { expr: "tr(format('skeleton.designer.tool.{}', drawn.tool))" }, variant: "ghost" }, on: { activated: [{ verb: "skeleton.designer.choose", args: { tool: "drawn.other" } }] } }], "handles"),
         {
           type: "scene_viewport",
           id: "view",
@@ -88,7 +90,7 @@ const figure = {
             distance: { expr: "drawn.distance" },
             snap: 0,
             snap_angle: 0,
-            label: { expr: "format('The joints of {}', of)" },
+            label: { expr: "tr('skeleton.designer.joints', {'of': of})" },
             height: 340,
           },
           on: {
@@ -112,15 +114,15 @@ const weights = [
         children: [
           row(
             [
-              caption("weights.title", "shown.title"),
-              { type: "button", id: "way", props: { text: { expr: "shown.way" }, variant: "ghost" }, on: { activated: [{ verb: "skeleton.designer.choose", args: { erase: "!shown.erase" } }] } },
+              caption("weights.title", "tr('skeleton.designer.weights', {'mesh': shown.mesh, 'bone': shown.bone})"),
+              { type: "button", id: "way", props: { text: { expr: "tr(shown.erase ? 'skeleton.designer.takes' : 'skeleton.designer.adds')" }, variant: "ghost" }, on: { activated: [{ verb: "skeleton.designer.choose", args: { erase: "!shown.erase" } }] } },
             ],
             "weights.head",
           ),
           {
             type: "point_brush",
             id: "weights",
-            props: { points: { expr: "shown.points" }, triangles: { expr: "shown.triangles" }, lines: { expr: "shown.lines" }, erase: { expr: "shown.erase" }, label: { expr: "shown.title" }, height: 220 },
+            props: { points: { expr: "shown.points" }, triangles: { expr: "shown.triangles" }, lines: { expr: "shown.lines" }, erase: { expr: "shown.erase" }, label: { expr: "tr('skeleton.designer.weights', {'mesh': shown.mesh, 'bone': shown.bone})" }, height: 220 },
             on: { painted: [{ verb: "skeleton.designer.brushed", args: { of: "of", stroke: "event.stroke", radius: "event.radius", strength: "event.strength", erase: "event.erase" } }] },
           },
         ],
@@ -129,38 +131,38 @@ const weights = [
   },
 ];
 const constraints = [
-  heading("constraints", "Constraints"),
+  heading("constraints"),
   {
     for: "constraint",
     in: "constraints",
     body: [
       row([
-        caption("constraint.name", "constraint.shown"),
+        caption("constraint.name", "tr(format('skeleton.designer.says.{}', constraint.says), constraint)"),
         {
           type: "number_input",
           id: "mix",
-          props: { value: { expr: "constraint.mix" }, min: 0, max: 1, step: 0.05, digits: 2, label: "mix" },
+          props: { value: { expr: "constraint.mix" }, min: 0, max: 1, step: 0.05, digits: 2, label: said("mix") },
           on: { committed: [{ verb: "skeleton.designer.mix", args: { node: "constraint.node", mix: "event.value" } }] },
         },
-        { if: "constraint.bends", then: [button("bend", "Other elbow", "skeleton.designer.bend", { node: "constraint.node" })] },
-        button("release", "Remove", "skeleton.designer.release", { node: "constraint.node" }),
+        { if: "constraint.bends", then: [button("bend", "bend", "skeleton.designer.bend", { node: "constraint.node" })] },
+        button("release", "remove", "skeleton.designer.release", { node: "constraint.node" }),
       ]),
     ],
   },
 ];
 const clips = [
-  heading("clips", "Clips", [{ if: "now.flat", then: [button("clip.add", "Add clip", "skeleton.designer.clip", { of: "of" })] }]),
+  heading("clips", [{ if: "now.flat", then: [button("clip.add", "clip_add", "skeleton.designer.clip", { of: "of" })] }]),
   {
     for: "clip",
     in: "clips",
     body: [
       row([
         { if: "now.flat", then: [choice("clip", "clip", "clip.node")] },
-        { if: "!now.flat", then: [caption("clip.shown", "clip.shown"), button("clip.play", "Play from here", "skeleton.designer.play", { of: "of", clip: "clip.name", time: "moment" })] },
+        { if: "!now.flat", then: [caption("clip.shown", "clip.shown"), button("clip.play", "play", "skeleton.designer.play", { of: "of", clip: "clip.name", time: "moment" })] },
       ]),
     ],
   },
-  { for: "track", in: "tracks", body: [row([caption("track.name", "track.shown"), button("track.remove", "Remove", "skeleton.designer.release", { node: "track.node" })])] },
+  { for: "track", in: "tracks", body: [row([caption("track.name", "track.count < 0 ? track.name : tr('skeleton.designer.track', track)"), button("track.remove", "remove", "skeleton.designer.release", { node: "track.node" })])] },
 ];
 
 export default defineView({
@@ -188,14 +190,14 @@ export default defineView({
                 {
                   type: "tree_view",
                   id: "bones",
-                  props: { model: "bones", value: { expr: "now.bone" }, expanded: { expr: "now.open" }, label: { expr: "format('The bones of {}', of)" }, width: 260, height: 560 },
+                  props: { model: "bones", value: { expr: "now.bone" }, expanded: { expr: "now.open" }, label: { expr: "tr('skeleton.designer.bones', {'of': of})" }, width: 260, height: 560 },
                   on: { changed: [{ verb: "skeleton.designer.choose", args: { bone: "event.value" } }] },
                 },
                 {
                   type: "column",
                   id: "chosen",
                   props: { gap: 6, grow: 1, min_width: 0 },
-                  children: [{ type: "text", id: "title", props: { text: { expr: "format('{} of {}', now.bone, of)" }, style: "label" } }, flat, solid, figure, ...weights, ...constraints, ...clips],
+                  children: [{ type: "text", id: "title", props: { text: { expr: "tr('skeleton.designer.title', {'bone': now.bone, 'of': of})" }, style: "label" } }, flat, solid, figure, ...weights, ...constraints, ...clips],
                 },
               ],
             },

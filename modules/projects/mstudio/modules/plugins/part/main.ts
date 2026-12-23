@@ -75,7 +75,8 @@ operation("part.designer.show", (asked_: { of?: string }) => {
         y: (box.low + box.high) / 2,
         z: (made.thickness ?? 0) / 2,
         distance: wide * 1.7,
-        title: `${part} · ${round(made.thickness ?? 0)} mm thick${face ? ` · ${face}` : ""}`,
+        thickness: round(made.thickness ?? 0),
+        face,
       },
     ],
   };
@@ -97,9 +98,8 @@ operation("part.designer.face", (asked_: { of?: string }) => {
   if (face === "") return { rows: [] };
   const found = read(part).details?.find((one) => one.face === face);
   if (!found) return { rows: [] };
-  const size =
-    found.radius !== undefined ? `radius ${round(found.radius)} mm` : found.area !== undefined ? `area ${round(found.area)} mm²` : `length ${round(found.length ?? 0)} mm`;
-  return { rows: [{ key: face, face, shown: `${face} · ${size}` }] };
+  const measure = found.radius !== undefined ? "radius" : found.area !== undefined ? "area" : "length";
+  return { rows: [{ key: face, face, measure, size: round(found[measure] ?? 0) }] };
 });
 
 operation("part.designer.dimensions", (asked_: { of?: string }) => {
@@ -115,7 +115,7 @@ operation("part.designer.dimensions", (asked_: { of?: string }) => {
     const parameter = typeof constraint.value === "string" ? constraint.value : "";
     const value = parameter ? (made.parameters?.[parameter] ?? 0) : (constraint.value as number);
     // (A row's key is its node's id: a word, with no `/`.)
-    return [{ key: `${step}-${constraint.id}`, step: Number(step), constraint: constraint.id, value, shown: parameter ? `${constraint.relation} = ${parameter}` : constraint.relation }];
+    return [{ key: `${step}-${constraint.id}`, step: Number(step), constraint: constraint.id, value, relation: constraint.relation, parameter }];
   });
   return { rows };
 });
@@ -183,7 +183,7 @@ operation("part.designer.sketch", (asked_: { of?: string }) => {
     .filter((one) => one.kind === "point")
     .map((one) => ({ id: `p${one.id}`, x: x(one.at![0]) - size / 2, y: y(one.at![1]) - size / 2, width: size, height: size }));
   return {
-    rows: [{ key: "drawn", step: step.step, title: `Sketch ${step.step}${step.name ? ` (${step.name})` : ""}: drag a point`, d: d.trim(), view_box: `0 0 ${round(width)} ${round(height)}`, fit: { width: round(width), height: round(height) }, items, view: { left, top, size } }],
+    rows: [{ key: "drawn", step: step.step, name: step.name ?? "", d: d.trim(), view_box: `0 0 ${round(width)} ${round(height)}`, fit: { width: round(width), height: round(height) }, items, view: { left, top, size } }],
   };
 });
 

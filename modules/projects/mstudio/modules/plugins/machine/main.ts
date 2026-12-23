@@ -32,7 +32,8 @@ type Asked = Record<string, unknown>;
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const seconds = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0);
-const fixed = (value: number) => String(Math.round(value * 1000) / 1000);
+const rounded = (value: number) => Math.round(value * 1000) / 1000;
+const fixed = (value: number) => String(rounded(value));
 const listed = (operations: Operations | undefined) => (operations === undefined ? [] : typeof operations === "string" ? [operations] : operations);
 
 // ── Reading ──
@@ -126,7 +127,7 @@ operation("machine.designer.machine", (asked: { of?: string; time?: number }) =>
     edges.push({ id: `t${index}`, from, to, label });
   });
   // A transition from any state leaves a node of its own, which is not edited.
-  if (edges.some((edge) => edge.from === "*")) nodes.unshift({ id: "*", label: "any state", kind: "any", locked: true });
+  if (edges.some((edge) => edge.from === "*")) nodes.unshift({ id: "*", label: "*", kind: "any", locked: true });
   const machine = chart.subject === "machine";
   return {
     rows: [
@@ -134,13 +135,11 @@ operation("machine.designer.machine", (asked: { of?: string; time?: number }) =>
         key: "machine",
         of,
         scope,
-        time,
+        time: rounded(time),
         length: chart.length,
         active,
         graph: { nodes, edges },
-        title: machine ? `${of} at ${fixed(time)} s` : of,
-        inputs: machine ? "Inputs" : "Variables",
-        sources: machine ? "Playing" : "Without leaving",
+        machine,
       },
     ],
   };
@@ -153,10 +152,10 @@ operation("machine.designer.inputs", (asked: { of?: string; time?: number }) => 
   if (!chart) return { rows: [], note };
   const rows = chart.inputs.map((input) => {
     const row = { key: `input.${input.name}`, name: input.name, type: input.type };
-    if (chart.subject === "behavior") return { ...row, value: 0, shown: input.type, write: "" };
+    if (chart.subject === "behavior") return { ...row, value: 0, shown: input.type, fired: false, write: "" };
     const value = chart.tried && typeof chart.tried.inputs[input.name] === "number" ? chart.tried.inputs[input.name] : 0;
-    const shown = input.type === "boolean" ? (value ? "true" : "false") : input.type === "trigger" ? (value ? "fired" : "") : fixed(value);
-    return { ...row, value, shown, write: input.type === "trigger" ? "Fire" : input.type === "boolean" ? "Turn over" : "" };
+    const shown = input.type === "boolean" ? (value ? "true" : "false") : input.type === "trigger" ? "" : fixed(value);
+    return { ...row, value, shown, fired: input.type === "trigger" && value !== 0, write: input.type === "trigger" ? "fire" : input.type === "boolean" ? "turn" : "" };
   });
   return { rows };
 });
@@ -173,7 +172,7 @@ operation("machine.designer.sources", (asked: { of?: string; time?: number }) =>
       const from = path.get(transition.from) ?? "";
       if (transition.to !== undefined || (from !== scope && shownOf(from) === undefined)) return;
       const does = listed(transition.do).join("; ");
-      rows.push({ key: `t${index}`, state: transition.from, shown: `${transition.from} ${transition.taken}${does === "" ? "" : `: ${does}`}` });
+      rows.push({ key: `t${index}`, state: transition.from, source: "", shown: `${transition.from} ${transition.taken}${does === "" ? "" : `: ${does}`}` });
     });
     return { rows };
   }
@@ -183,9 +182,8 @@ operation("machine.designer.sources", (asked: { of?: string; time?: number }) =>
     layer: source.layer,
     state: source.state,
     source: source.source,
-    time: source.time,
-    weight: source.weight,
-    shown: `${source.source} (${source.state}) at ${fixed(source.time)} s × ${fixed(source.weight)}`,
+    time: rounded(source.time),
+    weight: rounded(source.weight),
   }));
   return { rows };
 });

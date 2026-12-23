@@ -44,6 +44,16 @@ struct Stage {
         static_cast<void>(world.add(scene::Light{.id = 2, .kind = scene::LightKind::point, .colour = {1, 0.6f, 0.2f}, .intensity = 2.2f, .at = lamp_at, .range = 7, .radius = 0.12f, .radiance = {4, 2.4f, 0.8f}}));
     }
     static constexpr math::Vec3 lamp_at{0, 1.1f, 0.7f};
+    // A sheet of `across` x `up` standing at `at`, facing the eye, of `material`.
+    void stand_up(scene::Id id, float across, float up, math::Vec3 at, const mesh::Material& material) {
+        made.push_back(*geom::clustered(geom::sheet(across, up, 2, 2)));
+        versions.push_back(0), materials.push_back(material);
+        meshes.clear();
+        for (const geom::ClusteredMesh& one : made) meshes.push_back(&one);
+        const auto place = static_cast<std::uint32_t>(made.size() - 1);
+        static_cast<void>(world.add({.id = id, .mesh = place, .material = static_cast<std::uint32_t>(materials.size() - 1),
+                                     .world = math::translation(at) * math::rotation(math::Quat::about({1, 0, 0}, 1.5707964f)), .bounds = geom::bounds(made[place].mesh)}));
+    }
     [[nodiscard]] Instant instant(mesh::Options options) const {
         return {.options = options, .world = {.scene = &world, .view = view, .meshes = meshes, .versions = versions, .materials = materials}};
     }
@@ -148,7 +158,6 @@ void alike(Check& check, Rig& rig, std::string_view what, const Exposed& instant
     const auto drawn = pictured(check, *on, instants, how), truth = pictured(check, reference, instants, how, rig.device.caps().subpixel_bits);
     if (!drawn || !truth) return;
     const Apart by = apart(*drawn, *truth);
-    std::println("{}: {:.0f} levels apart at the most, {:.3f} in the mean, {:.3f} % past 6; a block of 8 x 8 by {:.2f}", what, by.most, by.mean, by.past * 100, by.blocks);
     check.that(by.past <= most, std::format("{}: {:.3f} % of the pixels are more than 6 levels from the reference's (at most {:.3f} %)", what, by.past * 100, most * 100));
     check.that(by.blocks <= block, std::format("{}: a block of 8 x 8 pixels is {:.2f} levels from the reference's (at most {})", what, by.blocks, block));
     check.that(on->texture() && rig.device.describe(on->texture())->width == static_cast<std::uint32_t>(width), "the picture is a texture of its size on the device");
@@ -179,6 +188,37 @@ std::vector<Listed> suite_of() {
         Instant instant = stage.instant(night());
         instant.points = batches;
         alike(check, rig, "points over the world, hidden by it", {{instant, 1.0f}}, {}, 0.01, 3);
+    });
+    one("film.seen-through", [](Check& check, Rig& rig) {
+        // Panes seen through, one behind the other: each hides of the pixel what it hides, as on the reference. One look a
+        // pixel: a device's layers are one look (mrender.mesh.gpu's `Layers`).
+        Stage stage;
+        stage.stand_up(5, 1.6f, 1.0f, {-0.5f, 0.7f, 0.9f}, {.base = {0.25f, 0.6f, 0.9f}, .roughness = 0.4f, .opacity = 0.4f, .two_sided = true, .see_through = true});
+        stage.stand_up(6, 1.2f, 0.8f, {0.4f, 0.8f, 1.5f}, {.base = {0.9f, 0.4f, 0.2f}, .roughness = 0.5f, .opacity = 0.6f, .two_sided = true, .see_through = true});
+        alike(check, rig, "a world with two panes seen through", {{stage.instant(night({}, 1)), 1.0f}}, {}, 0.01, 3);
+    });
+    one("film.points-seen-past", [](Check& check, Rig& rig) {
+        // Points behind a pane that is seen through and behind a fence cut out of its sheet: seen past both, hidden by
+        // the fence's pickets alone. One look a pixel, as a device's layers are, and no rays: a device's ray meets a surface
+        // cut out by its picture as if it were whole.
+        std::vector<std::uint8_t> pickets(64 * 4 * 4, 0);
+        for (std::size_t y = 0; y < 4; ++y)
+            for (std::size_t x = 0; x < 64; ++x)
+                for (std::size_t part = 0; part < 4; ++part) pickets[(y * 64 + x) * 4 + part] = (x / 4) % 2 ? 0 : part == 3 ? 255 : 180;
+        const mesh::Texture fence = *mesh::Texture::made(pickets, 64, 4);
+        const std::array<const mesh::Texture*, 1> textures{&fence};
+        Stage stage;
+        stage.stand_up(5, 1.4f, 1.0f, {-0.7f, 0.8f, 1.2f}, {.base = {0.25f, 0.6f, 0.9f}, .roughness = 0.4f, .opacity = 0.3f, .two_sided = true, .see_through = true});
+        stage.stand_up(6, 1.4f, 1.0f, {0.9f, 0.8f, 1.2f}, {.roughness = 0.8f, .texture = 0, .cutout = 0.5f, .two_sided = true});
+        std::vector<particle::Particle> sparks;
+        for (std::uint32_t index = 0; index < 600; ++index)
+            sparks.push_back({.at = {-1.4f + 0.093f * static_cast<float>(index % 30), 0.35f + 0.047f * static_cast<float>(index / 30), 0.4f}, .size = 0.05f, .colour = {1.6f, 1.2f, 0.4f, 1}, .id = index});
+        const std::array<particle::Batch, 1> batches{{{.particles = sparks, .blend = particle::Blend::add, .soft = 0, .id = 9}}};
+        mesh::Options plain = night({}, 1);
+        plain.shadows = false, plain.reflection_rays = 0;
+        Instant instant = stage.instant(plain);
+        instant.points = batches, instant.world.textures = textures;
+        alike(check, rig, "points past a pane and a fence", {{instant, 1.0f}}, {}, 0.01, 3);
     });
     one("film.air-and-plane", [](Check& check, Rig& rig) {
         const Stage stage;

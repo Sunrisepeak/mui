@@ -72,7 +72,7 @@ mlibs.json = { path = "../../base/json" }
 mlibs.xdef = { path = "../../base/xdef" }  # a snapshot's format checked first (D-209)
 
 [feature-deps.timeline]
-mlibs.json = { path = "../../base/json" }
+mlibs.json = { path = "../../base/json", features = ["reader"] }
 mlibs.xdef = { path = "../../base/xdef" }  # a snapshot's format checked first (D-209)
 
 # The kernel's requests read, its records written; the catalog's operations decided by openas.

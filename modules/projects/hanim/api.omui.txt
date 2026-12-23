@@ -2068,7 +2068,7 @@ namespace hanim::timeline {
     [[nodiscard]] bool operator==(const Direction& other) const;
   };
   [[nodiscard]] Timeline direct(std::span<const Beat> beats, std::int32_t width, std::int32_t height, const Direction& rules = {…});
-  [[nodiscard]] std::expected<Direction, std::vector<Problem>> read_direction(std::string_view text, std::string_view file);
+  [[nodiscard]] std::expected<Direction, std::vector<mlibs::json::Problem>> read_direction(std::string_view text, std::string_view file);
 }
 == hanim.timeline:edit
 namespace hanim::timeline {
@@ -2096,14 +2096,7 @@ namespace hanim::timeline {
 }
 == hanim.timeline:file
 namespace hanim::timeline {
-  struct Problem {
-    std::string file;
-    int line = 0, column = 0;
-    std::string message, hint;
-    std::string at;
-    [[nodiscard]] std::string text() const;
-  };
-  [[nodiscard]] std::expected<Timeline, std::vector<Problem>> read_timeline(std::string_view text, std::string_view file);
+  [[nodiscard]] std::expected<Timeline, std::vector<mlibs::json::Problem>> read_timeline(std::string_view text, std::string_view file);
   [[nodiscard]] std::string write_timeline(const Timeline& timeline);
   [[nodiscard]] std::optional<Flicks> parse_time(std::string_view text, Rate rate);
   [[nodiscard]] std::string time_text(Flicks t, Rate rate);

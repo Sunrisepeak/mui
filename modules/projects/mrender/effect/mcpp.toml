@@ -40,7 +40,7 @@ mrender.raster = { path = "../raster" }  # the sub-frame accumulation's surfaces
 mlibs.rhi    = { path = "../../../gfx/rhi" }
 mlibs.shader = { path = "../../../gfx/shader" }
 mlibs.utils  = { path = "../../../base/utils" }
-mlibs.json   = { path = "../../../base/json" }
+mlibs.json   = { path = "../../../base/json", features = ["reader"] }
 mlibs.xdef = { path = "../../../base/xdef" }  # a snapshot's format checked first (D-209)
 
 # The declared data kind this package owns and reads (mlibs.xdef registry, D-209): an effect; its authors write it

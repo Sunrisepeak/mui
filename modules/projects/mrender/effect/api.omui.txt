@@ -35,16 +35,7 @@ namespace mrender::effect {
 }
 == mrender.effect.api
 namespace mrender::effect {
-  struct Diagnostic {
-    std::string file;
-    int line = 0;
-    int column = 0;
-    std::string message;
-    std::string hint;
-    std::string at;
-    [[nodiscard]] std::string text() const;
-  };
-  using Diagnostics = std::vector<Diagnostic>;
+  using Diagnostics = std::vector<mlibs::json::Problem>;
   struct Param {
     std::string name;
     float value = 0;

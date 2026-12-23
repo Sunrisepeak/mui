@@ -104,6 +104,60 @@ int put(const std::filesystem::path& file, const std::string& text, bool check) 
     return 0;
 }
 
+// What a project holds that is made in code: each content export by its address and kind, what it holds of the
+// others, the numbers it gives to be turned; the time the one run took (on the error stream).
+int contents(const mcpplibs::cmdline::ParsedArgs& args) {
+    const std::string given(args.positional(0));
+    const auto project = given.empty() ? std::filesystem::current_path() : mcpplibs::os::fs::from_utf8(given);
+    const auto began = std::chrono::steady_clock::now();
+    const auto read = mlibs::xdef::contents(project);
+    const std::chrono::duration<double, std::milli> took = std::chrono::steady_clock::now() - began;
+    if (!read) {
+        std::println(std::cerr, "xdef contents: {}", read.error());
+        return 1;
+    }
+    int problems = 0;
+    for (const auto& one : read->exports) {
+        std::println("{}\t{}", one.address, one.data.kind);
+        for (const auto& held : one.held) std::println("  {}\t{}", held.pointer, held.address);
+        if (!one.problem.empty()) {
+            std::println("  ! {}", one.problem);
+            ++problems;
+        }
+    }
+    for (const auto& knob : read->knobs) std::println("knob\t{}\t{}\t{}:{}", knob.name, knob.value, knob.file, knob.line);
+    std::println(std::cerr, "{} exports of {} files, {} knobs, {:.1f} ms", read->exports.size(), read->files.size(), read->knobs.size(), took.count());
+    return problems == 0 ? 0 : 1;
+}
+
+// A value of the content changed where it is written, or a knob turned: what changes is said; written with --write.
+int set(const mcpplibs::cmdline::ParsedArgs& args) {
+    const auto project = mcpplibs::os::fs::from_utf8(args.positional(0));
+    const auto made = mlibs::xdef::Made::open(project);
+    const auto changed = !made ? std::expected<mlibs::xdef::Change, std::string>(std::unexpected(made.error()))
+                               : mlibs::xdef::change(*made, {.address = std::string(args.positional(1)), .pointer = std::string(args.positional(2)), .value = std::string(args.positional(3))});
+    if (!changed) {
+        std::println(std::cerr, "xdef set: {}", changed.error());
+        return 1;
+    }
+    std::println("{}\t{}\t{} -> {}", changed->address, changed->pointer, changed->was.empty() ? "(not written)" : changed->was, args.positional(3));
+    for (const auto& other : changed->also) std::println("  also\t{}", other);
+    const std::string file = mcpplibs::os::fs::generic_utf8(changed->file);
+    if (!args.is_flag_set("write")) {
+        std::println(std::cerr, "not written: --write writes {}", file);
+        return 0;
+    }
+    std::ofstream out(changed->file, std::ios::binary);
+    out << changed->after;
+    out.close();
+    if (!out) {
+        std::println(std::cerr, "xdef set: cannot write {}", file);
+        return 1;
+    }
+    std::println(std::cerr, "written: {}", file);
+    return 0;
+}
+
 // The namespace given, or the module's (acme.ui → acme::ui).
 std::string namespace_for(const mcpplibs::cmdline::ParsedArgs& args) {
     if (const auto given = args.value("namespace")) return std::string(*given);
@@ -180,6 +234,16 @@ int main(int argc, char** argv) {
                                          .arg(Arg("file").required().help("<name>.<kind>.xdef.ts, or src/film.ts, src/film.ts#teaser"))
                                          .option(Option("write").help("write it beside the module (.json for .ts)"))
                                          .option(root))
+                         .subcommand(App("contents")
+                                         .description("what a project holds that is made in code: each export by its address, what it holds of the others, its knobs")
+                                         .arg(Arg("project").help("the project's directory (default: here)")))
+                         .subcommand(App("set")
+                                         .description("a value of what a project makes in code changed where it is written, or a knob turned; refused with what computes it")
+                                         .arg(Arg("project").required().help("the project's directory"))
+                                         .arg(Arg("address").required().help("an export (src/shots/walk.ts#walk); a knob: its file (src/stage.ts)"))
+                                         .arg(Arg("pointer").required().help("where in what it holds (/objects/0/fill); a knob: knob/<name>"))
+                                         .arg(Arg("value").required().help("JSON: 2, \"#f80\", [1,2]"))
+                                         .option(Option("write").help("write the module (default: say what would change)")))
                          .subcommand(App("migrate")
                                          .description("the earlier container's files (.omui.) moved to xdef: renamed, every text naming them rewritten")
                                          .arg(Arg("dir").help("the tree (default: here)"))
@@ -216,13 +280,15 @@ int main(int argc, char** argv) {
     }
     if (const auto answered = app.answer_flags(*parsed)) return *answered;
     if (!parsed->has_subcommand()) {
-        std::println(std::cerr, "xdef: a command: kinds, snapshot, migrate, check, embed or embed-index (xdef --help)");
+        std::println(std::cerr, "xdef: a command: kinds, snapshot, contents, set, migrate, check, embed or embed-index (xdef --help)");
         return 2;
     }
     const std::string command(parsed->subcommand_name());
     const auto& args = parsed->subcommand()->get();
     if (command == "kinds") return kinds(args);
     if (command == "snapshot") return snapshot(args);
+    if (command == "contents") return contents(args);
+    if (command == "set") return set(args);
     if (command == "migrate") return migrate(args);
     if (command == "embed") return embed(args);
     if (command == "embed-index") return embed_index(args);

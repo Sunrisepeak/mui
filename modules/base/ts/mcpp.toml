@@ -20,6 +20,10 @@ separate = "library: TypeScript stripped and evaluated as data (QuickJS) for eve
 kind = "module"
 agent = { library = "TypeScript erased to JavaScript and data evaluated to JSON: functions of the source" }
 
+# `import { knob } from "mlibs/knob"` (D-425): a number of a module turned in the workbench; its types beside it.
+[package.metadata.typescript.contributes]
+module = { name = "mlibs/knob", file = "typescript/knob.js" }
+
 [targets.mlibs-ts]
 kind = "lib"
 

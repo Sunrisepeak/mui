@@ -79,6 +79,7 @@ private:
     std::vector<Corner>          laid_out_;
     std::vector<Run>             runs_;
     std::vector<Placed>          placed_;
+    std::vector<mesh::Texture::Seen> wholes_;  // each batch's `whole_of`
     struct Sprite {
         mlibs::rhi::Texture texture;
         mlibs::rhi::Sampler sampler;

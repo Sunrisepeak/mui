@@ -100,6 +100,9 @@ struct DesignProperty {
     // The request of the subject's catalog that sets it, `{"$value":{}}` where the new value goes. Empty: it is read
     // only (derived, or set by another property).
     std::string write;
+    // Where code makes it, when that is why no request writes it: `src/stage.ts:41` (empty: it is written, or read
+    // only for another reason).
+    std::string computed;
 };
 
 // When a timed node runs, and the request that sets its length (`{"$value":{}}` the seconds; empty: fixed).

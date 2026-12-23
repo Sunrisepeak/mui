@@ -14,37 +14,43 @@ namespace {
 // Run before the module: Math.random goes, and the check of what it exports.
 constexpr std::string_view setup = R"js(
 Math.random = () => { throw new Error("Math.random is not here: a data module gives the same data every time"); };
-globalThis.__declaredData = (result) => {
-  const seen = new Set();
-  const place = (path) => (path === "" ? "/" : path);
-  const walk = (value, path) => {
+// What is not plain data is refused at its pointer. `other` may take a value off the walk (true): it is given the
+// value and what forms its pointer — formed only where it is asked for, so a large value costs no strings.
+globalThis.__check = (root, other) => {
+  const seen = new Set(), at = [];
+  const path = () => at.reduce((whole, key) => `${whole}/${String(key).replaceAll("~", "~0").replaceAll("/", "~1")}`, "");
+  const refuse = (why) => { throw new TypeError(`${path() || "/"}: ${why}`); };
+  const walk = (value) => {
     switch (typeof value) {
       case "string":
       case "boolean":
         return;
       case "number":
-        if (!Number.isFinite(value)) throw new TypeError(`${place(path)}: ${value} is not a number data holds`);
+        if (!Number.isFinite(value)) refuse(`${value} is not a number data holds`);
         return;
       case "object": {
         if (value === null) return;
-        if (seen.has(value)) throw new TypeError(`${place(path)}: the value holds itself`);
+        if (other !== undefined && other(value, path)) return;
+        if (seen.has(value)) refuse("the value holds itself");
         seen.add(value);
         if (Array.isArray(value)) {
-          value.forEach((item, index) => walk(item, `${path}/${index}`));
+          value.forEach((item, index) => { at.push(index); walk(item); at.pop(); });
         } else {
           const prototype = Object.getPrototypeOf(value);
-          if (prototype !== Object.prototype && prototype !== null)
-            throw new TypeError(`${place(path)}: a ${value.constructor?.name ?? "object"} is not plain data`);
-          for (const key of Object.keys(value)) walk(value[key], `${path}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`);
+          if (prototype !== Object.prototype && prototype !== null) refuse(`a ${value.constructor?.name ?? "object"} is not plain data`);
+          for (const key of Object.keys(value)) { at.push(key); walk(value[key]); at.pop(); }
         }
         seen.delete(value);
         return;
       }
       default:
-        throw new TypeError(`${place(path)}: ${value === undefined ? "undefined" : "a " + typeof value} is not data`);
+        refuse(`${value === undefined ? "undefined" : "a " + typeof value} is not data`);
     }
   };
-  walk(result.value, "");
+  walk(root);
+};
+globalThis.__declaredData = (result) => {
+  globalThis.__check(result.value);
   return JSON.stringify(result.value);
 };
 // The export asked for as the host reads it: its kind, its format and its data, apart by NUL.
@@ -60,7 +66,87 @@ globalThis.__declaredExport = (exports) => {
   const json = globalThis.__declaredData(result);
   return `${result.kind}\u0000${typeof result.format === "string" ? result.format : ""}\u0000${json}`;
 };
+// "mlibs/knob": the value itself; the host is told of it and of where it is asked.
+globalThis.__knob = (name, value, options = {}) => {
+  if (typeof name !== "string" || name === "") throw new TypeError("knob(name, value): a name and a number");
+  if (!Number.isFinite(value)) throw new TypeError(`knob "${name}": its value is a number written there, not ${value}`);
+  const { min, max, step } = options;
+  globalThis.__knobbed(name, value, min ?? NaN, max ?? NaN, step ?? NaN);
+  return value;
+};
+// Every content export of `__modules` ([file, exports], a file before those that import it): each once, where it is
+// defined, with what it holds of the others — known by identity. Fields apart by NUL.
+globalThis.__declaredContents = () => {
+  const made = (one) => one !== null && typeof one === "object" && typeof one.kind === "string" && "value" in one;
+  const owner = new Map(), listed = [];
+  for (const [file, exports] of globalThis.__modules) {
+    for (const name of Object.keys(exports).sort((a, b) => (b === "default") - (a === "default"))) {
+      const result = exports[name];
+      if (!made(result) || owner.has(result) || !/^[A-Za-z0-9_$]+$/.test(name)) continue;
+      owner.set(result, listed.length);
+      if (result.value !== null && typeof result.value === "object" && !owner.has(result.value)) owner.set(result.value, listed.length);
+      listed.push({ file, name, result });
+    }
+  }
+  // Each export's value walked once: where it holds another's value it is that one's walk that checks it.
+  const checked = [];
+  const check = (index) => {
+    if (checked[index] !== undefined) return checked[index];
+    const state = (checked[index] = { problem: "/: the value holds itself", held: [] });  // while it is walked
+    try {
+      globalThis.__check(listed[index].result.value, (value, path) => {
+        const from = owner.get(value);
+        if (from === undefined || from === index) return false;
+        const at = path();
+        state.held.push(at, from);
+        if (value === listed[from].result) globalThis.__check({ ...value, value: null });
+        const theirs = check(from).problem;
+        if (theirs !== "") throw new TypeError(at + (theirs.startsWith("/:") ? theirs.slice(1) : theirs));
+        return true;
+      });
+      state.problem = "";
+    } catch (thrown) {
+      state.problem = String(thrown.message ?? thrown);
+    }
+    return state;
+  };
+  const fields = [listed.length];
+  listed.forEach(({ file, name, result }, index) => {
+    const { problem, held } = check(index);
+    const json = problem === "" ? JSON.stringify(result.value) : "";
+    fields.push(file, name, result.kind, typeof result.format === "string" ? result.format : "", problem, json, held.length / 2, ...held);
+  });
+  return fields.map((field) => String(field).replaceAll("\u0000", "\\u0000")).join("\u0000");
+};
 )js";
+
+constexpr std::string_view knob_module = "export const knob = globalThis.__knob;\n";  // as typescript/knob.js
+
+// The host's modules, and "mlibs/knob" (an owner's of the same name in the options takes its place): each knob asked is
+// kept in `knobs`, its file from `root`.
+void add_modules(Host& host, const std::vector<NamedModule>& modules, std::vector<Knob>& knobs, const std::filesystem::path& root) {
+    host.module("mlibs/knob", std::string(knob_module));
+    for (const auto& module : modules) host.module(module.name, module.source);
+    host.add("", "__knobbed", 5, [&knobs, root](Call& call) -> Answer {
+        const auto at = call.at();
+        if (!at) return Value();
+        Knob one{.name = call.text(0), .value = call.number(1)};
+        const auto bound = [&](std::size_t index) {
+            const double value = call.number(index);
+            return std::isfinite(value) ? std::optional<double>(value) : std::nullopt;
+        };
+        one.min = bound(2), one.max = bound(3), one.step = bound(4);
+        one.file = mcpplibs::os::fs::generic_utf8(mcpplibs::os::fs::from_utf8(at->file).lexically_relative(root));
+        one.line = at->line, one.column = at->column;
+        for (const Knob& kept : knobs)
+            if (kept.name == one.name && kept.file == one.file) {
+                if (kept.line == one.line && kept.column == one.column) return Value();  // the same place asked again
+                return std::unexpected(std::format("knob \"{}\" is at {}:{} already: one name is one knob of a file", one.name, kept.file, kept.line));
+            }
+        knobs.push_back(std::move(one));
+        return Value();
+    });
+}
 
 // The named modules its options give, and the module's own files inside its root.
 Modules inside(std::filesystem::path root, const std::vector<NamedModule>& modules) {
@@ -93,7 +179,97 @@ std::expected<Data, TsFailure> run(Host& host, const std::string& code, const st
     return Data{read->substr(0, kind), read->substr(format + 1), read->substr(kind + 1, format - kind - 1)};
 }
 
+// A JavaScript string literal of `text`.
+std::string string_literal(std::string_view text) {
+    std::string out = "\"";
+    for (const char c : text) {
+        if (c == '"' || c == '\\') out += '\\', out += c;
+        else if (static_cast<unsigned char>(c) < 0x20) out += std::format("\\u{:04x}", static_cast<unsigned>(c));
+        else out += c;
+    }
+    return out + '"';
+}
+
+// The files (from the root) imported by a module of the host's, their exports left in `__modules` in that order.
+std::expected<void, TsFailure> imported(Host& host, std::span<const std::string> files, const std::string& name) {
+    std::string code, list;
+    for (std::size_t index = 0; index < files.size(); ++index) {
+        code += std::format("import * as m{} from {};\n", index, string_literal("./" + files[index]));
+        list += std::format("[{}, m{}],", string_literal(files[index]), index);
+    }
+    code += std::format("globalThis.__modules = [{}];\n", list);
+    if (const auto run = host.run(code, name); !run) return failed(run.error());
+    return {};
+}
+
 }  // namespace
+
+std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::path> entries, const DataOptions& options) {
+    if (entries.empty()) return Contents{};
+    std::error_code error;
+    const auto absolute = [&](const std::filesystem::path& path) { return std::filesystem::absolute(path, error).lexically_normal(); };
+    const auto root = options.root.empty() ? absolute(entries.front()).parent_path() : absolute(options.root);
+    Contents out;
+    Host host(Language::plain, {.time = options.time, .memory_bytes = options.memory_bytes, .stack_bytes = options.stack_bytes},
+              inside(root, options.modules));
+    add_modules(host, options.modules, out.knobs, root);
+    for (const auto& [file, text] : options.texts) host.change(absolute(file), text);
+    if (auto prepared = host.prepare(setup, "<setup>"); !prepared) return failed(prepared.error());
+    const auto from_root = [&](const std::filesystem::path& file) { return mcpplibs::os::fs::generic_utf8(file.lexically_relative(root)); };
+    const std::string base = mcpplibs::os::fs::generic_utf8(root);
+    std::vector<std::string> asked;
+    for (const auto& entry : entries) asked.push_back(from_root(absolute(entry)));
+    if (auto run = imported(host, asked, base + "/<entries>"); !run) return std::unexpected(std::move(run.error()));
+    // What they reach, the deeper first: a file that re-exports has fewer that import it than the one that defines.
+    std::vector<std::pair<std::size_t, std::filesystem::path>> reached;
+    for (auto& file : host.loaded()) reached.emplace_back(host.dependents(file).size(), std::move(file));
+    std::ranges::stable_sort(reached, std::greater{}, [](const auto& one) { return one.first; });
+    std::vector<std::string> files;
+    for (const auto& [count, file] : reached) {
+        files.push_back(from_root(file));
+        out.files.push_back(file);
+    }
+    std::ranges::sort(out.files);
+    if (auto run = imported(host, files, base + "/<exports>"); !run) return std::unexpected(std::move(run.error()));
+    const auto read = host.call_global("__declaredContents", {});
+    if (!read) return failed(read.error());
+    std::string_view rest = *read;
+    const auto field = [&] {
+        const std::size_t end = rest.find('\0');
+        const std::string_view one = rest.substr(0, end);
+        rest = end == std::string_view::npos ? std::string_view{} : rest.substr(end + 1);
+        return std::string(one);
+    };
+    const auto number = [&] {
+        const std::string text = field();
+        std::size_t value = 0;
+        std::from_chars(text.data(), text.data() + text.size(), value);
+        return value;
+    };
+    out.exports.resize(number());
+    std::vector<std::vector<std::pair<std::string, std::size_t>>> held(out.exports.size());
+    for (std::size_t index = 0; index < out.exports.size(); ++index) {
+        Export& one = out.exports[index];
+        const std::string file = field();
+        one.name = field();
+        one.data.kind = field();
+        one.data.format = field();
+        one.problem = field();
+        one.data.json = field();
+        one.file = root / mcpplibs::os::fs::from_utf8(file);
+        one.address = one.name == "default" ? file : std::format("{}#{}", file, one.name);
+        for (std::size_t left = number(); left > 0; --left) {
+            std::string pointer = field();
+            const std::size_t from = number();
+            held[index].emplace_back(std::move(pointer), from);
+        }
+    }
+    for (std::size_t index = 0; index < out.exports.size(); ++index)
+        for (auto& [pointer, from] : held[index]) out.exports[index].held.push_back({std::move(pointer), out.exports.at(from).address});
+    std::ranges::sort(out.exports, {}, &Export::address);
+    std::ranges::sort(out.knobs, {}, [](const Knob& knob) { return std::tie(knob.file, knob.line, knob.column); });
+    return out;
+}
 
 Address address_of(std::string_view written) {
     const auto mark = written.rfind('#');
@@ -118,9 +294,12 @@ std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::str
     auto code = compile_source(source, name);
     if (!code) return std::unexpected(code.error());
     const auto path = mcpplibs::os::fs::from_utf8(name).lexically_normal();
+    const auto root = options.root.empty() ? path.parent_path() : options.root.lexically_normal();
+    std::vector<Knob> knobs;  // one export's evaluation says none: `contents` does
     Host host(Language::plain, {.time = options.time, .memory_bytes = options.memory_bytes, .stack_bytes = options.stack_bytes},
-              inside(options.root.empty() ? path.parent_path() : options.root.lexically_normal(), options.modules));
-    for (const auto& module : options.modules) host.module(module.name, module.source);
+              inside(root, options.modules));
+    add_modules(host, options.modules, knobs, root);
+    for (const auto& [file, text] : options.texts) host.change(file.lexically_normal(), text);
     auto result = run(host, *code, mcpplibs::os::fs::generic_utf8(path), options.exported);  // `/`-named: see evaluate()
     if (!result) {
         result.error().where = std::string(name);

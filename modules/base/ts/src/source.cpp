@@ -292,7 +292,7 @@ std::size_t expression_end(const Code& code, std::size_t first) {
 
 class Resolver {
 public:
-    explicit Resolver(const Code& code) : code_(code) {}
+    explicit Resolver(const Code& code, bool follows = true) : code_(code), follows_(follows) {}
 
     // The document's value: a JSON text's whole; a module's default export, through its define call and the
     // `const` it names.
@@ -339,7 +339,7 @@ public:
             }
             if (kind == Kind::name) {
                 if (word == "true" || word == "false" || word == "null") return {first, last, true, {}, std::nullopt};
-                if (hops < 8)
+                if (follows_ && hops < 8)
                     if (auto followed = follow(first, hops + 1)) return std::move(*followed);
                 return computed(first, last, "a name");
             }
@@ -434,6 +434,7 @@ private:
     }
 
     const Code& code_;
+    bool follows_;
 };
 
 // A pointer's tokens, `~1` and `~0` read as `/` and `~`.
@@ -466,7 +467,7 @@ std::string pointer_of(std::span<const std::string> tokens) {
 }
 
 // A computed value's refusal: where, what computes it, and the two ways out.
-std::string refusal(const Code& code, std::string_view pointer, const Value& value) {
+std::string refusal(const Code& code, std::string_view pointer, const Value& value, std::string_view file = {}) {
     const std::size_t begin = code.token(value.first).begin, end = code.token(value.last).end;
     const auto [line, column] = code.line_column(begin);
     std::string excerpt;
@@ -476,8 +477,8 @@ std::string refusal(const Code& code, std::string_view pointer, const Value& val
         excerpt += blank ? ' ' : letter;
     }
     if (excerpt.size() > 48) excerpt = excerpt.substr(0, 47) + "…";
-    return std::format("`{}` is computed at {}:{} ({}: `{}`): change the code there, or override `{}` in a layer of its own", pointer, line,
-                       column, value.what, excerpt, pointer);
+    return std::format("`{}` is computed at {}{}{}:{} ({}: `{}`): change the code there, or override `{}` in a layer of its own", pointer, file,
+                       file.empty() ? "" : ":", line, column, value.what, excerpt, pointer);
 }
 
 // The value `tokens` names: a computed one on the way stops it (the caller sees it is not literal).
@@ -523,7 +524,263 @@ std::optional<std::size_t> index_of(std::string_view token) {
     return value;
 }
 
+// ---- in a project's modules --------------------------------------------------------------------------------
+
+// The modules a value leads through, each read once.
+class Modules {
+public:
+    struct Read {
+        std::string file;
+        Code code;
+    };
+    struct At {
+        const Read* in = nullptr;
+        Value value;
+    };
+
+    explicit Modules(const Imports& imports) : imports_(imports) {}
+
+    std::expected<const Read*, std::string> read(const Module& module) {
+        if (const auto found = read_.find(module.file); found != read_.end()) return &found->second;
+        auto code = Code::of(module.text);
+        if (!code) return std::unexpected(std::format("{}: {}", module.file, code.error()));
+        return &read_.emplace(module.file, Read{module.file, std::move(*code)}).first->second;
+    }
+
+    // The value the export `name` of `in` is written with.
+    std::expected<At, std::string> exported(const Read& in, std::string_view name, int hops) {
+        const Code& code = in.code;
+        std::size_t depth = 0;
+        for (std::size_t index = 0; index + 1 < code.size(); ++index) {
+            const std::string_view word = code.word(index);
+            if (word == "{" && depth == 0 && index > 0 && code.is(index - 1, "export")) {
+                const std::size_t close = code.partner(index);
+                const bool from = code.is(close + 1, "from") && close + 2 < code.size();
+                for (const auto& [first, last] : code.items(index)) {
+                    if (code.word(last) != name) continue;  // `a`, or `b as a`
+                    if (from) {
+                        auto other = imported(in, unquoted(code.word(close + 2)));
+                        if (!other) return std::unexpected(other.error());
+                        return exported(**other, code.word(first), hops + 1);
+                    }
+                    return named(in, first, hops + 1);
+                }
+                index = close;
+                continue;
+            }
+            if (word == "{" || word == "[" || word == "(") ++depth;
+            if (closing(word) && depth > 0) --depth;
+            if (depth != 0 || word != "export") continue;
+            if (name == "default" && code.is(index + 1, "default") && index + 2 < code.size())
+                return At{&in, classify(in, index + 2, expression_end(code, index + 2))};
+            if ((code.is(index + 1, "const") || code.is(index + 1, "let") || code.is(index + 1, "var")) && code.is(index + 2, name) && code.is(index + 3, "="))
+                return At{&in, classify(in, index + 4, expression_end(code, index + 4))};
+        }
+        return std::unexpected(std::format("{} has no `export const {}` to write in", in.file, name));
+    }
+
+    // Followed until it is written as itself or nothing more leads on: a name to what declares it, and — for an
+    // export's own value — a define call to its argument.
+    std::expected<At, std::string> settled(At at, bool root) {
+        for (int hop = 0; hop < 16 && !at.value.literal; ++hop) {
+            const Code& code = at.in->code;
+            if (at.value.what == "a name" && at.value.first == at.value.last) {
+                auto next = named(*at.in, at.value.first, 0);
+                if (!next) break;  // a parameter, a global: computed where it is used
+                at = std::move(*next);
+            } else if (root && at.value.what == "a call") {
+                const std::size_t open = Resolver(code, false).call_open(at.value.first);
+                const auto arguments = code.items(open);
+                if (arguments.size() != 1) break;
+                at.value = classify(*at.in, arguments.front().first, arguments.front().second);
+            } else {
+                break;
+            }
+        }
+        return at;
+    }
+
+    Value classify(const Read& in, std::size_t first, std::size_t last) { return Resolver(in.code, false).classify(first, last); }
+
+    // The item of the list `in` whose `id` is written as `id`: an object written there, or one a name there leads to.
+    std::optional<std::pair<At, std::pair<std::size_t, std::size_t>>> item_of(const At& in, std::string_view id) {
+        for (const auto& [first, last] : in.in->code.items(in.value.first)) {
+            if (in.in->code.is(first, "...")) continue;
+            auto item = settled({in.in, classify(*in.in, first, last)}, false);
+            if (!item || !item->value.literal || !item->in->code.is(item->value.first, "{")) continue;
+            const Code& code = item->in->code;
+            const auto member = code.member(item->value.first, "id");
+            if (!member || member->second != member->first + 2) continue;
+            if (code.token(member->second).kind != Kind::literal || unquoted(code.word(member->second)) != id) continue;
+            if (item->in == in.in && item->value.first == first) item->value.item = std::pair{first, last};
+            return std::pair{std::move(*item), std::pair{first, last}};
+        }
+        return std::nullopt;
+    }
+
+private:
+    // What the name at token `name` is bound to at its module's level: a `const` there, or an import.
+    std::expected<At, std::string> named(const Read& in, std::size_t name, int hops) {
+        const Code& code = in.code;
+        const std::string_view word = code.word(name);
+        if (hops > 16) return std::unexpected(std::format("{}: `{}` leads round in a circle", in.file, word));
+        std::size_t depth = 0;
+        for (std::size_t index = 0; index < code.size(); ++index) {
+            const std::string_view here = code.word(index);
+            if (depth == 0 && here == "import") {
+                std::size_t end = index + 1;
+                while (end < code.size() && !code.is(end, "from")) ++end;
+                if (end + 1 >= code.size()) continue;
+                std::string_view wanted;
+                if (code.is(index + 1, word) && (code.is(index + 2, "from") || code.is(index + 2, ","))) wanted = "default";
+                for (std::size_t at = index + 1; wanted.empty() && at < end; ++at)
+                    if (code.is(at, "{"))
+                        for (const auto& [first, last] : code.items(at))
+                            if (code.word(last) == word) wanted = code.word(first);
+                if (!wanted.empty()) {
+                    auto other = imported(in, unquoted(code.word(end + 1)));
+                    if (!other) return std::unexpected(other.error());
+                    return exported(**other, wanted, hops + 1);
+                }
+                index = end + 1;
+                continue;
+            }
+            if (here == "{" || here == "[" || here == "(") ++depth;
+            if (closing(here) && depth > 0) --depth;
+            if (depth == 0 && (here == "const" || here == "let" || here == "var") && code.is(index + 1, word) && code.is(index + 2, "=") && index + 3 < code.size())
+                return At{&in, classify(in, index + 3, expression_end(code, index + 3))};
+        }
+        return std::unexpected(std::format("{}: `{}` is declared by no `const` of the module or import", in.file, word));
+    }
+
+    std::expected<const Read*, std::string> imported(const Read& from, std::string_view specifier) {
+        const auto module = imports_(from.file, specifier);
+        if (!module) return std::unexpected(std::format("{} imports \"{}\", which is no file of the project: change the value where it is made", from.file, specifier));
+        return read(*module);
+    }
+
+    const Imports& imports_;
+    std::map<std::string, Read> read_;
+};
+
+// The value of an export its pointer names: where it is, or — `parent` — the object that would hold it.
+struct Followed {
+    Modules::At at;
+    std::optional<Modules::At> parent;  // set when the last token is not written: the object it belongs in
+    std::optional<Modules::At> holder;  // the object the last token is a member of, when it is written there
+};
+
+std::expected<Followed, std::string> follow_export(Modules& modules, const Module& module, std::string_view exported, std::string_view pointer,
+                                                   std::span<const std::string> ids) {
+    const auto read = modules.read(module);
+    if (!read) return std::unexpected(read.error());
+    auto at = modules.exported(**read, exported, 0);
+    if (!at) return std::unexpected(at.error());
+    // What the export is written with, and — through a define call — where that call is.
+    const bool called = at->value.what == "a call";
+    const Modules::At whole = *at;
+    auto settled = modules.settled(std::move(*at), true);
+    if (!settled) return std::unexpected(settled.error());
+    const auto tokens = tokens_of(pointer);
+    std::size_t first_token = 0;
+    // A define function may nest what it is given (a film's `cut`, its `from.cut`): a level the source has not is
+    // stepped over when the name under it is written there. Whether that was the value, evaluating again says.
+    if (called && tokens.size() > 1 && settled->value.literal && settled->in->code.is(settled->value.first, "{")) {
+        Resolver resolver(settled->in->code, false);
+        const auto here = resolver.lookup(settled->value, tokens[0]);
+        const auto under = resolver.lookup(settled->value, tokens[1]);
+        if (here && !*here && under && *under) first_token = 1;
+        else if (here && !*here) {
+            const auto [line, column] = whole.in->code.line_column(whole.in->code.token(whole.value.first).begin);
+            return std::unexpected(std::format("`{}` is computed at {}:{}:{} (by the call there, from what it is given): change the code there, or override `{}` in a layer of its own",
+                                               pointer_of(std::span(tokens).first(1)), whole.in->file, line, column, pointer));
+        }
+    }
+    std::optional<Modules::At> holder;
+    for (std::size_t index = first_token; index < tokens.size(); ++index) {
+        if (!settled->value.literal) return Followed{std::move(*settled), std::nullopt, std::nullopt};
+        const Modules::At container = *settled;
+        const Code& code = container.in->code;
+        Resolver resolver(code, false);
+        auto next = resolver.lookup(container.value, tokens[index]);
+        if (!next) return std::unexpected(std::format("`{}` {}", pointer_of(std::span(tokens).first(index)), next.error()));
+        // In a list the source's places are not the data's once something is spread in: the item is known by its id.
+        const bool behind_a_spread = *next && !(*next)->literal && (*next)->what == "a spread";
+        if (code.is(container.value.first, "[") && index < ids.size() && !ids[index].empty() && (behind_a_spread || !*next)) {
+            if (auto item = modules.item_of(container, ids[index])) {
+                settled = std::move(item->first);
+                continue;
+            }
+        }
+        if (index + 1 == tokens.size() && code.is(container.value.first, "{")) holder = container;
+        if (!*next) {
+            if (index + 1 == tokens.size() && code.is(container.value.first, "{")) return Followed{*settled, container, std::nullopt};
+            return std::unexpected(std::format("`{}` leads nowhere written in {}", pointer_of(std::span(tokens).first(index + 1)), container.in->file));
+        }
+        auto followed = modules.settled({container.in, std::move(**next)}, false);
+        if (!followed) return std::unexpected(followed.error());
+        settled = std::move(*followed);
+    }
+    return Followed{std::move(*settled), std::nullopt, std::move(holder)};
+}
+
 }  // namespace
+
+std::expected<Written, std::string> place(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports,
+                                          std::span<const std::string> ids) {
+    Modules modules(imports);
+    auto found = follow_export(modules, module, exported, pointer, ids);
+    if (!found) return std::unexpected(found.error());
+    const Code& code = found->at.in->code;
+    const std::size_t begin = code.token(found->at.value.first).begin;
+    const auto [line, column] = code.line_column(begin);
+    Place place{begin, code.token(found->at.value.last).end, line, column, found->at.value.literal, found->at.value.what};
+    if (found->parent) place.literal = false, place.what = "nothing: it is not written";
+    return Written{found->at.in->file, std::move(place), found->parent.has_value()};
+}
+
+std::expected<Module, std::string> set(const Module& module, std::string_view exported, std::string_view pointer, std::string_view value,
+                                       const Imports& imports, std::span<const std::string> ids) {
+    Modules modules(imports);
+    auto found = follow_export(modules, module, exported, pointer, ids);
+    if (!found) return std::unexpected(found.error());
+    if (found->parent) {
+        const Code& code = found->parent->in->code;
+        return Module{found->parent->in->file, with_member(code, found->parent->value.first, tokens_of(pointer).back(), value)};
+    }
+    const Code& code = found->at.in->code;
+    const Value& written = found->at.value;
+    if (!written.literal) return std::unexpected(refusal(code, pointer, written, found->at.in->file));
+    return Module{found->at.in->file, spliced(code.text(), code.token(written.first).begin, code.token(written.last).end, value)};
+}
+
+std::expected<Module, std::string> unset(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports,
+                                         std::span<const std::string> ids) {
+    Modules modules(imports);
+    auto found = follow_export(modules, module, exported, pointer, ids);
+    if (!found) return std::unexpected(found.error());
+    if (found->holder) {
+        const Code& code = found->holder->in->code;
+        if (const auto member = code.member(found->holder->value.first, tokens_of(pointer).back()))
+            return Module{found->holder->in->file, without_item(code, member->first, member->second)};
+    }
+    return std::unexpected(std::format("`{}` is no member written in {}: only what is written there is taken out", pointer, found->at.in->file));
+}
+
+std::expected<std::string, std::string> set_knob(std::string_view text, std::size_t line, std::string_view name, std::string_view value) {
+    auto code = Code::of(text);
+    if (!code) return std::unexpected(code.error());
+    for (std::size_t index = 0; index < code->size(); ++index) {
+        if (!code->is(index, "(") || code->line_column(code->token(index).begin).first != line) continue;
+        const auto arguments = code->items(index);
+        if (arguments.size() < 2 || arguments[0].first != arguments[0].second || unquoted(code->word(arguments[0].first)) != name) continue;
+        const auto [first, last] = arguments[1];
+        const Value written = Resolver(*code, false).classify(first, last);
+        if (!written.literal) return std::unexpected(refusal(*code, std::format("knob {}", name), written));
+        return spliced(code->text(), code->token(first).begin, code->token(last).end, value);
+    }
+    return std::unexpected(std::format("no call with the knob \"{}\" on line {}", name, line));
+}
 
 // ---- Code ----------------------------------------------------------------------------------------------------
 

@@ -131,12 +131,19 @@ std::vector<Placed> placed_of(std::span<const Batch> batches, const Mat4& view, 
     return out;
 }
 
+// The share of the pixel at (x, y) the grain's laid square covers, times how much it covers.
+float laid_at(const Grain& grain, int x, int y) noexcept {
+    const float across = std::min(grain.x + grain.half, static_cast<float>(x) + 1) - std::max(grain.x - grain.half, static_cast<float>(x));
+    const float down = std::min(grain.y + grain.half, static_cast<float>(y) + 1) - std::max(grain.y - grain.half, static_cast<float>(y));
+    return across > 0 && down > 0 ? grain.cover * across * down : 0.0f;
+}
+
 // The pixels a particle's square can reach, and how many texels of its sprite a pixel covers; none: the first above the last.
 struct Reach {
     int   first_x = 0, last_x = -1, first_y = 0, last_y = -1;
     float footprint = 1;
 };
-Reach reach_of(const Placed& one, const Batch& batch, const Mat4& to_clip, int width, int height, float pixels_a_unit) noexcept {
+Reach reach_of(const Placed& one, const Batch& batch, const Grain& grain, const Mat4& to_clip, int width, int height, float pixels_a_unit) noexcept {
     // Its four corners' places on the screen.
     float low_x = std::numeric_limits<float>::max(), low_y = low_x, high_x = std::numeric_limits<float>::lowest(), high_y = high_x;
     for (const auto& [across, up] : {std::pair{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}}) {
@@ -146,6 +153,7 @@ Reach reach_of(const Placed& one, const Batch& batch, const Mat4& to_clip, int w
         const float x = (clip.x / clip.w * 0.5f + 0.5f) * static_cast<float>(width), y = (0.5f - clip.y / clip.w * 0.5f) * static_cast<float>(height);
         low_x = std::min(low_x, x), high_x = std::max(high_x, x), low_y = std::min(low_y, y), high_y = std::max(high_y, y);
     }
+    if (grain.spot < 1) low_x = std::min(low_x, grain.x - grain.half), high_x = std::max(high_x, grain.x + grain.half), low_y = std::min(low_y, grain.y - grain.half), high_y = std::max(high_y, grain.y + grain.half);
     Reach out{std::max(0, static_cast<int>(std::floor(low_x))), std::min(width - 1, static_cast<int>(std::ceil(high_x))), std::max(0, static_cast<int>(std::floor(low_y))),
               std::min(height - 1, static_cast<int>(std::ceil(high_y))), 1};
     if (out.first_x > out.last_x || out.first_y > out.last_y) return {};
@@ -166,6 +174,27 @@ struct Seen {
 
 }  // namespace
 
+mesh::Texture::Seen whole_of(const Batch& batch) noexcept {
+    // The round spot's mean over its square: whole to half its radius and smooth to nothing at its edge, 0.575 of the disc.
+    if (!batch.sprite) return {{1, 1, 1}, 0.575f * std::numbers::pi_v<float> / 4};
+    return batch.sprite->seen_at({0.5f, 0.5f}, static_cast<float>(std::max(batch.sprite->width, batch.sprite->height)));  // its smallest size: the mean
+}
+
+Grain grain_of(Vec3 middle, float half, float cover, const mlibs::math::Mat4& projection, int width, int height) noexcept {
+    const Vec4 centre = projection * Vec4{middle.x, middle.y, middle.z, 1}, side = projection * Vec4{middle.x + half, middle.y, middle.z, 1};
+    if (!(centre.w > 0) || !(side.w > 0)) return {};
+    Grain out;
+    out.x = (centre.x / centre.w * 0.5f + 0.5f) * static_cast<float>(width), out.y = (0.5f - centre.y / centre.w * 0.5f) * static_cast<float>(height);
+    out.radius = std::abs((side.x / side.w * 0.5f + 0.5f) * static_cast<float>(width) - out.x);
+    const float past = std::clamp((out.radius - spot_from) / (spot_whole - spot_from), 0.0f, 1.0f);
+    out.spot = past * past * (3 - 2 * past);
+    if (out.spot >= 1) return out;
+    // As much of it as the shape has, `cover` of a square two radii on a side; laid as a square of that area, or of a pixel.
+    const float area = cover * 4 * out.radius * out.radius, across = std::max(std::sqrt(area), 1.0f);
+    out.half = across / 2, out.cover = area / (across * across);
+    return out;
+}
+
 Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Targets& frame) {
     Drawn out;
     const std::optional<Mat4> inverse = math::inverse(view.projection);
@@ -176,10 +205,15 @@ Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Target
     out.particles = static_cast<std::uint32_t>(placed.size()) + out.outside;
     const bool deep = frame.depth.size() == static_cast<std::size_t>(frame.width) * static_cast<std::size_t>(frame.height);
     const float pixels_a_unit = std::abs(view.projection.at(1, 1)) * static_cast<float>(frame.height) * 0.5f;  // at a distance of 1
+    std::vector<mesh::Texture::Seen> wholes(batches.size());
+    for (std::size_t batch = 0; batch < batches.size(); ++batch) wholes[batch] = whole_of(batches[batch]);
     std::vector<Reach> reaches(placed.size());
+    std::vector<Grain> grains(placed.size());
     mesh::in_parallel((placed.size() + together - 1) / together, 0, [&](std::size_t run) {
-        for (std::size_t at = run * together; at < std::min(placed.size(), (run + 1) * together); ++at)
-            reaches[at] = reach_of(placed[at], batches[placed[at].batch], to_clip, frame.width, frame.height, pixels_a_unit);
+        for (std::size_t at = run * together; at < std::min(placed.size(), (run + 1) * together); ++at) {
+            grains[at] = grain_of(placed[at].middle, placed[at].half, wholes[placed[at].batch].cover, to_clip, frame.width, frame.height);
+            reaches[at] = reach_of(placed[at], batches[placed[at].batch], grains[at], to_clip, frame.width, frame.height, pixels_a_unit);
+        }
     });
     // Rows are shared among threads in bands: what is of a pixel is its band's, the farthest particle first.
     std::vector<std::vector<std::uint32_t>> bins(static_cast<std::size_t>((frame.height + band_rows - 1) / band_rows));
@@ -199,6 +233,8 @@ Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Target
             const Reach& reach = reaches[at];
             const Batch& batch = batches[one.batch];
             const Particle& particle = batch.particles[one.index];
+            const Grain& grain = grains[at];
+            const mesh::Texture::Seen& whole = wholes[one.batch];
             const Vec3 tint{particle.colour.x, particle.colour.y, particle.colour.z};
             for (int y = std::max(reach.first_y, top); y <= std::min(reach.last_y, bottom); ++y)
                 for (int x = reach.first_x; x <= reach.last_x; ++x) {
@@ -207,7 +243,12 @@ Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Target
                     if (!here.asked) here.along = along_of(rays, middle_x, middle_y), here.length = math::length(here.along), here.asked = true;
                     const std::optional<Met> met = on_square(here.along, here.length, one);
                     if (!met) continue;
-                    const Shape shape = shape_at(batch, met->at, reach.footprint);
+                    Shape shape = shape_at(batch, met->at, reach.footprint);  // nothing outside the square
+                    if (grain.spot < 1) {
+                        const float laid = laid_at(grain, x, y) * (1 - grain.spot);
+                        shape.light = shape.light * grain.spot + whole.light * laid;
+                        shape.cover = shape.cover * grain.spot + laid;
+                    }
                     if (!(shape.cover > 0)) continue;
                     const std::size_t pixel = static_cast<std::size_t>(y) * static_cast<std::size_t>(frame.width) + static_cast<std::size_t>(x);
                     // Faded by how near it is to what is behind it here, along the eye's ray.
@@ -256,6 +297,13 @@ std::optional<Picked> pick(std::span<const Batch> batches, const scene::View& vi
         const Vec3 along = along_of(rays, x, y);
         const std::optional<Met> met = on_square(along, math::length(along), *one);
         if (!met) continue;
+        // A small one is where it is laid.
+        const Grain grain = grain_of(one->middle, one->half, whole_of(batch).cover, view.projection, width, height);
+        if (grain.spot < 0.5f) {
+            if (std::abs(x - grain.x) <= grain.half && std::abs(y - grain.y) <= grain.half && grain.cover > 0)
+                return Picked{batch.id, batch.particles[one->index].id, met->far};
+            continue;
+        }
         const float across_pixels = 2 * one->half * pixels_a_unit / one->distance;
         const float footprint = batch.sprite && across_pixels > 0 ? static_cast<float>(batch.sprite->width) / across_pixels : 1;
         if (shape_at(batch, met->at, footprint).cover > 0.5f) return Picked{batch.id, batch.particles[one->index].id, met->far};

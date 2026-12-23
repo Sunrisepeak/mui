@@ -19,4 +19,4 @@ export const gone = animation(
       sequence(wait(2.4), grow("dot", 1.18, 0.8, "in_out_sine"), grow("dot", 1, 0.7, "in_out_sine")),  // it takes them in
       sequence(wait(goes), grow("body", 0.001, 0.05)),
       camera([-1.7, 1.2, 15.4], [-0.4, 5.6, -27], seconds),
-    ], FAINT));
+    ], { light: FAINT }));

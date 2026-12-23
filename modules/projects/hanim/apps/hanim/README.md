@@ -13,8 +13,8 @@ hanim document.format  --part emitters    # a part of the format, with an exampl
 hanim document.example --name bounce      # a whole document to begin from; without a name, the list
 hanim document.render --file examples/bounce.animation.xdef.json --out /tmp/bounce --to webp --to apng --to gif --fps 30
                                                                    # /tmp/bounce-000.png …, .strip.png, .webp, .png, .gif, .report.xdef.json
-hanim document.render --file films/one-dot.animation.xdef.json --out /tmp/one-dot --fps 60 --from 12 --until 14
-                                                                   # a part of a film: its frames 720 … 839, under the numbers they have in it
+hanim document.render --file src/film.ts#opening --out /tmp/opening --fps 60 --from 12 --until 14
+                                                                   # an export of a module, a part of it: its frames 720 … 839, under the numbers they have in it
 hanim document.export --file examples/bounce.animation.xdef.json --out /tmp/bounce.json --fps 30
                                                                    # the stage as a Lottie animation; its keyframes and bytes
 hanim document.set    --file examples/bounce.animation.xdef.json --pointer /objects/1/fill --value '"#3366ff"'
@@ -46,12 +46,12 @@ A stage (`size` in pixels, `background`), its `objects` (each an `id`, a `shape`
 | `look` | What the picture is seen through: `"night"` in one word, or `bloom`, a `shutter` (its angle and samples), `exposure`, `vignette`, the `air` (its haze, how far things fade in it). A lamp is any object or world's node with `glow` and `reach`: its colour lights the letters, meshes and points near it, and the air. A glowing sphere is a ball of light of its size: the shadows it casts in a world are soft by it, and a glossy surface there mirrors the ball as it is seen, no brighter |
 | `stage` | `view_to` (the plane moved, scaled and turned under the eye), `rewind` (time turned back for everything but what a later step moves) |
 | `world` | A 3D stage behind the plane: meshes, light, a camera that follows, glides through keys, is held by a hand and racks its focus |
-| `cloud` | Tens of thousands of points of light as one node: a sphere, a box, a torus, a surface that travels, a text, a character; `flow_to` takes each point from one form to the next, `burst` throws them out from a node. A form has an edge and a far side; the camera's `focus` blurs what is nearer and farther |
+| `cloud` | Tens of thousands of points of light as one node: a sphere, a box, a torus, a surface that travels, a text, a character; `flow_to` takes each point from one form to the next, `burst` throws them out from a node. Through a shutter each is drawn along its way: a fast one is a line of light however few the looks. A form has an edge and a far side; the camera's `focus` blurs what is nearer and farther |
 | `character` | A glTF's figure that walks, looks and reaches |
 
 An object's `opacity` is the whole object's, apart from its fill: `fade_to` sets it, an exit leaves it at 0 and an entrance brings it back, and it holds through moves and morphs. Steps on different things of an object — its place, turn, size, fill, opacity — may overlap; two on the same one are refused, each with the step it meets and until when, all in one answer. `read` checks the whole document and reports every problem at its JSON pointer (`/program/items/2/ease: …`), or a syntax error at its line and column. Objects that do not move stand still behind those that do.
 
-**Examples to take away**: [the documents](examples/README.md) — a loader, a toast, a success check, a like, a badge, an error shake, a card shuffle, a menu, a page transition, confetti, a logo reveal … — each composed from the recipe library, each kept valid and moving by the tests. **A film of one document**: [One dot](films/README.md), 29 seconds.
+**Examples to take away**: [the documents](examples/README.md) — a loader, a toast, a success check, a like, a badge, an error shake, a card shuffle, a menu, a page transition, confetti, a logo reveal … — each composed from the recipe library, each kept valid and moving by the tests. **Films** are projects of code, cut from documents: [One Dot](https://github.com/meng-engine/mstudio/tree/main/examples/one-dot).
 
 An object whose first step is an entrance is not on the stage before that entrance begins; objects are drawn in the document's order (its z order) whatever the program's order.
 

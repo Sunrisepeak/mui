@@ -235,6 +235,38 @@ Cases suite_of() {
         expect(static_cast<double>(found->off) < 0.01 * static_cast<double>(found->changed)) << found->off << " of " << found->changed;
         expect(found->mean < 0.01);
     }});
+    // grains from under a pixel to a few wide — laid on by area, going over into the spot — are laid on the device as the reference lays them: the same pixels, the same light
+    suite.push_back({"particle.grains", [](Rig& rig) {
+        const Room room;
+        const Pictures pictures;
+        std::uint64_t seed = 11;
+        const auto unit = [&] {
+            seed = seed * 6364136223846793005ull + 1442695040888963407ull;
+            return static_cast<float>(seed >> 40) / static_cast<float>(1ull << 24);
+        };
+        // About 40 pixels a unit where they are: a fifth of a pixel across to seven.
+        std::vector<particle::Particle> grains, rings;
+        for (std::uint32_t index = 0; index < 600; ++index)
+            grains.push_back({.at = {unit() * 4 - 2, 0.1f + unit() * 1.5f, unit() * 2 - 1.5f}, .size = 0.005f + unit() * unit() * 0.17f, .colour = {1.6f, 1.0f, 0.4f + unit(), 1}, .id = index});
+        for (std::uint32_t index = 0; index < 80; ++index)
+            rings.push_back({.at = {unit() * 4 - 2, 0.1f + unit() * 1.5f, unit() * 2 - 1.5f}, .size = 0.02f + unit() * 0.14f, .colour = {0.4f, 1.2f, 1.6f, 1}, .turn = unit() * 6, .id = index});
+        const std::array<particle::Batch, 2> batches{particle::Batch{.particles = grains, .blend = particle::Blend::add, .soft = 0.05f, .id = 60},
+                                                     particle::Batch{.particles = rings, .blend = particle::Blend::add, .soft = 0.05f, .sprite = &pictures.ring, .id = 61}};
+        const auto found = compared(rig, room, batches, "grains over a room");
+        if (!found) return;
+        expect(found->changed > 1000) << found->changed << " pixels changed";
+        expect(static_cast<double>(found->off) < 0.01 * static_cast<double>(found->changed)) << found->off << " of " << found->changed;
+        expect(found->mean < 0.01);
+        // All told, as much light as the reference's.
+        const auto drawn = on_device(rig.device, room, batches), bare = on_device(rig.device, room, {});
+        if (!drawn || !bare) return;
+        const std::uint32_t bits = rig.device.caps().subpixel_bits;
+        const std::vector<math::Vec3> reference = on_cpu(room, batches, bits), reference_bare = on_cpu(room, {}, bits);
+        double given = 0, meant = 0;
+        for (std::size_t pixel = 0; pixel < drawn->size(); ++pixel)
+            given += static_cast<double>(math::length((*drawn)[pixel] - (*bare)[pixel])), meant += static_cast<double>(math::length(reference[pixel] - reference_bare[pixel]));
+        expect(std::abs(given - meant) < 0.01 * meant) << given << " of " << meant;
+    }});
     return suite;
 }
 

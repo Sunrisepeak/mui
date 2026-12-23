@@ -101,6 +101,55 @@ hanim document.render --file toast.animation.xdef.json --out toast --frames 16 -
 - 现成的配方有四十个：入场（`fade_in`、`rise_in`、`pop_in`……）、离场、强调（`pulse`、`shake`、`tada`……）、待机（`bob`、`breathe`……）、移动（`arc_to`、`swap`、`reorder`）；[每个配方的过程采样图](../../../modules/projects/hanim/docs/recipes.md)。
 - [二十份可以直接拿走的文档](../../../modules/projects/hanim/apps/hanim/examples/README.md)：加载、提示、成功的对勾、点赞、卡片洗牌、页面转场、彩纸……
 
+## 一部短片：一个由代码组成的工程
+
+比一份文档更长的内容是一个工程，文件都是普通的模块。`mstudio new hello` 写出一个可以直接渲染的工程，其中的一个镜头：
+
+<!-- code: mstudio:templates/film/src/shots/leave.ts -->
+```ts
+// A dot takes its place.
+import { animation, parallel, sequence, wait } from "hanim";
+
+export const leave = animation({
+  size: [1280, 720],
+  background: ["#141a33", "#070912"],
+  objects: [{ id: "dot", shape: { circle: 36 }, at: [640, 120], fill: "#ff8a3d" }],
+  program: sequence(
+    { do: "move_to", object: "dot", to: [640, 360], duration: 0.7, ease: "in_cubic" },
+    parallel({ do: "scale_to", object: "dot", to: [1.25, 0.8], duration: 0.08 }, wait(0.08)),
+    { do: "scale_to", object: "dot", to: 1, duration: 0.5, ease: "out_back" },
+    wait(0.8),
+  ),
+});
+```
+
+成片是镜头的次序，加上同时听到的声音：
+
+<!-- code: mstudio:templates/film/src/film.ts -->
+```ts
+// The film whole: its shots one after another, and what is heard beside them. `mstudio render film`.
+import { film } from "meng/video";
+import { bank } from "./sounds";
+import { greet } from "./shots/greet";
+import { leave } from "./shots/leave";
+
+export default film({
+  size: [1280, 720],
+  fps: 30,
+  cut: [greet, { animation: leave, dissolve: 0.4 }],
+  audio: { sounds: bank, cues: [{ sound: "rise", at: 0.2 }, { sound: "land", at: 1.2 }] },
+});
+```
+
+```sh
+mstudio check     # 检查布局、模块的类型与每个入口；每个问题指出位置
+mstudio render    # out/film.webm：同一份代码得到逐字节相同的文件
+```
+
+- `animation` 来自 `"hanim"`，`sounds` 与 `music` 来自 `"meng/audio"`，`film` 来自 `"meng/video"`。几个镜头共用的东西（布景、人物、长度）是它们一起引用的函数或常量。
+- 工具凡是接受文档的地方，也接受模块的一个导出：`hanim document.render --file src/shots/leave.ts#leave`。
+- [One Dot](../../../modules/projects/mstudio/examples/one-dot) 是这样做成的一部短片：十二个镜头，一个会走、会抛的人物，取得许可的音乐。
+
 ## 在 C++ 里
 
 出自 hanim 的配方测试：两个对象交换位置——播放、暂停、跳转，并读出每个时刻（那里的 `take` 取出结果）：

@@ -148,7 +148,11 @@ namespace hanim::studio {
   };
   class Studio {
     [[nodiscard]] static std::expected<Studio, Problems> open(const Document& document);
-    [[nodiscard]] static std::expected<std::string, std::string> text_of(const std::filesystem::path& file);
+    struct Written {
+      std::string text;
+      std::filesystem::path directory;
+    };
+    [[nodiscard]] static std::expected<Written, std::string> written(std::string_view address);
     [[nodiscard]] static std::expected<Studio, Problems> open(std::string_view text, const std::filesystem::path& directory);
     Studio(Studio&&) noexcept;
     Studio& operator=(Studio&&) noexcept;
@@ -260,7 +264,7 @@ namespace hanim::studio {
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_document_vary{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_document_export{…};
   inline constexpr std::array<meng::agent::control::Parameter, 10> parameters_document_render{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_document_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_document_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_document_insert{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_document_remove{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_document_move{…};

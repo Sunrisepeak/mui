@@ -307,6 +307,13 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                          auto data = parse(ask(session, std::format(R"({{"op":"props","subject":{},"at":{}}})", json_text(subject->name()), json_text(address))).data);
                          if (!data) continue;
                          for (const auto& property : data->root()["properties"].items()) {
+                             // What code computes is written by no request, and says where: `file:line`.
+                             if (const std::string computed = property["computed"].text().value_or(""); !computed.empty()) {
+                                 const std::size_t colon = computed.rfind(':');
+                                 check.that(property["write"].is_null() && colon != std::string::npos && colon > 0 && colon + 1 < computed.size() &&
+                                                computed.find_first_not_of("0123456789", colon + 1) == std::string::npos,
+                                            std::format("`{}`.{}: computed at {} (a file and a line), and not written", address, property["name"].text().value_or(""), computed));
+                             }
                              if (property["write"].is_null()) continue;
                              ++writes;
                              const std::string what = std::format("`{}`.{}'s write", address, property["name"].text().value_or(""));

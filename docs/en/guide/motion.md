@@ -101,6 +101,55 @@ hanim document.render --file toast.animation.xdef.json --out toast --frames 16 -
 - Forty recipes are ready: entrances (`fade_in`, `rise_in`, `pop_in` …), exits, emphasis (`pulse`, `shake`, `tada` …), idling (`bob`, `breathe` …), travel (`arc_to`, `swap`, `reorder`); [each recipe through its course](../../../modules/projects/hanim/docs/recipes.md).
 - [Twenty documents to take away](../../../modules/projects/hanim/apps/hanim/examples/README.md): a loader, a toast, a success check, a like, a card shuffle, a page transition, confetti …
 
+## A film: a project of code
+
+Whatever is longer than one document is a project whose files are ordinary modules. `mstudio new hello` writes one that renders as it is; a shot of it:
+
+<!-- code: mstudio:templates/film/src/shots/leave.ts -->
+```ts
+// A dot takes its place.
+import { animation, parallel, sequence, wait } from "hanim";
+
+export const leave = animation({
+  size: [1280, 720],
+  background: ["#141a33", "#070912"],
+  objects: [{ id: "dot", shape: { circle: 36 }, at: [640, 120], fill: "#ff8a3d" }],
+  program: sequence(
+    { do: "move_to", object: "dot", to: [640, 360], duration: 0.7, ease: "in_cubic" },
+    parallel({ do: "scale_to", object: "dot", to: [1.25, 0.8], duration: 0.08 }, wait(0.08)),
+    { do: "scale_to", object: "dot", to: 1, duration: 0.5, ease: "out_back" },
+    wait(0.8),
+  ),
+});
+```
+
+The film is the order of its shots, and what is heard beside them:
+
+<!-- code: mstudio:templates/film/src/film.ts -->
+```ts
+// The film whole: its shots one after another, and what is heard beside them. `mstudio render film`.
+import { film } from "meng/video";
+import { bank } from "./sounds";
+import { greet } from "./shots/greet";
+import { leave } from "./shots/leave";
+
+export default film({
+  size: [1280, 720],
+  fps: 30,
+  cut: [greet, { animation: leave, dissolve: 0.4 }],
+  audio: { sounds: bank, cues: [{ sound: "rise", at: 0.2 }, { sound: "land", at: 1.2 }] },
+});
+```
+
+```sh
+mstudio check     # the layout, the modules' types and every entry; each problem at its place
+mstudio render    # out/film.webm — the same bytes from the same code
+```
+
+- `animation` comes from `"hanim"`, `sounds` and `music` from `"meng/audio"`, `film` from `"meng/video"`. What several shots share — a stage, a figure, a length — is a function or a constant they import.
+- Any tool takes a module's export where it takes a document: `hanim document.render --file src/shots/leave.ts#leave`.
+- [One Dot](../../../modules/projects/mstudio/examples/one-dot) is a short film made this way: twelve shots, a figure that walks and throws, licensed music.
+
 ## In C++
 
 From hanim's recipe tests: two objects exchange places — played, paused, sought, and each moment read (`take` unwraps a result there):

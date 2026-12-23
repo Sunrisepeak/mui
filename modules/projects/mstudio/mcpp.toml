@@ -25,7 +25,7 @@ modules = { "mstudio/define" = ["plugin", "workbench", "cases"] }
 kind = "lib"
 
 [build]
-sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/native/quickjs/*.cpp"]  # native/quickjs: the one unit that speaks QuickJS (D-83)
+sources = ["src/*.cppm", "src/*.cpp", "src/catalog/*.cppm", "src/native/quickjs/*.cpp"]  # native/quickjs: a plugin's context, on mlibs.ts's script host
 
 # A service plugin's program (mstudio:program): a process of a system's; a page runs none.
 [target.'cfg(not(os = "emscripten"))'.build]
@@ -46,8 +46,6 @@ mlibs.utils    = { path = "../../base/utils" } # mlibs.names: the nearest field 
 mlibs.ops      = { path = "../../base/ops" }   # a script plugin's catalog, read when it is activated
 mlibs.project  = { path = "../../base/project" }  # a project's declared domains, which activate the plugins that serve them
 mcpplibs.os    = "0.4.21"
-# A script plugin's context: QuickJS-ng with the language alone (mstudio:script).
-mcpplibs.mwrap = { git = "https://github.com/mcpplibs/mwrap", rev = "f68d29bb2cf8072f06d44824f4f2012e215ff443", features = ["quickjs_ng"] }
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.7"

@@ -45,7 +45,7 @@ export default film({
       heard("wake", "gathers", 0.4, { gain: 1.5 }),
       heard("touch", "shies", shies), heard("touch", "rests", rests, { gain: 0.34 }),
       ...steps("walk", 0.667, 1.7), heard("missing", "dark", 0, { gain: 0.5 }), ...steps("run", 0.333, 2.2, 0.1),
-      heard("throws", "leaves", leaves - 0.12), heard("flight", "soars", 0.15),
+      heard("throws", "leaves", leaves - 0.12), heard("light", "soars", -3.5),
       heard("light", "lands", 0, { gain: 0.72 }), ...letters,
       heard("gone", "scatters", 0.95), heard("home", "gathers", 0.2, { gain: 1.2 }), heard("home", "rests", 2.4, { gain: 0.26 }),
     ],
@@ -54,7 +54,7 @@ export default film({
       { file: "assets/wildflowers.weba", at: 0, from: 0.64, to: 31.4, fade_in: 0.05, fade_out: 0.5 },
       { file: "assets/wildflowers.weba", at: begins("missing"), from: 33.2, to: 33.2 + (silence - begins("missing")), fade_in: 0.12, fade_out: 0.3 },
       { file: "assets/wildflowers.weba", at: lands + 0.05, from: 48.5, to: 60.5, fade_in: 0.04, fade_out: 2.6 },
-      { file: "assets/wildflowers.weba", at: lands + 9.2, from: 63.5, to: 71.6, gain: 2.2, fade_in: 1.4, fade_out: 2 },
+      { file: "assets/wildflowers.weba", at: lands + 9.2, from: 63.5, to: 73.4, gain: 2.2, fade_in: 1.4, fade_out: 2.4 },
     ],
   },
 });

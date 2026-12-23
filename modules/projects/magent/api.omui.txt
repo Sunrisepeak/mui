@@ -114,6 +114,7 @@ namespace meng::agent::documents::code {
     };
     [[nodiscard]] const Now* now();
     [[nodiscard]] std::uint64_t revision() const noexcept;
+    [[nodiscard]] std::uint64_t evaluations() const noexcept;
     [[nodiscard]] const std::filesystem::path& directory() const noexcept;
     [[nodiscard]] std::optional<std::filesystem::path> module_file(std::string_view path) const;
     [[nodiscard]] std::string module_path(const std::filesystem::path& file) const;
@@ -193,6 +194,7 @@ namespace meng::agent::documents::code::catalog {
 == meng.agent.documents:files
 namespace meng::agent::documents {
   [[nodiscard]] std::filesystem::path directory_of(std::filesystem::path given);
+  [[nodiscard]] bool below(std::string_view path);
   class Writes {
     Writes();
     ~Writes();

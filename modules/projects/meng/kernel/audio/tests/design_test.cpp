@@ -94,6 +94,8 @@ static UTest cases{"meng.audio.design", [] {
         expect(written.done && std::filesystem::exists(directory / "out" / "tock.wav")) << written.text;
         const Said outside = ask(session, R"({"op":"sound.render","subject":"sound","node":"src/sounds.ts#bank/tock","out":"../tock.wav"})");
         expect(!outside.done && outside.code == "invalid-argument") << outside.code << " " << outside.text;
+        const Said drive = ask(session, R"({"op":"sound.render","subject":"sound","node":"src/sounds.ts#bank/tock","out":"D:tock.wav"})");
+        expect(!drive.done && drive.code == "invalid-argument") << drive.code << " " << drive.text;
     };
 
     "hearing is no write: a sound another holds is still rendered"_test = [] {

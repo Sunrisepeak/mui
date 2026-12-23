@@ -86,7 +86,7 @@ void add_cue(Opened& opened, std::string_view cue) {
                                               agent::json_text(first), agent::json_text(std::format("      {},\n{}", cue, first))));
     expect(fatal(said.done)) << said.text;
 }
-// The values a write's answer says it changed, however many it was asked for.
+// The values a write's answer says it changed besides the one asked.
 std::size_t changed_values(const Said& said) {
     auto read = mlibs::json::Document::parse(said.data, "set");
     expect(fatal(read.has_value())) << said.data;
@@ -215,7 +215,7 @@ static UTest cases{"mstudio.project.content", [] {
         expect(fatal(at.label == "strikes"));
         const Said set = ask(opened, R"({"op":"film.set","subject":"film","node":"src/film.ts/cues/0","property":"gain","value":0.1})");
         expect(fatal(set.done)) << set.text;
-        expect(eq(changed_values(set), std::size_t{1})) << set.data;
+        expect(eq(changed_values(set), std::size_t{0})) << set.data;
         const auto after = levels(R"({"op":"film.listen","subject":"film","node":"src/film.ts"})");
         expect(fatal(eq(after.size(), whole.size())));
         // Its seconds: from where it begins to where it has rung out (its length and the room's tail).
@@ -234,6 +234,29 @@ static UTest cases{"mstudio.project.content", [] {
         for (std::size_t second = 0; second < begins; ++second) expect(eq(after[second], whole[second])) << "nothing before it: " << second;
     };
 
+    "a cue a function of the code makes: its `at` and `gain` changed in the call that made it alone, taken back to the byte"_test = [] {
+        const auto directory = copy_of("call");
+        Opened opened = open(directory);
+        const auto files = modules(directory);
+        const double strikes = span(opened, "src/film.ts/cues/1").start;
+        const Said moved = ask(opened, R"({"op":"film.set","subject":"film","node":"src/film.ts/cues/0","property":"at","value":0.75})");
+        expect(fatal(moved.done)) << moved.text;
+        expect(eq(changed_values(moved), std::size_t{0})) << moved.data;
+        const Said quieter = ask(opened, R"({"op":"film.set","subject":"film","node":"src/film.ts/cues/0","property":"gain","value":0.5})");
+        expect(fatal(quieter.done)) << quieter.text;
+        expect(eq(changed_values(quieter), std::size_t{0})) << quieter.data;
+        const std::string film = read(directory / "src/film.ts");
+        expect(film.contains(R"(heard("fall", "falls", 0.75, { gain: 0.5 }), heard("fall", "strikes", strikes, { gain: 0.36 }),)")) << film;
+        expect(film.contains("({ sound, at: begins(shot) + after, ...more })")) << film;
+        expect(eq(span(opened, "src/film.ts/cues/0").start, 0.75));
+        expect(eq(span(opened, "src/film.ts/cues/1").start, strikes));
+        for (int step = 0; step < 2; ++step) {
+            const Said back = ask(opened, R"({"op":"undo"})");
+            expect(fatal(back.done)) << back.text;
+        }
+        expect(modules(directory) == files);
+    };
+
     "a cue moved by the timeline's request changes its `at` in film.ts alone, the sound has it at its new sample, taken back"_test = [] {
         const auto directory = copy_of("cue");
         Opened opened = open(directory);
@@ -247,7 +270,7 @@ static UTest cases{"mstudio.project.content", [] {
         move.replace(move.find(hole), hole.size(), "20");
         const Said said = ask(opened, move);
         expect(fatal(said.done)) << said.text;
-        expect(eq(changed_values(said), std::size_t{1})) << said.data;
+        expect(eq(changed_values(said), std::size_t{0})) << said.data;
         const auto after = modules(directory);
         for (const auto& [path, text] : after) expect(path == "src/film.ts" ? text != files.at(path) : text == files.at(path)) << path;
         expect(eq(span(opened, "src/film.ts/cues/0").start, 20.0));

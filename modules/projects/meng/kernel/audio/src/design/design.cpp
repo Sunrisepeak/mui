@@ -354,7 +354,7 @@ std::string measured(std::span<const float> samples, std::int32_t rate) {
 
 std::expected<std::string, Unwritten> wav_below(const std::filesystem::path& directory, std::string_view out, std::span<const float> samples, std::int32_t rate) {
     const fs::path relative = mcpplibs::os::fs::from_utf8(out);
-    if (out.empty() || relative.is_absolute() || relative != relative.lexically_normal() || *relative.begin() == ".." || relative.extension() != ".wav")
+    if (!agent::documents::below(out) || relative.extension() != ".wav")
         return std::unexpected(Unwritten{openas::error_code::invalid_argument, "`out` is a .wav below the project's directory"});
     const fs::path target = directory / relative;
     std::error_code error;

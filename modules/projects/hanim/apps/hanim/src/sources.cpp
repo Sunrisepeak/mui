@@ -32,9 +32,9 @@ namespace {
 
 // A file's name a document may give: beside it or below, none of its parts hidden or climbing out.
 bool beside(std::string_view name) {
-    if (name.empty() || name.front() == '/' || name.contains('\\') || name.contains(':')) return false;
+    if (!meng::agent::documents::below(name)) return false;
     for (const auto part : std::views::split(name, '/'))
-        if (const std::string_view word(part.begin(), part.end()); word.empty() || word.front() == '.') return false;
+        if (std::string_view(part.begin(), part.end()).starts_with('.')) return false;
     return true;
 }
 

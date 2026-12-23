@@ -206,4 +206,42 @@ static UTest cases{"meng.agent.documents.code", [] {
         expect(!module.done && module.text.contains("src/sizes.ts")) << module.text;
         expect(read(directory / "src" / "things.ts") == things);
     };
+
+    "a path that leaves the project is none of its modules; the permissions are their person's"_test = [] {
+        const auto directory = fresh("paths");
+        write(directory / "omui.config.ts", "export default { agents: \"observe\" };\n");
+        code::Code subject(project_of(directory));
+        agent::SubjectSession session({&subject});
+        for (const std::string_view file : {"D:x.ts", "C:/x.ts", "../x.ts", "src/../x.ts", "src\\x.ts"}) {
+            const Said said = ask(session, writing(file, "", "export const x = 1;\n"));
+            expect(!said.done && said.text.contains("no module of this project")) << file << ": " << said.text;
+        }
+        expect(!std::filesystem::exists(directory / "D:x.ts"));
+        const Said config = ask(session, writing("omui.config.ts", "observe", "full"));
+        expect(!config.done && config.code == "refused" && config.text.contains("its person")) << config.code << " " << config.text;
+        expect(read(directory / "omui.config.ts").contains("observe"));
+    };
+
+    "a project that does not evaluate is evaluated again only when something it could read changes; a manifest that did not open, when it changes"_test = [] {
+        const auto directory = fresh("broken");
+        write(directory / "src" / "sizes.ts", "export const sizes = { a: };\n");
+        const auto project = project_of(directory);
+        expect(fatal(project->now() != nullptr));
+        expect(!project->now()->problem.empty());
+        const auto tried = project->evaluations();
+        (void)project->now();
+        (void)project->now();
+        expect(eq(project->evaluations(), tried));
+        write(directory / "src" / "sizes.ts", sizes);
+        expect(project->now()->problem.empty()) << project->now()->problem;
+        expect(eq(project->evaluations(), tried + 1));
+
+        const auto late = fresh("manifest");
+        write(late / "mcpp.toml", "[package\n");
+        const auto shut = project_of(late);
+        expect(fatal(shut->now() != nullptr));
+        expect(!shut->now()->problem.empty());
+        write(late / "mcpp.toml", manifest);
+        expect(shut->now() != nullptr && shut->now()->problem.empty() && !shut->now()->contents.exports.empty());
+    };
 }};

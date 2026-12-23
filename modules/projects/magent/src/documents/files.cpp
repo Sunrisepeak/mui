@@ -31,6 +31,13 @@ std::string list_of(const std::vector<std::string>& names) {
 
 std::uint64_t text_hash(std::string_view text) { return mlibs::hash::fnv1a(text); }
 
+bool below(std::string_view path) {
+    if (path.empty() || path.contains('\\') || path.contains(':')) return false;
+    for (const auto part : std::views::split(path, '/'))
+        if (const std::string_view word(part.begin(), part.end()); word.empty() || word == "." || word == "..") return false;
+    return true;
+}
+
 std::filesystem::path directory_of(std::filesystem::path given) {
     std::filesystem::path out = given.lexically_normal();
     if (!out.has_filename() && out.has_relative_path()) out = out.parent_path();  // `proj/` is `proj`
@@ -165,7 +172,7 @@ std::expected<void, std::string> Writes::settle(const std::filesystem::path& dir
 
 // ── a folder ──
 
-bool Folder::takes(std::string_view name) const { return !name.contains('/') && !name.contains('\\') && holds(name); }
+bool Folder::takes(std::string_view name) const { return below(name) && !name.contains('/') && holds(name); }
 
 std::vector<std::string> Folder::names() const {
     std::set<std::string> out;

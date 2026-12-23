@@ -11,6 +11,11 @@ export namespace meng::agent::documents {
 // A directory as one path names it whatever way it was given (`proj`, `proj/`, `proj/.`): what its files' parent is.
 [[nodiscard]] std::filesystem::path directory_of(std::filesystem::path given);
 
+// Whether a path given in a request names something inside the directory it is taken from: relative, its parts neither
+// empty, `.` nor `..`, and no `\` or `:` — a drive or a stream on Windows, refused on every system, so that a case on
+// any holds it.
+[[nodiscard]] bool below(std::string_view path);
+
 // Files written off the caller's thread, in order (a window's frame does not wait for its disk): each file's latest text
 // is what a reader gets, on disk yet or not. Destroyed, it waits for every write. A page has no thread: none is made
 // there.

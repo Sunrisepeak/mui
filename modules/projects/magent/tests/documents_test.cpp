@@ -295,6 +295,11 @@ UTest cases{"meng.agent.documents", [] {
         expect(files.apply(before).has_value() && files.hash() == hash);
     };
 
+    "a path given in a request names something inside the directory it is taken from, on every system"_test = [] {
+        expect(documents::below("src/a.ts") && documents::below("a.wav"));
+        for (const std::string_view path : {"", "D:x.ts", "C:/x", "/x", "../x", "a/../x", "a//b", "a/", ".", "a\\b"}) expect(!documents::below(path)) << path;
+    };
+
     "written behind: what waits is what a file is, to the folder too; a whole state alone removes; a version writes nothing"_test = [] {
         const auto directory = fresh("folder");
         std::filesystem::create_directories(directory / "below");

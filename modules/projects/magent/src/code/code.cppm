@@ -57,6 +57,8 @@ public:
     [[nodiscard]] const Now* now();
     // Counts each evaluation held: what was worked out on one is stale when it moved.
     [[nodiscard]] std::uint64_t revision() const noexcept { return revision_; }
+    // Counts each evaluation tried, held or not: one that failed is tried again only when something it could read changed.
+    [[nodiscard]] std::uint64_t evaluations() const noexcept { return evaluations_; }
 
     [[nodiscard]] const std::filesystem::path& directory() const noexcept { return directory_; }
     // The module at a path from the root ("src/film.ts"), written yet or not; none: no name of a module.
@@ -100,14 +102,19 @@ public:
 
 private:
     [[nodiscard]] std::uint64_t key_of(const mlibs::ts::Contents& contents) const;
+    // Of everything a failed evaluation could have read: the manifest, what the last one read, and every module below
+    // `src/` (one newly imported among them).
+    [[nodiscard]] std::uint64_t sources_key(const mlibs::ts::Contents& contents) const;
 
     std::filesystem::path directory_;
     std::vector<mlibs::ts::NamedModule> modules_;
     std::unique_ptr<Writes> writes_;
     std::optional<Now> now_;
-    std::uint64_t key_ = 0;  // of the files' texts as read; 0: to be read
-    bool looked_ = false;
-    std::uint64_t revision_ = 0;
+    std::uint64_t key_ = 0;       // of the files' texts as read; 0: to be read
+    std::uint64_t failed_ = 0;    // of what the last evaluation that failed could read; 0: none
+    std::uint64_t manifest_ = 0;  // of the manifest as opened; 0: not opened (or none)
+    bool shut_ = false;           // the manifest as it is does not open: what was held before it stays
+    std::uint64_t revision_ = 0, evaluations_ = 0;
     std::vector<Reader> readers_;
     Replaced replaced_;
 };
@@ -166,7 +173,8 @@ using Locate = std::function<std::expected<Written, std::string>(std::string_vie
 // A domain's changes of its nodes' values where code writes them: `<prefix>.set`, `.insert` (into the `list` of a
 // node), `.remove` and `.move` — where by `node` (and a `property`), or by an export (`file`) and a `pointer` — and
 // `<prefix>.edit`, several as one. Worked out, kept, told as the nodes they changed (the domain's own, `own`, and
-// others'), answered with what was done by pointer, the places changed (`also`) and the request that takes it back.
+// others'), answered with what was done by pointer, the values changed besides those asked (`also`) and the request
+// that takes it back.
 void edit(Project& project, std::string_view prefix, std::string_view own, const Request& request, Answer& answer, const Locate& locate);
 // The node and property such a request writes, for claims (an export and a pointer: as the domain reads them); and
 // those of every change of a `<prefix>.edit`, for its `places_of`.

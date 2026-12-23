@@ -119,6 +119,18 @@ std::string write_request(std::string_view file, std::string_view was, std::stri
 
 std::string read_request(std::string_view file) { return std::format(R"({{"op":"code.read","file":{}}})", json_text(file)); }
 
+// A value changed, as `also` says it.
+std::string word_of(const Changed& change) { return std::format("{} {} {}", change.subject, change.place.address, change.pointer); }
+
+// The project's permissions — what agents may do (D-148) — are its person's: no request writes them.
+bool persons_own(const fs::path& file) {
+    std::string name = os::fs::utf8(file.filename());
+    for (char& letter : name)
+        if (letter >= 'A' && letter <= 'Z') letter = static_cast<char>(letter - 'A' + 'a');
+    return name.starts_with("omui.config.");
+}
+std::string persons_reason(std::string_view path) { return std::format("{} holds what agents may do here (D-148): its person changes it, no request writes it", path); }
+
 // An export's address in the code's tree: a default export's own address is its module's.
 std::string tree_address(const mlibs::ts::Export& one) { return one.name == "default" ? one.address + "#default" : one.address; }
 
@@ -152,27 +164,53 @@ std::uint64_t Project::key_of(const mlibs::ts::Contents& contents) const {
     return hash.value() | 1;
 }
 
+std::uint64_t Project::sources_key(const mlibs::ts::Contents& contents) const {
+    std::set<fs::path> files(contents.files.begin(), contents.files.end());
+    std::error_code error;
+    for (fs::recursive_directory_iterator entry(directory_ / "src", error), end; !error && entry != end; entry.increment(error))
+        if (std::error_code other; entry->is_regular_file(other)) files.insert(entry->path());
+    for (const auto& [file, text] : unwritten()) files.insert(file);
+    mlibs::hash::Fnv1a hash;
+    hash.str(text(directory_ / "mcpp.toml").value_or(""));
+    for (const auto& file : files) hash.str(os::fs::generic_utf8(file)).str(text(file).value_or(""));
+    return hash.value() | 1;
+}
+
 const Project::Now* Project::now() {
     if (directory_.empty()) return nullptr;
-    if (!looked_) {
-        looked_ = true;
-        std::error_code error;
-        if (fs::is_regular_file(directory_ / "mcpp.toml", error)) {
-            auto made = mlibs::xdef::Made::open(directory_, modules_);
-            if (!made) now_.emplace(Now{.made = {}, .contents = {}, .problem = made.error()});
-            else if (!made->entries.empty()) now_.emplace(Now{.made = std::move(*made), .contents = {}, .problem = {}});
+    // The manifest, opened again when it changes: a project's entries are its words, and one that did not open is tried
+    // then.
+    const std::optional<std::string> manifest = text(directory_ / "mcpp.toml");
+    const std::uint64_t of = manifest ? mlibs::hash::fnv1a(*manifest) | 1 : 0;
+    if (of != manifest_) {
+        manifest_ = of, key_ = 0, failed_ = 0, shut_ = false;
+        if (!manifest) {
+            now_.reset();
+        } else if (auto made = mlibs::xdef::Made::open(directory_, modules_); !made) {
+            if (!now_) now_.emplace();
+            now_->problem = made.error();
+            shut_ = true;
+        } else if (made->entries.empty()) {
+            now_.reset();
+        } else {
+            if (!now_) now_.emplace();
+            now_->made = std::move(*made);
+            now_->problem.clear();
         }
     }
-    if (!now_ || now_->made.entries.empty()) return now_ ? &*now_ : nullptr;
+    if (!now_ || shut_ || now_->made.entries.empty()) return now_ ? &*now_ : nullptr;
     if (key_ == 0 || key_ != key_of(now_->contents)) {
+        // As it failed last: nothing it could read has changed since.
+        if (failed_ != 0 && sources_key(now_->contents) == failed_) return &*now_;
+        ++evaluations_;
         if (auto read = now_->made.contents(unwritten())) {
-            key_ = key_of(*read);
+            key_ = key_of(*read), failed_ = 0;
             now_->contents = std::move(*read);
             now_->problem.clear();
             ++revision_;
         } else {
             now_->problem = read.error();
-            key_ = 0;
+            key_ = 0, failed_ = sources_key(now_->contents);
         }
     }
     return &*now_;
@@ -181,9 +219,7 @@ const Project::Now* Project::now() {
 std::optional<fs::path> Project::module_file(std::string_view path) const {
     const fs::path relative = os::fs::from_utf8(path);
     const std::string extension = os::fs::generic_utf8(relative.extension());
-    if (path.empty() || relative.is_absolute() || relative != relative.lexically_normal() || path.contains('\\') ||
-        (extension != ".ts" && extension != ".js" && extension != ".json"))
-        return std::nullopt;
+    if (!below(path) || (extension != ".ts" && extension != ".js" && extension != ".json")) return std::nullopt;
     for (const auto& part : relative)
         if (const std::string word = os::fs::generic_utf8(part); word.empty() || word.front() == '.') return std::nullopt;
     return directory_ / relative;
@@ -232,7 +268,7 @@ void Project::carry(std::span<const mlibs::ts::NamedModule> modules) {
     for (const auto& module : modules) {
         if (std::ranges::contains(modules_, module.name, &mlibs::ts::NamedModule::name)) continue;
         modules_.push_back(module);
-        looked_ = false, key_ = 0;  // opened again with it
+        manifest_ = 0;  // opened again with it
         now_.reset();
     }
 }
@@ -269,6 +305,8 @@ std::expected<mlibs::ts::Contents, std::string> Project::with(const std::map<fs:
 std::expected<void, std::string> Project::keep(const std::map<fs::path, std::optional<std::string>>& texts, mlibs::ts::Contents contents) {
     if (writes_)
         if (auto settled = writes_->settle(directory_); !settled) return std::unexpected(settled.error());
+    for (const auto& [file, text] : texts)
+        if (persons_own(file)) return std::unexpected(persons_reason(module_path(file)));
     for (const auto& [file, text] : texts) {
         if (!text) {
             if (writes_) writes_->write(file, std::nullopt);
@@ -336,8 +374,7 @@ std::vector<std::string> tell(Answer& answer, std::string_view own, std::span<co
     std::vector<std::string> also;
     std::set<std::string> said, listed;
     for (const Changed& change : changes) {
-        std::string word = std::format("{} {} {}", change.subject, change.place.address, change.pointer);
-        if (listed.insert(word).second) also.push_back(std::move(word));
+        if (std::string word = word_of(change); listed.insert(word).second) also.push_back(std::move(word));
         if (!said.insert(change.subject + " " + change.place.address + " " + change.place.property + " " + change.kind).second) continue;
         if (change.subject == own) answer.changed(change.place.address, change.place.property, change.kind);
         else answer.changed_in(change.subject, change.place.address, change.place.property, change.kind);
@@ -514,6 +551,7 @@ void edit(Project& project, std::string_view prefix, std::string_view own, const
     // Each item put in, taken out or moved, told as that node: a list's change is not read back from its values.
     std::vector<Changed> marks;
     std::vector<std::pair<std::string, std::string>> lists;  // the export and list pointer each was done in
+    std::vector<std::pair<std::string, std::string>> asked_at;  // the export and pointer each was asked of
     const auto done = [&](const mlibs::json::Node& asked, std::string_view op) -> bool {
         const mlibs::ts::Contents before = changing.contents();
         auto made = one_change(changing, prefix, asked, op, locate);
@@ -521,6 +559,7 @@ void edit(Project& project, std::string_view prefix, std::string_view own, const
             wrong(made.error());
             return false;
         }
+        asked_at.emplace_back(made->change.address, made->change.pointer);
         if (const std::string_view verb = op.substr(prefix.size() + 1); verb != "set") {
             const std::string list = made->change.pointer.substr(0, made->change.pointer.rfind('/'));
             // The node: after an insert, where it went; before a removal or a move, where it was.
@@ -553,8 +592,17 @@ void edit(Project& project, std::string_view prefix, std::string_view own, const
                std::ranges::any_of(lists, [&](const auto& one) { return one.first == change.export_address && change.pointer.starts_with(one.second); });
     });
     changes->insert(changes->begin(), marks.begin(), marks.end());
+    tell(answer, own, *changes);
+    std::erase_if(*changes, [&](const Changed& change) {
+        return change.subject == own && std::ranges::any_of(asked_at, [&](const auto& one) {
+                   return one.first == change.export_address && (change.pointer == one.second || change.pointer.starts_with(one.second + "/"));
+               });
+    });
     std::string also;
-    for (const std::string& word : tell(answer, own, *changes)) also += std::format("{}{}", also.empty() ? "" : ",", json_text(word));
+    std::set<std::string> listed;
+    for (const Changed& change : *changes)
+        if (const std::string word = word_of(change); listed.insert(word).second)
+            also += std::format("{}{}", also.empty() ? "" : ",", json_text(word));
     answer.undo(undo);
     answer.data(std::format(R"({{"changes":[{}],"also":[{}]}})", said, also));
     answer.result();
@@ -620,6 +668,7 @@ std::expected<Code::Worked, Code::Refused> Code::work(const Request& request) {
         if (!file)
             return std::unexpected(Refused{openas::error_code::invalid_argument,
                                            std::format("`{}` is no module of this project: a .ts, .js or .json file below it, by its path from the root (`src/film.ts`)", name)});
+        if (persons_own(*file)) return std::unexpected(Refused{openas::error_code::refused, persons_reason(name), name});
         const auto staged = out.texts.find(*file);
         const std::optional<std::string> current = staged != out.texts.end() ? staged->second : project_->text(*file);
         if (was ? *was == now : current && *current == now) return std::unexpected(Refused{openas::error_code::invalid_argument, std::format("{}: `now` is `was`, nothing to change", name), name});

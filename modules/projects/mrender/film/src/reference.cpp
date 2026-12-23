@@ -60,14 +60,13 @@ public:
     void halo(const Halo& halo) override {
         const int left = std::max(0, static_cast<int>(halo.at.x - halo.reach)), right = std::min(width_, static_cast<int>(halo.at.x + halo.reach) + 1);
         const int top = std::max(0, static_cast<int>(halo.at.y - halo.reach)), bottom = std::min(height_, static_cast<int>(halo.at.y + halo.reach) + 1);
-        const float pale = 0.2126f * halo.colour.x + 0.7152f * halo.colour.y + 0.0722f * halo.colour.z;
-        const Vec3 colour = halo.colour * 0.75f + Vec3{pale, pale, pale} * 0.25f;
+        const Vec3 colour = in_air(halo);
         over_rows(top, bottom, [&](int y) {
             Vec3* row = light(y);
             for (int x = left; x < right; ++x) {
                 const float across = static_cast<float>(x) + 0.5f - halo.at.x, down = static_cast<float>(y) + 0.5f - halo.at.y;
                 const float near = 1 - std::sqrt(across * across + down * down) / halo.reach;
-                if (near > 0) row[x] = row[x] + colour * (halo.share * near * near * near * near);
+                if (near > 0) row[x] = row[x] + colour * (near * near * near * near);
             }
         });
     }
@@ -116,7 +115,7 @@ public:
         return {};
     }
 
-    Done develop(const Develop& how) override {
+    Done develop(const Develop& how, mlibs::rhi::Texture) override {
         std::vector<Vec3>& light = kept_ ? sum_ : targets_.light;
         if (how.vignette > 0)
             over_rows(0, height_, [&](int y) {

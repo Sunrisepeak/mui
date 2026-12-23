@@ -8,6 +8,10 @@ import :passes;
 namespace mrender::film {
 
 Film::Film() : passes_(reference()) {}
+Film::Film(std::unique_ptr<Passes> passes) noexcept : passes_(std::move(passes)) {}
+std::expected<Film, std::string> Film::on(mlibs::rhi::Device& device, const Settings& settings) {
+    return on_device(device, settings).transform([](std::unique_ptr<Passes> passes) { return Film(std::move(passes)); });
+}
 Film::Film(Film&& other) noexcept = default;
 Film& Film::operator=(Film&& other) noexcept = default;
 Film::~Film() = default;
@@ -36,12 +40,12 @@ Done Film::expose(const Instant& instant, float weight) {
     return {};
 }
 
-Done Film::develop(const Develop& how) {
+Done Film::develop(const Develop& how, mlibs::rhi::Texture onto) {
     if (exposed_ == 0) return std::unexpected(std::string("nothing was exposed: `expose` an instant first"));
     if (exposed_ > 1 || weight_ != 1)
         if (auto kept = passes_->keep(weight_); !kept) return kept;
     exposed_ = 0;
-    return passes_->develop(how);
+    return passes_->develop(how, onto);
 }
 
 Done Film::copy(raster::Surface& picture) { return passes_->copy(picture); }

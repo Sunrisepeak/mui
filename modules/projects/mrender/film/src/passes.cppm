@@ -20,8 +20,9 @@ public:
     virtual Done plane(const Plane& plane, std::span<const Lamp> lamps) = 0;
     // The instant's light added to what is kept, `weight` of it.
     virtual Done keep(float weight) = 0;
-    // What is kept — the instant itself, where nothing was — shown as a display shows it.
-    virtual Done develop(const Develop& how) = 0;
+    // What is kept — the instant itself, where nothing was — shown as a display shows it; a device's onto `onto` where it
+    // is given.
+    virtual Done develop(const Develop& how, mlibs::rhi::Texture onto) = 0;
     virtual Done copy(raster::Surface& picture) = 0;
     [[nodiscard]] virtual mlibs::rhi::Texture texture() const noexcept { return {}; }
     [[nodiscard]] virtual const mesh::Targets* targets() const noexcept { return nullptr; }
@@ -48,5 +49,12 @@ private:
 };
 
 [[nodiscard]] std::unique_ptr<Passes> reference();
+[[nodiscard]] std::expected<std::unique_ptr<Passes>, std::string> on_device(mlibs::rhi::Device& device, const Settings& settings);
+
+// What the air shows of a halo's lamp at its middle: what has gone through air is paler than its lamp.
+[[nodiscard]] inline Vec3 in_air(const Halo& halo) noexcept {
+    const float pale = 0.2126f * halo.colour.x + 0.7152f * halo.colour.y + 0.0722f * halo.colour.z;
+    return (halo.colour * 0.75f + Vec3{pale, pale, pale} * 0.25f) * halo.share;
+}
 
 }  // namespace mrender::film

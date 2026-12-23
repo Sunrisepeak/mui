@@ -25,6 +25,8 @@ class Film {
 public:
     // On the CPU: the reference, the same bytes on every machine.
     Film();
+    // The same on a device, which outlives it: the reference's picture within the bounds the passes' suites hold them to.
+    [[nodiscard]] static std::expected<Film, std::string> on(mlibs::rhi::Device& device, const Settings& settings = {});
     Film(Film&& other) noexcept;
     Film& operator=(Film&& other) noexcept;
     ~Film();
@@ -33,8 +35,9 @@ public:
     [[nodiscard]] Done begin(int width, int height);
     // An instant's light added, `weight` of it (the instants' weights are 1 together).
     [[nodiscard]] Done expose(const Instant& instant, float weight = 1);
-    // What was exposed, as a display shows it.
-    [[nodiscard]] Done develop(const Develop& how = {});
+    // What was exposed, as a display shows it. On a device: onto `onto` where one is given — an rgba8 colour target of the
+    // picture's size —, else onto a texture of the film's own.
+    [[nodiscard]] Done develop(const Develop& how = {}, mlibs::rhi::Texture onto = {});
 
     // The picture developed: copied out (rgba8), or where it is on the device it was made on (none: the reference's) until
     // the next `begin`.
@@ -45,6 +48,7 @@ public:
     [[nodiscard]] const Told& last() const noexcept;
 
 private:
+    explicit Film(std::unique_ptr<Passes> passes) noexcept;
     std::unique_ptr<Passes> passes_;
     std::uint32_t           exposed_ = 0;
     float                   weight_ = 1;  // the last instant's: it is kept once another follows

@@ -88,6 +88,16 @@ struct Develop {
     std::uint64_t frame = 0;
     mesh::Tone    tone;
 };
+// How a device keeps a light from a surface and shows a smooth one the others: by rays through the scene as the reference
+// does (`mrender.mesh.gpu`), or by what each light sees, drawn first — for a frame in a few milliseconds, and for a device
+// whose shaders read no buffers (WebGL2) — and then no reflections.
+struct Settings {
+    bool          rays = true;
+    std::uint32_t sun_map = 2048;     // the sun's picture, pixels a side, over `sun_distance` about the eye
+    float         sun_distance = 40;
+    std::uint32_t lamp_map = 512;     // a side of each of a lamp's six
+    std::uint32_t lamps = 4;          // the first so many lamps have one; the others shine through things
+};
 // What a picture took.
 struct Told {
     std::uint32_t         instants = 0;

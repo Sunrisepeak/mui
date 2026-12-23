@@ -160,6 +160,12 @@ std::vector<Problem> check_modules(const Workspace& workspace);    // imports, m
 std::vector<Problem> check_data(const Workspace& workspace, std::span<const std::pair<std::string, std::string>> owed);
 std::vector<Problem> check_docs(const Workspace& workspace);  // docs-code (lint_docs.cpp)
 std::vector<Problem> check_shape(const Workspace& workspace);  // readme, root-shape, links (lint_shape.cpp)
+// `repeated` (lint_repeated.cpp, D-431): where a run is as it should be, and who owns what one does.
+struct Repeats {
+    std::vector<std::pair<std::string, std::string>> except;  // two path prefixes between which a run stays (the table's)
+    std::function<std::string(std::string_view)> owner;       // the owners' row a run's text answers to (empty: none)
+};
+std::vector<Problem> check_repeated(const std::filesystem::path& root, const Repeats& repeats);
 // The packages still owing their agent surface, each with what brings it, as paths of this tree.
 std::vector<std::pair<std::string, std::string>> repository_owed(const Workspace& workspace);
 

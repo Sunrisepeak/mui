@@ -52,6 +52,7 @@ constexpr Rule all_rules[]{
     {"split", "no path climbs from a file out of its repository, but into a repository beside it, and none names a place its repository's export moves: each is exported alone"},
     {"determinism", "deterministic members call no libm transcendental"},
     {"owner", "each capability has one owner (tools/lint/capabilities.owners.xdef.json)"},
+    {"repeated", "no 100 words of implementation alike in two files, word for word (D-431; known ones said, not counted)"},
     {"toml", "every manifest is TOML (a child dependency's key beside its parent is quoted)"},
     {"members", "every listed member has an mcpp.toml, and every mcpp.toml is listed"},
     {"manifest", "namespaced dependencies are dotted keys of [dependencies], never tables of their own"},
@@ -625,18 +626,20 @@ fs::path owners_file(const fs::path& root) { return root / "tools" / "lint" / "c
 // The owners' paths in this tree. `<repository>:<path>` is a path of that repository (design 2026-12-17 §5.1), found
 // here through the system's table or a repository's own root; one of a repository this tree does not hold is left out,
 // and a capability whose `within` names only such paths looks nowhere here. A path without a repository is the tree's.
+std::optional<std::string> local_path(const std::string& entry, const Workspace& workspace) {
+    const auto colon = entry.find(':');
+    if (colon == std::string::npos || entry.substr(0, colon).contains('/')) return entry;
+    std::string_view rest = std::string_view(entry).substr(colon + 1);
+    const bool directory = rest.ends_with('/');
+    if (directory) rest.remove_suffix(1);
+    const auto here = workspace.here(entry.substr(0, colon), rest);
+    if (!here) return std::nullopt;
+    if (*here == ".") return std::string();  // the tree's root: every path
+    return directory ? *here + "/" : *here;
+}
+
 std::vector<Capability> localised(std::vector<Capability> owners, const Workspace& workspace) {
-    const auto local = [&](const std::string& entry) -> std::optional<std::string> {
-        const auto colon = entry.find(':');
-        if (colon == std::string::npos || entry.substr(0, colon).contains('/')) return entry;
-        std::string_view rest = std::string_view(entry).substr(colon + 1);
-        const bool directory = rest.ends_with('/');
-        if (directory) rest.remove_suffix(1);
-        const auto here = workspace.here(entry.substr(0, colon), rest);
-        if (!here) return std::nullopt;
-        if (*here == ".") return std::string();  // the tree's root: every path
-        return directory ? *here + "/" : *here;
-    };
+    const auto local = [&](const std::string& entry) { return local_path(entry, workspace); };
     std::vector<Capability> out;
     for (auto& capability : owners) {
         std::vector<std::string> mine, within;
@@ -653,6 +656,31 @@ std::vector<Capability> localised(std::vector<Capability> owners, const Workspac
         capability.known = std::move(known);
         out.push_back(std::move(capability));
     }
+    return out;
+}
+
+// What `repeated` reads of the owners' table: its `repeated.except` pairs, and its rows' signatures, by which a run
+// is named its owner.
+Repeats repeats_of(const fs::path& file, std::vector<Capability> owners, const Workspace& workspace) {
+    Repeats out;
+    if (const auto text = read_text(file)) {
+        const auto data = json::parse(*text, nullptr, false);
+        if (!data.is_discarded() && data.contains("repeated"))
+            for (const auto& row : data["repeated"].value("except", json::array())) {
+                const auto first = local_path(row["between"].at(0).get<std::string>(), workspace);
+                const auto second = local_path(row["between"].at(1).get<std::string>(), workspace);
+                if (first && second) out.except.emplace_back(*first, *second);
+            }
+    }
+    out.owner = [owners = std::move(owners)](std::string_view text) {
+        const std::string code = strip_comments(text), literals = strip_comments(text, true);
+        for (const Capability& capability : owners) {
+            const std::string& read = capability.strings ? literals : code;
+            if (std::ranges::all_of(capability.expressions, [&](const std::regex& expression) { return search(read, expression); }))
+                return std::format("{} is {}'s: use {}", capability.name, capability.owner, capability.use);
+        }
+        return std::string();
+    };
     return out;
 }
 
@@ -770,6 +798,9 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
     if (only.empty() || std::ranges::any_of(only, [](const std::string& rule) { return std::ranges::contains(source_rules, rule); }))
         std::ranges::move(check_sources(root, owners, deterministic_members(workspace), systems_own), std::back_inserter(problems));
     lap("sources");
+    if (only.empty() || std::ranges::contains(only, std::string("repeated")))
+        std::ranges::move(check_repeated(root, repeats_of(owners_file(root), owners, workspace)), std::back_inserter(problems));
+    lap("repeated");
     if (fs::exists(root / ".agents/docs/evaluation/lead.features.xdef.json"))
         for (auto& [where, what] : lead::problems(root)) problems.push_back({"lead", std::move(where), std::move(what)});
     lap("lead");
@@ -943,7 +974,12 @@ void plant(const fs::path& root, const Planted& planted, const fs::path& owners_
 }  // namespace
 
 int self_test(const fs::path& repository, const fs::path& scratch, std::ostream& out) {
+    // repeated: one body of over a hundred words, standing in two files.
+    std::string twice = "module x;\nint total(int first) {\n    int sum = first;\n";
+    for (int step = 0; step < 20; ++step) twice += std::format("    sum += first * {};\n", step);
+    twice += "    return sum;\n}\n";
     std::vector<Planted> cases{
+        {.rule = "repeated", .path = "modules/ui/core/src/one.cpp", .text = twice, .files = {{"modules/gfx/hanim/src/other.cpp", twice}}},
         {"macros", "modules/base/hanim/core/src/bad.cpp", "module x;\n#define BAD 1\n"},
         {"headers", "modules/ui/core/src/util.h", "int f();\n"},
         {"naming", "modules/ui/core/src/a.cpp", "namespace mui { }\n"},

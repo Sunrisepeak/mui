@@ -1,5 +1,14 @@
 {
   "doc": "Each capability's one owner (convergence plan §5.3 ①): lint `owner` refuses its signature anywhere else — the owner implements it, everyone else imports it. A capability gains a row here when it gains an owner. owner     the package that has it, and `use`: what to call instead paths     the owner's files, each `<repository>:<path>` (a path of that repository; design 2026-12-17 §5.1) (its sources and tests), where the signature belongs allow     others that keep their own, each with why; with `until`, a known duplicate: said and not counted until the change it names removes it pattern   a regular expression a line of a re-implementation matches, or together  expressions that all match within `window` lines (a shape) within    where the rule looks (every source when absent) skip      path parts the rule does not look in (tests, generated code) marker    a line carrying it is allowed (its reason written beside it); `OWNER-OK:` is every capability's strings   the signature is in literals (a protocol's constant, a format's keys): the rule reads the code with only its comments removed sample    a violation the lint's self-test plants and must catch",
+  "repeated": {
+    "doc": "lint `repeated` (D-431): two files may not hold 100 words of implementation alike; `except` names two path prefixes between which they stay, each with why.",
+    "except": [
+      {
+        "between": ["spec/src/", "mlibs:modules/base/geom/src/"],
+        "why": "the specification depends on the standard library alone: its geometry is its own (D-432)"
+      }
+    ]
+  },
   "capability": [
     {
       "name": "fnv1a",

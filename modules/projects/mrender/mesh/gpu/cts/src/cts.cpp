@@ -342,6 +342,53 @@ struct Listed {
 using Cases = std::vector<Listed>;
 void add(Cases& suite, std::string id, std::function<void(Rig&)> body, std::vector<std::string> needs = {}) { suite.push_back({std::move(id), std::move(body), std::move(needs)}); }
 
+// The yard by rays: the reference's traced shadows and reflections, and the device's through the same trees
+// (`Pass::cast`), with no maps.
+std::optional<Drawn> traced_both(rhi::Device& device, const Yard& yard, const mesh::Options& options) {
+    Drawn out;
+    scene::Extracted seen;
+    scene::extract(yard.world, yard.view(), seen);
+    out.reference.resize(static_cast<int>(width), static_cast<int>(height));
+    mesh::Pass reference;
+    reference.draw(yard.world, seen, yard.view(), {yard.meshes, yard.materials, yard.trees}, out.reference, as_device(options));
+    auto pass = mesh::gpu::Pass::make(device, false, false, options.samples);
+    if (!(expect(pass.has_value()) << (pass ? "" : pass.error().message))) return std::nullopt;
+    const auto loaded = pass->load(yard.meshes);
+    if (!(expect(loaded.has_value()) << (loaded ? "" : loaded.error().message))) return std::nullopt;
+    for (std::uint32_t which = 0; which < yard.meshes.size(); ++which) {
+        const auto cast = pass->cast(which, yard.grown[which], *yard.meshes[which]);
+        if (!(expect(cast.has_value()) << (cast ? "" : cast.error().message))) return std::nullopt;
+    }
+    rhi::CommandList list;
+    auto pixels = finished(device, *pass, list, yard.world, seen, yard.view(), yard.materials, options);
+    if (!pixels) return std::nullopt;
+    out.stats = pass->last();
+    out.device = std::move(*pixels);
+    return out;
+}
+// How far apart two pictures' light is where noise is compared: the means of blocks of 8 × 8, the furthest block and
+// the blocks further than 2 levels.
+struct Blocks8 {
+    double      worst = 0;
+    std::size_t off = 0, compared = 0;
+};
+Blocks8 blocks_apart(const mesh::Targets& reference, std::span<const std::byte> device) {
+    Blocks8 all;
+    for (std::uint32_t top = 0; top + 8 <= height; top += 8)
+        for (std::uint32_t left = 0; left + 8 <= width; left += 8) {
+            double one = 0, other = 0;
+            for (std::uint32_t y = top; y < top + 8; ++y)
+                for (std::uint32_t x = left; x < left + 8; ++x)
+                    for (std::size_t channel = 0; channel < 3; ++channel) {
+                        const std::size_t at = (static_cast<std::size_t>(y) * width + x) * 4 + channel;
+                        one += reference.colour[at], other += std::to_integer<int>(device[at]);
+                    }
+            const double apart_by = std::abs(one - other) / 192;
+            all.worst = std::max(all.worst, apart_by), all.off += apart_by > 2, ++all.compared;
+        }
+    return all;
+}
+
 Cases suite_of() {
     Cases suite;
     // the yard on the device is the reference's yard: every draw drawn, and the picture within a few levels at all but the pixels of an edge
@@ -1324,6 +1371,53 @@ Cases suite_of() {
         expect(gt(kept.shadow_clusters_outside, 0u) && lt(kept.shadow_triangles, whole.shadow_triangles)) << "a face of a lamp's six sees a sixth of what is around it";
         static_cast<void>(device->wait_idle());
         device->destroy(colour), device->destroy(depth), device->destroy(shadows.map), device->destroy(shadows.depth), device->destroy(shadows.lamps_map), device->destroy(shadows.lamps_depth);
+    });
+    // the yard's shadows by rays on the device are the reference's: a sun's, a lamp's, a spot's — points, and balls of light
+    add(suite, "mesh.rays.shadows", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        for (const float radius : {0.0f, 0.35f}) {
+            Yard yard;
+            for (const std::uint32_t light : {2u, 3u}) {
+                auto sized = *yard.world.find_light(light);
+                sized.radius = radius;
+                expect(yard.world.set(sized).has_value());
+            }
+            const auto drawn = traced_both(*device, yard, {.shadows = true});
+            if (!drawn) return;
+            if (drawn->stats.untraced) {
+                std::println("the device's shaders walk no trees: the maps draw its shadows");
+                return;
+            }
+            keep(drawn->device, radius > 0 ? "rays-shadows-balls" : "rays-shadows");
+            expect(eq(drawn->stats.traced, 4u)) << "the floor, the box, the ball, the post";
+            const Apart all = apart(drawn->reference, drawn->device, false, 6);
+            const Blocks8 blocks = blocks_apart(drawn->reference, drawn->device);
+            std::println("shadows by rays, lamps of radius {}: {} of {} pixels further than 6 levels ({:.3f}%), mean {:.3f}, worst {}; blocks of 8 further than 2 levels {}, the furthest {:.2f}", radius, all.off,
+                         all.compared, 100.0 * static_cast<double>(all.off) / static_cast<double>(all.compared), all.mean, all.worst, blocks.off, blocks.worst);
+            expect(lt(static_cast<double>(all.off), 0.002 * static_cast<double>(all.compared)));
+            expect(lt(all.mean, 0.15));
+        }
+    });
+    // what smooth surfaces show of the rest, by rays: the quay at night, wet
+    add(suite, "mesh.rays.reflections", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        const Yard yard(Yard::AtNight{});
+        const auto drawn = traced_both(*device, yard, {.shadows = true, .reflection_rays = 2});
+        const auto without = traced_both(*device, yard, {.shadows = true});
+        if (!drawn || !without) return;
+        if (drawn->stats.untraced) {
+            std::println("the device's shaders walk no trees: nothing is mirrored");
+            return;
+        }
+        keep(drawn->device, "rays-reflections");
+        const Apart all = apart(drawn->reference, drawn->device, false, 6);
+        const Blocks8 blocks = blocks_apart(drawn->reference, drawn->device);
+        const Apart shown = apart(drawn->device, without->device, 6);
+        std::println("reflections by rays: {} of {} pixels further than 6 levels ({:.3f}%), mean {:.3f}, worst {}; blocks of 8 further than 2 levels {} of {}, the furthest {:.2f}; {} pixels other than without them", all.off,
+                     all.compared, 100.0 * static_cast<double>(all.off) / static_cast<double>(all.compared), all.mean, all.worst, blocks.off, blocks.compared, blocks.worst, shown.off);
+        expect(gt(shown.off, std::size_t{200})) << "something is mirrored";
+        expect(lt(static_cast<double>(all.off), 0.005 * static_cast<double>(all.compared)));
+        expect(lt(static_cast<double>(blocks.off), 0.005 * static_cast<double>(blocks.compared)));
     });
     // the harbour at night on the device is the reference's: lamps' and a spot's shadows by maps for its traced ones, the wet quay, fog, the lamps' glow
     add(suite, "mesh.harbour", [](Rig& rig) {

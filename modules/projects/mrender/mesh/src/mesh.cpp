@@ -367,7 +367,7 @@ struct Raster {
 
     // Where a ray from `place` on the surface starts: off the face onto the smooth surface it is drawn for, and a
     // little off that, or it meets the surface it left.
-    [[nodiscard]] Vec3 leaving(Vec3 place, Vec3 normal) const noexcept { return place + rounded + normal * 2e-3f; }
+    [[nodiscard]] Vec3 leaving(Vec3 place, Vec3 normal) const noexcept { return place + rounded + normal * ray_lift; }
 
     // Whether anything is between `from` and a light `reach` away along `toward` (of length 1). The ray is taken
     // into each mesh's own space as it is — not made of length 1 again — so a distance along it is the world's.
@@ -427,19 +427,17 @@ struct Raster {
             const float far = math::length(to);
             return !(far > 0 && hidden_from(lifted, to * (1.0f / far), far));
         };
-        if (!closely || lamp.radius * 32 <= apart) return seen_at(draw) ? 1.0f : 0.0f;
+        if (!closely || lamp.radius * ball_rays.small <= apart) return seen_at(draw) ? 1.0f : 0.0f;
         // Four places on the square's edge (the disc's rim), turned by the pixel's draw.
-        const float along_side = 0.95f * (2 * draw.x - 1);
-        const std::array<Vec2, 4> rim{Vec2{0.975f, 0.5f + along_side / 2}, Vec2{0.5f - along_side / 2, 0.975f}, Vec2{0.025f, 0.5f - along_side / 2}, Vec2{0.5f + along_side / 2, 0.025f}};
+        const float along_side = ball_rays.span * (2 * draw.x - 1), near = ball_rays.near, far = ball_rays.far;
+        const std::array<Vec2, 4> rim{Vec2{far, 0.5f + along_side / 2}, Vec2{0.5f - along_side / 2, far}, Vec2{near, 0.5f - along_side / 2}, Vec2{0.5f + along_side / 2, near}};
         int round = 0;
         for (const Vec2 at : rim) round += seen_at(at);
         if (round == 0 || round == 4) return round == 0 ? 0.0f : 1.0f;
-        // Sixteen places of the square, in sixteenths, turned about its sides by the pixel's draw: one in each sixteenth
-        // of either way (the first points of Sobol's sequence).
-        static constexpr std::array<std::array<int, 2>, 16> places{{{0, 0}, {8, 8}, {4, 12}, {12, 4}, {2, 10}, {10, 2}, {6, 6}, {14, 14}, {1, 15}, {9, 7}, {5, 3}, {13, 11}, {3, 5}, {11, 13}, {7, 9}, {15, 1}}};
+        // The sixteen places, turned about the square's sides by the pixel's draw.
         int seen = 0;
-        for (const auto& [across, up] : places) seen += seen_at({part(draw.x + static_cast<float>(across) / 16), part(draw.y + static_cast<float>(up) / 16)});
-        return static_cast<float>(seen) / static_cast<float>(places.size());
+        for (const auto& [across, up] : ball_rays.places) seen += seen_at({part(draw.x + static_cast<float>(across) / 16), part(draw.y + static_cast<float>(up) / 16)});
+        return static_cast<float>(seen) / static_cast<float>(ball_rays.places.size());
     }
 
     // `light`, and what the lamps send a matt surface beside it, each unless something is between.
@@ -523,7 +521,7 @@ struct Raster {
         if (options.reflection_rays == 0 || casters.empty() || material.roughness > options.reflection_rough) return {0, 0, 0};
         const float seen = math::dot(normal, toward_eye);
         if (!(seen > 0)) return {0, 0, 0};
-        math::SplitMix64 random{math::mix64(math::mix64(options.occlusion_seed ^ 0x6d6972726f72u) + at_pixel)};
+        math::SplitMix64 random{math::mix64(math::mix64(options.occlusion_seed ^ reflection_stream) + at_pixel)};
         const Vec3  aside = math::normalized(math::cross(std::abs(normal.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}, normal)), other = math::cross(normal, aside), lifted = leaving(place, normal);
         const float rough = std::clamp(material.roughness, 0.0f, 1.0f), spread = std::max(rough * rough, 1e-4f);
         const Vec3  eye_here{math::dot(toward_eye, aside), math::dot(toward_eye, other), seen};

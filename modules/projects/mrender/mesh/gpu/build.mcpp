@@ -1,7 +1,15 @@
-// The pass's shader (shaders/mesh.slang) becomes the partition mrender.mesh.gpu:mesh_shaders, for the formats
-// this build's target takes.
+// The pass's shaders become partitions of mrender.mesh.gpu (shaders/mesh.slang: `:mesh_shaders`), for the formats
+// this build's target takes. The pass with rays (rays/) reads storage buffers, which GLSL ES has none of: on the
+// web it is WGSL alone.
 import std;
 import mcpp;
 import mlibs.shader.rules;
 
-int main() { return mlibs::shader::rules::shaders({.module = "mrender.mesh.gpu", .ns = "mrender::mesh::gpu::shaders"}) ? 0 : 1; }
+int main() {
+    namespace rules = mlibs::shader::rules;
+    const bool web = std::string_view(mcpp::target()).contains("emscripten");
+    return rules::shaders({.module = "mrender.mesh.gpu", .ns = "mrender::mesh::gpu::shaders"}) &&
+                   rules::shaders({.module = "mrender.mesh.gpu", .ns = "mrender::mesh::gpu::shaders", .shaders = "rays", .formats = web ? "wgsl" : ""})
+               ? 0
+               : 1;
+}

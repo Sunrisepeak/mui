@@ -435,6 +435,22 @@ void in_parallel(std::size_t count, unsigned workers, const Work& work) {
     share_among(count, workers, [](const void* with, std::size_t index) { (*static_cast<const Work*>(with))(index); }, std::addressof(work));
 }
 
+// How what gets past is asked by rays, on every path (the reference; a device's `gpu::Pass::cast`, which hands these
+// to its shader). A ball of light (`scene::Light::radius`) is asked at places of the square that maps onto the disc it
+// shows a place, turned by the pixel's draw: one seen small — its radius under a `small`th of how far it is — at one,
+// all or none as a point is; a larger one first at four near its rim, on the sides `near` and `far` across the square,
+// turned over `span` of a side, and where they disagree at the sixteen places.
+struct BallRays {
+    float small = 32;
+    float near = 0.025f, far = 0.975f, span = 0.95f;
+    // The first sixteen points of Sobol's sequence, in sixteenths: one in each sixteenth of either way.
+    std::array<std::array<std::uint8_t, 2>, 16> places{{{0, 0}, {8, 8}, {4, 12}, {12, 4}, {2, 10}, {10, 2}, {6, 6}, {14, 14}, {1, 15}, {9, 7}, {5, 3}, {13, 11}, {3, 5}, {11, 13}, {7, 9}, {15, 1}}};
+};
+inline constexpr BallRays ball_rays{};
+inline constexpr float ray_lift = 2e-3f;  // how far off its surface, along its normal, a ray starts
+// Which stream of a pixel's numbers its reflections are drawn from (with `Options::occlusion_seed`).
+inline constexpr std::uint64_t reflection_stream = 0x6d6972726f72u;
+
 struct Options {
     Vec3 background{0.02f, 0.02f, 0.03f};
     // Light from everywhere: the one implementation there is of the indirect light (a constant), behind which

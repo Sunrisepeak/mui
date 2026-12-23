@@ -178,6 +178,14 @@ namespace mrender::mesh {
   [[nodiscard]] Vec3 kept(const Material& material, float seen) noexcept;
   void share_among(std::size_t count, unsigned workers, void (*work)(const void*, std::size_t), const void* with);
   template <class Work> void in_parallel(std::size_t count, unsigned workers, const Work& work);
+  struct BallRays {
+    float small = 32;
+    float near = 0.025f, far = 0.975f, span = 0.95f;
+    std::array<std::array<std::uint8_t, 2>, 16> places{…};
+  };
+  inline constexpr BallRays ball_rays{…};
+  inline constexpr float ray_lift = 2e-3f;
+  inline constexpr std::uint64_t reflection_stream = 0x6d6972726f72u;
   struct Options {
     Vec3 background{…};
     Vec3 ambient{…};

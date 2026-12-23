@@ -85,6 +85,10 @@ void OnDevice::release() noexcept {
     device_ = nullptr;
 }
 
+void OnDevice::submitted() noexcept {
+    if (rain_) rain_->submitted();
+}
+
 rhi::Result<void> OnDevice::record(rhi::CommandList& list, const Picture& picture) {
     for (std::size_t warden = 0; warden < picture.bodies(); ++warden) {
         const std::uint32_t which = picture.body_mesh(warden);
@@ -126,6 +130,7 @@ std::expected<double, std::string> Played::frame() {
     list_.clear();
     if (auto recorded = drawn_->record(list_, *picture_); !recorded) return std::unexpected(std::format("the frame could not be recorded: {}", recorded.error().message));
     const auto submitted = device_->submit(list_);
+    if (submitted) drawn_->submitted();
     const double encoded = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begun).count();
     const auto waited = device_->wait_idle();
     if (!submitted || !waited) return std::unexpected(std::format("the frame failed: {}", !submitted ? submitted.error().message : waited.error().message));

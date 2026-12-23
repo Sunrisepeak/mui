@@ -83,19 +83,37 @@ Shape shape_at(const Batch& batch, Vec2 at, float footprint) noexcept {
 constexpr std::size_t together = 8192;  // particles a thread takes at a time
 constexpr int         band_rows = 8;    // rows a thread draws at a time
 
+// Of a batch, the particles one thread takes at a time, and where they are placed.
+struct Stretch {
+    std::uint32_t batch = 0, from = 0, count = 0;
+    std::vector<Placed> placed;
+};
+struct Keyed {
+    std::uint32_t key = 0;
+    const Placed* placed = nullptr;
+};
+// What placing works in, kept from a draw to the next.
+struct Sorting {
+    std::vector<Stretch> runs;  // the first so many are a draw's; the others keep their room
+    std::vector<Keyed>   keyed, other;
+    std::vector<Placed>  out;
+};
+
 // Every particle in front of the eye, the farthest first, on a picture `width` × `height`; `moment`: laid along its way.
-std::vector<Placed> placed_of(std::span<const Batch> batches, const scene::View& view, const std::optional<Moment>& moment, int width, int height) {
+// Into `into.out`.
+void place(std::span<const Batch> batches, const scene::View& view, const std::optional<Moment>& moment, int width, int height, Sorting& into) {
     // By runs of each batch, a run a thread's; then put end to end as they come.
-    struct Run {
-        std::uint32_t batch = 0, from = 0, count = 0;
-        std::vector<Placed> placed;
-    };
-    std::vector<Run> runs;
+    std::vector<Stretch>& runs = into.runs;
+    std::size_t taken = 0;
     for (std::uint32_t batch = 0; batch < batches.size(); ++batch)
-        for (std::size_t from = 0; from < batches[batch].particles.size(); from += together)
-            runs.push_back({batch, static_cast<std::uint32_t>(from), static_cast<std::uint32_t>(std::min(together, batches[batch].particles.size() - from)), {}});
-    mesh::in_parallel(runs.size(), 0, [&](std::size_t which) {
-        Run& run = runs[which];
+        for (std::size_t from = 0; from < batches[batch].particles.size(); from += together) {
+            if (taken == runs.size()) runs.emplace_back();
+            Stretch& run = runs[taken++];
+            run.batch = batch, run.from = static_cast<std::uint32_t>(from), run.count = static_cast<std::uint32_t>(std::min(together, batches[batch].particles.size() - from));
+            run.placed.clear();
+        }
+    mesh::in_parallel(taken, 0, [&](std::size_t which) {
+        Stretch& run = runs[which];
         const Batch& batch = batches[run.batch];
         const bool goes = batch.first.size() == batch.particles.size() && batch.last.size() == batch.particles.size();
         run.placed.reserve(run.count);
@@ -117,13 +135,10 @@ std::vector<Placed> placed_of(std::span<const Batch> batches, const scene::View&
     });
     // The farthest first; at one distance, in the batches' order. A distance is above 0, so its bits are in its order:
     // they are sorted a byte at a time, from the last, each pass keeping what came before among equals.
-    struct Keyed {
-        std::uint32_t key = 0;
-        const Placed* placed = nullptr;
-    };
-    std::vector<Keyed> keyed, other;
-    for (const Run& run : runs)
-        for (const Placed& one : run.placed) keyed.push_back({~std::bit_cast<std::uint32_t>(one.distance), &one});
+    std::vector<Keyed>&other = into.other, &keyed = into.keyed;
+    keyed.clear();
+    for (std::size_t which = 0; which < taken; ++which)
+        for (const Placed& one : runs[which].placed) keyed.push_back({~std::bit_cast<std::uint32_t>(one.distance), &one});
     other.resize(keyed.size());
     for (int shift = 0; shift < 32; shift += 8) {
         std::array<std::size_t, 256> begins{};
@@ -133,11 +148,11 @@ std::vector<Placed> placed_of(std::span<const Batch> batches, const scene::View&
         for (const Keyed& one : keyed) other[begins[one.key >> shift & 0xffu]++] = one;
         keyed.swap(other);
     }
-    std::vector<Placed> out(keyed.size());
+    std::vector<Placed>& out = into.out;
+    out.resize(keyed.size());
     mesh::in_parallel((out.size() + together - 1) / together, 0, [&](std::size_t run) {
         for (std::size_t at = run * together; at < std::min(out.size(), (run + 1) * together); ++at) out[at] = *keyed[at].placed;
     });
-    return out;
 }
 
 // The share of the pixel at (x, y) the grain's laid square covers, times how much it covers.
@@ -182,6 +197,22 @@ struct Seen {
 };
 
 }  // namespace
+
+struct Room::Held {
+    Sorting                                 placing;
+    std::vector<std::size_t>                begins;  // each batch's first, among all the particles
+    std::vector<std::uint8_t>               reached;
+    std::vector<mesh::Texture::Seen>        wholes;
+    std::vector<Reach>                      reaches;
+    std::vector<Grain>                      grains;
+    std::vector<std::vector<std::uint32_t>> bins;    // the particles of each band of rows
+    std::vector<std::uint64_t>              pixels;  // of each band
+    std::vector<std::vector<Seen>>          seen;    // a band's pixels, one for each at work at once
+};
+Room::Room() : held_(std::make_unique<Held>()) {}
+Room::~Room() = default;
+Room::Room(Room&& other) noexcept = default;
+Room& Room::operator=(Room&& other) noexcept = default;
 
 mesh::Texture::Seen whole_of(const Batch& batch) noexcept {
     // The round spot's mean over its square: whole to half its radius and smooth to nothing at its edge, 0.575 of the disc.
@@ -241,22 +272,33 @@ Grain grain_of(Vec3 middle, float half, float cover, const mlibs::math::Mat4& pr
 }
 
 Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Targets& frame, const std::optional<Moment>& moment) {
+    Room room;
+    return draw(batches, view, frame, moment, room);
+}
+
+Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Targets& frame, const std::optional<Moment>& moment, Room& room) {
     Drawn out;
+    Room::Held& kept = *room.held_;
     const std::optional<Mat4> inverse = math::inverse(view.projection);
     if (!inverse || frame.width <= 0 || frame.height <= 0) return out;
     const Rays rays{*inverse, frame.width, frame.height};
     const Mat4 to_clip = view.projection;
-    const std::vector<Placed> placed = placed_of(batches, view, moment, frame.width, frame.height);
-    std::vector<std::size_t> begins;  // each batch's first, among all the particles
+    place(batches, view, moment, frame.width, frame.height, kept.placing);
+    const std::vector<Placed>& placed = kept.placing.out;
+    std::vector<std::size_t>& begins = kept.begins;
+    begins.clear();
     std::size_t all = 0;
     for (const Batch& batch : batches) begins.push_back(all), all += batch.particles.size();
-    std::vector<std::uint8_t> reached(all);  // the particles something of which is in the frame
+    std::vector<std::uint8_t>& reached = kept.reached;  // the particles something of which is in the frame
+    reached.assign(all, 0);
     const bool deep = frame.depth.size() == static_cast<std::size_t>(frame.width) * static_cast<std::size_t>(frame.height);
     const float pixels_a_unit = std::abs(view.projection.at(1, 1)) * static_cast<float>(frame.height) * 0.5f;  // at a distance of 1
-    std::vector<mesh::Texture::Seen> wholes(batches.size());
+    std::vector<mesh::Texture::Seen>& wholes = kept.wholes;
+    wholes.resize(batches.size());
     for (std::size_t batch = 0; batch < batches.size(); ++batch) wholes[batch] = whole_of(batches[batch]);
-    std::vector<Reach> reaches(placed.size());
-    std::vector<Grain> grains(placed.size());
+    std::vector<Reach>& reaches = kept.reaches;
+    std::vector<Grain>& grains = kept.grains;
+    reaches.assign(placed.size(), {}), grains.assign(placed.size(), {});
     mesh::in_parallel((placed.size() + together - 1) / together, 0, [&](std::size_t run) {
         for (std::size_t at = run * together; at < std::min(placed.size(), (run + 1) * together); ++at) {
             grains[at] = grain_of(placed[at].middle, placed[at].half, wholes[placed[at].batch].cover, to_clip, frame.width, frame.height);
@@ -264,7 +306,10 @@ Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Target
         }
     });
     // Rows are shared among threads in bands: what is of a pixel is its band's, the farthest particle first.
-    std::vector<std::vector<std::uint32_t>> bins(static_cast<std::size_t>((frame.height + band_rows - 1) / band_rows));
+    const auto bands = static_cast<std::size_t>((frame.height + band_rows - 1) / band_rows);
+    std::vector<std::vector<std::uint32_t>>& bins = kept.bins;
+    if (bins.size() < bands) bins.resize(bands);  // never less: each keeps its room
+    for (std::vector<std::uint32_t>& bin : bins) bin.clear();
     for (std::uint32_t at = 0; at < placed.size(); ++at) {
         const Reach& reach = reaches[at];
         if (reach.first_x > reach.last_x) continue;
@@ -272,11 +317,17 @@ Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Target
         for (int band = reach.first_y / band_rows; band <= reach.last_y / band_rows; ++band) bins[static_cast<std::size_t>(band)].push_back(at);
     }
     out.particles = static_cast<std::uint32_t>(all), out.outside = static_cast<std::uint32_t>(std::ranges::count(reached, std::uint8_t{0}));
-    std::vector<std::uint64_t> pixels(bins.size());
-    mesh::in_parallel(bins.size(), 0, [&](std::size_t band) {
+    std::vector<std::uint64_t>& pixels = kept.pixels;
+    pixels.assign(bands, 0);
+    // As many hands as the machine has, each with its own room for a band's pixels, taking bands till none is left.
+    const std::size_t hands = std::min<std::size_t>(std::max(1u, std::thread::hardware_concurrency()), bands);
+    if (kept.seen.size() < hands) kept.seen.resize(hands);
+    for (std::size_t hand = 0; hand < hands; ++hand) kept.seen[hand].reserve(static_cast<std::size_t>(frame.width) * band_rows);
+    std::atomic<std::size_t> next{0};
+    const auto draw_band = [&](std::size_t band, std::vector<Seen>& seen) {
         if (bins[band].empty()) return;
         const int top = static_cast<int>(band) * band_rows, bottom = std::min(frame.height - 1, top + band_rows - 1);
-        std::vector<Seen> seen(static_cast<std::size_t>(frame.width) * static_cast<std::size_t>(bottom - top + 1));
+        seen.assign(static_cast<std::size_t>(frame.width) * static_cast<std::size_t>(bottom - top + 1), Seen{});
         for (const std::uint32_t at : bins[band]) {
             const Placed& one = placed[at];
             const Reach& reach = reaches[at];
@@ -327,6 +378,9 @@ Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Target
                     }
                 }
         }
+    };
+    mesh::in_parallel(hands, 0, [&](std::size_t hand) {
+        for (std::size_t band = next.fetch_add(1); band < bands; band = next.fetch_add(1)) draw_band(band, kept.seen[hand]);
     });
     for (const std::uint64_t of_band : pixels) out.pixels += of_band;
     return out;
@@ -336,7 +390,9 @@ std::optional<Picked> pick(std::span<const Batch> batches, const scene::View& vi
     const std::optional<Mat4> inverse = math::inverse(view.projection);
     if (!inverse || width <= 0 || height <= 0) return std::nullopt;
     const Rays rays{*inverse, width, height};
-    const std::vector<Placed> placed = placed_of(batches, view, {}, width, height);
+    Sorting placing;
+    place(batches, view, {}, width, height, placing);
+    const std::vector<Placed>& placed = placing.out;
     const float pixels_a_unit = std::abs(view.projection.at(1, 1)) * static_cast<float>(height) * 0.5f;
     // The nearest last: the list is farthest first.
     for (auto one = placed.rbegin(); one != placed.rend(); ++one) {

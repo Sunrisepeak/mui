@@ -1098,12 +1098,18 @@ private:
     std::vector<std::jthread>   helpers_;  // last: ended before what they use
 };
 
-// How many living threads of the program have shared work here. Where frames are drawn on many threads at once (a
-// film's, a studio a thread), each has its part of the machine and not all of it: helpers would only contend.
+// How many threads of the program are sharing work here now. Where frames are drawn on many threads at once (a film's,
+// a studio a thread), each has its part of the machine and not all of it: helpers would only contend.
 std::atomic<unsigned> callers{0};
 struct Caller {
-    Caller() noexcept { callers.fetch_add(1, std::memory_order_relaxed); }
-    ~Caller() { callers.fetch_sub(1, std::memory_order_relaxed); }
+    // A thread counts once, however work shared within its own work is shared on.
+    static inline thread_local unsigned within = 0;
+    Caller() noexcept {
+        if (within++ == 0) callers.fetch_add(1, std::memory_order_relaxed);
+    }
+    ~Caller() {
+        if (--within == 0) callers.fetch_sub(1, std::memory_order_relaxed);
+    }
 };
 
 }  // namespace
@@ -1111,8 +1117,9 @@ struct Caller {
 void share_among(std::size_t count, unsigned workers, void (*work)(const void*, std::size_t), const void* with) {
     const unsigned machine = threads_here ? std::max(1u, std::thread::hardware_concurrency()) : 1;
     std::size_t asked = std::min<std::size_t>(workers == 0 || !threads_here ? machine : std::min(workers, machine), count);
+    // Counted till the work is done, shared or not: one that does it alone has its core all the same.
+    [[maybe_unused]] const Caller caller;
     if constexpr (threads_here) {
-        [[maybe_unused]] thread_local const Caller caller;
         asked = std::min<std::size_t>(asked, std::max(1u, machine / std::max(1u, callers.load(std::memory_order_relaxed))));
         if (asked > 1) {
             static Crew crew;
@@ -1605,7 +1612,7 @@ void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, co
     }
     // What can cast a shadow: every instance of the scene with a tree, seen by this view or not.
     casters_.clear();
-    if ((options.shadows || options.reflection_rays > 0) && !assets.trees.empty())
+    if ((options.shadows || options.reflection_rays > 0 || options.occlusion_rays > 0) && !assets.trees.empty())
         for (const scene::Instance& instance : instances) {
             if (instance.hidden || !instance.casts || instance.mesh >= assets.meshes.size() || instance.mesh >= assets.trees.size() || !assets.meshes[instance.mesh] || !assets.trees[instance.mesh]) continue;
             const Material* material = instance.material < assets.materials.size() ? &assets.materials[instance.material] : nullptr;
@@ -2417,12 +2424,17 @@ Glow::Told Glow::show(std::span<const Vec3> light, int width, int height, const 
         const std::uint64_t bits = math::finalize((static_cast<std::uint64_t>(x) << 32 | static_cast<std::uint64_t>(y)) + how.frame * math::golden);
         return static_cast<float>(bits & 0xffff) / 65535.0f + static_cast<float>(bits >> 16 & 0xffff) / 65535.0f - 1;
     };
-    in_parallel(down, bloom.workers, [&](std::size_t row) {
-    std::vector<float> above, below;
+    // The frame's grains, a row more and a column more than the picture: each pixel sees the four about it.
+    const std::size_t grains = across + 1;
     if (grained) {
-        above.resize(across + 1), below.resize(across + 1);
-        for (std::size_t x = 0; x <= across; ++x) above[x] = grain(x, row), below[x] = grain(x, row + 1);
+        grain_.resize(grains * (down + 1));
+        in_parallel(down + 1, bloom.workers, [&](std::size_t row) {
+            for (std::size_t x = 0; x < grains; ++x) grain_[row * grains + x] = grain(x, row);
+        });
     }
+    in_parallel(down, bloom.workers, [&](std::size_t row) {
+    const float* const above = grained ? grain_.data() + row * grains : nullptr;
+    const float* const below = grained ? above + grains : nullptr;
     const float low = 2 * (static_cast<float>(row) + 0.5f) / static_cast<float>(height) - 1;
     for (std::size_t column = 0; column < across; ++column) {
         const std::size_t pixel = row * across + column;

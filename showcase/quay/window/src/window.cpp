@@ -61,7 +61,7 @@ bool Picture::draw(const State& state, const meng::ui::Frame& frame) {
     if (frame.width > 0 && frame.height > 0 && (frame.width != on_device_->width() || frame.height != on_device_->height())) (void)on_device_->resize(frame.width, frame.height);
     drawn_.prepare(state, between(frame.alpha));
     list_.clear();
-    if (on_device_->record(list_, drawn_)) (void)frame.device->submit(list_);  // ahead of the host's frame on the same device
+    if (on_device_->record(list_, drawn_) && frame.device->submit(list_)) on_device_->submitted();  // ahead of the host's frame on the same device
     return true;
 }
 

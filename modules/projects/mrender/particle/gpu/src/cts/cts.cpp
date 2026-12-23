@@ -318,14 +318,43 @@ Cases suite_of() {
             rhi::CommandList list;
             const auto recorded = pass->record(list, std::array<particle::Batch, 1>{batch}, room.view, *light, *surface, width, height, particle::Moment{.at = at, .before = at - 0.1f});
             expect(recorded.has_value() && rig.device.submit(list).has_value());
+            pass->submitted();
+            return pass->last().given;
+        };
+        // A list recorded and never submitted.
+        const auto dropped = [&](float at) {
+            rhi::CommandList list;
+            expect(pass->record(list, std::array<particle::Batch, 1>{batch}, room.view, *light, *surface, width, height, particle::Moment{.at = at, .before = at - 0.1f}).has_value());
             return pass->last().given;
         };
         expect(given(0.1f) == 100) << "the first time";
         expect(given(0.5f) == 0 && given(0.9f) == 0) << "the instants after it";
+        batch.version = 6;
+        expect(dropped(0.1f) == 100 && given(0.1f) == 100) << "what a dropped list was to give is given again";
+        batch.version = 4;
+        expect(given(0.1f) == 100 && given(0.5f) == 0);
         batch.version = 5;
         expect(given(0.1f) == 100) << "another version, other particles";
+        std::vector<particle::Particle> elsewhere = middle;
+        for (particle::Particle& one : elsewhere) one.at.y += 0.5f;
+        expect(given(0.1f) == 0) << "nothing of the batch is another yet";
+        batch.particles = elsewhere;
+        expect(given(0.1f) == 100) << "the same number of another source's: other particles";
+        batch.id = 7;
+        expect(given(0.1f) == 100) << "another emitter's";
         batch.version = 0;
         expect(given(0.1f) == 100 && given(0.1f) == 100) << "none: new each time";
+        // A picture the same: a dropped list did not put it there, and two records on one list leave it what both name.
+        const Pictures pictures;
+        batch.sprite = &pictures.ring;
+        static_cast<void>(dropped(0.1f));
+        rhi::CommandList twice;
+        for (int again = 0; again < 2; ++again)
+            expect(pass->record(twice, std::array<particle::Batch, 1>{batch}, room.view, *light, *surface, width, height).has_value() && pass->last().uploaded == 1);
+        expect(rig.device.submit(twice).has_value()) << "nothing it names was let go of";
+        pass->submitted();
+        static_cast<void>(given(0.1f));
+        expect(pass->last().uploaded == 0) << "there now";
         static_cast<void>(rig.device.wait_idle());
         rig.device.destroy(*light), rig.device.destroy(*surface);
     }});

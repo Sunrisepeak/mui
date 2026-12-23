@@ -95,9 +95,9 @@ double halving(double wanted) noexcept {
 
 // Places from 0 to 1 closer and closer to `about`, the nearest `step` from it and each next four times as far: for a flat
 // way, where a cut shows nothing and only keeps the corners about a place no further off than it is from the eye.
-std::vector<double> closing_on(double about, double step) {
-    std::vector<double> out{0, 1};
-    if (step >= 0.5) return out;
+void closing_on(double about, double step, std::vector<double>& out) {
+    out.assign({0, 1});
+    if (step >= 0.5) return;
     about = std::clamp(std::round(about / step) * step, 0.0, 1.0);
     out.push_back(about);
     for (double far = step; far < 1; far *= 4)
@@ -106,7 +106,6 @@ std::vector<double> closing_on(double about, double step) {
     std::ranges::sort(out);
     const auto same = std::ranges::unique(out);
     out.erase(same.begin(), same.end());
-    return out;
 }
 
 // How many cuts a round way takes for each to be no longer than `wanted`: 16, 32 or 48, then four counts to a doubling (64,
@@ -123,8 +122,8 @@ std::uint32_t count_for(double wanted) noexcept {
 
 // Places from 0 to 1, `coarse` of them all the way and `fine` of them from `from` to `to` (past 1: once round again), begun
 // and ended at eighths of a sixteenth, so that they move by some pieces at a time and not with every step of the eye.
-std::vector<double> finer_in(std::uint32_t coarse, std::uint32_t fine, double from, double to) {
-    std::vector<double> out;
+void finer_in(std::uint32_t coarse, std::uint32_t fine, double from, double to, std::vector<double>& out) {
+    out.clear();
     for (std::uint32_t at = 0; at <= coarse; ++at) out.push_back(static_cast<double>(at) / coarse);
     if (fine > coarse) {
         constexpr double together = 8;
@@ -134,13 +133,12 @@ std::vector<double> finer_in(std::uint32_t coarse, std::uint32_t fine, double fr
     std::ranges::sort(out);
     const auto same = std::ranges::unique(out);
     out.erase(same.begin(), same.end());
-    return out;
 }
 
 // What of a round form's one bent face a view has and the form does not itself hide: how near it comes, and from where to where of its two numbers.
 struct Seen {
+    std::vector<std::pair<double, double>>& about;              // each from … to
     double                                 near = std::numeric_limits<double>::infinity();
-    std::vector<std::pair<double, double>> about;               // each from … to
     double                                 above = 1, below = 0;  // of the second number
 };
 void look(Form form, int poles, const Asked& asked, Vec3d eye, double large, double u, double v, double wide, double tall, int depth, Seen& out) {
@@ -184,7 +182,7 @@ void look(Form form, int poles, const Asked& asked, Vec3d eye, double large, dou
     out.above = std::min(out.above, v), out.below = std::max(out.below, v + tall);
 }
 // The one stretch round a form that holds all of `parts`: what the widest gap between them leaves.
-std::pair<double, double> stretch(std::vector<std::pair<double, double>> parts) {
+std::pair<double, double> stretch(std::vector<std::pair<double, double>>& parts) {
     std::ranges::sort(parts);
     double reached = parts.front().second, widest = 0, after = parts.front().first;
     for (const auto& [begin, end] : parts) {
@@ -196,16 +194,21 @@ std::pair<double, double> stretch(std::vector<std::pair<double, double>> parts) 
     return {after, after + 1 - widest};
 }
 
-}  // namespace
-
-Cuts cuts_for(Form form, const Asked& asked) {
-    Cuts out;
+// Into what `asked` keeps for it.
+const Cuts& cuts_in(Form form, const Asked& asked) {
+    Cuts& out = asked.cutting.cuts;
+    out.middle = {}, out.poles = 1;
     const Vec3d extent{std::abs(asked.size.x), std::abs(asked.size.y), std::abs(asked.size.z)};
-    const double large = std::max({extent.x, extent.y, extent.z}), reach = length(asked.size) / 2, away = length(asked.eye) - reach;
+    // The size the eye is set against: an axis it has no extent along is taken to have a very little, so that where the eye
+    // is along it stays a number (0 ÷ 0 is none).
+    const double least = 1e-12 * std::max({extent.x, extent.y, extent.z, 1e-12});
+    const auto some = [least](double along) { return std::abs(along) < least ? std::copysign(least, along) : along; };
+    const Vec3d size{some(asked.size.x), some(asked.size.y), some(asked.size.z)};
+    const double large = std::max({extent.x, extent.y, extent.z, least}), reach = length(asked.size) / 2, away = length(asked.eye) - reach;
     // One that is not large in the picture is cut alike all over: its cuts are few, and do for all of its kind.
     constexpr double large_in_picture = 256;  // half across, in pixels
     out.even = away > 0 && asked.pixels * reach <= large_in_picture * away;
-    for (std::vector<double>& one : out.at) one = {0, 1};
+    for (std::vector<double>& one : out.at) one.assign({0, 1});
     // How far the mesh may be from a form of size 1, seen from `near`; and the step of a number that leaves it so: a flat
     // piece `step` long is at most bend × step² ÷ 8 from the shape. A ball bends both ways, and has half for each.
     const auto step_for = [&](double bend, double near, double share) { return bend > 0 ? std::sqrt(share * asked.apart * near / (std::max(asked.pixels, 1e-12) * large * bend)) : 1.0; };
@@ -214,12 +217,12 @@ Cuts cuts_for(Form form, const Asked& asked) {
     constexpr std::uint32_t coarse_u = 16, coarse_v = 8;
     if (out.even) {
         const double near = std::max(away, asked.nearest);
-        if (bend_u > 0) out.at[0] = finer_in(coarse_u, count_for(step_for(bend_u, near, share)), 0, 1);
-        if (bend_v > 0) out.at[1] = finer_in(coarse_v, count_for(step_for(bend_v, near, share)), 0, 1);
+        if (bend_u > 0) finer_in(coarse_u, count_for(step_for(bend_u, near, share)), 0, 1, out.at[0]);
+        if (bend_v > 0) finer_in(coarse_v, count_for(step_for(bend_v, near, share)), 0, 1, out.at[1]);
         return out;
     }
     // The eye in the form's own axes, the form 1 across.
-    const Vec3d eye = divided(mlibs::math::rotate({-asked.turn.x, -asked.turn.y, -asked.turn.z, asked.turn.w}, asked.eye), asked.size);
+    const Vec3d eye = divided(mlibs::math::rotate({-asked.turn.x, -asked.turn.y, -asked.turn.z, asked.turn.w}, asked.eye), size);
     const auto held = [](double value) { return std::clamp(value, -0.5, 0.5); };
     Vec3d nearest{held(eye.x), held(eye.y), held(eye.z)};
     if (form == Form::sphere) {
@@ -228,19 +231,20 @@ Cuts cuts_for(Form form, const Asked& asked) {
         out.poles = toward[1] <= std::min(toward[0], toward[2]) ? 1 : toward[0] <= toward[2] ? 0 : 2;
     }
     if (bend_u > 0) {
-        Seen seen;
+        asked.cutting.about.clear();
+        Seen seen{.about = asked.cutting.about};
         for (int column = 0; column < 8; ++column)
             for (int row = 0; row < 4; ++row) look(form, out.poles, asked, eye, large, column / 8.0, row / 4.0, 1.0 / 8, 1.0 / 4, 0, seen);
         if (seen.about.empty()) {  // none of it is in the view: as few cuts as it is a form with
-            out.at[0] = finer_in(coarse_u, coarse_u, 0, 1);
-            if (bend_v > 0) out.at[1] = finer_in(coarse_v, coarse_v, 0, 1);
+            finer_in(coarse_u, coarse_u, 0, 1, out.at[0]);
+            if (bend_v > 0) finer_in(coarse_v, coarse_v, 0, 1, out.at[1]);
         } else {
-            const auto [from, to] = stretch(std::move(seen.about));
+            const auto [from, to] = stretch(seen.about);
             // Toward a ball's poles its rounds are small: how much they stand out goes with the square of how far off the pole.
             double widest = 1;
             if (bend_v > 0) widest = seen.above <= 0.5 && seen.below >= 0.5 ? 1 : std::max(det::cos_sin_of_turn(seen.above * 0.5).second, det::cos_sin_of_turn(seen.below * 0.5).second);
-            out.at[0] = finer_in(coarse_u, count_for(step_for(bend_u * widest * widest, seen.near, share)), from, to);
-            if (bend_v > 0) out.at[1] = finer_in(coarse_v, count_for(step_for(bend_v, seen.near, share)), seen.above, seen.below);
+            finer_in(coarse_u, count_for(step_for(bend_u * widest * widest, seen.near, share)), from, to, out.at[0]);
+            if (bend_v > 0) finer_in(coarse_v, count_for(step_for(bend_v, seen.near, share)), seen.above, seen.below, out.at[1]);
         }
     }
     if (form == Form::sphere) {
@@ -251,13 +255,13 @@ Cuts cuts_for(Form form, const Asked& asked) {
         if (off > 0.5) nearest.x = eye.x * (0.5 / off), nearest.z = eye.z * (0.5 / off);
         else nearest.x = eye.x, nearest.z = eye.z;
     }
-    const double near = std::max(length(scaled(eye - nearest, asked.size)), asked.nearest);
-    const auto close = [&](double about, double across) { return closing_on(about, halving(across > 0 ? near / across : 1)); };
+    const double near = std::max(length(scaled(eye - nearest, size)), asked.nearest);
+    const auto close = [&](double about, double across, std::vector<double>& into) { closing_on(about, halving(across > 0 ? near / across : 1), into); };
     if (form == Form::box || form == Form::sheet) {
-        out.at[0] = close(nearest.x + 0.5, extent.x), out.at[2] = close(nearest.z + 0.5, extent.z);
-        if (form == Form::box) out.at[1] = close(nearest.y + 0.5, extent.y);
+        close(nearest.x + 0.5, extent.x, out.at[0]), close(nearest.z + 0.5, extent.z, out.at[2]);
+        if (form == Form::box) close(nearest.y + 0.5, extent.y, out.at[1]);
     } else if (form == Form::cylinder) {
-        out.at[1] = close(0.5 - nearest.y, extent.y), out.at[2] = close(2 * across(nearest), std::max(extent.x, extent.z) / 2);
+        close(0.5 - nearest.y, extent.y, out.at[1]), close(2 * across(nearest), std::max(extent.x, extent.z) / 2, out.at[2]);
     }
     // The middle: that place, as closely as a step of the cuts has it, so that it moves no more often than they do.
     const double step = halving(near / large);
@@ -265,6 +269,10 @@ Cuts cuts_for(Form form, const Asked& asked) {
     out.middle = {whole(nearest.x), whole(nearest.y), whole(nearest.z)};
     return out;
 }
+
+}  // namespace
+
+Cuts cuts_for(Form form, const Asked& asked) { return cuts_in(form, asked); }
 
 ClusteredMesh mesh_of(Form form, const Cuts& cuts) {
     Mesh mesh;
@@ -357,15 +365,15 @@ public:
     explicit FormShape(Form form) : form_(form) {}
     Box3 bounds() const override { return form_ == Form::sheet ? Box3{{-0.5f, 0, -0.5f}, {0.5f, 0, 0.5f}} : Box3{{-0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, 0.5f}}; }
     std::shared_ptr<const Drawn> drawn_for(const Asked& asked, std::shared_ptr<const Drawn> before) const override {
-        Cuts cuts = cuts_for(form_, asked);
+        const Cuts& cuts = cuts_in(form_, asked);
         // (`before` is this shape's own, so a `CutForm`.)
         if (before && static_cast<const CutForm&>(*before).cuts == cuts) return before;
-        if (!cuts.even) return made(std::move(cuts));
+        if (!cuts.even) return made(cuts);
         // One for all that are seen from as far: there are four of them to a doubling of the cuts, no more.
         const std::scoped_lock lock(mutex_);
         for (const auto& one : alike_)
             if (one->cuts == cuts) return one;
-        return alike_.emplace_back(made(std::move(cuts)));
+        return alike_.emplace_back(made(cuts));
     }
     std::string part_name(std::uint32_t part) const override {
         constexpr std::array<std::string_view, 6> box{"right", "left", "top", "bottom", "front", "back"};

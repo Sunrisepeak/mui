@@ -138,6 +138,17 @@ namespace mlibs::geom {
     Vec3d inward;
     double offset = 0;
   };
+  struct Cuts {
+    std::array<std::vector<double>, 3> at;
+    Vec3d middle;
+    bool even = true;
+    std::uint8_t poles = 1;
+    friend bool operator==(const Cuts& one, const Cuts& other) noexcept;
+  };
+  struct Cutting {
+    Cuts cuts;
+    std::vector<std::pair<double, double>> about;
+  };
   struct Asked {
     Vec3d size{…};
     mlibs::math::Quat turn;
@@ -146,6 +157,7 @@ namespace mlibs::geom {
     std::vector<Bounding> bounds;
     double nearest = 1e-3;
     double apart = 0.1;
+    mutable Cutting cutting{…};
   };
   struct Drawn {
     ClusteredMesh mesh;
@@ -162,13 +174,6 @@ namespace mlibs::geom {
   [[nodiscard]] std::shared_ptr<const Shape> shape_of(const ClusteredMesh& mesh);
   enum class Form : std::uint8_t { box, sphere, cylinder, sheet };
   [[nodiscard]] std::shared_ptr<const Shape> shape_of(Form form);
-  struct Cuts {
-    std::array<std::vector<double>, 3> at;
-    Vec3d middle;
-    bool even = true;
-    std::uint8_t poles = 1;
-    friend bool operator==(const Cuts& one, const Cuts& other) noexcept;
-  };
   [[nodiscard]] Cuts cuts_for(Form form, const Asked& asked);
   [[nodiscard]] ClusteredMesh mesh_of(Form form, const Cuts& cuts);
 }

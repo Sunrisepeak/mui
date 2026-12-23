@@ -8,9 +8,22 @@ import :passes;
 namespace mrender::film {
 namespace {
 
+// Whether a lamp reaches anywhere at all: one that does not lights nothing, not the pixel it is on either.
+bool reaches(const Lamp& lamp) noexcept { return lamp.reach * lamp.reach > 0; }
+
 // The lamps a plane is lit by, in their order: of more than it can be, those that give the most light the farthest.
-std::span<const Lamp> strongest(std::span<const Lamp> lamps, std::vector<Lamp>& kept) {
-    if (lamps.size() <= most_lamps) return lamps;
+std::span<const Lamp> strongest(std::span<const Lamp> all, std::vector<Lamp>& kept) {
+    std::span<const Lamp> lamps = all;
+    std::vector<Lamp> reaching;
+    if (!std::ranges::all_of(all, reaches)) {
+        std::ranges::copy_if(all, std::back_inserter(reaching), reaches);
+        lamps = reaching;
+    }
+    if (lamps.size() <= most_lamps) {
+        if (reaching.empty()) return lamps;
+        kept = std::move(reaching);
+        return kept;
+    }
     const auto gives = [&](std::size_t which) { return lamps[which].reach * lamps[which].reach * std::max({lamps[which].colour.x, lamps[which].colour.y, lamps[which].colour.z}); };
     std::vector<std::size_t> order(lamps.size());
     std::ranges::iota(order, std::size_t{0});
@@ -35,15 +48,18 @@ Film::~Film() = default;
 
 Done Film::begin(int width, int height) {
     if (width <= 0 || height <= 0) return std::unexpected(std::string("a picture of no pixels"));
-    exposed_ = 0, weight_ = 1;
-    return passes_->begin(width, height);
+    exposed_ = 0, weight_ = 1, begun_ = false;
+    if (auto begun = passes_->begin(width, height); !begun) return begun;
+    begun_ = true;
+    return {};
 }
 
 Done Film::expose(const Instant& instant, float weight) {
+    if (!begun_) return std::unexpected(std::string("no picture: `begin` one first"));
     Passes& passes = *passes_;
     // The instant before goes in with the others: what is exposed once, whole, is developed as it is.
     if (exposed_ > 0)
-        if (auto kept = passes.keep(weight_); !kept) return kept;
+        if (auto kept = passes.keep(weight_, exposed_ == 1); !kept) return kept;
     ++exposed_, weight_ = weight;
     if (auto drawn = passes.world(instant); !drawn) return drawn;
     if (!instant.points.empty())
@@ -61,10 +77,11 @@ Done Film::expose(const Instant& instant, float weight) {
 
 Done Film::develop(const Develop& how, mlibs::rhi::Texture onto) {
     if (exposed_ == 0) return std::unexpected(std::string("nothing was exposed: `expose` an instant first"));
-    if (exposed_ > 1 || weight_ != 1)
-        if (auto kept = passes_->keep(weight_); !kept) return kept;
-    exposed_ = 0;
-    return passes_->develop(how, onto);
+    const bool summed = exposed_ > 1 || weight_ != 1;
+    if (summed)
+        if (auto kept = passes_->keep(weight_, exposed_ == 1); !kept) return kept;
+    exposed_ = 0;  // shown: what is exposed next is the next picture
+    return passes_->develop(how, summed, onto);
 }
 
 Done Film::copy(raster::Surface& picture) { return passes_->copy(picture); }

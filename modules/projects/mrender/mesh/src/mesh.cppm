@@ -773,6 +773,7 @@ private:
     // What of the light spreads by one box of `radius` (at least 1), into `spread_`.
     std::uint32_t gather(std::span<const Vec3> light, int width, int height, const Bloom& bloom, int radius);
     std::vector<Vec3> spread_, other_, lens_;  // one spread and its working room; the three of a lens, summed
+    std::vector<float> grain_;                  // a frame's grains
 };
 
 // Light followed along rays: the reference of what the pass's constant "light from everywhere" stands in for

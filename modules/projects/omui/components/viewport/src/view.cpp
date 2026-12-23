@@ -210,6 +210,7 @@ std::shared_ptr<const geom::Shape> SceneViewport::kept_shape_of(const Object& ob
 const geom::Shape* SceneViewport::shape_of(const Object& object) const noexcept { return kept_shape_of(object).get(); }
 
 void SceneViewport::cut(const mrender::scene::View& view, int height) const {
+    world_.settle();  // the frame before is drawn: what was done to its world is off its list
     standing_.clear();
     for (const Object& object : (drag_.kind == Drag::Kind::handle ? preview_ : model_).objects)
         if (auto shape = kept_shape_of(object); shape && !object.hidden)

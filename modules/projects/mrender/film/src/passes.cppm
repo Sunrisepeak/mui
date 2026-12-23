@@ -21,11 +21,12 @@ public:
     virtual Done points(const Instant& instant) = 0;
     virtual void halo(const Halo& halo) = 0;
     virtual Done plane(const Plane& plane, std::span<const Lamp> lamps) = 0;
-    // The instant's light added to what is kept, `weight` of it.
-    virtual Done keep(float weight) = 0;
-    // What is kept — the instant itself, where nothing was — shown as a display shows it; a device's onto `onto` where it
+    // The instant's light added to what is kept, `weight` of it; `first`: nothing is kept of this picture yet, and it
+    // begins the sum.
+    virtual Done keep(float weight, bool first) = 0;
+    // What is kept — `summed`; else the instant itself — shown as a display shows it; a device's onto `onto` where it
     // is given.
-    virtual Done develop(const Develop& how, mlibs::rhi::Texture onto) = 0;
+    virtual Done develop(const Develop& how, bool summed, mlibs::rhi::Texture onto) = 0;
     virtual Done copy(raster::Surface& picture) = 0;
     [[nodiscard]] virtual mlibs::rhi::Texture texture() const noexcept { return {}; }
     [[nodiscard]] virtual const mesh::Targets* targets() const noexcept { return nullptr; }
@@ -42,6 +43,10 @@ class Places {
 public:
     // One for each place, and for each there was before and is no more (empty).
     [[nodiscard]] std::span<const Place> look(const World& world);
+    // What was in each is not taken to be there any more: the next look finds each mesh another.
+    void forget() noexcept {
+        for (Held& held : held_) held = {};
+    }
 
 private:
     struct Held {

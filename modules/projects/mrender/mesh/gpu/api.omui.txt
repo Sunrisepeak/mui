@@ -99,7 +99,7 @@ namespace mrender::mesh::gpu {
     void record(mlibs::rhi::CommandList& list, const scene::View& view, mlibs::rhi::Texture surface, mlibs::rhi::Texture open, std::uint32_t width, std::uint32_t height, const Options& options, std::uint32_t steps = 12);
   };
   [[nodiscard]] std::uint32_t who(std::span<const std::byte> pixels, std::uint32_t width, std::uint32_t x, std::uint32_t y) noexcept;
-  [[nodiscard]] mlibs::rhi::Result<mlibs::rhi::Texture> picture_on(mlibs::rhi::Device& device, mlibs::rhi::CommandList& list, const Texture& picture, std::string_view label = "mrender.mesh.picture");
+  [[nodiscard]] mlibs::rhi::Result<mlibs::rhi::Texture> picture_on(mlibs::rhi::Device& device, mlibs::rhi::CommandList& list, const Texture& picture, std::string_view label = "mrender.mesh.picture", mlibs::rhi::Texture into = {…});
   [[nodiscard]] Blocks blocks_of(const mlibs::rhi::Caps& caps) noexcept;
   [[nodiscard]] mlibs::rhi::Format format_of(const mlibs::rhi::Caps& caps, const Texture& picture) noexcept;
   [[nodiscard]] mlibs::rhi::SamplerDesc sampler_of(const Texture& picture) noexcept;

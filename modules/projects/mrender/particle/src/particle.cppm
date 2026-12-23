@@ -102,6 +102,21 @@ struct Drawn {
 // as their batches have them).
 Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Targets& frame, const std::optional<Moment>& moment = {});
 
+// What `draw` works in, kept by who draws frame after frame: with it a warm frame allocates nothing. One draw at a time.
+class Room {
+public:
+    Room();
+    ~Room();
+    Room(Room&& other) noexcept;
+    Room& operator=(Room&& other) noexcept;
+
+private:
+    friend Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Targets& frame, const std::optional<Moment>& moment, Room& room);
+    struct Held;
+    std::unique_ptr<Held> held_;
+};
+Drawn draw(std::span<const Batch> batches, const scene::View& view, mesh::Targets& frame, const std::optional<Moment>& moment, Room& room);
+
 // Which particle is at a pixel of a view (`x`, `y` in pixels; a pixel's middle at +0.5), found without a frame:
 // the nearest whose square holds the point and whose shape is there (more than half its cover). What an agent
 // asks of a spark it sees.

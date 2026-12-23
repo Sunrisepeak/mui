@@ -30,7 +30,8 @@ const std::array<float, 256>& light_of_bytes() {
 class Reference final : public Passes {
 public:
     Done begin(int width, int height) override {
-        width_ = width, height_ = height, kept_ = false, last_ = {};
+        width_ = width, height_ = height, last_ = {};
+        shown_.clear();  // nothing of this picture is developed
         return {};
     }
 
@@ -50,7 +51,7 @@ public:
     }
 
     Done points(const Instant& instant) override {
-        last_.points = particle::draw(instant.points, instant.world.view, targets_, instant.moment);
+        last_.points = particle::draw(instant.points, instant.world.view, targets_, instant.moment, sparks_);
         return {};
     }
 
@@ -100,20 +101,19 @@ public:
         return {};
     }
 
-    Done keep(float weight) override {
+    Done keep(float weight, bool first) override {
         sum_.resize(targets_.light.size());
         const auto wide = static_cast<std::size_t>(width_);
         over_rows(0, height_, [&](int y) {
             const Vec3* from = light(y);
             Vec3* into = sum_.data() + static_cast<std::size_t>(y) * wide;
-            for (std::size_t x = 0; x < wide; ++x) into[x] = kept_ ? into[x] + from[x] * weight : from[x] * weight;
+            for (std::size_t x = 0; x < wide; ++x) into[x] = first ? from[x] * weight : into[x] + from[x] * weight;
         });
-        kept_ = true;
         return {};
     }
 
-    Done develop(const Develop& how, mlibs::rhi::Texture) override {
-        std::vector<Vec3>& light = kept_ ? sum_ : targets_.light;
+    Done develop(const Develop& how, bool summed, mlibs::rhi::Texture) override {
+        std::vector<Vec3>& light = summed ? sum_ : targets_.light;
         last_.bright = glow_.show(light, width_, height_, how, shown_).bright;
         return {};
     }
@@ -131,10 +131,10 @@ private:
     [[nodiscard]] Vec3* light(int y) noexcept { return targets_.light.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width_); }
 
     int                       width_ = 0, height_ = 0;
-    bool                      kept_ = false;  // `sum_` holds the instants before
     scene::Extracted          seen_;
     mesh::Pass                pass_;
     mesh::Targets             targets_;  // the instant's light, and what drew it
+    particle::Room            sparks_;
     Places                    places_;
     Trees                     trees_;
     CpuRenderer               renderer_;

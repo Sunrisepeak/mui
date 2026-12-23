@@ -871,11 +871,7 @@ float3 coated<A : IAbout>(float3 coat_normal, float3 normal, float3 toward_eye, 
         }
         const float facing = dot(coat_normal, along);
 #ifdef OMUI_RAYS
-        if (facing > 0 && surface.rays_jitter.z > 0.5) {
-            const float3 lifted = leaving(place, normal);
-            const float seen = lamp.colour_kind.w < 0.5 ? (ray_hidden(lifted, along, 3.4e38) ? 0.0 : 1.0) : seen_of(index, lamp.at_range.xyz, lifted, place, normal, along, length(to), true);
-            arriving *= seen, shine.rgb *= seen;
-        }
+        arriving *= lamp_seen[index], shine.rgb *= lamp_seen[index];
 #endif
         if (facing > 0 && lamp.shape.z < 0.5) sent += shine.w > 0 ? of_ball(coat_normal, float3(0, 0, 0), toward_eye, to, lamp.ball.w) * shine.rgb : reflected(coat_normal, toward_eye, along, facing) * arriving;
     }
@@ -1008,6 +1004,9 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
     float3 sent = float3(0, 0, 0);
     const bool sheened = any(sheen_here > 0);
     float3 sheen = sheened ? sheen_here * A::sheen_about(normal, normalize(to_eye)) * reaching : float3(0, 0, 0);
+#ifdef OMUI_RAYS
+    const float3 of_others = ask_rays<A>(normal, coat_normal, point.place, toward_eye, matt, !matt && coat_here.x > 0);
+#endif
     const int count = int(surface.eye.w);
     for (int index = 0; index < count; ++index) {
         const Lamp lamp = surface.lamps[index];
@@ -1032,12 +1031,8 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
         const float facing = dot(normal, along);
         if (!(facing > 0)) continue;
 #ifdef OMUI_RAYS
-        if (surface.rays_jitter.z > 0.5) {
-            const float3 lifted = leaving(point.place, normal);
-            const float seen = lamp.colour_kind.w < 0.5 ? (ray_hidden(lifted, along, 3.4e38) ? 0.0 : 1.0) : seen_of(index, lamp.at_range.xyz, lifted, point.place, normal, along, length(to), true);
-            if (!(seen > 0)) continue;
-            arriving *= seen, shine.rgb *= seen;
-        }
+        if (!(lamp_seen[index] > 0)) continue;
+        arriving *= lamp_seen[index], shine.rgb *= lamp_seen[index];
 #endif
         if (matt) light += arriving * facing;
         else if (lamp.shape.z > 0.5) sent += base_colour * ((1.0 - metal_here) * (1.0 - lets_here) * facing) * arriving;
@@ -1048,7 +1043,7 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
     }
     float3 colour = base_colour * (1.0 - lets_here) * light + given_off;
 #ifdef OMUI_RAYS
-    if (!matt) sent += shown_of_others<A>(normal, point.place, toward_eye);
+    if (!matt) sent += of_others;
 #endif
     if (!matt) {
         colour = A::takes(metal_here) * everywhere_in + given_off + sent + (drawn ? A::mirrors_drawn_out(normal, drawn_way, toward_eye, shaded) : A::mirrors(normal, toward_eye, shaded));

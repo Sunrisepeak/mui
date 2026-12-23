@@ -461,11 +461,13 @@ double sheen_lambda_fit(double cosine, double alpha) {
 double sheen_lambda(double cosine, double alpha) {
     return cosine < 0.5 ? math::det::exp(sheen_lambda_fit(cosine, alpha)) : math::det::exp(2.0 * sheen_lambda_fit(0.5, alpha) - sheen_lambda_fit(1.0 - cosine, alpha));
 }
-double sheen_lobe(double roughness, double along_half, double facing, double seen) {
-    const double alpha = std::max(roughness, 1e-3) * std::max(roughness, 1e-3), inverse = 1.0 / alpha;
+double sheen_alpha(double roughness) { return std::max(roughness, 1e-3) * std::max(roughness, 1e-3); }
+// The lobe; `lambda_seen` and `lambda_facing`: the eye's way's and the light's `sheen_lambda`.
+double sheen_lobe(double alpha, double along_half, double facing, double seen, double lambda_seen, double lambda_facing) {
+    const double inverse = 1.0 / alpha;
     const double sine_squared = std::max(1.0 - along_half * along_half, 0.0);
     const double spread = (2.0 + inverse) * math::det::pow(sine_squared, inverse * 0.5) * 0.5;
-    const double visible = std::clamp(1.0 / ((1.0 + sheen_lambda(seen, alpha) + sheen_lambda(facing, alpha)) * (4.0 * seen * facing)), 0.0, 1.0);
+    const double visible = std::clamp(1.0 / ((1.0 + lambda_seen + lambda_facing) * (4.0 * seen * facing)), 0.0, 1.0);
     return spread * visible;
 }
 // The table: for each roughness and look, the sum over the ways above (by their sines: 64 × 128 of them) of the
@@ -473,22 +475,30 @@ double sheen_lobe(double roughness, double along_half, double facing, double see
 std::array<float, shares_across * shares_across> sheen_summed() noexcept {
     std::array<float, shares_across * shares_across> summed{};
     constexpr int downs = 64, rounds = 128;
+    // What the ways share is worked out once: a turn's cosine and sine, and what the lobe asks of the eye's way for
+    // a look and of the light's for a tilt — worked out a sample at a time, the table took seconds.
+    std::array<std::array<double, 2>, rounds> turns{};
+    for (int round = 0; round < rounds; ++round) {
+        const double turn = (round + 0.5) / rounds * math::det::two_pi;
+        turns[static_cast<std::size_t>(round)] = {math::det::cos(turn), math::det::sin(turn)};
+    }
     for (int row = 0; row < shares_across; ++row) {
-        const double roughness = static_cast<double>(row) / (shares_across - 1);
+        const double alpha = sheen_alpha(static_cast<double>(row) / (shares_across - 1));
+        std::array<double, downs> lambdas{};
+        for (int down = 0; down < downs; ++down) lambdas[static_cast<std::size_t>(down)] = sheen_lambda(math::det::cos((down + 0.5) / downs * (math::det::pi * 0.5)), alpha);
         for (int column = 0; column < shares_across; ++column) {
             const double seen = std::max(static_cast<double>(column) / (shares_across - 1), 1.0 / 1024.0);
-            const double eye_x = math::det::sqrt(std::max(1.0 - seen * seen, 0.0)), eye_z = seen;
+            const double eye_x = math::det::sqrt(std::max(1.0 - seen * seen, 0.0)), eye_z = seen, lambda_seen = sheen_lambda(seen, alpha);
             double sum = 0;
             for (int down = 0; down < downs; ++down) {
                 const double tilt = (down + 0.5) / downs * (math::det::pi * 0.5);
                 const double facing = math::det::cos(tilt), sine = math::det::sin(tilt);
-                for (int round = 0; round < rounds; ++round) {
-                    const double turn = (round + 0.5) / rounds * math::det::two_pi;
-                    const double light_x = sine * math::det::cos(turn), light_y = sine * math::det::sin(turn);
+                for (const std::array<double, 2>& turn : turns) {
+                    const double light_x = sine * turn[0], light_y = sine * turn[1];
                     const double half_x = light_x + eye_x, half_y = light_y, half_z = facing + eye_z;
                     const double half_size = math::det::sqrt(half_x * half_x + half_y * half_y + half_z * half_z);
                     if (!(half_size > 0)) continue;
-                    sum += sheen_lobe(roughness, half_z / half_size, facing, seen) * facing * sine;
+                    sum += sheen_lobe(alpha, half_z / half_size, facing, seen, lambda_seen, lambdas[static_cast<std::size_t>(down)]) * facing * sine;
                 }
             }
             const double step = (math::det::pi * 0.5 / downs) * (math::det::two_pi / rounds);
@@ -510,7 +520,8 @@ float sheen_reflected(float roughness, Vec3 normal, Vec3 toward_eye, Vec3 toward
     if (!(seen > 0) || !(facing > 0)) return 0;
     const Vec3 half = math::normalized(toward_eye + toward_light);
     const double rough = static_cast<double>(std::clamp(roughness, 0.0f, 1.0f));
-    return static_cast<float>(sheen_lobe(rough, std::max(static_cast<double>(math::dot(normal, half)), 0.0), facing, seen) * facing);
+    const double alpha = sheen_alpha(rough);
+    return static_cast<float>(sheen_lobe(alpha, std::max(static_cast<double>(math::dot(normal, half)), 0.0), facing, seen, sheen_lambda(seen, alpha), sheen_lambda(facing, alpha)) * facing);
 }
 float sheen_share(float seen, float roughness) noexcept {
     const auto& table = sheen_shares();

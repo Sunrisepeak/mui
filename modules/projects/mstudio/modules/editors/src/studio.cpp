@@ -1300,7 +1300,8 @@ std::expected<Studio::Shown, std::string> Studio::shown(std::string_view view, s
     // Whether a whole one is there in a moment: as the last did at the scale asked (at most by as many pixels more).
     const bool light = held.whole && held.whole->second * std::max(1.0, std::pow(scale / held.whole->first, 2)) <= (moving ? moving_within : whole_within);
     PictureAsk next{.view = std::string(view), .subject = held.subject, .of = held.of, .time = time, .scale = scale, .state = held.state, .rate = moving ? rate : 0};
-    if (!light && (moving || !same)) {
+    if (!light && moving && same) return answer();  // the quick one is there: nothing more until it moves on, or stands
+    if (!light && !same) {
         next.quick = true, next.scale = scale * std::max(least_share, std::floor(held.share * 8) / 8);
     } else if (!light && !impl_->stood(held, view, settled)) {
         return answer();  // the quick one is shown, the whole one asked once what is asked has stood

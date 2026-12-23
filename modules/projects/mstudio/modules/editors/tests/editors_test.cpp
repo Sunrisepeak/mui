@@ -402,8 +402,9 @@ static UTest cases{"mstudio.editors", [] {
         expect(shown("preview").of == "list" && shown("text").of == "list" && shown("text").subject == "card") << "what showed the same goes along";
         const auto blue = desk.pixel(80, 48);
         expect(blue[2] > 200 && blue[0] < 60) << blue[0] << blue[2];
-        // One edit of the layout, taken back whole.
-        expect(desk.studio->ask(R"({"op":"undo"})").done && shown("preview").of == "menu" && shown("text").of == "menu") << shown("preview").of << shown("text").of;
+        // Another document looked at is in nobody's undo: what is taken back is the area opened, the preview as it is.
+        expect(desk.studio->ask(R"({"op":"undo"})").done && shown("preview").of == "list") << shown("preview").of;
+        expect(std::ranges::none_of(mstudio::areas_of(desk.workbench.layout()), [](const mstudio::Area* area) { return area->id == "text"; }));
         // Named without its subject, a document is the first's that has it.
         expect(desk.studio->domain({.id = "x", .editor = "preview", .of = "list/milk", .state = {}}) == "card");
         expect(desk.studio->domain({.id = "x", .editor = "preview", .of = "sky", .state = {}}) == "poster");

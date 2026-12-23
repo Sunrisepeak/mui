@@ -81,12 +81,12 @@ UTest cases{"mstudio.project", [] {
             expect(fatal(reply.done)) << reply.text;
             return reply.data.contains(R"("sharp":true)");
         };
-        (void)headless.step(omui::milliseconds(16));
+        (void)headless.step({}, omui::seconds(1));
         expect(!sharp()) << "nothing has changed";
         expect((*opened)->studio().ask(R"({"op":"document.set","node":"moving/objects/disc","property":"fill","value":"#202020"})").done);
-        (void)headless.step(omui::milliseconds(200));
+        (void)headless.step({}, omui::seconds(1.2));
         expect(sharp()) << "a fifth of a second after";
-        (void)headless.step(omui::milliseconds(200));
+        (void)headless.step({}, omui::seconds(1.4));
         expect(!sharp()) << "two fifths after, a few milliseconds on this machine";
         (*opened)->detach(headless.runtime());
     };

@@ -17,6 +17,7 @@ export import :frames;
 export import :history;
 export import :pace;
 export import :presence;
+export import :acts;
 export import :proxy;
 export import :replay;
 export import :role;

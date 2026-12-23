@@ -1445,6 +1445,7 @@ void Runtime::agent_link_changed(AgentLink link) {
 }
 
 const meng::agent::Presence* Runtime::presence() const noexcept { return impl_->kernel_books.presence.get(); }
+meng::agent::Acts* Runtime::acts() const noexcept { return impl_->kernel_books.acts.get(); }
 std::string_view Runtime::window_person() const noexcept { return impl_->kernel_books.person; }
 
 void Runtime::follow_presence(NodeId node, bool follow) {

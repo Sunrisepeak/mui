@@ -500,6 +500,8 @@ public:
     // window's sessions, what their marks are drawn from (an address of subject `ui` is a node's path, a place is in
     // that node's own box). While followed, the node is drawn again when anyone's changes.
     [[nodiscard]] virtual const meng::agent::Presence* presence() const noexcept { return nullptr; }
+    // What each participant did, as it is done (meng.agent:acts, D-434): what shows their acts follows it (`on_act`).
+    [[nodiscard]] virtual meng::agent::Acts* acts() const noexcept { return nullptr; }
     // The person at this window as the books name them, where an application said ("": only the devices' own name).
     [[nodiscard]] virtual std::string_view window_person() const noexcept { return {}; }
     virtual void follow_presence(NodeId node, bool follow) { (void)node, (void)follow; }

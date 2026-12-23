@@ -82,8 +82,13 @@ export const beside = (at: Vec3, turn: number, [right, up, ahead]: Vec3): Vec3 =
 export const LANTERN: Vec3 = [0.28, 1.4, 0.46];
 export const spark = (at: Vec3, glow = 7, reach = 16, radius = 0.07): WorldNode => ({ id: "dot", mesh: { sphere: radius }, color: ORANGE, glow, reach, at });
 
+/** The light in its right hand, just out of the fingers: a hand about it would put it out. */
+export const held = (glow = 7, reach = 16, radius = 0.07): WorldNode => ({ ...spark([0, 0, 0], glow, reach, radius), at: { node: "one", joint: "hand_r", plus: [0, 0.13, 0], turned: true } });
+
 // ── light ──
 export const MOON = { toward: [0.25, -0.5, 0.8] as Vec3, color: "#8fb0ff", strength: 1.7 };
+/** The moon once the word is lit: no more than a rim, and no pool of it on the water. */
+export const FAINT = { ...MOON, strength: 0.35 };
 export const SOFT = { toward: [0.35, -0.8, 0.5] as Vec3, color: "#8fb0ff", strength: 0.8 };
 
 // ── words for steps ──

@@ -26,7 +26,7 @@ Each step is a request as it is sent; `describe` gives the same to an agent.
 
 **check-a-description** — Read what a description will make, or every problem at its line
 
-The description is `<name>.video.xdef.ts` (`defineVideo`): size, rate, length, where the frames come from (the sync card, PNG files by pattern, a view, an animation) and the sound. `video.check` answers every problem at its line, or what it will make (size, rate, frames, samples a frame).
+A film is made in code, `film({ … })` of "meng/video": size, rate, length, where the frames come from (the sync card, PNG files by pattern, a view, an animation) and the sound. `video.check` answers every problem at its line, or what it will make (size, rate, frames, samples a frame).
 
 ```json
 {"op":"video.check","file":"site/design/main.show.video.xdef.json"}

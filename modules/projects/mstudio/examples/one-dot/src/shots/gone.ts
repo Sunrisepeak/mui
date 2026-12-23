@@ -1,6 +1,6 @@
 // It has given its light away. It stands before the word it made whole; and what it was made of goes after the light.
 import { animation, type Vec3 } from "hanim";
-import { BAR, BARS, COLOURS, DOT, DOT_RADIUS, camera, colour, figure, flow, grow, lamps, parallel, sea, sequence, shot, spark, wait, water, word } from "../stage";
+import { BAR, BARS, COLOURS, DOT, DOT_RADIUS, FAINT, camera, colour, figure, flow, grow, lamps, parallel, sea, sequence, shot, spark, wait, water, word } from "../stage";
 
 const here: Vec3 = [-3.4, 0, 12.6], seconds = BARS.gone * BAR, goes = 0.9;
 const stands = { plays: [{ clip: "Idle_Loop" }], looks: [{ name: "up", joint: "Head", joints: 3, at: DOT, mix: 0.7 }] };
@@ -19,4 +19,4 @@ export const gone = animation(
       sequence(wait(2.4), grow("dot", 1.18, 0.8, "in_out_sine"), grow("dot", 1, 0.7, "in_out_sine")),  // it takes them in
       sequence(wait(goes), grow("body", 0.001, 0.05)),
       camera([-1.7, 1.2, 15.4], [-0.4, 5.6, -27], seconds),
-    ]));
+    ], FAINT));

@@ -142,7 +142,8 @@ int project_new(const meng::agent::Arguments& a, const openas::Actor& actor, std
         std::string filled(text);
         constexpr std::string_view place = "{{name}}";
         for (auto at = filled.find(place); at != std::string::npos; at = filled.find(place, at + name.size())) filled.replace(at, place.size(), name);
-        const std::string below(path.substr(kind.size() + 1));
+        std::string below(path.substr(kind.size() + 1));
+        if (below.ends_with(".in")) below.resize(below.size() - 3);  // a manifest among the templates is no package's
         const auto file = dir / os::fs::from_utf8(below);
         std::filesystem::create_directories(os::fs::extended(file.parent_path()), error);
         if (auto wrote = os::fs::write_atomic(file, filled); !wrote) {

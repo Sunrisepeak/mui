@@ -1,6 +1,6 @@
 // It lands. The word is alive, and the whole sea with it.
 import { animation } from "hanim";
-import { BACK_OF_WORD, BAR, BARS, COLOURS, DOT, DOT_RADIUS, GLOWS, LETTERS, STEM, X, camera, colour, grow, lamps, move, ring, sea, sequence, shot, spark, wait, water, word } from "../stage";
+import { BACK_OF_WORD, BAR, BARS, COLOURS, DOT, DOT_RADIUS, FAINT, GLOWS, LETTERS, STEM, X, camera, colour, grow, lamps, move, ring, sea, sequence, shot, spark, wait, water, word } from "../stage";
 
 const seconds = BARS.light * BAR;
 const under: [number, number] = [STEM.x, BACK_OF_WORD + 3];  // the light runs out over the water from the stem
@@ -23,4 +23,4 @@ export const light = animation(
       sequence(wait(0.02), colour("ring", "#ffffff", 0.05), { do: "burst", node: "ring", from: DOT, speed: [26, 20], gravity: 6, color: "#ff8a5a", duration: 2.6 }),
       sequence(wait(0.25), colour("dawn", "#ffffff", 1.3, "out_quad")),
       sequence(camera([STEM.x - 1.7, 7.2, -3], [STEM.x - 0.2, 10.6, -28], 0.9, "out_quad"), camera([0, 3.2, 17], [0, 7.4, -30], seconds - 0.9, "in_out_cubic", 56)),
-    ]));
+    ], FAINT));

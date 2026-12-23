@@ -6,7 +6,7 @@ const here: [number, number, number] = [-6.9, 0, 1.6];
 export const wake = animation(
   shot(BARS.wake * BAR, { at: [-4.6, 0.55, 4.6], look: [-6.6, 0.35, 1.6], fov: 34 },
     [sea("sea", { count: 90000, x: [-30, 20], z: [-40, 8] }), water, ...word(),
-      figure(here, 60, {
+      figure(here, 118, {  // side on, toward the light
         plays: [{ clip: "LayToIdle", start: 2.4, speed: 0.42, loop: false }, { clip: "Idle_Loop", start: 5.6, fade: 0.6 }],
         looks: [{ name: "watch", joint: "Head", joints: 3, at: "dot", start: 4.4, fade: 1, mix: 0.8 }],
       }, true),

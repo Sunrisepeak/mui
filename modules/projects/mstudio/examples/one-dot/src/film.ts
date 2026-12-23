@@ -45,7 +45,7 @@ export default film({
       heard("wake", "gathers", 0.4, { gain: 1.5 }),
       heard("touch", "shies", shies), heard("touch", "rests", rests, { gain: 0.34 }),
       ...steps("walk", 0.667, 1.7), heard("missing", "dark", 0, { gain: 0.5 }), ...steps("run", 0.333, 2.2, 0.1),
-      heard("throws", "leaves", leaves - 0.12), heard("flight", "soars", 0.15),
+      heard("throws", "leaves", leaves - 0.12), heard("light", "soars", -3.5),
       heard("light", "lands", 0, { gain: 0.72 }), ...letters,
       heard("gone", "scatters", 0.95), heard("home", "gathers", 0.2, { gain: 1.2 }), heard("home", "rests", 2.4, { gain: 0.26 }),
     ],

@@ -34,6 +34,7 @@ struct LampUniforms {
     Row colour_kind, at_range, toward_cone;
     Row shadow{-1, 0, 0, 0};
     Row shape{0, 2, 0, 0};  // x: 1 physical; y: a spot's inner cosine (above 1: a hard edge); z: 1 seen in no surface (scene::Light::highlight)
+    Row ball{0, 0, 0, 0};   // rgb: what a ball lamp shows (scene::Light::radiance); w: its radius (0: a point)
 };
 struct SurfaceUniforms {
     Row          base, emissive, ambient, eye, fog, fog_shape;
@@ -1150,7 +1151,8 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
         const LampShape shape = lamp_shape(light);
         last_.lamps_sized += light.radius > 0 && light.kind != scene::LightKind::sun;
         surface.lamps[last_.lamps++] = {of(shape.colour, kind), of(light.at, std::max(light.range, 1e-6f)), of(math::normalized(light.toward), shape.cone_cosine), {-1, 0, 0, 0},
-                                        {shape.physical ? 1.0f : 0.0f, shape.inner_cosine, light.highlight ? 0.0f : 1.0f, 0}};
+                                        {shape.physical ? 1.0f : 0.0f, shape.inner_cosine, light.highlight ? 0.0f : 1.0f, 0},
+                                        of(light.radiance, light.kind != scene::LightKind::sun && light.highlight ? light.radius : 0.0f)};
     }
     surface.ambient = of(options.ambient);
     surface.above = of(options.environment.above, options.environment.on ? 1.0f : 0.0f), surface.level = of(options.environment.level), surface.below = of(options.environment.below);

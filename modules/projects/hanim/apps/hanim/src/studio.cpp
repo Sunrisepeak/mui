@@ -663,6 +663,7 @@ struct Studio::Data {
             lamp.colour = stage->materials[one.material].base;
             lamp.intensity = one.glow * std::min(1.0f, mlibs::math::dot(side, side));
             lamp.radius = one.radius * mlibs::math::length(side);
+            lamp.radiance = stage->materials[one.material].emissive;  // what a surface mirrors is the ball as it is seen
             static_cast<void>(stage->scene.set(lamp));
             // For points and the air, which only add light, a lamp's strength levels off: ten times the glow is not ten times
             // the light in the picture.

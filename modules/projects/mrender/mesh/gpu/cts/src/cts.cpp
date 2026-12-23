@@ -1376,6 +1376,30 @@ Cases suite_of() {
         static_cast<void>(device->wait_idle());
         for (const rhi::Texture made : {colour, depth, light, one, other, shadows.map, shadows.depth, shadows.lamps_map, shadows.lamps_depth}) device->destroy(made);
     });
+    // lamps that are balls are mirrored as the balls they show, on the device as by the reference: the harbour with its
+    // lamps given their size and light and its quay all but a mirror; no shadows (the device casts them from the lamps'
+    // middles)
+    add(suite, "mesh.balls", [](Rig& rig) {
+        rhi::Device* const device = &rig.device;
+        Yard harbour{Yard::AtNight{}};
+        const std::vector<scene::Light> lamps(harbour.world.lights().begin(), harbour.world.lights().end());
+        std::uint32_t balls = 0;
+        for (scene::Light lamp : lamps)
+            if (lamp.kind != scene::LightKind::sun) {
+                lamp.radius = 0.18f, lamp.radiance = lamp.colour * 6.0f, ++balls;
+                expect(harbour.world.set(lamp).has_value());
+            }
+        harbour.materials[4].roughness = 0.1f;
+        const mesh::Options night{.background = {0.004f, 0.005f, 0.01f}, .ambient = {0.006f, 0.007f, 0.012f}};
+        const auto drawn = both(*device, harbour, night);
+        if (!drawn) return;
+        keep(drawn->device, "balls");
+        const Apart all = apart(drawn->reference, drawn->device, false, 6);
+        std::println("the harbour with {} lamps that are balls on {}: {} of {} pixels further than 6 levels from the reference ({:.2f}%), mean {:.3f}, worst {}", balls, device->caps().device, all.off, all.compared,
+                     100.0 * static_cast<double>(all.off) / static_cast<double>(all.compared), all.mean, all.worst);
+        expect(gt(balls, 0u));
+        expect(lt(static_cast<double>(all.off), 0.004 * static_cast<double>(all.compared)));
+    });
     // frames gathered over time on the device are the reference's: sixteen frames each sampled a little aside, then the box moved a long way in one — the picture the reference's resolve gives, kept from frame to frame by the graph's histories
     add(suite, "mesh.temporal", [](Rig& rig) {
         rhi::Device* const device = &rig.device;

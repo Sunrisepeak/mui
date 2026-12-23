@@ -159,7 +159,7 @@ static UTest cases{"agent.participants", [] {
         expect(exit_of(wrong) != 0);
     };
 
-    "where one is, over the endpoint: said of the agent the request names, never of a person it names"_test = [] {
+    "where one is, over the endpoint: said by the agent the request names, a person not named over it"_test = [] {
         Page page;
         agent::ProcessSession session(page.rt, {.input = true});
         const auto say = [&](std::string_view request) {
@@ -168,12 +168,10 @@ static UTest cases{"agent.participants", [] {
             return out;
         };
         (void)say(R"({"op":"select","actor":"agent:ada","subject":"ui","at":"main/name"})");
-        (void)say(R"({"op":"point","actor":"person:alice","subject":"ui","at":"main/pan"})");
+        expect(say(R"({"op":"point","actor":"person:alice","subject":"ui","at":"main/pan"})").contains("refused"));
         const auto* book = page.rt.kernel_books().presence.get();
         expect(fatal(book->of("agent:ada") != nullptr)) << say(R"({"op":"presence"})");
         expect(eq(book->of("agent:ada")->selection.size(), std::size_t{1}));
         expect(!book->of("person:alice")) << "not written by naming them";
-        const auto* unnamed = book->of("agent:anonymous");
-        expect(unnamed && unnamed->pointer) << "the session's own";
     };
 }};

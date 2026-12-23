@@ -576,8 +576,12 @@ UTest cases{"agent.subject", [] {
         auto access = std::make_shared<control::Access>(control::Policy{});
         agent::SubjectSession session({&counter}, {.access = access, .actor = {openas::Kind::agent, "reviewer", {}}});
 
-        expect(eq(ask(session, R"({"op":"counter.read","actor":"person:mallory"})").exit_code(), std::int64_t{0})) << "a reading runs";
-        expect(counter.by == "reviewer") << "who asks is the session's to say, not the line's";
+        const auto posed = ask(session, R"({"op":"counter.read","actor":"person:mallory"})");
+        expect(posed.error() == "refused" && counter.by.empty()) << "a person is not named over an agent's connection";
+        expect(eq(ask(session, R"({"op":"counter.read","actor":"agent:second"})").exit_code(), std::int64_t{0}));
+        expect(counter.by == "second") << "who asks is the request's `actor`";
+        expect(eq(ask(session, R"({"op":"counter.read"})").exit_code(), std::int64_t{0}));
+        expect(counter.by == "reviewer") << "else the session's own";
 
         const auto asked = ask(session, R"({"op":"counter.reset"})");
         expect(asked.error() == "needs-answer");
@@ -587,6 +591,11 @@ UTest cases{"agent.subject", [] {
         const auto agreed = ask(session, R"({"op":"counter.reset","answer":"yes"})");
         expect(eq(agreed.exit_code(), std::int64_t{0}));
         expect(eq(counter.count, std::int64_t{0}));
+
+        // A connection proven by a key asks as itself, whatever it names.
+        agent::SubjectSession proven({&counter}, {.actor = {openas::Kind::agent, "keyed", {}}, .proven = true});
+        expect(ask(proven, R"({"op":"counter.read","actor":"agent:second"})").error() == "refused");
+        expect(eq(ask(proven, R"({"op":"counter.read","actor":"agent:keyed"})").exit_code(), std::int64_t{0}));
 
         // A user who allows the reading alone.
         control::Policy narrow;

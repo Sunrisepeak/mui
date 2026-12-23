@@ -108,8 +108,8 @@ static UTest cases{"meng.agent.presence", [] {
         agent::SubjectSession bo({&board}, {.actor = agent_named("bo"), .presence = book});
         const std::string unasked = ask(bo, R"({"op":"presence"})");
         expect(!unasked.contains("a1") && unasked.contains("\"withheld\":1")) << unasked;
-        expect(ask(bo, R"({"op":"presence","actor":"person:alice"})").contains("needs-answer"));
-        expect(ask(bo, R"({"op":"presence","actor":"person:alice","answer":"yes"})").contains("a1"));
+        expect(ask(bo, R"({"op":"presence","of":"person:alice"})").contains("needs-answer"));
+        expect(ask(bo, R"({"op":"presence","of":"person:alice","answer":"yes"})").contains("a1"));
         agent::SubjectSession alice({&board}, {.actor = {openas::Kind::person, "alice", {}}, .presence = book});
         expect(ask(alice, R"({"op":"presence"})").contains("a1")) << "their own";
         expect(ask(alice, R"({"op":"board.set","at":"z9","value":"y"})").contains("\"exitCode\":0"));

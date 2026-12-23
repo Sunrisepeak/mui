@@ -72,11 +72,12 @@ struct ParticipantMark {
     std::size_t hue = 0;      // its colour (agent_ink): the order it came in
     Rect        box;          // a frame's; a pointer's: without a size the point it points at, with one the thing it is at
     std::string address;      // where, in its subject
+    std::string subject;      // which subject ("ui": the address is a node's path)
     std::string property;     // held: one property of it ("" all of it)
     bool        subtree = false;  // held: the address and everything inside it
     std::string doing;        // what they are doing there (a claim's intent), as its label says it
     double      rested = 0;   // seconds since it last moved
-    bool        named = true;  // its name beside it (a focus where the same one's pointer is: not twice)
+    bool        named = true;  // its name beside it: a drawer names each participant once
     friend bool operator==(const ParticipantMark&, const ParticipantMark&) noexcept;  // defaulted in actors.cpp: GCC 16.1
 };
 // A mark in words: "ada points here · drag", "helper holds fill · a warmer roof", "ada has this selected".
@@ -84,9 +85,11 @@ struct ParticipantMark {
 // The theme's part for a mark's kind: "pointer", "selection", "claim", "focus".
 [[nodiscard]] std::string_view mark_part(MarkKind kind) noexcept;
 // Draws one mark (nothing where its part is hidden): a pointer's figure at its point — a dot once it has rested —, or
-// corners round the thing it is at; a frame round what is selected, held or typed into; its name clear of the place,
-// within what is painted on (`ctx.size`) and of the names in `taken`, where it is then added.
-void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label, std::vector<Rect>* taken = nullptr);
+// corners round the thing it is at; a frame round what is selected, held or typed into. Where it is `named`, its name on
+// the side of it — above, below, right, left, in that order — that lies within what is painted on (`ctx.size`) and covers
+// no control, nothing of `avoid` (the page's text) and none of the names in `taken`, where it is then added; else the
+// side that covers least.
+void paint_mark(PaintContext& ctx, const ParticipantMark& mark, parts::Label& label, std::vector<Rect>* taken = nullptr, std::span<const Rect> avoid = {});
 // The marks of one address beside what shows it: a dot a participant in its ink, filled where it holds the place, a
 // ring where it only has it selected, the first one's words after them, "+N" for the rest; its label says every mark
 // (what agents and screen readers read). No marks: an empty element.
@@ -154,7 +157,7 @@ public:
 private:
     [[nodiscard]] std::string phrase(std::string_view key) const;
     [[nodiscard]] std::string said_of(const AgentPresenceState& now) const;
-    void paint_one(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken) const;
+    void paint_one(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, std::span<const Rect> words) const;
     // Drawn again when a resting pointer is due to become a dot.
     void rest_at(double when) const;
     mutable parts::Label   tag_, card_;

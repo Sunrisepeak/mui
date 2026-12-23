@@ -163,6 +163,9 @@ struct Region {
     std::function<std::vector<Element>()> build;
 };
 
+// What a node is asked when a place of a domain's may be drawn in it (component.cppm).
+struct Showing;
+
 struct Element {
     const ComponentType*                             type = nullptr;
     std::string                                      id;   // explicit id (S-8: never display text)
@@ -176,6 +179,9 @@ struct Element {
     // Configures the component instance once, before it mounts: what is not
     // a Value (a painter's function, a model object) reaches it this way.
     std::function<void(void* instance)>              configure;
+    // Where this node shows a place of a domain's (a subject's address, meng.agent's target): a rectangle in window
+    // coordinates (without a size: a point of it); none where it does not show it. Who is at work there is marked at it.
+    std::function<std::optional<Rect>(const Showing&)> shows;
     std::source_location                             where = std::source_location::current();
     // Where a script built it, `file:line:column` (development mode: Live
     // Design maps a node to its source and back). Empty: built in C++, or not kept.

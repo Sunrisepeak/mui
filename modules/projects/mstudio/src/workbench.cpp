@@ -802,7 +802,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             answer.result();
             return impl.changed(operation);
         }
-        // workbench.participants: who has been here, each with their level, selection, view, claims and what waits.
+        // workbench.participants: who has been here, each with their level, selection, pointer, focus, claims and what waits.
         std::set<std::string> seen;
         if (rule.facts)
             for (const meng::agent::Fact& fact : rule.facts->read({.limit = 256})) seen.insert(openas::short_form(fact.actor));
@@ -832,10 +832,13 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             if (const meng::agent::Participant* one = rule.presence->of(who); one && one->pointer && !theirs)
                 pointer = std::format(R"({{"subject":{},"at":{},"doing":{},"age":{:.3f}}})", json_text(one->pointer->target.subject), json_text(one->pointer->target.at),
                                       json_text(one->pointer->doing), std::max(0.0, now - one->pointed));
-            out += std::format(R"({}{{"actor":{},"kind":{},"role":{},"level":{},"selection":{},"pointer":{},"claims":{},"waiting":{}}})", comma ? "," : "", json_text(who),
+            std::string focus = "null";
+            if (const meng::agent::Participant* one = rule.presence->of(who); one && one->focus && !theirs)
+                focus = std::format(R"({{"subject":{},"at":{}}})", json_text(one->focus->subject), json_text(one->focus->at));
+            out += std::format(R"({}{{"actor":{},"kind":{},"role":{},"level":{},"selection":{},"pointer":{},"focus":{},"claims":{},"waiting":{}}})", comma ? "," : "", json_text(who),
                                json_text(openas::name(actor->kind)), role ? json_text(role->name) : std::string("null"),
                                person ? std::string("null") : json_text(control::level_name(rule.levels->of(*actor))), theirs ? std::string("[]") : strings_json(selection(who)), pointer,
-                               held, waiting);
+                               focus, held, waiting);
             comma = true;
         }
         answer.data(out + "]}");

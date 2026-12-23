@@ -625,6 +625,7 @@ bool SceneViewport::on_event(EventContext& ctx, const InputEvent& e) {
     }
     if (pointer->kind == PointerKind::leave && !pointed_.empty()) {
         pointed_.clear();
+        if (attached()) emit_hovered(pointed_);
         changed();
     }
     if (pointer->kind == PointerKind::move) {
@@ -632,7 +633,9 @@ bool SceneViewport::on_event(EventContext& ctx, const InputEvent& e) {
             const Handle over = handle_at(at);
             std::string under = over == Handle::none && !props.disabled ? address_at(at) : "";
             if (over != hovered_ || under != pointed_) {
+                const bool other = under != pointed_;
                 hovered_ = over, pointed_ = std::move(under);
+                if (other && attached()) emit_hovered(pointed_);
                 changed();
             }
             return false;

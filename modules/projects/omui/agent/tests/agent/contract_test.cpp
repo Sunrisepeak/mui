@@ -255,13 +255,14 @@ static UTest cases{"agent.interface-subject", [] {
 
         const auto found = ask(session, R"({"op":"ui.find","q":{"role":"text_box"},"re":7})");
         expect(eq(found.exit_code(), std::int64_t{0}) && found.records[0].root()["re"].integer() == 7) << "the kernel's answer echoes `re`";
-        const auto typed = ask(session, R"({"op":"ui.act","node":"main/name","action":"set_value","args":{"value":"Ada"},"actor":"person:mallory"})");
+        // Who did it is who asks: the agent the request names; a person is not named over an agent's connection.
+        expect(ask(session, R"({"op":"ui.act","node":"main/name","action":"set_value","args":{"value":"Eve"},"actor":"person:mallory"})").error() == "refused");
+        const auto typed = ask(session, R"({"op":"ui.act","node":"main/name","action":"set_value","args":{"value":"Ada"},"actor":"agent:scribe"})");
         expect(eq(typed.exit_code(), std::int64_t{0}));
         const auto state = ask(session, R"({"op":"ui.state"})");
-        expect(state.data().dump().contains("Ada")) << state.data().dump();
-        // Who did it is the session's to say: the record names the reviewer, not who the line claimed.
+        expect(state.data().dump().contains("Ada") && !state.data().dump().contains("Eve")) << state.data().dump();
         const std::string timeline = ask(session, R"({"op":"ui.timeline"})").data().dump();
-        expect(timeline.contains("agent:reviewer") && !timeline.contains("mallory")) << timeline;
+        expect(timeline.contains("agent:scribe") && !timeline.contains("mallory")) << timeline;
 
         expect(ask(session, R"({"op":"ui.act","node":"main/nowhere","action":"activate"})").error() == "not-found") << "the protocol's own errors, as they are";
         expect(ask(session, R"({"op":"ui.fly"})").error() == "not-found");

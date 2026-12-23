@@ -239,6 +239,10 @@ void register_components();
 // first parent by source and line; a commit's state seen, a branch made there, a branch switched to, what runs
 // committed — each the domain's own request, sent as the person; the branch and commit shown are the area's state.
 [[nodiscard]] omui::Element commits(Studio& studio, const Area& area);
+// The handlers of a row that stands for a node: the pointer over it is the person's pointer at the node (`point`), for
+// the others to see; leaving it, they point at nothing.
+[[nodiscard]] std::vector<std::pair<std::string, omui::Handler>> points_at(Studio& studio, std::string address);
+
 // The annotations (`annotations`, annotations.cpp): remarks on places and their threads (meng.agent:annotations), each
 // at its address with its remarks and who wrote them, a reply, a person's Resolve; a remark begun on the selected node.
 [[nodiscard]] omui::Element annotations(Studio& studio, const Area& area);

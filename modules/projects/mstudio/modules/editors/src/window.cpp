@@ -218,6 +218,8 @@ void attach(Studio& studio, omui::Runtime& runtime) {
         return out;
     };
     // The roles a person defines and gives here: each participant's session takes its role from them.
+    // The person here: their own pointer and selection are not marked in their window.
+    books.person = meng::agent::participant_of(studio.person());
     auto roles = std::make_shared<Roles>();
     books.role_of = [roles](const openas::Actor& actor) { return roles->of(actor); };
     const Governance governance{.access = access, .levels = books.levels, .approvals = books.approvals, .claims = books.claims, .facts = books.facts,
@@ -233,6 +235,7 @@ void detach(Studio& studio, omui::Runtime& runtime) {
     studio.unserve();
     runtime.kernel_books().wake = nullptr;
     runtime.kernel_books().role_of = nullptr;
+    runtime.kernel_books().person.clear();
 }
 
 }  // namespace mstudio::editors

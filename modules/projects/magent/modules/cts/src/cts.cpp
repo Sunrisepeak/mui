@@ -528,10 +528,10 @@ void presence_told(const Probe& probe, Check& check) {
     book->point("person:contract-cts-person", Pointed{.target = {std::string(subject->name()), "contract/theirs"}, .place = {}, .time = {}, .doing = {}}, 1);
     const Answered unasked = ask(other, R"({"op":"presence"})");
     check.that(!unasked.data.contains("contract/theirs") && unasked.data.contains("\"withheld\":1"), "a person's place is not told unasked, and that it is withheld is said");
-    const Answered named_them = ask(other, R"({"op":"presence","actor":"person:contract-cts-person"})");
+    const Answered named_them = ask(other, R"({"op":"presence","of":"person:contract-cts-person"})");
     check.equal(named_them.code, std::string(openas::error_code::needs_answer), "asked for by name it needs their answer");
     check.that(!named_them.next.empty() && named_them.next_whole, "with a way on");
-    const Answered agreed = ask(other, R"({"op":"presence","actor":"person:contract-cts-person","answer":"yes"})");
+    const Answered agreed = ask(other, R"({"op":"presence","of":"person:contract-cts-person","answer":"yes"})");
     check.that(agreed.exit == 0 && agreed.data.contains("contract/theirs"), "once they agree it is told");
     check.equal(hex(subject->state_hash()), hex(before), "pointing and selecting touch nothing of the subject");
     if (!subject->design()) return;
@@ -544,6 +544,28 @@ void presence_told(const Probe& probe, Check& check) {
     const Participant* moved = book->of(std::format("agent:{}", actor_id));
     check.that(moved && moved->pointer && moved->pointer->target.at == first && moved->pointer->doing == "props",
                "the request that named an address moved its asker's pointer there");
+}
+
+// Who asks is the request's `actor` (D-419): the one named on a connection is the one that selects, and whose a
+// transaction is; a person is not named over an agent's connection.
+void actor_asked(const Probe& probe, Check& check) {
+    const auto subject = probe.make();
+    const auto book = std::make_shared<Presence>();
+    SubjectSession session({subject.get()}, {.actor = {openas::Kind::agent, std::string(actor_id), {}}, .presence = book});
+    const std::string named = json_text(subject->name());
+    const auto selects = [&](std::string_view actor) {
+        return ask(session, std::format(R"({{"op":"select","actor":{},"subject":{},"at":"contract/chosen"}})", json_text(actor), named));
+    };
+    check.that(selects("agent:contract-cts-named").exit == 0, "a request names who asks");
+    const Participant* one = book->of("agent:contract-cts-named");
+    check.that(one && one->selection.size() == 1 && !book->of(std::format("agent:{}", actor_id)), "and what it says is that one's");
+    const Answered posed = selects("person:contract-cts-person");
+    check.equal(posed.code, std::string(openas::error_code::refused), "a person is not named over an agent's connection");
+    check.that(!book->of("person:contract-cts-person"), "nothing is said as them");
+    check.that(!posed.next.empty() && posed.next_whole, "with a way on");
+    check.that(ask(session, R"({"op":"begin","actor":"agent:contract-cts-named"})").exit == 0, "a transaction is begun by who asks");
+    check.equal(ask(session, R"({"op":"commit"})").code, std::string(openas::error_code::not_found), "another does not end it");
+    check.that(ask(session, R"({"op":"discard","actor":"agent:contract-cts-named"})").exit == 0, "its own does");
 }
 
 // The eight properties and the norms over them (D-186: 9 it guides itself, 10 every error carries a way out, 11 what was asked is a fact, 12 found by intent), as cases.
@@ -579,6 +601,7 @@ const std::vector<Entry>& entries() {
         {"agent.find.own", Level::semantic, {}, find_own},
         // 13 where participants are (D-419).
         {"agent.presence.told", Level::semantic, {}, presence_told},
+        {"agent.actor.asked", Level::semantic, {}, actor_asked},
     };
     return all;
 }

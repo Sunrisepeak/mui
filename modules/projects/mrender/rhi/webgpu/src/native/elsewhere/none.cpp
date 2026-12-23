@@ -18,7 +18,7 @@ bool graphics(std::uint32_t, std::span<const std::uint32_t>, std::span<const std
     return false;
 }
 bool compute(std::uint32_t, std::span<const std::uint32_t>, std::span<const std::byte>, std::string_view, std::string_view) { return false; }
-void destroy(Kind, std::uint32_t) {}
+void destroy(mlibs::rhi::wire::Kind, std::uint32_t) {}
 bool run(std::span<const std::uint32_t>) { return false; }
 int wait() { return -1; }
 int read(std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, std::span<std::byte>) { return -1; }

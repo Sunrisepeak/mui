@@ -124,6 +124,11 @@ namespace mlibs::http {
     [[nodiscard]] std::optional<Closing> closed() const;
     void shutdown();
   };
+  struct SocketAddress {
+    mcpplibs::os::net::endpoint at;
+    std::string host, target;
+  };
+  [[nodiscard]] std::expected<SocketAddress, std::string> socket_address(std::string_view rest);
   class Link {
     [[nodiscard]] static std::expected<Link, std::string> open(std::string_view address, SocketLimits limits = {…});
     explicit Link(Socket socket);

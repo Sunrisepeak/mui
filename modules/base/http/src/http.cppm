@@ -291,6 +291,14 @@ private:
     std::unique_ptr<Shared> shared_;
 };
 
+// A WebSocket's address after its scheme, `HOST:PORT/PATH`: the endpoint (numbers: names are not looked up here), the
+// host as written and the path ("/" where none is).
+struct SocketAddress {
+    mcpplibs::os::net::endpoint at;
+    std::string                 host, target;
+};
+[[nodiscard]] std::expected<SocketAddress, std::string> socket_address(std::string_view rest);
+
 // A client's WebSocket opened by address and not waited for: what is sent before it is open goes
 // out then, and `receive` gives nothing until something comes. On a system it is a Socket over TCP
 // (`ws://HOST:PORT/PATH`), connected on a thread of its own; in a page it is the page's WebSocket,

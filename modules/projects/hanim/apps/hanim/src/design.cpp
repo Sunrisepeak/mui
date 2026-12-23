@@ -273,25 +273,6 @@ constexpr std::string_view step_names =
 
 bool container(std::string_view kind) { return kind == "sequence" || kind == "parallel" || kind == "stagger" || kind == "loop"; }
 
-// The objects a module's text writes with `id: "<id>"`: the line and column each begins at.
-std::vector<std::pair<std::size_t, std::size_t>> written_with_id(std::string_view text, std::string_view id) {
-    std::vector<std::pair<std::size_t, std::size_t>> out;
-    const auto code = mlibs::ts::source::Code::of(text);
-    if (!code) return out;
-    std::vector<std::size_t> open;  // the braces around the token
-    for (std::size_t index = 0; index < code->size(); ++index) {
-        const std::string_view word = code->word(index);
-        if (word == "{") open.push_back(index);
-        else if (word == "}" && !open.empty()) open.pop_back();
-        else if ((word == "id" || word == "\"id\"") && !open.empty() && index + 2 < code->size() && code->is(index + 1, ":")) {
-            const std::string_view value = code->word(index + 2);
-            if (value.size() == id.size() + 2 && (value.front() == '"' || value.front() == '\'') && value.substr(1, id.size()) == id)
-                out.push_back(code->line_column(code->token(open.back()).begin));
-        }
-    }
-    return out;
-}
-
 }  // namespace
 
 struct Documents::Held {
@@ -314,7 +295,9 @@ struct Documents::Held {
     };
     std::map<std::string, Shown, std::less<>> shown;
     std::unique_ptr<agent::documents::Writes> writes;  // where its edits are written off the caller's thread (before `sources`: it outlives them)
+    agent::documents::Replaced replaced;  // the texts its changes were made of
     std::optional<DocumentSources> sources;
+    std::vector<mlibs::ts::NamedModule> modules;  // what the project's code imports by name, carried here
     // Another state of the documents (`version`): their texts by file name, read in place of the directory's.
     std::optional<std::map<std::string, std::string>> fixed;
     agent::documents::Kept<Studio> opened;  // by file name
@@ -388,7 +371,7 @@ struct Documents::Held {
             looked = true;
             std::error_code error;
             if (std::filesystem::is_regular_file(directory / "mcpp.toml", error)) {
-                auto project = mlibs::xdef::Made::open(directory);
+                auto project = mlibs::xdef::Made::open(directory, modules);
                 if (!project) made.emplace(Code{.project = {}, .problem = project.error()});
                 else if (!project->entries.empty()) made.emplace(Code{.project = std::move(*project)});
             }
@@ -412,6 +395,7 @@ struct Documents::Held {
     [[nodiscard]] std::expected<std::pair<std::string, std::string>, std::string> text_of(std::string_view stem) {
         const std::string file = in_code(stem) ? std::string(stem) : std::format("{}{}", stem, suffix);
         std::optional<std::string> text;
+        if (const Code* in = stem == "mcpp.toml" ? code() : nullptr; in && !in->problem.empty()) return std::unexpected(in->problem);  // the project's code, not read
         if (fixed) {
             if (const auto found = fixed->find(file); found != fixed->end()) text = found->second;
         } else if (in_code(stem)) {
@@ -592,7 +576,9 @@ struct Documents::Held {
 };
 
 Documents::Documents() : held_(std::make_unique<Held>()) {}
-Documents::Documents(std::filesystem::path directory) : held_(std::make_unique<Held>()) {
+Documents::Documents(std::filesystem::path directory, std::vector<mlibs::ts::NamedModule> modules) : held_(std::make_unique<Held>()) {
+    held_->modules = std::move(modules);
+    held_->modules.push_back({"hanim", std::string(hanim::document::typescript())});
     held_->directory = directory.empty() ? std::filesystem::path() : agent::documents::directory_of(std::move(directory));
     held_->sources.emplace(held_->directory);
     held_->designed = std::make_unique<Held::Designed>(*held_);
@@ -875,14 +861,14 @@ std::expected<std::vector<DesignProperty>, std::string> Documents::properties(st
     if (!parsed) return out;
     const auto located = locate((*parsed)->root(), split_address);
     if (!located) return out;
-    const auto texts = held_->unwritten();
+    mlibs::xdef::Places places(in->project, in->contents, held_->unwritten());
     for (DesignProperty& property : *out) {
         if (property.write.empty()) continue;
         const auto request = mlibs::json::Document::parse(property.write, "write");
         if (!request) continue;
         const std::string name = request->root()["property"].text().value_or("");
         const std::string pointer = located->kind == "term" ? located->pointer + "/shape/formula/latex" : located->pointer + "/" + name;
-        if (auto where = mlibs::xdef::computed_at(in->project, in->contents, split_address.document, pointer, texts)) {
+        if (auto where = places.computed(split_address.document, pointer)) {
             property.computed = std::move(*where);
             property.write.clear();
         }
@@ -1225,21 +1211,9 @@ std::expected<agent::SourcePlace, std::string> Documents::source_of(std::string_
     }
     const Held::Code* in = held_->code();
     if (!in) return std::unexpected(std::format("no document `{}` here", split_address.document));
-    const auto written = mlibs::xdef::written_at(in->project, in->contents, split_address.document, pointer, held_->unwritten());
+    mlibs::xdef::Places places(in->project, in->contents, held_->unwritten());
+    const auto written = places.written(split_address.document, pointer);
     if (!written) return std::unexpected(written.error());
-    // What a call makes is placed at the call. A node or object among them written out with its id is found by it,
-    // where only one is written so: in the module of the call, else in the whole project.
-    if (!written->place.literal && split_address.inside.size() >= 2 && (split_address.inside[0] == "world" || split_address.inside[0] == "objects")) {
-        const std::string& id = split_address.inside[1];
-        std::vector<agent::SourcePlace> own, all;
-        for (const auto& [path, module] : held_->designed->modules())
-            for (const auto& [line, column] : written_with_id(module, id)) {
-                all.push_back({.path = path, .line = line, .column = column});
-                if (path == written->file) own.push_back(all.back());
-            }
-        if (own.size() == 1) return own.front();
-        if (own.empty() && all.size() == 1) return all.front();
-    }
     return agent::SourcePlace{.path = written->file, .line = written->place.line, .column = written->place.column};
 }
 
@@ -1433,33 +1407,99 @@ void Documents::change(std::string_view operation, const agent::Request& request
             if (file.empty() || (pointer.empty() && op != "document.insert")) return wrong(std::format("`{}` names where: `node`, or `file` and `pointer`", op));
             if (op == "document.insert" && pointer.empty()) return wrong("`document.insert` names the array: `pointer` (/objects, /program/items)");
         }
+        // A thing put into a document's list has an id of its own there: one taken gets a number.
+        const auto with_own_id = [&pointer](const mlibs::json::Node& document, const mlibs::json::Node& value) {
+            std::string inserted = agent::documents::inline_text(value);
+            const auto wanted = value["id"].text();
+            if (!wanted || (pointer != "/objects" && pointer != "/world/nodes")) return inserted;
+            const auto taken = [&](std::string_view id) { return std::ranges::any_of(document.at(pointer).items(), [&](const auto& one) { return one["id"].text() == id; }); };
+            std::string id = *wanted;
+            for (int counter = 2; taken(id); ++counter) id = std::format("{}-{}", *wanted, counter);
+            return id == *wanted ? inserted : mlibs::ts::source::set(inserted, "/id", agent::json_text(id)).value_or(inserted);
+        };
         if (in_code(file)) {
-            // A value of content made in code is changed where its module writes it, checked by evaluating again.
-            if (op != "document.set")
-                return wrong(std::format("`{}` is made in code: `document.set` changes a value where it is written (null takes a member out); add, move or take out the rest in its module", file));
+            // Content made in code is changed where its modules write it, checked by evaluating again.
+            using What = mlibs::xdef::Asked::What;
             const auto value = asked["value"];
-            if (!value) return wrong("`document.set` needs `value` (null: an optional member taken out)");
+            if ((op == "document.set" || op == "document.insert") && !value)
+                return wrong(op == "document.set" ? "`document.set` needs `value` (null: an optional member taken out)" : "`document.insert` needs `value`: the object or step");
             Held::Code* in = held_->code();
             if (!in || !in->problem.empty()) return wrong(in ? in->problem : std::format("`{}` is of a project: design its directory", file));
             auto texts = held_->unwritten();
             for (const auto& [module, text] : modules) texts.insert_or_assign(module, text);
-            const std::string wanted = term_source ? agent::json_text(*term_source) : agent::documents::inline_text(value);
-            auto changed = mlibs::xdef::change(in->project, {.address = file, .pointer = pointer, .value = wanted, .written = asked["written"].text().value_or("")}, texts,
-                                               staged ? &*staged : &in->contents);
+            if (!parsed) {
+                const auto documents = Held::documents_of(staged ? *staged : in->contents);
+                const auto found = documents.find(file);
+                if (found == documents.end()) return missing(std::format("no document `{}` here (ask `tree`)", file));
+                auto document = mlibs::json::Document::parse(found->second, file);
+                if (!document) return wrong(std::format("{} does not read: {}", file, document.error().text()));
+                parsed = std::move(*document);
+            }
+            const std::string list = pointer.substr(0, pointer.rfind('/'));
+            mlibs::xdef::Asked change{.address = file, .pointer = pointer, .value = {}, .written = asked["written"].text().value_or("")};
+            std::string wanted;
+            std::size_t place = 0;  // of what is moved
+            bool lone = false;      // an insert that made its list
+            if (op == "document.set") {
+                wanted = change.value = term_source ? agent::json_text(*term_source) : agent::documents::inline_text(value);
+            } else if (op == "document.insert") {
+                const auto there = parsed->root().at(pointer);
+                wanted = with_own_id(parsed->root(), value);
+                lone = !there && pointer.contains("/character/");
+                if (lone) {
+                    change.value = std::format("[{}]", wanted);
+                } else {
+                    const auto length = static_cast<std::int64_t>(there.size());
+                    change.what = What::insert;
+                    change.index = static_cast<std::size_t>(std::clamp<std::int64_t>(asked["index"].integer().value_or(length), 0, length));
+                    change.value = wanted;
+                    if (change.written.empty())
+                        if (const auto put = mlibs::json::Document::parse(wanted, "value")) change.written = agent::documents::inline_text(put->root(), true);
+                }
+            } else if (op == "document.remove") {
+                change.what = What::remove;
+            } else {
+                const auto index = asked["index"].integer();
+                if (!index || *index < 0) return wrong("`document.move` needs `index`, 0 or more");
+                std::string to = asked["to"].text().value_or("");
+                if (const auto into = asked["into"].text()) {
+                    const auto located = locate(parsed->root(), split(*into));
+                    if (!located) return missing(located.error());
+                    to = located->kind == "objects" ? "/objects" : located->kind == "world" ? "/world/nodes" : located->kind == "step" ? located->pointer + "/items" : located->pointer;
+                }
+                if (to != list) return wrong(std::format("`{}` is made in code: a move there stays in its own list (`{}`)", file, list));
+                change.what = What::move;
+                change.index = static_cast<std::size_t>(*index);
+                place = agent::documents::index_of(pointer.substr(list.size() + 1)).value_or(0);
+            }
+            auto changed = mlibs::xdef::change(in->project, change, texts, staged ? &*staged : &in->contents);
             if (!changed) return wrong(changed.error());
-            const std::string was = changed->was.empty() ? "null" : changed->was;
-            const std::string module = mcpplibs::os::fs::generic_utf8(changed->file.lexically_relative(in->project.root));
+            const std::string was = changed->was.empty() ? "null" : changed->was, module = mcpplibs::os::fs::generic_utf8(changed->file.lexically_relative(in->project.root));
             std::string also;
             for (const std::string& other : changed->also) also += (also.empty() ? "" : ",") + agent::json_text(other);
+            // What takes it back: each written as it was written before.
+            const auto back = [&](std::string_view undo, std::string_view at, const std::string& more) {
+                return std::format(R"({{"op":"{}","file":{},"pointer":{}{}}})", undo, agent::json_text(changed->address), agent::json_text(at), more);
+            };
+            const std::string written = changed->written.empty() ? std::string() : std::format(R"(,"written":{})", agent::json_text(changed->written));
+            const std::string own_list = changed->pointer.substr(0, changed->pointer.rfind('/'));
             // The document asked, as it is with the change: what a next edit of the same `document.edit` is worked out on.
             auto documents = Held::documents_of(changed->contents);
             Prepared out{.file = file, .path = changed->file, .text_before = {}, .text = std::move(documents[file]),
                          .said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{},"module":{},"also":[{}]}})", agent::json_text(changed->address),
-                                             agent::json_text(changed->pointer), was, wanted, agent::json_text(module), also),
-                         .where = node ? *node : file, .property = node ? asked["property"].text().value_or("") : pointer, .kind = "set", .value = wanted,
-                         .undo = std::format(R"({{"op":"document.set","file":{},"pointer":{},"value":{}{}}})", agent::json_text(changed->address),
-                                             agent::json_text(changed->pointer), was,
-                                             changed->written.empty() ? std::string() : std::format(R"(,"written":{})", agent::json_text(changed->written)))};
+                                             agent::json_text(changed->pointer), was, wanted.empty() ? std::string("null") : wanted, agent::json_text(module), also),
+                         .where = node ? *node : file, .property = {}, .kind = op.substr(op.find('.') + 1), .value = wanted, .undo = {}};
+            if (op == "document.set") {
+                out.property = node ? asked["property"].text().value_or("") : pointer;
+                out.undo = back("document.set", changed->pointer, std::format(R"(,"value":{}{})", was, written));
+            } else if (op == "document.insert") {
+                out.undo = lone ? back("document.set", changed->pointer, R"(,"value":null)") : back("document.remove", changed->pointer, {});
+            } else if (op == "document.remove") {
+                out.undo = back("document.insert", own_list, std::format(R"(,"index":{},"value":{}{})", changed->pointer.substr(own_list.size() + 1), was, written));
+            } else {
+                const std::size_t ended = change.index > place ? change.index - 1 : change.index;
+                out.undo = back("document.move", std::format("{}/{}", own_list, ended), std::format(R"(,"to":{},"index":{})", agent::json_text(own_list), place > ended ? place + 1 : place));
+            }
             modules.insert_or_assign(changed->file, std::move(changed->after));
             staged = std::move(changed->contents);
             return out;
@@ -1483,21 +1523,8 @@ void Documents::change(std::string_view operation, const agent::Request& request
         } else if (op == "document.insert") {
             const auto value = asked["value"];
             if (!value) return wrong("`document.insert` needs `value`: the object or step");
-            std::string inserted = agent::documents::inline_text(value);
-            // An object's id (a world node's) is its own in the document: a taken one gets a number.
-            if ((pointer == "/objects" || pointer == "/world/nodes") && value["id"].text()) {
-                auto document = mlibs::json::Document::parse(text, file);
-                const std::string wanted = *value["id"].text();
-                std::string id = wanted;
-                const auto taken = [&](std::string_view candidate) {
-                    if (!document) return false;
-                    for (const auto& object : document->root().at(pointer).items())
-                        if (object["id"].text() == candidate) return true;
-                    return false;
-                };
-                for (int counter = 2; taken(id); ++counter) id = std::format("{}-{}", wanted, counter);
-                if (id != wanted) inserted = mlibs::ts::source::set(inserted, "/id", agent::json_text(id)).value_or(inserted);
-            }
+            const auto now = mlibs::json::Document::parse(text, file);
+            const std::string inserted = now ? with_own_id(now->root(), value) : agent::documents::inline_text(value);
             const auto array = mlibs::ts::source::value_at(text, pointer);
             const std::size_t length = array ? mlibs::json::Document::parse(*array, "array").transform([](const mlibs::json::Document& one) { return one.root().size(); }).value_or(0) : 0;
             const auto index = static_cast<std::size_t>(std::clamp<std::int64_t>(asked["index"].integer().value_or(static_cast<std::int64_t>(length)), 0, static_cast<std::int64_t>(length)));
@@ -1566,8 +1593,9 @@ void Documents::change(std::string_view operation, const agent::Request& request
     };
     // The document after the edits: read and opened whole before anything is written (what is kept always reads),
     // written once, and the studio opened to check it the one shown next.
-    const auto keep = [&](const std::string& file, const std::filesystem::path& path, const std::string& text_before, const std::string& text) -> bool {
+    const auto keep = [&](const std::string& file, const std::filesystem::path& path, const std::string& text_before, std::string text) -> bool {
         std::optional<mlibs::trace::Span> stage(std::in_place, "document.check", "hanim.studio");
+        text = held_->replaced.back(std::move(text), text_before, agent::documents::same_value);
         auto document = read(text, extensions());
         if (!document) {
             std::string problems;
@@ -1594,6 +1622,7 @@ void Documents::change(std::string_view operation, const agent::Request& request
                 answer.fail(openas::error_code::failed, std::format("{}: {}", file, written.error()));
                 return false;
             }
+            held_->replaced.step(text_before, text);
         }
         stage.reset();
         // The studio opened to check the edit is the one shown next: a document of this directory is not opened twice.
@@ -1628,16 +1657,25 @@ void Documents::change(std::string_view operation, const agent::Request& request
                 answer.fail(openas::error_code::failed, settled.error());
                 return false;
             }
-        for (const auto& [file, text] : modules) {
+        for (auto& [file, text] : modules) {
+            std::string was = held_->module_text(file);
+            text = held_->replaced.back(std::move(text), was, mlibs::ts::source::same_code);
             if (auto written = agent::documents::write_through(held_->writes.get(), file, text); !written) {
                 answer.fail(openas::error_code::failed, std::format("{}: {}", mcpplibs::os::fs::generic_utf8(file), written.error()));
                 return false;
             }
+            held_->replaced.step(std::move(was), text);
         }
         held_->install(std::move(*staged));
         for (auto& [address, one] : checked) held_->opened.keep(address, one.first, std::move(one.second));
         held_->touch();
         return true;
+    };
+    // What was put in is told as the node it is now, what moved with where it is.
+    const agent::documents::Placing::Inside inside = [this](std::string_view address) { return agent::documents::addresses_in(*this, address); };
+    const auto tell = [&answer](const Prepared& one, const std::string& now) {
+        if (one.kind == "insert") answer.changed(now.empty() ? one.where : now, one.property, one.kind, one.value);
+        else answer.changed(one.where, one.property, one.kind, one.kind == "move" && !now.empty() && now != one.where ? agent::json_text(now) : one.value);
     };
     // Several edits of one document as one change (`document.edit`): each worked out on the text the ones before it
     // left, then the document read, opened and written once; taken back the last first.
@@ -1648,7 +1686,9 @@ void Documents::change(std::string_view operation, const agent::Request& request
                                                                        R"([{"op":"document.insert","node":"intro/objects","value":{…}}, …])");
         std::vector<Prepared> done;
         std::size_t index = 0;
-        for (const auto& edit : edits.items()) {
+        const std::vector<mlibs::json::Node> listed = edits.items();
+        agent::documents::Placing placing(inside, listed);
+        for (const auto& edit : listed) {
             const std::string op = edit["op"].text().value_or("");
             auto one = prepare(op, edit, done.empty() ? nullptr : &done.back().text);
             if (!one) return answer.fail(one.error().code, std::format("edits/{}: {}", index, one.error().text));
@@ -1659,8 +1699,9 @@ void Documents::change(std::string_view operation, const agent::Request& request
         }
         if (!(staged ? keep_code() : keep(done.front().file, done.front().path, done.front().text_before, done.back().text))) return;
         std::string undo, said;
-        for (const Prepared& one : done) {
-            answer.changed(one.where, one.property, one.kind, one.value);
+        for (std::size_t at = 0; at < done.size(); ++at) {
+            const Prepared& one = done[at];
+            tell(one, placing.now(at));
             said += std::format("{}{}", said.empty() ? "" : ",", one.said);
         }
         for (auto one = done.rbegin(); one != done.rend(); ++one) undo += std::format("{}{}", undo.empty() ? "" : ",", one->undo);
@@ -1669,10 +1710,12 @@ void Documents::change(std::string_view operation, const agent::Request& request
         answer.result();
         return;
     }
-    auto one = prepare(operation, request.document->root(), nullptr);
+    const mlibs::json::Node asked = request.document->root();
+    agent::documents::Placing placing(inside, std::span(&asked, 1));
+    auto one = prepare(operation, asked, nullptr);
     if (!one) return answer.fail(one.error().code, one.error().text);
     if (!(staged ? keep_code() : keep(one->file, one->path, one->text_before, one->text))) return;
-    answer.changed(one->where, one->property, one->kind, one->value);
+    tell(*one, placing.now(0));
     answer.undo(one->undo);
     // What was done, and the request that takes it back: as the other kinds of document answer.
     answer.data(std::format(R"({},"undo":{}}})", std::string_view(one->said).substr(0, one->said.size() - 1), one->undo));

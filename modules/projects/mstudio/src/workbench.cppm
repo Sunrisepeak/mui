@@ -102,6 +102,8 @@ public:
     // The addresses a participant holds selected (an actor as openas writes it), as the presence book has them
     // (`select`).
     [[nodiscard]] std::vector<std::string> selection(std::string_view participant) const;
+    // The subject they are in: that of the one selected last ("" none selected).
+    [[nodiscard]] std::string selected_in(std::string_view participant) const;
     // Every participant's selection, by the participant (its short form): who is where.
     [[nodiscard]] std::map<std::string, std::vector<std::string>> selections() const;
     // Told after each change, with the operation that made it: what draws the workbench draws it again.

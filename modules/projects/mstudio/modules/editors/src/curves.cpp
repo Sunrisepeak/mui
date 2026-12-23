@@ -73,16 +73,15 @@ std::optional<std::string> ease_of(const omui::Value& curves, std::string_view i
 
 omui::Element curves(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;
-    return omui::column({.id = "curves." + id_of(area_id), .padding = omui::Edges(8), .gap = 6, .grow = 1}, {omui::dynamic([&studio, area_id, of] {
-        (void)studio.state.get();
-        const std::vector<std::string>& selected = studio.selection.get();
+    return omui::column({.id = "curves." + id_of(area_id), .padding = omui::Edges(8), .gap = 6, .grow = 1}, {omui::dynamic([&studio, area, area_id, of] {
+        const std::string domain = studio.reads(area);
+        const std::vector<std::string> selected = studio.chosen(domain);
         std::vector<omui::Element> out;
         const auto say = [&](std::string what, std::string_view why) {
             out.push_back(omui::text({.id = std::format("curves.{}.{}", id_of(area_id), why), .text = std::move(what), .style = "caption", .color = "text_muted"}));
         };
         // What it shows: the node the area names, else the first the person holds selected.
         const std::string at = !of.empty() ? of : selected.empty() ? std::string() : selected.front();
-        const std::string domain = studio.domain();
         if (domain.empty()) {
             say(words("curves.none"), "none");
             return out;

@@ -88,6 +88,48 @@ export const notContent = [walk];
         expect(bad && held_of(*bad) == "/from/cut/0/animation src/shots/broken.ts#broken;") << "what holds a problem has it, at its own pointer";
         expect(eq(read->files.size(), std::size_t{5}));
         expect(std::ranges::contains(read->files, root / "src" / "stage.ts")) << "a change of a helper asks again too";
+        // What made each object and list of the data, in its JSON's order: the walk, its world and nodes are its module's,
+        // the sea the helper's; a film's shot is the film module's own object, not one of the project's.
+        const auto made = [&](const ts::Export& one) {
+            std::string out;
+            for (const std::uint32_t literal : one.made) {
+                if (literal == 0) {
+                    out += "- ";
+                    continue;
+                }
+                const ts::Literal& where = read->literals.at(literal - 1);
+                std::ifstream file(root / where.file, std::ios::binary);
+                const std::string text{std::istreambuf_iterator<char>(file), {}};
+                out += std::format("{}:{} ", where.file.substr(where.file.rfind('/') + 1), text.substr(where.offset, 7));
+            }
+            return out;
+        };
+        expect(eq(made(*walk), std::string("walk.ts:{ world walk.ts:{ nodes walk.ts:[sea()] stage.ts:{ id: \" "))) << made(*walk);
+        expect(eq(made(*film), std::string("- - - - - "))) << made(*film) << " what is held is not listed here: its own export has it";
+    };
+
+    "a function a module's literals go through, and a module that runs only as it is written"_test = [] {
+        const auto root = temp_dir() / "literals";
+        write(root / "src" / "film.ts", R"ts(
+import { animation } from "test/video";
+import { knob } from "mlibs/knob";
+const twice = <T,>(list: T[]): T[] => [...list, ...list], own = { at: [1, 2] };
+const shot = ({ nodes, light = { color: "#fff" } }: { nodes: object[]; light?: object }) => ({ world: { nodes, light } });
+export default animation({ ...shot({ nodes: twice([{ id: "a" }, own]) }), pace: [knob("pace", 2)] });
+)ts");
+        const std::array entries{root / "src" / "film.ts"};
+        const auto read = ts::contents(entries, video(root));
+        expect(read.has_value()) << (read ? std::string() : read.error().text());
+        if (!read) return;
+        const auto* film = at(*read, "src/film.ts");
+        expect(film && film->data.json == R"({"world":{"nodes":[{"id":"a"},{"at":[1,2]},{"id":"a"},{"at":[1,2]}],"light":{"color":"#fff"}},"pace":[2]})") << (film ? film->data.json : std::string());
+        if (!film) return;
+        expect(eq(film->made.size(), std::size_t{11})) << film->made.size();
+        expect(film->made[3] == film->made[6] && film->made[4] == film->made[7] && film->made[3] != film->made[4]) << "one literal, twice in the list";
+        expect(read->knobs.size() == 1 && read->knobs[0].line == 6 && read->knobs[0].column == 82) << (read->knobs.empty() ? 0 : read->knobs[0].column) << " the call's place, in the source as written";
+        write(root / "src" / "film.ts", "import { animation } from \"test/video\";\nexport default animation({ speed: nothing.here });\n");
+        const auto wrong = ts::contents(entries, video(root));
+        expect(!wrong && wrong.error().text().contains("film.ts:2:35")) << (wrong ? std::string("read") : wrong.error().text()) << " a mistake where it is written";
     };
 
     "a knob: the value itself, told with its name, its bounds and where it is written; one name one place in a file"_test = [] {

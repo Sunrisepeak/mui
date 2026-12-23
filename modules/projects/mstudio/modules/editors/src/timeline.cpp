@@ -53,13 +53,12 @@ omui::Element timeline(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;
     return omui::scroll(
         {.id = "timeline." + id_of(area_id), .grow = 1, .padding = omui::Edges(8), .label = words("timeline.label")},
-        {omui::column({.gap = 4}, {omui::dynamic([&studio, area_id, of] {
-             (void)studio.state.get();
+        {omui::column({.gap = 4}, {omui::dynamic([&studio, area, area_id, of] {
+             const std::string domain = studio.reads(area);
              (void)studio.layout.get();
              (void)studio.presence.get();  // who else is where: marked on their rows
-             const std::vector<std::string>& selected = studio.selection.get();
+             const std::vector<std::string> selected = studio.chosen(domain);
              std::vector<omui::Element> out;
-             const std::string domain = studio.domain();
              const std::string document = document_of(of, selected);
              const std::string base = "timeline." + id_of(area_id);
              if (domain.empty()) {
@@ -104,7 +103,7 @@ omui::Element timeline(Studio& studio, const Area& area) {
                  const double start = span["start"].number().value_or(0), end = span["end"].number().value_or(start);
                  const bool held = std::ranges::contains(selected, address);
                  out.push_back(omui::row(
-                     {.gap = 8, .align = "center", .on = points_at(studio, address)},
+                     {.gap = 8, .align = "center", .on = points_at(studio, address, domain)},
                      {omui::text({.text = span["label"].text().value_or(address), .style = "caption", .max_lines = 1, .width = 140}),
                       omui::row({.grow = 1, .background = "surface_variant", .radius = 3},
                                 {omui::box({.width = mlibs::layout::Length::percent(share(start, length))}),
@@ -112,12 +111,12 @@ omui::Element timeline(Studio& studio, const Area& area) {
                                                .text = std::format("{:.2f}–{:.2f}", start, end),
                                                .variant = held ? omui::ButtonVariant::primary : omui::ButtonVariant::secondary,
                                                .on_activated =
-                                                   [&studio, address] {
-                                                       (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::quote::json(studio.domain()), mlibs::quote::json(address)));
+                                                   [&studio, domain, address] {
+                                                       (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::quote::json(domain), mlibs::quote::json(address)));
                                                    },
                                                .width = mlibs::layout::Length::percent(std::max(share(end - start, length), 2.0f)),
                                                .label = words("timeline.span", omui::Value{}.set("address", address).set("start", std::format("{}", start)).set("end", std::format("{}", end)))})}),
-                      omui::presence_marks(studio.presence_at(address), std::format("{}.{}.marks", base, id_of(address)))}));
+                      omui::presence_marks(studio.presence_at(address, domain), std::format("{}.{}.marks", base, id_of(address)))}));
              }
              if (root["spans"].size() == 0) out.push_back(say(words("timeline.empty", omui::Value{}.set("of", document)), base + ".empty"));
              return out;
@@ -209,18 +208,18 @@ omui::Element source(Studio& studio, const Area& area) {
     };
     auto shown = std::make_shared<Shown>();
     auto unmarked = omui::signal<std::uint64_t>(0);
-    return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("source.label")}, {omui::column({.gap = 6}, {omui::dynamic([&studio, of, base, shown, unmarked] {
-        (void)studio.state.get();
+    return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("source.label")}, {omui::column({.gap = 6}, {omui::dynamic([&studio, area, of, base, shown, unmarked] {
+        const std::string domain = studio.reads(area);
         (void)unmarked.get();
-        const std::vector<std::string> selection = studio.selection.get();
+        const std::vector<std::string> selection = studio.chosen(domain);
         std::vector<omui::Element> out;
-        const auto texts = studio.sources();
+        const auto texts = studio.sources(domain);
         if (texts.empty()) {
             out.push_back(say(words("source.none"), base + ".none"));
             return out;
         }
         const std::string selected = selection.empty() ? std::string() : selection.front();
-        const std::optional<meng::agent::SourcePlace> place = selected.empty() ? std::nullopt : studio.place_of(selected);
+        const std::optional<meng::agent::SourcePlace> place = selected.empty() ? std::nullopt : studio.place_of(selected, domain);
         // Which: `of` is a source's name, or a document whose source it is.
         auto chosen = texts.end();
         for (auto each = texts.begin(); each != texts.end(); ++each)

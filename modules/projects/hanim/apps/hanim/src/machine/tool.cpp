@@ -257,7 +257,7 @@ Machines::Machines(std::filesystem::path directory)
              }}) {}
 
 void Machines::operate(std::string_view operation, const Request& request, Answer& answer) {
-    if (std::ranges::contains(std::array<std::string_view, 5>{"machine.set", "machine.insert", "machine.remove", "machine.move", "machine.edit"}, operation)) return files_.change(operation, request, answer);
+    if (std::ranges::contains(std::array<std::string_view, 5>{"machine.set", "machine.insert", "machine.remove", "machine.move", "machine.edit"}, operation)) return change(operation, request, answer);
     const auto file = request["file"].text();
     if (!file) return wrong(answer, std::format("`{}` names its `file`: a <name>{}", operation, suffix));
     if (operation == "machine.check") return check(answer, files_.path(*file));

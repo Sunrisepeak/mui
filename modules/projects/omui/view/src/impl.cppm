@@ -904,6 +904,13 @@ struct Runtime::Impl {
     [[nodiscard]] bool moves_on_change(NodeId id) {
         return slot_motion(id, 0) || slot_motion(id, 3, false) || slot_motion(id, 4, false) || slot_motion(id, 5, false);
     }
+    // Whether the node says of itself that what it draws shows at once (`motion: "none"`): it does inside whatever moves
+    // around it, too — a picture of a design is never between two.
+    [[nodiscard]] bool shows_at_once(NodeId id) {
+        if (update_motion(id)) return false;
+        const Node& node = at(id);
+        return !node.slot_motions[0].empty() && node.slot_motions[0].front().kind == MotionSpec::Kind::none && node.props.contains("motion");
+    }
     void emit_motion_range(std::size_t begin, std::size_t end, mrender::DisplayList& out, double t);
     seconds                     last_slow_log{-1e9};  // slow frames are logged at most once a second
 

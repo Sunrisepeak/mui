@@ -56,6 +56,41 @@ std::vector<mstudio::Domain> every_domain() {
 }  // namespace
 
 UTest cases{"mstudio.project", [] {
+    "a project made in code opens wherever it is: its film's shots are its documents, in no workspace that offers what they import; code that does not read says why"_test = [] {
+        const auto directory = temp_dir() / "project-code";
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory / "src" / "shots");
+        const auto write = [&](std::string_view file, std::string_view text) { expect(fatal(mcpplibs::os::fs::write_atomic(directory / file, text).has_value())) << file; };
+        write("mcpp.toml", "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n[package.metadata.openmui]\ndomains = [\"hanim\", \"meng.video\", \"meng.audio\"]\n"
+                           "[package.metadata.openmui.entries]\nfilm = \"src/film.ts\"\n");
+        write("src/film.ts", "import { film } from \"meng/video\";\nimport { greet } from \"./shots/greet.ts\";\nexport default film({ size: [64, 32], fps: 30, cut: [{ animation: greet }] });\n");
+        write("src/shots/greet.ts", "import { animation } from \"hanim\";\nexport const greet = animation({ version: 1, size: [64, 32], background: \"#ffffff\",\n"
+                                    "  objects: [{ id: \"dot\", shape: { circle: 8 }, fill: \"#ff0000\", at: [32, 16] }],\n"
+                                    "  program: { do: \"wait\", duration: 1 } });\n");
+        // Run from there, as a person does: no workspace around it, and none around the program.
+        const auto from = std::filesystem::current_path();
+        std::filesystem::current_path(directory);
+        auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .record = false});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        editors::Studio& studio = (*opened)->studio();
+        const auto listed = studio.ask(R"({"op":"tree","subject":"document"})");
+        expect(listed.done && listed.data.contains("src/shots/greet.ts#greet") && !listed.data.contains("not read")) << listed.data;
+        omui::Headless window{omui::HeadlessOptions{}};
+        (*opened)->attach(window.runtime());
+        window.mount("main", editors::window(studio));
+        window.settle();
+        const auto drawn = studio.drawing("src/shots/greet.ts#greet", 0);
+        expect(drawn.has_value() && drawn->width == 64) << (drawn ? "" : drawn.error());
+        expect(shows(window, "preview.preview")) << "the first of them in the preview";
+        // An import nobody offers: said where the project is looked at.
+        write("src/film.ts", "import { film } from \"meng/vidéo\";\nexport default film({});\n");
+        studio.refresh();
+        const auto broken = studio.ask(R"({"op":"preview","subject":"document","at":"mcpp.toml"})");
+        expect(!broken.done && broken.text.contains("meng/vid")) << broken.text;
+        (*opened)->detach(window.runtime());
+        std::filesystem::current_path(from);
+    };
+
     "what changed a moment ago did so on the window's clock, however long this machine took"_test = [] {
         const auto directory = temp_dir() / "project-clock";
         std::filesystem::remove_all(directory);

@@ -365,6 +365,10 @@ std::vector<std::string> Workbench::selection(std::string_view participant) cons
         for (const meng::agent::Target& target : one->selection) out.push_back(target.at);
     return out;
 }
+std::string Workbench::selected_in(std::string_view participant) const {
+    const meng::agent::Participant* one = impl_->governance.presence->of(participant);
+    return one && !one->selection.empty() ? one->selection.back().subject : std::string();
+}
 std::map<std::string, std::vector<std::string>> Workbench::selections() const {
     std::map<std::string, std::vector<std::string>> out;
     for (const meng::agent::Participant& one : impl_->governance.presence->all())
@@ -499,7 +503,8 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         if (operation == "workbench.area.open") {
             const std::string editor = request["editor"].text().value_or("");
             if (!known_editor(editor)) return;
-            area = {.id = impl.fresh_id(request["id"].text().value_or(editor)), .editor = editor, .of = request["of"].text().value_or(""), .state = {}};
+            area = {.id = impl.fresh_id(request["id"].text().value_or(editor)), .editor = editor, .of = request["of"].text().value_or(""), .state = {},
+                    .subject = request["subject"].text().value_or("")};
         } else {
             const std::string moved = request["area"].text().value_or("");
             if (moved == beside) return wrong("an area is not moved beside itself");
@@ -614,7 +619,9 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             if (!known_editor(editor)) return;
             area->editor = editor;
             area->state.clear();
-            if (const auto of = request["of"].text()) area->of = *of;
+            // Another thing shown is in the subject said with it; none said, in the first that has it.
+            if (const auto of = request["of"].text()) area->of = *of, area->subject.clear();
+            if (const auto subject = request["subject"].text()) area->subject = *subject;
         } else {
             area->state = request["state"].dump();
         }
@@ -624,6 +631,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         const std::string editor = request["editor"].text().value_or("");
         if (!known_editor(editor)) return;
         Card card{.id = impl.fresh_id(request["id"].text().value_or(std::format("{}-card", editor))), .editor = editor, .of = request["of"].text().value_or(""), .state = {}};
+        card.subject = request["subject"].text().value_or("");
         card.x = request["x"].number().value_or(0);
         card.y = request["y"].number().value_or(0);
         card.w = request["w"].number().value_or(card.w);
@@ -656,7 +664,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         std::string beside = request["beside"].text().value_or("");
         const auto areas = areas_of(impl.layout);
         if (beside.empty() && !areas.empty()) beside = areas.front()->id;
-        Area area{.id = card->id, .editor = card->editor, .of = card->of, .state = card->state};
+        Area area{.id = card->id, .editor = card->editor, .of = card->of, .state = card->state, .subject = card->subject};
         cards.erase(card);
         if (auto placed = arrange::place(impl.layout, beside, std::move(area), *side); !placed) {
             (void)read_layout(before, "before").transform([&](Layout restored) { impl.layout = std::move(restored); return 0; });
@@ -669,6 +677,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         auto taken = arrange::take(impl.layout, id);
         if (!taken) return taken.error().contains("last area") ? wrong(taken.error()) : missing(taken.error());
         Card card{.id = taken->id, .editor = taken->editor, .of = taken->of, .state = taken->state};
+        card.subject = taken->subject;
         card.x = request["x"].number().value_or(0);
         card.y = request["y"].number().value_or(0);
         impl.layout.canvas.cards.push_back(std::move(card));
@@ -941,9 +950,10 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             std::string focus = "null";
             if (const meng::agent::Participant* one = rule.presence->of(who); one && one->focus && !theirs)
                 focus = std::format(R"({{"subject":{},"at":{}}})", json_text(one->focus->subject), json_text(one->focus->at));
-            out += std::format(R"({}{{"actor":{},"kind":{},"role":{},"level":{},"selection":{},"pointer":{},"focus":{},"claims":{},"waiting":{}}})", comma ? "," : "", json_text(who),
+            out += std::format(R"({}{{"actor":{},"kind":{},"role":{},"level":{},"selection":{},"selected_in":{},"pointer":{},"focus":{},"claims":{},"waiting":{}}})", comma ? "," : "", json_text(who),
                                json_text(openas::name(actor->kind)), role ? json_text(role->name) : std::string("null"),
-                               person ? std::string("null") : json_text(control::level_name(rule.levels->of(*actor))), theirs ? std::string("[]") : strings_json(selection(who)), pointer,
+                               person ? std::string("null") : json_text(control::level_name(rule.levels->of(*actor))), theirs ? std::string("[]") : strings_json(selection(who)),
+                               theirs ? std::string("\"\"") : json_text(selected_in(who)), pointer,
                                focus, held, waiting);
             comma = true;
         }

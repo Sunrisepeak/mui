@@ -410,7 +410,7 @@ struct Worlds::Impl {
             draft.text = std::move(*made);
             const std::string added = std::format("{}/entities/{}", draft.world, id);
             draft.undos.push_back(std::format(R"({{"op":"world.remove","node":{}}})", json_text(added)));
-            draft.changed.emplace_back(added, "", "added", "");
+            draft.changed.emplace_back(added, "", "insert", "");
             return {};
         }
         if (op == "world.remove" || op == "world.move") {
@@ -437,7 +437,7 @@ struct Worlds::Impl {
                 const std::size_t now_at = asked > own_index ? asked - 1 : asked;
                 const std::size_t back = own_index < now_at ? own_index : own_index + 1;
                 draft.undos.push_back(std::format(R"({{"op":"world.move","node":{},"index":{}}})", json_text(node), back));
-                draft.changed.emplace_back(node, "", "moved", "");
+                draft.changed.emplace_back(node, "", "move", "");
                 return {};
             }
             const auto composed = mlibs::json::Document::parse(now->composed->json(), "now");
@@ -461,7 +461,7 @@ struct Worlds::Impl {
             }
             if (!made) return std::unexpected(made.error());
             draft.text = std::move(*made);
-            draft.changed.emplace_back(node, "", "removed", "");
+            draft.changed.emplace_back(node, "", "remove", "");
             return {};
         }
         return std::unexpected(std::format("`{}` is not one of world.set, world.add, world.remove, world.move", op));
@@ -649,7 +649,7 @@ void Worlds::operate(std::string_view operation, const agent::Request& request, 
         if (!made) return answer.fail(openas::error_code::failed, made.error());
         draft->text = std::move(*made);
         if (auto kept = impl.keep(*draft); !kept) return answer.fail(openas::error_code::failed, kept.error());
-        answer.changed(node, "", "added", "");
+        answer.changed(node, "", "insert", "");
         answer.undo(std::format(R"({{"op":"world.remove","node":{}}})", json_text(node)));
         answer.data(std::format(R"({{"node":{}}})", json_text(node)));
         return answer.result();
@@ -743,8 +743,9 @@ std::expected<std::vector<agent::DesignNode>, std::string> Worlds::children(std:
 }
 
 std::vector<agent::NodeKind> Worlds::kinds() const {
-    return {{"entity", "a body or a character of the world, by its id",
-             R"({"op":"world.add","node":{"$parent":{}},"entity":{"id":"entity","shape":{"box":[0.5,0.5,0.5]}},"index":{"$index":{}}})",
+    return {{"entities", "a world's bodies and characters, in their order",
+             R"({"op":"world.add","node":{"$parent":{}},"entity":{"id":"entity","shape":{"box":[0.5,0.5,0.5]}},"index":{"$index":{}}})", {}, {}},
+            {"entity", "a body or a character of the world, by its id", {},
              R"({"op":"world.remove","node":{"$address":{}}})", R"({"op":"world.move","node":{"$address":{}},"index":{"$index":{}}})"}};
 }
 

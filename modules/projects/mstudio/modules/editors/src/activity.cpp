@@ -27,20 +27,21 @@ std::optional<mlibs::json::Document> data_of(const Studio::Reply& reply) {
 
 omui::Element history(Studio& studio, const Area& area) {
     const std::string base = "history." + id_of(area.id);
-    return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("history.label")}, {omui::column({.gap = 8}, {omui::dynamic([&studio, base] {
-        (void)studio.state.get();
+    return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("history.label")}, {omui::column({.gap = 8}, {omui::dynamic([&studio, area, base] {
+        const std::string domain = studio.reads(area);
+        (void)studio.domains.get();
         (void)studio.layout.get();
         std::vector<omui::Element> out;
         // Taking back one's own last change: the kernel's `undo`, refused (and said) when another changed the place since.
         out.push_back(omui::row({.gap = 6}, {omui::button({.id = base + ".undo", .text = words("history.undo"), .variant = omui::ButtonVariant::secondary, .on_activated = [&studio] {
                                                                (void)studio.ask(R"({"op":"undo"})");
                                                            }}),
-                                             omui::button({.id = base + ".mark", .text = words("history.mark"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio] {
-                                                               studio.mark();
+                                             omui::button({.id = base + ".mark", .text = words("history.mark"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio, domain] {
+                                                               studio.mark(domain);
                                                                studio.refresh();
                                                            }})}));
         // What differs since the state marked, by address: read from the structure and properties of the two states.
-        const std::vector<meng::agent::DesignChange> differ = studio.since_mark();
+        const std::vector<meng::agent::DesignChange> differ = studio.since_mark(domain);
         if (!differ.empty()) {
             using Kind = meng::agent::DesignChange::Kind;
             std::vector<omui::Element> rows{omui::text({.text = words("history.since", omui::Value{}.set("count", static_cast<std::int64_t>(differ.size()))), .style = "label"})};
@@ -167,7 +168,7 @@ omui::Element participants(Studio& studio, const Area& area) {
     const std::string base = "participants." + id_of(area.id);
     return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("participants.label")}, {omui::column({.gap = 8}, {omui::dynamic([&studio, base] {
         (void)studio.policy.get();
-        (void)studio.state.get();
+        (void)studio.domains.get();
         (void)studio.governed.get();
         (void)studio.presented.get();
         std::vector<omui::Element> out;
@@ -298,7 +299,7 @@ omui::Element activity(Studio& studio, const Area& area) {
     // What the last check of the chain or export said (the plan 2026-12-21's CO3): the answer of workbench.facts.*.
     auto checked = omui::signal<std::string>(std::string());
     return omui::scroll({.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("activity.label")}, {omui::column({.gap = 4}, {omui::dynamic([&studio, base, checked] {
-        (void)studio.state.get();
+        (void)studio.domains.get();
         (void)studio.layout.get();
         (void)studio.policy.get();
         std::vector<omui::Element> out;

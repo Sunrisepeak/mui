@@ -333,6 +333,9 @@ bool TreeView::on_event(EventContext& ctx, const InputEvent& e) {
     int over = y >= 0 && ctx.local.x >= 0 && ctx.local.x < size_.width ? static_cast<int>(y / at.row) : -1;
     if (over >= static_cast<int>(ls.size()) || p->kind == PointerKind::leave) over = -1;
     hover(over);
+    // What a menu is asked on is what it is about: a row outside the choice becomes it.
+    if (p->kind == PointerKind::down && over >= 0 && p->type == PointerType::mouse && p->button == MouseButton::right)
+        if (const std::string key = ls[static_cast<std::size_t>(over)].key; !chosen(key)) (void)services().perform(node(), "set_value", Value{}.set("value", key));
     if (p->kind != PointerKind::up || over < 0 || (p->type == PointerType::mouse && p->button != MouseButton::left)) return p->kind == PointerKind::down && over >= 0;
     const Line l = ls[static_cast<std::size_t>(over)];  // a copy: what follows may make the lines again
     const float mark = services().theme().scaled(tree_mark), toggle = at.pad + mark / 3 + static_cast<float>(l.depth) * at.indent;

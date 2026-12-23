@@ -428,6 +428,6 @@ UTest cases{"ui.palette", [] {
         for (int y = 0; y < px.height(); ++y) hash.bytes(std::as_bytes(std::span(px.row(y), static_cast<std::size_t>(px.width()))));
         const std::uint64_t pixels = std::stoull(hash.hex(), nullptr, 16);
         std::println("    palette {:016x}", pixels);
-        expect(eq(pixels, std::uint64_t{0x1f1fa0586a6c52e6}));  // pinned on GCC here; the matrix checks the other compilers
+        expect(eq(pixels, std::uint64_t{0xbc60af491f433fdb}));  // pinned on GCC here; the matrix checks the other compilers
     };
 }};

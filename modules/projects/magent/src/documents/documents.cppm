@@ -35,6 +35,12 @@ struct Located {
     std::optional<std::string> inside;
 };
 
+// Whether two texts are JSON of the same value, whatever their spacing.
+[[nodiscard]] bool same_value(std::string_view one, std::string_view other);
+
+// The addresses of the nodes directly inside one, in order (none: it has none, or is not here).
+[[nodiscard]] std::vector<std::string> addresses_in(Design& design, std::string_view address);
+
 // `value` (JSON text) at `pointer` in a text that has no null values, spliced by mlibs.ts:source: `null` takes a
 // member out (an absent one stays absent) and is refused for an element.
 [[nodiscard]] std::expected<std::string, std::string> assign(std::string_view text, std::string_view pointer, std::string_view value);
@@ -55,6 +61,9 @@ public:
     // kept here did). The last change taken back is that text, the comments beside what it took out with it.
     void step(std::string before, std::string_view after);
     [[nodiscard]] std::optional<std::string> before(std::string_view text) const;
+    // `now`, what a change made of `text`; or, where it says the same as what `text` was made of (the last change taken
+    // back), that text.
+    [[nodiscard]] std::string back(std::string now, std::string_view text, const std::function<bool(std::string_view was, std::string_view now)>& same) const;
 
 private:
     struct Text {
@@ -63,6 +72,28 @@ private:
     mutable std::mutex                   mutex_;
     std::map<std::uint64_t, Text>        texts_;  // by the hash of the file and the value
     std::map<std::uint64_t, std::string> steps_;  // by the hash of what each became
+};
+
+// Where the nodes that changes put in or moved are once they are written, by the nodes inside what holds them before and
+// after: what `Answer::changed` tells, so that who looks is shown the node itself and not what it was put into.
+class Placing {
+public:
+    using Inside = std::function<std::vector<std::string>(std::string_view address)>;  // the addresses of the nodes inside one, in order
+    // `asked`: the changes in order, each a request of a `<name>.insert` or `<name>.move` by `node` (others are passed
+    // over), none written yet.
+    Placing(Inside inside, std::span<const mlibs::json::Node> asked);
+    // The node of change `index`, all of them written ("" it cannot say: by a file's pointer, or among several moved).
+    [[nodiscard]] std::string now(std::size_t index);
+
+private:
+    struct One {
+        std::string holder, was, name;  // what holds it now, its address before (a move's), its own name (an insert's)
+        std::optional<std::int64_t> index;
+        bool insert = false;
+    };
+    Inside inside_;
+    std::vector<One> asked_;
+    std::map<std::string, std::vector<std::string>, std::less<>> before_, fresh_;  // by holder
 };
 
 // A designed node opened: its address split, its file read, and where the kind finds it there.
@@ -120,7 +151,8 @@ struct Files {
     // One of the changes, or `<name>.edit`: several (`edits`, each a request of one of them) as one, each worked out on
     // the text the ones before it left, the document read and written once, and taken back as one. The answer's data says
     // what was done, by pointer, and the request that takes it back (`undo`).
-    void change(std::string_view operation, const Request& request, Answer& answer) const;
+    // `inside`: the kind's nodes, by which an insert is told as the node it made (none: as the one it was put into).
+    void change(std::string_view operation, const Request& request, Answer& answer, const Placing::Inside& inside = {}) const;
     // What a change's request writes, for the claims and the activity (an insert: not known before it is done).
     [[nodiscard]] std::optional<Design::Place> place_of(const Request& request) const;
     // A node's property, written by `<name>.set`; a duration is in seconds, zero or more.
@@ -145,6 +177,11 @@ public:
     [[nodiscard]] std::string state() override { return std::format("{:016x}", files_.hash()); }
 
 protected:
+    // One of its files' changes, told by the nodes it has.
+    void change(std::string_view operation, const Request& request, Answer& answer) {
+        files_.change(operation, request, answer, [this](std::string_view address) { return addresses_in(*this, address); });
+    }
+
     Files files_;
 };
 

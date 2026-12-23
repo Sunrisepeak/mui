@@ -45,6 +45,45 @@ const std::filesystem::path& pictures() {
     return directory;
 }
 
+// A second designed subject beside the poster: cards, each with its lines, drawn as a sheet of one colour a card.
+struct Cards final : agent::DesignSubject {
+    std::vector<std::pair<std::string, std::vector<std::string>>> cards{{"menu", {"tea", "bread"}}, {"list", {"milk"}}};
+
+    std::string_view name() const noexcept override { return "card"; }
+    std::string_view interface_name() const noexcept override { return "card@1"; }
+    agent::Capabilities capabilities() const noexcept override { return {.observation = true}; }
+    std::span<const agent::control::CatalogEntry> operations() const noexcept override { return {}; }
+    std::uint64_t state_hash() const override {
+        std::string all;
+        for (const auto& [card, lines] : cards) {
+            all += card + ":";
+            for (const std::string& line : lines) all += line + ",";
+        }
+        return mlibs::hash::fnv1a(all);
+    }
+    void operate(std::string_view, const agent::Request&, agent::Answer& answer) override { answer.result(); }
+    agent::Facets facets() const noexcept override { return {.structure = true, .properties = true, .preview = true}; }
+    std::expected<std::vector<agent::DesignNode>, std::string> children(std::string_view at) override {
+        std::vector<agent::DesignNode> out;
+        for (const auto& [card, lines] : cards) {
+            if (at.empty()) out.push_back({.address = card, .kind = "card", .label = card, .children = lines.size()});
+            for (const std::string& line : lines)
+                if (at == card) out.push_back({.address = std::format("{}/{}", card, line), .kind = "text", .label = line, .children = 0});
+        }
+        return out;
+    }
+    std::expected<std::vector<agent::DesignProperty>, std::string> properties(std::string_view at) override {
+        return std::vector<agent::DesignProperty>{{.name = "said", .type = agent::ValueType::text, .value = agent::json_text(at)}};
+    }
+    std::expected<agent::Picture, std::string> preview(const agent::PreviewAsk& ask) override {
+        const auto card = std::ranges::find(cards, ask.at, [](const auto& one) { return one.first; });
+        if (card == cards.end()) return std::unexpected(std::format("no card `{}`", ask.at));
+        std::string bytes(160 * 96 * 4, '\0');
+        for (std::size_t at = 0; at < bytes.size(); at += 4) bytes[at + (card == cards.begin() ? 0 : 2)] = '\xff', bytes[at + 3] = '\xff';
+        return agent::Picture{.format = std::string(agent::rgba8), .width = 160, .height = 96, .bytes = std::move(bytes)};
+    }
+};
+
 struct Desk {
     mstudio::PluginHost plugins;
     agent::cts::Poster poster;
@@ -57,11 +96,13 @@ struct Desk {
         options.size = {800, 480};
         return options;
     }()};
-    // The poster's editors, or another designed domain's.
-    explicit Desk(agent::Subject* other = nullptr) {
+    // The poster's editors, or another designed domain's; one beside it.
+    explicit Desk(agent::Subject* other = nullptr, agent::Subject* beside = nullptr) {
         if (other) domain = other;
         editors::add_editors(workbench);
-        studio = std::make_unique<editors::Studio>(workbench, std::vector<agent::Subject*>{domain});
+        std::vector<agent::Subject*> domains{domain};
+        if (beside) domains.push_back(beside);
+        studio = std::make_unique<editors::Studio>(workbench, std::move(domains));
         headless.mount("main", editors::window(*studio));
         headless.settle();
     }
@@ -254,6 +295,130 @@ static UTest cases{"mstudio.editors", [] {
             if (record.contains("\"kind\":\"data\"")) answered = record;
         });
         expect(answered.contains("sky/sun")) << answered;
+    };
+
+    test("a project of several subjects: the outline lists each; one chosen in is the window's; a document pressed twice is shown, and what showed the one before with it") = [] {
+        Cards cards;
+        Desk desk(nullptr, &cards);
+        desk.govern(governed());
+        const auto shown = [&](std::string_view id) -> const mstudio::Area& {
+            const auto areas = mstudio::areas_of(desk.workbench.layout());
+            return **std::ranges::find(areas, id, &mstudio::Area::id);
+        };
+        for (const std::string_view id : {"outline.outline/poster_", "outline.outline/sky.sun", "outline.outline/card_", "outline.outline/card_menu", "outline.outline/card_menu.tea"})
+            expect(desk.bounds(id).width > 0) << id;
+        expect(desk.studio->designs() == std::vector<std::string>{"poster", "card"} && desk.studio->domain() == "poster");
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"props"})").done);
+        expect(desk.press("outline.outline/card_menu.tea"));
+        expect(desk.studio->domain() == "card" && desk.studio->selection.peek() == std::vector<std::string>{"menu/tea"});
+        expect(desk.bounds("properties.props.said").width > 0) << "its properties, in its own subject";
+        // Pressed twice, its document is what the preview shows; pressed twice again elsewhere, that one.
+        const auto twice = [&](std::string_view id) {
+            const omui::Rect box = desk.bounds(id);
+            const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
+            for (const int clicks : {1, 2}) {
+                desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1, .clicks = clicks}});
+                desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = at, .button = omui::MouseButton::left, .clicks = clicks}});
+            }
+            desk.headless.settle();
+        };
+        twice("outline.outline/card_menu.tea");
+        expect(shown("preview").of == "menu" && shown("preview").subject == "card") << shown("preview").subject << shown("preview").of;
+        const auto red = desk.pixel(80, 48);
+        expect(red[0] > 200 && red[2] < 60) << red[0] << red[2];
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"source","of":"menu","subject":"card","beside":"preview","side":"bottom","id":"text"})").done);
+        desk.headless.settle();
+        twice("outline.outline/card_list");
+        expect(shown("preview").of == "list" && shown("text").of == "list" && shown("text").subject == "card") << "what showed the same goes along";
+        const auto blue = desk.pixel(80, 48);
+        expect(blue[2] > 200 && blue[0] < 60) << blue[0] << blue[2];
+        // One edit of the layout, taken back whole.
+        expect(desk.studio->ask(R"({"op":"undo"})").done && shown("preview").of == "menu" && shown("text").of == "menu") << shown("preview").of << shown("text").of;
+        // Named without its subject, a document is the first's that has it.
+        expect(desk.studio->domain({.id = "x", .editor = "preview", .of = "list/milk", .state = {}}) == "card");
+        expect(desk.studio->domain({.id = "x", .editor = "preview", .of = "sky", .state = {}}) == "poster");
+        // The poster again: the window's own subject is where the person is, and nothing of the cards is chosen in it.
+        expect(desk.press("outline.outline/sky.sun"));
+        expect(desk.studio->domain() == "poster" && desk.studio->chosen("card").empty() && desk.studio->chosen("poster").size() == 1u);
+        // Who is inside something closed is said at it.
+        expect(desk.studio->ask(R"({"op":"workbench.area.state","area":"outline","state":{"expanded":["poster:"]}})").done);
+        agent::SubjectSession helper({&desk.workbench, &desk.poster, &cards}, {.actor = {openas::Kind::agent, "helper", {}}, .presence = desk.workbench.governance().presence});
+        helper.request(R"({"op":"select","subject":"card","at":["menu/tea"]})", [](std::string_view) {});
+        desk.studio->refresh();
+        desk.headless.settle();
+        const auto row = desk.headless.runtime().virtual_item(desk.node("outline.outline"), "card_");
+        expect(row && row->description == "helper has this selected") << (row ? row->description : std::string("no row"));
+        expect(desk.headless.save_png(pictures() / "project.png").has_value());
+    };
+
+    test("the structure by hand: one put in where it is taken, chosen then; taken out, several as one; put up and down; what cannot be says why") = [] {
+        Desk desk;
+        desk.govern(governed());
+        const std::string first = desk.poster.text();
+        const auto at = [&](std::string_view address) { return static_cast<std::ptrdiff_t>(desk.poster.text().find(std::format("\"id\":\"{}\"", address))); };
+        expect(desk.press("outline.outline/sky.sun"));
+        desk.headless.key(omui::Key::insert);
+        desk.headless.settle();
+        const std::vector<std::string> made = desk.studio->selection.peek();
+        expect(fatal(made.size() == 1u && made.front().starts_with("sky/") && made.front() != "sky/sun")) << (made.empty() ? std::string("nothing") : made.front());
+        expect(at(made.front().substr(4)) > at("sun")) << "beside what was chosen, in what holds it";
+        expect(desk.bounds("outline.outline/" + editors::id_of(made.front())).width > 0);
+        desk.headless.key(omui::Key::up, omui::Modifiers{omui::Modifier::alt});
+        desk.headless.settle();
+        expect(at(made.front().substr(4)) < at("sun")) << "a place up";
+        desk.headless.key(omui::Key::down, omui::Modifiers{omui::Modifier::alt});
+        desk.headless.settle();
+        expect(at(made.front().substr(4)) > at("sun")) << "and down again";
+        desk.headless.key(omui::Key::delete_);
+        desk.headless.settle();
+        expect(desk.poster.text() == first && desk.studio->selection.peek().empty());
+        // Several, one of them inside another, are one edit.
+        expect(desk.studio->ask(R"({"op":"select","subject":"poster","at":["ground/field","ground","sky/sun"]})").done);
+        desk.headless.settle();
+        desk.headless.key(omui::Key::backspace);
+        desk.headless.settle();
+        expect(!desk.poster.text().contains("ground") && !desk.poster.text().contains("sun"));
+        desk.headless.key(omui::Key::z, omui::Modifiers{omui::Modifier::ctrl});
+        desk.headless.settle();
+        expect(desk.poster.text() == first) << "taken back whole";
+        // Nothing chosen: the bar says so, and one put in goes to the top.
+        expect(desk.studio->ask(R"({"op":"select","subject":"poster","at":[]})").done);
+        desk.headless.key(omui::Key::delete_);
+        desk.headless.settle();
+        expect(desk.headless.text("workbench.refused") == "Nothing is selected.") << desk.headless.text("workbench.refused");
+        desk.headless.key(omui::Key::insert);
+        desk.headless.settle();
+        const std::vector<std::string> layer = desk.studio->selection.peek();
+        expect(layer.size() == 1u && !layer.front().contains('/')) << (layer.empty() ? std::string("nothing") : layer.front());
+        expect(desk.headless.text("workbench.refused").empty()) << "done: nothing more to say";
+        // The same from the row's own menu.
+        const omui::Rect row = desk.bounds("outline.outline/sky.sun");
+        const omui::Point press{row.x + row.width / 2, row.y + row.height / 2};
+        desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = press, .button = omui::MouseButton::right, .buttons = 2}});
+        desk.headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = press, .button = omui::MouseButton::right}});
+        desk.headless.settle();
+        expect(desk.studio->selection.peek() == std::vector<std::string>{"sky/sun"}) << "what the menu is asked on is what is chosen";
+        expect(desk.headless.save_png(pictures() / "structure.png").has_value());
+        expect(desk.press("outline.outline.menu.remove") && !desk.poster.text().contains("sun")) << desk.poster.text();
+    };
+
+    test("in a low area the picture gives way, and what plays it stays in sight") = [] {
+        Desk desk;
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"timeline","beside":"preview","side":"bottom","id":"tl"})").done);
+        desk.headless.settle();
+        const omui::Rect area = desk.bounds("area.preview"), controls = desk.bounds("preview.preview.run");
+        expect(controls.height > 0 && controls.bottom() <= area.bottom() + 0.5f) << controls.bottom() << area.bottom();
+        expect(desk.press("preview.preview.run.play") && desk.press("preview.preview.run.play")) << "played and paused by hand";
+    };
+
+    test("chosen in the outline, a node's box is chosen over the picture; no box made again") = [] {
+        Desk desk;
+        const omui::NodeId boxes = desk.node("preview.preview.boxes");
+        expect(fatal(desk.headless.runtime().valid(boxes)));
+        expect(desk.press("outline.outline/ground.field"));
+        const omui::Value chosen = desk.headless.runtime().get(boxes, "selected");
+        expect(chosen.list() && chosen.list()->size() == 1u) << chosen.json();
+        expect(desk.node("preview.preview.boxes") == boxes);
     };
 
     test("pressing a pixel of the preview selects the shape that drew it, at the area's moment") = [] {
@@ -650,7 +815,7 @@ static UTest cases{"mstudio.editors", [] {
         mstudio::Governance rule = governed();
         desk.govern(rule);
         agent::SubjectSession helper({&desk.workbench, &desk.poster}, {.access = rule.access, .actor = {openas::Kind::agent, "helper", {}}, .facts = rule.facts,
-                                                                       .changes = rule.changes, .claims = rule.claims, .clock = rule.clock, .presence = desk.workbench.governance().presence,
+                                                                       .changes = rule.changes, .claims = rule.claims, .clock = rule.clock, .presence = desk.workbench.governance().presence, .acts = desk.workbench.governance().acts,
                                                                        .approvals = rule.approvals, .levels = rule.levels});
         std::string answered;
         desk.headless.settle();
@@ -675,6 +840,21 @@ static UTest cases{"mstudio.editors", [] {
         expect(said("preview.preview.marks") == "helper has this selected; helper holds fill · a warmer roof") << said("preview.preview.marks");
         const auto joined = desk.bounds("preview.preview");
         expect(alone.height > 0 && joined.y == alone.y && joined.height == alone.height) << alone.y << " " << alone.height << " then " << joined.y << " " << joined.height;
+        // Where a value came from: who set it last, and what for, beside it in the properties; taken back, no more.
+        expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"props","of":"sky/sun"})").done);
+        answered.clear();
+        helper.request(R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#ff8800","intent":"a warmer sun"})", [&](std::string_view record) { answered += record; });
+        desk.studio->refresh();
+        desk.headless.settle();
+        expect(desk.headless.text("properties.props.fill.by", "label") == "helper set this just now: a warmer sun") << desk.headless.text("properties.props.fill.by", "label") << answered;
+        expect(!desk.headless.runtime().valid(desk.node("properties.props.x.by"))) << "what nobody else set says nothing";
+        expect(desk.headless.save_png(pictures() / "origin.png").has_value());
+        helper.request(R"({"op":"undo"})", [&](std::string_view record) { answered += record; });
+        desk.studio->refresh();
+        desk.headless.settle();
+        expect(!desk.headless.runtime().valid(desk.node("properties.props.fill.by")));
+        expect(desk.studio->ask(R"({"op":"workbench.area.close","area":"props"})").done);
+        desk.headless.settle();
         // The person's own selection is not marked: they know where they are.
         expect(desk.press("outline.outline/ground"));
         desk.studio->refresh();

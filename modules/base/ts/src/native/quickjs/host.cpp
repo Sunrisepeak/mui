@@ -262,6 +262,7 @@ JSModuleDef* load(JSContext* context, const char* name, void*) {
         }
     }
     impl.loaded.insert(file);
+    if (impl.modules.prepared) code = impl.modules.prepared(file, std::move(code));
     return compiled(context, code, name);
 }
 

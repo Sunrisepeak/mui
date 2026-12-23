@@ -36,12 +36,18 @@ constexpr std::array kind_icons = std::to_array<Pair>({
     {"transitions", "curve"}, {"video", "film"},         {"world", "box"},
 });
 
+// What the designed subjects built in hold: the icon each is known by.
+constexpr std::array subject_icons = std::to_array<Pair>({
+    {"asset", "folder"}, {"behavior", "state"}, {"document", "animation"}, {"machine", "state"}, {"part", "box"}, {"replay", "history"},
+    {"rig", "person"},   {"timeline", "film"},  {"work", "history"},       {"world", "group"},
+});
+
 std::string_view found_in(std::span<const Pair> table, std::string_view word) {
     const auto at = std::ranges::lower_bound(table, word, {}, &Pair::first);
     return at == table.end() || at->first != word ? std::string_view() : at->second;
 }
 
-static_assert(std::ranges::is_sorted(editor_icons, {}, &Pair::first) && std::ranges::is_sorted(kind_icons, {}, &Pair::first));
+static_assert(std::ranges::is_sorted(editor_icons, {}, &Pair::first) && std::ranges::is_sorted(kind_icons, {}, &Pair::first) && std::ranges::is_sorted(subject_icons, {}, &Pair::first));
 
 }  // namespace
 
@@ -65,6 +71,13 @@ std::string kind_icon(std::string_view kind) {
     if (std::ranges::contains(omui::icon_names(), kind)) return std::string(kind);
     const std::string_view icon = found_in(kind_icons, kind);
     return std::string(icon.empty() ? kind : icon);
+}
+
+std::string subject_name(std::string_view subject) { return found_in(subject_icons, subject).empty() ? std::string(subject) : words(std::format("subject.{}", subject)); }
+
+std::string subject_icon(std::string_view subject) {
+    const std::string_view icon = found_in(subject_icons, subject);
+    return std::string(icon.empty() ? "plug" : icon);
 }
 
 omui::Element tool(std::string id, std::string_view icon, omui::Source label, std::function<void()> pressed) {

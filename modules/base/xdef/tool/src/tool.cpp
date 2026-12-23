@@ -170,41 +170,6 @@ std::expected<std::vector<std::string>, std::string> also_changed(const mlibs::t
     return out;
 }
 
-// A value of a project's content as its source has it: the export that writes it (a held value's own), its pointer
-// there, the ids on the way, and the modules it is followed through.
-struct Site {
-    const mlibs::ts::Export* one = nullptr;
-    std::string at;
-    std::optional<mlibs::json::Document> data;
-    std::vector<std::string> ids;
-};
-
-std::expected<Site, std::string> site_of(const mlibs::ts::Contents& read, std::string_view address, std::string_view pointer) {
-    Site site{.one = export_at(read, address), .at = std::string(pointer), .data = {}, .ids = {}};
-    if (!site.one) {
-        std::string there;
-        for (const auto& each : read.exports) there += (there.empty() ? "" : ", ") + each.address;
-        return std::unexpected(std::format("the project has no `{}`; it has {}", address, there.empty() ? "no content made in code" : there));
-    }
-    // A value held from another export is changed in that one.
-    for (std::size_t hop = 0; hop < read.exports.size(); ++hop) {
-        const auto held = std::ranges::find_if(site.one->held, [&](const mlibs::ts::Held& each) { return site.at.starts_with(each.pointer + "/"); });
-        if (held == site.one->held.end()) break;
-        site.at = site.at.substr(held->pointer.size());
-        site.one = export_at(read, held->address);
-    }
-    if (!site.one->problem.empty()) return std::unexpected(std::format("{} is not data: {}", site.one->address, site.one->problem));
-    if (site.at.empty() || site.at.front() != '/') return std::unexpected(std::string("the pointer names a value in what the export holds: /objects/0/fill"));
-    auto data = mlibs::json::Document::parse(site.one->data.json, site.one->address);
-    if (!data) return std::unexpected(data.error().text());
-    for (std::size_t end = site.at.find('/', 1);; end = site.at.find('/', end + 1)) {
-        site.ids.push_back(data->root().at(site.at.substr(0, end))["id"].text().value_or(""));
-        if (end == std::string::npos) break;
-    }
-    site.data = std::move(*data);
-    return site;
-}
-
 std::expected<std::string, std::string> text_in(const std::filesystem::path& file, const std::map<std::filesystem::path, std::string>& texts) {
     if (const auto held = texts.find(file); held != texts.end()) return held->second;
     auto read = mcpplibs::os::fs::read(file);
@@ -212,116 +177,367 @@ std::expected<std::string, std::string> text_in(const std::filesystem::path& fil
     return std::move(*read);
 }
 
-// The project's modules as the placement follows them: a specifier's file, inside the project alone.
-mlibs::ts::source::Imports imports_of(const std::filesystem::path& root, const std::map<std::filesystem::path, std::string>& texts) {
-    return [&root, &texts](std::string_view from, std::string_view specifier) -> std::optional<mlibs::ts::source::Module> {
-        const auto file = mlibs::ts::imported_file(root / mcpplibs::os::fs::from_utf8(from), specifier);
-        if (!file) return std::nullopt;
-        const auto inside = file->lexically_relative(root);
-        if (inside.empty() || *inside.begin() == "..") return std::nullopt;
-        const auto read = text_in(*file, texts);
-        return read ? std::optional(mlibs::ts::source::Module{mcpplibs::os::fs::generic_utf8(inside), *read}) : std::nullopt;
+// The number a pointer's last token is (none: it names a member).
+std::optional<std::size_t> index_of(std::string_view token) {
+    std::size_t value = 0;
+    const auto [end, error] = std::from_chars(token.data(), token.data() + token.size(), value);
+    return token.empty() || error != std::errc{} || end != token.data() + token.size() ? std::nullopt : std::optional(value);
+}
+
+// One export's data with the literal that made each object and list of it, by pointer (0: none of the project's).
+struct Data {
+    const mlibs::ts::Export* one = nullptr;
+    mlibs::json::Document document;
+    std::map<std::string, std::uint32_t, std::less<>> literals;
+
+    static std::expected<Data, std::string> read(const mlibs::ts::Export& one) {
+        auto document = mlibs::json::Document::parse(one.data.json, one.address);
+        if (!document) return std::unexpected(document.error().text());
+        Data out{&one, std::move(*document), {}};
+        std::size_t next = 0;
+        std::string at;
+        const auto walk = [&](const auto& self, const mlibs::json::Node& node) -> void {
+            if (!node.is_object() && !node.is_array()) return;
+            if (!one.held.empty() && std::ranges::contains(one.held, at, &mlibs::ts::Held::pointer)) return;
+            if (next >= one.made.size()) return;
+            if (const std::uint32_t literal = one.made[next++]; literal > 0) out.literals.emplace(at, literal);
+            const std::size_t size = at.size();
+            if (node.is_array()) {
+                std::size_t index = 0;
+                for (const mlibs::json::Node& item : node.items()) {
+                    at += std::format("/{}", index++);
+                    self(self, item);
+                    at.resize(size);
+                }
+            } else {
+                for (const auto& [key, member] : node.members()) {
+                    at += '/';
+                    at += escaped(key);
+                    self(self, member);
+                    at.resize(size);
+                }
+            }
+        };
+        walk(walk, out.document.root());
+        return out;
+    }
+};
+
+}  // namespace
+
+struct Places::Impl {
+    const Made& project;
+    const mlibs::ts::Contents& read;
+    std::map<std::filesystem::path, std::string> texts;
+    std::map<std::string, Data, std::less<>> kept;  // by address
+
+    // A value as its source has it: the export that writes it (a held value's own) and its pointer there.
+    struct Site {
+        const Data* data = nullptr;
+        std::string at;
     };
+    std::expected<Site, std::string> site(std::string_view address, std::string_view pointer) {
+        const mlibs::ts::Export* one = export_at(read, address);
+        if (!one) {
+            std::string there;
+            for (const auto& each : read.exports) there += (there.empty() ? "" : ", ") + each.address;
+            return std::unexpected(std::format("the project has no `{}`; it has {}", address, there.empty() ? "no content made in code" : there));
+        }
+        std::string at(pointer);
+        for (std::size_t hop = 0; hop < read.exports.size(); ++hop) {
+            const auto held = std::ranges::find_if(one->held, [&](const mlibs::ts::Held& each) { return at.starts_with(each.pointer + "/"); });
+            if (held == one->held.end()) break;
+            at = at.substr(held->pointer.size());
+            one = export_at(read, held->address);
+        }
+        if (!one->problem.empty()) return std::unexpected(std::format("{} is not data: {}", one->address, one->problem));
+        if (at.empty() || at.front() != '/') return std::unexpected(std::string("the pointer names a value in what the export holds: /objects/0/fill"));
+        auto data = kept.find(one->address);
+        if (data == kept.end()) {
+            auto made = Data::read(*one);
+            if (!made) return std::unexpected(made.error());
+            data = kept.emplace(one->address, std::move(*made)).first;
+        }
+        return Site{&data->second, std::move(at)};
+    }
+    // Where to look for it: from the nearest literal that holds it, or from its export. `list`: it is a list to change.
+    std::expected<mlibs::ts::source::From, std::string> from(const Site& site, bool list = false) const {
+        const std::string holder = list ? site.at : site.at.substr(0, site.at.rfind('/'));
+        std::vector<mlibs::ts::source::Made> elements;
+        if (const auto held = site.data->document.root().at(holder); held.is_array()) elements = made_of(*site.data, holder, held.size());
+        for (std::string at = site.at;; at.resize(at.rfind('/'))) {
+            if (const auto found = site.data->literals.find(at); found != site.data->literals.end()) {
+                const mlibs::ts::Literal& literal = read.literals[found->second - 1];
+                auto text = text_in(project.root / mcpplibs::os::fs::from_utf8(literal.file), texts);
+                if (!text) return std::unexpected(text.error());
+                return mlibs::ts::source::From{.module = {literal.file, std::move(*text)}, .exported = {}, .literal = literal.offset, .pointer = site.at.substr(at.size()), .elements = std::move(elements)};
+            }
+            if (at.empty()) break;
+        }
+        auto text = text_in(site.data->one->file, texts);
+        if (!text) return std::unexpected(text.error());
+        return mlibs::ts::source::From{.module = {mcpplibs::os::fs::generic_utf8(site.data->one->file.lexically_relative(project.root)), std::move(*text)},
+                                       .exported = site.data->one->name, .literal = 0, .pointer = site.at, .elements = std::move(elements)};
+    }
+    // The project's modules as a value is followed through them: a specifier's file, inside the project alone.
+    [[nodiscard]] mlibs::ts::source::Imports imports() const {
+        return [this](std::string_view from, std::string_view specifier) -> std::optional<mlibs::ts::source::Module> {
+            const auto file = mlibs::ts::imported_file(project.root / mcpplibs::os::fs::from_utf8(from), specifier);
+            if (!file) return std::nullopt;
+            const auto inside = file->lexically_relative(project.root);
+            if (inside.empty() || *inside.begin() == "..") return std::nullopt;
+            const auto text = text_in(*file, texts);
+            return text ? std::optional(mlibs::ts::source::Module{mcpplibs::os::fs::generic_utf8(inside), *text}) : std::nullopt;
+        };
+    }
+    // What made each element of a list of the data.
+    [[nodiscard]] std::vector<mlibs::ts::source::Made> made_of(const Data& data, const std::string& list, std::size_t count) const {
+        std::vector<mlibs::ts::source::Made> out(count);
+        for (std::size_t index = 0; index < count; ++index)
+            if (const auto found = data.literals.find(std::format("{}/{}", list, index)); found != data.literals.end())
+                out[index] = {read.literals[found->second - 1].file, read.literals[found->second - 1].offset};
+        return out;
+    }
+};
+
+Places::Places(const Made& project, const mlibs::ts::Contents& read, std::map<std::filesystem::path, std::string> texts)
+    : impl_(std::make_unique<Impl>(Impl{.project = project, .read = read, .texts = std::move(texts), .kept = {}})) {}
+Places::~Places() = default;
+
+std::expected<mlibs::ts::source::Written, std::string> Places::written(std::string_view address, std::string_view pointer) {
+    const auto site = impl_->site(address, pointer);
+    if (!site) return std::unexpected(site.error());
+    const auto from = impl_->from(*site);
+    return from ? mlibs::ts::source::place(*from, impl_->imports()) : std::expected<mlibs::ts::source::Written, std::string>(std::unexpected(from.error()));
+}
+
+std::optional<std::string> Places::computed(std::string_view address, std::string_view pointer) {
+    const auto place = written(address, pointer);
+    if (!place || place->absent || place->place.literal) return std::nullopt;
+    if (const auto site = impl_->site(address, pointer); site && site->data->document.root().at(site->at).is_number())
+        if (const auto text = text_in(impl_->project.root / mcpplibs::os::fs::from_utf8(place->file), impl_->texts); text && !mlibs::ts::source::numbers(*text, place->place.begin, place->place.end).empty())
+            return std::nullopt;
+    return std::format("{}:{}", place->file, place->place.line);
+}
+
+namespace {
+
+// A change being worked out: the project as it is, where its values are written, and what it is with a file changed.
+struct Working {
+    const Made& project;
+    const Asked& asked;
+    const std::map<std::filesystem::path, std::string>& texts;
+    const mlibs::ts::Contents& before;
+    Places::Impl places;
+
+    [[nodiscard]] std::filesystem::path file_of(const mlibs::ts::source::Module& module) const { return project.root / mcpplibs::os::fs::from_utf8(module.file); }
+    // The project with one module as it is changed, or why it is not read.
+    [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> with(const mlibs::ts::source::Module& module) const {
+        auto changed = texts;
+        changed[file_of(module)] = module.text;
+        auto read = project.contents(changed);
+        if (!read) return std::unexpected(std::format("with the change the project does not evaluate: {}", read.error()));
+        return read;
+    }
+    // Kept: what it is said to be, with what else it changes beside `pointer`.
+    [[nodiscard]] std::expected<Change, std::string> done(const Places::Impl::Site& site, mlibs::ts::source::Module changed, mlibs::ts::Contents after, const std::string& around, std::string pointer,
+                                                          std::string was, std::string written) const {
+        const std::string& address = site.data->one->address;
+        auto also = also_changed(before, after, address, around);
+        if (!also) return std::unexpected(also.error());
+        const auto file = file_of(changed);
+        auto text = text_in(file, texts);
+        if (!text) return std::unexpected(text.error());
+        return Change{file, std::move(*text), std::move(changed.text), address, std::move(pointer), std::move(was), std::move(written), std::move(*also), std::move(after)};
+    }
+    // The value at a site once the project is `after` (none: it is gone, or no data).
+    [[nodiscard]] static std::optional<mlibs::json::Document> data_of(const mlibs::ts::Contents& after, const std::string& address) {
+        const auto* one = export_at(after, address);
+        if (!one || !one->problem.empty()) return std::nullopt;
+        auto read = mlibs::json::Document::parse(one->data.json, address);
+        return read ? std::optional(std::move(*read)) : std::nullopt;
+    }
+};
+
+// The same value, whatever way its numbers are written (`1.0`, `1`).
+bool same(const mlibs::json::Node& one, const mlibs::json::Node& other) {
+    if (one.is_number() && other.is_number()) return one.number() == other.number();
+    if (one.is_array() && other.is_array()) return std::ranges::equal(one.items(), other.items(), same);
+    if (one.is_object() && other.is_object())
+        return std::ranges::equal(one.members_by_key(), other.members_by_key(), [](const auto& a, const auto& b) { return a.first == b.first && same(a.second, b.second); });
+    return one.dump() == other.dump();
+}
+
+// A number as it is written, no finer than it needs to be: the fewest decimals within `off` of it.
+std::string number_text(double value, double off) {
+    for (int decimals = 0; decimals < 12; ++decimals) {
+        const double scale = std::pow(10.0, decimals), rounded = std::round(value * scale) / scale;
+        if (std::abs(rounded - value) <= off) return std::format("{}", rounded == 0 ? 0.0 : rounded);
+    }
+    return std::format("{}", value);
+}
+
+// A number an expression gives, made `wanted` by one of the numbers written in it: each is tried — moved by what is
+// missing, then by how the value followed — and the one that changes least beside the value is kept.
+std::optional<Change> solved(const Working& work, const Places::Impl::Site& site, const mlibs::ts::source::Written& written, double was, double wanted) {
+    const auto file = work.project.root / mcpplibs::os::fs::from_utf8(written.file);
+    const auto text = text_in(file, work.texts);
+    if (!text) return std::nullopt;
+    const double close = std::max(1e-6, std::abs(wanted) * 1e-9);
+    std::optional<Change> best;
+    auto numbers = mlibs::ts::source::numbers(*text, written.place.begin, written.place.end);
+    if (numbers.size() > 4) numbers.resize(4);
+    for (const mlibs::ts::source::Number& number : numbers) {
+        double from = number.value, gave = was, next = number.value + (wanted - was), slope = 1;
+        for (int step = 0; step < 4 && std::isfinite(next) && next != from; ++step) {
+            const std::string put = number_text(next, close / (4 * std::max(1.0, std::abs(slope))));
+            // What is taken away comes back as more; a number below nothing is written in brackets.
+            const std::string source = put.starts_with('-') ? std::format("({})", put) : put;
+            mlibs::ts::source::Module module{written.file, std::format("{}{}{}", text->substr(0, number.begin), source, text->substr(number.end))};
+            auto after = work.with(module);
+            if (!after) break;
+            const auto data = Working::data_of(*after, site.data->one->address);
+            const auto gives = data ? data->root().at(site.at).number() : std::nullopt;
+            if (!gives) break;
+            if (std::abs(*gives - wanted) <= close) {
+                auto change = work.done(site, std::move(module), std::move(*after), site.at, site.at, site.data->document.root().at(site.at).dump(),
+                                        text->substr(written.place.begin, written.place.end - written.place.begin));
+                if (change && (!best || change->also.size() < best->also.size())) best = std::move(*change);
+                break;
+            }
+            const double tried = std::strtod(put.c_str(), nullptr);
+            slope = (*gives - gave) / (tried - from);
+            if (!std::isfinite(slope) || slope == 0) break;
+            from = tried, gave = *gives, next = tried + (wanted - *gives) / slope;
+        }
+        if (best && best->also.empty()) break;
+    }
+    return best;
+}
+
+std::expected<Change, std::string> set_value(Working& work) {
+    const auto asked = mlibs::json::Document::parse(work.asked.value, "value");
+    if (!asked) return std::unexpected(std::format("the value is JSON: {}", asked.error().text()));
+    if (!work.asked.written.empty() && !mlibs::ts::source::one_item(work.asked.written))
+        return std::unexpected(std::format("`written` is one value as a module writes it, not `{}`", work.asked.written));
+    const auto site = work.places.site(work.asked.address, work.asked.pointer);
+    if (!site) return std::unexpected(site.error());
+    const auto from = work.places.from(*site);
+    if (!from) return std::unexpected(from.error());
+    const auto imports = work.places.imports();
+    const mlibs::json::Node now = site->data->document.root().at(site->at);
+    const auto written = mlibs::ts::source::place(*from, imports);
+    // What stands there now, to be written as it was where it is put back.
+    std::string stood;
+    if (written && !written->absent)
+        if (const auto text = text_in(work.project.root / mcpplibs::os::fs::from_utf8(written->file), work.texts)) stood = text->substr(written->place.begin, written->place.end - written->place.begin);
+    const bool taken_out = asked->root().is_null() && work.asked.written.empty() && static_cast<bool>(now);
+    std::expected<mlibs::ts::source::Module, std::string> changed = std::unexpected(std::string());
+    if (taken_out) {
+        changed = mlibs::ts::source::unset(*from, imports);
+    } else if (written && !written->absent && !written->place.literal) {
+        // Computed: put back as it was written, or by a number of its own.
+        const auto text = text_in(work.project.root / mcpplibs::os::fs::from_utf8(written->file), work.texts);
+        if (!work.asked.written.empty() && text)
+            changed = mlibs::ts::source::Module{written->file, std::format("{}{}{}", text->substr(0, written->place.begin), work.asked.written, text->substr(written->place.end))};
+        else if (now.is_number() && asked->root().is_number())
+            if (auto by_number = solved(work, *site, *written, *now.number(), *asked->root().number())) return std::move(*by_number);
+        if (!changed) changed = mlibs::ts::source::set(*from, work.asked.value, imports);  // refused, where it is computed
+    } else {
+        changed = mlibs::ts::source::set(*from, work.asked.written.empty() ? work.asked.value : work.asked.written, imports);
+    }
+    if (!changed) return std::unexpected(changed.error());
+    auto after = work.with(*changed);
+    if (!after) return std::unexpected(after.error());
+    const auto data = Working::data_of(*after, site->data->one->address);
+    const auto result = data ? data->root().at(site->at) : mlibs::json::Node{};
+    if (!data || !(taken_out ? !result : result && same(result, asked->root())))
+        return std::unexpected(std::format("`{}` of {} is not changed by writing it at {}:{}:{}: what comes after computes it", site->at, site->data->one->address, changed->file,
+                                           written ? written->place.line : 0, written ? written->place.column : 0));
+    return work.done(*site, std::move(*changed), std::move(*after), site->at, site->at, now.dump(), std::move(stood));
+}
+
+std::expected<Change, std::string> change_list(Working& work) {
+    using What = Asked::What;
+    const Asked& asked = work.asked;
+    const bool insert = asked.what == What::insert;
+    const std::size_t slash = asked.pointer.rfind('/');
+    const auto element = insert || slash == std::string::npos ? std::nullopt : index_of(std::string_view(asked.pointer).substr(slash + 1));
+    if (!insert && !element) return std::unexpected(std::format("`{}` is no element of a list", asked.pointer));
+    const auto site = work.places.site(asked.address, insert ? asked.pointer : asked.pointer.substr(0, slash));
+    if (!site) return std::unexpected(site.error());
+    const mlibs::json::Node now = site->data->document.root().at(site->at);
+    if (!now.is_array()) return std::unexpected(std::format("`{}` of {} is no list", site->at, site->data->one->address));
+    const std::vector<mlibs::json::Node> elements = now.items();
+    if (element && *element >= elements.size()) return std::unexpected(std::format("`{}` of {} has no element {}", site->at, site->data->one->address, *element));
+    const std::size_t index = std::min(asked.index, elements.size());
+    const auto value = mlibs::json::Document::parse(insert ? std::string_view(asked.value) : std::string_view("null"), "value");
+    if (!value) return std::unexpected(std::format("the value is JSON: {}", value.error().text()));
+    const std::string& source = asked.written.empty() ? asked.value : asked.written;
+    if (insert && !mlibs::ts::source::one_item(source)) return std::unexpected(std::format("`written` is one value as a module writes it, not `{}`", source));
+
+    const auto from = work.places.from(*site, true);
+    if (!from) return std::unexpected(from.error());
+    const auto imports = work.places.imports();
+    std::string taken;
+    std::expected<mlibs::ts::source::Module, std::string> changed = std::unexpected(std::string());
+    if (insert) {
+        changed = mlibs::ts::source::insert(*from, index, source, imports);
+    } else if (asked.what == What::move) {
+        changed = mlibs::ts::source::move(*from, *element, index, imports);
+    } else {
+        auto out = mlibs::ts::source::remove(*from, *element, imports);
+        if (!out) return std::unexpected(out.error());
+        taken = std::move(out->item);
+        changed = std::move(out->module);
+    }
+    if (!changed) return std::unexpected(changed.error());
+    auto after = work.with(*changed);
+    if (!after) return std::unexpected(after.error());
+    // The list then is the one asked, element for element.
+    std::vector<mlibs::json::Node> wanted = elements;
+    if (element) wanted.erase(wanted.begin() + static_cast<std::ptrdiff_t>(*element));
+    if (insert) wanted.insert(wanted.begin() + static_cast<std::ptrdiff_t>(index), value->root());
+    else if (asked.what == What::move) wanted.insert(wanted.begin() + static_cast<std::ptrdiff_t>(index > *element ? index - 1 : index), elements[*element]);
+    const auto data = Working::data_of(*after, site->data->one->address);
+    if (!data || !std::ranges::equal(data->root().at(site->at).items(), wanted, same))
+        return std::unexpected(std::format("the list `{}` of {} does not become what was asked by writing it in {}: what comes after computes it", site->at, site->data->one->address, changed->file));
+    return work.done(*site, std::move(*changed), std::move(*after), site->at, std::format("{}/{}", site->at, insert ? index : *element), element ? elements[*element].dump() : std::string(),
+                     std::move(taken));
+}
+
+std::expected<Change, std::string> turn_knob(const Working& work) {
+    const std::string_view name = std::string_view(work.asked.pointer).substr(5);
+    const std::string& address = work.asked.address;
+    const auto asked = mlibs::json::Document::parse(work.asked.value, "value");
+    if (!asked) return std::unexpected(std::format("the value is JSON: {}", asked.error().text()));
+    const auto knob = std::ranges::find_if(work.before.knobs, [&](const mlibs::ts::Knob& one) { return one.name == name && one.file == address; });
+    if (knob == work.before.knobs.end()) return std::unexpected(std::format("{} has no knob \"{}\" (`xdef contents` lists them)", address, name));
+    if (!asked->root().is_number()) return std::unexpected(std::string("a knob is turned to a number"));
+    const auto file = work.project.root / mcpplibs::os::fs::from_utf8(knob->file);
+    auto text = text_in(file, work.texts);
+    if (!text) return std::unexpected(text.error());
+    auto changed = mlibs::ts::source::set_knob(*text, knob->line, name, work.asked.value);
+    if (!changed) return std::unexpected(std::format("{}: {}", knob->file, changed.error()));
+    auto after = work.with({knob->file, *changed});
+    if (!after) return std::unexpected(after.error());
+    auto also = also_changed(work.before, *after, "", "");  // nothing was asked by pointer: every change is said
+    if (!also) return std::unexpected(also.error());
+    return Change{file, std::move(*text), std::move(*changed), address, work.asked.pointer, std::format("{}", knob->value), {}, std::move(*also), std::move(*after)};
 }
 
 }  // namespace
 
-std::expected<mlibs::ts::source::Written, std::string> written_at(const Made& project, const mlibs::ts::Contents& read, std::string_view address,
-                                                                 std::string_view pointer, const std::map<std::filesystem::path, std::string>& texts) {
-    const auto site = site_of(read, address, pointer);
-    if (!site) return std::unexpected(site.error());
-    const auto text = text_in(site->one->file, texts);
-    if (!text) return std::unexpected(text.error());
-    const mlibs::ts::source::Module module{mcpplibs::os::fs::generic_utf8(site->one->file.lexically_relative(project.root)), *text};
-    return mlibs::ts::source::place(module, site->one->name, site->at, imports_of(project.root, texts), site->ids);
-}
-
-std::optional<std::string> computed_at(const Made& project, const mlibs::ts::Contents& read, std::string_view address, std::string_view pointer,
-                                       const std::map<std::filesystem::path, std::string>& texts) {
-    const auto written = written_at(project, read, address, pointer, texts);
-    if (!written || written->absent || written->place.literal) return std::nullopt;
-    return std::format("{}:{}", written->file, written->place.line);
-}
-
-std::expected<Change, std::string> change(const Made& project, const Asked& request, const std::map<std::filesystem::path, std::string>& texts,
-                                          const mlibs::ts::Contents* read) {
-    const std::filesystem::path& root = project.root;
-    const std::string_view address = request.address, pointer = request.pointer, value = request.value;
-    const auto asked = mlibs::json::Document::parse(value, "value");
-    if (!asked) return std::unexpected(std::format("the value is JSON: {}", asked.error().text()));
+std::expected<Change, std::string> change(const Made& project, const Asked& asked, const std::map<std::filesystem::path, std::string>& texts, const mlibs::ts::Contents* read) {
     std::optional<mlibs::ts::Contents> own;
     if (!read) {
         auto now = project.contents(texts);
         if (!now) return std::unexpected(now.error());
-        own = std::move(*now);
-        read = &*own;
+        read = &own.emplace(std::move(*now));
     }
-    const mlibs::ts::Contents* before = read;
-    // What is put in the source: the value, or the literal asked to be written — one literal and nothing more.
-    const std::string source = request.written.empty() ? std::string(value) : request.written;
-    if (!request.written.empty()) {
-        const std::string probe = std::format("export default d({{ a: {} }});", source);
-        if (mlibs::ts::source::value_at(probe, "/a") != std::optional<std::string_view>(source))
-            return std::unexpected(std::format("`written` is one literal as a module writes it, not `{}`", source));
-    }
-    const auto text_of = [&](const std::filesystem::path& file) { return text_in(file, texts); };
-    const auto relative = [&](const std::filesystem::path& file) { return mcpplibs::os::fs::generic_utf8(file.lexically_relative(root)); };
-    // The project with the file changed, or why it is not read.
-    const auto with = [&](const std::filesystem::path& file, const std::string& text) {
-        auto changed = texts;
-        changed[file] = text;
-        return project.contents(changed);
-    };
-
-    if (pointer.starts_with("knob/")) {
-        const std::string_view name = pointer.substr(5);
-        const auto knob = std::ranges::find_if(before->knobs, [&](const mlibs::ts::Knob& one) { return one.name == name && one.file == address; });
-        if (knob == before->knobs.end()) return std::unexpected(std::format("{} has no knob \"{}\" (`xdef contents` lists them)", address, name));
-        if (!asked->root().is_number()) return std::unexpected(std::string("a knob is turned to a number"));
-        const auto file = root / mcpplibs::os::fs::from_utf8(knob->file);
-        auto text = text_of(file);
-        if (!text) return std::unexpected(text.error());
-        auto changed = mlibs::ts::source::set_knob(*text, knob->line, name, source);
-        if (!changed) return std::unexpected(std::format("{}: {}", knob->file, changed.error()));
-        const auto after = with(file, *changed);
-        if (!after) return std::unexpected(std::format("with the change the project does not evaluate: {}", after.error()));
-        auto also = also_changed(*before, *after, "", "");  // nothing was asked by pointer: every change is said
-        if (!also) return std::unexpected(also.error());
-        const std::string was = std::format("{}", knob->value);
-        return Change{file, std::move(*text), std::move(*changed), std::string(address), std::string(pointer), was, {}, std::move(*also), std::move(*after)};
-    }
-
-    auto site = site_of(*before, address, pointer);
-    if (!site) return std::unexpected(site.error());
-    const mlibs::ts::Export* one = site->one;
-    const std::string& at = site->at;
-    const mlibs::json::Document* data = &*site->data;
-    const std::vector<std::string>& ids = site->ids;
-    auto text = text_of(one->file);
-    if (!text) return std::unexpected(text.error());
-    const auto imports = imports_of(root, texts);
-    const mlibs::ts::source::Module module{relative(one->file), *text};
-    const bool taken_out = asked->root().is_null() && request.written.empty() && static_cast<bool>(data->root().at(at));
-    const auto written = mlibs::ts::source::place(module, one->name, at, imports, ids);
-    auto changed = taken_out ? mlibs::ts::source::unset(module, one->name, at, imports, ids) : mlibs::ts::source::set(module, one->name, at, source, imports, ids);
-    if (!changed) return std::unexpected(changed.error());
-    const auto file = root / mcpplibs::os::fs::from_utf8(changed->file);
-    auto was_text = text_of(file);
-    if (!was_text) return std::unexpected(was_text.error());
-    std::string replaced;  // the literal there, as it was written
-    if (written && written->place.literal && written->file == changed->file) replaced = was_text->substr(written->place.begin, written->place.end - written->place.begin);
-    auto after = with(file, changed->text);
-    if (!after) return std::unexpected(std::format("with the change the project does not evaluate: {}", after.error()));
-    const auto* now = export_at(*after, one->address);
-    const auto result = now ? mlibs::json::Document::parse(now->data.json, now->address) : mlibs::json::Document::parse("null", "gone");
-    const bool came_out = now && now->problem.empty() && result &&
-                          (taken_out ? !result->root().at(at) : result->root().at(at).dump() == asked->root().dump());
-    if (!came_out)
-        return std::unexpected(std::format("`{}` of {} is not changed by writing it at {}:{}:{}: what comes after computes it", at, one->address, changed->file,
-                                           written ? written->place.line : 0, written ? written->place.column : 0));
-    auto also = also_changed(*before, *after, one->address, at);
-    if (!also) return std::unexpected(also.error());
-    return Change{file, std::move(*was_text), std::move(changed->text), one->address, at, data->root().at(at).dump(), std::move(replaced), std::move(*also), std::move(*after)};
+    Working work{.project = project, .asked = asked, .texts = texts, .before = *read, .places = {.project = project, .read = *read, .texts = texts, .kept = {}}};
+    if (asked.what != Asked::What::set) return change_list(work);
+    return asked.pointer.starts_with("knob/") ? turn_knob(work) : set_value(work);
 }
 
 std::vector<Problem> check(const std::filesystem::path& root, const Registry& registry) {

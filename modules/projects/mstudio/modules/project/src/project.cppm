@@ -47,7 +47,7 @@ struct Opening {
     std::vector<std::filesystem::path> plugins;      // directories of script plugins, each enabled
     std::vector<std::string> installed;              // the plugins in .mstudio/plugins enabled, by name
     std::filesystem::path carried;                   // a directory of plugins that come with the program (`designers`), enabled; one of the same name found before is the person's, and kept
-    std::string document;                            // what the preview opens on (none: what it showed last, or the first there is)
+    std::string document;                            // what the preview opens on, `film` or in a subject of its name `timeline:film` (none: what it showed last, or the first there is)
     // Another's project followed (`mstudio join --window`, a page's `join`): the directory is this participant's copy of it,
     // its person the one invited. None: a project of its own, which may be shared (`share`).
     std::optional<editors::Following::Options> follows;

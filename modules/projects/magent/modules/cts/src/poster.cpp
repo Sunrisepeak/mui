@@ -265,7 +265,7 @@ constexpr control::Parameter remove_parameters[]{{.name = "at", .type = "string"
 constexpr control::Parameter move_parameters[]{
     {.name = "at", .type = "string", .doc = "the node's address"},
     {.name = "parent", .type = "string", .doc = "the layer it goes into (a shape); empty (a layer)"},
-    {.name = "index", .type = "integer", .doc = "where among its new siblings"},
+    {.name = "index", .type = "integer", .doc = "before which of those there, as they are before the move"},
 };
 constexpr std::string_view set_examples[]{R"({"op":"poster.set","at":"sky/sun","property":"fill","value":"#3366ff"})"};
 constexpr std::string_view insert_examples[]{R"({"op":"poster.insert","parent":"sky","kind":"circle","id":"moon"})"};
@@ -428,14 +428,16 @@ std::expected<std::vector<DesignNode>, std::string> Poster::children(std::string
 }
 
 std::vector<NodeKind> Poster::kinds() const {
-    return {{.kind = "layer",
+    return {{.kind = "", .summary = "the poster: its layers, drawn in order, the first at the bottom",
+             .insert = R"({"op":"poster.insert","parent":{"$parent":{}},"kind":"layer","index":{"$index":{}}})", .remove = {}, .move = {}},
+            {.kind = "layer",
              .summary = "a layer of shapes, drawn in order, the first at the bottom",
-             .insert = R"({"op":"poster.insert","parent":"","kind":"layer","index":{"$index":{}}})",
+             .insert = R"({"op":"poster.insert","parent":{"$parent":{}},"kind":"rect","index":{"$index":{}}})",
              .remove = R"({"op":"poster.remove","at":{"$address":{}}})",
-             .move = R"({"op":"poster.move","at":{"$address":{}},"parent":"","index":{"$index":{}}})"},
+             .move = R"({"op":"poster.move","at":{"$address":{}},"parent":{"$parent":{}},"index":{"$index":{}}})"},
             {.kind = "shape",
              .summary = "a rectangle or a circle, shown from its start for its length",
-             .insert = R"({"op":"poster.insert","parent":{"$parent":{}},"kind":"rect","index":{"$index":{}}})",
+             .insert = {},
              .remove = R"({"op":"poster.remove","at":{"$address":{}}})",
              .move = R"({"op":"poster.move","at":{"$address":{}},"parent":{"$parent":{}},"index":{"$index":{}}})"}};
 }
@@ -679,23 +681,36 @@ void Poster::operate(std::string_view operation, const Request& request, Answer&
         const std::int64_t index = request["index"].integer().value_or(0);
         Found found = find(next, at);
         if (!found.layer) return answer.fail(openas::error_code::not_found, std::format("no node is at `{}` (ask `tree`)", at));
+        // One taken out of a list and put before a place of a list, that place as it was: where it was and where it is.
+        const auto put = [index](auto& from, auto& into, auto held) -> std::pair<std::int64_t, std::int64_t> {
+            const std::int64_t was = held - from.begin();
+            auto moved = std::move(*held);
+            from.erase(held);
+            const std::int64_t now = std::clamp<std::int64_t>(static_cast<const void*>(&from) == static_cast<const void*>(&into) && index > was ? index - 1 : index, 0,
+                                                              static_cast<std::int64_t>(into.size()));
+            into.insert(into.begin() + now, std::move(moved));
+            return {was, now};
+        };
+        std::string now_at = at, was_in;
+        std::pair<std::int64_t, std::int64_t> places;
         if (found.shape) {
-            Shape moved = *found.shape;
-            std::erase_if(found.layer->shapes, [&](const Shape& shape) { return &shape == found.shape; });
+            const std::string id = found.shape->id;
+            was_in = found.layer->id;
+            now_at = std::format("{}/{}", parent, id);
             Found into = find(next, parent);
             if (!into.layer || into.shape) return answer.fail(openas::error_code::not_found, std::format("a shape moves into a layer: `{}` is none", parent));
-            if (std::ranges::any_of(into.layer->shapes, [&](const Shape& shape) { return shape.id == moved.id; }))
-                return answer.fail(openas::error_code::invalid_argument, std::format("`{}` already has a shape `{}`", parent, moved.id));
-            auto& shapes = into.layer->shapes;
-            shapes.insert(shapes.begin() + std::clamp<std::int64_t>(index, 0, static_cast<std::int64_t>(shapes.size())), std::move(moved));
-            said = std::format(R"({{"address":{}}})", json_text(std::format("{}/{}", parent, at.substr(at.find('/') + 1))));
+            if (into.layer != found.layer && std::ranges::contains(into.layer->shapes, id, &Shape::id))
+                return answer.fail(openas::error_code::invalid_argument, std::format("`{}` already has a shape `{}`", parent, id));
+            places = put(found.layer->shapes, into.layer->shapes, std::ranges::find(found.layer->shapes, id, &Shape::id));
         } else {
             if (!parent.empty()) return answer.fail(openas::error_code::invalid_argument, "a layer moves within the poster: `parent` is empty");
-            Layer moved = *found.layer;
-            std::erase_if(next.layers, [&](const Layer& layer) { return &layer == found.layer; });
-            next.layers.insert(next.layers.begin() + std::clamp<std::int64_t>(index, 0, static_cast<std::int64_t>(next.layers.size())), std::move(moved));
-            said = std::format(R"({{"address":{}}})", json_text(at));
+            places = put(next.layers, next.layers, std::ranges::find(next.layers, at, &Layer::id));
         }
+        said = std::format(R"({{"address":{}}})", json_text(now_at));
+        answer.changed(at, {}, "move", now_at == at ? std::string() : json_text(now_at));
+        // Back before the place it had, as the list there is now.
+        answer.undo(std::format(R"({{"op":"poster.move","at":{},"parent":{},"index":{}}})", json_text(now_at), json_text(was_in),
+                                was_in == parent && places.second < places.first ? places.first + 1 : places.first));
     }
     if (auto problem = wrong(next)) return answer.fail(openas::error_code::invalid_argument, *problem);
     *state_ = std::move(next);

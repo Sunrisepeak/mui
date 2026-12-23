@@ -575,7 +575,7 @@ std::vector<std::string> Behaviors::load() {
 
 void Behaviors::operate(std::string_view operation, const agent::Request& request, agent::Answer& answer) {
     if (operation == "behavior.check") return check(request, answer);
-    files_.change(operation, request, answer);
+    change(operation, request, answer);
     if (loaded_) (void)load();
 }
 

@@ -296,7 +296,8 @@ std::span<const ComponentMotionRecipe> default_component_motion_recipes() {
         {"date_picker", "default.selection", "default.focus", "default.panel", "default.panel"},
         {"time_picker", "default.count", "default.focus", "default.panel", "default.panel"},
         {"color_picker", "default.surface", "default.focus", "default.panel", "default.panel"},
-        {"split_view", "default.structure", "default.focus", "default.reveal", "default.reveal"},
+        // Two panes and what divides them: what changes in a pane is the pane's, and the divider stands where it is put.
+        {"split_view", "none", "default.focus", "default.reveal", "default.reveal"},
         {"tree_view", "default.rows", "default.focus", "default.reveal", "default.reveal"},
         {"data_grid", "default.structure", "default.focus", "default.reveal", "default.reveal"},
         {"combobox", "default.selection", "default.focus", "default.panel", "default.panel"},

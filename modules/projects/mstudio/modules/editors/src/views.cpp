@@ -7,10 +7,28 @@ import mlibs.quote;
 
 namespace mstudio::editors {
 
-std::vector<std::pair<std::string, omui::Handler>> points_at(Studio& studio, std::string address) {
+bool holds(std::string_view node, std::string_view address) {
+    return address.starts_with(node) && (address.size() == node.size() || address[node.size()] == '/' || address[node.size()] == '#');
+}
+
+Studio::Reply together(Studio& studio, std::span<const std::string> requests) {
+    if (requests.empty()) return {.done = true};
+    if (requests.size() == 1) return studio.ask(requests.front());
+    if (Studio::Reply begun = studio.ask(R"({"op":"begin"})"); !begun.done) return begun;
+    Studio::Reply last;
+    for (const std::string& request : requests)
+        if (last = studio.ask(request); !last.done && !last.later) {
+            (void)studio.ask(R"({"op":"discard"})");
+            return last;
+        }
+    if (Studio::Reply ended = studio.ask(R"({"op":"commit"})"); !ended.done && !ended.later) return ended;
+    return last;
+}
+
+std::vector<std::pair<std::string, omui::Handler>> points_at(Studio& studio, std::string address, std::string subject) {
     return {{"pointer_enter",
-             [&studio, address = std::move(address)](const omui::Value&) {
-                 (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::quote::json(studio.domain()), mlibs::quote::json(address)));
+             [&studio, address = std::move(address), subject = std::move(subject)](const omui::Value&) {
+                 (void)studio.ask(std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::quote::json(subject.empty() ? studio.domain() : subject), mlibs::quote::json(address)));
              }},
             {"pointer_leave", [&studio](const omui::Value&) { (void)studio.ask(R"({"op":"point"})"); }}};
 }

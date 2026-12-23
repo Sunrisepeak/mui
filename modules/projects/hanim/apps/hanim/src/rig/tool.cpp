@@ -528,7 +528,7 @@ Rigs::Rigs(std::filesystem::path directory)
              }}) {}
 
 void Rigs::operate(std::string_view operation, const Request& request, Answer& answer) {
-    if (std::ranges::contains(std::array<std::string_view, 5>{"rig.set", "rig.insert", "rig.remove", "rig.move", "rig.edit"}, operation)) return files_.change(operation, request, answer);
+    if (std::ranges::contains(std::array<std::string_view, 5>{"rig.set", "rig.insert", "rig.remove", "rig.move", "rig.edit"}, operation)) return change(operation, request, answer);
     if (operation == "rig.paint") return paint(files_, request, answer);
     if (operation == "rig.weights") return weights(files_, request, answer);
     if (operation == "rig.key") return key(files_, request, answer);
@@ -627,8 +627,7 @@ std::vector<agent::NodeKind> Rigs::kinds() const {
         item("path", "a path constraint: bones laid along a path in a bone's space"),
         {.kind = "clips", .summary = "a rig's clips", .insert = insert(R"({"name":"clip","duration":1})")},
         {.kind = "clip", .summary = "a clip: tracks of keys for bones, slots, deformations and IKs over its duration", .remove = std::string(remove), .move = std::string(move)},
-        {.kind = "track", .summary = "a track: one bone's channel, a slot's attachment and colour, a mesh's deformation or an IK's mix, keyed in time order",
-         .insert = insert(R"({"time":0,"value":[0,0]})"), .remove = std::string(remove), .move = std::string(move)},
+        item("track", "a track: one bone's channel, a slot's attachment and colour, a mesh's deformation or an IK's mix, keyed in time order"),
     };
 }
 

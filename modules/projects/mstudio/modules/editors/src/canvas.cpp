@@ -80,7 +80,7 @@ omui::Element card_view(Studio& studio, const Card& card, const Canvas& view, co
          omui::button({.id = "card." + id + ".expand", .text = words("canvas.expand"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio, card_id = card.id] {
                            (void)studio.ask(std::format(R"({{"op":"workbench.canvas.expand","card":{}}})", mlibs::quote::json(card_id)));
                        }})});
-    const Area as_area{.id = card.id, .editor = card.editor, .of = card.of, .state = card.state};
+    const Area as_area{.id = card.id, .editor = card.editor, .of = card.of, .state = card.state, .subject = card.subject};
     // A canvas on a card would hold the canvas again, without end: said instead.
     omui::Element body = card.editor == "canvas"
                              ? omui::text({.id = "card." + id + ".self", .text = words("canvas.self"), .style = "caption", .color = "text_muted"})

@@ -36,12 +36,11 @@ omui::Element annotations(Studio& studio, const Area& area) {
         {omui::column({.gap = 8}, {omui::dynamic([&studio, base, of, acted, drafts, begun, act] {
              (void)acted.get();
              (void)studio.remarks.get();
-             (void)studio.state.get();
-             (void)studio.selection.get();
+             (void)studio.domains.get();
              std::vector<omui::Element> out;
              // A remark on the node the person has selected, in the designed domain.
+             const std::vector<std::string> selected = studio.chosen();
              const std::string domain = studio.domain();
-             const std::vector<std::string> selected = studio.selection.peek();
              if (!domain.empty() && !selected.empty())
                  out.push_back(omui::row({.id = base + ".new", .gap = 6, .align = "center"},
                                          {omui::text_box({.id = base + ".text",

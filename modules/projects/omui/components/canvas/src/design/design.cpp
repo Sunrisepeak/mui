@@ -369,8 +369,46 @@ struct Change {
         return steps.made;
     }
 
+    // A copy (`from`): what that node holds, as a new one of its name (with a number where the name is taken) — or, of
+    // a transition, from the same state on the same event.
+    [[nodiscard]] std::expected<mlibs::json::Document, std::string> copy_of(std::string_view from) const {
+        const documents::Address source = documents::split(from);
+        if (source.stem != documents::split(node).stem) return refuse(std::format("`{}` is in another file: a copy stays in its own", from));
+        const auto there = locate(root, source.stem, source.inside);
+        if (!there) return refuse(there.error());
+        const Node item = root.at(there->pointer);
+        std::string members;
+        if (there->kind == "var") members = std::format("{}:{}", json_text("type"), item.dump());
+        else
+            for (const auto& [key, member] : item.members()) members += std::format("{}{}:{}", members.empty() ? "" : ",", json_text(key), member.dump());
+        std::string first;
+        if (there->kind == "transition") {
+            const std::string behavior_at = "/" + escape(source.inside.front());
+            const auto all = transitions_of(root.at(behavior_at), behavior_at);
+            const auto found = std::ranges::find(all, there->pointer, &Transition::pointer);
+            if (found == all.end()) return refuse(std::format("no transition is at `{}`", from));
+            first = std::format(R"("from":{},"on":{})", json_text(found->from), json_text(found->event));
+        } else if (there->kind == "behavior" || there->kind == "state" || there->kind == "var" || there->kind == "action") {
+            const std::string container = located.kind == "state" ? located.pointer + "/states" : located.pointer;
+            std::string name = source.inside.back();
+            for (int counter = 2; root.at(std::format("{}/{}", container, escape(name))); ++counter) name = std::format("{}-{}", source.inside.back(), counter);
+            first = std::format(R"("name":{})", json_text(name));
+        } else {
+            return refuse(std::format("`{}` is where others are: copy one of them", from));
+        }
+        auto made = mlibs::json::Document::parse(std::format("{{{}{}{}}}", first, members.empty() ? "" : ",", members), "copy");
+        if (!made) return refuse(made.error().text());
+        return std::move(*made);
+    }
+
     Lowered insert() const {
-        const Node value = asked["value"];
+        std::optional<mlibs::json::Document> copied;
+        if (const auto from = asked["from"].text()) {
+            auto made = copy_of(*from);
+            if (!made) return refuse(made.error());
+            copied = std::move(*made);
+        }
+        const Node value = copied ? copied->root() : asked["value"];
         if (!value || (!section() && located.kind != "state")) return {};  // said where it is made
         if (!value.is_object()) return refuse(std::format("what goes into `{}` is an object with its {}", node, located.kind == "transitions" ? "`from` and `on`" : "`name`"));
         Steps steps;
@@ -648,19 +686,22 @@ std::vector<agent::NodeKind> Behaviors::kinds() const {
     };
     constexpr std::string_view remove = R"({"op":"behavior.remove","node":{"$address":{}}})";
     constexpr std::string_view move = R"({"op":"behavior.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})";
+    // Named members are put at the end of theirs; a transition beside the one it is a copy of.
+    constexpr std::string_view copy = R"({"op":"behavior.insert","node":{"$parent":{}},"from":{"$address":{}}})";
+    constexpr std::string_view copy_beside = R"({"op":"behavior.insert","node":{"$parent":{}},"index":{"$index":{}},"from":{"$address":{}}})";
     return {
         {.kind = "file", .summary = "a module of canvas behaviours", .insert = insert(R"({"name":"behaviour","on":"canvas","initial":"idle","states":{"idle":{}}})")},
-        {.kind = "behavior", .summary = "a behaviour a canvas names: its variables, states, transitions, the actions it adds to nodes, the priority presses are offered in", .remove = std::string(remove)},
+        {.kind = "behavior", .summary = "a behaviour a canvas names: its variables, states, transitions, the actions it adds to nodes, the priority presses are offered in", .remove = std::string(remove), .duplicate = std::string(copy)},
         {.kind = "vars", .summary = "the variables its conditions read", .insert = insert(R"({"name":"variable","type":"boolean"})")},
-        {.kind = "var", .summary = "a variable: its name and type; written by `set('<name>', value)`, read as `vars.<name>`", .remove = std::string(remove)},
+        {.kind = "var", .summary = "a variable: its name and type; written by `set('<name>', value)`, read as `vars.<name>`", .remove = std::string(remove), .duplicate = std::string(copy)},
         {.kind = "states", .summary = "its top states", .insert = insert(R"({"name":"state"})")},
         {.kind = "state", .summary = "a state: what entering and leaving it do, its child states and the one entered first, or all of them at once (parallel)",
-         .insert = insert(R"({"name":"state"})"), .remove = std::string(remove), .move = std::string(move)},
+         .insert = insert(R"({"name":"state"})"), .remove = std::string(remove), .move = std::string(move), .duplicate = std::string(copy)},
         {.kind = "transitions", .summary = "its transitions in the file's order; earlier ones first from the same state on the same event", .insert = insert(R"({"from":"idle","on":"tap"})")},
         {.kind = "transition", .summary = "a transition: from a state, on an event, when a condition of the event holds; to a state (none: it stays), doing operations",
-         .remove = std::string(remove), .move = std::string(move)},
+         .remove = std::string(remove), .move = std::string(move), .duplicate = std::string(copy_beside)},
         {.kind = "actions", .summary = "the actions it adds to a canvas's nodes", .insert = insert(R"json({"name":"action","do":["select(node.key)"]})json")},
-        {.kind = "action", .summary = "an action of a node: when it is offered, its arguments' types, its effect, what it does", .remove = std::string(remove)},
+        {.kind = "action", .summary = "an action of a node: when it is offered, its arguments' types, its effect, what it does", .remove = std::string(remove), .duplicate = std::string(copy)},
     };
 }
 

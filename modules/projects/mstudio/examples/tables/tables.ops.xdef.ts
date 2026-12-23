@@ -33,6 +33,7 @@ export default defineOps({
         { name: "table", type: "string", doc: "the table: its file's name without .csv" },
         { name: "index", type: "integer", doc: "where, from 0 (none: last)", optional: true },
         { name: "values", type: "json", doc: "its cells by column; one not given is empty", optional: true },
+        { name: "from", type: "string", doc: "a row of this table: a copy of it is put in, its first cell numbered", optional: true },
       ],
       undo: "the answer's `undo`", examples: [{ op: "tables.insert", table: "items", values: { id: "axe", price: 80 } }],
     },

@@ -606,8 +606,9 @@ std::vector<agent::NodeKind> Rigs::kinds() const {
     };
     constexpr std::string_view remove = R"({"op":"rig.remove","node":{"$address":{}}})";
     constexpr std::string_view move = R"({"op":"rig.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})";
+    constexpr std::string_view copy = R"({"op":"rig.insert","node":{"$parent":{}},"index":{"$index":{}},"from":{"$address":{}}})";
     const auto item = [&](std::string_view kind, std::string_view summary) {
-        return agent::NodeKind{.kind = std::string(kind), .summary = std::string(summary), .remove = std::string(remove), .move = std::string(move)};
+        return agent::NodeKind{.kind = std::string(kind), .summary = std::string(summary), .remove = std::string(remove), .move = std::string(move), .duplicate = std::string(copy)};
     };
     return {
         {.kind = "rig", .summary = "a two-dimensional rig: its bones, slots, skins, constraints and clips"},
@@ -617,7 +618,7 @@ std::vector<agent::NodeKind> Rigs::kinds() const {
         item("slot", "a slot: the bone it is on, the attachment it shows at setup, its colour and blend"),
         {.kind = "skins", .summary = "a rig's skins, the first the default", .insert = insert(R"({"name":"skin","attachments":[]})")},
         {.kind = "skin", .summary = "a skin: the attachments it gives slots by name", .insert = insert(R"({"slot":"slot","name":"region","region":{"width":10,"height":10}})"),
-         .remove = std::string(remove), .move = std::string(move)},
+         .remove = std::string(remove), .move = std::string(move), .duplicate = std::string(copy)},
         item("attachment", "an attachment: a region (a picture's quad on a bone), a mesh (a picture on weighted vertices) or a mask (an outline cutting the slots after it)"),
         {.kind = "ik", .summary = "a rig's IK constraints", .insert = insert(R"({"name":"ik","bones":["bone"],"target":"root"})")},
         item("ik_constraint", "an IK constraint: one, two or a chain of bones turned so the last one's tip reaches the target"),
@@ -626,7 +627,7 @@ std::vector<agent::NodeKind> Rigs::kinds() const {
         {.kind = "paths", .summary = "a rig's path constraints", .insert = insert(R"({"name":"path","bones":["bone"],"bone":"root","points":[[0,0],[10,0]]})")},
         item("path", "a path constraint: bones laid along a path in a bone's space"),
         {.kind = "clips", .summary = "a rig's clips", .insert = insert(R"({"name":"clip","duration":1})")},
-        {.kind = "clip", .summary = "a clip: tracks of keys for bones, slots, deformations and IKs over its duration", .remove = std::string(remove), .move = std::string(move)},
+        {.kind = "clip", .summary = "a clip: tracks of keys for bones, slots, deformations and IKs over its duration", .remove = std::string(remove), .move = std::string(move), .duplicate = std::string(copy)},
         item("track", "a track: one bone's channel, a slot's attachment and colour, a mesh's deformation or an IK's mix, keyed in time order"),
     };
 }

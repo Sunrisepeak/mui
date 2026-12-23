@@ -801,30 +801,36 @@ std::expected<std::vector<DesignNode>, std::string> Documents::children(std::str
 }
 
 std::vector<agent::NodeKind> Documents::kinds() const {
+    // A copy is an insert of what is at `$address` (`from`).
+    constexpr const char* copy = R"({"op":"document.insert","node":{"$parent":{}},"index":{"$index":{}},"from":{"$address":{}}})";
     return {
         {.kind = "document", .summary = "an animation document: its stage, its objects, its program"},
         {.kind = "objects", .summary = "a document's objects, drawn in their order",
          .insert = R"({"op":"document.insert","node":{"$parent":{}},"index":{"$index":{}},"value":{"id":"shape","shape":{"circle":24},"fill":"#8899aa","at":[120,120]}})"},
         {.kind = "object", .summary = "a shape with a fill or a stroke, where it stands",
          .remove = R"({"op":"document.remove","node":{"$address":{}}})",
-         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})"},
+         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})",
+         .duplicate = copy},
         {.kind = "world", .summary = "a document's 3D stage behind its plane: the camera, the sun and the nodes",
          .insert = R"({"op":"document.insert","node":{"$parent":{}},"index":{"$index":{}},"value":{"id":"node","mesh":{"box":[1,1,1]},"color":"#8899aa","at":[0,0,0]}})"},
         {.kind = "node", .summary = "a node of the world: a mesh (made by code, or a glTF file's), its colour and its place, rotation (a quaternion) and scale",
          .remove = R"({"op":"document.remove","node":{"$address":{}}})",
-         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})"},
+         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})",
+         .duplicate = copy},
         {.kind = "joints", .summary = "the joints of a character's skeleton, parents first, as its file has them"},
         {.kind = "joint", .summary = "a joint: turned beyond what plays by `document.key`"},
         {.kind = "plays", .summary = "the clips a character plays, one after another",
          .insert = R"({"op":"document.insert","node":{"$parent":{}},"index":{"$index":{}},"value":{"clip":"walk","start":0}})"},
         {.kind = "play", .summary = "a clip of the file from its start on, gone over to in `fade` seconds",
          .remove = R"({"op":"document.remove","node":{"$address":{}}})",
-         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})"},
+         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})",
+         .duplicate = copy},
         {.kind = "goes", .summary = "where a character goes, on which gaits (`gaits`: clips that walk, jog, run)",
          .insert = R"({"op":"document.insert","node":{"$parent":{}},"index":{"$index":{}},"value":{"to":[0,2],"start":0}})"},
         {.kind = "go", .summary = "from its start on, to a place of the ground [x, z] on a gait; its feet stay where they are put",
          .remove = R"({"op":"document.remove","node":{"$address":{}}})",
-         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})"},
+         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})",
+         .duplicate = copy},
         {.kind = "turns", .summary = "the joints a character turns beyond what plays, each by its keys",
          .insert = R"({"op":"document.insert","node":{"$parent":{}},"index":{"$index":{}},"value":{"joint":"head","keys":[{"time":0,"to":[0,0,0,1]}]}})"},
         {.kind = "turn", .summary = "a joint's keys: how it is turned at each time, eased from one to the next",
@@ -833,19 +839,22 @@ std::vector<agent::NodeKind> Documents::kinds() const {
          .insert = R"({"op":"document.insert","node":{"$parent":{}},"index":{"$index":{}},"value":{"name":"look","joint":"head","at":[0,1.6,2]}})"},
         {.kind = "look", .summary = "a joint turned to look at a node or a place, the ones above it sharing the turn",
          .remove = R"({"op":"document.remove","node":{"$address":{}}})",
-         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})"},
+         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})",
+         .duplicate = copy},
         {.kind = "reaches", .summary = "what a character's limbs reach for",
          .insert = R"({"op":"document.insert","node":{"$parent":{}},"index":{"$index":{}},"value":{"name":"reach","joint":"hand_r","to":[0,1,0.5]}})"},
         {.kind = "reach", .summary = "a joint brought to a node or a place by the joints above it",
          .remove = R"({"op":"document.remove","node":{"$address":{}}})",
-         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})"},
+         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})",
+         .duplicate = copy},
         {.kind = "term", .summary = "a term of a formula, by its address in the formula's tree (`0.sup`): its LaTeX written in place"},
         {.kind = "axes", .summary = "a graph's axes (or number plane): its ranges, its size, its grid"},
         {.kind = "function", .summary = "a function a graph draws: y of x, its colour"},
         {.kind = "step", .summary = "a step of the program: a recipe or a move, or steps composed in a sequence, a parallel, a stagger or a loop",
          .insert = R"({"op":"document.insert","node":{"$parent":{}},"index":{"$index":{}},"value":{"do":"wait","duration":0.5}})",
          .remove = R"({"op":"document.remove","node":{"$address":{}}})",
-         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})"},
+         .move = R"({"op":"document.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})",
+         .duplicate = copy},
     };
 }
 
@@ -1417,11 +1426,83 @@ void Documents::change(std::string_view operation, const agent::Request& request
             for (int counter = 2; taken(id); ++counter) id = std::format("{}-{}", *wanted, counter);
             return id == *wanted ? inserted : mlibs::ts::source::set(inserted, "/id", agent::json_text(id)).value_or(inserted);
         };
+        // A copy (`from`): the item at that node as it is — its JSON, and its source as it is written, its expressions
+        // kept — under a name of its own in the list it goes into.
+        struct Copy {
+            std::string json, written;
+        };
+        std::optional<Copy> copy;
+        if (const auto from = asked["from"].text(); from && op == "document.insert") {
+            if (held_->directory.empty()) return wrong("`from` names a node of a designed subject");
+            const Address source = split(*from);
+            const auto held = held_->text_of(source.document);
+            if (!held) return missing(held.error());
+            const auto evaluated = held_->parsed_of(held->first, held->second);
+            if (!evaluated) return wrong(std::format("{} does not read: {}", held->first, evaluated.error()));
+            const auto located = locate((*evaluated)->root(), source);
+            if (!located) return missing(located.error());
+            const auto item = (*evaluated)->root().at(located->pointer);
+            const std::size_t slash = located->pointer.rfind('/');
+            if (!item || slash == std::string::npos || !agent::documents::index_of(std::string_view(located->pointer).substr(slash + 1)))
+                return wrong(std::format("`{}` is no item of a list: an object, a node or a step is copied", *from));
+            if (!parsed) {
+                const auto target = held_->text_of(stem_of(file));
+                if (!target) return missing(target.error());
+                auto document = mlibs::json::Document::parse(target->second, file);
+                if (!document) return wrong(std::format("{} does not read: {}", file, document.error().text()));
+                parsed = std::move(*document);
+            }
+            // Where it is named and the list it goes into has that name: the name with a number.
+            const std::string_view key = item["id"].text() ? "id" : item["name"].text() ? "name" : "";
+            std::string name;
+            if (!key.empty()) {
+                const auto taken = [&](std::string_view one) { return std::ranges::any_of(parsed->root().at(pointer).items(), [&](const auto& each) { return each[key].text() == one; }); };
+                const std::string wanted = *item[key].text();
+                name = wanted;
+                for (int counter = 2; taken(name); ++counter) name = std::format("{}-{}", wanted, counter);
+                if (name == wanted) name.clear();
+            }
+            const std::string inside = std::format("/{}", key);
+            std::string json = item.dump();
+            if (!name.empty()) json = mlibs::ts::source::set(json, inside, agent::json_text(name)).value_or(json);
+            // Its source: the literal written for it, followed through names to where it is written; a call that gives it
+            // is kept and spread under the new name. A data file's text is its own.
+            std::string written;
+            if (in_code(held->first)) {
+                Held::Code* in = held_->code();
+                if (!in || !in->problem.empty()) return wrong(in ? in->problem : std::format("`{}` is of a project: design its directory", held->first));
+                auto texts = held_->unwritten();
+                for (const auto& [module, text] : modules) texts.insert_or_assign(module, text);
+                mlibs::xdef::Places places(in->project, staged ? *staged : in->contents, texts);
+                const auto where = places.written(held->first, located->pointer);
+                if (!where) return wrong(where.error());
+                if (where->absent || where->place.what == "a spread")
+                    return wrong(std::format("`{}` is given by a spread ({}:{}): copy it in the code", *from, where->file, where->place.line));
+                const std::filesystem::path module = in->project.root / mcpplibs::os::fs::from_utf8(where->file);
+                std::string text;
+                if (const auto unwritten = texts.find(module); unwritten != texts.end()) text = unwritten->second;
+                else if (auto read = read_file(module)) text = std::move(*read);
+                else return missing(std::format("cannot read {}: {}", where->file, read.error()));
+                written = text.substr(where->place.begin, where->place.end - where->place.begin);
+                if (!name.empty()) {
+                    auto own = where->place.literal ? mlibs::ts::source::set(written, inside, agent::json_text(name)) : std::unexpected(std::string());
+                    written = own ? std::move(*own) : std::format("{{ ...{}, {}: {} }}", written, key, agent::json_text(name));
+                }
+            } else {
+                const auto path = file_of(held->first);
+                if (!path) return wrong(path.error());
+                std::expected<std::string, std::string> text = text_now && held->first == file ? std::expected<std::string, std::string>(*text_now) : read_file(*path);
+                if (!text) return missing(std::format("cannot read {}: {}", held->first, text.error()));
+                written = std::string(mlibs::ts::source::value_at(*text, located->pointer).value_or(json));
+                if (!name.empty()) written = mlibs::ts::source::set(written, inside, agent::json_text(name)).value_or(json);
+            }
+            copy = Copy{std::move(json), std::move(written)};
+        }
         if (in_code(file)) {
             // Content made in code is changed where its modules write it, checked by evaluating again.
             using What = mlibs::xdef::Asked::What;
             const auto value = asked["value"];
-            if ((op == "document.set" || op == "document.insert") && !value)
+            if ((op == "document.set" || op == "document.insert") && !value && !copy)
                 return wrong(op == "document.set" ? "`document.set` needs `value` (null: an optional member taken out)" : "`document.insert` needs `value`: the object or step");
             Held::Code* in = held_->code();
             if (!in || !in->problem.empty()) return wrong(in ? in->problem : std::format("`{}` is of a project: design its directory", file));
@@ -1444,10 +1525,12 @@ void Documents::change(std::string_view operation, const agent::Request& request
                 wanted = change.value = term_source ? agent::json_text(*term_source) : agent::documents::inline_text(value);
             } else if (op == "document.insert") {
                 const auto there = parsed->root().at(pointer);
-                wanted = with_own_id(parsed->root(), value);
+                wanted = copy ? copy->json : with_own_id(parsed->root(), value);
+                if (copy) change.written = copy->written;
                 lone = !there && pointer.contains("/character/");
                 if (lone) {
                     change.value = std::format("[{}]", wanted);
+                    if (copy) change.written = std::format("[{}]", copy->written);
                 } else {
                     const auto length = static_cast<std::int64_t>(there.size());
                     change.what = What::insert;
@@ -1522,16 +1605,16 @@ void Documents::change(std::string_view operation, const agent::Request& request
             said = std::format(R"({{"file":{},"pointer":{},"before":{},"value":{}}})", agent::json_text(file), agent::json_text(pointer), before, written);
         } else if (op == "document.insert") {
             const auto value = asked["value"];
-            if (!value) return wrong("`document.insert` needs `value`: the object or step");
+            if (!value && !copy) return wrong("`document.insert` needs `value`: the object or step");
             const auto now = mlibs::json::Document::parse(text, file);
-            const std::string inserted = now ? with_own_id(now->root(), value) : agent::documents::inline_text(value);
+            const std::string inserted = copy ? copy->written : now ? with_own_id(now->root(), value) : agent::documents::inline_text(value);
             const auto array = mlibs::ts::source::value_at(text, pointer);
             const std::size_t length = array ? mlibs::json::Document::parse(*array, "array").transform([](const mlibs::json::Document& one) { return one.root().size(); }).value_or(0) : 0;
             const auto index = static_cast<std::size_t>(std::clamp<std::int64_t>(asked["index"].integer().value_or(static_cast<std::int64_t>(length)), 0, static_cast<std::int64_t>(length)));
             // A list a character has not yet is made with its first item, and goes with it.
             lone = !array && pointer.contains("/character/");
             changed = lone ? agent::documents::assign(text, pointer, std::format("[{}]", inserted)) : mlibs::ts::source::insert(text, pointer, index, inserted);
-            said = std::format(R"({{"file":{},"pointer":{},"value":{}}})", agent::json_text(file), agent::json_text(std::format("{}/{}", pointer, index)), inserted);
+            said = std::format(R"({{"file":{},"pointer":{},"value":{}}})", agent::json_text(file), agent::json_text(std::format("{}/{}", pointer, index)), copy ? copy->json : inserted);
         } else if (op == "document.remove") {
             changed = mlibs::ts::source::remove(text, pointer);
             said = std::format(R"({{"file":{},"pointer":{},"before":{}}})", agent::json_text(file), agent::json_text(pointer), before);

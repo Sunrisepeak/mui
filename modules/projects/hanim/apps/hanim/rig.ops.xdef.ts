@@ -58,7 +58,8 @@ export default defineOps({
       effect: "reversible",
       summary: "Insert a bone, a slot, a skin, an attachment, a constraint, a clip, a track or a key: a value into an array — by `file` and the array's `pointer`, or into a designed subject's `node` (a section such as `<r>/bones`, a skin, a clip or a track) — at `index` or at its end",
       params: [
-        { name: "value", type: "json", doc: "what to insert" },
+        { name: "value", type: "json", doc: "what to insert (or `from`)", optional: true },
+        { name: "from", type: "string", doc: "a node's address in the same document: a copy of it is put in, under a name of its own", optional: true },
         { name: "index", type: "integer", doc: "before which element (none: at the end)", optional: true },
         { name: "file", type: "path", doc: "a <name>.rig.xdef.json (with `pointer`)", optional: true },
         { name: "pointer", type: "string", doc: "the array's JSON pointer: /rig/bones (with `file`)", optional: true },

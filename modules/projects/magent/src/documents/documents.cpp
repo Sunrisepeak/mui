@@ -257,7 +257,36 @@ std::expected<Made, Refusal> make(const Files& files, Draft& draft, std::string_
         pointer = asked["pointer"].text().value_or("");
         if (pointer.empty()) return refuse(std::format("`{}` names where: `node`, or `file` and `pointer`", operation()));
     }
-    const auto value = asked["value"];
+    // A copy (an insert `from` a node): that node's value, and its text as written, under a name of its own in the list.
+    std::optional<Document> copied;
+    std::string copied_text;
+    if (const auto from = asked["from"].text(); from && verb == "insert") {
+        const Address source_address = split(*from);
+        if (!node || source_address.stem != split(*node).stem) return refuse(std::format("`{}` is copied within its own document, into a `node` of it", *from));
+        const auto source_at = locate(root, source_address.stem, source_address.inside);
+        if (!source_at) return missing(source_at.error());
+        const mlibs::json::Node item = root.at(source_at->pointer);
+        if (!item || !item.is_object()) return refuse(std::format("`{}` is no item of a list: it is not copied", *from));
+        const std::string_view key = item["id"].text() ? "id" : item["name"].text() ? "name" : "";
+        std::string json = item.dump();
+        copied_text = std::string(source::value_at(draft.text, source_at->pointer).value_or(json));
+        if (!key.empty()) {
+            const mlibs::json::Node list = root.at(pointer);
+            const auto taken = [&](std::string_view one) { return list.is_array() && std::ranges::any_of(list.items(), [&](const auto& each) { return each[key].text() == one; }); };
+            const std::string wanted = *item[key].text();
+            std::string name = wanted;
+            for (int counter = 2; taken(name); ++counter) name = std::format("{}-{}", wanted, counter);
+            if (name != wanted) {
+                const std::string inside = std::format("/{}", key);
+                json = source::set(json, inside, json_text(name)).value_or(json);
+                copied_text = source::set(copied_text, inside, json_text(name)).value_or(json);
+            }
+        }
+        auto parsed = Document::parse(json, "copy");
+        if (!parsed) return refuse(parsed.error().text());
+        copied = std::move(*parsed);
+    }
+    const auto value = copied ? copied->root() : asked["value"];
     if ((verb == "set" || verb == "insert") && !value)
         return refuse(std::format("`{}` needs `value`{}", operation(), verb == "set" ? " (null: an optional member taken out)" : ""));
 
@@ -291,7 +320,7 @@ std::expected<Made, Refusal> make(const Files& files, Draft& draft, std::string_
     } else if (verb == "insert") {
         const auto length = static_cast<std::int64_t>(now.is_array() ? now.size() : now ? 1 : 0);
         const auto index = std::clamp<std::int64_t>(asked["index"].integer().value_or(length), 0, length);
-        const std::string written = text_of(value);
+        const std::string written = copied ? copied_text : text_of(value);
         std::string item = std::format("{}/{}", pointer, index);
         if (!now) {
             // Where one stands alone or a list may be, the first is written alone; elsewhere its list is made with it. Both go with it.

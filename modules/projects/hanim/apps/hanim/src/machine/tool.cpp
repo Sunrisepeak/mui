@@ -323,20 +323,21 @@ std::vector<agent::NodeKind> Machines::kinds() const {
     };
     constexpr std::string_view remove = R"({"op":"machine.remove","node":{"$address":{}}})";
     constexpr std::string_view move = R"({"op":"machine.move","node":{"$address":{}},"into":{"$parent":{}},"index":{"$index":{}}})";
+    constexpr std::string_view copy = R"({"op":"machine.insert","node":{"$parent":{}},"index":{"$index":{}},"from":{"$address":{}}})";
     return {
         {.kind = "machine", .summary = "an animation state machine: its inputs, states, transitions, bindings and a trial to try it by"},
         {.kind = "inputs", .summary = "a machine's inputs: booleans, numbers and triggers its host writes", .insert = insert(R"({"name":"input","type":"boolean"})")},
-        {.kind = "input", .summary = "an input: its name, its type, its initial value", .remove = std::string(remove), .move = std::string(move)},
+        {.kind = "input", .summary = "an input: its name, its type, its initial value", .remove = std::string(remove), .move = std::string(move), .duplicate = std::string(copy)},
         {.kind = "states", .summary = "a machine's top states", .insert = insert(R"({"name":"state"})")},
         {.kind = "state", .summary = "a state: what it plays (a source by name, its speed and length, looped or held), its child states and the one entered first",
-         .insert = insert(R"({"name":"state"})"), .remove = std::string(remove), .move = std::string(move)},
+         .insert = insert(R"({"name":"state"})"), .remove = std::string(remove), .move = std::string(move), .duplicate = std::string(copy)},
         {.kind = "transitions", .summary = "a machine's transitions, earlier ones first from the same state", .insert = insert(R"({"from":"*","to":"state"})")},
         {.kind = "transition", .summary = "a transition: from, to, on an event, when a condition holds or after a dwell; its crossfade's fade and ease",
-         .remove = std::string(remove), .move = std::string(move)},
+         .remove = std::string(remove), .move = std::string(move), .duplicate = std::string(copy)},
         {.kind = "bindings", .summary = "a machine's bindings: properties that take an input's mapped value", .insert = insert(R"({"property":"property","input":"input"})")},
-        {.kind = "binding", .summary = "a binding: the property, the input, its map, both ways or not", .remove = std::string(remove), .move = std::string(move)},
+        {.kind = "binding", .summary = "a binding: the property, the input, its map, both ways or not", .remove = std::string(remove), .move = std::string(move), .duplicate = std::string(copy)},
         {.kind = "trial", .summary = "a trial: writes at instants to try the machine by, what its time plays", .insert = insert(R"({"at":0,"set":"input","value":true})")},
-        {.kind = "write", .summary = "a write of the trial: at its second, an input set or fired, an event sent", .remove = std::string(remove), .move = std::string(move)},
+        {.kind = "write", .summary = "a write of the trial: at its second, an input set or fired, an event sent", .remove = std::string(remove), .move = std::string(move), .duplicate = std::string(copy)},
     };
 }
 

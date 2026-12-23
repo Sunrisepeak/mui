@@ -390,13 +390,36 @@ struct Worlds::Impl {
             return {};
         }
         if (op == "world.add") {
-            const auto given = request["entity"];
-            if (!given.is_object()) return std::unexpected(std::string("`world.add` gives `entity`: an object with an `id`"));
-            std::string wanted = given["id"].text().value_or("entity");
+            // The entity given, or a copy (`from`) of one of this world's: as this file writes it, its expressions kept;
+            // one another document gives, as it composes.
+            std::string text, wanted;
+            if (const auto from = request["from"].text()) {
+                const auto source_address = split(*from);
+                if (source_address.kind != "entity" || source_address.world != draft.world) return std::unexpected(std::format("`from` names an entity of `{}`: `{}` is none", draft.world, *from));
+                auto found = entity(*now, source_address.id);
+                if (!found) return std::unexpected(found.error());
+                if (found->origin.file == draft.file)
+                    if (const auto written = source::value_at(draft.text, in_text(draft.file, found->origin.pointer))) text = *written;
+                if (text.empty()) {
+                    const auto composed = mlibs::json::Document::parse(now->composed->json(), "now");
+                    if (!composed) return std::unexpected(composed.error().text());
+                    text = composed->root()["world"]["entities"][found->index].dump();
+                }
+                wanted = source_address.id;
+            } else {
+                const auto given = request["entity"];
+                if (!given.is_object()) return std::unexpected(std::string("`world.add` gives `entity` (an object with an `id`), or `from`"));
+                wanted = given["id"].text().value_or("entity");
+                text = given.dump();
+                if (!given["id"]) text = source::set(text, "/id", json_text(wanted)).value_or(text);
+            }
             std::string id = wanted;
             for (int counter = 2; std::ranges::find(now->spec->entities, id, &Entity::id) != now->spec->entities.end(); ++counter) id = std::format("{}-{}", wanted, counter);
-            std::string text = given.dump();
-            if (id != wanted || !given["id"]) text = source::set(text, "/id", json_text(id)).value_or(text);
+            if (id != wanted) {
+                auto own_id = source::set(text, "/id", json_text(id));
+                if (!own_id) return std::unexpected(own_id.error());
+                text = std::move(*own_id);
+            }
             text = replaced.text(draft.file, text).value_or(text);
             const auto own = source::value_at(draft.text, root_entities);
             std::expected<std::string, std::string> made = std::unexpected(std::string());
@@ -746,7 +769,8 @@ std::vector<agent::NodeKind> Worlds::kinds() const {
     return {{"entities", "a world's bodies and characters, in their order",
              R"({"op":"world.add","node":{"$parent":{}},"entity":{"id":"entity","shape":{"box":[0.5,0.5,0.5]}},"index":{"$index":{}}})", {}, {}},
             {"entity", "a body or a character of the world, by its id", {},
-             R"({"op":"world.remove","node":{"$address":{}}})", R"({"op":"world.move","node":{"$address":{}},"index":{"$index":{}}})"}};
+             R"({"op":"world.remove","node":{"$address":{}}})", R"({"op":"world.move","node":{"$address":{}},"index":{"$index":{}}})",
+             R"({"op":"world.add","node":{"$parent":{}},"from":{"$address":{}},"index":{"$index":{}}})"}};
 }
 
 std::expected<std::vector<agent::DesignProperty>, std::string> Worlds::properties(std::string_view address) {

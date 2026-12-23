@@ -17,7 +17,7 @@ namespace hanim::machine::tool {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_machine_check{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_machine_at{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_machine_set{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_machine_insert{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_machine_insert{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_machine_remove{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_machine_move{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_machine_edit{…};
@@ -60,7 +60,7 @@ namespace hanim::rig::tool {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rig_check{…};
   inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_rig_at{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_rig_set{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_rig_insert{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_rig_insert{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_rig_remove{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_rig_move{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_rig_edit{…};
@@ -266,7 +266,7 @@ namespace hanim::studio {
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_document_export{…};
   inline constexpr std::array<meng::agent::control::Parameter, 11> parameters_document_render{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_document_set{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_document_insert{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_document_insert{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_document_remove{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_document_move{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_document_edit{…};

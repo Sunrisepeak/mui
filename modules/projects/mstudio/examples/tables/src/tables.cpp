@@ -183,7 +183,8 @@ std::expected<std::vector<agent::DesignNode>, std::string> Tables::children(std:
 
 std::vector<agent::NodeKind> Tables::kinds() const {
     return {{.kind = "table", .summary = "A table: its rows, in order", .insert = R"({"op":"tables.insert","table":{"$parent":{}},"index":{"$index":{}}})", .remove = {}, .move = {}},
-            {.kind = "row", .summary = "A row of a table", .insert = {}, .remove = R"({"op":"tables.remove","at":{"$address":{}}})", .move = {}}};
+            {.kind = "row", .summary = "A row of a table", .insert = {}, .remove = R"({"op":"tables.remove","at":{"$address":{}}})", .move = {},
+             .duplicate = R"({"op":"tables.insert","table":{"$parent":{}},"index":{"$index":{}},"from":{"$address":{}}})"}};
 }
 
 std::expected<std::vector<agent::DesignProperty>, std::string> Tables::properties(std::string_view address) {
@@ -270,7 +271,16 @@ void Tables::operate(std::string_view operation, const agent::Request& request, 
             if (!table) return missing(table.error());
             const auto at = static_cast<std::size_t>(std::clamp<std::int64_t>(request["index"].integer().value_or(static_cast<std::int64_t>(table->rows())), 0, static_cast<std::int64_t>(table->rows())));
             std::vector<std::string> cells;
-            for (const std::string& column : table->columns()) cells.push_back(cell_of(request["values"][column]));
+            if (const auto from = request["from"].text()) {
+                // A copy of a row of this table: its cells, the first one (its name here) with a number.
+                const auto source = row_of(directory_, *from);
+                if (!source || source->table.name != table->name) return missing(std::format("no row `{}` is in `{}`", *from, table->name));
+                for (std::size_t column = 0; column < table->columns().size(); ++column) cells.push_back(source->table.cell(source->at, column));
+                const std::string wanted = cells.empty() ? std::string() : cells.front();
+                for (int counter = 2; !cells.empty() && row_of(directory_, std::format("{}/{}", table->name, cells.front())); ++counter) cells.front() = std::format("{}-{}", wanted, counter);
+            } else {
+                for (const std::string& column : table->columns()) cells.push_back(cell_of(request["values"][column]));
+            }
             std::string text = line_of(cells, table->end);
             table->lines.insert(table->lines.begin() + static_cast<std::ptrdiff_t>(at) + 1, {std::move(text), std::move(cells)});
             const std::string address = std::format("{}/{}", table->name, table->key(at));

@@ -19,6 +19,9 @@ public:
     static constexpr bool focusable = true;
     static constexpr bool clips = true;
 
+    TreeView() = default;
+    ~TreeView();
+
     void mounted();
     void prop_changed(TreeViewProp p);
     Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);
@@ -33,6 +36,7 @@ public:
     ActResult set_value(ActContext& ctx, const Value& value);
     ActResult set_selected(ActContext& ctx, const Value& keys);
     ActResult set_expanded(ActContext& ctx, const SetExpandedArgs& args);
+    ActResult drop(ActContext& ctx, const DropArgs& args);
     ActResult next(ActContext& ctx);
     ActResult previous(ActContext& ctx);
     ActResult extend_next(ActContext& ctx);
@@ -76,6 +80,24 @@ private:
     [[nodiscard]] std::optional<std::size_t> line_of(std::string_view key) const;
     [[nodiscard]] spec::SemanticNode item(std::string_view path, std::string_view key) const;
 
+    // A row the pointer has pressed, carried once the pointer travels: what goes with it, and where it would go.
+    struct Carried {
+        std::string              key;
+        Point                    from, at;  // the pointer in the tree: where it pressed, where it is
+        std::vector<std::string> keys;      // what is on its way; empty: a press still
+        std::string              onto, where;  // where it would go (`where` empty: nowhere)
+        std::uint64_t            opening = 0, scrolling = 0;  // the timers of a rest on a closed row, and of the edges
+    };
+    // A row's own yes or no (`drag`, `into`, `beside`).
+    [[nodiscard]] bool flag(std::string_view key, std::string_view field, bool unsaid) const;
+    // Whether a row is one of these, or inside one.
+    [[nodiscard]] bool within(std::string_view key, std::span<const std::string> of) const;
+    [[nodiscard]] std::vector<std::string> carried_with(const std::string& key) const;
+    void aim();      // where what is carried would go now
+    void near_edge();  // the rows moved under it, a step at a time, while it is near the top or the bottom
+    void settle();   // the drag over: its timers and the pointer let go
+
+    std::optional<Carried>                          carried_;
     Model*                                          model_ = nullptr;
     Model                                           own_{""};  // of the rows given as a list
     Watch                                           watch_;

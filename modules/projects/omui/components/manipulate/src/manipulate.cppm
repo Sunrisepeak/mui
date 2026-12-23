@@ -14,6 +14,10 @@
 //
 // Points with a value each (a bone's weights on a mesh, a mask) are painted by a round brush: a stroke is handed
 // out whole, the values it would leave shown while it is drawn.
+//
+//     dock_area({.dock_id = "preview", .handle = 28}, {head, view})
+//
+// An area of a window carried by its head onto another's side or among its tabs; what arranges the areas hears where.
 export module omui.ui.manipulate;
 
 export import :geometry;
@@ -21,5 +25,7 @@ export import :items;
 export import :brush;
 export import :manipulator_contract;
 export import :point_brush_contract;
+export import :dock_area_contract;
+export import :dock_area;
 export import :view;
 export import :point_brush;

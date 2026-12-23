@@ -505,6 +505,7 @@ void register_components() {
         omui::register_scene_viewport();
         omui::register_point_brush();
         omui::register_manipulator();
+        omui::register_dock_area();
     });
 }
 

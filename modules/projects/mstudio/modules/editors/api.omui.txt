@@ -66,6 +66,11 @@ namespace mstudio::editors {
       bool operator==(const Running& other) const;
     };
     omui::Signal<std::optional<Running>> running = omui::signal<std::optional<Running>>(std::nullopt);
+    struct Copied {
+      std::string subject;
+      std::vector<std::string> addresses;
+    };
+    std::optional<Copied> copied;
     omui::Signal<std::uint64_t> plugins = omui::signal<std::uint64_t>(0);
     omui::Signal<std::uint64_t> domains = omui::signal<std::uint64_t>(0);
     omui::Signal<std::string> policy = omui::signal<std::string>("");

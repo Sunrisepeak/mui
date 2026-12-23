@@ -256,10 +256,11 @@ constexpr control::Parameter set_parameters[]{
 };
 constexpr control::Parameter insert_parameters[]{
     {.name = "parent", .type = "string", .doc = "a layer's address for a shape; empty for a layer"},
-    {.name = "kind", .type = "string", .doc = "rect, circle, or layer", .values = "rect circle layer"},
+    {.name = "kind", .type = "string", .doc = "rect (none given), circle, or layer", .optional = true, .values = "rect circle layer"},
     {.name = "index", .type = "integer", .doc = "where among its siblings (0: first; none: last)", .optional = true},
     {.name = "id", .type = "string", .doc = "its id (a word); none: one is made", .optional = true},
     {.name = "node", .type = "json", .doc = "a shape or a layer whole, to put back as it was: what `poster.remove` is undone with", .optional = true},
+    {.name = "from", .type = "string", .doc = "a node's address: a copy of it is what is added (its kind its own), under a name of its own", .optional = true},
 };
 constexpr control::Parameter remove_parameters[]{{.name = "at", .type = "string", .doc = "the node's address"}};
 constexpr control::Parameter move_parameters[]{
@@ -288,7 +289,7 @@ constexpr control::CatalogEntry catalog[]{
      .result = "json",
      .undo = "poster.remove of the address it answers",
      .examples = insert_examples,
-     .keywords = "add new create"},
+     .keywords = "add new create copy duplicate"},
     {.operation = {.name = "poster.remove", .effect = openas::Effect::reversible},
      .summary = "Take a shape or a layer out",
      .parameters = remove_parameters,
@@ -434,12 +435,14 @@ std::vector<NodeKind> Poster::kinds() const {
              .summary = "a layer of shapes, drawn in order, the first at the bottom",
              .insert = R"({"op":"poster.insert","parent":{"$parent":{}},"kind":"rect","index":{"$index":{}}})",
              .remove = R"({"op":"poster.remove","at":{"$address":{}}})",
-             .move = R"({"op":"poster.move","at":{"$address":{}},"parent":{"$parent":{}},"index":{"$index":{}}})"},
+             .move = R"({"op":"poster.move","at":{"$address":{}},"parent":{"$parent":{}},"index":{"$index":{}}})",
+             .duplicate = R"({"op":"poster.insert","parent":{"$parent":{}},"from":{"$address":{}},"index":{"$index":{}}})"},
             {.kind = "shape",
              .summary = "a rectangle or a circle, shown from its start for its length",
              .insert = {},
              .remove = R"({"op":"poster.remove","at":{"$address":{}}})",
-             .move = R"({"op":"poster.move","at":{"$address":{}},"parent":{"$parent":{}},"index":{"$index":{}}})"}};
+             .move = R"({"op":"poster.move","at":{"$address":{}},"parent":{"$parent":{}},"index":{"$index":{}}})",
+             .duplicate = R"({"op":"poster.insert","parent":{"$parent":{}},"from":{"$address":{}},"index":{"$index":{}}})"}};
 }
 
 std::expected<std::vector<DesignProperty>, std::string> Poster::properties(std::string_view address) {
@@ -631,9 +634,22 @@ void Poster::operate(std::string_view operation, const Request& request, Answer&
         answer.undo(std::format(R"({{"op":"poster.set","at":{},"property":{},"value":{}}})", json_text(at), json_text(property), before));
     } else if (operation == "poster.insert") {
         const std::string parent = request["parent"].text().value_or("");
-        const std::string kind = request["kind"].text().value_or("rect");
+        std::string kind = request["kind"].text().value_or("rect");
         const mlibs::json::Node whole = request["node"];
-        std::string id = request["id"].text().value_or(whole ? whole["id"].text().value_or("") : kind == "layer" ? "layer" : kind);
+        // A copy: the node at `from` as it is, its kind its own.
+        std::optional<Layer> copied_layer;
+        std::optional<Shape> copied_shape;
+        if (const auto from = request["from"].text()) {
+            const Found source = find(next, *from);
+            if (!source.layer) return answer.fail(openas::error_code::not_found, std::format("no node is at `{}` (ask `tree`)", *from));
+            if (source.shape) copied_shape = *source.shape, kind = source.shape->kind;
+            else copied_layer = *source.layer, kind = "layer";
+        }
+        std::string id = request["id"].text().value_or(whole           ? whole["id"].text().value_or("")
+                                                       : copied_shape  ? copied_shape->id
+                                                       : copied_layer  ? copied_layer->id
+                                                       : kind == "layer" ? "layer"
+                                                                         : kind);
         const auto unique = [&](const auto& siblings) {
             const std::string base = id;
             for (int counter = 2; std::ranges::any_of(siblings, [&](const auto& sibling) { return sibling.id == id; }); ++counter) id = std::format("{}-{}", base, counter);
@@ -643,7 +659,7 @@ void Poster::operate(std::string_view operation, const Request& request, Answer&
             unique(next.layers);
             const auto index = std::clamp<std::int64_t>(request["index"].integer().value_or(static_cast<std::int64_t>(next.layers.size())), 0,
                                                         static_cast<std::int64_t>(next.layers.size()));
-            Layer added = whole ? layer_of(whole) : Layer{.id = id, .visible = true, .shapes = {}};
+            Layer added = whole ? layer_of(whole) : copied_layer ? *copied_layer : Layer{.id = id, .visible = true, .shapes = {}};
             added.id = id;
             next.layers.insert(next.layers.begin() + index, std::move(added));
             said = std::format(R"({{"address":{}}})", json_text(id));
@@ -655,7 +671,9 @@ void Poster::operate(std::string_view operation, const Request& request, Answer&
             unique(found.layer->shapes);
             auto& shapes = found.layer->shapes;
             const auto index = std::clamp<std::int64_t>(request["index"].integer().value_or(static_cast<std::int64_t>(shapes.size())), 0, static_cast<std::int64_t>(shapes.size()));
-            Shape added = whole ? shape_of(whole) : Shape{.id = id, .kind = kind, .x = 8, .y = 8, .w = 24, .h = 24, .fill = "#808080", .start = 0, .length = next.duration};
+            Shape added = whole          ? shape_of(whole)
+                          : copied_shape ? *copied_shape
+                                         : Shape{.id = id, .kind = kind, .x = 8, .y = 8, .w = 24, .h = 24, .fill = "#808080", .start = 0, .length = next.duration};
             added.id = id;
             shapes.insert(shapes.begin() + index, std::move(added));
             said = std::format(R"({{"address":{}}})", json_text(std::format("{}/{}", parent, id)));

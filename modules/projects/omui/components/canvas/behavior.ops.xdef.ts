@@ -50,7 +50,8 @@ export default defineOps({
       effect: "reversible",
       summary: "Insert a state ({name, …}; the first in its parent is its initial one), a transition ({from, on, …}) at `index`, a variable ({name, type}), a node action ({name, do, …}) or a behaviour ({name, states, …}) into the node that holds its kind; or a value into the list at `file` and `pointer`",
       params: [
-        { name: "value", type: "json", doc: "what to insert, with its name (a transition: with its `from` and `on`)" },
+        { name: "value", type: "json", doc: "what to insert, with its name (a transition: with its `from` and `on`) (or `from`)", optional: true },
+        { name: "from", type: "string", doc: "a behaviour, state, transition, variable or action of the same file: a copy of it is put in, under a name of its own", optional: true },
         { name: "index", type: "integer", doc: "before which transition: earlier ones of a state win on the same event (none: at the end; what is named has no order)", optional: true },
         { name: "node", type: "string", doc: "the node it goes into: `<file>/<behaviour>/states` or a state, `…/transitions`, `…/vars`, `…/actions`, `<file>`", optional: true },
         { name: "file", type: "path", doc: "a <name>.behavior.xdef.ts (with `pointer`)", optional: true },

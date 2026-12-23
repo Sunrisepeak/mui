@@ -4,6 +4,8 @@ export import :items;
 export import :brush;
 export import :manipulator_contract;
 export import :point_brush_contract;
+export import :dock_area_contract;
+export import :dock_area;
 export import :view;
 export import :point_brush;
 == omui.ui.manipulate:brush
@@ -21,6 +23,16 @@ namespace omui::manipulate {
   [[nodiscard]] double share(const Brush& brush, double distance) noexcept;
   [[nodiscard]] double stroked(double value, const Brush& brush, double distance) noexcept;
   [[nodiscard]] std::vector<Vec> simplified(std::span<const Vec> stroke, double tolerance);
+}
+== omui.ui.manipulate:dock_area
+namespace omui {
+  void register_dock_area();
+  class DockArea : public DockAreaContract<DockArea> {
+    void style(const Theme& theme, mlibs::layout::Style& s) const;
+    void paint_over(PaintContext& ctx) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    ActResult dock(ActContext& ctx, const DockArgs& args);
+  };
 }
 == omui.ui.manipulate:geometry
 namespace omui::manipulate {

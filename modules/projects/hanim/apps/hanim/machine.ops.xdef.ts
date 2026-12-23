@@ -57,7 +57,8 @@ export default defineOps({
       effect: "reversible",
       summary: "Insert an input, a state, a transition, a binding or a write of the trial: a value into an array — by `file` and the array's `pointer`, or into a designed subject's `node` (`<m>/inputs`, `<m>/states` or a state, `<m>/transitions`, `<m>/bindings`, `<m>/trial`) — at `index` or at its end",
       params: [
-        { name: "value", type: "json", doc: "what to insert" },
+        { name: "value", type: "json", doc: "what to insert (or `from`)", optional: true },
+        { name: "from", type: "string", doc: "a node's address in the same document: a copy of it is put in, under a name of its own", optional: true },
         { name: "index", type: "integer", doc: "before which element (none: at the end)", optional: true },
         { name: "file", type: "path", doc: "a <name>.machine.xdef.json (with `pointer`)", optional: true },
         { name: "pointer", type: "string", doc: "the array's JSON pointer: /machine/transitions (with `file`)", optional: true },

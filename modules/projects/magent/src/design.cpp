@@ -358,9 +358,9 @@ void answer_design(std::string_view subject, Design& design, const Request& requ
             out += ",\"kinds\":[";
             bool comma = false;
             for (const NodeKind& each : design.kinds()) {
-                out += std::format("{}{{\"kind\":{},\"summary\":{},\"insert\":{},\"remove\":{},\"move\":{}}}", comma ? "," : "", json_text(each.kind), json_text(each.summary),
-                                   each.insert.empty() ? "null" : request_json(each.insert), each.remove.empty() ? "null" : request_json(each.remove),
-                                   each.move.empty() ? "null" : request_json(each.move));
+                const auto said = [](const std::string& request) { return request.empty() ? std::string("null") : request_json(request); };
+                out += std::format("{}{{\"kind\":{},\"summary\":{},\"insert\":{},\"remove\":{},\"move\":{},\"duplicate\":{}}}", comma ? "," : "", json_text(each.kind),
+                                   json_text(each.summary), said(each.insert), said(each.remove), said(each.move), said(each.duplicate));
                 comma = true;
             }
             out += "]";

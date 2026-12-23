@@ -7,7 +7,7 @@ import meng.agent.control;
 
 // The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
 namespace mstudio::example::carried {
-inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "447\0" "" R"words(the table: its file's name without .csvthe first row, from 0at most so many rows (100)the row, as `tree` gives it: `items/sword`the column's nametext, a number, true or falsethe table: its file's name without .csvwhere, from 0 (none: last)its cells by column; one not given is emptythe row`tree` lists the tables, then a table's rows; `props` a row's cells with the request that writes each. The answer's `undo` takes a change back, sent as it is.)words";
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "515\0" "" R"words(the table: its file's name without .csvthe first row, from 0at most so many rows (100)the row, as `tree` gives it: `items/sword`the column's nametext, a number, true or falsethe table: its file's name without .csvwhere, from 0 (none: last)its cells by column; one not given is emptya row of this table: a copy of it is put in, its first cell numberedthe row`tree` lists the tables, then a table's rows; `props` a row's cells with the request that writes each. The answer's `undo` takes a change back, sent as it is.)words";
 inline constexpr const char* words = words_block + 21;
 }  // namespace mstudio::example::carried
 
@@ -23,13 +23,14 @@ inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_table
     {"column", "string", std::string_view{carried::words + 128, 17}, false},
     {"value", "json", std::string_view{carried::words + 145, 29}, false},
 }};
-inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_tables_insert{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_tables_insert{{
     {"table", "string", std::string_view{carried::words + 174, 39}, false},
     {"index", "integer", std::string_view{carried::words + 213, 26}, true},
     {"values", "json", std::string_view{carried::words + 239, 43}, true},
+    {"from", "string", std::string_view{carried::words + 282, 68}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_tables_remove{{
-    {"at", "string", std::string_view{carried::words + 282, 7}, false},
+    {"at", "string", std::string_view{carried::words + 350, 7}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_tables_read{{
     "{\"op\":\"tables.read\",\"table\":\"items\"}",
@@ -56,7 +57,7 @@ inline constexpr std::array<std::string_view, 1> steps_change_a_value{{
     "{\"op\":\"tables.set\",\"at\":\"items/sword\",\"column\":\"price\",\"value\":150}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{{
-    {"change-a-value", "Find a row and change one of its cells", steps_change_a_value, std::string_view{carried::words + 289, 158}},
+    {"change-a-value", "Find a row and change one of its cells", steps_change_a_value, std::string_view{carried::words + 357, 158}},
 }};
 inline constexpr meng::agent::control::Guide guide{"A project's tables, the CSV files in its directory: the first line names the columns, each line after it is a row. A row is addressed by its table and its first cell (`items/sword`) where that is a word no row before it has, else by its place (`items/row-3`). An edit changes the lines it names; the others keep their bytes.", guide_tasks};
 }  // namespace mstudio::example
@@ -64,7 +65,7 @@ inline constexpr meng::agent::control::Guide guide{"A project's tables, the CSV 
 // The listing (tables.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::example::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "3142\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "3257\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "tables",
@@ -78,7 +79,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "3142\0" "" R"lis
      "inputSchema": {"type": "object", "properties": {"at": {"type": "string", "description": "the row, as `tree` gives it: `items/sword`"}, "column": {"type": "string", "description": "the column's name"}, "value": {"description": "text, a number, true or false"}}, "required": ["at", "column", "value"]}},
     {"name": "tables.insert", "description": "Put a row into a table", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"tables.insert","table":"items","values":{"id":"axe","price":80}}],
-     "inputSchema": {"type": "object", "properties": {"table": {"type": "string", "description": "the table: its file's name without .csv"}, "index": {"type": "integer", "description": "where, from 0 (none: last)"}, "values": {"description": "its cells by column; one not given is empty"}}, "required": ["table"]}},
+     "inputSchema": {"type": "object", "properties": {"table": {"type": "string", "description": "the table: its file's name without .csv"}, "index": {"type": "integer", "description": "where, from 0 (none: last)"}, "values": {"description": "its cells by column; one not given is empty"}, "from": {"type": "string", "description": "a row of this table: a copy of it is put in, its first cell numbered"}}, "required": ["table"]}},
     {"name": "tables.remove", "description": "Take a row out", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"tables.remove","at":"items/sword"}],
      "inputSchema": {"type": "object", "properties": {"at": {"type": "string", "description": "the row"}}, "required": ["at"]}}
@@ -94,5 +95,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "3142\0" "" R"lis
 }  // namespace mstudio::example::carried
 
 export namespace mstudio::example {
-inline constexpr std::string_view listing{carried::listing + 22, 3142};
+inline constexpr std::string_view listing{carried::listing + 22, 3257};
 }  // namespace mstudio::example

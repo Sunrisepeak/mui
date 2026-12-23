@@ -429,6 +429,8 @@ namespace omui {
   class TreeView : public TreeViewContract<TreeView> {
     static constexpr bool focusable = true;
     static constexpr bool clips = true;
+    TreeView() = default;
+    ~TreeView();
     void mounted();
     void prop_changed(TreeViewProp p);
     Size measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available ah);
@@ -442,6 +444,7 @@ namespace omui {
     ActResult set_value(ActContext& ctx, const Value& value);
     ActResult set_selected(ActContext& ctx, const Value& keys);
     ActResult set_expanded(ActContext& ctx, const SetExpandedArgs& args);
+    ActResult drop(ActContext& ctx, const DropArgs& args);
     ActResult next(ActContext& ctx);
     ActResult previous(ActContext& ctx);
     ActResult extend_next(ActContext& ctx);

@@ -13,6 +13,11 @@ constexpr float tree_row = 30, tree_indent = 18, tree_pad = 6, tree_corner = 6;
 constexpr float tree_mark = 18;                  // the room of the mark that opens a row, before its icon and label
 constexpr float tree_icon = 18, tree_gap = 6;    // an icon's side; between an icon, a label and a note
 constexpr float tree_dot = 7;
+constexpr float tree_slop = 4;          // the travel after which a press on a row that drags is a drag
+constexpr float tree_edge = 0.75f;      // rows from the top or the bottom within which a drag scrolls
+constexpr float tree_stride = 0.25f;    // rows one step of that scrolls
+constexpr double tree_step = 1.0 / 60;  // seconds between those steps
+constexpr double tree_rest = 0.6;       // seconds a drag rests on a closed row before it opens
 constexpr float grid_head = 36, grid_row = 34, grid_pad = 12;
 constexpr float grid_narrowest = 48;  // a column dragged narrower stops here
 constexpr float grid_grab = 4;        // how near a header's edge the pointer takes it
@@ -85,6 +90,12 @@ std::vector<std::string> strings_of(const Value& v) {
 }  // namespace
 
 // ── tree view ──
+
+TreeView::~TreeView() {
+    if (!attached() || !carried_) return;
+    if (carried_->opening) services().cancel(carried_->opening);
+    if (carried_->scrolling) services().cancel(carried_->scrolling);
+}
 
 void TreeView::bind_model() {
     model_ = props.model.empty() ? nullptr : &services().model(props.model);
@@ -250,7 +261,7 @@ void TreeView::paint(PaintContext& ctx) const {
     for (std::size_t i = from; i < to; ++i) {
         const Line& l = ls[i];
         const Rect r{at.pad, at.pad + static_cast<float>(i) * at.row - offset_, ctx.size.width - 2 * at.pad, at.row};
-        const bool held = chosen(l.key);
+        const bool held = chosen(l.key), gone = carried_ && std::ranges::contains(carried_->keys, l.key);  // on its way elsewhere
         const float x = r.x + half + static_cast<float>(l.depth) * at.indent;
         // The row (its fill, guides and label) is a part by its key: rows opened under it arrive one by one and those
         // below move down (`default.rows`; component quality B6). Its chevron is a part of its own, drawn after.
@@ -264,7 +275,7 @@ void TreeView::paint(PaintContext& ctx) const {
             }
             const Row& row = model_->at(l.row);
             Drawn& drawn = drawn_[i - from];
-            const Color c = held ? th.color("accent") : th.color("text"), quiet = held ? c : th.color("text_muted");
+            const Color c = gone ? th.color("text_muted") : held ? th.color("accent") : th.color("text"), quiet = held && !gone ? c : th.color("text_muted");
             float left = x + th.scaled(tree_mark), right = r.right() - th.scaled(4);
             // An icon the style has not: a dot, so the labels stay in line.
             if (const std::string_view icon = field_of(row, "icon"); !icon.empty() && (drawn.icon.set(th, icon) || drawn.icon.set(th, "dot"))) {
@@ -301,6 +312,26 @@ void TreeView::paint(PaintContext& ctx) const {
 }
 
 void TreeView::paint_over(PaintContext& ctx) const {
+    // Where what is carried would go: an outline around the row it would go into, else a line at the row's depth.
+    if (carried_ && !carried_->where.empty()) {
+        const Metrics at = metrics(ctx.theme);
+        const auto line = carried_->onto.empty() ? std::nullopt : line_of(carried_->onto);
+        const mrender::Paint ink = mrender::Paint::solid(ctx.theme.color("accent"));
+        if (line && carried_->where == "into") {
+            const Rect r{at.pad, at.pad + static_cast<float>(*line) * at.row - offset_, ctx.size.width - 2 * at.pad, at.row};
+            ctx.part({.role = "drop", .id = "drop", .allocation = r}, [&] { ctx.list.stroke_round_rect(r, CornerRadii::all(at.corner), 1.5f, ink); });
+        } else {
+            const std::size_t under = line ? *line + (carried_->where == "after" ? 1 : 0) : lines().size();
+            const int depth = line ? lines()[*line].depth : 0;
+            const float x = at.pad + ctx.theme.scaled(tree_mark) / 3 + static_cast<float>(depth) * at.indent;
+            const float y = std::clamp(at.pad + static_cast<float>(under) * at.row - offset_, 3.0f, std::max(3.0f, ctx.size.height - 3));
+            const Rect r{x - 3, y - 3, ctx.size.width - at.pad - x + 3, 6};
+            ctx.part({.role = "drop", .id = "drop", .allocation = r}, [&] {
+                ctx.list.stroke_round_rect({x - 2, y - 2, 4, 4}, CornerRadii::all(2), 1.5f, ink);
+                ctx.list.fill_round_rect({x + 2, y - 1, std::max(0.0f, r.right() - x - 2), 2}, CornerRadii::all(1), ink);
+            });
+        }
+    }
     if (!(ctx.state.focused && ctx.state.focus_visible)) return;
     if (const auto i = line_of(props.value)) {
         const Metrics at = metrics(ctx.theme);
@@ -324,10 +355,39 @@ bool TreeView::on_event(EventContext& ctx, const InputEvent& e) {
         offset_ = std::clamp(offset_ + w->delta.y, 0.0f, std::max(0.0f, total - size_.height));
         ctx.repaint();
         services().invalidate_semantics(node());
+        if (carried_ && !carried_->keys.empty()) aim();
+        return true;
+    }
+    if (const auto* k = std::get_if<KeyEvent>(&e)) {
+        if (!carried_ || carried_->keys.empty() || k->key != Key::escape || k->kind != KeyKind::down) return false;
+        settle();
         return true;
     }
     const auto* p = std::get_if<PointerEvent>(&e);
     if (!p) return false;
+    if (carried_) {
+        if (p->kind == PointerKind::cancel || p->kind == PointerKind::down) {
+            settle();
+        } else if (p->kind == PointerKind::move) {
+            carried_->at = ctx.local;
+            if (carried_->keys.empty() && std::hypot(ctx.local.x - carried_->from.x, ctx.local.y - carried_->from.y) > tree_slop) {
+                carried_->keys = carried_with(carried_->key);
+                services().focus(node());  // Escape comes here
+                hover(-1);
+            }
+            if (!carried_->keys.empty()) {
+                aim();
+                return true;
+            }
+        } else if (p->kind == PointerKind::up) {
+            const Carried was = *carried_;
+            settle();
+            if (!was.keys.empty()) {  // let go: said; else a press, and what a press does
+                if (!was.where.empty()) (void)services().perform(node(), "drop", Value{}.set("key", was.key).set("onto", was.onto).set("where", was.where));
+                return true;
+            }
+        }
+    }
     const auto& ls = lines();
     const float y = ctx.local.y + offset_ - at.pad;
     int over = y >= 0 && ctx.local.x >= 0 && ctx.local.x < size_.width ? static_cast<int>(y / at.row) : -1;
@@ -336,11 +396,23 @@ bool TreeView::on_event(EventContext& ctx, const InputEvent& e) {
     // What a menu is asked on is what it is about: a row outside the choice becomes it.
     if (p->kind == PointerKind::down && over >= 0 && p->type == PointerType::mouse && p->button == MouseButton::right)
         if (const std::string key = ls[static_cast<std::size_t>(over)].key; !chosen(key)) (void)services().perform(node(), "set_value", Value{}.set("value", key));
+    const float mark = services().theme().scaled(tree_mark);
+    const auto on_chevron = [&](const Line& l) {
+        const float toggle = at.pad + mark / 3 + static_cast<float>(l.depth) * at.indent;
+        return l.parent && ctx.local.x >= toggle - 4 && ctx.local.x <= toggle + mark - 2;
+    };
+    // A press on a row that drags may become a drag (the mouse and a pen; a finger's travel scrolls).
+    if (p->kind == PointerKind::down && over >= 0 && p->type != PointerType::touch && (p->type != PointerType::mouse || p->button == MouseButton::left)) {
+        const Line& l = ls[static_cast<std::size_t>(over)];
+        if (!on_chevron(l) && flag(l.key, "drag", false)) {
+            carried_ = Carried{.key = l.key, .from = ctx.local, .at = ctx.local, .keys = {}, .onto = {}, .where = {}};
+            services().capture_pointer(node());
+        }
+    }
     if (p->kind != PointerKind::up || over < 0 || (p->type == PointerType::mouse && p->button != MouseButton::left)) return p->kind == PointerKind::down && over >= 0;
     const Line l = ls[static_cast<std::size_t>(over)];  // a copy: what follows may make the lines again
-    const float mark = services().theme().scaled(tree_mark), toggle = at.pad + mark / 3 + static_cast<float>(l.depth) * at.indent;
     // On its chevron: open or close it. Else: choose it (twice: activate it), with others where several may be.
-    if (l.parent && ctx.local.x >= toggle - 4 && ctx.local.x <= toggle + mark - 2)
+    if (on_chevron(l))
         (void)services().perform(node(), "set_expanded", Value{}.set("key", l.key).set("open", !l.open));
     else if (props.multiple && (p->mods.has(Modifier::shift) || p->mods.has(Modifier::ctrl) || p->mods.has(Modifier::meta))) {
         // Shift: the rows up to it; Ctrl: it added, or taken out.
@@ -353,6 +425,103 @@ bool TreeView::on_event(EventContext& ctx, const InputEvent& e) {
     }
     services().focus(node());
     return true;
+}
+
+bool TreeView::flag(std::string_view key, std::string_view field, bool unsaid) const {
+    const auto row = model_ ? model_->find(key) : std::nullopt;
+    if (!row) return unsaid;
+    const Value* said = model_->at(*row).fields.get(field);
+    return said && said->type() == Value::Type::boolean ? said->as_bool() : unsaid;
+}
+
+bool TreeView::within(std::string_view key, std::span<const std::string> of) const {
+    std::string up(key);
+    for (int depth = 0; !up.empty() && depth <= 64; up = parent_of(up), ++depth)
+        if (std::ranges::contains(of, up)) return true;
+    return false;
+}
+
+// A chosen row takes the other chosen rows that drag with it.
+std::vector<std::string> TreeView::carried_with(const std::string& key) const {
+    if (!props.multiple || !chosen(key)) return {key};
+    std::vector<std::string> out;
+    for (const std::string& each : props.selected)
+        if (each == key || flag(each, "drag", false)) out.push_back(each);
+    return out;
+}
+
+// Into a row that takes others: its middle — and all below its top quarter where it is open, what is under it being
+// inside it; else before or after it, by the half the pointer is in. Below the last row: the end of the top. Never into
+// what is carried.
+void TreeView::aim() {
+    Carried& c = *carried_;
+    const Metrics at = metrics();
+    const auto& ls = lines();
+    std::string onto, where;
+    const float y = c.at.y + offset_ - at.pad;
+    if (!ls.empty() && c.at.x >= 0 && c.at.x < size_.width && c.at.y >= 0 && c.at.y < size_.height) {
+        if (y >= static_cast<float>(ls.size()) * at.row) {
+            where = "into";
+        } else {
+            const float row = std::max(0.0f, y) / at.row;
+            const Line& l = ls[static_cast<std::size_t>(row)];
+            const float part = row - std::floor(row);
+            const bool into = flag(l.key, "into", l.parent), beside = flag(l.key, "beside", true);
+            if (into && (!beside || (part >= 0.25f && (part <= 0.75f || l.open)))) where = "into";
+            else if (beside) where = part < (into ? 0.25f : 0.5f) ? "before" : "after";
+            if (!where.empty() && !within(l.key, c.keys)) onto = l.key;
+            else where.clear();
+        }
+    }
+    if (onto != c.onto || where != c.where) {
+        c.onto = onto, c.where = where;
+        if (c.opening) services().cancel(c.opening), c.opening = 0;
+        if (where == "into" && !onto.empty() && has_children(onto) && !is_open(onto))
+            c.opening = services().after(seconds(tree_rest), [this] {
+                if (!carried_) return;
+                carried_->opening = 0;
+                (void)set_open(carried_->onto, true);
+                aim();
+            });
+    }
+    near_edge();
+    services().invalidate_paint(node());
+}
+
+void TreeView::near_edge() {
+    const Metrics at = metrics();
+    const float most = std::max(0.0f, at.pad * 2 + static_cast<float>(lines().size()) * at.row - size_.height), near = tree_edge * at.row;
+    const Point where = carried_->at;
+    const float way = where.x < 0 || where.x >= size_.width ? 0.0f : where.y < near && offset_ > 0 ? -1.0f : where.y > size_.height - near && offset_ < most ? 1.0f : 0.0f;
+    if (way == 0 || carried_->scrolling) return;
+    carried_->scrolling = services().after(seconds(tree_step), [this, way, most] {
+        if (!carried_) return;
+        carried_->scrolling = 0;
+        offset_ = std::clamp(offset_ + way * tree_stride * metrics().row, 0.0f, most);
+        services().invalidate_semantics(node());
+        aim();
+    });
+}
+
+void TreeView::settle() {
+    if (!carried_) return;
+    if (carried_->opening) services().cancel(carried_->opening);
+    if (carried_->scrolling) services().cancel(carried_->scrolling);
+    carried_.reset();
+    services().release_pointer();
+    services().invalidate_paint(node());
+}
+
+ActResult TreeView::drop(ActContext&, const DropArgs& args) {
+    const std::string key(args.key.as_string()), onto(args.onto.as_string()), where(args.where.as_string());
+    if (!model_ || !model_->find(key)) return ActResult::fail(std::format("no row `{}`", key));
+    if (!flag(key, "drag", false)) return ActResult::fail(std::format("`{}` is not dragged (its row says no `drag`)", key));
+    if (where != "before" && where != "into" && where != "after") return ActResult::fail("`where` is before, into or after");
+    if (!onto.empty() && !model_->find(onto)) return ActResult::fail(std::format("no row `{}`", onto));
+    if (onto.empty() && where != "into") return ActResult::fail("beside which row: `onto` names none (`into` with it empty is the end of the top)");
+    if (!onto.empty() && within(onto, carried_with(key))) return ActResult::fail(std::format("`{}` is what is dragged, or is inside it", onto));
+    emit_dropped(key, onto, where);
+    return ActResult::done();
 }
 
 ActResult TreeView::choose(std::string key) {
@@ -487,6 +656,7 @@ spec::SemanticNode TreeView::item(std::string_view path, std::string_view key) c
                   .set("children", inside != kids_.end() ? static_cast<std::int64_t>(inside->second.size()) : said && said->is_number() ? static_cast<std::int64_t>(said->as_double()) : 0);
     if (row) {
         if (const std::string_view note = field_of(model_->at(*row), "note"); !note.empty()) n.value.set("note", note);
+        if (flag(key, "drag", false)) n.value.set("draggable", true);
         n.description = std::string(field_of(model_->at(*row), "doc"));
     }
     n.states.set(State::selected, chosen(key));

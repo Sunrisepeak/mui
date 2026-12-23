@@ -76,7 +76,8 @@ export default defineOps({
       summary: "An entity added to a world, its id its own (a taken one gets a number)",
       params: [
         { name: "node", type: "string", doc: "the world" },
-        { name: "entity", type: "json", doc: "the entity: `id`, and its body, shape, place and the rest" },
+        { name: "entity", type: "json", doc: "the entity: `id`, and its body, shape, place and the rest (or `from`)", optional: true },
+        { name: "from", type: "string", doc: "an entity of this world: a copy of it is added, as it is written, under an id of its own", optional: true },
         { name: "index", type: "integer", doc: "where among the world's own entities (its end when none)", optional: true },
       ],
       result: "json",

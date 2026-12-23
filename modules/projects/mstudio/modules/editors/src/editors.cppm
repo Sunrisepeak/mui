@@ -194,6 +194,12 @@ public:
         bool operator==(const Running& other) const { return subject == other.subject && document == other.document && time == other.time; }
     };
     omui::Signal<std::optional<Running>> running = omui::signal<std::optional<Running>>(std::nullopt);
+    // What the person copied: the nodes' addresses in their subject (`Structure::copy`).
+    struct Copied {
+        std::string subject;
+        std::vector<std::string> addresses;
+    };
+    std::optional<Copied> copied;
     // The plugins' states and code, hashed together: what a plugin's view follows (enabled, disabled, reloaded).
     omui::Signal<std::uint64_t> plugins = omui::signal<std::uint64_t>(0);
     // Every domain's state, hashed together: what a view of all of them follows (the outline, the assets).
@@ -555,10 +561,19 @@ struct Structural {
     std::vector<std::string> remove;  // what is chosen taken out, the last in the design first
     std::string insert;               // one put into what is chosen, or beside it
     std::string up, down;             // it one place up, or down, among those beside it
+    bool duplicate = false;           // what is chosen copied beside itself, or remembered to be pasted
+    bool paste = false;               // what was remembered put where one would be put in
 };
-// What can be done where the person is, read from the design now; a member empty: not here.
+// What can be done where the person is, read from the design now; a member empty (or false): not here.
 [[nodiscard]] Structural structure_of(Studio& studio);
-enum class Structure : std::uint8_t { insert, remove, up, down };
-// Done as the person: what was put in is chosen then, what was taken out no more. Refused: why.
+enum class Structure : std::uint8_t { insert, remove, up, down, duplicate, copy, paste };
+// Done as the person: what was put in, copied or pasted is chosen then, what was taken out no more; `copy` remembers
+// the chosen nodes' addresses (not their text) for `paste`, in this project. Refused: why.
 Studio::Reply restructure(Studio& studio, Structure what);
+// Where a dragged node is let go: before or after another, or into it.
+enum class Where : std::uint8_t { before, into, after };
+// Nodes of a subject put there as one edit, their places reckoned as they were before it: the requests their kinds give
+// (`NodeKind::move`), in a transaction where they are several; what moved is chosen then. `onto` "": the subject's top.
+// Refused (into itself, a place its kind or its subject does not take): why.
+Studio::Reply move_to(Studio& studio, std::string_view subject, std::span<const std::string> addresses, std::string_view onto, Where where);
 }  // namespace mstudio::editors

@@ -197,7 +197,8 @@ export default defineOps({
       effect: "reversible",
       summary: "Insert an object or a step: a value into an array — by `file` and the array's `pointer`, or into a designed subject's `node` (a document's objects, a sequence's steps) — at `index` or at its end",
       params: [
-        { name: "value", type: "json", doc: "the object or step to insert" },
+        { name: "value", type: "json", doc: "the object or step to insert (or `from`)", optional: true },
+        { name: "from", type: "string", doc: "a node's address (an object, a node, a step): a copy of it is put in, its source as written, under a name of its own", optional: true },
         { name: "index", type: "integer", doc: "before which element (none: at the end)", optional: true },
         { name: "file", type: "path", doc: "a <name>.animation.xdef.json (with `pointer`)", optional: true },
         { name: "pointer", type: "string", doc: "the array's JSON pointer: /objects, /program/items (with `file`)", optional: true },

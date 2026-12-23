@@ -24,7 +24,10 @@ constexpr std::string_view default_keys = R"json({"$format":"keymap@1","keymap":
 {"keys":"Backspace","command":"window.remove"},
 {"keys":"Insert","command":"window.insert"},
 {"keys":"Alt+Up","command":"window.up"},
-{"keys":"Alt+Down","command":"window.down"}]}}
+{"keys":"Alt+Down","command":"window.down"},
+{"keys":"Mod+D","command":"window.duplicate"},
+{"keys":"Mod+C","command":"window.copy"},
+{"keys":"Mod+V","command":"window.paste"}]}}
 )json";
 
 }  // namespace
@@ -60,6 +63,9 @@ void make_commands(Studio& studio) {
     own("remove", [&studio] { return restructure(studio, Structure::remove); });
     own("up", [&studio] { return restructure(studio, Structure::up); });
     own("down", [&studio] { return restructure(studio, Structure::down); });
+    own("duplicate", [&studio] { return restructure(studio, Structure::duplicate); });
+    own("copy", [&studio] { return restructure(studio, Structure::copy); });
+    own("paste", [&studio] { return restructure(studio, Structure::paste); });
     own("maximize", [&studio] {
         const std::string area = studio.front();
         return area.empty() ? Studio::Reply{.done = false, .text = words("window.no_area")} : studio.ask(std::format(R"({{"op":"workbench.area.maximize","area":{}}})", mlibs::quote::json(area)));

@@ -1,12 +1,14 @@
 // mstudio.editors: an area and its head (editors.cppm; D-444), the same for every editor — what editor it is, pressed,
 // another in its place; what it shows; the whole window for it; and what else is done with an area. Each is a request
-// of the workbench's catalog, as an agent sends it.
+// of the workbench's catalog, as an agent sends it. A head, or a tab, dragged onto another area moves it there
+// (`dock_area`; `workbench.area.move`).
 module mstudio.editors;
 
 import std;
 import meng.agent;
 import mlibs.quote;
 import omui.ui.base;
+import omui.ui.manipulate;
 
 namespace mstudio::editors {
 namespace {
@@ -77,6 +79,35 @@ omui::Element menu_of(Studio& studio, const Area& area, bool main, omui::Signal<
                        item("collapse", area_request("canvas.collapse", area)), item("close", area_request("area.close", area))});
 }
 
+// The group of tabs an area is one of; none: null.
+const LayoutNode* group_of(const LayoutNode& node, std::string_view area) {
+    if (node.kind == LayoutNode::Kind::tabs && std::ranges::any_of(node.children, [&](const LayoutNode& child) { return child.area.id == area; })) return &node;
+    for (const LayoutNode& child : node.children)
+        if (const LayoutNode* found = group_of(child, area)) return found;
+    return nullptr;
+}
+
+// What was carried from `area` — the tab pressed, else the area — put where it was let go: beside `onto`, or among its
+// tabs. Onto its own group, a tab goes to a side of another of them.
+void dock(Studio& studio, const std::string& area, std::string_view from, const std::string& onto, const std::string& side) {
+    std::string moved = area;
+    const std::vector<const Area*> every = areas_of(studio.workbench().layout());
+    for (const auto part : std::views::split(from, '/'))
+        if (const std::string_view segment(part.begin(), part.end()); segment.starts_with("tab."))
+            for (const Area* each : every)
+                if (id_of(each->id) == segment.substr(4)) moved = each->id;
+    std::string beside = onto;
+    if (beside == moved) {
+        beside.clear();
+        for (const Window& window : studio.workbench().layout().windows)
+            if (const LayoutNode* const group = group_of(window.root, moved))
+                for (const LayoutNode& child : group->children)
+                    if (beside.empty() && child.area.id != moved) beside = child.area.id;
+        if (beside.empty()) return;  // it is alone: there already
+    }
+    (void)studio.ask(std::format(R"({{"op":"workbench.area.move","area":{},"beside":{},"side":{}}})", mlibs::quote::json(moved), mlibs::quote::json(beside), mlibs::quote::json(side)));
+}
+
 // The tabs of a group, in place of the editor's name.
 omui::Element tabs_of(Studio& studio, const LayoutNode& group) {
     std::vector<omui::Element> tabs;
@@ -121,12 +152,19 @@ omui::Element area_view(Studio& studio, const Area& area, const LayoutNode* grou
                         [&studio, request = area_request("area.maximize", area)] { (void)studio.ask(request); }));
     head.push_back(tool(base + ".more", "more", spoken("area.more"), [more]() mutable { more.set(!more.peek()); }));
     head.push_back(omui::when([more] { return more.get(); }, [&studio, area, main, more] { return menu_of(studio, area, main, more); }));
-    return omui::column({.id = base, .min_width = 0, .min_height = 0, .grow = 1, .background = "surface", .label = title_of(area),
-                         .on = {{"pointer_enter", [&studio, id = area.id](const omui::Value&) { studio.in_front.set(id); }}}},
-                        {omui::row({.id = base + ".head", .height = measures::head, .padding = omui::Edges(0, measures::gap), .gap = measures::gap / 2, .align = "center", .shrink = 0.0f, .background = "surface_variant",
-                                    .clip = true},
-                                   std::move(head)),
-                         omui::column({.min_height = 0, .grow = 1}, {view_of(area.editor)(studio, area)})});
+    omui::Element whole = omui::column({.id = base, .min_width = 0, .min_height = 0, .grow = 1, .background = "surface", .label = title_of(area),
+                                        .on = {{"pointer_enter", [&studio, id = area.id](const omui::Value&) { studio.in_front.set(id); }}}},
+                                       {omui::row({.id = base + ".head", .height = measures::head, .padding = omui::Edges(0, measures::gap), .gap = measures::gap / 2, .align = "center", .shrink = 0.0f, .background = "surface_variant",
+                                                   .clip = true},
+                                                  std::move(head)),
+                                        omui::column({.min_height = 0, .grow = 1}, {view_of(area.editor)(studio, area)})});
+    // Carried by its head, or a tab of it, to another area.
+    omui::Element out = omui::dock_area({.id = base + ".dock", .dock_id = area.id, .handle = static_cast<double>(measures::head), .several = group && group->children.size() > 1,
+                                         .on_docked = [&studio, id = area.id](std::string from, std::string onto, std::string side) { dock(studio, id, from, onto, side); },
+                                         .min_width = 0, .grow = 1},
+                                        {std::move(whole)});
+    out.prop("min_height", omui::Source(omui::Value(0.0)));
+    return out;
 }
 
 }  // namespace mstudio::editors

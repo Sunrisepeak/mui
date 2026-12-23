@@ -7,7 +7,7 @@ import meng.agent.control;
 
 // The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
 namespace hanim::machine::tool::carried {
-inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "2055\0" "" R"words(a <name>.machine.xdef.json (what a .machine.xdef.ts evaluates to: xdef snapshot)a <name>.machine.xdef.jsonseconds into its trialthe new value (null: an optional member taken out)a <name>.machine.xdef.json (with `pointer`)the value's JSON pointer: /machine/transitions/0/fade (with `file`)a node's address, as `tree` gives it (with `property`)the property's name, as `props` gives it (with `node`)what to insertbefore which element (none: at the end)a <name>.machine.xdef.json (with `pointer`)the array's JSON pointer: /machine/transitions (with `file`)the node it goes intoa <name>.machine.xdef.json (with `pointer`)its JSON pointer (with `file`)its address, as `tree` gives itbefore which element of where it goes (as that array is before the move)a <name>.machine.xdef.json (with `pointer` and `to`)its JSON pointer (with `file`)the array's JSON pointer (with `file`)its address (with `into`)the node it goes into (with `node`)the changes in order, each as its own request`machine.check` answers the states (a tree), inputs, transitions and the trial's length, or the problem at its JSON pointer. `machine.at` a moment plays the trial to it: the active states, each source a layer plays with where in it and its weight (a crossfade's two sources sum to one), the inputs, the bound properties. Moments may be asked in any order: a machine is a function of its trial, so the same moment answers the same.A transition's `fade` is its crossfade's seconds and `ease` its curve. Set it (`machine.set`, by `file` and `pointer` or by `node` and `property`), then `machine.at` a moment inside the fade: the incoming source's weight is the ease of how far into the fade the moment is. The answer's `before` and the session's `undo` take it back to the file's exact bytes.`machine.insert` into `/machine/transitions` (or the node `<m>/transitions`) at an index: earlier transitions win over later ones from the same state, so where it goes is its priority. A transition naming a state, an input or an event the machine has not is refused whole, the file as it was.)words";
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "2153\0" "" R"words(a <name>.machine.xdef.json (what a .machine.xdef.ts evaluates to: xdef snapshot)a <name>.machine.xdef.jsonseconds into its trialthe new value (null: an optional member taken out)a <name>.machine.xdef.json (with `pointer`)the value's JSON pointer: /machine/transitions/0/fade (with `file`)a node's address, as `tree` gives it (with `property`)the property's name, as `props` gives it (with `node`)what to insert (or `from`)a node's address in the same document: a copy of it is put in, under a name of its ownbefore which element (none: at the end)a <name>.machine.xdef.json (with `pointer`)the array's JSON pointer: /machine/transitions (with `file`)the node it goes intoa <name>.machine.xdef.json (with `pointer`)its JSON pointer (with `file`)its address, as `tree` gives itbefore which element of where it goes (as that array is before the move)a <name>.machine.xdef.json (with `pointer` and `to`)its JSON pointer (with `file`)the array's JSON pointer (with `file`)its address (with `into`)the node it goes into (with `node`)the changes in order, each as its own request`machine.check` answers the states (a tree), inputs, transitions and the trial's length, or the problem at its JSON pointer. `machine.at` a moment plays the trial to it: the active states, each source a layer plays with where in it and its weight (a crossfade's two sources sum to one), the inputs, the bound properties. Moments may be asked in any order: a machine is a function of its trial, so the same moment answers the same.A transition's `fade` is its crossfade's seconds and `ease` its curve. Set it (`machine.set`, by `file` and `pointer` or by `node` and `property`), then `machine.at` a moment inside the fade: the incoming source's weight is the ease of how far into the fade the moment is. The answer's `before` and the session's `undo` take it back to the file's exact bytes.`machine.insert` into `/machine/transitions` (or the node `<m>/transitions`) at an index: earlier transitions win over later ones from the same state, so where it goes is its priority. A transition naming a state, an input or an event the machine has not is refused whole, the file as it was.)words";
 inline constexpr const char* words = words_block + 22;
 }  // namespace hanim::machine::tool::carried
 
@@ -27,28 +27,29 @@ inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_machi
     {"node", "string", std::string_view{carried::words + 288, 54}, true},
     {"property", "string", std::string_view{carried::words + 342, 54}, true},
 }};
-inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_machine_insert{{
-    {"value", "json", std::string_view{carried::words + 396, 14}, false},
-    {"index", "integer", std::string_view{carried::words + 410, 39}, true},
-    {"file", "path", std::string_view{carried::words + 449, 43}, true},
-    {"pointer", "string", std::string_view{carried::words + 492, 60}, true},
-    {"node", "string", std::string_view{carried::words + 552, 21}, true},
+inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_machine_insert{{
+    {"value", "json", std::string_view{carried::words + 396, 26}, true},
+    {"from", "string", std::string_view{carried::words + 422, 86}, true},
+    {"index", "integer", std::string_view{carried::words + 508, 39}, true},
+    {"file", "path", std::string_view{carried::words + 547, 43}, true},
+    {"pointer", "string", std::string_view{carried::words + 590, 60}, true},
+    {"node", "string", std::string_view{carried::words + 650, 21}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_machine_remove{{
-    {"file", "path", std::string_view{carried::words + 573, 43}, true},
-    {"pointer", "string", std::string_view{carried::words + 616, 30}, true},
-    {"node", "string", std::string_view{carried::words + 646, 31}, true},
+    {"file", "path", std::string_view{carried::words + 671, 43}, true},
+    {"pointer", "string", std::string_view{carried::words + 714, 30}, true},
+    {"node", "string", std::string_view{carried::words + 744, 31}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_machine_move{{
-    {"index", "integer", std::string_view{carried::words + 677, 72}, false},
-    {"file", "path", std::string_view{carried::words + 749, 52}, true},
-    {"pointer", "string", std::string_view{carried::words + 801, 30}, true},
-    {"to", "string", std::string_view{carried::words + 831, 38}, true},
-    {"node", "string", std::string_view{carried::words + 869, 25}, true},
-    {"into", "string", std::string_view{carried::words + 894, 35}, true},
+    {"index", "integer", std::string_view{carried::words + 775, 72}, false},
+    {"file", "path", std::string_view{carried::words + 847, 52}, true},
+    {"pointer", "string", std::string_view{carried::words + 899, 30}, true},
+    {"to", "string", std::string_view{carried::words + 929, 38}, true},
+    {"node", "string", std::string_view{carried::words + 967, 25}, true},
+    {"into", "string", std::string_view{carried::words + 992, 35}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_machine_edit{{
-    {"edits", "json", std::string_view{carried::words + 929, 45}, false},
+    {"edits", "json", std::string_view{carried::words + 1027, 45}, false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_machine_check{{
     "{\"op\":\"machine.check\",\"file\":\"button.machine.xdef.json\"}",
@@ -98,9 +99,9 @@ inline constexpr std::array<std::string_view, 2> steps_add_a_transition{{
     "{\"op\":\"machine.check\",\"file\":\"button.machine.xdef.json\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 3> guide_tasks{{
-    {"try-a-machine", "Read a machine, then see it at moments of its trial: what is active and what plays, how much", steps_try_a_machine, std::string_view{carried::words + 974, 430}},
-    {"retime-a-transition", "Lengthen a transition's crossfade and see the moment it changes", steps_retime_a_transition, std::string_view{carried::words + 1404, 359}},
-    {"add-a-transition", "Add a transition and check the machine still reads", steps_add_a_transition, std::string_view{carried::words + 1763, 292}},
+    {"try-a-machine", "Read a machine, then see it at moments of its trial: what is active and what plays, how much", steps_try_a_machine, std::string_view{carried::words + 1072, 430}},
+    {"retime-a-transition", "Lengthen a transition's crossfade and see the moment it changes", steps_retime_a_transition, std::string_view{carried::words + 1502, 359}},
+    {"add-a-transition", "Add a transition and check the machine still reads", steps_add_a_transition, std::string_view{carried::words + 1861, 292}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Check animation state machines, try one at a moment of its trial (what is active, what each layer plays and how much, the bound properties), and change one by a JSON pointer or a designed node's property: inputs, states and what they play, transitions and their fades, bindings, the trial. Each operation is `hanim` by its name (`hanim machine.check --file F`), or a tool of `hanim mcp`: a line of record each, exit 0 done, 1 refused or failed with why and the ways out, 2 arguments that make no request. A machine is a function of its inputs' timeline: the same trial gives the same answer at every moment, sought in any order.", guide_tasks};
 }  // namespace hanim::machine::tool
@@ -108,7 +109,7 @@ inline constexpr meng::agent::control::Guide guide{"Check animation state machin
 // The listing (machine.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace hanim::machine::tool::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9731\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9869\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "machine",
@@ -125,7 +126,7 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9731\0" "" R"lis
      "inputSchema": {"type": "object", "properties": {"value": {"description": "the new value (null: an optional member taken out)"}, "file": {"type": "string", "description": "a file or directory path: a <name>.machine.xdef.json (with `pointer`)"}, "pointer": {"type": "string", "description": "the value's JSON pointer: /machine/transitions/0/fade (with `file`)"}, "node": {"type": "string", "description": "a node's address, as `tree` gives it (with `property`)"}, "property": {"type": "string", "description": "the property's name, as `props` gives it (with `node`)"}}, "required": ["value"]}},
     {"name": "machine.insert", "description": "Insert an input, a state, a transition, a binding or a write of the trial: a value into an array — by `file` and the array's `pointer`, or into a designed subject's `node` (`<m>/inputs`, `<m>/states` or a state, `<m>/transitions`, `<m>/bindings`, `<m>/trial`) — at `index` or at its end", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "machine.remove of the answer's `pointer`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"machine.insert","node":"button/transitions","value":{"from":"pressed","to":"idle","when":{"input":"hovered","is":false}}}],
-     "inputSchema": {"type": "object", "properties": {"value": {"description": "what to insert"}, "index": {"type": "integer", "description": "before which element (none: at the end)"}, "file": {"type": "string", "description": "a file or directory path: a <name>.machine.xdef.json (with `pointer`)"}, "pointer": {"type": "string", "description": "the array's JSON pointer: /machine/transitions (with `file`)"}, "node": {"type": "string", "description": "the node it goes into"}}, "required": ["value"]}},
+     "inputSchema": {"type": "object", "properties": {"value": {"description": "what to insert (or `from`)"}, "from": {"type": "string", "description": "a node's address in the same document: a copy of it is put in, under a name of its own"}, "index": {"type": "integer", "description": "before which element (none: at the end)"}, "file": {"type": "string", "description": "a file or directory path: a <name>.machine.xdef.json (with `pointer`)"}, "pointer": {"type": "string", "description": "the array's JSON pointer: /machine/transitions (with `file`)"}, "node": {"type": "string", "description": "the node it goes into"}}, "required": []}},
     {"name": "machine.remove", "description": "Take out an input, a state, a transition, a binding, a write or an optional member — by `file` and `pointer`, or by a designed subject's `node`; refused when what is left does not read (a transition still naming the state)", "effect": "reversible", "person": false, "delegated": false, "cost": "bounded", "undo": "machine.insert of the answer's `before` at its `pointer`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"machine.remove","node":"button/transitions/3"}],
      "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "a file or directory path: a <name>.machine.xdef.json (with `pointer`)"}, "pointer": {"type": "string", "description": "its JSON pointer (with `file`)"}, "node": {"type": "string", "description": "its address, as `tree` gives it"}}, "required": []}},
@@ -157,5 +158,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "9731\0" "" R"lis
 }  // namespace hanim::machine::tool::carried
 
 export namespace hanim::machine::tool {
-inline constexpr std::string_view listing{carried::listing + 22, 9731};
+inline constexpr std::string_view listing{carried::listing + 22, 9869};
 }  // namespace hanim::machine::tool

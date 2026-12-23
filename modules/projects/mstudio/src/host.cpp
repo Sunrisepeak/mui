@@ -160,7 +160,7 @@ public:
         const auto request = [](const mlibs::json::Node& node) { return node.is_object() ? node.dump() : std::string(); };
         for (const auto& kind : said->root().items())
             out.push_back({.kind = kind["kind"].text().value_or(""), .summary = kind["summary"].text().value_or(""), .insert = request(kind["insert"]),
-                           .remove = request(kind["remove"]), .move = request(kind["move"])});
+                           .remove = request(kind["remove"]), .move = request(kind["move"]), .duplicate = request(kind["duplicate"])});
         return out;
     }
     std::expected<std::vector<meng::agent::DesignProperty>, std::string> properties(std::string_view address) override {

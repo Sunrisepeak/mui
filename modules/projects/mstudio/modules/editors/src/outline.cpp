@@ -1,6 +1,7 @@
 // mstudio.editors: the outline (editors.cppm) — the project as a tree (D-447): each designed subject that has something, its
 // documents and what is inside them, each with the icon of its kind and the others who are at it; read as it is opened, so
-// a large project costs what is seen of it. Pressed, a node is chosen; twice, its document is shown.
+// a large project costs what is seen of it. Pressed, a node is chosen; twice, its document is shown. A node whose kind
+// moves is dragged to another place (with the others chosen), and the menu makes copies (structure.cpp).
 module mstudio.editors;
 
 import std;
@@ -19,6 +20,7 @@ struct Nodes {
     struct One {
         std::string name, key, subject, address, inside, label, kind;  // `key`: its row's; `inside`: the name of the one it is in ("" none shown)
         std::size_t children = 0;
+        bool drag = false, into = false;  // its kind moves; its kind has others put in it
         bool operator==(const One&) const = default;
     };
     std::string why;  // why there is none
@@ -44,7 +46,7 @@ std::string name_of(std::string_view first, std::string_view subject, std::strin
 }
 
 std::vector<Nodes::One> nodes_of(Studio& studio, std::string_view first, std::string_view subject, std::string_view at, std::string_view inside, std::string_view query, std::string* why = nullptr) {
-    const std::string how = query.empty() ? std::string(R"("depth":1,"limit":1000)") : std::format(R"("depth":32,"limit":{},"q":{})", found_most, json(query));
+    const std::string how = query.empty() ? std::string(R"("depth":1,"limit":1000,"kinds":true)") : std::format(R"("depth":32,"limit":{},"q":{})", found_most, json(query));
     const auto reply = studio.ask(std::format(R"({{"op":"tree","subject":{},"at":{},{}}})", json(subject), json(at), how));
     std::vector<Nodes::One> out;
     const auto parsed = mlibs::json::Document::parse(reply.data.empty() ? std::string_view("{}") : std::string_view(reply.data), "tree");
@@ -52,10 +54,14 @@ std::vector<Nodes::One> nodes_of(Studio& studio, std::string_view first, std::st
         if (why) *why = reply.text.empty() ? words("outline.error") : reply.text;
         return out;
     }
+    // What is done to a node is its kind's to say.
+    std::map<std::string, std::array<bool, 2>, std::less<>> kinds;  // whether it moves, whether it takes others
+    for (const auto& kind : parsed->root()["kinds"].items()) kinds[kind["kind"].text().value_or("")] = {kind["move"].is_object(), kind["insert"].is_object()};
     for (const auto& node : parsed->root()["nodes"].items()) {
-        const std::string address = node["address"].text().value_or(""), name = name_of(first, subject, address);
+        const std::string address = node["address"].text().value_or(""), name = name_of(first, subject, address), kind = node["kind"].text().value_or("");
+        const std::array<bool, 2> can = kinds.contains(kind) ? kinds.find(kind)->second : std::array<bool, 2>{};
         out.push_back({.name = name, .key = id_of(name), .subject = std::string(subject), .address = address, .inside = std::string(inside), .label = node["label"].text().value_or(""),
-                       .kind = node["kind"].text().value_or(""), .children = static_cast<std::size_t>(std::max<std::int64_t>(0, node["children"].integer().value_or(0)))});
+                       .kind = kind, .children = static_cast<std::size_t>(std::max<std::int64_t>(0, node["children"].integer().value_or(0))), .drag = can[0], .into = can[1]});
     }
     return out;
 }
@@ -86,7 +92,7 @@ Nodes read_nodes(Studio& studio, const Area& area, const std::string& query, con
         }
         const std::string name = name_of(first, subjects[index], {});
         out.all.push_back({.name = name, .key = id_of(name), .subject = subjects[index], .address = {}, .inside = {}, .label = subject_name(subjects[index]), .kind = subjects[index],
-                           .children = tops[index].size()});
+                           .children = tops[index].size(), .drag = false, .into = true});  // dropped on it: at its top
     }
     if (out.all.empty() && out.why.empty())
         out.why = query.empty() ? words("outline.empty", omui::Value{}.set("domain", subjects.front()).set("at", area.of)) : words("outline.unmatched", omui::Value{}.set("query", query));
@@ -114,6 +120,8 @@ omui::Value rows_of(Studio& studio, const Nodes& nodes, bool found) {
         row.set("key", node.key).set("label", node.label).set("icon", node.address.empty() ? subject_icon(node.subject) : kind_icon(node.kind)).set("note", node.address.empty() ? std::string() : node.kind);
         // A search lists what it found; else each under the one it is in, saying what it has inside before it is opened.
         if (!found) row.set("parent", node.inside.empty() ? std::string() : id_of(node.inside)).set("children", static_cast<std::int64_t>(node.children));
+        // Dragged in the tree (a list of what was found has no places to drop to); a subject's row is its top, beside nothing.
+        if (!found) row.set("drag", node.drag).set("into", node.into).set("beside", !node.address.empty());
         std::vector<omui::ParticipantMark> marks = node.address.empty() ? std::vector<omui::ParticipantMark>{} : studio.presence_at(node.address, node.subject);
         if (node.children > 0 && !std::ranges::contains(nodes.open, node.name))
             for (omui::ParticipantMark& mark : studio.presence_in(node.address, node.subject))
@@ -134,12 +142,12 @@ omui::Value rows_of(Studio& studio, const Nodes& nodes, bool found) {
 // What is done with what is chosen, asked for where it is shown: a right press on a row chooses it first.
 omui::Element menu_of(Studio& studio, const std::string& base, omui::Signal<bool> open) {
     // Read as the menu opens: what can be done is the design's to say.
-    const omui::Computed<std::array<bool, 4>> can([&studio, open]() -> std::array<bool, 4> {
+    const omui::Computed<std::array<bool, 6>> can([&studio, open]() -> std::array<bool, 6> {
         if (!open.get()) return {};
         (void)studio.selection.get();
         return omui::untracked([&] {
             const Structural now = structure_of(studio);
-            return std::array{!now.insert.empty(), !now.remove.empty(), !now.up.empty(), !now.down.empty()};
+            return std::array{!now.insert.empty(), !now.remove.empty(), !now.up.empty(), !now.down.empty(), now.duplicate, now.paste};
         });
     });
     const auto item = [&](std::string_view name, std::size_t which, Structure what) {
@@ -157,7 +165,8 @@ omui::Element menu_of(Studio& studio, const std::string& base, omui::Signal<bool
                                                         if (const std::vector<std::string> chosen = studio.selection.peek(); !chosen.empty())
                                                             if (const Studio::Reply reply = studio.show(studio.domain(), chosen.back()); !reply.done) studio.say(reply.text);
                                                     }}),
-                               item("insert", 0, Structure::insert), item("up", 2, Structure::up), item("down", 3, Structure::down), item("remove", 1, Structure::remove)});
+                               item("insert", 0, Structure::insert), item("duplicate", 4, Structure::duplicate), item("copy", 4, Structure::copy), item("paste", 5, Structure::paste),
+                               item("up", 2, Structure::up), item("down", 3, Structure::down), item("remove", 1, Structure::remove)});
 }
 
 }  // namespace
@@ -260,6 +269,25 @@ omui::Element outline(Studio& studio, const Area& area) {
              [&studio, nodes](std::string key) {
                  const Nodes::One* const one = nodes.peek().of(key);
                  (void)studio.ask(!one || one->address.empty() ? std::string(R"({"op":"point"})") : std::format(R"({{"op":"point","subject":{},"at":{}}})", json(one->subject), json(one->address)));
+             },
+         // Dragged: the node, and with a chosen one the others chosen, put where the line or the outline showed.
+         .on_dropped =
+             [&studio, held, nodes](std::string key, std::string onto, std::string where) {
+                 const Nodes& now = nodes.peek();
+                 const Nodes::One* const from = now.of(key);
+                 const Nodes::One* const to = onto.empty() ? nullptr : now.of(onto);
+                 if (!from || from->address.empty() || (!onto.empty() && !to)) return;
+                 if (to && to->subject != from->subject) return studio.say(words("structure.another_subject", omui::Value{}.set("subject", subject_name(from->subject))));
+                 std::vector<std::string> addresses;
+                 if (const std::vector<std::string>& chosen = held->chosen.peek(); std::ranges::contains(chosen, key)) {
+                     for (const std::string& each : chosen)
+                         if (const Nodes::One* one = now.of(each); one && one->subject == from->subject && !one->address.empty()) addresses.push_back(one->address);
+                 } else {
+                     addresses.push_back(from->address);
+                 }
+                 const Where place = where == "before" ? Where::before : where == "after" ? Where::after : Where::into;
+                 if (const Studio::Reply reply = move_to(studio, std::string(from->subject), addresses, to ? std::string(to->address) : std::string(), place); !reply.done && !reply.later)
+                     studio.say(reply.text);
              },
          .on_toggled =
              [nodes, keep](std::string key, bool open) {

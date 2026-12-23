@@ -256,7 +256,7 @@ std::vector<NodeKind> ProxySubject::kinds() const {
     if (!page) return out;
     for (const auto& kind : (*page)->root()["kinds"].items())
         out.push_back({.kind = text_of(kind["kind"]), .summary = text_of(kind["summary"]), .insert = request_of(kind["insert"]), .remove = request_of(kind["remove"]),
-                       .move = request_of(kind["move"])});
+                       .move = request_of(kind["move"]), .duplicate = request_of(kind["duplicate"])});
     return out;
 }
 

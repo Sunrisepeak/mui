@@ -323,7 +323,7 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                      }
                      check.that(writes > 0, "some property is written, by a request of its catalog");
                      for (const NodeKind& kind : subject->kinds())
-                         for (const std::string& request : {kind.insert, kind.remove, kind.move})
+                         for (const std::string& request : {kind.insert, kind.remove, kind.move, kind.duplicate})
                              if (!request.empty()) owns(check, *subject, request, std::format("the kind `{}`'s structure", kind.kind));
                  }},
                 at);
@@ -360,7 +360,7 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                      const Walked all = walk(session, name);
                      std::size_t kinds = 0, worked = 0;
                      for (const NodeKind& kind : subject->kinds()) {
-                         if (kind.insert.empty() && kind.remove.empty() && kind.move.empty()) continue;
+                         if (kind.insert.empty() && kind.remove.empty() && kind.move.empty() && kind.duplicate.empty()) continue;
                          ++kinds;
                          const auto found = kind.kind.empty() ? all.kinds.end() : std::ranges::find(all.kinds, kind.kind);
                          if (found == all.kinds.end() && !kind.kind.empty()) continue;  // none of it in the probe's first state
@@ -381,6 +381,25 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                  });
                          }
                          if (kind.kind.empty()) continue;
+                         if (!kind.duplicate.empty()) {
+                             const std::vector<One> before = inside(holder);
+                             const auto original = std::ranges::find(before, at, &One::address);
+                             const auto place = original - before.begin();
+                             const auto request = fill(kind.duplicate, {.value = {}, .parent = holder, .address = at, .index = place + 1});
+                             if (check.that(request.has_value() && original != before.end(), std::format("`{}`'s duplicate needs a parent, an address and an index alone", kind.kind)))
+                                 worked += done(*request, std::format("`{}` ({}) copied beside itself", at, kind.kind), [&](std::span<const Delta> told) {
+                                     const std::vector<One> after = inside(holder);
+                                     if (!check.equal(after.size(), before.size() + 1, std::format("one more is inside `{}`", holder))) return;
+                                     // Told as the copy it is: the one beside the original where nodes are named by place, a new
+                                     // name where they are named.
+                                     const std::string said = told.empty() ? std::string() : told.front().address;
+                                     const auto copy = std::ranges::find(after, said, &One::address);
+                                     check.that(!told.empty() && told.front().kind == "insert" && copy != after.end() && copy->kind == kind.kind &&
+                                                    (copy - after.begin() == place + 1 || !has(before, said)),
+                                                std::format("a copy of `{}`, of its kind, is put in and told as `insert` of itself: {} of `{}`", at,
+                                                            told.empty() ? "nothing" : told.front().kind, said));
+                                 });
+                         }
                          if (!kind.remove.empty()) {
                              const std::vector<One> before = inside(holder);
                              const auto request = fill(kind.remove, {.value = {}, .parent = {}, .address = at, .index = {}});

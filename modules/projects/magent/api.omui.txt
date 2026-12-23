@@ -590,6 +590,7 @@ namespace meng::agent {
     std::string insert;
     std::string remove;
     std::string move;
+    std::string duplicate;
   };
   enum class ValueType : std::uint8_t { number, integer, boolean, text, vector, color, duration, ease, choice, reference, rotation, list, json, keys, path, };
   [[nodiscard]] std::string_view value_type_name(ValueType type) noexcept;

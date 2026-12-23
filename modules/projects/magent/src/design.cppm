@@ -63,12 +63,15 @@ struct DesignNode {
 // fill — `{"$parent":{}}`, `{"$address":{}}`, `{"$index":{}}`. Empty: not done so. The subject's own top is the kind ""
 // (its address ""). An index is a place among the nodes inside the parent, as they are before the change: 0 before the
 // first, their count after the last. What was done is told as the node it was done to (`Answer::changed`: "insert" with the
-// address of the new one, "remove", "move" with where it is now).
+// address of the new one, "remove", "move" with where it is now). A copy is an insert: its name the subject makes unique,
+// told as `insert` of the copy and taken back as one; of a document written in code it is the source of the item as it is
+// written — its expressions stay —, not the data it gave.
 struct NodeKind {
     std::string kind, summary;
     std::string insert;  // a new one put inside a node of this kind (`$parent`) at `$index`
     std::string remove;  // a node of this kind (`$address`) taken out
     std::string move;    // a node of this kind (`$address`) put into `$parent` at `$index`
+    std::string duplicate;  // a copy of a node of this kind (`$address`) put into `$parent` at `$index`
 };
 
 // What a property's value is: how an editor shows it and what it accepts.

@@ -1,6 +1,6 @@
 # omui.ui.manipulate
 
-Boxes moved, resized, aligned and chosen by hand: handles, snapping to the edges and centres of the boxes about them with the guides it meets, align and distribute, a marquee; every gesture one action of the person's (`manipulator`, and the arithmetic alone as `manipulate::`). Points with a value each, painted by a round brush (`point_brush`).
+Boxes moved, resized, aligned and chosen by hand: handles, snapping to the edges and centres of the boxes about them with the guides it meets, align and distribute, a marquee; every gesture one action of the person's (`manipulator`, and the arithmetic alone as `manipulate::`). Points with a value each, painted by a round brush (`point_brush`). A window's areas carried by their heads to another place (`dock_area`).
 
 ```cpp
 import omui.ui.manipulate;
@@ -30,6 +30,10 @@ weights.on("painted", [](const Value& v) { paint(v.get("stroke"), v.get("radius"
   - A drag, a nudge, an align is one `perform` of `transform`: one entry of the window's history, and undone it puts back the very numbers it replaced. An editor that must claim what a person drags listens for `grab` and `released`; the boxes' preview rides `changing`.
 - **An agent edits it** through the same actions (`transform`, `move_by`, `set_bounds`, `resize`, `align`, `distribute`, `select`, `select_all`, `select_in`, `next_item`, `previous_item`, `deselect`), on the node, or as an item: every box (`<id>/<box>`) is a node of its own with its bounds, `select`, `nudge`, `move_to` and `set_bounds`.
 - **No document, no history, no animation.** It holds the boxes its `items` property gives it and writes the edited ones back; the history is the window's (S-12). It draws state only: how a handle or a guide appears is the style's motion.
+
+## The dock area
+
+`dock_area` wraps one area of a window: a head at its top (`handle` high) and what it shows. A person drags the head, or a tab in it, onto another dock area: that one shows its five places — its head or its middle among its tabs, else its left, right, top or bottom half — and the one under the pointer filled. Let go, the area dragged from says `docked {from, onto, side}` (`from`: the path of the node pressed, so a tab is known from the area whole); `dock` says the same for an agent. It arranges nothing: the layout is its owner's (Meng Studio asks the workbench's `area.move`). A press that does not travel is a press: the head's buttons and tabs do what they did. Escape lets go of nothing.
 
 ## The point brush
 

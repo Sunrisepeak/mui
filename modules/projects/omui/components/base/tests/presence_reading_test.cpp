@@ -38,7 +38,7 @@ mlibs::text::FontCollection& fonts() {
 
 // The allocations of the frames of 100 moves of a participant's pointer, with `acts` acts of two agents in the journal.
 std::uint64_t moving(std::size_t acts) {
-    Headless h(HeadlessOptions{.size = {480, 260}, .fonts = &fonts(), .level = HeadlessLevel::layout});
+    Headless h(HeadlessOptions{.level = HeadlessLevel::layout, .size = {480, 260}, .fonts = &fonts()});
     h.mount(agent_presence_slot, agent_presence({.id = "presence"}));
     h.mount("main", column({.id = "body", .padding = 24, .gap = 16}, {button({.id = "one", .text = "One"}), button({.id = "two", .text = "Two"})}));
     h.settle();

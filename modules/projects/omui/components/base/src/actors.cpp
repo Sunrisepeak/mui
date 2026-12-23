@@ -385,7 +385,7 @@ struct Came {
     std::vector<std::string>      order;
     std::map<std::string, double> latest;
 };
-Came who_came(const Services& services, std::string_view actors, std::string_view except) {
+Came who_came(const Services& services, const JournalRead& journal, std::string_view actors) {
     Came out;
     const auto seen = [&](std::string_view actor, double at) {
         const std::string one = meng::agent::participant_of(actor);
@@ -393,8 +393,7 @@ Came who_came(const Services& services, std::string_view actors, std::string_vie
         if (std::ranges::find(out.order, one) == out.order.end()) out.order.push_back(one);
         out.latest[one] = std::max(out.latest[one], at);
     };
-    for (const ActionEntry& e : services.action_journal())
-        if (except.empty() || !e.path.starts_with(except)) seen(e.actor, e.at);
+    for (const JournalRead::One& one : journal.who) seen(one.actor, one.latest);
     for (const AgentNote& note : services.agent_notes()) seen(note.actor, note.at);
     for (const meng::agent::Claim& held : services.claims()) seen(held.actor, held.since);
     if (const meng::agent::Presence* book = services.presence())
@@ -403,20 +402,18 @@ Came who_came(const Services& services, std::string_view actors, std::string_vie
 }
 
 // One participant as a model, but for its marks and its colour.
-AgentPresenceState presence_of(const Services& services, const std::string& actor, std::size_t trail, std::string_view except) {
+AgentPresenceState presence_of(const Services& services, const JournalRead& journal, const std::string& actor, std::size_t trail) {
     AgentPresenceState out;
     out.actor = actor;
     const auto theirs = [&](std::string_view other) { return meng::agent::participant_of(other) == actor; };
-    const auto step_of = [&](const ActionEntry& e) {
+    const auto step_of = [&](const JournalRead::Act& e) {
         PresenceStep step{e.path, e.action, {}, e.at};
         if (const NodeId n = services.find(e.path); n) step.bounds = services.bounds(n);
         return step;
     };
-    const auto journal = services.action_journal();
-    std::vector<const ActionEntry*> acted;  // theirs, newest first
-    for (auto it = journal.rbegin(); it != journal.rend(); ++it)
-        if (theirs(it->actor) && (except.empty() || !it->path.starts_with(except))) acted.push_back(&*it);
-    out.asking = !acted.empty() && acted.front()->exit_code == spec::exit_code::needs_answer;
+    std::span<const JournalRead::Act> acted;  // theirs, oldest first
+    if (const auto one = std::ranges::find(journal.who, actor, &JournalRead::One::actor); one != journal.who.end()) acted = one->runs;
+    out.asking = !acted.empty() && acted.back().exit_code == spec::exit_code::needs_answer;
     out.taken_over = services.taken_over();
     for (const AgentNote& note : services.agent_notes())
         if (theirs(note.actor)) out.note = note;
@@ -435,13 +432,14 @@ AgentPresenceState presence_of(const Services& services, const std::string& acto
             // A domain's place is said by its subject and address.
             PresenceStep step{n ? services.path(n) : std::format("{}/{}", target.subject, target.at), {}, *at, known->pointed};
             // What they did there, in its own word; else what they do with the pointer (press, drag).
-            const auto there = std::ranges::find(acted, step.path, [](const ActionEntry* e) { return e->path; });
-            if (there != acted.end()) step.action = (*there)->action;
+            const auto newest_first = acted | std::views::reverse;
+            const auto there = std::ranges::find(newest_first, step.path, &JournalRead::Act::path);
+            if (there != newest_first.end()) step.action = there->action;
             else if (known->pointer->doing.find('.') == std::string::npos) step.action = known->pointer->doing;
             out.now = std::move(step);
         }
     } else if ((!known || known->pointed == 0) && !acted.empty()) {
-        out.now = step_of(*acted.front());
+        out.now = step_of(acted.back());
     }
     // A note that names a node points there while they are nowhere else (a replay's step: its maker at what it built).
     if (!out.now && out.note && !out.note->node.empty())
@@ -449,10 +447,10 @@ AgentPresenceState presence_of(const Services& services, const std::string& acto
 
     // The steps before, one a node: a slider dragged in ten writes is one step.
     std::string_view last = out.now ? std::string_view(out.now->path) : std::string_view();
-    for (const ActionEntry* e : acted) {
+    for (const JournalRead::Act& e : acted | std::views::reverse) {
         if (out.trail.size() >= trail) break;
-        if (e->path == last) continue;
-        if (PresenceStep step = step_of(*e); !step.bounds.empty()) out.trail.push_back(std::move(step)), last = e->path;
+        if (e.path == last) continue;
+        if (PresenceStep step = step_of(e); !step.bounds.empty()) out.trail.push_back(std::move(step)), last = e.path;
     }
     std::ranges::reverse(out.trail);
     return out;
@@ -521,32 +519,66 @@ std::optional<Rect> place_shown(const Services& services, const meng::agent::Tar
     return found ? std::optional<Rect>(found->at) : std::nullopt;
 }
 
-AgentPresenceState agent_presence_state(const Services& services, std::string_view actors, std::size_t trail, std::string_view except) {
-    const Came came = who_came(services, actors, except);
+namespace {
+
+// The one that acted last of those asked for, from what was read of the journal.
+AgentPresenceState last_state(const Services& services, const JournalRead& journal, std::string_view actors, std::size_t trail) {
+    const Came came = who_came(services, journal, actors);
     if (came.order.empty()) return {};
     // Who acted last; with no action among them, who was last at work.
     std::string last = *std::ranges::max_element(came.order, {}, [&](const std::string& actor) { return came.latest.at(actor); });
-    for (const ActionEntry& e : std::views::reverse(services.action_journal()))
-        if (const std::string one = meng::agent::participant_of(e.actor); at_work(one, actors) && (except.empty() || !e.path.starts_with(except))) {
-            last = one;
-            break;
-        }
-    std::vector<AgentPresenceState> out{presence_of(services, last, trail, except)};
+    std::uint64_t newest = 0;
+    for (const JournalRead::One& one : journal.who)
+        if (at_work(one.actor, actors) && !one.runs.empty() && one.runs.back().id > newest) newest = one.runs.back().id, last = one.actor;
+    std::vector<AgentPresenceState> out{presence_of(services, journal, last, trail)};
     mark(services, out, came.order);
     return std::move(out.front());
 }
 
-std::vector<AgentPresenceState> agent_presence_states(const Services& services, std::string_view actors, std::size_t trail, std::string_view except,
-                                                      std::size_t limit) {
-    Came came = who_came(services, actors, except);
+std::vector<AgentPresenceState> all_states(const Services& services, const JournalRead& journal, std::string_view actors, std::size_t trail, std::size_t limit) {
+    Came came = who_came(services, journal, actors);
     std::vector<std::string> shown = came.order;
     // At most `limit`: the latest at work, kept in the order they came in.
     while (shown.size() > limit)
         shown.erase(std::ranges::min_element(shown, {}, [&](const std::string& actor) { return came.latest.at(actor); }));
     std::vector<AgentPresenceState> out;
-    for (const std::string& actor : shown) out.push_back(presence_of(services, actor, trail, except));
+    for (const std::string& actor : shown) out.push_back(presence_of(services, journal, actor, trail));
     mark(services, out, std::move(came.order));
     return out;
+}
+
+}  // namespace
+
+void JournalRead::to(std::span<const ActionEntry> journal, std::string_view without) {
+    constexpr std::size_t kept = 64;  // of one participant's steps: more than a trail can show
+    if (without != except || read > journal.size() || (read > 0 && journal[read - 1].id != last)) *this = {.except = std::string(without)};
+    for (; read < journal.size(); ++read) {
+        const ActionEntry& entry = journal[read];
+        last = entry.id;
+        if (!except.empty() && entry.path.starts_with(except)) continue;
+        const std::string actor = meng::agent::participant_of(entry.actor);
+        auto one = std::ranges::find(who, actor, &One::actor);
+        if (one == who.end()) one = who.insert(who.end(), {.actor = actor, .latest = 0, .runs = {}});
+        one->latest = std::max(one->latest, entry.at);
+        if (one->runs.empty() || one->runs.back().path != entry.path) {
+            if (one->runs.size() >= kept) one->runs.erase(one->runs.begin());
+            one->runs.emplace_back();
+        }
+        one->runs.back() = {entry.id, entry.path, entry.action, entry.exit_code, entry.at};
+    }
+}
+
+AgentPresenceState agent_presence_state(const Services& services, std::string_view actors, std::size_t trail, std::string_view except) {
+    JournalRead journal;
+    journal.to(services.action_journal(), except);
+    return last_state(services, journal, actors, trail);
+}
+
+std::vector<AgentPresenceState> agent_presence_states(const Services& services, std::string_view actors, std::size_t trail, std::string_view except,
+                                                      std::size_t limit) {
+    JournalRead journal;
+    journal.to(services.action_journal(), except);
+    return all_states(services, journal, actors, trail, limit);
 }
 
 Color agent_ink(const Theme& theme, std::size_t hue) {
@@ -916,8 +948,8 @@ Size AgentPresence::measure(MeasureContext&, std::optional<float> width, std::op
 
 AgentPresenceState AgentPresence::state() const {
     if (!attached()) return {};
-    return agent_presence_state(services(), props.actors, static_cast<std::size_t>(std::max<std::int64_t>(0, props.trail)),
-                                services().path(node()) + "/");
+    journal_.to(services().action_journal(), services().path(node()) + "/");
+    return last_state(services(), journal_, props.actors, static_cast<std::size_t>(std::max<std::int64_t>(0, props.trail)));
 }
 
 std::string AgentPresence::phrase(std::string_view key) const {
@@ -933,7 +965,8 @@ std::string AgentPresence::said() const { return said_of(state()); }
 
 std::vector<AgentPresenceState> AgentPresence::states() const {
     if (!attached()) return {};
-    return agent_presence_states(services(), props.actors, static_cast<std::size_t>(std::max<std::int64_t>(0, props.trail)), services().path(node()) + "/");
+    journal_.to(services().action_journal(), services().path(node()) + "/");
+    return all_states(services(), journal_, props.actors, static_cast<std::size_t>(std::max<std::int64_t>(0, props.trail)), 6);
 }
 
 std::string AgentPresence::said_of(const AgentPresenceState& now) const {
@@ -1402,8 +1435,15 @@ void AgentPresence::paint_card(PaintContext& ctx, const AgentPresenceState& now,
 }
 
 void AgentPresence::semantics(SemanticsContext&, spec::SemanticNode& node) const {
-    const AgentPresenceState now = state();
-    node.name = said();
+    // Everyone is found once, as for the drawing; the one that acted last is among them, or found alone.
+    static const std::vector<AgentPresenceState> nobody;
+    const std::vector<AgentPresenceState>& all = attached() ? known() : nobody;
+    const JournalRead::One* newest = nullptr;
+    for (const JournalRead::One& one : journal_.who)
+        if (at_work(one.actor, props.actors) && !one.runs.empty() && (!newest || one.runs.back().id > newest->runs.back().id)) newest = &one;
+    const auto found = newest ? std::ranges::find(all, newest->actor, &AgentPresenceState::actor) : all.end();
+    const AgentPresenceState now = found != all.end() ? *found : state();
+    node.name = said_of(now);
     Value value;
     value.set("actor", now.actor).set("asking", now.asking).set("taken_over", now.taken_over);
     if (now.note) value.set("says", now.note->text).set("hands_back", now.note->hands_back);
@@ -1413,7 +1453,7 @@ void AgentPresence::semantics(SemanticsContext&, spec::SemanticNode& node) const
     value.set("trail", Value(std::move(steps)));
     // Every actor at work (D-160): where, what, what it said, what it holds.
     Value::List agents;
-    for (const AgentPresenceState& one : states()) {
+    for (const AgentPresenceState& one : all) {
         Value::List held;
         for (const meng::agent::Claim& claim : one.claims) held.push_back(Value{}.set("node", claim.part).set("property", claim.property).set("intent", claim.intent));
         Value::List marks;

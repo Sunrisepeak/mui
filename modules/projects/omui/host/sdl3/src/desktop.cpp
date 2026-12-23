@@ -455,13 +455,15 @@ struct DesktopWindow::Impl final : WindowHost {
     // until the list changes. No device, a software one (the CPU renderer is faster), or a window the device cannot
     // claim (a transparent one): the CPU goes on drawing, as it would have without a GPU.
     // The claim holds the loop: SDL syncs the window with its manager and the driver makes the swapchain (75 ms on an
-    // RTX 4080 under X11). So it is taken at rest — the loop asleep, no input come — or, where something keeps
-    // moving, a second after the device is ready: one pause in place of CPU frames that go on.
+    // RTX 4080 under X11). So it is taken at rest — the loop asleep, no input come and nothing moved for half a second:
+    // a hand between two presses, a page filling in, is no rest — or, where something keeps moving, a second after the
+    // device is ready: one pause in place of CPU frames that go on.
     void take_over(bool at_rest) {
         if (!taking_over || !making || !making->ready()) return;
         const auto now = std::chrono::steady_clock::now();
         if (!ready_at) ready_at = now;
-        if (!at_rest && now - *ready_at < std::chrono::seconds(1)) return;
+        const bool rested = at_rest && now - std::max(stirred, changed_at) >= std::chrono::milliseconds(500);
+        if (!rested && (at_rest || now - *ready_at < std::chrono::seconds(1))) return;
         taking_over = false;
         mlibs::trace::Span span("takeover", "host");
         const GpuService* service = mlibs::compose::process().get(gpu_slot);

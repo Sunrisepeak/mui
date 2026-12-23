@@ -18,6 +18,7 @@ import omui.ui.graph;
 import omui.ui.manipulate;
 import omui.ui.curve;
 import omui.ui.timeline;
+import omui.ui.palette;
 import mcpplibs.os;
 import mlibs.quote;
 
@@ -25,6 +26,11 @@ namespace mstudio::editors {
 
 struct Studio::Impl {
     Workbench* workbench = nullptr;
+    std::string commands = [] {
+        static int count = 0;
+        return std::format("workbench.{}", ++count);  // one a studio: two in one program have each its own
+    }();
+    omui::Watch commanded;  // makes them again
     // Where each domain comes from, in order: a subject given (whose owner keeps it), or an active plugin's, kept by
     // the plugin's name — a built-in plugin's subjects are made again when it activates and gone once it stops.
     struct Origin {
@@ -74,6 +80,11 @@ struct Studio::Impl {
     // The domains that draw their moments in vectors, by subject.
     std::map<std::string, Drawer, std::less<>> drawers;
     ActsLayers acts;  // how others' work is shown (shows_in)
+    // The window whose look is the person's setting, and the one it has.
+    omui::Runtime* runtime = nullptr;
+    std::string appearance;
+    void dress();
+    Alongside along;
     // The window's runtime (attach), and each plugin view shown: by area, the plugin, its file, the code it was read
     // at and the view running it. The plugins' operations registered as the runtime's verbs, by name.
     omui::Services* services = nullptr;
@@ -105,6 +116,7 @@ struct Studio::Impl {
     // The subjects a change was published of since the last refresh: at the next frame theirs alone are read again.
     std::set<std::string, std::less<>> changed;
     bool owed = false;
+    std::optional<double> unsaved_since;  // since when something is not saved, on the window's clock
     // Whether what a subject says it changed is all its change moved: a domain built in. The project's history moves every
     // domain, and a script asks the others in its own name.
     [[nodiscard]] bool moves_itself_alone(std::string_view name) const {
@@ -197,6 +209,7 @@ struct Studio::Impl {
 };
 
 Studio::Studio(Workbench& workbench, std::vector<meng::agent::Subject*> domains, openas::Actor person) : impl_(std::make_unique<Impl>()) {
+    load_words();  // before anything follows the languages: giving them the catalogs is a change of theirs
     impl_->workbench = &workbench;
     impl_->person = std::move(person);
     // A domain an active plugin serves is kept by the plugin's name; any other as given.
@@ -230,8 +243,27 @@ Studio::Studio(Workbench& workbench, std::vector<meng::agent::Subject*> domains,
         refresh();
     });
     refresh();
+    impl_->commanded = omui::Watch([this] {
+        (void)plugins.get();
+        omui::languages().track();
+        omui::untracked([this] { make_commands(*this); });
+    });
 }
-Studio::~Studio() = default;
+Studio::~Studio() {
+    if (!impl_) return;
+    impl_->commanded.dispose();
+    omui::palette::command_set(impl_->commands) = {};  // its runners ask this studio
+}
+
+std::string Studio::command_set() const { return impl_->commands; }
+void Studio::follow(std::string_view actor) { impl_->along.with(*this, actor); }
+
+std::string Studio::front() const {
+    const Layout& layout = impl_->workbench->layout();
+    const auto areas = areas_of(layout);
+    if (std::ranges::any_of(areas, [&](const Area* area) { return area->id == in_front.peek(); })) return in_front.peek();
+    return areas.empty() ? std::string() : std::ranges::any_of(areas, [&](const Area* area) { return area->id == layout.home; }) ? layout.home : areas.front()->id;
+}
 
 Workbench& Studio::workbench() noexcept { return *impl_->workbench; }
 meng::agent::SubjectSession& Studio::session() noexcept { return impl_->current(); }
@@ -680,7 +712,18 @@ void Studio::Impl::read_states(const std::set<std::string, std::less<>>* only) {
 
 void Studio::refresh(std::string_view operation) { read_again(operation, nullptr); }
 
+void Studio::Impl::dress() {
+    if (!runtime) return;
+    const auto wanted = omui::parse_json(workbench->setting("window.appearance"));
+    const std::string look(wanted ? wanted->as_string("system") : "system");
+    if (look == appearance) return;
+    appearance = look;
+    if (const auto put = set_appearance(*runtime, look == "system" ? std::string_view() : std::string_view(look)); !put) std::println(std::cerr, "mstudio.editors: {}", put.error());
+}
+
 void Studio::shows_in(omui::Runtime* runtime, std::filesystem::path project) {
+    impl_->runtime = runtime, impl_->appearance.clear();
+    impl_->dress();
     impl_->acts.into(runtime, std::move(project));
     if (impl_->acts.lay(*impl_->workbench)) presented.set(presented.peek() + 1);
 }
@@ -742,11 +785,16 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
         }
         const Governance& rule = impl_->workbench->governance();
         std::string said;
-        if (rule.levels) said = std::format("agents: {}", meng::agent::control::level_name(rule.levels->level));
-        if (rule.approvals)
-            if (const std::size_t waiting = rule.approvals->list({}, true).size(); waiting > 0) said += std::format(" · {} waiting for you", waiting);
+        if (rule.levels) said = words("window.agents", omui::Value{}.set("level", words(std::format("level.{}", meng::agent::control::level_name(rule.levels->level)))));
         policy.set(said);
         unsaved.set(impl_->workbench->unsaved());
+        {
+            const std::optional<Unsaved>& left = unsaved.peek();
+            const double now = rule.clock ? rule.clock() : 0;
+            if (!left || left->files == 0) impl_->unsaved_since.reset();
+            else if (!impl_->unsaved_since) impl_->unsaved_since = now;
+            unsaved_stands.set(left && (!left->why.empty() || (impl_->unsaved_since && now - *impl_->unsaved_since >= 1)));
+        }
         remarks.set(rule.annotations ? rule.annotations->revision() : 0);
         {
             std::string given;
@@ -775,7 +823,10 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
                 if (const auto actor = openas::parse(mark.participant))
                     if (const auto role = rule.roles->of(*actor)) mark.role = role->name;
         presence.set(std::move(marks));
+        people.set(people_in(impl_->workbench->governance(), impl_->self(), impl_->came));
     });
+    impl_->along.go(*this);
+    impl_->dress();
     if (impl_->acts.lay(*impl_->workbench)) presented.set(presented.peek() + 1);
 }
 
@@ -838,8 +889,10 @@ Studio::Reply Studio::ask(std::string_view request) {
     Reply out = *said;
     // A change of a catalog's, or the kernel's own undo (whatever subject it takes back): read again.
     const std::string operation = meng::agent::operation_of(request);
+    // Taken elsewhere by the person, the window goes along with no one.
+    if (out.done && operation == "workbench.area.switch" && !impl_->along.going() && !following.peek().empty()) following.set("");
     // (The person's own pointer changes nothing they are shown.)
-    if (out.done && operation != "point" && (operation == "undo" || operation == "select" || impl_->changes(operation))) refresh(operation);
+    if (out.done && operation != "point" && (operation == "undo" || operation == "redo" || operation == "select" || impl_->changes(operation))) refresh(operation);
     return out;
 }
 

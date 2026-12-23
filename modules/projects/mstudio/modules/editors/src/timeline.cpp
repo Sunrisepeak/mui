@@ -40,12 +40,13 @@ float share(double part, double whole) { return whole > 0 ? static_cast<float>(s
 }  // namespace
 
 // An area's state with its `time` set (the other members kept).
-std::string with_time(std::string_view state, double time) {
-    std::string out = "{";
+std::string state_with(std::string_view state, std::string_view member, std::string_view json) {
+    std::string out;
     if (auto parsed = mlibs::json::Document::parse(state.empty() ? std::string_view("{}") : state, "state"); parsed && parsed->root().is_object())
         for (const auto& [key, value] : parsed->root().members())
-            if (key != "time") out += std::format("{}:{},", mlibs::quote::json(key), value.dump());
-    return out + std::format("\"time\":{}}}", time);
+            if (key != member) out += std::format("{}{}:{}", out.empty() ? "" : ",", mlibs::quote::json(key), value.dump());
+    if (!json.empty()) out += std::format("{}{}:{}", out.empty() ? "" : ",", mlibs::quote::json(member), json);
+    return std::format("{{{}}}", out);
 }
 
 omui::Element timeline(Studio& studio, const Area& area) {
@@ -93,7 +94,7 @@ omui::Element timeline(Studio& studio, const Area& area) {
                                             for (const Area* each : areas_of(studio.workbench().layout()))
                                                 if (each->editor == "preview" && each->of == document)
                                                     (void)studio.ask(std::format(R"({{"op":"workbench.area.state","area":{},"state":{}}})", mlibs::quote::json(each->id),
-                                                                                 with_time(each->state, time)));
+                                                                                 state_with(each->state, "time", std::format("{}", time))));
                                         },
                                     .grow = 1})})};
              }));

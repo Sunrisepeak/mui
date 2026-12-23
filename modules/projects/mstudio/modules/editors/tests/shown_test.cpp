@@ -113,7 +113,7 @@ struct Window {
         omui::Runtime& runtime = headless.runtime();
         agent::Acts& book = *runtime.kernel_books().acts;
         const double now = runtime.now().count();
-        const agent::Target target{"ui", "main/workbench.status/workbench.stop"};  // a node the window has in every layout
+        const agent::Target target{"ui", runtime.path(headless.find("workbench.stop"))};  // a node the window has in every layout
         agent::Act one{.number = 0, .actor = "agent:helper", .kind = agent::ActKind::set, .operation = "poster.set", .targets = {target}, .place = {}, .time = {}, .property = "value",
                        .before = "1", .after = "2", .intent = {}, .code = {}, .text = {}, .at = now};
         one.number = book.begin(one);
@@ -205,6 +205,7 @@ export default defineActs({ "poster.set": { pieces: [{ draw: "ring", lasts: -1 }
         off.person("participants.shown", R"("off")");
         without.person("participants.shown", R"("off")");
         off.act(), without.act();
+        off.studio->refresh(), without.studio->refresh();  // who is here, at the window's top: read a few times a second
         for (int frame = 0; frame < 45; ++frame) {
             (void)off.headless.step();
             (void)without.headless.step();

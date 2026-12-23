@@ -28,10 +28,12 @@ mstudio       = { path = "../.." }
 meng.agent    = { path = "../../../magent", features = ["remote"] }  # the workbench shared with other machines (authority_for, share.cpp)
 openlifa.openas = "0.2.8"
 omui.view     = { path = "../../../omui/view" }
-omui.ui.base  = { path = "../../../omui/components/base" }  # buttons, tabs
+omui.ui.base  = { path = "../../../omui/components/base", features = ["palette"] }  # buttons, tabs; the commands' palette and keys
+omui.theme    = { path = "../../../omui/theme" }  # the window's look: neutral, compact
 omui.ui.curve = { path = "../../../omui/components/curve" }  # the curve editor (`curves`)
 omui.ui.timeline = { path = "../../../omui/components/timeline" }  # the dope sheet (`keys`)
 omui.ui.manipulate = { path = "../../../omui/components/manipulate" }  # the boxes moved by hand over the preview
+omui.ui.canvas = { path = "../../../omui/components/canvas" }  # its camera: where a preview looks (world::Camera)
 omui.ui.graph = { path = "../../../omui/components/graph" }  # a plugin's view names `graph_editor` (a state machine's designer)
 omui.ui.viewport = { path = "../../../omui/components/viewport" }  # the 3D viewport (`viewport`)
 mlibs.json    = { path = "../../../../base/json" }

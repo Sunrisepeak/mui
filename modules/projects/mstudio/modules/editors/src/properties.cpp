@@ -13,8 +13,8 @@ namespace mstudio::editors {
 omui::Element properties(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;
     return omui::scroll(
-        {.id = "properties." + id_of(area_id), .grow = 1, .padding = omui::Edges(8), .label = words("properties.label")},
-        {omui::column({.gap = 10}, {omui::dynamic([&studio, area_id, of] {
+        {.id = "properties." + id_of(area_id), .grow = 1, .padding = omui::Edges(2 * measures::gap), .label = words("properties.label")},
+        {omui::column({.gap = measures::gap}, {omui::dynamic([&studio, area_id, of] {
              (void)studio.state.get();
              const std::vector<std::string>& selected = studio.selection.get();
              std::vector<omui::Element> out;
@@ -39,7 +39,11 @@ omui::Element properties(Studio& studio, const Area& area) {
                  say(reply.text.empty() ? words("properties.error") : reply.text, "error");
                  return out;
              }
-             out.push_back(omui::text({.id = std::format("properties.{}.at", id_of(area_id)), .text = at, .style = "label"}));
+             // The node by its own name, and where it is.
+             const std::size_t named = at.rfind('/') == std::string::npos ? 0 : at.rfind('/') + 1;
+             out.push_back(omui::column({.padding = omui::Edges(0, 0), .gap = 1},
+                                        {omui::text({.id = std::format("properties.{}.at", id_of(area_id)), .text = at.substr(named), .style = "label"}),
+                                         named > 0 ? quiet_text({}, at.substr(0, named - 1)) : omui::box()}));
              for (const auto& property : parsed->root()["properties"].items()) {
                  const std::string name = property["name"].text().value_or("");
                  const std::string write = property["write"].is_null() ? std::string() : property["write"].dump();
@@ -69,7 +73,10 @@ omui::Element properties(Studio& studio, const Area& area) {
                                           }};
                  for (const auto& word : property["values"].items())
                      if (auto text = word.text()) field.values.push_back(*text);
-                 out.push_back(omui::column({.gap = 2}, {omui::text({.text = name, .style = "caption", .color = "text_muted"}), omui::field(std::move(field))}));
+                 // Its name at the left, its field beside it: a column of names a person runs down.
+                 out.push_back(omui::row({.gap = measures::gap, .align = "center"},
+                                         {omui::box({.width = mlibs::layout::pct(34), .shrink = 0.0f}, {omui::text({.text = name, .style = "caption", .color = "text_muted", .align = "end"})}),
+                                          omui::box({.min_width = 0, .grow = 1}, {omui::field(std::move(field))})}));
              }
              if (out.size() == 1) say(words("properties.no_properties", omui::Value{}.set("at", at)), "no-properties");
              return out;

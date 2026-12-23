@@ -179,6 +179,9 @@ public:
     omui::Signal<std::string> policy = omui::signal<std::string>("");
     // What of the project is not saved yet (none: nothing told how its files are kept): the status bar's.
     omui::Signal<std::optional<Unsaved>> unsaved = omui::signal<std::optional<Unsaved>>(std::nullopt);
+    // Whether what is not saved has stood a second, or cannot be saved: only then does the status bar say it (a write
+    // takes a moment, and its coming and going is no news).
+    omui::Signal<bool> unsaved_stands = omui::signal(false);
     // How this window follows a project shared elsewhere (`Following::link`), as the status bar says it ("" it follows none).
     omui::Signal<std::string> followed = omui::signal<std::string>("");
     // Who else is where (the design 2026-12-20, O2): every other participant's selection and every claim held, by
@@ -211,12 +214,33 @@ public:
     // How others' work is shown in the window `runtime` is (`attach` gives it, none once detached): over its theme's
     // motions of acts each active plugin's (`contributes.acts`), then the project's (`data/*.acts.xdef.ts` under
     // `project`), then the person's (`participants.acts`), and its presence layer turned to the person's
-    // `participants.shown` and `participants.pace`. Read again with everything else (`refresh`).
+    // `participants.shown` and `participants.pace`; and the window looks as their `window.appearance` says. Read again
+    // with everything else (`refresh`).
     void shows_in(omui::Runtime* runtime, std::filesystem::path project = {});
     // What of those tables is left out, and why, a line each.
     [[nodiscard]] const std::vector<std::string>& left_out_of_acts() const noexcept;
     // Who is shown how: bumped when that changes. The participants panel follows it.
     omui::Signal<std::uint64_t> presented = omui::signal<std::uint64_t>(0);
+    // Who else is here, in the order they came (people.cpp): their colour is that number's, where they are the address
+    // they point at, type in or chose last, `waiting` how many of their requests wait for the person.
+    struct Person {
+        std::string actor, name, at;
+        std::size_t hue = 0, waiting = 0;
+        bool operator==(const Person&) const = default;
+    };
+    omui::Signal<std::vector<Person>> people = omui::signal<std::vector<Person>>({});
+    // The one this window goes along with ("" none): the first preview shows the document they are at, as they go. The
+    // person's taking a preview elsewhere ends it.
+    omui::Signal<std::string> following = omui::signal<std::string>("");
+    void follow(std::string_view actor);
+    // Everything that can be done here as commands (commands.cpp; D-443): omui's command set of this name holds every
+    // operation of the subjects held, asked as the person, and the window's own; its keymap, their keys. Made again as
+    // plugins come and go. `finding`: whether the palette that finds them is open.
+    [[nodiscard]] std::string command_set() const;
+    omui::Signal<bool> finding = omui::signal(false);
+    // The area the person's pointer entered last ("": none yet): what a command of the window's own acts on.
+    omui::Signal<std::string> in_front = omui::signal<std::string>("");
+    [[nodiscard]] std::string front() const;
     // The view of an area whose editor type a script plugin contributes: the plugin's view document (`defineView`,
     // openmui's) as the window's elements, its buttons' verbs the plugin's operations — each sent as the person's
     // request through this studio's session. Read again, in place, when the plugin is reloaded. A view saying why
@@ -408,6 +432,15 @@ private:
 // An address as an element id: each '/' a '.', each other character an id cannot have ('agent:helper') a '_'.
 [[nodiscard]] std::string id_of(std::string_view address);
 
+// The window's look: greys without a hue, dense (omui's `neutral` and `compact`), light or dark as asked ("light",
+// "dark") or as the person prefers. What `attach` gives it.
+[[nodiscard]] std::expected<void, std::string> set_appearance(omui::Runtime& runtime, std::string_view appearance = {});
+// An editor type's name in the person's language (a plugin's: its type), its icon, and a kind of node's: names of the
+// theme's icons.
+[[nodiscard]] std::string editor_name(std::string_view editor);
+[[nodiscard]] std::string editor_icon(std::string_view editor);
+[[nodiscard]] std::string kind_icon(std::string_view kind);
+
 // The editors' words in the person's language (words.cpp: a catalog in English, the source every key has, and one in
 // Simplified Chinese; mlibs.i18n's MessageFormat 2): a message by its key under `studio.`, its arguments by name.
 // `words` is read where it is made, so in a computation it is made again when the language changes; `spoken` is a
@@ -419,7 +452,43 @@ void load_words();
 }  // namespace mstudio::editors
 
 namespace mstudio::editors {
-// An area's state with its `time` set, its other members kept (timeline.cpp): what the timeline and the preview's run
-// mode write when they move a document's moment.
-[[nodiscard]] std::string with_time(std::string_view state, double time);
+// The window's own measures, at the theme's density; no editor writes its own.
+namespace measures {
+constexpr float bar = 34, head = 28, tool = 22, tool_padding = 4, status = 24, row = 24, gap = 6;
+}
+// A button as low as a bar's, `padding` at its sides.
+[[nodiscard]] omui::Element low(omui::Element button, float height, float padding);
+// A small button of an icon alone, `label` what it does.
+[[nodiscard]] omui::Element tool(std::string id, std::string_view icon, omui::Source label, std::function<void()> pressed);
+// A line said beside something: small, muted, never wrapped.
+[[nodiscard]] omui::Element quiet_text(std::string id, omui::Prop<std::string> text);
+// An area's title: its editor's name and what it shows.
+[[nodiscard]] std::string title_of(const Area& area);
+// An area under its head (heads.cpp): of a tab group the one in front, the group's tabs in the head (`group`); `main`,
+// in the main window; `maximized`, over the whole of its window.
+[[nodiscard]] omui::Element area_view(Studio& studio, const Area& area, const LayoutNode* group, bool main, bool maximized);
+// Who else is here (people.cpp), each by the number they came in at (`came`, kept): their colour.
+[[nodiscard]] std::vector<Studio::Person> people_in(const Governance& rule, std::string_view self, std::vector<std::string>& came);
+// The window going along with another: the first preview on the nearest document around what they are at that is drawn.
+class Alongside {
+public:
+    void with(Studio& studio, std::string_view actor);  // "" no one
+    void go(Studio& studio);                            // to where they are now
+    // While it takes the preview along: no taking it elsewhere.
+    [[nodiscard]] bool going() const noexcept { return going_; }
+
+private:
+    std::string led_to_;
+    bool going_ = false;
+};
+// They at the window's top, and what waits for the person: the requests waiting, a row each with their answers.
+[[nodiscard]] omui::Element people_of(Studio& studio);
+[[nodiscard]] omui::Element waiting_of(Studio& studio);
+[[nodiscard]] std::vector<omui::Element> waiting_rows(Studio& studio, const std::string& base);
+// The studio's command set filled: every operation of the subjects it holds, and the window's own (commands.cpp).
+void make_commands(Studio& studio);
+// The palette over the window that finds a command and asks for what it wants.
+[[nodiscard]] omui::Element palette_of(Studio& studio);
+// An area's state with one member set to a JSON value ("" taken out), its others kept (timeline.cpp).
+[[nodiscard]] std::string state_with(std::string_view state, std::string_view member, std::string_view json);
 }  // namespace mstudio::editors

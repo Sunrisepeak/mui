@@ -6,64 +6,100 @@ import meng.agent;
 import openas;
 import mlibs.json;
 import omui.ui.base;
+import omui.ui.palette;
 import mlibs.quote;
 
 namespace mstudio::editors {
 
 namespace {
 
-// An area's title: its editor and what it shows.
-std::string title_of(const Area& area) { return area.of.empty() ? area.editor : std::format("{} · {}", area.editor, area.of); }
+omui::Element node_view(Studio& studio, const LayoutNode& node, bool main);
 
-omui::Element area_view(Studio& studio, const Area& area) {
-    return omui::column({.id = "area." + id_of(area.id), .min_width = 0, .min_height = 0, .grow = 1, .background = "surface", .label = title_of(area)},
-                        {omui::row({.padding = omui::Edges(4, 8), .background = "surface_variant"},
-                                   {omui::text({.id = "area." + id_of(area.id) + ".title", .text = title_of(area), .style = "label", .color = "text_muted"})}),
-                         omui::column({.min_height = 0, .grow = 1}, {view_of(area.editor)(studio, area)})});
-}
+// The areas of a node of the layout, in order.
+const Area& first_area(const LayoutNode& node) { return node.children.empty() ? node.area : first_area(node.children.front()); }
 
-omui::Element node_view(Studio& studio, const LayoutNode& node) {
-    switch (node.kind) {
-    case LayoutNode::Kind::area: return area_view(studio, node.area);
-    case LayoutNode::Kind::tabs: {
-        if (node.children.empty()) return omui::box();
-        const std::size_t active = std::min(node.active, node.children.size() - 1);
-        std::vector<omui::Element> tabs;
-        for (const LayoutNode& child : node.children) tabs.push_back(omui::tab({.id = "tab." + id_of(child.area.id), .text = title_of(child.area)}));
-        const std::string group = "tabs." + id_of(node.children.front().area.id);
-        return omui::column({.id = group + ".group", .min_width = 0, .min_height = 0, .grow = 1},
-                            {omui::tabs({.id = group,
-                                         .selected = "tab." + id_of(node.children[active].area.id),
-                                         // Choosing a tab is the request an agent would send: the area to the front.
-                                         .on_changed =
-                                             [&studio](std::string tab) {
-                                                 const std::string area = tab.substr(std::string_view("tab.").size());
-                                                 // An id came from an area's: '.' stands for the '/' it had — the areas are looked up by it.
-                                                 for (const Area* each : areas_of(studio.workbench().layout()))
-                                                     if (id_of(each->id) == area)
-                                                         (void)studio.ask(std::format(R"({{"op":"workbench.area.show","area":{}}})", mlibs::quote::json(each->id)));
-                                             }},
-                                        std::move(tabs)),
-                             area_view(studio, node.children[active].area)});
+// The shares of a split's panes while a hand moves one of its dividers: the two beside it share their room, the others
+// stay as large as they are. Each divider is a split view of the pane before it and all after it.
+struct Shares {
+    std::vector<double> sizes;
+    std::vector<omui::Signal<double>> ratios;  // by divider: of the pane before it, in it and all after it
+
+    explicit Shares(const LayoutNode& node) {
+        for (std::size_t index = 0; index < node.children.size(); ++index) {
+            sizes.push_back(index < node.sizes.size() && node.sizes[index] > 0 ? node.sizes[index] : 1);
+            if (index > 0) ratios.push_back(omui::signal(0.5));
+        }
+        show();
     }
-    case LayoutNode::Kind::split: break;
+    [[nodiscard]] double from(std::size_t pane) const { return std::accumulate(sizes.begin() + static_cast<std::ptrdiff_t>(pane), sizes.end(), 0.0); }
+    [[nodiscard]] double share(std::size_t divider) const { return sizes[divider] / (sizes[divider] + sizes[divider + 1]); }
+    void show() {
+        for (std::size_t divider = 0; divider < ratios.size(); ++divider) ratios[divider].set(sizes[divider] / from(divider));
     }
-    // A split: its children side by side (a row) or one above another, each growing by its share.
-    std::vector<omui::Element> children;
-    for (std::size_t index = 0; index < node.children.size(); ++index) {
-        const double share = index < node.sizes.size() && node.sizes[index] > 0 ? node.sizes[index] : 1;
-        // A basis of nothing along the split: the shares divide its whole length, whatever each holds.
-        omui::BoxOptions child{.min_width = 0, .min_height = 0, .align = "stretch", .grow = static_cast<float>(share), .shrink = 1};
-        if (node.row) child.width = 0;
-        else child.height = 0;
-        omui::Element held = omui::box(std::move(child), {node_view(studio, node.children[index])});
+    void move(std::size_t divider, double ratio) {
+        const double both = sizes[divider] + sizes[divider + 1];
+        sizes[divider] = std::clamp(ratio * from(divider), 0.05 * both, 0.95 * both);
+        sizes[divider + 1] = both - sizes[divider];
+        show();
+    }
+};
+
+omui::Element split_of(Studio& studio, const LayoutNode& node, bool main) {
+    auto shares = std::make_shared<Shares>(node);
+    const auto pane = [&](std::size_t index) {
+        omui::Element held = omui::box({.min_width = 0, .min_height = 0, .align = "stretch"}, {node_view(studio, node.children[index], main)});
         // Sized by the split alone (openmui's `contain: size`): what an area holds never measures the window's layout
         // again — a neighbour's text growing lays out nothing on this side.
         held.prop("contain", omui::Source(omui::Value(std::string("size"))));
-        children.push_back(std::move(held));
+        return held;
+    };
+    omui::Element out = pane(node.children.size() - 1);
+    for (std::size_t divider = node.children.size() - 1; divider-- > 0;) {
+        const std::string one = first_area(node.children[divider]).id, other = first_area(node.children[divider + 1]).id;
+        std::vector<omui::Element> panes;
+        panes.push_back(pane(divider));
+        panes.push_back(std::move(out));
+        out = omui::split_view({.id = std::format("split.{}.{}", id_of(one), id_of(other)),
+                                .label = std::format("{} | {}", one, other),
+                                .min = 0.02,
+                                .ratio = shares->ratios[divider],
+                                .vertical = !node.row,
+                                .on_changed = [shares, divider](double ratio) { shares->move(divider, ratio); },
+                                // Let go: one request, as an agent moves a divider.
+                                .on_committed =
+                                    [&studio, shares, divider, one, other](double) {
+                                        (void)studio.ask(std::format(R"({{"op":"workbench.area.resize","area":{},"beside":{},"share":{:.4f}}})", mlibs::quote::json(one), mlibs::quote::json(other),
+                                                                     shares->share(divider)));
+                                    },
+                                .grow = 1},
+                               std::move(panes));
     }
-    omui::BoxOptions options{.min_width = 0, .min_height = 0, .gap = 1, .align = "stretch", .grow = 1, .background = "border"};
-    return node.row ? omui::row(std::move(options), std::move(children)) : omui::column(std::move(options), std::move(children));
+    return out;
+}
+
+omui::Element node_view(Studio& studio, const LayoutNode& node, bool main) {
+    switch (node.kind) {
+    case LayoutNode::Kind::area: return area_view(studio, node.area, nullptr, main, false);
+    case LayoutNode::Kind::tabs:
+        if (node.children.empty()) return omui::box();
+        return area_view(studio, node.children[std::min(node.active, node.children.size() - 1)].area, &node, main, false);
+    case LayoutNode::Kind::split: break;
+    }
+    return node.children.empty() ? omui::box() : split_of(studio, node, main);
+}
+
+// The area of an id in a node of the layout; none: null.
+const Area* area_in(const LayoutNode& node, std::string_view id) {
+    if (node.children.empty()) return node.area.id == id ? &node.area : nullptr;
+    for (const LayoutNode& child : node.children)
+        if (const Area* found = area_in(child, id)) return found;
+    return nullptr;
+}
+
+// A window's areas: the one over the whole of it, else every one as they are laid out.
+omui::Element areas_view(Studio& studio, const Window& window, bool main) {
+    const Area* const whole = window.maximized.empty() ? nullptr : area_in(window.root, window.maximized);
+    return whole ? area_view(studio, *whole, nullptr, main, true) : node_view(studio, window.root, main);
 }
 
 // The signals read again every quarter of a second (a timer that keeps no run from settling); while a service plugin
@@ -91,36 +127,48 @@ Layout first_layout(std::string_view document) {
     return layout;
 }
 
+// The bar over the main window: its title, and the way to everything that can be done here.
+omui::Element top_bar(Studio& studio) {
+    return omui::row({.id = "workbench.bar", .height = measures::bar, .padding = omui::Edges(0, 2 * measures::gap), .gap = measures::gap, .align = "center", .shrink = 0.0f, .background = "surface_variant"},
+                     {omui::text({.id = "workbench.title",
+                                  .text = omui::derive([&studio] {
+                                      (void)studio.layout.get();
+                                      const Layout& layout = studio.workbench().layout();
+                                      return layout.windows.empty() ? std::string() : layout.windows.front().title;
+                                  }),
+                                  .style = "label"}),
+                      omui::spacer(), people_of(studio), omui::box({.width = measures::gap}),
+                      low(omui::button({.id = "workbench.find", .icon = "search", .text = spoken("window.find"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio] { studio.finding.set(true); }}),
+                          measures::tool, 1.5f * measures::gap),
+                      quiet_text("workbench.find.keys", omui::Kbd::written("Mod+K"))});
+}
+
 // The status bar: the agents' level and what waits for the person, always in sight (D-345), whether the project is
 // saved (pressing it saves now), and the stop for all.
 omui::Element status_bar(Studio& studio) {
-    return omui::row({.id = "workbench.status", .padding = omui::Edges(4, 10), .gap = 10, .align = "center", .background = "surface_variant"},
-                     {omui::text({.id = "workbench.status.policy",
-                                  .text = omui::derive([&studio] {
-                                      const std::string said = studio.policy.get();
-                                      return said.empty() ? std::string("agents: not governed here") : said;
-                                  }),
-                                  .style = "caption",
-                                  .color = "text_muted"}),
-                      omui::spacer(),
+    const auto action = [](std::string id, std::string_view icon, omui::Prop<std::string> text, std::function<void()> pressed) {
+        return low(omui::button({.id = std::move(id), .icon = std::string(icon), .text = std::move(text), .variant = omui::ButtonVariant::ghost, .on_activated = std::move(pressed)}), measures::tool,
+                   1.5f * measures::gap);
+    };
+    return omui::row({.id = "workbench.status", .height = measures::status, .padding = omui::Edges(0, measures::gap), .gap = measures::gap, .align = "center", .shrink = 0.0f, .background = "surface_variant"},
+                     {omui::box({.width = measures::gap}),
+                      quiet_text("workbench.status.policy", omui::derive([&studio] {
+                                     const std::string said = studio.policy.get();
+                                     return said.empty() ? words("window.ungoverned") : said;
+                                 })),
+                      waiting_of(studio), omui::spacer(),
                       omui::when([&studio] { return !studio.followed.get().empty(); },
-                                 [&studio] {
-                                     return omui::text({.id = "workbench.followed", .text = omui::derive([&studio] { return studio.followed.get(); }), .style = "caption", .color = "text_muted"});
-                                 }),
+                                 [&studio] { return quiet_text("workbench.followed", omui::derive([&studio] { return studio.followed.get(); })); }),
                       omui::when([&studio] { return studio.unsaved.get().has_value(); },
-                                 [&studio] {
-                                     return omui::button({.id = "workbench.save",
-                                                          .text = omui::derive([&studio] {
-                                                              const Unsaved left = studio.unsaved.get().value_or(Unsaved{});
-                                                              if (!left.why.empty()) return words("window.unsaved_why", omui::Value{}.set("files", static_cast<double>(left.files)).set("why", left.why));
-                                                              return left.files == 0 ? words("window.saved") : words("window.unsaved", omui::Value{}.set("files", static_cast<double>(left.files)));
-                                                          }),
-                                                          .variant = omui::ButtonVariant::ghost,
-                                                          .on_activated = [&studio] { (void)studio.ask(R"({"op":"workbench.save"})"); }});
+                                 [&studio, action] {
+                                     return action("workbench.save", "check", omui::derive([&studio] {
+                                                       const Unsaved left = studio.unsaved.get().value_or(Unsaved{});
+                                                       if (!left.why.empty()) return words("window.unsaved_why", omui::Value{}.set("files", static_cast<double>(left.files)).set("why", left.why));
+                                                       return studio.unsaved_stands.get() ? words("window.unsaved", omui::Value{}.set("files", static_cast<double>(left.files))) : words("window.saved");
+                                                   }),
+                                                   [&studio] { (void)studio.ask(R"({"op":"workbench.save"})"); });
                                  }),
-                      omui::button({.id = "workbench.stop", .text = spoken("window.stop"), .variant = omui::ButtonVariant::ghost, .on_activated = [&studio] {
-                                        (void)studio.ask(R"({"op":"workbench.stop"})");
-                                    }})});
+                      action("workbench.stop", "pause", spoken("window.stop"), [&studio] { (void)studio.ask(R"({"op":"workbench.stop"})"); })});
 }
 
 omui::Element window_of(Studio& studio, std::string_view window) {
@@ -132,7 +180,7 @@ omui::Element window_of(Studio& studio, std::string_view window) {
                             std::vector<omui::Element> out;
                             const auto found = std::ranges::find(layout.windows, window, &Window::id);
                             if (found == layout.windows.end()) out.push_back(omui::text({.id = std::format("workbench.{}.empty", id_of(window)), .text = words("window.empty"), .color = "text_muted"}));
-                            else out.push_back(node_view(studio, found->root));
+                            else out.push_back(areas_view(studio, *found, false));
                             return out;
                         })});
 }
@@ -181,18 +229,24 @@ FollowedWindows::~FollowedWindows() {
 std::vector<std::string> FollowedWindows::open() const { return impl_->opened; }
 
 omui::Element window(Studio& studio) {
-    return omui::column({.id = "workbench", .grow = 1, .background = "background"}, {omui::dynamic([&studio] {
-                            (void)studio.layout.get();
-                            omui::languages().track();  // the window made again in the person's language when it changes
-                            const Layout& layout = studio.workbench().layout();
-                            std::vector<omui::Element> out;
-                            // The main window: the first (the canvas, its cards, is an area's editor: `canvas`).
-                            if (layout.windows.empty())
-                                out.push_back(omui::text({.id = "workbench.empty", .text = words("window.empty"), .color = "text_muted"}));
-                            else out.push_back(node_view(studio, layout.windows.front().root));
-                            return out;
-                        }),
-                                                                                       status_bar(studio)});
+    omui::Element whole = omui::column({.id = "workbench.window", .grow = 1, .background = "background"},
+                        {top_bar(studio), omui::separator(),
+                         omui::dynamic([&studio] {
+                             (void)studio.layout.get();
+                             omui::languages().track();  // the window made again in the person's language when it changes
+                             const Layout& layout = studio.workbench().layout();
+                             std::vector<omui::Element> out;
+                             // The main window: the first (the canvas, its cards, is an area's editor: `canvas`).
+                             if (layout.windows.empty())
+                                 out.push_back(omui::text({.id = "workbench.empty", .text = words("window.empty"), .color = "text_muted"}));
+                             else out.push_back(areas_view(studio, layout.windows.front(), true));
+                             return out;
+                         }),
+                         omui::separator(), status_bar(studio)});
+    // The window's keys run its commands; one that wants something said is asked for in the palette.
+    return omui::command_keys({.id = "workbench", .keymap = studio.command_set(), .set = studio.command_set(),
+                               .on_asked = [&studio](std::string) { studio.finding.set(true); }, .grow = 1},
+                              {std::move(whole), palette_of(studio)});
 }
 
 void attach(Studio& studio, omui::Runtime& runtime, const std::filesystem::path& project) {

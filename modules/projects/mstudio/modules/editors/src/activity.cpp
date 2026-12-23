@@ -241,25 +241,7 @@ omui::Element participants(Studio& studio, const Area& area) {
             if (!where.empty()) out.push_back(omui::text({.id = id + ".where", .text = std::move(where), .style = "caption", .color = "text_muted", .max_lines = 1}));
         }
         // What waits for the person: each with why it asked, answered here (only a person answers).
-        if (const auto waiting = data_of(studio.ask(R"({"op":"approvals","waiting":true})")))
-            for (const auto& approval : waiting->root()["approvals"].items()) {
-                const auto number = approval["approval"].integer().value_or(0);
-                const std::string id = std::format("{}.approval.{}", base, number);
-                const auto answer = [&studio, number](std::string_view yes, std::string_view scope) {
-                    return [&studio, number, yes = std::string(yes), scope = std::string(scope)] {
-                        (void)studio.ask(std::format(R"({{"op":"approve","approval":{},"answer":"{}","scope":"{}"}})", number, yes, scope));
-                        studio.refresh();
-                    };
-                };
-                out.push_back(omui::column(
-                    {.id = id, .padding = omui::Edges(6), .gap = 4, .background = "accent_subtle", .radius = 6},
-                    {omui::text({.text = words("approvals.asks", omui::Value{}.set("by", std::string(approval["by"].text().value_or(""))).set("operation", std::string(approval["operation"].text().value_or(""))).set("effect", std::string(approval["effect"].text().value_or("")))),
-                                 .style = "label"}),
-                     omui::text({.text = approval["basis"].text().value_or(""), .style = "caption", .color = "text_muted"}),
-                     omui::row({.gap = 6}, {omui::button({.id = id + ".once", .text = words("approvals.once"), .variant = omui::ButtonVariant::primary, .on_activated = answer("yes", "once")}),
-                                            omui::button({.id = id + ".always", .text = words("approvals.always"), .variant = omui::ButtonVariant::secondary, .on_activated = answer("yes", "always")}),
-                                            omui::button({.id = id + ".no", .text = words("approvals.refuse"), .variant = omui::ButtonVariant::ghost, .on_activated = answer("no", "once")})})}));
-            }
+        std::ranges::move(waiting_rows(studio, base), std::back_inserter(out));
         // What an approver answered in the person's stead (openas §5.9): in the same queue, with who answered and through
         // which approval, its chain of delegation written out.
         if (const auto all = data_of(studio.ask(R"({"op":"approvals"})")))

@@ -15,7 +15,7 @@ export const throws = animation(
         looks: [{ name: "up", joint: "Head", joints: 4, at: DOT, mix: 0.85 }],
         hands: [{ hand: "hand_r", curl: 0.45, until: leaves, fade: 0.05 }],
       }),
-      grains(0.26, { character: "one" }, 60000), { ...spark([0, 0, 0], 9, 16), at: { node: "one", joint: "hand_r", plus: [0, 0.09, 0], turned: true } }],
+      grains(0.26, { character: "one" }, 60000), { ...spark([0, 0, 0], 8, 12), at: { node: "one", joint: "hand_r", plus: [0, 0.09, 0], turned: true } }],
     [
       sequence(wait(leaves), { do: "place_to", node: "dot", to: [STEM.x - 0.4, 11.2, STEM.front + 1.5], duration: 1.35, ease: "out_sine" }),
       sequence(wait(leaves - 0.05), { do: "camera_to", look: { node: "dot", lag: 0.12 }, duration: 0.5, ease: "in_out_sine" }),

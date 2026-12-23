@@ -35,7 +35,7 @@ export const GLOWS = 0.24;
 export const lamps = (lit = true): WorldNode[] =>
   LETTERS.map((_, index) => ({ id: `lamp-${index}`, mesh: { sphere: 0.02 }, hidden: true, color: lit ? COLOURS[index] : "#000000", glow: 1.7, reach: 24, at: [X[index], 5, STEM.front + 7] }));
 
-export const word = (lit = false, colour = "#0e1220"): WorldNode[] =>
+export const word = (lit = false, colour = "#434960"): WorldNode[] =>
   LETTERS.map((letter, index) => ({
     id: `letter-${index}`,
     mesh: { text: { text: letter, size: SIZE, weight: 800, thickness: DEPTH } },
@@ -62,7 +62,7 @@ export const ring = ([x, z]: [number, number], from: number, { speed = 5, height
   const off = `sqrt((x-(${cut(x)}))^2+(z-(${cut(z)}))^2)`;
   return `+${height}*exp(-((${off}-${speed}*(t-${from}))/${width})^2-${cut(0.9 / speed)}*${off})`;
 };
-export const water: WorldNode = { id: "water", mesh: { box: [600, 0.1, 600] }, color: "#05070f", roughness: 0.22, at: [0, -0.1, -40] };
+export const water: WorldNode = { id: "water", mesh: { box: [600, 0.1, 600] }, color: "#05070f", roughness: 0.16, at: [0, -0.1, -40] };
 
 // ── the one who carries it ──
 export const figure = (at: Vec3, turn: number, character: NonNullable<WorldNode["character"]>, hidden = false): WorldNode => ({

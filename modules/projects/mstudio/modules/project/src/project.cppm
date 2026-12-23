@@ -50,6 +50,11 @@ struct Opening {
     std::optional<openas::Actor> person;
     std::optional<Keeping> store;                    // what keeps the directory where the file system does not (a page's store); none: the disk
     std::function<void(std::string_view)> told;      // what is wrong and does not stop it: a plugin that does not load
+    // The work of a session in a window recorded as it goes (.mstudio/work/<when>.requests.jsonl; D-438): the
+    // requests that changed something, the files' hashes beside them. A person's own pointer is in it only once
+    // they turn that on (D-148).
+    bool record = true;
+    bool record_pointer = false;
 };
 
 // A project open. It stays where it is: the plugins, the workbench and the studio name each other.
@@ -65,6 +70,9 @@ public:
     [[nodiscard]] PluginHost& plugins() noexcept;
     [[nodiscard]] Workbench& workbench() noexcept;
     [[nodiscard]] editors::Studio& studio() noexcept;
+
+    // The record of the session under way (none: not attached, or not recorded).
+    [[nodiscard]] std::filesystem::path record() const;
 
     // In a runtime: the book of facts kept with the project (.mstudio/facts.jsonl), the studio's operations served, the
     // project's roles (roles/<name>.role.xdef.json) defined as its person would define them. What is laid over the

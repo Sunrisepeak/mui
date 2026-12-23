@@ -13,9 +13,11 @@ void register_dock_area();
 
 class DockArea : public DockAreaContract<DockArea> {
 public:
+    static constexpr bool focusable = true;  // by its head, where the keyboard carries it
     void style(const Theme& theme, mlibs::layout::Style& s) const;
     void paint_over(PaintContext& ctx) const;
     bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
     ActResult dock(ActContext& ctx, const DockArgs& args);
 
 private:
@@ -27,7 +29,12 @@ private:
         std::string side;  // empty: nowhere
         bool        going = false;
         bool        left = false;  // given up (Escape): the release is nothing
+        bool        keys = false;  // carried by the keyboard: no pointer is held
     };
+    // The keyboard's carry (WAI-ARIA's way of moving by the arrows, on a chord the head's text does not use).
+    bool carry_key(const KeyEvent& key);
+    void step(Key way);  // the next place that way: a side of this area or the next, among its tabs, its far side
+    [[nodiscard]] std::string in_head() const;  // the path of what is focused in the head (empty: the focus is not there)
     void aim(Point window);
     void show(NodeId area, const std::string& side);
     void let_go();

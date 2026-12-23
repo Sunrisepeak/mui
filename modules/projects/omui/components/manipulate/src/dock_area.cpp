@@ -50,14 +50,7 @@ void DockArea::paint_over(PaintContext& ctx) const {
 }
 
 bool DockArea::on_event(EventContext& ctx, const InputEvent& e) {
-    if (const auto* k = std::get_if<KeyEvent>(&e)) {
-        if (!carried_ || !carried_->going || k->key != Key::escape || k->kind != KeyKind::down) return false;
-        // Given up: nothing is said, and the release that follows is no press.
-        if (carried_->over) show(carried_->over, {});
-        carried_->over = {}, carried_->side.clear();
-        carried_->left = true;
-        return true;
-    }
+    if (const auto* k = std::get_if<KeyEvent>(&e)) return carry_key(*k);
     const auto* p = std::get_if<PointerEvent>(&e);
     if (!p) return false;
     if (p->kind == PointerKind::down) {
@@ -93,6 +86,95 @@ bool DockArea::on_event(EventContext& ctx, const InputEvent& e) {
     return true;
 }
 
+bool DockArea::carry_key(const KeyEvent& k) {
+    if (k.kind != KeyKind::down) return false;
+    if (carried_ && carried_->going && k.key == Key::escape) {
+        // Given up: nothing is said; a pointer's release that follows is no press.
+        if (carried_->over) show(carried_->over, {});
+        carried_->over = {}, carried_->side.clear();
+        carried_->left = true;
+        if (carried_->keys) carried_.reset();
+        return true;
+    }
+    const bool arrow = k.key == Key::left || k.key == Key::right || k.key == Key::up || k.key == Key::down;
+    if (arrow && (k.mods == (Modifier::ctrl | Modifier::shift) || k.mods == (Modifier::meta | Modifier::shift))) {
+        if (!carried_) {
+            const std::string from = in_head();
+            if (from.empty()) return false;
+            carried_ = Carried{.from = from, .at = {}, .over = node(), .side = {}, .going = true, .keys = true};
+        }
+        if (carried_->keys) step(k.key);
+        return true;
+    }
+    if (!carried_ || !carried_->keys) return false;
+    if (k.key == Key::enter && k.mods.bits == 0) {
+        const Carried was = *carried_;
+        const std::string onto = was.over ? std::string(services().get(was.over, "dock_id").as_string()) : std::string();
+        let_go();
+        if (!was.side.empty()) (void)services().perform(node(), "dock", Value{}.set("from", was.from).set("onto", onto).set("side", was.side));
+        return true;
+    }
+    if (k.key != Key::shift && k.key != Key::control && k.key != Key::meta) let_go();  // gone on to something else
+    return false;
+}
+
+std::string DockArea::in_head() const {
+    if (services().state(node()).focused) return services().path(node());
+    const Rect area = services().bounds(node());
+    std::vector<NodeId> within = services().children(node());
+    while (!within.empty()) {
+        const NodeId each = within.back();
+        within.pop_back();
+        if (services().state(each).focused)
+            return services().bounds(each).y - area.y < static_cast<float>(props.handle) ? services().path(each) : std::string();
+        std::ranges::copy(services().children(each), std::back_inserter(within));
+    }
+    return {};
+}
+
+void DockArea::step(Key way) {
+    const std::string towards = way == Key::left ? "left" : way == Key::right ? "right" : way == Key::up ? "top" : "bottom";
+    const std::string from_side = way == Key::left ? "right" : way == Key::right ? "left" : way == Key::up ? "bottom" : "top";
+    // The places of one area along the way, in the order a pointer carried that way meets them: this one has only the
+    // side that way, and only where it holds several (a tab to a side of its own group).
+    const NodeId over = carried_->over;
+    std::string side = carried_->side;
+    NodeId next = over;
+    if (over != node() && side == from_side) side = "tab";
+    else if (over != node() && side != towards) side = towards;  // from its tabs, or across the way: that side of it
+    else if (over == node() && props.several && side != towards) side = towards;
+    else {
+        // The nearest area that way (this one among them: back to where it is).
+        NodeId top = node();
+        while (services().parent(top)) top = services().parent(top);
+        const Rect here = services().bounds(over);
+        std::vector<NodeId> within{top};
+        NodeId best;
+        float nearest = std::numeric_limits<float>::infinity();
+        while (!within.empty()) {
+            const NodeId each = within.back();
+            within.pop_back();
+            std::ranges::copy(services().children(each), std::back_inserter(within));
+            if (each == over || services().get(each, "dock_id").as_string().empty()) continue;
+            const Rect there = services().bounds(each);
+            const float x = there.center().x - here.center().x, y = there.center().y - here.center().y;
+            const float ahead = way == Key::left ? -x : way == Key::right ? x : way == Key::up ? -y : y;
+            const float aside = way == Key::left || way == Key::right ? std::abs(y) : std::abs(x);
+            if (ahead > 1 && ahead + 2 * aside < nearest) nearest = ahead + 2 * aside, best = each;
+        }
+        if (!best) return;
+        next = best;
+        side = best == node() ? std::string() : from_side;
+    }
+    if (carried_->over && carried_->over != next) show(carried_->over, {});
+    carried_->over = next, carried_->side = side;
+    show(next, side);
+}
+
+void DockArea::semantics(SemanticsContext&, spec::SemanticNode& node) const {
+    if (node.description.empty()) node.description = "Ctrl+Shift+arrows carry it to a side of another area or among its tabs; Enter lets it go there, Escape gives up";
+}
+
 void DockArea::aim(Point at) {
     NodeId found;
     for (NodeId each = services().hit_test(at); each; each = services().parent(each))
@@ -122,7 +204,7 @@ void DockArea::show(NodeId area, const std::string& side) {
 void DockArea::let_go() {
     if (!carried_) return;
     if (carried_->over) show(carried_->over, {});
-    if (carried_->going) services().release_pointer();
+    if (carried_->going && !carried_->keys) services().release_pointer();
     carried_.reset();
 }
 

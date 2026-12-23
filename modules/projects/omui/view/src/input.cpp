@@ -142,6 +142,13 @@ void Runtime::Impl::input_frame(const FrameInput& input) {
             journal_add("app", "input", call, spec::exit_code::failure);
             continue;
         }
+        // Taken over (S-14), an agent's input does nothing either: a component that keeps its own state would change
+        // behind the person's back. What was taken back from it still reaches it.
+        if (taken_over && !cancel && !(pointer && pointer->kind == PointerKind::leave) && (call.remote || call.actor.kind == "agent")) {
+            record(RecordLevel::errors, "refused", {}, "refused: the person has taken over: input waits until they hand back (S-14)");
+            journal_add("app", "input", call, spec::exit_code::failure);
+            continue;
+        }
         // Whose it is (D-419): the system's devices', or a participant's own — which it brings with its first input.
         ParticipantInput* who = participant(input_actor ? &*input_actor : nullptr);
         if (!who) {
@@ -396,11 +403,7 @@ NodeId Runtime::Impl::keyed_to() const {
     return alive(target) ? target : root;
 }
 
-namespace {
-
-bool same_participant(const Actor& a, const Actor& b) { return a.kind == b.kind && a.name == b.name; }
-
-}  // namespace
+bool Runtime::Impl::same_participant(const Actor& a, const Actor& b) { return a.kind == b.kind && a.name == b.name; }
 
 bool Runtime::Impl::takes_input(NodeId id) const {
     if (!alive(id)) return false;
@@ -423,7 +426,7 @@ NodeId Runtime::Impl::control_of(NodeId id) const {
     return {};
 }
 
-std::optional<Runtime::Impl::Hold> Runtime::Impl::held_against(NodeId target, const Actor& asker, bool around) const {
+std::optional<Runtime::Impl::Hold> Runtime::Impl::held_against(NodeId target, const Actor& asker, bool around, std::string_view item) const {
     if (!alive(target)) return std::nullopt;
     const double at_time = clock.now().count();
     const auto meets = [&](ParticipantInput& one) -> std::optional<Hold> {
@@ -431,6 +434,10 @@ std::optional<Runtime::Impl::Hold> Runtime::Impl::held_against(NodeId target, co
         const auto against = [&](NodeId node, std::string_view doing, double retry, bool wraps) -> std::optional<Hold> {
             const NodeId control = control_of(node);
             if (!control || !(control == target || contains(control, target) || (wraps && contains(target, control)))) return std::nullopt;
+            // Of one item: a hold of the component's other items is not of this one.
+            if (!item.empty() && control == target && doing != std::string_view("typing"))
+                if (const Node& n = at(control); n.type->held_items)
+                    if (const std::vector<std::string> held = n.type->held_items(n.instance); !held.empty() && !std::ranges::contains(held, item)) return std::nullopt;
             return Hold{&one, control, doing, retry};
         };
         if (one.held) {
@@ -464,7 +471,7 @@ bool Runtime::Impl::contest(NodeId target, bool around) {
     if (!control) return true;
     while (auto hold = held_against(control, dispatching->actor, around)) {
         if (dispatching->actor.kind == "person" && hold->by->actor.kind != "person") {
-            take_over_from(*hold->by);
+            take_over_from(*hold->by, dispatching->actor);
             continue;
         }
         const std::string where = self.path(hold->control);
@@ -478,8 +485,7 @@ bool Runtime::Impl::contest(NodeId target, bool around) {
     return true;
 }
 
-void Runtime::Impl::take_over_from(ParticipantInput& holder) {
-    const Actor person = dispatching->actor;
+void Runtime::Impl::take_over_from(ParticipantInput& holder, const Actor& person) {
     const NodeId held = alive(holder.capture) ? holder.capture : alive(holder.pressed) ? holder.pressed : holder.typed;
     const NodeId control = control_of(held);
     const std::string where = control ? self.path(control) : std::string();
@@ -517,6 +523,7 @@ void Runtime::Impl::dispatch(const InputEvent& e) {
                 pointer_event(x);
             } else if constexpr (std::same_as<T, WheelEvent>) wheel_event(x);
             else if constexpr (std::same_as<T, KeyEvent>) {
+                if (before_anothers_dialog(e)) return;
                 // At a control another holds: refused (a Tab still moves this one's focus on).
                 if (x.kind == KeyKind::down && !contest(keyed_to(), false)) {
                     if (x.key == Key::tab && !x.mods.has(Modifier::ctrl) && !x.mods.has(Modifier::alt) && !x.mods.has(Modifier::meta))
@@ -530,6 +537,7 @@ void Runtime::Impl::dispatch(const InputEvent& e) {
                 }
                 key_event(x);
             } else if constexpr (std::same_as<T, TextEvent> || std::same_as<T, PreeditEvent> || std::same_as<T, GamepadEvent>) {
+                if (before_anothers_dialog(e)) return;
                 if (!contest(keyed_to(), false)) return;
                 if (alive(dispatching->focus) && !std::same_as<T, GamepadEvent>) dispatching->typed = dispatching->focus, dispatching->typed_at = clock.now().count();
                 deliver(keyed_to(), e, dispatching->pointer, true);  // a gamepad, as the keyboard: to the focus
@@ -574,6 +582,7 @@ bool Runtime::Impl::deliver(NodeId target, const InputEvent& e, Point window, bo
             break;
         }
         EventContext ctx{self, cur, local_point(n, window)};
+        ctx.actor = &dispatching->actor;
         if (n.type->event) {
             auto use = use_theme(cur);
             if (n.type->event(n.instance, ctx, e)) ctx.handled = true;
@@ -656,7 +665,7 @@ void Runtime::Impl::pointer_event(const PointerEvent& e) {
                 const auto in_use = [&] {
                     if (others.empty() || !p.light_dismiss) return false;
                     while (auto hold = held_against(o, dispatching->actor, true)) {
-                        if (dispatching->actor.kind == "person" && hold->by->actor.kind != "person") take_over_from(*hold->by);
+                        if (dispatching->actor.kind == "person" && hold->by->actor.kind != "person") take_over_from(*hold->by, dispatching->actor);
                         else return true;
                     }
                     return false;
@@ -858,15 +867,7 @@ void Runtime::Impl::key_event(const KeyEvent& e) {
     for (const NodeId start : starts) {
         for (NodeId cur = start; alive(cur) && !handled;) {
             if (blocked(cur, false)) break;
-            Node& n = at(cur);
-            EventContext ctx{self, cur, {}};
-            if (!n.state.disabled && n.type->event) {
-                auto use = use_theme(cur);
-                if (n.type->event(n.instance, ctx, InputEvent(e))) ctx.handled = true;
-            }
-            if (alive(cur) && has_handler(cur, handler_name(InputEvent(e)))) call_handlers(cur, handler_name(InputEvent(e)), heard(to_value(InputEvent(e))));
-            handled = ctx.handled || ctx.stopped;
-            if (!handled && e.kind == KeyKind::down && alive(cur) && key_binding(cur, e)) handled = true;
+            handled = key_at(cur, e);
             if (!alive(cur) || (start != target && cur == start)) break;  // a view's own chain ends at the view
             cur = at(cur).parent;
         }
@@ -900,6 +901,104 @@ void Runtime::Impl::key_event(const KeyEvent& e) {
             break;
         }
     }
+}
+
+bool Runtime::Impl::key_at(NodeId cur, const KeyEvent& e) {
+    Node& n = at(cur);
+    EventContext ctx{self, cur, {}};
+    ctx.actor = &dispatching->actor;
+    if (!n.state.disabled && n.type->event) {
+        auto use = use_theme(cur);
+        if (n.type->event(n.instance, ctx, InputEvent(e))) ctx.handled = true;
+    }
+    if (alive(cur) && has_handler(cur, handler_name(InputEvent(e)))) call_handlers(cur, handler_name(InputEvent(e)), heard(to_value(InputEvent(e))));
+    if (ctx.handled || ctx.stopped) return true;
+    return e.kind == KeyKind::down && alive(cur) && key_binding(cur, e);
+}
+
+bool Runtime::Impl::key_to(NodeId from, NodeId within, const KeyEvent& e) {
+    for (NodeId cur = from; alive(cur);) {
+        if (blocked(cur, false)) break;
+        if (key_at(cur, e)) return true;
+        if (cur == within || !alive(cur)) break;
+        cur = at(cur).parent;
+    }
+    return false;
+}
+
+NodeId Runtime::Impl::anothers_dialog() const {
+    if (dispatching != &system_input) return {};
+    const NodeId modal = topmost_modal();
+    if (!modal) return {};
+    // Who opened it: as it took their focus, or (opened just now) who did what opened it.
+    const std::shared_ptr<const Asker> opener = !modal_focus.empty() && modal_focus.back().modal == modal ? modal_focus.back().whose : modal_asker;
+    if (!opener || same_participant(opener->actor, dispatching->actor)) return {};
+    if (alive(dispatching->focus) && contains(modal, dispatching->focus)) return {};  // they are in it
+    return modal;
+}
+
+void Runtime::Impl::enter_dialog(NodeId modal) {
+    if (!modal_focus.empty() && modal_focus.back().modal == modal) modal_focus.back().persons_before = dispatching->focus;
+    // Its first control that does not take something back or reach outside; with none, the dialog itself.
+    NodeId to = modal;
+    for (const NodeId each : focus_order()) {
+        const spec::SemanticNode said = semantics(each);
+        const spec::ActionDesc* press = said.action("activate");
+        if ((press && spec::requires_answer(press->effect)) || self.get(each, "variant").as_string() == "danger") continue;
+        to = each;
+        break;
+    }
+    set_focus(to, true);
+}
+
+bool Runtime::Impl::before_anothers_dialog(const InputEvent& e) {
+    const auto* key = std::get_if<KeyEvent>(&e);
+    // The rest of a press that only moved: its repeats, its release and its text are nothing's.
+    if (dispatching->swallowed != Key::unknown) {
+        if (key && key->key == dispatching->swallowed) {
+            if (key->kind == KeyKind::up) {
+                dispatching->swallowed = Key::unknown;
+                return true;
+            }
+            if (key->repeat) return true;
+            dispatching->swallowed = Key::unknown;  // a new press
+        } else if (std::holds_alternative<TextEvent>(e)) {
+            return true;
+        }
+    }
+    const NodeId modal = anothers_dialog();
+    if (!modal) return false;
+    const NodeId focus = alive(dispatching->focus) ? dispatching->focus : NodeId{};
+    bool typing = focus && dispatching->text_input_node == focus;
+    if (focus && !typing) {
+        const Role role = semantics(focus).role;
+        typing = role == Role::text_box || role == Role::search_box;
+    }
+    if (std::holds_alternative<TextEvent>(e) || std::holds_alternative<PreeditEvent>(e)) return !typing;
+    if (const auto* pad = std::get_if<GamepadEvent>(&e)) {
+        if (pad->kind == GamepadKind::down) enter_dialog(modal);
+        return true;
+    }
+    if (!key) return false;
+    // A chord is a command of the person's, as it was; a modifier alone presses nothing.
+    if (key->mods.has(Modifier::ctrl) || key->mods.has(Modifier::alt) || key->mods.has(Modifier::meta) || key->key == Key::shift || key->key == Key::control ||
+        key->key == Key::alt || key->key == Key::meta || key->key == Key::caps_lock)
+        return false;
+    if (typing) {
+        // Typing stays where it is, and nothing around it is pressed; what the editor does not use goes to the dialog.
+        if (!contest(focus, false)) return true;
+        if (key->kind == KeyKind::down) dispatching->typed = focus, dispatching->typed_at = clock.now().count();
+        if (key_to(focus, focus, *key) || key->kind != KeyKind::down) return true;
+        if (key->key == Key::escape) (void)key_to(modal, modal, *key);
+        else if (key->key == Key::tab) dispatching->swallowed = key->key, enter_dialog(modal);
+        return true;
+    }
+    if (key->kind != KeyKind::down) return true;
+    // It only moves them in; the press after it acts there. Escape, being a dismissal and never consent, is given to it.
+    dispatching->swallowed = key->key;
+    enter_dialog(modal);
+    if (key->key == Key::escape) (void)key_to(alive(dispatching->focus) ? dispatching->focus : modal, modal, *key);
+    return true;
 }
 
 bool Runtime::Impl::key_binding(NodeId id, const KeyEvent& e) {

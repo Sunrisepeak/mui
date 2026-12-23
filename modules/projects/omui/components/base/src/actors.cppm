@@ -14,6 +14,31 @@ import :acts_shown;
 import :actor_log_contract;
 import :agent_presence_contract;
 
+namespace omui {
+
+// What of the journal says who is here, read forward from where it was read last: the journal only grows, so a
+// participant's pointer moving reads nothing again, with ten thousand acts in it as with a hundred.
+struct JournalRead {
+    struct Act {
+        std::uint64_t id = 0;
+        std::string   path, action;
+        int           exit_code = 0;
+        double        at = 0;
+    };
+    struct One {
+        std::string      actor;       // "agent:ada"
+        double           latest = 0;  // when they last acted
+        std::vector<Act> runs;        // their newest acts, newest last: of several in a row on one node, the last
+    };
+    std::size_t      read = 0;  // entries read
+    std::uint64_t    last = 0;  // the id of the last one read
+    std::string      except;    // what is inside this path is not counted
+    std::vector<One> who;       // in the order they first acted
+    void to(std::span<const ActionEntry> journal, std::string_view without);
+};
+
+}  // namespace omui
+
 export namespace omui {
 
 class ActorLog : public ActorLogContract<ActorLog> {
@@ -222,6 +247,7 @@ private:
 
     mutable parts::Label                 tag_, card_;
     mutable Known                        known_;
+    mutable JournalRead                  journal_;
     mutable std::uint64_t                again_ = 0;  // the timer
     mutable std::map<std::string, Shown> shown_;      // by participant
     mutable meng::agent::Acts*           book_ = nullptr;

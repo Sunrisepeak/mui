@@ -4,6 +4,7 @@
 // pixels; a tab chosen is `workbench.area.show`; and each of these is on the person's record.
 import std;
 import mstudio.editors;
+import omui.core;
 import omui.host.headless;
 import meng.agent;
 import meng.agent.cts;
@@ -285,6 +286,28 @@ static UTest cases{"mstudio.editors", [] {
         desk.headless.key(omui::Key::space, omui::Modifiers{omui::Modifier::shift});
         desk.headless.settle();
         expect(desk.workbench.layout().windows.front().maximized == "outline") << desk.workbench.layout().windows.front().maximized;
+    };
+
+    test("a command an agent runs is asked as the agent, never as the person, and the window's own commands are the person's") = [] {
+        Desk desk;
+        desk.govern(governed());
+        const auto& commands = omui::palette::command_set(desk.studio->command_set());
+        const omui::Actor ada{"agent", "ada", {}};
+        const auto* undo = commands.find("window.undo");
+        const auto* set = commands.find("poster.set");
+        expect(undo != nullptr && set != nullptr);
+        if (!undo || !set) return;
+        const auto refused = commands.run(*undo, {}, {}, ada);
+        expect(!refused.ok && refused.text.contains("person")) << refused.text;
+        omui::Value args;
+        args.set("at", "sky/sun").set("property", "x").set("value", 41);
+        const auto made = commands.run(*set, args, {}, ada);
+        expect(made.ok) << made.text;
+        std::string log;
+        desk.studio->session().request(R"({"op":"log","subject":"poster"})", [&](std::string_view record) {
+            if (record.contains("\"kind\":\"data\"")) log = record;
+        });
+        expect(log.contains(R"("by":{"kind":"agent","name":"ada"})")) << log;
     };
 
     test("the window looks as the person says: dense and neutral, light or dark; a theme it has is not put again") = [] {

@@ -64,6 +64,11 @@ struct View {
 // pointer drags it, how near a moment a dragged one snaps to it.
 inline constexpr float ruler = 26, row_height = 46, header = 112, edge = 6, snap_reach = 6;
 inline constexpr double zoom_least = 4, zoom_most = 4000;
+// Of a time a view or a ruler is drawn for, in seconds, and of frames a second.
+inline constexpr double time_most = 1e9, rate_most = 1000;
+
+// A view as it is drawn: whatever it was given (a zoom of 0, a start that is no number), one a frame can be drawn of.
+[[nodiscard]] View in_range(View view) noexcept;
 
 [[nodiscard]] float x_of(const View& view, double seconds) noexcept;
 [[nodiscard]] double time_at(const View& view, float x) noexcept;

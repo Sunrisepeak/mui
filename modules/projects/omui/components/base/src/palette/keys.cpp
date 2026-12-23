@@ -11,7 +11,7 @@ void CommandKeys::style(const Theme&, mlibs::layout::Style& s) const {
     s.align_items = mlibs::layout::Align::stretch;
 }
 
-bool CommandKeys::on_event(EventContext&, const InputEvent& e) {
+bool CommandKeys::on_event(EventContext& ctx, const InputEvent& e) {
     const auto* key = std::get_if<KeyEvent>(&e);
     if (!key || key->kind != KeyKind::down || props.keymap.empty()) return false;
     const palette::Binding* bound = palette::keymap(props.keymap).find(key->key, key->mods, props.scopes);
@@ -24,7 +24,8 @@ bool CommandKeys::on_event(EventContext&, const InputEvent& e) {
         return true;
     }
     const std::string id = command->id;  // what runs may make the set anew
-    const palette::Outcome outcome = set.run(*command, {}, {});
+    // As who pressed it: what is the person's is refused to anyone else.
+    const palette::Outcome outcome = set.run(*command, {}, {}, ctx.actor ? *ctx.actor : Actor{"program", "unknown", {}});
     emit_ran(id, outcome.ok, outcome.text);
     return true;
 }

@@ -56,8 +56,8 @@ private:
     void set_open(bool open);
     void begin(const palette::Command& command);
     void rewind();
-    ActResult perform(const palette::Command& command, const Value& args, std::string_view answer, bool close);
-    ActResult submit(std::string_view text);
+    ActResult perform(const palette::Command& command, const Value& args, std::string_view answer, bool close, const Actor* by);
+    ActResult submit(std::string_view text, const Actor* by);
     void say(std::string text, bool ok);
     void fresh();
     [[nodiscard]] std::string prompt() const;

@@ -48,6 +48,9 @@ struct Moved {
 // The chosen keys moved by `by` seconds: as a block, so none goes before 0 (the block stops there); each row's keys
 // put back in time order, a moved key after an unmoved one at the same time.
 [[nodiscard]] Moved moved(const Rows& rows, std::span<const Address> chosen, double by);
+// One key moved alone (none before 0), the rows put back in time order as `moved` does: `chosen` in what is left are the
+// followed keys, where they are now — what was chosen stays chosen, whatever the moved key passed.
+[[nodiscard]] Moved moved_alone(const Rows& rows, const Address& key, double by, std::span<const Address> followed);
 // The chosen keys' times scaled about `about`: about + (at − about) × factor, none before 0; rows in time order.
 [[nodiscard]] Moved scaled(const Rows& rows, std::span<const Address> chosen, double factor, double about);
 // The keys between two times (both included) on the rows from `first` to `last` (their indices), locked rows left out.

@@ -1308,7 +1308,12 @@ std::optional<AgentInput> Protocol::take_frame(std::uint64_t order) {
         // Grants, policy or binding may have changed while frames queued.
         // Refuse before dispatch, including text/key events whose component
         // may commit state directly rather than invoke a semantic action.
-        if (auto stopped = denied(d.call, Effect::reversible)) {
+        std::optional<Envelope> stopped = denied(d.call, Effect::reversible);
+        if (!stopped && runtime_.taken_over()) {
+            stopped.emplace();
+            stopped->error(spec::error_code::conflict, "the person has taken over: input waits until they hand back (S-14)").result(spec::exit_code::failure);
+        }
+        if (stopped) {
             send(d.reply, *stopped, d.re);
             const bool began = d.delivered > 0;
             AgentInput cleanup{{PointerEvent{.kind = PointerKind::cancel}}, d.actor, d.call.session, d.from};
@@ -1318,6 +1323,12 @@ std::optional<AgentInput> Protocol::take_frame(std::uint64_t order) {
             if (began) return cleanup;
             return std::nullopt;
         }
+        // What was said of this actor before the request began is not about it (unless another of its own is under way,
+        // and has yet to hear it).
+        if (d.delivered == 0 && std::ranges::none_of(deliveries_, [&](const Delivery& other) {
+                return &other != &d && other.delivered > 0 && other.told.empty() && other.actor.kind == d.actor.kind && other.actor.name == d.actor.name;
+            }))
+            (void)runtime_.take_input_notices(d.actor);
         std::vector<InputEvent> batch = std::move(d.frames.front());
         d.frames.pop_front();
         ++d.delivered;

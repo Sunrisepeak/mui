@@ -61,7 +61,7 @@ void TimelineEditor::show() {
     std::ranges::stable_sort(shown_.markers, {}, &lanes::Marker::at);
 }
 
-lanes::View TimelineEditor::view() const noexcept { return {start_, props.zoom, mlibs::time::to_seconds(model_.rate.frame_time(props.frame))}; }
+lanes::View TimelineEditor::view() const noexcept { return lanes::in_range({start_, props.zoom, mlibs::time::to_seconds(model_.rate.frame_time(props.frame))}); }
 
 std::optional<std::size_t> TimelineEditor::span_of(std::size_t track, std::size_t clip) const noexcept {
     const auto found = std::ranges::find(clips_, std::pair{track, clip});

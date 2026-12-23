@@ -44,6 +44,7 @@ public:
     [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
     [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
     ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    [[nodiscard]] std::vector<std::string> held_items() const;  // what a person's drag holds: the object, its handles
     // What is at a pixel of the picture (`frame.at`): the object that drew it and the part of its shape there ("top",
     // "side", or what its kernel calls it), or the handle over it.
     [[nodiscard]] Value shown_at(Point local, Size size) const;

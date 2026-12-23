@@ -28,9 +28,11 @@ namespace omui::manipulate {
 namespace omui {
   void register_dock_area();
   class DockArea : public DockAreaContract<DockArea> {
+    static constexpr bool focusable = true;
     void style(const Theme& theme, mlibs::layout::Style& s) const;
     void paint_over(PaintContext& ctx) const;
     bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
     ActResult dock(ActContext& ctx, const DockArgs& args);
   };
 }
@@ -162,6 +164,7 @@ namespace omui {
     [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
     [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
     ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    [[nodiscard]] std::vector<std::string> held_items() const;
     ActResult select(ActContext& ctx, const SelectArgs& args);
     ActResult select_all(ActContext& ctx);
     ActResult select_in(ActContext& ctx, const SelectInArgs& args);

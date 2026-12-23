@@ -25,6 +25,7 @@ public:
     [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
     [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
     ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    [[nodiscard]] std::vector<std::string> held_items() const;  // the node a person's drag moves or draws from
 
     ActResult select(ActContext& ctx, const Value& item);
     ActResult deselect(ActContext& ctx);
@@ -106,6 +107,17 @@ private:
     bool                       laid_out_ = false;  // unplaced nodes have been placed
     bool                       held_ = false;      // the view is where `x`, `y` and `zoom` say (camera())
     mutable std::optional<graph::Bounds> extent_;  // of the graph as it is (extent())
+    // Every edge's route in what is shown, by edge: found once for a graph, not once for each frame and pointer move
+    // over it (a route looks at every node and edge).
+    struct Routes {
+        const graph::Graph*       of = nullptr;
+        std::uint64_t             revision = 0;
+        graph::Direction          direction{};
+        std::vector<graph::Route> by_edge;
+    };
+    [[nodiscard]] const std::vector<graph::Route>& routes() const;
+    std::uint64_t  revision_ = 1;  // of `graph_` and `preview_`: another as one of them changes
+    mutable Routes routes_;
     mutable Size               drawn_{};
     mutable std::vector<parts::Label> labels_;
 };

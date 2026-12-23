@@ -58,7 +58,7 @@ void Tracks::read() {
     if (gesture_.grip != lanes::Grip::none && attached()) services().release_pointer();
     gesture_ = {}, hovered_.reset(), problem_.clear();
     model_ = {}, allowed_.clear(), chosen_.clear();
-    model_.rate = props.rate >= 1 ? props.rate : 30;
+    model_.rate = props.rate >= 1 && std::isfinite(props.rate) ? std::min(props.rate, lanes::rate_most) : 30;
     model_.row_height = static_cast<float>(std::clamp(props.row_height, 16.0, 200.0));
     const auto wrong = [this](std::string_view list, std::size_t index, std::string_view what) {
         if (problem_.empty()) problem_ = std::format("{}[{}]: {}", list, index, what);
@@ -336,16 +336,20 @@ ActResult Tracks::move_spans(ActContext&, const MoveSpansArgs& args) {
     const auto by = number_of(args.by);
     const std::string row = args.row.type() == Value::Type::text ? std::string(args.row.as_string()) : std::string();
     if (!by) return ActResult::fail("`move_spans` takes how far in seconds: {\"by\": 0.5, \"row\": \"\"}");
+    return move(chosen_, *by, row);
+}
+
+ActResult Tracks::move(std::span<const std::size_t> spans, double by, const std::string& row) {
     lanes::Gesture made;
     made.grip = lanes::Grip::whole;
-    for (const std::size_t span : chosen_)
+    for (const std::size_t span : spans)
         if (model_.spans[span].moves) made.spans.push_back(span);
     if (made.spans.empty()) return ActResult::fail("no chosen span can be moved: `select` one that `moves`");
     made.span = made.spans.front();
     made.to_row = model_.spans[made.span].row;
     double earliest = model_.spans[made.span].start;
     for (const std::size_t span : made.spans) earliest = std::min(earliest, model_.spans[span].start);
-    made.shift = std::max(*by, -earliest);
+    made.shift = std::max(by, -earliest);
     if (!row.empty()) {
         const auto found = std::ranges::find(model_.rows, row, &lanes::Row::id);
         if (found == model_.rows.end()) return ActResult::fail(std::format("there is no row `{}`", row));
@@ -395,9 +399,12 @@ ActResult Tracks::stretch_span(ActContext&, const StretchSpanArgs& args) {
 ActResult Tracks::split_spans(ActContext&, const Value& time) {
     const auto given = number_of(time);
     if (!given) return ActResult::fail("`split_spans` takes a time in seconds: {\"time\": 1.5}");
-    const double at = *given;
+    return cut(chosen_, *given);
+}
+
+ActResult Tracks::cut(std::span<const std::size_t> spans, double at) {
     Value::List cut;
-    for (const std::size_t index : chosen_) {
+    for (const std::size_t index : spans) {
         const lanes::Span& span = model_.spans[index];
         if (!allowed_[index].splits || at <= span.start || at >= span.start + span.length) continue;
         cut.emplace_back(span.id);
@@ -408,10 +415,11 @@ ActResult Tracks::split_spans(ActContext&, const Value& time) {
     return ActResult::done(Value(std::move(cut)));
 }
 
-ActResult Tracks::remove_spans(ActContext&, const Value& close) {
-    const bool closing = close.as_bool(false);
+ActResult Tracks::remove_spans(ActContext&, const Value& close) { return take(chosen_, close.as_bool(false)); }
+
+ActResult Tracks::take(std::span<const std::size_t> spans, bool closing) {
     Value::List gone;
-    for (const std::size_t index : chosen_)
+    for (const std::size_t index : spans)
         if (closing ? allowed_[index].closes : allowed_[index].removes) gone.emplace_back(model_.spans[index].id);
     if (gone.empty()) return ActResult::fail(closing ? "no chosen span can be taken out with its gap: `select` one that `closes`" : "no chosen span can be taken out: `select` one that `removes`");
     const Value told{std::move(gone)};
@@ -500,29 +508,48 @@ ActResult Tracks::act_item(ActContext& ctx, std::string_view key, std::string_vi
     if (!found) return ActResult::fail(std::format("there is no span `{}`", key));
     const std::string id = model_.spans[*found].id;
     if (action == "select") return select(ctx, Value(Value::List{Value(id)}));
-    // What is done to one span is done to it alone: chosen, then done.
-    choose({*found});
+    // What is done to one span is done to it alone; the spans chosen, which the person's keys act on, stay theirs.
+    const std::array<std::size_t, 1> alone{*found};
+    const lanes::Span& span = model_.spans[*found];
     const Value* given = ctx.args.get("time");
     const Value time = given ? *given : Value{};
-    if (action == "increment" || action == "decrement") return nudge(ctx, Value(action == "increment" ? 1 : -1));
-    if (action == "nudge") {
+    if (action == "increment" || action == "decrement" || action == "nudge" || action == "set_value") {
+        if (!span.moves) return ActResult::fail(std::format("`{}` is not moved", span.id));
+        if (action == "set_value") {
+            const Value* value = ctx.args.get("value");
+            if (!value || !number_of(*value)) return ActResult::fail("`set_value` takes the span's start in seconds: {\"value\": 1.5}");
+            return move(alone, *number_of(*value) - span.start, {});
+        }
         const Value* frames = ctx.args.get("frames");
-        return nudge(ctx, frames ? *frames : Value(1));
-    }
-    if (action == "set_value") {
-        const Value* value = ctx.args.get("value");
-        if (!value || !number_of(*value)) return ActResult::fail("`set_value` takes the span's start in seconds: {\"value\": 1.5}");
-        return move_spans(ctx, MoveSpansArgs{.by = Value(*number_of(*value) - model_.spans[*found].start), .row = Value(std::string())});
+        const auto count = number_of(action == "nudge" ? (frames ? *frames : Value(1)) : Value(action == "increment" ? 1 : -1));
+        if (!count) return ActResult::fail("`nudge` takes whole frames: {\"frames\": -1}");
+        return move(alone, std::round(*count) / model_.rate, {});
     }
     if (action == "begin_span") return begin_span(ctx, BeginSpanArgs{.id = Value(id), .time = time});
     if (action == "end_span") return end_span(ctx, EndSpanArgs{.id = Value(id), .time = time});
     if (action == "stretch_span") return stretch_span(ctx, StretchSpanArgs{.id = Value(id), .time = time});
-    if (action == "split_spans") return split_spans(ctx, time);
+    if (action == "split_spans") {
+        const auto at = number_of(time);
+        if (!at) return ActResult::fail("`split_spans` takes a time in seconds: {\"time\": 1.5}");
+        return cut(alone, *at);
+    }
     if (action == "remove_spans") {
         const Value* close = ctx.args.get("close");
-        return remove_spans(ctx, close ? *close : Value(false));
+        return take(alone, close && close->as_bool(false));
     }
     return ActResult::fail(std::format("`{}` is no action of a span", action));
+}
+
+std::vector<std::string> Tracks::held_items() const {
+    std::vector<std::string> out;
+    if (gesture_.grip == lanes::Grip::none || gesture_.grip == lanes::Grip::playhead || gesture_.grip == lanes::Grip::box) return out;
+    const auto held = [&](std::size_t span) {
+        if (span < model_.spans.size()) out.push_back(key_of(model_.spans[span].id));
+    };
+    if (gesture_.spans.empty()) held(gesture_.span);
+    else
+        for (const std::size_t span : gesture_.spans) held(span);
+    return out;
 }
 
 void register_tracks() { register_type(component_type<Tracks>()); }

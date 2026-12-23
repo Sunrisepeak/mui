@@ -42,6 +42,7 @@ struct Studio::Impl {
     std::vector<meng::agent::Subject*> beside;   // held beside them (add_subject): a shared workbench's authority
     openas::Actor person;
     std::unique_ptr<meng::agent::SubjectSession> session;
+    std::map<std::string, std::unique_ptr<meng::agent::SubjectSession>, std::less<>> theirs;  // the others' (`ask_as`), by actor
     bool stale = false;  // the domains changed since the session was made: made again before its next request
     int asking = 0;      // the person's requests under way
     // Sessions made again while a request of theirs was under way (a plugin it activated, asked of inside it): kept
@@ -180,24 +181,45 @@ struct Studio::Impl {
         domains = std::move(now);
         stale = true;
     }
-    // The person's session over the workbench and the domains, sharing the governance's books (or its own).
-    void make_session() {
+    // A session over the workbench and the domains, sharing the governance's books (or its own).
+    [[nodiscard]] meng::agent::SessionOptions options_for(const openas::Actor& actor) const {
+        const Governance rule = governance.value_or(Governance{});
+        return {.access = rule.access,
+                .actor = actor,
+                .facts = rule.facts,
+                .changes = rule.changes,
+                .annotations = rule.annotations,
+                .claims = rule.claims,
+                .clock = rule.clock,
+                .presence = workbench->governance().presence,
+                .acts = workbench->governance().acts,
+                .approvals = rule.approvals,
+                .levels = rule.levels};
+    }
+    [[nodiscard]] std::vector<meng::agent::Subject*> session_subjects() const {
         std::vector<meng::agent::Subject*> subjects{workbench};
         std::ranges::copy(domains, std::back_inserter(subjects));
         std::ranges::copy(beside, std::back_inserter(subjects));
-        const Governance rule = governance.value_or(Governance{});
-        session = std::make_unique<meng::agent::SubjectSession>(std::move(subjects), meng::agent::SessionOptions{.access = rule.access,
-                                                                                                                 .actor = person,
-                                                                                                                 .facts = rule.facts,
-                                                                                                                 .changes = rule.changes,
-                                                                                                                 .annotations = rule.annotations,
-                                                                                                                 .claims = rule.claims,
-                                                                                                                 .clock = rule.clock,
-                                                                                                                 .presence = workbench->governance().presence,
-                                                                                                                 .acts = workbench->governance().acts,
-                                                                                                                 .approvals = rule.approvals,
-                                                                                                                 .levels = rule.levels});
+        return subjects;
+    }
+    // The person's; the others' are made again with it, when first asked of.
+    void make_session() {
+        for (auto& [actor, held] : theirs) retired.push_back(std::move(held));
+        theirs.clear();
+        session = std::make_unique<meng::agent::SubjectSession>(session_subjects(), options_for(person));
         stale = false;
+    }
+    // Another participant's: its own level and role, and no name but its own.
+    meng::agent::SubjectSession& of(const openas::Actor& actor) {
+        (void)current();  // made again, the domains changed
+        std::unique_ptr<meng::agent::SubjectSession>& held = theirs[openas::format(actor)];
+        if (!held) {
+            meng::agent::SessionOptions options = options_for(actor);
+            options.proven = true;
+            if (governance && governance->roles) options.role = governance->roles->of(actor);
+            held = std::make_unique<meng::agent::SubjectSession>(session_subjects(), std::move(options));
+        }
+        return *held;
     }
     meng::agent::SubjectSession& current() {
         if (stale) {
@@ -1010,11 +1032,14 @@ Studio::Told told_of(const Studio::Reply& reply) {
     return {.text = words("window.also", omui::Value{}.set("count", static_cast<double>(count))), .more = std::move(which), .refused = false};
 }
 
-Studio::Reply Studio::ask(std::string_view request) {
+Studio::Reply Studio::ask(std::string_view request) { return asked(impl_->current(), request); }
+
+Studio::Reply Studio::ask_as(const openas::Actor& by, std::string_view request) { return asked(impl_->of(by), request); }
+
+Studio::Reply Studio::asked(meng::agent::SubjectSession& session, std::string_view request) {
     // (Held by the answer too: one that comes later — a service's — outlives this call.)
     const auto said = std::make_shared<Reply>();
     said->later = true;
-    meng::agent::SubjectSession& session = impl_->current();
     ++impl_->asking;
     session.request(request, [said](std::string_view record) {
         Reply& out = *said;

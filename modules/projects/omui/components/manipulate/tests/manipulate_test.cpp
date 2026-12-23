@@ -124,6 +124,49 @@ void drag(Editor& e, Point from, Point to, Modifiers mods = {}) {
 }  // namespace
 
 UTest cases{"ui.manipulate", [] {
+    "a dock area is carried by the keyboard as by the pointer: the chord aims, Enter lets go, Escape gives up"_test = [] {
+        HeadlessOptions options;
+        options.size = {600, 360};
+        options.fonts = &fonts();
+        Headless h(options);
+        std::vector<std::string> docked;
+        const auto area = [&](std::string id) {
+            return dock_area({.id = id, .dock_id = id, .handle = 30, .on_docked = [&docked](std::string from, std::string onto, std::string side) { docked.push_back(from + " " + onto + " " + side); },
+                              .width = 280, .height = 300},
+                             {text({.text = id})});
+        };
+        h.mount("main", row({.padding = 10, .gap = 10}, {area("left"), area("right")}));
+        h.step();
+        const NodeId first = h.runtime().find("main/left"), second = h.runtime().find("main/right");
+        h.runtime().focus(first);
+        h.step();
+        const auto chord = [&](Key key) {
+            h.key(key, Modifiers{Modifier::ctrl} | Modifiers{Modifier::shift});
+            h.step();
+        };
+        const auto over = [&](NodeId node) { return std::string(h.runtime().component<DockArea>(node)->props.over); };
+        chord(Key::right);
+        expect(over(second) == "left" && docked.empty()) << over(second);
+        chord(Key::right);
+        expect(over(second) == "tab") << over(second);
+        chord(Key::right);
+        expect(over(second) == "right") << over(second);
+        chord(Key::left);
+        expect(over(second) == "tab") << over(second);
+        h.key(Key::enter);
+        h.step();
+        expect(docked == std::vector<std::string>{"main/left right tab"}) << (docked.empty() ? std::string("nothing") : docked.back());
+        expect(over(second).empty());
+        chord(Key::right);
+        h.key(Key::escape);
+        h.step();
+        h.key(Key::enter);
+        h.step();
+        expect(docked.size() == 1 && over(second).empty()) << "given up";
+        const auto node = h.tree().node("main/left");
+        expect(node.has_value() && node->description.contains("Ctrl+Shift")) << "the head says how";
+    };
+
 
     "handles and resize: corners, sides, proportions, about the centre, flipped past the other side, never below the least"_test = [] {
         const mp::Box from{10, 10, 100, 50};

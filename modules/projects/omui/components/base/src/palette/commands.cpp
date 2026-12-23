@@ -117,9 +117,11 @@ std::vector<const Command*> CommandSet::match(std::string_view query) const {
     return out;
 }
 
-Outcome CommandSet::run(const Command& command, const Value& args, std::string_view answer) const {
+Outcome CommandSet::run(const Command& command, const Value& args, std::string_view answer, const Actor& by) const {
     const std::size_t index = static_cast<std::size_t>(&command - commands_.data());
     if (index >= commands_.size()) return {false, "that command is not of this set", {}};
+    if (command.person && by.kind != "person")
+        return {false, std::format("`{}` is for the person at the machine: ask them to run it", command.id), {}};
     for (const Param& param : command.params) {
         const Value* value = args.get(param.name);
         if (!value || value->is_null()) {
@@ -135,7 +137,7 @@ Outcome CommandSet::run(const Command& command, const Value& args, std::string_v
     }
     if (command.asks() && answer != "yes")
         return {false, std::format("`{}` is {}: it runs only when it is answered \"yes\"", command.id, command.effect == Effect::external ? "an operation that reaches outside" : "an operation that cannot be taken back"), {}};
-    return runners_[index].runner({command.source, command.operation, args.is_null() ? Value(Value::Map{}) : args, std::string(answer)});
+    return runners_[index].runner({command.source, command.operation, args.is_null() ? Value(Value::Map{}) : args, std::string(answer), by});
 }
 
 CommandSet& command_set(std::string_view name) {

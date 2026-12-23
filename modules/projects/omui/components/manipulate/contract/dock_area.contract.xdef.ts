@@ -2,7 +2,8 @@
 // dragged, the area under the pointer shows its five places (among its tabs: its head or its middle; else its left,
 // right, top or bottom half), the one the pointer is in filled; let go, the area carried from says `docked` with what
 // was pressed, where it was let go and the side. It arranges nothing itself: the layout is its owner's. Escape lets
-// go of nothing. `dock` says the same for an agent.
+// go of nothing. `dock` says the same for an agent. By the keyboard: with its head focused, Ctrl+Shift+arrows carry it
+// the same way — a side of the next area that way, among its tabs, its far side — Enter lets go there, Escape gives up.
 import { defineContract } from "openmui/define";
 
 export default defineContract({
@@ -10,7 +11,7 @@ export default defineContract({
     role: "group",
     spec: "0.1",
     children: "any",
-    doc: "An area carried by its head, or a tab of it, onto another area's side or among its tabs.",
+    doc: "An area carried by its head, or a tab of it, onto another area's side or among its tabs: by the pointer, or by Ctrl+Shift+arrows, Enter and Escape with its head focused.",
     props: {
       dock_id: { type: "string", default: "", doc: "What this area is called: what `docked` names." },
       handle: { type: "f64", default: 32, doc: "The height of its head, where a drag begins." },

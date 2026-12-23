@@ -60,6 +60,22 @@ static UTest cases{"theme.acts", [] {
         expect(second.travel.trail == "none" && second.travel.most == 0.3f && second.act("say").hidden && second.act("set").hidden);
     };
 
+    "a theme's acts may draw the icons it brings, or those of a theme it is composed with; a name no one brings is said then"_test = [] {
+        theme::Library library;
+        expect(library.add(light, "light.theme.xdef.json").has_value());
+        const auto style = [](std::string_view name, std::string_view icons, std::string_view draw) {
+            return std::format(R"({{"$format": "style@1", "style": {{"{}": {{"theme": "light", {}"acts": {{"set": {{"pieces": [{{"draw": "{}"}}]}}}}}}}}}})", name, icons, draw);
+        };
+        const auto own = library.add_styles(style("own", R"("icons": {"sparkle": "M8 5l11 7l-11 7Z"}, )", "icon:sparkle"), "own.style.xdef.json");
+        expect(fatal(own.has_value())) << (own ? std::string() : own.error().front().text());
+        const auto composed = library.compose_style("own");
+        expect(fatal(composed.has_value())) << (composed ? std::string() : composed.error().text());
+        expect(composed->act("set").pieces.front().draw == "icon:sparkle");
+        expect(library.add_styles(style("none", "", "icon:nowhere"), "none.style.xdef.json").has_value());
+        const auto unnamed = library.compose_style("none");
+        expect(!unnamed.has_value() && unnamed.error().text().contains("nowhere"));
+    };
+
     "a kind that is none, a recipe that is none, a key that is none: each where it is"_test = [] {
         const auto wrong = [](std::string_view acts) {
             const auto read = theme::read_styles(std::format(R"({{"$format": "style@1", "style": {{"x": {{"theme": "light", "acts": {}}}}}}})", acts), "x.style.xdef.json");

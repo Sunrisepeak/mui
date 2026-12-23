@@ -33,6 +33,9 @@ public:
     [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
     ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
 
+    // The rows a drag carries (S-14): the one pressed, or what goes with it once it travels.
+    [[nodiscard]] std::vector<std::string> held_items() const;
+
     ActResult set_value(ActContext& ctx, const Value& value);
     ActResult set_selected(ActContext& ctx, const Value& keys);
     ActResult set_expanded(ActContext& ctx, const SetExpandedArgs& args);
@@ -161,6 +164,7 @@ private:
     [[nodiscard]] std::string header_of(std::size_t c) const;
     [[nodiscard]] bool chosen(std::string_view key) const;
     ActResult select(std::vector<std::string> keys);
+    ActResult toggle_row(std::string key);
     ActResult sort_to(std::string sort);
     ActResult go(std::size_t i);  // the row gone to (selection follows it, one at a time)
     void show(std::size_t i);

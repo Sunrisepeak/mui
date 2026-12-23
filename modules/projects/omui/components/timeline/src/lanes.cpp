@@ -26,6 +26,11 @@ double rate_of(const Model& model) noexcept { return model.rate >= 1 ? model.rat
 
 }  // namespace
 
+View in_range(View view) noexcept {
+    const auto time = [](double given) { return std::isfinite(given) ? std::clamp(given, 0.0, time_most) : 0.0; };
+    return {time(view.start), std::isfinite(view.zoom) && view.zoom > 0 ? std::clamp(view.zoom, zoom_least, zoom_most) : View{}.zoom, time(view.time)};
+}
+
 float x_of(const View& view, double seconds) noexcept { return header + static_cast<float>((seconds - view.start) * view.zoom); }
 double time_at(const View& view, float x) noexcept { return static_cast<double>(x - header) / std::max(1e-6, view.zoom) + view.start; }
 double to_frame(const Model& model, double seconds) noexcept { return std::round(seconds * rate_of(model)) / rate_of(model); }

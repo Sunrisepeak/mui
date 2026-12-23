@@ -159,6 +159,8 @@ bool close(const Value& a, const Value& b) { return a.json() == b.json(); }
 constexpr std::string_view workbench_keys = R"({"$format":"keymap@1","keymap":{"name":"workbench","bindings":[{"keys":"Mod+Shift+P","command":"demo.status","doc":"Show the state."},{"keys":"Mod+Z","command":"demo.seek","when":"editor"},{"keys":"Alt+Down","command":"demo.scale"}]}}
 )";
 
+const Actor person{"person", "user", {}};
+
 }  // namespace
 
 static UTest cases{"ui.palette", [] {
@@ -199,18 +201,18 @@ static UTest cases{"ui.palette", [] {
         palette::CommandSet set;
         Recorder recorder;
         set.add_catalog("demo", catalog, recorder.runner());
-        const auto missing = set.run(*set.find("demo.set_ease"), Value{}.set("key", 1), "");
+        const auto missing = set.run(*set.find("demo.set_ease"), Value{}.set("key", 1), "", person);
         expect(!missing.ok && missing.text.contains("needs `ease`") && missing.text.contains("hanim's text")) << missing.text;
-        const auto wrong = set.run(*set.find("demo.set_ease"), Value{}.set("key", "one").set("ease", "linear"), "");
+        const auto wrong = set.run(*set.find("demo.set_ease"), Value{}.set("key", "one").set("ease", "linear"), "", person);
         expect(!wrong.ok && wrong.text.contains("`key` of `demo.set_ease` is string, not integer")) << wrong.text;
-        const auto word = set.run(*set.find("demo.export"), Value{}.set("format", "gif").set("path", "a"), "");
+        const auto word = set.run(*set.find("demo.export"), Value{}.set("format", "gif").set("path", "a"), "", person);
         expect(!word.ok && word.text.contains("takes png, svg, not `gif`")) << word.text;
-        const auto asks = set.run(*set.find("demo.delete"), Value{}.set("name", "x"), "");
+        const auto asks = set.run(*set.find("demo.delete"), Value{}.set("name", "x"), "", person);
         expect(!asks.ok && asks.text.contains("cannot be taken back") && asks.text.contains("\"yes\"")) << asks.text;
         expect(recorder.calls.empty()) << "none reached the runner";
-        expect(set.run(*set.find("demo.delete"), Value{}.set("name", "x"), "yes").ok && recorder.calls.size() == 1 && recorder.calls[0].answer == "yes") << "answered, it runs";
-        expect(set.run(*set.find("demo.toggle"), Value{}.set("on", false), "").ok) << "an optional one left out";
-        const auto refused = set.run(*set.find("demo.seek"), Value{}.set("time", -1.0), "");
+        expect(set.run(*set.find("demo.delete"), Value{}.set("name", "x"), "yes", person).ok && recorder.calls.size() == 1 && recorder.calls[0].answer == "yes") << "answered, it runs";
+        expect(set.run(*set.find("demo.toggle"), Value{}.set("on", false), "", person).ok) << "an optional one left out";
+        const auto refused = set.run(*set.find("demo.seek"), Value{}.set("time", -1.0), "", person);
         expect(!refused.ok && refused.text.contains("try 0")) << "what the runner refuses is said as it said it";
         const palette::Param seconds{"time", "seconds", "", {}, false}, flag{"on", "bool", "", {}, false}, whole{"key", "integer", "", {}, false}, words{"format", "string", "", {"png", "svg"}, false}, json{"payload", "json", "", {}, false};
         expect(close(*palette::read_argument(seconds, " 2.5 "), Value(2.5)) && !palette::read_argument(seconds, "soon") && !palette::read_argument(seconds, ""));
@@ -229,6 +231,11 @@ static UTest cases{"ui.palette", [] {
         for (const palette::Command& command : palette::command_set("agent-run").commands()) {
             const Value args = arguments_for(command);
             const std::size_t before = recorder.calls.size();
+            if (command.person) {  // the person's: refused to an agent, with the way out, and the runner is given nothing
+                expect(stage.failure("main", "run", Value{}.set("command", command.id).set("args", args)).contains("person")) << command.id;
+                expect(recorder.calls.size() == before) << command.id;
+                continue;
+            }
             const bool ok = command.asks() ? stage.act("main", "run_confirmed", Value{}.set("command", command.id).set("args", args), "yes") : stage.act("main", "run", Value{}.set("command", command.id).set("args", args));
             expect(ok) << command.id << " did not run";
             expect(recorder.calls.size() == before + 1) << "one call for " << command.id << ", not " << recorder.calls.size() - before;
@@ -237,7 +244,7 @@ static UTest cases{"ui.palette", [] {
             const palette::Call& call = recorder.calls.back();
             expect(call.operation == command.operation && call.source == "demo" && close(call.args, args) && call.answer == (command.asks() ? "yes" : "")) << "the runner was given what was sent: " << command.id;
         }
-        expect(ran == catalog.size()) << "every one of " << catalog.size() << " ran";
+        expect(ran == catalog.size() - 1) << "every one of " << catalog.size() << " ran but the person's";
         expect(stage.failure("main", "run", Value{}.set("command", "demo.delete").set("args", Value{}.set("name", "x"))).contains("run_confirmed")) << "what asks is run_confirmed's, and the way out is said";
         expect(stage.failure("main", "run", Value{}.set("command", "demo.nothing").set("args", Value{})).contains("the commands are demo.status")) << "an unknown command lists the commands";
         expect(stage.failure("main", "run", Value{}.set("command", "demo.set_ease").set("args", Value{}.set("key", 1))).contains("needs `ease`")) << "and a missing argument is named";
@@ -400,6 +407,23 @@ static UTest cases{"ui.palette", [] {
         chords.h.key(Key::k, Modifiers{Modifier::ctrl});
         chords.h.settle();
         expect(chords.ran.size() == 3 && chords.asked.size() == 1) << "an unbound chord: nothing";
+        expect(recorder.calls.back().actor.kind == "person") << "a chord runs as who pressed it";
+        // An agent's chord runs as the agent: what is the person's is refused to it, the rest says who asks.
+        const auto by_agent = [&](Key code) {
+            KeyEvent e;
+            e.kind = KeyKind::down, e.key = code, e.mods = Modifiers{Modifier::ctrl};
+            const std::vector<InputEvent> events{e};
+            const std::array<InputAttribution, 1> theirs{{{0, 1, {"agent", "ada", {}}, {}, InputFrom::virtual_devices}}};
+            (void)chords.h.runtime().frame({.events = events, .attribution = theirs});
+            chords.h.settle();
+        };
+        const std::size_t before = recorder.calls.size();
+        by_agent(Key::j);  // demo.unlock, the person's
+        expect(recorder.calls.size() == before && chords.ran.back() == "!demo.unlock");
+        scopes.set({});
+        chords.h.settle();
+        by_agent(Key::j);  // demo.status
+        expect(recorder.calls.size() == before + 1 && recorder.calls.back().actor.kind == "agent" && recorder.calls.back().actor.name == "ada");
     };
 
     "the palette shows each command's keys, and says a keymap's conflicts to people and agents"_test = [] {

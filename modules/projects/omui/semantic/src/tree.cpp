@@ -580,6 +580,9 @@ Envelope Tree::act(std::string_view id, std::string_view action, const Invocatio
             if (NodeId holder = runtime_.find(id.substr(0, cut)); runtime_.valid(holder) && runtime_.acts_on_items(holder))
                 if (const auto item = runtime_.virtual_item(holder, id.substr(cut + 1)); item && item->action(action))
                     return runtime_.act_item(holder, id.substr(cut + 1), action, call);
+    // A list is not scrolled to show an item while another drags in it.
+    if (!runtime_.valid(real))
+        if (auto kept = runtime_.reveal_kept(id, call)) return std::move(*kept);
     NodeId n = runtime_.reveal(id);
     if (!runtime_.valid(n)) {
         Envelope e;

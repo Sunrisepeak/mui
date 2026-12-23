@@ -70,9 +70,15 @@ const Curve* CurveEditor::curve_named(const std::vector<Curve>& in, std::string_
 // ── The view: units and pixels ──
 
 CurveEditor::View CurveEditor::view() const noexcept {
+    // Whatever was given, a range a grid can be drawn over: finite, and wide enough that a grid's step moves along it.
+    const auto range = [](double& low, double& high) {
+        constexpr double most = 1e12;
+        low = std::isfinite(low) ? std::clamp(low, -most, most) : 0.0;
+        high = std::isfinite(high) ? std::clamp(high, -most, most) : low + 1;
+        if (!(high - low > std::max({std::abs(low), std::abs(high), 1.0}) * 1e-9)) high = low + std::max(1.0, std::abs(low) * 1e-6);
+    };
     View v{props.x_min, props.x_max, props.y_min, props.y_max};
-    if (!(v.x_max - v.x_min > 1e-9)) v.x_max = v.x_min + 1;
-    if (!(v.y_max - v.y_min > 1e-9)) v.y_max = v.y_min + 1;
+    range(v.x_min, v.x_max), range(v.y_min, v.y_max);
     return v;
 }
 
@@ -578,6 +584,15 @@ ActResult CurveEditor::act_item(ActContext& ctx, std::string_view key, std::stri
         return as_item(set_ease(ctx, {Value(address->curve), Value(std::string(text)), Value(static_cast<std::int64_t>(address->key))}));
     }
     return ActResult::fail(std::format("`{}` is no action of a {} (select, increment, decrement, nudge, set_value, move_to{})", action, is_key ? "key" : "control", is_key ? "" : ", set_ease"));
+}
+
+std::vector<std::string> CurveEditor::held_items() const {
+    const auto address = drag_.active ? curve::parse_address(drag_.address) : std::nullopt;
+    if (!address) return {};
+    // A handle's drag holds its key too: moving the key would move the handle from under the hand.
+    std::vector<std::string> out{drag_.address};
+    if (address->kind == curve::Address::Kind::handle) out.push_back(curve::key_address(address->curve, address->key));
+    return out;
 }
 
 void register_curve_editor() { register_type(component_type<CurveEditor>()); }

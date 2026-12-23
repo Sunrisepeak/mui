@@ -82,6 +82,7 @@ namespace omui {
     [[nodiscard]] std::vector<spec::SemanticNode> virtual_items(std::string_view path) const;
     [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
     ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
+    [[nodiscard]] std::vector<std::string> held_items() const;
     [[nodiscard]] Value shown_at(Point local, Size size) const;
     ActResult select(ActContext& ctx, const Value& item);
     ActResult deselect(ActContext& ctx);

@@ -101,6 +101,16 @@ static UTest cases{"ui.base.showing", [] {
         expect(hash_of(h.pixels()) == plain) << "and gone when it leaves";
     };
 
+    "chart: numbers no scale can be drawn for are brought into one, and the frame ends"_test = [] {
+        Headless h(options());
+        h.mount("main", column({.padding = 12}, {chart({.id = "far", .labels = months(), .series = series({{"Far", {1e20, 1e20}}})}),
+                                                 chart({.id = "wide", .labels = months(), .series = series({{"Wide", {-1e308, 1e308}}})}),
+                                                 chart({.id = "none", .labels = months(), .series = series({{"None", {std::numeric_limits<double>::infinity(), 3}}})})}));
+        h.step();
+        (void)h.pixels();
+        expect(h.tree().node("main/far").has_value() && h.tree().node("main/wide").has_value() && h.tree().node("main/none").has_value());
+    };
+
     "carousel: one slide in view; an agent, its arrows, its dots, the keys and a swipe move between them; each slide an item; kept within its first and last unless it wraps; taken back"_test = [] {
         Headless h(options());
         std::vector<Element> slides;

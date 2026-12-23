@@ -769,7 +769,7 @@ struct ActsReader {
         }
         constexpr std::array<std::string_view, 8> drawn{"frame", "handles", "corners", "wash", "underline", "ring", "words", "ghost"};
         if (const std::string_view icon = act_icon(out.draw); !icon.empty()) {
-            if (!theme.icon(icon)) wrong(std::format("{}/draw", at), std::format("no icon is called `{}`", icon), listed(icon_names()));
+            if (!theme.icon(icon)) wrong(std::format("{}/draw", at), std::format("no icon is called `{}`", icon), listed(icon_names())), problems.back().unnamed_icon = true;
         } else if (!std::ranges::contains(drawn, out.draw))
             if (const auto path = mlibs::geom::parse_path_data(out.draw); !path || path->verbs.empty())
                 wrong(std::format("{}/draw", at), std::format("`{}` is nothing a piece draws", out.draw), std::format("{}, an icon by the pointer (`icon:eye`), or SVG path data in the place's box, 0 to 1", listed(drawn)));

@@ -161,17 +161,16 @@ std::vector<Element> CatalogPalette::compose() {
         if (parts::move_choice(key, chosen_, shown_.size())) services().invalidate_paint(node());
     });
     field.on("submitted", [this](const Value&) {
-        ActContext none{services(), node(), Value{}, nullptr, false};
-        (void)accept(none);
+        (void)services().perform(node(), "accept", Value{});  // as who submitted it
     });
     return {std::move(field)};
 }
 
 // ── Taking a command ────────────────────────────────────────────────────
 
-ActResult CatalogPalette::perform(const palette::Command& command, const Value& args, std::string_view answer, bool close) {
+ActResult CatalogPalette::perform(const palette::Command& command, const Value& args, std::string_view answer, bool close, const Actor* by) {
     const std::string id = command.id;
-    const palette::Outcome outcome = commands().run(command, args, answer);
+    const palette::Outcome outcome = commands().run(command, args, answer, by ? *by : Actor{"program", "unknown", {}});
     say(outcome.text.empty() && outcome.ok ? std::format("{} ran", id) : outcome.text, outcome.ok);
     if (attached()) emit_ran(id, outcome.ok, outcome_);
     if (!outcome.ok) return ActResult::fail(outcome_);
@@ -205,7 +204,7 @@ void CatalogPalette::rewind() {
     fresh();
 }
 
-ActResult CatalogPalette::submit(std::string_view text) {
+ActResult CatalogPalette::submit(std::string_view text, const Actor* by) {
     const palette::Command* command = commands().find(pending_);
     if (!command) {
         rewind();
@@ -238,7 +237,7 @@ ActResult CatalogPalette::submit(std::string_view text) {
             fresh();
             return ActResult::done(Value("confirm"));
         }
-        return perform(*command, args_, "", true);
+        return perform(*command, args_, "", true, by);
     }
     chosen_ = 0;
     refresh();
@@ -246,21 +245,21 @@ ActResult CatalogPalette::submit(std::string_view text) {
     return ActResult::done(Value("asking"));
 }
 
-ActResult CatalogPalette::accept(ActContext&) {
+ActResult CatalogPalette::accept(ActContext& ctx) {
     if (step_ == Step::choosing) {
         if (chosen_ >= shown_.size()) return ActResult::fail("no command matches");
         const palette::Command* command = commands().find(shown_[chosen_].id);
         if (!command) return ActResult::fail("that command is no longer in the set");
-        if (command->params.empty() && !command->asks()) return perform(*command, Value{Value::Map{}}, "", true);
+        if (command->params.empty() && !command->asks()) return perform(*command, Value{Value::Map{}}, "", true, ctx.actor);
         begin(*command);
         return ActResult::done(Value(step_ == Step::asking ? "asking" : "confirm"));
     }
     if (step_ == Step::confirming) {
         const palette::Command* command = commands().find(pending_);
         if (!command) return ActResult::fail("that command is no longer in the set");
-        return perform(*command, args_, "yes", true);
+        return perform(*command, args_, "yes", true, ctx.actor);
     }
-    return submit(typed_);
+    return submit(typed_, ctx.actor);
 }
 
 ActResult CatalogPalette::reply(ActContext& ctx, const Value& text) {
@@ -269,7 +268,7 @@ ActResult CatalogPalette::reply(ActContext& ctx, const Value& text) {
     return accept(ctx);
 }
 
-ActResult CatalogPalette::run(ActContext&, const RunArgs& args) {
+ActResult CatalogPalette::run(ActContext& ctx, const RunArgs& args) {
     const palette::Command* command = commands().find(args.command.as_string());
     if (!command) {
         std::vector<std::string> ids;
@@ -278,13 +277,13 @@ ActResult CatalogPalette::run(ActContext&, const RunArgs& args) {
     }
     if (command->asks())
         return ActResult::fail(std::format("`{}` {}: run it with `run_confirmed`, answered \"yes\"", command->id, command->effect == Effect::external ? "reaches outside" : "cannot be taken back"));
-    return perform(*command, args.args, "", false);
+    return perform(*command, args.args, "", false, ctx.actor);
 }
 
-ActResult CatalogPalette::run_confirmed(ActContext&, const RunConfirmedArgs& args) {
+ActResult CatalogPalette::run_confirmed(ActContext& ctx, const RunConfirmedArgs& args) {
     const palette::Command* command = commands().find(args.command.as_string());
     if (!command) return ActResult::fail(std::format("there is no command `{}` in the set", args.command.as_string()));
-    return perform(*command, args.args, "yes", false);
+    return perform(*command, args.args, "yes", false, ctx.actor);
 }
 
 ActResult CatalogPalette::show(ActContext&) {
@@ -413,7 +412,7 @@ ActResult CatalogPalette::act_item(ActContext& ctx, std::string_view key, std::s
     if (action != "activate") return act(ctx, action);
     if (!command->params.empty() || command->asks())
         return ActResult::fail(std::format("`{}` takes {}: run it with `{}` and its arguments", key, command->params.empty() ? "an answer" : "arguments", command->asks() ? "run_confirmed" : "run"));
-    return perform(*command, Value{Value::Map{}}, "", false);
+    return perform(*command, Value{Value::Map{}}, "", false, ctx.actor);
 }
 
 }  // namespace omui

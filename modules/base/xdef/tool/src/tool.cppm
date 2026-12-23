@@ -80,6 +80,12 @@ struct Content {
 // The project a file is in: the nearest directory above it with a mcpp.toml; else its own directory.
 [[nodiscard]] std::filesystem::path project_of(const std::filesystem::path& file);
 
+// The content of the project at `project` that is made in code (D-425): every content export of the files its
+// packages start from (`[package.metadata.openmui.entries]`) and of every file they reach, in one run, with the
+// modules `content` gives them. A project with no such entry has none.
+[[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::filesystem::path& project,
+                                                                       std::span<const mlibs::ts::NamedModule> built_in = {});
+
 // ── the checker ────────────────────────────────────────────────────────────
 
 struct Problem {

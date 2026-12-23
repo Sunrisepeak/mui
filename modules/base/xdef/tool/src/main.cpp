@@ -104,6 +104,32 @@ int put(const std::filesystem::path& file, const std::string& text, bool check) 
     return 0;
 }
 
+// What a project holds that is made in code: each content export by its address and kind, what it holds of the
+// others, the numbers it gives to be turned; the time the one run took (on the error stream).
+int contents(const mcpplibs::cmdline::ParsedArgs& args) {
+    const std::string given(args.positional(0));
+    const auto project = given.empty() ? std::filesystem::current_path() : mcpplibs::os::fs::from_utf8(given);
+    const auto began = std::chrono::steady_clock::now();
+    const auto read = mlibs::xdef::contents(project);
+    const std::chrono::duration<double, std::milli> took = std::chrono::steady_clock::now() - began;
+    if (!read) {
+        std::println(std::cerr, "xdef contents: {}", read.error());
+        return 1;
+    }
+    int problems = 0;
+    for (const auto& one : read->exports) {
+        std::println("{}\t{}", one.address, one.data.kind);
+        for (const auto& held : one.held) std::println("  {}\t{}", held.pointer, held.address);
+        if (!one.problem.empty()) {
+            std::println("  ! {}", one.problem);
+            ++problems;
+        }
+    }
+    for (const auto& knob : read->knobs) std::println("knob\t{}\t{}\t{}:{}", knob.name, knob.value, knob.file, knob.line);
+    std::println(std::cerr, "{} exports of {} files, {} knobs, {:.1f} ms", read->exports.size(), read->files.size(), read->knobs.size(), took.count());
+    return problems == 0 ? 0 : 1;
+}
+
 // The namespace given, or the module's (acme.ui → acme::ui).
 std::string namespace_for(const mcpplibs::cmdline::ParsedArgs& args) {
     if (const auto given = args.value("namespace")) return std::string(*given);
@@ -180,6 +206,9 @@ int main(int argc, char** argv) {
                                          .arg(Arg("file").required().help("<name>.<kind>.xdef.ts, or src/film.ts, src/film.ts#teaser"))
                                          .option(Option("write").help("write it beside the module (.json for .ts)"))
                                          .option(root))
+                         .subcommand(App("contents")
+                                         .description("what a project holds that is made in code: each export by its address, what it holds of the others, its knobs")
+                                         .arg(Arg("project").help("the project's directory (default: here)")))
                          .subcommand(App("migrate")
                                          .description("the earlier container's files (.omui.) moved to xdef: renamed, every text naming them rewritten")
                                          .arg(Arg("dir").help("the tree (default: here)"))
@@ -216,13 +245,14 @@ int main(int argc, char** argv) {
     }
     if (const auto answered = app.answer_flags(*parsed)) return *answered;
     if (!parsed->has_subcommand()) {
-        std::println(std::cerr, "xdef: a command: kinds, snapshot, migrate, check, embed or embed-index (xdef --help)");
+        std::println(std::cerr, "xdef: a command: kinds, snapshot, contents, migrate, check, embed or embed-index (xdef --help)");
         return 2;
     }
     const std::string command(parsed->subcommand_name());
     const auto& args = parsed->subcommand()->get();
     if (command == "kinds") return kinds(args);
     if (command == "snapshot") return snapshot(args);
+    if (command == "contents") return contents(args);
     if (command == "migrate") return migrate(args);
     if (command == "embed") return embed(args);
     if (command == "embed-index") return embed_index(args);

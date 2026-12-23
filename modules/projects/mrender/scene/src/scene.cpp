@@ -31,7 +31,7 @@ std::expected<void, Errc> checked(const Instance& instance) noexcept {
 }
 std::expected<void, Errc> checked(const Light& light) noexcept {
     if (light.id == 0) return std::unexpected(Errc::no_id);
-    if (!finite(light.at) || !finite(light.toward) || !finite(light.colour) || !std::isfinite(light.intensity) || !std::isfinite(light.range) || !std::isfinite(light.cone))
+    if (!finite(light.at) || !finite(light.toward) || !finite(light.colour) || !std::isfinite(light.intensity) || !std::isfinite(light.range) || !std::isfinite(light.cone) || !std::isfinite(light.radius))
         return std::unexpected(Errc::not_finite);
     return {};
 }

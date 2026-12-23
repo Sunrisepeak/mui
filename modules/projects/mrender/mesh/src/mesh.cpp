@@ -118,6 +118,8 @@ struct Lamp {
     bool  physical = false;
     float inner_cosine = 2;
     bool  highlight = true;  // `scene::Light::highlight`
+    float radius = 0;        // `scene::Light::radius`
+    Vec2  draw{0, 0};        // a lamp with a size: what its points are turned by this moment
     // What of its light comes `apart` away along `along` (of length 1, from the place toward the lamp): `near` is
     // windowed's 1 − (apart / range)², the passes taking its square as before.
     [[nodiscard]] float physical_share(float apart, Vec3 along) const noexcept {
@@ -364,6 +366,19 @@ struct Raster {
         return static_cast<float>(free) / static_cast<float>(options.occlusion_rays);
     }
 
+    // Whether something is between a place and a lamp: toward its middle, or, of a lamp that is a ball, toward the
+    // point of it that this pixel and this sample draw — one ray either way.
+    bool shaded_from(const Lamp& lamp, Vec3 lifted, Vec3 place, Vec3 along, float apart) noexcept {
+        if (!(lamp.radius > 0)) return hidden_from(lifted, along, apart);
+        const int column = static_cast<int>(at_pixel % static_cast<std::uint64_t>(out.width)), row = static_cast<int>(at_pixel / static_cast<std::uint64_t>(out.width));
+        const auto part = [](float value) { return value - std::floor(value); };
+        // Unlike at the pixels about it, apart by where in the pixel the sample is, turned by the moment.
+        const Vec2 draw{part(unevenly(column, row) + options.jitter.x + 0.5f + lamp.draw.x), part(unevenly(row + 31, column + 17) + options.jitter.y + 0.5f + lamp.draw.y)};
+        const Vec3 to = on_ball(lamp.at, lamp.radius, place, draw) - place;
+        const float far = math::length(to);
+        return far > 0 && hidden_from(lifted, to * (1.0f / far), far);
+    }
+
     // `light`, and what the lamps send a matt surface beside it, each unless something is between.
     Vec3 falling(Vec3 light, Vec3 normal, Vec3 place) noexcept {
         // A ray starts a little off the surface, or it meets the surface it left.
@@ -381,7 +396,7 @@ struct Raster {
             const float facing = math::dot(normal, along);
             if (!(facing > 0)) continue;
             if (lamp.kind == scene::LightKind::spot && -math::dot(along, lamp.toward) < lamp.cone_cosine) continue;
-            if (options.shadows && !casters.empty() && hidden_from(lifted, along, apart)) continue;
+            if (options.shadows && !casters.empty() && shaded_from(lamp, lifted, place, along, apart)) continue;
             const float near = 1.0f - (apart / lamp.range) * (apart / lamp.range);
             light = light + lamp.colour * (lamp.physical ? facing * lamp.physical_share(apart, along) : facing * near * near);
         }
@@ -542,7 +557,7 @@ struct Raster {
             const float facing = math::dot(normal, along), coat_facing = coated > 0 ? math::dot(coat_normal, along) : 0.0f;
             if (!(facing > 0) && !(coat_facing > 0)) continue;
             if (lamp.kind == scene::LightKind::spot && -math::dot(along, lamp.toward) < lamp.cone_cosine) continue;
-            if (options.shadows && !casters.empty() && hidden_from(lifted, along, apart)) continue;
+            if (options.shadows && !casters.empty() && shaded_from(lamp, lifted, place, along, apart)) continue;
             const float near = 1.0f - (apart / lamp.range) * (apart / lamp.range);
             const Vec3 arriving = lamp.colour * (lamp.physical ? lamp.physical_share(apart, along) : near * near);
             if (facing > 0) sent = sent + math::scaled(highlight(lamp, along, facing), arriving);
@@ -1006,6 +1021,26 @@ Placing Placing::made(Vec2 offset, float turn, Vec2 scale, std::uint8_t set) noe
     return {{cosine * scale.x, sine * scale.y, offset.x}, {-sine * scale.x, cosine * scale.y, offset.y}, set};
 }
 
+Vec3 on_ball(Vec3 at, float radius, Vec3 place, Vec2 draw) noexcept {
+    const Vec3 to = at - place;
+    const float apart = math::length(to);
+    if (!(apart > 0)) return at;
+    const Vec3 along = to * (1.0f / apart);
+    const Vec3 aside = math::normalized(math::cross(std::abs(along.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0}, along)), other = math::cross(along, aside);
+    // The square onto the disc, its rings onto the disc's (Shirley and Chiu, 1997).
+    const float one = 2 * draw.x - 1, two = 2 * draw.y - 1;
+    float out = 0, turn = 0;
+    if (one != 0 || two != 0) {
+        if (std::abs(one) > std::abs(two)) out = one, turn = 0.7853981634f * (two / one);
+        else out = two, turn = 1.5707963268f - 0.7853981634f * (one / two);
+    }
+    const float right = out * static_cast<float>(math::det::cos(static_cast<double>(turn))), up = out * static_cast<float>(math::det::sin(static_cast<double>(turn)));
+    // It shines from its surface: the point where the way to that part of the disc comes to the ball.
+    const Vec3 way = math::normalized(to + (aside * right + other * up) * radius);
+    const float toward = math::dot(way, to), miss = std::max(0.0f, apart * apart - toward * toward);
+    return place + way * std::max(0.0f, toward - std::sqrt(std::max(0.0f, radius * radius - miss)));
+}
+
 LampShape lamp_shape(const scene::Light& light) noexcept {
     LampShape shape;
     shape.physical = light.falloff == scene::Falloff::physical;
@@ -1341,7 +1376,13 @@ void Pass::draw(const scene::Scene& scene, const scene::Extracted& extracted, co
         if (lamp_count == lamps.size() || index >= scene.lights().size()) break;
         const scene::Light& light = scene.lights()[index];
         const LampShape shape = lamp_shape(light);
-        lamps[lamp_count++] = {light.kind, shape.colour, light.at, math::normalized(light.toward), std::max(light.range, 1e-6f), shape.cone_cosine, shape.physical, shape.inner_cosine, light.highlight};
+        Lamp& lamp = lamps[lamp_count] = {light.kind, shape.colour, light.at, math::normalized(light.toward), std::max(light.range, 1e-6f), shape.cone_cosine, shape.physical, shape.inner_cosine, light.highlight};
+        if (light.radius > 0 && light.kind != scene::LightKind::sun) {
+            const std::uint64_t turned = math::mix64(options.lamp_seed) + 2 * lamp_count;
+            lamp.radius = light.radius;
+            lamp.draw = {static_cast<float>(math::unit24(math::mix64(turned))), static_cast<float>(math::unit24(math::mix64(turned + 1)))};
+        }
+        ++lamp_count;
     }
     // What can cast a shadow: every instance of the scene with a tree, seen by this view or not.
     casters_.clear();

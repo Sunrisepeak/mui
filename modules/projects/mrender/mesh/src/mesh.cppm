@@ -466,6 +466,10 @@ struct Options {
     std::uint32_t occlusion_rays = 0;
     float         occlusion_reach = 4;
     std::uint64_t occlusion_seed = 1;
+    // What the points of a lamp's ball (`scene::Light::radius`) are drawn from, with the pixel and where in it the
+    // sample is taken (`jitter`): one moment's, the same for the frames gathered into one — a shutter's instants —,
+    // which so share the ball out among them.
+    std::uint64_t lamp_seed = 1;
     // What a smooth surface shows of the others: that many rays leave each sample the ways the eye's look is thrown back
     // (spread as the surface is rough), and each brings the light of what it meets there — what that gives off and what
     // the lights send it, taken as matt: a thing seen in a mirror mirrors nothing itself. Through the assets' trees, as
@@ -766,3 +770,11 @@ struct Shown {
 void shown(const Targets& targets, std::vector<Shown>& out);
 
 }  // namespace mrender::mesh
+
+// The module's own (the pass and the tracer share it).
+namespace mrender::mesh {
+// A point of a lamp's ball (`at`, `radius`) as `place` sees it: toward a point of the disc the ball shows — each part
+// as likely as it is large as `draw` (each 0 … 1) goes over its square —, where that way comes to the ball.
+[[nodiscard]] mlibs::math::Vec3 on_ball(mlibs::math::Vec3 at, float radius, mlibs::math::Vec3 place, mlibs::math::Vec2 draw) noexcept;
+}  // namespace mrender::mesh
+

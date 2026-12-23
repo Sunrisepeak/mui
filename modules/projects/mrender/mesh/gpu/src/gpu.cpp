@@ -1148,6 +1148,7 @@ void Pass::record(rhi::CommandList& list, const scene::Scene& scene, const scene
         const float kind = light.kind == scene::LightKind::sun ? 0.0f : light.kind == scene::LightKind::spot ? 2.0f : 1.0f;
         cones[last_.lamps] = light.cone;
         const LampShape shape = lamp_shape(light);
+        last_.lamps_sized += light.radius > 0 && light.kind != scene::LightKind::sun;
         surface.lamps[last_.lamps++] = {of(shape.colour, kind), of(light.at, std::max(light.range, 1e-6f)), of(math::normalized(light.toward), shape.cone_cosine), {-1, 0, 0, 0},
                                         {shape.physical ? 1.0f : 0.0f, shape.inner_cosine, light.highlight ? 0.0f : 1.0f, 0}};
     }

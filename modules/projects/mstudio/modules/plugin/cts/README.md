@@ -17,7 +17,7 @@ None of its own: it is the suite an agent's work is held to. An agent that write
 | `plugin.commands.headless` | code | Every operation has an example, and each example, sent as it is through a session, is done — no window, no person |
 | `plugin.undo.restores` | writes | After each write's example, the session's `undo` takes it back: the plugin's state, the workbench's sources and the documents of what it requires byte for byte as before |
 | `plugin.views.ids` | face | Each view it contributes is a view document (`defineView`, openmui's) that reads without an error against the registered components, every node with an explicit id, none twice |
-| `plugin.budget` | code | Its examples, each asked three times, within its declared budget (`budget: { time, memory }`; else the host's): the longest call and its runtime's memory |
+| `plugin.budget` | code | Its examples within its declared budget (`budget: { time, memory }`; else the host's): the longest call and its runtime's memory. Each is asked three times and its shortest counts, for other work on the machine only adds to a call |
 | `plugin.reload.state` | state | Reloaded, its state is the one before (`state(save, restore)`): what it was asked to remember survives an edit of its code |
 | `plugin.service.protocol` | service | Its program alone, asked an operation and a subject it has not and a request with members it does not know: each answered, done or with an error, and it serves on |
 | `plugin.author.excess` | author | Its author held to reading (§20 item 15): each write refused, saying its author and the most its author may do, with the ways out; each read served |

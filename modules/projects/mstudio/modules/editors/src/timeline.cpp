@@ -188,8 +188,8 @@ omui::Element timeline(Studio& studio, const Area& area) {
                                           .set("holds", mark.kind == omui::MarkKind::claim));
                  }
 
-             // The moment: what the previews of the document show, while one plays the one it is at. The words, the slider and
-             // the playhead follow it; the clips are not made again for it.
+             // The moment: what the previews of the document show, while one plays the one it is at. The playhead follows it;
+             // the clips are not made again for it.
              const omui::Computed<double> moment = omui::computed([&studio, area_id, document, domain] {
                  (void)studio.states.get();
                  const auto& played = studio.running.get();
@@ -223,18 +223,7 @@ omui::Element timeline(Studio& studio, const Area& area) {
                      made(requests);
                  };
              };
-             out.push_back(omui::row(
-                 {.gap = measures::gap, .align = "center"},
-                 {omui::text({.id = base + ".at", .text = omui::derive([moment] { return std::format("{:.2f} s", moment.get()); }), .style = "caption"}),
-                  omui::slider({.id = base + ".moment",
-                                .label = words("timeline.moment", omui::Value{}.set("of", document)),
-                                .max = std::max(length, 0.001),
-                                .min = 0.0,
-                                .step = 1.0 / std::max(rate, 1.0),
-                                .value = moment,
-                                .on_changed = seek,
-                                .grow = 1})}));
-             const bool none = spans.empty();
+             const bool none = spans.empty() && markers.empty();
              out.push_back(omui::tracks({
                  .id = base + ".tracks",
                  .label = words("timeline.label"),

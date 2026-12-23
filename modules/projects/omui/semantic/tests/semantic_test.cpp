@@ -333,6 +333,29 @@ UTest cases{"semantic", [] {
         expect(!sem::Condition::parse(parse_json(R"({"absent":true})").value()).has_value());
     };
 
+    "a settled window is the application's: what a slot set apart shows of those at work keeps no one waiting"_test = [] {
+        Runtime rt(options());
+        const Signal<bool> here(false), done(false);
+        const auto comes = [](Signal<bool> when_true, std::string id) {
+            return when([when_true] { return when_true.get(); }, [id] { return box({.id = id, .height = 20, .animate = {{"enter", Transition::tween(seconds(0.2))}}}); });
+        };
+        rt.mount("people", comes(here, "pointer"));
+        rt.mount("main", comes(done, "toast"));
+        rt.set_slot_presented("people", false);
+        rt.frame({seconds(0), {}});
+        sem::Tree tree(rt);
+        const sem::Condition settled{.query = std::nullopt, .settled = true};
+        here.set(true);
+        rt.frame({seconds(0.05), {}});
+        const auto pointer = tree.node("people/pointer");
+        expect(pointer && pointer->states.has(State::animating)) << "it moves, and says so";
+        expect(tree.check(settled).satisfied) << tree.check(settled).why;
+        done.set(true);
+        rt.frame({seconds(0.05), {}});
+        const auto waited = tree.check(settled);
+        expect(!waited.satisfied && waited.why.contains("main/toast")) << waited.why;
+    };
+
     "the spec's checks over the tree"_test = [] {
         Runtime rt(options());
         rt.mount("main", column({}, {

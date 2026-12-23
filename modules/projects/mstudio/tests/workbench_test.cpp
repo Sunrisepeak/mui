@@ -26,7 +26,7 @@ struct Desk {
         (void)plugins.discover(data / "plugins");
         workbench = std::make_unique<mstudio::Workbench>(*mstudio::load_layout(data / "studio.workbench.xdef.ts"), plugins);
         for (const std::string_view editor : {"outline", "properties", "preview", "source", "timeline", "operations"})
-            workbench->add_editor({.id = std::string(editor), .opens = {"design"}, .plugin = {}});
+            workbench->add_editor({.id = std::string(editor), .opens = {"design"}, .plugin = {}, .follows = editor == "properties"});
         session = std::make_unique<agent::SubjectSession>(std::vector<agent::Subject*>{workbench.get()},
                                                           agent::SessionOptions{.actor = actor, .presence = workbench->governance().presence});
     }
@@ -105,6 +105,13 @@ static UTest cases{"mstudio.workbench", [] {
         expect(bench.ask(R"({"op":"workbench.canvas.expand","card":"cut"})").done && subject("cut") == "timeline");
         expect(bench.ask(R"({"op":"workbench.area.switch","area":"cut","editor":"preview"})").done && subject("cut") == "timeline") << "the same shown by another editor";
         expect(bench.ask(R"({"op":"workbench.area.switch","area":"cut","editor":"preview","of":"bounce"})").done && subject("cut").empty()) << "another thing: the first subject that has it";
+        // An editor that shows what is chosen takes over no place from the one before it; told one, it keeps to it.
+        const auto place = [&] {
+            mstudio::Layout now = bench.workbench->layout();
+            return mstudio::find_area(now, "cut")->of;
+        };
+        expect(place() == "bounce" && bench.ask(R"({"op":"workbench.area.switch","area":"cut","editor":"properties"})").done && place().empty()) << place();
+        expect(bench.ask(R"({"op":"workbench.area.switch","area":"cut","editor":"properties","of":"bounce/objects/ball"})").done && place() == "bounce/objects/ball");
         // What is selected says where: the subject of the one chosen last.
         expect(bench.ask(R"({"op":"select","subject":"workbench","at":["areas/cut"]})").done && bench.workbench->selected_in("person:ana") == "workbench") << bench.workbench->selected_in("person:ana");
     };

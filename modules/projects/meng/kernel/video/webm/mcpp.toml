@@ -24,12 +24,13 @@ agent = { library = "a container reader and writer: a function of the bytes give
 kind = "lib"
 
 [build]
-sources  = ["src/*.cppm", "src/native/*.cpp"]
+sources  = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
 mlibs.utils = { path = "../../../../../base/utils" }
 meng.video         = { path = ".." }
+mlibs.signal       = { path = "../../../../../base/signal" }  # a WAV laid under a film
 mcpplibs.mwrap.libvpx = "1.17.0"
 mcpplibs.mwrap.opus   = "1.6.1"
 

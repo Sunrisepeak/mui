@@ -7,6 +7,9 @@ import :picture;
 
 namespace mrender::film {
 
+// How many lamps a plane is lit by: plane.slang's.
+constexpr std::size_t most_lamps = 64;
+
 class Passes {
 public:
     virtual ~Passes() = default;

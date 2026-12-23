@@ -10,7 +10,7 @@ using parts::mix;
 
 namespace {
 
-constexpr float field_h = 36, button_w = 32, default_w = 148;
+constexpr float field_h = 36, button_w = 32, default_w = 148, narrow_w = 72, side_w = 8, before_gap = 6;
 
 void sign(PaintContext& ctx, Point c, bool plus, Color color) {
     mrender::Path p;
@@ -24,23 +24,38 @@ void sign(PaintContext& ctx, Point c, bool plus, Color color) {
 
 }  // namespace
 
-void NumberInput::mounted() {
-    text_.set_style("label");
-    text_.set_text(shown());
+void NumberInput::write() {
+    text_.set_text(draft_ ? *draft_ : shown());
+    plain_.set_text(draft_ ? *draft_ : shown(false));
+    before_.set_text(props.prefix);
 }
 
-void NumberInput::prop_changed(NumberInputProp) {
-    text_.set_text(draft_ ? *draft_ : shown());
+float NumberInput::before(Services& services) const {
+    return props.prefix.empty() ? 0.0f : std::ceil(before_.measure(services, services.theme().color("text_muted")).width) + before_gap;
+}
+
+void NumberInput::mounted() {
+    for (parts::Label* each : {&text_, &plain_, &before_}) each->set_style("label");
+    write();
+}
+
+void NumberInput::prop_changed(NumberInputProp p) {
+    write();
     if (!attached()) return;
+    if (p == NumberInputProp::buttons) services().restyle(node());
     services().invalidate_layout(node());
     services().invalidate_semantics(node());
 }
 
-std::string NumberInput::shown() const {
+std::string NumberInput::shown(bool unit) const {
     const int digits = static_cast<int>(std::clamp<std::int64_t>(props.digits, 0, 12));
     std::string s = std::format("{:.{}f}", props.value, digits);
+    if (!props.zeros && digits > 0) {
+        s.erase(s.find_last_not_of('0') + 1);
+        if (s.ends_with('.')) s.pop_back();
+    }
     if (s == "-0" || (s.starts_with("-0.") && std::ranges::all_of(s.substr(3), [](char c) { return c == '0'; }))) s.erase(0, 1);
-    return props.suffix.empty() ? s : s + " " + props.suffix;
+    return !unit || props.suffix.empty() ? s : s + " " + props.suffix;
 }
 
 double NumberInput::kept(double v) const noexcept {
@@ -54,13 +69,15 @@ double NumberInput::kept(double v) const noexcept {
 
 void NumberInput::style(const Theme& theme, mlibs::layout::Style& s) const {
     s.min_height = mlibs::layout::pt(theme.scaled(field_h));
-    s.padding = {0, button_w, 0, button_w};
+    const float end = props.buttons ? button_w : side_w;
+    s.padding = {0, end, 0, end};
 }
 
 Size NumberInput::measure(MeasureContext& m, std::optional<float> width, std::optional<float> height, mlibs::layout::Available aw, mlibs::layout::Available) {
     const Size t = text_.measure(m.services, m.services.theme().color("text"));
-    const float w = width.value_or(aw.is_definite() ? std::min(aw.value, default_w - 2 * button_w) : default_w - 2 * button_w);
-    return {std::max(w, std::ceil(t.width) + 16), height.value_or(std::max(m.services.theme().scaled(field_h), std::ceil(t.height)))};
+    const float usual = props.buttons ? default_w - 2 * button_w : narrow_w - 2 * side_w;
+    const float w = width.value_or(aw.is_definite() ? std::min(aw.value, usual) : usual);
+    return {std::max(w, before(m.services) + std::ceil(t.width) + (props.buttons ? 16 : 0)), height.value_or(std::max(m.services.theme().scaled(field_h), std::ceil(t.height)))};
 }
 
 float NumberInput::baseline(MeasureContext& m, Size content) {
@@ -69,8 +86,9 @@ float NumberInput::baseline(MeasureContext& m, Size content) {
     return (content.height - t.height) / 2 + text_.baseline(m.services, c);
 }
 
-Rect NumberInput::minus_box(Size size) const { return {0, 0, button_w, size.height}; }
-Rect NumberInput::plus_box(Size size) const { return {size.width - button_w, 0, button_w, size.height}; }
+// Without the buttons there is nothing to press at the ends: the whole field scrubs.
+Rect NumberInput::minus_box(Size size) const { return props.buttons ? Rect{0, 0, button_w, size.height} : Rect{}; }
+Rect NumberInput::plus_box(Size size) const { return props.buttons ? Rect{size.width - button_w, 0, button_w, size.height} : Rect{}; }
 
 void NumberInput::paint(PaintContext& ctx) const {
     const Theme& th = ctx.theme;
@@ -84,19 +102,28 @@ void NumberInput::paint(PaintContext& ctx) const {
                                mrender::Paint::solid(editing ? th.color("accent") : th.color("border")), mrender::PixelAlign::device);
     const double lo = std::min(props.min, props.max), hi = std::max(props.min, props.max);
     for (const bool plus : {false, true}) {
+        if (!props.buttons) break;
         const Rect b = plus ? plus_box(ctx.size) : minus_box(ctx.size);
         const bool at_end = plus ? props.value >= hi : props.value <= lo;
         if (!off && !at_end && hover_ == (plus ? 1 : -1))
             ctx.list.fill_round_rect({b.x + 3, b.y + 3, b.width - 6, b.height - 6}, CornerRadii::all(6), mrender::Paint::solid(th.color("surface_variant")));
         sign(ctx, b.center(), plus, at_end ? th.color("text_disabled") : th.color("text_muted"));
     }
-    const Color c = draft_ ? th.color("text") : th.color("text");
-    const Size t = text_.measure(ctx.services, c);
-    const Point at{ctx.content.x + (ctx.content.width - t.width) / 2, ctx.content.y + (ctx.content.height - t.height) / 2};
-    text_.paint(ctx, at, c);
+    const Color c = th.color("text");
+    // Its name at the left, the number after it (in the middle where it has no name), its unit where there is room.
+    const float name = before(ctx.services), room = ctx.content.width - name;
+    const bool whole = text_.measure(ctx.services, c).width <= room + 0.5f;
+    parts::Label& number = whole ? text_ : plain_;
+    const Size t = number.measure(ctx.services, c);
+    const Point at{ctx.content.x + name + (name > 0 ? 0.0f : std::max(0.0f, (room - t.width) / 2)), ctx.content.y + (ctx.content.height - t.height) / 2};
+    if (name > 0) before_.paint(ctx, {ctx.content.x, at.y}, th.color("text_muted"));
+    const bool cut = t.width > room + 0.5f;
+    if (cut) ctx.list.push_clip({ctx.content.x + name, 0, std::max(0.0f, room), ctx.size.height});
+    number.paint(ctx, at, c);
+    if (cut) ctx.list.pop_clip();
     if (editing && !off) {
         // Typed digits go in at the end: a caret there, and the input method's candidates.
-        const Rect caret{at.x + t.width + 1, at.y + 2, 1.5f, std::max(0.0f, t.height - 4)};
+        const Rect caret{at.x + std::min(t.width, std::max(0.0f, room)) + 1, at.y + 2, 1.5f, std::max(0.0f, t.height - 4)};
         if (draft_) ctx.list.fill_rect(caret, th.color("accent"));
         ctx.services.text_input(ctx.node, caret);
     }
@@ -168,14 +195,14 @@ bool NumberInput::on_event(EventContext& ctx, const InputEvent& e) {
         for (const char c : t->text)
             if ((c >= '0' && c <= '9') || (c == '.' && !d.contains('.')) || (c == '-' && d.empty())) d += c;
         draft_ = std::move(d);
-        text_.set_text(*draft_);
+        write();
         services().invalidate_layout(node());
         return true;
     }
     if (const auto* k = std::get_if<KeyEvent>(&e); k && k->kind == KeyKind::down) {
         if (k->key == Key::backspace && draft_) {
             if (!draft_->empty()) draft_->pop_back();
-            text_.set_text(*draft_);
+            write();
             services().invalidate_layout(node());
             return true;
         }
@@ -185,7 +212,7 @@ bool NumberInput::on_event(EventContext& ctx, const InputEvent& e) {
         }
         if (k->key == Key::escape && draft_) {
             draft_.reset();
-            text_.set_text(shown());
+            write();
             services().invalidate_layout(node());
             return true;
         }
@@ -199,7 +226,7 @@ void NumberInput::commit_draft() {
     double v = props.value;
     const bool read = !d.empty() && d != "-" && d != "." && std::from_chars(d.data(), d.data() + d.size(), v).ec == std::errc{};
     if (read && kept(v) != props.value) (void)services().perform(node(), "set_value", Value{}.set("value", v));
-    text_.set_text(shown());
+    write();
     services().invalidate_layout(node());
 }
 

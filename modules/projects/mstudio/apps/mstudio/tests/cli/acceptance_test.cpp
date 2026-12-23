@@ -152,7 +152,7 @@ struct Desk {
             if (plugin.manifest.name == "hanim.documents" && (what == "deactivated" || what == "disabled")) made = nullptr;
         });
         rule.clock = [this] { return now; };
-        workbench = std::make_unique<mstudio::Workbench>(editors::first_layout("bounce"), plugins);
+        workbench = std::make_unique<mstudio::Workbench>(editors::first_layout({.document = "bounce"}), plugins);
         editors::add_editors(*workbench);
         studio = std::make_unique<editors::Studio>(*workbench, plugins.subjects());
         // hanim's moments in vectors, as `mstudio open` gives them: the preview draws them with the window's renderer.
@@ -233,7 +233,7 @@ static UTest cases{"mstudio.acceptance", [] {
         // The timeline: its moment moves the document's preview.
         expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"timeline","beside":"preview","side":"bottom","id":"tl"})").done);
         desk.headless.settle();
-        expect(desk.headless.runtime().perform(desk.node("timeline.tl.moment"), "set_value", omui::Value{}.set("value", 1.0)));
+        expect(desk.headless.act("timeline.tl.tracks", "seek_to", omui::Value{}.set("time", 1.0)).empty());
         desk.headless.settle();
         bool moved = false;
         for (const mstudio::Area* each : mstudio::areas_of(desk.workbench->layout()))

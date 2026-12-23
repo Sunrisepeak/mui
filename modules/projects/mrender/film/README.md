@@ -46,7 +46,7 @@ Part of the frame's subject ([mrender.frame](../frame)).
 
 ## Against the strongest
 
-Offline renderers (Blender's Cycles, Arnold) gather a shutter by path tracing in minutes a frame; engines (Unreal, Unity) blur by a velocity buffer, which is wrong where things turn or change shape. Here each instant is drawn exactly and they are added, on a CPU reference with the same bytes on every machine and on a device held to it. Behind: no light followed more than once between surfaces, no depth of field but the points' own.
+Offline renderers (Blender's Cycles, Arnold) gather a shutter by path tracing in minutes a frame; engines (Unreal, Unity) blur by a velocity buffer, which is wrong where things turn or change shape. Here each instant is drawn exactly and they are added, on a CPU reference with the same bytes on every machine and on a device held to it. Behind: no light followed more than once between surfaces, no depth of field but the points' own; how open a place is (`mesh::Options::occlusion_rays`) is counted by the reference alone, and a film on a device refuses it.
 
 ```sh
 mcpp test -p mrender.film

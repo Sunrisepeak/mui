@@ -19,21 +19,21 @@
       "open",
       "{dir}/project"
     ],
-    "ready": "{dir}/run/openmui/dev.meng.studio.endpoint.xdef.json"
+    "ready": "{dir}/run/openmui/project.endpoint.xdef.json"
   },
   "wrapper": {
     "name": "editor",
     "args": [
       "agent",
       "call",
-      "dev.meng.studio"
+      "project"
     ],
     "words": true
   },
   "check_args": [
     "agent",
     "call",
-    "dev.meng.studio",
+    "project",
     "{request}"
   ],
   "intro": "An editor's window is open. ./editor sends it a request and prints its answer: ./editor '{\"op\":\"subjects\"}'. A request is one JSON object with its \"op\"; the answer is JSON records, a line each, the last its result.",

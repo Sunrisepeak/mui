@@ -89,7 +89,7 @@ struct Desk {
     agent::cts::Poster poster;
     agent::Subject* domain = &poster;
     // The poster is one picture: its preview names no document ("").
-    mstudio::Workbench workbench{editors::first_layout(""), plugins};
+    mstudio::Workbench workbench{editors::first_layout({}), plugins};
     std::unique_ptr<editors::Studio> studio;
     omui::Headless headless{[] {
         omui::HeadlessOptions options;
@@ -738,8 +738,8 @@ static UTest cases{"mstudio.editors", [] {
         Desk desk;
         expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"timeline","beside":"preview","side":"bottom","id":"tl"})").done);
         desk.headless.settle();
-        expect(desk.bounds("timeline.tl.moment").width > 0 && desk.bounds("timeline.tl.tracks").width > 0);
-        expect(desk.headless.runtime().perform(desk.node("timeline.tl.moment"), "set_value", omui::Value{}.set("value", 1.0)));
+        expect(desk.bounds("timeline.tl.tracks").width > 0);
+        expect(desk.headless.act("timeline.tl.tracks", "seek_to", omui::Value{}.set("time", 1.0)).empty());
         desk.headless.settle();
         const mstudio::Area* shown = nullptr;
         for (const mstudio::Area* each : mstudio::areas_of(desk.workbench.layout()))
@@ -1191,7 +1191,7 @@ static UTest cases{"mstudio.editors", [] {
         (void)mcpplibs::os::fs::write_atomic(project / "art" / "badge.png", std::string_view(reinterpret_cast<const char*>(png->data()), png->size()));
         mstudio::assets::Assets kept(project);
         mstudio::PluginHost plugins;
-        mstudio::Workbench workbench{editors::first_layout(""), plugins};
+        mstudio::Workbench workbench{editors::first_layout({}), plugins};
         editors::add_editors(workbench);
         agent::cts::Poster poster;
         Wall wall;

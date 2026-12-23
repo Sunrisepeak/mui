@@ -1777,6 +1777,15 @@ static UTest cases{"view", [] {
         expect(eq(value(a), std::int64_t{1}));
         rt.frame({std::nullopt, {key(Key::z, Modifiers(Modifier::ctrl) | Modifier::shift)}});
         expect(eq(value(a), at));
+        // … and goes, as any key with nothing focused, to what is mounted: the last with something to take back first.
+        const NodeId over = rt.mount("over", tally("c").prop("undo_scope", Source{Value(true), {}, {}}));
+        expect(eq(exit_of(rt.act(over, "increment")), 0) && eq(value(over), std::int64_t{1}));
+        rt.frame({std::nullopt, {key(Key::z, Modifier::ctrl)}});
+        expect(eq(value(over), std::int64_t{0}) && eq(value(a), at));
+        rt.frame({std::nullopt, {key(Key::z, Modifier::ctrl)}});
+        expect(eq(value(a), std::int64_t{1})) << "nothing left there: the window's";
+        rt.frame({std::nullopt, {key(Key::z, Modifiers(Modifier::ctrl) | Modifier::shift)}});
+        rt.unmount("over");
         // An irreversible action is a barrier: undo across it is refused and changes nothing.
         Invocation yes;
         yes.answer = "yes";

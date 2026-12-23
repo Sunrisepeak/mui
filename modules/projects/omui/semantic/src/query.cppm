@@ -55,7 +55,7 @@ struct Query {
 struct Condition {
     std::optional<Query> query;
     bool                 absent = false;   // wait for no node to match
-    bool                 settled = false;  // and for no node to be animating or removing
+    bool                 settled = false;  // and for no node of the application's to be animating or removing
 
     // {"q": {...}, "absent": bool, "settled": bool}
     [[nodiscard]] static std::expected<Condition, QueryFailure> parse(const Value& v);

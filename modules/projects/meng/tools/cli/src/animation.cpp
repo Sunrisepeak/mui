@@ -41,16 +41,21 @@ struct Drawing {
     std::atomic<bool>                         used = false;  // something was drawn on it
 };
 
+// The size asked for is the size made: the animation is drawn large enough to cover it and what is over, a pixel or so
+// where the shapes differ by that, is left off both sides.
 class AnimationFrames final : public vid::FrameSource {
 public:
-    AnimationFrames(const vid::Description& description, hanim::studio::Studio stage, double width, mlibs::rhi::SharedDevice* device)
-        : frames_(std::move(stage), {.times = times_of(description), .scale = static_cast<float>(description.width / width), .device = device}) {}
+    AnimationFrames(const vid::Description& description, hanim::studio::Studio stage, double width, double height, mlibs::rhi::SharedDevice* device)
+        : width_(description.width), height_(description.height),
+          frames_(std::move(stage), {.times = times_of(description), .scale = static_cast<float>(std::max(description.width / width, description.height / height)), .device = device}) {}
 
     std::expected<mlibs::image::View, std::string> frame(std::int64_t index) override {
         const auto drawn = frames_.frame(static_cast<std::size_t>(std::max<std::int64_t>(index, 0)));
         if (!drawn) return std::unexpected(std::format("frame {}: {}", index, hanim::document::to_text(drawn.error())));
         const mrender::raster::Surface& picture = **drawn;
-        return mlibs::image::View{reinterpret_cast<const std::uint8_t*>(picture.row(0)), picture.width(), picture.height(), picture.width() * 4, mlibs::image::Alpha::premultiplied};
+        const int left = std::max(0, (picture.width() - width_) / 2), top = std::max(0, (picture.height() - height_) / 2);
+        return mlibs::image::View{reinterpret_cast<const std::uint8_t*>(picture.row(top)) + left * 4, std::min(width_, picture.width()), std::min(height_, picture.height()), picture.width() * 4,
+                                  mlibs::image::Alpha::premultiplied};
     }
 
     void begin(std::int64_t index) override { frames_.begin(static_cast<std::size_t>(std::max<std::int64_t>(index, 0))); }
@@ -62,6 +67,7 @@ private:
         for (std::size_t index = 0; index < times.size(); ++index) times[index] = static_cast<double>(index) / rate;
         return times;
     }
+    int width_, height_;
     hanim::studio::Frames frames_;
 };
 
@@ -81,14 +87,19 @@ Source animation_source() {
             .frames = [drawing, failed](const vid::Description& shot, const std::filesystem::path& base, std::int64_t) -> std::expected<std::unique_ptr<vid::FrameSource>, Source::Refused> {
                 auto document = document_of(shot.source, base);
                 if (!document) return std::unexpected(failed(document.error()));
-                if (std::abs(shot.width * document->height - shot.height * document->width) > document->width)
-                    return std::unexpected(failed(std::format("a film of {} x {} is not the animation's shape ({:.0f} x {:.0f})", shot.width, shot.height, document->width, document->height)));
+                if (std::abs(shot.width * document->height - shot.height * document->width) > document->width) {
+                    // The nearest that fits: of the two that keep one of the sides asked for, the one that changes less.
+                    const long tall = std::lround(shot.width * document->height / document->width), wide = std::lround(shot.height * document->width / document->height);
+                    const bool keep_width = std::abs(tall - shot.height) * static_cast<double>(shot.width) <= std::abs(wide - shot.width) * static_cast<double>(shot.height);
+                    return std::unexpected(failed(std::format("a film of {} x {} is not the animation's shape ({:.0f} x {:.0f}): the nearest size that fits is {}x{}", shot.width, shot.height, document->width,
+                                                              document->height, keep_width ? shot.width : wide, keep_width ? tall : shot.height)));
+                }
                 auto studio = hanim::studio::Studio::open(*document);
                 if (!studio) return std::unexpected(failed(hanim::document::to_text(studio.error())));
                 // One not seen through its look is drawn by the CPU, which is as fast.
                 mlibs::rhi::SharedDevice* const device = drawing->device && studio->developed() ? &*drawing->device : nullptr;
                 if (device) drawing->used = true;
-                return std::make_unique<AnimationFrames>(shot, std::move(*studio), document->width, device);
+                return std::make_unique<AnimationFrames>(shot, std::move(*studio), document->width, document->height, device);
             },
             .ahead = true,
             .draw_on = [drawing](std::string_view device) -> std::expected<void, std::string> {

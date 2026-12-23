@@ -19,6 +19,7 @@ namespace mstudio {
   [[nodiscard]] Domain animation(std::function<mlibs::rhi::Device*()> draws_on = {…}, std::function<TimelinePictures(const std::filesystem::path& project)> cuts = {…});
   struct Opening {
     std::filesystem::path directory;
+    std::string name;
     std::vector<Domain> domains;
     std::vector<std::filesystem::path> plugins;
     std::vector<std::string> installed;
@@ -38,6 +39,7 @@ namespace mstudio {
     Project(const Project&) = delete;
     Project& operator=(const Project&) = delete;
     [[nodiscard]] const std::filesystem::path& directory() const noexcept;
+    [[nodiscard]] const std::string& name() const noexcept;
     [[nodiscard]] PluginHost& plugins() noexcept;
     [[nodiscard]] Workbench& workbench() noexcept;
     [[nodiscard]] editors::Studio& studio() noexcept;

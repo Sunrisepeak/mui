@@ -178,6 +178,6 @@ UTest cases{"ui.timeline", [] {
         expect(e.h.save_png(scratch_dir("ui-timeline") / "timeline.png").has_value());
         const std::uint64_t px = e.pixels();
         std::println("    timeline editor {:016x}", px);
-        expect(eq(px, std::uint64_t{0x09bdee45ff535a97}));  // pinned on GCC here; the matrix checks the other compilers
+        expect(eq(px, std::uint64_t{0xc8582838c76ff18d}));  // pinned on GCC here; the matrix checks the other compilers
     };
 }};

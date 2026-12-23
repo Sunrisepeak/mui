@@ -32,6 +32,8 @@ Vec2 inside(const Rect& box, Vec2 grip) { return {box.x + box.width * grip.x, bo
 bool sizeless(const Rect& box) { return box.width == 0 && box.height == 0; }
 // Not shown here: no place at all (a point has one, and no size).
 bool nowhere(const Rect& box) { return !std::isfinite(box.x); }
+// Drawn once, where the pointer is, however many places the act has.
+bool by_the_pointer(const ActPiece& piece) { return piece.draw == "ring" || piece.draw == "words" || !act_icon(piece.draw).empty(); }
 constexpr Rect none_there{std::numeric_limits<float>::quiet_NaN(), 0, 0, 0};
 
 // Where in a box a hand coming from `from` takes hold of it: the nearest place that is well inside it.
@@ -391,7 +393,7 @@ void ActsShown::answer(Stop& stop, double when, double pace, const Manner& manne
     stop.pace = pace, stop.aside = true;
     if (stop.motion.hidden || !stop.seen || manner.level != ActsLevel::full) return;
     stop.motion.hand.clear(), stop.drags = stop.carries = false;
-    std::erase_if(stop.motion.pieces, [](const ActPiece& piece) { return piece.draw == "words" || piece.draw == "ring"; });
+    std::erase_if(stop.motion.pieces, by_the_pointer);
     play(stop);
 }
 
@@ -531,7 +533,7 @@ const ActsSeen& ActsShown::at(double time, const Manner& manner, const MarkPlace
             const ActPiece& piece = stop.motion.pieces[each];
             const bool backwards = stop.reversed && piece.draw != "words";
             const double end = std::min(playing.until + (goes(stop, piece, playing) ? 0 : fades), piece.draw == "words" ? left + fades : std::numeric_limits<double>::infinity());
-            const std::size_t places = piece.draw == "ring" || piece.draw == "words" ? 1 : std::min(stop.boxes.size(), most_places);
+            const std::size_t places = by_the_pointer(piece) ? 1 : std::min(stop.boxes.size(), most_places);
             for (std::size_t box = 0; box < places; ++box) {
                 const double then = time - std::min(most_apart, apart * static_cast<double>(box)) / stop.pace;
                 if (nowhere(stop.boxes[box]) || then >= end) continue;
@@ -543,7 +545,7 @@ const ActsSeen& ActsShown::at(double time, const Manner& manner, const MarkPlace
                 if (then > playing.until) look.opacity *= 1 - (then - playing.until) / fades;
                 if (piece.draw == "words" && then > left) look.opacity *= 1 - (then - left) / fades;
                 Rect drawn = stop.boxes[box];
-                if (piece.draw == "ring" || piece.draw == "words") {
+                if (by_the_pointer(piece)) {
                     drawn = {static_cast<float>(stood.x), static_cast<float>(stood.y), 0, 0};
                 } else if (piece.play.empty() && time < stop.done_with_hand && box == 0) {
                     // Drawn out to where the hand is, or carried by it.

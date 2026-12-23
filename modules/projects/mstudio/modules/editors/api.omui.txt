@@ -114,6 +114,11 @@ namespace mstudio::editors {
     omui::Signal<Told> told = omui::signal(Told{…});
     void tell(Told what);
     void say(std::string why);
+    struct Steps {
+      std::string back, again;
+      bool operator==(const Steps&) const = default;
+    };
+    omui::Signal<Steps> steps = omui::signal(Steps{…});
     omui::Signal<std::string> in_front = omui::signal<std::string>("");
     [[nodiscard]] std::string front() const;
     [[nodiscard]] omui::Element plugin_view(const Area& area);
@@ -143,7 +148,11 @@ namespace mstudio::editors {
   [[nodiscard]] omui::Element activity(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element plugins(Studio& studio, const Area& area);
   [[nodiscard]] omui::Element assets(Studio& studio, const Area& area);
-  [[nodiscard]] Layout first_layout(std::string_view document, std::string_view subject = {…});
+  struct FirstLayout {
+    std::string document, subject, title = "Meng Studio";
+    bool timeline = false, properties = false;
+  };
+  [[nodiscard]] Layout first_layout(const FirstLayout& with);
   [[nodiscard]] omui::Element window(Studio& studio);
   [[nodiscard]] omui::Element window_of(Studio& studio, std::string_view window);
   struct WindowsHost {

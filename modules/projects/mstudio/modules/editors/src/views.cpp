@@ -36,9 +36,9 @@ std::vector<std::pair<std::string, omui::Handler>> points_at(Studio& studio, std
 void add_editors(Workbench& workbench) {
     workbench.add_editor({.id = "outline", .opens = {"structure"}, .plugin = {}});
     workbench.add_editor({.id = "preview", .opens = {"preview"}, .plugin = {}});
-    workbench.add_editor({.id = "properties", .opens = {"properties"}, .plugin = {}});
-    workbench.add_editor({.id = "curves", .opens = {"curves"}, .plugin = {}});
-    workbench.add_editor({.id = "keys", .opens = {"keys"}, .plugin = {}});
+    workbench.add_editor({.id = "properties", .opens = {"properties"}, .plugin = {}, .follows = true});
+    workbench.add_editor({.id = "curves", .opens = {"curves"}, .plugin = {}, .follows = true});
+    workbench.add_editor({.id = "keys", .opens = {"keys"}, .plugin = {}, .follows = true});
     workbench.add_editor({.id = "viewport", .opens = {"world"}, .plugin = {}});
     workbench.add_editor({.id = "timeline", .opens = {"time"}, .plugin = {}});
     workbench.add_editor({.id = "console", .opens = {"log"}, .plugin = {}});

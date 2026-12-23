@@ -959,9 +959,13 @@ WaitState Tree::check(const Condition& c) {
             return {false, c.absent ? "a node still matches the query" : "no node matches the query yet"};
     }
     if (c.settled) {
-        for (const spec::SemanticNode& n : nodes_)
-            if (n.states.has(State::animating) || n.states.has(State::removing))
-                return {false, std::format("'{}' is still {}", n.id, n.states.has(State::removing) ? "being removed" : "animating")};
+        for (const spec::SemanticNode& n : nodes_) {
+            if (!n.states.has(State::animating) && !n.states.has(State::removing)) continue;
+            // What a slot says of those at work is no part of the application: its motion keeps no one waiting, so how
+            // others are shown never changes when an agent goes on (D-437).
+            if (!runtime_.slot_presented(std::string_view(n.id).substr(0, n.id.find('/')))) continue;
+            return {false, std::format("'{}' is still {}", n.id, n.states.has(State::removing) ? "being removed" : "animating")};
+        }
     }
     return {true, {}};
 }

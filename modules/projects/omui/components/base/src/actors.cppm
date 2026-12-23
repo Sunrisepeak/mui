@@ -189,6 +189,7 @@ private:
             Size                        size;
         };
         std::vector<Words>           words;
+        std::vector<std::pair<std::string, parts::Icon>> icons;  // those its pieces draw, by name
     };
     [[nodiscard]] std::string phrase(std::string_view key) const;
     [[nodiscard]] std::string said_of(const AgentPresenceState& now) const;
@@ -213,7 +214,7 @@ private:
     const std::vector<AgentPresenceState>& known() const;
     void paint_still(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, Page& page) const;
     void paint_moving(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const ActsSeen& seen, std::vector<Rect>& taken, Page& page) const;
-    void paint_piece(PaintContext& ctx, const AgentPresenceState& now, const PieceSeen& piece) const;
+    void paint_piece(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const PieceSeen& piece, std::vector<Rect>& taken) const;
     void paint_words(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const PieceSeen& piece, std::vector<Rect>& taken, Page& page) const;
     void paint_card(PaintContext& ctx, const AgentPresenceState& now, std::vector<Rect>& taken, std::size_t others) const;
     // Drawn again at a time when nothing but time asks for it: a pointer that has rested long enough, an operation running.

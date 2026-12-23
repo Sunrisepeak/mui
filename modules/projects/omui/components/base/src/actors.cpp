@@ -1143,7 +1143,7 @@ void AgentPresence::paint_moving(PaintContext& ctx, const AgentPresenceState& no
     shown.frames = std::move(drawn);
 
     for (const PieceSeen& piece : seen.pieces)
-        if (piece.piece->draw != "words") paint_piece(ctx, now, piece);
+        if (piece.piece->draw != "words") paint_piece(ctx, now, shown, piece, taken);
 
     if (seen.pointer && !style.hidden) {
         const Point at = *seen.pointer;
@@ -1277,7 +1277,7 @@ void AgentPresence::paint_words(PaintContext& ctx, const AgentPresenceState& now
 }
 
 // A piece of an act's motion as its recipe has it now.
-void AgentPresence::paint_piece(PaintContext& ctx, const AgentPresenceState& now, const PieceSeen& seen) const {
+void AgentPresence::paint_piece(PaintContext& ctx, const AgentPresenceState& now, Shown& shown, const PieceSeen& seen, std::vector<Rect>& taken) const {
     using enum meng::agent::ActKind;
     const Theme& th = ctx.theme;
     const ActPiece& piece = *seen.piece;
@@ -1295,6 +1295,25 @@ void AgentPresence::paint_piece(PaintContext& ctx, const AgentPresenceState& now
         ctx.part({.role = "act", .id = std::format("{}|{}|{}", now.actor, seen.act, seen.index), .allocation = allocation, .kind = mrender::PartKind::box}, draw);
     };
     const mrender::StrokeStyle line{.width = width, .cap = mrender::LineCap::round, .join = mrender::LineJoin::round, .trim_start = static_cast<float>(seen.look.from), .trim_end = static_cast<float>(seen.look.to)};
+    if (const std::string_view name = act_icon(piece.draw); !name.empty()) {
+        // Over the pointer, away from its name: a disc of their ink, the icon in it.
+        constexpr float radius = 9, side = 12;
+        const Point tip{box.x, box.y};
+        const float beside = tip.x + 15 + radius <= ctx.size.width ? 15.0f : -15.0f;
+        const Point centre{tip.x + beside, std::max(radius, tip.y - 9)};
+        const Rect disc{centre.x - radius, centre.y - radius, 2 * radius, 2 * radius};
+        taken.push_back(disc);
+        auto found = std::ranges::find(shown.icons, name, [](const auto& one) { return std::string_view(one.first); });
+        if (found == shown.icons.end()) found = shown.icons.emplace(shown.icons.end(), std::string(name), parts::Icon{});
+        if (!found->second.set(th, name)) return;
+        drawn(disc, [&] {
+            with_pose(out, seen.look.pose, centre, [&] {
+                out.fill_round_rect(disc, CornerRadii::all(radius), mrender::Paint::solid(ink));
+                found->second.paint(ctx, {centre.x - side / 2, centre.y - side / 2, side, side}, faded(th.color("on_accent", Color::white()), seen.look.opacity));
+            });
+        });
+        return;
+    }
     if (piece.draw == "ring") {
         // Round the place pointed at; one that turns shows its turning by a gap.
         const bool turns = seen.kind == run;
@@ -1312,6 +1331,17 @@ void AgentPresence::paint_piece(PaintContext& ctx, const AgentPresenceState& now
     }
     if (box.width <= 0 && box.height <= 0) return;  // a point: nothing of it to frame
     if (piece.draw == "frame") return drawn(frame, [&] { paint_frame(out, th, style, ink, frame, {.pose = seen.look.pose, .opacity = 1, .from = seen.look.from, .to = seen.look.to}, width); });
+    if (piece.draw == "handles")
+        return drawn(frame, [&] {
+            with_pose(out, seen.look.pose, frame.center(), [&] {
+                constexpr float side = 6;
+                for (const Point at : {Point{frame.x, frame.y}, Point{frame.right(), frame.y}, Point{frame.x, frame.bottom()}, Point{frame.right(), frame.bottom()}}) {
+                    const Rect handle{at.x - side / 2, at.y - side / 2, side, side};
+                    out.fill_round_rect(handle, CornerRadii::all(1), mrender::Paint::solid(faded(th.color("surface"), seen.look.opacity)));
+                    out.stroke_round_rect(handle, CornerRadii::all(1), 1.5f, mrender::Paint::solid(ink));
+                }
+            });
+        });
     if (piece.draw == "corners")
         return drawn(corners_of(box), [&] { with_pose(out, seen.look.pose, box.center(), [&] { parts::agent_corners(out, corners_of(box), ink, arm_of(box), width); }); });
     if (piece.draw == "wash" || piece.draw == "ghost") {

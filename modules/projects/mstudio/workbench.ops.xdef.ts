@@ -40,7 +40,8 @@ export default defineOps({
     {
       name: "workbench.area.switch", effect: "reversible", summary: "Make an area another type of editor, keeping where it is (Blender's editor switch)", result: "json", cost: "frame",
       params: [
-        { name: "area", type: "string" }, { name: "editor", type: "string", doc: "an editor type" }, { name: "of", type: "string", optional: true },
+        { name: "area", type: "string" }, { name: "editor", type: "string", doc: "an editor type" },
+        { name: "of", type: "string", doc: "what it shows (none: what the area showed; of an editor that follows the choice, what is chosen)", optional: true },
         { name: "subject", type: "string", doc: "the designed subject that is in (none: the first here that has it)", optional: true },
       ],
       undo: "the answer's `undo`", examples: [{ op: "workbench.area.switch", area: "preview", editor: "timeline" }],
@@ -119,7 +120,7 @@ export default defineOps({
       params: [{ name: "area", type: "string" }, { name: "x", type: "number", optional: true }, { name: "y", type: "number", optional: true }],
       undo: "the answer's `undo`", examples: [{ op: "workbench.canvas.collapse", area: "preview", x: 0, y: 400 }],
     },
-    { name: "workbench.editors", effect: "read", summary: "The editor types here: built in and contributed by enabled plugins, each with the kinds it opens", result: "json" },
+    { name: "workbench.editors", effect: "read", summary: "The editor types here: built in and contributed by enabled plugins, each with the kinds it opens and whether it shows what is chosen where no place is named (`follows`)", result: "json" },
     {
       name: "workbench.view.get", effect: "read", summary: "Where a participant looks: the area in front of them and their view of the canvas (none: your own)", result: "json",
       params: [{ name: "participant", type: "string", doc: "whose: an actor as openas writes it (none: yours)", optional: true }],

@@ -268,7 +268,7 @@ UTest cases{"omui.ui.timeline.tracks", [] {
                 seen.push_back(std::format("{:016x}", board.pixels()));
             }
         std::println("    tracks {}", seen);
-        expect(seen == std::vector<std::string>{"9e5a17f508ea41e1", "ec8b5256ce0caf20", "59e937e7d9872138", "13916119810c1d48"}) << std::format("{}", seen);
+        expect(seen == std::vector<std::string>{"1afed57e80ff953f", "5b7400cb9e3a6962", "9faa581851e2efd1", "dae39adec126ac39"}) << std::format("{}", seen);
     };
 }};
 

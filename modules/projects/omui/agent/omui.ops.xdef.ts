@@ -192,7 +192,7 @@ export default defineOps({
       params: [
         { name: "q", type: "json", doc: "a query that must match", optional: true },
         { name: "absent", type: "json", doc: "a query that must not match", optional: true },
-        { name: "settled", type: "bool", doc: "no animation or layout pending", optional: true },
+        { name: "settled", type: "bool", doc: "no animation or layout of the application pending; how others at work are shown is not waited for", optional: true },
         { name: "timeout", type: "seconds", optional: true },
       ],
       result: "json",

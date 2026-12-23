@@ -61,6 +61,7 @@ constexpr Rule all_rules[]{
     {"layering", "a member depends only on the layers below it (D-82)"},
     {"modules", "an independent component (mlibs, the kernels) depends on nothing above it (D-55)"},
     {"project-dag", "no project depends on one not below it, nor on a tier above its own, its tests included (D-161, D-231)"},
+    {"member-dag", "no package reaches itself through its dependencies, its tests' and its build's among them: packages in a circle cannot be planned together"},
     {"repo-dag", "every file lands in one repository (system.repos.xdef.ts); a dependency into another repository is one its identity declares, at its layer or below, with no cycle (design 2026-12-17)"},
     {"layout", "a library's directory is its name; a directory with packages lists them in its README (D-80)"},
     {"licenses", "every index package is in tools/lint/licenses.toml; no GPL or AGPL; LGPL only dynamic (D-83)"},
@@ -783,6 +784,7 @@ std::vector<Problem> run_with(const fs::path& root, std::span<const std::string>
             lap(part);
         };
         checked("projects", check_projects(workspace));
+        checked("members", check_members(workspace));
         checked("repositories", check_repos(workspace));
         checked("layout", check_layout(workspace));
         checked("licences", check_licences(workspace));
@@ -1041,6 +1043,9 @@ int self_test(const fs::path& repository, const fs::path& scratch, std::ostream&
         {.rule = "layering", .dependencies = {{"spec", "[dependencies]\ncore = { path = \"../modules/ui/core\" }\n"}}, .also_unexpected = {"project-dag"}},
         {.rule = "modules", .dependencies = {{"modules/gfx/hanim", "[dependencies]\ncore = { path = \"../../ui/core\" }\n"}}},
         {.rule = "project-dag", .dependencies = {{"modules/base/hanim/core", "[dev-dependencies]\nopenlifa.openmui = { path = \"../../../../spec\" }\n"}}},
+        // two packages of one project, each needing the other for its tests
+        {.rule = "member-dag", .dependencies = {{"modules/gfx/hanim", "[dependencies]\nhanim.core = { path = \"../../base/hanim/core\" }\n"},
+                                                {"modules/base/hanim/core", "[dev-dependencies]\nhanim = { path = \"../../../gfx/hanim\" }\n"}}},
         // a project of the foundation whose part above it is reached: allowed by the project's list, refused by the tiers (D-231)
         {.rule = "project-dag", .dependencies = {{"modules/projects/thing", "[dependencies]\ntop = { path = \"top\" }\n"}},
          .also_unexpected = {"agent-surface"},

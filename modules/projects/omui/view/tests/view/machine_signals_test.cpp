@@ -47,7 +47,7 @@ Card card() {
 
 }  // namespace
 
-UTest cases{"omui.hanim machine", [] {
+static UTest cases{"omui.hanim machine", [] {
     "signals drive the inputs; the bound properties follow after each write and advance"_test = [] {
         const Card c = card();
         auto machine = hm::Machine::start(c.description);

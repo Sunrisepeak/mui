@@ -18,7 +18,7 @@ bool near(Point one, Point other, float within = 1e-4f) { return std::abs(one.x 
 
 }  // namespace
 
-UTest cases{"mrender.sprite", [] {
+static UTest cases{"mrender.sprite", [] {
     "a region on its bone: a grid of corners a row at a time, the anchor on the joint, the tip the bone's length along it, two triangles a cell"_test = [] {
         sprite::Mesh mesh;
         const sprite::Bone bone{{100, 50}, 0};

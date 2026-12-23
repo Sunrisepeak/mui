@@ -46,7 +46,7 @@ mstudio.assets = { path = "../assets" }
 
 [feature-deps.films]
 mstudio.assets  = { path = "../assets" }
-"meng.video.webm" = { path = "../../../meng/kernel/video/webm" }
+meng.video.webm = { path = "../../../meng/kernel/video/webm" }
 mlibs.image     = { path = "../../../../base/image" }
 
 [feature-deps.vector]
@@ -74,7 +74,7 @@ mstudio         = { path = "../.." }
 "mstudio.editors" = { path = "../editors" }
 meng.agent      = { path = "../../../magent" }
 openlifa.openas = "0.2.8"
-"sunrisepeak.hanim.studio" = { path = "../../../hanim/apps/hanim" }
+sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
 meng.audio      = { path = "../../../meng/kernel/audio" }  # what a project's code imports from it, and from the next
 meng.video      = { path = "../../../meng/kernel/video" }
 omui.view       = { path = "../../../omui/view" }

@@ -83,7 +83,7 @@
 
 ## 3. 架构与依赖
 
-- **依赖只能向下**（lint `layering`）：`base` ← `gfx`（含 `hanim`：它的核心 `hanim.core` 只依赖标准库和 `mlibs` 的 math、utils、memory、geom；以及 `mrender`）← `content` ← `media` ← `spec` ← `ui`（omui）← `components` ← meng 游戏层（`meng/game`）← 作品。UI 永远不依赖游戏层；`spec/` 只依赖标准库；除 omui 及其上层外，引擎和库都不依赖 UI；`projects/` 中的项目随时可以拆成独立仓库（D-55），所以项目之间也不成环，测试依赖也算（lint `project-dag`：mrender ← `meng/kernel` 的模拟内核 ← hanim ← `meng/kernel` 的媒体内核 ← omui ← `meng/game`）。
+- **依赖只能向下**（lint `layering`）：`base` ← `gfx`（含 `hanim`：它的核心 `hanim.core` 只依赖标准库和 `mlibs` 的 math、utils、memory、geom；以及 `mrender`）← `content` ← `media` ← `spec` ← `ui`（omui）← `components` ← meng 游戏层（`meng/game`）← 作品。UI 永远不依赖游戏层；`spec/` 只依赖标准库；除 omui 及其上层外，引擎和库都不依赖 UI；`projects/` 中的项目随时可以拆成独立仓库（D-55），所以项目之间也不成环，测试依赖也算（lint `project-dag`：mrender ← `meng/kernel` 的模拟内核 ← hanim ← `meng/kernel` 的媒体内核 ← omui ← `meng/game`）。包与包之间同样不成环，测试依赖也算（lint `member-dag`）：需要上层包的测试放在那个上层包里；成环的包只能逐个排计划、逐个编译。
 - **名字表示归属，目录表示分组，层级由 lint 的“路径 → 层”映射表判定**：一个项目的包可以跨层（例如 `mrender` 在 gfx 层，它的 `mrender.text` 在 content 层）。
 - **动画**：组件不写动画（D-93，lint `motion`），只画状态和可选的部件名；变化怎么动由节点的 motion 槽和风格包配方决定，由 hanim 统一求值。UI 框架负责身份、语义、呈现和命中一致性。每个宿主只有一个 hanim Engine。表示与选择策略见[多表示方案](.agents/docs/2026-11-05-hanim-representations-selection-policy-design.md)。画布相机飞行这类导航运动是例外，需在行内写 `MOTION-OK:` 和理由。
 - **界面全平台自绘**（D-140）：窗口和系统集成面（边框、菜单栏、托盘、通知、文件对话框）可选原生或自绘，界面内容一律自绘；webview 只作可选的外部表面组件，不做 Web 前端模式（D-141）。

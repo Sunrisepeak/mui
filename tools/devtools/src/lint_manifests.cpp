@@ -1,5 +1,5 @@
 // The rules over the workspace's manifests (the second group moved from tools/lint/lint.py): toml,
-// members, manifest, layering, modules, determinism's flags, project-dag and layout.
+// members, manifest, layering, modules, determinism's flags, project-dag, member-dag and layout.
 module mlibs.devtools.lint;
 
 import std;
@@ -773,6 +773,40 @@ std::vector<Problem> check_projects(const Workspace& workspace) {
                                     std::format("depends on {} ({}){}: {} is of the {} tier, {} of the {}; dependencies point down only (D-231)", dependency,
                                                 name, what, own->name, tiers[own->tier], other->name, tiers[other->tier])});
         }
+    }
+    return problems;
+}
+
+// member-dag: a package that reaches itself through its dependencies, its tests' and its build's among them. No order
+// builds such packages together, so the build tool plans each member of a selection alone and builds it apart: forty
+// packages' tests took twenty minutes to plan where eleven seconds do (2026-12-23). Each circle is said once, by its
+// shortest way round.
+std::vector<Problem> check_members(const Workspace& workspace) {
+    std::map<std::string, std::vector<Edge>> reaches;
+    for (const auto& member : workspace.members) reaches.emplace(member.path, edges_of(workspace, member));
+    std::vector<Problem> problems;
+    std::set<std::string> said;
+    for (const auto& [start, _] : reaches) {
+        if (said.contains(start)) continue;
+        std::map<std::string, std::pair<std::string, const Edge*>> through;  // a package reached: from which, by which edge
+        std::deque<std::string> open{start};
+        while (!open.empty() && !through.contains(start)) {
+            const std::string at = std::move(open.front());
+            open.pop_front();
+            for (const auto& edge : reaches.at(at))
+                if (reaches.contains(edge.dependency) && through.try_emplace(edge.dependency, at, &edge).second) open.push_back(edge.dependency);
+        }
+        if (!through.contains(start)) continue;
+        std::string way;
+        std::string at = start;
+        do {
+            const auto& [before, edge] = through.at(at);
+            way = std::format(" → {}{}", at, edge->what) + way;
+            said.insert(at);
+            at = before;
+        } while (at != start);
+        problems.push_back({"member-dag", start,
+                            std::format("reaches itself: {}{}. A test that needs a package above its own stands with that package", start, way)});
     }
     return problems;
 }

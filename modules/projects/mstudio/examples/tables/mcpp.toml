@@ -38,7 +38,7 @@ mcpplibs.os     = "0.4.22"
 
 [dev-dependencies]
 mcpplibs.mtest  = "0.11.7"
-"meng.agent.cts" = { path = "../../../magent/modules/cts" }  # the subject's contract, and its design's
+meng.agent.cts = { path = "../../../magent/modules/cts" }  # the subject's contract, and its design's
 mlibs.cts       = { path = "../../../../base/cts" }
 mstudio         = { path = "../.." }
 "mstudio.project" = { path = "../../modules/project" }  # the tables in the workbench's window

@@ -8,7 +8,7 @@ import omui.devtools.check;
 
 using namespace mcpplibs::mtest;
 
-UTest render_cases{"devtools.check.render", [] {
+static UTest render_cases{"devtools.check.render", [] {
     "a template's {{name}} replaced; other braces kept; a name without a value said"_test = [] {
         namespace check = omui::devtools::check;
         const std::map<std::string, std::string> values{{"project.name", "demo"}, {"self.version", "0.1.0"}};
@@ -19,7 +19,7 @@ UTest render_cases{"devtools.check.render", [] {
     };
 }};
 
-UTest shader_cases{"devtools.check.shaders", [] {
+static UTest shader_cases{"devtools.check.shaders", [] {
     "a shader partition's WGSL and ESSL entries, with each ESSL entry's stage, in the page's script"_test = [] {
         namespace check = omui::devtools::check;
         const auto scratch = std::filesystem::temp_directory_path() / "omui-devtools-shaders-test";

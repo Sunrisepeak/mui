@@ -160,9 +160,9 @@ std::expected<Document, std::string> Files::read(std::string_view text, std::str
 
 std::expected<Document, std::string> Files::open(std::string_view stem) const {
     const std::string file = std::string(stem) + std::string(suffix);
-    auto text = os::fs::read(path(file));
+    const auto text = disk_texts().text(path(file));
     if (!text) return std::unexpected(std::format("no {} `{}` here (ask `tree`)", name, stem));
-    return read(*text, file);
+    return read(text->text, file);
 }
 
 Folder Files::folder() const {

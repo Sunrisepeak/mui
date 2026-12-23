@@ -206,6 +206,7 @@ namespace meng::agent::documents {
     Writes& operator=(const Writes&) = delete;
     void write(const std::filesystem::path& file, std::optional<std::string> text);
     [[nodiscard]] std::optional<std::string> read(const std::filesystem::path& file) const;
+    [[nodiscard]] std::optional<std::uint64_t> hash(const std::filesystem::path& file) const;
     [[nodiscard]] std::map<std::filesystem::path, std::optional<std::string>> pending(const std::filesystem::path& directory) const;
     struct Waiting {
       std::size_t files = 0;
@@ -216,7 +217,18 @@ namespace meng::agent::documents {
     std::expected<void, std::string> settle(const std::filesystem::path& directory);
     struct State;
   };
+  struct DiskText {
+    std::string text;
+    std::uint64_t hash = 0;
+  };
+  class DiskTexts {
+    explicit DiskTexts(std::size_t most = 64 * 1024 * 1024) : most_(most);
+    [[nodiscard]] std::shared_ptr<const DiskText> text(const std::filesystem::path& file);
+    [[nodiscard]] std::uint64_t reads() const;
+  };
+  [[nodiscard]] DiskTexts& disk_texts();
   [[nodiscard]] std::expected<std::string, std::string> read_through(const Writes* writes, const std::filesystem::path& file);
+  [[nodiscard]] std::optional<std::uint64_t> hash_through(const Writes* writes, const std::filesystem::path& file);
   std::expected<void, std::string> write_through(Writes* writes, const std::filesystem::path& file, std::string_view text);
   struct Folder {
     std::filesystem::path directory;

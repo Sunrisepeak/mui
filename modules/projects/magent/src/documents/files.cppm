@@ -43,6 +43,7 @@ public:
     void write(const std::filesystem::path& file, std::optional<std::string> text);
     // The file's text as the latest write gives it, or as it is on disk.
     [[nodiscard]] std::optional<std::string> read(const std::filesystem::path& file) const;
+    [[nodiscard]] std::optional<std::uint64_t> hash(const std::filesystem::path& file) const;  // of that text
     // What waits to be written in `directory` or below it, by file (none: to be taken away).
     [[nodiscard]] std::map<std::filesystem::path, std::optional<std::string>> pending(const std::filesystem::path& directory) const;
     // How many files' latest texts are not on disk yet, and why the last write of one failed ("" none did).
@@ -65,8 +66,41 @@ private:
     std::jthread writer_;
 };
 
+// A text file as it is on disk, with its hash (`text_hash`).
+struct DiskText {
+    std::string text;
+    std::uint64_t hash = 0;
+};
+// What was read of files, kept while they stay as they were: a window looks at its project's files several times a second,
+// and each look reads what has changed alone. A file is read again when its size or its time is another; and always while
+// it was last read within two seconds of being written, when another write could leave both as they are (what the clocks
+// of file systems tell apart). At most `most` bytes of texts are kept.
+class DiskTexts {
+public:
+    explicit DiskTexts(std::size_t most = 64 * 1024 * 1024) : most_(most) {}
+    // None: the file is not there, or does not read.
+    [[nodiscard]] std::shared_ptr<const DiskText> text(const std::filesystem::path& file);
+    // How many times a file was read.
+    [[nodiscard]] std::uint64_t reads() const;
+
+private:
+    struct One {
+        std::uintmax_t size = 0;
+        std::filesystem::file_time_type when;
+        std::shared_ptr<const DiskText> text;
+    };
+    mutable std::mutex mutex_;
+    std::map<std::filesystem::path, One> known_;
+    std::size_t most_, held_ = 0;
+    std::uint64_t reads_ = 0;
+};
+// The program's: what `Folder`, `Writes` and `read_through` read through.
+[[nodiscard]] DiskTexts& disk_texts();
+
 // A file's text as the latest write gives it where writes wait (none given: as it is on disk). Error: why not.
 [[nodiscard]] std::expected<std::string, std::string> read_through(const Writes* writes, const std::filesystem::path& file);
+// The hash of that text (`text_hash`), without a copy of it. None: it does not read.
+[[nodiscard]] std::optional<std::uint64_t> hash_through(const Writes* writes, const std::filesystem::path& file);
 // The text in the file: written behind where writes are given (a failure is theirs to say: `waiting`), else at once;
 // either way whole, a new file beside it renamed over it, its directory made where there is none.
 std::expected<void, std::string> write_through(Writes* writes, const std::filesystem::path& file, std::string_view text);
@@ -131,7 +165,7 @@ private:
     };
     std::map<std::string, One, std::less<>> kept_;
 };
-// "sha256:…" of files, each read again when its size or its time changes.
+// "sha256:…" of files, each read again as `DiskTexts` reads one again; their bytes are not kept.
 class FileHashes {
 public:
     // None: the file is not there, or does not read.
@@ -142,6 +176,7 @@ private:
         std::uintmax_t size = 0;
         std::filesystem::file_time_type when;
         std::string hash;
+        bool sure = false;  // read long enough after it was written
     };
     std::map<std::filesystem::path, One> known_;
 };

@@ -402,4 +402,54 @@ UTest cases{"meng.agent.documents", [] {
         write(file, "abcd");
         expect(hashes.of(file).has_value() && hashes.of(file) != first);
     };
+
+    "a file looked at again and again is read once while it stays; changed, or written a moment ago, it is read again"_test = [] {
+        const auto file = fresh("disk-texts") / "f";
+        documents::DiskTexts texts(1024);
+        const auto look = [&] {
+            const auto text = texts.text(file);
+            return text ? std::optional<std::string>(text->text) : std::nullopt;
+        };
+        // As if written a minute ago, or whenever.
+        const auto written = [&](std::string_view text, std::chrono::seconds ago) {
+            write(file, text);
+            std::filesystem::last_write_time(file, std::filesystem::file_time_type::clock::now() - ago);
+        };
+        expect(!look().has_value() && texts.reads() == 0u);
+        written("abc", std::chrono::seconds(60));
+        for (int again = 0; again < 100; ++again) expect(look() == "abc");
+        expect(eq(texts.reads(), 1u)) << "a hundred looks, one read";
+        expect(texts.text(file)->hash == documents::text_hash("abc"));
+        written("xyz", std::chrono::seconds(30));  // the same size, another time
+        expect(look() == "xyz" && look() == "xyz");
+        expect(eq(texts.reads(), 2u));
+        // Written this moment: a second write may leave its size and its time as they are, so every look reads.
+        write(file, "one");
+        expect(look() == "one");
+        const auto when = std::filesystem::last_write_time(file);
+        write(file, "two");
+        std::filesystem::last_write_time(file, when);
+        expect(look() == "two") << "the same size and the same time, and still seen";
+        // Gone, and there again; one larger than what may be kept is read each time, and is whole.
+        std::filesystem::remove(file);
+        expect(!look().has_value());
+        written(std::string(4096, 'x'), std::chrono::seconds(60));
+        expect(look() == std::string(4096, 'x') && look() == std::string(4096, 'x'));
+    };
+
+    "a folder's hash is its names' and texts', whichever way it is reached: from disk, waiting to be written, or of a version"_test = [] {
+        const auto directory = fresh("folder-hash");
+        documents::Writes writes;
+        documents::Folder folder{.directory = directory, .holds = [](std::string_view name) { return name.ends_with(".txt"); }, .writes = &writes};
+        const std::uint64_t empty = folder.hash();
+        write(directory / "a.txt", "one");
+        const std::uint64_t one = folder.hash();
+        expect(one != empty);
+        expect(folder.put("b.txt", "two").has_value());
+        const std::uint64_t waiting = folder.hash();
+        writes.flush();
+        expect(eq(folder.hash(), waiting)) << "on disk as it was while it waited";
+        documents::Folder version{.directory = {}, .holds = folder.holds, .fixed = std::map<std::string, std::string>{{"a.txt", "one"}, {"b.txt", "two"}}};
+        expect(eq(version.hash(), waiting) && waiting != one);
+    };
 }};

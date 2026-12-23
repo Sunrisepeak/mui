@@ -159,8 +159,8 @@ Project::Project(fs::path directory, std::vector<mlibs::ts::NamedModule> modules
 
 std::uint64_t Project::key_of(const mlibs::ts::Contents& contents) const {
     mlibs::hash::Fnv1a hash;
-    hash.str(text(now_->made.root / "mcpp.toml").value_or(""));
-    for (const auto& file : contents.files) hash.str(text(file).value_or(""));
+    hash.u64(hash_through(writes_.get(), now_->made.root / "mcpp.toml").value_or(0));
+    for (const auto& file : contents.files) hash.u64(hash_through(writes_.get(), file).value_or(0));
     return hash.value() | 1;
 }
 
@@ -171,8 +171,8 @@ std::uint64_t Project::sources_key(const mlibs::ts::Contents& contents) const {
         if (std::error_code other; entry->is_regular_file(other)) files.insert(entry->path());
     for (const auto& [file, text] : unwritten()) files.insert(file);
     mlibs::hash::Fnv1a hash;
-    hash.str(text(directory_ / "mcpp.toml").value_or(""));
-    for (const auto& file : files) hash.str(os::fs::generic_utf8(file)).str(text(file).value_or(""));
+    hash.u64(hash_through(writes_.get(), directory_ / "mcpp.toml").value_or(0));
+    for (const auto& file : files) hash.str(os::fs::generic_utf8(file)).u64(hash_through(writes_.get(), file).value_or(0));
     return hash.value() | 1;
 }
 
@@ -180,8 +180,8 @@ const Project::Now* Project::now() {
     if (directory_.empty()) return nullptr;
     // The manifest, opened again when it changes: a project's entries are its words, and one that did not open is tried
     // then.
-    const std::optional<std::string> manifest = text(directory_ / "mcpp.toml");
-    const std::uint64_t of = manifest ? mlibs::hash::fnv1a(*manifest) | 1 : 0;
+    const std::optional<std::uint64_t> manifest = hash_through(writes_.get(), directory_ / "mcpp.toml");
+    const std::uint64_t of = manifest ? *manifest | 1 : 0;
     if (of != manifest_) {
         manifest_ = of, key_ = 0, failed_ = 0, shut_ = false;
         if (!manifest) {

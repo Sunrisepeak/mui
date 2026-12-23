@@ -52,15 +52,74 @@ std::filesystem::path directory_of(std::filesystem::path given) {
     return out;
 }
 
+namespace {
+
+// A file's size and time (none: it is not there), and whether a text read now is it for sure as long as both stay.
+struct Stamp {
+    std::uintmax_t size = 0;
+    std::filesystem::file_time_type when;
+    bool sure = false;
+};
+std::optional<Stamp> stamp_of(const std::filesystem::path& file) {
+    std::error_code error;
+    Stamp out;
+    out.size = std::filesystem::file_size(file, error);
+    if (error) return std::nullopt;
+    out.when = std::filesystem::last_write_time(file, error);
+    if (error) return std::nullopt;
+    out.sure = std::filesystem::file_time_type::clock::now() - out.when > std::chrono::seconds(2);
+    return out;
+}
+
+}  // namespace
+
+std::shared_ptr<const DiskText> DiskTexts::text(const std::filesystem::path& file) {
+    // The stamp before the text: a write between the two leaves another stamp for the next look.
+    const auto stamp = stamp_of(file);
+    const std::scoped_lock lock(mutex_);
+    const auto found = known_.find(file);
+    if (found != known_.end()) {
+        if (stamp && found->second.size == stamp->size && found->second.when == stamp->when) return found->second.text;
+        held_ -= found->second.text->text.size();
+        known_.erase(found);
+    }
+    if (!stamp) return nullptr;
+    auto read = os::fs::read(file);
+    ++reads_;
+    if (!read) return nullptr;
+    const std::uint64_t hash = text_hash(*read);
+    const auto text = std::make_shared<const DiskText>(DiskText{.text = std::string(std::move(*read)), .hash = hash});
+    if (stamp->sure && text->text.size() == stamp->size && text->text.size() <= most_ / 4) {
+        if (held_ + text->text.size() > most_) known_.clear(), held_ = 0;
+        held_ += text->text.size();
+        known_.emplace(file, One{.size = stamp->size, .when = stamp->when, .text = text});
+    }
+    return text;
+}
+std::uint64_t DiskTexts::reads() const {
+    const std::scoped_lock lock(mutex_);
+    return reads_;
+}
+DiskTexts& disk_texts() {
+    static DiskTexts texts;
+    return texts;
+}
+
 std::expected<std::string, std::string> read_through(const Writes* writes, const std::filesystem::path& file) {
     if (writes) {
         auto text = writes->read(file);
         if (!text) return std::unexpected(std::string("it is not there"));
         return std::move(*text);
     }
-    auto text = os::fs::read(file);
-    if (!text) return std::unexpected(text.error().message());
-    return std::string(std::move(*text));
+    if (const auto text = disk_texts().text(file)) return text->text;
+    const auto read = os::fs::read(file);  // why it does not read
+    return read ? std::expected<std::string, std::string>(std::string(*read)) : std::unexpected(read.error().message());
+}
+
+std::optional<std::uint64_t> hash_through(const Writes* writes, const std::filesystem::path& file) {
+    if (writes) return writes->hash(file);
+    const auto text = disk_texts().text(file);
+    return text ? std::optional(text->hash) : std::nullopt;
 }
 
 std::expected<void, std::string> write_through(Writes* writes, const std::filesystem::path& file, std::string_view text) {
@@ -143,8 +202,17 @@ std::optional<std::string> Writes::read(const std::filesystem::path& given) cons
         const std::scoped_lock lock(state_->mutex);
         if (const auto found = state_->pending.find(file); found != state_->pending.end()) return found->second;
     }
-    auto text = os::fs::read(file);
-    return text ? std::optional<std::string>(std::move(*text)) : std::nullopt;
+    const auto text = disk_texts().text(file);
+    return text ? std::optional<std::string>(text->text) : std::nullopt;
+}
+
+std::optional<std::uint64_t> Writes::hash(const std::filesystem::path& file) const {
+    {
+        const std::scoped_lock lock(state_->mutex);
+        if (const auto found = state_->pending.find(file); found != state_->pending.end()) return found->second ? std::optional(text_hash(*found->second)) : std::nullopt;
+    }
+    const auto text = disk_texts().text(file);
+    return text ? std::optional(text->hash) : std::nullopt;
 }
 
 std::map<std::filesystem::path, std::optional<std::string>> Writes::pending(const std::filesystem::path& directory) const {
@@ -261,7 +329,7 @@ std::map<std::string, std::string> Folder::texts() const {
     std::map<std::string, std::string> out;
     each_file(*this, [&](std::string name, const std::filesystem::path& file, std::optional<std::string>* waiting) {
         if (waiting) out.emplace(std::move(name), std::move(**waiting));
-        else if (auto text = os::fs::read(file)) out.emplace(std::move(name), std::move(*text));
+        else if (const auto text = disk_texts().text(file)) out.emplace(std::move(name), text->text);
     });
     return out;
 }
@@ -276,7 +344,7 @@ std::optional<std::string> Folder::text(std::string_view name) const {
     each_file(*this, [&](const std::string& each, const std::filesystem::path& file, std::optional<std::string>* waiting) {
         if (each != name) return;
         if (waiting) out = std::move(**waiting);
-        else if (auto text = os::fs::read(file)) out = std::move(*text);
+        else if (const auto text = disk_texts().text(file)) out = text->text;
     });
     return out;
 }
@@ -325,24 +393,29 @@ std::expected<std::string, std::string> Folder::apply(const std::map<std::string
 
 std::uint64_t Folder::hash() const {
     if (directory.empty() && !fixed) return 0;
+    std::map<std::string, std::uint64_t> hashes;  // in the names' order, whatever the directories'
+    if (fixed)
+        for (const auto& [name, text] : *fixed) hashes.emplace(name, text_hash(text));
+    else
+        each_file(*this, [&](std::string name, const std::filesystem::path& file, std::optional<std::string>* waiting) {
+            if (waiting) hashes.emplace(std::move(name), text_hash(**waiting));
+            else if (const auto text = disk_texts().text(file)) hashes.emplace(std::move(name), text->hash);
+        });
     mlibs::hash::Fnv1a hash;
-    for (const auto& [name, text] : texts()) hash.str(name).str(text);
+    for (const auto& [name, of] : hashes) hash.str(name).u64(of);
     return hash.value();
 }
 
 // ── a file's hash ──
 
 std::optional<std::string> FileHashes::of(const std::filesystem::path& file) {
-    std::error_code error;
-    const auto size = std::filesystem::file_size(file, error);
-    if (error) return std::nullopt;
-    const auto when = std::filesystem::last_write_time(file, error);
-    if (error) return std::nullopt;
+    const auto stamp = stamp_of(file);
+    if (!stamp) return std::nullopt;
     One& known = known_[file];
-    if (known.hash.empty() || known.size != size || known.when != when) {
+    if (!known.sure || known.size != stamp->size || known.when != stamp->when) {
         const auto bytes = os::fs::read(file);
         if (!bytes) return std::nullopt;
-        known = {.size = size, .when = when, .hash = "sha256:" + mlibs::hash::sha256_hex(*bytes)};
+        known = {.size = stamp->size, .when = stamp->when, .hash = "sha256:" + mlibs::hash::sha256_hex(*bytes), .sure = stamp->sure};
     }
     return known.hash;
 }

@@ -38,7 +38,7 @@ mlibs::text::FontCollection& fonts() {
 
 // The allocations of the frames of 100 moves of a participant's pointer, with `acts` acts of two agents in the journal.
 std::uint64_t moving(std::size_t acts) {
-    Headless h(HeadlessOptions{.level = HeadlessLevel::layout, .size = {480, 260}, .fonts = &fonts()});
+    Headless h(HeadlessOptions{.size = {480, 260}, .fonts = &fonts()});
     h.mount(agent_presence_slot, agent_presence({.id = "presence"}));
     h.mount("main", column({.id = "body", .padding = 24, .gap = 16}, {button({.id = "one", .text = "One"}), button({.id = "two", .text = "Two"})}));
     h.settle();
@@ -68,6 +68,7 @@ static UTest cases{"ui.base.presence_reading", [] {
     "a pointer's move costs no more with ten thousand acts in the journal than with a hundred"_test = [] {
         const std::uint64_t few = moving(100), many = moving(10'000);
         std::println("    allocations over 100 pointer moves: {} with 100 acts, {} with 10000", few, many);
+        expect(few > 0) << "the moves are drawn: who is here is asked";
         expect(many < few + few / 2 + 2'000) << std::format("{} with 100 acts, {} with 10000", few, many);
     };
 }};

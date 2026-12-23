@@ -71,6 +71,7 @@ meng.agent      = { path = "../../../magent" }
 openlifa.openas = "0.2.8"
 sunrisepeak.hanim.studio = { path = "../../../hanim/apps/hanim" }
 omui.view       = { path = "../../../omui/view" }
+mlibs.rhi       = { path = "../../../../gfx/rhi" }  # what its pictures are drawn on where no window draws them
 mlibs.json      = { path = "../../../../base/json" }
 mcpplibs.os     = "0.4.21"
 

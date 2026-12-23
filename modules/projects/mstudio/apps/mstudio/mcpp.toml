@@ -59,6 +59,9 @@ omui.host.headless = { path = "../../../omui/host/headless" }
 omui.view        = { path = "../../../omui/view", features = ["film"] }
 sunrisepeak.hanim = { path = "../../../hanim", features = ["timeline"] }
 mrender.raster   = { path = "../../../mrender/raster" }
+mrender.film     = { path = "../../../mrender/film" }     # what the project's animations are drawn on there (--device)
+mrender.rhi.sdl  = { path = "../../../mrender/rhi/sdl" }
+mlibs.rhi        = { path = "../../../../gfx/rhi" }
 mlibs.image      = { path = "../../../../base/image" }
 mlibs.i18n       = { path = "../../../../content/i18n" }  # and the language its window speaks
 "mlibs.xdef.tool" = { path = "../../../../base/xdef/tool" }  # the project a file is in

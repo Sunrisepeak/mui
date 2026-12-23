@@ -131,6 +131,24 @@ static UTest cases{"mstudio.film", [] {
         expect(off.frames.size() >= 3u) << "the two changes are there without them";
     };
 
+    "the same work gives the same film, to the byte, one whose shutter is open while it is changed too"_test = [] {
+        const Desk desk("same");
+        // Seen through its look: a picture just after a change is one look, a moment later the shutter's many.
+        std::string through(bounce);
+        through.insert(1, R"("look": {"shutter": {"angle": 180}, "rate": 24},)");
+        expect(fatal(mcpplibs::os::fs::write_atomic(desk.project / "bounce.animation.xdef.json", through).has_value()));
+        const auto film = [&] {
+            const Ran ran = desk.film(R"(  { at: 0, as: "person:ana", request: { op: "workbench.area.state", area: "preview", state: { time: 0.5 } } },
+  { at: 0.6, as: "agent:ada", request: { op: "document.set", node: "bounce/objects/ball", property: "fill", value: "#3366ff" } },
+)", {"--size", "640x400", "--fps", "10", "--device", "cpu"});
+            expect(fatal(eq(ran.code, 0))) << ran.said;
+            expect(ran.said.contains("\"drawn_on\":\"cpu\"")) << ran.said;
+            return mcpplibs::os::fs::read(desk.project / "boards" / "shown.webp").value_or("");
+        };
+        const std::string once = film();
+        expect(once.size() > 1000u && film() == once) << once.size();
+    };
+
     "what changed nothing is shown and not done: a look, a question, its answer"_test = [] {
         const Desk desk("told");
         constexpr std::string_view list = R"(  { at: 0, as: "person:ana", request: { op: "select", subject: "document", at: "bounce/objects/ball" } },

@@ -51,7 +51,9 @@ mstudio::ReplayOwner replay_owner(const std::filesystem::path& app, const std::f
 
 }  // namespace
 
-std::vector<Domain> domains() { return {animation(), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts()}; }
+std::vector<Domain> domains(std::function<mlibs::rhi::Device*()> draws_on) {
+    return {animation(std::move(draws_on)), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts()};
+}
 
 std::vector<plugin::cts::Provided> project_plugins() {
     std::vector<plugin::cts::Provided> out;

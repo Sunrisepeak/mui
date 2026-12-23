@@ -65,6 +65,32 @@ std::vector<mstudio::Domain> every_domain() {
 }  // namespace
 
 UTest cases{"mstudio.project", [] {
+    "what changed a moment ago did so on the window's clock, however long this machine took"_test = [] {
+        const auto directory = temp_dir() / "project-clock";
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory);
+        expect(fatal(mcpplibs::os::fs::write_atomic(directory / "moving.animation.xdef.json", R"({"version": 1, "size": [64, 32], "background": "#ffffff", "look": {"shutter": {"angle": 180}, "rate": 30},
+  "objects": [{"id": "disc", "shape": {"circle": 6}, "fill": "#000000", "at": [8, 16]}],
+  "program": {"do": "move_by", "object": "disc", "by": [48, 0], "duration": 0.1, "ease": "linear"}})").has_value()));
+        auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .record = false});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        omui::Headless headless{omui::HeadlessOptions{}};
+        (*opened)->attach(headless.runtime());
+        const auto sharp = [&] {
+            const auto reply = (*opened)->studio().ask(R"({"op":"preview","subject":"document","at":"moving","time":0.04})");
+            expect(fatal(reply.done)) << reply.text;
+            return reply.data.contains(R"("sharp":true)");
+        };
+        (void)headless.step({}, omui::seconds(1));
+        expect(!sharp()) << "nothing has changed";
+        expect((*opened)->studio().ask(R"({"op":"document.set","node":"moving/objects/disc","property":"fill","value":"#202020"})").done);
+        (void)headless.step({}, omui::seconds(1.2));
+        expect(sharp()) << "a fifth of a second after";
+        (void)headless.step({}, omui::seconds(1.4));
+        expect(!sharp()) << "two fifths after, a few milliseconds on this machine";
+        (*opened)->detach(headless.runtime());
+    };
+
     "a window's session is recorded as it goes, and plays again on a copy to the same files"_test = [] {
         const auto begun = [](std::string_view name) {
             const auto directory = temp_dir() / std::string(name);
@@ -96,7 +122,8 @@ UTest cases{"mstudio.project", [] {
             meng::agent::SubjectSession helper(project.studio().subjects(), {.actor = {openas::Kind::agent, "helper", {}}, .facts = books.facts, .changes = books.changes, .claims = books.claims,
                                                                              .clock = books.clock, .acts = books.acts});
             helper.request(R"({"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#aa00ff"})", [](std::string_view) {});
-            helper.request(R"({"op":"tree","subject":"document"})", [](std::string_view) {});  // a reading: no step of it
+            helper.request(R"({"op":"tree","subject":"document"})", [](std::string_view) {});  // a reading of no place: no step of it
+            helper.request(R"({"op":"props","subject":"document","at":"bounce/objects/ball"})", [](std::string_view) {});  // it looks there
             const auto viewed = project.studio().ask(R"({"op":"workbench.settings.set","name":"participants.shown","value":"off"})");
             expect(viewed.done) << viewed.text;  // how the work is shown: no step of it
             expect(project.studio().ask(R"({"op":"undo"})").done);  // nor is its undo
@@ -108,7 +135,8 @@ UTest cases{"mstudio.project", [] {
         expect(fatal(written.has_value())) << (written ? "" : written.error());
         std::vector<std::string> steps;
         for (const meng::agent::Requested& step : written->requests) steps.push_back(std::format("{} {}", openas::short_form(step.by), step.op));
-        expect(steps == std::vector<std::string>{"person:you document.set", "agent:helper document.set"}) << std::format("{}", steps);
+        expect(steps == std::vector<std::string>{"person:you document.set", "agent:helper document.set", "agent:helper props"}) << std::format("{}", steps);
+        expect(written->requests.back().act && written->requests.back().act->kind == meng::agent::ActKind::look) << "told as it was, not asked again";
 
         const auto copy = begun("project-replayed");
         auto again = mstudio::Project::open({.directory = copy, .domains = {mstudio::animation()}, .record = false});

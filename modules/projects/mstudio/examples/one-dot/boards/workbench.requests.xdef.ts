@@ -4,7 +4,7 @@
 // back. Then `home`, the light seen near: ada changes one stretch of the stage's code, the colour of the ball of grains,
 // the picture follows, and she takes that back too. Every line is a request the running workbench takes:
 //
-//   mstudio workbench film boards/workbench.requests.xdef.ts --scale 1.5 --out boards/workbench.webp
+//   mstudio work film boards/workbench.requests.xdef.ts --scale 1.5 --out boards/workbench.webp
 import { defineRequests } from "mstudio/define";
 
 const shot = "src/shots/walk.ts#walk";

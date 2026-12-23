@@ -72,7 +72,7 @@ std::optional<std::vector<audio::Cue>> cues(std::string_view s) {
     return v;
 }
 
-nlohmann::ordered_json problems_json(std::span<const audio::Problem> problems) {
+nlohmann::ordered_json problems_json(std::span<const mlibs::json::Problem> problems) {
     nlohmann::ordered_json a = nlohmann::ordered_json::array();
     for (const auto& p : problems) a.push_back({{"file", p.file}, {"line", p.line}, {"column", p.column}, {"at", p.at}, {"message", p.message}, {"hint", p.hint}, {"text", p.text()}});
     return a;

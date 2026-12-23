@@ -39,6 +39,7 @@ mrender.asset    = { path = "../../asset" }
 mlibs.geom       = { path = "../../../../base/geom" }
 mlibs.math       = { path = "../../../../base/math" }
 mrender.particle.gpu = { path = "../../particle/gpu", features = ["cts"] }  # its suite (feature cts)
+mrender.film = { path = "../../film", features = ["cts"] }                  # … and the film's
 mrender.graph = { path = "../../graph" }
 mlibs.image = { path = "../../../../base/image" }
 mcpplibs.os     = "0.4.21"

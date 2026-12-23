@@ -129,7 +129,7 @@ struct Reader {
     std::optional<std::string> text(const toml::node* n, std::string_view what) {
         if (!n) return std::nullopt;
         if (auto s = n->value<std::string>()) return *s;
-        error(n, std::format("{} is a string", what));
+        error(n, std::format("{} is text", what));
         return std::nullopt;
     }
     std::optional<double> number(const toml::node* n, std::string_view what, double lo = -1e6, double hi = 1e6) {
@@ -142,7 +142,7 @@ struct Reader {
             return std::nullopt;
         }
         if (!std::isfinite(v) || v < lo || v > hi) {
-            error(n, std::format("{} is a number of {}–{}", what, lo, hi));
+            error(n, std::format("{} is {} … {}, not {}", what, lo, hi, v));
             return std::nullopt;
         }
         return v;
@@ -150,8 +150,12 @@ struct Reader {
     std::optional<std::int32_t> integer(const toml::node* n, std::string_view what, std::int64_t lo, std::int64_t hi) {
         if (!n) return std::nullopt;
         const auto v = n->as_integer();
-        if (!v || v->get() < lo || v->get() > hi) {
-            error(n, std::format("{} is a whole number of {}–{}", what, lo, hi));
+        if (!v) {
+            error(n, std::format("{} is a whole number", what));
+            return std::nullopt;
+        }
+        if (v->get() < lo || v->get() > hi) {
+            error(n, std::format("{} is {} … {}, not {}", what, lo, hi, v->get()));
             return std::nullopt;
         }
         return static_cast<std::int32_t>(v->get());

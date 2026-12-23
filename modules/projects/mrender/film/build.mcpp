@@ -1,0 +1,7 @@
+// The film's own three shaders (shaders/halo.slang, plane.slang, instant.slang) become the partitions
+// mrender.film:halo_shaders, :plane_shaders and :instant_shaders, for the formats this build's target takes.
+import std;
+import mcpp;
+import mlibs.shader.rules;
+
+int main() { return mlibs::shader::rules::shaders({.module = "mrender.film", .ns = "mrender::film::shaders"}) ? 0 : 1; }

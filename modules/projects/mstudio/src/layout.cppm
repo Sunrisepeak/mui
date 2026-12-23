@@ -17,6 +17,7 @@
 export module mstudio:layout;
 
 import std;
+import mlibs.json;
 import :plugin;
 
 export namespace mstudio {
@@ -67,8 +68,8 @@ struct Layout {
 [[nodiscard]] Area* find_area(Layout& layout, std::string_view id);
 
 // A layout from its snapshot (`{"$format":"workbench@1","workbench":{…}}`) or its declaration.
-[[nodiscard]] std::expected<Layout, std::vector<Problem>> read_layout(std::string_view snapshot, std::string_view file);
-[[nodiscard]] std::expected<Layout, std::vector<Problem>> load_layout(const std::filesystem::path& file);
+[[nodiscard]] std::expected<Layout, std::vector<mlibs::json::Problem>> read_layout(std::string_view snapshot, std::string_view file);
+[[nodiscard]] std::expected<Layout, std::vector<mlibs::json::Problem>> load_layout(const std::filesystem::path& file);
 // The layout as its snapshot: what `workbench.layout.get` answers and a file keeps. The same layout, the same bytes.
 [[nodiscard]] std::string write_layout(const Layout& layout);
 
@@ -92,6 +93,6 @@ struct Personal {
 
 // What a layout's editors must be: the editor types known (built in, and contributed by enabled plugins). An area or
 // card of another type is a problem at its place.
-[[nodiscard]] std::vector<Problem> check_editors(const Layout& layout, std::span<const std::string> editors);
+[[nodiscard]] std::vector<mlibs::json::Problem> check_editors(const Layout& layout, std::span<const std::string> editors);
 
 }  // namespace mstudio

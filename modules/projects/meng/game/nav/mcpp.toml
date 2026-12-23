@@ -40,6 +40,7 @@ mlibs.utils = { path = "../../../../base/utils" }
 agent = { sources = ["src/agent/*.cppm", "src/agent/*.cpp"] }
 
 [feature-deps.agent]
+mlibs.simulation = { path = "../../../../base/simulation" }
 meng.agent     = { path = "../../../magent" }
 "meng.agent.control"   = { path = "../../../magent/modules/control" }
 mlibs.json      = { path = "../../../../base/json" }

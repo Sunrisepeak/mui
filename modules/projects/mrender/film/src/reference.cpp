@@ -44,30 +44,29 @@ public:
         scene::extract(scene, world.view, seen_);
         targets_.resize(width_, height_);
         const bool rays = instant.options.shadows || instant.options.reflection_rays > 0 || instant.options.occlusion_rays > 0;
+        trees_.follow(places_.look(world));
         pass_.forget();
         pass_.draw(scene, seen_, world.view, {.meshes = world.meshes, .materials = world.materials, .trees = rays ? trees_.of(world) : std::span<const mlibs::geom::Bvh* const>{}, .textures = world.textures},
                    targets_, instant.options);
-        air(instant);
         ++last_.instants, last_.world = pass_.last();
         return {};
     }
 
     Done points(const Instant& instant) override {
-        last_.points = particle::draw(instant.points, instant.world.view, targets_);
+        last_.points = particle::draw(instant.points, instant.world.view, targets_, instant.moment);
         return {};
     }
 
     void halo(const Halo& halo) override {
         const int left = std::max(0, static_cast<int>(halo.at.x - halo.reach)), right = std::min(width_, static_cast<int>(halo.at.x + halo.reach) + 1);
         const int top = std::max(0, static_cast<int>(halo.at.y - halo.reach)), bottom = std::min(height_, static_cast<int>(halo.at.y + halo.reach) + 1);
-        const float pale = 0.2126f * halo.colour.x + 0.7152f * halo.colour.y + 0.0722f * halo.colour.z;
-        const Vec3 colour = halo.colour * 0.75f + Vec3{pale, pale, pale} * 0.25f;
+        const Vec3 colour = in_air(halo);
         over_rows(top, bottom, [&](int y) {
             Vec3* row = light(y);
             for (int x = left; x < right; ++x) {
                 const float across = static_cast<float>(x) + 0.5f - halo.at.x, down = static_cast<float>(y) + 0.5f - halo.at.y;
                 const float near = 1 - std::sqrt(across * across + down * down) / halo.reach;
-                if (near > 0) row[x] = row[x] + colour * (halo.share * near * near * near * near);
+                if (near > 0) row[x] = row[x] + colour * (near * near * near * near);
             }
         });
     }
@@ -116,30 +115,9 @@ public:
         return {};
     }
 
-    Done develop(const Develop& how) override {
+    Done develop(const Develop& how, mlibs::rhi::Texture) override {
         std::vector<Vec3>& light = kept_ ? sum_ : targets_.light;
-        if (how.vignette > 0)
-            over_rows(0, height_, [&](int y) {
-                for (int x = 0; x < width_; ++x) {
-                    const float across = 2 * (static_cast<float>(x) + 0.5f) / static_cast<float>(width_) - 1, down = 2 * (static_cast<float>(y) + 0.5f) / static_cast<float>(height_) - 1;
-                    const float far = (across * across + down * down) / 2;
-                    Vec3& pixel = light[static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x)];
-                    pixel = pixel * (1 - how.vignette * far * far * (3 - 2 * far));
-                }
-            });
-        if (how.wide && how.bloom.radius > 0) {
-            const std::vector<Vec3> sharp = light;
-            for (const auto& [wide, share] : {std::pair{0.35f, 0.5f}, std::pair{1.0f, 0.32f}, std::pair{2.8f, 0.18f}}) {
-                glow_.gather(sharp, width_, height_, {.threshold = how.bloom.threshold, .radius = how.bloom.radius * wide, .strength = 1});
-                const auto spread = glow_.spread();
-                const float strength = how.bloom.strength * share;
-                if (spread.size() == light.size())
-                    for (std::size_t pixel = 0; pixel < light.size(); ++pixel) light[pixel] = light[pixel] + spread[pixel] * strength;
-            }
-        }
-        mesh::graded(light, how.grade);
-        mesh::grained(light, width_, height_, how.grain, how.frame);
-        last_.bright = glow_.show(light, width_, height_, how.wide ? mesh::Bloom{} : how.bloom, shown_, how.tone).bright;
+        last_.bright = glow_.show(light, width_, height_, how, shown_).bright;
         return {};
     }
 
@@ -155,45 +133,12 @@ public:
 private:
     [[nodiscard]] Vec3* light(int y) noexcept { return targets_.light.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width_); }
 
-    // What is drawn goes into the air as the points do; behind it all, the background, by how much of it a pixel shows.
-    void air(const Instant& instant) {
-        const Air& air = instant.air;
-        if (!air.edges && !(air.fade > 0)) return;
-        const Vec3 flat = instant.options.background;
-        const auto wide = static_cast<std::size_t>(width_);
-        over_rows(0, height_, [&](int row) {
-            for (std::size_t pixel = static_cast<std::size_t>(row) * wide; pixel < (static_cast<std::size_t>(row) + 1) * wide; ++pixel) {
-                const std::size_t x = pixel % wide, y = pixel / wide;
-                Vec3 behind = flat;
-                if (air.edges) {
-                    const float across = 2 * (static_cast<float>(x) + 0.5f) / static_cast<float>(width_) - 1, down = 2 * (static_cast<float>(y) + 0.5f) / static_cast<float>(height_) - 1;
-                    const float far = std::min(1.0f, (across * across + down * down) / 1.5f);
-                    behind = flat + (*air.edges - flat) * (far * (2 - far));
-                }
-                const float covered = 1 - targets_.clear[pixel];
-                if (covered <= 0) {
-                    targets_.light[pixel] = behind;
-                    continue;
-                }
-                float left = 1;
-                if (air.fade > 0) {
-                    float depth = targets_.depth[pixel];
-                    if (depth >= 1)
-                        for (std::size_t below = std::max<std::size_t>(y, 1) - 1; below < std::min(y + 2, static_cast<std::size_t>(height_)); ++below)
-                            for (std::size_t beside = std::max<std::size_t>(x, 1) - 1; beside < std::min(x + 2, wide); ++beside) depth = std::min(depth, targets_.depth[below * wide + beside]);
-                    const float off = air.nearest * air.farthest / (air.farthest - depth * (air.farthest - air.nearest));
-                    if (off > air.clear) left = static_cast<float>(math::det::exp(-(off - air.clear) / air.fade));
-                }
-                targets_.light[pixel] = (targets_.light[pixel] - flat * targets_.clear[pixel]) * left + behind * (1 - covered * left);
-            }
-        });
-    }
-
     int                       width_ = 0, height_ = 0;
     bool                      kept_ = false;  // `sum_` holds the instants before
     scene::Extracted          seen_;
     mesh::Pass                pass_;
     mesh::Targets             targets_;  // the instant's light, and what drew it
+    Places                    places_;
     Trees                     trees_;
     CpuRenderer               renderer_;
     raster::Surface           over_;     // a plane, before it is laid

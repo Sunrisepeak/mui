@@ -28,9 +28,22 @@ kind = "lib"
 sources  = ["src/*.cppm", "src/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
+# The film's conformance suite (src/cts/, module mrender.film.cts; mlibs.cts): what a film on any backend of mlibs.rhi must
+# draw of the same instants, held to the reference. A backend's tests take it (mrender.rhi.sdl's).
+[features]
+cts = { sources = ["src/cts/*.cppm", "src/cts/*.cpp"] }
+
+[feature-deps.cts]
+mlibs.cts = { path = "../../../base/cts" }
+
+[build-dependencies]
+mlibs.shader.rules = { path = "../../../gfx/shader/rules", host-module = true }  # shaders/*.slang → :<name>_shaders
+
 [dependencies]
 mrender.mesh     = { path = "../mesh" }
+"mrender.mesh.gpu" = { path = "../mesh/gpu" }
 mrender.particle = { path = "../particle" }
+"mrender.particle.gpu" = { path = "../particle/gpu" }
 mrender.raster   = { path = "../raster" }
 mrender.scene    = { path = "../scene" }
 mrender.vector   = { path = "../vector" }

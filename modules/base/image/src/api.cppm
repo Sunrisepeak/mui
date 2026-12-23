@@ -51,7 +51,8 @@ void unpremultiply(Image& img);
 [[nodiscard]] Image reduced(const View& pixels, int longest);
 
 struct PngOptions {
-    bool sixteen_bit = false;  // reserved: 8 bits per channel is written
+    // For many pictures one after another (a film's frames): several times sooner written and about a quarter larger.
+    bool fast = false;
 };
 
 [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> encode_png(const View& pixels, PngOptions options = {});

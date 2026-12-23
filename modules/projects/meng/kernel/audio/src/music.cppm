@@ -230,19 +230,19 @@ struct Hits {
     std::vector<Hit> hits;
     std::int32_t     bars = 0;
 };
-[[nodiscard]] std::expected<Hits, std::vector<Problem>> hits(const Pattern& pattern, const Music& music);
+[[nodiscard]] std::expected<Hits, std::vector<mlibs::json::Problem>> hits(const Pattern& pattern, const Music& music);
 
 // A piece's JSON — what `music({…})` of "meng/audio" gives, `{"music": {name,
 // tempo, meter, patches, instruments, buses, patterns, sections,
 // arrangement}}` — every problem at once, at its JSON pointer, line and
 // column with the nearest right word (its notes' problems too, at their very
 // token). Named entries are read in name order.
-[[nodiscard]] std::expected<Music, std::vector<Problem>> read_music(std::string_view text, std::string_view file);
+[[nodiscard]] std::expected<Music, std::vector<mlibs::json::Problem>> read_music(std::string_view text, std::string_view file);
 // As JSON that reads back as the same piece, an entry a line.
 [[nodiscard]] std::string write_music(const Music& music);
 // A bus's effects where another file has them (a film's sounds): the list at `list`, what is wrong with it added to
 // `problems` where it is; and one of them as it is written.
-[[nodiscard]] std::vector<EffectSpec> read_effects(const mlibs::json::Document& document, const mlibs::json::Node& list, std::vector<Problem>& problems);
+[[nodiscard]] std::vector<EffectSpec> read_effects(const mlibs::json::Document& document, const mlibs::json::Node& list, std::vector<mlibs::json::Problem>& problems);
 [[nodiscard]] std::string write_effect(const EffectSpec& effect);
 
 // ── Playing ─────────────────────────────────────────────────────────────
@@ -253,7 +253,7 @@ public:
     // mixer's "music") and their effects added to `mixer`, and the sequencer
     // added to it as a source; nothing plays until `start`. A piece that does
     // not hold together answers its problems.
-    [[nodiscard]] static std::expected<std::shared_ptr<Sequencer>, std::vector<Problem>> attach(const Music& music, Mixer& mixer);
+    [[nodiscard]] static std::expected<std::shared_ptr<Sequencer>, std::vector<mlibs::json::Problem>> attach(const Music& music, Mixer& mixer);
     ~Sequencer() override;
     Sequencer(const Sequencer&) = delete;
     Sequencer& operator=(const Sequencer&) = delete;
@@ -294,7 +294,7 @@ struct MusicRender {
 // `seconds` of a piece rendered at once (offline: a tool's WAV, a test's
 // bits), its intensity set by `cues`, the instruments in `solo` alone (all
 // when empty).
-[[nodiscard]] std::expected<MusicRender, std::vector<Problem>> render_music(const Music& music, double seconds, std::span<const Cue> cues = {},
+[[nodiscard]] std::expected<MusicRender, std::vector<mlibs::json::Problem>> render_music(const Music& music, double seconds, std::span<const Cue> cues = {},
                                                                            std::span<const std::string> solo = {}, Options options = {});
 
 }  // namespace meng::audio

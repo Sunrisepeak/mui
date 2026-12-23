@@ -61,7 +61,7 @@ namespace {
 // mistake: said, and the behaviour left out.
 void load_builtin(std::string_view text, std::string_view file) {
     if (const auto loaded = world::load_behaviors(text, file); !loaded)
-        for (const world::BehaviorProblem& problem : loaded.error()) mlibs::log::warn("canvas-kit: {}", problem.text());
+        for (const mlibs::json::Problem& problem : loaded.error()) mlibs::log::warn("canvas-kit: {}", problem.text());
 }
 
 }  // namespace

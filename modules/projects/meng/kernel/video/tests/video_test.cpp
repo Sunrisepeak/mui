@@ -388,6 +388,25 @@ UTest cases{"meng.video", [] {
         expect(eq(opened, std::vector<std::string>{"a.animation.xdef.json 10", "b.animation.xdef.json 30", "c.animation.xdef.json 10"}));
         expect(asked["b.animation.xdef.json"].front() == 20 && asked["b.animation.xdef.json"].back() == 29) << "from its start";
         expect(!film->frame(26).has_value());
+        // One asked in its middle, nothing begun before it; what is refused names the shot, not all it is written with.
+        struct InOrder final : video::FrameSource {
+            imageio::Image image = solid(4, 2, 9, 9, 9);
+            std::int64_t   next = -1;
+            void begin(std::int64_t index) override { next = index; }
+            std::expected<imageio::View, std::string> frame(std::int64_t index) override {
+                if (next >= 0 && index != next) return std::unexpected(std::format("frame {} after {}", index, next));
+                return next = index + 1, imageio::view(image);
+            }
+        };
+        const auto still = video::cut_source(*read, [](const video::Description&) { return std::make_unique<InOrder>(); });
+        expect(still->frame(7).has_value());
+        const auto back = still->frame(5);
+        expect(fatal(!back.has_value()));
+        expect(eq(back.error(), std::string("shot 1, a.animation.xdef.json: frame 5 after 8")));
+        for (std::int64_t index = 8; index < 26; ++index) {
+            const auto drawn = still->frame(index);
+            expect(fatal(drawn.has_value())) << (drawn ? "" : drawn.error());
+        }
         const auto wrong = video::read_description(R"({"$format": "video@1", "video": {"from": {"cut": [{"animation": "a", "dissolve": 1}, {"seconds": 1}]}}})", "wrong");
         expect(!wrong && wrong.error().size() == 2);
     };
@@ -454,7 +473,7 @@ UTest cases{"meng.video", [] {
         const auto loud = track_of(R"({"file": "tone.wav", "gain": 4})");
         float most = 0;
         for (const float one : loud) most = std::max(most, std::abs(one));
-        expect(most <= 0.8901f && most > 0.85f) << most;
+        expect(most <= 0.8401f && most > 0.8f) << most;
         expect(std::abs(loud[2 * 24000 + 1] / loud[2 * 24000] - 0.5f) < 1e-3f) << "both sides by the same gain";
         const auto missing = video::read_description(R"({"$format": "video@1", "video": {"seconds": 1, "from": {"card": "sync"}, "audio": {"laid": [{"file": "none.wav"}]}}})", "missing");
         expect(missing && !video::soundtrack(*missing, dir).has_value());

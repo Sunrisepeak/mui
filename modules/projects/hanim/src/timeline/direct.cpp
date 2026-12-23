@@ -3,7 +3,7 @@ module hanim.timeline;
 
 import std;
 import hanim.core;
-import mlibs.json;
+import mlibs.json.reader;
 import mlibs.xdef;
 import mlibs.names;
 
@@ -248,62 +248,50 @@ constexpr std::array<std::string_view, 20> direction_keys{"rate",  "shortest", "
 
 }  // namespace
 
-std::expected<Direction, std::vector<Problem>> read_direction(std::string_view text, std::string_view file) {
+std::expected<Direction, std::vector<mlibs::json::Problem>> read_direction(std::string_view text, std::string_view file) {
     auto doc = mlibs::json::Document::parse(text, std::string(file));
-    if (!doc) {
-        const auto& problem = doc.error();
-        return std::unexpected(std::vector<Problem>{{problem.file, static_cast<int>(problem.line), static_cast<int>(problem.column), problem.message, problem.hint, problem.at}});
-    }
-    std::vector<Problem> problems;
-    const auto said = [&](const Node& node, std::string message, std::string hint = {}) {
-        const auto problem = doc->problem(node, std::move(message), std::move(hint));
-        problems.push_back({problem.file, static_cast<int>(problem.line), static_cast<int>(problem.column), problem.message, problem.hint, problem.at});
-    };
+    if (!doc) return std::unexpected(std::vector<mlibs::json::Problem>{doc.error()});
+    mlibs::json::Reader read(*doc);
     constexpr std::string_view shape = "{ \"$format\": \"direction@1\", \"direction\": { shortest, longest, still, reading, … } }";
     if (const auto wrong = mlibs::xdef::format_problem(doc->root()["$format"].text(), "direction", 1)) {
-        said(doc->root()["$format"] ? doc->root()["$format"] : doc->root(), *wrong, std::string(shape));
-        return std::unexpected(std::move(problems));
+        read.say(doc->root()["$format"] ? doc->root()["$format"] : doc->root(), *wrong, std::string(shape));
+        return std::unexpected(std::move(read.problems));
     }
     for (const auto& [key, value] : doc->root().members())
-        if (key != "direction" && key != "$format") said(value, std::format("a direction file has no key `{}`", key), std::string(shape));
+        if (key != "direction" && key != "$format") read.say(value, std::format("a direction file has no key `{}`", key), std::string(shape));
     const Node rules_node = doc->root()["direction"];
     if (!rules_node.is_object()) {
-        said(rules_node ? rules_node : doc->root(), "a direction file's `direction` is an object of rules", std::string(shape));
-        return std::unexpected(std::move(problems));
+        read.say(rules_node ? rules_node : doc->root(), "a direction file's `direction` is an object of rules", std::string(shape));
+        return std::unexpected(std::move(read.problems));
     }
     for (const auto& [key, value] : rules_node.members())
         if (std::ranges::find(direction_keys, key) == direction_keys.end())
-            said(value, std::format("a direction has no rule `{}`", key), mlibs::names::nearest(key, direction_keys));
+            read.say(value, std::format("a direction has no rule `{}`", key), mlibs::names::nearest(key, direction_keys));
 
     Direction rules;
     if (const Node rate = rules_node["rate"]) {
         if (const auto frames = rate.integer(); frames && *frames > 0) rules.rate = {*frames, 1};
-        else said(rate, "a rate is whole frames a second", "rate: 60");
-        if (!rules.rate.exact()) said(rate, std::format("a frame at {} a second is not a whole number of flicks", rules.rate.num), "24, 25, 30, 48, 50, 60, 120");
+        else read.say(rate, "a rate is whole frames a second", "rate: 60");
+        if (!rules.rate.exact()) read.say(rate, std::format("a frame at {} a second is not a whole number of flicks", rules.rate.num), "24, 25, 30, 48, 50, 60, 120");
     }
-    // A number at least `low` (and below `high` where there is one).
-    const auto number = [&](std::string_view key, double& into, double low, std::optional<double> high, std::string_view what) {
-        const Node node = rules_node[key];
-        if (!node) return;
-        const auto value = node.number();
-        if (!value) return said(node, std::format("`{}` is a number: {}", key, what));
-        if (*value < low || (high && *value > *high))
-            return said(node, std::format("`{}` is {}: {}", key, *value, what), high ? std::format("from {} to {}", low, *high) : std::format("at least {}", low));
-        into = *value;
+    // A number of a range, called by its key and what it is.
+    constexpr double more = std::numeric_limits<double>::infinity();
+    const auto number = [&](std::string_view key, double& into, mlibs::json::Range range, std::string_view what) {
+        if (const auto value = read.number(rules_node[key], std::format("`{}` ({})", key, what), range)) into = *value;
     };
-    number("shortest", rules.shortest, 1.0 / 120, std::nullopt, "seconds a beat with a visible change lasts at the least");
-    number("longest", rules.longest, 1.0 / 120, std::nullopt, "seconds it lasts at the most");
-    number("full", rules.full, 1e-6, 1.0, "the share of the frame changed that lasts the longest");
-    number("still", rules.still, 1.0 / 120, std::nullopt, "seconds a beat with no visible change lasts");
-    number("reading", rules.reading, 1e-6, std::nullopt, "characters read a second");
-    number("glance", rules.glance, 0.0, std::nullopt, "seconds to read any caption at the least");
-    number("near", rules.near, 0.0, 1.0, "the share of the frame below which a change is pushed in on");
-    number("fill", rules.fill, 1e-6, 1.0, "the share of the frame's shorter side a pushed-in change fills");
-    number("deepest", rules.deepest, 1.0, std::nullopt, "how far the camera pushes in at the most");
-    number("stay", rules.stay, 0.0, 1.0, "the share of the shorter side within which the camera stays");
-    number("move", rules.move, 0.0, std::nullopt, "seconds the camera takes to a new place");
+    number("shortest", rules.shortest, {1.0 / 120, more}, "seconds a beat with a visible change lasts at the least");
+    number("longest", rules.longest, {1.0 / 120, more}, "seconds it lasts at the most");
+    number("full", rules.full, {1e-6, 1.0}, "the share of the frame changed that lasts the longest");
+    number("still", rules.still, {1.0 / 120, more}, "seconds a beat with no visible change lasts");
+    number("reading", rules.reading, {1e-6, more}, "characters read a second");
+    number("glance", rules.glance, {0.0, more}, "seconds to read any caption at the least");
+    number("near", rules.near, {0.0, 1.0}, "the share of the frame below which a change is pushed in on");
+    number("fill", rules.fill, {1e-6, 1.0}, "the share of the frame's shorter side a pushed-in change fills");
+    number("deepest", rules.deepest, {1.0, more}, "how far the camera pushes in at the most");
+    number("stay", rules.stay, {0.0, 1.0}, "the share of the shorter side within which the camera stays");
+    number("move", rules.move, {0.0, more}, "seconds the camera takes to a new place");
     if (rules.longest < rules.shortest)
-        said(rules_node["longest"] ? rules_node["longest"] : rules_node, std::format("`longest` ({}) is shorter than `shortest` ({})", rules.longest, rules.shortest));
+        read.say(rules_node["longest"] ? rules_node["longest"] : rules_node, std::format("`longest` ({}) is shorter than `shortest` ({})", rules.longest, rules.shortest));
     for (const auto& [key, into] : {std::pair<std::string_view, std::string*>{"appear", &rules.appear},
                                     {"vanish", &rules.vanish},
                                     {"retext", &rules.retext},
@@ -312,7 +300,7 @@ std::expected<Direction, std::vector<Problem>> read_direction(std::string_view t
         const Node node = rules_node[key];
         if (!node) continue;
         const auto name = node.text();
-        if (!name || name->empty()) said(node, std::format("`{}` is a recipe's registered name", key), "settle_in, fade_out, morph …");
+        if (!name || name->empty()) read.say(node, std::format("`{}` is a recipe's registered name", key), "settle_in, fade_out, morph …");
         else *into = *name;
     }
     for (const auto& [key, into, what] : {std::tuple<std::string_view, std::string*, std::string_view>{"score", &rules.score, "a music file (\"score.ts\")"},
@@ -320,10 +308,10 @@ std::expected<Direction, std::vector<Problem>> read_direction(std::string_view t
         const Node node = rules_node[key];
         if (!node) continue;
         const auto name = node.text();
-        if (!name) said(node, std::format("`{}` is {}", key, what), "");
+        if (!name) read.say(node, std::format("`{}` is {}", key, what), "");
         else *into = *name;
     }
-    if (!problems.empty()) return std::unexpected(std::move(problems));
+    if (!read.problems.empty()) return std::unexpected(std::move(read.problems));
     return rules;
 }
 

@@ -58,8 +58,8 @@ mrender.asset = { path = "../../../mrender/asset" }
 mrender.film  = { path = "../../../mrender/film" }  # a world, its points and the plane over them as light, exposed and developed
 mrender.frame = { path = "../../../mrender/frame" }
 mrender.particle = { path = "../../../mrender/particle" }  # a world's clouds: points of light over its meshes
-# The world drawn on a window's device (Studio::draw_world): the mesh pass's GPU path, on mlibs.rhi's interface alone.
-mrender.mesh.gpu = { path = "../../../mrender/mesh/gpu" }
+# What `document.render` draws a developed document on where the machine has it (`device`).
+mrender.rhi.sdl = { path = "../../../mrender/rhi/sdl" }
 mlibs.rhi        = { path = "../../../../gfx/rhi" }
 mlibs.geom    = { path = "../../../../base/geom" }
 # The hanim command writes frames as SVG (mrender.vector.svg).
@@ -89,7 +89,6 @@ mcpplibs.mtest = "0.11.7"
 meng.agent.cts = { path = "../../../magent/modules/cts" }
 mlibs.json      = { path = "../../../../base/json" }
 mlibs.utils = { path = "../../../../base/utils" }
-mrender.rhi.sdl = { path = "../../../mrender/rhi/sdl" }
 mrender.effect  = { path = "../../../mrender/effect" }  # shutter_blur_test: a moving rectangle's sub-frames added by the shutter's weights
 # rhi_sdl_test: hanim.rhi's suite on SDL_GPU. The owner runs its suite against a backend (D-161);
 # here, because hanim.rhi runs on the Web too and this backend does not.

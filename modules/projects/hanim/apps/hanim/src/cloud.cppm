@@ -76,12 +76,13 @@ public:
     [[nodiscard]] static std::expected<Cloud, std::string> make(const CloudSpec& spec);
     [[nodiscard]] std::expected<void, std::string> send(Flow flow);
 
-    // The points at `time`, the cloud's node standing at `world`: each character's body, and where a node is, by its name.
+    // The points at `time` put into `into`, the cloud's node standing at `world`: each character's body, and where a node is,
+    // by its name.
     struct Around {
         std::function<const Body*(std::string_view node)>                      body;
         std::function<std::optional<mlibs::math::Vec3>(std::string_view node)> place;
     };
-    [[nodiscard]] std::span<const mrender::particle::Particle> points(double time, const mlibs::math::Mat4& world, mlibs::math::Vec3 tint, const Around& around, const Eye& eye);
+    void points(double time, const mlibs::math::Mat4& world, mlibs::math::Vec3 tint, const Around& around, const Eye& eye, std::vector<mrender::particle::Particle>& into);
     // The characters its forms are of.
     [[nodiscard]] const std::set<std::string>& bodies() const noexcept { return bodies_; }
 
@@ -112,7 +113,6 @@ private:
     std::set<std::string>                     bodies_;
     Set                                       now_, next_;
     std::vector<float>                        shade_, shade_next_;
-    std::vector<mrender::particle::Particle>  out_;
 };
 
 }  // namespace hanim::studio

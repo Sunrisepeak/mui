@@ -12,8 +12,8 @@ struct VIn {
 };
 struct VOut {
     float4 clip : SV_Position;
-    float3 place : TEXCOORD0;   // in the world
-    float3 normal : TEXCOORD1;  // in the world, not of length 1
+    centroid float3 place : TEXCOORD0;   // in the world; centroid: of a pixel an outline crosses, a place the triangle has
+    centroid float3 normal : TEXCOORD1;  // in the world, not of length 1
     float4 uv : TEXCOORD2;      // the mesh's place in a picture: by its first set of texture coordinates, and by its second
     float4 tangent : TEXCOORD3; // in the world, not of length 1; w as given
     float4 colour : TEXCOORD4;  // the mesh's own
@@ -133,6 +133,8 @@ struct Surface {
     float4 ball_rule;      // x: a ball whose radius is under an x-th of how far it is takes one ray; y: the rim's places; z: their span; w: how far off a surface a ray starts
     float4 ball_places[8]; // the sixteen places of the square, two a row
     float4 lamp_draw[8];   // xy: what a ball's places are turned by; z: its radius (0: a point)
+    float4 edges;          // the background's light at the picture's edges; w: 1 where it goes from one colour to that
+    float4 of_instants;    // x: how many pictures are added (1: this one alone); y: which this is, mod 16; z: the places each asks of a ball; w: which this is
 };
 [[vk::binding(0, 2)]] Sampler2D shadow_map : register(t0, space2) : register(s0, space2);
 [[vk::binding(1, 2)]] Sampler2D lamp_map : register(t1, space2) : register(s1, space2);
@@ -336,10 +338,21 @@ bool in_shadow(float3 place, float3 normal) {
     return seen < there.z - surface.shadow.z;
 }
 
+// The background's light at a pixel (mrender.mesh's `Options::edges`).
+float3 backdrop(float2 pixel) {
+    if (!(surface.edges.w > 0.5)) return surface.background.rgb;
+    const float2 at = pixel * surface.through.zw * 2 - 1;
+    const float far = min(1.0, dot(at, at) / 1.5);
+    return lerp(surface.background.rgb, surface.edges.rgb, far * (2 - far));
+}
 // The share of a surface's light that comes through the fog (mrender.mesh's `through`).
 float through(float3 toward, float length) {
+    if (surface.fog_shape.z > 0) {
+        if (!(length > surface.fog_shape.z)) return 1;
+        length -= surface.fog_shape.z;
+    }
     const float falloff = surface.fog_shape.y;
-    const float here = surface.fog.w * (falloff > 0 ? exp(clamp(-falloff * (surface.eye.y - surface.fog_shape.x), -60.0, 60.0)) : 1.0);
+    const float here = surface.fog.w * (falloff > 0 ? exp(clamp(-falloff * (surface.eye.y + toward.y * surface.fog_shape.z - surface.fog_shape.x), -60.0, 60.0)) : 1.0);
     const float thins = falloff * toward.y;
     float depth = here * length;
     if (abs(thins * length) >= 1e-5) depth = here * (1.0 - exp(clamp(-thins * length, -60.0, 60.0))) / thins;
@@ -400,6 +413,8 @@ interface IAbout {
     // What a white sheen sends to the eye of it (mrender.mesh's `sheen_about` under a picture; else what falls
     // times the sheen's share of an even light).
     static float3 sheen_about(float3 normal, float3 toward_eye);
+    // What is behind everything along `way`: the surroundings' picture, or `flat` where there is none.
+    static float3 behind(float3 way, float3 flat);
 }
 struct Plain : IAbout {
     static float3 falling(float3 normal) { return surface.ambient.rgb; }
@@ -407,6 +422,7 @@ struct Plain : IAbout {
     static float3 mirrors(float3 normal, float3 toward_eye, float shaded) { return surface.above.w > 0.5 ? mirrored(normal, toward_eye) : float3(0, 0, 0); }
     static float3 mirrors_drawn_out(float3 normal, float3 along, float3 toward_eye, float shaded) { return mirrors(drawn_out_normal(normal, along, toward_eye), toward_eye, shaded); }
     static float3 sheen_about(float3 normal, float3 toward_eye) { return falling(normal) * sheen_share(max(dot(normal, toward_eye), 0.0)); }
+    static float3 behind(float3 way, float3 flat) { return flat; }
 }
 // Hammersley's `which`th of `count` fixed ways: (which + ½) / count, and which's bits turned about (by hand:
 // WebGL2's shading language has no bit reversal).
@@ -430,6 +446,7 @@ float3 blurred_at(float3 way, float rough) {
     return nearer + (further - nearer) * (which - first);
 }
 struct Pictured : IAbout {
+    static float3 behind(float3 way, float3 flat) { return about_at(about.squares[0], square_of(way)); }
     static float3 falling(float3 normal) { return about_at(about.squares[16], square_of(normal)); }
     static float3 takes(float metal) { return base_colour * ((1.0 - metal) * (1.0 - lets_here)); }
     // The picture blurred by the roughness — between the two roughnesses kept about it — times the surface's share
@@ -499,10 +516,7 @@ struct Pictured : IAbout {
         return sum / float(ways);
     }
 }
-float encoded(float linear) {
-    const float held = clamp(linear, 0.0, 1.0);
-    return held <= 0.0031308 ? held * 12.92 : 1.055 * pow(held, 1.0 / 2.4) - 0.055;
-}
+#include "lib/encoded.slang"
 
 // The light of what is whole at size `size` at `uv` (0 … 1 across the frame), between four texels of its square,
 // held inside it (its edges stop): light times how much is drawn, and that.
@@ -857,11 +871,7 @@ float3 coated<A : IAbout>(float3 coat_normal, float3 normal, float3 toward_eye, 
         }
         const float facing = dot(coat_normal, along);
 #ifdef OMUI_RAYS
-        if (facing > 0 && surface.rays_jitter.z > 0.5) {
-            const float3 lifted = leaving(place, normal);
-            const float seen = lamp.colour_kind.w < 0.5 ? (ray_hidden(lifted, along, 3.4e38) ? 0.0 : 1.0) : seen_of(index, lamp.at_range.xyz, lifted, place, normal, along, length(to), true);
-            arriving *= seen, shine.rgb *= seen;
-        }
+        arriving *= lamp_seen[index], shine.rgb *= lamp_seen[index];
 #endif
         if (facing > 0 && lamp.shape.z < 0.5) sent += shine.w > 0 ? of_ball(coat_normal, float3(0, 0, 0), toward_eye, to, lamp.ball.w) * shine.rgb : reflected(coat_normal, toward_eye, along, facing) * arriving;
     }
@@ -870,8 +880,8 @@ float3 coated<A : IAbout>(float3 coat_normal, float3 normal, float3 toward_eye, 
 }
 // Whether the surface is turned away from the eye: by the way round of its triangle's corners, as the reference tells it,
 // whatever its normals say; the other way where its place mirrors it. (Not by the normal against the eye: a pixel at an
-// outline, looked at in four places, is worked out at its middle, which may lie beside the triangle, where a normal that
-// bends faces away already — and what the triangle does cover would be lost with it.)
+// outline is worked out at a place near the triangle's rim, where a normal that bends may face away already — and what
+// the triangle does cover would be lost with it.)
 bool turned_away(bool front) { return front == (surface.own.w > 0.5); }
 struct Lit {
     float3 light;
@@ -994,6 +1004,9 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
     float3 sent = float3(0, 0, 0);
     const bool sheened = any(sheen_here > 0);
     float3 sheen = sheened ? sheen_here * A::sheen_about(normal, normalize(to_eye)) * reaching : float3(0, 0, 0);
+#ifdef OMUI_RAYS
+    const float3 of_others = ask_rays<A>(normal, coat_normal, point.place, toward_eye, matt, !matt && coat_here.x > 0);
+#endif
     const int count = int(surface.eye.w);
     for (int index = 0; index < count; ++index) {
         const Lamp lamp = surface.lamps[index];
@@ -1018,12 +1031,8 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
         const float facing = dot(normal, along);
         if (!(facing > 0)) continue;
 #ifdef OMUI_RAYS
-        if (surface.rays_jitter.z > 0.5) {
-            const float3 lifted = leaving(point.place, normal);
-            const float seen = lamp.colour_kind.w < 0.5 ? (ray_hidden(lifted, along, 3.4e38) ? 0.0 : 1.0) : seen_of(index, lamp.at_range.xyz, lifted, point.place, normal, along, length(to), true);
-            if (!(seen > 0)) continue;
-            arriving *= seen, shine.rgb *= seen;
-        }
+        if (!(lamp_seen[index] > 0)) continue;
+        arriving *= lamp_seen[index], shine.rgb *= lamp_seen[index];
 #endif
         if (matt) light += arriving * facing;
         else if (lamp.shape.z > 0.5) sent += base_colour * ((1.0 - metal_here) * (1.0 - lets_here) * facing) * arriving;
@@ -1034,7 +1043,7 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
     }
     float3 colour = base_colour * (1.0 - lets_here) * light + given_off;
 #ifdef OMUI_RAYS
-    if (!matt) sent += shown_of_others<A>(normal, point.place, toward_eye);
+    if (!matt) sent += of_others;
 #endif
     if (!matt) {
         colour = A::takes(metal_here) * everywhere_in + given_off + sent + (drawn ? A::mirrors_drawn_out(normal, drawn_way, toward_eye, shaded) : A::mirrors(normal, toward_eye, shaded));
@@ -1044,13 +1053,16 @@ Lit lit_at<A : IAbout>(VOut point, bool front) {
     if (surface.own.z > 0.5) colour = base_colour + given_off;
     else {
         const float4 came = transmitted(normal, point.place);
-        colour += came.rgb + surface.background.rgb * came.a;
+        colour += came.rgb + backdrop(point.clip.xy) * came.a;
         lit.clear = came.a;
     }
     if (surface.fog.w > 0) {
         const float apart = length(to_eye);
         const float share = apart > 0 ? through(-to_eye / apart, apart) : 1.0;
-        colour = surface.fog.rgb + (colour - surface.fog.rgb) * share;
+        // What is lost turns into the fog's colour, or into what is behind this pixel: 1 the background, 2 the picture.
+        float3 into = surface.fog_shape.w > 0.5 ? backdrop(point.clip.xy) : surface.fog.rgb;
+        if (surface.fog_shape.w > 1.5 && apart > 0) into = A::behind(-to_eye / apart, into);
+        colour = into + (colour - into) * share;
     }
     lit.light = colour, lit.hides = hides, lit.gone = false;
     return lit;

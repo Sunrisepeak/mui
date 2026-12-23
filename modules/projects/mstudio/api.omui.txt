@@ -93,7 +93,7 @@ namespace mstudio::catalog {
 namespace mstudio {
   inline constexpr std::string_view define_name = "mstudio/define";
   [[nodiscard]] std::string define_module();
-  [[nodiscard]] std::expected<std::string, std::vector<Problem>> declared_snapshot(const std::filesystem::path& file, std::string_view kind);
+  [[nodiscard]] std::expected<std::string, std::vector<mlibs::json::Problem>> declared_snapshot(const std::filesystem::path& file, std::string_view kind);
 }
 == mstudio:host
 namespace mstudio {
@@ -145,8 +145,8 @@ namespace mstudio {
     PluginHost(const PluginHost&) = delete;
     PluginHost& operator=(const PluginHost&) = delete;
     void add_builtin(Manifest manifest, Builtin make);
-    std::vector<Problem> discover(const std::filesystem::path& directory);
-    std::expected<std::string, std::vector<Problem>> discover_plugin(const std::filesystem::path& directory);
+    std::vector<mlibs::json::Problem> discover(const std::filesystem::path& directory);
+    std::expected<std::string, std::vector<mlibs::json::Problem>> discover_plugin(const std::filesystem::path& directory);
     std::expected<void, std::string> enable(std::string_view name);
     std::expected<void, std::string> disable(std::string_view name);
     std::expected<void, std::string> activate(std::string_view name);
@@ -208,8 +208,8 @@ namespace mstudio {
   };
   [[nodiscard]] std::vector<const Area*> areas_of(const Layout& layout);
   [[nodiscard]] Area* find_area(Layout& layout, std::string_view id);
-  [[nodiscard]] std::expected<Layout, std::vector<Problem>> read_layout(std::string_view snapshot, std::string_view file);
-  [[nodiscard]] std::expected<Layout, std::vector<Problem>> load_layout(const std::filesystem::path& file);
+  [[nodiscard]] std::expected<Layout, std::vector<mlibs::json::Problem>> read_layout(std::string_view snapshot, std::string_view file);
+  [[nodiscard]] std::expected<Layout, std::vector<mlibs::json::Problem>> load_layout(const std::filesystem::path& file);
   [[nodiscard]] std::string write_layout(const Layout& layout);
   struct Personal {
     std::optional<std::string> home;
@@ -222,17 +222,14 @@ namespace mstudio {
   [[nodiscard]] Personal personal_of(const Layout& project, const Layout& layout);
   [[nodiscard]] std::string write_personal(const Personal& personal);
   [[nodiscard]] std::expected<Personal, std::string> read_personal(std::string_view text, std::string_view file);
-  [[nodiscard]] std::vector<Problem> check_editors(const Layout& layout, std::span<const std::string> editors);
+  [[nodiscard]] std::vector<mlibs::json::Problem> check_editors(const Layout& layout, std::span<const std::string> editors);
 }
 == mstudio:plugin
+export import mlibs.json;
 namespace mstudio {
   inline constexpr std::string_view workbench_interface = "workbench@1";
   inline constexpr int workbench_major = 1;
-  struct Problem {
-    std::string pointer, text, hint;
-    std::size_t line = 0, column = 0;
-  };
-  [[nodiscard]] std::string to_text(const std::vector<Problem>& problems);
+  [[nodiscard]] std::string to_text(const std::vector<mlibs::json::Problem>& problems);
   enum class Role : std::uint8_t { domain, view, service };
   enum class Tier : std::uint8_t { builtin, script, service };
   [[nodiscard]] std::string_view role_name(Role role) noexcept;
@@ -294,8 +291,8 @@ namespace mstudio {
     std::size_t memory_budget = 0;
     [[nodiscard]] bool has_face() const noexcept;
   };
-  [[nodiscard]] std::expected<Manifest, std::vector<Problem>> read_manifest(std::string_view snapshot, std::string_view file);
-  [[nodiscard]] std::expected<Manifest, std::vector<Problem>> load_manifest(const std::filesystem::path& file);
+  [[nodiscard]] std::expected<Manifest, std::vector<mlibs::json::Problem>> read_manifest(std::string_view snapshot, std::string_view file);
+  [[nodiscard]] std::expected<Manifest, std::vector<mlibs::json::Problem>> load_manifest(const std::filesystem::path& file);
 }
 == mstudio:plugin_catalog
 namespace mstudio::plugin_catalog {
@@ -493,8 +490,8 @@ namespace mstudio {
     std::string address, property, value;
     std::vector<PluginCase> cases;
   };
-  [[nodiscard]] std::expected<PluginCases, std::vector<Problem>> read_cases(std::string_view snapshot, std::string_view file);
-  [[nodiscard]] std::expected<PluginCases, std::vector<Problem>> load_cases(const std::filesystem::path& file);
+  [[nodiscard]] std::expected<PluginCases, std::vector<mlibs::json::Problem>> read_cases(std::string_view snapshot, std::string_view file);
+  [[nodiscard]] std::expected<PluginCases, std::vector<mlibs::json::Problem>> load_cases(const std::filesystem::path& file);
   [[nodiscard]] bool holds(std::string_view data, std::string_view wanted);
 }
 == mstudio:script

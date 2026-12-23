@@ -145,7 +145,6 @@ public:
 
 private:
     void rebuild(const Scene& scene);
-    [[nodiscard]] bool refit();
     std::vector<Id>   ids_;
     std::vector<Box3> boxes_;
     mlibs::geom::Bvh  tree_;

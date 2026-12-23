@@ -5,10 +5,6 @@ import std;
 
 namespace hanim::timeline {
 
-std::string Problem::text() const {
-    return std::format("{}:{}:{}: {}{}{}", file, line, column, at.empty() ? "" : std::format("{}: ", at), message, hint.empty() ? "" : std::format(" ({})", hint));
-}
-
 namespace {
 
 // "123", "1.25" as a whole part and a fraction of `digits` places; nothing when it is not a plain decimal.

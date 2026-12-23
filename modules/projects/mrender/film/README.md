@@ -19,7 +19,7 @@ The least of it is one instant of a world: `film.expose({.world = {.scene = &sce
 
 | Step | What it does | Whose |
 |---|---|---|
-| World | The backdrop, what stands in the world, the air between; shadows and reflections by rays through the meshes' trees, which the film grows and keeps (`World::versions` says which mesh is another) | `mrender.mesh`, `mrender.mesh.gpu` |
+| World | The backdrop, what stands in the world, the air between; shadows and reflections by rays through the meshes' trees, which the film grows, refits to what moved and keeps (`World::versions` says which mesh is another) | `mrender.mesh`, `mrender.mesh.gpu` |
 | Points | Light over the world, hidden by what stands before it | `mrender.particle`, its device path |
 | Halos | A lamp's light in the air about it (`halo_of` places a lamp of the world) | here |
 | Planes | Display lists laid over all, in order, as light: an edge that covers half a pixel mixes light, not the display's numbers. A plane may give off light beside what it shows (`Plane::gives`), and is lit by lamps near it (`Instant::lamps`) | `mrender.vector` draws, the laying is here |
@@ -28,6 +28,7 @@ The least of it is one instant of a world: `film.expose({.world = {.scene = &sce
 
 What is exposed once, whole, is developed as it is: a game's frame pays for no adding.
 
+- **A shutter's instants share the work**: the places of a lamp's ball and the ways of a reflection are shared out among them (`mesh::Options::instants`), and the points are known at three moments of the whole shutter, not at each instant (`Instant::moment`): together they are as soft as one picture looked at closely.
 - **Where the instants fall is not here**: how many looks a shutter takes, and what moved between two of them, is the producer's (hanim's `exposures`).
 - **A frame of layers is not this**: an interface's layers are composed in the display's numbers by [mrender.frame](../frame), which every window links; this takes the 3D passes and their shaders.
 - **Lights without rays**: `Settings::rays` false has a light kept from a surface by what the light sees (maps), for a frame in a few milliseconds and for a device whose shaders read no buffers (WebGL2).

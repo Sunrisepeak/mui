@@ -58,8 +58,7 @@ std::expected<Body::Push, std::string> Body::push_of(const meng::agent::Request&
 }
 
 std::string Body::status() const {
-    return std::format("{{\"frame\":{},\"hash\":\"{:016x}\",\"earliest\":{},\"latest\":{}}}", timeline_.frame(), hash_of(timeline_.state()), timeline_.earliest(),
-                       timeline_.latest());
+    return meng::agent::frames_status(timeline_.frame(), timeline_.earliest(), timeline_.latest(), std::format("\"hash\":\"{:016x}\"", hash_of(timeline_.state())));
 }
 
 std::string Body::observed(const SoftBody& body, std::int64_t frame, std::optional<std::int64_t> budget) const {
@@ -81,12 +80,6 @@ std::string Body::observed(const SoftBody& body, std::int64_t frame, std::option
 
 void Body::operate(std::string_view operation, const meng::agent::Request& request, meng::agent::Answer& answer) {
     const auto invalid = [&](std::string_view why) { answer.fail(openas::error_code::invalid_argument, why); };
-    const auto steps_of = [&]() -> std::optional<std::int64_t> {
-        const std::int64_t steps = request["steps"].integer().value_or(1);
-        if (steps < 1 || steps > options_.most_steps) return std::nullopt;
-        return steps;
-    };
-    const std::string no_steps = std::format("`steps` is 1 … {}", options_.most_steps);
     const SoftBody& body = timeline_.state();
 
     if (operation == "body.observe") {
@@ -111,24 +104,15 @@ void Body::operate(std::string_view operation, const meng::agent::Request& reque
         return answer.data(std::format("{{\"effective\":{},\"frame\":{},\"held\":{{\"force\":[{},{}],\"walk\":{}}}}}", timeline_.frame() + 1, timeline_.frame(),
                                        held_.force_x, held_.force_y, held_.walk));
     }
-    if (operation == "body.step") {
-        const auto steps = steps_of();
-        if (!steps) return invalid(no_steps);
-        for (std::int64_t played = 0; played < *steps; ++played) step();
-        return answer.data(status());
-    }
+    const auto where = [&] { return status(); };
+    if (operation == "body.step") return meng::agent::answer_steps(request, answer, options_.most_steps, [this] { step(); }, where);
     if (operation == "body.seek") {
-        const auto frame = request["frame"].integer();
-        if (!frame) return invalid("`frame`: the frame to return to");
-        if (!timeline_.seek(*frame))
-            return answer.fail(openas::error_code::stale, std::format("frame {} is outside the history kept ({} … {})", *frame, timeline_.earliest(), timeline_.latest()));
-        timeline_.branch();
-        held_ = {};  // what was held belonged to the steps left behind
-        return answer.data(status());
+        if (meng::agent::answer_seek(request, answer, timeline_, where)) held_ = {};  // what was held belonged to the steps left behind
+        return;
     }
     if (operation == "body.branch") {
-        const auto steps = steps_of();
-        if (!steps) return invalid(no_steps);
+        const auto steps = meng::agent::steps_asked(request, options_.most_steps);
+        if (!steps) return invalid(steps.error());
         auto push = push_of(request, {held_.force_x, held_.force_y, held_.walk, 0, 0});
         if (!push) return invalid(push.error());
         SoftBody future = body;  // a copy: the body is not touched

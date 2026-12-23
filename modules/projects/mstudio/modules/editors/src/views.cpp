@@ -306,7 +306,8 @@ omui::Element manipulation(Studio& studio, const std::string& area_id, const std
 omui::Element preview(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;
     // What it draws is the domain's to say: one that draws nothing here says why (a directory: name a document).
-    if (auto drawn = studio.picture(of, time_of(area), 1); !drawn) return note(drawn.error(), "preview." + id_of(area_id) + ".none");
+    if (!studio.drawing(of, time_of(area)))
+        if (auto drawn = studio.picture(of, time_of(area), 1); !drawn) return note(drawn.error(), "preview." + id_of(area_id) + ".none");
     // Where the picture was drawn in the node, at what scale and moment: what a press is mapped back through. And what
     // draws it again when the domain or the area's moment changes: a watch of both, made at the first paint (the node is
     // known then) — the window is not built again for a moment moved, only this node drawn.
@@ -315,10 +316,10 @@ omui::Element preview(Studio& studio, const Area& area) {
         double scale = 1, time = 0;
         omui::Watch watch;
         bool armed = false;
-        // A world drawn on the window's device: its targets at the size shown, and the number the list shows it by.
+        // A world drawn on the window's device: its target at the size shown, and the number the list shows it by.
         omui::Services* services = nullptr;
         mlibs::rhi::Device* device = nullptr;
-        std::optional<mlibs::rhi::Texture> colour, depth;
+        std::optional<mlibs::rhi::Texture> colour;
         std::uint32_t width = 0, height = 0;
         std::uint64_t picture = 0;
         Placed() = default;
@@ -328,26 +329,18 @@ omui::Element preview(Studio& studio, const Area& area) {
         void release() {
             if (services && picture) services->remove_picture(picture);
             picture = 0;
-            if (device && (colour || depth)) static_cast<void>(device->wait_idle());
             if (device && colour) device->destroy(*colour);
-            if (device && depth) device->destroy(*depth);
-            colour.reset(), depth.reset();
+            colour.reset();
             width = height = 0;
         }
-        // The targets for `wide` × `high` device pixels, made again when the size changes.
-        bool targets(omui::Services& on, mlibs::rhi::Device& with, std::uint32_t wide, std::uint32_t high) {
-            if (colour && depth && device == &with && width == wide && height == high) return true;
+        // The target for `wide` × `high` device pixels, made again when the size changes.
+        bool sized(omui::Services& on, mlibs::rhi::Device& with, std::uint32_t wide, std::uint32_t high) {
+            if (colour && device == &with && width == wide && height == high) return true;
             release();
             services = &on, device = &with;
-            auto made_colour = with.create(mlibs::rhi::TextureDesc{mlibs::rhi::Format::rgba8_unorm, wide, high,
-                                                                   mlibs::rhi::TextureUsage::color_target | mlibs::rhi::TextureUsage::sampled, "preview.world"});
-            auto made_depth = with.create(mlibs::rhi::TextureDesc{mlibs::rhi::Format::d32_float, wide, high, mlibs::rhi::TextureUsage::depth_target, "preview.world.depth"});
-            if (!made_colour || !made_depth) {
-                if (made_colour) with.destroy(*made_colour);
-                if (made_depth) with.destroy(*made_depth);
-                return false;
-            }
-            colour = *made_colour, depth = *made_depth, width = wide, height = high;
+            auto made = with.create(mlibs::rhi::TextureDesc{mlibs::rhi::Format::rgba8_unorm, wide, high, mlibs::rhi::TextureUsage::color_target | mlibs::rhi::TextureUsage::sampled, "preview.world"});
+            if (!made) return false;
+            colour = *made, width = wide, height = high;
             return true;
         }
     };
@@ -428,6 +421,7 @@ omui::Element preview(Studio& studio, const Area& area) {
                      placed->watch = omui::Watch([&studio, held, services = &context.services, node = context.node] {
                          (void)studio.state.get();
                          (void)studio.states.get();
+                         (void)studio.settled.get();
                          if (held->armed) services->invalidate_paint(node);
                          held->armed = true;
                      });
@@ -440,7 +434,7 @@ omui::Element preview(Studio& studio, const Area& area) {
                  // world under them is drawn on the window's device too, at the size shown; with no device, the picture.
                  auto drawing = studio.drawing(of, time);
                  mlibs::rhi::Device* device = context.services.device();
-                 if (drawing && drawing->list && drawing->width > 0 && drawing->height > 0 && (!drawing->world || device)) {
+                 if (drawing && (drawing->list || drawing->world) && drawing->width > 0 && drawing->height > 0 && (!drawing->world || device)) {
                      const double fit = std::min(box.width / drawing->width, box.height / drawing->height);
                      const auto width = static_cast<float>(drawing->width * fit), height = static_cast<float>(drawing->height * fit);
                      placed->dest = {box.x + (box.width - width) / 2, box.y + (box.height - height) / 2, width, height};
@@ -450,7 +444,7 @@ omui::Element preview(Studio& studio, const Area& area) {
                      if (drawing->world) {
                          const double pixels = context.services.pixel_scale();
                          const auto wide = static_cast<std::uint32_t>(std::max(1.0, std::ceil(width * pixels))), high = static_cast<std::uint32_t>(std::max(1.0, std::ceil(height * pixels)));
-                         if (placed->targets(context.services, *device, wide, high) && drawing->world(*device, *placed->colour, *placed->depth, wide, high)) {
+                         if (placed->sized(context.services, *device, wide, high) && drawing->world(*device, *placed->colour, wide, high)) {
                              // Drawn again: shown under a number that says so (a frame kept by its list sees the change).
                              if (!placed->picture) {
                                  Placed* held = placed.get();
@@ -461,10 +455,12 @@ omui::Element preview(Studio& studio, const Area& area) {
                              context.list.external_texture(placed->picture, placed->dest);
                          }
                      }
-                     context.list.push_transform(mrender::Affine::translate(placed->dest.x, placed->dest.y) *
-                                                 mrender::Affine::scale(static_cast<float>(fit), static_cast<float>(fit)));
-                     context.list.append(*drawing->list);
-                     context.list.pop_transform();
+                     if (drawing->list) {
+                         context.list.push_transform(mrender::Affine::translate(placed->dest.x, placed->dest.y) *
+                                                     mrender::Affine::scale(static_cast<float>(fit), static_cast<float>(fit)));
+                         context.list.append(*drawing->list);
+                         context.list.pop_transform();
+                     }
                      context.list.pop_clip();
                      return;
                  }

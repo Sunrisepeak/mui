@@ -637,6 +637,33 @@ void ordering(Bench& b) {
     expect(b, b.pixels(other), W, [](auto, auto) { return red; });
 }
 
+// A texture read in two steps, the reading asked for before others are drawn over it: each has what was there when it was
+// asked for, whichever is taken first; and a submission is said to be finished. Where a device reads in one step only, that.
+void two_steps(Bench& b) {
+    std::array<std::pair<Reading, Rgba>, 3> asked{std::pair{Reading{}, red}, std::pair{Reading{}, green}, std::pair{Reading{}, blue}};
+    Submission last;
+    for (auto& [reading, colour] : asked) {
+        CommandList list;
+        list.begin_render({b.target, LoadOp::clear, unit(colour)});
+        list.end_render();
+        last = b.must(b.d.submit(list), "submit");
+        reading = b.must(b.d.begin_read(b.target, Region{0, 0, W, H}), "begin a reading");
+        if (b.failed()) return;
+        if (reading.id == 0) return;  // in one step only: every other case reads so
+    }
+    for (const std::size_t which : {2uz, 0uz, 1uz}) {
+        std::vector<std::byte> bytes(std::size_t{W} * H * 4);
+        while (!b.failed() && !b.must(b.d.end_read(asked[which].first, bytes), "end the reading")) std::this_thread::yield();
+        if (b.failed()) return;
+        for (std::size_t part = 0; part < bytes.size() && !b.failed(); ++part)
+            if (const int want = asked[which].second[part % 4], got = std::to_integer<int>(bytes[part]); got != want)
+                b.fail(std::format("reading {}: byte {} is {}; it should be {}", which, part, got, want));
+    }
+    std::vector<std::byte> bytes(std::size_t{W} * H * 4);
+    if (b.d.end_read(asked[0].first, bytes)) b.fail("a reading that is over was taken again");
+    if (!b.must(b.d.finished(last), "ask whether the last submission is finished")) b.fail("what was read back was not drawn yet");
+}
+
 void buffers(Bench& b) {
     const Buffer buf = b.buffer(64, BufferUsage::vertex, "cts.buffer");
     const std::array<std::uint32_t, 4> words{1, 2, 3, 0xdeadbeef};
@@ -791,7 +818,7 @@ struct Case {
     mlibs::cts::Level         level = mlibs::cts::Level::exact;
 };
 constexpr auto within = mlibs::cts::Level::tolerance;  // blending and resolving round: ±1
-constexpr std::array<Case, 24> all{{
+constexpr std::array<Case, 25> all{{
     {"clear", clear},
     {"orientation", orientation},
     {"facing", facing},
@@ -809,6 +836,7 @@ constexpr std::array<Case, 24> all{{
     {"compute", compute},
     {"formats", formats},
     {"ordering", ordering},
+    {"two_steps", two_steps},
     {"buffers", buffers},
     {"depth_test", depth_test},
     {"depth_kept", depth_kept},

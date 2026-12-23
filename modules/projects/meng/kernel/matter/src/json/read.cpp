@@ -16,8 +16,7 @@ module meng.matter.json;
 import std;
 import mlibs.xdef;
 import mlibs.error;
-import mlibs.json;
-import mlibs.names;
+import mlibs.json.reader;
 import meng.matter;
 import :standard_snapshot;
 import :convection_snapshot;
@@ -29,53 +28,26 @@ using mlibs::json::Document;
 using mlibs::json::Node;
 using mlibs::json::Problem;
 
-struct Reader {
-    const Document&      document;
-    std::vector<Problem> problems;
+struct Reading : mlibs::json::Reader {
+    using mlibs::json::Reader::Reader;
 
-    void wrong(const Node& at, std::string message, std::string hint = {}) { problems.push_back(document.problem(at, std::move(message), std::move(hint))); }
-    // Only the keys a thing has.
-    void keys(const Node& object, std::span<const std::string_view> allowed, std::string_view what) {
-        for (const auto& [key, value] : object.members())
-            if (std::ranges::find(allowed, key) == allowed.end()) wrong(value, std::format("{} has no key `{}`", what, key), mlibs::names::nearest(key, allowed));
+    [[nodiscard]] std::string word(const Node& at, std::string_view what) { return text(at, what).value_or(""); }
+    [[nodiscard]] std::optional<std::uint32_t> count(const Node& at, std::string_view what) {
+        const auto value = whole(at, what, {0, std::numeric_limits<std::uint32_t>::max()});
+        return value ? std::optional(static_cast<std::uint32_t>(*value)) : std::nullopt;
     }
-    [[nodiscard]] std::string text(const Node& node, std::string_view what) {
-        if (!node) return {};
-        if (const auto value = node.text()) return *value;
-        wrong(node, std::format("{} is text", what));
-        return {};
-    }
-    [[nodiscard]] std::optional<double> number(const Node& node, std::string_view what) {
-        if (!node) return std::nullopt;
-        if (const auto value = node.number()) return value;
-        wrong(node, std::format("{} is a number", what));
-        return std::nullopt;
-    }
-    [[nodiscard]] std::optional<std::uint32_t> whole(const Node& node, std::string_view what) {
-        if (!node) return std::nullopt;
-        const auto value = node.integer();
-        if (value && *value >= 0 && *value <= std::numeric_limits<std::uint32_t>::max()) return static_cast<std::uint32_t>(*value);
-        wrong(node, std::format("{} is a whole number, 0 … 4294967295", what));
-        return std::nullopt;
-    }
-    // {"temperature": "heat", "burned": 1}: what changes, and by what amount (a sum as text, or a whole number).
-    [[nodiscard]] std::vector<Effect> effects(const Node& node, std::string_view what) {
+    // What a law changes, and by how much: a sum as text, or a whole number.
+    [[nodiscard]] std::vector<Effect> effects(const Node& at, std::string_view what) {
         std::vector<Effect> out;
-        if (!node) return out;
-        if (!node.is_object()) {
-            wrong(node, std::format("`{}` is an object: what changes, and by how much", what));
-            return out;
-        }
-        for (const auto& [target, amount] : node.members()) {
+        for (const auto& [target, amount] : members(at, what, "add: { wetness: 1 }")) {
             if (const auto value = amount.text()) out.push_back({target, *value});
-            else if (const auto count = amount.integer(); count && *count >= 0) out.push_back({target, std::to_string(*count)});
-            else wrong(amount, std::format("the amount `{}` changes by is a sum as text (\"wetness * 40\") or a whole number", target));
+            else if (const auto number = amount.integer(); number && *number >= 0) out.push_back({target, std::to_string(*number)});
+            else say(amount, std::format("the amount `{}` changes by is a sum as text (\"wetness * 40\") or a whole number", target));
         }
         return out;
     }
 };
 
-// The node a pointer of the definition names, as far as the document has it.
 [[nodiscard]] Node node_at(Node from, std::string_view pointer) {
     Node at = from;
     while (!pointer.empty() && pointer.front() == '/') {
@@ -106,163 +78,118 @@ struct Parsed {
 [[nodiscard]] std::expected<Parsed, std::vector<Problem>> parse(std::string_view text, std::string_view file, bool pack = false) {
     auto document = Document::parse(text, std::string(file));
     if (!document) return std::unexpected(std::vector<Problem>{document.error()});
-    Reader reader{*document, {}};
+    Reading reader(*document);
     // A reader's first check (D-209): the snapshot names its format.
     if (const auto wrong = mlibs::xdef::format_problem(document->root()["$format"].text(), "matter", 1)) {
-        reader.wrong(document->root()["$format"] ? document->root()["$format"] : document->root(), *wrong);
+        reader.say(document->root()["$format"] ? document->root()["$format"] : document->root(), *wrong);
         return std::unexpected(std::move(reader.problems));
     }
     const Node root = document->root()["matter"];
     if (!root || !root.is_object()) {
-        reader.wrong(document->root(), "a matter definition is {\"matter\": {materials, laws …}}: what `defineMatter` evaluates to");
+        reader.say(document->root(), "a matter definition is {\"matter\": {materials, laws …}}: what `defineMatter` evaluates to");
         return std::unexpected(std::move(reader.problems));
     }
-    static constexpr std::array<std::string_view, 4> root_keys{"columns", "channels", "materials", "laws"};
-    reader.keys(root, root_keys, "a matter definition");
+    reader.object(root, {"columns", "channels", "materials", "laws"}, "a matter definition");
     // A pack says only what it adds; a definition starts from the standard columns and channels.
     Definition definition = pack ? Definition{} : Definition::standard();
 
-    if (const Node columns = root["columns"]) {
-        if (!columns.is_object()) reader.wrong(columns, "`columns` is an object: each property by its name");
-        for (const auto& [name, node] : columns.members()) {
-            static constexpr std::array<std::string_view, 8> column_keys{"kind", "unit", "doc", "least", "most", "default", "fraction", "extensive"};
-            if (!node.is_object()) {
-                reader.wrong(node, std::format("column `{}` is an object", name));
-                continue;
-            }
-            reader.keys(node, column_keys, std::format("column `{}`", name));
+    for (const auto& [name, node] : reader.members(root["columns"], "`columns`", "columns: { <name>: { … } }")) {
+            if (!reader.object(node, {"kind", "unit", "doc", "least", "most", "default", "fraction", "extensive"}, std::format("column `{}`", name))) continue;
             Column column{.name = name};
-            const std::string kind = reader.text(node["kind"], "`kind`");
-            static constexpr std::array<std::string_view, 3> kinds{"number", "phase", "material"};
-            if (!kind.empty()) {
-                const auto found = std::ranges::find(kinds, kind);
-                if (found == kinds.end()) reader.wrong(node["kind"], std::format("`{}` is not a kind of column", kind), mlibs::names::nearest(kind, kinds));
-                else column.kind = static_cast<ColumnKind>(found - kinds.begin());
-            }
-            column.unit = reader.text(node["unit"], "`unit`");
-            column.doc = reader.text(node["doc"], "`doc`");
+            if (const auto kind = reader.choice(node["kind"], {"number", "phase", "material"}, "a kind of column")) column.kind = static_cast<ColumnKind>(*kind);
+            column.unit = reader.word(node["unit"], "`unit`");
+            column.doc = reader.word(node["doc"], "`doc`");
             if (column.kind == ColumnKind::material) {
                 column.initial = static_cast<double>(none);
             } else if (column.kind == ColumnKind::phase) {
-                reader.wrong(node, "a definition has one phase column, the standard `phase`");
+                reader.say(node, "a definition has one phase column, the standard `phase`");
             } else {
                 column.least = reader.number(node["least"], "`least`").value_or(0);
                 column.most = reader.number(node["most"], "`most`").value_or(4294967295.0);
                 column.initial = reader.number(node["default"], "`default`").value_or(column.least);
-                column.fraction = reader.whole(node["fraction"], "`fraction`").value_or(0);
-                if (const Node extensive = node["extensive"]) {
-                    if (const auto value = extensive.boolean()) column.extensive = *value;
-                    else reader.wrong(extensive, "`extensive` is true or false");
-                }
+                column.fraction = reader.count(node["fraction"], "`fraction`").value_or(0);
+                if (const auto value = reader.boolean(node["extensive"], "`extensive`")) column.extensive = *value;
             }
             definition.columns.push_back(std::move(column));
-        }
     }
-    if (const Node channels = root["channels"]) {
-        if (!channels.is_object()) reader.wrong(channels, "`channels` is an object: each channel by its name");
-        for (const auto& [name, node] : channels.members()) {
-            static constexpr std::array<std::string_view, 8> channel_keys{"unit", "doc", "initial", "fraction", "from", "resets", "rise", "fall"};
-            if (!node.is_object()) {
-                reader.wrong(node, std::format("channel `{}` is an object", name));
-                continue;
-            }
-            reader.keys(node, channel_keys, std::format("channel `{}`", name));
-            ChannelSpec channel{.name = name};
-            channel.unit = reader.text(node["unit"], "`unit`");
-            channel.doc = reader.text(node["doc"], "`doc`");
-            channel.initial = reader.number(node["initial"], "`initial`").value_or(0);
-            channel.fraction = reader.whole(node["fraction"], "`fraction`").value_or(0);
-            channel.from = reader.text(node["from"], "`from`");
-            if (const Node resets = node["resets"]) {
-                if (const auto value = resets.boolean()) channel.resets = *value;
-                else reader.wrong(resets, "`resets` is true or false");
-            }
-            channel.rise = reader.text(node["rise"], "`rise`");
-            channel.fall = reader.text(node["fall"], "`fall`");
-            definition.channels.push_back(std::move(channel));
-        }
+    for (const auto& [name, node] : reader.members(root["channels"], "`channels`", "channels: { <name>: { … } }")) {
+        if (!reader.object(node, {"unit", "doc", "initial", "fraction", "from", "resets", "rise", "fall"}, std::format("channel `{}`", name))) continue;
+        ChannelSpec channel{.name = name};
+        channel.unit = reader.word(node["unit"], "`unit`");
+        channel.doc = reader.word(node["doc"], "`doc`");
+        channel.initial = reader.number(node["initial"], "`initial`").value_or(0);
+        channel.fraction = reader.count(node["fraction"], "`fraction`").value_or(0);
+        channel.from = reader.word(node["from"], "`from`");
+        if (const auto value = reader.boolean(node["resets"], "`resets`")) channel.resets = *value;
+        channel.rise = reader.word(node["rise"], "`rise`");
+        channel.fall = reader.word(node["fall"], "`fall`");
+        definition.channels.push_back(std::move(channel));
     }
-    const Node materials = root["materials"];
-    if (materials && !materials.is_object()) reader.wrong(materials, "`materials` is an object: each material by its name");
-    for (const auto& [name, node] : materials.members()) {
+    for (const auto& [name, node] : reader.members(root["materials"], "`materials`", "materials: { <name>: { … } }")) {
         if (!node.is_object()) {
-            reader.wrong(node, std::format("material `{}` is an object: its properties", name));
+            reader.say(node, std::format("material `{}` is an object: its properties", name));
             continue;
         }
         MaterialSpec material{.name = name};
         for (const auto& [key, value] : node.members()) {
             if (key == "tags") {
-                if (!value.is_array()) reader.wrong(value, "`tags` is a list of words");
-                for (const Node& tag : value.items()) {
+                for (const Node& tag : reader.list(value, "`tags`")) {
                     if (const auto word = tag.text()) material.tags.push_back(*word);
-                    else reader.wrong(tag, "a tag is a word");
+                    else reader.say(tag, "a tag is a word");
                 }
             } else if (const auto number = value.number()) {
                 material.properties.push_back({key, *number});
             } else if (const auto word = value.text()) {
                 material.properties.push_back({key, *word});
             } else {
-                reader.wrong(value, std::format("`{}` of `{}` is a number, or the name of a phase or a material", key, name));
+                reader.say(value, std::format("`{}` of `{}` is a number, or the name of a phase or a material", key, name));
             }
         }
         definition.materials.push_back(std::move(material));
     }
-    if (const Node laws = root["laws"]) {
-        if (!laws.is_array()) reader.wrong(laws, "`laws` is a list");
-        for (const Node& node : laws.items()) {
-            static constexpr std::array<std::string_view, 16> law_keys{"name", "when", "transfer", "by",   "multiply", "shift", "add",   "take",
-                                                                       "set",  "raise", "lower",   "flag", "become",   "event", "recipe", "move"};
-            if (!node.is_object()) {
-                reader.wrong(node, "a law is an object");
-                definition.laws.emplace_back();  // keeps the laws' places
-                continue;
-            }
-            reader.keys(node, law_keys, "a law");
-            LawSpec law;
-            law.name = reader.text(node["name"], "`name`");
-            law.when = reader.text(node["when"], "`when`");
-            law.transfer = reader.text(node["transfer"], "`transfer`");
-            law.by = reader.text(node["by"], "`by`");
-            law.multiply = reader.whole(node["multiply"], "`multiply`").value_or(1);
-            law.shift = reader.whole(node["shift"], "`shift`").value_or(6);
-            law.add = reader.effects(node["add"], "add");
-            law.take = reader.effects(node["take"], "take");
-            law.set = reader.effects(node["set"], "set");
-            law.raise = reader.effects(node["raise"], "raise");
-            law.lower = reader.effects(node["lower"], "lower");
-            law.flag = reader.text(node["flag"], "`flag`");
-            law.become = reader.text(node["become"], "`become`");
-            law.event = reader.text(node["event"], "`event`");
-            if (const Node recipe = node["recipe"]) {
-                if (const auto value = recipe.boolean()) law.recipe = *value;
-                else reader.wrong(recipe, "`recipe` is true or false");
-            }
-            if (const Node move = node["move"]) {
-                static constexpr std::array<std::string_view, 8> move_keys{"down", "up", "by", "from", "speed", "force", "toward", "accel"};
-                if (!move.is_object()) reader.wrong(move, "`move` is an object");
+    for (const Node& node : reader.list(root["laws"], "`laws`")) {
+        if (!node.is_object()) {
+            reader.say(node, "a law is an object");
+            definition.laws.emplace_back();  // keeps the laws' places
+            continue;
+        }
+        reader.object(node, {"name", "when", "transfer", "by", "multiply", "shift", "add", "take", "set", "raise", "lower", "flag", "become", "event", "recipe", "move"}, "a law");
+        LawSpec law;
+        law.name = reader.word(node["name"], "`name`");
+        law.when = reader.word(node["when"], "`when`");
+        law.transfer = reader.word(node["transfer"], "`transfer`");
+        law.by = reader.word(node["by"], "`by`");
+        law.multiply = reader.count(node["multiply"], "`multiply`").value_or(1);
+        law.shift = reader.count(node["shift"], "`shift`").value_or(6);
+        law.add = reader.effects(node["add"], "`add`");
+        law.take = reader.effects(node["take"], "`take`");
+        law.set = reader.effects(node["set"], "`set`");
+        law.raise = reader.effects(node["raise"], "`raise`");
+        law.lower = reader.effects(node["lower"], "`lower`");
+        law.flag = reader.word(node["flag"], "`flag`");
+        law.become = reader.word(node["become"], "`become`");
+        law.event = reader.word(node["event"], "`event`");
+        if (const auto value = reader.boolean(node["recipe"], "`recipe`")) law.recipe = *value;
+        if (const Node move = node["move"]; reader.object(move, {"down", "up", "by", "from", "speed", "force", "toward", "accel"}, "a motion")) {
+            law.move.said = true;
+            law.move.down = reader.word(move["down"], "`down`");
+            law.move.up = reader.word(move["up"], "`up`");
+            law.move.by = reader.word(move["by"], "`by`");
+            law.move.from = reader.number(move["from"], "`from`").value_or(0);
+            law.move.speed = reader.number(move["speed"], "`speed`").value_or(0);
+            law.move.force = reader.number(move["force"], "`force`").value_or(0);
+            law.move.accel = reader.number(move["accel"], "`accel`").value_or(0);
+            if (const Node toward = move["toward"]) {
+                const std::vector<Node> parts = toward.is_array() ? toward.items() : std::vector<Node>{};
+                if (parts.size() != 2) reader.say(toward, "`toward` is a direction: [x, y]");
                 else {
-                    reader.keys(move, move_keys, "a motion");
-                    law.move.said = true;
-                    law.move.down = reader.text(move["down"], "`down`");
-                    law.move.up = reader.text(move["up"], "`up`");
-                    law.move.by = reader.text(move["by"], "`by`");
-                    law.move.from = reader.number(move["from"], "`from`").value_or(0);
-                    law.move.speed = reader.number(move["speed"], "`speed`").value_or(0);
-                    law.move.force = reader.number(move["force"], "`force`").value_or(0);
-                    law.move.accel = reader.number(move["accel"], "`accel`").value_or(0);
-                    if (const Node toward = move["toward"]) {
-                        const std::vector<Node> parts = toward.is_array() ? toward.items() : std::vector<Node>{};
-                        if (parts.size() != 2) reader.wrong(toward, "`toward` is a direction: [x, y]");
-                        else {
-                            law.move.toward = true;
-                            law.move.toward_x = reader.number(parts[0], "`toward`'s x").value_or(0);
-                            law.move.toward_y = reader.number(parts[1], "`toward`'s y").value_or(0);
-                        }
-                    }
+                    law.move.toward = true;
+                    law.move.toward_x = reader.number(parts[0], "`toward`'s x").value_or(0);
+                    law.move.toward_y = reader.number(parts[1], "`toward`'s y").value_or(0);
                 }
             }
-            definition.laws.push_back(std::move(law));
         }
+        definition.laws.push_back(std::move(law));
     }
     if (!reader.problems.empty()) return std::unexpected(std::move(reader.problems));
     return Parsed{std::move(*document), std::move(definition)};

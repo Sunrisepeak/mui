@@ -15,6 +15,7 @@
 export module mstudio:plugin;
 
 import std;
+export import mlibs.json;  // the problems a reader answers with
 
 export namespace mstudio {
 
@@ -23,11 +24,8 @@ inline constexpr std::string_view workbench_interface = "workbench@1";
 inline constexpr int workbench_major = 1;
 
 // What is wrong, and where: a JSON pointer, its line and column in the file, the fix when there is one.
-struct Problem {
-    std::string pointer, text, hint;
-    std::size_t line = 0, column = 0;
-};
-[[nodiscard]] std::string to_text(const std::vector<Problem>& problems);
+[[nodiscard]] // The problems as lines, each at its pointer (line, column).
+std::string to_text(const std::vector<mlibs::json::Problem>& problems);
 
 enum class Role : std::uint8_t { domain, view, service };   // a design service; an editor; a tool without a face
 enum class Tier : std::uint8_t { builtin, script, service };  // C++ built in; TypeScript in a context of its own; a process
@@ -114,8 +112,8 @@ struct Manifest {
 };
 
 // A manifest from its snapshot (`{"$format":"plugin@1","plugin":{…}}`); `file` names it in each problem.
-[[nodiscard]] std::expected<Manifest, std::vector<Problem>> read_manifest(std::string_view snapshot, std::string_view file);
+[[nodiscard]] std::expected<Manifest, std::vector<mlibs::json::Problem>> read_manifest(std::string_view snapshot, std::string_view file);
 // A manifest from its declaration (`<name>.plugin.xdef.ts`, or the snapshot `….plugin.xdef.json`).
-[[nodiscard]] std::expected<Manifest, std::vector<Problem>> load_manifest(const std::filesystem::path& file);
+[[nodiscard]] std::expected<Manifest, std::vector<mlibs::json::Problem>> load_manifest(const std::filesystem::path& file);
 
 }  // namespace mstudio

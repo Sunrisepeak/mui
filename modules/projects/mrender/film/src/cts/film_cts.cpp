@@ -1,0 +1,235 @@
+module mrender.film.cts;
+
+import std;
+import mlibs.cts;
+import mlibs.geom;
+import mlibs.math;
+import mlibs.rhi;
+import mrender.film;
+
+namespace mrender::film::cts {
+
+namespace geom = mlibs::geom;
+namespace math = mlibs::math;
+namespace rhi = mlibs::rhi;
+using mlibs::cts::Check;
+using raster::Rgba8;
+using raster::Surface;
+
+namespace {
+
+constexpr int width = 480, height = 270;
+
+// A night stage: a smooth dark floor, a block and a ball on it, a lamp that is a ball beside them, a weak moon.
+struct Stage {
+    std::vector<geom::ClusteredMesh>        made;
+    std::vector<const geom::ClusteredMesh*> meshes;
+    std::vector<std::uint64_t>              versions;
+    std::vector<mesh::Material>             materials{{.base = {0.16f, 0.17f, 0.2f}, .roughness = 0.2f}, {.base = {0.5f, 0.5f, 0.55f}, .roughness = 0.7f}, {.base = {0.8f, 0.35f, 0.2f}, .roughness = 0.4f}, {.base = {1, 0.6f, 0.2f}, .emissive = {4, 2.4f, 0.8f}}};
+    scene::Scene                            world;
+    scene::View                             view{.view = math::look_at({0.4f, 1.3f, 4.2f}, {0, 0.7f, 0}, {0, 1, 0}), .projection = math::perspective(0.8f, static_cast<float>(width) / height, 0.05f, 200.0f)};
+
+    Stage() {
+        made.push_back(*geom::clustered(geom::sheet(30, 30, 1, 1)));
+        made.push_back(*geom::clustered(geom::box({0.5f, 0.8f, 0.4f})));
+        made.push_back(*geom::clustered(geom::sphere(0.45f, 48, 24)));
+        made.push_back(*geom::clustered(geom::sphere(0.12f, 24, 12)));
+        versions.assign(made.size(), 0);
+        for (const geom::ClusteredMesh& one : made) meshes.push_back(&one);
+        const auto stands = [&](scene::Id id, std::uint32_t mesh, math::Vec3 at, bool casts = true) {
+            static_cast<void>(world.add({.id = id, .mesh = mesh, .material = mesh, .world = math::translation(at), .bounds = geom::bounds(made[mesh].mesh), .casts = casts}));
+        };
+        stands(1, 0, {0, 0, 0}), stands(2, 1, {-0.9f, 0.8f, -0.6f}), stands(3, 2, {0.7f, 0.45f, -0.2f}), stands(4, 3, lamp_at, false);
+        static_cast<void>(world.add(scene::Light{.id = 1, .colour = {0.6f, 0.7f, 1}, .intensity = 0.25f, .toward = {-0.4f, -1, -0.5f}}));
+        static_cast<void>(world.add(scene::Light{.id = 2, .kind = scene::LightKind::point, .colour = {1, 0.6f, 0.2f}, .intensity = 2.2f, .at = lamp_at, .range = 7, .radius = 0.12f, .radiance = {4, 2.4f, 0.8f}}));
+    }
+    static constexpr math::Vec3 lamp_at{0, 1.1f, 0.7f};
+    [[nodiscard]] Instant instant(mesh::Options options) const {
+        return {.options = options, .world = {.scene = &world, .view = view, .meshes = meshes, .versions = versions, .materials = materials}};
+    }
+};
+mesh::Options night(math::Vec2 aside = {}, std::uint32_t samples = 4) {
+    return {.background = {0.01f, 0.012f, 0.03f}, .ambient = {0.02f, 0.02f, 0.03f}, .shadows = true, .jitter = aside, .samples = samples, .reflection_rays = 4};
+}
+
+struct Apart {
+    double most = 0, mean = 0, past = 0;  // levels of 255: the largest, the mean, and the share of pixels more than 6 apart
+    double blocks = 0;                    // the largest difference of two means of 8 × 8 pixels: what is not grain
+};
+Apart apart(const Surface& one, const Surface& other) {
+    Apart out;
+    if (one.width() != other.width() || one.height() != other.height()) return {.most = 255, .mean = 255, .past = 1, .blocks = 255};
+    std::uint64_t past = 0;
+    double sum = 0;
+    std::vector<std::array<double, 3>> blocks(static_cast<std::size_t>(one.width() / 8) * static_cast<std::size_t>(one.height() / 8));
+    for (int y = 0; y < one.height(); ++y)
+        for (int x = 0; x < one.width(); ++x) {
+            const Rgba8 a = one.at(x, y), b = other.at(x, y);
+            const std::array<int, 3> by{a.r - b.r, a.g - b.g, a.b - b.b};
+            const int most = std::max({std::abs(by[0]), std::abs(by[1]), std::abs(by[2])});
+            out.most = std::max<double>(out.most, most), sum += most, past += most > 6;
+            if (x / 8 < one.width() / 8 && y / 8 < one.height() / 8)
+                for (std::size_t part = 0; part < 3; ++part) blocks[static_cast<std::size_t>(y / 8) * static_cast<std::size_t>(one.width() / 8) + static_cast<std::size_t>(x / 8)][part] += by[part] / 64.0;
+        }
+    for (const auto& block : blocks) out.blocks = std::max({out.blocks, std::abs(block[0]), std::abs(block[1]), std::abs(block[2])});
+    const auto pixels = static_cast<double>(one.pixels().size());
+    out.mean = sum / pixels, out.past = static_cast<double>(past) / pixels;
+    return out;
+}
+
+using Exposed = std::vector<std::pair<Instant, float>>;
+std::optional<Surface> pictured(Check& check, Film& film, Exposed instants, const Develop& how, std::uint32_t subpixel_bits = 0) {
+    Surface out;
+    const auto done = [&]() -> Done {
+        if (auto begun = film.begin(width, height); !begun) return begun;
+        for (auto& [instant, weight] : instants) {
+            instant.options.subpixel_bits = subpixel_bits;
+            if (auto exposed = film.expose(instant, weight); !exposed) return exposed;
+        }
+        return film.develop(how).and_then([&] { return film.copy(out); });
+    }();
+    check.that(done.has_value(), done ? "" : done.error());
+    return done ? std::optional(std::move(out)) : std::nullopt;
+}
+
+struct Rig {
+    rhi::Device& device;
+};
+// The same instants by the device and by the reference (its corners kept to the device's fineness: a long edge near a look's
+// place is all on one side of it), `most` of the pixels more than 6 levels apart at the most, and no block of 8 × 8 more
+// than `block` levels.
+void alike(Check& check, Rig& rig, std::string_view what, const Exposed& instants, const Develop& how, double most, double block) {
+    auto on = Film::on(rig.device);
+    check.that(on.has_value(), on ? "" : on.error());
+    if (!on) return;
+    Film reference;
+    const auto drawn = pictured(check, *on, instants, how), truth = pictured(check, reference, instants, how, rig.device.caps().subpixel_bits);
+    if (!drawn || !truth) return;
+    const Apart by = apart(*drawn, *truth);
+    std::println("{}: {:.0f} levels apart at the most, {:.3f} in the mean, {:.3f} % past 6; a block of 8 x 8 by {:.2f}", what, by.most, by.mean, by.past * 100, by.blocks);
+    check.that(by.past <= most, std::format("{}: {:.3f} % of the pixels are more than 6 levels from the reference's (at most {:.3f} %)", what, by.past * 100, most * 100));
+    check.that(by.blocks <= block, std::format("{}: a block of 8 x 8 pixels is {:.2f} levels from the reference's (at most {})", what, by.blocks, block));
+    check.that(on->texture() && rig.device.describe(on->texture())->width == static_cast<std::uint32_t>(width), "the picture is a texture of its size on the device");
+}
+
+struct Listed {
+    std::string                      id;
+    std::function<void(Check&, Rig&)> body;
+};
+std::vector<Listed> suite_of() {
+    std::vector<Listed> out;
+    const auto one = [&](std::string id, std::function<void(Check&, Rig&)> body) { out.push_back({std::move(id), std::move(body)}); };
+
+    one("film.world", [](Check& check, Rig& rig) {
+        const Stage stage;
+        alike(check, rig, "a world, its shadows and reflections", {{stage.instant(night()), 1.0f}}, {}, 0.01, 3);
+    });
+    one("film.points", [](Check& check, Rig& rig) {
+        const Stage stage;
+        std::vector<particle::Particle> dust;
+        std::uint64_t seed = 11;
+        const auto unit = [&] {
+            seed = seed * 6364136223846793005ull + 1442695040888963407ull;
+            return static_cast<float>(seed >> 40) / static_cast<float>(1ull << 24);
+        };
+        for (std::uint32_t index = 0; index < 4000; ++index) dust.push_back({.at = {unit() * 6 - 3, unit() * 2, unit() * 4 - 3}, .size = 0.006f + 0.02f * unit(), .colour = {0.5f, 0.6f, 1.2f, 1}, .id = index});
+        const std::array<particle::Batch, 1> batches{{{.particles = dust, .blend = particle::Blend::add, .soft = 0, .id = 9}}};
+        Instant instant = stage.instant(night());
+        instant.points = batches;
+        alike(check, rig, "points over the world, hidden by it", {{instant, 1.0f}}, {}, 0.01, 3);
+    });
+    one("film.air-and-plane", [](Check& check, Rig& rig) {
+        const Stage stage;
+        const std::array<Halo, 2> halos{*halo_of(stage.view, Stage::lamp_at, 0.8f, {2, 1.2f, 0.4f}, 0.5f, width, height), Halo{.at = {400, 60}, .reach = 45, .colour = {0.2f, 0.5f, 2}, .share = 0.7f}};
+        DisplayList words, line;
+        words.fill_round_rect({30, 30, 150, 40}, geom::CornerRadii::all(8), Paint::solid(Color{0.9f, 0.9f, 0.95f, 1}));
+        words.fill_round_rect({60, 50, 160, 50}, geom::CornerRadii::all(12), Paint::solid(Color{0.3f, 0.5f, 0.9f, 0.5f}));
+        line.fill_rect({30, 200, 420, 4}, Color{1, 0.6f, 0.3f, 1});
+        const std::array<Plane, 2> planes{Plane{.list = &words}, Plane{.list = &line, .gives = 2}};
+        const std::array<Lamp, 1> lamps{Lamp{.at = {120, 60}, .reach = 90, .colour = {2, 0.8f, 0.2f}}};
+        Instant instant = stage.instant(night());
+        instant.halos = halos, instant.planes = planes, instant.lamps = lamps;
+        alike(check, rig, "light in the air, two planes and a lamp on them", {{instant, 1.0f}}, {.bloom = {.threshold = 1, .radius = 9, .strength = 0.6f}, .tone = {.neutral = true}}, 0.01, 3);
+    });
+    one("film.instants", [](Check& check, Rig& rig) {
+        std::array<Stage, 8> stages;
+        Exposed instants;
+        for (std::uint32_t index = 0; index < stages.size(); ++index) {
+            static_cast<void>(stages[index].world.move(3, math::translation({0.4f + 0.09f * static_cast<float>(index), 0.45f, -0.2f})));
+            instants.emplace_back(stages[index].instant(night(mesh::jitter_of(index), 1)), 1.0f / 8);
+        }
+        // One film's instants name the meshes one after another: the stages' are the same, so the first's serve all.
+        for (auto& [instant, weight] : instants) instant.world.meshes = stages[0].meshes, instant.world.versions = stages[0].versions;
+        alike(check, rig, "eight instants of a ball that goes", instants, {.tone = {.neutral = true}}, 0.01, 3);
+    });
+    one("film.kept", [](Check& check, Rig& rig) {
+        // A film goes on: the same picture again, a mesh moved in its place, another put there, a picture with less.
+        auto on = Film::on(rig.device);
+        check.that(on.has_value(), on ? "" : on.error());
+        if (!on) return;
+        Stage stage;
+        const auto once = [&](Film& film) { return pictured(check, film, {{stage.instant(night()), 1.0f}}, {}); };
+        const auto fresh = [&]() -> std::optional<Surface> {
+            auto film = Film::on(rig.device);
+            return film ? once(*film) : std::nullopt;
+        };
+        const auto first = once(*on), again = once(*on);
+        check.that(first && again && first->hash() == again->hash(), "the same instant again is the same bytes");
+        for (math::Vec3& corner : stage.made[2].mesh.positions) corner.y *= 1.3f;
+        ++stage.versions[2];
+        const auto moved = once(*on), moved_fresh = fresh();
+        check.that(moved && moved_fresh && apart(*moved, *moved_fresh).most <= 1 && first && moved->hash() != first->hash(), "a mesh moved in its place is drawn, and shadowed, where it is");
+        stage.made[2] = *geom::clustered(geom::box({0.3f, 0.3f, 0.3f}));
+        ++stage.versions[2];
+        const auto another = once(*on), another_fresh = fresh();
+        check.that(another && another_fresh && apart(*another, *another_fresh).most <= 1, "another mesh in a place is that one");
+        const std::array<const geom::ClusteredMesh*, 1> floor{stage.meshes[0]};
+        scene::Scene alone;
+        static_cast<void>(alone.add(*stage.world.find(1)));
+        const auto less = pictured(check, *on, {{Instant{.options = night(), .world = {.scene = &alone, .view = stage.view, .meshes = floor, .materials = stage.materials}}, 1.0f}}, {});
+        check.that(less.has_value(), "a world of fewer meshes is drawn");
+    });
+    one("film.onto", [](Check& check, Rig& rig) {
+        // Developed onto a texture of the caller's: the same bytes as onto the film's own.
+        auto on = Film::on(rig.device);
+        const auto target = rig.device.create(rhi::TextureDesc{rhi::Format::rgba8_unorm, width, height, rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, "film.onto"});
+        check.that(on && target, "a film and a texture on the device");
+        if (!on || !target) return;
+        const Stage stage;
+        const auto own = pictured(check, *on, {{stage.instant(night()), 1.0f}}, {});
+        const auto done = on->begin(width, height).and_then([&] { return on->expose(stage.instant(night())); }).and_then([&] { return on->develop({}, *target); });
+        check.that(done && on->texture() == *target, done ? "the picture is where it was asked" : done.error());
+        Surface read;
+        check.that(on->copy(read).has_value() && own && read.hash() == own->hash(), "the same bytes as the film's own");
+        static_cast<void>(rig.device.wait_idle());
+        rig.device.destroy(*target);
+    });
+    return out;
+}
+
+}  // namespace
+
+rhi::ShaderFormats shader_formats() { return Film::shader_formats(); }
+
+std::vector<std::string> cases() {
+    std::vector<std::string> out;
+    for (const Listed& one : suite_of()) out.push_back(one.id);
+    return out;
+}
+
+void declare(rhi::Device& device, mlibs::cts::Against who, std::source_location at) {
+    if (who.subject.empty()) who.subject = device.caps().device;
+    Rig rig{device};
+    std::vector<Listed> all = suite_of();
+    mlibs::cts::against(
+        std::move(who),
+        [&rig, &all, at] {
+            for (Listed& one : all)
+                mlibs::cts::declare({.id = std::move(one.id), .contract = "mrender.film@1", .level = mlibs::cts::Level::tolerance, .needs = {},
+                                     .body = [&rig, body = std::move(one.body)](Check& check) { body(check, rig); }},
+                                    at);
+        },
+        at);
+}
+
+}  // namespace mrender::film::cts

@@ -156,6 +156,27 @@ UTest cases{"image", [] {
         expect(back->rgba == img.rgba);
     };
 
+    "a PNG written fast: the same pixels, noise and flat colour, and smaller than they are"_test = [] {
+        constexpr int across = 240, down = 135;
+        std::vector<std::uint8_t> rgba(static_cast<std::size_t>(across) * down * 4);
+        std::uint32_t seed = 9;
+        for (int y = 0; y < down; ++y)
+            for (int x = 0; x < across; ++x) {
+                seed = seed * 1664525u + 1013904223u;
+                const std::size_t at = (static_cast<std::size_t>(y) * across + static_cast<std::size_t>(x)) * 4;
+                const auto grain = static_cast<int>(seed >> 30);
+                for (std::size_t part = 0; part < 3; ++part) rgba[at + part] = static_cast<std::uint8_t>(x < across / 2 ? 40 * (part + 1) : x / 2 + y / 2 + grain);
+                rgba[at + 3] = 255;
+            }
+        const mlibs::image::View shown{rgba.data(), across, down, across * 4, mlibs::image::Alpha::straight};
+        const auto small = mlibs::image::encode_png(shown), fast = mlibs::image::encode_png(shown, {.fast = true});
+        expect(fatal(small.has_value() && fast.has_value()));
+        const auto back = mlibs::image::decode_png(*fast);
+        expect(back.has_value() && back->rgba == rgba);
+        std::println("{} bytes of pixels: {} written small, {} written fast", rgba.size(), small->size(), fast->size());
+        expect(lt(fast->size(), rgba.size() / 2));
+    };
+
     "premultiplied pixels are written straight"_test = [] {
         image::Image img;
         img.width = 1;

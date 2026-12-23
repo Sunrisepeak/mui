@@ -2,6 +2,7 @@
 // with what was meant; what roles and tiers allow held (a service has no face, a domain names its protocol); version
 // ranges as written.
 import std;
+import mlibs.json;
 import mstudio;
 import mcpplibs.mtest;
 
@@ -13,8 +14,8 @@ const std::filesystem::path data = std::filesystem::path(__FILE__).parent_path()
 
 std::string snapshot(std::string_view plugin) { return std::format(R"({{"$format":"plugin@1","plugin":{}}})", plugin); }
 
-bool says(const std::vector<mstudio::Problem>& problems, std::string_view pointer, std::string_view words) {
-    return std::ranges::any_of(problems, [&](const mstudio::Problem& problem) { return problem.pointer == pointer && (problem.text + problem.hint).contains(words); });
+bool says(const std::vector<mlibs::json::Problem>& problems, std::string_view pointer, std::string_view words) {
+    return std::ranges::any_of(problems, [&](const mlibs::json::Problem& problem) { return problem.at == pointer && (problem.message + problem.hint).contains(words); });
 }
 
 }  // namespace
@@ -43,7 +44,7 @@ static UTest cases{"mstudio.plugin", [] {
         expect(says(problems, "/plugin/role", "domain, view or service"));
         expect(says(problems, "/plugin/efects", "effects")) << "the nearest field";
         expect(says(problems, "/plugin/effects/0", "openas"));
-        expect(std::ranges::all_of(problems, [](const mstudio::Problem& problem) { return problem.line > 0; })) << "each at its line";
+        expect(std::ranges::all_of(problems, [](const mlibs::json::Problem& problem) { return problem.line > 0; })) << "each at its line";
     };
 
     "what roles and tiers allow: a service has no face, a view has one, a domain names its protocol"_test = [] {

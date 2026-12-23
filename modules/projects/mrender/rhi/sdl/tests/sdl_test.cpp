@@ -53,6 +53,22 @@ UTest cases{"rhi.sdl", [] {
         for (const std::uint32_t vendor : sdl::display_vendors()) expect(vendor != 0) << "this machine's display vendors read";
     };
 
+    "what draws pictures no window shows: the reference when asked, a device or why there is none, another word refused"_test = [] {
+        const auto formats = mlibs::rhi::formats({mlibs::rhi::ShaderFormat::spirv, mlibs::rhi::ShaderFormat::msl, mlibs::rhi::ShaderFormat::dxil});
+        const auto reference = sdl::drawer("cpu", formats);
+        expect(reference.has_value() && !reference->device && reference->name == "cpu" && reference->why.empty());
+        const auto unknown = sdl::drawer("fast", formats);
+        expect(!unknown.has_value() && unknown.error().contains("`fast`"));
+        const auto best = sdl::drawer("auto", formats);
+        expect(best.has_value());
+        if (!best) return;
+        std::println("auto: {}{}", best->name, best->why.empty() ? "" : std::format(" ({})", best->why));
+        expect(best->device ? best->why.empty() && !best->device->caps().software : best->name == "cpu" && !best->why.empty());
+        const auto any = sdl::drawer("gpu", formats);
+        expect(any.has_value() ? any->device != nullptr : any.error().contains("cpu"));
+        expect(!best->device || any.has_value());
+    };
+
     "a device: its backend, the shader formats it takes of those asked for"_test = [] {
         auto d = open_device();
         if (!d) return;

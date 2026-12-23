@@ -1,12 +1,12 @@
-// The world drawn on a device (Studio::draw_world): the mesh pass's GPU path, what a window shows under the plane's
-// objects, held to the CPU reference that `render` composes — where a world node drew a pixel and no object of the
-// plane covers it, the device's colour is the reference's within a few levels, all but the pixels of an edge. With
-// OMUI_REQUIRE_GPU=1 (CI) a missing device fails; otherwise it is said and the case passes vacuously.
+// The world of a document drawn on a device (Studio::draw), what a window shows under the plane's objects, held to the CPU
+// reference that `render` composes: where a world node drew a pixel and no object of the plane covers it, the device's colour
+// is the reference's within a few levels. With OMUI_REQUIRE_GPU=1 (CI) a missing device fails; otherwise it is said and the
+// case passes vacuously.
 import std;
 import hanim.studio;
 import mlibs.rhi;
 import mrender.rhi.sdl;
-import mrender.mesh.gpu;
+import mrender.film;
 import mlibs.testing;
 import mcpplibs.mtest;
 import mcpplibs.os;
@@ -23,9 +23,9 @@ const std::filesystem::path examples = std::filesystem::path(__FILE__).parent_pa
 }  // namespace
 
 static UTest cases{"hanim.studio.world.device", [] {
-    "the world on the device at three moments: the reference's colours where a node drew, the second call on the same pass"_test = [] {
+    "the world on the device at three moments: the reference's colours where a node drew, the second call on the same film"_test = [] {
         mrender::rhi::sdl::Options options;
-        options.formats = mrender::mesh::gpu::Pass::shader_formats();
+        options.formats = mrender::film::Film::shader_formats();
         options = environment_options(std::move(options));  // OMUI_VULKAN_LIBRARY, OMUI_GPU_VIDEO_DRIVER
         auto device = mrender::rhi::sdl::create(options);
         if (!device) {
@@ -44,10 +44,9 @@ static UTest cases{"hanim.studio.world.device", [] {
             expect(fatal(stage.has_value())) << (stage ? "" : hanim::document::to_text(stage.error()));
             const auto width = static_cast<std::uint32_t>(document->width), height = static_cast<std::uint32_t>(document->height);
             const auto colour = on.create(rhi::TextureDesc{rhi::Format::rgba8_unorm, width, height, rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, "world.colour"});
-            const auto depth = on.create(rhi::TextureDesc{rhi::Format::d32_float, width, height, rhi::TextureUsage::depth_target, "world.depth"});
-            expect(fatal(colour.has_value() && depth.has_value()));
+            expect(fatal(colour.has_value()));
             for (const double time : {0.0, 1.25, 3.0}) {
-                const auto drawn = stage->draw_world(seconds(time), on, *colour, *depth, width, height);
+                const auto drawn = stage->draw(seconds(time), on, *colour, width, height);
                 expect(fatal(drawn.has_value())) << (drawn ? "" : hanim::document::to_text(drawn.error()));
                 expect(on.wait_idle().has_value());
                 auto pixels = on.read(*colour, rhi::Region{0, 0, width, height});
@@ -68,10 +67,10 @@ static UTest cases{"hanim.studio.world.device", [] {
                     }
                 std::println("{} at {} s: {} pixels of the world compared, {} past 6 levels", example, time, compared, off);
                 expect(compared > 2000) << "the world's nodes are in the picture";
-                expect(static_cast<double>(off) < 0.02 * static_cast<double>(compared)) << std::format("{} of {} past 6 levels", off, compared);
+                expect(static_cast<double>(off) < 0.005 * static_cast<double>(compared)) << std::format("{} of {} past 6 levels", off, compared);
             }
             static_cast<void>(on.wait_idle());
-            on.destroy(*colour), on.destroy(*depth);
+            on.destroy(*colour);
         }
     };
 }};

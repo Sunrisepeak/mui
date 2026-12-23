@@ -8,6 +8,10 @@ import :passes;
 namespace mrender::film {
 
 Film::Film() : passes_(reference()) {}
+Film::Film(std::unique_ptr<Passes> passes) noexcept : passes_(std::move(passes)) {}
+std::expected<Film, std::string> Film::on(mlibs::rhi::Device& device, const Settings& settings) {
+    return on_device(device, settings).transform([](std::unique_ptr<Passes> passes) { return Film(std::move(passes)); });
+}
 Film::Film(Film&& other) noexcept = default;
 Film& Film::operator=(Film&& other) noexcept = default;
 Film::~Film() = default;
@@ -36,12 +40,12 @@ Done Film::expose(const Instant& instant, float weight) {
     return {};
 }
 
-Done Film::develop(const Develop& how) {
+Done Film::develop(const Develop& how, mlibs::rhi::Texture onto) {
     if (exposed_ == 0) return std::unexpected(std::string("nothing was exposed: `expose` an instant first"));
     if (exposed_ > 1 || weight_ != 1)
         if (auto kept = passes_->keep(weight_); !kept) return kept;
     exposed_ = 0;
-    return passes_->develop(how);
+    return passes_->develop(how, onto);
 }
 
 Done Film::copy(raster::Surface& picture) { return passes_->copy(picture); }
@@ -59,16 +63,48 @@ std::optional<Halo> halo_of(const scene::View& view, Vec3 at, float reach, Vec3 
                 .share = share};
 }
 
+std::span<const Place> Places::look(const World& world) {
+    held_.resize(std::max(held_.size(), world.meshes.size()));
+    now_.assign(held_.size(), Place::empty);
+    for (std::size_t which = 0; which < held_.size(); ++which) {
+        Held& held = held_[which];
+        const mlibs::geom::ClusteredMesh* mesh = which < world.meshes.size() ? world.meshes[which] : nullptr;
+        if (!mesh || mesh->mesh.indices.empty()) {
+            held = {};
+            continue;
+        }
+        // Without a number a place holds the same mesh for as long as it is the same one's address.
+        const std::uint64_t version = which < world.versions.size() ? world.versions[which] : 0;
+        if (held.mesh && held.version == version && (version != 0 || held.mesh == mesh)) {
+            now_[which] = Place::same;
+            continue;
+        }
+        const bool moved = held.mesh && held.corners == mesh->mesh.positions.size() && std::ranges::equal(held.indices, mesh->mesh.indices);
+        now_[which] = moved ? Place::moved : Place::another;
+        if (!moved) held.indices = mesh->mesh.indices, held.corners = mesh->mesh.positions.size();
+        held.mesh = mesh, held.version = version;
+    }
+    return now_;
+}
+
+void Trees::follow(std::span<const Place> places) {
+    kept_.resize(std::max(kept_.size(), places.size()));
+    for (std::size_t which = 0; which < places.size(); ++which) {
+        if (places[which] == Place::same) continue;
+        kept_[which].fits = false;
+        if (places[which] != Place::moved) kept_[which].tree.reset();
+    }
+}
+
 std::span<const mlibs::geom::Bvh* const> Trees::of(const World& world) {
     trees_.assign(world.meshes.size(), nullptr);
-    if (kept_.size() < world.meshes.size()) kept_.resize(world.meshes.size());
     if (!world.scene) return trees_;
     for (const scene::Instance& thing : world.scene->instances()) {
         if (thing.hidden || !thing.casts || thing.mesh >= world.meshes.size() || !world.meshes[thing.mesh] || trees_[thing.mesh]) continue;
-        const mlibs::geom::ClusteredMesh* mesh = world.meshes[thing.mesh];
-        const std::uint64_t version = thing.mesh < world.versions.size() ? world.versions[thing.mesh] : 0;
+        const mlibs::geom::Mesh& mesh = world.meshes[thing.mesh]->mesh;
         Kept& kept = kept_[thing.mesh];
-        if (!kept.tree || kept.mesh != mesh || kept.version != version) kept = {mesh, version, std::make_unique<mlibs::geom::Bvh>(mlibs::geom::bvh_of(mesh->mesh))};
+        if (kept.tree && !kept.fits && kept.refits < most_refits && mlibs::geom::refit(*kept.tree, mesh)) kept.fits = true, ++kept.refits;
+        if (!kept.fits) kept = {std::make_unique<mlibs::geom::Bvh>(mlibs::geom::bvh_of(mesh)), true, 0};
         trees_[thing.mesh] = kept.tree.get();
     }
     return trees_;

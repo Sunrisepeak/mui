@@ -49,9 +49,18 @@ struct Studio::Impl {
     };
     std::map<std::string, Drawn, std::less<>> pictures;
     // A picture answered `sharp` (drawn while the design was being changed) is asked again once it has stood a moment:
-    // the timer waiting, and what tells the views to read again.
+    // the timer waiting; what tells the views to read again is the studio's `settled`.
     std::uint64_t settling = 0;
-    omui::Signal<std::uint64_t> settled = omui::signal<std::uint64_t>(0);
+    void settle(omui::Signal<std::uint64_t>& settled) {
+        if (!services) return;
+        if (settling) services->cancel(settling);
+        settling = services->after(omui::seconds(0.35), [this, settled, still = std::weak_ptr<int>(alive)]() mutable {
+            if (still.expired()) return;
+            settling = 0;
+            std::erase_if(pictures, [](const auto& one) { return one.second.sharp; });
+            settled.set(settled.peek() + 1);
+        });
+    }
     // Each area's image in the window's store, and the picture it holds now.
     struct Shown {
         mrender::ImageStore* store = nullptr;
@@ -256,7 +265,9 @@ std::expected<Drawing, std::string> Studio::drawing(std::string_view of, double 
     if (!subject) return std::unexpected(std::string("no domain here is designed"));
     const auto drawer = impl_->drawers.find(subject->name());
     if (drawer == impl_->drawers.end()) return std::unexpected(std::format("`{}` gives no vectors: its picture is read", subject->name()));
-    return drawer->second(of, time);
+    auto drawn = drawer->second(of, time);
+    if (drawn && drawn->sharp) impl_->settle(settled);
+    return drawn;
 }
 
 void Studio::mark() {
@@ -841,7 +852,7 @@ std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Stud
     std::optional<mlibs::trace::Span> stage(std::in_place, "studio.picture.state", "mstudio.editors");
     const std::uint64_t now = subject->state_hash();
     stage.reset();
-    (void)impl_->settled.get();  // the view reading it reads again when the whole picture can be had
+    (void)settled.get();  // the view reading it reads again when the whole picture can be had
     // One kept for each subject, document and scale (an editor reads it at its size and at the size it is shown at).
     const std::string key = std::format("{}/{}@{}", subject->name(), of, scale);
     auto kept = impl_->pictures.find(key);
@@ -853,15 +864,7 @@ std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Stud
     auto surface = std::make_shared<mrender::raster::Surface>(static_cast<int>(drawn->width), static_cast<int>(drawn->height));
     std::memcpy(surface->pixels().data(), drawn->bytes.data(), drawn->bytes.size());
     impl_->pictures.insert_or_assign(key, Impl::Drawn{.state = now, .time = time, .scale = scale, .surface = surface, .sharp = drawn->sharp});
-    if (drawn->sharp && impl_->services) {
-        if (impl_->settling) impl_->services->cancel(impl_->settling);
-        impl_->settling = impl_->services->after(omui::seconds(0.35), [this, still = std::weak_ptr<int>(impl_->alive)] {
-            if (still.expired()) return;
-            impl_->settling = 0;
-            std::erase_if(impl_->pictures, [](const auto& one) { return one.second.sharp; });
-            impl_->settled.set(impl_->settled.peek() + 1);
-        });
-    }
+    if (drawn->sharp) impl_->settle(settled);
     return surface;
 }
 

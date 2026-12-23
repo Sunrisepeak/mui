@@ -28,6 +28,8 @@ struct Format {
     Timing       timing;
     std::int64_t frames = 0;
     std::int32_t channels = 2;  // of the sound track; 0: none
+    // The frames at which another picture altogether begins (a film's cuts), in order: where an encoder may begin afresh.
+    std::vector<std::int64_t> cuts = {};
 
     // Every channel's samples: the frames' length exactly.
     [[nodiscard]] std::int64_t samples() const noexcept { return timing.sample_of(frames); }
@@ -43,6 +45,8 @@ class FrameSource {
 public:
     virtual ~FrameSource() = default;
     [[nodiscard]] virtual std::expected<mlibs::image::View, std::string> frame(std::int64_t index) = 0;
+    // The first frame asked for will be `index`, soon: a source that draws ahead of what is asked begins.
+    virtual void begin([[maybe_unused]] std::int64_t index) {}
 };
 
 // One file being written. An encoder may go back (a container's sizes and

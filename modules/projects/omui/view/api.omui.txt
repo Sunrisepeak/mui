@@ -670,7 +670,7 @@ namespace omui {
     Languages(const Languages&) = delete;
     Languages& operator=(const Languages&) = delete;
     void edit(const std::function<void(mlibs::i18n::Library&)>& change);
-    std::expected<void, std::vector<mlibs::i18n::Diagnostic>> add_messages(const mlibs::i18n::Locale& locale, std::string_view json, std::string_view file);
+    std::expected<void, std::vector<mlibs::json::Problem>> add_messages(const mlibs::i18n::Locale& locale, std::string_view json, std::string_view file);
     void request(std::vector<mlibs::i18n::Locale> requested);
     void set_fallback(mlibs::i18n::Locale source);
     [[nodiscard]] std::vector<mlibs::i18n::Locale> requested() const;

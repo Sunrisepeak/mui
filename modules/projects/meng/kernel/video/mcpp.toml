@@ -23,7 +23,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 [package.metadata.openmui]
 maturity = "preview"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "library: films encoded and probed for tools and showcases"
-reexports = ["mlibs.image"]  # what its interface re-exports (lint module-closure)
+reexports = ["mlibs.image", "mlibs.json"]  # what its interface re-exports (lint module-closure)
 kind = "runtime"
 agent = { library = "encodes and decodes: a function of the frames and bytes given; what plays is its consumer state" }
 
@@ -49,7 +49,7 @@ mlibs.image       = { path = "../../../../base/image" }
 meng.audio       = { path = "../audio" }
 mlibs.math          = { path = "../../../../base/math" }  # a dissolve's light
 mlibs.signal        = { path = "../../../../base/signal" }  # a recording laid under a film
-mlibs.json          = { path = "../../../../base/json" }
+mlibs.json          = { path = "../../../../base/json", features = ["reader"] }
 mlibs.xdef = { path = "../../../../base/xdef" }  # a snapshot's format checked first (D-209)
 
 [build-dependencies]

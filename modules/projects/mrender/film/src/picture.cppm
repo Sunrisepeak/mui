@@ -61,32 +61,29 @@ struct Plane {
     float              gives = 0;  // it gives off light: so much of its colour beyond what it shows, which spreads as light does
 };
 
-// (Until `mesh::Fog` and `mesh::Options` say it: the air between, and the backdrop's edges.)
-struct Air {
-    std::optional<Vec3> edges;
-    float               clear = 0, fade = 0;
-    float               nearest = 0.05f, farthest = 200;
-};
 // What there is at an instant. Everything it names stays its owner's, and is read while `Film::expose` runs.
 struct Instant {
-    Air                              air;
-    mesh::Options                    options;  // the backdrop, the light from everywhere, the air between, how finely it is looked at
+    mesh::Options                    options;  // the backdrop, the light from everywhere, the air between (`fog`), how finely it is looked at
     World                            world;
     std::span<const particle::Batch> points;   // in the world: what stands before them hides them
+    std::optional<particle::Moment>  moment;   // where the instant is in the stretch its points are known over (none: they stand)
     std::span<const Halo>            halos;    // over the world and its points
     std::span<const Plane>           planes;   // over all, in order
     std::span<const Lamp>            lamps;    // the planes'
 };
 
-// How what was exposed is shown (until `mesh::Develop` says it).
-struct Develop {
-    mesh::Bloom   bloom;
-    bool          wide = false;
-    float         vignette = 0;
-    mesh::Grade   grade;
-    float         grain = 0;
-    std::uint64_t frame = 0;
-    mesh::Tone    tone;
+// How what was exposed is shown.
+using mesh::Develop;
+
+// How a device keeps a light from a surface and shows a smooth one the others: by rays through the scene as the reference
+// does (`mrender.mesh.gpu`), or by what each light sees, drawn first — for a frame in a few milliseconds, and for a device
+// whose shaders read no buffers (WebGL2) — and then no reflections.
+struct Settings {
+    bool          rays = true;
+    std::uint32_t sun_map = 2048;     // the sun's picture, pixels a side, over `sun_distance` about the eye
+    float         sun_distance = 40;
+    std::uint32_t lamp_map = 512;     // a side of each of a lamp's six
+    std::uint32_t lamps = 4;          // the first so many lamps have one; the others shine through things
 };
 // What a picture took.
 struct Told {

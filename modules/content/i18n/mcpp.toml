@@ -18,6 +18,7 @@ repo        = "https://github.com/Sunrisepeak/mui"
 [package.metadata.openmui]
 maturity = "stable"  # release plan §2.1: stable, preview or experimental (lint maturity)
 separate = "library: messages, plurals and formats for every interface"
+reexports = ["mlibs.json"]  # what its interface re-exports (lint module-closure): the problems a reading answers with
 kind = "module"
 
 [targets.mlibs-i18n]
@@ -29,7 +30,7 @@ sources = ["src/*.cppm", "src/*.cpp", "src/native/*.cpp"]
 cxxflags = ["-ffp-contract=off", "-fno-fast-math"]
 
 [dependencies]
-mlibs.json          = { path = "../../base/json" }
+mlibs.json          = { path = "../../base/json", features = ["reader"] }
 mlibs.xdef = { path = "../../base/xdef" }  # a snapshot's format checked first (D-209)
 
 [dev-dependencies]

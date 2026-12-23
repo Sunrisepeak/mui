@@ -95,7 +95,7 @@ struct Effects final : GpuEffects {
     std::vector<std::string> load(const std::filesystem::path& directory) override {
         std::vector<std::string> problems;
         if (auto loaded = library_.load_directory(directory); !loaded)
-            for (const mrender::effect::Diagnostic& problem : loaded.error()) problems.push_back(std::format("effect: {}", problem.text()));
+            for (const auto& problem : loaded.error()) problems.push_back(std::format("effect: {}", problem.text()));
         return problems;
     }
     Reloaded reload() override {
@@ -104,7 +104,7 @@ struct Effects final : GpuEffects {
             if (one.ok()) {
                 out.reloaded.push_back(std::format("effect {} reloaded in {} ms", one.name, static_cast<double>(one.took.count()) / 1000.0));
             } else {
-                for (const mrender::effect::Diagnostic& problem : one.problems) out.problems.push_back(std::format("effect {}: {}", one.name, problem.text()));
+                for (const auto& problem : one.problems) out.problems.push_back(std::format("effect {}: {}", one.name, problem.text()));
             }
         }
         return out;

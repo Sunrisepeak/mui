@@ -157,6 +157,101 @@ private:
     std::int64_t       frame_ = 0, latest_ = 0, first_ = 0;
 };
 
+// A world that is not copied but saved and read back (closing design §19, R3), stepped with any number of inputs a
+// frame: an image of it every `every` steps and the inputs since the earliest, so every frame in [earliest(),
+// frame()] is reached again exactly. Going back and stepping on is a new branch: what came after is forgotten.
+// `How` steps and keeps such a world (Saveable); its `Image` is bytes, or a copy where a copy is the cheap way.
+template <class G>
+concept Saveable = requires(G how, const G& kept, typename G::World& world, const typename G::World& read, const typename G::Image& image,
+                         std::span<const typename G::Input> inputs) {
+    { kept.frame(read) } -> std::convertible_to<std::int64_t>;  // the steps played
+    { how.save(read) } -> std::same_as<typename G::Image>;
+    { how.restore(world, image) } -> std::same_as<bool>;
+    { how.advance(world, inputs) } -> std::same_as<std::expected<void, std::string>>;  // the inputs given, one step
+};
+
+template <Saveable G>
+class Rewind {
+public:
+    using World = typename G::World;
+    using Input = typename G::Input;
+
+    Rewind(G how, World world, std::int64_t keep = 3600, std::int64_t every = 60)
+        : how_(std::move(how)), world_(std::move(world)), keep_(keep), every_(std::max<std::int64_t>(1, every)) {
+        images_.emplace(frame(), how_.save(world_));
+    }
+
+    [[nodiscard]] World& world() noexcept { return world_; }
+    [[nodiscard]] const World& world() const noexcept { return world_; }
+    [[nodiscard]] std::int64_t frame() const { return how_.frame(world_); }
+    // The last frame of this branch: `frame()`, a seek having forgotten what came after it (Timeline's word).
+    [[nodiscard]] std::int64_t latest() const { return frame(); }
+    // The earliest frame `seek` reaches: a kept image's.
+    [[nodiscard]] std::int64_t earliest() const { return images_.empty() ? frame() : images_.begin()->first; }
+
+    // For the next step.
+    void queue(Input input) { queued_.push_back(std::move(input)); }
+    [[nodiscard]] std::span<const Input> queued() const noexcept { return queued_; }
+    // Already applied to the world at this frame: kept, so a replay gives it again.
+    void given(Input input) {
+        at_.push_back(frame());
+        given_.push_back(std::move(input));
+    }
+
+    // One frame on, the queued inputs given first. They stay recorded at this frame when the step fails: they were
+    // given to the world.
+    std::expected<void, std::string> step() {
+        const std::int64_t from = frame();
+        auto stepped = how_.advance(world_, std::span<const Input>(queued_));
+        for (Input& input : queued_) {
+            at_.push_back(from);
+            given_.push_back(std::move(input));
+        }
+        queued_.clear();
+        if (!stepped) return stepped;
+        const std::int64_t now = frame();
+        if (now % every_ == 0) images_.insert_or_assign(now, how_.save(world_));
+        // What is older than the history kept goes, but the image a frame within it is reached from stays.
+        while (images_.size() > 1 && std::next(images_.begin())->first <= now - keep_) images_.erase(images_.begin());
+        const auto old = std::ranges::lower_bound(at_, earliest()) - at_.begin();
+        at_.erase(at_.begin(), at_.begin() + old);
+        given_.erase(given_.begin(), given_.begin() + old);
+        return {};
+    }
+
+    // To frame `target`: the image at or before it, then its frames played again. False (nothing changes) outside
+    // [earliest(), frame()].
+    bool seek(std::int64_t target) {
+        if (target > frame() || target < earliest()) return false;
+        const auto image = std::prev(images_.upper_bound(target));
+        const auto now = how_.save(world_);  // what a replay that fails leaves
+        if (!how_.restore(world_, image->second)) return false;
+        for (std::int64_t at = image->first; at < target; ++at) {
+            const auto [first, last] = std::ranges::equal_range(at_, at);
+            if (!how_.advance(world_, std::span<const Input>(given_).subspan(static_cast<std::size_t>(first - at_.begin()), static_cast<std::size_t>(last - first)))) {
+                (void)how_.restore(world_, now);
+                return false;
+            }
+        }
+        // What came after the frame (inputs given at it too) is another branch's.
+        const auto kept = std::ranges::lower_bound(at_, target) - at_.begin();
+        at_.erase(at_.begin() + kept, at_.end());
+        given_.erase(given_.begin() + kept, given_.end());
+        images_.erase(images_.upper_bound(target), images_.end());
+        queued_.clear();
+        return true;
+    }
+
+private:
+    G                                                how_;
+    World                                            world_;
+    std::int64_t                                     keep_, every_;
+    std::map<std::int64_t, typename G::Image>        images_;  // frame → the world's image there
+    std::vector<std::int64_t>                        at_;      // each given input's frame, ascending
+    std::vector<Input>                               given_;   // since the earliest image
+    std::vector<Input>                               queued_;  // for the next step
+};
+
 // What a simulation promises (D-133 §4, contract 4): four axes, each a
 // simulation, a scene or a solver family declares. Authoritative state — what
 // a rollback or an agent's replay relies on — runs at `cross_platform` or

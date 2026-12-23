@@ -249,13 +249,13 @@ struct Sequencer::Impl {
 Sequencer::Sequencer(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 Sequencer::~Sequencer() = default;
 
-std::expected<std::shared_ptr<Sequencer>, std::vector<Problem>> Sequencer::attach(const Music& music, Mixer& mixer) {
+std::expected<std::shared_ptr<Sequencer>, std::vector<mlibs::json::Problem>> Sequencer::attach(const Music& music, Mixer& mixer) {
     auto m = std::make_unique<Impl>();
     m->music = music;
     m->rate = mixer.rate();
-    std::vector<Problem> problems;
+    std::vector<mlibs::json::Problem> problems;
     const std::string where = std::format("music `{}`", music.name);
-    auto problem = [&](std::string message, std::string hint = {}) { problems.push_back({where, 0, 0, std::move(message), std::move(hint)}); };
+    auto problem = [&](std::string message, std::string hint = {}) { problems.push_back({.file = where, .message = std::move(message), .hint = std::move(hint)}); };
     if (music.tempo <= 0 || music.meter[0] < 1 || music.meter[1] < 1 || whole_ticks % music.meter[1] != 0) {
         problem("its tempo or metre cannot be played", "tempo = 120, meter = [4, 4]");
         return std::unexpected(std::move(problems));
@@ -451,17 +451,17 @@ void Sequencer::render(std::int64_t clock, std::int32_t frames, std::span<const 
     impl_->render(clock, frames, buses);
 }
 
-std::expected<MusicRender, std::vector<Problem>> render_music(const Music& music, double seconds, std::span<const Cue> cues, std::span<const std::string> solo,
+std::expected<MusicRender, std::vector<mlibs::json::Problem>> render_music(const Music& music, double seconds, std::span<const Cue> cues, std::span<const std::string> solo,
                                                               Options options) {
     Mixer mixer(options);
     auto s = Sequencer::attach(music, mixer);
     if (!s) return std::unexpected(std::move(s.error()));
     Sequencer& seq = **s;
     if (!solo.empty()) {
-        std::vector<Problem> problems;
+        std::vector<mlibs::json::Problem> problems;
         for (const std::string& name : solo)
             if (std::ranges::find(music.instruments, name, &Instrument::name) == music.instruments.end())
-                problems.push_back({std::format("music `{}`", music.name), 0, 0, std::format("`{}` is not one of its instruments", name), {}});
+                problems.push_back({.file = std::format("music `{}`", music.name), .message = std::format("`{}` is not one of its instruments", name)});
         if (!problems.empty()) return std::unexpected(std::move(problems));
         for (const Instrument& in : music.instruments) seq.mute(in.name, std::ranges::find(solo, in.name) == solo.end());
     }

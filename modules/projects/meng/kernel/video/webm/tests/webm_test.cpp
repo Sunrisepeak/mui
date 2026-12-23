@@ -129,6 +129,32 @@ UTest cases{"meng.video.webm", [] {
         expect(parallel.done.drawn == 90 && parallel.draws == 3 && parallel.bytes == first.bytes) << "three at once: the same file";
     };
 
+    "in runs: a film's cuts begin them, and none is longer than libvpx goes without a key frame; the same bytes however many are encoded at once"_test = [] {
+        video::Format f{.width = 160, .height = 90, .timing = {{30, 1}, 48000}, .frames = 200, .channels = 0};
+        f.cuts = {25, 30, 170};  // the shot of five frames goes on into the next
+        const Encoded one = encode(f, {.threads = 1}), several = encode(f, {.threads = 5}), all = encode(f);
+        expect(!one.bytes.empty() && one.bytes == several.bytes && one.bytes == all.bytes);
+        const auto d = video::decode_webm(one.bytes);
+        expect(fatal(d.has_value())) << (d ? "" : d.error());
+        expect(eq(d->frames.size(), std::size_t{200}) && worst_psnr(f, *d) > 38);
+        // From a key frame on a film can be read: from each run's first.
+        for (const std::size_t first : {0uz, 25uz, 153uz, 170uz}) {
+            std::size_t decoded = 0;
+            const auto read = video::decode_webm(one.bytes, {.each = [&](video::Yuv420&&, std::int64_t at) { return ++decoded, at < d->frame_ns[first]; }, .from_ns = d->frame_ns[first], .sound = false});
+            expect(read.has_value() && eq(decoded, 1uz)) << first << ": " << decoded << " decoded to have it";
+        }
+        // A wide picture is cut into columns, a thread each: the same bytes as one thread's.
+        const video::Format wide{.width = 1040, .height = 96, .timing = {{30, 1}, 48000}, .frames = 24, .channels = 0};
+        const Encoded alone = encode(wide, {.threads = 1});
+        expect(!alone.bytes.empty() && alone.bytes == encode(wide, {.threads = 4}).bytes && alone.bytes == encode(wide, {.threads = 11}).bytes);
+        // One that cannot be encoded says so, and nothing is waited for.
+        video::Card card(f);
+        video::MemoryOutput out;
+        auto webm = video::webm_encoder("card.webm");
+        expect(webm->begin(f, out).has_value() && webm->frame(0, *card.frame(0), {}).has_value());
+        webm.reset();
+    };
+
     "pictures only: every frame back at its time, BT.709 limited range said, the bytes pinned and the same twice"_test = [] {
         const video::Format f{.width = 160, .height = 90, .timing = {{30, 1}, 48000}, .frames = 30, .channels = 0};
         const Encoded a = encode(f);

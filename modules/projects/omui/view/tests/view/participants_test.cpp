@@ -578,7 +578,7 @@ static UTest several{"view.participants.several", [] {
     };
 }};
 
-UTest when_the_person_last_said_anything{"the person's devices say when they last said anything; no participant does", [] {
+static UTest when_the_person_last_said_anything{"the person's devices say when they last said anything; no participant does", [] {
     Runtime rt{RuntimeOptions{.size = {300, 200}, .stages = Stages::layout}};
     rt.mount("main", column({.id = "page"}, {}));
     (void)rt.frame({});

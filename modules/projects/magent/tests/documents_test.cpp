@@ -300,6 +300,13 @@ UTest cases{"meng.agent.documents", [] {
         for (const std::string_view path : {"", "D:x.ts", "C:/x", "/x", "../x", "a/../x", "a//b", "a/", ".", "a\\b"}) expect(!documents::below(path)) << path;
     };
 
+    "what is shown is on its way while its moment changes; the first asked for is no move"_test = [] {
+        documents::Moves moves;
+        expect(!moves.moving("a", 1, 10) && !moves.moving("a", 1, 11));
+        expect(moves.moving("a", 2, 11.1) && moves.moving("a", 2, 11.3) && !moves.moving("a", 2, 11.5));
+        expect(!moves.moving("b", 2, 11.1)) << "each by its own";
+    };
+
     "written behind: what waits is what a file is, to the folder too; a whole state alone removes; a version writes nothing"_test = [] {
         const auto directory = fresh("folder");
         std::filesystem::create_directories(directory / "below");

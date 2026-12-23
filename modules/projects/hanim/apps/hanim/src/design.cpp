@@ -338,16 +338,7 @@ struct Documents::Held {
     std::optional<double> changed;
     void touch() { changed = now(); }
     [[nodiscard]] bool changing() const { return changed && now() - *changed < 0.3; }
-    // Whether the moment a document is shown at is on its way: asked for at another moment since a moment ago.
-    [[nodiscard]] bool moving(std::string_view of, double time) {
-        Shown& last = shown[std::string(of)];
-        if (std::exchange(last.time, time) != time) last.moved = now();
-        return last.moved && now() - *last.moved < 0.3;
-    }
-    struct Shown {
-        std::optional<double> time, moved;  // the first moment it is asked for is not a move
-    };
-    std::map<std::string, Shown, std::less<>> shown;
+    agent::documents::Moves shown;  // the moments the documents are shown at
     // The project's code (D-425), its owner's: evaluated, changed and written there, shared with what else reads it —
     // and where edits are written off the caller's thread, the files' too (before `sources`: it outlives them).
     std::shared_ptr<code::Project> project = std::make_shared<code::Project>(std::filesystem::path(), std::vector<mlibs::ts::NamedModule>());
@@ -1146,7 +1137,7 @@ std::expected<Documents::Drawn, std::string> Documents::drawn(std::string_view o
     const bool developed = (*studio)->developed();
     // Seen through its look, all of it is light, its plane among it, drawn whole on the device. While it is changed, or its
     // moment moves (played, scrubbed), without the shutter's blur.
-    out.sharp = developed && document.look.shutter.has_value() && (held_->changing() || held_->moving(of, time));
+    out.sharp = developed && document.look.shutter.has_value() && (held_->changing() || held_->shown.moving(of, time, held_->now()));
     if (!developed) {
         auto list = (*studio)->display(seconds(time));
         if (!list) return std::unexpected(to_text(list.error()));

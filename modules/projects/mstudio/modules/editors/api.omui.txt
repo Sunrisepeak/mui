@@ -52,6 +52,7 @@ namespace mstudio::editors {
     [[nodiscard]] std::string person() const;
     [[nodiscard]] std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> picture(std::string_view of, double time, double scale, std::string_view subject = {…}, bool* pending = nullptr);
     [[nodiscard]] mrender::ImageRef image(std::string_view area, mrender::ImageStore& store, const std::shared_ptr<const mrender::raster::Surface>& picture);
+    void leads(std::string_view subject);
     void draws(std::string_view subject, Drawer drawer);
     [[nodiscard]] std::expected<Drawing, std::string> drawing(std::string_view of, double time, std::string_view subject = {…});
     omui::Signal<std::string> layout = omui::signal<std::string>("");

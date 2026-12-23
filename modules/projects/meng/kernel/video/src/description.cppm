@@ -156,6 +156,17 @@ using SoundReader = std::function<std::expected<Heard, std::string>(const std::f
 using ShotOpener = std::function<std::expected<std::unique_ptr<FrameSource>, std::string>(const Description& shot, std::int64_t first)>;
 [[nodiscard]] std::unique_ptr<FrameSource> cut_source(const Description& description, ShotOpener open, std::function<bool(const Description& shot)> ahead = {});
 [[nodiscard]] std::int64_t                 cut_frames(const Description& description);
+// One of a cut's shots seen at a frame of the film: which, at which of its own frames, and how much of it is laid over
+// those before it in the list (1: alone). Two in a dissolve, none past the end.
+struct SeenShot {
+    std::size_t  shot = 0;
+    std::int64_t frame = 0;
+    float        share = 1;
+};
+[[nodiscard]] std::vector<SeenShot> shots_at(const Description& description, std::int64_t frame);
+// `after` laid over `before` by `share` (both `width` × `height` of `before`), the light of the two together as a film's
+// double exposure has it, into `into`: rgba8, opaque, a row after another.
+void dissolved(const mlibs::image::View& before, const mlibs::image::View& after, float share, std::span<std::uint8_t> into);
 
 // The card, or the PNG files (each the video's size; relative to `base`).
 // A kind's frames are a composition's: a problem here.

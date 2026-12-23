@@ -5,6 +5,7 @@ import std;
 import openas;
 import meng.audio;
 import meng.audio.design;
+import mlibs.hash;
 import mlibs.image;
 import mlibs.json;
 import mlibs.signal;
@@ -77,6 +78,20 @@ std::expected<At, std::string> at_of(code::Project& project, std::string_view ad
 
 std::string address_of(const Export& one, std::string_view segment, std::size_t index) { return std::format("{}/{}/{}", one.address, segment, index); }
 
+// The film a node is in (of films one inside another, the nearest); none named, the first. Its value is not read.
+std::expected<const Export*, std::string> film_of(const code::Project::Now& in, std::string_view of) {
+    if (of.empty()) {
+        if (const Export* first = first_film(in)) return first;
+        return std::unexpected(std::string("this project has no film"));
+    }
+    const Export* best = nullptr;
+    for (const Export& one : in.contents.exports)
+        if (one.data.kind == "video" && of.starts_with(one.address) && (of.size() == one.address.size() || of[one.address.size()] == '/'))
+            if (!best || one.address.size() > best->address.size()) best = &one;
+    if (!best) return std::unexpected(std::format("no node `{}` here (ask `tree`)", of));
+    return best;
+}
+
 // The node and property a pointer of a film's value is.
 agent::Design::Place node_at(const Export& one, std::string_view pointer) {
     for (const List& list : lists) {
@@ -107,6 +122,69 @@ std::string held_at(const Export& one, std::string_view pointer) {
 
 double frames_a_second(const vid::Description& film) { return static_cast<double>(film.fps.num) / static_cast<double>(film.fps.den); }
 
+// A shot's name: what it shows of the project's, by its export's name; else the file or content it says.
+std::string shot_name(const Export& film, std::size_t index, const Node& shot) {
+    const std::string pointer = std::format("/from/cut/{}/", index);
+    for (const mlibs::ts::Held& held : film.held)
+        if (held.pointer.starts_with(pointer)) return meng::agent::documents::called(held.address);
+    for (const auto& [name, member] : shot.members())
+        if (member.is_string()) return std::string(*member.text());
+    return "shot";
+}
+
+// The address of the project's animation a shot of a film plays (`at`: where the film writes it): empty, it plays none.
+std::string played(const code::Project::Now& in, const Export& film, std::string_view at) {
+    for (const mlibs::ts::Held& held : film.held) {
+        if (!held.pointer.starts_with(at)) continue;
+        const auto one = std::ranges::find(in.contents.exports, held.address, &Export::address);
+        if (one != in.contents.exports.end() && one->data.kind == "animation") return held.address;
+    }
+    return {};
+}
+
+// The film's frame at a moment of it.
+std::int64_t frame_at(const vid::Description& film, double time) {
+    return std::clamp<std::int64_t>(static_cast<std::int64_t>(std::floor(time * frames_a_second(film) + 1e-6)), 0, std::max<std::int64_t>(0, film.frames - 1));
+}
+
+// The shots seen at a frame of a film.
+std::vector<Moment::Shot> shots_of(const code::Project::Now& in, const Export& film, const vid::Description& d, std::int64_t frame) {
+    std::vector<Moment::Shot> out;
+    const double fps = frames_a_second(d);
+    if (d.from == vid::FramesFrom::cut) {
+        for (const vid::SeenShot& one : vid::shots_at(d, frame)) {
+            const vid::Shot& shot = d.cut[one.shot];
+            out.push_back({.address = shot.with.empty() ? played(in, film, std::format("/from/cut/{}/", one.shot)) : std::string(), .time = static_cast<double>(one.frame) / fps, .share = one.share});
+        }
+    } else if (d.from == vid::FramesFrom::source) {
+        out.push_back({.address = d.with.empty() ? played(in, film, "/from/") : std::string(), .time = static_cast<double>(frame) / fps});
+    }
+    return out;
+}
+
+// The film's picture made of its shots as who holds them draws them: none, one of them is not borrowed.
+std::optional<std::expected<agent::Picture, std::string>> of_shots(const Borrowed& borrowed, std::span<const Moment::Shot> shots, const vid::Description& d) {
+    if (!borrowed || shots.empty() || std::ranges::any_of(shots, [](const Moment::Shot& one) { return one.address.empty(); })) return std::nullopt;
+    const auto width = static_cast<std::uint32_t>(d.width), height = static_cast<std::uint32_t>(d.height);
+    const auto view = [](const agent::Picture& picture) {
+        return mlibs::image::View{reinterpret_cast<const std::uint8_t*>(picture.bytes.data()), static_cast<std::int32_t>(picture.width), static_cast<std::int32_t>(picture.height),
+                                  static_cast<std::int32_t>(picture.width) * 4, mlibs::image::Alpha::premultiplied};
+    };
+    std::optional<agent::Picture> out;
+    for (const Moment::Shot& shot : shots) {
+        auto drawn = borrowed(shot.address, shot.time, width, height);
+        if (!drawn) return std::nullopt;
+        if (!*drawn) return std::unexpected(drawn->error());
+        if (!out) {
+            out = std::move(**drawn);
+            continue;
+        }
+        vid::dissolved(view(*out), view(**drawn), shot.share, std::span(reinterpret_cast<std::uint8_t*>(out->bytes.data()), out->bytes.size()));
+        out->sharp = out->sharp || (*drawn)->sharp;
+    }
+    return std::move(*out);
+}
+
 std::string set_request(std::string_view node, std::string_view property) {
     return std::format(R"({{"op":"film.set","node":{},"property":{},"value":{{"$value":{{}}}}}})", agent::json_text(node), agent::json_text(property));
 }
@@ -120,6 +198,24 @@ std::map<std::string, double> bank_of(const vid::Description& film) {
     return out;
 }
 
+// A shot's length and size as its source says them, remembered for content (the same content, the same answer): a
+// film's description is read at every change, and only a shot that changed is opened again.
+void remember_extents(tool::Sources& sources) {
+    for (auto& [kind, source] : sources.kinds) {
+        if (!source.extent) continue;
+        source.extent = [asked = source.extent, known = std::make_shared<std::map<std::uint64_t, tool::Source::Extent>>()](
+                            const vid::Description& shot, const std::filesystem::path& base) -> std::expected<tool::Source::Extent, tool::Source::Refused> {
+            if (!vid::is_content(shot.source)) return asked(shot, base);  // a file may change under its name
+            mlibs::hash::Fnv1a hash;
+            hash.str(shot.source).str(shot.with);
+            if (const auto found = known->find(hash.value()); found != known->end()) return found->second;
+            auto extent = asked(shot, base);
+            if (extent) known->emplace(hash.value(), *extent);
+            return extent;
+        };
+    }
+}
+
 }  // namespace
 
 void reads(code::Project& project) {
@@ -129,13 +225,26 @@ void reads(code::Project& project) {
 
 // The preview's frames, kept while the film is the same.
 struct Films::Held {
-    tool::Sources sources;  // `Sources` alone is the base class here
+    Borrowed borrowed;
+    tool::Sources sources;  // `Sources` alone is the base class here; a moment at a time, none reads ahead
     std::string opened;  // what `frames` were opened for
     std::unique_ptr<vid::FrameSource> frames;
 
     // A film's description as it is drawn: each shot's length known.
     [[nodiscard]] std::expected<vid::Description, std::string> description(const code::Project& project, const Export& one) const {
         return film_description(one.data.snapshot(), one.address, project.directory(), sources);
+    }
+    // The same, as of what the project holds: what a picture of the film is made of is asked at every step of its moment.
+    std::string described_of;
+    vid::Description described;
+    [[nodiscard]] std::expected<const vid::Description*, std::string> seen_of(const code::Project& project, const Export& one) {
+        const std::string key = std::format("{} {}", one.address, project.revision());
+        if (described_of != key) {
+            auto made = description(project, one);
+            if (!made) return std::unexpected(made.error());
+            described = std::move(*made), described_of = key;
+        }
+        return &described;
     }
 };
 
@@ -148,9 +257,24 @@ Films::Films(std::shared_ptr<code::Project> project, tool::Sources sources, bool
                                            .guide = catalog::guide}),
       project_(std::move(project)), keeps_(keeps), held_(std::make_unique<Held>()) {
     held_->sources = std::move(sources);
+    for (auto& [kind, source] : held_->sources.kinds) source.ahead = false;
+    remember_extents(held_->sources);
     reads(*project_);
 }
 Films::~Films() = default;
+
+void Films::borrows(Borrowed shots) { held_->borrowed = std::move(shots); }
+
+std::expected<Moment, std::string> Films::seen(std::string_view of, double time) {
+    const code::Project::Now* in = project_->now();
+    if (!in) return std::unexpected(std::string("this directory is no project with content made in code"));
+    const auto film = film_of(*in, of);
+    if (!film) return std::unexpected(film.error());
+    const auto held = held_->seen_of(*project_, **film);
+    if (!held) return std::unexpected(held.error());
+    const vid::Description& d = **held;
+    return Moment{.shots = shots_of(*in, **film, d, frame_at(d, time)), .width = static_cast<std::uint32_t>(d.width), .height = static_cast<std::uint32_t>(d.height)};
+}
 
 std::optional<agent::Design::Place> Films::place_of(const agent::Request& request) const { return code::place_of(*project_, "film", request); }
 std::optional<std::vector<Films::Reached>> Films::places_of(const agent::Request& request) { return code::places_of(*project_, "film", request); }
@@ -242,11 +366,7 @@ std::expected<std::vector<agent::DesignNode>, std::string> Films::children(std::
         for (const Node& item : film.value().items()) {
             std::string label;
             if (list->item == "shot") {
-                const std::string pointer = std::format("{}/{}/", list->pointer, index);
-                for (const mlibs::ts::Held& held : film.one->held)
-                    if (held.pointer.starts_with(pointer)) label = held.address.substr(held.address.find_last_of("/#") + 1);
-                for (const auto& [name, member] : item.members())
-                    if (label.empty() && member.is_string()) label = *member.text();
+                label = shot_name(*film.one, index, item);
             } else if (list->item == "cue") {
                 label = item["sound"].text().value_or("");
             } else if (list->item == "piece") {
@@ -398,13 +518,15 @@ std::expected<agent::DesignTime, std::string> Films::time(std::string_view addre
     out.duration = static_cast<double>(d.frames) / out.rate;
     const std::string picture = film->address + "/cut";
     if (!d.cut.empty()) out.rows.push_back({.address = picture, .label = "picture", .kind = "picture"});
+    const auto data = read(*film);
     double end = 0;
     for (std::size_t index = 0; index < d.cut.size(); ++index) {
         const vid::Shot& shot = d.cut[index];
         const double start = end - shot.dissolve;
         end = start + shot.seconds;
         const std::string node = address_of(*film, "cut", index);
-        out.spans.push_back({.address = node, .label = std::format("{}", index + 1), .start = start, .end = end, .write = set_request(node, "seconds"), .row = picture});
+        out.spans.push_back({.address = node, .label = data ? shot_name(*film, index, (*data)->root().at(std::format("/from/cut/{}", index))) : std::string("shot"), .start = start, .end = end,
+                             .write = set_request(node, "seconds"), .row = picture});
     }
     for (std::size_t index = 0; index < d.laid.size(); ++index) {
         const vid::Laid& piece = d.laid[index];
@@ -440,22 +562,18 @@ std::vector<std::string> Films::formats() const { return {std::string(agent::rgb
 std::expected<agent::Picture, std::string> Films::preview(const agent::PreviewAsk& ask) {
     const code::Project::Now* in = project_->now();
     if (!in) return std::unexpected(std::string("this directory is no project with content made in code"));
-    const Export* film = nullptr;
-    if (ask.at.empty()) {
-        film = first_film(*in);
-        if (!film) return std::unexpected(std::string("this project has no film"));
-    } else {
-        const auto found = at_of(*project_, ask.at);
-        if (!found) return std::unexpected(found.error());
-        film = found->one;
-    }
-    auto description = held_->description(*project_, *film);
-    if (!description) return std::unexpected(description.error());
-    vid::Description& d = *description;
+    const auto chosen = film_of(*in, ask.at);
+    if (!chosen) return std::unexpected(chosen.error());
+    const Export* const film = *chosen;
+    const auto held = held_->seen_of(*project_, *film);
+    if (!held) return std::unexpected(held.error());
+    vid::Description d = **held;
     if (!(ask.scale > 0 && ask.scale <= 4)) return std::unexpected(std::string("`scale` is above 0 and at most 4"));
     d.width = std::max(2, static_cast<std::int32_t>(std::lround(d.width * ask.scale)));
     d.height = std::max(2, static_cast<std::int32_t>(std::lround(d.height * ask.scale)));
-    const std::int64_t index = std::clamp<std::int64_t>(static_cast<std::int64_t>(std::floor(ask.time * frames_a_second(d) + 1e-6)), 0, std::max<std::int64_t>(0, d.frames - 1));
+    const std::int64_t index = frame_at(d, ask.time);
+    // The project's own shots are drawn by who holds them; anything else is the film's own to draw.
+    if (auto picture = of_shots(held_->borrowed, shots_of(*in, *film, d, index), d)) return std::move(*picture);
     // Opened anew whenever the project is evaluated again: a shot's code may change while the film's data does not.
     const std::string key = std::format("{} {} {}", film->address, ask.scale, project_->revision());
     if (!held_->frames || held_->opened != key) {

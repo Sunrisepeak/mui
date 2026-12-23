@@ -82,10 +82,10 @@ std::vector<Domain> domains(std::function<mlibs::rhi::Device*()> draws_on, work:
     // A cut of recorded work is drawn by who plays the work.
     std::function<TimelinePictures(const std::filesystem::path&)> cuts;
     if (played) cuts = [played](const std::filesystem::path& project) -> TimelinePictures { return work::pictures(project, played); };
-    // One project a directory: what hanim's documents and the films read and write of its code.
-    const auto projects = std::make_shared<meng::agent::documents::code::Projects>();
-    return {animation(std::move(draws_on), std::move(cuts), projects), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts(), works(std::move(played)),
-            content(meng::cli::video_sources(), {}, projects)};
+    // What hanim's documents and the films share of a project: its code, and the drawing of its shots.
+    const auto shared = std::make_shared<Shared>();
+    return {animation(std::move(draws_on), std::move(cuts), shared), behaviors(), worlds(), material_lab(), project_assets({films()}), vector_operations(), parts(), works(std::move(played)),
+            content(meng::cli::video_sources(), {}, shared)};
 }
 
 std::vector<plugin::cts::Provided> project_plugins() {

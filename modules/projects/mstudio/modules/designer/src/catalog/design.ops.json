@@ -78,8 +78,6 @@
     {"name": "design.check", "description": "Each expectation read against the interface as it is now: holds or not, the nodes found with their name, value and states, and for a node that did not do what was expected, what the last press on it came to (the recorder)", "effect": "read", "person": false, "delegated": false, "cost": "bounded", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"design.check"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
-    {"name": "design.feedback", "description": "Whether a committed edit is marked where it changed (work presentation, D-283): a ring for a moment around each node it added or changed, and an agent's mark moved to the first — over the application, never delaying the edit's own frame; edits coming fast and less motion keep only the mark. On by default; asked with no `on`, says whether it is", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "design.feedback with `on` as it was (its answer says it)", "undoable": false, "cancellable": false, "result": "json",
-     "inputSchema": {"type": "object", "properties": {"on": {"type": "boolean", "description": "on (true) or off (false)"}}, "required": []}},
     {"name": "design.handover", "description": "Hands the floor to the person: they try the design; what they do from now, done, can be saved as a scenario (design.save_scenario)", "effect": "read", "person": false, "delegated": false, "cost": "instant", "undo": "", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"design.handover"}],
      "inputSchema": {"type": "object", "properties": {}, "required": []}},

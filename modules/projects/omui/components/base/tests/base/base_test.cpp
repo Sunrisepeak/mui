@@ -100,6 +100,37 @@ static UTest cases{"ui.base", [] {
         expect(b.height == 36 && b.width > 60) << std::format("{}x{}", b.width, b.height);
     };
 
+    "button: an icon by its name, before its words or alone in a square; one that is no icon is written as it is"_test = [] {
+        Headless h(options());
+        h.runtime().set_theme([] {
+            Theme theme = Theme::light();
+            theme.icons["wave"] = {.path = "M3 12C7 4 17 20 21 12"};
+            return theme;
+        }());
+        h.mount("main", row({.padding = 12, .gap = 8}, {
+                                button({.id = "plain", .text = "Play"}),
+                                button({.id = "play", .icon = "play", .text = "Play"}),
+                                button({.id = "alone", .icon = "wave", .label = "Wave"}),
+                                button({.id = "star", .icon = "★", .text = "Star"}),
+                            }));
+        h.settle();
+        expect(eq(bounds(h, "main/play").width, bounds(h, "main/plain").width + 22.0f)) << "an icon of 16 and a gap of 6";
+        expect(eq(bounds(h, "main/alone").width, 36.0f) && eq(bounds(h, "main/alone").height, 36.0f));
+        expect(eq(sem(h, "main/alone").name, std::string("Wave")) && eq(sem(h, "main/play").name, std::string("Play")));
+        expect(gt(bounds(h, "main/star").width, bounds(h, "main/plain").width)) << "a character stays one";
+        const auto drawn = [&](auto kind) { return std::ranges::count_if(h.runtime().display_list().commands(), [](const auto& command) { return std::holds_alternative<decltype(kind)>(command); }); };
+        const auto strokes = drawn(mrender::StrokePath{});
+        expect(eq(strokes, std::ptrdiff_t{1})) << "the wave; play is filled";
+        expect(h.save_png(scratch_dir("ui-base-icons") / "buttons@2x.png").has_value());
+        // Dense: the square a fifth smaller, and the icon in it.
+        Theme dense = Theme::light();
+        dense.density = 0.8f;
+        dense.icons["wave"] = {.path = "M3 12C7 4 17 20 21 12"};
+        h.runtime().set_theme(dense);
+        h.settle();
+        expect(eq(bounds(h, "main/alone").width, 29.0f) && eq(bounds(h, "main/alone").height, 29.0f)) << bounds(h, "main/alone").width;
+    };
+
     "toggle and checkbox: long labels wrap to their available width and keep their full accessible name"_test = [] {
         for (const std::string label : {std::string("Review the release notes with the design and accessibility teams"), std::string("与设计和无障碍团队一起检查这一轮发布说明和待办事项")}) {
             Headless h(options({220, 360}));

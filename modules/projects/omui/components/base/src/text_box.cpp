@@ -13,7 +13,7 @@ using parts::mix;
 
 namespace {
 
-constexpr float default_w = 240;
+constexpr float default_w = 240, least_w = 60;  // it scrolls what it holds: narrower than its own width where there is less room
 constexpr float pad_y = 8, pad_x = 10;
 constexpr seconds blink_period{0.53};
 // The caret's blink fades over this, in a few steps of the runtime's timers (frames only at the edges; component
@@ -252,7 +252,7 @@ mlibs::text::Paragraph& TextBox::paragraph(Services& s, float width) const {
 }
 
 Size TextBox::measure(MeasureContext& m, std::optional<float> width, std::optional<float>, mlibs::layout::Available aw, mlibs::layout::Available) {
-    const float w = width.value_or(aw.is_definite() ? std::min(aw.value, default_w) : default_w);
+    const float w = width.value_or(aw.is_definite() ? std::min(aw.value, default_w) : aw.kind == mlibs::layout::Available::Kind::min_content ? least_w : default_w);
     mlibs::text::Paragraph& p = paragraph(m.services, w);
     if (!props.multiline) return {w, line_height_};
     return {w, std::max(p.size().height, 3 * line_height_)};

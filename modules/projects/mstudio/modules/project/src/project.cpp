@@ -8,6 +8,8 @@ import mlibs.rhi;
 import mcpplibs.os;
 import omui.view;
 import hanim.studio;
+import meng.audio;
+import meng.video;
 import hanim.timeline.tool;
 import hanim.machine.tool;
 import hanim.rig.tool;
@@ -23,7 +25,11 @@ struct AnimationDomain final : Plugin {
     hanim::timeline::tool::Timelines timelines;  // the project's timelines, designed (`timeline`)
     hanim::machine::tool::Machines machines;     // the project's state machines, designed (`machine`)
     hanim::rig::tool::Rigs rigs;                 // the project's two-dimensional rigs, designed (`rig`)
-    explicit AnimationDomain(const std::filesystem::path& directory) : documents(directory), timelines(directory), machines(directory), rigs(directory) {
+    // A project's code imports what the owners of its kinds offer (D-420): carried here, since a project of its own is in no
+    // workspace that offers them.
+    explicit AnimationDomain(const std::filesystem::path& directory)
+        : documents(directory, {{"meng/audio", std::string(meng::audio::typescript())}, {"meng/video", std::string(meng::video::typescript())}}), timelines(directory), machines(directory),
+          rigs(directory) {
         documents.write_behind(true);  // a window's frame does not wait for the disk
         timelines.write_behind(true);
     }
@@ -88,7 +94,8 @@ Domain animation(std::function<mlibs::rhi::Device*()> draws_on) {
                 auto& domain = static_cast<AnimationDomain&>(served);
                 domain.documents.flush();
                 domain.timelines.flush();
-            }};
+            },
+            .clock = [](Plugin& served, std::function<double()> now) { static_cast<AnimationDomain&>(served).documents.clock(std::move(now)); }};
 }
 
 struct Project::Impl {
@@ -106,6 +113,7 @@ struct Project::Impl {
     std::unique_ptr<meng::agent::remote::Authority> authority;
     std::optional<editors::Following::Options> follows;
     std::unique_ptr<editors::Following> following;
+    bool watches = true;             // Opening::watches
     std::unique_ptr<Notice> notice;  // the project's files, told of as they are saved, while a window shows it
     std::string link;   // how it follows, as the status bar last said it
     std::string trust;  // what its file has of the keys the authority decided about, and when it is looked at again
@@ -204,6 +212,14 @@ struct Project::Impl {
         if (now.state == editors::Following::State::here && !now.offered.empty()) key = "offered";
         if (std::string said = editors::words("window." + key, args); said != link) studio->followed.set(link = std::move(said));
     }
+    // The window's clock (none: no window shows it), for each domain there is or for one just made.
+    [[nodiscard]] std::function<double()> now() const {
+        return runtime ? std::function<double()>([runtime = runtime] { return runtime->now().count(); }) : std::function<double()>();
+    }
+    void tell_time() const {
+        for (const Domain& domain : domains)
+            if (const auto active = served.find(domain.manifest.name); active != served.end() && domain.clock) domain.clock(*active->second, now());
+    }
     [[nodiscard]] Unsaved unsaved() const {
         Unsaved out{.files = (personal_why.empty() ? 0u : 1u) + plugins->unsaved(), .why = personal_why};
         const auto add = [&out](Unsaved one) {
@@ -264,6 +280,7 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     impl.directory = dir;
     impl.record = opening.record;
     impl.record_pointer = opening.record_pointer;
+    impl.watches = opening.watches;
     impl.told = opening.told;
     impl.plugins = std::make_unique<PluginHost>(HostOptions{.workbench_major = workbench_major,
                                                                   .request = [&impl](const Manifest& plugin, std::string_view request) { return impl.answered(plugin, request); },
@@ -279,9 +296,10 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     // The domains, enabled as they come (nothing in particular activates one: at once).
     for (const Domain& domain : opening.domains) {
         const std::string name = domain.manifest.name;
-        plugins.add_builtin(domain.manifest, [&impl, dir, make = domain.make, name](const Manifest&) {
+        plugins.add_builtin(domain.manifest, [&impl, dir, make = domain.make, clock = domain.clock, name](const Manifest&) {
             auto made = make(dir);
             impl.served[name] = made.get();
+            if (clock && impl.runtime) clock(*made, impl.now());
             return made;
         });
         if (auto enabled = plugins.enable(name); !enabled) return std::unexpected(enabled.error());
@@ -333,7 +351,10 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
     if (std::filesystem::exists(dir / "mcpp.toml", error))
         if (auto activated = plugins.open_project(dir); !activated) told(activated.error());
     std::vector<meng::agent::Subject*> domains = plugins.subjects();
-    meng::agent::Design* design = domains.empty() ? nullptr : domains.front()->design();
+    // The document asked for, in the subject it names (`timeline:film`), else in the first that has it.
+    std::string document = opening.document, subject;
+    if (const auto colon = document.find(':'); colon != std::string::npos && std::ranges::contains(domains, std::string_view(document).substr(0, colon), &meng::agent::Subject::name))
+        subject = document.substr(0, colon), document.erase(0, colon + 1);
     // The layout: the project's, or one made for its first document (or the one named).
     Layout layout;
     if (const auto kept = dir / "studio.workbench.xdef.json"; std::filesystem::exists(kept, error)) {
@@ -341,10 +362,13 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
         if (!loaded) return std::unexpected(to_text(loaded.error()));
         layout = std::move(*loaded);
     } else {
-        std::string document = opening.document;
-        if (document.empty() && design)
-            if (auto first = design->children(""); first && !first->empty()) document = first->front().address;
-        layout = editors::first_layout(document);
+        std::string shown = document;
+        for (meng::agent::Subject* each : domains) {
+            meng::agent::Design* const design = shown.empty() ? each->design() : nullptr;
+            if (!design || !design->facets().structure || !design->facets().preview) continue;
+            if (const auto first = design->children(""); first && !first->empty()) shown = first->front().address;
+        }
+        layout = editors::first_layout(shown, subject);
     }
     // What was laid over it the last time; a document asked for is what the preview shows of it.
     Personal personal;
@@ -352,12 +376,12 @@ std::expected<std::unique_ptr<Project>, std::string> Project::open(Opening openi
         if (auto read = read_personal(std::string(*text), ".mstudio/workbench.json")) personal = std::move(*read);
         else told(std::format("the layout and settings kept here are left out, they do not read: {}", read.error()));
     }
-    if (!opening.document.empty()) {
+    if (!document.empty()) {
         Layout arranged = overlay(layout, personal);
         for (const Area* area : areas_of(arranged))
             if (area->editor == "preview") {
                 Area& preview = *find_area(arranged, area->id);
-                if (preview.of != opening.document) preview.of = opening.document, preview.state.clear();
+                if (preview.of != document || preview.subject != subject) preview.of = document, preview.subject = subject, preview.state.clear();
                 break;
             }
         auto settings = std::move(personal.settings);
@@ -395,8 +419,9 @@ void Project::attach(omui::Runtime& runtime) {
             if (const auto text = mcpplibs::os::fs::read(entry.path())) (void)impl_->studio->ask(std::format(R"({{"op":"workbench.role.define","role":{}}})", std::string(*text)));
     impl_->follow(runtime);
     impl_->runtime = &runtime;
+    impl_->tell_time();
     // A file another program saves is on the window at its next frame.
-    impl_->notice = std::make_unique<Notice>(impl_->directory, [impl = impl_.get(), &runtime, still = std::weak_ptr<int>(impl_->alive), owed = std::make_shared<std::atomic<bool>>(false)] {
+    if (impl_->watches) impl_->notice = std::make_unique<Notice>(impl_->directory, [impl = impl_.get(), &runtime, still = std::weak_ptr<int>(impl_->alive), owed = std::make_shared<std::atomic<bool>>(false)] {
         if (owed->exchange(true)) return;  // what is owed reads this too
         runtime.queue().post([impl, still, owed, &runtime] {
             *owed = false;
@@ -434,6 +459,7 @@ std::expected<meng::agent::remote::Authority*, std::string> Project::share(meng:
 }
 editors::Following* Project::following() noexcept { return impl_->following.get(); }
 ProjectHistory& Project::history() noexcept { return *impl_->history; }
+void Project::save() { impl_->save(); }
 
 void Project::detach(omui::Runtime& runtime) {
     if (impl_->recorder) impl_->recorder->look(runtime.now().count());
@@ -447,6 +473,7 @@ void Project::detach(omui::Runtime& runtime) {
         impl_->authority.reset();
     }
     impl_->runtime = nullptr;
+    impl_->tell_time();
     impl_->save();
     editors::detach(*impl_->studio, runtime);
 }

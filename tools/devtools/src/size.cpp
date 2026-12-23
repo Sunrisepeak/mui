@@ -35,8 +35,8 @@ std::expected<std::string, std::string> weigh(const fs::path& program, const fs:
     std::string out = mlibs::size::to_json(*measured);
     std::error_code error;
     fs::create_directories(report.parent_path(), error);
-    if (!(std::ofstream(report, std::ios::binary) << out)) return std::unexpected(std::format("cannot write {}", mcpplibs::os::fs::utf8(report)));
-    if (!markdown.empty()) std::ofstream(markdown, std::ios::binary) << mlibs::size::to_markdown(*measured);
+    if (!mcpplibs::os::fs::write(report, out)) return std::unexpected(std::format("cannot write {}", mcpplibs::os::fs::utf8(report)));
+    if (!markdown.empty()) (void)mcpplibs::os::fs::write(markdown, mlibs::size::to_markdown(*measured));
     return out;
 }
 

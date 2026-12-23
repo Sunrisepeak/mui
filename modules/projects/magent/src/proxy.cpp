@@ -289,7 +289,9 @@ std::expected<DesignTime, std::string> ProxySubject::time(std::string_view at) {
     for (const auto& row : root["rows"].items()) out.rows.push_back({.address = text_of(row["address"]), .label = text_of(row["label"]), .kind = text_of(row["kind"])});
     for (const auto& span : root["spans"].items())
         out.spans.push_back({.address = text_of(span["address"]), .label = text_of(span["label"]), .start = span["start"].number().value_or(0), .end = span["end"].number().value_or(0),
-                             .write = request_of(span["write"]), .starts = request_of(span["starts"]), .moves = request_of(span["moves"]), .row = text_of(span["row"])});
+                             .write = request_of(span["write"]), .starts = request_of(span["starts"]), .moves = request_of(span["moves"]), .row = text_of(span["row"]),
+                             .stretches = request_of(span["stretches"]), .splits = request_of(span["splits"]), .removes = request_of(span["removes"]),
+                             .closes = request_of(span["closes"])});
     return out;
 }
 

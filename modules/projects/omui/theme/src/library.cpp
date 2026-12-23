@@ -2,6 +2,7 @@
 module omui.theme;
 
 import std;
+import mcpplibs.os;
 import mlibs.geom;
 import mlibs.xdef;
 import mlibs.error;
@@ -36,6 +37,10 @@ std::string closest(std::string_view name, const Map& tokens) {
 // to another (a button's corners are the theme's `medium` unless a pack gives
 // buttons their own: Material's pill).
 inline constexpr std::array<std::string_view, 1> optional_radii{"button"};
+// And colours: a ghost button's text is the accent's unless a theme keeps the accent for what is chosen.
+inline constexpr std::array<std::string_view, 1> optional_colors{"ghost"};
+// And lengths: the room between a split view's panes.
+inline constexpr std::array<std::string_view, 1> optional_spacings{"split"};
 
 // Applies a layer's tokens. A layer over another (a theme that extends, an
 // overlay) changes only tokens the theme already has, or the optional ones: a
@@ -44,7 +49,9 @@ std::expected<void, ThemeFailure> layer_onto(const Layer& l, Theme& t, bool over
     auto set = [&](auto& into, std::string_view kind, const auto& from, auto&& assign) -> std::expected<void, ThemeFailure> {
         for (const auto& [k, v] : from) {
             auto it = into.find(k);
-            const bool optional = kind == "radius" && std::ranges::contains(optional_radii, std::string_view(k));
+            const bool optional = (kind == "radius" && std::ranges::contains(optional_radii, std::string_view(k))) ||
+                                  (kind == "colour" && std::ranges::contains(optional_colors, std::string_view(k))) ||
+                                  (kind == "spacing" && std::ranges::contains(optional_spacings, std::string_view(k)));
             if (over && it == into.end() && !optional)
                 return std::unexpected(ThemeFailure{ThemeError::unknown_token,
                                                     std::format("`{}` sets the {} `{}`, which the theme under it does not have{}", l.name, kind, k, closest(k, into)), l.file});
@@ -86,6 +93,7 @@ std::expected<void, ThemeFailure> layer_onto(const Layer& l, Theme& t, bool over
         if (patch.edge) style.figure.edge = *patch.edge;
         if (patch.edge_color) style.figure.edge_color = *patch.edge_color;
     }
+    for (const auto& [key, icon] : l.icons) t.icons.insert_or_assign(key, icon);
     if (!l.acts.is_null())
         if (const auto put = put_acts(t, l.acts); !put) {
             const ActsProblem& first = put.error().front();
@@ -118,12 +126,11 @@ std::expected<void, Diagnostics> Library::add(std::string_view source, std::stri
 }
 
 std::expected<void, Diagnostics> Library::add_file(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    const std::u8string u8 = file.generic_u8string();
-    const std::string name(reinterpret_cast<const char*>(u8.data()), u8.size());
-    if (!in) return std::unexpected(Diagnostics{{name, 0, 0, "cannot read the file", ""}});
-    const std::string text{std::istreambuf_iterator<char>(in), {}};
-    return add(text, name);
+    const std::string name = mcpplibs::os::fs::generic_utf8(file);
+    const auto text = mcpplibs::os::fs::read(file);
+    if (!text)
+        return std::unexpected(Diagnostics{{name, 0, 0, "cannot read the file", ""}});
+    return add(*text, name);
 }
 
 std::vector<std::string> Library::themes() const {
@@ -354,6 +361,14 @@ std::string write_style(const Style& st) {
         return out;
     });
     if (!t.acts.is_null()) style.set("acts", t.acts);
+    section("icons", t.icons, [](const IconStyle& icon) {
+        if (!icon.filled && icon.width == IconStyle{}.width) return Value(icon.path);
+        Value out(Value::Map{});
+        out.set("path", Value(icon.path));
+        if (icon.filled) out.set("filled", Value(true));
+        else out.set("width", number(icon.width));
+        return out;
+    });
     section("spacing", t.spacing, [](float v) { return number(v); });
     section("radius", t.radius, [](float v) { return number(v); });
     section("shadows", t.shadows, [](const ShadowToken& sh) {

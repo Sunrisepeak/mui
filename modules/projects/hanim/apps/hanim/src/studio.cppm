@@ -27,6 +27,7 @@ export import :catalog;
 export import :sources;
 import meng.agent.documents;
 import mlibs.rhi;
+import mlibs.ts;
 
 // The document's names, in the studio's own code (not exported: an importer names them hanim::document's).
 namespace hanim::studio {
@@ -205,7 +206,9 @@ private:
 class Documents final : public meng::agent::DesignSubject {
 public:
     Documents();
-    explicit Documents(std::filesystem::path directory);
+    // `modules`: what a project's code may import by name beside "hanim", carried by the program — outside a workspace
+    // that offers them there is no other.
+    explicit Documents(std::filesystem::path directory, std::vector<mlibs::ts::NamedModule> modules = {});
     ~Documents() override;
     Documents(const Documents&) = delete;
     Documents& operator=(const Documents&) = delete;
@@ -261,7 +264,7 @@ public:
     // read as its latest edit left it; off: written at once (the command line, tests). Kept until it goes, then every
     // write waited for. A directory's alone.
     void write_behind(bool on);
-    // The clock a change's age is read on, in seconds (by default the steady clock): a picture asked within 0.3 s of a
+    // The clock a change's age is read on, in seconds (none: the steady clock): a picture asked within 0.3 s of a
     // change is the sharp one (Studio::Drawing).
     void clock(std::function<double()> now);
     // What the pictures `preview` gives of documents seen through their look are drawn on, asked for when the first one is

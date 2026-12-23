@@ -96,7 +96,6 @@ omui::Element commits(Studio& studio, const Area& area) {
     return omui::scroll(
         {.id = base, .grow = 1, .padding = omui::Edges(8), .label = words("commits.label")},
         {omui::column({.gap = 8}, {omui::dynamic([&studio, area_id, of, base, refused, ways, acted, name, message, show, act] {
-             (void)studio.state.get();
              (void)studio.answered.get();
              (void)acted.get();
              (void)studio.domains.get();

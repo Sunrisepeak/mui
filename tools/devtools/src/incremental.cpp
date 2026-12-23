@@ -26,8 +26,8 @@ std::expected<Built, std::string> build(const Options& options, const fs::path& 
     if (!ran) return std::unexpected(std::format("mcpp did not start: {}", ran.error().message()));
     const fs::path events = stem.parent_path() / mcpplibs::os::fs::from_utf8(mcpplibs::os::fs::utf8(stem.filename()) + ".events.xdef.jsonl");
     const fs::path log = stem.parent_path() / mcpplibs::os::fs::from_utf8(mcpplibs::os::fs::utf8(stem.filename()) + ".log");
-    std::ofstream(events, std::ios::binary) << ran->out;
-    std::ofstream(log, std::ios::binary) << ran->err;
+    (void)mcpplibs::os::fs::write(events, ran->out);
+    (void)mcpplibs::os::fs::write(log, ran->err);
     if (ran->status.shell_code() != 0)
         return std::unexpected(std::format("mcpp failed ({}); see {}", ran->status.shell_code(), mcpplibs::os::fs::generic_utf8(log)));
     return Built{configurations(ran->out), seconds};
@@ -134,7 +134,7 @@ bool check(const Options& options, std::ostream& said, std::ostream& errors) {
         report["error"] = done.error();
         errors << "incremental: " << done.error() << '\n';
     }
-    std::ofstream(options.report, std::ios::binary) << report.dump(2) << '\n';
+    (void)mcpplibs::os::fs::write(options.report, report.dump(2) + "\n");
     const bool ok = report["ok"].get<bool>();
     if (!ok) errors << std::format("::error::unchanged compilation check failed ({})\n", mcpplibs::os::fs::generic_utf8(options.report));
     return ok;

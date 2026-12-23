@@ -135,8 +135,6 @@ bool is_name(std::string_view text) noexcept {
     return std::ranges::all_of(text, [&](char symbol) { return letter(symbol) || (symbol >= '0' && symbol <= '9'); });
 }
 
-std::string utf8(const std::filesystem::path& path) { return mcpplibs::os::fs::generic_utf8(path); }
-
 std::string_view material_of(std::string_view path) noexcept {
     constexpr std::string_view before = "materials/", after = ".json";
     if (!path.starts_with(before) || !path.ends_with(after) || path.size() <= before.size() + after.size()) return {};

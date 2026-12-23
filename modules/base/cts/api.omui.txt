@@ -57,6 +57,14 @@ namespace mlibs::cts {
     [[nodiscard]] const std::vector<std::pair<std::string, std::string>>& evidence() const noexcept;
     [[nodiscard]] static Check reported();
   };
+  class Said {
+    Said(Check* check, bool held, std::source_location at) : check_(check), held_(held), at_(at);
+    Said(const Said&) = delete;
+    Said& operator=(const Said&) = delete;
+    ~Said();
+    template <class Value> Said& operator<<(const Value& value);
+    explicit operator bool() const noexcept;
+  };
   struct Case {
     std::string id;
     std::string contract;

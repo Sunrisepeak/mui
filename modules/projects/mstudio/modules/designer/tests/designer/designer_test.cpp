@@ -9,6 +9,7 @@ import omui.abi;
 import omui.player;
 import mstudio.designer;
 import omui.semantic;
+import omui.agent;
 import omui.ui.base;
 import omui.host.headless;
 import omui.film;
@@ -599,7 +600,7 @@ static UTest cases{"designer", [] {
         expect(!h.tree().node("design-timeline/panel/bar/back").has_value());
     };
 
-    "a cut drawn frame by frame: asked in order, the camera on what the cut says, its caption as much as the cut says"_test = [] {
+    "a cut drawn frame by frame: asked onwards, the camera on what the cut says, its caption as much as the cut says"_test = [] {
         namespace timeline = hanim::timeline;
         Headless h(HeadlessOptions{.level = HeadlessLevel::pixels, .size = {320, 240}});
         h.mount("main", column({.width = 320, .height = 240}, {box({.id = "mark", .width = 40, .height = 40, .background = Fill(std::string("#ff0000"))})}));
@@ -617,14 +618,13 @@ static UTest cases{"designer", [] {
         cut.tracks.push_back({.name = "captions", .kind = timeline::Kind::events,
                               .clips = {{.name = "some words", .source = "caption", .length = length, .fade = {.in = cut.rate.frame_time(2)}}}});
         std::vector<double> stepped;
-        CutFrames frames(h, cut, 10, "caption", [&](const timeline::Moment& moment, double at) -> std::expected<void, std::string> {
+        CutFrames frames(h, cut, {10, 1}, "caption", [&](const timeline::Moment& moment, double at) -> std::expected<void, std::string> {
             stepped.push_back(at);
             h.mount("caption", film_caption(h.runtime().size(), std::string(moment.words), moment.words_level));
             h.step();
             return {};
         });
         expect(eq(frames.count(), std::size_t{10}));
-        expect(!frames.frame(1).has_value()) << "not before frame 0";
         const auto first = frames.frame(0);
         expect(fatal(first.has_value())) << (first ? "" : first.error());
         expect(frames.frame(0).has_value() && stepped.size() == 1) << "the last again, nothing stepped";
@@ -735,6 +735,30 @@ static UTest cases{"designer", [] {
         const std::string kept = file_text(script_file);
         expect(kept.contains("\"keep\": false") && kept.contains("The end")) << "the edits kept when the script is written back";
         expect(file_text(out / "frames" / "00012.png") != file_text(out / "frames" / "00002.png")) << "the close-up differs from the whole window";
+
+        // The participants' layer at work over the window while it films (D-437): none of it is in the film. The
+        // same script filmed again, an agent's pointer on its way to a node, gives the same frames.
+        const auto frames_of = [&] {
+            std::vector<std::string> all;
+            for (int at = 0; at < 13; ++at) all.push_back(file_text(out / "frames" / std::format("{:05}.png", at)));
+            return all;
+        };
+        const std::vector<std::string> without = frames_of();
+        h.runtime().set_slot_presented(agent_presence_slot, false);
+        h.runtime().mount(agent_presence_slot, agent_presence({.id = "presence"}));
+        h.settle();
+        omui::agent::ProcessSession participant(h.runtime(), {.app = m.id, .default_actor = "agent:ada"});
+        std::string said;
+        participant.request(R"({"op":"point","subject":"ui","at":"side/hello"})", [&](std::string_view record) { said += record; });
+        (void)h.step();
+        (void)h.step();
+        const std::string shown = h.svg().transform([](const auto& vectors) { return vectors.svg; }).value_or("");
+        expect(shown.contains("agent:ada")) << "the layer draws the participant: " << said;
+        Invocation again_call;
+        again_call.args = Value{}.set("fps", 10).set("seconds", 0.3);
+        again_call.actor = {"agent", "designer", {}};
+        expect(eq(h.runtime().verbs().invoke("design.film", again_call).exit_code().value_or(-1), 0));
+        expect(frames_of() == without) << "the layer is in no frame of the film";
 
         // The same script as the replay a release ships (G8): the steps it keeps, their words, times and texts.
         const auto [exported, replay_answer] = invoke("design.history.export", Value{}.set("seconds", 0.3));
@@ -1088,7 +1112,7 @@ static UTest cases{"designer", [] {
         std::println("design edit strip: {}", (dir / "design-edit.strip.png").string());
     };
 
-    "work presentation (D-283): an edit in its own frame, then a ring for a moment around what changed and the agent's mark there — no frame added"_test = [] {
+    "an edit in its own frame; its act says what it changed and the participants' layer shows it — no frame added (D-283, D-434)"_test = [] {
         // The page; with an offer, a node the edit adds (it has no place until the edit is laid out).
         const auto page = [](std::string_view plan, std::string_view offer = {}) {
             const std::string added = offer.empty() ? std::string() : std::format(R"j(, {{"type": "text", "id": "offer", "props": {{"text": "{}"}}}})j", offer);
@@ -1096,53 +1120,52 @@ static UTest cases{"designer", [] {
                 {{"type": "text", "id": "title", "props": {{"text": "Subscriptions"}}}}, {{"type": "text", "id": "plan", "props": {{"text": "{}"}}}}{}]}}}}}})j",
                                plan, added);
         };
-        // The application in development mode, edited by an agent; how many frames until the plan's own pixels change,
-        // with the work presentation on and off (the ring is drawn outside the node: its inside is the edit's alone).
+        // The application in development mode, edited by an agent over its endpoint: the plain `invoke` of a
+        // designer's verb is an act like any operation's.
         struct Run {
-            Headless       h{HeadlessOptions{.size = {240, 200}}};
-            player::Player p;
-            explicit Run(const player::Manifest& m) : p(h.runtime(), m, {stub()}, {.design = true}) {
+            Headless                    h{HeadlessOptions{.size = {240, 200}}};
+            player::Player              p;
+            omui::agent::ProcessSession session;
+            std::string                 answered;  // the last answer, for a message
+            Run(const player::Manifest& m, bool layer) : p(h.runtime(), m, {stub()}, {.design = true, .twin = stub_twins(m)}), session(h.runtime(), {.app = m.id, .default_actor = "agent:designer"}) {
                 expect(p.start().has_value());
+                if (layer) {
+                    h.runtime().set_slot_presented(agent_presence_slot, false);
+                    h.runtime().mount(agent_presence_slot, agent_presence({.id = "presence"}));
+                }
                 h.settle();
             }
-            std::string answered;  // the last answer, for a message
-            int invoke(std::string_view verb, Value args, std::string_view actor = "designer") {
-                Invocation call;
-                call.actor = {"agent", std::string(actor), {}};
-                call.args = std::move(args);
-                const Envelope answer = h.runtime().verbs().invoke(verb, call);
-                answered = answer.ndjson();
-                return static_cast<int>(answer.exit_code().value_or(-1));
+            bool request(std::string_view line) {
+                answered.clear();
+                session.request(line, [&](std::string_view record) { answered += std::format("{}\n", record); });
+                return answered.contains("\"exitCode\":0");
+            }
+            bool edit(const std::string& text) {
+                return request(std::format(R"({{"op":"invoke","verb":"design.edit","args":{{"path":"logic/side.stub","text":{}}}}})", meng::agent::json_text(text)));
             }
             // A text of the page, by its own id wherever its slot put it.
-            Rect where(std::string_view id) {
+            std::string path_of(std::string_view id) {
                 for (const auto& node : h.tree().snapshot().nodes)
-                    if (node.id.ends_with(std::format("/{}", id))) return h.runtime().screen_bounds(h.runtime().find(node.id));
+                    if (node.id.ends_with(std::format("/{}", id))) return node.id;
                 return {};
             }
-            Rect plan() { return where("plan"); }
-            bool feedback_shown() { return h.runtime().valid(h.runtime().find("design-feedback")); }
-            // The rings drawn: each one's box, 4 px out from its node's.
-            std::vector<Rect> rings() {
-                std::vector<Rect> out;
-                for (int at = 0; at < 12; ++at)
-                    if (const NodeId one = h.runtime().find(std::format("design-feedback/ring{}", at)); h.runtime().valid(one)) out.push_back(h.runtime().screen_bounds(one));
-                return out;
-            }
+            std::vector<meng::agent::Act> acts() { return h.runtime().kernel_books().acts->read(0); }
+            std::string svg() { return h.svg().transform([](const auto& vectors) { return vectors.svg; }).value_or(""); }
         };
-        const auto frames_to_pixels = [&](bool on) {
-            const auto dir = scratch_dir(on ? "design-feedback-on" : "design-feedback-off");
+        const auto frames_to_pixels = [&](bool layer) {
+            const auto dir = scratch_dir(layer ? "design-act-shown" : "design-act-bare");
             write(dir / "logic" / "side.stub", page("Monthly"));
             player::Manifest m;
-            m.id = "org.omui.design-feedback";
+            m.id = "org.omui.design-act";
             m.base = dir;
             m.scripts = {{"stub", "logic/side.stub"}};
-            Run run(m);
-            expect(eq(run.invoke("design.feedback", Value{}.set("on", on)), 0));
-            const Rect inside = run.plan();
+            Run run(m, layer);
+            const std::string plan = run.path_of("plan");
+            expect(fatal(!plan.empty()));
+            const Rect inside = run.h.runtime().screen_bounds(run.h.runtime().find(plan));
             expect(fatal(inside.width > 4 && inside.height > 4)) << "the plan's text, found";
             const mrender::raster::Surface before = run.h.pixels();
-            expect(eq(run.invoke("design.edit", Value{}.set("path", "logic/side.stub").set("text", page("Yearly, 2 months free", "Two months free"))), 0));
+            expect(run.edit(page("Yearly, 2 months free", "Two months free"))) << run.answered.substr(0, 900);
             const float scale = run.h.runtime().scale();
             for (int frame = 1; frame <= 30; ++frame) {
                 (void)run.h.step();
@@ -1154,49 +1177,43 @@ static UTest cases{"designer", [] {
                             changed = true;
                             break;
                         }
-                if (changed) {
-                    if (on) {
-                        // The rings are where the edit put its nodes, at the frame after its own: the plan's new width, the offer it added.
-                        (void)run.h.step();
-                        expect(run.feedback_shown()) << "the rings are up the frame after the edit's: " << run.answered.substr(0, 900);
-                        const auto rings = run.rings();
-                        const auto around = [](Rect node, Rect ring) {
-                            return std::abs(ring.x - (node.x - 4)) < 0.5f && std::abs(ring.y - (node.y - 4)) < 0.5f && std::abs(ring.width - (node.width + 8)) < 0.5f &&
-                                   std::abs(ring.height - (node.height + 8)) < 0.5f;
-                        };
-                        const Rect plan_now = run.plan(), offer = run.where("offer");
-                        expect(plan_now.width > inside.width + 20) << "the plan's text is wider now";
-                        expect(eq(rings.size(), std::size_t{2}) && around(plan_now, rings[0]) && around(offer, rings[1]))
-                            << std::format("rings {} around the plan's {}×{} at {},{} and the offer's {}×{} at {},{}", rings.size(), plan_now.width, plan_now.height,
-                                           plan_now.x, plan_now.y, offer.width, offer.height, offer.x, offer.y);
-                        const auto notes = run.h.runtime().agent_notes();
-                        expect(std::ranges::any_of(notes, [](const AgentNote& note) { return note.actor == "agent:designer" && note.node.ends_with("plan"); }))
-                            << "the agent's mark at what it changed";
-                        (void)run.h.advance(seconds(0.7));
-                        expect(!run.feedback_shown()) << "gone after its moment";
-                        // Edits faster than its moment keep only the mark: a second within it puts up no ring of its own.
-                        expect(eq(run.invoke("design.edit", Value{}.set("path", "logic/side.stub").set("text", page("Monthly"))), 0));
-                        (void)run.h.advance(seconds(0.3));
-                        expect(eq(run.invoke("design.edit", Value{}.set("path", "logic/side.stub").set("text", page("Yearly"))), 0));
-                        (void)run.h.advance(seconds(0.35));
-                        expect(!run.feedback_shown()) << "the second, coming fast, did not keep the ring up";
-                        // The person's less motion: the mark, no ring.
-                        run.h.runtime().set_reduce_motion(true);
-                        (void)run.h.advance(seconds(1));
-                        expect(eq(run.invoke("design.edit", Value{}.set("path", "logic/side.stub").set("text", page("Quarterly"))), 0));
-                        (void)run.h.step();
-                        expect(!run.feedback_shown()) << "less motion: no ring";
-                    } else {
-                        expect(!run.feedback_shown()) << "off: no ring";
-                    }
-                    return frame;
-                }
+                if (!changed) continue;
+                if (!layer) return frame;
+                // The act: what the step's answer said it changed — the plan and the offer it added, on the interface.
+                const std::string offer = run.path_of("offer");
+                const auto acts = run.acts();
+                expect(fatal(!acts.empty())) << "an act of the step";
+                const meng::agent::Act& first = acts.back();
+                const auto aims = [](const meng::agent::Act& act, const std::string& at) {
+                    return std::ranges::any_of(act.targets, [&](const auto& target) { return target.subject == "ui" && target.at == at; });
+                };
+                expect(first.actor == "agent:designer" && first.kind == meng::agent::ActKind::insert) << meng::agent::act_kind_name(first.kind);
+                expect(aims(first, plan) && aims(first, offer)) << "its places: the changed node and the added one, " << first.targets.size();
+                (void)run.h.step();
+                expect(run.svg().contains("agent:designer")) << "the layer draws it";
+                expect(!run.h.runtime().valid(run.h.runtime().find("design-feedback"))) << "no ring of the designer's own";
+                const auto notes = run.h.runtime().agent_notes();
+                expect(std::ranges::any_of(notes, [](const AgentNote& note) { return note.actor == "agent:designer" && note.node.ends_with("plan"); }))
+                    << "the maker's note at what it changed";
+                // One node changed: a set of it. Its way back is the design's history, not an inverse of the interface.
+                expect(run.edit(page("Yearly", "Two months free"))) << run.answered.substr(0, 900);
+                const auto again = run.acts();
+                expect(again.back().kind == meng::agent::ActKind::set && again.back().targets.size() == 1 && aims(again.back(), plan))
+                    << meng::agent::act_kind_name(again.back().kind) << " of " << again.back().targets.size();
+                const auto kept = run.h.runtime().kernel_books().changes->last_of("agent:designer");
+                expect(kept.size() == 1 && kept.front().subject == "ui" && kept.front().undo.empty()) << "noted on the interface, with no inverse to take others' steps back with";
+                // A step only tried changes nothing: no place in its act.
+                const std::size_t changes = run.h.runtime().kernel_books().changes->last();
+                expect(run.request(std::format(R"({{"op":"invoke","verb":"design.preview","args":{{"path":"logic/side.stub","text":{}}}}})", meng::agent::json_text(page("Weekly")))))
+                    << run.answered.substr(0, 900);
+                expect(eq(run.h.runtime().kernel_books().changes->last(), changes)) << "a preview is no change";
+                return frame;
             }
             return -1;
         };
-        const int off = frames_to_pixels(false), on = frames_to_pixels(true);
-        std::println("    edit to pixels: {} frame(s) with the work presentation off, {} with it on", off, on);
-        expect(off > 0 && eq(on, off)) << "no frame added";
+        const int bare = frames_to_pixels(false), shown = frames_to_pixels(true);
+        std::println("    edit to pixels: {} frame(s) without the participants' layer, {} with it", bare, shown);
+        expect(bare > 0 && eq(shown, bare)) << "no frame added";
     };
 
     "a demonstration as a test: the person's steps after design.handover saved as a scenario with what is expected, replayed on a fresh start"_test = [] {

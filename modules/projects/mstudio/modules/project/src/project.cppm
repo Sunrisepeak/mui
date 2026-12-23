@@ -31,6 +31,9 @@ struct Domain {
     // Where it writes behind its answers: what is not written yet, and writing it now (none: what it answered is written).
     std::function<Unsaved(Plugin& served)> unsaved;
     std::function<void(Plugin& served)> save;
+    // Told the clock of the window that shows it, and that there is none (empty) once none does: what changed a moment ago
+    // did so on that clock, in a film as at work (none: it tells no time).
+    std::function<void(Plugin& served, std::function<double()> now)> clock;
 };
 // The manifest a built-in domain has: its name and version, designed (meng.agent.design@1), reading and reversible.
 [[nodiscard]] Manifest domain_manifest(std::string name);
@@ -44,7 +47,7 @@ struct Opening {
     std::vector<std::filesystem::path> plugins;      // directories of script plugins, each enabled
     std::vector<std::string> installed;              // the plugins in .mstudio/plugins enabled, by name
     std::filesystem::path carried;                   // a directory of plugins that come with the program (`designers`), enabled; one of the same name found before is the person's, and kept
-    std::string document;                            // what the preview opens on (none: what it showed last, or the first there is)
+    std::string document;                            // what the preview opens on, `film` or in a subject of its name `timeline:film` (none: what it showed last, or the first there is)
     // Another's project followed (`mstudio join --window`, a page's `join`): the directory is this participant's copy of it,
     // its person the one invited. None: a project of its own, which may be shared (`share`).
     std::optional<editors::Following::Options> follows;
@@ -57,6 +60,9 @@ struct Opening {
     // they turn that on (D-148).
     bool record = true;
     bool record_pointer = false;
+    // What another program saves in the project is shown at the window's next frame, whenever that is. Off where what is
+    // seen is a function of what is asked (a film of work).
+    bool watches = true;
 };
 
 // A project open. It stays where it is: the plugins, the workbench and the studio name each other.
@@ -73,6 +79,8 @@ public:
     [[nodiscard]] Workbench& workbench() noexcept;
     [[nodiscard]] editors::Studio& studio() noexcept;
 
+    // What it holds written to its files, before this returns.
+    void save();
     // The record of the session under way (none: not attached, or not recorded).
     [[nodiscard]] std::filesystem::path record() const;
 

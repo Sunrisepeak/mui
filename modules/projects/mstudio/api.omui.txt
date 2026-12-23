@@ -17,15 +17,17 @@ export import :catalog;
 == mstudio:catalog
 namespace mstudio::catalog {
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_layout_set{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_workbench_area_open{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_workbench_area_open{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_area_close{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_switch{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_workbench_area_switch{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_move{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_detach{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_dock{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_area_show{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_resize{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_area_maximize{…};
   inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_area_state{…};
-  inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_workbench_canvas_place{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_workbench_canvas_place{…};
   inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_workbench_canvas_move{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_canvas_remove{…};
   inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_canvas_view{…};
@@ -56,6 +58,8 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_detach{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_dock{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_show{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_resize{…};
+  inline constexpr std::array<std::string_view, 1> examples_workbench_area_maximize{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_area_state{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_place{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_canvas_move{…};
@@ -81,7 +85,7 @@ namespace mstudio::catalog {
   inline constexpr std::array<std::string_view, 1> examples_workbench_shared{…};
   inline constexpr std::array<std::string_view, 1> examples_workbench_save{…};
   inline constexpr std::array<std::string_view, 2> examples_workbench_settings_set{…};
-  inline constexpr std::array<meng::agent::control::CatalogEntry, 43> catalog{…};
+  inline constexpr std::array<meng::agent::control::CatalogEntry, 45> catalog{…};
   inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{…};
   inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{…};
   inline constexpr meng::agent::control::Guide guide{…};
@@ -100,6 +104,7 @@ namespace mstudio {
   class Plugin {
     virtual ~Plugin() = default;
     [[nodiscard]] virtual std::vector<meng::agent::Subject*> subjects();
+    [[nodiscard]] virtual bool owes() const;
   };
   using Builtin = std::function<std::unique_ptr<Plugin>(const Manifest&)>;
   enum class PluginState : std::uint8_t { found, enabled, active, refused, failed, };
@@ -179,6 +184,7 @@ namespace mstudio {
     std::string id, editor;
     std::string of;
     std::string state;
+    std::string subject{…};
   };
   struct LayoutNode {
     enum class Kind : std::uint8_t { split, tabs, area };
@@ -192,10 +198,12 @@ namespace mstudio {
   struct Window {
     std::string id, title;
     LayoutNode root;
+    std::string maximized;
   };
   struct Card {
     std::string id, editor, of, state;
     double x = 0, y = 0, w = 320, h = 240;
+    std::string subject{…};
   };
   struct Canvas {
     std::vector<Card> cards;
@@ -614,6 +622,7 @@ namespace mstudio {
     [[nodiscard]] std::vector<EditorType> editors() const;
     [[nodiscard]] const Layout& layout() const noexcept;
     [[nodiscard]] std::vector<std::string> selection(std::string_view participant) const;
+    [[nodiscard]] std::string selected_in(std::string_view participant) const;
     [[nodiscard]] std::map<std::string, std::vector<std::string>> selections() const;
     void on_change(std::function<void(std::string_view operation)> told);
     void govern(Governance governance);
@@ -641,5 +650,6 @@ namespace mstudio {
     [[nodiscard]] std::optional<Side> parse_side(std::string_view text) noexcept;
     [[nodiscard]] std::expected<void, std::string> place(Layout& layout, std::string_view beside, Area area, Side side);
     [[nodiscard]] std::expected<Area, std::string> take(Layout& layout, std::string_view id);
+    [[nodiscard]] std::expected<double, std::string> resize(Layout& layout, std::string_view area, std::string_view beside, double share);
   }
 }

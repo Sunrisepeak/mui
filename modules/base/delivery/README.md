@@ -12,7 +12,7 @@ std::string data = mlibs::delivery::to_json(*manifest);
 ```
 
 - **Sent, not stored**: GitHub Pages serves gzip only, so a budget is over gzip bytes for HTML, Markdown, JSON, scripts, styles, SVG, XML, text, WebAssembly and TrueType fonts, and over stored bytes for what is packed already (pictures, WOFF2).
-- **Budgets**: a pattern (`*` within a directory, `**` across them, `?` one character), a measure (`bytes`, `gzip`, `sent`), over `each` file (the verdict names the largest) or their `sum`.
+- **Budgets**: a pattern (`*` within a directory, `**` across them, `?` one character), what of it is left out (`except`), a measure (`bytes`, `gzip`, `sent`), over `each` file (the verdict names the largest) or their `sum`.
 - `gzip` and `gunzip` are zlib's through its wrap (`mcpplibs.mwrap.zlib`), in a `native/` unit.
 
 ## Assets by what they are (`:assets`)

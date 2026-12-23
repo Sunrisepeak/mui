@@ -20,12 +20,8 @@ constexpr std::array<std::string_view, 6> probe_names{"hanim-core", "hanim-api",
 bool write_text(const fs::path& path, std::string_view text) {
     std::error_code error;
     if (path.has_parent_path()) fs::create_directories(path.parent_path(), error);
-    std::ofstream out(path, std::ios::binary);
-    out << text;
-    return static_cast<bool>(out);
+    return mcpplibs::os::fs::write(path, text).has_value();
 }
-
-std::string text_of(const fs::path& path) { return mcpplibs::os::fs::utf8(path); }
 
 // A file's SHA-256, or null where there is no file.
 json digest(const fs::path& path) {
@@ -105,7 +101,7 @@ fs::path source_of(const json& entry, const fs::path& project) {
 std::string git_head(const fs::path& repo) {
     process::spawn_options options;
     options.program = "git";
-    options.args = {"-C", text_of(repo), "rev-parse", "HEAD"};
+    options.args = {"-C", mcpplibs::os::fs::utf8(repo), "rev-parse", "HEAD"};
     const auto done = process::run(std::move(options));
     if (!done || done->status.shell_code() != 0) return "unknown";
     std::string head = done->out;
@@ -157,7 +153,7 @@ class Probe {
 public:
     Probe(const fs::path& root, fs::path output, std::string_view prefix, fs::path artifacts = {})
         : repo(real(root)), output(real(output)), project(fresh_directory(prefix)), mcpp(mcpplibs::os::env::get("MCPP").value_or("mcpp")) {
-        this->artifacts = artifacts.empty() ? this->output.parent_path() / (text_of(this->output.stem()) + "-artifacts") : artifacts;
+        this->artifacts = artifacts.empty() ? this->output.parent_path() / (mcpplibs::os::fs::utf8(this->output.stem()) + "-artifacts") : artifacts;
         fs::create_directories(this->artifacts);
         lock_before = digest(repo / "mcpp.lock");
     }
@@ -190,18 +186,18 @@ public:
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
         const std::string out = done ? done->out : std::string{}, err = done ? done->err : done.error().message();
         const int status = done ? done->status.shell_code() : 127;
-        const std::string prefix = asked.cwd.empty() ? std::string{} : text_of(asked.cwd.filename()) + "-";
-        json record{{"argv", asked.argv}, {"cwd", text_of(options.cwd)}, {"exit_code", status}, {"expected", asked.expected}, {"seconds", seconds}};
+        const std::string prefix = asked.cwd.empty() ? std::string{} : mcpplibs::os::fs::utf8(asked.cwd.filename()) + "-";
+        json record{{"argv", asked.argv}, {"cwd", mcpplibs::os::fs::utf8(options.cwd)}, {"exit_code", status}, {"expected", asked.expected}, {"seconds", seconds}};
         if (asked.one_log) {
             const fs::path log = artifacts / (prefix + std::string(label) + ".log");
             write_text(log, out + "\nSTDERR\n" + err);
-            record["log"] = text_of(log);
+            record["log"] = mcpplibs::os::fs::utf8(log);
         } else {
             const fs::path stdout_log = artifacts / (prefix + std::string(label) + ".stdout.log"), stderr_log = artifacts / (prefix + std::string(label) + ".stderr.log");
             write_text(stdout_log, out);
             write_text(stderr_log, err);
-            record["stdout"] = text_of(stdout_log);
-            record["stderr"] = text_of(stderr_log);
+            record["stdout"] = mcpplibs::os::fs::utf8(stdout_log);
+            record["stderr"] = mcpplibs::os::fs::utf8(stderr_log);
         }
         report["commands"].push_back(record);
         save();
@@ -227,7 +223,7 @@ public:
             fs::remove_all(project, error);
         }
         summary["ok"] = report["ok"];
-        summary["report"] = text_of(output);
+        summary["report"] = mcpplibs::os::fs::utf8(output);
         if (report.contains("error")) summary["error"] = report["error"];
         std::cout << summary.dump() << '\n';
         return report["ok"].get<bool>() ? 0 : 1;
@@ -240,8 +236,8 @@ public:
 
 private:
     std::string artifacts_of(std::string_view label, const Run& asked) const {
-        const std::string prefix = asked.cwd.empty() ? std::string{} : text_of(asked.cwd.filename()) + "-";
-        return text_of(artifacts / (prefix + std::string(label) + (asked.one_log ? ".log" : ".stderr.log")));
+        const std::string prefix = asked.cwd.empty() ? std::string{} : mcpplibs::os::fs::utf8(asked.cwd.filename()) + "-";
+        return mcpplibs::os::fs::utf8(artifacts / (prefix + std::string(label) + (asked.one_log ? ".log" : ".stderr.log")));
     }
 };
 
@@ -319,17 +315,17 @@ Outcome hanim_core(Probe& probe) {
         bool consumer = false;
         for (const auto& entry : metadata->entries) {
             const fs::path source = source_of(entry, probe.project);
-            sources.push_back(text_of(source));
+            sources.push_back(mcpplibs::os::fs::utf8(source));
             consumer = consumer || source == real(probe.project / "src/main.cpp");
             if (inside(source, probe.repo) && std::ranges::none_of(allowed, [&](const fs::path& root) { return inside(source, root); }))
-                return std::unexpected(std::format("{}: unexpected repository source in the actual compile database: {}", profile, text_of(source)));
+                return std::unexpected(std::format("{}: unexpected repository source in the actual compile database: {}", profile, mcpplibs::os::fs::utf8(source)));
         }
         if (!consumer) return std::unexpected(profile + ": consumer missing from the actual compile database");
         const fs::path snapshot = probe.artifacts / (profile + ".resolution.json");
         copy_file_to(metadata->resolution, snapshot);
         probe.report["runs"].push_back({{"profile", profile}, {"result", result}, {"log_records", logs}, {"actual_packages", metadata->data["graph"]["packages"]},
                                         {"actual_package_names", identities}, {"metadata_command", probe.report["commands"].back()["argv"]},
-                                        {"resolution", text_of(snapshot)}, {"toolchain", metadata->data["toolchain"]}, {"compiled_sources", sources}});
+                                        {"resolution", mcpplibs::os::fs::utf8(snapshot)}, {"toolchain", metadata->data["toolchain"]}, {"compiled_sources", sources}});
         if (digest(probe.project / "mcpp.lock") != temporary_lock) return std::unexpected("a locked run changed the temporary resolution");
     }
     return {};
@@ -388,15 +384,15 @@ Outcome meng_consumer(Probe& probe) {
         bool consumer = false;
         for (const auto& entry : metadata->entries) {
             const fs::path source = source_of(entry, probe.project);
-            sources.push_back(text_of(source));
+            sources.push_back(mcpplibs::os::fs::utf8(source));
             consumer = consumer || source == real(probe.project / "src/main.cpp");
             if (inside(source, probe.repo) && std::ranges::none_of(allowed, [&](const fs::path& root) { return inside(source, root); }))
-                return std::unexpected(std::format("{}: a repository source outside meng and the foundation was compiled: {}", profile, text_of(source)));
+                return std::unexpected(std::format("{}: a repository source outside meng and the foundation was compiled: {}", profile, mcpplibs::os::fs::utf8(source)));
         }
         if (!consumer) return std::unexpected(profile + ": the consumer is missing from the actual compile database");
         const fs::path snapshot = probe.artifacts / (profile + ".resolution.json");
         copy_file_to(metadata->resolution, snapshot);
-        probe.report["profiles"].push_back({{"profile", profile}, {"result", result}, {"actual_package_names", identities}, {"resolution", text_of(snapshot)},
+        probe.report["profiles"].push_back({{"profile", profile}, {"result", result}, {"actual_package_names", identities}, {"resolution", mcpplibs::os::fs::utf8(snapshot)},
                                             {"compiled_sources", sources.size()}});
     }
     return {};
@@ -410,7 +406,7 @@ Outcome meng_consumer(Probe& probe) {
 bool independent(const fs::path& source, const fs::path& repo, bool wider) {
     if (!inside(source, repo)) return true;
     std::vector<std::string> parts;
-    for (const auto& part : source.lexically_relative(repo)) parts.push_back(text_of(part));
+    for (const auto& part : source.lexically_relative(repo)) parts.push_back(mcpplibs::os::fs::utf8(part));
     const auto starts = [&](std::initializer_list<std::string_view> prefix) {
         return parts.size() >= prefix.size() && std::ranges::equal(prefix, std::span(parts).first(prefix.size()));
     };
@@ -422,7 +418,7 @@ Outcome hanim_api(Probe& probe) {
     const fs::path fixture = probe.repo / "tools/ci/hanim-api-probe";
     fs::create_directories(probe.project / "src");
     std::string manifest = mcpplibs::os::fs::read(fixture / "mcpp.toml.in").value_or("");
-    const std::string mark = "{{hanim_path}}", value = json(text_of(probe.repo / "modules/projects/hanim")).dump();
+    const std::string mark = "{{hanim_path}}", value = json(mcpplibs::os::fs::utf8(probe.repo / "modules/projects/hanim")).dump();
     for (std::size_t at = manifest.find(mark); at != std::string::npos; at = manifest.find(mark, at + value.size())) manifest.replace(at, mark.size(), value);
     write_text(probe.project / "mcpp.toml", manifest);
     std::error_code error;
@@ -457,22 +453,22 @@ Outcome hanim_api(Probe& probe) {
             // The product's package is sunrisepeak.hanim (its namespace, 2026-11-20); the module stays hanim.
             if (!umbrella && entry["package"].value("name", "") == "hanim") umbrella = entry["package"];
         }
-        if (!umbrella || umbrella->value("source", "") != "path+" + text_of(probe.repo / "modules/projects/hanim"))
+        if (!umbrella || umbrella->value("source", "") != "path+" + mcpplibs::os::fs::utf8(probe.repo / "modules/projects/hanim"))
             return std::unexpected("the umbrella did not resolve to the public source package");
         if (!std::ranges::contains(names, "sunrisepeak.hanim")) return std::unexpected("the real public hanim package is missing");
         std::set<std::string> sources;
         json source_hashes = json::object();
         for (const auto& item : metadata->entries) {
             const fs::path source = source_of(item, probe.project);
-            sources.insert(text_of(source));
-            if (!independent(source, probe.repo, false)) return std::unexpected("non-independent repository source: " + text_of(source));
+            sources.insert(mcpplibs::os::fs::utf8(source));
+            if (!independent(source, probe.repo, false)) return std::unexpected("non-independent repository source: " + mcpplibs::os::fs::utf8(source));
             if (inside(source, probe.repo)) source_hashes[mcpplibs::os::fs::generic_utf8(source.lexically_relative(probe.repo))] = digest(source);
             if (inside(source, probe.project / "src") && !std::ranges::contains(item.value("arguments", json::array()), json("-std=c++23")))
                 return std::unexpected("the consumer was not compiled as C++23");
         }
-        if (!sources.contains(text_of(real(probe.project / "src/main.cpp")))) return std::unexpected("the actual compilation omitted the consumer's source");
+        if (!sources.contains(mcpplibs::os::fs::utf8(real(probe.project / "src/main.cpp")))) return std::unexpected("the actual compilation omitted the consumer's source");
         for (const std::string_view role : {"object", "effect", "library", "program", "engine"})
-            if (!sources.contains(text_of(probe.repo / "modules/projects/hanim/src" / role / (std::string(role) + ".cpp"))))
+            if (!sources.contains(mcpplibs::os::fs::utf8(probe.repo / "modules/projects/hanim/src" / role / (std::string(role) + ".cpp"))))
                 return std::unexpected("the public product omitted an internal implementation");
         copy_file_to(metadata->resolution, probe.artifacts / (profile + ".resolution.json"));
         copy_file_to(metadata->cdb, probe.artifacts / (profile + ".compile_commands.json"));
@@ -480,8 +476,8 @@ Outcome hanim_api(Probe& probe) {
         std::ranges::sort(names);
         probe.report["profiles"].push_back({{"profile", profile}, {"result", *result}, {"packages", names}, {"compiled_sources", sources},
                                             {"source_files_sha256", source_hashes}, {"toolchain", metadata->data["toolchain"]},
-                                            {"resolution", text_of(probe.artifacts / (profile + ".resolution.json"))},
-                                            {"cdb", text_of(probe.artifacts / (profile + ".compile_commands.json"))}});
+                                            {"resolution", mcpplibs::os::fs::utf8(probe.artifacts / (profile + ".resolution.json"))},
+                                            {"cdb", mcpplibs::os::fs::utf8(probe.artifacts / (profile + ".compile_commands.json"))}});
     }
     return {};
 }
@@ -511,16 +507,16 @@ std::expected<json, std::string> play_audit(Probe& probe, const std::string& pro
     std::set<std::string> sources;
     for (const auto& entry : metadata->entries) {
         const fs::path source = source_of(entry, probe.project);
-        if (!independent(source, probe.repo, true)) return std::unexpected("non-independent repository source in the closure: " + text_of(source));
-        sources.insert(text_of(source));
+        if (!independent(source, probe.repo, true)) return std::unexpected("non-independent repository source in the closure: " + mcpplibs::os::fs::utf8(source));
+        sources.insert(mcpplibs::os::fs::utf8(source));
     }
-    if (!sources.contains(text_of(real(probe.project / "src/main.cpp")))) return std::unexpected("the actual compile database omitted the consumer");
+    if (!sources.contains(mcpplibs::os::fs::utf8(real(probe.project / "src/main.cpp")))) return std::unexpected("the actual compile database omitted the consumer");
     std::vector<fs::path> wanted;
     for (const std::string_view role : {"object", "effect", "library", "program", "engine"})
         wanted.push_back(probe.repo / "modules/projects/hanim/src" / role / (std::string(role) + ".cpp"));
     wanted.push_back(probe.repo / "modules/projects/hanim/modules/visual/src/render/vector/vector.cpp");
     for (const auto& path : wanted)
-        if (!sources.contains(text_of(path))) return std::unexpected("the actual compile database omitted a selected product implementation");
+        if (!sources.contains(mcpplibs::os::fs::utf8(path))) return std::unexpected("the actual compile database omitted a selected product implementation");
     if (!openas.empty()) {
         bool conformance = false, implementation = false;
         for (const auto& source : sources) {
@@ -540,8 +536,8 @@ std::expected<json, std::string> play_audit(Probe& probe, const std::string& pro
     return json{{"packages", names},
                 {"compiled_sources", sources},
                 {"source_files_sha256", hashes},
-                {"resolution", text_of(probe.artifacts / (profile + ".resolution.json"))},
-                {"cdb", text_of(probe.artifacts / (profile + ".compile_commands.json"))},
+                {"resolution", mcpplibs::os::fs::utf8(probe.artifacts / (profile + ".resolution.json"))},
+                {"cdb", mcpplibs::os::fs::utf8(probe.artifacts / (profile + ".compile_commands.json"))},
                 {"toolchain", metadata->data["toolchain"]}};
 }
 
@@ -558,13 +554,13 @@ Outcome hanim_play(Probe& probe, const fs::path& openas) {
     for (const auto& [key, relative] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
              {"engine", "projects/hanim"}, {"visual", "projects/hanim/modules/visual"}, {"raster", "projects/mrender/raster"}, {"image", "base/image"},
              {"utils", "base/utils"}, {"control", "projects/magent/modules/control"}}) {
-        const std::string mark = std::format("{{{{{}_path}}}}", key), value = json(text_of(probe.repo / "modules" / relative)).dump();
+        const std::string mark = std::format("{{{{{}_path}}}}", key), value = json(mcpplibs::os::fs::utf8(probe.repo / "modules" / relative)).dump();
         for (std::size_t at = manifest.find(mark); at != std::string::npos; at = manifest.find(mark, at + value.size())) manifest.replace(at, mark.size(), value);
     }
     if (!openas.empty()) {
         const std::string published = "openlifa.openas = \"0.2.1\"";
         if (const auto at = manifest.find(published); at != std::string::npos)
-            manifest.replace(at, published.size(), "openlifa.openas = { path = " + json(text_of(openas)).dump() + " }");
+            manifest.replace(at, published.size(), "openlifa.openas = { path = " + json(mcpplibs::os::fs::utf8(openas)).dump() + " }");
     }
     write_text(probe.project / "mcpp.toml", manifest);
     copy_file_to(fixture / "src/main.cpp", probe.project / "src/main.cpp");
@@ -610,7 +606,7 @@ Outcome hanim_play(Probe& probe, const fs::path& openas) {
         for (const auto& shot : shots) {
             const fs::path png = probe.artifacts / std::format("{}-{}.png", profile, shot.label);
             std::vector<std::string> argv{"run", "--locked", "--profile", profile, "--", "--time", number(shot.time), "--region", shot.region, "--bend",
-                                          number(shot.bend), "--out", text_of(png)};
+                                          number(shot.bend), "--out", mcpplibs::os::fs::utf8(png)};
             if (shot.retarget) argv.push_back("--retarget");
             auto text = run(profile + "-" + shot.label, argv);
             if (!text) return std::unexpected(text.error());
@@ -647,7 +643,7 @@ Outcome hanim_play(Probe& probe, const fs::path& openas) {
         for (const auto& [label, bend, mode] : std::initializer_list<std::tuple<std::string_view, double, std::string_view>>{
                  {"agent-linear", 0, ""}, {"agent-curved", .35, ""}, {"agent-properties", .35, "properties"}, {"agent-parts", 0, "parts"}, {"agent-channels", 0, "channels"}}) {
             const fs::path png = probe.artifacts / std::format("{}-{}.png", profile, label);
-            std::vector<std::string> argv{"run", "--locked", "--profile", profile, "--", "--out", text_of(png), "--bend", number(bend), "--agent-review"};
+            std::vector<std::string> argv{"run", "--locked", "--profile", profile, "--", "--out", mcpplibs::os::fs::utf8(png), "--bend", number(bend), "--agent-review"};
             if (!mode.empty()) argv.push_back("--" + std::string(mode));
             auto text = run(profile + "-" + std::string(label), argv);
             if (!text) return std::unexpected(text.error());
@@ -690,15 +686,15 @@ Outcome hanim_play(Probe& probe, const fs::path& openas) {
             reviews.push_back(kept_result);
         }
         const fs::path denied = probe.artifacts / (profile + "-agent-denied.png");
-        auto denied_text = run(profile + "-agent-denied", {"run", "--locked", "--profile", profile, "--", "--out", text_of(denied), "--agent-review", "--agent-deny-capture"}, 3);
+        auto denied_text = run(profile + "-agent-denied", {"run", "--locked", "--profile", profile, "--", "--out", mcpplibs::os::fs::utf8(denied), "--agent-review", "--agent-deny-capture"}, 3);
         if (!denied_text) return std::unexpected(denied_text.error());
         if (std::ranges::none_of(json_lines(*denied_text, true), [](const json& row) { return row.value("error", "") == "Agent capture refused" && row["ok"] == false; }))
             return std::unexpected("the capture's denial did not return its structured failure");
         std::error_code error;
         for (const auto& entry : fs::directory_iterator(probe.artifacts, error))
-            if (text_of(entry.path().filename()).starts_with(text_of(denied.filename()))) return std::unexpected("a refused visual query published pixels or provenance");
+            if (mcpplibs::os::fs::utf8(entry.path().filename()).starts_with(mcpplibs::os::fs::utf8(denied.filename()))) return std::unexpected("a refused visual query published pixels or provenance");
         const fs::path invalid = probe.artifacts / (profile + "-invalid.png");
-        if (auto done = run(profile + "-invalid-region", {"run", "--locked", "--profile", profile, "--", "--out", text_of(invalid), "--region", "319,0,2,240"}, 2); !done)
+        if (auto done = run(profile + "-invalid-region", {"run", "--locked", "--profile", profile, "--", "--out", mcpplibs::os::fs::utf8(invalid), "--region", "319,0,2,240"}, 2); !done)
             return std::unexpected(done.error());
         if (fs::exists(invalid)) return std::unexpected("an invalid crop published an image");
         if (auto done = run(profile + "-metadata", {"build", "--locked", "--profile", profile, "--configure-only"}); !done) return std::unexpected(done.error());
@@ -772,13 +768,13 @@ Outcome omui_hanim(Probe& probe, bool web) {
              {"view", "modules/projects/omui/view"}, {"components", "modules/projects/omui/components/base"}, {"raster", "modules/projects/mrender/raster"},
              {"image", "modules/base/image"}, {"utils", "modules/base/utils"}, {"mrender_text", "modules/projects/mrender/text"}, {"hanim", "modules/projects/hanim"},
              {"harfbuzz", "modules/content/text/harfbuzz"}}) {
-        const std::string mark = std::format("{{{{{}_path}}}}", key), value = json(text_of(probe.repo / relative)).dump();
+        const std::string mark = std::format("{{{{{}_path}}}}", key), value = json(mcpplibs::os::fs::utf8(probe.repo / relative)).dump();
         for (std::size_t at = manifest.find(mark); at != std::string::npos; at = manifest.find(mark, at + value.size())) manifest.replace(at, mark.size(), value);
     }
     write_text(probe.project / "mcpp.toml", manifest);
     copy_file_to(fixture / "src/main.cpp", probe.project / "src/main.cpp");
     // Out-of-tree release programs cannot rely on debug source paths to find assets: the real fonts are given.
-    const std::string fonts = text_of(probe.repo / "modules/content/text/fonts");
+    const std::string fonts = mcpplibs::os::fs::utf8(probe.repo / "modules/content/text/fonts");
     const auto run = [&](std::string label, std::vector<std::string> argv, int expected = 0, bool bootstrap = false, std::string font_dir = {}) {
         return probe.run(label, {.argv = std::move(argv), .bootstrap = bootstrap, .expected = expected,
                                  .variables = {{"OMUI_FONTS", font_dir.empty() ? fonts : font_dir}}, .headless = true, .one_log = true});
@@ -803,7 +799,7 @@ Outcome omui_hanim(Probe& probe, bool web) {
         fs::create_directories(images);
         std::vector<std::string> argv{"run", "--locked", "--profile", profile};
         argv.insert(argv.end(), target.begin(), target.end());
-        argv.insert(argv.end(), {"--", text_of(images)});
+        argv.insert(argv.end(), {"--", mcpplibs::os::fs::utf8(images)});
         auto text = run(profile, argv);
         if (!text) return std::unexpected(text.error());
         std::optional<json> result;
@@ -861,7 +857,7 @@ Outcome omui_hanim(Probe& probe, bool web) {
                 return std::unexpected("the profiles' process pixels differ");
     }
     // Missing resources are a failure, never a visual success.
-    auto missing_text = run("missing-fonts", {"run", "--locked", "--profile", "release", "--", text_of(probe.artifacts / "release")}, 1, false, text_of(probe.project / "missing-fonts"));
+    auto missing_text = run("missing-fonts", {"run", "--locked", "--profile", "release", "--", mcpplibs::os::fs::utf8(probe.artifacts / "release")}, 1, false, mcpplibs::os::fs::utf8(probe.project / "missing-fonts"));
     if (!missing_text) return std::unexpected(missing_text.error());
     const auto missing = json_lines(*missing_text);
     if (missing.empty() || missing.front().value("ok", true) || !missing.front()["frames"].empty() ||
@@ -1038,7 +1034,7 @@ Outcome hanim_features(Probe& probe) {
         if (item.features) selection = ", default-features = false, features = " + json(*item.features).dump();
         write_text(project / "mcpp.toml", "[package]\nnamespace=\"hanim.validation\"\nname=\"feature_consumer\"\nversion=\"0.1.0\"\n"
                                           "[targets.consumer]\nkind=\"bin\"\nmain=\"src/main.cpp\"\n[build]\nsources=[\"src/*.cpp\"]\n"
-                                          "[dependencies]\nsunrisepeak.hanim = { path = " + json(text_of(product)).dump() + selection + " }\n");
+                                          "[dependencies]\nsunrisepeak.hanim = { path = " + json(mcpplibs::os::fs::utf8(product)).dump() + selection + " }\n");
         write_text(project / "src/main.cpp", "import std;\nimport hanim;\nusing namespace hanim;\nvoid require(bool value) { if (!value) std::exit(1); }\n"
                                              "template<class T, class E> T take(std::expected<T,E> value) {\n    require(value.has_value());\n"
                                              "    if constexpr (!std::is_void_v<T>) return std::move(*value);\n}\nint main() {\n" +
@@ -1117,10 +1113,7 @@ Outcome hanim_features(Probe& probe) {
     }
     // The optional control path also runs without a renderer on the Web, with no file-system or browser shim.
     const fs::path web = work / "control";
-    {
-        std::ofstream append(web / "mcpp.toml", std::ios::binary | std::ios::app);
-        append << "\n[target.'cfg(os = \"emscripten\")'.abi]\nexceptions=true\nthreads=false\n";
-    }
+    (void)mcpplibs::os::fs::append(web / "mcpp.toml", "\n[target.'cfg(os = \"emscripten\")'.abi]\nexceptions=true\nthreads=false\n");
     if (auto done = run(web, "web-bootstrap", {"build", "--target", "wasm32-emscripten", "--profile", "release", "--configure-only"}, true); !done)
         return std::unexpected(done.error());
     const json web_lock = digest(web / "mcpp.lock");
@@ -1141,7 +1134,7 @@ Outcome hanim_features(Probe& probe) {
     fs::create_directories(installation);
     process::spawn_options untar;
     untar.program = "tar";
-    untar.args = {"-xf", text_of(archive), "-C", text_of(installation), "--no-same-owner"};
+    untar.args = {"-xf", mcpplibs::os::fs::utf8(archive), "-C", mcpplibs::os::fs::utf8(installation), "--no-same-owner"};
     if (const auto done = process::run(std::move(untar)); !done || done->status.shell_code() != 0) return std::unexpected("the archive could not be unpacked");
     std::vector<fs::path> manifests;
     bool implementation = false;
@@ -1157,11 +1150,11 @@ Outcome hanim_features(Probe& probe) {
     fs::create_directories(project / "src");
     std::string manifest = "[package]\nnamespace=\"hanim.validation\"\nname=\"packed_consumer\"\nversion=\"0.1.0\"\n"
                            "[targets.consumer]\nkind=\"bin\"\nmain=\"src/main.cpp\"\n[build]\nsources=[\"src/*.cpp\"]\n"
-                           "[dependencies]\n\"hanim\" = { path = " + json(text_of(installed)).dump() + " }\n";
+                           "[dependencies]\n\"hanim\" = { path = " + json(mcpplibs::os::fs::utf8(installed)).dump() + " }\n";
     for (const auto& [name, relative] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
              {"mlibs.math", "base/math"}, {"mlibs.geom", "base/geom"}, {"mlibs.memory", "base/memory"}, {"mlibs.utils", "base/utils"},
              {"mlibs.dynamics", "base/dynamics"}, {"mlibs.simulation", "base/simulation"}})
-        manifest += json(name).dump() + " = { path = " + json(text_of(probe.repo / "modules" / relative)).dump() + " }\n";
+        manifest += json(name).dump() + " = { path = " + json(mcpplibs::os::fs::utf8(probe.repo / "modules" / relative)).dump() + " }\n";
     write_text(project / "mcpp.toml", manifest);
     copy_file_to(probe.repo / "tools/ci/hanim-api-probe/src/main.cpp", project / "src/main.cpp");
     auto text = run(project, "bootstrap", {"run", "--profile", "release"}, true);
@@ -1187,7 +1180,7 @@ Outcome hanim_features(Probe& probe) {
     for (auto it = fs::recursive_directory_iterator(installed, error); it != fs::recursive_directory_iterator(); it.increment(error))
         if (it->path().extension() == ".cppm") interfaces.push_back(mcpplibs::os::fs::generic_utf8(it->path().lexically_relative(installed)));
     std::ranges::sort(interfaces);
-    probe.report["packed"] = {{"archive", text_of(archive)}, {"sha256", digest(archive)}, {"bytes", fs::file_size(archive, error)},
+    probe.report["packed"] = {{"archive", mcpplibs::os::fs::utf8(archive)}, {"sha256", digest(archive)}, {"bytes", fs::file_size(archive, error)},
                               {"checks", (*result)["checks"].size()}, {"result", *result}, {"installed_interfaces", interfaces}};
     return {};
 }
@@ -1222,7 +1215,7 @@ int probe(const fs::path& root, std::string_view name, const Options& options) {
     const auto output_of = [&](std::string_view fallback) { return options.output.empty() ? root / fallback : options.output; };
     if (name == "hanim-core") {
         Probe probe(root, output_of("target/hanim-core-consumer/report.xdef.json"), "hanim-public-core-consumer-");
-        probe.report = {{"format", "hanim.independent-core-consumer@0.1"}, {"ok", false}, {"project", text_of(probe.project)}, {"commands", json::array()},
+        probe.report = {{"format", "hanim.independent-core-consumer@0.1"}, {"ok", false}, {"project", mcpplibs::os::fs::utf8(probe.project)}, {"commands", json::array()},
                         {"runs", json::array()}, {"fixture_sha256", digest(probe.repo / "tools/ci/hanim-core-consumer/src/main.cpp")},
                         {"source_lock_sha256_before", probe.lock_before},
                         {"limits", {"Public core geometry/timeline/log evidence only; not HObject/Engine/A1 or pixel-domain acceptance.",
@@ -1234,9 +1227,9 @@ int probe(const fs::path& root, std::string_view name, const Options& options) {
         const fs::path fixture = probe.repo / "tools/ci/hanim-api-probe";
         json hashes{{"mcpp.toml.in", digest(fixture / "mcpp.toml.in")}};
         std::error_code error;
-        for (const auto& file : fs::directory_iterator(fixture / "src", error)) hashes["src/" + text_of(file.path().filename())] = digest(file.path());
-        probe.report = {{"format", "hanim.public-authoring@0.2"}, {"ok", false}, {"source_root", text_of(probe.repo)}, {"source_commit", git_head(probe.repo)},
-                        {"project", text_of(probe.project)}, {"reused_project", false}, {"source_lock_before", probe.lock_before}, {"commands", json::array()},
+        for (const auto& file : fs::directory_iterator(fixture / "src", error)) hashes["src/" + mcpplibs::os::fs::utf8(file.path().filename())] = digest(file.path());
+        probe.report = {{"format", "hanim.public-authoring@0.2"}, {"ok", false}, {"source_root", mcpplibs::os::fs::utf8(probe.repo)}, {"source_commit", git_head(probe.repo)},
+                        {"project", mcpplibs::os::fs::utf8(probe.project)}, {"reused_project", false}, {"source_lock_before", probe.lock_before}, {"commands", json::array()},
                         {"profiles", json::array()}, {"fixture_sha256", hashes},
                         {"scope", {"Public import hanim; no consumer facade or second compiler/player.", "Real strict contour/transform/fill morph and parameter effects only.",
                                    "ObjectRef uses borrowed Engine registry; external hosts use explicit Snapshot inputs.",
@@ -1254,13 +1247,13 @@ int probe(const fs::path& root, std::string_view name, const Options& options) {
         probe.report = {
             {"format", "hanim.independent-play-consumer@0.2"},
             {"ok", false},
-            {"project", text_of(probe.project)},
+            {"project", mcpplibs::os::fs::utf8(probe.project)},
             {"source_commit", git_head(probe.repo)},
             {"fixture_sha256", digest(fixture / "src/main.cpp")},
             {"source_lock_before", probe.lock_before},
-            {"openas_package", options.openas.empty() ? json(nullptr) : json{{"path", text_of(options.openas)}, {"manifest_sha256", digest(options.openas / "mcpp.toml")}}},
+            {"openas_package", options.openas.empty() ? json(nullptr) : json{{"path", mcpplibs::os::fs::utf8(options.openas)}, {"manifest_sha256", digest(options.openas / "mcpp.toml")}}},
             {"manifest_sha256", digest(fixture / "mcpp.toml.in")},
-            {"raster_contract", {{"source", text_of(contract) + ":95"}, {"source_sha256", digest(contract)}, {"max_boundary_coverage_u8", 18}, {"off_boundary_changes", 0},
+            {"raster_contract", {{"source", mcpplibs::os::fs::utf8(contract) + ":95"}, {"source_sha256", digest(contract)}, {"max_boundary_coverage_u8", 18}, {"off_boundary_changes", 0},
                                  {"coverage_total_u8_budget", 8192},
                                  {"basis", "Existing 1/32-device-pixel flattening error per representation; independent exact subdivision may differ by 1/16 pixel. "
                                            "Boundary-only coverage tolerance; uniform interior/exterior exact."}}},
@@ -1289,7 +1282,7 @@ int probe(const fs::path& root, std::string_view name, const Options& options) {
         const fs::path fixture = probe.repo / "tools/ci/omui-hanim-consumer";
         probe.report = {{"format", "omui.hanim-presentation@0.1"},
                         {"ok", false},
-                        {"project", text_of(probe.project)},
+                        {"project", mcpplibs::os::fs::utf8(probe.project)},
                         {"reused_project", false},
                         {"base_commit", git_head(probe.repo)},
                         {"source_lock_before", probe.lock_before},
@@ -1309,7 +1302,7 @@ int probe(const fs::path& root, std::string_view name, const Options& options) {
     if (name == "hanim-features") {
         const fs::path output = output_of("target/hanim-features/report.xdef.json");
         Probe probe(root, output, "hanim-feature-consumer-", real(output).parent_path() / "artifacts");
-        probe.report = {{"ok", false}, {"format", "hanim.features@0.1"}, {"project", text_of(probe.project)}, {"source_lock_before", probe.lock_before},
+        probe.report = {{"ok", false}, {"format", "hanim.features@0.1"}, {"project", mcpplibs::os::fs::utf8(probe.project)}, {"source_lock_before", probe.lock_before},
                         {"cases", json::array()}, {"commands", json::array()},
                         {"limits", {"Native release consumers; no clean-machine timing or GPU performance claim.",
                                     "The default archive is tested with explicit source dependencies: mcpp pack omits local path-dependency edges.",
@@ -1320,7 +1313,7 @@ int probe(const fs::path& root, std::string_view name, const Options& options) {
     }
     if (name == "meng") {
         Probe probe(root, output_of("target/meng-consumer/report.xdef.json"), "meng-consumer-");
-        probe.report = {{"format", "meng.independent-consumer@0.1"}, {"ok", false}, {"project", text_of(probe.project)}, {"source_commit", git_head(probe.repo)},
+        probe.report = {{"format", "meng.independent-consumer@0.1"}, {"ok", false}, {"project", mcpplibs::os::fs::utf8(probe.project)}, {"source_commit", git_head(probe.repo)},
                         {"source_lock_before", probe.lock_before}, {"commands", json::array()}, {"profiles", json::array()},
                         {"fixture_sha256", {{"mcpp.toml.in", digest(probe.repo / "tools/ci/meng-consumer/mcpp.toml.in")},
                                             {"src/main.cpp", digest(probe.repo / "tools/ci/meng-consumer/src/main.cpp")}}},

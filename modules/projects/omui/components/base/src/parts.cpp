@@ -13,6 +13,24 @@ std::string segment(const Services& services, NodeId node) {
     return slash == std::string::npos ? p : p.substr(slash + 1);
 }
 
+bool Icon::set(const Theme& theme, std::string_view text) {
+    const auto named = theme.icon(text);
+    const std::string_view data = named ? named->path : text;
+    width_ = named && !named->filled ? named->width : 0;
+    if (of_ != data) of_ = data, path_ = data.empty() ? std::nullopt : shape_of(data);
+    return drawn();
+}
+
+void Icon::paint(PaintContext& ctx, const Rect& square, Color color) const {
+    if (!path_ || square.empty()) return;
+    ctx.list.push_transform(fitted({0, 0, 24, 24}, square));
+    if (width_ > 0)
+        ctx.list.stroke_path(*path_, {.width = width_, .cap = mrender::LineCap::round, .join = mrender::LineJoin::round}, mrender::Paint::solid(color));
+    else
+        ctx.list.fill_path(*path_, mrender::FillRule::nonzero, mrender::Paint::solid(color));
+    ctx.list.pop_transform();
+}
+
 void chevron(PaintContext& ctx, Point c, float size, Color color) {
     mrender::Path p;
     p.move_to({c.x - size / 2, c.y - size / 4}).line_to({c.x, c.y + size / 4}).line_to({c.x + size / 2, c.y - size / 4});

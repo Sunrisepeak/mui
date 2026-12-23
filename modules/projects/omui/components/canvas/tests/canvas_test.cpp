@@ -118,6 +118,20 @@ UTest cases{"ui.canvas", [] {
         expect(std::abs(before[0] - after[0]) < 1e-6 && std::abs(before[1] - after[1]) < 1e-6 && c.zoom == 7.5);
         c.zoom_at(cursor, 1000, vp, 0.01, 100);
         expect(eq(c.zoom, 100.0));
+        // A mouse's wheel turned away looks nearer at what is under the cursor; a trackpad moves the view, nearer with ⌃.
+        world::Camera seen{100, 50, 1};
+        WheelEvent wheel{.position = cursor, .delta = {0, -120}};
+        const auto under = seen.to_world(cursor, vp);
+        seen.wheel(wheel, cursor, vp, 0.01, 100);
+        const auto still = seen.to_world(cursor, vp);
+        expect(seen.zoom > 1.2 && std::abs(under[0] - still[0]) < 1e-6 && std::abs(under[1] - still[1]) < 1e-6) << seen.zoom;
+        wheel.precise = true, wheel.delta = {30, -10};
+        const double x = seen.x, near = seen.zoom;
+        seen.wheel(wheel, cursor, vp, 0.01, 100);
+        expect(seen.zoom == near && std::abs(seen.x - x - 30 / near) < 1e-9);
+        wheel.mods = Modifier::ctrl;
+        seen.wheel(wheel, cursor, vp, 0.01, 100);
+        expect(seen.zoom > near);
         // Fit: the rectangle whole, centred.
         const auto f = world::Camera::fit({0, 0, 1600, 600}, vp, 0, 0.01, 100);
         expect(f.zoom == 0.5 && f.x == 800 && f.y == 300);

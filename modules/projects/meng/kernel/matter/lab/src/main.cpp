@@ -42,16 +42,6 @@ int failed(std::string_view text) {
     return 1;
 }
 
-std::filesystem::path path_of(std::string_view text) { return mcpplibs::os::fs::from_utf8(text); }
-std::string utf8(const std::filesystem::path& path) {
-    const std::u8string text = path.generic_u8string();
-    return {reinterpret_cast<const char*>(text.data()), text.size()};
-}
-std::optional<std::string> read(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return std::nullopt;
-    return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
 template <class Number>
 std::optional<Number> number_of(std::string_view text) {
     Number value{};
@@ -62,12 +52,12 @@ std::optional<Number> number_of(std::string_view text) {
 int begin(const cmdline::ParsedArgs& args) {
     lab::Begin from;
     if (const auto file = args.value("matter")) {
-        auto text = read(path_of(*file));
+        auto text = mcpplibs::os::fs::read(mcpplibs::os::fs::from_utf8(*file));
         if (!text) return failed(std::format("{} cannot be read", *file));
         from.matter = std::move(*text);
     }
     if (const auto file = args.value("look")) {
-        auto text = read(path_of(*file));
+        auto text = mcpplibs::os::fs::read(mcpplibs::os::fs::from_utf8(*file));
         if (!text) return failed(std::format("{} cannot be read", *file));
         from.look = std::move(*text);
     }
@@ -80,17 +70,17 @@ int begin(const cmdline::ParsedArgs& args) {
         from.shape = {*width, *height};
     }
     if (const auto filled = args.value("filled")) from.filled = *filled;
-    auto made = lab::Lab::create(path_of(args.positional(0)), from);
+    auto made = lab::Lab::create(mcpplibs::os::fs::from_utf8(args.positional(0)), from);
     if (!made) return failed(made.error());
     lab::Lab& here = **made;
-    std::println("{{\"ok\":true,\"lab\":{},\"shape\":[{},{}],\"materials\":{},\"laws\":{},\"commit\":{}}}", json_text(utf8(here.directory())), here.field().state().shape.width,
+    std::println("{{\"ok\":true,\"lab\":{},\"shape\":[{},{}],\"materials\":{},\"laws\":{},\"commit\":{}}}", json_text(mcpplibs::os::fs::generic_utf8(here.directory())), here.field().state().shape.width,
                  here.field().state().shape.height, here.matter().program().materials().size(), here.matter().program().laws().size(),
                  json_text(here.history().resolve("HEAD").value_or(std::string())));
     return 0;
 }
 
 int run(const cmdline::ParsedArgs& args) {
-    auto opened = lab::Lab::open(path_of(args.positional(0)));
+    auto opened = lab::Lab::open(mcpplibs::os::fs::from_utf8(args.positional(0)));
     if (!opened) return failed(opened.error());
     meng::agent::SessionOptions options;
     if (const auto actor = args.value("actor")) {
@@ -102,7 +92,7 @@ int run(const cmdline::ParsedArgs& args) {
     meng::agent::SubjectSession session((*opened)->subjects(), std::move(options));
     std::ifstream file;
     if (const auto script = args.value("script")) {
-        file.open(path_of(*script), std::ios::binary);
+        file.open(mcpplibs::os::fs::from_utf8(*script), std::ios::binary);
         if (!file) return failed(std::format("{} cannot be read", *script));
     }
     std::istream& in = file.is_open() ? static_cast<std::istream&>(file) : std::cin;
@@ -112,7 +102,7 @@ int run(const cmdline::ParsedArgs& args) {
 }
 
 int serve(const cmdline::ParsedArgs& args) {
-    auto opened = lab::Lab::open(path_of(args.positional(0)));
+    auto opened = lab::Lab::open(mcpplibs::os::fs::from_utf8(args.positional(0)));
     if (!opened) return failed(opened.error());
     lab::Lab& here = **opened;
     meng::agent::Endpoint endpoint({.name = std::string(args.value("name").value_or("matter-lab")),
@@ -121,7 +111,7 @@ int serve(const cmdline::ParsedArgs& args) {
                                      .spec = std::string(openas::version),
                                      .session = [&] { return here.session(); }});
     if (auto started = endpoint.start(); !started) return failed(started.error());
-    std::println("{{\"ok\":true,\"endpoint\":{},\"directory\":{},\"lab\":{}}}", json_text(endpoint.name()), json_text(utf8(endpoint.directory())), json_text(utf8(here.directory())));
+    std::println("{{\"ok\":true,\"endpoint\":{},\"directory\":{},\"lab\":{}}}", json_text(endpoint.name()), json_text(mcpplibs::os::fs::generic_utf8(endpoint.directory())), json_text(mcpplibs::os::fs::generic_utf8(here.directory())));
     std::fflush(nullptr);  // said before the first request: whoever started it reads the endpoint from here
     // Requests are answered as they come, one at a time: the lab is one world. Stopped from outside.
     while (endpoint.listening())
@@ -136,17 +126,15 @@ int picture(const cmdline::ParsedArgs& args) {
     const auto scale = args.value("scale") ? number_of<int>(*args.value("scale")) : std::optional<int>(0);
     if (!steps || *steps < 0 || *steps > 100000) return wrong("--steps is 0 … 100000");
     if (!scale || *scale < 0 || *scale > 16) return wrong("--scale is 1 … 16 pixels a cell");
-    auto opened = lab::Lab::open(path_of(args.positional(0)));
+    auto opened = lab::Lab::open(mcpplibs::os::fs::from_utf8(args.positional(0)));
     if (!opened) return failed(opened.error());
     lab::Lab& here = **opened;
     here.run(*steps);
     const auto bytes = here.png(*scale);
     if (!bytes) return failed(bytes.error());
-    const std::filesystem::path file = path_of(*out);
-    std::ofstream written(file, std::ios::binary | std::ios::trunc);
-    written.write(reinterpret_cast<const char*>(bytes->data()), static_cast<std::streamsize>(bytes->size()));
-    if (!written) return failed(std::format("{} cannot be written", *out));
-    std::println("{{\"ok\":true,\"picture\":{},\"bytes\":{},\"steps\":{},\"state\":{}}}", json_text(utf8(file)), bytes->size(), here.steps(), json_text(here.state()));
+    const std::filesystem::path file = mcpplibs::os::fs::from_utf8(*out);
+    if (!mcpplibs::os::fs::write(file, {reinterpret_cast<const char*>(bytes->data()), bytes->size()})) return failed(std::format("{} cannot be written", *out));
+    std::println("{{\"ok\":true,\"picture\":{},\"bytes\":{},\"steps\":{},\"state\":{}}}", json_text(mcpplibs::os::fs::generic_utf8(file)), bytes->size(), here.steps(), json_text(here.state()));
     return 0;
 }
 

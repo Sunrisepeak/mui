@@ -360,6 +360,16 @@ UTest cases{"ui.manipulate", [] {
         expect(same(e.at("a"), {40, 40, 120, 80}));
     };
 
+    "looked at nearer: the picture's point named is at the node's middle, a unit as many pixels as said; a drag in its units"_test = [] {
+        // The point (100, 60) of it at the middle (300, 180) of the node, four pixels a unit.
+        Editor e(boxes(), 0, Value{}.set("width", 300).set("height", 120).set("scale", 4).set("x", 100).set("y", 60));
+        const auto item = e.node("main/a");
+        expect(item && item->bounds && within(item->bounds->x, 60) && within(item->bounds->y, 100) && within(item->bounds->width, 480) && within(item->bounds->height, 320))
+            << "a (40, 40, 120 by 80) drawn at (60, 100), 480 by 320";
+        drag(e, {300, 200}, {340, 220}, Modifier::ctrl);
+        expect(same(e.at("a"), {50, 45, 120, 80})) << "40 and 20 pixels along: 10 and 5 of its units";
+    };
+
     "a person's resize by a handle: the corner meets the lines, Shift keeps the proportions, Alt the centre, Escape puts it back"_test = [] {
         Editor e;
         const std::string original = e.text();

@@ -244,12 +244,13 @@ film({ cut: [{ animation: title }, { work: "making/bench.timeline.xdef.json", st
 | P1 | 动作：种类、起止、改动前后的值、订阅；CTS | `meng.agent:acts` | — | 完成 |
 | P2 | 走过去、拖尾、提示类配方的姿态 | `hanim.core` | — | 完成 |
 | P3 | 动效表与读取；求值；叠加层；四级开关 | `omui.view`、`omui.ui.base` | P1、P2 | 完成 |
-| P4 | 设置、插件的 `contributes.acts`、工程的 `acts@1` | Meng Studio | P3 | 测试中 |
-| P5 | 工作记录：写、起点、核对；没有改动的动作原样记下 | `meng.agent:work`、Meng Studio | P1 | 完成；最后一项测试中 |
-| P6 | 由记录出片；指针先到；动画开关与记录无关 | Meng Studio | P3、P5 | 命令可用；用例测试中 |
-| P7 | 粗剪与剪辑的求值；影片的来源按名字登记 | `hanim.timeline`、`meng.video`、Meng Studio | P6 | 求值与粗剪可用；来源登记进行中 |
-| P8 | 时间线编辑器（§7.2）；主体 `timeline` 补齐后期用到的编辑，地址不随前面的片段变动 | Meng Studio、hanim | P7 | 契约完成；编辑器未开始 |
-| P10 | 主体 `work`：记录的大纲、属性、时间，粗剪，逐个动作的改写，剪辑的预览与出片 | Meng Studio | P7 | 未开始 |
+| P4 | 设置、插件的 `contributes.acts`、工程的 `acts@1` | Meng Studio | P3 | 完成 |
+| P5 | 工作记录：写、起点、核对；没有改动的动作原样记下 | `meng.agent:work`、Meng Studio | P1 | 完成 |
+| P6 | 由记录出片；指针先到；动画开关与记录无关 | Meng Studio | P3、P5 | 完成 |
+| P7 | 粗剪与剪辑的求值；影片的来源按名字登记 | `hanim.timeline`、`meng.video`、Meng Studio | P6 | 完成 |
+| P8 | 时间线编辑器（§7.2）；主体 `timeline` 补齐后期用到的编辑，地址不随前面的片段变动 | Meng Studio、hanim | P7 | 完成 |
+| P10 | 主体 `work`：记录的大纲、属性、时间，粗剪，逐个动作的改写，剪辑的预览与出片 | Meng Studio | P7 | 完成 |
+| P11 | 声音：片段按放置处发声；每种动作可以带一个提示音 | `meng.video`、`omui.view`、Meng Studio | P7 | 片段完成；提示音测试中 |
 | P9 | One Dot 的幕后片用它做 | 作品 | P7 | 未开始 |
 
 ## 9. 验收

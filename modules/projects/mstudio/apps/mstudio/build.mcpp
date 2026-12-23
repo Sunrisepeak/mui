@@ -1,7 +1,10 @@
-// The projects `mstudio new` writes (templates/, a directory a kind), carried in the command.
+// The projects `mstudio new` writes (templates/, a directory a kind) and what Meng Studio's films add to "meng/video"
+// (typescript/), carried in the command.
 import std;
 import mlibs.build.embed;
 
 int main() {
-    return mlibs::build::embed_tree({.module = "mstudio.cli:templates", .ns = "mstudio::cli", .dir = "../../templates", .name = "template_files"}) ? 0 : 1;
+    const bool templates = mlibs::build::embed_tree({.module = "mstudio.cli:templates", .ns = "mstudio::cli", .dir = "../../templates", .name = "template_files"});
+    const bool types = mlibs::build::embed_tree({.module = "mstudio.cli:typescript", .ns = "mstudio::cli", .dir = "typescript", .name = "typescript_files"});
+    return templates && types ? 0 : 1;
 }

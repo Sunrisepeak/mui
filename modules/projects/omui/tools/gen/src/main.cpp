@@ -53,6 +53,7 @@
 // is on disk: CI's proof that committed outputs are current. --json prints
 // diagnostics as JSON for tools and agents.
 import std;
+import mcpplibs.os;
 import mcpplibs.cmdline;
 import mcpplibs.cmdline.agent_skills;
 import omui.gen.model;
@@ -141,16 +142,14 @@ struct Writer {
     int  written = 0;
 
     void put(const std::filesystem::path& path, std::string_view content) {
-        std::string current;
-        if (std::ifstream in{path, std::ios::binary}) current.assign(std::istreambuf_iterator<char>(in), {});
-        if (current == content) return;
+        if (mcpplibs::os::fs::read(path).value_or("") == content) return;
         if (check) {
             ++stale;
-            std::println(std::cerr, "out of date: {}", generic_utf8(path));
+            std::println(std::cerr, "out of date: {}", mcpplibs::os::fs::generic_utf8(path));
             return;
         }
         std::filesystem::create_directories(path.parent_path());
-        std::ofstream(path, std::ios::binary) << content;
+        (void)mcpplibs::os::fs::write(path, content);
         ++written;
     }
 };
@@ -176,19 +175,18 @@ int run_registry(const Options& o) {
     // The binding API's declarations and the define functions' (written by hand, normative), carried in
     // code: what a tool puts beside an application's builders when it type-checks it (omui check).
     for (const auto& [file, name] : {std::pair{"openmui.d.ts", "binding_api"}, std::pair{"define.d.ts", "define_api"}}) {
-        std::ifstream in(o.out / "stubs" / file, std::ios::binary);
-        if (!in) {
-            std::println(std::cerr, "omui-gen: cannot read {}", generic_utf8(o.out / "stubs" / file));
+        const auto text = mcpplibs::os::fs::read(o.out / "stubs" / file);
+        if (!text) {
+            std::println(std::cerr, "omui-gen: cannot read {}", mcpplibs::os::fs::generic_utf8(o.out / "stubs" / file));
             return 1;
         }
-        const std::string text(std::istreambuf_iterator<char>(in), {});
-        w.put(o.out / "src" / "generated" / std::format("{}.cppm", name), mlibs::xdef::emit_embed(text, std::format("spec/stubs/{}", file), "openmui.spec", "omui::spec::stubs", name, embedded_by));
+        w.put(o.out / "src" / "generated" / std::format("{}.cppm", name), mlibs::xdef::emit_embed(*text, std::format("spec/stubs/{}", file), "openmui.spec", "omui::spec::stubs", name, embedded_by));
     }
     w.put(o.out / "schema" / "core.components.json", emit_view_schema(reg.contracts, "the Core profile"));
     if (o.check) {
         if (w.stale) {
             std::println(std::cerr, "{} generated file(s) are out of date; run: omui-gen registry {} --out {}", w.stale,
-                         generic_utf8(o.inputs[0]), generic_utf8(o.out));
+                         mcpplibs::os::fs::generic_utf8(o.inputs[0]), mcpplibs::os::fs::generic_utf8(o.out));
             return 1;
         }
         std::println("omui-gen: generated files are current");
@@ -208,8 +206,8 @@ int run_abi(const Options& o) {
     w.put(o.out / "generated" / "api.cppm", emit_abi_functions(reg));
     w.put(o.out / "native" / "layout.cpp", emit_abi_layout(reg));
     if (o.check && w.stale) {
-        std::println(std::cerr, "{} generated file(s) are out of date; run: omui-gen abi {} --out {}", w.stale, generic_utf8(o.inputs[0]),
-                     generic_utf8(o.out));
+        std::println(std::cerr, "{} generated file(s) are out of date; run: omui-gen abi {} --out {}", w.stale, mcpplibs::os::fs::generic_utf8(o.inputs[0]),
+                     mcpplibs::os::fs::generic_utf8(o.out));
         return 1;
     }
     std::println("omui-gen: {} file(s) written", w.written);
@@ -289,7 +287,7 @@ int run_cpp(const Options& o) {
 }
 
 bool is_native(const std::filesystem::path& file) {
-    const auto name = generic_utf8(file);
+    const auto name = mcpplibs::os::fs::generic_utf8(file);
     return name.ends_with(".native.xdef.ts") || name.ends_with(".native.xdef.json");
 }
 
@@ -301,7 +299,7 @@ int run_native(const Options& o) {
     Registry reg = read_registry(o.registry, diags);
     std::vector<std::pair<NativeModule, std::string>> modules;  // the module, the file it is from
     for (const auto& file : o.inputs)
-        for (NativeModule& m : read_natives(file, reg, diags)) modules.emplace_back(std::move(m), generic_utf8(file.filename()));
+        for (NativeModule& m : read_natives(file, reg, diags)) modules.emplace_back(std::move(m), mcpplibs::os::fs::generic_utf8(file.filename()));
     if (report(diags, o.json) != 0) return 1;
     // The package's namespace: --namespace, else its module's (acme.finder → acme::finder).
     std::string ns = o.ns;
@@ -337,7 +335,7 @@ int run_embed_index(const Options& o) {
     if (o.module.empty() || o.name.empty() || o.out.empty()) return usage();  // no files: an empty table (a feature left out)
     std::vector<std::pair<std::string, std::string>> files;
     for (const auto& in : o.inputs) {
-        const std::string pair = generic_utf8(in);
+        const std::string pair = mcpplibs::os::fs::generic_utf8(in);
         const auto eq = pair.find('=');
         if (eq == std::string::npos) return usage();
         files.emplace_back(pair.substr(0, eq), pair.substr(eq + 1));
@@ -363,7 +361,7 @@ int run_embed_index(const Options& o) {
 int run_embed(const Options& o) {
     if (o.inputs.size() != 1 || o.module.empty() || o.name.empty() || o.out.empty()) return usage();
     // A data module (a theme, a style) is carried as the JSON it evaluates to.
-    std::string text, source = generic_utf8(o.inputs[0].filename());
+    std::string text, source = mcpplibs::os::fs::generic_utf8(o.inputs[0].filename());
     if (is_data_module(o.inputs[0])) {
         auto evaluated = snapshot(o.inputs[0]);
         if (!evaluated) {
@@ -373,12 +371,12 @@ int run_embed(const Options& o) {
         text = std::move(evaluated->json);
         source = std::move(evaluated->name);
     } else {
-        std::ifstream in(o.inputs[0], std::ios::binary);
-        if (!in) {
-            std::println(std::cerr, "omui-gen: cannot read {}", generic_utf8(o.inputs[0]));
+        const auto read_text = mcpplibs::os::fs::read(o.inputs[0]);
+        if (!read_text) {
+            std::println(std::cerr, "omui-gen: cannot read {}", mcpplibs::os::fs::generic_utf8(o.inputs[0]));
             return 1;
         }
-        text.assign(std::istreambuf_iterator<char>(in), {});
+        text = *read_text;
     }
     std::string ns = o.ns;
     if (ns == "omui::ui") {
@@ -420,20 +418,13 @@ int run_contracts(const Options& o, bool emit) {
 
 }  // namespace
 
-// A file's bytes, or nothing when it cannot be read.
-std::optional<std::string> read(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return std::nullopt;
-    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-}
-
 // omui-gen closure: the registry unit and closure.json, written only when they change (an unchanged unit is not
 // compiled again).
 int closure_main(const mcpplibs::cmdline::ParsedArgs& args) {
     std::vector<omui::gen::ClosureSource> scripts;
     for (std::size_t index = 0; index < args.positional_count(); ++index) {
         const std::string name = args.positional(index);
-        const auto text = read(std::filesystem::path(name));
+        const auto text = mcpplibs::os::fs::read(std::filesystem::path(name));
         if (!text) {
             std::println(std::cerr, "omui-gen closure: cannot read {}", name);
             return 1;
@@ -455,7 +446,7 @@ int closure_main(const mcpplibs::cmdline::ParsedArgs& args) {
     std::string full_because;
     std::vector<omui::gen::ClosureTaken> generation_kept;
     if (const auto graph_file = args.value("graph")) {
-        const auto graph = nlohmann::json::parse(read(std::filesystem::path(*graph_file)).value_or(""), nullptr, false);
+        const auto graph = nlohmann::json::parse(mcpplibs::os::fs::read(std::filesystem::path(*graph_file)).value_or(""), nullptr, false);
         if (graph.is_object() && graph.contains("packages"))
             for (const auto& package : graph["packages"]) {
                 const auto described = package.value("package", nlohmann::json::object());
@@ -487,12 +478,10 @@ int closure_main(const mcpplibs::cmdline::ParsedArgs& args) {
         return 1;
     }
     const auto write = [&](const std::string& path, const std::string& text) {
-        if (read(std::filesystem::path(path)) == text) return true;
+        if (mcpplibs::os::fs::read(std::filesystem::path(path)).value_or("") == text) return true;
         std::error_code error;
         std::filesystem::create_directories(std::filesystem::path(path).parent_path(), error);
-        std::ofstream out(std::filesystem::path(path), std::ios::binary | std::ios::trunc);
-        out << text;
-        return static_cast<bool>(out);
+        return mcpplibs::os::fs::write(std::filesystem::path(path), text).has_value();
     };
     const std::string unit = args.value("out").value_or(""), report = args.value("report").value_or("");
     if (unit.empty() || !write(unit, omui::gen::closure_unit(*closure))) {
@@ -510,16 +499,16 @@ int closure_main(const mcpplibs::cmdline::ParsedArgs& args) {
 int size_main(const mcpplibs::cmdline::ParsedArgs& args) {
     const std::string file = args.positional(0), json = args.value("json").value_or(""), markdown = args.value("markdown").value_or("");
     const std::size_t top = args.value_as<std::size_t>("top").value_or(40);
-    std::ifstream in(std::filesystem::path(file), std::ios::binary);
-    if (!in) {
+    const auto program = mcpplibs::os::fs::read(std::filesystem::path(file));
+    if (!program) {
         std::println(std::cerr, "omui-gen size: cannot read {}", file);
         return 1;
     }
-    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::vector<std::uint8_t> bytes(program->begin(), program->end());
     // A release's functions named by its symbol map, and some of them only (a split program's first half).
     mlibs::size::WasmSizeAsked asked{.top = top};
     if (const auto map = args.value("names")) {
-        const auto text = read(std::filesystem::path(*map));
+        const auto text = mcpplibs::os::fs::read(std::filesystem::path(*map));
         if (!text) {
             std::println(std::cerr, "omui-gen size: cannot read {}", *map);
             return 1;
@@ -527,7 +516,7 @@ int size_main(const mcpplibs::cmdline::ParsedArgs& args) {
         asked.names = mlibs::size::symbol_map(*text);
     }
     if (const auto listed = args.value("only")) {
-        const auto text = read(std::filesystem::path(*listed));
+        const auto text = mcpplibs::os::fs::read(std::filesystem::path(*listed));
         if (!text) {
             std::println(std::cerr, "omui-gen size: cannot read {}", *listed);
             return 1;
@@ -545,9 +534,7 @@ int size_main(const mcpplibs::cmdline::ParsedArgs& args) {
         return 1;
     }
     auto write = [](const std::string& path, const std::string& text) {
-        std::ofstream o(std::filesystem::path(path), std::ios::binary);
-        o << text;
-        return static_cast<bool>(o);
+        return mcpplibs::os::fs::write(std::filesystem::path(path), text).has_value();
     };
     if (!json.empty() && !write(json, mlibs::size::to_json(*r))) return 1;
     const std::string md = mlibs::size::to_markdown(*r);

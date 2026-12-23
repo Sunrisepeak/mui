@@ -18,6 +18,7 @@ import omui.ui.graph;
 import omui.ui.manipulate;
 import omui.ui.curve;
 import omui.ui.timeline;
+import omui.ui.palette;
 import mcpplibs.os;
 import mlibs.quote;
 
@@ -25,6 +26,11 @@ namespace mstudio::editors {
 
 struct Studio::Impl {
     Workbench* workbench = nullptr;
+    std::string commands = [] {
+        static int count = 0;
+        return std::format("workbench.{}", ++count);  // one a studio: two in one program have each its own
+    }();
+    omui::Watch commanded;  // makes them again
     // Where each domain comes from, in order: a subject given (whose owner keeps it), or an active plugin's, kept by
     // the plugin's name — a built-in plugin's subjects are made again when it activates and gone once it stops.
     struct Origin {
@@ -69,11 +75,16 @@ struct Studio::Impl {
         const mrender::raster::Surface* from = nullptr;
     };
     std::map<std::string, Shown, std::less<>> images;
-    // The state the history compares with.
-    std::optional<meng::agent::DesignState> marked;
+    // The states the history compares with, by subject.
+    std::map<std::string, meng::agent::DesignState, std::less<>> marked;
     // The domains that draw their moments in vectors, by subject.
     std::map<std::string, Drawer, std::less<>> drawers;
     ActsLayers acts;  // how others' work is shown (shows_in)
+    // The window whose look is the person's setting, and the one it has.
+    omui::Runtime* runtime = nullptr;
+    std::string appearance;
+    void dress();
+    Alongside along;
     // The window's runtime (attach), and each plugin view shown: by area, the plugin, its file, the code it was read
     // at and the view running it. The plugins' operations registered as the runtime's verbs, by name.
     omui::Services* services = nullptr;
@@ -102,9 +113,18 @@ struct Studio::Impl {
     std::map<std::string, PluginShown, std::less<>> plugin_views;
     std::uint64_t domains_state = 0;  // the domains' states as the last refresh read them
     std::map<const meng::agent::Subject*, std::uint64_t> states;  // each one's
+    std::map<std::string, omui::Signal<std::uint64_t>, std::less<>> followed;  // each that an area follows, by name (Studio::reads)
+    // The subject a document named without one is in, found once until something changes.
+    struct Holder {
+        std::uint64_t state = 0;
+        std::string subject;
+    };
+    std::map<std::string, Holder, std::less<>> holders;
     // The subjects a change was published of since the last refresh: at the next frame theirs alone are read again.
     std::set<std::string, std::less<>> changed;
     bool owed = false;
+    std::optional<double> unsaved_since;  // since when something is not saved, on the window's clock
+    std::uint64_t saying = 0;             // the last thing said (Studio::say)
     // Whether what a subject says it changed is all its change moved: a domain built in. The project's history moves every
     // domain, and a script asks the others in its own name.
     [[nodiscard]] bool moves_itself_alone(std::string_view name) const {
@@ -127,6 +147,7 @@ struct Studio::Impl {
     };
     std::map<std::string, std::shared_ptr<Looked>, std::less<>> looks;
     std::shared_ptr<void> published;  // told when anyone's change is (follow_changes)
+    std::shared_ptr<void> hears;      // what is done is kept as acts, shown or not: where a value came from is read of them
     std::optional<Governance> governance;                  // what the person's session shares (share), kept to make it again
     std::vector<std::string>  came;                        // the others in the order they came: each one's colour
     // Who is not marked here: the person at the window, as its books name them; none where the window names none (a
@@ -174,15 +195,39 @@ struct Studio::Impl {
         return *session;
     }
 
-    // The first with a structure to edit (the project's history has a design, its sources, and none).
-    [[nodiscard]] meng::agent::Subject* designed() const {
-        meng::agent::Subject* first = nullptr;
+    // The designed subject of a name; of none, the window's: the one its person is at, else the first with a structure to
+    // edit (the project's history has a design, its sources, and none).
+    std::string designing;
+    [[nodiscard]] meng::agent::Subject* designed(std::string_view name = {}) const {
+        const std::string_view wanted = name.empty() ? std::string_view(designing) : name;
+        meng::agent::Subject *first = nullptr, *structured = nullptr;
         for (meng::agent::Subject* subject : domains)
             if (meng::agent::Design* design = subject->design()) {
-                if (design->facets().structure) return subject;
+                if (subject->name() == wanted) return subject;
                 if (!first) first = subject;
+                if (!structured && design->facets().structure) structured = subject;
             }
-        return first;
+        return !name.empty() ? nullptr : structured ? structured : first;
+    }
+    [[nodiscard]] std::vector<meng::agent::Subject*> designs() const {
+        std::vector<meng::agent::Subject*> out;
+        for (meng::agent::Subject* subject : domains)
+            if (meng::agent::Design* design = subject->design(); design && design->facets().structure) out.push_back(subject);
+        return out;
+    }
+    // The first that has a node, or one it is inside of; none has: the first there is.
+    const std::string& holder(std::string_view of) {
+        auto found = holders.find(of);
+        if (found == holders.end()) found = holders.emplace(std::string(of), Holder{}).first;
+        Holder& kept = found->second;
+        if (!kept.subject.empty() && kept.state == domains_state) return kept.subject;
+        kept.state = domains_state;
+        const auto all = designs();
+        for (meng::agent::Subject* subject : all) {
+            const auto top = subject->design()->children("");
+            if (top && std::ranges::any_of(*top, [&](const meng::agent::DesignNode& node) { return holds(node.address, of); })) return kept.subject = std::string(subject->name());
+        }
+        return kept.subject = all.empty() ? std::string() : std::string(all.front()->name());
     }
     // Whether an operation changes something (its catalog's effect is not a reading); a design's own requests read.
     [[nodiscard]] bool changes(std::string_view operation) const {
@@ -197,6 +242,7 @@ struct Studio::Impl {
 };
 
 Studio::Studio(Workbench& workbench, std::vector<meng::agent::Subject*> domains, openas::Actor person) : impl_(std::make_unique<Impl>()) {
+    load_words();  // before anything follows the languages: giving them the catalogs is a change of theirs
     impl_->workbench = &workbench;
     impl_->person = std::move(person);
     // A domain an active plugin serves is kept by the plugin's name; any other as given.
@@ -230,8 +276,30 @@ Studio::Studio(Workbench& workbench, std::vector<meng::agent::Subject*> domains,
         refresh();
     });
     refresh();
+    impl_->commanded = omui::Watch([this] {
+        (void)plugins.get();
+        omui::languages().track();
+        omui::untracked([this] { make_commands(*this); });
+    });
 }
-Studio::~Studio() = default;
+Studio::~Studio() {
+    if (!impl_) return;
+    impl_->commanded.dispose();
+    omui::palette::command_set(impl_->commands) = {};  // its runners ask this studio
+}
+
+std::string Studio::command_set() const { return impl_->commands; }
+void Studio::follow(std::string_view actor) { impl_->along.with(*this, actor); }
+std::vector<Studio::Changed> Studio::changed_by_others(std::string_view address, std::string_view subject) {
+    return changed_in(impl_->workbench->governance(), impl_->self(), impl_->came, subject.empty() ? domain() : std::string(subject), address);
+}
+
+std::string Studio::front() const {
+    const Layout& layout = impl_->workbench->layout();
+    const auto areas = areas_of(layout);
+    if (std::ranges::any_of(areas, [&](const Area* area) { return area->id == in_front.peek(); })) return in_front.peek();
+    return areas.empty() ? std::string() : std::ranges::any_of(areas, [&](const Area* area) { return area->id == layout.home; }) ? layout.home : areas.front()->id;
+}
 
 Workbench& Studio::workbench() noexcept { return *impl_->workbench; }
 meng::agent::SubjectSession& Studio::session() noexcept { return impl_->current(); }
@@ -264,13 +332,41 @@ void Studio::remove_subject(meng::agent::Subject* subject) {
     refresh();
 }
 
+std::vector<std::string> Studio::designs() const {
+    std::vector<std::string> out;
+    for (const meng::agent::Subject* subject : impl_->designs()) out.emplace_back(subject->name());
+    return out;
+}
+
 std::string Studio::domain() const {
     const meng::agent::Subject* subject = impl_->designed();
     return subject ? std::string(subject->name()) : std::string();
 }
 
-std::expected<meng::agent::DesignState, std::string> Studio::snapshot() {
-    meng::agent::Subject* subject = impl_->designed();
+std::string Studio::domain(const Area& area) const {
+    if (!area.subject.empty()) return area.subject;
+    return area.of.empty() ? domain() : impl_->holder(area.of);
+}
+
+std::string Studio::reads(const Area& area) {
+    if (area.subject.empty() && area.of.empty()) (void)designing.get();
+    std::string name = domain(area);
+    auto found = impl_->followed.find(name);
+    if (found == impl_->followed.end()) {
+        const meng::agent::Subject* subject = impl_->designed(name);
+        found = impl_->followed.emplace(name, omui::signal<std::uint64_t>(subject ? impl_->states[subject] : 0)).first;
+    }
+    (void)found->second.get();
+    return name;
+}
+
+std::vector<std::string> Studio::chosen(std::string_view subject) {
+    const std::vector<std::string>& selected = selection.get();
+    return subject.empty() || subject == designing.get() ? selected : std::vector<std::string>{};
+}
+
+std::expected<meng::agent::DesignState, std::string> Studio::snapshot(std::string_view of) {
+    meng::agent::Subject* subject = impl_->designed(of);
     meng::agent::Design* design = subject ? subject->design() : nullptr;
     if (!design || !design->facets().structure) return std::unexpected(std::string("no domain here has a structure"));
     return meng::agent::read_state(*design);
@@ -278,9 +374,9 @@ std::expected<meng::agent::DesignState, std::string> Studio::snapshot() {
 
 void Studio::draws(std::string_view subject, Drawer drawer) { impl_->drawers.insert_or_assign(std::string(subject), std::move(drawer)); }
 
-std::expected<Drawing, std::string> Studio::drawing(std::string_view of, double time) {
-    const meng::agent::Subject* subject = impl_->designed();
-    if (!subject) return std::unexpected(std::string("no domain here is designed"));
+std::expected<Drawing, std::string> Studio::drawing(std::string_view of, double time, std::string_view named) {
+    const meng::agent::Subject* subject = impl_->designed(named);
+    if (!subject) return std::unexpected(named.empty() ? std::string("no domain here is designed") : std::format("no designed subject `{}` here", named));
     const auto drawer = impl_->drawers.find(subject->name());
     if (drawer == impl_->drawers.end()) return std::unexpected(std::format("`{}` gives no vectors: its picture is read", subject->name()));
     auto drawn = drawer->second(of, time);
@@ -288,34 +384,36 @@ std::expected<Drawing, std::string> Studio::drawing(std::string_view of, double 
     return drawn;
 }
 
-void Studio::mark() {
-    if (auto now = snapshot()) impl_->marked = std::move(*now);
+void Studio::mark(std::string_view subject) {
+    if (auto now = snapshot(subject)) impl_->marked.insert_or_assign(subject.empty() ? domain() : std::string(subject), std::move(*now));
 }
 
-std::vector<meng::agent::DesignChange> Studio::since_mark() {
-    auto now = snapshot();
+std::vector<meng::agent::DesignChange> Studio::since_mark(std::string_view subject) {
+    auto now = snapshot(subject);
     if (!now) return {};
-    if (!impl_->marked) {
-        impl_->marked = std::move(*now);
+    const auto [marked, first] = impl_->marked.try_emplace(subject.empty() ? domain() : std::string(subject));
+    if (first) {
+        marked->second = std::move(*now);
         return {};
     }
-    return meng::agent::diff(*impl_->marked, *now);
+    return meng::agent::diff(marked->second, *now);
 }
 
 void Studio::share(const Governance& governance) {
     impl_->governance = governance;
+    if (const auto& acts = impl_->workbench->governance().acts) impl_->hears = acts->on_act([](const meng::agent::Act&) {});
     impl_->stale = true;  // made again with the governance's books before the next request
     refresh();
 }
 
-std::map<std::string, std::string> Studio::sources() {
-    meng::agent::Subject* subject = impl_->designed();
+std::map<std::string, std::string> Studio::sources(std::string_view of) {
+    meng::agent::Subject* subject = impl_->designed(of);
     meng::agent::Sources* kept = subject ? subject->design()->sources() : nullptr;
     return kept ? kept->texts() : std::map<std::string, std::string>{};
 }
 
-std::optional<meng::agent::SourcePlace> Studio::place_of(std::string_view address) {
-    meng::agent::Subject* subject = impl_->designed();
+std::optional<meng::agent::SourcePlace> Studio::place_of(std::string_view address, std::string_view of) {
+    meng::agent::Subject* subject = impl_->designed(of);
     if (!subject) return std::nullopt;
     auto place = subject->design()->source_of(address);
     return place ? std::optional(std::move(*place)) : std::nullopt;
@@ -333,11 +431,7 @@ std::int64_t Studio::hue_since(std::uint64_t seen) {
     if (changed.empty()) return -1;
     const std::string actor = meng::agent::participant_of(openas::format(changed.back().actor));
     if (actor == impl_->self()) return -1;
-    // The colour they are drawn in: by the order they came.
-    const auto found = std::ranges::find(impl_->came, actor);
-    if (found != impl_->came.end()) return found - impl_->came.begin();
-    impl_->came.push_back(actor);
-    return static_cast<std::int64_t>(impl_->came.size()) - 1;
+    return static_cast<std::int64_t>(number_in(impl_->came, actor));
 }
 
 void Studio::after(double wait, std::function<void()> run) {
@@ -406,6 +500,7 @@ void register_components() {
         omui::register_base_components();
         omui::register_graph_editor();
         omui::register_dope_sheet();
+        omui::register_tracks();
         omui::register_curve_editor();
         omui::register_scene_viewport();
         omui::register_point_brush();
@@ -523,10 +618,11 @@ void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studi
     const Layout& now = workbench->layout();
     const std::string* found_of = nullptr;
     const std::string* found_state = nullptr;
+    const std::string* found_subject = nullptr;
     for (const Area* each : areas_of(now))
-        if (each->id == area) found_of = &each->of, found_state = &each->state;
+        if (each->id == area) found_of = &each->of, found_state = &each->state, found_subject = &each->subject;
     for (const Card& each : now.canvas.cards)
-        if (each.id == area) found_of = &each.of, found_state = &each.state;
+        if (each.id == area) found_of = &each.of, found_state = &each.state, found_subject = &each.subject;
     if (!found_of) return;
     std::string of = *found_of;
     double time = 0;
@@ -546,14 +642,15 @@ void Studio::Impl::fill(std::string_view area, PluginShown& shown, Studio& studi
         shown.selection.set(omui::Value(std::move(addresses)));
     }
     const PluginEntry* entry = workbench->plugins().find(shown.plugin);
-    const std::string read = std::format("{:016x}|{:016x}|{}|{}|{}", entry ? entry->code : 0, domains_state, of, time, chosen);
+    const std::string read = std::format("{:016x}|{:016x}|{}|{}|{}|{}", entry ? entry->code : 0, domains_state, *found_subject, of, time, chosen);
     if (!again && read == shown.read) return;
     shown.read = read;
     // Each model it declares: the rows of the plugin's read of that name, asked with what the area shows.
     std::string refused;
     for (const auto& [model, type] : shown.view->document().models) {
         const std::string nodes = wants ? std::format(R"(,"nodes":[{}])", chosen) : std::string();
-        const Reply rows = studio.ask(std::format(R"({{"op":{},"of":{},"time":{}{}}})", mlibs::quote::json(std::format("{}.{}", shown.plugin, model)), mlibs::quote::json(of), time, nodes));
+        const std::string in = found_subject->empty() ? std::string() : std::format(R"(,"subject":{})", mlibs::quote::json(*found_subject));
+        const Reply rows = studio.ask(std::format(R"({{"op":{},"of":{}{},"time":{}{}}})", mlibs::quote::json(std::format("{}.{}", shown.plugin, model)), mlibs::quote::json(of), in, time, nodes));
         auto parsed = omui::parse_json(rows.data.empty() ? std::string_view("[]") : std::string_view(rows.data));
         std::vector<omui::Row> made;
         if (parsed) {
@@ -680,7 +777,18 @@ void Studio::Impl::read_states(const std::set<std::string, std::less<>>* only) {
 
 void Studio::refresh(std::string_view operation) { read_again(operation, nullptr); }
 
+void Studio::Impl::dress() {
+    if (!runtime) return;
+    const auto wanted = omui::parse_json(workbench->setting("window.appearance"));
+    const std::string look(wanted ? wanted->as_string("system") : "system");
+    if (look == appearance) return;
+    appearance = look;
+    if (const auto put = set_appearance(*runtime, look == "system" ? std::string_view() : std::string_view(look)); !put) std::println(std::cerr, "mstudio.editors: {}", put.error());
+}
+
 void Studio::shows_in(omui::Runtime* runtime, std::filesystem::path project) {
+    impl_->runtime = runtime, impl_->appearance.clear();
+    impl_->dress();
     impl_->acts.into(runtime, std::move(project));
     if (impl_->acts.lay(*impl_->workbench)) presented.set(presented.peek() + 1);
 }
@@ -714,14 +822,16 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
     }
     stage.reset();
     // The domains' states, read once a refresh (a plugin view's rows and the window both follow them).
-    std::uint64_t designed_state = 0;
     if (domains_too) {
         const mlibs::trace::Span hashed("studio.refresh.domains", "mstudio.editors");
         impl_->read_states(only);
-        const meng::agent::Subject* subject = impl_->designed();
-        designed_state = subject ? impl_->states[subject] : 0;
     }
+    // The subject the window designs is where its person chose something last.
+    if (const std::string at = impl_->workbench->selected_in(person()); !at.empty() && impl_->designed(at)) impl_->designing = at;
     for (auto& [area, shown] : impl_->plugin_views) impl_->fill(area, shown, *this, false);
+    // How others' work is shown, before what of it is: turned off, nothing of them is, neither on the rows nor at the top.
+    if (impl_->acts.lay(*impl_->workbench)) presented.set(presented.peek() + 1);
+    const bool alone = impl_->acts.off(*impl_->workbench);
     // Equal values tell no one: a reading that finds nothing changed costs the views nothing.
     omui::batch([&] {
         // The layout without its areas' states, and the states apart: a moment moved draws again what shows it alone.
@@ -736,17 +846,25 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
         states.set(std::move(held));
         selection.set(impl_->workbench->selection(person()));
         const meng::agent::Subject* subject = impl_->designed();
-        if (domains_too) {
-            state.set(designed_state);
-            domains.set(impl_->domains_state);
+        designing.set(subject ? std::string(subject->name()) : std::string());
+        state.set(subject ? impl_->states[subject] : 0);
+        domains.set(impl_->domains_state);
+        for (auto& [name, told] : impl_->followed) {
+            const meng::agent::Subject* each = impl_->designed(name);
+            told.set(each ? impl_->states[each] : 0);
         }
         const Governance& rule = impl_->workbench->governance();
         std::string said;
-        if (rule.levels) said = std::format("agents: {}", meng::agent::control::level_name(rule.levels->level));
-        if (rule.approvals)
-            if (const std::size_t waiting = rule.approvals->list({}, true).size(); waiting > 0) said += std::format(" · {} waiting for you", waiting);
+        if (rule.levels) said = words("window.agents", omui::Value{}.set("level", words(std::format("level.{}", meng::agent::control::level_name(rule.levels->level)))));
         policy.set(said);
         unsaved.set(impl_->workbench->unsaved());
+        {
+            const std::optional<Unsaved>& left = unsaved.peek();
+            const double now = rule.clock ? rule.clock() : 0;
+            if (!left || left->files == 0) impl_->unsaved_since.reset();
+            else if (!impl_->unsaved_since) impl_->unsaved_since = now;
+            unsaved_stands.set(left && (!left->why.empty() || (impl_->unsaved_since && now - *impl_->unsaved_since >= 1)));
+        }
         remarks.set(rule.annotations ? rule.annotations->revision() : 0);
         {
             std::string given;
@@ -757,7 +875,7 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
             if (rule.facts) given += std::format("f{};", rule.facts->last());
             governed.set(given.empty() ? 0 : mlibs::hash::fnv1a(given));
         }
-        // Who else is where: where the others point, type and select, and the claims held in the designed subject (the
+        // Who else is where: where the others point, type and select, and the claims held in the designed subjects (the
         // kernel's books).
         const mlibs::trace::Span others("studio.refresh.presence", "mstudio.editors");
         const double moment = rule.clock ? rule.clock() : 0;
@@ -765,7 +883,7 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
         std::vector<omui::ParticipantMark> marks = omui::participant_marks(
             *rule.presence, claimed, impl_->self(), moment,
             [&](const meng::agent::Target& target, const meng::agent::Place*) -> std::optional<omui::Rect> {
-                if (subject && !target.subject.empty() && target.subject != subject->name()) return std::nullopt;
+                if (subject && !target.subject.empty() && !impl_->designed(target.subject)) return std::nullopt;
                 return omui::Rect{};
             },
             &impl_->came);
@@ -774,9 +892,14 @@ void Studio::read_again(std::string_view operation, const std::set<std::string, 
             for (omui::ParticipantMark& mark : marks)
                 if (const auto actor = openas::parse(mark.participant))
                     if (const auto role = rule.roles->of(*actor)) mark.role = role->name;
+        if (alone) marks.clear();
         presence.set(std::move(marks));
+        if (alone) people.set({});
+        else people.set(people_in(impl_->workbench->governance(), impl_->self(), impl_->came));
+        if (const Governance& now = impl_->workbench->governance(); now.clock) minute.set(static_cast<std::int64_t>(now.clock() / 60));
     });
-    if (impl_->acts.lay(*impl_->workbench)) presented.set(presented.peek() + 1);
+    impl_->along.go(*this);
+    impl_->dress();
 }
 
 void Studio::follow_changes(omui::Services& services) {
@@ -798,19 +921,27 @@ void Studio::follow_changes(omui::Services& services) {
     });
 }
 
-std::vector<omui::ParticipantMark> Studio::presence_at(std::string_view address) const {
+namespace {
+// Whether a mark is in a subject: its own, or one that says none.
+bool within(const omui::ParticipantMark& mark, std::string_view subject) { return mark.subject.empty() || mark.subject == subject; }
+}  // namespace
+
+std::vector<omui::ParticipantMark> Studio::presence_at(std::string_view address, std::string_view subject) const {
     std::vector<omui::ParticipantMark> out;
+    const std::string in = subject.empty() ? domain() : std::string(subject);
     for (const omui::ParticipantMark& mark : presence.peek()) {
+        if (!within(mark, in)) continue;
         // A claim of a part and everything inside it marks what is inside too.
         if (mark.address == address || (mark.subtree && address.starts_with(mark.address + "/"))) out.push_back(mark);
     }
     return out;
 }
 
-std::vector<omui::ParticipantMark> Studio::presence_in(std::string_view of) const {
+std::vector<omui::ParticipantMark> Studio::presence_in(std::string_view of, std::string_view subject) const {
     std::vector<omui::ParticipantMark> out;
+    const std::string in = subject.empty() ? domain() : std::string(subject);
     for (const omui::ParticipantMark& mark : presence.peek())
-        if (of.empty() || mark.address == of || mark.address.starts_with(std::string(of) + "/")) out.push_back(mark);
+        if (within(mark, in) && (of.empty() || mark.address == of || mark.address.starts_with(std::string(of) + "/"))) out.push_back(mark);
     return out;
 }
 
@@ -838,9 +969,22 @@ Studio::Reply Studio::ask(std::string_view request) {
     Reply out = *said;
     // A change of a catalog's, or the kernel's own undo (whatever subject it takes back): read again.
     const std::string operation = meng::agent::operation_of(request);
+    // Taken elsewhere by the person, the window goes along with no one.
+    if (out.done && operation == "workbench.area.switch" && !impl_->along.going() && !following.peek().empty()) following.set("");
     // (The person's own pointer changes nothing they are shown.)
-    if (out.done && operation != "point" && (operation == "undo" || operation == "select" || impl_->changes(operation))) refresh(operation);
+    const bool changing = operation == "undo" || operation == "redo" || (operation != "point" && impl_->changes(operation));
+    if (changing && !out.later) say(out.done ? std::string() : out.text.empty() ? out.code : out.text);
+    if (out.done && (changing || operation == "select")) refresh(operation);
     return out;
+}
+
+void Studio::say(std::string why) {
+    const bool said = !why.empty();
+    refused.set(std::move(why));
+    ++impl_->saying;
+    if (said) after(6, [this, mine = impl_->saying] {
+        if (impl_->saying == mine) refused.set("");
+    });
 }
 
 Studio::Reply Studio::look(std::string_view request) {
@@ -873,12 +1017,7 @@ Studio::Reply Studio::look(std::string_view request) {
 
 std::expected<std::shared_ptr<const mrender::raster::Surface>, std::string> Studio::picture(std::string_view of, double time, double scale,
                                                                                          std::string_view named) {
-    meng::agent::Subject* subject = impl_->designed();
-    if (!named.empty()) {
-        subject = nullptr;
-        for (meng::agent::Subject* each : impl_->domains)
-            if (each->name() == named && each->design()) subject = each;
-    }
+    meng::agent::Subject* subject = impl_->designed(named);
     if (!subject) return std::unexpected(named.empty() ? std::string("no domain here is designed: nothing has a picture") : std::format("no designed subject `{}` here", named));
     std::optional<mlibs::trace::Span> stage(std::in_place, "studio.picture.state", "mstudio.editors");
     const std::uint64_t now = subject->state_hash();

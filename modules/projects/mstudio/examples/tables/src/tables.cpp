@@ -182,7 +182,8 @@ std::expected<std::vector<agent::DesignNode>, std::string> Tables::children(std:
 }
 
 std::vector<agent::NodeKind> Tables::kinds() const {
-    return {{.kind = "row", .summary = "A row of a table", .insert = R"({"op":"tables.insert","table":{"$parent":{}},"index":{"$index":{}}})", .remove = R"({"op":"tables.remove","at":{"$address":{}}})", .move = {}}};
+    return {{.kind = "table", .summary = "A table: its rows, in order", .insert = R"({"op":"tables.insert","table":{"$parent":{}},"index":{"$index":{}}})", .remove = {}, .move = {}},
+            {.kind = "row", .summary = "A row of a table", .insert = {}, .remove = R"({"op":"tables.remove","at":{"$address":{}}})", .move = {}}};
 }
 
 std::expected<std::vector<agent::DesignProperty>, std::string> Tables::properties(std::string_view address) {

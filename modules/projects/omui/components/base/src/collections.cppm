@@ -31,9 +31,12 @@ public:
     ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
 
     ActResult set_value(ActContext& ctx, const Value& value);
+    ActResult set_selected(ActContext& ctx, const Value& keys);
     ActResult set_expanded(ActContext& ctx, const SetExpandedArgs& args);
     ActResult next(ActContext& ctx);
     ActResult previous(ActContext& ctx);
+    ActResult extend_next(ActContext& ctx);
+    ActResult extend_previous(ActContext& ctx);
     ActResult open(ActContext& ctx);
     ActResult close(ActContext& ctx);
     ActResult activate(ActContext& ctx);
@@ -43,7 +46,7 @@ public:
         std::string key;
         std::size_t row = 0;
         int         depth = 0;
-        bool        parent = false;
+        bool        parent = false, open = false;
     };
     [[nodiscard]] const std::vector<Line>& lines() const;  // the rows shown, in order (the open ones' children under them)
 
@@ -53,22 +56,42 @@ private:
     [[nodiscard]] std::string label_of(std::size_t row) const;
     [[nodiscard]] std::string parent_of(std::string_view key) const;
     [[nodiscard]] bool has_children(std::string_view key) const;
+    [[nodiscard]] bool has_children(std::size_t row) const;
     [[nodiscard]] bool is_open(std::string_view key) const;
-    ActResult choose(std::string key);
+    [[nodiscard]] bool chosen(std::string_view key) const;
+    ActResult choose(std::string key);                    // it alone
+    ActResult choose_all(std::vector<std::string> keys);  // the last of them the row gone to
+    // The rows shown from the first of those chosen to `key`, in that order.
+    [[nodiscard]] std::vector<std::string> through(std::string_view key) const;
+    void hover(int line);
+    // A row's metrics at the theme's density.
+    struct Metrics {
+        float row, indent, pad, icon, dot, corner;
+    };
+    [[nodiscard]] Metrics metrics(const Theme& theme) const noexcept;
+    [[nodiscard]] Metrics metrics() const { return metrics(services().theme()); }
     ActResult set_open(std::string key, bool open);
     void show(std::size_t line);  // scrolled the least that shows it
+    void reveal(std::string_view key);  // the rows it is inside opened, and shown (once it is here, where it is not yet)
     [[nodiscard]] std::optional<std::size_t> line_of(std::string_view key) const;
     [[nodiscard]] spec::SemanticNode item(std::string_view path, std::string_view key) const;
 
     Model*                                          model_ = nullptr;
+    Model                                           own_{""};  // of the rows given as a list
     Watch                                           watch_;
     mutable std::vector<Line>                       lines_;
     mutable std::unordered_map<std::string, std::vector<std::size_t>> kids_;  // a key's children's rows ("" the roots')
     mutable bool                                    dirty_ = true;
-    mutable std::vector<parts::Label>               labels_;
+    // What the rows in view are drawn with.
+    struct Drawn {
+        parts::Label label, note;
+        parts::Icon  icon;
+    };
+    mutable std::vector<Drawn>                      drawn_;
     mutable Size                                    size_{};
     float                                           offset_ = 0;
     int                                             hover_ = -1;
+    bool                                            owed_ = false;  // the chosen row is shown once it is given
 };
 
 class DataGrid : public DataGridContract<DataGrid> {

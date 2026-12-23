@@ -38,9 +38,14 @@ public:
     [[nodiscard]] static Colors colors(const Theme& theme, ButtonVariant variant);
 
 private:
+    // Its words: before the label's the icon's, where that is no drawing (a character).
     [[nodiscard]] std::string caption() const;
+    // Its icon's side beside words, or alone; and the room both take.
+    [[nodiscard]] float icon_side(const Theme& theme) const;
+    void name_icon();
 
     mutable parts::Label  label_;
+    parts::Icon           icon_;
     mutable double hover_ = 0, press_ = 0;
     mutable float         corner_ = 8;  // the corners as last painted (the theme's button radius, else its medium)
 };

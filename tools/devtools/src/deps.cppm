@@ -15,6 +15,25 @@ import tomlplusplus;
 
 export namespace mlibs::devtools::deps {
 
+// The table under `key`, the text, and the texts of a list under it: nothing where there is none.
+[[nodiscard]] const toml::table* table_at(const toml::table* data, std::string_view key);
+[[nodiscard]] const toml::table* table_at(const toml::table& data, std::string_view key);
+[[nodiscard]] std::string string_at(const toml::table* data, std::string_view key);
+[[nodiscard]] std::vector<std::string> strings_at(const toml::table* data, std::string_view key);
+
+// A manifest's package as it is named: `namespace.name`, or the name alone.
+[[nodiscard]] std::string package_name(const toml::table& data);
+
+// A dependency table's entries: each name (dotted keys joined, `prefix` before it) and its value. A
+// table that names no source (path, git, version, workspace) holds names below it.
+[[nodiscard]] std::vector<std::pair<std::string, const toml::node*>>
+entries(const toml::table& table, std::string_view prefix = {});
+
+// The features on: those asked, the defaults when `defaults`, and what each implies (a
+// `name/feature` asks another package's and is none of this one's).
+[[nodiscard]] std::set<std::string> features_on(const toml::table& data,
+                                                const std::set<std::string>& asked, bool defaults);
+
 // A manifest's text with each dependency's source rewritten: `decide` is given an entry's name (dotted keys
 // joined) and its node, and answers the new source as inline TOML fields (`git = "…", rev = "…"`), or nothing
 // to keep the entry. Each rewritten line keeps its key as written, the member's own fields and its comment.

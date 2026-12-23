@@ -63,7 +63,7 @@ Manifest held(std::vector<File> files, std::span<const Budget> budgets) {
         Verdict verdict{.budget = budget};
         std::uintmax_t sum = 0, largest = 0;
         for (const File& file : files) {
-            if (!matches(budget.pattern, file.path)) continue;
+            if (!matches(budget.pattern, file.path) || (!budget.except.empty() && matches(budget.except, file.path))) continue;
             ++verdict.files;
             const std::uintmax_t weighs = measured(file, budget.measure);
             sum += weighs;
@@ -97,9 +97,10 @@ std::string to_json(const Manifest& manifest) {
                                   manifest.within());
     for (std::size_t at = 0; at < manifest.verdicts.size(); ++at) {
         const Verdict& verdict = manifest.verdicts[at];
-        out += std::format("{}{{\"name\":{},\"pattern\":{},\"measure\":\"{}\",\"over\":\"{}\",\"most\":{},\"found\":{},\"where\":{},\"files\":{},\"within\":{}}}", at ? "," : "",
-                           mlibs::quote::json(verdict.budget.name), mlibs::quote::json(verdict.budget.pattern), name(verdict.budget.measure), name(verdict.budget.over), verdict.budget.most, verdict.found,
-                           mlibs::quote::json(verdict.where), verdict.files, verdict.within);
+        const std::string except = verdict.budget.except.empty() ? std::string() : std::format("\"except\":{},", mlibs::quote::json(verdict.budget.except));
+        out += std::format("{}{{\"name\":{},\"pattern\":{},{}\"measure\":\"{}\",\"over\":\"{}\",\"most\":{},\"found\":{},\"where\":{},\"files\":{},\"within\":{}}}", at ? "," : "",
+                           mlibs::quote::json(verdict.budget.name), mlibs::quote::json(verdict.budget.pattern), except, name(verdict.budget.measure), name(verdict.budget.over), verdict.budget.most,
+                           verdict.found, mlibs::quote::json(verdict.where), verdict.files, verdict.within);
     }
     out += "],\"files\":[";
     for (std::size_t at = 0; at < manifest.files.size(); ++at) {

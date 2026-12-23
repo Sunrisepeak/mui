@@ -122,6 +122,32 @@ static UTest cases{"view.motion", [] {
         expect(run(0.25) != run(0.3)) << "and moves on";
     };
 
+    "what says `none` of itself shows at once inside what moves: the next frame has it, whole, while the rest is on its way"_test = [&] {
+        auto x = signal(0.0f);
+        auto colour = signal(std::string("#1e5ac8"));
+        Runtime rt(options());
+        Element picture = box({.id = "picture", .width = 40, .height = 20, .background = "#1e5ac8"});
+        picture.prop("background", Source(derive([colour] { return Value(colour.get()); })));
+        picture.prop("motion", Source(Value(std::string("none"))));
+        Element around = column({.id = "around", .align = "start"}, {track(x, "none"), std::move(picture)});
+        around.prop("motion", Source(Value(std::string("morph motion.normal"))));
+        rt.mount("main", column({}, {std::move(around)}));
+        rt.frame({seconds(0), {}});
+        rt.frame({seconds(0.016), {}});
+        const auto at = rt.drawn_bounds(rt.find("main/around/picture")).center();
+        const auto seen = [&] { return draw(rt).at(static_cast<int>(at.x), static_cast<int>(at.y)); };
+        const auto before = seen();
+        colour.set("#c83c28");
+        x.set(120);
+        rt.frame({seconds(0.1), {}});
+        const auto after = seen();
+        expect(!(after == before) && after == mrender::raster::Rgba8{0xc8, 0x3c, 0x28, 0xff}) << "whole, in the frame after the change";
+        rt.frame({seconds(0.15), {}});
+        expect(seen() == after) << "and so it stays";
+        // (The track says none of itself too: it is there at once; nothing else changed.)
+        expect(eq(left_of(draw(rt), 10, rose), 120));
+    };
+
     "not morphed: a node whose slot holds none, motion off; reduced: a short tween"_test = [&] {
         {  // no motion in its slot
             auto x = signal(0.0f);

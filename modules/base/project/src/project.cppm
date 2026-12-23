@@ -9,8 +9,14 @@
 export module mlibs.project;
 
 import std;
+import tomlplusplus;
 
 export namespace mlibs::project {
+
+// A TOML file read (a manifest), or why not in `problem`: `path: cannot be read`, `path:line:
+// reason`.
+[[nodiscard]] std::optional<toml::table> read_toml(const std::filesystem::path& file,
+                                                   std::string& problem);
 
 // ── Contributions (D-313): what a package offers a front end that sits below it ──
 //
@@ -174,5 +180,14 @@ struct Launch {
     bool                     built = false;  // the program as installed (no build first)
 };
 [[nodiscard]] std::optional<Launch> launch_of(const Contribution& contribution);
+
+}  // namespace mlibs::project
+
+namespace mlibs::project {
+
+// Each file below `root` that is the projects' own: hidden and build directories, fixtures and
+// other repositories are not entered.
+void each_file(const std::filesystem::path& root,
+               const std::function<void(const std::filesystem::path&)>& visit);
 
 }  // namespace mlibs::project

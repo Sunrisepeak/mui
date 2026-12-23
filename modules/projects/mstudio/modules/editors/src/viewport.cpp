@@ -89,14 +89,13 @@ bool differ(std::span<const double> one, std::span<const double> other) {
 
 omui::Element viewport(Studio& studio, const Area& area) {
     const std::string area_id = area.id, of = area.of;
-    return omui::column({.id = "viewport." + id_of(area_id), .padding = omui::Edges(8), .gap = 6, .grow = 1}, {omui::dynamic([&studio, area_id, of] {
-        (void)studio.state.get();
-        const std::vector<std::string>& selected = studio.selection.get();
+    return omui::column({.id = "viewport." + id_of(area_id), .padding = omui::Edges(8), .gap = 6, .grow = 1}, {omui::dynamic([&studio, area, area_id, of] {
+        const std::string domain = studio.reads(area);
+        const std::vector<std::string> selected = studio.chosen(domain);
         std::vector<omui::Element> out;
         const auto say = [&](std::string what, std::string_view why) {
             out.push_back(omui::text({.id = std::format("viewport.{}.{}", id_of(area_id), why), .text = std::move(what), .style = "caption", .color = "text_muted"}));
         };
-        const std::string domain = studio.domain();
         if (domain.empty()) {
             say(words("viewport.none"), "none");
             return out;
@@ -202,19 +201,19 @@ omui::Element viewport(Studio& studio, const Area& area) {
             }
         });
         // The pointer over an object is the person's pointer at its node (`point`), for the others to see.
-        view.on("hovered", [&studio, shown](const omui::Value& event) {
+        view.on("hovered", [&studio, domain, shown](const omui::Value& event) {
             const omui::Value* item = event.get("item");
             const std::string object = item && item->type() == omui::Value::Type::text ? std::string(item->as_string()) : std::string();
             const auto found = shown->find(object.starts_with("object.") ? std::string_view(object).substr(7) : std::string_view(object));
             (void)studio.ask(found == shown->end() ? std::string(R"({"op":"point"})")
-                                                   : std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::quote::json(studio.domain()), mlibs::quote::json(found->second.address)));
+                                                   : std::format(R"({{"op":"point","subject":{},"at":{}}})", mlibs::quote::json(domain), mlibs::quote::json(found->second.address)));
         });
         // A press on a pixel: the node that drew it is the person's selection (the background: none).
-        view.on("picked", [&studio, shown](const omui::Value& event) {
+        view.on("picked", [&studio, domain, shown](const omui::Value& event) {
             const omui::Value* item = event.get("item");
             const std::string object = item && item->type() == omui::Value::Type::text ? std::string(item->as_string()) : std::string();
             const auto found = shown->find(object.starts_with("object.") ? std::string_view(object).substr(7) : std::string_view(object));
-            (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::quote::json(studio.domain()),
+            (void)studio.ask(std::format(R"({{"op":"select","subject":{},"at":[{}]}})", mlibs::quote::json(domain),
                                          found == shown->end() ? std::string() : mlibs::quote::json(found->second.address)));
         });
         out.push_back(omui::box({.id = std::format("viewport.{}.frame", id_of(area_id)), .min_height = 160, .grow = 1}, {std::move(view)}));

@@ -59,13 +59,6 @@ std::optional<SiteOptions> options_of(Reply& reply, const meng::agent::Arguments
     return options;
 }
 
-Value described(const Route& route) {
-    Value::List headings;
-    for (const Heading& heading : route.headings)
-        headings.push_back(Value{}.set("level", Value(static_cast<std::int64_t>(heading.level))).set("text", heading.text).set("anchor", heading.anchor));
-    return Value{}.set("path", route.path).set("source", route.source).set("title", route.title).set("language", route.language).set("headings", Value(std::move(headings)));
-}
-
 void site_build(Reply& reply, const meng::agent::Arguments& args, const shell::View& view) {
     const auto site = args.value("site"), out = args.value("out");
     if (!site || !out) return wrong(reply, "site.build takes --site, the site's directory, and --out, the directory written");
@@ -77,7 +70,8 @@ void site_build(Reply& reply, const meng::agent::Arguments& args, const shell::V
     if (!built) return failed(reply, built.error());
     const auto number = [](std::uintmax_t value) { return Value(static_cast<std::int64_t>(value)); };
     Value::List routes, files, budgets;
-    for (const Route& route : built->routes) routes.push_back(described(route));
+    for (const Route& route : built->routes)
+        routes.push_back(shell::entry_value(entry_of(route)));
     const mlibs::delivery::Manifest& delivery = built->delivery;
     for (const mlibs::delivery::File& file : delivery.files)
         files.push_back(Value{}.set("path", file.path).set("bytes", number(file.bytes)).set("sent", number(file.sent())));
@@ -86,6 +80,7 @@ void site_build(Reply& reply, const meng::agent::Arguments& args, const shell::V
         budgets.push_back(Value{}
                               .set("name", verdict.budget.name)
                               .set("pattern", verdict.budget.pattern)
+                              .set("except", verdict.budget.except)
                               .set("most", number(verdict.budget.most))
                               .set("found", number(verdict.found))
                               .set("where", verdict.where)
@@ -206,7 +201,12 @@ void site_page(Reply& reply, const meng::agent::Arguments& args, const shell::Vi
     const auto route = std::ranges::find(reading->routes, *address, &Route::path);
     const auto page = evaluate(reading->site, reading->routes, *route, reading->options);
     if (!page) return failed(reply, page.error());
-    done(reply, Value{}.set("ok", true).set("route", described(page->route)).set("as", as).set("text", as == "html" ? page->html : page->markdown).set("nodes", Value(static_cast<std::int64_t>(page->nodes))));
+    done(reply, Value{}
+                    .set("ok", true)
+                    .set("route", shell::entry_value(entry_of(page->route)))
+                    .set("as", as)
+                    .set("text", as == "html" ? page->html : page->markdown)
+                    .set("nodes", Value(static_cast<std::int64_t>(page->nodes))));
 }
 
 void site_search(Reply& reply, const meng::agent::Arguments& args, const shell::View& view) {

@@ -153,6 +153,9 @@ static UTest cases{"meng.agent.work", [] {
         expect(ops == std::vector<std::string>{"point", "tree.set", "tree.set", "", "tree.set", "begin", "tree.insert", "tree.set", "commit", "undo"}) << std::format("{}", ops);
         expect(record->requests[2].act && record->requests[2].act->kind == agent::ActKind::refuse && record->requests[2].request.empty() && record->requests[3].by_others());
         expect(record->requests[1].files.contains("one.tree.xdef.json") && record->requests[1].fact > 0u && record->requests[1].by.kind == openas::Kind::agent);
+        // A request that set one value says what it was before, the other program's writing included.
+        expect(record->requests[1].was == "1" && record->requests[4].was == "3" && record->requests[0].was.empty()) << record->requests[1].was << " " << record->requests[4].was;
+        expect(record->requests[0].kind == agent::ActKind::point && record->requests[1].kind == agent::ActKind::set && record->requests[6].kind == agent::ActKind::insert);
         // Only what changed takes room: `one` as it began, and what the other program wrote.
         expect(eq(std::ranges::distance(std::filesystem::directory_iterator(records / "objects"), std::filesystem::directory_iterator{}), std::ptrdiff_t{2}));
 

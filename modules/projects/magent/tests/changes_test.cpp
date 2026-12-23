@@ -114,6 +114,45 @@ static UTest cases{"agent.changes", [] {
         expect(ask(bo, R"({"op":"undo"})").done && board.cells["b"] == "\"\"") << "and bo's first, still his to take back";
     };
 
+    "what was taken back is done again, the last first, until something else is changed; one `undo` takes back what one `redo` did; refused when another changed the place since"_test = [] {
+        Board board;
+        auto book = std::make_shared<agent::Changes>();
+        agent::SubjectSession ada({&board}, {.actor = {openas::Kind::agent, "ada", {}}, .changes = book});
+        agent::SubjectSession bo({&board}, {.actor = {openas::Kind::agent, "bo", {}}, .changes = book});
+        constexpr std::string_view undo = R"({"op":"undo"})", redo = R"({"op":"redo"})";
+        const auto at = [&](std::string_view cell) { return board.cells[std::string(cell)]; };
+        const auto set = [&](agent::SubjectSession& who, std::string_view cell, std::string_view value) {
+            expect(ask(who, std::format(R"({{"op":"board.set","cell":"{}","value":"{}"}})", cell, value)).done) << cell << value;
+        };
+        expect(ask(ada, redo).code == "not-found") << "nothing taken back yet";
+        set(ada, "a", "one"), set(ada, "a", "two"), set(ada, "b", "three");
+        expect(ask(ada, redo).code == "not-found") << "nothing taken back";
+        expect(ask(ada, undo).done && ask(ada, undo).done && at("a") == "\"one\"" && at("b") == "\"\"");
+        expect(ask(ada, redo).done && at("a") == "\"two\"" && at("b") == "\"\"") << "the last taken back first" << at("a") << at("b");
+        expect(ask(ada, redo).done && at("b") == "\"three\"");
+        expect(ask(ada, redo).code == "not-found") << "all done again";
+        // Done again, each is a change as any: taken back, and done again.
+        expect(ask(ada, undo).done && at("b") == "\"\"" && ask(ada, undo).done && at("a") == "\"one\"" && ask(ada, undo).done && at("a") == "\"\"") << at("a");
+        expect(ask(ada, undo).code == "not-found") << "nothing of hers left";
+        expect(ask(ada, redo).done && at("a") == "\"one\"");
+        // Something else changed: what was taken back before it stays so.
+        set(ada, "c", "new");
+        expect(ask(ada, redo).code == "not-found" && at("a") == "\"one\"");
+        expect(ask(ada, undo).done && at("c") == "\"\"" && ask(ada, redo).done && at("c") == "\"new\"" && ask(ada, redo).code == "not-found") << "it alone";
+        // Another's own line is theirs, and theirs at the place refuses hers.
+        expect(ask(ada, undo).done && ask(bo, redo).code == "not-found");
+        set(bo, "c", "bo");
+        const Said refused = ask(ada, redo);
+        expect(refused.code == "refused" && refused.text.contains("agent:bo") && at("c") == "\"bo\"") << refused.text;
+        // A transaction taken back is done again as one.
+        expect(ask(ada, R"({"op":"begin"})").done);
+        set(ada, "d", "left"), set(ada, "e", "right");
+        expect(ask(ada, R"({"op":"commit"})").done && ask(ada, undo).done && at("d") == "\"\"" && at("e") == "\"\"");
+        expect(ask(ada, redo).done && at("d") == "\"left\"" && at("e") == "\"right\"") << at("d") << at("e");
+        expect(ask(ada, undo).done && at("d") == "\"\"" && at("e") == "\"\"") << "and taken back as one";
+        expect(ask(ada, redo).done && at("d") == "\"left\"" && at("e") == "\"right\"");
+    };
+
     "a claim renewed while another waits is let go after renew_limit; without a waiter it stays"_test = [] {
         agent::Claims claims;
         const agent::ClaimRequest part{.part = "doc/title", .property = {}, .subtree = false, .intent = "editing", .seconds = 10};

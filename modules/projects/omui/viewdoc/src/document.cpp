@@ -7,6 +7,7 @@ import omui.view;
 import omui.expr;
 import :document;
 import mlibs.names;
+import mlibs.ascii;
 
 namespace omui::viewdoc {
 
@@ -41,11 +42,6 @@ std::string snake(std::string_view s) {
         }
     }
     return out;
-}
-
-bool identifier(std::string_view s) {
-    if (s.empty() || !(std::isalpha(static_cast<unsigned char>(s[0])) || s[0] == '_')) return false;
-    return std::ranges::all_of(s, [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; });
 }
 
 std::string escape_token(std::string_view key) {
@@ -250,7 +246,9 @@ private:
     }
 
     void name_check(std::string_view name, const std::string& p, std::string_view what) {
-        if (!identifier(name)) error(p, "name", std::format("`{}` is not a name {} can have", name, what), "letters, digits and _, not starting with a digit");
+        if (!mlibs::ascii::identifier(name))
+            error(p, "name", std::format("`{}` is not a name {} can have", name, what),
+                  "letters, digits and _, not starting with a digit");
         else if (std::ranges::find(reserved, name) != reserved.end())
             error(p, "name", std::format("`{}` is reserved", name));
         else if (taken_.contains(std::string(name)))
@@ -301,7 +299,8 @@ private:
             else
                 for (const auto& [name, decl] : *events->map()) {
                     const std::string q = at(at(p, "events"), name);
-                    if (!identifier(name)) error(q, "name", std::format("`{}` is not an event name", name));
+                    if (!mlibs::ascii::identifier(name))
+                        error(q, "name", std::format("`{}` is not an event name", name));
                     InterfaceEvent e;
                     e.name = name;
                     if (const Value* args = decl.get("args"); args && args->map())
@@ -657,7 +656,8 @@ private:
             n.kind = Node::Kind::slot;
             unknown_fields(v, p, std::array<std::string_view, 2>{"slot", "notes"});
             n.slot = slot->type() == Value::Type::text ? std::string(slot->as_string()) : "";
-            if (!identifier(n.slot)) error(at(p, "slot"), "slot", "a slot has a name");
+            if (!mlibs::ascii::identifier(n.slot))
+                error(at(p, "slot"), "slot", "a slot has a name");
             else if (!slots_.insert(n.slot).second) error(at(p, "slot"), "slot", std::format("two slots are named `{}`", n.slot));
             return n;
         }
@@ -803,7 +803,8 @@ private:
         unknown_fields(v, p, std::array<std::string_view, 5>{"for", "in", "where", "body", "notes"});
         const Value& var = *v.get("for");
         n.variable = var.type() == Value::Type::text ? std::string(var.as_string()) : "";
-        if (!identifier(n.variable) || std::ranges::find(reserved, n.variable) != reserved.end())
+        if (!mlibs::ascii::identifier(n.variable) ||
+            std::ranges::find(reserved, n.variable) != reserved.end())
             error(at(p, "for"), "for", "`for` names each row", R"("for": "note")");
         else if (scope.has(n.variable))
             warning(at(p, "for"), "shadow", std::format("`{}` hides another name in the loop", n.variable));

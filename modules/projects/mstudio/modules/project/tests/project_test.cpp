@@ -47,16 +47,7 @@ bool comes_to(const std::filesystem::path& file, const std::function<bool(const 
 }
 
 // Whether a node of this id is in the window (a path's last segment).
-bool shows(omui::Runtime& runtime, std::string_view id) {
-    std::vector<omui::NodeId> left{runtime.root()};
-    while (!left.empty()) {
-        const omui::NodeId at = left.back();
-        left.pop_back();
-        if (runtime.path(at).ends_with(std::format("/{}", id))) return true;
-        std::ranges::copy(runtime.children(at), std::back_inserter(left));
-    }
-    return false;
-}
+bool shows(const omui::Headless& window, std::string_view id) { return static_cast<bool>(window.find(id)); }
 
 std::vector<mstudio::Domain> every_domain() {
     return {mstudio::animation(), mstudio::behaviors(), mstudio::worlds(), mstudio::material_lab(), mstudio::project_assets(), mstudio::vector_operations(), mstudio::parts()};
@@ -65,6 +56,77 @@ std::vector<mstudio::Domain> every_domain() {
 }  // namespace
 
 UTest cases{"mstudio.project", [] {
+    "a project made in code opens wherever it is: its film's shots are its documents, in no workspace that offers what they import; code that does not read says why"_test = [] {
+        const auto directory = temp_dir() / "project-code";
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory / "src" / "shots");
+        const auto write = [&](std::string_view file, std::string_view text) { expect(fatal(mcpplibs::os::fs::write_atomic(directory / file, text).has_value())) << file; };
+        write("mcpp.toml", "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n[package.metadata.openmui]\ndomains = [\"hanim\", \"meng.video\", \"meng.audio\"]\n"
+                           "[package.metadata.openmui.entries]\nfilm = \"src/film.ts\"\n");
+        write("src/film.ts", "import { film } from \"meng/video\";\nimport { greet } from \"./shots/greet.ts\";\nexport default film({ size: [64, 32], fps: 30, cut: [{ animation: greet }] });\n");
+        write("src/shots/greet.ts", "import { animation } from \"hanim\";\nexport const greet = animation({ version: 1, size: [64, 32], background: \"#ffffff\",\n"
+                                    "  objects: [{ id: \"dot\", shape: { circle: 8 }, fill: \"#ff0000\", at: [32, 16] }],\n"
+                                    "  program: { do: \"sequence\", items: [{ do: \"wait\", duration: 1 }, { do: \"fade_out\", object: \"dot\", duration: 1 }] } });\n");
+        // Run from there, as a person does: no workspace around it, and none around the program.
+        const auto from = std::filesystem::current_path();
+        std::filesystem::current_path(directory);
+        auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .record = false});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        editors::Studio& studio = (*opened)->studio();
+        const auto listed = studio.ask(R"({"op":"tree","subject":"document"})");
+        expect(listed.done && listed.data.contains("src/shots/greet.ts#greet") && !listed.data.contains("not read")) << listed.data;
+        omui::Headless window{omui::HeadlessOptions{}};
+        (*opened)->attach(window.runtime());
+        window.mount("main", editors::window(studio));
+        window.settle();
+        const auto drawn = studio.drawing("src/shots/greet.ts#greet", 0);
+        expect(drawn.has_value() && drawn->width == 64) << (drawn ? "" : drawn.error());
+        expect(shows(window, "preview.preview")) << "the first of them in the preview";
+        // A step is named by its place: put a place down it is still what is chosen, and its code moved with it.
+        const std::string step = "src/shots/greet.ts#greet/program/";
+        expect(studio.ask(std::format(R"({{"op":"select","subject":"document","at":["{}0"]}})", step)).done);
+        window.settle();
+        window.key(omui::Key::down, omui::Modifiers{omui::Modifier::alt});
+        window.settle();
+        const auto chosen = studio.chosen("document");
+        expect(chosen == std::vector<std::string>{step + "1"}) << (chosen.empty() ? std::string("nothing") : chosen.front());
+        expect(comes_to(directory / "src/shots/greet.ts", [](const std::string& code) { return code.contains("items: [{ do: \"fade_out\", object: \"dot\", duration: 1 }, { do: \"wait\", duration: 1 }]"); }))
+            << read(directory / "src/shots/greet.ts");
+        // An import nobody offers: said where the project is looked at.
+        write("src/film.ts", "import { film } from \"meng/vidéo\";\nexport default film({});\n");
+        studio.refresh();
+        const auto broken = studio.ask(R"({"op":"preview","subject":"document","at":"mcpp.toml"})");
+        expect(!broken.done && broken.text.contains("meng/vid")) << broken.text;
+        (*opened)->detach(window.runtime());
+        std::filesystem::current_path(from);
+    };
+
+    "what changed a moment ago did so on the window's clock, however long this machine took"_test = [] {
+        const auto directory = temp_dir() / "project-clock";
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory);
+        expect(fatal(mcpplibs::os::fs::write_atomic(directory / "moving.animation.xdef.json", R"({"version": 1, "size": [64, 32], "background": "#ffffff", "look": {"shutter": {"angle": 180}, "rate": 30},
+  "objects": [{"id": "disc", "shape": {"circle": 6}, "fill": "#000000", "at": [8, 16]}],
+  "program": {"do": "move_by", "object": "disc", "by": [48, 0], "duration": 0.1, "ease": "linear"}})").has_value()));
+        auto opened = mstudio::Project::open({.directory = directory, .domains = {mstudio::animation()}, .record = false});
+        expect(fatal(opened.has_value())) << (opened ? "" : opened.error());
+        omui::Headless headless{omui::HeadlessOptions{}};
+        (*opened)->attach(headless.runtime());
+        const auto sharp = [&] {
+            const auto reply = (*opened)->studio().ask(R"({"op":"preview","subject":"document","at":"moving","time":0.04})");
+            expect(fatal(reply.done)) << reply.text;
+            return reply.data.contains(R"("sharp":true)");
+        };
+        (void)headless.step({}, omui::seconds(1));
+        expect(!sharp()) << "nothing has changed";
+        expect((*opened)->studio().ask(R"({"op":"document.set","node":"moving/objects/disc","property":"fill","value":"#202020"})").done);
+        (void)headless.step({}, omui::seconds(1.2));
+        expect(sharp()) << "a fifth of a second after";
+        (void)headless.step({}, omui::seconds(1.4));
+        expect(!sharp()) << "two fifths after, a few milliseconds on this machine";
+        (*opened)->detach(headless.runtime());
+    };
+
     "a window's session is recorded as it goes, and plays again on a copy to the same files"_test = [] {
         const auto begun = [](std::string_view name) {
             const auto directory = temp_dir() / std::string(name);
@@ -96,7 +158,8 @@ UTest cases{"mstudio.project", [] {
             meng::agent::SubjectSession helper(project.studio().subjects(), {.actor = {openas::Kind::agent, "helper", {}}, .facts = books.facts, .changes = books.changes, .claims = books.claims,
                                                                              .clock = books.clock, .acts = books.acts});
             helper.request(R"({"op":"document.set","node":"bounce/objects/ball","property":"fill","value":"#aa00ff"})", [](std::string_view) {});
-            helper.request(R"({"op":"tree","subject":"document"})", [](std::string_view) {});  // a reading: no step of it
+            helper.request(R"({"op":"tree","subject":"document"})", [](std::string_view) {});  // a reading of no place: no step of it
+            helper.request(R"({"op":"props","subject":"document","at":"bounce/objects/ball"})", [](std::string_view) {});  // it looks there
             const auto viewed = project.studio().ask(R"({"op":"workbench.settings.set","name":"participants.shown","value":"off"})");
             expect(viewed.done) << viewed.text;  // how the work is shown: no step of it
             expect(project.studio().ask(R"({"op":"undo"})").done);  // nor is its undo
@@ -108,7 +171,8 @@ UTest cases{"mstudio.project", [] {
         expect(fatal(written.has_value())) << (written ? "" : written.error());
         std::vector<std::string> steps;
         for (const meng::agent::Requested& step : written->requests) steps.push_back(std::format("{} {}", openas::short_form(step.by), step.op));
-        expect(steps == std::vector<std::string>{"person:you document.set", "agent:helper document.set"}) << std::format("{}", steps);
+        expect(steps == std::vector<std::string>{"person:you document.set", "agent:helper document.set", "agent:helper props"}) << std::format("{}", steps);
+        expect(written->requests.back().act && written->requests.back().act->kind == meng::agent::ActKind::look) << "told as it was, not asked again";
 
         const auto copy = begun("project-replayed");
         auto again = mstudio::Project::open({.directory = copy, .domains = {mstudio::animation()}, .record = false});
@@ -254,7 +318,7 @@ UTest cases{"mstudio.project", [] {
             project->attach(headless.runtime());
             headless.mount("main", editors::window(project->studio()));
             headless.settle();
-            expect(shows(headless.runtime(), "workbench.save")) << "the status bar says whether it is saved";
+            expect(shows(headless, "workbench.save")) << "the status bar says whether it is saved";
             expect(project->studio().ask(R"({"op":"workbench.saved"})").data.contains(R"("where":"disk")"));
             expect(project->studio().ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right"})").done);
             expect(!std::filesystem::exists(file)) << "written once it rests, not at each change";

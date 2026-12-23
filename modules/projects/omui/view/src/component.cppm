@@ -265,6 +265,8 @@ public:
     [[nodiscard]] virtual NodeId hit_test(Point window) const = 0;
     // A component's items: what it holds that is no node of its own, each with where it is (window coordinates).
     [[nodiscard]] virtual std::vector<spec::SemanticNode> virtual_items(NodeId node) const = 0;
+    // One of them by its key, whatever else there is; none: it has none of that key.
+    [[nodiscard]] virtual std::optional<spec::SemanticNode> virtual_item(NodeId node, std::string_view key) const = 0;
     // The nodes that show a place of a domain's (Element::shows), each with where, in window coordinates.
     [[nodiscard]] virtual std::vector<std::pair<NodeId, Rect>> shown(const meng::agent::Target& target, const meng::agent::Place* place) const = 0;
     // The node at a path, if it is there (nothing is materialised: see reveal).

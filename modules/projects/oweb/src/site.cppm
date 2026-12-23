@@ -149,6 +149,8 @@ struct Built {
 // What the routes table says of these routes, without writing it: the site's title (its first route's where none is
 // stated), address and languages, each route's address, source, title, language and headings.
 [[nodiscard]] Table table_of(std::span<const Route> routes, const SiteOptions& options);
+// A route as a site's table lists it.
+[[nodiscard]] shell::Entry entry_of(const Route& route);
 // Whether a directory is a site as built — it holds the routes table a build writes and no pages/ of a source: the
 // reading operations then answer from what was written (its tables, each route's index.md and index.html), nothing
 // evaluated — what is published is what is read.

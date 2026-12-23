@@ -31,6 +31,8 @@ namespace meng::agent::documents {
     std::string pointer;
     std::optional<std::string> inside;
   };
+  [[nodiscard]] bool same_value(std::string_view one, std::string_view other);
+  [[nodiscard]] std::vector<std::string> addresses_in(Design& design, std::string_view address);
   [[nodiscard]] std::expected<std::string, std::string> assign(std::string_view text, std::string_view pointer, std::string_view value);
   [[nodiscard]] std::string inline_text(const mlibs::json::Node& value, bool module = false);
   class Replaced {
@@ -38,6 +40,12 @@ namespace meng::agent::documents {
     [[nodiscard]] std::optional<std::string> text(std::string_view file, std::string_view value) const;
     void step(std::string before, std::string_view after);
     [[nodiscard]] std::optional<std::string> before(std::string_view text) const;
+    [[nodiscard]] std::string back(std::string now, std::string_view text, const std::function<bool(std::string_view was, std::string_view now)>& same) const;
+  };
+  class Placing {
+    using Inside = std::function<std::vector<std::string>(std::string_view address)>;
+    Placing(Inside inside, std::span<const mlibs::json::Node> asked);
+    [[nodiscard]] std::string now(std::size_t index);
   };
   template <class Found> struct Opened {
     Address address;
@@ -61,7 +69,7 @@ namespace meng::agent::documents {
     [[nodiscard]] std::map<std::string, std::string> texts() const;
     [[nodiscard]] std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts) const;
     [[nodiscard]] std::uint64_t hash() const;
-    void change(std::string_view operation, const Request& request, Answer& answer) const;
+    void change(std::string_view operation, const Request& request, Answer& answer, const Placing::Inside& inside = {…}) const;
     [[nodiscard]] std::optional<Design::Place> place_of(const Request& request) const;
     [[nodiscard]] DesignProperty property(std::string_view node, std::string_view property, ValueType type, const mlibs::json::Node& value, bool optional = false, std::string values = {…}) const;
   };
@@ -487,8 +495,14 @@ namespace meng::agent {
     [[nodiscard]] std::shared_ptr<void> on_publish(Told told);
     [[nodiscard]] std::vector<Delta> last_of(std::string_view actor) const;
     [[nodiscard]] std::optional<Delta> since_by_other(std::uint64_t batch, std::string_view actor) const;
+    struct TakenBack {
+      std::vector<Delta> changes;
+      std::vector<std::vector<Delta>> by;
+    };
+    [[nodiscard]] TakenBack last_taken_back(std::string_view actor) const;
     void mark_undone(std::uint64_t batch);
-    void mark_reverting(std::uint64_t batch);
+    void mark_reverting(std::uint64_t batch, std::uint64_t taken);
+    void mark_redone(std::uint64_t batch);
     void open(const std::shared_ptr<Pending>& pending);
     void take_over(std::string_view subject, std::string_view address, std::string_view property, std::string_view by);
     std::size_t review(std::optional<std::uint64_t> batch, std::string_view subject, std::string_view at);
@@ -598,6 +612,7 @@ namespace meng::agent {
     std::string write;
     std::string starts{…}, moves{…};
     std::string row{…};
+    std::string stretches{…}, splits{…}, removes{…}, closes{…};
   };
   struct TimeMarker {
     std::string name;
@@ -696,6 +711,7 @@ namespace meng::agent {
   struct Filled {
     std::string value, parent, address;
     std::optional<std::int64_t> index;
+    std::string row{…};
   };
   [[nodiscard]] std::expected<std::string, std::string> fill(std::string_view request, const Filled& with);
   [[nodiscard]] std::string operation_of(std::string_view request);
@@ -1075,8 +1091,10 @@ namespace meng::agent {
     std::optional<Target> focus;
     std::vector<Target> selection;
     double pointed = 0, focused = 0, selected = 0;
+    double came = 0;
   };
   class Presence {
+    void come(std::string_view actor, double now);
     void point(std::string_view actor, std::optional<Pointed> where, double now);
     void focus(std::string_view actor, std::optional<Target> where, double now);
     void select(std::string_view actor, std::vector<Target> targets, double now);
@@ -1291,6 +1309,8 @@ namespace meng::agent {
     std::optional<Act> act;
     std::uint64_t fact = 0;
     FileStates files;
+    std::string was;
+    std::optional<ActKind> kind;
     [[nodiscard]] bool by_others() const noexcept;
   };
   struct Requests {

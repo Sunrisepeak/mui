@@ -98,14 +98,15 @@ int design_film(const meng::agent::Arguments& a, std::ostream& out, std::ostream
 }
 
 // One of the catalog's operations, its records to `out` and what went wrong to `err`; the exit code.
-int operation(std::string_view op, const meng::agent::Arguments& a, const openas::Actor& actor, std::ostream& out, std::ostream& err, std::shared_ptr<void>& played) {
+int operation(std::string_view op, const meng::agent::Arguments& a, const openas::Actor& actor, const std::filesystem::path& program, std::ostream& out, std::ostream& err,
+              std::shared_ptr<void>& played) {
     const std::string_view name = op.substr(op.starts_with("mstudio.") ? 8 : 0);
     if (name == "design.sync") return design_sync(mcpplibs::os::fs::from_utf8(a.value("dir").value_or(".")), true, out, err);
     if (name == "design.film") return design_film(a, out, err);
     if (name == "new") return project_new(a, actor, out, err);
     if (name == "check") return project_check(a, out, err);
     if (name == "render") return project_render(a, out, err);
-    if (name == "open") return open_workbench(a, out, err);
+    if (name == "open") return open_workbench(a, program, out, err);
     if (name == "work.list") return work_list(a, out, err);
     if (name == "work.cut") return work_cut(a, out, err);
     if (name == "work.still") return work_still(a, out, err, played);
@@ -138,12 +139,12 @@ std::span<const omui::cli::Verbs> designer_verbs() noexcept { return carried; }
 void Studio::operate(std::string_view op, const meng::agent::Request& request, meng::agent::Answer& answer) {
     // What holds the terminal (a server) writes to it as it goes and answers its exit code.
     if (const auto entry = std::ranges::find(ops::catalog, op, [](const auto& e) { return e.operation.name; }); entry != ops::catalog.end() && entry->terminal) {
-        const int code = operation(op, meng::agent::Arguments(request), request.actor, live_out ? *live_out : std::cout, live_errors ? *live_errors : std::cerr, played_);
+        const int code = operation(op, meng::agent::Arguments(request), request.actor, program, live_out ? *live_out : std::cout, live_errors ? *live_errors : std::cerr, played_);
         if (code != 0) return answer.fail("failed", std::format("{} ended with {}", op, code), code);
         return answer.result(0);
     }
     std::ostringstream out, err;
-    const int code = operation(op, meng::agent::Arguments(request), request.actor, out, err, played_);
+    const int code = operation(op, meng::agent::Arguments(request), request.actor, program, out, err, played_);
     // Each record it wrote is a data record of the answer; anything else, its text.
     std::istringstream lines(out.str());
     std::string text;
@@ -172,6 +173,13 @@ int run(std::span<const std::string> argv, std::ostream& out, std::ostream& err)
         return omui::cli::agent(std::move(words), dir, out, err, carried);
     };
     Studio studio;
+    // Started by a path, or found on PATH by the name it was started with.
+    if (!argv.empty()) {
+        const std::filesystem::path started = mcpplibs::os::fs::from_utf8(argv.front());
+        std::error_code error;
+        if (started.has_parent_path()) studio.program = std::filesystem::absolute(started, error);
+        else if (const auto found = mcpplibs::os::env::find_executable(argv.front())) studio.program = *found;
+    }
     studio.live_out = &out;
     studio.live_errors = &err;
     // A running application's catalogs carried, the designer's among them: `mstudio find` and `describe` cover them.

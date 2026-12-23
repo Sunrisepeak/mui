@@ -300,7 +300,9 @@ static UTest cases{"ui.base.more", [] {
     "split view: two panes sharing their room as the handle says; the handle a splitter of its own; dragged and taken back whole; kept within min"_test = [] {
         Headless h(options({600, 300}));
         auto share = signal(0.5);
-        h.mount("main", column({.padding = 0}, {split_view({.id = "split", .label = "Panels", .ratio = share, .width = Dim(600.0f), .height = Dim(300.0f)},
+        std::vector<double> left_at;
+        h.mount("main", column({.padding = 0}, {split_view({.id = "split", .label = "Panels", .ratio = share, .on_committed = [&](double ratio) { left_at.push_back(ratio); },
+                                                            .width = Dim(600.0f), .height = Dim(300.0f)},
                                                            {box({.id = "list", .background = "surface_variant"}), box({.id = "detail", .background = "surface"})})}));
         h.settle();
         auto width = [&](std::string_view id) { return h.runtime().screen_bounds(h.runtime().find(id)).width; };
@@ -318,10 +320,29 @@ static UTest cases{"ui.base.more", [] {
         drag(h, middle(handle), {middle(handle).x + 120, middle(handle).y});
         h.settle();
         expect(share.peek() > 0.65 && share.peek() < 0.75) << std::format("dragged to {}", share.peek());
+        const double dragged = share.peek();
+        expect(std::ranges::count(left_at, dragged) == 1 && left_at.back() == dragged) << "where it was left is said once, not each step of the drag";
         expect(undo(h) == 0 && share.peek() == 0.5) << "the drag taken back whole";
         h.key(Key::right);
         h.step();
-        expect(std::abs(share.peek() - 0.55) < 1e-9) << std::format("a step by the arrows: {}", share.peek());
+        expect(std::abs(share.peek() - 0.55) < 1e-9 && left_at.back() == share.peek()) << std::format("a step by the arrows: {}", share.peek());
+    };
+
+    "split view: a theme's own seam between the panes (`split`), a hand still wide enough to take"_test = [] {
+        Headless h(options({600, 300}));
+        Theme theme = Theme::light();
+        theme.spacing["split"] = 1;
+        h.runtime().set_theme(theme);
+        auto share = signal(0.5);
+        h.mount("main", column({.padding = 0}, {split_view({.id = "split", .ratio = share, .width = Dim(600.0f), .height = Dim(300.0f)},
+                                                           {box({.id = "list", .background = "surface_variant"}), box({.id = "detail", .background = "surface"})})}));
+        h.settle();
+        const Rect list = h.runtime().screen_bounds(h.runtime().find("main/split/list")), detail = h.runtime().screen_bounds(h.runtime().find("main/split/detail"));
+        expect(std::abs(detail.x - list.right() - 1) < 0.01f) << detail.x - list.right();
+        const Point beside{list.right() - 2, 150};  // two pixels off the seam, over the first pane
+        drag(h, beside, {beside.x + 60, beside.y});
+        h.settle();
+        expect(gt(share.peek(), 0.58) && lt(share.peek(), 0.62)) << share.peek();
     };
 
     "split view: dragged past a pane's least size, the handle follows a damped way and comes back when let go (B5)"_test = [] {
@@ -514,6 +535,149 @@ static UTest cases{"ui.base.more", [] {
         h.step({pointer});
         h.settle();
         expect(guides() == std::pair<int, int>{4, 2}) << std::format("over button.cpp, ui's guide by both its children: {} plain, {} dark", guides().first, guides().second);
+    };
+
+    "tree view: a row's icon, note, dots and description; drawn as dense as the theme is; the label never cut for the note"_test = [] {
+        Headless h(options({260, 200}));
+        Model& nodes = h.runtime().model("nodes");
+        auto row = [](std::string key, std::string label, Value fields) { return Row{std::move(key), fields.set("label", label)}; };
+        expect(nodes.push({row("walk", "walk", Value{}.set("icon", "film").set("note", "film")),
+                           row("one", "one", Value{}.set("icon", "sphere").set("parent", "walk").set("dots", Value(Value::List{Value("#e11d48"), Value("accent")})).set("doc", "agent:ada has it")),
+                           row("long", "the reflection of the light on the water", Value{}.set("icon", "animation").set("parent", "walk").set("note", "animation"))}).has_value());
+        h.mount("main", column({.padding = 0}, {tree_view({.id = "outline", .expanded = std::vector<std::string>{"walk"}, .label = "Outline", .model = "nodes",
+                                                           .width = Dim(260.0f), .height = Dim(200.0f)})}));
+        h.settle();
+        auto it = items(h, "main/outline");
+        expect(fatal(eq(it.size(), std::size_t{3})));
+        expect(it[0].value.get("note") && it[0].value.get("note")->as_string() == "film") << "its note said";
+        expect(eq(it[1].description, std::string("agent:ada has it")));
+        expect(eq(it[1].bounds->height, 30.0f));
+        // The icons are strokes, one a row; the dots two small discs at the end of the row.
+        const auto strokes = [&] { return std::ranges::count_if(h.runtime().display_list().commands(), [](const auto& command) { return std::holds_alternative<mrender::StrokePath>(command); }); };
+        expect(ge(strokes(), 4)) << "three icons and a chevron";
+        const auto dots = [&] {
+            std::vector<Rect> out;
+            for (const auto& command : h.runtime().display_list().commands())
+                if (const auto* fill = std::get_if<mrender::FillRoundRect>(&command); fill && fill->rect.width == 7 && fill->rect.height == 7) out.push_back(fill->rect);
+            return out;
+        };
+        expect(fatal(eq(dots().size(), std::size_t{2})));
+        expect(gt(dots()[0].x, dots()[1].right())) << "from the row's end";
+        expect(h.save_png(scratch_dir("ui-base-tree") / "tree@2x.png").has_value());
+        // Dense: the rows, the indents and the icons a fifth smaller.
+        Theme dense = Theme::light();
+        dense.density = 0.8f;
+        h.runtime().set_theme(dense);
+        h.settle();
+        expect(eq(items(h, "main/outline")[1].bounds->height, 24.0f));
+    };
+
+    "tree view: its rows given as a list; given again, the choice and what is open kept; a row chosen elsewhere is shown"_test = [] {
+        Headless h(options({260, 90}));
+        const auto row = [](std::string key, std::string parent, std::string icon) { return Value{}.set("key", key).set("parent", parent).set("label", key).set("icon", icon); };
+        auto rows = signal(Value(Value::List{row("a", "", "folder"), row("b", "a", "no such icon"), row("c", "a", "file")}));
+        auto chosen = signal(std::string());
+        auto open = signal(std::vector<std::string>{});
+        h.mount("main", column({.padding = 0}, {tree_view({.id = "listed", .expanded = open, .rows = rows, .value = chosen, .width = Dim(260.0f), .height = Dim(90.0f)})}));
+        h.settle();
+        expect(eq(items(h, "main/listed").size(), std::size_t{1}));
+        chosen.set("c");
+        h.settle();
+        expect(open.peek() == std::vector<std::string>{"a"} && items(h, "main/listed").size() == 3) << "what it is inside of opened";
+        expect(!items(h, "main/listed")[2].states.has(State::offscreen)) << "and scrolled to";
+        Value::List more = *rows.peek().list();
+        more.push_back(row("d", "", "file"));
+        rows.set(Value(std::move(more)));
+        h.settle();
+        expect(items(h, "main/listed").size() == 4 && chosen.peek() == "c" && open.peek().size() == 1);
+    };
+
+    "tree view: a row says it has rows not given yet; opened, it is told, and they are shown once given"_test = [] {
+        Headless h(options({260, 200}));
+        const auto row = [](std::string key, std::string parent, int children) { return Value{}.set("key", key).set("parent", parent).set("label", key).set("children", children); };
+        auto rows = signal(Value(Value::List{row("a", "", 2), row("b", "", 0)}));
+        std::vector<std::pair<std::string, bool>> told;
+        h.mount("main", column({.padding = 0}, {tree_view({.id = "later", .rows = rows, .on_toggled = [&](std::string key, bool open) {
+                                                               told.emplace_back(key, open);
+                                                               if (open) rows.set(Value(Value::List{row("a", "", 2), row("a1", "a", 0), row("a2", "a", 0), row("b", "", 0)}));
+                                                           }, .width = Dim(260.0f), .height = Dim(200.0f)})}));
+        h.settle();
+        auto it = items(h, "main/later");
+        expect(it.size() == 2 && it[0].states.has(State::collapsible) && it[0].value.get("children")->as_int() == 2 && !it[1].states.has(State::collapsible));
+        expect(act(h, "main/later/a", "expand") == 0);
+        h.settle();
+        expect(items(h, "main/later").size() == 4 && told == std::vector<std::pair<std::string, bool>>{{"a", true}});
+        expect(act(h, "main/later/a", "collapse") == 0 && items(h, "main/later").size() == 2 && told.back() == std::pair<std::string, bool>{"a", false});
+    };
+
+    "tree view: a row chosen before it is given is shown once it is"_test = [] {
+        Headless h(options({260, 60}));
+        const auto row = [](std::string key) { return Value{}.set("key", key).set("label", key); };
+        auto rows = signal(Value(Value::List{row("a")}));
+        auto chosen = signal(std::string());
+        h.mount("main", column({.padding = 0}, {tree_view({.id = "owed", .rows = rows, .value = chosen, .width = Dim(260.0f), .height = Dim(60.0f)})}));
+        h.settle();
+        chosen.set("i");
+        h.settle();
+        Value::List more;
+        for (const std::string key : {"a", "b", "c", "d", "e", "f", "g", "h", "i"}) more.push_back(row(key));
+        rows.set(Value(std::move(more)));
+        h.settle();
+        const auto it = items(h, "main/owed");
+        expect(fatal(eq(it.size(), std::size_t{9})));
+        expect(!it[8].states.has(State::offscreen) && it[0].states.has(State::offscreen)) << "scrolled to";
+    };
+
+    "tree view: several rows chosen by Ctrl and Shift, by an agent's list, by the arrows with Shift; one action each, taken back whole; the pointer's row told"_test = [] {
+        Headless h(options({300, 260}));
+        Model& nodes = h.runtime().model("several");
+        for (const std::string key : {"a", "b", "c", "d", "e"}) expect(nodes.push({Row{key, Value{}.set("label", key)}}).has_value());
+        auto chosen = signal(std::vector<std::string>{});
+        auto last = signal(std::string());
+        std::vector<std::string> told, over;
+        h.mount("main", column({.padding = 0}, {tree_view({.id = "several", .model = "several", .multiple = true, .selected = chosen, .value = last,
+                                                           .on_changed = [&](std::string key) { told.push_back(key); }, .on_hovered = [&](std::string key) { over.push_back(key); },
+                                                           .width = Dim(260.0f), .height = Dim(200.0f)})}));
+        h.settle();
+        expect(sem(h, "main/several")->states.has(State::multiselectable));
+        const auto tree = h.runtime().screen_bounds(h.runtime().find("main/several"));
+        const auto press = [&](int row, Modifiers mods = {}) {
+            for (const PointerKind kind : {PointerKind::move, PointerKind::down, PointerKind::up}) {
+                PointerEvent pointer;
+                pointer.kind = kind, pointer.position = {tree.x + 80, tree.y + 6 + static_cast<float>(row) * 30 + 15}, pointer.clicks = 1, pointer.mods = mods;
+                pointer.button = kind == PointerKind::move ? MouseButton::none : MouseButton::left;
+                h.step({pointer});
+            }
+            h.settle();
+        };
+        using Keys = std::vector<std::string>;
+        press(1);
+        expect(chosen.peek() == Keys{"b"} && last.peek() == "b");
+        press(3, Modifiers{Modifier::ctrl});
+        expect(chosen.peek() == Keys{"b", "d"} && last.peek() == "d") << "added";
+        press(1, Modifiers{Modifier::ctrl});
+        expect(chosen.peek() == Keys{"d"}) << "taken out";
+        press(0, Modifiers{Modifier::shift});
+        expect(chosen.peek() == Keys{"d", "c", "b", "a"} && last.peek() == "a") << "from the first chosen up to it";
+        press(4, Modifiers{Modifier::shift});
+        expect(chosen.peek() == Keys{"d", "e"}) << "the other way: from the same one";
+        h.key(Key::up);
+        h.settle();
+        expect(chosen.peek() == Keys{"d"}) << "an arrow chooses one, from the last";
+        press(1);
+        h.key(Key::down, Modifiers{Modifier::shift});
+        h.settle();
+        expect(chosen.peek() == Keys{"b", "c"});
+        Value keys;
+        keys.set("keys", Value(Value::List{Value("e"), Value("a")}));
+        expect(act(h, "main/several", "set_selected", keys) == 0 && chosen.peek() == Keys{"e", "a"}) << "an agent's list";
+        expect(undo(h) == 0 && chosen.peek() == Keys{"b", "c"}) << "taken back whole";
+        expect(act(h, "main/several", "set_selected", keys) == 0);
+        keys.set("keys", Value(Value::List{Value("nobody")}));
+        expect(act(h, "main/several", "set_selected", keys) != 0 && chosen.peek() == Keys{"e", "a"}) << "a row that is not: nothing changes";
+        expect(told.size() >= 7 && over.size() >= 5 && over.front() == "b") << told.size() << over.size();
+        const auto it = items(h, "main/several");
+        expect(it[0].states.has(State::selected) && it[4].states.has(State::selected) && !it[1].states.has(State::selected));
     };
 
     "data grid: a model's rows in columns; sorted by a header (ascending, descending, none); rows chosen one or several; each row and header an item of its own"_test = [] {

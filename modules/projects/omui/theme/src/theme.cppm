@@ -93,6 +93,8 @@ struct Layer {
     // The marks' parts and overrides: a part (`pointer`), one participant's (`pointer:agent:ada`) or a role's
     // (`pointer@reviewer`), which starts from its part.
     std::map<std::string, MarkPatch, std::less<>>   marks;
+    // Icons by their names, a new one or in place of the framework's (`{ play: "M8 5l11 7l-11 7Z" }`).
+    std::map<std::string, IconStyle, std::less<>>   icons;
     // How the acts of participants are shown (D-435): a table of acts as omui.view reads one (put_acts), null where the
     // layer says nothing of them.
     Value                                           acts;

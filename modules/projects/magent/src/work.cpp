@@ -68,7 +68,14 @@ std::expected<Requested, std::string> read_step(const mlibs::json::Node& entry, 
     if (recorded && !entry["request"] && !entry["act"] && !entry["as"] && !out.files.empty()) return out;  // another program's write
     const auto who = entry["as"].text();
     const auto op = entry["request"]["op"].text();
-    const std::size_t known = 3 + (recorded ? static_cast<std::size_t>(static_cast<bool>(entry["fact"])) + static_cast<std::size_t>(static_cast<bool>(entry["files"])) : 0);
+    const std::size_t known = 3 + (recorded ? static_cast<std::size_t>(static_cast<bool>(entry["fact"])) + static_cast<std::size_t>(static_cast<bool>(entry["files"])) +
+                                                  static_cast<std::size_t>(static_cast<bool>(entry["was"])) + static_cast<std::size_t>(static_cast<bool>(entry["kind"]))
+                                            : 0);
+    if (const auto was = entry["was"]) out.was = was.dump();
+    if (const auto kind = entry["kind"]) {
+        out.kind = parse_act_kind(kind.text().value_or(""));
+        if (!out.kind) return std::unexpected(std::format("`kind` is a kind of act, not {}", kind.dump()));
+    }
     if (!who || (!op && !entry["act"]) || entry.size() != known) return std::unexpected(std::string(form));
     const auto actor = openas::parse(*who);
     if (!actor || (actor->kind != openas::Kind::person && actor->kind != openas::Kind::agent))
@@ -201,9 +208,10 @@ struct Recorder::State {
         if (act.kind == ActKind::look || act.kind == ActKind::refuse || act.kind == ActKind::ask || act.operation == "approve")
             return line(std::format("{{\"at\":{:.3f},\"as\":{},\"act\":{}}}", last, mlibs::quote::json(act.actor), what_of(act)));
         const FileStates changed = reading ? FileStates{} : changes();
-        std::string written = std::format("{{\"at\":{:.3f},\"as\":{},\"request\":{}", last, mlibs::quote::json(act.actor), act.request);
+        std::string written = std::format("{{\"at\":{:.3f},\"as\":{},\"request\":{},\"kind\":\"{}\"", last, mlibs::quote::json(act.actor), act.request, act_kind_name(act.kind));
         if (act.fact) written += std::format(",\"fact\":{}", act.fact);
         if (!changed.empty()) written += std::format(",\"files\":{}", states_json(changed));
+        if (!act.before.empty()) written += std::format(",\"was\":{}", act.before);
         line(written + "}");
     }
 };

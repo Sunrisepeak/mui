@@ -575,20 +575,14 @@ public:
 
     Value classify(const Read& in, std::size_t first, std::size_t last) { return Resolver(in.code, false).classify(first, last); }
 
-    // The item of the list `in` whose `id` is written as `id`: an object written there, or one a name there leads to.
-    std::optional<std::pair<At, std::pair<std::size_t, std::size_t>>> item_of(const At& in, std::string_view id) {
-        for (const auto& [first, last] : in.in->code.items(in.value.first)) {
-            if (in.in->code.is(first, "...")) continue;
-            auto item = settled({in.in, classify(*in.in, first, last)}, false);
-            if (!item || !item->value.literal || !item->in->code.is(item->value.first, "{")) continue;
-            const Code& code = item->in->code;
-            const auto member = code.member(item->value.first, "id");
-            if (!member || member->second != member->first + 2) continue;
-            if (code.token(member->second).kind != Kind::literal || unquoted(code.word(member->second)) != id) continue;
-            if (item->in == in.in && item->value.first == first) item->value.item = std::pair{first, last};
-            return std::pair{std::move(*item), std::pair{first, last}};
-        }
-        return std::nullopt;
+    // What made the object or list that an item of a list is: the literal written there, or where a name there leads (no
+    // file: something else makes it).
+    Made made_by(const Read& in, const std::pair<std::size_t, std::size_t>& item) {
+        if (in.code.is(item.first, "...")) return {};
+        const auto at = settled({&in, classify(in, item.first, item.second)}, false);
+        if (!at || !at->value.literal) return {};
+        const std::string_view bracket = at->in->code.word(at->value.first);
+        return bracket == "{" || bracket == "[" ? Made{at->in->file, at->in->code.token(at->value.first).begin} : Made{};
     }
 
 private:
@@ -636,25 +630,62 @@ private:
     std::map<std::string, Read> read_;
 };
 
-// The value of an export its pointer names: where it is, or — `parent` — the object that would hold it.
+// Which of a list's items each element of the data is (none: a spread or a function makes it): by what made them; then,
+// between two so known, as far from either as no spread stands between.
+std::vector<std::optional<std::size_t>> items_of(Modules& modules, const Modules::At& list, std::span<const Made> elements) {
+    const Modules::Read& in = *list.in;
+    std::vector<std::optional<std::size_t>> out(elements.size());
+    const auto items = in.code.items(list.value.first);
+    const auto item_count = static_cast<std::int64_t>(items.size()), element_count = static_cast<std::int64_t>(elements.size());
+    std::vector<std::pair<std::int64_t, std::int64_t>> known{{-1, -1}};  // (item, element)
+    for (std::int64_t item = 0; item < item_count; ++item) {
+        const Made made = modules.made_by(in, items[static_cast<std::size_t>(item)]);
+        if (made.file.empty()) continue;
+        for (std::int64_t element = known.back().second + 1; element < element_count; ++element) {
+            const Made& one = elements[static_cast<std::size_t>(element)];
+            if (one.file != made.file || one.literal != made.literal) continue;
+            known.emplace_back(item, element);
+            break;
+        }
+    }
+    known.emplace_back(item_count, element_count);
+    const auto spread = [&](std::int64_t item) { return in.code.is(items[static_cast<std::size_t>(item)].first, "..."); };
+    const auto pair = [&](std::int64_t item, std::int64_t element) { out[static_cast<std::size_t>(element)] = static_cast<std::size_t>(item); };
+    for (std::size_t part = 0; part + 1 < known.size(); ++part) {
+        const auto [from_item, from_element] = known[part];
+        const auto [to_item, to_element] = known[part + 1];
+        if (from_item >= 0) pair(from_item, from_element);
+        std::int64_t item = from_item + 1, element = from_element + 1;
+        for (; item < to_item && element < to_element && !spread(item); ++item, ++element) pair(item, element);
+        for (std::int64_t back = to_item - 1, end = to_element - 1; back > item && end >= element && !spread(back); --back, --end) pair(back, end);
+    }
+    return out;
+}
+
+// The value looked for: where it is, or — `parent` — the object that would hold it.
 struct Followed {
     Modules::At at;
-    std::optional<Modules::At> parent;  // set when the last token is not written: the object it belongs in
+    std::optional<Modules::At> parent;  // set when the last token is not written there: the object it belongs in
     std::optional<Modules::At> holder;  // the object the last token is a member of, when it is written there
 };
 
-std::expected<Followed, std::string> follow_export(Modules& modules, const Module& module, std::string_view exported, std::string_view pointer,
-                                                   std::span<const std::string> ids) {
-    const auto read = modules.read(module);
+std::expected<Followed, std::string> follow(Modules& modules, const From& from) {
+    const auto read = modules.read(from.module);
     if (!read) return std::unexpected(read.error());
-    auto at = modules.exported(**read, exported, 0);
+    const std::string_view pointer = from.pointer;
+    const auto tokens = mlibs::json::pointer_tokens(pointer).value_or(std::vector<std::string>{});
+    const bool literal = from.exported.empty();
+    const std::size_t bracket = literal ? (*read)->code.at(from.literal) : none;
+    if (literal && !(*read)->code.is(bracket, "{") && !(*read)->code.is(bracket, "["))
+        return std::unexpected(std::format("{} is not the text its content was made from", from.module.file));
+    auto at = literal ? std::expected<Modules::At, std::string>(Modules::At{*read, {bracket, (*read)->code.partner(bracket), true, {}, std::nullopt}})
+                      : modules.exported(**read, from.exported, 0);
     if (!at) return std::unexpected(at.error());
     // What the export is written with, and — through a define call — where that call is.
     const bool called = at->value.what == "a call";
     const Modules::At whole = *at;
     auto settled = modules.settled(std::move(*at), true);
     if (!settled) return std::unexpected(settled.error());
-    const auto tokens = mlibs::json::pointer_tokens(pointer).value_or(std::vector<std::string>{});
     std::size_t first_token = 0;
     // A define function may nest what it is given (a film's `cut`, its `from.cut`): a level the source has not is
     // stepped over when the name under it is written there. Whether that was the value, evaluating again says.
@@ -677,17 +708,18 @@ std::expected<Followed, std::string> follow_export(Modules& modules, const Modul
         Resolver resolver(code, false);
         auto next = resolver.lookup(container.value, tokens[index]);
         if (!next) return std::unexpected(std::format("`{}` {}", pointer_of(std::span(tokens).first(index)), next.error()));
-        // In a list the source's places are not the data's once something is spread in: the item is known by its id.
-        const bool behind_a_spread = *next && !(*next)->literal && (*next)->what == "a spread";
-        if (code.is(container.value.first, "[") && index < ids.size() && !ids[index].empty() && (behind_a_spread || !*next)) {
-            if (auto item = modules.item_of(container, ids[index])) {
-                settled = std::move(item->first);
-                continue;
-            }
-        }
-        if (index + 1 == tokens.size() && code.is(container.value.first, "{")) holder = container;
+        const bool whole_way = index + 1 == tokens.size();
+        if (whole_way && !from.elements.empty() && code.is(container.value.first, "["))
+            if (const auto element = index_of(tokens[index]); element && *element < from.elements.size())
+                if (const auto item = items_of(modules, container, from.elements)[*element]) {
+                    const auto [first, last] = code.items(container.value.first)[*item];
+                    next = std::optional(modules.classify(*container.in, first, last));
+                }
+        const bool member = whole_way && code.is(container.value.first, "{");
+        if (member) holder = container;
+        if (member && *next && (*next)->what == "a spread") return Followed{{container.in, std::move(**next)}, container, std::nullopt};
         if (!*next) {
-            if (index + 1 == tokens.size() && code.is(container.value.first, "{")) return Followed{*settled, container, std::nullopt};
+            if (member) return Followed{*settled, container, std::nullopt};
             return std::unexpected(std::format("`{}` leads nowhere written in {}", pointer_of(std::span(tokens).first(index + 1)), container.in->file));
         }
         auto followed = modules.settled({container.in, std::move(**next)}, false);
@@ -699,45 +731,241 @@ std::expected<Followed, std::string> follow_export(Modules& modules, const Modul
 
 }  // namespace
 
-std::expected<Written, std::string> place(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports,
-                                          std::span<const std::string> ids) {
+std::expected<Written, std::string> place(const From& from, const Imports& imports) {
     Modules modules(imports);
-    auto found = follow_export(modules, module, exported, pointer, ids);
+    auto found = follow(modules, from);
     if (!found) return std::unexpected(found.error());
-    const Code& code = found->at.in->code;
-    const std::size_t begin = code.token(found->at.value.first).begin;
+    const Modules::At& at = found->parent ? *found->parent : found->at;
+    const Code& code = at.in->code;
+    const std::size_t begin = code.token(at.value.first).begin;
     const auto [line, column] = code.line_column(begin);
-    Place place{begin, code.token(found->at.value.last).end, line, column, found->at.value.literal, found->at.value.what};
+    Place place{begin, code.token(at.value.last).end, line, column, at.value.literal, at.value.what};
     if (found->parent) place.literal = false, place.what = "nothing: it is not written";
-    return Written{found->at.in->file, std::move(place), found->parent.has_value()};
+    return Written{at.in->file, std::move(place), found->parent.has_value()};
 }
 
-std::expected<Module, std::string> set(const Module& module, std::string_view exported, std::string_view pointer, std::string_view value,
-                                       const Imports& imports, std::span<const std::string> ids) {
+std::expected<Module, std::string> set(const From& from, std::string_view value, const Imports& imports) {
     Modules modules(imports);
-    auto found = follow_export(modules, module, exported, pointer, ids);
+    auto found = follow(modules, from);
     if (!found) return std::unexpected(found.error());
     if (found->parent) {
         const Code& code = found->parent->in->code;
-        return Module{found->parent->in->file, with_member(code, found->parent->value.first, mlibs::json::pointer_tokens(pointer).value_or(std::vector<std::string>{}).back(), value)};
+        return Module{found->parent->in->file, with_member(code, found->parent->value.first, mlibs::json::pointer_tokens(from.pointer).value_or(std::vector<std::string>{}).back(), value)};
     }
     const Code& code = found->at.in->code;
     const Value& written = found->at.value;
-    if (!written.literal) return std::unexpected(refusal(code, pointer, written, found->at.in->file));
+    if (!written.literal) return std::unexpected(refusal(code, from.pointer, written, found->at.in->file));
     return Module{found->at.in->file, spliced(code.text(), code.token(written.first).begin, code.token(written.last).end, value)};
 }
 
-std::expected<Module, std::string> unset(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports,
-                                         std::span<const std::string> ids) {
+std::expected<Module, std::string> unset(const From& from, const Imports& imports) {
     Modules modules(imports);
-    auto found = follow_export(modules, module, exported, pointer, ids);
+    auto found = follow(modules, from);
     if (!found) return std::unexpected(found.error());
     if (found->holder) {
         const Code& code = found->holder->in->code;
-        if (const auto member = code.member(found->holder->value.first, mlibs::json::pointer_tokens(pointer).value_or(std::vector<std::string>{}).back()))
+        if (const auto member = code.member(found->holder->value.first, mlibs::json::pointer_tokens(from.pointer).value_or(std::vector<std::string>{}).back()))
             return Module{found->holder->in->file, without_item(code, member->first, member->second)};
     }
-    return std::unexpected(std::format("`{}` is no member written in {}: only what is written there is taken out", pointer, found->at.in->file));
+    return std::unexpected(std::format("`{}` is no member written in {}: only what is written there is taken out", from.pointer, found->at.in->file));
+}
+
+namespace {
+
+// A list where a project's module writes it, and which of its items each element of the data is.
+struct List {
+    Modules::At at;
+    std::vector<std::optional<std::size_t>> items;  // by the data's place; none: a spread or a function makes it there
+};
+
+std::expected<List, std::string> list_of(Modules& modules, const From& from) {
+    auto found = follow(modules, {.module = from.module, .exported = from.exported, .literal = from.literal, .pointer = from.pointer, .elements = {}});
+    if (!found) return std::unexpected(found.error());
+    if (found->parent) return std::unexpected(std::format("`{}` is not written in {}", from.pointer, found->parent->in->file));
+    if (!found->at.value.literal) return std::unexpected(refusal(found->at.in->code, from.pointer, found->at.value, found->at.in->file));
+    if (!found->at.in->code.is(found->at.value.first, "[")) return std::unexpected(std::format("`{}` is no list", from.pointer));
+    auto items = items_of(modules, found->at, from.elements);
+    return List{std::move(found->at), std::move(items)};
+}
+
+std::unexpected<std::string> made_elsewhere(const List& list, std::string_view pointer, std::size_t element) {
+    const Code& code = list.at.in->code;
+    const auto [line, column] = code.line_column(code.token(list.at.value.first).begin);
+    return std::unexpected(std::format("`{}/{}` is made by what the list at {}:{}:{} is written with, not written there itself: change the code there", pointer, element, list.at.in->file, line, column));
+}
+
+// The item to put something before so that it comes before element `index` (none: at the list's end).
+std::expected<std::optional<std::size_t>, std::string> item_before(const List& list, std::string_view pointer, std::size_t index) {
+    if (index >= list.items.size()) return std::nullopt;
+    if (const auto here = list.items[index]) return here;
+    if (index > 0 && list.items[index - 1]) return *list.items[index - 1] + 1;
+    return made_elsewhere(list, pointer, index);
+}
+
+}  // namespace
+
+std::expected<Module, std::string> insert(const From& list, std::size_t index, std::string_view value, const Imports& imports) {
+    Modules modules(imports);
+    const auto found = list_of(modules, list);
+    if (!found) return std::unexpected(found.error());
+    const auto before = item_before(*found, list.pointer, index);
+    if (!before) return std::unexpected(before.error());
+    return Module{found->at.in->file, with_item(found->at.in->code, found->at.value.first, *before, value)};
+}
+
+std::expected<Taken, std::string> remove(const From& list, std::size_t index, const Imports& imports) {
+    Modules modules(imports);
+    const auto found = list_of(modules, list);
+    if (!found) return std::unexpected(found.error());
+    if (index >= found->items.size()) return std::unexpected(std::format("`{}` has no element {}", list.pointer, index));
+    if (!found->items[index]) return made_elsewhere(*found, list.pointer, index);
+    const Code& code = found->at.in->code;
+    const auto [first, last] = code.items(found->at.value.first)[*found->items[index]];
+    return Taken{{found->at.in->file, without_item(code, first, last)}, std::string(code.text().substr(code.token(first).begin, code.token(last).end - code.token(first).begin))};
+}
+
+std::expected<Module, std::string> move(const From& list, std::size_t index, std::size_t before, const Imports& imports) {
+    Modules modules(imports);
+    const auto found = list_of(modules, list);
+    if (!found) return std::unexpected(found.error());
+    if (index >= found->items.size()) return std::unexpected(std::format("`{}` has no element {}", list.pointer, index));
+    if (!found->items[index]) return made_elsewhere(*found, list.pointer, index);
+    const std::size_t item = *found->items[index];
+    auto to = item_before(*found, list.pointer, before);
+    if (!to) return std::unexpected(to.error());
+    const Code& code = found->at.in->code;
+    const auto [first, last] = code.items(found->at.value.first)[item];
+    const std::string moved(code.text().substr(code.token(first).begin, code.token(last).end - code.token(first).begin));
+    const auto out = Code::of(without_item(code, first, last));
+    if (!out) return std::unexpected(out.error());
+    if (*to && **to > item) --**to;
+    // What was taken out stood after the list's bracket: that is where it was.
+    return Module{found->at.in->file, with_item(*out, out->at(code.token(found->at.value.first).begin), *to, moved)};
+}
+
+std::vector<Number> numbers(std::string_view text, std::size_t begin, std::size_t end) {
+    const auto code = Code::of(text);
+    if (!code) return {};
+    std::vector<Number> added, others;
+    std::size_t depth = 0;
+    for (std::size_t index = code->at(begin); index < code->size() && code->token(index).end <= end; ++index) {
+        const std::string_view word = code->word(index);
+        if (word == "(" || word == "[" || word == "{") ++depth;
+        if (closing(word) && depth > 0) --depth;
+        if (code->token(index).kind != Kind::literal || word.front() < '0' || word.front() > '9') continue;
+        double value = 0;
+        const auto [last, error] = std::from_chars(word.data(), word.data() + word.size(), value);
+        if (error != std::errc{} || last != word.data() + word.size()) continue;  // 0x10, 1_000: as it is written
+        const bool alone = depth == 0 && !code->is(index + 1, "*") && !code->is(index + 1, "/");
+        const bool sum = alone && (code->is(index - 1, "+") || code->is(index - 1, "-") || code->token(index).begin <= begin);
+        (sum ? added : others).push_back({code->token(index).begin, code->token(index).end, value});
+    }
+    added.append_range(others);
+    return added;
+}
+
+bool one_item(std::string_view text) {
+    const auto code = Code::of(std::format("export default d([{}]);", text));
+    if (!code) return false;
+    const std::size_t open = code->at(std::string_view("export default d(").size());
+    const auto items = code->items(open);
+    return items.size() == 1 && !code->is(items[0].first, "...") && code->partner(open) + 3 == code->size();
+}
+
+bool same_code(std::string_view one, std::string_view other) {
+    const auto first = Code::of(one), second = Code::of(other);
+    if (!first || !second || first->size() != second->size()) return false;
+    for (std::size_t index = 0; index < first->size(); ++index)
+        if (first->word(index) != second->word(index)) return false;
+    return true;
+}
+
+// ---- literals marked -----------------------------------------------------------------------------------------
+
+namespace {
+
+// What stands between a bracket and its partner.
+enum class Holds : std::uint8_t { statements, values, parameters, pattern, object };
+
+// Whether the `:` before a token at the statements' level is a choice's (`a ? b : […]`) and not a label's or a case's.
+bool chosen(const Code& code, std::size_t colon, std::size_t from) {
+    for (std::size_t index = colon; index-- > from;) {
+        const std::string_view word = code.word(index);
+        if (word == "?" && !code.is(index + 1, ".")) return true;
+        if (word == ";" || word == "case" || word == "default") return false;
+        if (closing(word)) {
+            const std::size_t open = code.partner(index);
+            if (open == none || open < from || word == "}") return false;
+            index = open;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+std::optional<Marked> marked(std::string_view script, std::size_t first) {
+    const auto read = Code::of_script(script);
+    if (!read) return std::nullopt;
+    const Code& code = *read;
+    constexpr std::array<std::string_view, 8> before_a_value{"return", "default", "of", "in", "typeof", "yield", "await", "case"};
+    constexpr std::array<std::string_view, 4> choosing{"if", "while", "for", "switch"};
+    constexpr std::array<std::string_view, 3> declaring{"const", "let", "var"};
+    constexpr std::array<std::string_view, 6> joining{"=", "?", "&", "|", "...", "("};
+    Marked out;
+    std::vector<std::pair<std::size_t, Holds>> around;  // the brackets open, and what is in each
+    struct Put {
+        std::size_t at;
+        std::string text;
+    };
+    std::vector<Put> puts;
+    for (std::size_t index = 0; index < code.size(); ++index) {
+        if (code.token(index).kind != Kind::punct) continue;
+        const std::string_view word = code.word(index);
+        if (closing(word)) {
+            if (!around.empty()) around.pop_back();
+            continue;
+        }
+        if (word != "(" && word != "[" && word != "{") continue;
+        const std::size_t close = code.partner(index);
+        const Holds inside = around.empty() ? Holds::statements : around.back().second;
+        const std::size_t from = around.empty() ? 0 : around.back().first + 1;
+        const std::string_view before = index > 0 ? code.word(index - 1) : std::string_view();
+        const bool name = index > 0 && code.token(index - 1).kind == Kind::name;
+        const bool arrow_before = before == ">" && index > 1 && code.is(index - 2, "=");
+        const auto open = [&](Holds holds) { around.emplace_back(index, holds); };
+        if (word == "(") {
+            const bool arrow = code.is(close + 1, "=") && code.is(close + 2, ">");
+            open(arrow || (code.is(close + 1, "{") && !(name && std::ranges::contains(choosing, before))) ? Holds::parameters : Holds::values);
+            continue;
+        }
+        const bool given = code.is(close + 1, "=") && !code.is(close + 2, "=") && !code.is(close + 2, ">");  // `[a, b] = …`
+        if (given || (name && std::ranges::contains(declaring, before)) || ((inside == Holds::parameters || inside == Holds::pattern) && before != "=")) {
+            open(Holds::pattern);
+            continue;
+        }
+        bool value = false;
+        if (name) value = std::ranges::contains(before_a_value, before) && code.line_column(code.token(index - 1).begin).first == code.line_column(code.token(index).begin).first;
+        else if (index == 0 || code.token(index - 1).kind == Kind::literal) value = false;
+        else if (arrow_before) value = word == "[";
+        else if (before == ":") value = inside != Holds::statements || chosen(code, index - 1, from);
+        else if (before == "," || before == "[") value = inside == Holds::values;  // in an object: a key computed
+        else value = std::ranges::contains(joining, before);
+        open(!value ? (word == "{" ? Holds::statements : Holds::values) : word == "{" ? Holds::object : Holds::values);
+        if (!value) continue;
+        puts.push_back({code.token(index).begin, std::format("__made({},", first + out.literals.size())});
+        puts.push_back({code.token(close).end, ")"});
+        out.literals.push_back(code.token(index).begin);
+    }
+    std::ranges::stable_sort(puts, {}, &Put::at);
+    std::size_t at = 0;
+    for (const Put& put : puts) {
+        out.code.append(script, at, put.at - at).append(put.text);
+        out.added.emplace_back(put.at, put.text.size());
+        at = put.at;
+    }
+    out.code.append(script, at);
+    return out;
 }
 
 std::expected<std::string, std::string> set_knob(std::string_view text, std::size_t line, std::string_view name, std::string_view value) {
@@ -758,24 +986,26 @@ std::expected<std::string, std::string> set_knob(std::string_view text, std::siz
 // ---- Code ----------------------------------------------------------------------------------------------------
 
 std::expected<Code, std::string> Code::of(std::string_view text) {
+    const std::size_t first = text.find_first_not_of(" \t\r\n");
+    if (first != none && (text[first] == '{' || text[first] == '[')) return read(text, text, true);
+    const auto javascript = strip_types(text);
+    if (!javascript) {
+        const auto& problem = javascript.error().front();
+        return std::unexpected(std::format("{}:{}: {}", problem.line, problem.column, problem.text));
+    }
+    if (javascript->size() != text.size()) return std::unexpected(std::string("the TypeScript's types did not blank in place"));
+    return read(text, *javascript, false);
+}
+
+std::expected<Code, std::string> Code::of_script(std::string_view text) { return read(text, text, false); }
+
+std::expected<Code, std::string> Code::read(std::string_view text, std::string_view lexed, bool bracketed) {
     Code code;
     code.text_ = std::string(text);
     code.line_starts_.push_back(0);
     for (std::size_t at = 0; at < text.size(); ++at)
         if (text[at] == '\n') code.line_starts_.push_back(at + 1);
-    const std::size_t first = text.find_first_not_of(" \t\r\n");
-    const bool bracketed = first != none && (text[first] == '{' || text[first] == '[');
-    std::string blanked;
-    if (!bracketed) {
-        auto javascript = strip_types(text);
-        if (!javascript) {
-            const auto& problem = javascript.error().front();
-            return std::unexpected(std::format("{}:{}: {}", problem.line, problem.column, problem.text));
-        }
-        if (javascript->size() != text.size()) return std::unexpected(std::string("the TypeScript's types did not blank in place"));
-        blanked = std::move(*javascript);
-    }
-    auto tokens = Lexer(bracketed ? std::string_view(code.text_) : std::string_view(blanked)).run();
+    auto tokens = Lexer(lexed).run();
     if (!tokens) return std::unexpected(tokens.error());
     code.tokens_ = std::move(*tokens);
     code.partners_.assign(code.tokens_.size(), none);

@@ -24,8 +24,24 @@ export namespace omui::parts {
 [[nodiscard]] std::optional<Rect> view_box(std::string_view text) noexcept;
 // A view box laid into `into` as a path lays its data: its ratio kept, centred.
 [[nodiscard]] mlibs::geom::Affine fitted(const Rect& view_box, const Rect& into) noexcept;
-// SVG path data as a path to draw (a path's shape, a link's icon); none where it does not parse or draws nothing.
+// SVG path data as a path to draw (a path's shape, an icon); none where it does not parse or draws nothing.
 [[nodiscard]] std::optional<mrender::Path> shape_of(std::string_view data);
+
+// An icon as a control draws it: one of the style's by its name (Theme::icon), else SVG path data in a 24-unit square,
+// parsed once a change.
+class Icon {
+public:
+    // What `text` names here. False: it is neither (a character, a word: its control's to write), or nothing.
+    bool set(const Theme& theme, std::string_view text);
+    [[nodiscard]] bool drawn() const noexcept { return path_.has_value(); }
+    // Into `square`, its ratio kept.
+    void paint(PaintContext& ctx, const Rect& square, Color color) const;
+
+private:
+    std::string                  of_;
+    std::optional<mrender::Path> path_;
+    float                        width_ = 0;  // stroked so many units wide; 0: filled
+};
 
 // A small downward chevron (selects, menus), centred on `c`.
 void chevron(PaintContext& ctx, Point c, float size, Color color);

@@ -440,9 +440,12 @@ namespace omui {
     [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(std::string_view path, std::string_view key) const;
     ActResult act_item(ActContext& ctx, std::string_view key, std::string_view action);
     ActResult set_value(ActContext& ctx, const Value& value);
+    ActResult set_selected(ActContext& ctx, const Value& keys);
     ActResult set_expanded(ActContext& ctx, const SetExpandedArgs& args);
     ActResult next(ActContext& ctx);
     ActResult previous(ActContext& ctx);
+    ActResult extend_next(ActContext& ctx);
+    ActResult extend_previous(ActContext& ctx);
     ActResult open(ActContext& ctx);
     ActResult close(ActContext& ctx);
     ActResult activate(ActContext& ctx);
@@ -450,7 +453,7 @@ namespace omui {
       std::string key;
       std::size_t row = 0;
       int depth = 0;
-      bool parent = false;
+      bool parent = false, open = false;
     };
     [[nodiscard]] const std::vector<Line>& lines() const;
   };
@@ -491,6 +494,7 @@ namespace omui {
     ~SplitView();
     void mounted();
     void prop_changed(SplitViewProp p);
+    void laid_out();
     void style(const Theme& theme, mlibs::layout::Style& s) const;
     void paint(PaintContext& ctx) const;
     void paint_over(PaintContext& ctx) const;
@@ -1134,6 +1138,11 @@ namespace omui::parts {
   [[nodiscard]] std::optional<Rect> view_box(std::string_view text) noexcept;
   [[nodiscard]] mlibs::geom::Affine fitted(const Rect& view_box, const Rect& into) noexcept;
   [[nodiscard]] std::optional<mrender::Path> shape_of(std::string_view data);
+  class Icon {
+    bool set(const Theme& theme, std::string_view text);
+    [[nodiscard]] bool drawn() const noexcept;
+    void paint(PaintContext& ctx, const Rect& square, Color color) const;
+  };
   void chevron(PaintContext& ctx, Point c, float size, Color color);
   void focus_ring(PaintContext& ctx, const Rect& r, const CornerRadii& radii);
   void agent_corners(mrender::DisplayList& list, const Rect& box, Color ink, float arm, float width = 2);
@@ -1408,6 +1417,7 @@ namespace omui {
     void paint(PaintContext& ctx) const;
     void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
     [[nodiscard]] static std::vector<std::vector<std::string>> chords(std::string_view keys, bool command);
+    [[nodiscard]] static std::string written(std::string_view keys);
     [[nodiscard]] static std::string spoken(std::string_view keys, bool command);
   };
   class Separator : public SeparatorContract<Separator> {
@@ -2123,6 +2133,8 @@ namespace omui {
 export import :commands;
 export import :keymap;
 export import :catalog_palette_contract;
+export import :command_keys_contract;
+export import :keys;
 export import :view;
 == omui.ui.palette:commands
 namespace omui::palette {
@@ -2193,6 +2205,14 @@ namespace omui::palette {
     [[nodiscard]] Keymap overlaid(const Keymap& overlay) const;
   };
   [[nodiscard]] Keymap& keymap(std::string_view name);
+}
+== omui.ui.palette:keys
+namespace omui {
+  class CommandKeys : public CommandKeysContract<CommandKeys> {
+    void style(const Theme& theme, mlibs::layout::Style& s) const;
+    bool on_event(EventContext& ctx, const InputEvent& e);
+    void semantics(SemanticsContext& ctx, spec::SemanticNode& node) const;
+  };
 }
 == omui.ui.palette:view
 namespace omui {

@@ -53,7 +53,7 @@ struct Drive {
 [[nodiscard]] std::expected<std::string, std::string>
 with_decoded_size(std::string_view page, std::string_view wasm, std::uint64_t size);
 
-// The newest path by its version-like parts (as `sort -V | tail -1`).
+// The newest of `<version>/bin/<tool>` paths, by their versions (mlibs.version).
 [[nodiscard]] std::optional<std::filesystem::path> newest(std::vector<std::filesystem::path> paths);
 
 }  // namespace site::devtools::pages

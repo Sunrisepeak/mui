@@ -45,11 +45,15 @@ namespace omui {
     void move_by(Point movement);
     [[nodiscard]] bool pointer_held() const noexcept;
     void click(Point p, MouseButton button = MouseButton::left);
-    bool click(std::string_view id);
     void key(Key key, Modifiers mods = {…});
     void type(std::string_view text);
     void scroll(Point at, Point delta, bool precise = true);
     void focus_next(bool backward = false);
+    [[nodiscard]] NodeId find(std::string_view id) const;
+    [[nodiscard]] Rect bounds(std::string_view id) const;
+    [[nodiscard]] std::string text(std::string_view id, std::string_view property = "text") const;
+    bool click(std::string_view id);
+    std::string act(std::string_view id, std::string_view action, Value args = {…});
     [[nodiscard]] const mrender::raster::Surface& pixels();
     [[nodiscard]] std::expected<std::vector<std::uint8_t>, ViewFailure> png(std::optional<Rect> region = {…});
     [[nodiscard]] std::expected<const mrender::raster::Surface*, ViewFailure> framed(Rect frame, std::string_view fixed = {…});

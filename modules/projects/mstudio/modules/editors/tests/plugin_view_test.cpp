@@ -74,37 +74,9 @@ struct Window {
         headless.settle();
     }
     ~Window() { editors::detach(*studio, headless.runtime()); }
-    omui::NodeId node(std::string_view id) {
-        omui::Runtime& runtime = headless.runtime();
-        std::vector<omui::NodeId> stack{runtime.root()};
-        while (!stack.empty()) {
-            const omui::NodeId at = stack.back();
-            stack.pop_back();
-            if (runtime.path(at).ends_with(std::format("/{}", id))) return at;
-            std::ranges::copy(runtime.children(at), std::back_inserter(stack));
-        }
-        return {};
-    }
-    std::string text(std::string_view id) {
-        const omui::NodeId found = node(id);
-        if (!headless.runtime().valid(found)) return "(none)";
-        const omui::Value value = headless.runtime().get(found, "text");
-        return value.type() == omui::Value::Type::text ? std::string(value.as_string()) : std::string("(not text)");
-    }
-    bool press(std::string_view id) {
-        const omui::NodeId found = node(id);
-        if (!headless.runtime().valid(found)) return false;
-        const omui::Rect box = headless.runtime().drawn_bounds(found);
-        if (box.width <= 0 || box.height <= 0) return false;
-        // What is seen at its middle: the node (or what it holds), not another over it.
-        const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
-        omui::NodeId hit = headless.runtime().hit_test(at);
-        while (headless.runtime().valid(hit) && hit != found) hit = headless.runtime().parent(hit);
-        if (hit != found) return false;
-        headless.click(at);
-        headless.settle();
-        return true;
-    }
+    omui::NodeId node(std::string_view id) { return headless.find(id); }
+    std::string text(std::string_view id) { return headless.text(id); }
+    bool press(std::string_view id) { return headless.click(id) && headless.settle() > 0; }
 };
 
 }  // namespace

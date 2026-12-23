@@ -18,7 +18,7 @@ constexpr std::array<std::string_view, 12> asking{"subjects", "help", "describe"
 
 // The session's own requests that do something, and the kind of act each is. (`begin`, `release` and `leave` too: a
 // record plays again only with them.)
-constexpr std::array<std::pair<std::string_view, ActKind>, 14> own{{{"begin", ActKind::run},
+constexpr std::array<std::pair<std::string_view, ActKind>, 15> own{{{"begin", ActKind::run},
                                                                      {"release", ActKind::hold},
                                                                      {"leave", ActKind::hold},
                                                                      {"point", ActKind::point},
@@ -26,6 +26,7 @@ constexpr std::array<std::pair<std::string_view, ActKind>, 14> own{{{"begin", Ac
                                                                      {"claim", ActKind::hold},
                                                                      {"sit", ActKind::hold},
                                                                      {"undo", ActKind::undo},
+                                                                     {"redo", ActKind::run},
                                                                      {"discard", ActKind::undo},
                                                                      {"commit", ActKind::run},
                                                                      {"place", ActKind::move},
@@ -55,6 +56,7 @@ double SubjectSession::Doing::now() const {
 void SubjectSession::Doing::begin() {
     if (begun) return;
     begun = true;
+    if (presence) presence->come(act.actor, act.at);
     act.number = book->begin(act);
 }
 
@@ -74,8 +76,9 @@ void SubjectSession::Doing::changed(Subject* subject, std::string_view address, 
 }
 
 void SubjectSession::Doing::took(Subject& subject, const Answer::Noted& noted, std::uint64_t batch) {
-    // (An undo's places are those of the batch it takes back, told as it begins: its way back may name whole files.)
-    if (act.kind != ActKind::undo)
+    // (An undo's places are those of the batch it takes back, a redo's those of what it does again, told as it begins: its
+    // way back may name whole files.)
+    if (act.kind != ActKind::undo && !placed)
         for (const Answer::Noted::Change& change : noted.changes) aim(subject.name(), change.address);
     if (!noted.changes.empty()) changed(&subject, noted.changes.front().address, noted.changes.front().property, noted.changes.front().kind);
     // One value set: from what to what, the way back saying what it was.
@@ -105,6 +108,7 @@ std::shared_ptr<SubjectSession::Doing> SubjectSession::act_of(const Request& req
     if (!options_.acts->followed() || std::ranges::contains(asking, request.op)) return nullptr;
     auto doing = std::make_shared<Doing>();
     doing->book = options_.acts;
+    doing->presence = options_.presence;
     doing->clock = options_.clock;
     Act& act = doing->act;
     act.actor = openas::short_form(options_.session ? options_.session->attribute(options_.actor) : options_.actor);
@@ -123,7 +127,7 @@ std::shared_ptr<SubjectSession::Doing> SubjectSession::act_of(const Request& req
         if (request.op == "claim" && request["list"].boolean().value_or(false)) return doing;  // who holds what: a reading
         act.kind = kind->second;
         doing->worth = true;
-        doing->fixed = request.op != "commit";
+        doing->fixed = request.op != "commit" && request.op != "redo";
         // Its places as far as they are said before it runs: where a thing still is that it moves or takes out.
         if (request.op == "select" && request["at"].is_array()) {
             for (const auto& one : request["at"].items()) doing->aim(subject, one.text().value_or(""));
@@ -131,6 +135,15 @@ std::shared_ptr<SubjectSession::Doing> SubjectSession::act_of(const Request& req
             const std::vector<Delta> last = options_.changes->last_of(act.actor);
             if (!last.empty()) act.undoes = last.front().batch;
             for (const Delta& delta : last) doing->aim(delta.subject, delta.address);
+        } else if (request.op == "redo") {
+            // As what it was, where it was: the change that was taken back.
+            const std::vector<Delta> again = options_.changes->last_taken_back(act.actor).changes;
+            for (const Delta& delta : again) doing->aim(delta.subject, delta.address);
+            if (!again.empty()) {
+                const auto held = std::ranges::find(subjects_, again.front().subject, [](const Subject* each) { return each->name(); });
+                doing->changed(held == subjects_.end() ? nullptr : *held, again.front().address, again.front().property, again.front().kind);
+                doing->placed = true;
+            }
         } else if (request.op == "commit" || request.op == "discard") {
             if (const auto pending = mine()) {
                 for (const Delta& delta : pending->deltas) doing->aim(delta.subject, delta.address);

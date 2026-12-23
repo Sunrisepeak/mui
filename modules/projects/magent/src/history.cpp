@@ -17,8 +17,6 @@ std::filesystem::path path_of(std::string_view utf8) {
     return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size()));
 }
 
-std::string generic_utf8(const std::filesystem::path& path) { return mcpplibs::os::fs::generic_utf8(path); }
-
 // A name as the file system is asked for it: on Windows in the long spelling, so that a history deep in a project (its
 // objects four names below the directory it keeps) is read and written past the 260 characters a name may otherwise
 // have; the name itself elsewhere. Names said in answers stay as given.
@@ -156,10 +154,10 @@ std::expected<void, std::string> History::write(const std::filesystem::path& fil
     {
         std::ofstream out(partial, std::ios::binary | std::ios::trunc);
         out << text;
-        if (!out) return std::unexpected(std::format("{} cannot be written", generic_utf8(file)));
+        if (!out) return std::unexpected(std::format("{} cannot be written", mcpplibs::os::fs::generic_utf8(file)));
     }
     std::filesystem::rename(partial, target, error);
-    if (error) return std::unexpected(std::format("{}: {}", generic_utf8(file), error.message()));
+    if (error) return std::unexpected(std::format("{}: {}", mcpplibs::os::fs::generic_utf8(file), error.message()));
     return {};
 }
 
@@ -190,7 +188,7 @@ std::map<std::string, std::string> History::refs(std::string_view kind) const {
     std::error_code error;
     for (auto it = std::filesystem::recursive_directory_iterator(root, error); !error && it != std::default_sentinel; it.increment(error)) {  // the sentinel: two iterators compared is a function the NDK's std module does not always give
         if (!it->is_regular_file()) continue;
-        const std::string name = generic_utf8(it->path().lexically_relative(root));
+        const std::string name = mcpplibs::os::fs::generic_utf8(it->path().lexically_relative(root));
         if (auto commit = ref(kind, name)) out.emplace(name, std::move(*commit));
     }
     return out;
@@ -245,7 +243,7 @@ std::expected<std::string, std::string> History::resolve(std::string_view name) 
         std::error_code error;
         for (auto each = std::filesystem::directory_iterator(on_disk(directory_ / "commits"), error); !error && each != std::default_sentinel; each.increment(error)) {
             const auto& entry = *each;
-            const std::string stem = generic_utf8(entry.path().stem());
+            const std::string stem = mcpplibs::os::fs::generic_utf8(entry.path().stem());
             if (stem.starts_with(name)) matches.push_back(stem);
         }
         if (matches.size() > 1) return std::unexpected(std::format("`{}` names {} commits: give more of the id", name, matches.size()));
@@ -315,7 +313,7 @@ std::expected<void, std::string> History::set_thumbnail(std::string_view commit,
         if (const auto map = mlibs::json::Document::parse(*text, "thumbnails.json"))
             for (const auto& [key, value] : map->root().members())
                 if (auto name = value.text()) names.insert_or_assign(key, std::move(*name));
-    names.insert_or_assign(std::string(commit), generic_utf8(picture.filename()));
+    names.insert_or_assign(std::string(commit), mcpplibs::os::fs::generic_utf8(picture.filename()));
     std::string out = "{";
     for (const auto& [key, name] : names) out += std::format("{}{}:{}", out.size() > 1 ? "," : "", json_text(key), json_text(name));
     return write(directory_ / "thumbnails.json", out + "}");

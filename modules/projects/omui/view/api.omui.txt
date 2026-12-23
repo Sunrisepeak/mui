@@ -2,7 +2,7 @@
 namespace omui {
   [[nodiscard]] Element film_caption(Size window, std::string words, double level = 1);
   template <class Window, class Step> class CutFrames {
-    CutFrames(Window& window, hanim::timeline::Timeline cut, int fps, std::string fixed, Step step) : window_(&window), cut_(std::move(cut)), fps_(std::max(1, fps)), fixed_(std::move(fixed)), step_(std::move(step));
+    CutFrames(Window& window, hanim::timeline::Timeline cut, mlibs::time::Rate rate, std::string fixed, Step step) : window_(&window), cut_(std::move(cut)), rate_(std::max<std::int64_t>(1, rate.num), std::max<std::int64_t>(1, rate.den)), fixed_(std::move(fixed)), step_(std::move(step));
     [[nodiscard]] std::size_t count() const;
     [[nodiscard]] std::expected<const mrender::raster::Surface*, std::string> frame(std::size_t index);
   };
@@ -281,6 +281,7 @@ namespace omui {
     [[nodiscard]] virtual std::string path(NodeId node) const = 0;
     [[nodiscard]] virtual NodeId hit_test(Point window) const = 0;
     [[nodiscard]] virtual std::vector<spec::SemanticNode> virtual_items(NodeId node) const = 0;
+    [[nodiscard]] virtual std::optional<spec::SemanticNode> virtual_item(NodeId node, std::string_view key) const = 0;
     [[nodiscard]] virtual std::vector<std::pair<NodeId, Rect>> shown(const meng::agent::Target& target, const meng::agent::Place* place) const = 0;
     [[nodiscard]] virtual NodeId find(std::string_view path) const;
     virtual void restyle(NodeId node) = 0;
@@ -1238,7 +1239,7 @@ namespace omui {
     [[nodiscard]] NodeId control_at(Point window) const override;
     Envelope act(NodeId node, std::string_view action, const Invocation& call = {…});
     Envelope act_item(NodeId holder, std::string_view key, std::string_view action, const Invocation& call = {…});
-    [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(NodeId holder, std::string_view key) const;
+    [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(NodeId holder, std::string_view key) const override;
     [[nodiscard]] bool acts_on_items(NodeId holder) const;
     [[nodiscard]] std::span<const ActionEntry> action_journal() const noexcept override;
     void present_design(seconds duration = seconds(0.9));
@@ -1670,6 +1671,13 @@ namespace omui {
     std::string pointer, message, hint;
   };
   [[nodiscard]] std::expected<void, std::vector<ActsProblem>> put_acts(Theme& theme, const Value& table);
+  struct IconStyle {
+    std::string path;
+    bool filled = false;
+    float width = 1.75f;
+    friend bool operator==(const IconStyle&, const IconStyle&) noexcept;
+  };
+  [[nodiscard]] std::span<const std::string_view> icon_names() noexcept;
   class Theme {
     std::string name = "light";
     bool dark = false;
@@ -1685,6 +1693,7 @@ namespace omui {
     std::map<std::string, MarkStyle, std::less<>> marks = default_marks();
     std::map<std::string, ActMotion, std::less<>> acts = default_acts();
     TravelStyle travel;
+    std::map<std::string, IconStyle, std::less<>> icons;
     std::map<std::string, Transition, std::less<>> motion;
     std::vector<MotionRule> motion_rules = default_motion_rules();
     std::map<std::string, MotionSpec, std::less<>> motion_library = default_motion_library();
@@ -1696,6 +1705,12 @@ namespace omui {
     [[nodiscard]] float scaled(float v) const noexcept;
     [[nodiscard]] const MarkStyle& mark(std::string_view part, std::string_view participant = {…}, std::string_view role = {…}) const;
     [[nodiscard]] const ActMotion& act(std::string_view kind, std::string_view operation = {…}, std::string_view participant = {…}, std::string_view role = {…}, std::uint64_t number = 0) const;
+    struct Icon {
+      std::string_view path;
+      bool filled = false;
+      float width = 1.75f;
+    };
+    [[nodiscard]] std::optional<Icon> icon(std::string_view name) const;
     [[nodiscard]] Value describe() const;
     [[nodiscard]] static Theme light();
     [[nodiscard]] static Theme dark_theme();

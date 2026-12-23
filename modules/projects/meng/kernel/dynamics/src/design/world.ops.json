@@ -31,7 +31,7 @@
      "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "`level/entities/<id>`"}}, "required": ["node"]}},
     {"name": "world.move", "description": "An entity moved among the world's own entities", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "world.move back to where it was", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"world.move","node":"level/entities/crate","index":0}],
-     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "`level/entities/<id>`"}, "index": {"type": "integer", "description": "its place among them, from 0"}}, "required": ["node", "index"]}},
+     "inputSchema": {"type": "object", "properties": {"node": {"type": "string", "description": "`level/entities/<id>`"}, "index": {"type": "integer", "description": "before which of them, as they are before the move"}}, "required": ["node", "index"]}},
     {"name": "world.edit", "description": "Several of world.set, world.add, world.remove and world.move as one change of one world: each worked out on what the ones before it left, the world built and written once, taken back as one", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the edits' undos, the last first", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"world.edit","edits":[{"op":"world.set","node":"level/entities/crate","property":"at","value":[0,2,0]},{"op":"world.set","node":"level/settings","property":"hz","value":120}]}],
      "inputSchema": {"type": "object", "properties": {"edits": {"description": "the requests, in order, each as it would be sent alone"}}, "required": ["edits"]}}

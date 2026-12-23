@@ -75,14 +75,16 @@ UTest cases{"one_dot.design", [] {
         std::string set = at->write;
         set.replace(set.find(R"({"$value":{}})"), std::string_view(R"({"$value":{}})").size(), "[470,300]");
 
-        // What code computes is shown and not written: the camera follows someone who walks.
-        const auto world = documents.properties(shot + "/world");
-        expect(fatal(world.has_value())) << (world ? "" : world.error());
+        // A number a shot gives a function of the stage is written where the shot gives it: its camera's angle. What code
+        // computes is shown and not written: where the light is, carried by someone who walks.
+        const auto world = documents.properties(shot + "/world"), light = documents.properties(shot + "/world/dot");
+        expect(fatal(world.has_value() && light.has_value())) << (world ? "" : world.error()) << (light ? "" : light.error());
         const auto fov = std::ranges::find(*world, std::string("camera/fov"), &meng::agent::DesignProperty::name);
-        const auto seen = std::ranges::find(*world, std::string("fov"), &meng::agent::DesignProperty::name);
-        const auto& camera = fov != world->end() ? fov : seen;
-        expect(fatal(camera != world->end()));
-        expect(camera->write.empty() && camera->computed.starts_with("src/shots/walk.ts:")) << camera->name << ": " << camera->computed << " " << camera->write;
+        expect(fatal(fov != world->end()));
+        expect(eq(fov->value, std::string("36")) && !fov->write.empty() && fov->computed.empty()) << fov->computed;
+        const auto carried = std::ranges::find(*light, std::string("at"), &meng::agent::DesignProperty::name);
+        expect(fatal(carried != light->end()));
+        expect(carried->write.empty() && carried->computed.starts_with("src/shots/walk.ts:")) << carried->computed << " " << carried->write;
 
         const meng::agent::PreviewAsk ask_picture{.at = shot, .asset = {}, .time = 4.0, .format = {}, .scale = 0.5};  // the words are written by then
         const auto first = documents.preview(ask_picture);

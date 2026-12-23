@@ -83,6 +83,19 @@ std::optional<Found> find(Layout& layout, std::string_view id) {
     return std::nullopt;
 }
 
+// The splits an area stands in, from the window's root, each with the child it is within.
+using Standing = std::vector<std::pair<LayoutNode*, std::size_t>>;
+bool standing(LayoutNode& node, std::string_view id, Standing& out) {
+    if (node.kind == LayoutNode::Kind::area) return node.area.id == id;
+    if (node.kind == LayoutNode::Kind::tabs) return std::ranges::any_of(node.children, [&](const LayoutNode& tab) { return tab.area.id == id; });
+    for (std::size_t child = 0; child < node.children.size(); ++child) {
+        out.emplace_back(&node, child);
+        if (standing(node.children[child], id, out)) return true;
+        out.pop_back();
+    }
+    return false;
+}
+
 LayoutNode area_node(Area area) {
     LayoutNode node;
     node.kind = LayoutNode::Kind::area;
@@ -158,6 +171,32 @@ std::expected<Area, std::string> take(Layout& layout, std::string_view id) {
     return area;
 }
 
+std::expected<double, std::string> resize(Layout& layout, std::string_view area, std::string_view beside, double share) {
+    const auto found = find(layout, area);
+    if (!found) return std::unexpected(std::format("no area `{}` is here (ask workbench.layout.get)", area));
+    Standing own;
+    (void)standing(found->window->root, area, own);
+    if (own.empty()) return std::unexpected(std::format("`{}` has its window to itself: nothing stands beside it", area));
+    LayoutNode* split = own.back().first;
+    std::size_t one = own.back().second, other = one + 1 < split->children.size() ? one + 1 : one - 1;
+    if (!beside.empty()) {
+        Standing theirs;
+        if (!standing(found->window->root, beside, theirs)) return std::unexpected(std::format("no area `{}` is in the window of `{}` (ask workbench.layout.get)", beside, area));
+        // Where the two part: the first split that has them in different children.
+        std::size_t at = 0;
+        while (at < own.size() && at < theirs.size() && own[at] == theirs[at]) ++at;
+        if (at == own.size() || at == theirs.size()) return std::unexpected(std::format("`{}` and `{}` are tabs of one group: they have the same room", area, beside));
+        split = own[at].first, one = own[at].second, other = theirs[at].second;
+        if (one + 1 != other && other + 1 != one) return std::unexpected(std::format("`{}` and `{}` are not beside each other: name the area next to `{}`", area, beside, area));
+    }
+    constexpr double least = 0.05;
+    const double given = std::clamp(share, least, 1 - least), both = split->sizes[one] + split->sizes[other];
+    const auto even = [](double size) { return std::round(size * 1e4) / 1e4; };  // a share is read by people too
+    split->sizes[one] = even(both * given);
+    split->sizes[other] = even(both - split->sizes[one]);
+    return given;
+}
+
 }  // namespace arrange
 
 // ── the workbench ──
@@ -208,17 +247,19 @@ struct Declared {
     std::span<const std::string_view> values;  // … and a choice's words
 };
 
-// The workbench's own settings, each person's: how the others' work is shown (D-436, D-437).
+// The workbench's own settings, each person's: how the others' work is shown (D-436, D-437), how the window looks.
 constexpr std::array<std::string_view, 4> shown_words{"full", "pointer", "marks", "off"};
+constexpr std::array<std::string_view, 3> appearance_words{"system", "light", "dark"};
 struct OwnSetting {
     std::string_view name, type, initial, doc;
     std::span<const std::string_view> values;
 };
-constexpr std::array<OwnSetting, 3> own_settings{{
+constexpr std::array<OwnSetting, 4> own_settings{{
     {"participants.shown", "choice", R"("full")",
      "How much of what others do is shown: every act with its motion; the pointers going from place to place; where everyone is, nothing moving; nothing", shown_words},
     {"participants.pace", "number", "1", "How fast it is shown: 2 twice as fast, 0.5 half; what is done is done at once whatever this says", {}},
     {"participants.acts", "json", "{}", "How each kind of act is shown, over the theme's, the plugins' and the project's: a table of acts (`acts`), its `travel` with the trail", {}},
+    {"window.appearance", "choice", R"("system")", "How the window looks: light, dark, or as the system is", appearance_words},
 }};
 
 }  // namespace
@@ -324,6 +365,10 @@ std::vector<std::string> Workbench::selection(std::string_view participant) cons
         for (const meng::agent::Target& target : one->selection) out.push_back(target.at);
     return out;
 }
+std::string Workbench::selected_in(std::string_view participant) const {
+    const meng::agent::Participant* one = impl_->governance.presence->of(participant);
+    return one && !one->selection.empty() ? one->selection.back().subject : std::string();
+}
 std::map<std::string, std::vector<std::string>> Workbench::selections() const {
     std::map<std::string, std::vector<std::string>> out;
     for (const meng::agent::Participant& one : impl_->governance.presence->all())
@@ -400,12 +445,22 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
     const auto wrong = [&](std::string text) { answer.fail(openas::error_code::invalid_argument, text); };
     // A change of the layout: answered with what it made and the request that puts the layout before back.
     const auto laid = [&](std::string members) {
+        // An area over its whole window is one the window holds.
+        for (Window& window : impl.layout.windows) {
+            arrange::Standing there;
+            if (!window.maximized.empty() && !arrange::standing(window.root, window.maximized, there)) window.maximized.clear();
+        }
         const std::string undo = std::format(R"({{"op":"workbench.layout.set","layout":{}}})", before);
         answer.changed("layout", {}, "set");
         answer.undo(undo);
         answer.data(std::format("{{{}{}\"undo\":{}}}", members, members.empty() ? "" : ",", undo));
         answer.result();
         impl.changed(operation);
+    };
+    // An area placed, or brought to the front, is seen: one that is over the whole of its window gives way.
+    const auto placed_area = [&](const std::string& id) {
+        if (const auto found = arrange::find(impl.layout, id); found && found->window->maximized != id) found->window->maximized.clear();
+        return laid(std::format("\"area\":{}", json_text(id)));
     };
     const auto known_editor = [&](std::string_view editor) -> bool {
         if (std::ranges::contains(impl.editor_ids(), editor)) return true;
@@ -448,7 +503,8 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         if (operation == "workbench.area.open") {
             const std::string editor = request["editor"].text().value_or("");
             if (!known_editor(editor)) return;
-            area = {.id = impl.fresh_id(request["id"].text().value_or(editor)), .editor = editor, .of = request["of"].text().value_or(""), .state = {}};
+            area = {.id = impl.fresh_id(request["id"].text().value_or(editor)), .editor = editor, .of = request["of"].text().value_or(""), .state = {},
+                    .subject = request["subject"].text().value_or("")};
         } else {
             const std::string moved = request["area"].text().value_or("");
             if (moved == beside) return wrong("an area is not moved beside itself");
@@ -466,7 +522,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             (void)read_layout(before, "before").transform([&](Layout restored) { impl.layout = std::move(restored); return 0; });
             return missing(placed.error());
         }
-        return laid(std::format("\"area\":{}", json_text(id)));
+        return placed_area(id);
     }
     // A window of its own for an area (WB1), and back: the area keeps its id, editor, what it shows and its state, so
     // what names it — a selection, a claim, an agent's request — names it in either place.
@@ -512,7 +568,25 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             (void)read_layout(before, "before").transform([&](Layout restored) { impl.layout = std::move(restored); return 0; });
             return missing(placed.error());
         }
-        return laid(std::format("\"area\":{}", json_text(id)));
+        return placed_area(id);
+    }
+    if (operation == "workbench.area.resize") {
+        const std::string id = request["area"].text().value_or("");
+        const auto share = request["share"].number();
+        if (!share || !(*share > 0 && *share < 1)) return wrong("`share` is more than 0 and less than 1: of the room the two sides have together");
+        const auto given = arrange::resize(impl.layout, id, request["beside"].text().value_or(""), *share);
+        if (!given) return given.error().contains("no area") ? missing(given.error()) : cannot(given.error());
+        return laid(std::format("\"area\":{},\"share\":{}", json_text(id), *given));
+    }
+    if (operation == "workbench.area.maximize") {
+        const std::string id = request["area"].text().value_or("");
+        const auto found = arrange::find(impl.layout, id);
+        if (!found) return missing(std::format("no area `{}` is here (ask workbench.layout.get)", id));
+        const bool on = request["on"].boolean().value_or(found->window->maximized != id);
+        if (on) found->window->maximized = id;
+        else found->window->maximized.clear();
+        if (on && found->tab) found->node->active = *found->tab;  // a tab of a group: the one in front
+        return laid(std::format("\"area\":{},\"maximized\":{}", json_text(id), on));
     }
     if (operation == "workbench.area.close") {
         const std::string id = request["area"].text().value_or("");
@@ -531,10 +605,10 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         };
         for (Window& window : impl.layout.windows) visit(window.root);
         if (!shown) {
-            if (find_area(impl.layout, id)) return laid(std::format("\"area\":{}", json_text(id)));  // alone: it is in front
+            if (find_area(impl.layout, id)) return placed_area(id);  // no tab of a group: it is in front
             return missing(std::format("no area `{}` is here", id));
         }
-        return laid(std::format("\"area\":{}", json_text(id)));
+        return placed_area(id);
     }
     if (operation == "workbench.area.switch" || operation == "workbench.area.state") {
         const std::string id = request["area"].text().value_or("");
@@ -545,7 +619,9 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             if (!known_editor(editor)) return;
             area->editor = editor;
             area->state.clear();
-            if (const auto of = request["of"].text()) area->of = *of;
+            // Another thing shown is in the subject said with it; none said, in the first that has it.
+            if (const auto of = request["of"].text()) area->of = *of, area->subject.clear();
+            if (const auto subject = request["subject"].text()) area->subject = *subject;
         } else {
             area->state = request["state"].dump();
         }
@@ -555,6 +631,7 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         const std::string editor = request["editor"].text().value_or("");
         if (!known_editor(editor)) return;
         Card card{.id = impl.fresh_id(request["id"].text().value_or(std::format("{}-card", editor))), .editor = editor, .of = request["of"].text().value_or(""), .state = {}};
+        card.subject = request["subject"].text().value_or("");
         card.x = request["x"].number().value_or(0);
         card.y = request["y"].number().value_or(0);
         card.w = request["w"].number().value_or(card.w);
@@ -587,19 +664,20 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
         std::string beside = request["beside"].text().value_or("");
         const auto areas = areas_of(impl.layout);
         if (beside.empty() && !areas.empty()) beside = areas.front()->id;
-        Area area{.id = card->id, .editor = card->editor, .of = card->of, .state = card->state};
+        Area area{.id = card->id, .editor = card->editor, .of = card->of, .state = card->state, .subject = card->subject};
         cards.erase(card);
         if (auto placed = arrange::place(impl.layout, beside, std::move(area), *side); !placed) {
             (void)read_layout(before, "before").transform([&](Layout restored) { impl.layout = std::move(restored); return 0; });
             return missing(placed.error());
         }
-        return laid(std::format("\"area\":{}", json_text(id)));
+        return placed_area(id);
     }
     if (operation == "workbench.canvas.collapse") {
         const std::string id = request["area"].text().value_or("");
         auto taken = arrange::take(impl.layout, id);
         if (!taken) return taken.error().contains("last area") ? wrong(taken.error()) : missing(taken.error());
         Card card{.id = taken->id, .editor = taken->editor, .of = taken->of, .state = taken->state};
+        card.subject = taken->subject;
         card.x = request["x"].number().value_or(0);
         card.y = request["y"].number().value_or(0);
         impl.layout.canvas.cards.push_back(std::move(card));
@@ -872,9 +950,10 @@ void Workbench::operate(std::string_view operation, const meng::agent::Request& 
             std::string focus = "null";
             if (const meng::agent::Participant* one = rule.presence->of(who); one && one->focus && !theirs)
                 focus = std::format(R"({{"subject":{},"at":{}}})", json_text(one->focus->subject), json_text(one->focus->at));
-            out += std::format(R"({}{{"actor":{},"kind":{},"role":{},"level":{},"selection":{},"pointer":{},"focus":{},"claims":{},"waiting":{}}})", comma ? "," : "", json_text(who),
+            out += std::format(R"({}{{"actor":{},"kind":{},"role":{},"level":{},"selection":{},"selected_in":{},"pointer":{},"focus":{},"claims":{},"waiting":{}}})", comma ? "," : "", json_text(who),
                                json_text(openas::name(actor->kind)), role ? json_text(role->name) : std::string("null"),
-                               person ? std::string("null") : json_text(control::level_name(rule.levels->of(*actor))), theirs ? std::string("[]") : strings_json(selection(who)), pointer,
+                               person ? std::string("null") : json_text(control::level_name(rule.levels->of(*actor))), theirs ? std::string("[]") : strings_json(selection(who)),
+                               theirs ? std::string("\"\"") : json_text(selected_in(who)), pointer,
                                focus, held, waiting);
             comma = true;
         }

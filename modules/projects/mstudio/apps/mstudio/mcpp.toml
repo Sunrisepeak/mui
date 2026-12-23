@@ -53,6 +53,7 @@ meng.cli         = { path = "../../../meng/tools/cli" }
 "sunrisepeak.hanim.document" = { path = "../../../hanim/modules/document" }
 meng.audio       = { path = "../../../meng/kernel/audio" }
 meng.video       = { path = "../../../meng/kernel/video" }
+"meng.video.tool" = { path = "../../../meng/kernel/video/tool" }  # the subject `video`, with mstudio's source `work`
 # mstudio work: recorded work played again in a window without a screen (src/work), cut by the timeline, drawn, encoded.
 "meng.video.webm" = { path = "../../../meng/kernel/video/webm" }
 omui.host.headless = { path = "../../../omui/host/headless" }
@@ -68,7 +69,7 @@ mlibs.i18n       = { path = "../../../../content/i18n" }  # and the language its
 mlibs.xdef       = { path = "../../../../base/xdef" }
 # mstudio open: a project opened (its domains, plugins, layout) in the workbench's window, the application omui runs.
 mstudio.editors  = { path = "../../modules/editors" }
-mstudio.project  = { path = "../../modules/project", features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers"] }
+mstudio.project  = { path = "../../modules/project", features = ["worlds", "behaviors", "assets", "films", "vector", "parts", "designers", "works"] }
 mstudio.assets   = { path = "../../modules/assets" }  # mstudio pack: what a bundle takes from the project's assets
 # mstudio plugin new | check | dev: the plugin suite, and through it the core's template and host.
 mstudio.plugin.cts = { path = "../../modules/plugin/cts" }
@@ -101,3 +102,8 @@ mstudio.part    = { path = "../../modules/part" }
 omui.agent     = { path = "../../../omui/agent" }  # item 14: two agents over the window's endpoint
 omui.ui.manipulate = { path = "../../../omui/components/manipulate" }  # DS5: a stroke over the skeleton designer's brush
 omui.accessibility = { path = "../../../omui/accessibility" }  # ED10: the window as a screen reader reads it
+# acts_correct_test: the participants' layer over the workbench, and what lies under it drawn without it (D-437).
+omui.ui.base   = { path = "../../../omui/components/base" }
+mrender.frame  = { path = "../../../mrender/frame" }
+mrender.text   = { path = "../../../mrender/text" }
+mlibs.text.harfbuzz = { path = "../../../../content/text/harfbuzz" }

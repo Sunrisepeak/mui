@@ -18,8 +18,6 @@ namespace process = mlibs::devtools::run;
 
 namespace {
 
-fs::path path_of(std::string_view utf8) { return mcpplibs::os::fs::from_utf8(utf8); }
-
 // A package's own name within its repository: what follows the repository's name in it (omui.core → core,
 // sunrisepeak.hanim.visual → visual), else its last segment.
 std::string part_of(std::string_view package, std::string_view repository) {
@@ -55,7 +53,7 @@ std::expected<std::vector<Repository>, std::string> read(const fs::path& root) {
         Repository repository{.name = name};
         const auto identity = table.origin(name, std::format("{}.project.xdef.ts", name));
         if (!identity) return std::unexpected(std::format("{} has no identity", name));
-        const auto made = mlibs::xdef::snapshot(root / path_of(*identity), *registry);
+        const auto made = mlibs::xdef::snapshot(root / mcpplibs::os::fs::from_utf8(*identity), *registry);
         if (!made) return std::unexpected(std::format("{}: {}", *identity, made.error().text()));
         const auto document = mlibs::json::Document::parse(*made, *identity);
         if (!document) return std::unexpected(std::format("{}: not JSON", *identity));
@@ -120,7 +118,7 @@ int run(const fs::path& root, const Asked& asked) {
     const auto repositories = read(root);
     if (!repositories) return failed(repositories.error());
     const std::string text = written(*repositories, process::today());
-    std::ofstream(root / path_of(data_file), std::ios::binary) << text;
+    (void)mcpplibs::os::fs::write(root / mcpplibs::os::fs::from_utf8(data_file), text);
     std::println("wrote {} ({} repositories)", data_file, repositories->size());
 
     if (asked.pictures) {
@@ -138,7 +136,7 @@ int run(const fs::path& root, const Asked& asked) {
         namespace os_process = mcpplibs::os::process;
         os_process::spawn_options spawn;
         spawn.program = mcpplibs::os::fs::utf8(*player);
-        spawn.args = {"--manifest", mcpplibs::os::fs::utf8(root / path_of(design_directory))};
+        spawn.args = {"--manifest", mcpplibs::os::fs::utf8(root / mcpplibs::os::fs::from_utf8(design_directory))};
         spawn.env = {{"SDL_VIDEO_DRIVER", "offscreen"}};
         spawn.in = os_process::stdio::null;
         spawn.out = os_process::stdio::null;
@@ -165,12 +163,12 @@ int run(const fs::path& root, const Asked& asked) {
             return failed(std::format("{} did not come to the agent endpoint", app_id));
         }
         std::error_code error;
-        fs::create_directories(root / path_of(pictures_directory), error);
+        fs::create_directories(root / mcpplibs::os::fs::from_utf8(pictures_directory), error);
         for (const std::string_view board : {"architecture", "progress"}) {
             // The board shown by its switch (the group's value: whichever is shown now).
             const auto switched = agent({"act", std::string(app_id), "main/switch/board", "set_value", "--args", std::format(R"({{"value":"{}"}})", board)});
             const auto settled = agent({"wait", std::string(app_id), "--settled", "--timeout", "10"});
-            const std::string out = mcpplibs::os::fs::utf8(root / path_of(pictures_directory) / path_of(std::format("{}.svg", board)));
+            const std::string out = mcpplibs::os::fs::utf8(root / mcpplibs::os::fs::from_utf8(pictures_directory) / mcpplibs::os::fs::from_utf8(std::format("{}.svg", board)));
             const auto captured = agent({"capture", std::string(app_id), "--node", std::format("main/{}", board), "--format", "svg", "--out", out});
             if (!switched || !settled || !captured) {
                 stop();
@@ -212,7 +210,7 @@ int run(const fs::path& root, const Asked& asked) {
             if (relative == "design/mcpp.toml") {
                 // The application's metadata (its id, title, size, scripts: what a player reads), not this tree's build.
                 const std::string text = mcpplibs::os::fs::read(entry.path()).value_or("");
-                std::ofstream(to, std::ios::binary) << text.substr(0, text.find("\n[targets.")) << '\n';
+                (void)mcpplibs::os::fs::write(to, text.substr(0, text.find("\n[targets.")) + "\n");
                 continue;
             }
             fs::copy_file(entry.path(), to, fs::copy_options::overwrite_existing, error);

@@ -21,11 +21,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-std::string read(const fs::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), {}};
-}
-
 // A "/" path as the file system spells it: on Windows with `\` throughout, which a name in the long spelling (an
 // export's deepest files pass the 260 characters a name may otherwise have) takes and no other separator.
 fs::path path_of(std::string_view utf8) { return mcpplibs::os::fs::from_utf8(utf8).make_preferred(); }
@@ -155,7 +150,7 @@ std::vector<std::string> packages_of(const fs::path& tree) {
     for (const auto& manifest : manifests) {
         toml::table parsed;
         try {
-            parsed = toml::parse(read(manifest));
+            parsed = toml::parse(mcpplibs::os::fs::read(manifest).value_or(""));
         } catch (const toml::parse_error&) {
             continue;  // the build says what is wrong with it
         }
@@ -297,14 +292,14 @@ std::expected<void, std::string> write(const fs::path& root, const Plan& plan, c
             const bool written_there = here.starts_with("repository/") || here.contains("/repository/");
             if (here.ends_with(".md") && !written_there) {
                 std::string failure;
-                std::ofstream(to, std::ios::binary) << relinked(read(root / path_of(here)), here, there, plan.repository, table, [&](const std::string& name) {
+                (void)mcpplibs::os::fs::write(to, relinked(mcpplibs::os::fs::read(root / path_of(here)).value_or(""), here, there, plan.repository, table, [&](const std::string& name) {
                     if (!addresses.contains(name)) {
                         auto address = address_of(root, table, name, *files);
                         if (!address) failure = address.error();
                         addresses[name] = address.value_or("");
                     }
                     return addresses[name];
-                });
+                }));
                 if (!failure.empty()) return std::unexpected(failure);
                 continue;
             }
@@ -315,7 +310,7 @@ std::expected<void, std::string> write(const fs::path& root, const Plan& plan, c
         // A member's manifest: each dependency on a path of this tree rewritten for where both land.
         const std::string& own = member->second;
         std::string failure;
-        const auto rewritten = deps::rewrite(read(root / path_of(here)), [&](const std::string& name, const toml::node& node) -> std::optional<std::string> {
+        const auto rewritten = deps::rewrite(mcpplibs::os::fs::read(root / path_of(here)).value_or(""), [&](const std::string& name, const toml::node& node) -> std::optional<std::string> {
             const auto* spec = node.as_table();
             const auto written = spec && spec->get("path") ? spec->get("path")->value<std::string>() : std::nullopt;
             if (!written) return std::nullopt;
@@ -349,7 +344,7 @@ std::expected<void, std::string> write(const fs::path& root, const Plan& plan, c
             root_package = std::move(text);
             continue;
         }
-        std::ofstream(to, std::ios::binary) << text;
+        (void)mcpplibs::os::fs::write(to, text);
     }
     // The root manifest: the root package's when a member is the root, its members, the workspace's tables.
     std::string listed;
@@ -359,10 +354,10 @@ std::expected<void, std::string> write(const fs::path& root, const Plan& plan, c
                                ? std::format("# {}: a repository of the meng engine; its members below (design 2026-12-17 §4.3).\n", plan.repository)
                                : root_package + (root_package.ends_with('\n') ? "" : "\n");
     if (!listed.empty() || root_package.empty()) manifest += std::format("\n[workspace]\nmembers = [\n{}]\n", listed);
-    if (const auto tables = workspace_tables(read(root / "mcpp.toml")); !tables.empty()) manifest += "\n" + tables;
-    std::ofstream(out / "mcpp.toml", std::ios::binary) << manifest;
+    if (const auto tables = workspace_tables(mcpplibs::os::fs::read(root / "mcpp.toml").value_or("")); !tables.empty()) manifest += "\n" + tables;
+    (void)mcpplibs::os::fs::write(out / "mcpp.toml", manifest);
     // Its CI (§4.3): the lint on a push, its members' tests when asked; from mui's one template.
-    std::string workflow = read(root / "system" / "templates" / "repository.ci.yml");
+    std::string workflow = mcpplibs::os::fs::read(root / "system" / "templates" / "repository.ci.yml").value_or("");
     if (workflow.empty()) return std::unexpected("system/templates/repository.ci.yml is missing");
     std::string exclude, alone;
     for (const auto& full : packages_of(out)) {
@@ -373,7 +368,7 @@ std::expected<void, std::string> write(const fs::path& root, const Plan& plan, c
                                       {"{{tool}}", plan.repository + "-devtools"}, {"{{exclude}}", exclude}, {"{{alone}}", alone}})
         for (std::size_t at = workflow.find(name); at != std::string::npos; at = workflow.find(name, at + value.size())) workflow.replace(at, name.size(), value);
     fs::create_directories(out / ".github" / "workflows", error);
-    std::ofstream(out / ".github" / "workflows" / "ci.yml", std::ios::binary) << workflow;
+    (void)mcpplibs::os::fs::write(out / ".github" / "workflows" / "ci.yml", workflow);
     return {};
 }
 

@@ -8,11 +8,7 @@ import tomlplusplus;
 
 namespace mlibs::project {
 
-namespace {
-
-constexpr std::array build_trees{"target", ".git", ".mcpp", ".xlings", ".cache", "node_modules", ".venv", "__pycache__", ".omui"};
-
-std::optional<toml::table> parsed(const std::filesystem::path& file, std::string& problem) {
+std::optional<toml::table> read_toml(const std::filesystem::path& file, std::string& problem) {
     const auto text = mcpplibs::os::fs::read(file);
     if (!text) {
         problem = std::format("{}: cannot be read", mcpplibs::os::fs::utf8(file));
@@ -26,7 +22,10 @@ std::optional<toml::table> parsed(const std::filesystem::path& file, std::string
     }
 }
 
-std::string generic(const std::filesystem::path& path) { return mcpplibs::os::fs::generic_utf8(path); }
+namespace {
+
+constexpr std::array build_trees{"target",       ".git",  ".mcpp",       ".xlings", ".cache",
+                                 "node_modules", ".venv", "__pycache__", ".omui"};
 
 // Whether `dir` is another repository's: its own `.git`, or a path the root's `.gitmodules` lists — a submodule checked
 // out, or exported without its `.git` (a split tree, an archive), is kept by its own rules all the same.
@@ -35,7 +34,7 @@ bool another_repository(const std::filesystem::path& dir, const std::filesystem:
     if (dir == root) return false;
     if (std::filesystem::exists(dir / ".git", error)) return true;
     std::ifstream modules(root / ".gitmodules", std::ios::binary);
-    const std::string relative = generic(dir.lexically_relative(root));
+    const std::string relative = mcpplibs::os::fs::generic_utf8(dir.lexically_relative(root));
     for (std::string line; std::getline(modules, line);) {
         const auto equals = line.find('=');
         if (equals == std::string::npos) continue;
@@ -56,7 +55,7 @@ void keys_of(const toml::table& table, std::string prefix, const std::filesystem
         if (const auto* inner = value.as_table()) {
             if (const auto path = (*inner)["path"].value<std::string>()) {
                 package.dependencies.push_back(name);
-                package.path_dependencies.push_back(generic((from / mcpplibs::os::fs::from_utf8(*path)).lexically_normal().lexically_relative(root)));
+                package.path_dependencies.push_back(mcpplibs::os::fs::generic_utf8((from / mcpplibs::os::fs::from_utf8(*path)).lexically_normal().lexically_relative(root)));
             } else if ((*inner)["version"] || (*inner)["git"]) {
                 package.dependencies.push_back(name);
             } else {
@@ -101,7 +100,7 @@ void offered_by(const toml::table& manifest, const std::filesystem::path& dir, s
 }
 
 Package package_of(const toml::table& manifest, const std::filesystem::path& dir, const std::filesystem::path& root) {
-    Package package{.dir = dir, .relative = dir == root ? std::string() : generic(dir.lexically_relative(root)),
+    Package package{.dir = dir, .relative = dir == root ? std::string() : mcpplibs::os::fs::generic_utf8(dir.lexically_relative(root)),
                     .other_repository = another_repository(dir, root)};
     const auto space = manifest["package"]["namespace"].value<std::string>();
     const auto name = manifest["package"]["name"].value<std::string>().value_or("");
@@ -169,7 +168,7 @@ std::expected<Project, std::string> read(const std::filesystem::path& given) {
     Project project{.root = std::filesystem::absolute(given, error).lexically_normal()};
     if (project.root.filename().empty()) project.root = project.root.parent_path();  // "dir/" → "dir"
     std::string problem;
-    const auto root_manifest = parsed(project.root / "mcpp.toml", problem);
+    const auto root_manifest = read_toml(project.root / "mcpp.toml", problem);
     if (!root_manifest) return std::unexpected(problem.empty() ? std::string("no mcpp.toml") : problem);
     if ((*root_manifest)["package"]) project.packages.push_back(package_of(*root_manifest, project.root, project.root));
     if (const auto* list = root_manifest->at_path("workspace.members").as_array()) {
@@ -183,7 +182,7 @@ std::expected<Project, std::string> read(const std::filesystem::path& given) {
             }
             std::vector<std::string> children;
             for (const auto& child : std::filesystem::directory_iterator(project.root / mcpplibs::os::fs::from_utf8(pattern->substr(0, pattern->size() - 2)), error))
-                if (std::filesystem::exists(child.path() / "mcpp.toml", error)) children.push_back(generic(child.path().lexically_relative(project.root)));
+                if (std::filesystem::exists(child.path() / "mcpp.toml", error)) children.push_back(mcpplibs::os::fs::generic_utf8(child.path().lexically_relative(project.root)));
             std::ranges::sort(children);
             project.members.insert(project.members.end(), children.begin(), children.end());
         }
@@ -192,7 +191,7 @@ std::expected<Project, std::string> read(const std::filesystem::path& given) {
     }
     for (const auto& member : project.members) {
         const auto dir = project.root / mcpplibs::os::fs::from_utf8(member);
-        auto manifest = parsed(dir / "mcpp.toml", problem);
+        auto manifest = read_toml(dir / "mcpp.toml", problem);
         if (!manifest) {
             project.problems.push_back(problem);
             continue;
@@ -215,7 +214,7 @@ std::expected<Project, std::string> read(const std::filesystem::path& given) {
                 if (nested || made || leaf.starts_with('.') || std::ranges::contains(build_trees, leaf)) walker.disable_recursion_pending();
                 continue;
             }
-            package.files.push_back(generic(walker->path().lexically_relative(package.dir)));
+            package.files.push_back(mcpplibs::os::fs::generic_utf8(walker->path().lexically_relative(package.dir)));
         }
         std::ranges::sort(package.files);
     }
@@ -273,7 +272,8 @@ std::optional<std::filesystem::path> enclosing_workspace(const std::filesystem::
     for (auto above = dir.parent_path(); !above.empty(); above = above.parent_path()) {
         std::error_code error;
         if (std::filesystem::is_regular_file(above / "mcpp.toml", error))
-            if (const auto manifest = parsed(above / "mcpp.toml", problem); manifest && (*manifest)["workspace"]) {
+            if (const auto manifest = read_toml(above / "mcpp.toml", problem);
+                manifest && (*manifest)["workspace"]) {
                 const auto members = members_of(*manifest, above);
                 if (std::ranges::contains(members, dir)) return above;
             }
@@ -289,7 +289,8 @@ std::expected<std::vector<Contribution>, std::string> contributions(const std::f
     std::filesystem::path root = std::filesystem::absolute(given, error).lexically_normal();
     if (root.filename().empty()) root = root.parent_path();
     std::string problem;
-    if (!parsed(root / "mcpp.toml", problem)) return std::unexpected(problem.empty() ? std::string("no mcpp.toml") : problem);
+    if (!read_toml(root / "mcpp.toml", problem))
+        return std::unexpected(problem.empty() ? std::string("no mcpp.toml") : problem);
     // Breadth first from the project, then the workspace it is a member of: the nearest first, each package once.
     std::deque<std::filesystem::path> queue{root};
     if (const auto workspace = enclosing_workspace(root)) queue.push_back(*workspace);
@@ -299,7 +300,7 @@ std::expected<std::vector<Contribution>, std::string> contributions(const std::f
         const std::filesystem::path dir = queue.front();
         queue.pop_front();
         if (!seen.insert(dir).second) continue;
-        const auto manifest = parsed(dir / "mcpp.toml", problem);
+        const auto manifest = read_toml(dir / "mcpp.toml", problem);
         if (!manifest) continue;
         if ((*manifest)["package"]) offered_by(*manifest, dir, frontend, role, found);
         std::vector<std::filesystem::path> next = members_of(*manifest, dir);

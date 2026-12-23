@@ -1,7 +1,7 @@
 // Films with omui's sources (convergence plan RC3.3): films are meng.video's toolkit (the `video` command); the
-// frames of an omui view are omui's — a view document drawn on a headless host's clock, a step a frame — and so are
-// the kinds its data modules declare (omui.lang.ts); an animation document's are hanim's (animation.cpp). Composed
-// here, in the engine's tier, which knows them all (D-231):
+// source `view` is omui's — a view document drawn on a headless host's clock, a step a frame — and so are the kinds its
+// data modules declare (omui.lang.ts); the source `animation` is hanim's (animation.cpp). Registered here, in the
+// engine's tier, which knows them all (D-231), by name: a program adds its own beside them.
 // omui's command line does not build the video toolkit in; `omui design.film` runs `meng video render`.
 module meng.cli;
 
@@ -61,13 +61,14 @@ public:
         return {};
     }
 
+    // The frames before the one asked for are stepped and not drawn.
     std::expected<mlibs::image::View, std::string> frame(std::int64_t index) override {
-        if (index != next_) return std::unexpected(std::format("a view's frames come in order (frame {} after {})", index, next_ - 1));
-        headless_.step();
-        ++next_;
+        if (index + 1 < next_) return std::unexpected(std::format("a view's frames come in order (frame {} after {})", index, next_ - 1));
+        while (next_ <= index) headless_.step(), ++next_;
         const mrender::raster::Surface& s = headless_.pixels();
         return mlibs::image::View{reinterpret_cast<const std::uint8_t*>(s.row(0)), s.width(), s.height(), s.width() * 4, mlibs::image::Alpha::premultiplied};
     }
+    [[nodiscard]] bool forward_only() const noexcept override { return true; }
 
 private:
     Headless                     headless_;
@@ -86,16 +87,31 @@ std::vector<mlibs::ts::NamedModule> script_modules() {
     return out;
 }
 
+using vid::tool::Source;
+
+// The source `view`: a view document's file, drawn as long as the film says.
+Source view_source() {
+    const auto refused = [](const vid::Description& shot) -> std::optional<Source::Refused> {
+        if (vid::is_content(shot.source)) return Source::Refused{.message = "a view is a file: `intro.view.xdef.json`", .hint = {}, .with = {}};
+        return vid::tool::unread(shot.kind, shot.with);
+    };
+    return {.extent = [refused](const vid::Description& shot, const std::filesystem::path&) -> std::expected<Source::Extent, Source::Refused> {
+                if (const auto why = refused(shot)) return std::unexpected(*why);
+                return Source::Extent{};
+            },
+            .frames = [refused](const vid::Description& shot, const std::filesystem::path& base, std::int64_t) -> std::expected<std::unique_ptr<vid::FrameSource>, Source::Refused> {
+                if (const auto why = refused(shot)) return std::unexpected(*why);
+                auto frames = std::make_unique<ViewFrames>(shot);
+                if (auto loaded = frames->load(base / mcpplibs::os::fs::from_utf8(shot.source)); !loaded)
+                    return std::unexpected(Source::Refused{.message = loaded.error(), .hint = {}, .with = {}});
+                return frames;
+            }};
+}
+
 }  // namespace
 
 meng::video::tool::Sources video_sources() {
-    return {.view = [](const vid::Description& description, const std::filesystem::path& file) -> std::expected<std::unique_ptr<vid::FrameSource>, std::string> {
-                auto frames = std::make_unique<ViewFrames>(description);
-                if (auto loaded = frames->load(file); !loaded) return std::unexpected(loaded.error());
-                return frames;
-            },
-            .animation = animation_source(),
-            .modules = script_modules()};
+    return {.kinds = {{"animation", animation_source()}, {"view", view_source()}}, .modules = script_modules()};
 }
 
 std::unique_ptr<meng::agent::Subject> films() { return std::make_unique<meng::video::tool::Video>(video_sources()); }

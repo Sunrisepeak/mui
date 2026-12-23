@@ -24,6 +24,7 @@ public:
 
     void mounted();
     void prop_changed(SplitViewProp p);
+    void laid_out();
     void style(const Theme& theme, mlibs::layout::Style& s) const;
     void paint(PaintContext& ctx) const;
     void paint_over(PaintContext& ctx) const;
@@ -44,6 +45,7 @@ private:
     void apply();                      // its panes' shares of the room
     void change(double ratio);         // shown and said; not yet an action
     ActResult to(double ratio, bool exact = false);
+    [[nodiscard]] float room() const;  // what the handle takes between the panes: the theme's `split`
     [[nodiscard]] Rect handle() const; // between the panes, in its own coordinates
     [[nodiscard]] std::vector<NodeId> panes() const;
 

@@ -7,7 +7,7 @@ import meng.agent.control;
 
 // The catalog's prose, after its mark (mlibs.apart): what an agent asks for, not read as the program starts.
 namespace mstudio::catalog::carried {
-inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1354\0" "" R"words({"$format":"workbench@1","workbench":{…}}, as workbench.layout.get answers itan editor type, as workbench.editors lists themwhat it shows: a node's address or a documentthe area it goes beside (none: the first area of the main window)tab (with it), or a side to split onits id (none: one is made from the editor's)the area's idan editor typethe new window's id (none: window-<area>)its title (none: the editor and what it shows)the area it goes beside (none: the main window's first)whose: an actor as openas writes it (none: yours)an area's id ("": the canvas){"$format":"role@1","role":{name, doc, level, subjects, reviews}}the role's namean actor as openas writes it (`agent:helper`)a defined role's name ("": none)one agent's own, as openas writes an actor (none: every agent)as openas writes one: actor=effect[@operations][#places][|until=…][|runs=…][|answers=…]its number, as workbench.grants lists ita book in a file, as workbench.facts.export writes one (none: this workbench's)the head kept: {"count": 12, "hash": "<64 hex>"}, as export answers itwhere it goes (none: beside the book, facts.<count>.jsonl)a setting as workbench.settings.get names itworkbench.layout.get shows the areas and cards by id; an area or a card is addressed by its id wherever it is. Each change answers `undo`, the request that takes it back: send it as it is.)words";
+inline constexpr char words_block[] = "\0" "omui.apart\0" "data\0" "1792\0" "" R"words({"$format":"workbench@1","workbench":{…}}, as workbench.layout.get answers itan editor type, as workbench.editors lists themwhat it shows: a node's address or a documentthe designed subject that is in: `document`, `timeline`, `rig`, … (none: the first here that has it)the area it goes beside (none: the first area of the main window)tab (with it), or a side to split onits id (none: one is made from the editor's)the area's idan editor typethe designed subject that is in (none: the first here that has it)the new window's id (none: window-<area>)its title (none: the editor and what it shows)the area it goes beside (none: the main window's first)0 to 1, of the room of the two sides (neither less than 0.05)the area across the divider (none: the one after it in its split, else the one before)false: back among the others (none: the other of the two)the designed subject that is in (none: the first here that has it)whose: an actor as openas writes it (none: yours)an area's id ("": the canvas){"$format":"role@1","role":{name, doc, level, subjects, reviews}}the role's namean actor as openas writes it (`agent:helper`)a defined role's name ("": none)one agent's own, as openas writes an actor (none: every agent)as openas writes one: actor=effect[@operations][#places][|until=…][|runs=…][|answers=…]its number, as workbench.grants lists ita book in a file, as workbench.facts.export writes one (none: this workbench's)the head kept: {"count": 12, "hash": "<64 hex>"}, as export answers itwhere it goes (none: beside the book, facts.<count>.jsonl)a setting as workbench.settings.get names itworkbench.layout.get shows the areas and cards by id; an area or a card is addressed by its id wherever it is. Each change answers `undo`, the request that takes it back: send it as it is.)words";
 inline constexpr const char* words = words_block + 22;
 }  // namespace mstudio::catalog::carried
 
@@ -16,20 +16,22 @@ export namespace mstudio::catalog {
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_layout_set{{
     {"layout", "json", std::string_view{carried::words + 0, 79}, false},
 }};
-inline constexpr std::array<meng::agent::control::Parameter, 5> parameters_workbench_area_open{{
+inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_workbench_area_open{{
     {"editor", "string", std::string_view{carried::words + 79, 47}, false},
     {"of", "string", std::string_view{carried::words + 126, 45}, true},
-    {"beside", "string", std::string_view{carried::words + 171, 65}, true},
-    {"side", "string", std::string_view{carried::words + 236, 36}, true, "tab left right top bottom"},
-    {"id", "string", std::string_view{carried::words + 272, 44}, true},
+    {"subject", "string", std::string_view{carried::words + 171, 102}, true},
+    {"beside", "string", std::string_view{carried::words + 273, 65}, true},
+    {"side", "string", std::string_view{carried::words + 338, 36}, true, "tab left right top bottom"},
+    {"id", "string", std::string_view{carried::words + 374, 44}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_area_close{{
-    {"area", "string", std::string_view{carried::words + 316, 13}, false},
+    {"area", "string", std::string_view{carried::words + 418, 13}, false},
 }};
-inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_switch{{
+inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_workbench_area_switch{{
     {"area", "string", "", false},
-    {"editor", "string", std::string_view{carried::words + 329, 14}, false},
+    {"editor", "string", std::string_view{carried::words + 431, 14}, false},
     {"of", "string", "", true},
+    {"subject", "string", std::string_view{carried::words + 445, 66}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_move{{
     {"area", "string", "", false},
@@ -38,24 +40,34 @@ inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workb
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_detach{{
     {"area", "string", "", false},
-    {"window", "string", std::string_view{carried::words + 343, 41}, true},
-    {"title", "string", std::string_view{carried::words + 384, 46}, true},
+    {"window", "string", std::string_view{carried::words + 511, 41}, true},
+    {"title", "string", std::string_view{carried::words + 552, 46}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_dock{{
     {"area", "string", "", false},
-    {"beside", "string", std::string_view{carried::words + 430, 55}, true},
+    {"beside", "string", std::string_view{carried::words + 598, 55}, true},
     {"side", "string", "", true, "tab left right top bottom"},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_area_show{{
     {"area", "string", "", false},
 }};
+inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_area_resize{{
+    {"area", "string", "", false},
+    {"share", "number", std::string_view{carried::words + 653, 61}, false},
+    {"beside", "string", std::string_view{carried::words + 714, 86}, true},
+}};
+inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_area_maximize{{
+    {"area", "string", "", false},
+    {"on", "bool", std::string_view{carried::words + 800, 57}, true},
+}};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_area_state{{
     {"area", "string", "", false},
     {"state", "json", "", false},
 }};
-inline constexpr std::array<meng::agent::control::Parameter, 7> parameters_workbench_canvas_place{{
+inline constexpr std::array<meng::agent::control::Parameter, 8> parameters_workbench_canvas_place{{
     {"editor", "string", "", false},
     {"of", "string", "", true},
+    {"subject", "string", std::string_view{carried::words + 857, 66}, true},
     {"x", "number", "", true},
     {"y", "number", "", true},
     {"w", "number", "", true},
@@ -88,40 +100,40 @@ inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workb
     {"y", "number", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_view_get{{
-    {"participant", "string", std::string_view{carried::words + 485, 49}, true},
+    {"participant", "string", std::string_view{carried::words + 923, 49}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_workbench_view_set{{
-    {"area", "string", std::string_view{carried::words + 534, 29}, true},
+    {"area", "string", std::string_view{carried::words + 972, 29}, true},
     {"x", "number", "", true},
     {"y", "number", "", true},
     {"zoom", "number", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_role_define{{
-    {"role", "json", std::string_view{carried::words + 563, 65}, false},
+    {"role", "json", std::string_view{carried::words + 1001, 65}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_role_remove{{
-    {"name", "string", std::string_view{carried::words + 628, 15}, false},
+    {"name", "string", std::string_view{carried::words + 1066, 15}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_role_set{{
-    {"participant", "string", std::string_view{carried::words + 643, 45}, false},
-    {"role", "string", std::string_view{carried::words + 688, 32}, false},
+    {"participant", "string", std::string_view{carried::words + 1081, 45}, false},
+    {"role", "string", std::string_view{carried::words + 1126, 32}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_policy_set{{
     {"level", "string", "", false, "observe propose edit open"},
-    {"agent", "string", std::string_view{carried::words + 720, 62}, true},
+    {"agent", "string", std::string_view{carried::words + 1158, 62}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_grant{{
-    {"grant", "string", std::string_view{carried::words + 782, 93}, false},
+    {"grant", "string", std::string_view{carried::words + 1220, 93}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_revoke{{
-    {"grant", "integer", std::string_view{carried::words + 875, 40}, false},
+    {"grant", "integer", std::string_view{carried::words + 1313, 40}, false},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_facts_verify{{
-    {"file", "path", std::string_view{carried::words + 915, 79}, true},
-    {"head", "json", std::string_view{carried::words + 994, 70}, true},
+    {"file", "path", std::string_view{carried::words + 1353, 79}, true},
+    {"head", "json", std::string_view{carried::words + 1432, 70}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_facts_export{{
-    {"file", "path", std::string_view{carried::words + 1064, 58}, true},
+    {"file", "path", std::string_view{carried::words + 1502, 58}, true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_plugin_describe{{
     {"name", "string", "", false},
@@ -139,7 +151,7 @@ inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workb
     {"name", "string", "", true},
 }};
 inline constexpr std::array<meng::agent::control::Parameter, 2> parameters_workbench_settings_set{{
-    {"name", "string", std::string_view{carried::words + 1122, 44}, false},
+    {"name", "string", std::string_view{carried::words + 1560, 44}, false},
     {"value", "json", "", false},
 }};
 inline constexpr std::array<std::string_view, 1> examples_workbench_layout_get{{
@@ -168,6 +180,12 @@ inline constexpr std::array<std::string_view, 1> examples_workbench_area_dock{{
 }};
 inline constexpr std::array<std::string_view, 1> examples_workbench_area_show{{
     "{\"op\":\"workbench.area.show\",\"area\":\"source\"}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_workbench_area_resize{{
+    "{\"op\":\"workbench.area.resize\",\"area\":\"outline\",\"beside\":\"preview\",\"share\":0.25}",
+}};
+inline constexpr std::array<std::string_view, 1> examples_workbench_area_maximize{{
+    "{\"op\":\"workbench.area.maximize\",\"area\":\"preview\"}",
 }};
 inline constexpr std::array<std::string_view, 1> examples_workbench_area_state{{
     "{\"op\":\"workbench.area.state\",\"area\":\"preview\",\"state\":{\"time\":0.5}}",
@@ -249,7 +267,7 @@ inline constexpr std::array<std::string_view, 2> examples_workbench_settings_set
 }};
 
 // Meng Studio's workbench: its layout (windows of areas, each an editor of a type, and the canvas with its cards), each participant's view, the plugins and the settings. Every editor is a plugin; every change of the workbench is one of these operations, made by a person's gesture or an agent's request alike, and answers with `undo`: the request that takes it back.
-inline constexpr std::array<meng::agent::control::CatalogEntry, 43> catalog{{
+inline constexpr std::array<meng::agent::control::CatalogEntry, 45> catalog{{
     {{"workbench.layout.get", openas::Effect::read, false}, "The layout as it is: windows of splits, tab groups and areas (each an editor of a type, what it shows and its state), the home, the canvas's cards and view", {}, "json", meng::agent::control::Cost::instant, "", false, false, false, examples_workbench_layout_get},
     {{"workbench.layout.set", openas::Effect::reversible, false}, "Put a whole layout in place (its snapshot, `workbench@1`), each editor a type known here", parameters_workbench_layout_set, "json", meng::agent::control::Cost::frame, "the answer's `undo`: workbench.layout.set with the layout before", false, false, false, examples_workbench_layout_set},
     {{"workbench.layout.reset", openas::Effect::reversible, false}, "The project's layout again, without what was laid over it", {}, "json", meng::agent::control::Cost::frame, "the answer's `undo`", false, false, false, {}},
@@ -260,6 +278,8 @@ inline constexpr std::array<meng::agent::control::CatalogEntry, 43> catalog{{
     {{"workbench.area.detach", openas::Effect::reversible, false}, "An area in a window of its own (the host opens one beside the main window), keeping its id, editor, what it shows and its state", parameters_workbench_area_detach, "json", meng::agent::control::Cost::frame, "the answer's `undo`", false, false, false, examples_workbench_area_detach},
     {{"workbench.area.dock", openas::Effect::reversible, false}, "An area of a window of its own put back in the main window beside another (its window closes when it held only it), keeping its id and state", parameters_workbench_area_dock, "json", meng::agent::control::Cost::frame, "the answer's `undo`", false, false, false, examples_workbench_area_dock},
     {{"workbench.area.show", openas::Effect::reversible, false}, "Bring an area to the front of its tab group", parameters_workbench_area_show, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_area_show},
+    {{"workbench.area.resize", openas::Effect::reversible, false}, "Move the divider between two areas beside each other: `area`'s side takes `share` of the room the two have together, the others as large as they were", parameters_workbench_area_resize, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_area_resize},
+    {{"workbench.area.maximize", openas::Effect::reversible, false}, "An area over the whole of its window for now, the others kept as they are; asked again, back among them", parameters_workbench_area_maximize, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_area_maximize},
     {{"workbench.area.state", openas::Effect::reversible, false}, "Set an area's editor state (what it keeps: a scroll, a time, an expanded node)", parameters_workbench_area_state, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_area_state},
     {{"workbench.canvas.place", openas::Effect::reversible, false}, "Place a card on the canvas: an editor of a type showing something, where and how large", parameters_workbench_canvas_place, "json", meng::agent::control::Cost::frame, "workbench.canvas.remove of the answer's `card`", false, false, false, examples_workbench_canvas_place},
     {{"workbench.canvas.move", openas::Effect::reversible, false}, "Move or resize a card", parameters_workbench_canvas_move, "json", meng::agent::control::Cost::instant, "the answer's `undo`", false, false, false, examples_workbench_canvas_move},
@@ -301,7 +321,7 @@ inline constexpr std::array<std::string_view, 3> steps_lay_out_the_workbench{{
     "{\"op\":\"workbench.area.open\",\"editor\":\"properties\",\"side\":\"right\"}",
 }};
 inline constexpr std::array<meng::agent::control::Task, 1> guide_tasks{{
-    {"lay-out-the-workbench", "See the layout, open a properties editor beside the preview, and take it back", steps_lay_out_the_workbench, std::string_view{carried::words + 1166, 188}},
+    {"lay-out-the-workbench", "See the layout, open a properties editor beside the preview, and take it back", steps_lay_out_the_workbench, std::string_view{carried::words + 1604, 188}},
 }};
 inline constexpr meng::agent::control::Guide guide{"Meng Studio's workbench: its layout (windows of areas, each an editor of a type, and the canvas with its cards), each participant's view, the plugins and the settings. Every editor is a plugin; every change of the workbench is one of these operations, made by a person's gesture or an agent's request alike, and answers with `undo`: the request that takes it back.", guide_tasks};
 }  // namespace mstudio::catalog
@@ -309,7 +329,7 @@ inline constexpr meng::agent::control::Guide guide{"Meng Studio's workbench: its
 // The listing (workbench.ops.json), as written beside this file, after its mark (mlibs.apart: data a page
 // carries apart until it is first read — a reader asks for it through mlibs::apart::present).
 namespace mstudio::catalog::carried {
-inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "25883\0" "" R"listing({
+inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "27715\0" "" R"listing({
   "kind": "omui.ops",
   "version": 2,
   "product": "workbench",
@@ -325,13 +345,13 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "25883\0" "" R"li
      "inputSchema": {"type": "object", "properties": {}, "required": []}},
     {"name": "workbench.area.open", "description": "Open an editor in an area: as a tab beside an area, or split beside it on one side", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "workbench.area.close of the answer's `area`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.area.open","editor":"properties","of":"bounce/objects/ball","side":"right"}],
-     "inputSchema": {"type": "object", "properties": {"editor": {"type": "string", "description": "an editor type, as workbench.editors lists them"}, "of": {"type": "string", "description": "what it shows: a node's address or a document"}, "beside": {"type": "string", "description": "the area it goes beside (none: the first area of the main window)"}, "side": {"type": "string", "enum": ["tab", "left", "right", "top", "bottom"], "description": "tab (with it), or a side to split on"}, "id": {"type": "string", "description": "its id (none: one is made from the editor's)"}}, "required": ["editor"]}},
+     "inputSchema": {"type": "object", "properties": {"editor": {"type": "string", "description": "an editor type, as workbench.editors lists them"}, "of": {"type": "string", "description": "what it shows: a node's address or a document"}, "subject": {"type": "string", "description": "the designed subject that is in: `document`, `timeline`, `rig`, … (none: the first here that has it)"}, "beside": {"type": "string", "description": "the area it goes beside (none: the first area of the main window)"}, "side": {"type": "string", "enum": ["tab", "left", "right", "top", "bottom"], "description": "tab (with it), or a side to split on"}, "id": {"type": "string", "description": "its id (none: one is made from the editor's)"}}, "required": ["editor"]}},
     {"name": "workbench.area.close", "description": "Close an area; a split or a tab group left with one takes its place", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.area.close","area":"properties"}],
      "inputSchema": {"type": "object", "properties": {"area": {"type": "string", "description": "the area's id"}}, "required": ["area"]}},
     {"name": "workbench.area.switch", "description": "Make an area another type of editor, keeping where it is (Blender's editor switch)", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.area.switch","area":"preview","editor":"timeline"}],
-     "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}, "editor": {"type": "string", "description": "an editor type"}, "of": {"type": "string"}}, "required": ["area", "editor"]}},
+     "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}, "editor": {"type": "string", "description": "an editor type"}, "of": {"type": "string"}, "subject": {"type": "string", "description": "the designed subject that is in (none: the first here that has it)"}}, "required": ["area", "editor"]}},
     {"name": "workbench.area.move", "description": "Move an area beside another: as a tab with it, or split on a side", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.area.move","area":"properties","beside":"outline","side":"bottom"}],
      "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}, "beside": {"type": "string"}, "side": {"type": "string", "enum": ["tab", "left", "right", "top", "bottom"]}}, "required": ["area", "beside"]}},
@@ -344,12 +364,18 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "25883\0" "" R"li
     {"name": "workbench.area.show", "description": "Bring an area to the front of its tab group", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.area.show","area":"source"}],
      "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}}, "required": ["area"]}},
+    {"name": "workbench.area.resize", "description": "Move the divider between two areas beside each other: `area`'s side takes `share` of the room the two have together, the others as large as they were", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"workbench.area.resize","area":"outline","beside":"preview","share":0.25}],
+     "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}, "share": {"type": "number", "description": "0 to 1, of the room of the two sides (neither less than 0.05)"}, "beside": {"type": "string", "description": "the area across the divider (none: the one after it in its split, else the one before)"}}, "required": ["area", "share"]}},
+    {"name": "workbench.area.maximize", "description": "An area over the whole of its window for now, the others kept as they are; asked again, back among them", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
+     "examples": [{"op":"workbench.area.maximize","area":"preview"}],
+     "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}, "on": {"type": "boolean", "description": "false: back among the others (none: the other of the two)"}}, "required": ["area"]}},
     {"name": "workbench.area.state", "description": "Set an area's editor state (what it keeps: a scroll, a time, an expanded node)", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.area.state","area":"preview","state":{"time":0.5}}],
      "inputSchema": {"type": "object", "properties": {"area": {"type": "string"}, "state": {}}, "required": ["area", "state"]}},
     {"name": "workbench.canvas.place", "description": "Place a card on the canvas: an editor of a type showing something, where and how large", "effect": "reversible", "person": false, "delegated": false, "cost": "frame", "undo": "workbench.canvas.remove of the answer's `card`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.canvas.place","editor":"preview","of":"bounce","x":0,"y":0,"w":480,"h":320}],
-     "inputSchema": {"type": "object", "properties": {"editor": {"type": "string"}, "of": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"}, "w": {"type": "number"}, "h": {"type": "number"}, "id": {"type": "string"}}, "required": ["editor"]}},
+     "inputSchema": {"type": "object", "properties": {"editor": {"type": "string"}, "of": {"type": "string"}, "subject": {"type": "string", "description": "the designed subject that is in (none: the first here that has it)"}, "x": {"type": "number"}, "y": {"type": "number"}, "w": {"type": "number"}, "h": {"type": "number"}, "id": {"type": "string"}}, "required": ["editor"]}},
     {"name": "workbench.canvas.move", "description": "Move or resize a card", "effect": "reversible", "person": false, "delegated": false, "cost": "instant", "undo": "the answer's `undo`", "undoable": false, "cancellable": false, "result": "json",
      "examples": [{"op":"workbench.canvas.move","card":"bounce-card","x":600}],
      "inputSchema": {"type": "object", "properties": {"card": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"}, "w": {"type": "number"}, "h": {"type": "number"}}, "required": ["card"]}},
@@ -449,5 +475,5 @@ inline constexpr char listing[] = "\0" "omui.apart\0" "data\0" "25883\0" "" R"li
 }  // namespace mstudio::catalog::carried
 
 export namespace mstudio::catalog {
-inline constexpr std::string_view listing{carried::listing + 23, 25883};
+inline constexpr std::string_view listing{carried::listing + 23, 27715};
 }  // namespace mstudio::catalog

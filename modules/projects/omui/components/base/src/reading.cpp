@@ -58,6 +58,16 @@ std::vector<std::vector<std::string>> Kbd::chords(std::string_view keys, bool co
     return out;
 }
 
+std::string Kbd::written(std::string_view keys) {
+    const bool command = command_is_meta();
+    std::string out;
+    for (const std::vector<std::string>& chord : chords(keys, command)) {
+        if (!out.empty()) out += ' ';
+        for (std::size_t index = 0; index < chord.size(); ++index) out += (index > 0 && !command ? "+" : "") + chord[index];
+    }
+    return out;
+}
+
 std::string Kbd::spoken(std::string_view keys, bool command) {
     std::string out;
     for (const std::string_view chord : split(keys, ' ')) {
@@ -225,15 +235,6 @@ constexpr float icon_alone = 24;  // an icon with no text and no size of its own
 constexpr float icon_gap = 6;     // between an icon and its text
 }  // namespace
 
-const mrender::Path* Link::icon() const {
-    if (props.icon.empty()) return nullptr;
-    if (icon_of_ != props.icon) {
-        icon_of_ = props.icon;
-        icon_ = parts::shape_of(props.icon);
-    }
-    return icon_ ? &*icon_ : nullptr;
-}
-
 float Link::icon_side(float line, Size box) const noexcept {
     if (props.icon.empty()) return 0;
     return props.text.empty() ? std::min(box.width, box.height) : line;
@@ -262,11 +263,9 @@ void Link::paint(PaintContext& ctx) const {
     const Size text = alone ? Size{} : label_.measure(ctx.services, ink);
     // Its icon: the text's line high before it, or the whole box where it is alone (the 24-unit square fitted, centred).
     const float side = icon_side(std::ceil(text.height), ctx.size);
-    if (const mrender::Path* drawn = icon(); drawn && side > 0) {
+    if (side > 0 && icon_.set(ctx.theme, props.icon)) {
         const Rect square = alone ? Rect{0, 0, ctx.size.width, ctx.size.height} : Rect{0, 0, side, side};
-        ctx.part({.role = "icon", .allocation = square}, [&] {
-            ctx.list.fill_path(drawn->transformed(parts::fitted({0, 0, 24, 24}, square)), mrender::FillRule::nonzero, mrender::Paint::solid(ink));
-        });
+        ctx.part({.role = "icon", .allocation = square}, [&] { icon_.paint(ctx, square, ink); });
     }
     if (alone) {
         if (ctx.state.focused && ctx.state.focus_visible) parts::focus_ring(ctx, {-2, -2, ctx.size.width + 4, ctx.size.height + 4}, CornerRadii::all(6));

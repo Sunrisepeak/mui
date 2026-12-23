@@ -59,13 +59,16 @@ struct DesignNode {
     std::size_t children = 0;  // how many nodes are directly inside it
 };
 
-// A kind of node, and the requests of the catalog that change the structure with it: each a request with places to
-// fill — `{"$parent":{}}`, `{"$address":{}}`, `{"$index":{}}`. Empty: not done so.
+// A kind of node, and the requests of the catalog that change the structure where one is: each a request with places to
+// fill — `{"$parent":{}}`, `{"$address":{}}`, `{"$index":{}}`. Empty: not done so. The subject's own top is the kind ""
+// (its address ""). An index is a place among the nodes inside the parent, as they are before the change: 0 before the
+// first, their count after the last. What was done is told as the node it was done to (`Answer::changed`: "insert" with the
+// address of the new one, "remove", "move" with where it is now).
 struct NodeKind {
     std::string kind, summary;
-    std::string insert;  // a new one inside `$parent` at `$index`
-    std::string remove;  // `$address` taken out
-    std::string move;    // `$address` into `$parent` at `$index`
+    std::string insert;  // a new one put inside a node of this kind (`$parent`) at `$index`
+    std::string remove;  // a node of this kind (`$address`) taken out
+    std::string move;    // a node of this kind (`$address`) put into `$parent` at `$index`
 };
 
 // What a property's value is: how an editor shows it and what it accepts.
@@ -109,13 +112,16 @@ struct DesignProperty {
 
 // When a timed node runs, and the requests that change that by hand, `{"$value":{}}` where the seconds go (empty: not so):
 // `write` sets its length, as its end is dragged; `starts` its start, the end staying where it is, as its beginning is;
-// `moves` its start, the length staying, as the whole is.
+// `moves` its start, the length staying, as the whole is — with `{"$row":{}}` in it, to the row at that address as well,
+// one of the same kind; `stretches` its length with all it holds faster or slower; `splits` cuts it in two at a moment
+// of the whole's time; `removes` takes it out, `closes` takes it out and moves what comes after on its row into the gap.
 struct TimeSpan {
     std::string address, label;
     double start = 0, end = 0;  // seconds
     std::string write;
     std::string starts{}, moves{};
     std::string row{};  // the address of the row it is on ("": one of its own)
+    std::string stretches{}, splits{}, removes{}, closes{};
 };
 // A moment with a name: of the whole, or of the node at `address`, on that row.
 struct TimeMarker {
@@ -280,11 +286,12 @@ public:
 [[nodiscard]] std::string_view change_name(DesignChange::Kind kind) noexcept;
 
 // A request with a value put in its place: each `{"$value":{}}` in `request` replaced by `value` (JSON text), each
-// `{"$parent":{}}`, `{"$address":{}}` and `{"$index":{}}` by those given. What an editor sends after an edit. Error:
+// `{"$parent":{}}`, `{"$address":{}}`, `{"$index":{}}` and `{"$row":{}}` by those given. What an editor sends after an edit. Error:
 // the request is not a JSON object.
 struct Filled {
     std::string value, parent, address;
     std::optional<std::int64_t> index;
+    std::string row{};  // the address of the row a `moves` goes to
 };
 [[nodiscard]] std::expected<std::string, std::string> fill(std::string_view request, const Filled& with);
 // The operation a written request names (its "op"): what a client checks is in the subject's catalog.

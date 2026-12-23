@@ -12,6 +12,7 @@
 module mlibs.devtools.lint;
 
 import std;
+import mcpplibs.os;
 import :tree;
 
 namespace mlibs::devtools::lint {
@@ -78,7 +79,7 @@ std::vector<Problem> check_shape(const Workspace& workspace) {
             const auto file = [&](std::string_view name) { return workspace.here(data->name, name).value_or(std::string(name)); };
             // readme
             const std::string readme = file("README.md");
-            const auto text = read_text(workspace.root / path_of(readme));
+            const auto text = mcpplibs::os::fs::read(workspace.root / mcpplibs::os::fs::from_utf8(readme));
             if (!text) {
                 add("readme", readme, std::format("{} has no README.md at its root", data->name));
             } else {
@@ -90,7 +91,7 @@ std::vector<Problem> check_shape(const Workspace& workspace) {
             }
             for (const auto& [name, most] : {std::pair<std::string_view, std::size_t>{"README.zh.md", 100}, {"AGENTS.md", 60}, {"STATUS.md", 200}}) {
                 const std::string at = file(name);
-                const auto document = read_text(workspace.root / path_of(at));
+                const auto document = mcpplibs::os::fs::read(workspace.root / mcpplibs::os::fs::from_utf8(at));
                 if (!document) add("readme", at, std::format("{} has no {} at its root", data->name, name));
                 else if (const auto count = lines_in(*document); count > most) add("readme", at, std::format("{} lines: at most {}", count, most));
             }
@@ -99,12 +100,12 @@ std::vector<Problem> check_shape(const Workspace& workspace) {
             for (const auto* name : root_files)
                 if (!fs::exists(workspace.root / name, error)) add("root-shape", name, std::format("{} has no {} at its root (design 2026-12-17 §4.3)", data->name, name));
             const bool one_package = [&] {
-                const auto manifest = read_text(workspace.root / "mcpp.toml");
+                const auto manifest = mcpplibs::os::fs::read(workspace.root / "mcpp.toml");
                 return manifest && (manifest->starts_with("[package]") || manifest->contains("\n[package]"));
             }();
             for (const auto& entry : fs::directory_iterator(workspace.root, error)) {
                 if (!entry.is_directory(error)) continue;
-                const std::string name = utf8_of(entry.path().filename());
+                const std::string name = mcpplibs::os::fs::generic_utf8(entry.path().filename());
                 if (name.starts_with('.') && name != ".github") continue;  // tools' state (.git, .mcpp, .xlings)
                 if (std::ranges::contains(root_directories, std::string_view(name)) || skipped_directory(entry.path()) || one_package) continue;
                 add("root-shape", name, std::format("a directory at the root that a repository does not hold (modules, apps, tools, examples, templates, tests, docs, "
@@ -124,11 +125,11 @@ std::vector<Problem> check_shape(const Workspace& workspace) {
         if (const Place at = workspace.place(file);
             at.repository && std::ranges::any_of(at.repository->scripts, [&](const auto& kept) { return glob_match(kept.pattern, at.path); }))
             continue;
-        const auto text = read_text(workspace.root / path_of(file));
+        const auto text = mcpplibs::os::fs::read(workspace.root / mcpplibs::os::fs::from_utf8(file));
         if (!text) continue;
-        const fs::path directory = path_of(file).parent_path();
+        const fs::path directory = mcpplibs::os::fs::from_utf8(file).parent_path();
         for (const auto& [line, target] : relative_links(*text)) {
-            const fs::path resolved = (workspace.root / directory / path_of(target)).lexically_normal();
+            const fs::path resolved = (workspace.root / directory / mcpplibs::os::fs::from_utf8(target)).lexically_normal();
             if (!fs::exists(resolved, error)) add("links", std::format("{}:{}", file, line), std::format("`{}` is not there", target));
         }
     }

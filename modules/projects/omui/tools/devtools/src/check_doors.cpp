@@ -84,16 +84,8 @@ int doors(const fs::path& root, const fs::path& directory, std::string_view path
     const auto omui = program(root, given_omui, "omui.cli", "omui");
     if (!omui) return failed(omui.error());
 
-    auto server = cdp::Server::start([directory](const cdp::Arrived& request) -> cdp::Reply {
-        std::string name = mlibs::http::decoded(request.path).substr(request.path.starts_with("/") ? 1 : 0);
-        if (name.empty() || name.ends_with('/')) name += "index.html";
-        if (name.contains("..")) return {.status = 400, .body = "", .type = ""};
-        const auto bytes = mcpplibs::os::fs::read(directory / mcpplibs::os::fs::from_utf8(name));
-        if (!bytes) return {.status = 404, .body = "", .type = ""};
-        const std::size_t dot = name.rfind('.');
-        const std::string_view type = mlibs::http::media_type(dot == std::string::npos ? std::string_view{} : std::string_view(name).substr(dot));
-        return {.status = 200, .body = mlibs::delivery::gzip(*bytes, 6), .type = std::string(type), .headers = {{"Content-Encoding", "gzip"}, {"Cache-Control", "no-store"}}};
-    });
+    auto server = cdp::Server::start(
+        [directory](const cdp::Arrived& request) { return cdp::current_file(directory, request); });
     if (!server) return failed(server.error());
     auto launched = cdp::Browser::launch(*chrome, {});
     if (!launched) return failed(launched.error());
@@ -126,15 +118,6 @@ int doors(const fs::path& root, const fs::path& directory, std::string_view path
         if (!done) return Said{-1, json(), done.error().message()};
         return records_of(done->timed_out ? -1 : done->status.shell_code(), done->out, done->err);
     };
-    const auto wait = [&](std::string_view ready, int tenths, std::string_view what) -> std::optional<std::string> {
-        for (int attempt = 0; attempt < tenths; ++attempt) {
-            const auto held = page.value(ready);
-            if (!held) return held.error();
-            if (truthy(*held)) return std::nullopt;
-            page.pump(std::chrono::milliseconds(100));
-        }
-        return std::format("{} did not come", what);
-    };
     json steps = json::array();
     bool all = true;
     const auto step = [&](bool held, std::string_view door, std::string_view what, std::string_view detail = {}) {
@@ -152,10 +135,14 @@ int doors(const fs::path& root, const fs::path& directory, std::string_view path
     if (address.ends_with('/')) address.pop_back();
     if (const auto set = page.call("Page.addScriptToEvaluateOnNewDocument", {{"source", std::string(model_context)}}); !set) return stopped(set.error());
     if (const auto gone = page.call("Page.navigate", {{"url", address + route}}); !gone) return stopped(gone.error());
-    if (const auto late = wait("document.readyState === 'complete'", 300, "the page's document")) return stopped(*late);
+    if (const auto late =
+            page.wait_for("document.readyState === 'complete'", 300, "the page's document"))
+        return stopped(*late);
     // A page that waits for its reader to operate something is told to take its program now.
     if (const auto taken = page.value("(window.omuiLoad && typeof window.omuiLoad.start === 'function' && (window.omuiLoad.start(), true)) || false"); !taken) return stopped(taken.error());
-    if (const auto late = wait("window.omuiHasPresented === true && !!window.omui", 900, "the program's first frame")) return stopped(*late);
+    if (const auto late = page.wait_for("window.omuiHasPresented === true && !!window.omui", 900,
+                                        "the program's first frame"))
+        return stopped(*late);
     std::cout << std::format("a site's four doors ({}): {}{}\n", page.version(), site, route);
 
     // 1. Fetching: the site's own files, as its host sends them.
@@ -184,7 +171,10 @@ int doors(const fs::path& root, const fs::path& directory, std::string_view path
          std::format("oweb site.search `{}`: {} section(s)", query, at(found.data, "found").is_array() ? at(found.data, "found").size() : 0), found.all);
 
     // 3. The page's tools: each operation of the page's subject offered as the listing says it.
-    const auto offered_late = wait("!!window.__omuiDoors && window.__omuiDoors.tools.some((t) => t.name === 'site_search')", 150, "the site's tools");
+    const auto offered_late =
+        page.wait_for("!!window.__omuiDoors && window.__omuiDoors.tools.some((t) => t.name === "
+                      "'site_search')",
+                      150, "the site's tools");
     const auto tools = page.value(std::format(R"js((async () => {{
       const tools = window.__omuiDoors.tools;
       const call = async (name, input) => {{
@@ -269,7 +259,7 @@ int doors(const fs::path& root, const fs::path& directory, std::string_view path
     ended();
     const json report = {{"$format", "doors-report@1"}, {"site", site}, {"path", route}, {"browser", version}, {"query", query}, {"steps", steps}, {"ok", all}};
     fs::create_directories(root / "target", error);
-    std::ofstream(root / "target/doors.report.xdef.json", std::ios::binary) << cdp::pretty(report, 2) << '\n';
+    (void)mcpplibs::os::fs::write(root / "target/doors.report.xdef.json", cdp::pretty(report, 2) + "\n");
     if (!all) return failed("a door of the site answered otherwise than the others (target/doors.report.xdef.json)");
     return 0;
 }

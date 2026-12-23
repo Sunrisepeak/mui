@@ -301,14 +301,14 @@ static UTest cases{"ui.base.agent_presence", [] {
         const auto pressed = [](bool shown) {
             auto h = std::make_unique<Headless>(HeadlessOptions{.size = {360, 140}, .fonts = &fonts()});
             if (shown) h->mount(agent_presence_slot, agent_presence({.id = "presence"}));
-            h->mount("main", column({.id = "page", .align = "end", .justify = "end", .background = "surface"}, {button({.id = "stop", .text = "Stop agents", .width = 110})}));
+            h->mount("main", column({.id = "page", .justify = "end", .align = "end", .background = "surface"}, {button({.id = "stop", .text = "Stop agents", .width = 110})}));
             h->settle();
-            expect(act(*h, "main/page/stop", "activate") == 0);
-            (void)h->step(milliseconds(900));
+            expect(act(*h, "main/stop", "activate") == 0);
+            h->settle(seconds(1));
             return h;
         };
         const auto alone = pressed(false), marked = pressed(true);
-        const Rect button = marked->runtime().bounds(marked->runtime().find("main/page/stop"));
+        const Rect button = marked->runtime().bounds(marked->runtime().find("main/stop"));
         expect(fatal(button.bottom() == 140 && button.right() == 360)) << button.y << button.bottom();
         std::size_t inside = 0, above = 0;
         const Rect pointer{button.center().x - 4, button.center().y - 4, 24, 26};

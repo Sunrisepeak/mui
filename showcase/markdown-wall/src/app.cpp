@@ -400,10 +400,9 @@ std::filesystem::path Model::layout_file() const { return folder.empty() ? std::
 bool Model::restore() {
     const auto file = layout_file();
     if (file.empty()) return false;
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return false;
-    const std::string text{std::istreambuf_iterator<char>(in), {}};
-    auto v = parse_json(text);
+    const auto text = mcpplibs::os::fs::read(file);
+    if (!text) return false;
+    auto v = parse_json(*text);
     if (!v || !v->map()) {
         said.set(std::format("{} did not read: the arrangement starts afresh", utf8(file.filename())));
         return false;
@@ -445,7 +444,7 @@ void Model::keep() {
 std::expected<void, std::string> Model::save_document(std::string_view key) {
     const Document* d = document(key);
     if (!d || folder.empty()) return std::unexpected(std::string("nowhere to write it"));
-    const auto file = folder / std::filesystem::path(std::u8string(d->path.begin(), d->path.end()));
+    const auto file = folder / mcpplibs::os::fs::from_utf8(d->path);
     if (auto w = mcpplibs::os::fs::write_atomic(file, text(key)); !w) {
         said.set(std::format("{} not saved: {}", d->path, w.error().message()));
         return std::unexpected(w.error().message());

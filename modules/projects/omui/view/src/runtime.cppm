@@ -536,7 +536,7 @@ public:
     // effect, answer, arguments — and journaled.
     Envelope act_item(NodeId holder, std::string_view key, std::string_view action, const Invocation& call = {});
     // An item of a virtualising node, stated or not (its `virtual_item`).
-    [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(NodeId holder, std::string_view key) const;
+    [[nodiscard]] std::optional<spec::SemanticNode> virtual_item(NodeId holder, std::string_view key) const override;
     [[nodiscard]] bool acts_on_items(NodeId holder) const;
     [[nodiscard]] std::span<const ActionEntry> action_journal() const noexcept override;
 

@@ -9,9 +9,6 @@ import :problem;
 
 namespace mlibs::devtools::lint {
 
-std::optional<std::string> read_text(const std::filesystem::path& path);
-std::filesystem::path path_of(std::string_view utf8);  // a "/" path from the root, as the file system's
-std::string utf8_of(const std::filesystem::path& path);  // the other way, "/" separated
 
 // A member: its path from the root, its manifest's text, and the manifest read (absent when it is not TOML).
 // Its manifest as the rules read it: an entry that inherits (`x.workspace = true`) carries the root's source, its
@@ -90,7 +87,6 @@ struct Workspace {
 
 // A dependency table's entries with their names joined again (`compat.sdl3`): a table that is not
 // a dependency's own (no path, git, version or workspace key) holds names below it.
-std::vector<std::pair<std::string, const toml::node*>> flatten(const toml::table& table, std::string prefix = {});
 
 // The package a path dependency names, from the root: "../…" when it lies beside the tree (another repository's
 // checkout), "." the root.
@@ -110,6 +106,13 @@ struct Edge {
 };
 // Every edge of a member's tables: dependencies, dev-, build-, each feature's, each target block's.
 std::vector<Edge> edges_of(const Workspace& workspace, const Member& member);
+
+// C++ source cut into its pieces, in order: comments, literals, and the code between. `inside` is
+// what a string's or a character's quotes hold.
+enum class CppPiece { code, comment, raw_string, string, character };
+void cpp_pieces(
+    std::string_view text,
+    const std::function<void(CppPiece, std::string_view whole, std::string_view inside)>& take);
 
 // A path against a glob: `*` within one segment, `**` any run of segments (none too).
 bool glob_match(std::string_view pattern, std::string_view path);
@@ -142,8 +145,6 @@ std::string_view within_member(std::string_view member, std::string_view file);
 // The identities a member reaches through path dependencies, built with the features asked (and its defaults when
 // `defaults`), each edge with the features it asks for.
 std::set<std::string> closure_of(const Workspace& workspace, const std::string& member, const std::set<std::string>& asked, bool defaults);
-// The features on: those asked, the defaults when `defaults`, and what each implies.
-std::vector<std::string> features_on(const toml::table& data, const std::set<std::string>& asked, bool defaults);
 
 // The groups' checks.
 std::vector<Problem> check_manifests(const Workspace& workspace);  // toml, members, manifest, layering, modules, determinism's flags

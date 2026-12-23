@@ -31,48 +31,14 @@ std::expected<std::map<std::string, std::string>, std::string> programs(const fs
 
 fs::path scratch(std::string_view stem) { return fs::temp_directory_path() / std::format("{}-{}", stem, std::random_device{}()); }
 
-// A program serving agents from `directory`, ended however the step ends; ready once its endpoint is there.
-class Served {
-public:
-    Served(const fs::path& program, std::vector<std::string> args, const fs::path& log) {
-        namespace process = mcpplibs::os::process;
-        process::spawn_options options;
-        options.program = program;
-        options.args = std::move(args);
-        options.in = process::stdio::null;
-        options.out = process::stdio::pipe;
-        options.err = process::stdio::output;
-        auto started = process::process::spawn(options);
-        if (!started) return;
-        running_ = std::make_unique<process::process>(std::move(*started));
-        logger_ = std::jthread([this, log] {
-            std::ofstream file(log, std::ios::binary);
-            for (;;) {
-                auto chunk = running_->read_output();
-                if (!chunk || chunk->empty()) break;
-                file << *chunk << std::flush;
-            }
-        });
+bool ready(const fs::path& endpoint) {
+    for (int look = 0; look < 100; ++look) {
+        if (fs::exists(endpoint))
+            return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-    ~Served() {
-        if (!running_) return;
-        running_->kill();
-        static_cast<void>(running_->wait());
-    }
-    [[nodiscard]] bool started() const { return running_ != nullptr; }
-
-    static bool ready(const fs::path& endpoint) {
-        for (int look = 0; look < 100; ++look) {
-            if (fs::exists(endpoint)) return true;
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        }
-        return false;
-    }
-
-private:
-    std::unique_ptr<mcpplibs::os::process::process> running_;
-    std::jthread logger_;
-};
+    return false;
+}
 
 std::string bytes_of(const fs::path& file) { return mcpplibs::os::fs::read(file).value_or(""); }
 
@@ -101,8 +67,7 @@ int tools_e2e(const fs::path& root, const std::vector<std::string>& profile_args
         expect.holds(fs::file_size(dir / "bounce-003.png") > 0 && fs::file_size(dir / "bounce.strip.png") > 0 &&
                          fs::file_size(dir / "bounce.report.xdef.json") > 0,
                      "hanim document.render wrote its frames, strip and report");
-    std::ofstream(dir / "bad.animation.xdef.json")
-        << R"({"version": 1, "objects": [{"id": "a", "shape": {"circle": 5}, "fill": "#fff"}], "program": {"do": "twirl", "object": "a"}})" << '\n';
+    (void)mcpplibs::os::fs::write(dir / "bad.animation.xdef.json", R"({"version": 1, "objects": [{"id": "a", "shape": {"circle": 5}, "fill": "#fff"}], "program": {"do": "twirl", "object": "a"}})" "\n");
     expect.status(1, hanim, {"document.check", "--file", at("bad.animation.xdef.json")}) && expect.has(R"("where":"/program/do")");
     expect.status(1, hanim, {"document.render", "--file", document}) && expect.has(R"("code":"invalid-argument")");
     // A command by its old name is no operation: the way out names the one meant.
@@ -123,7 +88,7 @@ int tools_e2e(const fs::path& root, const std::vector<std::string>& profile_args
     const std::string tl = bin.at("hanim"), file = mcpplibs::os::fs::utf8(timeline);
     // The JSON the tool works on: the module's snapshot, by the data's own evaluator (mlibs.xdef.tool, RC3.15).
     expect.status(0, bin.at("xdef"), {"snapshot", "showcase/promo-video/short.timeline.xdef.ts"}) &&
-        expect.holds(static_cast<bool>(std::ofstream(timeline, std::ios::binary) << expect.last()), "the snapshot written to the scratch file");
+        expect.holds(mcpplibs::os::fs::write(timeline, expect.last()).has_value(), "the snapshot written to the scratch file");
     const std::string before = bytes_of(timeline);
     expect.status(0, tl, {"timeline.check", "--file", file}) && expect.has(R"("length":"900f")");
     expect.status(0, tl, {"timeline.at", "--file", file, "--time", "1s"}) && expect.has(R"("clip":"hook")");
@@ -154,9 +119,12 @@ int agent_e2e(const fs::path& root, const std::vector<std::string>& profile_args
 
     // Dual-user, whatever the build profile: a dev build otherwise starts in development mode, where a trusted
     // session's declared operations run without asking (D-155), and the needs-answer path (S-10, S-11) is checked here.
-    const Served app(bin.at("notes-agent"), {"--serve", "--agent-dir", agents, "--agent-mode", "dual-user"}, dir / "app.log");
+    const support::Logged app(bin.at("notes-agent"),
+                              {"--serve", "--agent-dir", agents, "--agent-mode", "dual-user"},
+                              dir / "app.log");
     const std::string id = "org.openmui.examples.notes";
-    if (!app.started() || !Served::ready(dir / (id + ".endpoint.xdef.json"))) return failed("example 07 did not serve (its log: app.log)");
+    if (!app.started() || !ready(dir / (id + ".endpoint.xdef.json")))
+        return failed("example 07 did not serve (its log: app.log)");
     Expect expect(root);
     const auto agent = [&](int wanted, std::vector<std::string> words) {
         words.insert(words.begin(), "agent");
@@ -229,9 +197,12 @@ int agent_e2e(const fs::path& root, const std::vector<std::string>& profile_args
 
     // An application's verbs as MCP tools from its generated listing (§10.3): the Inspector's Reaction lab, headless,
     // driven by cellular_* tools over real pipes — paint, advance, read back — with the listing's hints.
-    const Served lab(bin.at("meng-inspector"), {"--cellular", "--headless", "--serve", "--agent-dir", agents}, dir / "lab.log");
+    const support::Logged lab(bin.at("meng-inspector"),
+                              {"--cellular", "--headless", "--serve", "--agent-dir", agents},
+                              dir / "lab.log");
     const std::string lab_id = "org.openmui.inspector.cellular";
-    if (!lab.started() || !Served::ready(dir / (lab_id + ".endpoint.xdef.json"))) return failed("the Reaction lab did not serve (its log: lab.log)");
+    if (!lab.started() || !ready(dir / (lab_id + ".endpoint.xdef.json")))
+        return failed("the Reaction lab did not serve (its log: lab.log)");
     const std::string lab_requests = R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"e2e"}}}
 {"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"cellular_snapshot","arguments":{}}}

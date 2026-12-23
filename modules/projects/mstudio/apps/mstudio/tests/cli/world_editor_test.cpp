@@ -159,48 +159,10 @@ struct Window {
         if (!reply.code.empty()) return std::format(R"({{"error":{{"code":{},"text":{}}}}})", agent::json_text(reply.code), agent::json_text(reply.text));
         return std::format(R"({{"data":{}}})", reply.data.empty() ? std::string("null") : reply.data);
     }
-    omui::NodeId node(std::string_view tail) {
-        omui::Runtime& runtime = headless.runtime();
-        std::vector<omui::NodeId> stack{runtime.root()};
-        while (!stack.empty()) {
-            const omui::NodeId at = stack.back();
-            stack.pop_back();
-            if (runtime.path(at).ends_with(tail)) return at;
-            std::ranges::copy(runtime.children(at), std::back_inserter(stack));
-        }
-        return {};
-    }
-    std::string get(std::string_view tail, std::string_view property) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return "(none)";
-        const omui::Value value = headless.runtime().get(found, property);
-        return value.type() == omui::Value::Type::text ? std::string(value.as_string()) : value.json();
-    }
-    bool click(std::string_view tail) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return false;
-        const omui::Rect box = headless.runtime().drawn_bounds(found);
-        if (box.width <= 0 || box.height <= 0 || box.x + box.width / 2 >= 900 || box.y + box.height / 2 >= 640) return false;
-        const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
-        headless.step({omui::PointerEvent{.kind = omui::PointerKind::down, .position = at, .button = omui::MouseButton::left, .buttons = 1}});
-        headless.step({omui::PointerEvent{.kind = omui::PointerKind::up, .position = at, .button = omui::MouseButton::left}});
-        headless.settle();
-        return true;
-    }
+    std::string get(std::string_view id, std::string_view property) { return headless.text(id, property); }
+    bool click(std::string_view id) { return headless.click(id) && headless.settle() > 0; }
     // One of the viewport's actions on the view, as an agent on the interface sends it: empty when done, else what it said.
-    std::string act(std::string_view action, omui::Value args) {
-        const omui::NodeId view = node("/view");
-        if (!headless.runtime().valid(view)) return "no viewport";
-        omui::Invocation call;
-        call.actor = {"person", "you", {}};
-        call.args = std::move(args);
-        const auto answer = headless.tree().act(headless.runtime().path(view), action, call);
-        headless.settle();
-        if (answer.exit_code() == std::optional<int>(0)) return {};
-        std::string said = std::string(action) + ":";
-        for (const auto& record : answer.records()) said += " " + record.json();
-        return said;
-    }
+    std::string act(std::string_view action, omui::Value args) { return headless.act("view", action, std::move(args)); }
 };
 
 }  // namespace
@@ -209,7 +171,7 @@ static UTest cases{"mstudio.world_editor", [] {
     "the 3D designer shows a world document's entities and moves one through the viewport; the person's undo gives the bytes back"_test = [] {
         const Project project("move");
         Window window(project);
-        const std::string scene = window.get("/view", "scene");
+        const std::string scene = window.get("view", "scene");
         for (const std::string_view id : {"yard_entities_floor", "yard_entities_crate", "yard_entities_hero"}) expect(scene.contains(id)) << id << " in " << scene;
         const std::string before = read(project.document);
         const std::string moved = window.act("move_object", omui::Value{}.set("object", "yard_entities_crate").set("x", 1.0).set("y", 2.0).set("z", 0.0));
@@ -251,7 +213,7 @@ static UTest cases{"mstudio.world_editor", [] {
         agent::SubjectSession reader({&window.world});
         const Reply state = ask(reader, R"({"op":"world.state"})");
         expect(state.data.contains(R"("sitter":"person:you)")) << "the person sits, not the plugin: " << state.data;
-        expect(window.get("world", "text") != "(none)");
+        expect(window.headless.runtime().valid(window.headless.find("world")));
         expect(fatal(window.click("controls/stop")));
         expect(!window.world.played().has_value());
     };

@@ -127,23 +127,11 @@ UTest cases{"mstudio.example.tables", [] {
             }
             return holds();
         };
-        // The node of an id, wherever it is in the window.
-        const auto shown = [&](std::string_view id) {
-            omui::Runtime& runtime = headless.runtime();
-            std::vector<omui::NodeId> left{runtime.root()};
-            while (!left.empty()) {
-                const omui::NodeId at = left.back();
-                left.pop_back();
-                if (runtime.path(at).ends_with(std::format("/{}", id))) return true;
-                std::ranges::copy(runtime.children(at), std::back_inserter(left));
-            }
-            return false;
-        };
         mstudio::editors::Studio& studio = project.studio();
-        expect(fatal(until([&] { return shown("outline.outline.items.bow"); }))) << (told.empty() ? "the outline lists no row" : told.front());
+        expect(fatal(until([&] { return !headless.bounds("outline.outline/items.bow").empty(); }))) << (told.empty() ? "the outline lists no row" : told.front());
         expect(studio.ask(R"({"op":"workbench.area.open","editor":"properties","side":"right"})").done);
         expect(studio.ask(R"({"op":"select","subject":"tables","at":["items/bow"]})").done);
-        expect(until([&] { return shown("properties.properties.price"); })) << "the row's cells as properties";
+        expect(until([&] { return !headless.bounds("properties.properties.price").empty(); })) << "the row's cells as properties";
         const auto properties = studio.ask(R"({"op":"props","subject":"tables","at":"items/bow","names":["price"]})");
         expect(properties.data.contains(R"("write":{"op":"tables.set")")) << properties.data << properties.text;
         (void)studio.ask(R"({"op":"tables.set","at":"items/bow","column":"price","value":95})");

@@ -296,7 +296,8 @@ std::span<const ComponentMotionRecipe> default_component_motion_recipes() {
         {"date_picker", "default.selection", "default.focus", "default.panel", "default.panel"},
         {"time_picker", "default.count", "default.focus", "default.panel", "default.panel"},
         {"color_picker", "default.surface", "default.focus", "default.panel", "default.panel"},
-        {"split_view", "default.structure", "default.focus", "default.reveal", "default.reveal"},
+        // Two panes and what divides them: what changes in a pane is the pane's, and the divider stands where it is put.
+        {"split_view", "none", "default.focus", "default.reveal", "default.reveal"},
         {"tree_view", "default.rows", "default.focus", "default.reveal", "default.reveal"},
         {"data_grid", "default.structure", "default.focus", "default.reveal", "default.reveal"},
         {"combobox", "default.selection", "default.focus", "default.panel", "default.panel"},
@@ -892,6 +893,11 @@ Value Theme::describe() const {
     out.set("name", name).set("dark", dark).set("density", static_cast<double>(density)).set("colors", std::move(colours));
     out.set("spacing", std::move(lengths)).set("radius", std::move(corners)).set("text", names(text)).set("shadows", names(shadows));
     out.set("motion", names(motion)).set("motions", names(motion_library)).set("marks", names(marks)).set("acts", names(acts));
+    Value::List drawn;
+    for (const std::string_view icon_name : icon_names()) drawn.emplace_back(std::string(icon_name));
+    for (const auto& [icon_name, own] : icons)
+        if (!std::ranges::contains(icon_names(), icon_name)) drawn.emplace_back(icon_name);
+    out.set("icons", Value(std::move(drawn)));
     return out;
 }
 

@@ -12,8 +12,12 @@ export namespace meng::cli {
 // code. `mcp` serves the toolkits on `in` and `out` until `in` ends.
 int run(std::span<const std::string> argv, std::istream& in, std::ostream& out, std::ostream& errors);
 
-// Films as a subject (films.cpp): meng.video's toolkit with hanim's animations and omui's views — a view's frames drawn
-// on a headless host's clock — for a program that makes them beside its own (`mstudio render`).
+// The sources a film is drawn from (films.cpp), by name: hanim's `animation` and omui's `view` — a view's frames drawn
+// on a headless host's clock —, with what their modules import. A program adds its own to them and makes its films'
+// subject (meng.video.tool's `Video`).
+[[nodiscard]] meng::video::tool::Sources video_sources();
+// Films as a subject: meng.video's toolkit with those sources, for a program that makes them beside its own
+// (`mstudio render`).
 [[nodiscard]] std::unique_ptr<meng::agent::Subject> films();
 
 }  // namespace meng::cli
@@ -21,6 +25,6 @@ int run(std::span<const std::string> argv, std::istream& in, std::ostream& out, 
 namespace meng::cli {
 
 // An animation document's frames (animation.cpp): hanim's, drawn on several threads a few ahead of the encoder.
-[[nodiscard]] meng::video::tool::AnimationSource animation_source();
+[[nodiscard]] meng::video::tool::Source animation_source();
 
 }  // namespace meng::cli

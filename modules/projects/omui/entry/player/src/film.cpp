@@ -37,7 +37,7 @@ std::expected<std::size_t, std::string> film_replay(player::Twin& page, std::str
     cut.tracks.push_back({.name = "states", .kind = hanim::timeline::Kind::video,
                           .clips = {{.name = "replay", .source = "replay", .length = cut.rate.frame_time(static_cast<std::int64_t>(frames))}}});
     std::size_t stepped = 0;
-    CutFrames pictures(page, std::move(cut), fps, {}, [&page, &stepped, start, fps](const hanim::timeline::Moment&, double) -> std::expected<void, std::string> {
+    CutFrames pictures(page, std::move(cut), {fps, 1}, {}, [&page, &stepped, start, fps](const hanim::timeline::Moment&, double) -> std::expected<void, std::string> {
         page.step(seconds(start + static_cast<double>(++stepped) / fps));
         page.wait_scripts();
         return {};

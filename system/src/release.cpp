@@ -13,57 +13,11 @@ namespace templates = omui::devtools::templates;
 
 namespace members = mlibs::devtools::members;
 
+namespace deps = mlibs::devtools::deps;
+
 namespace fs = std::filesystem;
 
 namespace {
-
-std::string read(const fs::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), {}};
-}
-
-// "a/b/../c" → "a/c"; a path that climbs above the root keeps its "..".
-std::string normal(std::string_view path) {
-    std::vector<std::string_view> parts;
-    for (const auto part : std::views::split(path, '/')) {
-        const std::string_view name(part.begin(), part.end());
-        if (name.empty() || name == ".")
-            continue;
-        if (name == ".." && !parts.empty() && parts.back() != "..")
-            parts.pop_back();
-        else
-            parts.push_back(name);
-    }
-    std::string joined;
-    for (const auto name : parts) {
-        if (!joined.empty())
-            joined += '/';
-        joined += name;
-    }
-    return joined;
-}
-
-const toml::table* table_at(const toml::table* data, std::string_view key) {
-    if (!data)
-        return nullptr;
-    const auto* node = data->get(key);
-    return node ? node->as_table() : nullptr;
-}
-
-std::string string_at(const toml::table* data, std::string_view key) {
-    if (!data || !data->get(key))
-        return {};
-    return data->get(key)->value_or(std::string{});
-}
-
-std::vector<std::string> strings_at(const toml::table* data, std::string_view key) {
-    std::vector<std::string> out;
-    if (const auto* list = data && data->get(key) ? data->get(key)->as_array() : nullptr)
-        for (const auto& item : *list)
-            if (auto text = item.value<std::string>())
-                out.push_back(*text);
-    return out;
-}
 
 // One dependency: its name with the tables above it joined (`compat.sdl3`), and its value.
 struct Edge {
@@ -74,13 +28,13 @@ struct Edge {
         return node->as_table();
     }
     [[nodiscard]] std::string path() const {
-        return string_at(spec(), "path");
+        return deps::string_at(spec(), "path");
     }
     [[nodiscard]] std::string version() const {
-        return spec() ? string_at(spec(), "version") : node->value_or(std::string{});
+        return spec() ? deps::string_at(spec(), "version") : node->value_or(std::string{});
     }
     [[nodiscard]] std::set<std::string> features() const {
-        const auto listed = strings_at(spec(), "features");
+        const auto listed = deps::strings_at(spec(), "features");
         return {listed.begin(), listed.end()};
     }
     [[nodiscard]] bool defaults() const {
@@ -89,74 +43,31 @@ struct Edge {
     }
 };
 
-// A table that is no dependency's own (no path, version, git or workspace key) holds names below
-// it.
-void flatten(const toml::table& table, const std::string& prefix, std::vector<Edge>& out) {
-    for (const auto& [key, node] : table) {
-        const std::string name =
-            prefix.empty() ? std::string(key.str()) : std::format("{}.{}", prefix, key.str());
-        const auto* spec = node.as_table();
-        if (!spec || spec->contains("path") || spec->contains("version") || spec->contains("git") ||
-            spec->contains("workspace"))
-            out.push_back({name, &node});
-        else
-            flatten(*spec, name, out);
-    }
-}
-
-// The features on: those asked, the defaults when `defaults`, and what each implies.
-std::set<std::string> features_on(const toml::table& data, const std::set<std::string>& asked,
-                                  bool defaults) {
-    const auto* table = table_at(&data, "features");
-    std::vector<std::string> pending(asked.begin(), asked.end());
-    if (defaults)
-        for (auto& name : strings_at(table, "default"))
-            pending.push_back(std::move(name));
-    std::set<std::string> active;
-    while (!pending.empty()) {
-        const std::string feature = std::move(pending.back());
-        pending.pop_back();
-        if (feature.contains('/') || !active.insert(feature).second)
-            continue;
-        const toml::node* spec = table ? table->get(feature) : nullptr;
-        if (!spec)
-            continue;
-        if (const auto* list = spec->as_array()) {
-            for (const auto& item : *list)
-                if (auto text = item.value<std::string>())
-                    pending.push_back(*text);
-        } else if (const auto* inner = spec->as_table()) {
-            for (auto& name : strings_at(inner, "implies"))
-                pending.push_back(std::move(name));
-        }
-    }
-    return active;
-}
-
 // The dependency tables a consumer's build reads (never the development ones): [dependencies],
 // [build-dependencies], each platform's, and the feature-deps of `features` (of every feature when
 // null).
 std::vector<Edge> edges_of(const toml::table& data, const std::set<std::string>* features,
                            bool development = false) {
-    std::vector<const toml::table*> tables{table_at(&data, "dependencies"),
-                                           table_at(&data, "build-dependencies")};
+    std::vector<const toml::table*> tables{deps::table_at(&data, "dependencies"),
+                                           deps::table_at(&data, "build-dependencies")};
     if (development)
-        tables.push_back(table_at(&data, "dev-dependencies"));
-    if (const auto* targets = table_at(&data, "target"))
+        tables.push_back(deps::table_at(&data, "dev-dependencies"));
+    if (const auto* targets = deps::table_at(&data, "target"))
         for (const auto& [_, target] : *targets) {
-            tables.push_back(table_at(target.as_table(), "dependencies"));
-            tables.push_back(table_at(target.as_table(), "build-dependencies"));
+            tables.push_back(deps::table_at(target.as_table(), "dependencies"));
+            tables.push_back(deps::table_at(target.as_table(), "build-dependencies"));
             if (development)
-                tables.push_back(table_at(target.as_table(), "dev-dependencies"));
+                tables.push_back(deps::table_at(target.as_table(), "dev-dependencies"));
         }
-    if (const auto* feature_deps = table_at(&data, "feature-deps"))
+    if (const auto* feature_deps = deps::table_at(&data, "feature-deps"))
         for (const auto& [feature, table] : *feature_deps)
             if (!features || features->contains(std::string(feature.str())))
                 tables.push_back(table.as_table());
     std::vector<Edge> edges;
     for (const auto* table : tables)
         if (table)
-            flatten(*table, {}, edges);
+            for (const auto& [name, node] : deps::entries(*table))
+                edges.push_back({name, node});
     return edges;
 }
 
@@ -197,10 +108,13 @@ void collect_outside(std::string_view file, std::string_view text, std::vector<s
 std::vector<std::pair<std::string, std::string>> member_versions(const fs::path& root) {
     std::vector<std::pair<std::string, std::string>> out;
     for (const auto& path : members::expanded(root)) try {
-            const auto  data = toml::parse(read(root / mcpplibs::os::fs::from_utf8(path) / "mcpp.toml"));
-            const auto* package = table_at(&data, "package");
-            const std::string name = string_at(package, "name"), space = string_at(package, "namespace");
-            if (!name.empty()) out.emplace_back(space.empty() ? name : std::format("{}.{}", space, name), string_at(package, "version"));
+            const auto  data = toml::parse(mcpplibs::os::fs::read(root / mcpplibs::os::fs::from_utf8(path) / "mcpp.toml").value_or(""));
+            const auto* package = deps::table_at(&data, "package");
+            const std::string name = deps::string_at(package, "name"),
+                              space = deps::string_at(package, "namespace");
+            if (!name.empty())
+                out.emplace_back(space.empty() ? name : std::format("{}.{}", space, name),
+                                 deps::string_at(package, "version"));
         } catch (const toml::parse_error&) {}
     return out;
 }
@@ -236,20 +150,20 @@ std::expected<Closure, std::string> closure(const fs::path& root, std::span<cons
     std::map<std::string, std::size_t> by_path, by_name;
     toml::table root_data;
     try {
-        root_data = toml::parse(read(root / "mcpp.toml"));
+        root_data = toml::parse(mcpplibs::os::fs::read(root / "mcpp.toml").value_or(""));
     } catch (const toml::parse_error& failure) {
         return std::unexpected(std::format("mcpp.toml: not TOML: {}", failure.description()));
     }
     for (const auto& path : members::expanded(root)) {
         Manifest manifest{.path = path,
-                          .text = read(root / mcpplibs::os::fs::from_utf8(path) / "mcpp.toml")};
+                          .text = mcpplibs::os::fs::read(root / mcpplibs::os::fs::from_utf8(path) / "mcpp.toml").value_or("")};
         try {
             manifest.data = toml::parse(manifest.text);
             // D-311: an entry's source is the root's table's.
             static_cast<void>(mlibs::devtools::deps::resolve(*manifest.data, path, root_data));
-            const auto* package = table_at(&*manifest.data, "package");
-            const std::string name = string_at(package, "name"),
-                              space = string_at(package, "namespace");
+            const auto* package = deps::table_at(&*manifest.data, "package");
+            const std::string name = deps::string_at(package, "name"),
+                              space = deps::string_at(package, "namespace");
             manifest.name = space.empty() ? name : std::format("{}.{}", space, name);
         } catch (const toml::parse_error&) {}
         by_path[path] = manifests.size();
@@ -263,7 +177,7 @@ std::expected<Closure, std::string> closure(const fs::path& root, std::span<cons
     if (sdk == by_name.end())
         return std::unexpected(std::format("{} is no member", templates::template_package));
     const std::string sdk_version =
-        string_at(table_at(&*manifests[sdk->second].data, "package"), "version");
+        deps::string_at(deps::table_at(&*manifests[sdk->second].data, "package"), "version");
 
     Closure out;
     std::set<std::string> external;
@@ -282,7 +196,7 @@ std::expected<Closure, std::string> closure(const fs::path& root, std::span<cons
     if (templates.empty())
         return std::unexpected(std::format("no template under {}", templates::templates_directory));
     for (const auto& file : templates) {
-        std::string text = read(file);
+        std::string text = mcpplibs::os::fs::read(file).value_or("");
         for (const auto& [placeholder, value] : std::initializer_list<
                  std::pair<std::string_view, std::string_view>>{{"{{self.name}}", templates::template_package},
                                                                 {"{{self.version}}", sdk_version},
@@ -323,7 +237,8 @@ std::expected<Closure, std::string> closure(const fs::path& root, std::span<cons
         const auto path = edge.path();
         if (path.empty())
             return std::nullopt;
-        const auto found = by_path.find(normal(std::format("{}/{}", manifests[from].path, path)));
+        const auto found =
+            by_path.find(members::normal(std::format("{}/{}", manifests[from].path, path)));
         if (found == by_path.end())
             return std::nullopt;
         return found->second;
@@ -338,7 +253,7 @@ std::expected<Closure, std::string> closure(const fs::path& root, std::span<cons
         const auto& manifest = manifests[index];
         if (!manifest.data)
             continue;
-        const auto features = features_on(*manifest.data, asked, defaults);
+        const auto features = deps::features_on(*manifest.data, asked, defaults);
         for (const auto& edge : edges_of(*manifest.data, &features))
             if (const auto target = target_of(index, edge))
                 walk.emplace_back(*target, edge.features(), edge.defaults());
@@ -360,18 +275,21 @@ std::expected<Closure, std::string> closure(const fs::path& root, std::span<cons
             out.problems.push_back(std::format("{}: its manifest is not TOML", manifest.path));
             continue;
         }
-        const auto* package = table_at(&*manifest.data, "package");
-        Package made{.name = manifest.name,
-                     .path = manifest.path,
-                     .version = string_at(package, "version"),
-                     .maturity = string_at(table_at(table_at(table_at(&*manifest.data, "package"),
-                                                             "metadata"),
+        const auto* package = deps::table_at(&*manifest.data, "package");
+        Package
+            made{.name = manifest.name,
+                 .path = manifest.path,
+                 .version = deps::string_at(package, "version"),
+                 .maturity =
+                     deps::string_at(deps::table_at(deps::table_at(deps::table_at(&*manifest.data,
+                                                                                  "package"),
+                                                                   "metadata"),
                                                     "openmui"),
-                                           "maturity"),
-                     .description = string_at(package, "description"),
-                     .license = string_at(package, "license"),
-                     .repo = string_at(package, "repo"),
-                     .built = built.contains(index)};
+                                     "maturity"),
+                 .description = deps::string_at(package, "description"),
+                 .license = deps::string_at(package, "license"),
+                 .repo = deps::string_at(package, "repo"),
+                 .built = built.contains(index)};
         // What mcpp publish names the archive's place by: a member without it is refused there.
         if (!made.repo.starts_with("https://"))
             out.problems.push_back(std::format("{}: [package] repo is not an https URL (mcpp publish names the archive's URL by it)", manifest.path));
@@ -398,7 +316,7 @@ std::expected<Closure, std::string> closure(const fs::path& root, std::span<cons
         collect_outside("mcpp.toml", manifest.text, made.outside);
         const auto build_program = root / mcpplibs::os::fs::from_utf8(manifest.path) / "build.mcpp";
         if (fs::exists(build_program, error))
-            collect_outside("build.mcpp", read(build_program), made.outside);
+            collect_outside("build.mcpp", mcpplibs::os::fs::read(build_program).value_or(""), made.outside);
         packages.emplace(index, std::move(made));
     }
     for (auto& [_, package] : packages)
@@ -428,7 +346,7 @@ std::vector<std::string> missing_from(const fs::path& index,
          !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
         if (it->path().extension() != ".lua")
             continue;
-        const std::string text = read(it->path());
+        const std::string text = mcpplibs::os::fs::read(it->path()).value_or("");
         std::string space, name;
         for (const auto part : std::views::split(std::string_view(text), '\n')) {
             const std::string_view line(part.begin(), part.end());
@@ -534,7 +452,8 @@ std::expected<std::string, std::string> pinned(std::string_view manifest, std::s
                 pin(*entry);  // a namespace's members: `mlibs = { agent = { path = … } }`
                 continue;
             }
-            const std::string target = normal(std::format("{}/{}", directory, path->get()));
+            const std::string target =
+                members::normal(std::format("{}/{}", directory, path->get()));
             const auto version = versions.find(target);
             if (version == versions.end()) {
                 missing += std::format(" {}", target);

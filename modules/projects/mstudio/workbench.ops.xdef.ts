@@ -25,6 +25,7 @@ export default defineOps({
       params: [
         { name: "editor", type: "string", doc: "an editor type, as workbench.editors lists them" },
         { name: "of", type: "string", doc: "what it shows: a node's address or a document", optional: true },
+        { name: "subject", type: "string", doc: "the designed subject that is in: `document`, `timeline`, `rig`, … (none: the first here that has it)", optional: true },
         { name: "beside", type: "string", doc: "the area it goes beside (none: the first area of the main window)", optional: true },
         { name: "side", type: "string", doc: "tab (with it), or a side to split on", values: ["tab", "left", "right", "top", "bottom"], optional: true },
         { name: "id", type: "string", doc: "its id (none: one is made from the editor's)", optional: true },
@@ -38,7 +39,10 @@ export default defineOps({
     },
     {
       name: "workbench.area.switch", effect: "reversible", summary: "Make an area another type of editor, keeping where it is (Blender's editor switch)", result: "json", cost: "frame",
-      params: [{ name: "area", type: "string" }, { name: "editor", type: "string", doc: "an editor type" }, { name: "of", type: "string", optional: true }],
+      params: [
+        { name: "area", type: "string" }, { name: "editor", type: "string", doc: "an editor type" }, { name: "of", type: "string", optional: true },
+        { name: "subject", type: "string", doc: "the designed subject that is in (none: the first here that has it)", optional: true },
+      ],
       undo: "the answer's `undo`", examples: [{ op: "workbench.area.switch", area: "preview", editor: "timeline" }],
     },
     {
@@ -61,6 +65,22 @@ export default defineOps({
       params: [{ name: "area", type: "string" }], undo: "the answer's `undo`", examples: [{ op: "workbench.area.show", area: "source" }],
     },
     {
+      name: "workbench.area.resize", effect: "reversible", summary: "Move the divider between two areas beside each other: `area`'s side takes `share` of the room the two have together, the others as large as they were", result: "json", cost: "instant",
+      keywords: "width height split drag divider larger smaller",
+      params: [
+        { name: "area", type: "string" },
+        { name: "share", type: "number", doc: "0 to 1, of the room of the two sides (neither less than 0.05)" },
+        { name: "beside", type: "string", doc: "the area across the divider (none: the one after it in its split, else the one before)", optional: true },
+      ],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.area.resize", area: "outline", beside: "preview", share: 0.25 }],
+    },
+    {
+      name: "workbench.area.maximize", effect: "reversible", summary: "An area over the whole of its window for now, the others kept as they are; asked again, back among them", result: "json", cost: "instant",
+      keywords: "full screen whole fill restore",
+      params: [{ name: "area", type: "string" }, { name: "on", type: "bool", doc: "false: back among the others (none: the other of the two)", optional: true }],
+      undo: "the answer's `undo`", examples: [{ op: "workbench.area.maximize", area: "preview" }],
+    },
+    {
       name: "workbench.area.state", effect: "reversible", summary: "Set an area's editor state (what it keeps: a scroll, a time, an expanded node)", result: "json", cost: "instant",
       params: [{ name: "area", type: "string" }, { name: "state", type: "json" }],
       undo: "the answer's `undo`", examples: [{ op: "workbench.area.state", area: "preview", state: { time: 0.5 } }],
@@ -69,6 +89,7 @@ export default defineOps({
       name: "workbench.canvas.place", effect: "reversible", summary: "Place a card on the canvas: an editor of a type showing something, where and how large", result: "json", cost: "frame",
       params: [
         { name: "editor", type: "string" }, { name: "of", type: "string", optional: true },
+        { name: "subject", type: "string", doc: "the designed subject that is in (none: the first here that has it)", optional: true },
         { name: "x", type: "number", optional: true }, { name: "y", type: "number", optional: true }, { name: "w", type: "number", optional: true }, { name: "h", type: "number", optional: true },
         { name: "id", type: "string", optional: true },
       ],

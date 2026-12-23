@@ -77,7 +77,7 @@ void CatalogPalette::refresh() {
         titles_[index].set_style("body");
         titles_[index].set_text(shown_[index].title);
         keys_[index].set_style("caption");
-        keys_[index].set_text(shown_[index].keys);
+        keys_[index].set_text(shown_[index].keys.empty() ? std::string() : Kbd::written(shown_[index].keys));
     }
     chosen_ = std::min(chosen_, shown_.empty() ? 0 : shown_.size() - 1);
     if (!attached()) return;
@@ -106,8 +106,6 @@ void CatalogPalette::prop_changed(CatalogPaletteProp p) {
         if (!props.query.empty()) write_query({});  // it opens on no words
         refresh();  // the commands as they are now
         fresh();
-        const auto children = services().children(node());
-        if (!children.empty()) services().focus(children.front());
     }
     if (!props.open && was_open_) emit_closed();
     was_open_ = props.open;

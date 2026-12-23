@@ -99,7 +99,7 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
         if (!program.contains(std::string(name)) && !(formula_only && name != "omui-bench-formula"))
             return std::unexpected(std::format("the build reported no {}", name));
     const fs::path corpus_path = work / "markdown.corpus.md";
-    if (!(std::ofstream(corpus_path, std::ios::binary) << corpus(root))) return std::unexpected("the markdown corpus cannot be written");
+    if (!mcpplibs::os::fs::write(corpus_path, corpus(root))) return std::unexpected("the markdown corpus cannot be written");
     const std::string corpus_text = mcpplibs::os::fs::utf8(corpus_path), vector_dir = mcpplibs::os::fs::utf8(work / "vector"),
                       lottie_dir = mcpplibs::os::fs::utf8(work / "lottie"), lottie_players = mcpplibs::os::fs::utf8(here / "py" / "lottie.py"),
                       formula_dir = mcpplibs::os::fs::utf8(work / "formula"), formula_player = mcpplibs::os::fs::utf8(here / "py" / "formula.py"),
@@ -203,8 +203,7 @@ std::expected<int, std::string> competitors(const fs::path& root, const Options&
         }
     }
     std::vector<std::string> skipped;
-    const auto judged = lead::verdicts(mcpplibs::os::fs::read(root / lead::metrics_path).value_or(""), mcpplibs::os::fs::read(samples_path).value_or(""),
-                                       mcpplibs::os::fs::read(root / lead::ledger_path).value_or(""), lead::context_here(root), skipped);
+    const auto judged = lead::verdicts_of(root, samples_path, lead::context_here(root), skipped);
     if (!judged) return std::unexpected(judged.error());
     for (const auto& id : skipped) std::cerr << std::format("{}: no paired samples\n", id);
     std::vector<std::string> records;

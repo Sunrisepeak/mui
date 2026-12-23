@@ -12,7 +12,8 @@
 //         { tabs: [{ area: "preview", editor: "preview" }, { area: "source", editor: "source" }], active: 0 },
 //         { area: "properties", editor: "properties" },
 //       ] } }],
-//       canvas: { cards: [{ id: "bounce", editor: "preview", of: "bounce", x: 0, y: 0, w: 480, h: 320 }] },
+//       canvas: { cards: [{ id: "bounce", editor: "preview", of: "bounce", x: 0, y: 0, w: 480, h: 320 },
+//                         { id: "film", editor: "timeline", of: "film", subject: "timeline", x: 0, y: 360, w: 960, h: 240 }] },
 //     });
 export module mstudio:layout;
 
@@ -25,8 +26,9 @@ export namespace mstudio {
 // An area: an editor of a type with its state. Its id is stable: docked, in a tab or detached, it is addressed the same.
 struct Area {
     std::string id, editor;
-    std::string of;     // what it shows: a node's address, a document ("" its editor's default)
-    std::string state;  // its editor's state, as JSON ("" none)
+    std::string of;         // what it shows: a node's address, a document ("" its editor's default)
+    std::string state;      // its editor's state, as JSON ("" none)
+    std::string subject{};  // the designed subject `of` is in ("" none said: the first here that has it)
 };
 
 // A node of a window's tree: a split of nodes in a row or a column (`sizes` their shares), a group of areas as tabs,
@@ -44,12 +46,14 @@ struct LayoutNode {
 struct Window {
     std::string id, title;
     LayoutNode root;
+    std::string maximized;  // the area over the whole of it for now, the others kept as they are ("" none)
 };
 
 // A card on the canvas: an editor of a type placed in the canvas's space (its units), showing `of`.
 struct Card {
     std::string id, editor, of, state;
     double x = 0, y = 0, w = 320, h = 240;
+    std::string subject{};  // as an area's
 };
 
 struct Canvas {

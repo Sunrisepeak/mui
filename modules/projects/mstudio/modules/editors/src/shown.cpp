@@ -38,6 +38,12 @@ bool ActsLayers::lay(Workbench& workbench) {
     return std::tie(shown_, pace_, left_out_) != before;
 }
 
+bool ActsLayers::off(const Workbench& workbench) const {
+    const omui::NodeId layer = runtime_ ? runtime_->find(omui::agent_presence_slot) : omui::NodeId{};
+    if (runtime_ && runtime_->valid(layer)) return runtime_->get(layer, "shown").as_string() == "off";
+    return workbench.setting("participants.shown") == R"("off")";
+}
+
 void ActsLayers::lay_tables(Workbench& workbench) {
     std::vector<Table> tables;
     std::vector<std::string> unread;

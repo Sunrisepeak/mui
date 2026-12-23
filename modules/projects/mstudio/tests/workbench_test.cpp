@@ -90,6 +90,25 @@ static UTest cases{"mstudio.workbench", [] {
                                   .change = R"({"op":"workbench.canvas.view","zoom":2})"};
     meng::agent::cts::declare(probe, {.subject = "mstudio.workbench"});
 
+    "an area says the subject of what it shows, kept with it wherever it goes; another thing shown without one says none"_test = [] {
+        Desk bench;
+        const auto subject = [&](std::string_view id) {
+            mstudio::Layout now = bench.workbench->layout();
+            const mstudio::Area* const area = mstudio::find_area(now, id);
+            return area ? area->subject : std::string("(no area)");
+        };
+        expect(bench.ask(R"({"op":"workbench.area.open","editor":"timeline","of":"film","subject":"timeline","beside":"preview","side":"bottom","id":"cut"})").done && subject("cut") == "timeline");
+        const auto again = mstudio::read_layout(bench.layout(), "written");
+        expect(fatal(again.has_value()));
+        expect(mstudio::write_layout(*again) == bench.layout() && bench.layout().contains(R"("of":"film","subject":"timeline")")) << bench.layout();
+        expect(bench.ask(R"({"op":"workbench.canvas.collapse","area":"cut"})").done && bench.workbench->layout().canvas.cards.back().subject == "timeline");
+        expect(bench.ask(R"({"op":"workbench.canvas.expand","card":"cut"})").done && subject("cut") == "timeline");
+        expect(bench.ask(R"({"op":"workbench.area.switch","area":"cut","editor":"preview"})").done && subject("cut") == "timeline") << "the same shown by another editor";
+        expect(bench.ask(R"({"op":"workbench.area.switch","area":"cut","editor":"preview","of":"bounce"})").done && subject("cut").empty()) << "another thing: the first subject that has it";
+        // What is selected says where: the subject of the one chosen last.
+        expect(bench.ask(R"({"op":"select","subject":"workbench","at":["areas/cut"]})").done && bench.workbench->selected_in("person:ana") == "workbench") << bench.workbench->selected_in("person:ana");
+    };
+
     "every change taken back by its undo, the layout byte for byte as it was"_test = [] {
         Desk bench;
         std::string said;
@@ -101,6 +120,8 @@ static UTest cases{"mstudio.workbench", [] {
                  R"({"op":"workbench.area.switch","area":"preview","editor":"timeline"})",
                  R"({"op":"workbench.area.move","area":"properties","beside":"outline","side":"bottom"})",
                  R"({"op":"workbench.area.state","area":"preview","state":{"time":0.5}})",
+                 R"({"op":"workbench.area.resize","area":"outline","share":0.4})",
+                 R"({"op":"workbench.area.maximize","area":"preview"})",
                  R"({"op":"workbench.canvas.place","editor":"preview","of":"bounce","x":10,"y":20})",
                  R"({"op":"workbench.canvas.move","card":"bounce-card","x":600})",
                  R"({"op":"workbench.canvas.remove","card":"bounce-card"})",
@@ -125,6 +146,48 @@ static UTest cases{"mstudio.workbench", [] {
         (void)single.ask(R"({"op":"workbench.layout.set","layout":{"$format":"workbench@1","workbench":{"windows":[{"id":"main","root":{"area":"only","editor":"outline"}}]}}})");
         const auto last = single.ask(R"({"op":"workbench.area.close","area":"only"})");
         expect(!last.done && last.error.contains("last area")) << last.error;
+    };
+
+    "a divider moved: the two sides share their room, the others as large as they were; named by the areas across it; what is no divider said"_test = [] {
+        Desk desk;
+        expect(fatal(desk.ask(R"({"op":"workbench.layout.set","layout":{"$format":"workbench@1","workbench":{"windows":[{"id":"main","root":{"split":"row","sizes":[2,6,2],"children":[
+            {"area":"outline","editor":"outline"},
+            {"split":"column","sizes":[3,1],"children":[{"area":"preview","editor":"preview"},{"tabs":[{"area":"timeline","editor":"timeline"},{"area":"source","editor":"source"}]}]},
+            {"area":"properties","editor":"properties"}]}}]}}})").done));
+        const auto& root = desk.workbench->layout().windows[0].root;
+        const auto sizes = [&] { return root.sizes; };
+        const auto resized = desk.ask(R"({"op":"workbench.area.resize","area":"outline","share":0.5})");
+        expect(resized.done && resized.data.contains(R"("share":0.5)") && sizes() == std::vector<double>{4, 4, 2}) << resized.error;
+        // Of a column within: its own divider, and the row's by the area across it, from either side.
+        expect(desk.ask(R"({"op":"workbench.area.resize","area":"preview","share":0.5})").done && root.children[1].sizes == std::vector<double>{2, 2} && sizes() == std::vector<double>{4, 4, 2});
+        expect(desk.ask(R"({"op":"workbench.area.resize","area":"source","beside":"properties","share":0.75})").done && sizes() == std::vector<double>{4, 4.5, 1.5});
+        expect(desk.ask(R"({"op":"workbench.area.resize","area":"properties","beside":"preview","share":0.001})").done && sizes() == std::vector<double>{4, 5.7, 0.3}) << "neither side vanishes";
+        const auto apart = desk.ask(R"({"op":"workbench.area.resize","area":"outline","beside":"properties","share":0.5})");
+        expect(!apart.done && apart.error.contains("not beside each other")) << apart.error;
+        const auto tabs = desk.ask(R"({"op":"workbench.area.resize","area":"timeline","beside":"source","share":0.5})");
+        expect(!tabs.done && tabs.error.contains("tabs of one group")) << tabs.error;
+        expect(!desk.ask(R"({"op":"workbench.area.resize","area":"outline","share":1.5})").done);
+        expect(desk.ask(R"({"op":"workbench.area.resize","area":"nowhere","share":0.5})").error.contains("no area `nowhere`"));
+    };
+
+    "an area over the whole of its window: the others kept as they are; it gives way to one placed or shown; gone with the area"_test = [] {
+        Desk desk;
+        const auto maximized = [&] { return desk.workbench->layout().windows[0].maximized; };
+        const auto areas = ids(desk.workbench->layout());
+        expect(fatal(desk.ask(R"({"op":"workbench.area.maximize","area":"preview"})").done));
+        expect(maximized() == "preview" && ids(desk.workbench->layout()) == areas);
+        // Kept in the snapshot, and read back.
+        const auto read = mstudio::read_layout(mstudio::write_layout(desk.workbench->layout()), "layout");
+        expect(fatal(read.has_value() && read->windows[0].maximized == "preview"));
+        expect(desk.ask(R"({"op":"workbench.area.maximize","area":"preview"})").done && maximized().empty()) << "asked again: back";
+        expect(desk.ask(R"({"op":"workbench.area.maximize","area":"preview","on":false})").done && maximized().empty()) << "off where it is off: nothing";
+        (void)desk.ask(R"({"op":"workbench.area.maximize","area":"preview"})");
+        expect(desk.ask(R"({"op":"workbench.area.open","editor":"timeline","beside":"outline","side":"right"})").done && maximized().empty()) << "what is opened is seen";
+        (void)desk.ask(R"({"op":"workbench.area.maximize","area":"timeline"})");
+        expect(desk.ask(R"({"op":"workbench.area.close","area":"timeline"})").done && maximized().empty()) << "closed: nothing to be over the window";
+        expect(desk.ask(R"({"op":"workbench.area.maximize","area":"nowhere"})").error.contains("no area `nowhere`"));
+        const auto wrong = desk.ask(R"({"op":"workbench.layout.set","layout":{"$format":"workbench@1","workbench":{"windows":[{"id":"main","maximized":"nowhere","root":{"area":"only","editor":"outline"}}]}}})");
+        expect(!wrong.done && wrong.error.contains("no area of this window")) << wrong.error;
     };
 
     "an area in a window of its own and back: its id, editor and state the same; each taken back byte for byte"_test = [] {

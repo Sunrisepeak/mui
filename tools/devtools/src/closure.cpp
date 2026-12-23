@@ -41,11 +41,6 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 18> bench_ow
 // The day RC2 began: a side-by-side comparison counts from it (plan §5.1, item 8).
 constexpr std::string_view rc2_began = "2026-11-15";
 
-std::string read_file(const fs::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), {}};
-}
-
 std::vector<std::string_view> lines_of(std::string_view text) {
     std::vector<std::string_view> out;
     for (auto part : std::views::split(text, '\n')) {
@@ -252,8 +247,8 @@ std::expected<Report, std::string> check(const fs::path& root) {
     // What every project's items are read against, read once.
     json budgets, claims;
     try {
-        budgets = json::parse(read_file(root / "tests/bench/budgets.bench.xdef.json"));
-        claims = json::parse(read_file(root / "docs/release.claims.xdef.json"));
+        budgets = json::parse(mcpplibs::os::fs::read(root / "tests/bench/budgets.bench.xdef.json").value_or(""));
+        claims = json::parse(mcpplibs::os::fs::read(root / "docs/release.claims.xdef.json").value_or(""));
     } catch (const std::exception& error) {
         return std::unexpected(std::format("the budgets or the claims ledger: {}", error.what()));
     }
@@ -275,7 +270,7 @@ std::expected<Report, std::string> check(const fs::path& root) {
     if (fs::exists(root / "tools/ci"))
         for (const auto& entry : fs::directory_iterator(root / "tools/ci"))
             if (entry.is_directory() && fs::exists(entry.path() / "mcpp.toml.in"))
-                probes.emplace_back(mcpplibs::os::fs::utf8(entry.path().filename()), read_file(entry.path() / "mcpp.toml.in"));
+                probes.emplace_back(mcpplibs::os::fs::utf8(entry.path().filename()), mcpplibs::os::fs::read(entry.path() / "mcpp.toml.in").value_or(""));
     std::ranges::sort(probes);
 
     Report report;
@@ -287,7 +282,7 @@ std::expected<Report, std::string> check(const fs::path& root) {
                 packages.push_back(&package);
                 if (rank(package.label) > rank(project.label)) project.label = package.label;
             }
-        const std::string readme = read_file(root / place.readme);
+        const std::string readme = mcpplibs::os::fs::read(root / place.readme).value_or("");
         const bool experimental = project.label == "experimental";
         auto& items = project.items;
 
@@ -327,7 +322,7 @@ std::expected<Report, std::string> check(const fs::path& root) {
             std::size_t described = 0;
             std::vector<std::string> lacking;
             for (const auto& file : files_of(root, place, [](const fs::path& path) { return path.extension() == ".cppm" || path.extension() == ".cpp"; })) {
-                const std::string text = read_file(file);
+                const std::string text = mcpplibs::os::fs::read(file).value_or("");
                 if (!text.contains("Kind::")) continue;
                 described += static_cast<std::size_t>(std::ranges::count_if(lines_of(text), [](std::string_view line) { return line.contains("return {\"") && line.contains("Kind::"); }));
                 for (auto it = std::sregex_iterator(text.begin(), text.end(), wayless); it != std::sregex_iterator(); ++it)
@@ -344,7 +339,7 @@ std::expected<Report, std::string> check(const fs::path& root) {
         // 5 An operation catalog with its tasks (its procedure, each step a request; D-322).
         {
             const auto catalogs = files_of(root, place, [](const fs::path& path) { return mcpplibs::os::fs::utf8(path.filename()).ends_with(".ops.xdef.ts"); });
-            const auto with_tasks = std::ranges::count_if(catalogs, [&](const auto& catalog) { return read_file(catalog).contains("tasks: ["); });
+            const auto with_tasks = std::ranges::count_if(catalogs, [&](const auto& catalog) { return mcpplibs::os::fs::read(catalog).value_or("").contains("tasks: ["); });
             items[4] = with_tasks > 0 ? pass(std::format("{} catalog(s), {} with tasks", catalogs.size(), with_tasks))
                        : owed(catalogs.empty() ? "no operation catalog (*.ops.xdef.ts)" : "no catalog with tasks (its procedure)");
         }
@@ -365,7 +360,7 @@ std::expected<Report, std::string> check(const fs::path& root) {
                     return false;
                 };
                 const auto rules = [&] {
-                    for (const auto line : lines_of(read_file(root / package->path / "mcpp.toml")))
+                    for (const auto line : lines_of(mcpplibs::os::fs::read(root / package->path / "mcpp.toml").value_or("")))
                         if (mlibs::ascii::trimmed(line, " \t").starts_with("kind = \"rules\"")) return true;
                     return false;
                 };

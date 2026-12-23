@@ -27,39 +27,27 @@ std::string trimmed(std::string text) {
 // The emulator, headless, ended however the step ends.
 class Emulator {
 public:
-    Emulator(const fs::path& root, const fs::path& sdk, const fs::path& log) : root_(root) {
-        namespace process = mcpplibs::os::process;
-        process::spawn_options options;
-        options.program = "emulator";
-        options.args = {"-avd", "omui24", "-no-window", "-no-audio", "-no-snapshot", "-no-boot-anim", "-gpu", "swiftshader_indirect", "-no-metrics"};
-        options.env = {{"ANDROID_SDK_ROOT", mcpplibs::os::fs::utf8(sdk)}, {"ANDROID_HOME", mcpplibs::os::fs::utf8(sdk)}};
-        options.in = process::stdio::null;
-        options.out = process::stdio::pipe;
-        options.err = process::stdio::output;
-        auto started = process::process::spawn(options);
-        if (!started) return;
-        running_ = std::make_unique<process::process>(std::move(*started));
-        logger_ = std::jthread([this, log] {
-            std::ofstream file(log, std::ios::binary);
-            for (;;) {
-                auto chunk = running_->read_output();
-                if (!chunk || chunk->empty()) break;
-                file << *chunk << std::flush;
-            }
-        });
-    }
+    Emulator(const fs::path& root, const fs::path& sdk, const fs::path& log)
+        : root_(root),
+          running_("emulator",
+                   {"-avd", "omui24", "-no-window", "-no-audio", "-no-snapshot", "-no-boot-anim",
+                    "-gpu", "swiftshader_indirect", "-no-metrics"},
+                   log,
+                   {{"ANDROID_SDK_ROOT", mcpplibs::os::fs::utf8(sdk)},
+                    {"ANDROID_HOME", mcpplibs::os::fs::utf8(sdk)}}) {}
     ~Emulator() {
-        if (!running_) return;
-        if (!run::program(root_, "adb", {"emu", "kill"}, {.merged = true})) running_->kill();
-        if (!running_->wait_for(std::chrono::seconds(30)).value_or(std::nullopt)) running_->kill();
-        static_cast<void>(running_->wait());
+        if (!running_.started())
+            return;
+        const bool asked =
+            run::program(root_, "adb", {"emu", "kill"}, {.merged = true}).has_value();
+        running_.end(std::chrono::seconds(asked ? 30 : 0));
     }
-    [[nodiscard]] bool started() const { return running_ != nullptr; }
-
+    [[nodiscard]] bool started() const {
+        return running_.started();
+    }
 private:
     fs::path root_;
-    std::unique_ptr<mcpplibs::os::process::process> running_;
-    std::jthread logger_;
+    support::Logged running_;
 };
 
 }  // namespace
@@ -103,10 +91,10 @@ int android(const fs::path& root, const fs::path& out) {
     const fs::path avd_home = !error && room.available > 8'000'000'000ULL ? fs::path("/dev/shm/omui-avd") : home / ".android/avd";
     fs::create_directories(home / ".android/avd", error);
     fs::create_directories(avd_home / "omui24.avd", error);
-    std::ofstream(home / ".android/avd/omui24.ini") << std::format("avd.ini.encoding=UTF-8\npath={}/omui24.avd\ntarget=android-24\n", mcpplibs::os::fs::utf8(avd_home));
-    std::ofstream(avd_home / "omui24.avd/config.ini") << "AvdId=omui24\nabi.type=x86_64\nhw.cpu.arch=x86_64\nimage.sysdir.1=system-images/android-24/default/x86_64/\n"
+    (void)mcpplibs::os::fs::write(home / ".android/avd/omui24.ini", std::format("avd.ini.encoding=UTF-8\npath={}/omui24.avd\ntarget=android-24\n", mcpplibs::os::fs::utf8(avd_home)));
+    (void)mcpplibs::os::fs::write(avd_home / "omui24.avd/config.ini", "AvdId=omui24\nabi.type=x86_64\nhw.cpu.arch=x86_64\nimage.sysdir.1=system-images/android-24/default/x86_64/\n"
                                                          "tag.id=default\nhw.ramSize=2048\nhw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n"
-                                                         "hw.keyboard=yes\nhw.gpu.enabled=yes\nhw.gpu.mode=swiftshader_indirect\n";
+                                                         "hw.keyboard=yes\nhw.gpu.enabled=yes\nhw.gpu.mode=swiftshader_indirect\n");
     const Emulator emulator(root, sdk, out / "emulator.log");
     if (!emulator.started()) return failed("the emulator did not start");
     const auto adb = [&](std::vector<std::string> args) { return trimmed(run::output(root, "adb", std::move(args)).value_or("")); };
@@ -137,7 +125,7 @@ int android(const fs::path& root, const fs::path& out) {
     pause(3);
     const auto screen = [&](const fs::path& file) {
         const auto shot = run::program(root, "adb", {"exec-out", "screencap", "-p"});
-        if (shot) std::ofstream(file, std::ios::binary) << shot->out;
+        if (shot) (void)mcpplibs::os::fs::write(file, shot->out);
     };
     screen(out / "hello.png");
     // The button, through the platform's own input: what it says changes.

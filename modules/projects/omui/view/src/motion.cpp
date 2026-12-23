@@ -354,7 +354,7 @@ void Runtime::Impl::move_by_morphs() {
         n.live_anchor_placement=n.projected_anchor && (!placement || placement->placement!=MotionSpec::PlacementPolicy::animate);
         // An effect's own transition (a style's pressed glass) is not a drawing's change: the morph draws it live.
         if (n.glyphs_moving(now()) || n.props_moving()) marker_flags[m] |= 2;
-        if (moves_on_change(id) || slot_motion(id, 1) || n.exiting || n.presentation.attached()) marker_flags[m] |= 1;
+        if (moves_on_change(id) || slot_motion(id, 1) || n.exiting || n.presentation.attached() || shows_at_once(id)) marker_flags[m] |= 1;
     }
 
     // Each root: did it draw something else?

@@ -320,12 +320,14 @@ private:
     // kernel's own and with what ends it later.
     struct Doing {
         std::shared_ptr<Acts>   book;
+        std::shared_ptr<Presence> presence;  // whoever acts is here
         std::function<double()> clock;
         Act                     act;
         bool                    begun = false;
         bool                    worth = false;  // it names a place or does something: an act also when it is done
         bool                    fixed = false;  // its kind is the request's, whatever it changes (a point, an undo)
         bool                    made = false;   // … else its kind has been read off its first change
+        bool                    placed = false;  // its places are known: what it sends may name whole files
         bool                    none = false;   // it is no act after all, done or refused
         [[nodiscard]] double now() const;
         void begin();
@@ -359,6 +361,11 @@ private:
     // Moves the asker's pointer to the address a request of a subject's names, where it names one.
     void pointed_by(Subject& subject, const Request& request);
     void undo_request(const Request& request, Answer& answer);
+    void redo_request(const Request& request, Answer& answer);
+    // A change of another's since `batch` at a place it changed: refused, naming who and the way to it. False: none.
+    bool refused_for_other(std::uint64_t batch, std::uint64_t since, std::string_view self, std::string_view lost, Answer& answer) const;
+    // The requests a change's own way back is (a transaction's: several, in order).
+    [[nodiscard]] static std::vector<std::string> requests_of(const std::string& undo);
     // `place`: a node of a world put at a place, turn and size (the facet `world`), written by the requests its
     // placement names, as this participant's, in one transaction.
     void place_request(const Request& request, Answer& answer);
@@ -374,7 +381,14 @@ private:
     std::vector<Subject*>        subjects_;
     SessionOptions               options_;
     std::shared_ptr<std::string> last_;  // the latest data record of this conversation, as it was sent
-    bool                         reverting_ = false;  // sending an `undo`'s request: its batch takes another back
+    // What the requests sent in order are for: an `undo`'s take a batch of the book back (0: what a transaction held),
+    // a `redo`'s do one again.
+    struct Sending {
+        std::optional<std::uint64_t> takes_back;
+        bool                         again = false;
+        bool                         whole = false;  // the first refused ends them
+    };
+    Sending                      sending_;
     std::string                  seal_;               // the request under way's signature, kept with its facts
     std::shared_ptr<Doing>       doing_;              // the act under way, if the request is one
     bool                         inner_ = false;      // sending a request for one under way: part of its act, none of its own
@@ -396,7 +410,7 @@ private:
     // error, with the session they were sent in.
     struct Sequence;
     using Sent = std::function<void(std::size_t done, const std::string& said, SubjectSession& session)>;
-    void in_order(std::vector<std::string> lines, bool reverting, bool whole, Sent then) const;
+    void in_order(std::vector<std::string> lines, const Sending& how, Sent then) const;
 };
 
 // A conversation over lines (a pipe, a file, a terminal): each line of `in` a request, each record of its

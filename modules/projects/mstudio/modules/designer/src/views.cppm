@@ -142,20 +142,6 @@ inline Element code_card_view(Size window, Rect near, std::string_view place, st
                          std::move(lines))});
 }
 
-// A committed edit's mark (work presentation, D-283): a ring around each node it added or changed, for a moment — over
-// the application, taking no pointer.
-inline Element feedback_view(Size window, std::span<const Rect> boxes) {
-    std::vector<Element> rings;
-    for (std::size_t at = 0; at < boxes.size(); ++at) {
-        const Rect& around = boxes[at];
-        rings.push_back(box({.id = std::format("ring{}", at), .width = around.width + 8, .height = around.height + 8, .border_color = "accent",
-                             .border_width = 2, .radius = 6, .translate_x = around.x - 4, .translate_y = around.y - 4}));
-    }
-    Element over = stack({.width = window.width, .height = window.height}, std::move(rings));
-    over.prop("pointer_events", Prop<std::string>(std::string("none")));
-    return over;
-}
-
 // The timeline (D-151 §2.14): the design's history and its time in one
 // picture — a lane for each branch, its commits placed by when they were
 // made (one column each), each with its picture when it has one.

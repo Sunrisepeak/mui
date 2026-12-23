@@ -31,6 +31,9 @@ struct Camera {
     void zoom_at(Point screen, double factor, Size viewport, double min, double max) noexcept;
     // Moves the world with the pointer: `delta` screen pixels.
     void pan(Point delta) noexcept;
+    // As a wheel or a trackpad moves a view: a mouse's wheel zooms about the cursor (`at`), nearer as it is turned away;
+    // a trackpad pans, and zooms with ⌃ or ⌘ held, which is how a pinch reaches a window.
+    void wheel(const WheelEvent& turned, Point at, Size viewport, double min, double max) noexcept;
     // The view that shows `r` whole, `margin` screen pixels inside the edges.
     [[nodiscard]] static Camera fit(const WorldRect& r, Size viewport, float margin, double min, double max) noexcept;
 

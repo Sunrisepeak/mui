@@ -42,11 +42,14 @@ struct Participant {
     std::optional<Target>  focus;
     std::vector<Target>    selection;
     double                 pointed = 0, focused = 0, selected = 0;
+    double                 came = 0;
 };
 
 // The book of them, one a process's sessions share as they share claims. It is the owner's: no other thread.
 class Presence {
 public:
+    // `actor` is here, wherever they are: whoever acts is, before anything says where. Here already: nothing.
+    void come(std::string_view actor, double now);
     // What `actor` points at now; none: they point at nothing. The same again changes nothing.
     void point(std::string_view actor, std::optional<Pointed> where, double now);
     // Where `actor`'s keys and text go now.

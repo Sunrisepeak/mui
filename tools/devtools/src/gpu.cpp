@@ -96,7 +96,7 @@ std::expected<Environment, std::string> software() {
         const fs::path temporary = os::env::get("RUNNER_TEMP").transform([](const std::string& dir) { return fs::path(dir); }).value_or(fs::temp_directory_path());
         const fs::path written = temporary / "lvp_icd.x86_64.json";
         const nlohmann::json rewritten{{"file_format_version", "1.0.1"}, {"ICD", {{"library_path", os::fs::generic_utf8(*driver)}, {"api_version", api}}}};
-        if (!(std::ofstream(written, std::ios::binary) << rewritten.dump() << '\n')) return std::unexpected("the driver manifest cannot be written");
+        if (!os::fs::write(written, rewritten.dump() + "\n")) return std::unexpected("the driver manifest cannot be written");
         icd = written;
         // Elevated, the loader ignores VK_DRIVER_FILES / VK_ICD_FILENAMES ("Registry lookup failed to get ICD manifest
         // files" on 0dae888): the manifest is registered where it always looks.

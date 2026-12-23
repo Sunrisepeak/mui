@@ -1,6 +1,7 @@
 module omui.gen.unicode;
 
 import std;
+import mcpplibs.os;
 import omui.gen.model;  // utf8, generic_utf8
 import mlibs.ascii;
 
@@ -34,7 +35,7 @@ struct Assignment {
 
 std::expected<std::vector<Assignment>, std::string> read_property(const std::filesystem::path& file, int field = 1) {
     std::ifstream in(file);
-    if (!in) return std::unexpected(std::format("cannot read {}", generic_utf8(file)));
+    if (!in) return std::unexpected(std::format("cannot read {}", mcpplibs::os::fs::generic_utf8(file)));
     std::vector<Assignment> defaults, explicit_;
     for (std::string line; std::getline(in, line);) {
         std::string_view l = line;
@@ -166,7 +167,7 @@ struct CaseRun {
 
 std::expected<std::array<std::vector<CaseRun>, 2>, std::string> read_case_runs(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
-    if (!in) return std::unexpected(std::format("cannot read {}", generic_utf8(file)));
+    if (!in) return std::unexpected(std::format("cannot read {}", mcpplibs::os::fs::generic_utf8(file)));
     std::array<std::vector<std::pair<std::uint32_t, std::int64_t>>, 2> maps;  // upper, lower
     for (std::string line; std::getline(in, line);) {
         std::vector<std::string_view> f;
@@ -215,7 +216,7 @@ struct CaseSpecial {
 
 std::expected<std::array<std::vector<CaseSpecial>, 2>, std::string> read_special_casing(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
-    if (!in) return std::unexpected(std::format("cannot read {}", generic_utf8(file)));
+    if (!in) return std::unexpected(std::format("cannot read {}", mcpplibs::os::fs::generic_utf8(file)));
     std::array<std::vector<CaseSpecial>, 2> out;  // upper, lower
     auto code_points_of = [](std::string_view list) -> std::optional<std::vector<std::uint32_t>> {
         std::vector<std::uint32_t> cps;
@@ -422,8 +423,8 @@ inline constexpr std::string_view ucd_version = "{0}";
 
 std::expected<std::string, std::string> unicode_test_subset(const std::filesystem::path& file, int step) {
     std::ifstream in(file);
-    if (!in) return std::unexpected(std::format("cannot read {}", generic_utf8(file)));
-    std::string out = std::format("# Every {}th test line of {} (omui-gen unicode-tests).\n", step, utf8(file.filename()));
+    if (!in) return std::unexpected(std::format("cannot read {}", mcpplibs::os::fs::generic_utf8(file)));
+    std::string out = std::format("# Every {}th test line of {} (omui-gen unicode-tests).\n", step, mcpplibs::os::fs::utf8(file.filename()));
     int n = 0;
     for (std::string line; std::getline(in, line);) {
         if (line.empty() || line.starts_with('#')) continue;

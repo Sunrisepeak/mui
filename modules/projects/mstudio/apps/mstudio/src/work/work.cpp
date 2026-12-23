@@ -101,17 +101,16 @@ std::expected<void, std::string> copy_project(const fs::path& from, const fs::pa
     return {};
 }
 
-std::expected<void, std::string> put(const fs::path& directory, const agent::FilesPut& files) {
+// Files as the record has them put into the project: each by its domain, whose name its path begins with.
+std::expected<void, std::string> put(Project& project, const agent::FilesPut& files) {
+    if (files.empty()) return {};
+    agent::Sources& sources = *project.history().sources();
+    std::map<std::string, std::string> texts = sources.texts();
     for (const auto& [path, text] : files) {
-        const fs::path file = directory / os::fs::from_utf8(path);
-        std::error_code error;
-        if (!text) {
-            fs::remove(file, error);
-            continue;
-        }
-        fs::create_directories(file.parent_path(), error);
-        if (const auto written = os::fs::write_atomic(file, *text); !written) return std::unexpected(std::format("`{}` cannot be put as the record has it", path));
+        if (text) texts.insert_or_assign(path, *text);
+        else texts.erase(path);
     }
+    if (const auto done = sources.apply(texts, agent::Sources::Reason::switch_to); !done) return std::unexpected(std::format("the files cannot be put as the record has them: {}", done.error()));
     return {};
 }
 
@@ -124,7 +123,7 @@ public:
         if (const auto copied = copy_project(work.project, stage->copy_); !copied) return std::unexpected(copied.error());
         const auto opened = [&] {
             Opening opening = opens(stage->copy_);
-            opening.directory = stage->copy_, opening.record = false;
+            opening.directory = stage->copy_, opening.record = false, opening.watches = false;
             for (const agent::Requested& one : work.record.requests)
                 if (!one.by_others() && one.by.kind == openas::Kind::person) opening.person = one.by;
             return Project::open(std::move(opening));
@@ -135,15 +134,18 @@ public:
             if (!now) return std::unexpected(now.error());
             const auto files = agent::as_begun(work.record, work.texts, (*now)->history().sources()->texts());
             if (!files) return std::unexpected(files.error());
-            if (const auto back = put(stage->copy_, *files); !back) return std::unexpected(back.error());
+            if (const auto back = put(**now, *files); !back) return std::unexpected(back.error());
+            (*now)->save();  // opened again below, from its files
         }
         auto project = opened();
         if (!project) return std::unexpected(project.error());
         stage->project_ = std::move(*project);
         omui::Runtime& runtime = stage->window.runtime();
-        runtime.set_theme(look.theme == "dark" ? omui::Theme::dark_theme() : omui::Theme::light());
         if (auto language = mlibs::i18n::Locale::parse(look.language)) omui::languages().request({std::move(*language)});
         stage->project_->attach(runtime);
+        // The film's look, whatever the system prefers and the person here has set.
+        if (const auto put = editors::set_appearance(runtime, look.theme); !put) return std::unexpected(put.error());
+        stage->project_->studio().refresh();  // (the tables of acts go over the look)
         stage->window.mount("main", editors::window(stage->project_->studio()));
         // Who is at work, over the window as its host mounts it; a spectator's: the person here is marked too.
         runtime.set_slot_presented(omui::agent_presence_slot, false);
@@ -172,6 +174,7 @@ public:
     // Asks everything up to `moment` of the work not asked yet. Error: what was refused, its place in the work first.
     std::expected<void, std::string> ask_until(double moment) {
         const std::vector<agent::Requested>& requests = work_.record.requests;
+        const std::size_t first = next;
         for (; next < requests.size() && requests[next].at <= moment; ++next) {
             const agent::Requested& one = requests[next];
             asking = next;
@@ -180,6 +183,8 @@ public:
                 return std::unexpected(std::format("/requests/{} (at {} s, {}, {}) {}", next, one.at, one.by_others() ? "another program" : openas::format(one.by),
                                                    one.by_others() ? "a file written" : one.op, done.error()));
         }
+        // Written before a frame is drawn: what the window says of its files is not how fast a disk was.
+        if (next != first) project_->save();
         if (std::isfinite(moment)) reach(moment);
         return {};
     }
@@ -218,16 +223,18 @@ private:
     std::expected<void, std::string> write(const agent::Requested& one) {
         const auto files = agent::written_by_others(one, work_.texts);
         if (!files) return std::unexpected(files.error());
-        if (const auto done = put(copy_, *files); !done) return done;
+        if (const auto done = put(*project_, *files); !done) return done;
         project_->studio().refresh();
         return {};
     }
 
     // What changed nothing then changes nothing now: the act is told, a look costing no reading.
     std::expected<void, std::string> tell(const agent::Requested& one) {
-        agent::Acts& book = *window.runtime().kernel_books().acts;
+        auto& books = window.runtime().kernel_books();
+        agent::Acts& book = *books.acts;
         agent::Act act = *one.act;
         act.at = window.now().count();
+        if (books.presence) books.presence->come(act.actor, act.at);
         act.number = book.begin(act);
         act.ended = act.at;
         book.end(act);
@@ -364,8 +371,8 @@ namespace {
 
 class Played final : public Film {
 public:
-    Played(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, int fps, const Opens& opens)
-        : work_(work), seen_(seen), cut_(std::move(cut)), look_(look), fps_(fps), opens_(opens), frames_(window_, cut_, fps, std::string(caption_slot), Step{this}) {}
+    Played(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, mlibs::time::Rate rate, const Opens& opens)
+        : work_(work), seen_(seen), cut_(std::move(cut)), look_(look), rate_(rate), opens_(opens), frames_(window_, cut_, rate, std::string(caption_slot), Step{this}) {}
 
     std::expected<void, std::string> open() {
         auto opened = Stage::open(work_, look_, opens_);
@@ -439,7 +446,9 @@ private:
     // before the moment it is at is worked anew; then what comes next is told, and what is due asked.
     std::expected<void, std::string> go_to(double at, double record) {
         const hanim::timeline::Track& track = *std::ranges::find(cut_.tracks, "work", &hanim::timeline::Track::name);
-        const mlibs::time::Flicks film = mlibs::time::flicks_per_second * std::llround(at * fps_) / fps_;
+        // The frame it is, and that frame's moment as the cut's frames count it.
+        const double fps = static_cast<double>(rate_.num) / static_cast<double>(rate_.den);
+        const mlibs::time::Flicks film = std::llround(at * fps) * mlibs::time::flicks_per_second * rate_.den / rate_.num;
         const auto clip = static_cast<std::size_t>(std::ranges::find_if(track.clips, [&](const hanim::timeline::Clip& one) { return one.covers(film); }) - track.clips.begin());
         const auto ends = [&](std::size_t index) { return track.clips[index].source_at(track.clips[index].end()); };
         // Clips that follow one another in the record too are one stretch of it.
@@ -456,7 +465,7 @@ private:
                 (void)stage_->window.settle(omui::seconds(2));
                 stage_->show(look_.shown);
             }
-            offset_ = stage_->window.now().count() + 1.0 / fps_ - at;
+            offset_ = stage_->window.now().count() + 1.0 / fps - at;
             told_ = static_cast<std::size_t>(std::ranges::find_if(seen_.acts, [&](const Done& done) { return done.act.at >= from && done.act.at > 0; }) - seen_.acts.begin());
         }
         clip_ = clip;
@@ -468,7 +477,7 @@ private:
             const auto due = hanim::timeline::film_time(cut_, mlibs::time::from_seconds(act.at));
             if (!due) continue;
             // The frame it is first seen done in.
-            const double seen_at = std::ceil(mlibs::time::to_seconds(*due) * fps_ - 1e-6) / fps_;
+            const double seen_at = std::ceil(mlibs::time::to_seconds(*due) * fps - 1e-6) / fps;
             if (seen_at - at > told_ahead) break;
             if (seen_at <= at) continue;
             act.ended = offset_ + seen_at + std::max(0.0, act.ended - act.at);
@@ -482,7 +491,7 @@ private:
     const Seen& seen_;
     hanim::timeline::Timeline cut_;
     Look look_;
-    int fps_;
+    mlibs::time::Rate rate_;
     Opens opens_;
     std::unique_ptr<Stage> stage_;
     Window window_;
@@ -496,10 +505,10 @@ private:
 
 }  // namespace
 
-std::expected<std::unique_ptr<Film>, std::string> film(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, int fps, const Opens& opens) {
+std::expected<std::unique_ptr<Film>, std::string> film(const Work& work, const Seen& seen, hanim::timeline::Timeline cut, const Look& look, mlibs::time::Rate rate, const Opens& opens) {
     if (const auto wrong = hanim::timeline::check(cut); !wrong.empty()) return std::unexpected(std::format("the cut does not hold together: {}", wrong.front()));
     if (std::ranges::find(cut.tracks, "work", &hanim::timeline::Track::name) == cut.tracks.end()) return std::unexpected(std::string("the cut shows nothing of the work: it has no track `work`"));
-    auto played = std::make_unique<Played>(work, seen, std::move(cut), look, fps, opens);
+    auto played = std::make_unique<Played>(work, seen, std::move(cut), look, rate, opens);
     if (const auto opened = played->open(); !opened) return std::unexpected(opened.error());
     return played;
 }

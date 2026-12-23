@@ -4,6 +4,7 @@
 module mlibs.devtools.lint;
 
 import std;
+import mcpplibs.os;
 import :tree;
 
 namespace mlibs::devtools::lint {
@@ -202,7 +203,7 @@ std::vector<Problem> check_repeated(const fs::path& root, const Repeats& repeats
             threads.emplace_back([&] {
                 for (std::size_t index = next++; index < sources.size(); index = next++) {
                     Source& source = sources[index];
-                    auto text = read_text(root / path_of(source.path));
+                    auto text = mcpplibs::os::fs::read(root / mcpplibs::os::fs::from_utf8(source.path));
                     if (!text) continue;
                     source.text = std::move(*text);
                     const std::string_view head = std::string_view(source.text).substr(0, 400);

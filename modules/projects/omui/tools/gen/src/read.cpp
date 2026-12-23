@@ -1,6 +1,7 @@
 module omui.gen.read;
 
 import std;
+import mcpplibs.os;
 import mlibs.xdef;
 import mlibs.json;
 import omui.gen.data;
@@ -166,10 +167,10 @@ struct Reader {
 // A data file as its document: a JSON snapshot (D-159), or a TypeScript
 // data module evaluated (D-139). TOML is no longer read.
 std::optional<mlibs::json::Document> parse(const std::filesystem::path& path, Diagnostics& diags) {
-    const auto name = generic_utf8(path);
+    const auto name = mcpplibs::os::fs::generic_utf8(path);
     std::expected<mlibs::json::Document, std::string> document = std::unexpected(std::string());
     if (is_data_module(path)) {  // <name>.<kind>.xdef.ts
-        const auto file = generic_utf8(path.filename());
+        const auto file = mcpplibs::os::fs::generic_utf8(path.filename());
         document = data_document(path, file.ends_with(".native.xdef.ts") ? "native" : "contract");
     } else if (path.extension() == ".json") {
         document = json_document(path);
@@ -289,12 +290,12 @@ Registry read_registry(const std::filesystem::path& dir, Diagnostics& diags) {
     auto load = [&](std::string_view name) -> std::optional<mlibs::json::Document> {
         auto path = dir / name;
         if (!std::filesystem::exists(path)) {
-            diags.error({generic_utf8(path), 0, 0}, "registry file is missing");
+            diags.error({mcpplibs::os::fs::generic_utf8(path), 0, 0}, "registry file is missing");
             return std::nullopt;
         }
         return parse(path, diags);
     };
-    auto file_of = [&](std::string_view name) { return generic_utf8(dir / name); };
+    auto file_of = [&](std::string_view name) { return mcpplibs::os::fs::generic_utf8(dir / name); };
 
     if (auto t = load("roles.json")) {
         Reader r{*t, diags};
@@ -514,7 +515,7 @@ Registry read_registry(const std::filesystem::path& dir, Diagnostics& diags) {
     if (std::filesystem::is_directory(components)) {
         std::vector<std::filesystem::path> files;
         for (auto& entry : std::filesystem::directory_iterator(components))
-            if (const auto name = utf8(entry.path().filename()); name.ends_with(".contract.xdef.json") || name.ends_with(".contract.xdef.ts"))
+            if (const auto name = mcpplibs::os::fs::utf8(entry.path().filename()); name.ends_with(".contract.xdef.json") || name.ends_with(".contract.xdef.ts"))
                 files.push_back(entry.path());
         std::ranges::sort(files);
         for (auto& f : files)

@@ -15,10 +15,10 @@ namespace {
 using meng::agent::json_text;
 
 constexpr std::array layout_fields = std::to_array<std::string_view>({"home", "windows", "canvas"});
-constexpr std::array window_fields = std::to_array<std::string_view>({"id", "title", "root"});
-constexpr std::array node_fields = std::to_array<std::string_view>({"split", "sizes", "children", "tabs", "active", "area", "editor", "of", "state"});
+constexpr std::array window_fields = std::to_array<std::string_view>({"id", "title", "root", "maximized"});
+constexpr std::array node_fields = std::to_array<std::string_view>({"split", "sizes", "children", "tabs", "active", "area", "editor", "of", "state", "subject"});
 constexpr std::array canvas_fields = std::to_array<std::string_view>({"cards", "x", "y", "zoom"});
-constexpr std::array card_fields = std::to_array<std::string_view>({"id", "editor", "of", "state", "x", "y", "w", "h"});
+constexpr std::array card_fields = std::to_array<std::string_view>({"id", "editor", "of", "state", "subject", "x", "y", "w", "h"});
 
 bool word(std::string_view id) {
     return !id.empty() && std::ranges::all_of(id, [](char letter) { return std::isalnum(static_cast<unsigned char>(letter)) || letter == '-' || letter == '_' || letter == '.'; });
@@ -44,7 +44,8 @@ struct Reading : mlibs::json::Reader {
     std::string state(const mlibs::json::Node& at) { return at ? at.dump() : std::string(); }
 
     Area area(const mlibs::json::Node& at) {
-        return {.id = id(at["area"], "an area's id"), .editor = required(at["editor"], "an area's editor"), .of = optional(at["of"], "what it shows"), .state = state(at["state"])};
+        return {.id = id(at["area"], "an area's id"), .editor = required(at["editor"], "an area's editor"), .of = optional(at["of"], "what it shows"), .state = state(at["state"]),
+                .subject = optional(at["subject"], "the subject it is in")};
     }
 
     LayoutNode node(const mlibs::json::Node& at, int depth) {
@@ -77,7 +78,7 @@ struct Reading : mlibs::json::Reader {
             out.kind = LayoutNode::Kind::tabs;
             if (!tabs.is_array() || tabs.size() == 0) say(tabs, "a tab group has an area or more");
             for (const auto& tab : tabs.items()) {
-                object(tab, {"area", "editor", "of", "state"}, "a tab");
+                object(tab, {"area", "editor", "of", "state", "subject"}, "a tab");
                 LayoutNode child;
                 child.area = area(tab);
                 out.children.push_back(std::move(child));
@@ -99,6 +100,7 @@ struct Reading : mlibs::json::Reader {
     Card card(const mlibs::json::Node& at) {
         object(at, card_fields, "a card");
         Card out{.id = id(at["id"], "a card's id"), .editor = required(at["editor"], "a card's editor"), .of = optional(at["of"], "what it shows"), .state = state(at["state"])};
+        out.subject = optional(at["subject"], "the subject it is in");
         out.x = number(at["x"], "x").value_or(0);
         out.y = number(at["y"], "y").value_or(0);
         out.w = number(at["w"], "its width").value_or(out.w);
@@ -124,6 +126,7 @@ std::string number_text(double value) { return std::format("{}", value); }
 std::string area_members(const Area& area, std::string_view key) {
     std::string out = std::format("\"{}\":{},\"editor\":{}", key, json_text(area.id), json_text(area.editor));
     if (!area.of.empty()) out += std::format(",\"of\":{}", json_text(area.of));
+    if (!area.subject.empty()) out += std::format(",\"subject\":{}", json_text(area.subject));
     if (!area.state.empty()) out += std::format(",\"state\":{}", area.state);
     return out;
 }
@@ -165,8 +168,8 @@ std::string windows_text(const std::vector<Window>& windows) {
     std::string out = "[";
     for (std::size_t index = 0; index < windows.size(); ++index) {
         const Window& window = windows[index];
-        out += std::format("{}{{\"id\":{}{},\"root\":{}}}", index ? "," : "", json_text(window.id), window.title.empty() ? std::string() : std::format(",\"title\":{}", json_text(window.title)),
-                           node_text(window.root));
+        out += std::format("{}{{\"id\":{}{}{},\"root\":{}}}", index ? "," : "", json_text(window.id), window.title.empty() ? std::string() : std::format(",\"title\":{}", json_text(window.title)),
+                           window.maximized.empty() ? std::string() : std::format(",\"maximized\":{}", json_text(window.maximized)), node_text(window.root));
     }
     return out + "]";
 }
@@ -175,8 +178,9 @@ std::string canvas_text(const Canvas& canvas) {
     std::string out = "{\"cards\":[";
     for (std::size_t index = 0; index < canvas.cards.size(); ++index) {
         const Card& card = canvas.cards[index];
-        out += std::format("{}{{\"id\":{},\"editor\":{}{}{},\"x\":{},\"y\":{},\"w\":{},\"h\":{}}}", index ? "," : "", json_text(card.id), json_text(card.editor),
-                           card.of.empty() ? std::string() : std::format(",\"of\":{}", json_text(card.of)), card.state.empty() ? std::string() : std::format(",\"state\":{}", card.state),
+        out += std::format("{}{{\"id\":{},\"editor\":{}{}{}{},\"x\":{},\"y\":{},\"w\":{},\"h\":{}}}", index ? "," : "", json_text(card.id), json_text(card.editor),
+                           card.of.empty() ? std::string() : std::format(",\"of\":{}", json_text(card.of)),
+                           card.subject.empty() ? std::string() : std::format(",\"subject\":{}", json_text(card.subject)), card.state.empty() ? std::string() : std::format(",\"state\":{}", card.state),
                            number_text(card.x), number_text(card.y), number_text(card.w), number_text(card.h));
     }
     return out + std::format("],\"x\":{},\"y\":{},\"zoom\":{}}}", number_text(canvas.x), number_text(canvas.y), number_text(canvas.zoom));
@@ -219,10 +223,12 @@ std::expected<Layout, std::vector<mlibs::json::Problem>> read_layout(std::string
     std::set<std::string> windows;
     for (const auto& window : layout["windows"].items()) {
         reader.object(window, window_fields, "a window");
-        Window made{.id = reader.required(window["id"], "a window's id"), .title = reader.optional(window["title"], "its title"), .root = {}};
+        Window made{.id = reader.required(window["id"], "a window's id"), .title = reader.optional(window["title"], "its title"), .root = {},
+                    .maximized = reader.optional(window["maximized"], "the area over the whole of it")};
         if (!made.id.empty() && !windows.insert(made.id).second) reader.say(window["id"], std::format("the window `{}` is there twice", made.id));
         if (!window["root"]) reader.say(window, "a window has a root: a split, a tab group or an area");
         else made.root = reader.node(window["root"], 0);
+        if (!made.maximized.empty() && !find_in(made.root, made.maximized)) reader.say(window["maximized"], std::format("`{}` is no area of this window", made.maximized));
         out.windows.push_back(std::move(made));
     }
     if (const auto canvas = layout["canvas"]) {

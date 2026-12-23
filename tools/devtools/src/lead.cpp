@@ -225,6 +225,15 @@ std::vector<std::string> samples(std::string_view output, std::string_view serie
 
 std::string_view speedup(double ratio) { return ratio > 1 ? "speedup" : "no speedup"; }
 
+std::expected<std::vector<Verdict>, std::string> verdicts_of(const std::filesystem::path& root,
+                                                             const std::filesystem::path& samples,
+                                                             const Context& context,
+                                                             std::vector<std::string>& skipped) {
+    return verdicts(mcpplibs::os::fs::read(root / metrics_path).value_or(""),
+                    mcpplibs::os::fs::read(samples).value_or(""),
+                    mcpplibs::os::fs::read(root / ledger_path).value_or(""), context, skipped);
+}
+
 std::expected<std::vector<Verdict>, std::string> verdicts(std::string_view metrics_text, std::string_view samples_text, std::string_view ledger_text,
                                                           const Context& context, std::vector<std::string>& skipped) {
     const auto metrics = json::parse(metrics_text, nullptr, false);
@@ -380,9 +389,9 @@ Context context_here(const fs::path& root) {
 bool append(const fs::path& path, std::span<const std::string> lines) {
     std::error_code error;
     if (path.has_parent_path()) fs::create_directories(path.parent_path(), error);
-    std::ofstream out(path, std::ios::binary | std::ios::app);
-    for (const auto& line : lines) out << line << '\n';
-    return static_cast<bool>(out);
+    std::string added;
+    for (const auto& line : lines) added += std::format("{}\n", line);
+    return mcpplibs::os::fs::append(path, added).has_value();
 }
 
 std::expected<std::vector<std::string>, std::string> write_pages(const fs::path& root) {
@@ -391,7 +400,7 @@ std::expected<std::vector<std::string>, std::string> write_pages(const fs::path&
     if (!written) return std::unexpected(written.error());
     std::vector<std::string> paths;
     for (const auto& [path, text] : *written) {
-        if (!(std::ofstream(root / path, std::ios::binary) << text)) return std::unexpected(std::format("{} cannot be written", path));
+        if (!mcpplibs::os::fs::write(root / path, text)) return std::unexpected(std::format("{} cannot be written", path));
         paths.push_back(path);
     }
     return paths;

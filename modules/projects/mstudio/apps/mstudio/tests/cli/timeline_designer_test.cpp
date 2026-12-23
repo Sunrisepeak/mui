@@ -159,32 +159,14 @@ struct Window {
         if (!reply.code.empty()) return std::format(R"({{"error":{{"code":{},"text":{}}}}})", agent::json_text(reply.code), agent::json_text(reply.text));
         return std::format(R"({{"data":{}}})", reply.data.empty() ? std::string("null") : reply.data);
     }
-    omui::NodeId node(std::string_view tail) {
-        omui::Runtime& runtime = headless.runtime();
-        std::vector<omui::NodeId> stack{runtime.root()};
-        while (!stack.empty()) {
-            const omui::NodeId at = stack.back();
-            stack.pop_back();
-            if (runtime.path(at).ends_with(tail)) return at;
-            std::ranges::copy(runtime.children(at), std::back_inserter(stack));
-        }
-        return {};
-    }
+    omui::NodeId node(std::string_view id) { return headless.find(id); }
     // The middle of an item a component draws (a key): a node of the semantic tree, not of the runtime.
     omui::Point item(std::string_view id) {
-        for (const auto& each : headless.tree().snapshot({}).nodes)
-            if (each.id.ends_with(std::format("/{}", id)) && each.bounds) return {each.bounds->x + each.bounds->width / 2, each.bounds->y + each.bounds->height / 2};
-        return {-1, -1};
+        const omui::Rect box = headless.bounds(id);
+        return box.empty() ? omui::Point{-1, -1} : box.center();
     }
     // A click at a node's middle.
-    bool press(std::string_view tail) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return false;
-        const omui::Rect box = headless.runtime().drawn_bounds(found);
-        headless.click({box.x + box.width / 2, box.y + box.height / 2});
-        headless.settle();
-        return true;
-    }
+    bool press(std::string_view id) { return headless.click(id) && headless.settle() > 0; }
     void step(omui::PointerKind kind, omui::Point at) {
         headless.step({omui::PointerEvent{.kind = kind, .position = at, .button = omui::MouseButton::left, .buttons = kind == omui::PointerKind::up ? 0u : 1u}});
     }
@@ -195,12 +177,7 @@ struct Window {
         step(omui::PointerKind::up, to);
         headless.settle();
     }
-    std::string text(std::string_view tail) {
-        const omui::NodeId found = node(tail);
-        if (!headless.runtime().valid(found)) return "(none)";
-        const omui::Value value = headless.runtime().get(found, "text");
-        return value.type() == omui::Value::Type::text ? std::string(value.as_string()) : std::string("(not text)");
-    }
+    std::string text(std::string_view id) { return headless.text(id); }
     double number(std::string_view tail) {
         const omui::NodeId found = node(tail);
         if (!headless.runtime().valid(found)) return -1;
@@ -316,7 +293,7 @@ static UTest cases{"mstudio.timeline_designer", [] {
         Window window(project);
         const std::string before = read(project.timeline);
         // The title's keys at 0.5 s and 1.5 s, a second apart; the fight's first at 2 s.
-        const omui::Point half = window.item("keys/promo_0_0_opacity.k1"), late = window.item("keys/promo_0_0_opacity.k2"), fight = window.item("keys/promo_0_1_opacity.k0");
+        const omui::Point half = window.item("keys/promo_picture_title_opacity.k1"), late = window.item("keys/promo_picture_title_opacity.k2"), fight = window.item("keys/promo_picture_fight_opacity.k0");
         expect(fatal(half.x > 0 && late.x > half.x && fight.y > half.y)) << "the dope sheet's keys drawn";
         const float second = late.x - half.x;
         const auto x_at = [&](double seconds) { return half.x + static_cast<float>((seconds - 0.5) * second); };
@@ -332,7 +309,7 @@ static UTest cases{"mstudio.timeline_designer", [] {
         // The title chosen: its opacity a curve of value over its time. Its second key's value dragged down is one write.
         expect(fatal(window.press("clip0/label"))) << "the title's name pressed";
         const std::size_t made_before = batches(*window.studio, "timeline").size();
-        const omui::Point key = window.item("curves/promo_0_0_opacity.k1");
+        const omui::Point key = window.item("curves/promo_picture_title_opacity.k1");
         expect(fatal(key.x > 0)) << "the curve's key drawn: " << window.text("curves.title");
         window.stroke(key, {key.x, key.y + 40});
         const std::string curved = read(project.timeline);

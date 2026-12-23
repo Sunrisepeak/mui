@@ -2,6 +2,7 @@
 module showcase.promo_video;
 
 import std;
+import mcpplibs.os;
 import mlibs.hash;
 import hanim.timeline;
 import omui.lang.ts;
@@ -55,9 +56,8 @@ std::expected<std::string, std::string> Files::read(std::string_view path) const
     // snapshot there, else the module there evaluated.
     const std::string name = snapshot_name(path);
     if (!directory_.empty()) {
-        const auto at = [&](std::string_view relative) { return directory_ / std::filesystem::path(std::u8string(relative.begin(), relative.end())); };
-        std::ifstream in(at(name), std::ios::binary);
-        if (in) return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        const auto at = [&](std::string_view relative) { return directory_ / mcpplibs::os::fs::from_utf8(relative); };
+        if (auto held = mcpplibs::os::fs::read(at(name))) return std::move(*held);
         if (const std::string source = name.ends_with(".json") ? name.substr(0, name.size() - std::string_view(".json").size()) + ".ts" : std::string(); evaluated(source)) {
             const auto module = at(source);
             std::error_code error;

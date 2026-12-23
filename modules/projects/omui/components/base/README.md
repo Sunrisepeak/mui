@@ -4,7 +4,7 @@ The Core components (spec §11), contract-first (component-binding §2):
 
 | Component | Contract | Behaviour |
 |---|---|---|
-| `button` | `button` | four variants; hover and press feedback (motion tokens); the verb it invokes classifies `activate` (S-1) |
+| `button` | `button` | four variants; an `icon` before its text or alone (the theme's, by name; then it is named by `label`); hover and press feedback (motion tokens); the verb it invokes classifies `activate` (S-1) |
 | `toggle` | `toggle` (role `switch`) | the thumb springs; two-way `checked` |
 | `checkbox` | `checkbox` | the mark draws itself in; indeterminate (`mixed`) |
 | `radio` | `radio` | one value per group: the group is a signal its radios share |
@@ -24,7 +24,7 @@ made into code when the package builds — `build.mcpp`, omui.build.contracts):
 | Component | Role | Behaviour |
 |---|---|---|
 | `badge` | `status` | a label, a count (`99+` past `max`) or a dot, in a tone (neutral, accent, success, warning, danger) |
-| `avatar` | `image` | a stored picture (`image:<n>`), else initials on the name's own colour (the same name, the same hue); a status dot said as its description |
+| `avatar` | `image` | a stored picture (`image:<n>`), else initials on the name's own colour (the same name, the same hue); a status dot said as its description; `participant`, the colour a participant's marks have (their number) |
 | `skeleton` | `progress` | the shape of what is coming (lines, a block, a circle), `busy`; its bones are its effect shapes (a style's shimmer) |
 | `card` | `group`, or `button` when `interactive` | a title, a subtitle and its content on a raised, outlined or filled surface; activated whole by pointer, keys or agents |
 | `accordion` | `region` | its header always shown, its content while `expanded`; only the header opens it; `expand`, `collapse` taken back by each other |
@@ -45,9 +45,9 @@ made into code when the package builds — `build.mcpp`, omui.build.contracts):
 | `date_picker` | `combo_box` | an ISO date chosen from a month's calendar (arrows a day or a week, PageUp/PageDown a month, Enter chooses); any date an item of the picker an agent chooses without opening it (`<id>/2026-11-05`), within `min`–`max`; the month's days and its arrows items while open |
 | `time_picker` | `group` | a time of day, its hours and minutes spin buttons of their own (`<id>/hours`, `<id>/minutes`; `<id>/period` in 12-hour), stepped (Up, Down; Left, Right between them) or typed, kept on `step` minutes |
 | `color_picker` | `combo_box` | a colour (#rrggbb) from a saturation–brightness field, a hue strip and the application's swatches — items of its own while open (`<id>/field`, `<id>/hue`, `<id>/swatch_<n>`); a grey keeps its hue; a drag taken back whole |
-| `split_view` | `group` | two panes (its children) sharing their room as `ratio` says; its handle a splitter of its own (`<id>/handle`, a percentage) dragged (taken back whole), stepped by the arrows, set by an agent, kept `min` from either edge |
+| `split_view` | `group` | two panes (its children) sharing their room as `ratio` says; its handle a splitter of its own (`<id>/handle`, a percentage) dragged (taken back whole; `changed` as it moves, `committed` once let go), stepped by the arrows, set by an agent, kept `min` from either edge; the room between the panes the theme's `split` |
 | `drawer` | `dialog` | a sheet along the window's left or right edge, as tall as the window (a placement of its own: `left`, `right`), over the page — modal by default, its first control focused; Escape, a press outside, its × or an agent closes it |
-| `tree_view` | `tree` | a model's rows as a hierarchy (each row's `parent` field); each a tree item of its own (`<id>/<key>`) opened, closed and chosen — Right opens or goes in, Left closes or goes up; a row inside closed ones chosen by an agent opens them; closed ones' rows not stated; drawn as they come into view |
+| `tree_view` | `tree` | a model's rows, or a list of them (`rows`), as a hierarchy (each row's `parent` field); each a tree item of its own (`<id>/<key>`) with an `icon`, a `note` at its end and `dots` where it says them, opened, closed and chosen — Right opens or goes in, Left closes or goes up; one or several chosen (`multiple`: Ctrl, Shift); a row inside closed ones chosen by an agent opens them; one that only says how many `children` it has is asked for them as it opens (`toggled`); closed ones' rows not stated; drawn as they come into view |
 | `data_grid` | `grid` | a model's rows in columns (its `fields`; pixels or shares); sorted by a header pressed (ascending, descending, none; numbers by value, text regardless of case); rows chosen one or several (Ctrl, Space); each row (`<id>/<key>`, its fields its value) and header (`<id>/col_<field>`) an item; drawn as they come into view |
 | `combobox` | `combo_box` | one value typed or chosen: its text box filters the options to those whose labels hold what is typed (regardless of case), the arrows move among them, Enter or a press chooses, Escape closes; each option an item (`<id>/<value>`); a value typed that is no option stands only when `free` |
 | `tag_input` | `group` | tags gathered by typing (Enter or a comma keeps one) or choosing a suggestion that holds what is typed; each a chip (`<id>/tag_<n>`) removed by its ×; `add`, `remove` by name, each taken back exactly (its place kept) |
@@ -67,6 +67,7 @@ made into code when the package builds — `build.mcpp`, omui.build.contracts):
 | `context_menu` | `menu` | the choices for the element before it (its items menu_items): asked for each platform's way (a right button — released on Windows —, Control and a click on macOS, a touch held) it opens at the pointer, the Menu key or Shift+F10 at the element, `show {x, y}` anywhere; kept inside the window (flipped); a choice, Escape or a press outside closes it, focus given back |
 | `hover_card` | `dialog` | more about the element before it (anything inside): shown after `delay` of pointing or focus, kept while the pointer is on the card, gone `linger` after it leaves both; not modal |
 | `command_palette` | `dialog` | the application's commands (its verbs that take no arguments, or those it is given) found by their words, over the window's middle; arrows choose, Enter runs (as the person's choice: their answer to what reaches outside), Escape closes; each command an option of its own an agent runs |
+| `command_keys` | `group` | the feature `palette`: a box whose chords, where nothing in it took them, run the commands a `keymap@1` binds them to; one that wants arguments is told (`asked`) |
 | `catalog_palette` | `dialog` | the feature `palette` ([`omui.ui.palette`](src/palette)): any catalog's operations as commands found by words, each run with its arguments (asked for one by one at the field, or given as data by an agent), with the keys of a `keymap@1` shown and its conflicts reported |
 | `sidebar` | `navigation` | the places down an application's side, each a link of its own (`<id>/<value>`), the current one marked; pressed, arrowed (each a step taken back), chosen by an agent; collapsed to a rail of first letters |
 | `toolbar` | `toolbar` | a row (or column) of controls; the arrows move the focus between them, Home and End to the ends |

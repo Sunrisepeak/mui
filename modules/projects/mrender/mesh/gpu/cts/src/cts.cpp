@@ -26,7 +26,7 @@ thread_local mlibs::cts::Check*            current = nullptr;
 // KTX-Software's test picture r8g8b8a8_srgb_mip_blze.ktx2 (tests/resources/ktx2; Apache-2.0, The Khronos Group):
 // in the program itself, so that the case runs where there are no files to read (a page).
 constexpr std::uint8_t mip_file[] = {
-#embed "data/r8g8b8a8_srgb_mip_blze.ktx2"
+#embed "../tests/data/r8g8b8a8_srgb_mip_blze.ktx2"
 };
 // Khronos' morph samples (glTF-Sample-Assets), as mrender.asset's tests keep them: in the program for the same
 // reason.
@@ -47,29 +47,10 @@ mesh::Options as_device(mesh::Options options) {
     return options;
 }
 
-// A check and what is said of it: `expect(found) << "why"`. Reported when the statement ends; as a condition it
-// is whether the check held (`if (!(expect(made) << why)) return;`).
-class Said {
-public:
-    Said(bool held, std::source_location at) : held_(held), at_(at) {}
-    Said(const Said&) = delete;
-    Said& operator=(const Said&) = delete;
-    ~Said() {
-        if (current) current->that(held_, why_.empty() ? std::string_view("the check did not hold") : std::string_view(why_), at_);
-    }
-    template <class Value>
-    Said& operator<<(const Value& value) {
-        if (!held_) why_ += std::format("{}", value);
-        return *this;
-    }
-    explicit operator bool() const noexcept { return held_; }
-
-private:
-    bool                 held_;
-    std::source_location at_;
-    std::string          why_;
-};
-Said expect(bool held, std::source_location at = std::source_location::current()) { return {held, at}; }
+// `expect(found) << "why"`: a check of the running case's, said as it is made (mlibs.cts's Said).
+mlibs::cts::Said expect(bool held, std::source_location at = std::source_location::current()) {
+    return {current, held, at};
+}
 template <class One, class Other>
 bool eq(const One& one, const Other& other) { return one == other; }
 template <class One, class Other>

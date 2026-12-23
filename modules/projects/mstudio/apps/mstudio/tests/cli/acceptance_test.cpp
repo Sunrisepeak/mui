@@ -154,36 +154,9 @@ struct Desk {
                                                            .changes = rule.changes, .claims = rule.claims, .clock = [this] { return now; }, .approvals = rule.approvals,
                                                            .levels = rule.levels});
     }
-    omui::NodeId node(std::string_view id) {
-        omui::Runtime& runtime = headless.runtime();
-        std::vector<omui::NodeId> stack{runtime.root()};
-        while (!stack.empty()) {
-            const omui::NodeId at = stack.back();
-            stack.pop_back();
-            const std::string path = runtime.path(at);
-            if (path == id || path.ends_with(std::format("/{}", id))) return at;
-            std::ranges::copy(runtime.children(at), std::back_inserter(stack));
-        }
-        return {};
-    }
-    omui::Rect bounds(std::string_view id) {
-        const omui::NodeId found = node(id);
-        return headless.runtime().valid(found) ? headless.runtime().drawn_bounds(found) : omui::Rect{};
-    }
-    bool press(std::string_view id) {
-        const omui::Rect box = bounds(id);
-        if (box.width <= 0 || box.height <= 0) return false;
-        // What is seen at its middle: the node (or what it holds), not another over it.
-        const omui::Point at{box.x + box.width / 2, box.y + box.height / 2};
-        omui::Runtime& runtime = headless.runtime();
-        const omui::NodeId target = node(id);
-        omui::NodeId hit = runtime.hit_test(at);
-        while (runtime.valid(hit) && hit != target) hit = runtime.parent(hit);
-        if (hit != target) return false;
-        headless.click(at);
-        headless.settle();
-        return true;
-    }
+    omui::NodeId node(std::string_view id) { return headless.find(id); }
+    omui::Rect bounds(std::string_view id) { return headless.bounds(id); }
+    bool press(std::string_view id) { return headless.click(id) && headless.settle() > 0; }
     // The person's hand on a node's middle: pressed, then moved `dx` across, frame by frame; let go by `release`.
     omui::Point grab(std::string_view id) {
         const omui::Rect box = bounds(id);
@@ -198,14 +171,13 @@ struct Desk {
     }
     // The middle of an item a component draws (a curve's key or handle): a node of the semantic tree, not of the runtime.
     omui::Point item(std::string_view id) {
-        for (const auto& each : headless.tree().snapshot({}).nodes)
-            if (each.id.ends_with(std::format("/{}", id)) && each.bounds) return {each.bounds->x + each.bounds->width / 2, each.bounds->y + each.bounds->height / 2};
-        return {-1, -1};
+        const omui::Rect box = headless.bounds(id);
+        return box.empty() ? omui::Point{-1, -1} : box.center();
     }
     // A point of the document's own (480 × 320) where the preview shows it, fitted and centred.
     omui::Point shown(double x, double y) {
         const omui::Rect box = bounds("preview.preview");
-        const float fit = std::min(box.width / 480.0f, box.height / 320.0f);
+        const float fit = std::min((box.width - 24) / 480.0f, (box.height - 24) / 320.0f);
         const float left = box.x + (box.width - 480 * fit) / 2, top = box.y + (box.height - 320 * fit) / 2;
         return {left + static_cast<float>(x) * fit, top + static_cast<float>(y) * fit};
     }
@@ -216,7 +188,7 @@ struct Desk {
 static UTest cases{"mstudio.acceptance", [] {
     test("item 2: hanim's documents through their domain plugin alone — outline, properties, timeline, a pixel to its object") = [] {
         Desk desk;
-        for (const std::string_view id : {"outline.outline.bounce", "outline.outline.bounce.objects.ball", "outline.outline.bounce.program", "outline.outline.bounce.program.0"})
+        for (const std::string_view id : {"outline.outline/bounce", "outline.outline/bounce.objects.ball", "outline.outline/bounce.program", "outline.outline/bounce.program.0"})
             expect(desk.bounds(id).width > 0) << id << ": objects and steps in the outline";
         // A pixel of the ball (at [120, 70], radius 28) at the preview's moment: its object selected.
         const omui::Point ball = desk.shown(120, 70);
@@ -245,7 +217,7 @@ static UTest cases{"mstudio.acceptance", [] {
         Desk desk;
         auto first = desk.agent_session("first");
         auto second = desk.agent_session("second");
-        expect(desk.press("outline.outline.bounce.objects.ball"));
+        expect(desk.press("outline.outline/bounce.objects.ball"));
         expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"props"})").done);
         desk.headless.settle();
         // The person drags the ball's rotation across its field (synthesized input): the property is held meanwhile.
@@ -283,7 +255,7 @@ static UTest cases{"mstudio.acceptance", [] {
         std::filesystem::create_directories(endpoints);
         Desk desk(endpoints);
         if (!desk.headless.endpoint()) return skip("local endpoints are not served here");
-        expect(desk.press("outline.outline.bounce.objects.ball"));
+        expect(desk.press("outline.outline/bounce.objects.ball"));
         expect(desk.studio->ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"props"})").done);
         desk.headless.settle();
         const omui::Point grabbed = desk.grab("properties.props.rotation");
@@ -357,14 +329,14 @@ static UTest cases{"mstudio.acceptance", [] {
 
     test("the domain plugin disabled and enabled again while shown: the studio holds its subjects by its name, never the old ones") = [] {
         Desk desk;
-        expect(desk.bounds("outline.outline.bounce").width > 0);
+        expect(desk.bounds("outline.outline/bounce").width > 0);
         expect(fatal(desk.studio->ask(R"({"op":"workbench.plugin.disable","name":"hanim.documents"})").done));
         desk.headless.settle();
         expect(desk.studio->domain().empty()) << "no domain while it is off: " << desk.studio->domain();
         expect(fatal(desk.studio->ask(R"({"op":"workbench.plugin.enable","name":"hanim.documents"})").done));
         desk.headless.settle();
         expect(desk.studio->domain() == "document") << desk.studio->domain();
-        expect(desk.bounds("outline.outline.bounce").width > 0) << "its documents in the outline again";
+        expect(desk.bounds("outline.outline/bounce").width > 0) << "its documents in the outline again";
         // The person's write reaches the documents made anew.
         expect(desk.studio->ask(R"({"op":"document.set","node":"bounce/objects/ball","property":"rotation","value":45})").done);
         made->documents.flush();
@@ -397,7 +369,7 @@ static UTest cases{"mstudio.acceptance", [] {
     test("item 11: one write path — the panel and the command give the same text, the same fact and the same inverse") = [] {
         // The panel: the person sets the ball's scale in the properties editor.
         Desk panel;
-        expect(panel.press("outline.outline.bounce.objects.ball"));
+        expect(panel.press("outline.outline/bounce.objects.ball"));
         expect(panel.studio->ask(R"({"op":"workbench.area.open","editor":"properties","beside":"preview","side":"right","id":"props"})").done);
         panel.headless.settle();
         expect(panel.headless.runtime().perform(panel.node("properties.props.scale"), "set_value", omui::Value{}.set("value", 1.5)));
@@ -443,7 +415,7 @@ static UTest cases{"mstudio.acceptance", [] {
         const std::string fitted = text_of(desk.project);
         expect(fitted != original && fitted.contains("cubic-bezier(")) << fitted;
         // The person drags the first control: held meanwhile, written once when the hand lets go.
-        const omui::Point control = desk.item("ease.h0.1");
+        const omui::Point control = desk.item("curves.ease.editor/ease.h0.1");
         expect(fatal(control.x >= 0)) << "the control drawn";
         const omui::Rect drawn = desk.bounds("curves.ease.editor");
         expect(control.x >= drawn.x && control.x <= drawn.x + drawn.width && control.y >= drawn.y && control.y <= drawn.y + drawn.height)

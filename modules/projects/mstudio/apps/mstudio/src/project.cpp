@@ -14,6 +14,8 @@ import openas;
 import meng.cli;
 import meng.audio;
 import meng.video;
+import meng.video.tool;
+import :typescript;
 import hanim.document;
 import :templates;
 import mlibs.quote;
@@ -58,15 +60,17 @@ void write_types(const std::filesystem::path& project) {
     const auto dir = project / ".mstudio" / "types";
     std::error_code error;
     std::filesystem::create_directories(os::fs::extended(dir / "meng"), error);
+    std::filesystem::create_directories(os::fs::extended(dir / "mstudio"), error);
     for (const auto& [file, text] : {std::pair{"hanim.d.ts", hanim::document::typescript_types()}, std::pair{"meng/audio.d.ts", meng::audio::typescript_types()},
                                      std::pair{"meng/video.d.ts", meng::video::typescript_types()},
+                                     std::pair{"mstudio/work.d.ts", typescript_files.front().second},
                                      std::pair{"tsconfig.json", std::string_view(R"({
   "compilerOptions": {
     "strict": true, "noEmit": true, "target": "ES2023", "lib": ["ES2023"], "module": "ESNext", "moduleResolution": "bundler",
     "allowImportingTsExtensions": true, "erasableSyntaxOnly": true, "types": [],
     "paths": { "hanim": ["./hanim.d.ts"], "meng/audio": ["./meng/audio.d.ts"], "meng/video": ["./meng/video.d.ts"] }
   },
-  "include": ["../../src/**/*.ts"]
+  "include": ["./mstudio/work.d.ts", "../../src/**/*.ts"]
 }
 )")}})
         (void)os::fs::write_atomic(dir / os::fs::from_utf8(file), text);
@@ -102,8 +106,8 @@ struct Asked {
     int code = 1;
 };
 Asked ask(const std::string& request) {
-    const auto films = meng::cli::films();
-    meng::agent::SubjectSession session({films.get()});
+    meng::video::tool::Video films{film_sources()};
+    meng::agent::SubjectSession session({&films});
     Asked asked;
     for (const std::string& record : meng::agent::answer_to(session, request, std::chrono::hours(24)).records) {
         const auto read = mlibs::json::Document::parse(record, "record");

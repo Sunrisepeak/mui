@@ -327,6 +327,88 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                              if (!request.empty()) owns(check, *subject, request, std::format("the kind `{}`'s structure", kind.kind));
                  }},
                 at);
+            mlibs::cts::declare(
+                {.id = "design.structure.changes", .contract = of, .level = Level::semantic, .needs = {"structure", "operations"}, .body = [&probe](Check& check) {
+                     auto subject = probe.make();
+                     auto changes = std::make_shared<Changes>();
+                     SubjectSession session({subject.get()}, {.changes = changes});
+                     const std::string name(subject->name());
+                     struct One {
+                         std::string address, kind, label;
+                     };
+                     const auto inside = [&](std::string_view at) {
+                         std::vector<One> out;
+                         const Reply reply = ask(session, std::format(R"({{"op":"tree","subject":{},"at":{},"limit":1000}})", json_text(name), json_text(at)));
+                         if (auto data = parse(reply.data))
+                             for (const auto& node : data->root()["nodes"].items())
+                                 out.push_back({node["address"].text().value_or(""), node["kind"].text().value_or(""), node["label"].text().value_or("")});
+                         return out;
+                     };
+                     const auto has = [](const std::vector<One>& nodes, std::string_view address) { return std::ranges::contains(nodes, address, &One::address); };
+                     // A request of a kind's done, told as `kind` of `address`, and taken back to the same nodes and texts.
+                     const auto done = [&](const std::string& request, const std::string& what, const std::function<void(std::span<const Delta>)>& then) {
+                         const std::string texts = texts_of(*subject);
+                         const std::uint64_t since = changes->last();
+                         const Reply reply = ask(session, request);
+                         if (!reply.done) return check.that(!reply.text.empty(), std::format("{}: refused, saying why", what)), false;
+                         then(changes->read({.since = since, .subject = name, .at = {}, .limit = 64}));
+                         const Reply back = ask(session, R"({"op":"undo"})");
+                         check.that(back.done, std::format("{}: taken back: {}", what, back.text));
+                         check.that(texts_of(*subject) == texts, std::format("{}: taken back, its sources are as they were", what));
+                         return true;
+                     };
+                     const Walked all = walk(session, name);
+                     std::size_t kinds = 0, worked = 0;
+                     for (const NodeKind& kind : subject->kinds()) {
+                         if (kind.insert.empty() && kind.remove.empty() && kind.move.empty()) continue;
+                         ++kinds;
+                         const auto found = kind.kind.empty() ? all.kinds.end() : std::ranges::find(all.kinds, kind.kind);
+                         if (found == all.kinds.end() && !kind.kind.empty()) continue;  // none of it in the probe's first state
+                         const auto index = static_cast<std::size_t>(found - all.kinds.begin());
+                         const std::string at = kind.kind.empty() ? std::string() : all.addresses[index], holder = kind.kind.empty() ? std::string() : all.parents[index];
+                         if (!kind.insert.empty()) {
+                             const std::vector<One> before = inside(at);
+                             const auto request = fill(kind.insert, {.value = {}, .parent = at, .address = {}, .index = static_cast<std::int64_t>(before.size())});
+                             if (check.that(request.has_value(), std::format("`{}`'s insert needs a parent and an index alone", kind.kind)))
+                                 worked += done(*request, std::format("one put into `{}` ({})", at, kind.kind), [&](std::span<const Delta> told) {
+                                     const std::vector<One> after = inside(at);
+                                     check.equal(after.size(), before.size() + 1, std::format("one more is inside `{}`", at));
+                                     if (after.empty()) return;
+                                     check.that(!has(before, after.back().address), std::format("the new one is at the place asked, the last: `{}`", after.back().address));
+                                     check.that(!told.empty() && told.front().kind == "insert" && told.front().address == after.back().address,
+                                                std::format("it is told as `insert` of the new node `{}`: {} of `{}`", after.back().address, told.empty() ? "nothing" : told.front().kind,
+                                                            told.empty() ? "" : told.front().address));
+                                 });
+                         }
+                         if (kind.kind.empty()) continue;
+                         if (!kind.remove.empty()) {
+                             const std::vector<One> before = inside(holder);
+                             const auto request = fill(kind.remove, {.value = {}, .parent = {}, .address = at, .index = {}});
+                             if (check.that(request.has_value(), std::format("`{}`'s remove needs an address alone", kind.kind)))
+                                 worked += done(*request, std::format("`{}` ({}) taken out", at, kind.kind), [&](std::span<const Delta> told) {
+                                     check.equal(inside(holder).size() + 1, before.size(), std::format("one less is inside `{}`", holder));
+                                     check.that(!told.empty() && told.front().kind == "remove" && told.front().address == at,
+                                                std::format("it is told as `remove` of `{}`: {} of `{}`", at, told.empty() ? "nothing" : told.front().kind, told.empty() ? "" : told.front().address));
+                                 });
+                         }
+                         if (kind.move.empty()) continue;
+                         // The first of those beside it, put before the third: second then.
+                         const std::vector<One> before = inside(holder);
+                         if (before.size() < 2 || before[0].kind != kind.kind || before[1].kind != kind.kind) continue;
+                         const auto request = fill(kind.move, {.value = {}, .parent = holder, .address = before[0].address, .index = 2});
+                         if (check.that(request.has_value(), std::format("`{}`'s move needs a parent, an address and an index alone", kind.kind)))
+                             worked += done(*request, std::format("`{}` ({}) put before the third", before[0].address, kind.kind), [&](std::span<const Delta> told) {
+                                 const std::vector<One> after = inside(holder);
+                                 check.that(after.size() == before.size() && after[0].label == before[1].label && after[1].label == before[0].label,
+                                            std::format("it is the second then: an index is a place as it is before the move"));
+                                 check.that(!told.empty() && told.front().kind == "move" && told.front().address == before[0].address,
+                                            std::format("it is told as `move` of `{}`: {} of `{}`", before[0].address, told.empty() ? "nothing" : told.front().kind,
+                                                        told.empty() ? "" : told.front().address));
+                             });
+                     }
+                     check.that(kinds == 0 || worked > 0, "a kind's request is done");
+                 }},
+                at);
             mlibs::cts::declare({.id = "design.write.path",
                                  .contract = of,
                                  .level = Level::exact,
@@ -400,6 +482,8 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                      check.that(ask(reader, R"({"op":"undo"})").code == "not-found", "another participant has nothing of its own to take back");
                                      check.that(ask(writer, R"({"op":"undo"})").done, "the writer takes its own change back");
                                      check.that(texts_of(*subject) == texts, "taken back: the sources byte for byte as they were");
+                                     check.that(ask(writer, R"({"op":"redo"})").done && texts_of(*subject) != texts, "done again");
+                                     check.that(ask(writer, R"({"op":"undo"})").done && texts_of(*subject) == texts, "and taken back again, byte for byte");
                                  }},
                                 at);
             mlibs::cts::declare({.id = "design.time.spans", .contract = of, .level = Level::semantic, .needs = {"time", "structure"}, .body = [&probe](Check& check) {
@@ -422,11 +506,25 @@ void declare_design(const DesignProbe& probe, mlibs::cts::Against who, std::sour
                                          if (!span["write"].is_null()) owns(check, *subject, span["write"].dump(), std::format("`{}`'s length", address));
                                          if (const auto starts = span["starts"]) owns(check, *subject, starts.dump(), std::format("`{}`'s start, its end staying", address));
                                          if (const auto moves = span["moves"]) owns(check, *subject, moves.dump(), std::format("`{}` moved", address));
+                                         for (const std::string_view name : {"stretches", "splits", "removes", "closes"})
+                                             if (const auto further = span[name]) owns(check, *subject, further.dump(), std::format("`{}`'s `{}`", address, name));
                                          if (const auto row = span["row"].text())
                                              check.that(std::ranges::any_of(root["rows"].items(), [&](const auto& one) { return one["address"].text() == *row; }), std::format("`{}`'s row `{}` is one of them", address, *row));
                                      }
                                      for (const auto& row : root["rows"].items())
                                          check.that(std::ranges::contains(walked.addresses, std::string(row["address"].text().value_or(""))), std::format("the row `{}` is a node", row["address"].text().value_or("")));
+                                     // One taken out by its span's request is put back to the byte.
+                                     for (const auto& span : root["spans"].items()) {
+                                         const auto removes = span["removes"];
+                                         if (!removes) continue;
+                                         // The texts, where they are offered (a proxy's are not), and the tree.
+                                         const std::string address = span["address"].text().value_or(""), texts = texts_of(*subject);
+                                         check.that(ask(session, removes.dump()).done, "a span is taken out by its `removes`");
+                                         check.that(!std::ranges::contains(walk(session, subject->name()).addresses, address), std::format("`{}` is no longer a node", address));
+                                         check.that(ask(session, R"({"op":"undo"})").done && texts_of(*subject) == texts, "taken back: the sources byte for byte as they were");
+                                         check.that(std::ranges::contains(walk(session, subject->name()).addresses, address), std::format("`{}` is a node again", address));
+                                         break;
+                                     }
                                  }},
                                 at);
             mlibs::cts::declare({.id = "design.preview.same", .contract = of, .level = Level::exact, .needs = {"preview"}, .body = [&probe](Check& check) {

@@ -14,9 +14,13 @@ export default defineOps({
   operations: [
     { name: "workbench.layout.get", effect: "read", summary: "The layout as it is: windows of splits, tab groups and areas (each an editor of a type, what it shows and its state), the home, the canvas's cards and view", result: "json" },
     {
-      name: "workbench.layout.set", effect: "reversible", summary: "Put a whole layout in place (its snapshot, `workbench@1`), each editor a type known here", result: "json", cost: "frame",
-      params: [{ name: "layout", type: "json", doc: "{\"$format\":\"workbench@1\",\"workbench\":{…}}, as workbench.layout.get answers it" }],
-      undo: "the answer's `undo`: workbench.layout.set with the layout before",
+      name: "workbench.layout.set", effect: "reversible", summary: "Put a whole layout in place (its snapshot, `workbench@1`), or some of its areas, each editor a type known here", result: "json", cost: "frame",
+      params: [
+        { name: "layout", type: "json", doc: "{\"$format\":\"workbench@1\",\"workbench\":{…}}, as workbench.layout.get answers it" },
+        { name: "was", type: "json", doc: "with `areas`: the layout as the change being taken back left it, so that only what it did is put back", optional: true },
+        { name: "areas", type: "json", doc: "[\"preview\", …]: only these areas and cards are put as `layout` has them (closed where it has none), the others left as they are", optional: true },
+      ],
+      undo: "the answer's `undo`: workbench.layout.set with the layout before, of the areas the change was of",
       examples: [{ op: "workbench.layout.set", layout: { $format: "workbench@1", workbench: { home: "canvas", windows: [{ id: "main", root: { area: "outline", editor: "outline" } }] } } }],
     },
     { name: "workbench.layout.reset", effect: "reversible", summary: "The project's layout again, without what was laid over it", result: "json", cost: "frame", undo: "the answer's `undo`" },
@@ -226,7 +230,7 @@ export default defineOps({
     {
       name: "lay-out-the-workbench",
       summary: "See the layout, open a properties editor beside the preview, and take it back",
-      doc: "workbench.layout.get shows the areas and cards by id; an area or a card is addressed by its id wherever it is. Each change answers `undo`, the request that takes it back: send it as it is.",
+      doc: "workbench.layout.get shows the areas and cards by id; an area or a card is addressed by its id wherever it is. Each change answers `undo`, the request that takes it back: send it as it is. How an area is looked at (its state, the tab in front, one over its window, the canvas's view) is no change of the design: the kernel's `undo` does not take it back.",
       steps: [
         { op: "workbench.layout.get" },
         { op: "workbench.editors" },

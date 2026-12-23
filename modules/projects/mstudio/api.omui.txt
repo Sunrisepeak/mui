@@ -16,7 +16,7 @@ export import :workbench;
 export import :catalog;
 == mstudio:catalog
 namespace mstudio::catalog {
-  inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_layout_set{…};
+  inline constexpr std::array<meng::agent::control::Parameter, 3> parameters_workbench_layout_set{…};
   inline constexpr std::array<meng::agent::control::Parameter, 6> parameters_workbench_area_open{…};
   inline constexpr std::array<meng::agent::control::Parameter, 1> parameters_workbench_area_close{…};
   inline constexpr std::array<meng::agent::control::Parameter, 4> parameters_workbench_area_switch{…};

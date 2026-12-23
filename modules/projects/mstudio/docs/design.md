@@ -100,6 +100,10 @@ The window shows the level and how many requests wait for the person — pressed
 
 **Roles** (role@1, `meng.agent`). A person defines them (`workbench.role.define`; a project's `roles/<name>.role.xdef.json` are defined when it opens) and gives them (`workbench.role.set`). A participant's sessions take theirs from the kernel's books (`role_of`): the subjects it asks, the highest level it works at, what it reviews. Marks and motions of a theme may be a role's.
 
+## Who may, and where (D-455)
+
+What a program or a file says about itself grants nothing. A plugin's request made while it answers somebody is that somebody's, through the plugin: decided by their access, level, role and claims and by the plugin's declared effects, whichever is stricter, and taken back with the operation it is part of; a request a plugin makes unasked is `program:<plugin>`. What only a person may — raising a level, a grant, a role, enabling a plugin found here, how others' work is shown to the person — is taken from their own request or their approval. What runs on a machine is what its user agreed to (`agreements` in the user's configuration directory, by name and the hash of the code): a project's list of installed plugins enables nothing, and a film made of a record does inside the copy only what reads or can be taken back, saying what it left out.
+
 ## The work, on record
 
 A window's session is recorded as it goes, in `.mstudio/work/<when>.requests.jsonl` (requests@1, `meng.agent:work`): each request that changed something, when and by whom, the hashes of the files it left changed, and a file's text before its first change; what changed nothing (an agent's look, a refusal, a question and its answer) as the act it was, told again and not asked. Asked again on a copy of the project, the same requests leave the same files, or the step that does not is named. How the work was shown is a person's view and no step of it (the settings `participants.*`); a person's own pointer is in it once they turn that on (`Opening::record_pointer`; `record` turns recording off).

@@ -203,11 +203,8 @@ void WindowDeleter::operator()(Window* w) const noexcept {
     if (w->renderer) SDL_DestroyRenderer(w->renderer);
     if (w->window) SDL_DestroyWindow(w->window);
     delete w;
-    if (--windows_open == 0 && holders == 0) {
-        sdl_ready = gamepads_started = root_quieted = false;
-        pads.close_all();
-        SDL_Quit();
-    }
+    --windows_open;
+    stop();
 }
 
 std::expected<void, std::string> start(std::string_view video_driver) {
@@ -241,11 +238,15 @@ void release() {
     stop();
 }
 
+// What this host brought up of SDL is given back, no more: others in the program hold parts of it by SDL's own count (a
+// device made beside the window's holds its video, and the driver's library with it), and SDL ends with the last of them.
 void stop() {
     if (!sdl_ready || windows_open != 0 || holders != 0) return;
-    sdl_ready = gamepads_started = root_quieted = false;
     pads.close_all();
-    SDL_Quit();
+    if (gamepads_started) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    sdl_ready = gamepads_started = root_quieted = false;
+    SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS);
+    if (SDL_WasInit(0) == 0) SDL_Quit();
 }
 
 namespace {

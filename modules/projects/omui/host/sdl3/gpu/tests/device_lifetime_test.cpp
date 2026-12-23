@@ -8,8 +8,8 @@ import std;
 import mlibs.compose;
 import mlibs.rhi;
 import mrender.frame;
+import mrender.rhi.sdl;
 import mlibs.text.harfbuzz;
-import mrender.frame;
 import mrender.vector;
 import mcpplibs.os;
 import omui.core;
@@ -344,6 +344,31 @@ static UTest cases{"host.sdl3.gpu.device", [] {
         for (int turn = 0; turn < 4; ++turn) (void)desktop.step(false);
         expect(eq(careful.told, 1) && eq(careful.destroyed, 1)) << careful.told << " told, " << careful.destroyed << " destroyed";
         expect(orange(seen(desktop.main())));
+    };
+
+    "a device made beside the window's draws and ends after the window and its host are gone"_test = [] {
+        mrender::rhi::sdl::Options beside;
+        beside.formats = rhi::formats({rhi::ShaderFormat::spirv, rhi::ShaderFormat::msl, rhi::ShaderFormat::dxil});
+        beside.video_driver = "offscreen";
+        std::unique_ptr<rhi::Device> own;
+        {
+            Desktop desktop(options("device-beside"));
+            if (!there(desktop.open())) return;
+            auto made = mrender::rhi::sdl::create_async(mrender::rhi::sdl::environment_options(beside)).get();
+            if (!(expect(made.has_value()) << (made ? std::string() : std::format("{}", made.error())))) return;
+            own = std::move(*made);
+            desktop.mount("main", shown<Careful>());
+            for (int turn = 0; turn < 3; ++turn) (void)desktop.step(false);
+            expect(orange(seen(desktop.main())));
+        }
+        const std::array<std::uint8_t, 4> pixel{255, 128, 0, 255};
+        auto texture = own->create(rhi::TextureDesc{rhi::Format::rgba8_unorm, 1, 1, rhi::TextureUsage::sampled, "beside"});
+        expect(fatal(texture.has_value()));
+        rhi::CommandList list;
+        list.upload(*texture, {0, 0, 1, 1}, std::as_bytes(std::span(pixel)));
+        expect(own->submit(list).has_value() && own->wait_idle().has_value()) << "SDL is ended by whoever holds it last";
+        own->destroy(*texture);
+        own.reset();
     };
 
     "the device is lost: each component lets go, another device is made, and what was drawn is drawn again; three times in a minute ends it"_test = [] {

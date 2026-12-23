@@ -65,6 +65,36 @@ UTest cases{"headless", [] {
     omui::agent::install();
 
 
+    "what is in the window is found by the end of its path, pressed where it is seen, read and acted on; a row a list draws, too"_test = [] {
+        Headless h(at(HeadlessLevel::pixels));
+        auto veiled = signal(false);
+        auto volume = signal(0.2);
+        int saved = 0;
+        const Value rows = parse_json(R"([{"key":"readme","label":"Read me"},{"key":"notes","label":"Notes"}])").value();
+        h.mount("main", column({.id = "page", .padding = 4, .gap = 4},
+                               {stack({.id = "over", .width = 80, .height = 24},
+                                      {button({.id = "save", .text = "Save", .on_activated = [&] { ++saved; }}),
+                                       when([veiled] { return veiled.get(); }, [] { return box({.id = "veil", .width = 80, .height = 24, .background = "surface"}); })}),
+                                slider({.id = "volume", .value = volume}), tree_view({.id = "files", .rows = rows, .height = 60})}));
+        h.settle();
+        expect(h.runtime().path(h.find("save")) == "main/page/over/save" && h.find("over/save") == h.find("save") && h.find("main/page/over/save") == h.find("save"));
+        expect(!h.runtime().valid(h.find("ave")) && !h.runtime().valid(h.find("save/none"))) << "whole segments";
+        expect(h.text("save") == "Save" && h.text("none").empty()) << h.text("save");
+        expect(h.click("save") && saved == 1);
+        veiled.set(true);
+        h.settle();
+        expect(!h.click("save") && saved == 1) << "what is laid over it takes the hand";
+        expect(h.act("volume", "set_value", Value{}.set("value", 0.5)).empty() && volume.peek() == 0.5) << h.act("volume", "set_value", Value{}.set("value", 0.5));
+        expect(!h.act("volume", "none").empty() && !h.act("none", "activate").empty());
+        // A row the tree draws itself: where it is, and pressed.
+        const Rect row = h.bounds("files/notes");
+        expect(row.height > 0 && row.y > h.bounds("files/readme").y) << row.x << " " << row.y;
+        expect(h.click("files/notes"));
+        h.settle();
+        expect(h.text("files", "value") == "notes") << h.text("files", "value");
+        expect(h.bounds("files/none").empty() && !h.click("files/none"));
+    };
+
     "H0, H1 and H2 give the same semantic tree; only H1 and up have places"_test = [] {
         std::array<std::string, 3> trees;
         std::array<HeadlessLevel, 3> levels{HeadlessLevel::semantics, HeadlessLevel::layout, HeadlessLevel::pixels};

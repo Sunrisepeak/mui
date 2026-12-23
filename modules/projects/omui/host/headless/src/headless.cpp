@@ -307,24 +307,99 @@ void Headless::click(Point p, MouseButton button) {
     step({move, down, up});
 }
 
+NodeId Headless::find(std::string_view id) const {
+    const Runtime& runtime = *impl_->runtime;
+    if (const NodeId whole = runtime.find(id); runtime.valid(whole)) return whole;
+    const std::string end = std::format("/{}", id);
+    std::vector<NodeId> left{runtime.root()};
+    while (!left.empty()) {
+        const NodeId at = left.back();
+        left.pop_back();
+        if (runtime.path(at).ends_with(end)) return at;
+        const auto held = runtime.children(at);
+        std::ranges::copy(held | std::views::reverse, std::back_inserter(left));
+    }
+    return {};
+}
+
+namespace {
+
+// What a node draws itself, by its id: the node's, and after a `/` its own. None: no node draws it.
+struct Item {
+    NodeId holder;
+    spec::SemanticNode drawn;
+};
+std::optional<Item> item_of(const Headless& window, const Runtime& runtime, std::string_view id) {
+    for (auto cut = id.rfind('/'); cut != std::string_view::npos && cut > 0; cut = id.rfind('/', cut - 1)) {
+        const NodeId holder = window.find(id.substr(0, cut));
+        if (!runtime.valid(holder)) continue;
+        if (auto drawn = runtime.virtual_item(holder, id.substr(cut + 1))) return Item{holder, std::move(*drawn)};
+    }
+    return std::nullopt;
+}
+
+// The person at a window, as its books name them.
+Actor person_at(const Runtime& runtime) {
+    const std::string_view named = runtime.window_person();
+    const auto cut = named.find(':');
+    return {"person", cut == std::string_view::npos ? std::string("user") : std::string(named.substr(cut + 1)), {}};
+}
+
+}  // namespace
+
+Rect Headless::bounds(std::string_view id) const {
+    const Runtime& runtime = *impl_->runtime;
+    if (const NodeId node = find(id); runtime.valid(node)) return runtime.drawn_bounds(node);
+    const auto item = item_of(*this, runtime, id);
+    if (!item || !item->drawn.bounds || item->drawn.states.has(State::offscreen)) return {};
+    return {item->drawn.bounds->x, item->drawn.bounds->y, item->drawn.bounds->width, item->drawn.bounds->height};
+}
+
+std::string Headless::text(std::string_view id, std::string_view property) const {
+    const Runtime& runtime = *impl_->runtime;
+    const NodeId node = find(id);
+    if (!runtime.valid(node)) return {};
+    const Value value = runtime.get(node, property);
+    return value.type() == Value::Type::text ? std::string(value.as_string()) : value.json();
+}
+
 bool Headless::click(std::string_view id) {
-    Runtime& rt = *impl_->runtime;
+    Runtime& runtime = *impl_->runtime;
+    NodeId node = find(id);
     if (impl_->options.level == HeadlessLevel::semantics) {
         // No layout, no points: a click is the node's activation, as a person's would be.
-        NodeId n = rt.find(id);
-        if (!rt.valid(n)) return false;
+        if (!runtime.valid(node)) return false;
         Invocation call;
-        call.actor = {"person", "user", {}};
-        (void)rt.act(n, "activate", call);
+        call.actor = person_at(runtime);
+        (void)runtime.act(node, "activate", call);
         step();
         return true;
     }
-    NodeId n = rt.find(id);
-    if (!rt.valid(n)) return false;
-    const Rect b = rt.drawn_bounds(n);
-    if (b.empty()) return false;
-    click(b.center());
+    const Rect box = bounds(id);
+    if (box.empty() || !Rect{0, 0, impl_->options.size.width, impl_->options.size.height}.contains(box.center())) return false;
+    if (!runtime.valid(node)) node = item_of(*this, runtime, id)->holder;
+    // A hand presses what it sees there: the node, what it holds or what holds it — nothing laid over it.
+    const auto within = [&](NodeId inner, NodeId outer) {
+        while (runtime.valid(inner) && inner != outer) inner = runtime.parent(inner);
+        return runtime.valid(inner);
+    };
+    const NodeId seen = runtime.hit_test(box.center());
+    if (!within(seen, node) && !within(node, seen)) return false;
+    click(box.center());
     return true;
+}
+
+std::string Headless::act(std::string_view id, std::string_view action, Value args) {
+    const Runtime& runtime = *impl_->runtime;
+    const NodeId node = find(id);
+    const auto item = runtime.valid(node) ? std::nullopt : item_of(*this, runtime, id);
+    if (!runtime.valid(node) && !item) return std::format("nothing in the window is `{}`", id);
+    Invocation call;
+    call.actor = person_at(runtime);
+    call.args = std::move(args);
+    const Envelope answer = impl_->tree->act(item ? item->drawn.id : runtime.path(node), action, call);
+    settle();
+    return answer.exit_code() == std::optional<int>(0) ? std::string() : answer.ndjson();
 }
 
 void Headless::key(Key k, Modifiers mods) {

@@ -300,15 +300,15 @@ namespace mrender::mesh {
     float threshold = 1;
     float radius = 0;
     float strength = 0.5f;
+    bool wide = false;
     std::uint32_t workers = 0;
   };
+  inline constexpr std::array<Vec2, 3> lens_spreads{…};
   struct Grade {
     float contrast = 1, saturation = 1;
     Vec3 shadows{…}, lights{…};
     friend constexpr bool operator==(const Grade& one, const Grade& other) noexcept;
   };
-  void graded(std::span<Vec3> light, const Grade& grade);
-  void grained(std::span<Vec3> light, int width, int height, float amount, std::uint64_t frame);
   struct Tone {
     float exposure = 1;
     bool filmic = false;
@@ -316,13 +316,19 @@ namespace mrender::mesh {
     bool dithered = false;
     [[nodiscard]] constexpr Vec3 of(Vec3 light) const noexcept;
   };
+  struct Develop {
+    Bloom bloom;
+    float vignette = 0;
+    Grade grade;
+    float grain = 0;
+    std::uint64_t frame = 0;
+    Tone tone;
+  };
   class Glow {
     struct Told {
       std::uint32_t bright = 0;
     };
-    Told show(std::span<const Vec3> light, int width, int height, const Bloom& bloom, std::vector<std::uint8_t>& colour, const Tone& tone = {…});
-    Told gather(std::span<const Vec3> light, int width, int height, const Bloom& bloom);
-    [[nodiscard]] std::span<const Vec3> spread() const noexcept;
+    Told show(std::span<const Vec3> light, int width, int height, const Develop& how, std::vector<std::uint8_t>& colour);
   };
   struct Trace {
     std::uint32_t samples = 16;

@@ -94,7 +94,7 @@ rhi::Result<void> OnDevice::record(rhi::CommandList& list, const Picture& pictur
     // The rain over the light, faded at the surfaces behind it.
     pass_->record_surface(list, picture.world(), picture.seen(), picture.view(), surface_, depth_, width_, height_, picture.options());
     if (auto rained = rain_->record(list, picture.rain(), picture.view(), light_, surface_, width_, height_); !rained) return rained;
-    glow_->record(list, light_, one_, other_, colour_, width_, height_, Picture::bloom(static_cast<int>(width_)));
+    glow_->record(list, light_, one_, other_, colour_, width_, height_, {.bloom = Picture::bloom(static_cast<int>(width_))});
     return {};
 }
 

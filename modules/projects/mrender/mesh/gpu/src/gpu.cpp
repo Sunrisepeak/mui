@@ -1787,16 +1787,25 @@ rhi::Result<Glow> Glow::make(rhi::Device& device) {
                                                          .vertex_buffers = layout,
                                                          .blend = rhi::Blend::replace(),
                                                          .label = "mrender.mesh.glow.shown"});
+    const rhi::Blend adds{true, rhi::BlendFactor::one, rhi::BlendFactor::one, rhi::BlendOp::add, rhi::BlendFactor::one, rhi::BlendFactor::one, rhi::BlendOp::add};
+    auto gathered = device.create(rhi::GraphicsPipelineDesc{.vertex = &shaders::glow::glow_vs,
+                                                            .fragment = &shaders::glow::gathered_fs,
+                                                            .vertex_buffers = layout,
+                                                            .target = rhi::Format::rgba16_float,
+                                                            .blend = adds,
+                                                            .label = "mrender.mesh.glow.gathered"});
     auto nearest = device.create(rhi::SamplerDesc{rhi::Filter::nearest, rhi::Filter::nearest});
     auto cover = device.create(rhi::BufferDesc{3 * sizeof(Corner), rhi::BufferUsage::vertex, "mrender.mesh.glow.cover"});
     Glow glow;
     glow.device_ = &device;
     if (spread) glow.spread_ = *spread;
     if (shown) glow.shown_ = *shown;
+    if (gathered) glow.gathered_ = *gathered;
     if (nearest) glow.nearest_ = *nearest;
     if (cover) glow.cover_ = *cover;
     if (!spread) return std::unexpected(spread.error());  // `glow` releases what was made
     if (!shown) return std::unexpected(shown.error());
+    if (!gathered) return std::unexpected(gathered.error());
     if (!nearest) return std::unexpected(nearest.error());
     if (!cover) return std::unexpected(cover.error());
     const std::array<Corner, 3> corners{Corner{{-1, -1, 0}, {}}, Corner{{3, -1, 0}, {}}, Corner{{-1, 3, 0}, {}}};
@@ -1808,11 +1817,13 @@ rhi::Result<Glow> Glow::make(rhi::Device& device) {
     return glow;
 }
 Glow::Glow(Glow&& other) noexcept
-    : device_(std::exchange(other.device_, nullptr)), spread_(std::exchange(other.spread_, {})), shown_(std::exchange(other.shown_, {})), nearest_(std::exchange(other.nearest_, {})), cover_(std::exchange(other.cover_, {})) {}
+    : device_(std::exchange(other.device_, nullptr)), spread_(std::exchange(other.spread_, {})), shown_(std::exchange(other.shown_, {})), gathered_(std::exchange(other.gathered_, {})), nearest_(std::exchange(other.nearest_, {})),
+      cover_(std::exchange(other.cover_, {})), lens_(std::exchange(other.lens_, {})), lens_width_(other.lens_width_), lens_height_(other.lens_height_) {}
 Glow& Glow::operator=(Glow&& other) noexcept {
     if (this != &other) {
         release();
-        device_ = std::exchange(other.device_, nullptr), spread_ = std::exchange(other.spread_, {}), shown_ = std::exchange(other.shown_, {}), nearest_ = std::exchange(other.nearest_, {}), cover_ = std::exchange(other.cover_, {});
+        device_ = std::exchange(other.device_, nullptr), spread_ = std::exchange(other.spread_, {}), shown_ = std::exchange(other.shown_, {}), gathered_ = std::exchange(other.gathered_, {});
+        nearest_ = std::exchange(other.nearest_, {}), cover_ = std::exchange(other.cover_, {}), lens_ = std::exchange(other.lens_, {}), lens_width_ = other.lens_width_, lens_height_ = other.lens_height_;
     }
     return *this;
 }
@@ -1822,21 +1833,31 @@ void Glow::release() noexcept {
     static_cast<void>(device_->wait_idle());
     if (spread_) device_->destroy(spread_);
     if (shown_) device_->destroy(shown_);
+    if (gathered_) device_->destroy(gathered_);
     if (nearest_) device_->destroy(nearest_);
     if (cover_) device_->destroy(cover_);
+    if (lens_) device_->destroy(lens_);
     device_ = nullptr;
 }
 
-void Glow::record(rhi::CommandList& list, rhi::Texture light, rhi::Texture one, rhi::Texture other, rhi::Texture colour, std::uint32_t width, std::uint32_t height, const Bloom& bloom, const Tone& tone) {
+void Glow::record(rhi::CommandList& list, rhi::Texture light, rhi::Texture one, rhi::Texture other, rhi::Texture colour, std::uint32_t width, std::uint32_t height, const Develop& how) {
     struct Uniforms {
-        Row size, along, amount;
+        Row size, along, amount, lens, grade, shadows, lights;
+        std::uint32_t frame[4]{};
     } uniforms{};
-    const int radius = static_cast<int>(bloom.radius);
-    const bool spreads = radius >= 1 && bloom.strength > 0;
+    const Bloom& bloom = how.bloom;
+    const Tone& tone = how.tone;
     uniforms.size = {static_cast<float>(width), static_cast<float>(height), 1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height)};
-    uniforms.amount = {bloom.threshold, spreads ? bloom.strength : 0.0f, tone.exposure, tone.neutral ? 2.0f : tone.filmic ? 1.0f : 0.0f};
-    const auto pass = [&](rhi::GraphicsPipeline pipeline, rhi::Texture onto, rhi::Texture from, rhi::Texture beside) {
-        list.begin_render({onto, rhi::LoadOp::clear, {0, 0, 0, 1}});
+    uniforms.amount = {bloom.threshold, 0, tone.exposure, tone.neutral ? 2.0f : tone.filmic ? 1.0f : 0.0f};
+    const bool graded = !(how.grade == Grade{});
+    uniforms.lens = {how.vignette, how.grain, tone.dithered ? 1.0f : 0.0f, graded ? 1.0f : 0.0f};
+    uniforms.grade = {how.grade.contrast, how.grade.saturation, 0, 0};
+    const auto even = [](Vec3 of) { return of * (1 / std::max(0.2126f * of.x + 0.7152f * of.y + 0.0722f * of.z, 1e-4f)); };
+    uniforms.shadows = of(even(how.grade.shadows)), uniforms.lights = of(even(how.grade.lights));
+    const std::uint64_t frame = how.frame * math::golden;
+    uniforms.frame[0] = static_cast<std::uint32_t>(frame), uniforms.frame[1] = static_cast<std::uint32_t>(frame >> 32);
+    const auto pass = [&](rhi::GraphicsPipeline pipeline, rhi::Texture onto, rhi::LoadOp load, rhi::Texture from, rhi::Texture beside) {
+        list.begin_render({onto, load, {0, 0, 0, 1}});
         list.set_viewport(0, 0, static_cast<float>(width), static_cast<float>(height));
         list.set_pipeline(pipeline);
         list.push_uniforms(rhi::Stage::fragment, 0, uniforms);
@@ -1846,16 +1867,40 @@ void Glow::record(rhi::CommandList& list, rhi::Texture light, rhi::Texture one, 
         list.draw(3);
         list.end_render();
     };
-    if (spreads)
+    // One box of `radius` three times: along the rows (the first time from the light, taking what is above the
+    // threshold), then down the columns; `other` then holds it.
+    const auto spread = [&](int radius) {
         for (int number = 0; number < 3; ++number) {
-            // Along the rows (the first time from the light, taking what is above the threshold), then down the columns.
             uniforms.along = {1, 0, static_cast<float>(radius), number == 0 ? 1.0f : 0.0f};
-            pass(spread_, one, number == 0 ? light : other, light);
+            pass(spread_, one, rhi::LoadOp::clear, number == 0 ? light : other, light);
             uniforms.along = {0, 1, static_cast<float>(radius), 0};
-            pass(spread_, other, one, light);
+            pass(spread_, other, rhi::LoadOp::clear, one, light);
         }
-    // With nothing spread the strength is 0 and what is beside the light is the light itself: not read into the sum.
-    pass(shown_, colour, light, spreads ? other : light);
+    };
+    // What is added to the light: nothing, the one spread, or the lens's three summed.
+    rhi::Texture added{};
+    if (bloom.strength > 0 && !bloom.wide && static_cast<int>(bloom.radius) >= 1) {
+        spread(static_cast<int>(bloom.radius));
+        added = other;
+    } else if (bloom.strength > 0 && bloom.wide) {
+        if (lens_width_ != width || lens_height_ != height) {
+            if (lens_) static_cast<void>(device_->wait_idle()), device_->destroy(lens_);
+            lens_ = {}, lens_width_ = width, lens_height_ = height;
+            if (const auto made = device_->create(rhi::TextureDesc{rhi::Format::rgba16_float, width, height, rhi::TextureUsage::color_target | rhi::TextureUsage::sampled, "mrender.mesh.glow.lens"})) lens_ = *made;
+            else lens_width_ = 0;
+        }
+        for (const Vec2 part : lens_spreads) {
+            const int radius = static_cast<int>(bloom.radius * part.x);
+            if (radius < 1 || !lens_) continue;
+            spread(radius);
+            uniforms.amount.y = part.y;
+            pass(gathered_, lens_, added ? rhi::LoadOp::load : rhi::LoadOp::clear, other, light);
+            added = lens_;
+        }
+    }
+    // With nothing added the strength is 0 and what is beside the light is the light itself: not read into the sum.
+    uniforms.amount.y = added ? bloom.strength : 0.0f;
+    pass(shown_, colour, rhi::LoadOp::clear, light, added ? added : light);
 }
 
 // The runs found of a mesh, a call each.

@@ -388,9 +388,10 @@ private:
                   bool cull, bool counted);
 };
 
-// The frame as shown, on a device (the reference: `mrender::mesh::Glow`): the light a pass of light drew, what of
-// it is brighter than the display spread about it, the display's curve. Six passes between two pictures of the
-// caller's and one onto `colour`.
+// The frame as shown, on a device (the reference: `mrender::mesh::Glow`): the light a pass of light drew, developed —
+// what of it is brighter than the display spread about it, the vignette, the grade, the grain, the tone and the
+// display's curve (`Develop`). Six passes between two pictures of the caller's for a spread (a lens's three: eighteen and
+// a sum this keeps) and one onto `colour`.
 class Glow {
 public:
     [[nodiscard]] static mlibs::rhi::Result<Glow> make(mlibs::rhi::Device& device);
@@ -398,17 +399,19 @@ public:
     Glow& operator=(Glow&& other) noexcept;
     ~Glow();
     // `light`, `one`, `other`: rgba16_float, colour targets that can be sampled, `width` × `height` (`one` and
-    // `other` are working space); `colour`: rgba8_unorm, a colour target. With no radius: the light through the curve.
+    // `other` are working space); `colour`: rgba8_unorm, a colour target. With nothing asked: the light through the curve.
     void record(mlibs::rhi::CommandList& list, mlibs::rhi::Texture light, mlibs::rhi::Texture one, mlibs::rhi::Texture other, mlibs::rhi::Texture colour, std::uint32_t width, std::uint32_t height,
-                const Bloom& bloom, const Tone& tone = {});
+                const Develop& how);
 
 private:
     Glow() = default;
     void release() noexcept;
     mlibs::rhi::Device*          device_ = nullptr;
-    mlibs::rhi::GraphicsPipeline spread_, shown_;
+    mlibs::rhi::GraphicsPipeline spread_, shown_, gathered_;
     mlibs::rhi::Sampler          nearest_;
     mlibs::rhi::Buffer           cover_;
+    mlibs::rhi::Texture          lens_;  // the sum of a lens's three spreads, made at the first that asks
+    std::uint32_t                lens_width_ = 0, lens_height_ = 0;
 };
 
 // Frames gathered over time, on a device (the reference: `mrender::mesh::Temporal`): each frame drawn with

@@ -2348,14 +2348,8 @@ void box_columns(const Vec3* from, Vec3* into, int wide, int tall, std::size_t c
 
 }  // namespace
 
-Glow::Told Glow::gather(std::span<const Vec3> light, int width, int height, const Bloom& bloom) {
-    Told told;
+std::uint32_t Glow::gather(std::span<const Vec3> light, int width, int height, const Bloom& bloom, int radius) {
     const std::size_t pixels = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-    const int radius = static_cast<int>(bloom.radius);
-    if (radius < 1) {
-        spread_.clear();
-        return told;
-    }
     spread_.assign(pixels, Vec3{0, 0, 0});
     other_.resize(pixels);
     const auto tall = static_cast<std::size_t>(height), wide = static_cast<std::size_t>(width);
@@ -2371,8 +2365,7 @@ Glow::Told Glow::gather(std::span<const Vec3> light, int width, int height, cons
         }
         bright += in_row;
     });
-    told.bright = bright;
-    if (told.bright == 0) return told;
+    if (bright == 0) return 0;
     for (int pass = 0; pass < 3; ++pass) {
         in_parallel(tall, bloom.workers, [&](std::size_t y) { box_line(&spread_[y * wide], &other_[y * wide], width, radius); });
         in_parallel((wide + together - 1) / together, bloom.workers, [&](std::size_t group) {
@@ -2380,22 +2373,75 @@ Glow::Told Glow::gather(std::span<const Vec3> light, int width, int height, cons
             box_columns(other_.data() + from, spread_.data() + from, width, height, std::min(together, wide - from), radius);
         });
     }
-    return told;
+    return bright;
 }
 
-Glow::Told Glow::show(std::span<const Vec3> light, int width, int height, const Bloom& bloom, std::vector<std::uint8_t>& colour, const Tone& tone) {
+Glow::Told Glow::show(std::span<const Vec3> light, int width, int height, const Develop& how, std::vector<std::uint8_t>& colour) {
     const std::size_t pixels = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    const auto across = static_cast<std::size_t>(std::max(width, 0)), down = static_cast<std::size_t>(std::max(height, 0));
     colour.resize(pixels * 4);
-    const bool spreads = static_cast<int>(bloom.radius) >= 1 && bloom.strength > 0;
-    const Told told = spreads ? gather(light, width, height, bloom) : Told{};
-    if (!spreads) spread_.clear();
-    in_parallel(static_cast<std::size_t>(std::max(height, 0)), bloom.workers, [&](std::size_t row) {
-    for (std::size_t pixel = row * static_cast<std::size_t>(width); pixel < (row + 1) * static_cast<std::size_t>(width); ++pixel) {
+    const Bloom& bloom = how.bloom;
+    Told told;
+    // What is added to each pixel before all else: nothing, the one spread, or the lens's three.
+    const std::vector<Vec3>* spread = nullptr;
+    float strength = 0;
+    if (bloom.strength > 0 && !bloom.wide) {
+        if (const int radius = static_cast<int>(bloom.radius); radius >= 1) told.bright = gather(light, width, height, bloom, radius), spread = &spread_, strength = bloom.strength;
+    } else if (bloom.strength > 0) {
+        for (const Vec2 one : lens_spreads) {
+            const int radius = static_cast<int>(bloom.radius * one.x);
+            if (radius < 1) continue;
+            told.bright = gather(light, width, height, bloom, radius);
+            if (!spread) lens_.assign(pixels, Vec3{0, 0, 0}), spread = &lens_, strength = bloom.strength;
+            in_parallel(down, bloom.workers, [&](std::size_t row) {
+                for (std::size_t pixel = row * across; pixel < (row + 1) * across; ++pixel) lens_[pixel] = lens_[pixel] + spread_[pixel] * one.y;
+            });
+        }
+    }
+    const Tone& tone = how.tone;
+    const bool graded = !(how.grade == Grade{}), grained = how.grain > 0;
+    // The grade's colours, their own lightness taken out of them, so that they lean and do not lighten.
+    constexpr float middle = 0.18f;
+    const auto bright_of = [](Vec3 of) { return 0.2126f * of.x + 0.7152f * of.y + 0.0722f * of.z; };
+    const auto even = [&](Vec3 of) { return of * (1 / std::max(bright_of(of), 1e-4f)); };
+    const Vec3 shadows = even(how.grade.shadows), lights = even(how.grade.lights);
+    const auto bent = [&](float value) { return value > 0 ? middle * static_cast<float>(mlibs::math::det::pow(static_cast<double>(value / middle), static_cast<double>(how.grade.contrast))) : 0.0f; };
+    // A number a grain, about 0, for each place of one frame; a pixel sees four, so that a grain is wider than a pixel.
+    const auto grain = [&how](std::size_t x, std::size_t y) {
+        const std::uint64_t bits = math::finalize((static_cast<std::uint64_t>(x) << 32 | static_cast<std::uint64_t>(y)) + how.frame * math::golden);
+        return static_cast<float>(bits & 0xffff) / 65535.0f + static_cast<float>(bits >> 16 & 0xffff) / 65535.0f - 1;
+    };
+    in_parallel(down, bloom.workers, [&](std::size_t row) {
+    std::vector<float> above, below;
+    if (grained) {
+        above.resize(across + 1), below.resize(across + 1);
+        for (std::size_t x = 0; x <= across; ++x) above[x] = grain(x, row), below[x] = grain(x, row + 1);
+    }
+    const float low = 2 * (static_cast<float>(row) + 0.5f) / static_cast<float>(height) - 1;
+    for (std::size_t column = 0; column < across; ++column) {
+        const std::size_t pixel = row * across + column;
         Vec3 shown = light[pixel];
-        if (spreads) shown = shown + spread_[pixel] * bloom.strength;
+        if (spread) shown = shown + (*spread)[pixel] * strength;
+        if (how.vignette > 0) {
+            const float aside = 2 * (static_cast<float>(column) + 0.5f) / static_cast<float>(width) - 1, far = (aside * aside + low * low) / 2;
+            shown = shown * (1 - how.vignette * far * far * (3 - 2 * far));
+        }
+        if (graded) {
+            const Vec3 now = how.grade.contrast == 1 ? shown : Vec3{bent(shown.x), bent(shown.y), bent(shown.z)};
+            const float level = bright_of(now);
+            const Vec3 coloured = Vec3{level, level, level} + (now - Vec3{level, level, level}) * how.grade.saturation;
+            const float lit = level / (level + middle);
+            const Vec3 lean = shadows * (1 - lit) + lights * lit;
+            shown = {std::max(coloured.x * lean.x, 0.0f), std::max(coloured.y * lean.y, 0.0f), std::max(coloured.z * lean.z, 0.0f)};
+        }
+        if (grained) {
+            const float level = bright_of(shown);
+            const float seen = 4 * middle * level / ((level + middle) * (level + middle));  // 1 at the middle grey, less either way
+            shown = shown * std::max(0.0f, 1 + how.grain * seen * (above[column] + above[column + 1] + below[column] + below[column + 1]));
+        }
         if (tone.filmic || tone.neutral || tone.exposure != 1) shown = tone.of(shown);
         if (tone.dithered) {
-            const float step = unevenly(static_cast<int>(pixel % static_cast<std::size_t>(width)), static_cast<int>(pixel / static_cast<std::size_t>(width)));
+            const float step = unevenly(static_cast<int>(column), static_cast<int>(row));
             const auto level = [&](float linear) { return static_cast<std::uint8_t>(std::min(255.0f, shown_as(linear) + step)); };
             colour[pixel * 4] = level(shown.x), colour[pixel * 4 + 1] = level(shown.y), colour[pixel * 4 + 2] = level(shown.z), colour[pixel * 4 + 3] = 255;
             continue;
@@ -2485,53 +2531,6 @@ void morph(const geom::ClusteredMesh& rest, std::span<const float> weights, geom
     morph(rest.mesh, weights, out.mesh);
     if (out.clusters.size() != rest.clusters.size()) out.clusters = rest.clusters;
     geom::refit(out, room);
-}
-
-void graded(std::span<Vec3> light, const Grade& grade) {
-    if (grade == Grade{}) return;
-    // The middle grey stays; a colour's own lightness is taken out of it, so that it leans and does not lighten.
-    constexpr float middle = 0.18f;
-    const auto bright = [](Vec3 of) { return 0.2126f * of.x + 0.7152f * of.y + 0.0722f * of.z; };
-    const auto even = [&](Vec3 of) { return of * (1 / std::max(bright(of), 1e-4f)); };
-    const Vec3 shadows = even(grade.shadows), lights = even(grade.lights);
-    const auto bent = [&](float value) { return value > 0 ? middle * static_cast<float>(mlibs::math::det::pow(static_cast<double>(value / middle), static_cast<double>(grade.contrast))) : 0.0f; };
-    constexpr std::size_t run = 4096;
-    in_parallel((light.size() + run - 1) / run, 0, [&](std::size_t which) {
-    for (Vec3& pixel : light.subspan(which * run, std::min(run, light.size() - which * run))) {
-        Vec3 now = grade.contrast == 1 ? pixel : Vec3{bent(pixel.x), bent(pixel.y), bent(pixel.z)};
-        const float level = bright(now);
-        now = Vec3{level, level, level} + (now - Vec3{level, level, level}) * grade.saturation;
-        const float lit = level / (level + middle);
-        const Vec3 lean = shadows * (1 - lit) + lights * lit;
-        pixel = {std::max(now.x * lean.x, 0.0f), std::max(now.y * lean.y, 0.0f), std::max(now.z * lean.z, 0.0f)};
-    }
-    });
-}
-
-void grained(std::span<Vec3> light, int width, int height, float amount, std::uint64_t frame) {
-    if (!(amount > 0)) return;
-    // A number a grain, about 0, for each place of one frame; a pixel sees four, so that a grain is wider than a pixel.
-    const auto grain = [frame](int x, int y) {
-        const std::uint64_t bits = math::finalize((static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32 | static_cast<std::uint32_t>(y)) + frame * math::golden);
-        return static_cast<float>(bits & 0xffff) / 65535.0f + static_cast<float>(bits >> 16 & 0xffff) / 65535.0f - 1;
-    };
-    constexpr int together = 16;  // rows a thread takes at a time
-    in_parallel(static_cast<std::size_t>((std::max(height, 0) + together - 1) / together), 0, [&](std::size_t run) {
-    const int from = static_cast<int>(run) * together;
-    std::vector<float> above(static_cast<std::size_t>(width) + 1), here(above.size());
-    for (int x = 0; x <= width; ++x) above[static_cast<std::size_t>(x)] = grain(x, from);
-    for (int y = from; y < std::min(height, from + together); ++y) {
-        for (int x = 0; x <= width; ++x) here[static_cast<std::size_t>(x)] = grain(x, y + 1);
-        for (int x = 0; x < width; ++x) {
-            const auto at = static_cast<std::size_t>(x);
-            Vec3& pixel = light[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + at];
-            const float level = 0.2126f * pixel.x + 0.7152f * pixel.y + 0.0722f * pixel.z;
-            const float shown = 4 * 0.18f * level / ((level + 0.18f) * (level + 0.18f));  // 1 at the middle grey, less either way
-            pixel = pixel * std::max(0.0f, 1 + amount * shown * (above[at] + above[at + 1] + here[at] + here[at + 1]));
-        }
-        above.swap(here);
-    }
-    });
 }
 
 }  // namespace mrender::mesh

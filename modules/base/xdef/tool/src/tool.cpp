@@ -178,6 +178,10 @@ std::expected<std::string, std::string> text_in(const std::filesystem::path& fil
     return std::move(*read);
 }
 
+// What is written at a place, and whether that is a value with nothing in it for code to give.
+std::string_view written_at(std::string_view text, const mlibs::ts::source::Written& written) { return text.substr(written.place.begin, written.place.end - written.place.begin); }
+bool plain(std::string_view source) { return mlibs::json::Document::parse(source, "value").has_value(); }
+
 // The number a pointer's last token is (none: it names a member).
 std::optional<std::size_t> index_of(std::string_view token) {
     std::size_t value = 0;
@@ -314,10 +318,19 @@ std::expected<mlibs::ts::source::Written, std::string> Places::written(std::stri
 
 std::optional<std::string> Places::computed(std::string_view address, std::string_view pointer) {
     const auto place = written(address, pointer);
-    if (!place || place->absent || place->place.literal) return std::nullopt;
-    if (const auto site = impl_->site(address, pointer); site && site->data->document.root().at(site->at).is_number())
-        if (const auto text = text_in(impl_->project.root / mcpplibs::os::fs::from_utf8(place->file), impl_->texts); text && !mlibs::ts::source::numbers(*text, place->place.begin, place->place.end).empty())
-            return std::nullopt;
+    if (!place || place->absent) return std::nullopt;
+    const auto site = impl_->site(address, pointer);
+    const auto text = text_in(impl_->project.root / mcpplibs::os::fs::from_utf8(place->file), impl_->texts);
+    if (!site || !text) return std::nullopt;
+    const mlibs::json::Node value = site->data->document.root().at(site->at);
+    if (place->place.literal) {
+        // A point, a size, a colour is asked whole: what code makes one of its elements is what makes it.
+        if (!value.is_array() || value.size() > 16 || plain(written_at(*text, *place))) return std::nullopt;
+        for (std::size_t index = 0; index < value.size(); ++index)
+            if (auto by = computed(address, std::format("{}/{}", pointer, index))) return by;
+        return std::nullopt;
+    }
+    if (value.is_number() && !mlibs::ts::source::numbers(*text, place->place.begin, place->place.end).empty()) return std::nullopt;
     return std::format("{}:{}", place->file, place->place.line);
 }
 
@@ -416,6 +429,25 @@ std::optional<Change> solved(const Working& work, const Places::Impl::Site& site
     return best;
 }
 
+// A list asked whole where code gives some of it (`[STEM.x + 1.5, 2]`): each element that differs is changed where it is
+// written, and what gives the others stays. None: that is not one change — it is written in more places than one.
+std::optional<std::expected<Change, std::string>> by_element(const Working& work, const Places::Impl::Site& site, const mlibs::json::Node& now, const mlibs::json::Node& asked, std::string stood) {
+    auto texts = work.texts;
+    std::optional<Change> out;
+    for (std::size_t index = 0; index < now.size(); ++index) {
+        if (same(now[index], asked[index])) continue;
+        auto one = change(work.project, {.address = site.data->one->address, .pointer = std::format("{}/{}", site.at, index), .value = asked[index].dump()}, texts, out ? &out->contents : &work.before);
+        if (!one) return one;
+        if (out && one->file != out->file) return std::nullopt;
+        if (out) one->before = std::move(out->before);
+        texts[one->file] = one->after;
+        out = std::move(*one);
+    }
+    if (!out) return std::nullopt;
+    const std::string file = mcpplibs::os::fs::generic_utf8(out->file.lexically_relative(work.project.root));
+    return work.done(site, {file, std::move(out->after)}, std::move(out->contents), site.at, site.at, now.dump(), std::move(stood));
+}
+
 std::expected<Change, std::string> set_value(Working& work) {
     const auto asked = mlibs::json::Document::parse(work.asked.value, "value");
     if (!asked) return std::unexpected(std::format("the value is JSON: {}", asked.error().text()));
@@ -431,7 +463,9 @@ std::expected<Change, std::string> set_value(Working& work) {
     // What stands there now, to be written as it was where it is put back.
     std::string stood;
     if (written && !written->absent)
-        if (const auto text = text_in(work.project.root / mcpplibs::os::fs::from_utf8(written->file), work.texts)) stood = text->substr(written->place.begin, written->place.end - written->place.begin);
+        if (const auto text = text_in(work.project.root / mcpplibs::os::fs::from_utf8(written->file), work.texts)) stood = written_at(*text, *written);
+    if (written && !written->absent && written->place.literal && work.asked.written.empty() && now.is_array() && asked->root().is_array() && now.size() == asked->root().size() && !plain(stood))
+        if (auto whole = by_element(work, *site, now, asked->root(), stood)) return std::move(*whole);
     const bool taken_out = asked->root().is_null() && work.asked.written.empty() && static_cast<bool>(now);
     std::expected<mlibs::ts::source::Module, std::string> changed = std::unexpected(std::string());
     if (taken_out) {

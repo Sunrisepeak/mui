@@ -182,6 +182,14 @@ UTest cases{"mlibs.xdef.tool", [] {
             const auto back = of_near("/world/eye/at/0", "3.75", right->written, {{songs, right->after}});
             expect(back && back->after == scene) << shown(back) << " taken back, the expression it was";
         }
+        // A point asked whole: what differs is changed where it is written, and the code of the others stays.
+        const auto dragged = of_near("/world/eye/at", "[3.95,5,8]");
+        expect(dragged && dragged->after == with("[STEM.x + 1.5, 0.5 * STEM.top, front + 5]", "[STEM.x + 1.7, 0.5 * STEM.top, front + 4]")) << shown(dragged);
+        expect(dragged && dragged->pointer == "/world/eye/at" && dragged->was == "[3.75,5,9]" && dragged->also.empty());
+        if (dragged) {
+            const auto back = of_near("/world/eye/at", "[3.75,5,9]", dragged->written, {{songs, dragged->after}});
+            expect(back && back->after == scene) << shown(back) << " taken back, the point it was";
+        }
         const auto given = of_near("/world/nodes/0/id", "\"z\"");
         expect(!given && given.error().contains("computed at src/keys.ts:3")) << shown(given) << " a parameter's is its caller's";
         // A list a function was given, too.
@@ -190,6 +198,14 @@ UTest cases{"mlibs.xdef.tool", [] {
         const auto gone = xdef::change(*made, {.address = "src/songs/all.ts#near", .pointer = "/world/nodes/0", .value = {}, .written = {}, .what = What::remove});
         expect(gone && gone->written == "lamp(\"a\", [1, 2])" && gone->after.contains("fov: 36 }, [{ ...lamp(\"b\", [3, 4]), size: 2 }]")) << shown(gone);
         expect(turned && turned->also == std::vector<std::string>{"src/songs/all.ts#verse /notes/0"}) << "what the knob is in";
+        std::ofstream(songs, std::ios::binary) << "import { tune } from \"demo/tune\";\nconst at = (x) => ({ at: [x, 2 * x, 3] });\nexport const verse = tune({ notes: [1], ...at(4) });\n";
+        if (const auto held_by = made->contents()) {
+            xdef::Places places(*made, *held_by);
+            expect(places.computed("src/songs/all.ts#verse", "/at") == "src/songs/all.ts:2") << "a point is computed where one of its elements is";
+            expect(!places.computed("src/songs/all.ts#verse", "/notes"));
+        }
+        const auto through = xdef::change(*made, {"src/songs/all.ts#verse", "/at", "[5,8,3]"});
+        expect(!through && through.error().contains("computed at src/songs/all.ts:2")) << (through ? through->after : through.error()) << " and is not written over";
         const auto added = xdef::change(*made, {"src/songs/all.ts#verse", "/loud", "true"});
         expect(added && added->written.empty() && added->was.empty()) << (added ? added->after : added.error());
         if (added) {

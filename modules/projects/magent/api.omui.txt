@@ -31,6 +31,8 @@ namespace meng::agent::documents {
     std::string pointer;
     std::optional<std::string> inside;
   };
+  [[nodiscard]] bool same_value(std::string_view one, std::string_view other);
+  [[nodiscard]] std::vector<std::string> addresses_in(Design& design, std::string_view address);
   [[nodiscard]] std::expected<std::string, std::string> assign(std::string_view text, std::string_view pointer, std::string_view value);
   [[nodiscard]] std::string inline_text(const mlibs::json::Node& value, bool module = false);
   class Replaced {
@@ -38,6 +40,12 @@ namespace meng::agent::documents {
     [[nodiscard]] std::optional<std::string> text(std::string_view file, std::string_view value) const;
     void step(std::string before, std::string_view after);
     [[nodiscard]] std::optional<std::string> before(std::string_view text) const;
+    [[nodiscard]] std::string back(std::string now, std::string_view text, const std::function<bool(std::string_view was, std::string_view now)>& same) const;
+  };
+  class Placing {
+    using Inside = std::function<std::vector<std::string>(std::string_view address)>;
+    Placing(Inside inside, std::span<const mlibs::json::Node> asked);
+    [[nodiscard]] std::string now(std::size_t index);
   };
   template <class Found> struct Opened {
     Address address;
@@ -61,7 +69,7 @@ namespace meng::agent::documents {
     [[nodiscard]] std::map<std::string, std::string> texts() const;
     [[nodiscard]] std::expected<std::string, std::string> apply(const std::map<std::string, std::string>& texts) const;
     [[nodiscard]] std::uint64_t hash() const;
-    void change(std::string_view operation, const Request& request, Answer& answer) const;
+    void change(std::string_view operation, const Request& request, Answer& answer, const Placing::Inside& inside = {…}) const;
     [[nodiscard]] std::optional<Design::Place> place_of(const Request& request) const;
     [[nodiscard]] DesignProperty property(std::string_view node, std::string_view property, ValueType type, const mlibs::json::Node& value, bool optional = false, std::string values = {…}) const;
   };

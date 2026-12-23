@@ -82,15 +82,17 @@ export const beside = (at: Vec3, turn: number, [right, up, ahead]: Vec3): Vec3 =
 export const LANTERN: Vec3 = [0.28, 1.4, 0.46];
 export const spark = (at: Vec3, glow = 7, reach = 16, radius = 0.07): WorldNode => ({ id: "dot", mesh: { sphere: radius }, color: ORANGE, glow, reach, at });
 
-/** Seen near, the light is grains too, as the sea is and the one it woke: a ball of them, thicker and hotter inward, about
- *  a heart too bright to be told from them. */
-const BALL = [[1, "#ff7a00"], [0.92, "#ff8c00"], [0.83, "#ffa010"], [0.72, "#ffb428"], [0.58, "#ffc850"]] as const;
-export const BALL_PARTS = BALL.map((_, index) => `ball-${index}`);
+/** Seen near, the light is grains too, as the sea is and the one it woke: balls of them one in another, as dense each, so
+ *  that it is hotter inward and has no edge. What lights the rest is a lamp in its middle, unseen. */
+const BALLS = 8;
+export const BALL_PARTS = Array.from({ length: BALLS }, (_, index) => `ball-${index}`);
 export const ball = (at: Vec3, radius: number): WorldNode[] => [
-  spark(at, 4, 34, radius * 0.12),
-  ...BALL.map(([part, color], index): WorldNode => ({
-    id: `ball-${index}`, at, color: "#ffffff", mesh: { cloud: { count: 60000, size: 0.026, light: 0.16 + 0.06 * index, color, seed: index + 1, form: { ball: radius * part } } },
-  })),
+  { ...spark(at, 4, 34, radius * 0.5), hidden: true },
+  ...BALL_PARTS.map((id, index): WorldNode => {
+    const part = 1 - index / (BALLS + 1);
+    const color = index < 3 ? "#ff7a08" : index < 6 ? "#ff9a24" : "#ffbe58";
+    return { id, at, color: "#ffffff", mesh: { cloud: { count: Math.round(80000 * part ** 3), size: 0.028, light: 0.52, lamps: 0, color, seed: index + 1, form: { ball: radius * part } } } };
+  }),
 ];
 
 /** The light in its right hand, just out of the fingers: a hand about it would put it out. */

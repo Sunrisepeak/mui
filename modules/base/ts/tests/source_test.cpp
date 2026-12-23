@@ -137,4 +137,68 @@ static UTest cases{"ts.source", [] {
         const auto blank = source::Code::of("const a: Map<string, number> = new Map();\nexport default define({ a: 1 });\n");
         expect(blank.has_value() && !blank->json() && blank->text().contains("Map<string, number>")) << "the text kept, its types lexed blank";
     };
+
+    "a project's modules: an export followed through names and imports to what writes it, an item behind a spread by its id"_test = [] {
+        const std::map<std::string, std::string> files{
+            {"src/stage.ts", "export const ORANGE: string = \"#f80\";\nexport const water = { id: \"water\" };\n"
+                             "const sizes = { big: 2 };\nexport const extra = () => [water];\nexport default ORANGE;\n"},
+            {"src/shots/walk.ts", "import { animation } from \"hanim\";\nimport ink, { ORANGE as warm, extra } from \"../stage\";\n"
+                                  "import { unknown } from \"meng\";\n"
+                                  "const seconds = 4 * 2;\nconst curve = { id: \"curve\", stroke: { color: warm, width: 5 } };\n"
+                                  "export const walk = animation({\n  seconds,\n  ink,\n  tint: unknown,\n"
+                                  "  objects: [...extra(), curve, { id: \"law\", glow: 1.1 }, extra()],\n});\n"
+                                  "const fall = animation({ speed: 3 });\nexport default fall;\nexport { walk as stroll };\n"},
+        };
+        const source::Imports imports = [&](std::string_view from, std::string_view specifier) -> std::optional<source::Module> {
+            const auto file = (std::filesystem::path(from).parent_path() / specifier).lexically_normal().generic_string() + ".ts";
+            const auto found = files.find(file);
+            return found == files.end() ? std::nullopt : std::optional(source::Module{file, found->second});
+        };
+        const source::Module walk{"src/shots/walk.ts", files.at("src/shots/walk.ts")};
+        const auto where = [&](std::string_view name, std::string_view pointer, std::vector<std::string> ids = {}) {
+            const auto found = source::place(walk, name, pointer, imports, ids);
+            if (!found) return found.error();
+            return std::format("{}:{}:{}{}", found->file, found->place.line, found->place.column, found->place.literal ? "" : " " + found->place.what);
+        };
+        expect(eq(where("default", "/speed"), std::string("src/shots/walk.ts:12:33")));
+        expect(eq(where("walk", "/ink"), std::string("src/stage.ts:1:31"))) << "a default import, to what writes it";
+        expect(eq(where("stroll", "/seconds"), std::string("src/shots/walk.ts:4:17 an expression"))) << "computed where it is computed";
+        expect(eq(where("walk", "/tint"), std::string("src/shots/walk.ts:9:9 a name"))) << "an import that is no file of the project's";
+        // The data's second object is `curve`: in the source it follows a spread, and is known by its id.
+        const std::vector<std::string> curve{"", "curve", "", ""};
+        expect(eq(where("walk", "/objects/1/stroke/width", curve), std::string("src/shots/walk.ts:5:60")));
+        expect(eq(where("walk", "/objects/1/stroke/color", curve), std::string("src/stage.ts:1:31"))) << "a const of another module, under another name";
+        expect(where("walk", "/objects/1/stroke/width").contains("a spread")) << "without its id nothing says which it is";
+        expect(where("walk", "/objects/0/id", {"", "water"}).contains("a spread")) << "what a call spreads in is computed";
+
+        const auto set = source::set(walk, "walk", "/objects/2/glow", "2", imports, std::vector<std::string>{"", "law", ""});
+        std::string law = files.at("src/shots/walk.ts");
+        law.replace(law.find("1.1"), 3, "2");
+        expect(set && set->file == "src/shots/walk.ts" && set->text == law) << (set ? set->text : set.error());
+        const auto shared = source::set(walk, "walk", "/ink", "\"#08f\"", imports);
+        expect(shared && shared->file == "src/stage.ts" && shared->text.contains("ORANGE: string = \"#08f\";")) << (shared ? shared->text : shared.error());
+        const auto added = source::set(walk, "default", "/loops", "true", imports);
+        expect(added && added->text.contains("animation({ speed: 3, loops: true })")) << (added ? added->text : added.error());
+        // Taken out again, what was added leaves the text as it was, byte for byte.
+        const auto taken = added ? source::unset({added->file, added->text}, "default", "/loops", imports) : added;
+        expect(taken && taken->text == walk.text) << (taken ? taken->text : taken.error());
+        expect(!source::unset(walk, "walk", "/seconds/nothing", imports).has_value());
+        const auto refused = source::set(walk, "walk", "/seconds", "9", imports);
+        expect(!refused && refused.error().starts_with("`/seconds` is computed at src/shots/walk.ts:4:17 (an expression: `4 * 2`)"))
+            << (refused ? std::string("set") : refused.error());
+        // What a define function nests under a member of its own is written without it.
+        const source::Module film{"src/film.ts", "export default video({ fps: 24, cut: [{ seconds: 3 }] });\n"};
+        const auto nested = source::set(film, "default", "/from/cut/0/seconds", "4", imports);
+        expect(nested && nested->text == "export default video({ fps: 24, cut: [{ seconds: 4 }] });\n") << (nested ? nested->text : nested.error());
+        const auto made = source::set(film, "default", "/timeline/length", "9", imports);
+        expect(!made && made.error().starts_with("`/timeline` is computed at src/film.ts:1:16 (by the call there")) << (made ? made->text : made.error());
+        expect(!source::place(walk, "run", "/a", imports).has_value());
+
+        const std::string knobs = "const a = knob(\"pace\", 1.15, { max: 2 }), b = knob(\"lift\", 1 + 1);\n";
+        const auto turned = source::set_knob(knobs, 1, "pace", "1.4");
+        expect(turned && *turned == "const a = knob(\"pace\", 1.4, { max: 2 }), b = knob(\"lift\", 1 + 1);\n") << (turned ? *turned : turned.error());
+        const auto computed = source::set_knob(knobs, 1, "lift", "3");
+        expect(!computed && computed.error().contains("computed at 1:60")) << (computed ? *computed : computed.error());
+        expect(!source::set_knob(knobs, 2, "pace", "1").has_value());
+    };
 }};

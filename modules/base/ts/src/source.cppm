@@ -97,4 +97,35 @@ struct Place {
 [[nodiscard]] std::expected<std::string, std::string> move(std::string_view text, std::string_view pointer, std::string_view to,
                                                            std::size_t index);
 
+// ── in a project's modules (D-425) ──
+//
+// A value of a module's content export (`export const walk = animation({ … })`, or its default) is named the same way,
+// its pointer into what the export holds; it is followed through the define call, through names to the `const` that
+// writes it — of the same module or of the one it is imported from — and, in a list behind a spread, to the item with
+// its id. What is computed stays refused, where it is computed.
+
+// A module's source: its name (from the project's root) and its text.
+struct Module {
+    std::string file, text;
+};
+// The module `specifier` names from `file`, when it is one of the project's.
+using Imports = std::function<std::optional<Module>(std::string_view file, std::string_view specifier)>;
+
+// Where a value of an export is written: in which module, and where in it.
+struct Written {
+    std::string file;
+    Place place;
+};
+// `ids[i]`: the `id` of what the pointer's first `i + 1` tokens name in the evaluated data (empty: it has none).
+[[nodiscard]] std::expected<Written, std::string> place(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports,
+                                                        std::span<const std::string> ids = {});
+// `value` written there: the module changed (maybe another than `module`), its text whole.
+[[nodiscard]] std::expected<Module, std::string> set(const Module& module, std::string_view exported, std::string_view pointer, std::string_view value,
+                                                     const Imports& imports, std::span<const std::string> ids = {});
+// The member at `pointer` taken out of the object it is written in.
+[[nodiscard]] std::expected<Module, std::string> unset(const Module& module, std::string_view exported, std::string_view pointer, const Imports& imports,
+                                                       std::span<const std::string> ids = {});
+// The number of the knob `name` asked on `line` (`knob("pace", 1.15, …)`) written as `value`.
+[[nodiscard]] std::expected<std::string, std::string> set_knob(std::string_view text, std::size_t line, std::string_view name, std::string_view value);
+
 }  // namespace mlibs::ts::source

@@ -213,6 +213,7 @@ std::expected<Contents, TsFailure> contents(std::span<const std::filesystem::pat
     Host host(Language::plain, {.time = options.time, .memory_bytes = options.memory_bytes, .stack_bytes = options.stack_bytes},
               inside(root, options.modules));
     add_modules(host, options.modules, out.knobs, root);
+    for (const auto& [file, text] : options.texts) host.change(absolute(file), text);
     if (auto prepared = host.prepare(setup, "<setup>"); !prepared) return failed(prepared.error());
     const auto from_root = [&](const std::filesystem::path& file) { return mcpplibs::os::fs::generic_utf8(file.lexically_relative(root)); };
     const std::string base = mcpplibs::os::fs::generic_utf8(root);
@@ -298,6 +299,7 @@ std::expected<Data, TsFailure> evaluate_source(std::string_view source, std::str
     Host host(Language::plain, {.time = options.time, .memory_bytes = options.memory_bytes, .stack_bytes = options.stack_bytes},
               inside(root, options.modules));
     add_modules(host, options.modules, knobs, root);
+    for (const auto& [file, text] : options.texts) host.change(file.lexically_normal(), text);
     auto result = run(host, *code, mcpplibs::os::fs::generic_utf8(path), options.exported);  // `/`-named: see evaluate()
     if (!result) {
         result.error().where = std::string(name);

@@ -27,7 +27,27 @@ namespace mlibs::xdef {
   };
   [[nodiscard]] std::expected<Content, std::string> content(std::string_view address, std::span<const mlibs::ts::NamedModule> built_in = {…});
   [[nodiscard]] std::filesystem::path project_of(const std::filesystem::path& file);
+  struct Made {
+    std::filesystem::path root;
+    std::vector<std::filesystem::path> entries;
+    std::vector<mlibs::ts::NamedModule> modules;
+    [[nodiscard]] static std::expected<Made, std::string> open(const std::filesystem::path& project, std::span<const mlibs::ts::NamedModule> built_in = {…});
+    [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::map<std::filesystem::path, std::string>& texts = {…}) const;
+  };
   [[nodiscard]] std::expected<mlibs::ts::Contents, std::string> contents(const std::filesystem::path& project, std::span<const mlibs::ts::NamedModule> built_in = {…});
+  struct Change {
+    std::filesystem::path file;
+    std::string before, after;
+    std::string address, pointer;
+    std::string was;
+    std::string written;
+    std::vector<std::string> also;
+    mlibs::ts::Contents contents;
+  };
+  struct Asked {
+    std::string address, pointer, value, written;
+  };
+  [[nodiscard]] std::expected<Change, std::string> change(const Made& project, const Asked& asked, const std::map<std::filesystem::path, std::string>& texts = {…}, const mlibs::ts::Contents* read = nullptr);
   struct Problem {
     std::string file;
     std::string text;

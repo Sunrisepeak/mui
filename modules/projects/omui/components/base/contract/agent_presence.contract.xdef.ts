@@ -5,8 +5,8 @@
 // taken over from it, or it says what it is about to do. Each its own colour, in the order they came. The model under it
 // (agent_presence_states) is the one every skin draws. It only shows: it answers nothing for the person (S-10).
 // What participants do is shown as they do it (D-433 … D-437): the pointer goes from act to act, a line behind it, and
-// each kind of act has its own motion, the theme's (`acts`, `travel`). It is a layer of its own: turned down or off, what
-// lies under it is the same to the pixel, and nothing done waits for it.
+// each kind of act has its own motion, the theme's (`Theme::acts`). It is a layer of its own: turned down or off
+// (`shown`), what lies under it is the same to the pixel, and nothing done waits for it.
 import { defineContract } from "openmui/define";
 
 export default defineContract({
@@ -16,8 +16,8 @@ export default defineContract({
     doc: "Who else is at work here — where each points, types, has selected and holds, the steps before, what it waits for the person to answer: shown over the page, answering nothing.",
     props: {
       actors: { type: "string", default: "", doc: "Whom it shows: participants (never this window's own person) whose names begin with this; empty: all." },
-      trail: { type: "i64", default: 3, doc: "The steps before the current one it tells (0: none), and joins by a dotted line where nothing moves (`acts` marks)." },
-      acts: {
+      trail: { type: "i64", default: 3, doc: "The steps before the current one it tells (0: none), and joins by a dotted line where nothing moves (`shown` marks)." },
+      shown: {
         type: "enum",
         values: ["full", "pointer", "marks", "off"],
         default: "full",

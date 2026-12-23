@@ -814,9 +814,10 @@ std::expected<void, std::vector<ActsProblem>> put_acts(Theme& theme, const Value
             travel = reader.travel(value, travel);
             continue;
         }
-        // A kind, or an operation or a family of them; for anyone, a role or a participant.
+        // A kind, or an operation or a family of them; for anyone, a role or a participant. Or one act, by its number.
         const std::string_view of = std::string_view(name).substr(0, name.find_first_of(":@"));
-        if (!of.contains('.') && !meng::agent::parse_act_kind(of))
+        const bool alone = name.size() > 1 && name.starts_with('#') && std::ranges::all_of(name.substr(1), [](char digit) { return digit >= '0' && digit <= '9'; });
+        if (!alone && !of.contains('.') && !meng::agent::parse_act_kind(of))
             reader.wrong("/" + name, std::format("`{}` is no kind of act", of), std::format("{}; or an operation (`align.run`, `align.*`)", ActsReader::listed(meng::agent::act_kind_names())));
         read.emplace_back(name, reader.motion(value, "/" + name));
     }
@@ -826,7 +827,9 @@ std::expected<void, std::vector<ActsProblem>> put_acts(Theme& theme, const Value
     return {};
 }
 
-const ActMotion& Theme::act(std::string_view kind, std::string_view operation, std::string_view participant, std::string_view role) const {
+const ActMotion& Theme::act(std::string_view kind, std::string_view operation, std::string_view participant, std::string_view role, std::uint64_t number) const {
+    if (number)
+        if (const auto alone = acts.find(std::format("#{}", number)); alone != acts.end()) return alone->second;
     // One name for one participant, else their role, else anyone.
     const auto of = [&](std::string_view name) -> const ActMotion* {
         const auto at = [this](std::string_view key) -> const ActMotion* {

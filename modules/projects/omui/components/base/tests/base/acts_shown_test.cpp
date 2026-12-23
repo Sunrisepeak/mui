@@ -317,6 +317,27 @@ static UTest cases{"ui.base.acts_shown", [] {
         expect(most == 0) << std::format("{} px apart", most);
     };
 
+    "one act of a record has a motion of its own; how long each takes to be seen is what it plays"_test = [] {
+        Desk desk;
+        expect(fatal(put_acts(desk.theme, *parse_json(R"({"#2": {"hand": "none", "pieces": [{"draw": "underline", "play": "write_in", "lasts": 0.3}]}})")).has_value()));
+        desk.act(0, ActKind::set, "a", {}, "x", "1", "2");
+        (void)desk.at(0);
+        desk.act(3, ActKind::set, "e", {}, "x", "1", "2");
+        desk.act(6, ActKind::set, "a", {}, "x", "1", "2");
+        const auto drawn = [&](double from) {
+            std::set<std::string> out;
+            for (double time = from; time < from + 2; time += 1.0 / 60)
+                for (const PieceSeen& one : desk.at(time).pieces) out.insert(one.piece->draw);
+            return out;
+        };
+        expect(eq(drawn(3), (std::set<std::string>{"underline"})));
+        expect(eq(drawn(6), (std::set<std::string>{"frame", "words"}))) << "the next as any of its kind";
+        const Theme theme = Theme::light();
+        expect(seen_for(theme.act("set")) > 1.2 && seen_for(theme.act("set")) < 1.5) << seen_for(theme.act("set"));
+        expect(seen_for(theme.act("run")) < 0.5) << "what goes round takes what the act takes";
+        expect(eq(seen_for(ActMotion{.hidden = true}), 0.0));
+    };
+
     "what it points at moves while it is there: it goes with it"_test = [] {
         Desk desk;
         desk.act(0, ActKind::set, "a", {}, "x", "1", "2");

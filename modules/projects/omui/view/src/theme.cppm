@@ -242,7 +242,8 @@ struct TravelStyle {
 //
 //     { travel: { trail: "both", lasts: 0.4 },
 //       set: { hand: "press", pieces: [{ draw: "frame", play: "flash" }, { draw: "words", text: "{after}", play: "rise_in", stays: 1 }] },
-//       "align.*": { pieces: [{ draw: "M0 .5 H1", play: "write_in" }] }, "set@reviewer": "none" }
+//       "align.*": { pieces: [{ draw: "M0 .5 H1", play: "write_in" }] }, "set@reviewer": "none",
+//       "#41": "none" }  // one act of a record, by its number: a film's
 //
 // What is wrong, each at its pointer in the table, and nothing is put.
 struct ActsProblem {
@@ -273,7 +274,8 @@ public:
     // written whole.
     std::map<std::string, MarkStyle, std::less<>>   marks = default_marks();
     // How acts are shown: by a kind ("set"), an operation or a family of them ("align.run", "align.*"), each alone or for
-    // a role or a participant ("set@reviewer", "set:agent:ada"), written whole; and how pointers go between them.
+    // a role or a participant ("set@reviewer", "set:agent:ada"), or one act by its number ("#41"), written whole; and how
+    // pointers go between them.
     std::map<std::string, ActMotion, std::less<>>   acts = default_acts();
     TravelStyle                                     travel;
     std::map<std::string, Transition, std::less<>>  motion;
@@ -293,9 +295,9 @@ public:
     [[nodiscard]] float scaled(float v) const noexcept { return density == 1 ? v : std::round(v * density); }
     // A part's look for one participant: theirs, else their role's, else the part's (a part unknown here: the default).
     [[nodiscard]] const MarkStyle& mark(std::string_view part, std::string_view participant = {}, std::string_view role = {}) const;
-    // How an act is shown: of its operation (the longest family that has it), else of its kind; for the participant, else
-    // their role, else anyone. A kind unknown here: the pointer alone.
-    [[nodiscard]] const ActMotion& act(std::string_view kind, std::string_view operation = {}, std::string_view participant = {}, std::string_view role = {}) const;
+    // How an act is shown: as that one by its number (0: none), else of its operation (the longest family that has it), else
+    // of its kind; for the participant, else their role, else anyone. A kind unknown here: the pointer alone.
+    [[nodiscard]] const ActMotion& act(std::string_view kind, std::string_view operation = {}, std::string_view participant = {}, std::string_view role = {}, std::uint64_t number = 0) const;
 
     // Its tokens as data, what a script, a view document or an agent may name
     // (the agent protocol's describe, W3): colours as #rrggbbaa, lengths in

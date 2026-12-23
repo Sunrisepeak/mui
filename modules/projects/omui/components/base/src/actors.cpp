@@ -380,11 +380,6 @@ std::optional<Where> where_shown(const Services& services, const meng::agent::Ta
     return out;
 }
 
-std::optional<Rect> shown_at(const Services& services, const meng::agent::Target& target, const meng::agent::Place* place) {
-    const std::optional<Where> found = where_shown(services, target, place);
-    return found ? std::optional<Rect>(found->at) : std::nullopt;
-}
-
 // The participants here, in the order they came in — acting, saying, holding, pointing — and when each was last at work.
 struct Came {
     std::vector<std::string>      order;
@@ -435,7 +430,7 @@ AgentPresenceState presence_of(const Services& services, const std::string& acto
     if (known && known->pointer) {
         const meng::agent::Target& target = known->pointer->target;
         const NodeId n = node_of(services, target);
-        const std::optional<Rect> at = n ? std::optional<Rect>(services.bounds(n)) : shown_at(services, target, nullptr);
+        const std::optional<Rect> at = n ? std::optional<Rect>(services.bounds(n)) : place_shown(services, target, nullptr);
         if (at) {
             // A domain's place is said by its subject and address.
             PresenceStep step{n ? services.path(n) : std::format("{}/{}", target.subject, target.at), {}, *at, known->pointed};
@@ -491,7 +486,7 @@ void mark(const Services& services, std::vector<AgentPresenceState>& states, std
     static const meng::agent::Presence nobody;
     const meng::agent::Presence* book = services.presence();
     marks = participant_marks(book ? *book : nobody, claims, own_participant, services.now().count(),
-                              [&](const meng::agent::Target& target, const meng::agent::Place* place) { return shown_at(services, target, place); }, &came);
+                              [&](const meng::agent::Target& target, const meng::agent::Place* place) { return place_shown(services, target, place); }, &came);
     std::erase_if(marks, [&](const ParticipantMark& one) { return one.participant == services.window_person(); });
     for (AgentPresenceState& state : states) {
         state.hue = static_cast<std::size_t>(std::ranges::find(came, state.actor) - came.begin());
@@ -510,6 +505,11 @@ void mark(const Services& services, std::vector<AgentPresenceState>& states, std
 }
 
 }  // namespace
+
+std::optional<Rect> place_shown(const Services& services, const meng::agent::Target& target, const meng::agent::Place* place) {
+    const std::optional<Where> found = where_shown(services, target, place);
+    return found ? std::optional<Rect>(found->at) : std::nullopt;
+}
 
 AgentPresenceState agent_presence_state(const Services& services, std::string_view actors, std::size_t trail, std::string_view except) {
     const Came came = who_came(services, actors, except);
@@ -852,14 +852,14 @@ void AgentPresence::again_at(double when) const {
 }
 
 ActsLevel AgentPresence::level() const {
-    if (props.skin == AgentPresenceSkin::none || props.acts == AgentPresenceActs::off) return ActsLevel::off;
-    const ActsLevel wanted = props.acts == AgentPresenceActs::full ? ActsLevel::full : props.acts == AgentPresenceActs::pointer ? ActsLevel::pointer : ActsLevel::marks;
+    if (props.skin == AgentPresenceSkin::none || props.shown == AgentPresenceShown::off) return ActsLevel::off;
+    const ActsLevel wanted = props.shown == AgentPresenceShown::full ? ActsLevel::full : props.shown == AgentPresenceShown::pointer ? ActsLevel::pointer : ActsLevel::marks;
     return attached() && services().less_motion() ? std::max(wanted, ActsLevel::marks) : wanted;
 }
 
 MarkPlace AgentPresence::place() const {
     return [this, self = services().bounds(node())](const meng::agent::Target& target, const meng::agent::Place* place) {
-        std::optional<Rect> at = shown_at(services(), target, place);
+        std::optional<Rect> at = place_shown(services(), target, place);
         if (at) at->x -= self.x, at->y -= self.y;
         return at;
     };
@@ -875,7 +875,11 @@ void AgentPresence::follow() const {
     told_ = book->on_act([this, book](const meng::agent::Act& act) {
         if (!attached() || !at_work(act.actor, props.actors) || act.actor == services().window_person() || level() == ActsLevel::off) return;
         const meng::agent::Act* undone = act.kind == meng::agent::ActKind::undo ? book->of_batch(act.undoes) : nullptr;
-        shown_[act.actor].acts.tell(act, undone, services().now().count(), place());
+        const double now = services().now().count();
+        std::vector<Rect> foreseen = act.at > now ? services().foreseen(act.number) : std::vector<Rect>{};
+        const Rect self = services().bounds(node());
+        for (Rect& box : foreseen) box.x -= self.x, box.y -= self.y;
+        shown_[act.actor].acts.tell(act, undone, now, place(), foreseen);
         services().invalidate_paint(node());
     });
 }
@@ -1121,7 +1125,7 @@ void AgentPresence::paint_moving(PaintContext& ctx, const AgentPresenceState& no
             ParticipantMark said{.kind = MarkKind::pointer, .participant = now.actor, .role = {}, .hue = now.hue, .box = {}, .address = {}, .subject = {}, .property = {}, .subtree = false,
                                  .doing = pointed ? pointed->doing : std::string(), .rested = 0};
             const Size size = name_size(ctx, tag_, pointing_words(said));
-            const hanim::Vec2 beside_it{12, 18};
+            const hanim::Vec2 beside_it{style.figure.box.width - style.figure.hot.x - 2.0, style.figure.box.height - style.figure.hot.y + 1.0};
             hanim::Vec2 stands = beside_it;
             if (!seen.under_way) {
                 // Where it went along with the pointer, unless that covers more than another side; rested, beside the whole thing.
@@ -1193,7 +1197,8 @@ void AgentPresence::paint_words(PaintContext& ctx, const AgentPresenceState& now
         found->size.height = std::max(found->size.height, swatch + 8);
         // Under the pointer's name, or where it covers least: found once, so that it stays as the name settles.
         const Point stood{seen.box.x, seen.box.y};
-        const Rect under = within(ctx, stood.x + 12, stood.y + 42, found->size);
+        const MarkFigure& figure = th.mark("pointer", now.actor).figure;
+        const Rect under = within(ctx, stood.x + figure.box.width - figure.hot.x - 2, stood.y + figure.box.height - figure.hot.y + 24, found->size);
         const Rect pill = beside(ctx, {stood.x - 2, stood.y - 2, 16, 20}, found->size, &taken, words, &under);
         found->stands = {pill.x - stood.x, pill.y - stood.y};
     }

@@ -22,6 +22,8 @@ using hanim::Vec2;
 constexpr double most_behind = 1.0, usual = 0.55, stays = 0.16, fades = 0.16, comes = 0.18, unanswered = 0.25, laid_out = 0.25, apart = 0.03, most_apart = 0.3, presses = 0.1, lingers = 1.2;
 // So many times as fast as when nothing presses an act can still be followed.
 constexpr double fastest = 3.5;
+// Drawing out or carrying takes its time however short the way.
+constexpr double by_hand_least = 0.2;
 constexpr std::size_t most_begun = 64, most_waiting = 256, most_together = 24, trail_points = 18, most_places = 64;
 
 Vec2 middle(const Rect& box) { return {box.x + box.width / 2.0, box.y + box.height / 2.0}; }
@@ -119,6 +121,20 @@ bool same_again(const Act& one, const Act& next) {
 }
 
 }  // namespace
+
+double seen_for(const ActMotion& motion) {
+    if (motion.hidden) return 0;
+    const bool by_hand = motion.hand == "drag" || motion.hand == "carry";
+    const std::optional<hanim::Recipe> hand = hand_of(motion.hand, 1);
+    double seen = std::max(stays, hand ? hand_lasts(*hand) : 0.0);
+    for (const ActPiece& piece : motion.pieces) {
+        const auto made = piece.play.empty() ? std::expected<hanim::Recipe, hanim::PresenceError>{} : hanim::Recipe::named(piece.play, piece.amount, hanim::seconds(piece.lasts));
+        // What goes round goes on for as long as the act does.
+        if (!made || made->loops()) continue;
+        seen = std::max(seen, piece.at + (piece.lasts > 0 ? piece.lasts : made->duration().count()) + piece.stays + (made->goes() ? 0 : fades));
+    }
+    return (by_hand ? by_hand_least : 0) + seen;
+}
 
 std::optional<ActsLevel> parse_acts_level(std::string_view name) noexcept {
     if (name == "full") return ActsLevel::full;
@@ -228,9 +244,6 @@ hanim::TravelRules rules_to(const Rect& there, double pace, double least, const 
     return {.bend = style.bend, .size = sizeless(there) ? 16.0 : std::clamp<double>(std::min(there.width, there.height), 10, 160),
             .least = hanim::seconds(std::max<double>(style.least, least)), .most = hanim::seconds(std::max<double>(style.most, least)), .pace = pace};
 }
-// Drawing out or carrying takes its time however short the way.
-constexpr double by_hand_least = 0.2;
-
 }  // namespace
 
 void ActsShown::go(Stop& stop, bool was, Vec2 grip, double when, const Manner& manner, double least) {
@@ -296,11 +309,11 @@ void ActsShown::decide(Stop& stop, const Manner& manner) {
         stop.motion.hand.clear();
     } else if (const Theme& theme = *manner.theme; stop.act.kind == ActKind::undo) {
         // Backwards, as the act it takes back; a table that says something else of an undo has it so.
-        const ActMotion& own = theme.act("undo", stop.act.operation, manner.participant, manner.role);
+        const ActMotion& own = theme.act("undo", stop.act.operation, manner.participant, manner.role, stop.act.number);
         if (!own.reversed) stop.kind = ActKind::undo, stop.reversed = false;
         stop.motion = own.reversed && stop.reversed ? theme.act(meng::agent::act_kind_name(stop.kind), {}, manner.participant, manner.role) : own;
     } else {
-        stop.motion = theme.act(meng::agent::act_kind_name(stop.kind), stop.act.operation, manner.participant, manner.role);
+        stop.motion = theme.act(meng::agent::act_kind_name(stop.kind), stop.act.operation, manner.participant, manner.role, stop.act.number);
     }
     stop.seen = !stop.boxes.empty() && (!nowhere(stop.boxes.front()) || !nowhere(stop.before.front()));
     if (stop.motion.hidden || !stop.seen) return;

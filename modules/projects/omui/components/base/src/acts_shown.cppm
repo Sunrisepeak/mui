@@ -29,6 +29,10 @@ enum class ActsLevel : std::uint8_t { full, pointer, marks, off };
 // Where a drawer shows a target, in its own coordinates; none: not shown there.
 using MarkPlace = std::function<std::optional<Rect>(const meng::agent::Target& target, const meng::agent::Place* place)>;
 
+// Seconds an act shown so takes to be seen at its own pace, from when the pointer is there: what a film gives it at the
+// least (0: not shown).
+[[nodiscard]] double seen_for(const ActMotion& motion);
+
 // A piece of an act's motion at a moment: what to draw, where, and how it is on its course.
 struct PieceSeen {
     const ActPiece*      piece = nullptr;

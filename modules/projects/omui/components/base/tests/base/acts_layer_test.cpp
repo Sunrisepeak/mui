@@ -42,9 +42,9 @@ struct Page {
     Signal<bool> extra{false};
     std::uint64_t acts = 0, batches = 0;
 
-    // `acts`: how much is shown; "": no such layer at all.
-    explicit Page(std::string acts_shown) : h(HeadlessOptions{.size = {520, 320}, .fonts = &fonts()}) {
-        if (!acts_shown.empty()) h.mount(agent_presence_slot, agent_presence({.id = "presence"}));
+    // `shown`: how much of it; "": no such layer at all.
+    explicit Page(std::string shown) : h(HeadlessOptions{.size = {520, 320}, .fonts = &fonts()}) {
+        if (!shown.empty()) h.mount(agent_presence_slot, agent_presence({.id = "presence"}));
         h.mount("main", column({.id = "page", .padding = 24, .gap = 18, .background = "surface"},
                                {row({.id = "actions", .gap = 12}, {button({.id = "save", .text = "Save"}), button({.id = "share", .text = "Share"})}),
                                 slider({.id = "volume", .label = "Volume", .value = volume, .width = 200}),
@@ -54,7 +54,7 @@ struct Page {
                                     return out;
                                 })}));
         (void)h.settle();
-        if (!acts_shown.empty()) h.runtime().set(h.runtime().find(agent_presence_slot), "acts", Value(acts_shown));
+        if (!shown.empty()) h.runtime().set(h.runtime().find(agent_presence_slot), "shown", Value(shown));
         (void)h.settle();
     }
 
@@ -154,6 +154,37 @@ static UTest cases{"ui.base.acts_layer", [] {
         }
         expect(differs > 50) << differs;
         (void)full.h.save_png(scratch_dir("acts-layer") / "full.png");
+    };
+
+    "work played again, its next act on record: the pointer has come and drawn the frame as the thing comes to be there"_test = [] {
+        Page page("full");
+        Runtime& rt = page.h.runtime();
+        // A first run saw where it comes to be.
+        page.extra.set(true);
+        (void)page.h.settle();
+        const std::optional<Rect> there = place_shown(rt, {"ui", "main/extra"});
+        expect(fatal(there.has_value()));
+        page.extra.set(false);
+        (void)page.h.settle();
+        expect(!place_shown(rt, {"ui", "main/extra"}).has_value());
+        rt.kernel_books().foreseen = [&](std::uint64_t act) { return act == 2 ? std::vector<Rect>{*there} : std::vector<Rect>{}; };
+        page.act("agent:ada", ActKind::point, "main/actions/save", [] {});
+        page.h.advance(seconds(1));
+        const double due = page.h.now().count() + 1;
+        rt.kernel_books().acts->expect({.number = 2, .actor = "agent:ada", .kind = ActKind::insert, .operation = "page.do", .targets = {{"ui", "main/extra"}}, .place = {}, .time = {}, .property = {},
+                                        .before = {}, .after = {}, .intent = {}, .code = {}, .text = {}, .at = due, .ended = due});
+        const auto pointer = [&]() -> std::string {
+            const auto vectors = page.h.svg();
+            const std::size_t at = vectors ? vectors->svg.find(R"(data-part="act")") : std::string::npos;
+            return at == std::string::npos ? std::string() : vectors->svg.substr(at, 40);
+        };
+        bool drawn_before = false;
+        while (page.h.now().count() < due - 1.0 / 60) (void)page.h.step(), drawn_before = drawn_before || !pointer().empty();
+        expect(drawn_before) << "its frame is drawn out before it is there";
+        page.act("agent:ada", ActKind::insert, "main/extra", [&] { page.extra.set(true); });
+        (void)page.h.step();
+        (void)page.h.save_png(scratch_dir("acts-layer") / "as-it-comes.png");
+        expect(place_shown(rt, {"ui", "main/extra"}) == there);
     };
 
     "where a person wants less motion, everyone is marked and nothing moves"_test = [] {

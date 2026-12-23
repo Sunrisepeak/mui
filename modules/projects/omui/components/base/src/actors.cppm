@@ -82,6 +82,9 @@ struct ParticipantMark {
     bool        framed = false;  // a pointer at a whole thing one of its own frames is round: no corners round it again
     friend bool operator==(const ParticipantMark&, const ParticipantMark&) noexcept;  // defaulted in actors.cpp: GCC 16.1
 };
+// Where a target is shown in the window: the node its address names (at the point, where the place says one), else the
+// largest of the nodes that show it (Element::shows). None: not shown now.
+[[nodiscard]] std::optional<Rect> place_shown(const Services& services, const meng::agent::Target& target, const meng::agent::Place* place = nullptr);
 // A mark in words: "ada points here · drag", "helper holds fill · a warmer roof", "ada has this selected".
 [[nodiscard]] std::string mark_said(const ParticipantMark& mark);
 // The theme's part for a mark's kind: "pointer", "selection", "claim", "focus".
@@ -155,7 +158,7 @@ public:
     // What it says now: "guide activate …/save", "guide asks you", or nothing.
     [[nodiscard]] std::string said() const;
 
-    // How much of what is done is shown now: as `acts` says, less where the person wants less motion.
+    // How much of what is done is shown now: as `shown` says, less where the person wants less motion.
     [[nodiscard]] ActsLevel level() const;
 
 private:
